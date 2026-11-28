@@ -235,8 +235,8 @@ struct Devices : CoreAndHelper {
 void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMinVersion == 1 && devices::kMaxVersion == 1);
   EXPECT(devices::kMaxSize == 512);
-  EXPECT(processes::kMinVersion == 2 && processes::kMaxVersion == 2);
-  EXPECT(processes::kMaxSize == 512);
+  EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
+  EXPECT(processes::kMaxSize == 1024);
   EXPECT(worker::kMinVersion == 2 && worker::kMaxVersion == 2);
   EXPECT(app::kMinVersion == 2 && app::kMaxVersion == 2);
   EXPECT(app::kMaxSize == 16384);
@@ -268,7 +268,7 @@ struct Processes : CoreAndHelper {
   static constexpr const char *kName = "processes";
   using Hello = processes::Hello;
   static constexpr std::size_t kMaxSize = processes::kMaxSize;
-  static constexpr int kVersion = 2;
+  static constexpr int kVersion = 3;
   static auto DecodeFirst(Incoming &&incoming) {
     return processes::DecodeFromCore(std::move(incoming));
   }
@@ -280,16 +280,17 @@ struct Processes : CoreAndHelper {
   }
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, processes::Hello{2, 2}));
-    all.push_back(
-        Make(0, processes::Claim{{{4321}, {55}}, {{77}, {2147483647}}}));
-    all.push_back(Make(0, processes::StartWorkerOut{fds->Next(), fds->Next()}));
+    all.push_back(Make(0, processes::Hello{3, 3}));
     all.push_back(Make(
-        0, processes::StartApp{"Solibre", processes::AppProgram::kTestClient}));
+        0, processes::Claim{{{4321}, {55}}, {{77}, {2147483647}}, {{88}}}));
+    all.push_back(Make(0, processes::StartWorkerOut{fds->Next(), fds->Next()}));
+    all.push_back(Make(0, processes::StartTestClient{"Solibre"}));
     all.push_back(
-        Make(0, processes::StartApp{"", processes::AppProgram::kDemo}));
+        Make(0, processes::StartBundleOut{processes::BundleRoot::kMachine,
+                                          "one.app", "run", fds->Next()}));
+    all.push_back(Make(0, processes::StartDesktopOut{fds->Next()}));
     all.push_back(Make(0, processes::Signal{4321, 15}));
-    all.push_back(Make(1, processes::Hello{2, 2}));
+    all.push_back(Make(1, processes::Hello{3, 3}));
     all.push_back(
         Make(1, processes::Reply{processes::ReplyStatus::kError, 0x10000D}));
     all.push_back(
@@ -299,39 +300,61 @@ struct Processes : CoreAndHelper {
   }
 };
 
-// A claim of two lists of `count` processes each, every pid `pid`.
+// A claim of the workers' and apps' lists of `count` processes each, every
+// pid `pid`.
 processes::Claim ClaimOf(std::size_t count, std::int32_t pid) {
   const std::vector<processes::Process> list(count, processes::Process{pid});
-  return processes::Claim{list, list};
+  return processes::Claim{list, list, {}};
 }
 
 void TestProcessesLimits() {
   EXPECT(Allowed<Processes>(processes::Claim{}));
   EXPECT(Allowed<Processes>(ClaimOf(1, 1)));
   EXPECT(Allowed<Processes>(ClaimOf(16, 2147483647)));
-  EXPECT(!Allowed<Processes>(ClaimOf(17, 5)));
+  EXPECT(!Allowed<Processes>(ClaimOf(18, 5)));
   EXPECT(!Allowed<Processes>(ClaimOf(1, 0)));
   EXPECT(!Allowed<Processes>(ClaimOf(1, -1)));
-  // One list over the limit, the other within it.
-  processes::Claim long_workers = ClaimOf(16, 5);
-  long_workers.workers.push_back(processes::Process{6});
-  EXPECT(!Allowed<Processes>(long_workers));
+  // The lists' limits are 17 workers, 16 apps and 1 desktop (desktop Limits),
+  // each over its limit with the others within theirs.
+  processes::Claim workers = ClaimOf(16, 5);
+  workers.workers.push_back(processes::Process{6});
+  EXPECT(Allowed<Processes>(workers));
+  workers.workers.push_back(processes::Process{7});
+  EXPECT(!Allowed<Processes>(workers));
   processes::Claim long_apps = ClaimOf(16, 5);
   long_apps.apps.push_back(processes::Process{6});
   EXPECT(!Allowed<Processes>(long_apps));
+  processes::Claim desktop = ClaimOf(1, 5);
+  desktop.desktop.push_back(processes::Process{6});
+  EXPECT(Allowed<Processes>(desktop));
+  desktop.desktop.push_back(processes::Process{7});
+  EXPECT(!Allowed<Processes>(desktop));
+  desktop.desktop = {processes::Process{0}};
+  EXPECT(!Allowed<Processes>(desktop));
   processes::Claim zero_app = ClaimOf(2, 5);
   zero_app.apps.back().pid = 0;
   EXPECT(!Allowed<Processes>(zero_app));
-  processes::StartApp start{Text(64), processes::AppProgram::kTestClient};
+  processes::StartTestClient start{Text(64)};
   EXPECT(Allowed<Processes>(start));
   start.title = Text(65);
   EXPECT(!Allowed<Processes>(start));
-  // The title may be empty: whether it may be is the helper's rule for the
-  // program (toolkit-demo R6).
+  // The test client's title is one byte or more (desktop R12).
   start.title.clear();
-  EXPECT(Allowed<Processes>(start));
-  start.program = processes::AppProgram::kDemo;
-  EXPECT(Allowed<Processes>(start));
+  EXPECT(!Allowed<Processes>(start));
+  // A bundle's folder and entry are 1 to 255 bytes (desktop R10).
+  Descriptors fds;
+  EXPECT(Allowed<Processes>(processes::StartDesktopOut{fds.Next()}));
+  EXPECT(!Allowed<Processes>(processes::StartDesktopOut{-1}));
+  const auto bundle = [&fds](std::string folder, std::string entry) {
+    return processes::StartBundleOut{processes::BundleRoot::kEdition,
+                                     std::move(folder), std::move(entry),
+                                     fds.Next()};
+  };
+  EXPECT(Allowed<Processes>(bundle(Text(255), Text(255))));
+  EXPECT(!Allowed<Processes>(bundle(Text(256), "run")));
+  EXPECT(!Allowed<Processes>(bundle("one.app", Text(256))));
+  EXPECT(!Allowed<Processes>(bundle("", "run")));
+  EXPECT(!Allowed<Processes>(bundle("one.app", "")));
   EXPECT(Allowed<Processes>(processes::Signal{1, 1}));
   EXPECT(Allowed<Processes>(processes::Signal{2147483647, 64}));
   EXPECT(!Allowed<Processes>(processes::Signal{0, 15}));
@@ -1236,8 +1259,7 @@ int main() {
   CheckText<Devices>(
       [](const std::string &text) { return Encode(devices::Open{0, text}); });
   CheckText<Processes>([](const std::string &text) {
-    return Encode(
-        processes::StartApp{text, processes::AppProgram::kTestClient});
+    return Encode(processes::StartTestClient{text});
   });
   CheckText<Worker>([](const std::string &text) {
     return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});

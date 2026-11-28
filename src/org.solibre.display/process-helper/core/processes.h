@@ -14,13 +14,15 @@
 #include <string_view>
 #include <vector>
 
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 #include "shared/interface.h"
 
 namespace solibre::display {
 
-/// The programs the helper starts (R9, R10; toolkit-demo R6).
-enum class Program { kWorker, kTestClient, kDemo };
+/// The programs the helper starts (R9 to R12; desktop R10 to R12): an app is a
+/// bundle's entry.
+enum class Program { kWorker, kTestClient, kApp, kDesktop };
 
 /// A process the helper started that has ended: how, and its exit status or
 /// the signal that killed it.
@@ -36,12 +38,21 @@ class ProcessOps : public Interface {
   /// Whether `fd` is a connected `AF_UNIX` `SOCK_SEQPACKET` socket.
   [[nodiscard]] virtual bool IsConnectedSeqpacket(int fd) = 0;
 
+  /// Opens the entry of an app bundle for a start (desktop R10): `folder`
+  /// and `entry` beneath `root`, no symlink followed. Gives the file, or the
+  /// errno: `ELOOP`, `ENOENT`, or `EACCES` for one that isn't a regular file.
+  [[nodiscard]] virtual std::expected<kit::UniqueFd, int> OpenEntry(
+      protocol::processes::BundleRoot root, std::string_view folder,
+      std::string_view entry) = 0;
+
   /// Starts `program` as its identity with `fds` as descriptors 3, 4, ...
   /// and, when it is not empty, `argument` as its one argument, and leaves it
-  /// waiting at its gate (R12). Gives the pid, or the errno; a failure leaves
-  /// no process.
+  /// waiting at its gate (R12). It runs the program's own file, or `image`
+  /// when that is valid (a bundle's entry). Gives the pid, or the errno; a
+  /// failure leaves no process.
   [[nodiscard]] virtual std::expected<std::int32_t, int> Start(
-      Program program, std::span<const int> fds, std::string_view argument) = 0;
+      Program program, const kit::UniqueFd &image, std::span<const int> fds,
+      std::string_view argument) = 0;
 
   /// Collects every child that has ended since the last call, and gives those
   /// the helper started. A child it did not start, or whose start failed, is
@@ -64,7 +75,8 @@ class ProcessOps : public Interface {
   /// The claimed processes that have ended, which are then dropped (R11).
   [[nodiscard]] virtual std::vector<std::int32_t> Gone() = 0;
 
-  /// Ends every process of `display-worker` and `app`, those this helper
+  /// Ends every process of `display-worker`, `app` and `desktop`, those this
+  /// helper
   /// started and any other, for up to 5 seconds (R13). Gives true when some
   /// remain.
   [[nodiscard]] virtual bool EndDisplayProcesses() = 0;
@@ -74,7 +86,7 @@ class ProcessOps : public Interface {
 /// processes remain.
 [[nodiscard]] std::vector<std::string> Sweep(ProcessOps &ops);
 
-/// What a `start-worker` or `start-app` came to.
+/// What a `start-*` came to.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the session reads.
 struct Started {
@@ -99,16 +111,20 @@ struct Claimed {
 /// seen end.
 class Processes {
  public:
-  /// The most workers, and the most apps, one connection holds, claimed ones
-  /// included (R9, R10).
-  static constexpr std::size_t kMaxEach = 16;
+  /// The most apps one connection holds, claimed ones included (R9, R10), and
+  /// the workers: one for each, and the desktop's (desktop Limits).
+  static constexpr std::size_t kMaxApps = 16;
+  static constexpr std::size_t kMaxWorkers = 17;
 
   explicit Processes(ProcessOps &ops) : ops_(&ops) {}
 
   /// Each takes its request by value, so that its descriptors are closed on
   /// every path out.
   [[nodiscard]] Started Handle(protocol::processes::StartWorker request);
-  [[nodiscard]] Started Handle(const protocol::processes::StartApp &request);
+  [[nodiscard]] Started Handle(
+      const protocol::processes::StartTestClient &request);
+  [[nodiscard]] Started Handle(protocol::processes::StartBundle request);
+  [[nodiscard]] Started Handle(protocol::processes::StartDesktop request);
   [[nodiscard]] protocol::processes::Reply Handle(
       const protocol::processes::Signal &request);
 
@@ -125,6 +141,7 @@ class Processes {
   ProcessOps *ops_;
   std::set<std::int32_t> workers_;
   std::set<std::int32_t> apps_;
+  std::set<std::int32_t> desktop_;
 };
 
 }  // namespace solibre::display

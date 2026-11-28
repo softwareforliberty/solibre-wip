@@ -77,6 +77,11 @@ inline std::string WindowsFile() {
   return std::string(kWindowsPath.substr(kCoreFolder.size() + 1));
 }
 
+/// The name of the apps record within the core folder (desktop R21).
+inline std::string AppsRecordFile() {
+  return std::string(kAppsRecordPath.substr(kCoreFolder.size() + 1));
+}
+
 /// The name of the frame times file within the core folder.
 inline std::string FrameTimesFile() {
   return std::string(kFrameTimesPath.substr(kCoreFolder.size() + 1));

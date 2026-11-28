@@ -20,15 +20,17 @@
 
 #include "core/processes.h"
 #include "kit/unique_fd.h"
+#include "protocol/processes.h"
 
 namespace solibre::display {
 
-/// The programs the helper starts (R9, R10; toolkit-demo R6), by the names
-/// they are started under: the two in the display bundle by their names there,
-/// the demo by its own.
+/// The programs the helper starts (R9, R10; desktop R10, R12), by the names
+/// they are started under: the display bundle's two by their names there, an
+/// app by the name of its entry.
 inline constexpr std::string_view kWorkerCommand = "display-worker";
 inline constexpr std::string_view kTestClientCommand = "test-client";
-inline constexpr std::string_view kDemoCommand = "demo";
+inline constexpr std::string_view kAppCommand = "app";
+inline constexpr std::string_view kDesktopCommand = "desktop";
 
 /// An identity's ids, from config/identities.kdl.
 struct Ids {
@@ -65,20 +67,34 @@ inline constexpr std::chrono::milliseconds kSweepTime{5000};
 /// `EndEveryProcessOf` with what the child does left to the caller.
 bool EndEveryProcessWith(uid_t uid, SweepChild child_does);
 
+/// A program: the file it runs, its identity and its name. An app's file is
+/// the bundle's, opened at its start, so its `image` is empty.
+struct ProgramEntry {
+  kit::UniqueFd image;
+  Ids ids;
+  std::string_view name;
+};
+
+/// The programs, by `Program`.
+using Programs = std::array<ProgramEntry, 4>;
+
 class ProcessTable final : public ProcessOps {
  public:
-  /// The programs are `O_PATH` descriptors, opened before the helper drops its
-  /// privileges; the demo's may be empty, as the demo may be missing (`Start`
-  /// then gives `ENOENT`). `processes_folder` is the folder the sweep reads
+  /// The programs' images are `O_PATH` descriptors, opened before the helper
+  /// drops its privileges. `processes_folder` is the folder the sweep reads
   /// (`/virtual/processes`).
-  ProcessTable(kit::UniqueFd worker_program, kit::UniqueFd test_client_program,
-               kit::UniqueFd demo_program, Ids worker, Ids app,
-               std::string_view processes_folder,
+  ProcessTable(Programs programs, std::string_view processes_folder,
                PidfdOpener open_pidfd = OpenPidfd,
                EveryoneEnder end_everyone = EndEveryProcessOf,
                std::chrono::milliseconds sweep_time = kSweepTime);
 
   [[nodiscard]] bool IsConnectedSeqpacket(int fd) override;
+
+  /// Opens an app's entry with one `openat2` of `<root>/<folder>/<entry>`,
+  /// following no symlink (desktop R10).
+  [[nodiscard]] std::expected<kit::UniqueFd, int> OpenEntry(
+      protocol::processes::BundleRoot root, std::string_view folder,
+      std::string_view entry) override;
 
   /// Forks and runs the program as its identity. The child waits at a gate
   /// for a byte before it does anything, which `Release` writes once the
@@ -87,7 +103,7 @@ class ProcessTable final : public ProcessOps {
   /// child ends with 127 and the errno is given, so no started process lacks
   /// a pidfd.
   [[nodiscard]] std::expected<std::int32_t, int> Start(
-      Program program, std::span<const int> fds,
+      Program program, const kit::UniqueFd &given, std::span<const int> fds,
       std::string_view argument) override;
 
   [[nodiscard]] std::vector<ReapedProcess> Reap() override;
@@ -116,7 +132,7 @@ class ProcessTable final : public ProcessOps {
   /// The claimed processes' pidfds, for the loop to watch.
   [[nodiscard]] std::vector<int> PidFds() const;
 
-  /// Kills every process whose real uid is one of the two identities (each
+  /// Kills every process whose real uid is one of the three identities (each
   /// round first by `EndEveryProcessOf`, a child that is not done counting as
   /// one process found), every 50 ms and reaping its own
   /// children, until none remains or 5 seconds have passed (R13). Gives true
@@ -147,10 +163,10 @@ class ProcessTable final : public ProcessOps {
   // gives whether it was.
   [[nodiscard]] bool EndIfOurs(const std::string &name) const;
 
-  // The programs' descriptors, by `Program`.
-  std::array<kit::UniqueFd, 3> programs_;
-  Ids worker_;
-  Ids app_;
+  // The uids of the identities the sweep ends the processes of.
+  [[nodiscard]] std::array<uid_t, 3> Identities() const;
+
+  Programs programs_;
   std::string processes_folder_;
   PidfdOpener open_pidfd_;
   EveryoneEnder end_everyone_;

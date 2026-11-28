@@ -11,6 +11,7 @@
 namespace {
 
 using solibre::display::AppSocketPath;
+using solibre::display::AppsRecordFile;
 using solibre::display::CoreFolder;
 using solibre::display::DeviceSocket;
 using solibre::display::FontFile;
@@ -69,6 +70,10 @@ void TestTheWindowRecordIsInTheCoreFolder() {
   CHECK(WindowsFile() == "windows");
 }
 
+void TestTheAppsRecordIsInTheCoreFolderBesideTheWindowRecord() {
+  CHECK(AppsRecordFile() == "apps");
+}
+
 void TestTheStartupFileIsInTheMachineSettings() {
   CHECK(StartupFile() ==
         "/library/settings/machine/org.solibre.display/startup.kdl");
@@ -92,6 +97,7 @@ int main() {
   TestTheAppSocketIsInTheAppsFolder();
   TestTheWorkersFolderHoldsTheReconnectSockets();
   TestTheWindowRecordIsInTheCoreFolder();
+  TestTheAppsRecordIsInTheCoreFolderBesideTheWindowRecord();
   TestTheStartupFileIsInTheMachineSettings();
   TestAFontFileIsInItsBundle();
   return check_status();

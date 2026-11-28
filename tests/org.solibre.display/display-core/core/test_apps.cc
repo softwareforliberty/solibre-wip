@@ -1,6 +1,7 @@
-// Covers: scene-workers R17, R23, R47
+// Covers: scene-workers R17, R23, R47; desktop R7, R13, R14, R17
 //
-// The app connections the core holds: the limit of 16, the session number of
+// The app connections the core holds: the limit of 16 with the desktop's
+// outside it and 8 of them unidentified, what each is, the session number of
 // each next worker, the crashes that count, and the windows awaited again.
 #include "core/apps.h"
 
@@ -10,6 +11,7 @@
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "core/focus_rules.h"
 #include "core/windows.h"
 
 // The times and counts are the cases' own.
@@ -18,11 +20,13 @@ namespace {
 
 using solibre::display::AppId;
 using solibre::display::AppTable;
+using solibre::display::Connection;
 using solibre::testing::Expect;
 
 // A new app, which the table must have room for.
-AppId NewApp(AppTable &table) {
-  const auto app = table.Add(100);
+AppId NewApp(AppTable &table, Connection kind = Connection::kUnidentified,
+             std::size_t index = 0) {
+  const auto app = table.Add(100, kind, index);
   Expect(app.has_value());
   return app.value_or(0);
 }
@@ -31,22 +35,87 @@ void TestTheSeventeenthAppIsRefusedAndARemovedOneMakesRoom() {
   AppTable table;
   AppId first = 0;
   for (std::size_t count = 0; count < 16; ++count) {
+    const AppId app = NewApp(table, Connection::kFoundApp, count);
+    if (count == 0) {
+      first = app;
+    }
+  }
+  Expect(!table.Add(100, Connection::kFoundApp, 16).has_value());
+  Expect(table.Size() == 16);
+  table.Remove(first);
+  Expect(table.Find(first) == nullptr);
+  Expect(table.Add(100, Connection::kFoundApp, 16).has_value());
+}
+
+// Covers: desktop R7, R13
+void TestTheDesktopsConnectionIsOutsideTheSixteen() {
+  AppTable table;
+  for (std::size_t count = 0; count < 16; ++count) {
+    NewApp(table, Connection::kFoundApp, count);
+  }
+  const auto desktop = table.Add(5, Connection::kDesktop);
+  Expect(desktop.has_value());
+  Expect(table.Size() == 17);
+  Expect(table.Desktop() == desktop);
+  // The limit still counts the sixteen alone.
+  Expect(!table.Add(100, Connection::kFoundApp, 16).has_value());
+  Expect(!table.Add(100).has_value());
+}
+
+// Covers: desktop R7, R14
+void TestAFoundAppsConnectionIsFoundByItsPlaceAndOnlyWhileItsRunIsCurrent() {
+  AppTable table;
+  const AppId one = NewApp(table, Connection::kFoundApp, 3);
+  const AppId two = NewApp(table, Connection::kFoundApp, 5);
+  Expect(table.FoundApp(3) == one);
+  Expect(table.FoundApp(5) == two);
+  Expect(!table.FoundApp(4).has_value());
+  // A stopped app's leftover is no longer its current run's connection.
+  table.Find(one)->kind = Connection::kStoppedApp;
+  Expect(!table.FoundApp(3).has_value());
+  Expect(table.Find(one)->kind == Connection::kStoppedApp);
+  // The place is free for the next run's.
+  const AppId again = NewApp(table, Connection::kFoundApp, 3);
+  Expect(table.FoundApp(3) == again);
+  Expect(!table.Desktop().has_value());
+}
+
+// Covers: desktop R17
+void TestAtMostEightConnectionsAreUnidentified() {
+  AppTable table;
+  AppId first = 0;
+  for (std::size_t count = 0; count < 8; ++count) {
     const AppId app = NewApp(table);
     if (count == 0) {
       first = app;
     }
   }
   Expect(!table.Add(100).has_value());
-  Expect(table.Size() == 16);
+  // Room is left for a found app's, and a removed one makes room again.
+  Expect(table.Add(100, Connection::kFoundApp, 0).has_value());
   table.Remove(first);
-  Expect(table.Find(first) == nullptr);
   Expect(table.Add(100).has_value());
+  Expect(!table.Add(100).has_value());
+}
+
+// Covers: desktop R17
+void TestTheSixteenCountEveryKindButTheDesktop() {
+  AppTable table;
+  for (std::size_t count = 0; count < 8; ++count) {
+    NewApp(table);
+  }
+  for (std::size_t count = 0; count < 8; ++count) {
+    NewApp(table, Connection::kFoundApp, count);
+  }
+  Expect(!table.Add(100, Connection::kFoundApp, 8).has_value());
+  Expect(table.Add(100, Connection::kDesktop).has_value());
 }
 
 void TestAnAppKeepsThePidOfItsPeer() {
   AppTable table;
   const auto first = table.Add(321);
   const auto second = table.Add(654);
+  Expect(table.Find(first.value_or(0))->kind == Connection::kUnidentified);
   Expect(table.Find(first.value_or(0))->peer_pid == 321);
   Expect(table.Find(second.value_or(0))->peer_pid == 654);
 }
@@ -154,6 +223,10 @@ void TestAwaitingForAnAppThatIsGoneChangesNothing() {
 
 int main() {
   TestTheSeventeenthAppIsRefusedAndARemovedOneMakesRoom();
+  TestTheDesktopsConnectionIsOutsideTheSixteen();
+  TestAFoundAppsConnectionIsFoundByItsPlaceAndOnlyWhileItsRunIsCurrent();
+  TestAtMostEightConnectionsAreUnidentified();
+  TestTheSixteenCountEveryKindButTheDesktop();
   TestAnAppKeepsThePidOfItsPeer();
   TestTheSessionNumberCountsTheWorkersStarted();
   TestAFourthCrashWithinAMinuteOfTheFirstOfThreeIsTheLast();

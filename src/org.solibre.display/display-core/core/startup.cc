@@ -17,9 +17,9 @@ namespace solibre::display {
 namespace {
 
 constexpr std::string_view kInvalid = "invalid startup file";
+constexpr std::string_view kDesktopNode = "desktop";
 constexpr std::string_view kClientNode = "test-client";
-constexpr std::string_view kDemoNode = "app";
-constexpr std::string_view kDemoName = "org.solibre.demo";
+constexpr std::string_view kAppNode = "app";
 
 // The node's one argument, a string, when the node has nothing else.
 const std::string *OnlyArgument(const kdl::Node &node) {
@@ -30,21 +30,37 @@ const std::string *OnlyArgument(const kdl::Node &node) {
   return std::get_if<std::string>(&node.arguments.front().data);
 }
 
-// What the node asks for, when it is `test-client "<title>"` or `app
-// "org.solibre.demo"` and nothing else.
+bool Bare(const kdl::Node &node) {
+  return !node.type && !node.has_children && node.properties.empty() &&
+         node.arguments.empty();
+}
+
+// What the node asks for, when it is `desktop`, `test-client "<title>"` or
+// `app "<id>"` and nothing else.
 std::optional<StartupEntry> EntryOf(const kdl::Node &node) {
+  if (node.name == kDesktopNode && Bare(node)) {
+    return StartupEntry{StartupEntry::Kind::kDesktop, {}};
+  }
   const std::string *argument = OnlyArgument(node);
-  if (argument == nullptr) {
+  if (argument == nullptr || argument->empty()) {
     return std::nullopt;
   }
-  if (node.name == kClientNode && !argument->empty() &&
-      argument->size() <= kMaxStartupTitle) {
-    return StartupEntry{AppProgram::kTestClient, *argument};
+  if (node.name == kClientNode && argument->size() <= kMaxStartupTitle) {
+    return StartupEntry{StartupEntry::Kind::kTestClient, *argument};
   }
-  if (node.name == kDemoNode && *argument == kDemoName) {
-    return StartupEntry{AppProgram::kDemo, {}};
+  if (node.name == kAppNode) {
+    return StartupEntry{StartupEntry::Kind::kApp, *argument};
   }
   return std::nullopt;
+}
+
+// Whether the entry repeats one that is allowed once.
+bool Repeats(const StartupEntry &entry,
+             const std::vector<StartupEntry> &entries) {
+  return entry.kind != StartupEntry::Kind::kTestClient &&
+         std::ranges::any_of(entries, [&entry](const StartupEntry &seen) {
+           return seen.kind == entry.kind && seen.text == entry.text;
+         });
 }
 
 }  // namespace
@@ -64,11 +80,7 @@ std::expected<std::vector<StartupEntry>, std::string> ReadStartupFile(
   }
   for (const kdl::Node &node : document->nodes) {
     auto entry = EntryOf(node);
-    // The demo is named once.
-    if (!entry || (entry->program == AppProgram::kDemo &&
-                   std::ranges::any_of(entries, [](const StartupEntry &seen) {
-                     return seen.program == AppProgram::kDemo;
-                   }))) {
+    if (!entry || Repeats(*entry, entries)) {
       return std::unexpected(std::string(kInvalid));
     }
     entries.push_back(*std::move(entry));

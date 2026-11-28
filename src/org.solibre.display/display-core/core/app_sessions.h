@@ -186,6 +186,14 @@ class AppSessions {
   /// The earliest time something here is due.
   [[nodiscard]] std::optional<Millis> NextDeadline() const;
 
+  /// The found apps and their runs, and the pids of the processes that run:
+  /// the apps' in dock order, and the desktop's, 0 while it doesn't (R21).
+  [[nodiscard]] const AppModel &Apps() const { return model_; }
+  [[nodiscard]] std::vector<std::int32_t> Pids() const { return model_.Pids(); }
+  [[nodiscard]] std::int32_t DesktopPid() const {
+    return desktop_ == DesktopRun::kRunning ? desktop_pid_ : 0;
+  }
+
   /// The focused app, which changes nothing and calls no action.
   [[nodiscard]] std::optional<std::size_t> FocusedApp() const {
     return model_.Focused();

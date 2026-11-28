@@ -140,12 +140,17 @@ desktop and later GUI tasks, and the developer through `make run` and
   file invalid (`invalid startup file`). The core
   starts it as R20 there starts a test client, through `start-app` with
   `program` `demo`. The shipped `startup.kdl` holds only that node.
+  Now: desktop R32, Startup file: an `app` node takes any found app's id,
+  once per id, and the core starts it through its activation (desktop R17),
+  which uses `start-bundle`; the shipped `startup.kdl` holds only `desktop`.
 - **R6:** The process helper's `start-app` ([Process interface](#process-interface))
   takes `program`: `test-client` starts the test client with its title, as
   scene-workers R10 says, and an empty `title` with it gives `EINVAL`;
   `demo` starts `/system/current/applications/demo.app/demo` as `app` (a
   started process) with no argument, and a non-empty `title` with it gives
   `EINVAL`. It starts no other program.
+  Now: desktop R10, R12: `start-app` is `start-test-client`, without
+  `program`, and the demo is started through `start-bundle` like any app.
 - **R7:** libunibreak (line, word and grapheme breaks) and SheenBidi (bidi)
   are vendored pristine as [Vendored libraries](#vendored-libraries) says,
   each fetched as gui-toolchain R7 says and verified by SHA-256, built from
@@ -161,6 +166,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   and [Process interface](#process-interface). scene-workers' and
   seat-helper-split's rules for version 1 hold for version 2 unless this
   spec changes them.
+  Now: desktop R10 to R12: `processes` is version 3.
 - **R9:** The test client speaks version 2 and answers each `ping` with its
   `pong`. Its window is created with
   `resizable` false, its root has `direction` `none`, and it draws exactly
@@ -626,6 +632,9 @@ desktop and later GUI tasks, and the developer through `make run` and
 `start-app`: its `title` is 0 to 64 bytes, and it gains `program`
 (`test-client`, `demo`) (R6).
 
+Now: desktop R10 to R12: version 3, which replaces `start-app` by
+`start-test-client` and adds `start-bundle` and `start-desktop`.
+
 ### Scene nodes
 
 Every kind has the **common** properties: `role` and `label` (as version
@@ -888,7 +897,7 @@ pinned at the releases the table names. Each links only musl.
 | --- | --- | --- |
 | core | `display-core: app of worker <pid> is not responding` | R48 |
 | core | `display-core: app of worker <pid> is responding` | the mark goes |
-| core | `display-core: cannot start the demo: <strerror>` | carries on |
+| core | `display-core: cannot start the demo: <strerror>` (Now: desktop R13: `display-core: cannot start <app id>: <strerror>`) | carries on |
 | demo | `demo: cannot connect to the display` | exit 1 |
 | demo | `demo: cannot make the window` | exit 1 |
 | demo | `demo: <cause>` (`LastFailure`: `the display's version is not one the toolkit speaks`, `cannot receive: errno <n>`, `bad message: <problem>`, `cannot send: errno <n>`, `cannot encode a message: <problem>`) | exit 1, after `Run` |
@@ -1155,3 +1164,5 @@ None.
 | 2026-11-28 | Theme additions | A `Now: desktop R59` line: the desktop's additions are required too, after these. | desktop R67 (rebuild-1 entry 8). |
 | 2026-11-28 | R4 | A `Now: desktop R5, R6` line: the core reads the manifest at its start. | desktop R67 (rebuild-2 entry 12). |
 | 2026-11-28 | Assumptions | The line on shortcuts using Ctrl gains a `Now: desktop R29` line: Ctrl is the field keys', Command reaches the guest as Super, and desktop shortcuts use Super. | desktop R67 (rebuild-2 entry 16). |
+| 2026-11-28 | R6, R8, Process interface | `Now: desktop R10 to R12` lines: `start-test-client` and `start-bundle` in place of `start-app`; `processes` is version 3. | desktop R67 (rebuild-3 entry 18). |
+| 2026-11-28 | R5, Messages | A `Now: desktop R32` line on R5 and a `Now: desktop R13` note on the demo's start message: an `app` node names any found app. | desktop R67 (rebuild-3 entry 20). |

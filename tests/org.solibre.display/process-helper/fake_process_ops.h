@@ -3,6 +3,8 @@
 #ifndef SOLIBRE_DISPLAY_TESTS_FAKE_PROCESS_OPS_H_
 #define SOLIBRE_DISPLAY_TESTS_FAKE_PROCESS_OPS_H_
 
+#include <fcntl.h>
+
 #include <cstdint>
 #include <expected>
 #include <set>
@@ -13,14 +15,28 @@
 #include <vector>
 
 #include "core/processes.h"
+#include "kit/unique_fd.h"
+#include "protocol/processes.h"
 
 namespace solibre::display {
 
-/// One start the fake was asked for.
+/// One start the fake was asked for; `image` says whether it was given the
+/// descriptor of a program.
 struct StartCall {
   Program program = Program::kWorker;
+  bool image = false;
   std::vector<int> fds;
   std::string argument;
+  friend bool operator==(const StartCall &, const StartCall &) = default;
+};
+
+/// One entry the fake was asked to open.
+struct OpenCall {
+  protocol::processes::BundleRoot root =
+      protocol::processes::BundleRoot::kEdition;
+  std::string folder;
+  std::string entry;
+  friend bool operator==(const OpenCall &, const OpenCall &) = default;
 };
 
 class FakeProcessOps : public ProcessOps {
@@ -29,10 +45,22 @@ class FakeProcessOps : public ProcessOps {
     return fd != not_a_socket_;
   }
 
+  [[nodiscard]] std::expected<kit::UniqueFd, int> OpenEntry(
+      protocol::processes::BundleRoot root, std::string_view folder,
+      std::string_view entry) override {
+    opens_.push_back(OpenCall{root, std::string(folder), std::string(entry)});
+    if (open_error_ != 0) {
+      return std::unexpected(open_error_);
+    }
+    // open is variadic in its C declaration.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+    return kit::UniqueFd(::open("/dev/null", O_PATH | O_CLOEXEC));
+  }
+
   [[nodiscard]] std::expected<std::int32_t, int> Start(
-      Program program, std::span<const int> fds,
+      Program program, const kit::UniqueFd &image, std::span<const int> fds,
       std::string_view argument) override {
-    starts_.push_back(StartCall{program,
+    starts_.push_back(StartCall{program, image.Valid(),
                                 std::vector<int>(fds.begin(), fds.end()),
                                 std::string(argument)});
     if (start_error_ != 0) {
@@ -87,6 +115,8 @@ class FakeProcessOps : public ProcessOps {
 
   void RejectAsASocket(int fd) { not_a_socket_ = fd; }
   void FailStartsWith(int error) { start_error_ = error; }
+  void FailOpensWith(int error) { open_error_ = error; }
+  [[nodiscard]] const std::vector<OpenCall> &Opens() const { return opens_; }
   void FailSignalsWith(int error) { signal_error_ = error; }
   /// Makes each sweep report that some processes remain.
   void LeaveSomeRemaining() { some_remain_ = true; }
@@ -101,6 +131,8 @@ class FakeProcessOps : public ProcessOps {
  private:
   int not_a_socket_ = -2;
   int start_error_ = 0;
+  int open_error_ = 0;
+  std::vector<OpenCall> opens_;
   int signal_error_ = 0;
   bool some_remain_ = false;
   int sweeps_ = 0;

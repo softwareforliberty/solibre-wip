@@ -28,12 +28,21 @@ class ProcessRequests : public Interface {
   virtual void Signal(const ProcessPurpose &purpose,
                       const protocol::processes::Signal &signal) = 0;
 
-  /// Sends `start-app` for `program` (the test client with this title, or
-  /// the demo with none), to be answered with `purpose`. `EINVAL`, sending
-  /// nothing, for a title the protocol can't carry.
-  virtual std::expected<void, int> StartApp(
-      const ProcessPurpose &purpose, protocol::processes::AppProgram program,
-      const std::string &title) = 0;
+  /// Sends `start-test-client` with this title, to be answered with
+  /// `purpose`. `EINVAL`, sending nothing, for a title the protocol can't
+  /// carry.
+  virtual std::expected<void, int> StartTestClient(
+      const ProcessPurpose &purpose, const std::string &title) = 0;
+
+  /// Sends `start-bundle` or `start-desktop`, with the helper's end of the
+  /// app's connection, which is the client's until the reply. `EINVAL`,
+  /// sending nothing, for strings the protocol can't carry.
+  virtual std::expected<void, int> StartBundle(
+      const ProcessPurpose &purpose, protocol::processes::BundleRoot root,
+      const std::string &folder, const std::string &entry,
+      kit::UniqueFd app) = 0;
+  virtual void StartDesktop(const ProcessPurpose &purpose,
+                            kit::UniqueFd app) = 0;
 };
 
 }  // namespace solibre::display

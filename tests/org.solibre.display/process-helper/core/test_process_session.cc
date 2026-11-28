@@ -1,4 +1,4 @@
-// Covers: seat-helper-split R9, R10, R11, R12, R13
+// Covers: seat-helper-split R9, R10, R11, R12, R13; desktop R10
 //
 // The process helper's session against a fake port: the `hello` exchange,
 // `claim` first and once, its `ok` and `gone`s, the dispatch of each request,
@@ -10,6 +10,7 @@
 #include <fcntl.h>
 
 #include <signal.h>  // NOLINT(modernize-deprecated-headers)
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -54,7 +55,7 @@ processes::Claim ClaimOf(std::int32_t worker) {
 
 // The core's `hello`, and then its claim, which the session wants first.
 void Greet(Fixture &fixture) {
-  static_cast<void>(fixture.session.Receive(processes::Hello{2, 2}));
+  static_cast<void>(fixture.session.Receive(processes::Hello{3, 3}));
 }
 
 ProcessStep Claim(Fixture &fixture, processes::Claim claim = EmptyClaim()) {
@@ -72,6 +73,15 @@ processes::StartWorker WorkerRequest() {
   processes::StartWorker request;
   request.app = OpenDescriptor();
   request.channel = OpenDescriptor();
+  return request;
+}
+
+processes::StartBundle BundleRequest() {
+  processes::StartBundle request;
+  request.root = processes::BundleRoot::kEdition;
+  request.folder = "one.app";
+  request.entry = "run";
+  request.app = OpenDescriptor();
   return request;
 }
 
@@ -114,7 +124,7 @@ void TestACommonVersionIsAgreedAndNoCommonVersionEndsTheConnection() {
   CHECK(step.send.empty());
   CHECK(!step.end);
   Fixture disagreed;
-  ExpectEnds(disagreed.session.Receive(processes::Hello{3, 4}));
+  ExpectEnds(disagreed.session.Receive(processes::Hello{4, 5}));
 }
 
 void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
@@ -125,13 +135,13 @@ void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
 void TestASecondHelloEndsTheConnection() {
   Fixture fixture;
   Greet(fixture);
-  ExpectEnds(fixture.session.Receive(processes::Hello{2, 2}));
+  ExpectEnds(fixture.session.Receive(processes::Hello{3, 3}));
 }
 
 void TestTheFirstRequestMustBeAClaim() {
   Fixture fixture;
   Greet(fixture);
-  ExpectEnds(fixture.session.Receive(processes::StartApp{"One"}));
+  ExpectEnds(fixture.session.Receive(processes::StartTestClient{"One"}));
   CHECK(fixture.ops.Starts().empty());
   Fixture signals;
   Greet(signals);
@@ -209,7 +219,7 @@ void TestAStartWorkerGivesItsPidAndLeavesTheGateShut() {
 void TestTheGateOpensOnlyOnceTheReplyIsSent() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
-  static_cast<void>(fixture.session.Receive(processes::StartApp{"One"}));
+  static_cast<void>(fixture.session.Receive(processes::StartTestClient{"One"}));
   fixture.session.Delivered(true);
   CHECK(fixture.ops.Released() == std::vector<std::int32_t>{100});
   CHECK(fixture.ops.Abandoned().empty());
@@ -227,6 +237,37 @@ void TestAReplyThatWasNotSentClosesTheGateUnwritten() {
   CHECK(fixture.ops.Released().empty());
 }
 
+void TestAStartBundleGivesItsPidAndOpensTheGateOnlyOnceTheReplyIsSent() {
+  Fixture fixture;
+  static_cast<void>(Claim(fixture));
+  const ProcessStep step = fixture.session.Receive(BundleRequest());
+  const auto *reply = Only<processes::Reply>(step);
+  CHECK(reply != nullptr);
+  if (reply != nullptr) {
+    CHECK(reply->status == processes::ReplyStatus::kOk);
+    CHECK(reply->value == 100);
+  }
+  CHECK(fixture.ops.Released().empty());
+  fixture.session.Delivered(true);
+  CHECK(fixture.ops.Released() == std::vector<std::int32_t>{100});
+}
+
+void TestAStartBundleThatCannotBeOpenedRepliesItsErrnoAndLeavesNoGate() {
+  Fixture fixture;
+  fixture.ops.FailOpensWith(ELOOP);
+  static_cast<void>(Claim(fixture));
+  const ProcessStep step = fixture.session.Receive(BundleRequest());
+  const auto *reply = Only<processes::Reply>(step);
+  CHECK(reply != nullptr);
+  if (reply != nullptr) {
+    CHECK(reply->status == processes::ReplyStatus::kError);
+    CHECK(reply->value == static_cast<std::uint32_t>(ELOOP));
+  }
+  fixture.session.Delivered(true);
+  CHECK(fixture.ops.Released().empty());
+  CHECK(!step.end);
+}
+
 void TestARequestThatStartsNothingLeavesNoGateToOpen() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
@@ -238,7 +279,7 @@ void TestARequestThatStartsNothingLeavesNoGateToOpen() {
 void TestASignalIsAnsweredByTheProcesses() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
-  static_cast<void>(fixture.session.Receive(processes::StartApp{"One"}));
+  static_cast<void>(fixture.session.Receive(processes::StartTestClient{"One"}));
   const ProcessStep step =
       fixture.session.Receive(processes::Signal{100, SIGKILL});
   ExpectOk(step);
@@ -248,7 +289,7 @@ void TestASignalIsAnsweredByTheProcesses() {
 void TestAProcessThisConnectionStartedEndsWithAnEnded() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
-  static_cast<void>(fixture.session.Receive(processes::StartApp{"One"}));
+  static_cast<void>(fixture.session.Receive(processes::StartTestClient{"One"}));
   const ProcessStep step =
       fixture.session.Reaped(100, processes::EndedHow::kKilled, 9);
   const auto *ended = Only<processes::Ended>(step);
@@ -313,7 +354,7 @@ void TestStoppingThenFinishBeforeAnyClaimSweeps() {
 void TestFinishClosesAGateThatStillWaits() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
-  static_cast<void>(fixture.session.Receive(processes::StartApp{"One"}));
+  static_cast<void>(fixture.session.Receive(processes::StartTestClient{"One"}));
   static_cast<void>(fixture.session.Finish());
   CHECK(fixture.ops.Abandoned() == std::vector<std::int32_t>{100});
   CHECK(fixture.ops.Released().empty());
@@ -336,6 +377,8 @@ int main() {
   TestAStartWorkerGivesItsPidAndLeavesTheGateShut();
   TestTheGateOpensOnlyOnceTheReplyIsSent();
   TestAReplyThatWasNotSentClosesTheGateUnwritten();
+  TestAStartBundleGivesItsPidAndOpensTheGateOnlyOnceTheReplyIsSent();
+  TestAStartBundleThatCannotBeOpenedRepliesItsErrnoAndLeavesNoGate();
   TestARequestThatStartsNothingLeavesNoGateToOpen();
   TestASignalIsAnsweredByTheProcesses();
   TestAProcessThisConnectionStartedEndsWithAnEnded();

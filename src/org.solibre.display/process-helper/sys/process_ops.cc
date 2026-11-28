@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <grp.h>
+#include <linux/openat2.h>
 #include <poll.h>
 #include <solibre/identities.h>
 #include <solibre/paths.h>
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <ctime>
 #include <expected>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -36,7 +38,7 @@
 #include "helper-common/sys/path_join.h"
 #include "kit/unique_fd.h"
 #include "protocol/processes.h"
-#include "sys/dir_names.h"
+#include "sys/programs.h"
 
 // The PR_ constants and the system call numbers come from the kernel's
 // headers behind <sys/prctl.h> and <sys/syscall.h>.
@@ -132,25 +134,13 @@ bool BecomeIdentity(Ids ids) {
 }
 // GCOVR_EXCL_STOP
 
-// Writes the gate's byte with SIGPIPE blocked, so that a child that has gone
-// does not end the helper with it, and clears the one it raised: it is for
-// the thread that wrote. Gives the errno of a write that fails.
+// Writes the gate's byte, without a signal for a child that has gone. Gives
+// the errno of a write that fails.
 std::expected<void, int> OpenGate(int gate_write) {
-  sigset_t pipe_only;
-  sigemptyset(&pipe_only);
-  sigaddset(&pipe_only, SIGPIPE);
-  sigset_t before;
-  // Blocking a signal in this thread cannot fail for a valid set.
-  pthread_sigmask(SIG_BLOCK, &pipe_only, &before);
   const char go = 'g';
-  const bool written = ::write(gate_write, &go, 1) == 1;
-  const int error = errno;
-  if (!written && error == EPIPE) {
-    const timespec no_wait{};
-    sigtimedwait(&pipe_only, nullptr, &no_wait);
-  }
-  pthread_sigmask(SIG_SETMASK, &before, nullptr);
-  return written ? std::expected<void, int>() : std::unexpected(error);
+  return ::send(gate_write, &go, 1, MSG_NOSIGNAL) == 1
+             ? std::expected<void, int>()
+             : std::unexpected(errno);
 }
 
 // The value of a socket option, or -1.
@@ -223,21 +213,20 @@ std::expected<void, int> SignalAs(int pidfd, uid_t uid, int signal) {
 // when it cannot be listed.
 std::optional<std::vector<std::string>> ProcessNames(
     const std::string &folder) {
-  // open is variadic in its C declaration.
-  const kit::UniqueFd opened(
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-      ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-  if (!opened.Valid()) {
+  std::error_code error;
+  std::vector<std::string> names;
+  const std::filesystem::directory_iterator end;
+  for (std::filesystem::directory_iterator each(folder, error);
+       !error && each != end; each.increment(error)) {
+    std::string name = each->path().filename().string();
+    if (name.find_first_not_of("0123456789") == std::string::npos) {
+      names.push_back(std::move(name));
+    }
+  }
+  if (error) {
     return std::nullopt;
   }
-  auto names = NamesIn(opened.Get());
-  if (!names) {
-    return std::nullopt;
-  }
-  std::erase_if(*names, [](const std::string &name) {
-    return name.find_first_not_of("0123456789") != std::string::npos;
-  });
-  return std::move(*names);
+  return names;
 }
 
 // The child of `EndEveryProcessWith`: never signals as root, so a failed
@@ -273,22 +262,12 @@ std::optional<siginfo_t> ChildChange(pid_t child) {
   return std::nullopt;
 }
 
-// The name each program is started under, by `Program`.
-constexpr std::array<std::string_view, 3> kNames{
-    kWorkerCommand, kTestClientCommand, kDemoCommand};
-
 }  // namespace
 
-ProcessTable::ProcessTable(kit::UniqueFd worker_program,
-                           kit::UniqueFd test_client_program,
-                           kit::UniqueFd demo_program, Ids worker, Ids app,
-                           std::string_view processes_folder,
+ProcessTable::ProcessTable(Programs programs, std::string_view processes_folder,
                            PidfdOpener open_pidfd, EveryoneEnder end_everyone,
                            std::chrono::milliseconds sweep_time)
-    : programs_{std::move(worker_program), std::move(test_client_program),
-                std::move(demo_program)},
-      worker_(worker),
-      app_(app),
+    : programs_(std::move(programs)),
       processes_folder_(processes_folder),
       open_pidfd_(open_pidfd),
       end_everyone_(end_everyone),
@@ -338,25 +317,37 @@ bool ProcessTable::IsConnectedSeqpacket(int fd) {
          ::getpeername(fd, reinterpret_cast<sockaddr *>(&peer), &size) == 0;
 }
 
+std::expected<kit::UniqueFd, int> ProcessTable::OpenEntry(
+    protocol::processes::BundleRoot root, std::string_view folder,
+    std::string_view entry) {
+  return OpenProgram(JoinPath({root == protocol::processes::BundleRoot::kEdition
+                                   ? SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS
+                                   : SOLIBRE_PATH_APPLICATIONS,
+                               folder, entry}),
+                     RESOLVE_NO_SYMLINKS);
+}
+
 std::expected<std::int32_t, int> ProcessTable::Start(
-    Program program, std::span<const int> fds, std::string_view argument) {
+    Program program, const kit::UniqueFd &given, std::span<const int> fds,
+    std::string_view argument) {
   if (fds.size() > kMostDescriptors) {
     return std::unexpected(EINVAL);
   }
-  const kit::UniqueFd &image = programs_.at(static_cast<std::size_t>(program));
+  const ProgramEntry &entry = programs_.at(static_cast<std::size_t>(program));
+  const kit::UniqueFd &image = given.Valid() ? given : entry.image;
   if (!image.Valid()) {
     return std::unexpected(ENOENT);
   }
-  const Ids ids = program == Program::kWorker ? worker_ : app_;
+  const Ids ids = entry.ids;
   // Everything the child needs is made before the fork, which leaves it
   // nothing to allocate.
-  std::string name(kNames.at(static_cast<std::size_t>(program)));
+  std::string name(entry.name);
   std::string text(argument);
   const std::array<char *, 3> argv{
       name.data(), text.empty() ? nullptr : text.data(), nullptr};
   const std::array<char *, 1> envp{nullptr};
   std::array<int, 2> ends{-1, -1};
-  if (::pipe2(ends.data(), O_CLOEXEC) != 0) {
+  if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends.data()) != 0) {
     return std::unexpected(errno);
   }
   kit::UniqueFd gate_read(ends.at(0));
@@ -407,8 +398,8 @@ bool ProcessTable::Claim(std::int32_t pid, Program program) {
   if (children_.contains(pid) || claimed_.contains(pid)) {
     return false;
   }
-  const std::array<uid_t, 1> wanted{program == Program::kWorker ? worker_.uid
-                                                                : app_.uid};
+  const std::array<uid_t, 1> wanted{
+      programs_.at(static_cast<std::size_t>(program)).ids.uid};
   auto found = Verify(pid, wanted);
   if (!found) {
     return false;
@@ -491,8 +482,7 @@ std::optional<ProcessTable::Child> ProcessTable::Verify(
 }
 
 bool ProcessTable::EndIfOurs(const std::string &name) const {
-  const std::array<uid_t, 2> ours{worker_.uid, app_.uid};
-  const auto found = Verify(PidOf(name), ours);
+  const auto found = Verify(PidOf(name), Identities());
   if (!found) {
     return false;
   }
@@ -501,9 +491,18 @@ bool ProcessTable::EndIfOurs(const std::string &name) const {
   return true;
 }
 
+std::array<uid_t, 3> ProcessTable::Identities() const {
+  const auto uid = [this](Program program) {
+    return programs_.at(static_cast<std::size_t>(program)).ids.uid;
+  };
+  return {uid(Program::kWorker), uid(Program::kApp), uid(Program::kDesktop)};
+}
+
 std::optional<std::size_t> ProcessTable::KillRound() const {
-  const bool worker_done = end_everyone_(worker_.uid);
-  const bool app_done = end_everyone_(app_.uid);
+  bool done = true;
+  for (const uid_t uid : Identities()) {
+    done = end_everyone_(uid) && done;
+  }
   const auto names = ProcessNames(processes_folder_);
   if (!names) {
     return std::nullopt;
@@ -512,7 +511,7 @@ std::optional<std::size_t> ProcessTable::KillRound() const {
   return static_cast<std::size_t>(std::ranges::count_if(
              *names,
              [this](const std::string &name) { return EndIfOurs(name); })) +
-         (worker_done && app_done ? 0 : 1);
+         (done ? 0 : 1);
 }
 
 bool ProcessTable::EndDisplayProcesses() {

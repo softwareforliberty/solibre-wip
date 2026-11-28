@@ -1,7 +1,7 @@
 // What the core keeps of each app connection for as long as it holds it
-// (R17, R23, R47): the session number of its next worker, its recent crashes,
-// its current worker, and the windows its new worker has yet to create again.
-// Pure.
+// (R17, R23, R47; desktop R7, R13, R14, R17): what it is, the session number
+// of its next worker, its recent crashes, its current worker, and the windows
+// its new worker has yet to create again. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_APPS_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_APPS_H_
 
@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "crash_count.h"
+#include "focus_rules.h"
 #include "windows.h"
 
 namespace solibre::display {
@@ -26,6 +27,12 @@ struct Awaited {
 };
 
 struct AppState {
+  /// What the connection is: a found app's current run, a stopped found
+  /// app's leftover (kept by the windows it still has), the desktop's, or one
+  /// the core took on the app socket.
+  Connection kind = Connection::kUnidentified;
+  /// The found app's place in dock order, for a found app's connection.
+  std::size_t index = 0;
   /// The process the connection came from, which R47's `keeps failing`
   /// names.
   std::int32_t peer_pid = 0;
@@ -42,14 +49,22 @@ class AppTable {
  public:
   using Millis = std::int64_t;
 
-  /// App connections the core holds at most (R17).
+  /// App connections the core holds at most (R17), the desktop's apart, and
+  /// the most of them that no app started (desktop R17).
   static constexpr std::size_t kMaxApps = 16;
+  static constexpr std::size_t kMaxUnidentified = 8;
   /// A window the new worker must create again within this long (R47).
   static constexpr Millis kRecreate = 5000;
 
-  /// Holds a new app connection from the process `peer_pid` and gives its
-  /// id; nothing at the limit.
-  [[nodiscard]] std::optional<AppId> Add(std::int32_t peer_pid);
+  /// Holds a new app connection from the process `peer_pid`, of this kind and
+  /// for the found app at `index`, and gives its id; nothing at the limit of
+  /// 16, which the desktop's is outside, or at 8 unidentified.
+  [[nodiscard]] std::optional<AppId> Add(
+      std::int32_t peer_pid, Connection kind = Connection::kUnidentified,
+      std::size_t index = 0);
+  /// The connection of found app `index`'s current run, or the desktop's.
+  [[nodiscard]] std::optional<AppId> FoundApp(std::size_t index) const;
+  [[nodiscard]] std::optional<AppId> Desktop() const;
   [[nodiscard]] AppState *Find(AppId app);
   [[nodiscard]] const AppState *Find(AppId app) const;
   void Remove(AppId app) { apps_.erase(app); }

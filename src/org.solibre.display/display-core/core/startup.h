@@ -1,5 +1,5 @@
-// The startup file and the order the apps start in (scene-workers R20, Startup
-// file; toolkit-demo R5). Pure.
+// The startup file and the order the apps start in (scene-workers R20; desktop
+// R32, Startup file). Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_STARTUP_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_STARTUP_H_
 
@@ -12,31 +12,28 @@
 #include <utility>
 #include <vector>
 
-#include "protocol/processes.h"
-
 namespace solibre::display {
 
 /// How many nodes a startup file may hold, and a title's size in bytes.
 inline constexpr std::size_t kMaxStartupClients = 8;
 inline constexpr std::size_t kMaxStartupTitle = 64;
 
-/// The programs `start-app` starts, which an entry names itself: never read
-/// from its title.
-using AppProgram = protocol::processes::AppProgram;
-
-/// What a node of the file asks for: a `test-client` with its title, or the
-/// demo, which has none.
+/// What a node of the file asks for: the `desktop`, a `test-client` with its
+/// title, or an `app` with its id (desktop Startup file).
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the model reads.
 struct StartupEntry {
-  AppProgram program = AppProgram::kTestClient;
-  std::string title;
+  enum class Kind { kDesktop, kTestClient, kApp };
+  Kind kind = Kind::kTestClient;
+  /// The title of a test client, or the id of an app; empty for the desktop.
+  std::string text;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// The file's nodes, in order: each `test-client "<title>"`, and `app
-/// "org.solibre.demo"` once. A missing file (no text) names none; the problem
-/// of an invalid one is the parser's message or `invalid startup file`.
+/// The file's nodes, in order: `desktop` once, each `test-client "<title>"`
+/// and each `app "<id>"` once. A missing file (no text) names none; the
+/// problem of an invalid one is the parser's message or `invalid startup
+/// file`.
 [[nodiscard]] std::expected<std::vector<StartupEntry>, std::string>
 ReadStartupFile(std::optional<std::string_view> text);
 

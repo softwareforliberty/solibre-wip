@@ -180,6 +180,9 @@ developer through `make run` and `make smoke-test`.
   are apart from scene-workers' 16s, as [Limits](#limits) says.
 - **R8:** An unidentified connection keeps scene-workers' and
   toolkit-demo's behaviour, and has no app, so no app menu and no tile.
+  The core takes one only while it holds fewer than 8 unidentified
+  connections, closing any other at once as scene-workers R17 closes the
+  17th, so at least 8 of the 16 stay for found apps.
 - **R9:** A found app runs at most once: activating it (R17) while it runs
   starts nothing.
 
@@ -526,7 +529,8 @@ developer through `make run` and `make smoke-test`.
 ### Testing
 
 - **R68:** Native tests cover the manifest rules and app finding (R5, R6),
-  the helper's starts and their errors (R10 to R12) as scene-workers R64
+  app identity and its limits (R7 to R9, R13), the helper's starts and
+  their errors (R10 to R12) as scene-workers R64
   tests the helper, the focus and app model (R14 to R21, R72), menus and
   shortcuts (R22 to R30), desktop windows and rights (R34, R35, R40), alpha
   surfaces (R41), the toolkit's additions (R46 to R51) against a fake
@@ -765,6 +769,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | A shortcut | `Super+` or `Super+Shift+`, then `A` to `Z` or `0` to `9`; not `Super+Q` or `Super+W`; unique among one app's items |
 | Desktop windows | the desktop's only: one `bar`, one `dock`, at most 2 `menu` |
 | Found apps | 16 |
+| Unidentified connections | 8 of the core's 16 app connections (R8) |
 | The desktop's connection, worker and process | one each, counted in none of scene-workers' 16s, so the core holds 16 app connections and the helper 16 workers and 16 apps besides them (R7) |
 | About windows | one open (R39) |
 
@@ -999,3 +1004,5 @@ None.
 | 2026-11-28 | R14 | A stopped app's windows have no app, so counts and raises take the current run's | rebuild-2 entry 13 (spike-1 bug-reviewer 1, 8) |
 | 2026-11-28 | Definitions | Super+K's key is the first letter or digit of its level-1 and level-2 keysyms, in the active layout, else the first layout that gives one | rebuild-2 entry 16 (spike-2 spec-reviewer 6, bug-reviewer 4) |
 | 2026-11-28 | Definitions | `,` is a shortcut key too, found as letters and digits are, so Super+, matches | rebuild-2 entry 16 (spike-spec-3 spec-reviewer 1) |
+| 2026-11-28 | R8, Limits | At most 8 unidentified connections | rebuild-3 entry 20 (spike-1 security-reviewer 6) |
+| 2026-11-28 | R68 | Native tests cover R7 to R9 and R13 | rebuild-3 entry 20 (spike-spec-1 spec-reviewer 8) |

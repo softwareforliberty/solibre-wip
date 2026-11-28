@@ -21,9 +21,9 @@
 #include <vector>
 
 #include "core/display_model.h"
+#include "core/found_apps.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
-#include "core/startup.h"
 #include "core/windows.h"
 #include "drawing/draw_list.h"
 #include "drawing/theme.h"
@@ -156,9 +156,53 @@ std::expected<void, int> WorkerChannels::StartWorker(AppId app,
   return {};
 }
 
-std::expected<void, int> WorkerChannels::StartApp(std::size_t entry,
-                                                  const StartupEntry &app) {
-  return helper_->StartApp(StartsApp{entry}, app.program, app.title);
+std::expected<void, int> WorkerChannels::StartTestClient(
+    std::size_t entry, const std::string &title) {
+  return helper_->StartTestClient(StartsApp{entry}, title);
+}
+
+std::expected<kit::UniqueFd, int> WorkerChannels::MakeConnection(AppId app) {
+  std::array<int, 2> pair{};
+  if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair.data()) !=
+      0) {
+    return std::unexpected(errno);
+  }
+  apps_[app] = kit::UniqueFd(pair[0]);
+  return kit::UniqueFd(pair[1]);
+}
+
+std::expected<void, int> WorkerChannels::StartBundle(AppId app,
+                                                     std::size_t index,
+                                                     const FoundApp &found) {
+  auto theirs = MakeConnection(app);
+  if (!theirs) {
+    return std::unexpected(theirs.error());
+  }
+  const auto sent =
+      helper_->StartBundle(StartsBundle{index},
+                           found.root == BundleRoot::kEdition
+                               ? protocol::processes::BundleRoot::kEdition
+                               : protocol::processes::BundleRoot::kMachine,
+                           found.folder, found.entry, *std::move(theirs));
+  if (!sent) {
+    apps_.erase(app);
+  }
+  return sent;
+}
+
+std::expected<void, int> WorkerChannels::StartDesktop(AppId app) {
+  auto theirs = MakeConnection(app);
+  if (!theirs) {
+    return std::unexpected(theirs.error());
+  }
+  helper_->StartDesktop(StartsDesktop{}, *std::move(theirs));
+  return {};
+}
+
+bool WorkerChannels::WriteAppsRecord(const std::string &text) {
+  const auto folder = OpenFolder(places_.record_folder);
+  return folder.has_value() &&
+         ReplaceFile(folder->Get(), places_.apps_file, text).has_value();
 }
 
 void WorkerChannels::CloseChannel(WorkerId worker) {

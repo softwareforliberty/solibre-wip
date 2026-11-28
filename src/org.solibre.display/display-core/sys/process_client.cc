@@ -30,6 +30,12 @@ namespace {
 
 namespace processes = protocol::processes;
 
+// Whether the text's byte count is in the field's range.
+bool Within(const std::string &text, processes::Bounds bounds) {
+  const auto size = static_cast<std::int64_t>(text.size());
+  return size >= bounds.min && size <= bounds.max;
+}
+
 // The packet of a request that is kept: its descriptors are borrowed from the
 // queue until it is answered.
 std::expected<Outgoing, EncodeError> Encoded(const ProcessRequest &request) {
@@ -39,9 +45,13 @@ std::expected<Outgoing, EncodeError> Encoded(const ProcessRequest &request) {
         if constexpr (std::is_same_v<Request, StartWorkerRequest>) {
           return processes::Encode(
               processes::StartWorkerOut{sent.app.Get(), sent.channel.Get()});
-        } else if constexpr (std::is_same_v<Request, StartAppRequest>) {
-          return processes::Encode(
-              processes::StartApp{sent.title, sent.program});
+        } else if constexpr (std::is_same_v<Request, StartTestClientRequest>) {
+          return processes::Encode(processes::StartTestClient{sent.title});
+        } else if constexpr (std::is_same_v<Request, StartBundleRequest>) {
+          return processes::Encode(processes::StartBundleOut{
+              sent.root, sent.folder, sent.entry, sent.app.Get()});
+        } else if constexpr (std::is_same_v<Request, StartDesktopRequest>) {
+          return processes::Encode(processes::StartDesktopOut{sent.app.Get()});
         } else {
           return processes::Encode(sent);
         }
@@ -145,16 +155,36 @@ void ProcessClient::Signal(const ProcessPurpose &purpose,
   }
 }
 
-std::expected<void, int> ProcessClient::StartApp(const ProcessPurpose &purpose,
-                                                 processes::AppProgram program,
-                                                 const std::string &title) {
-  if (!processes::Encode(processes::StartApp{title, program})) {
+std::expected<void, int> ProcessClient::StartTestClient(
+    const ProcessPurpose &purpose, const std::string &title) {
+  if (!processes::Encode(processes::StartTestClient{title})) {
     return std::unexpected(EINVAL);
   }
-  if (queue_.Add(purpose, StartAppRequest{title, program})) {
+  if (queue_.Add(purpose, StartTestClientRequest{title})) {
     SendNewest();
   }
   return {};
+}
+
+std::expected<void, int> ProcessClient::StartBundle(
+    const ProcessPurpose &purpose, processes::BundleRoot root,
+    const std::string &folder, const std::string &entry, kit::UniqueFd app) {
+  if (!Within(folder, processes::kStartBundleFolder) ||
+      !Within(entry, processes::kStartBundleEntry)) {
+    return std::unexpected(EINVAL);
+  }
+  if (queue_.Add(purpose,
+                 StartBundleRequest{root, folder, entry, std::move(app)})) {
+    SendNewest();
+  }
+  return {};
+}
+
+void ProcessClient::StartDesktop(const ProcessPurpose &purpose,
+                                 kit::UniqueFd app) {
+  if (queue_.Add(purpose, StartDesktopRequest{std::move(app)})) {
+    SendNewest();
+  }
 }
 
 bool ProcessClient::Read(bool ended, std::string problem) {

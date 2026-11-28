@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "core/messages.h"
+#include "core/processes.h"
 #include "helper-common/sys/capabilities.h"
 #include "helper-common/sys/files.h"
 #include "helper-common/sys/path_join.h"
@@ -36,6 +37,9 @@ namespace {
 using solibre::display::Ids;
 using solibre::display::kLines;
 using solibre::display::Power;
+using solibre::display::Program;
+using solibre::display::ProgramEntry;
+using solibre::display::Programs;
 
 // jscpd:ignore-start (both helpers report a failure alike, and name the same
 // identities: the same budgets)
@@ -44,10 +48,9 @@ constexpr solibre::display::LayoutIds kIds{
     {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
     {SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID}};
 
-// The bundle the worker and the test client are in, and the folder of the demo
-// app.
+// The bundles the worker and the test client, and the desktop, are in.
 constexpr std::string_view kDisplayBundle = "org.solibre.display";
-constexpr std::string_view kDemoApp = "demo.app";
+constexpr std::string_view kDesktopBundle = "org.solibre.desktop";
 
 // Prints a line and gives the exit status of a failure.
 int Report(std::string_view line) {
@@ -60,20 +63,10 @@ int Fail(std::string_view what, int error) {
 }
 // jscpd:ignore-end
 
-// A program the helper starts: its name, where it is, and whether the helper
-// ends when it cannot be opened.
-struct Wanted {
-  std::string_view name;
-  std::string path;
-  bool required;
-};
-
-// The programs the helper starts, as opened files, in the order of `Program`.
-using Programs = std::array<solibre::kit::UniqueFd, 3>;
-
 // The wait for `seat/` (R8), the programs opened while the privileges that
-// find them remain, or the exit status. A demo that cannot be opened is left
-// empty (toolkit-demo R6): the start gives `ENOENT`, and the display goes on.
+// find them remain, or the exit status. A desktop that cannot be opened is
+// left empty (desktop R11): the start gives `ENOENT`, and the display goes on.
+// An app's file is opened at its start.
 std::expected<Programs, int> OpenPrograms() {
   const auto machine =
       solibre::display::OpenFolder(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE);
@@ -94,26 +87,28 @@ std::expected<Programs, int> OpenPrograms() {
   }
   const std::string folder = solibre::display::JoinPath(
       {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
-  const std::array<Wanted, 3> wanted{{
-      {solibre::display::kWorkerCommand,
-       solibre::display::JoinPath({folder, solibre::display::kWorkerCommand}),
-       true},
-      {solibre::display::kTestClientCommand,
-       solibre::display::JoinPath(
-           {folder, solibre::display::kTestClientCommand}),
-       true},
-      {solibre::display::kDemoCommand,
-       solibre::display::JoinPath({SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS,
-                                   kDemoApp, solibre::display::kDemoCommand}),
-       false},
+  const Ids worker{kIds.worker.uid, kIds.worker.gid};
+  const Ids app{kIds.app.uid, kIds.app.gid};
+  const Ids desktop{SOLIBRE_IDENTITY_DESKTOP_UID, SOLIBRE_IDENTITY_DESKTOP_GID};
+  Programs opened{{
+      {{}, worker, solibre::display::kWorkerCommand},
+      {{}, app, solibre::display::kTestClientCommand},
+      {{}, app, solibre::display::kAppCommand},
+      {{}, desktop, solibre::display::kDesktopCommand},
   }};
-  Programs opened;
-  for (std::size_t each = 0; each < wanted.size(); ++each) {
-    auto program = solibre::display::OpenProgram(wanted.at(each).path);
+  const std::string desktop_folder = solibre::display::JoinPath(
+      {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDesktopBundle});
+  for (const auto &[which, where] :
+       {std::pair{Program::kWorker, folder},
+        std::pair{Program::kTestClient, folder},
+        std::pair{Program::kDesktop, desktop_folder}}) {
+    ProgramEntry &entry = opened.at(static_cast<std::size_t>(which));
+    auto program = solibre::display::OpenProgram(
+        solibre::display::JoinPath({where, entry.name}));
     if (program) {
-      opened.at(each) = *std::move(program);
-    } else if (wanted.at(each).required) {
-      return std::unexpected(Fail(wanted.at(each).name, program.error()));
+      entry.image = *std::move(program);
+    } else if (which != Program::kDesktop) {
+      return std::unexpected(Fail(entry.name, program.error()));
     }
   }
   return opened;
@@ -175,11 +170,8 @@ int main() {
       !listening) {
     return Fail("listen", listening.error());
   }
-  auto &[worker, client, demo] = *programs;
-  solibre::display::ProcessTable table(
-      std::move(worker), std::move(client), std::move(demo),
-      Ids{kIds.worker.uid, kIds.worker.gid}, Ids{kIds.app.uid, kIds.app.gid},
-      SOLIBRE_PATH_VIRTUAL_PROCESSES);
+  solibre::display::ProcessTable table(*std::move(programs),
+                                       SOLIBRE_PATH_VIRTUAL_PROCESSES);
   solibre::display::ProcessService service(table, *std::move(children));
   const auto served =
       solibre::display::Serve(listener->Get(), stop->Get(), kIds.display.uid,

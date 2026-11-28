@@ -29,10 +29,15 @@ namespace {
 using solibre::display::HeldRequest;
 using solibre::display::ProcessPurpose;
 using solibre::display::ProcessQueue;
+using solibre::display::SignalsApp;
 using solibre::display::SignalsWorker;
-using solibre::display::StartAppRequest;
+using solibre::display::StartBundleRequest;
+using solibre::display::StartDesktopRequest;
 using solibre::display::StartsApp;
+using solibre::display::StartsBundle;
+using solibre::display::StartsDesktop;
 using solibre::display::StartsWorker;
+using solibre::display::StartTestClientRequest;
 using solibre::display::StartWorkerRequest;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
@@ -93,26 +98,52 @@ void TestARequestAfterTheClaimIsSentAtOnce() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(queue.Add(StartsApp{4}, StartAppRequest{"One"}));
+  Expect(queue.Add(StartsApp{4}, StartTestClientRequest{"One"}));
   Expect(queue.Waiting() == 1);
-  const auto *app = std::get_if<StartAppRequest>(&queue.Newest().request);
+  const auto *app =
+      std::get_if<StartTestClientRequest>(&queue.Newest().request);
   Expect(app != nullptr && app->title == "One");
 }
 
-// Covers: toolkit-demo R6
-void TestAnAppRequestKeepsItsProgramAndItsTitle() {
+// Covers: desktop R7, R10, R11
+void TestABundleAndADesktopRequestKeepTheirStringsAndTheHelpersEnd() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(queue.Add(
-      StartsApp{0},
-      StartAppRequest{
-          "", solibre::display::protocol::processes::AppProgram::kDemo}));
-  const auto *app = std::get_if<StartAppRequest>(&queue.Newest().request);
-  Expect(app != nullptr && app->title.empty());
-  Expect(app != nullptr &&
-         app->program ==
-             solibre::display::protocol::processes::AppProgram::kDemo);
+  Expect(
+      queue.Add(StartsBundle{3},
+                StartBundleRequest{
+                    solibre::display::protocol::processes::BundleRoot::kMachine,
+                    "one.app", "run", Open()}));
+  const auto *bundle = std::get_if<StartBundleRequest>(&queue.Newest().request);
+  Expect(bundle != nullptr && bundle->folder == "one.app" &&
+         bundle->entry == "run" && bundle->app.Valid());
+  Expect(bundle != nullptr &&
+         bundle->root ==
+             solibre::display::protocol::processes::BundleRoot::kMachine);
+  Expect(queue.Add(StartsDesktop{}, StartDesktopRequest{Open()}));
+  const auto *desktop =
+      std::get_if<StartDesktopRequest>(&queue.Newest().request);
+  Expect(desktop != nullptr && desktop->app.Valid());
+}
+
+// Covers: desktop R7, R11, R19
+void TestAnAnswerGivesTheBundleTheDesktopAndTheAppSignalTheirPurposes() {
+  ProcessQueue queue;
+  queue.Connected();
+  static_cast<void>(queue.Claimed());
+  Expect(
+      queue.Add(StartsBundle{3}, StartBundleRequest{{}, "a.app", "a", Open()}));
+  Expect(queue.Add(StartsDesktop{}, StartDesktopRequest{Open()}));
+  Expect(queue.Add(SignalsApp{},
+                   solibre::display::protocol::processes::Signal{5, 9}));
+  const auto first = queue.Answered();
+  Expect(first.has_value() && std::holds_alternative<StartsBundle>(*first) &&
+         std::get<StartsBundle>(*first).index == 3);
+  const auto second = queue.Answered();
+  Expect(second.has_value() && std::holds_alternative<StartsDesktop>(*second));
+  const auto third = queue.Answered();
+  Expect(third.has_value() && std::holds_alternative<SignalsApp>(*third));
 }
 
 void TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent() {
@@ -120,7 +151,7 @@ void TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent() {
   queue.Connected();
   static_cast<void>(queue.Claimed());
   Expect(queue.Add(StartsWorker{4}, StartWorkerRequest{Open(), Open()}));
-  Expect(queue.Add(StartsApp{2}, StartAppRequest{"One"}));
+  Expect(queue.Add(StartsApp{2}, StartTestClientRequest{"One"}));
   Expect(queue.Add(SignalsWorker{9},
                    solibre::display::protocol::processes::Signal{5, 15}));
   const auto first = queue.Answered();
@@ -200,7 +231,8 @@ void TestALostConnectionHoldsRequestsAgainUntilTheNextClaim() {
 int main() {
   TestARequestIsHeldUntilTheClaimIsAnswered();
   TestARequestAfterTheClaimIsSentAtOnce();
-  TestAnAppRequestKeepsItsProgramAndItsTitle();
+  TestABundleAndADesktopRequestKeepTheirStringsAndTheHelpersEnd();
+  TestAnAnswerGivesTheBundleTheDesktopAndTheAppSignalTheirPurposes();
   TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent();
   TestAnAnswerClosesTheRequestsDescriptors();
   TestALostConnectionPutsTheSentRequestsBackInFrontInOrder();

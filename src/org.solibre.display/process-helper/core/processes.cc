@@ -3,6 +3,7 @@
 #include <array>
 #include <cerrno>
 #include <csignal>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "core/messages.h"
+#include "kit/unique_fd.h"
 #include "protocol/processes.h"
 
 namespace solibre::display {
@@ -27,15 +29,21 @@ processes::Reply Refused(int error) {
 
 Started NotStarted(int error) { return Started{Refused(error), std::nullopt}; }
 
-// Starts `program` unless `held` is full, and holds its pid, which waits at
-// its gate.
+// A name that is one path segment (desktop R10).
+bool IsSegment(std::string_view name) {
+  return name != "." && name != ".." &&
+         name.find('/') == std::string_view::npos;
+}
+
+// Starts `program` unless `held` has `most`, and holds its pid, which waits
+// at its gate.
 Started StartInto(ProcessOps &ops, std::set<std::int32_t> &held,
-                  Program program, std::span<const int> fds,
-                  std::string_view argument) {
-  if (held.size() >= Processes::kMaxEach) {
+                  std::size_t most, Program program, const kit::UniqueFd &image,
+                  std::span<const int> fds, std::string_view argument) {
+  if (held.size() >= most) {
     return NotStarted(EAGAIN);
   }
-  const auto pid = ops.Start(program, fds, argument);
+  const auto pid = ops.Start(program, image, fds, argument);
   if (!pid) {
     return NotStarted(pid.error());
   }
@@ -60,21 +68,45 @@ Started Processes::Handle(processes::StartWorker request) {
       !ops_->IsConnectedSeqpacket(fds.at(1))) {
     return NotStarted(EINVAL);
   }
-  return StartInto(*ops_, workers_, Program::kWorker, fds, {});
+  return StartInto(*ops_, workers_, kMaxWorkers, Program::kWorker, {}, fds, {});
 }
 
-Started Processes::Handle(const processes::StartApp &request) {
-  // The test client takes its title as its argument and the demo none (R6).
-  const bool demo = request.program == processes::AppProgram::kDemo;
-  if (request.title.empty() == !demo) {
+Started Processes::Handle(const processes::StartTestClient &request) {
+  return StartInto(*ops_, apps_, kMaxApps, Program::kTestClient, {}, {},
+                   request.title);
+}
+
+Started Processes::Handle(processes::StartBundle request) {
+  if (!request.folder.ends_with(".app") || !IsSegment(request.folder) ||
+      !IsSegment(request.entry)) {
     return NotStarted(EINVAL);
   }
-  return StartInto(*ops_, apps_, demo ? Program::kDemo : Program::kTestClient,
-                   {}, request.title);
+  const std::array<int, 1> fds{request.app.Get()};
+  if (!ops_->IsConnectedSeqpacket(fds.at(0))) {
+    return NotStarted(EINVAL);
+  }
+  const auto image =
+      ops_->OpenEntry(request.root, request.folder, request.entry);
+  if (!image) {
+    return NotStarted(image.error());
+  }
+  return StartInto(*ops_, apps_, kMaxApps, Program::kApp, *image, fds, {});
+}
+
+Started Processes::Handle(processes::StartDesktop request) {
+  const std::array<int, 1> fds{request.app.Get()};
+  if (!desktop_.empty()) {
+    return NotStarted(EBUSY);
+  }
+  if (!ops_->IsConnectedSeqpacket(fds.at(0))) {
+    return NotStarted(EINVAL);
+  }
+  return StartInto(*ops_, desktop_, 1, Program::kDesktop, {}, fds, {});
 }
 
 processes::Reply Processes::Handle(const processes::Signal &request) {
-  if (!workers_.contains(request.pid) && !apps_.contains(request.pid)) {
+  if (!workers_.contains(request.pid) && !apps_.contains(request.pid) &&
+      !desktop_.contains(request.pid)) {
     return Refused(ESRCH);
   }
   // <csignal> gives the macro; include-cleaner cannot see through it.
@@ -88,7 +120,8 @@ processes::Reply Processes::Handle(const processes::Signal &request) {
 
 Claimed Processes::Handle(const processes::Claim &request) {
   Claimed claimed;
-  if (request.workers.empty() && request.apps.empty()) {
+  if (request.workers.empty() && request.apps.empty() &&
+      request.desktop.empty()) {
     claimed.lines = Sweep(*ops_);
     return claimed;
   }
@@ -106,14 +139,15 @@ Claimed Processes::Handle(const processes::Claim &request) {
     }
   };
   take(request.workers, Program::kWorker, workers_);
-  take(request.apps, Program::kTestClient, apps_);
+  take(request.apps, Program::kApp, apps_);
+  take(request.desktop, Program::kDesktop, desktop_);
   return claimed;
 }
 
 std::optional<processes::Ended> Processes::Ended(std::int32_t pid,
                                                  processes::EndedHow how,
                                                  std::int32_t value) {
-  if (workers_.erase(pid) == 0 && apps_.erase(pid) == 0) {
+  if (workers_.erase(pid) + apps_.erase(pid) + desktop_.erase(pid) == 0) {
     return std::nullopt;
   }
   return processes::Ended{pid, how, value};

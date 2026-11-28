@@ -147,26 +147,29 @@ Unattended decisions, each with what wasn't chosen:
   `found-app`'s `count` tells, since apps can't resize their windows. Not
   chosen: making it again at each `found-app`; a resize call apps don't
   otherwise need.
-- **The helper opens `start-bundle`'s file per request:** the root,
-  `/system/current/applications` (the edition image's mount) or
-  `/applications`, as `O_PATH | O_DIRECTORY`, with no link involved, then
-  `openat2` of `<folder>/<entry>` with `RESOLVE_BENEATH |
-  RESOLVE_NO_SYMLINKS`, then `fstat`, which gives R10's errors. Not chosen:
-  root descriptors held from the helper's start, which miss an
-  `/applications` made later and add state.
+- **The helper opens `start-bundle`'s file per request** with one
+  `openat2` of `<root>/<folder>/<entry>` from its working directory, with
+  `RESOLVE_NO_SYMLINKS`, then `fstat`, which give R10's `ELOOP`, `ENOENT`
+  and `EACCES` (`EINVAL` coming first, from the names). Not chosen: root
+  descriptors held from the helper's start, which miss an `/applications`
+  made later and add state; a root opened per request, then `openat2`
+  beneath it, which the budget had no room for.
 - **The process helper's budget (Q6)** is met by deleting `start-app`'s
   program and title rules, the demo's path and `dir_names` (the process
   names read through `std::filesystem`, only by its `std::error_code`
   overloads, a `directory_iterator` advanced with `increment(ec)`, each
   error turned into `std::expected`, so nothing throws under
   `-fno-exceptions`; `scripts/check-helper-imports.sh` allows libc++'s
-  symbols, `std::filesystem` among them, and forbids only streams, which
-  supersedes the reason scene-workers' Assumptions give against it,
-  Documents), and by tables: `Program`
+  symbols and forbids only streams, which supersedes the reason
+  scene-workers' Assumptions give against it, Documents), by a start gate that is a
+  `socketpair` written with `MSG_NOSIGNAL`, and by tables: `Program`
   indexes one array of `{image, ids, name}`, the claim and the sweep loop
   over its identities, and `start-test-client`'s title is non-empty by the
-  schema's `min=1`. Never by raising the limit or moving helper code into
-  an uncounted folder.
+  schema's `min=1`. The spike's helper held 1,998 to 2,000 lines with
+  every R10 and R11 error path handled (`EINVAL`, `ELOOP`, `EACCES`,
+  `ENOENT`, `EBUSY`); what the rebuild adds is tests, which aren't
+  counted. Never by raising the limit or moving helper code into an
+  uncounted folder.
 - **icongen reuses `tools.imagecmp.png`**, which gains colour type 6 and
   RGBA output beside its RGB `decode`. Not chosen: a second PNG decoder.
 
@@ -385,8 +388,10 @@ Unattended decisions, each with what wasn't chosen:
     (Approach). A taken press ends the core's current key repeat.
   - `apps_record` (new): R21's text from the `AppsView`.
   - `apps`: `AppTable` entries gain `kind` (found app with its index,
-    desktop, unidentified), the one record of which found app a
-    connection is; the desktop's is outside the 16.
+    `stopped-app`, desktop, unidentified), the one record of which found app a
+    connection is; `FoundApp(index)` gives only the current run's; the
+    desktop's is outside the 16, and an unidentified connection is taken
+    only while fewer than 8 are held (R8).
   - `windows`: `Window` gains `kind`; `WindowStack` keeps the three layers
     in `windows_` order, places desktop windows at their place kept on
     screen, `RaiseAll(keys)`, holds no frame top above 28 units (R40) and
@@ -956,3 +961,7 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Display core, Flows, State and concurrency | `AppSessions`' calls, its two ports `WindowView` (one snapshot) and `SessionOutput` (named actions), no `CoreOutput`; it owns `Shortcuts` and the apps record; `StartDesktop` starts the desktop's worker; the kind stays `stopped-app` | rebuild-2 entry 17 (spike-2 architecture-reviewer 1, spec-reviewer 7; spike-fix-report 6) |
 | 2026-11-28 | Display core | The calls that take `now` listed; `AppSessions` keeps no time | rebuild-2 entry 17 (spike-2 architecture-reviewer 3) |
 | 2026-11-28 | Display core | Until the worker and process interfaces of version 3 exist, the core has its own `BundleRoot` (`edition`, `machine`), `WindowKind` (in `windows.h`), and `DesktopMessage` values for the feed; `RunState` has `kPending` for a start sent and unanswered, which the desktop is told as `starting` and the record leaves out; `SessionOutput` gains `Reason(errno)`, `SendToApp` takes a `scene::KeptMessage`, and `WriteAppsRecord` says whether it wrote; `ShortcutKeyOf` is shared by `Shortcuts` and `Keymap` | rebuild-2 entries 12 to 17: the plan puts these entries before the interfaces they send over; the model maps each to the wire's message when it comes |
+| 2026-11-28 | Process helper | `start-bundle` opens `<root>/<folder>/<entry>` with one `openat2` (`RESOLVE_NO_SYMLINKS`) from the working directory, not a root descriptor; the start gate is a `socketpair` written with `MSG_NOSIGNAL`; the process names come from `std::filesystem`, so `dir_names` goes. These make the helper 1,998 of 2,000 lines. | rebuild-3 entry 18 (Q6 spike risk 1: the plan of Approach alone left 2,057) |
+| 2026-11-28 | Process helper | Approach's two helper bullets match that row; the helper's error paths (`EINVAL`, `ELOOP`, `EACCES`, `ENOENT`, `EBUSY`) are counted | rebuild-3 entry 19 (spike-1 architecture-reviewer 8) |
+| 2026-11-28 | Display core | A stopped app's connection is `stopped-app`, and `FoundApp` gives the current run's | rebuild-3 entry 20 (spike-1 bug-reviewer 1, 8; spike-spec-1 project-docs-reviewer 3) |
+| 2026-11-28 | Display core | 8 unidentified connections at most | rebuild-3 entry 20 (spike-1 security-reviewer 6) |

@@ -25,18 +25,28 @@ struct StartsWorker {
   WorkerId worker = 0;
 };
 
-/// The helper was asked to start the app of this startup entry
-/// (scene-workers R20; toolkit-demo R5).
+/// The helper was asked to start the test client of this startup entry
+/// (scene-workers R20).
 struct StartsApp {
   std::size_t entry = 0;
 };
 
-/// The helper was asked to signal this worker (scene-workers R41, R45).
+/// The helper was asked to start found app `index` (desktop R7, R10), or the
+/// desktop (R11).
+struct StartsBundle {
+  std::size_t index = 0;
+};
+struct StartsDesktop {};
+
+/// The helper was asked to signal this worker (scene-workers R41, R45), or an
+/// app (desktop R19), whose reply says nothing the core acts on.
 struct SignalsWorker {
   WorkerId worker = 0;
 };
+struct SignalsApp {};
 
-using ProcessPurpose = std::variant<StartsWorker, StartsApp, SignalsWorker>;
+using ProcessPurpose = std::variant<StartsWorker, StartsApp, StartsBundle,
+                                    StartsDesktop, SignalsWorker, SignalsApp>;
 
 /// `start-worker`'s descriptors, which stay until the reply.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -46,14 +56,26 @@ struct StartWorkerRequest {
   kit::UniqueFd channel;
 };
 
-struct StartAppRequest {
+struct StartTestClientRequest {
   std::string title;
-  protocol::processes::AppProgram program =
-      protocol::processes::AppProgram::kTestClient;
 };
 
-using ProcessRequest = std::variant<StartWorkerRequest, StartAppRequest,
-                                    protocol::processes::Signal>;
+/// `start-bundle`'s strings and the helper's end of the app's connection.
+struct StartBundleRequest {
+  protocol::processes::BundleRoot root =
+      protocol::processes::BundleRoot::kEdition;
+  std::string folder;
+  std::string entry;
+  kit::UniqueFd app;
+};
+
+struct StartDesktopRequest {
+  kit::UniqueFd app;
+};
+
+using ProcessRequest =
+    std::variant<StartWorkerRequest, StartTestClientRequest, StartBundleRequest,
+                 StartDesktopRequest, protocol::processes::Signal>;
 
 /// A request with what it is for.
 struct HeldRequest {

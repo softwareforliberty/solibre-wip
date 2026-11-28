@@ -36,9 +36,9 @@
 #include "../../../support/cxx/scratch_tree.h"
 #include "../../socket_io.h"
 #include "core/display_model.h"
+#include "core/found_apps.h"
 #include "core/pixels.h"
 #include "core/process_queue.h"
-#include "core/startup.h"
 #include "core/windows.h"
 #include "kit/event_loop.h"
 #include "kit/unique_fd.h"
@@ -52,8 +52,9 @@
 namespace {
 
 using solibre::display::AppId;
-using solibre::display::AppProgram;
+using solibre::display::BundleRoot;
 using solibre::display::CoreMessage;
+using solibre::display::FoundApp;
 using solibre::display::MakeSealed;
 using solibre::display::MakeThemeParcel;
 using solibre::display::PixelSize;
@@ -61,8 +62,9 @@ using solibre::display::ProcessPurpose;
 using solibre::display::ProcessRequests;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsApp;
+using solibre::display::StartsBundle;
+using solibre::display::StartsDesktop;
 using solibre::display::StartsWorker;
-using solibre::display::StartupEntry;
 using solibre::display::WorkerChannels;
 using solibre::display::WorkerEvents;
 using solibre::display::WorkerId;
@@ -89,20 +91,45 @@ class FakeHelper final : public ProcessRequests {
     signalled.emplace_back(purpose, signal);
   }
 
-  std::expected<void, int> StartApp(const ProcessPurpose &purpose,
-                                    AppProgram program,
-                                    const std::string &title) override {
+  std::expected<void, int> StartTestClient(const ProcessPurpose &purpose,
+                                           const std::string &title) override {
     if (refuse != 0) {
       return std::unexpected(refuse);
     }
     started_apps.emplace_back(purpose, title);
-    started_programs.push_back(program);
     return {};
   }
 
+  std::expected<void, int> StartBundle(const ProcessPurpose &purpose,
+                                       processes::BundleRoot root,
+                                       const std::string &folder,
+                                       const std::string &entry,
+                                       UniqueFd app) override {
+    if (refuse != 0) {
+      return std::unexpected(refuse);
+    }
+    bundles.push_back({purpose, root, folder + "/" + entry});
+    bundle_ends.push_back(std::move(app));
+    return {};
+  }
+
+  void StartDesktop(const ProcessPurpose &purpose, UniqueFd app) override {
+    desktops.push_back(purpose);
+    bundle_ends.push_back(std::move(app));
+  }
+
+  struct Bundle {
+    ProcessPurpose purpose;
+    processes::BundleRoot root;
+    std::string path;
+  };
+
   int refuse = 0;
   std::vector<std::pair<ProcessPurpose, std::string>> started_apps;
-  std::vector<AppProgram> started_programs;
+  std::vector<Bundle> bundles;
+  std::vector<ProcessPurpose> desktops;
+  /// The helper's ends of the connections made for bundles and the desktop.
+  std::vector<UniqueFd> bundle_ends;
   std::vector<ProcessPurpose> purposes;
   std::vector<UniqueFd> apps;
   std::vector<UniqueFd> channels;
@@ -185,9 +212,9 @@ int LowestFree() {
 struct Rig {
   explicit Rig(const ScratchTree &place, int fonts = 2)
       : loop(MakeLoop()),
-        channels(
-            helper, *loop, Parcel(fonts),
-            {place.Root() + "/workers", place.Root() + "/core", "windows"}) {
+        channels(helper, *loop, Parcel(fonts),
+                 {place.Root() + "/workers", place.Root() + "/core", "windows",
+                  "apps"}) {
     place.Dir("workers");
     place.Dir("core");
     channels.SetEvents(events);
@@ -611,26 +638,92 @@ void TestARequestToSignalIsPassedToTheHelper(const ScratchTree &place) {
   Expect(rig.helper.signalled.at(0).second.pid == 101);
 }
 
-void TestAnAppIsAskedForWithItsEntryProgramAndTitle(const ScratchTree &place) {
+void TestATestClientIsAskedForWithItsEntryAndTitle(const ScratchTree &place) {
   Rig rig(place);
-  Expect(
-      rig.channels.StartApp(2, StartupEntry{AppProgram::kTestClient, "Solibre"})
-          .has_value());
-  Expect(rig.helper.started_programs.size() == 1 &&
-         rig.helper.started_programs.at(0) == AppProgram::kTestClient);
+  Expect(rig.channels.StartTestClient(2, "Solibre").has_value());
   Expect(rig.helper.started_apps.size() == 1);
   Expect(std::get<StartsApp>(rig.helper.started_apps.at(0).first).entry == 2);
   Expect(rig.helper.started_apps.at(0).second == "Solibre");
   rig.helper.refuse = EINVAL;
-  Expect(FailedWith(
-      rig.channels.StartApp(3, StartupEntry{AppProgram::kTestClient, "x"}),
-      EINVAL));
-  rig.helper.refuse = 0;
-  // Covers: toolkit-demo R6
-  Expect(rig.channels.StartApp(4, StartupEntry{AppProgram::kDemo, ""})
+  Expect(FailedWith(rig.channels.StartTestClient(3, "x"), EINVAL));
+}
+
+FoundApp TheFoundApp(BundleRoot root) {
+  FoundApp found;
+  found.id = "org.a.one";
+  found.entry = "run";
+  found.folder = "one.app";
+  found.root = root;
+  return found;
+}
+
+// Covers: desktop R7, R10
+void TestABundleIsStartedOnAConnectionTheCoreMadeAndKeeps(
+    const ScratchTree &place) {
+  Rig rig(place);
+  Expect(rig.channels.StartBundle(7, 4, TheFoundApp(BundleRoot::kMachine))
              .has_value());
-  Expect(rig.helper.started_programs.back() == AppProgram::kDemo);
-  Expect(std::get<StartsApp>(rig.helper.started_apps.back().first).entry == 4);
+  Expect(rig.channels.AppCount() == 1);
+  Expect(rig.helper.bundles.size() == 1);
+  const auto &bundle = rig.helper.bundles.at(0);
+  Expect(std::get<StartsBundle>(bundle.purpose).index == 4);
+  Expect(bundle.root == processes::BundleRoot::kMachine);
+  Expect(bundle.path == "one.app/run");
+  // The helper's end and the core's are two ends of one connection, which
+  // closes on exec.
+  Expect(rig.helper.bundle_ends.size() == 1);
+  const int theirs = rig.helper.bundle_ends.at(0).Get();
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  Expect((::fcntl(theirs, F_GETFD) & FD_CLOEXEC) != 0);
+  int type = 0;
+  socklen_t size = sizeof type;
+  // NOLINTNEXTLINE(misc-include-cleaner)
+  Expect(::getsockopt(theirs, SOL_SOCKET, SO_TYPE, &type, &size) == 0 &&
+         type == SOCK_SEQPACKET);
+  Expect(::send(theirs, "x", 1, 0) == 1);
+  // The edition's bundle is told apart.
+  Expect(rig.channels.StartBundle(8, 5, TheFoundApp(BundleRoot::kEdition))
+             .has_value());
+  Expect(rig.helper.bundles.at(1).root == processes::BundleRoot::kEdition);
+}
+
+// Covers: desktop R13
+void TestABundleTheHelperCannotBeAskedForLeavesNoConnection(
+    const ScratchTree &place) {
+  Rig rig(place);
+  rig.helper.refuse = EINVAL;
+  Expect(FailedWith(
+      rig.channels.StartBundle(7, 4, TheFoundApp(BundleRoot::kMachine)),
+      EINVAL));
+  Expect(rig.channels.AppCount() == 0);
+}
+
+// Covers: desktop R11
+void TestTheDesktopIsStartedOnAConnectionTheCoreMadeAndKeeps(
+    const ScratchTree &place) {
+  Rig rig(place);
+  Expect(rig.channels.StartDesktop(9).has_value());
+  Expect(rig.channels.AppCount() == 1);
+  Expect(rig.helper.desktops.size() == 1);
+  Expect(std::holds_alternative<StartsDesktop>(rig.helper.desktops.at(0)));
+  Expect(rig.helper.bundle_ends.size() == 1);
+}
+
+// Covers: desktop R21
+void TestTheAppsRecordReplacesItsFileAndSaysWhetherItWasWritten(
+    const ScratchTree &place) {
+  Rig rig(place);
+  Expect(rig.channels.WriteAppsRecord("a 1 running 0 1\n"));
+  Expect(rig.channels.WriteAppsRecord("b 2 starting 0 0\n"));
+  const UniqueFd file(solibre::testing::OpenPath(
+      (place.Root() + "/core/apps").c_str(), O_RDONLY));
+  std::array<char, 32> text{};
+  const ssize_t got = ::read(file.Get(), text.data(), text.size());
+  Expect(got == 17);
+  Expect(std::string(text.data(), 17) == "b 2 starting 0 0\n");
+  Expect(::unlink((place.Root() + "/core/apps").c_str()) == 0);
+  Expect(::rmdir((place.Root() + "/core").c_str()) == 0);
+  Expect(!rig.channels.WriteAppsRecord("c\n"));
 }
 
 void TestTheReconnectSocketOfAnEndedWorkerIsRemoved(const ScratchTree &place) {
@@ -761,7 +854,11 @@ int main(int argc, char **argv) {
        TestAChannelClosedIsNotServedAgainAndTheWorkerSeesTheEnd,
        TestAClosedAppCopyEndsTheConnectionOnceTheHelpersCopyIsGone,
        TestARequestToSignalIsPassedToTheHelper,
-       TestAnAppIsAskedForWithItsEntryProgramAndTitle,
+       TestATestClientIsAskedForWithItsEntryAndTitle,
+       TestABundleIsStartedOnAConnectionTheCoreMadeAndKeeps,
+       TestABundleTheHelperCannotBeAskedForLeavesNoConnection,
+       TestTheDesktopIsStartedOnAConnectionTheCoreMadeAndKeeps,
+       TestTheAppsRecordReplacesItsFileAndSaysWhetherItWasWritten,
        TestTheReconnectSocketOfAnEndedWorkerIsRemoved,
        TestTheRecordReplacesTheFileAndSaysWhetherItWasWritten,
        TestAReasonIsTheWordsOfTheErrno,

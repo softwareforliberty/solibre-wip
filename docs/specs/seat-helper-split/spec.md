@@ -203,6 +203,9 @@ developer, through `make run` and `make smoke-test`.
   connection before it sends one (R15).
   Now: toolkit-demo R6, R8 (`start-app` also starts the demo, and the
   interface is version 2).
+  Now: desktop R10 to R12: `start-app` is `start-test-client`, and
+  `start-bundle` and `start-desktop` start the others; the interface is
+  version 3.
 - **R10:** The first request after `hello` on each connection is `claim`.
   Any other first request, or a second `claim`, is a protocol error.
   - **Both lists empty:** the helper runs scene-workers R13's sweep, then
@@ -211,6 +214,9 @@ developer, through `make run` and `make smoke-test`.
     real uid of its list's identity (`display-worker` for `workers`, `app`
     for `apps`). It replies `ok`, then sends `ended` with how `gone` for
     each other listed pid. A pid listed twice is a protocol error.
+  Now: desktop R11: `claim` has a third list, `desktop`, claimed as the
+  desktop's uid, and `apps` holds the found apps' pids as well as a test
+  client's; `workers` takes 17.
 - **R11:** A claimed process counts as started on that connection for
   scene-workers R9 to R13. Since the helper can't reap it, its end is sent
   as `ended` with how `gone` and value 0.
@@ -218,6 +224,8 @@ developer, through `make run` and `make smoke-test`.
   once the helper, having sent its `ok`, lets it. If the helper ends before
   then, the process ends without running it.
   Now: toolkit-demo R6 (the demo is started this way too).
+  Now: desktop R10, R11: an app of the core's finding and the desktop are
+  started this way too.
 - **R13:** On `SIGTERM`, the process helper sends `stopping` on its
   connection, if one is open, then runs scene-workers R13's sweep, removes
   the process socket and exits 0. Any other end of the process helper
@@ -294,6 +302,8 @@ developer, through `make run` and `make smoke-test`.
   had no connection and those whose reply hadn't arrived when the last
   connection ended.
   Now: toolkit-demo R8 (the requests are those of version 2).
+  Now: desktop R11, R21: the claim also lists the desktop's pid, and each
+  found app that runs, under `apps`; the requests are those of version 3.
 - **R20:** For scene-workers R47, a worker's `ended` with how `gone` counts
   as an exit with status 0 when the core holds none of that worker's
   windows but has held one. Otherwise it is a crash, printed `worker <pid>
@@ -432,6 +442,7 @@ longer made.
 | `seat/processes` | `SOCK_SEQPACKET` socket | `root:display` | 0660 | process helper |
 | `core/` | folder | `display:display` | 0755 | device helper |
 | `core/frame-times`, `core/windows` | file | `display:display` | 0644 | core |
+| `core/apps` (Now: desktop R21) | file | `display:display` | 0644 | core |
 | `apps/` | folder | `display:app` | 2750 | device helper |
 | `apps/socket` | `SOCK_SEQPACKET` socket | `display:app` | 0660 | core |
 | `workers/` | folder | `display-worker:display` | 2770 | device helper |
@@ -466,6 +477,11 @@ message a helper sends.
 
 Now: toolkit-demo Process interface (`start-app` takes `program`, and its
 `title` is 0 to 64 bytes).
+
+Now: desktop R10 to R12: version 3, with a `max-size` of 1024: `start-app`
+is `start-test-client` (a `title` of 1 to 64 bytes), and `start-bundle` and
+`start-desktop` are added; `claim` has `workers` of at most 17, `apps` of at
+most 16 and `desktop` of at most 1.
 
 ### Messages
 
@@ -865,3 +881,6 @@ None.
 | 2026-11-26 | R34 | R34 gains a `Now: toolkit-demo R71` line: the second boot also runs the demo's rows | toolkit-demo R68 (build batch 7, entry 7.3) |
 | 2026-11-26 | R9, R12, R14, R19, R26, Interfaces and messages | These gain `Now: toolkit-demo` lines: `start-app` also starts the demo, which the helper opens and starts as it does a test client, and `processes` is version 2. | toolkit-demo R68 (build batch 7, entry 7.8). |
 | 2026-11-28 | R24 | A `Now: desktop R11` line: scene-workers R53 also ends the processes of `desktop`. | desktop R67 (rebuild-2 entry 10). |
+| 2026-11-28 | R9, Interfaces and messages | `Now: desktop R10 to R12` lines: `start-test-client`, `start-bundle` and `start-desktop`, and `processes` version 3 with a `max-size` of 1024. | desktop R67 (rebuild-3 entry 18). |
+| 2026-11-28 | R10, R11, R12, R14, R19 | `Now: desktop R11` lines: `claim` lists the desktop, and the apps of the core's finding; `workers` takes 17. | desktop R67 (rebuild-3 entry 19). |
+| 2026-11-28 | Runtime folder | A `core/apps` row (`Now: desktop R21`). | desktop R67 (rebuild-3 entry 20). |

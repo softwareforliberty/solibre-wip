@@ -116,7 +116,7 @@ teardown() {
   # The codecs' test writes an id_<n> file for each message a side sends, and
   # for `hello`: the counts are those of the schemas' tables.
   local expected=(devices_from_core:3
-    devices_from_helper:4 processes_from_core:5 processes_from_helper:4
+    devices_from_helper:4 processes_from_core:7 processes_from_helper:4
     worker_from_core:13
     worker_from_worker:11 app_from_app:19 app_from_worker:11)
   local entry harness count seeds

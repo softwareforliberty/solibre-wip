@@ -24,6 +24,9 @@ inline constexpr std::string_view kFrameTimesPath =
 /// The file the core writes its window list to (display-core's table row).
 inline constexpr std::string_view kWindowsPath =
     "org.solibre.display/core/windows";
+/// The file the core writes the running apps to (desktop R21).
+inline constexpr std::string_view kAppsRecordPath =
+    "org.solibre.display/core/apps";
 /// The app socket's folder, which the helper makes and the core binds in.
 inline constexpr std::string_view kAppsFolder = "org.solibre.display/apps";
 inline constexpr std::string_view kAppSocketPath =

@@ -14,9 +14,12 @@
 #include <variant>
 #include <vector>
 
+#include "app_model.h"
+#include "app_sessions.h"
 #include "apps.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "found_apps.h"
 #include "frame_pump.h"
 #include "input_events.h"
 #include "key_repeat.h"
@@ -69,11 +72,19 @@ class CoreOutput {
   /// Asks the helper to signal a process.
   virtual void Request(ProcessPurpose purpose,
                        const protocol::processes::Signal &signal) = 0;
-  /// Asks the helper to start the app of the startup file's entry, of the
-  /// program the entry names, answering for it with the purpose of starting
-  /// that app; the reason, if it can't be asked (R20; toolkit-demo R5).
-  virtual std::expected<void, int> StartApp(std::size_t entry,
-                                            const StartupEntry &app) = 0;
+  /// Asks the helper to start the test client of the startup file's entry
+  /// with this title, answering for it with the purpose of starting that
+  /// app; the reason, if it can't be asked (R20).
+  virtual std::expected<void, int> StartTestClient(
+      std::size_t entry, const std::string &title) = 0;
+  /// Makes the connection of found app `index` (desktop R7) and asks the
+  /// helper to start its bundle's entry with it, or the desktop, whose
+  /// connection is `app`; the reason, if either step fails (R13).
+  virtual std::expected<void, int> StartBundle(AppId app, std::size_t index,
+                                               const FoundApp &found) = 0;
+  virtual std::expected<void, int> StartDesktop(AppId app) = 0;
+  /// Replaces `core/apps` with the text; whether it was written (R21).
+  virtual bool WriteAppsRecord(const std::string &text) = 0;
   /// Closes the core's copy of the app's connection (R41, R47).
   virtual void CloseApp(AppId app) = 0;
   /// Closes the worker's core channel, if it is still open (R19).
@@ -109,7 +120,10 @@ class WorkerEvents {
   virtual void OnChannelClosed(WorkerId id) = 0;
 };
 
-class DisplayModel final : public FrameSource, public WorkerEvents {
+class DisplayModel final : public FrameSource,
+                           public WorkerEvents,
+                           private WindowView,
+                           private SessionOutput {
  public:
   using Millis = std::int64_t;
 
@@ -121,10 +135,12 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   DisplayModel(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
                PixelMapper &mapper, CoreOutput &output, FrameStats &stats);
 
-  /// The test clients the startup file names, to start in order (R20): the
-  /// first at the next `OnTime`, and each next when the previous one's window
-  /// is shown or 5 seconds after it was started.
-  void SetStartup(std::vector<StartupEntry> entries);
+  /// The startup file's nodes (from `file`, which names it in a line), to
+  /// start in order (R20): the first at the next `OnTime`, and each next when
+  /// the previous one's window is shown or 5 seconds after it was started.
+  void SetStartup(std::vector<StartupEntry> entries, std::string file);
+  /// The apps the core found (desktop R6), before the startup file is read.
+  void SetApps(FoundApps apps);
   /// An app connected from the peer process `peer_pid`: its id, or nothing
   /// at the limit of 16, when the edge closes the connection unread (R17).
   [[nodiscard]] std::optional<AppId> OnAppConnection(std::int32_t peer_pid);
@@ -133,9 +149,10 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   /// The helper answered the request the purpose names.
   void OnProcessReply(const ProcessPurpose &purpose,
                       const protocol::processes::Reply &reply, Millis now);
-  /// The pids of the workers and the test clients the model holds, which the
-  /// core claims on each connection to the process helper (R19): the workers
-  /// with a pid, and the test clients started and not yet ended.
+  /// The pids of the workers, the apps and the desktop the model holds, which
+  /// the core claims on each connection to the process helper (R19, desktop
+  /// R11): the workers with a pid, and the test clients and found apps
+  /// started and not yet ended, and the desktop while it runs.
   [[nodiscard]] protocol::processes::Claim HeldProcesses() const;
   /// The helper says a process ended. A worker `gone` exited with status 0
   /// when it has held a window and holds none, and crashed otherwise (R20).
@@ -152,6 +169,9 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   void CloseWindow(const WindowKey &key, Millis now);
   void OnTime(Millis now) override;
 
+  /// The found apps and the state of each.
+  [[nodiscard]] const AppModel &Apps() const { return sessions_.Apps(); }
+
   [[nodiscard]] bool WantsFrame() const override;
   [[nodiscard]] Frame BuildFrame(std::size_t buffer) override;
   void FrameShown(std::size_t buffer) override;
@@ -167,6 +187,10 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
 
  private:
   void StartWorkerFor(AppId app);
+  void RunStartupEntry(const StartupQueue::Due &due);
+  /// Tells `AppSessions` of each start that failed in its own action, when
+  /// that action has returned, as its actions never call back into it.
+  void AnswerFailedStarts(Millis now);
   void FailStart(AppId app, WorkerId id);
   void OnCrash(AppId app, const protocol::processes::Ended &ended);
   void RemoveAppWindows(AppId app);
@@ -229,6 +253,35 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   [[nodiscard]] std::vector<WindowKey> KeysOf(WorkerId id) const;
   [[nodiscard]] std::vector<WindowKey> KeysOfApp(AppId app) const;
 
+  // What AppSessions reads and does (desktop R13 to R21).
+  [[nodiscard]] WindowSnapshot Snapshot() const override;
+  [[nodiscard]] bool AtAppLimit() const override;
+  [[nodiscard]] bool DesktopHeld() const override;
+  [[nodiscard]] bool DesktopReady() const override;
+  void StartBundle(std::size_t app, const FoundApp &found) override;
+  void StartDesktop() override;
+  void Signal(std::int32_t pid, std::int32_t signal) override;
+  [[nodiscard]] bool SendToApp(std::size_t app,
+                               const scene::KeptMessage &message) override;
+  [[nodiscard]] bool SendToDesktop(const DesktopMessage &message) override;
+  void RaiseAndFocus(const std::vector<WindowKey> &keys) override;
+  void FocusWindow(const std::optional<WindowKey> &key) override;
+  void CloseWindow(const WindowKey &key) override;
+  void EndFoundApp(std::size_t app) override;
+  void ForceEnd(std::size_t app) override;
+  void AppStopped(std::size_t app) override;
+  void EndDesktopConnection() override;
+  void Print(const std::string &line) override;
+  [[nodiscard]] bool WriteAppsRecord(const std::string &text) override;
+  [[nodiscard]] std::string Reason(int error) const override;
+
+  // A start that failed in the action that made it: a found app's place in
+  // dock order, or none for the desktop, and the errno.
+  struct FailedStart {
+    std::optional<std::size_t> app;
+    int error = 0;
+  };
+
   ScreenGeometry screen_;
   CoreOutput *output_;
   FrameStats *stats_;
@@ -251,7 +304,10 @@ class DisplayModel final : public FrameSource, public WorkerEvents {
   /// The pids of the test clients started and not yet ended (R19).
   std::set<std::int32_t> client_pids_;
   StartupQueue startup_{{}};
+  std::string startup_file_;
+  std::vector<FailedStart> failed_starts_;
   Millis now_ = 0;
+  AppSessions sessions_;
 };
 
 }  // namespace solibre::display

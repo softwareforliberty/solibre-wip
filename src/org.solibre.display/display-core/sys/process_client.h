@@ -63,9 +63,13 @@ class ProcessClient final : public ProcessRequests {
                    kit::UniqueFd channel) override;
   void Signal(const ProcessPurpose &purpose,
               const protocol::processes::Signal &signal) override;
-  [[nodiscard]] std::expected<void, int> StartApp(
-      const ProcessPurpose &purpose, protocol::processes::AppProgram program,
-      const std::string &title) override;
+  [[nodiscard]] std::expected<void, int> StartTestClient(
+      const ProcessPurpose &purpose, const std::string &title) override;
+  [[nodiscard]] std::expected<void, int> StartBundle(
+      const ProcessPurpose &purpose, protocol::processes::BundleRoot root,
+      const std::string &folder, const std::string &entry,
+      kit::UniqueFd app) override;
+  void StartDesktop(const ProcessPurpose &purpose, kit::UniqueFd app) override;
 
   /// Takes every message that waits on the socket, without waiting for more,
   /// for the loop's readiness on it: the claim's reply sends the requests

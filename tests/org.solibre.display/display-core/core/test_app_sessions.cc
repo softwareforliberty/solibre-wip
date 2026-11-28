@@ -327,6 +327,25 @@ void TestARunningAppThatShowedNoWindowYetIsLeftAlone() {
   Expect(LogOf(rig).empty() && rig.output.sent.empty());
 }
 
+// Covers: desktop R21
+void TestThePidsAreTheRunningAppsInDockOrderAndTheDesktopsWhileItRuns() {
+  Rig rig;
+  Expect(rig.sessions.Pids().empty());
+  Expect(rig.sessions.DesktopPid() == 0);
+  rig.Run(2, 30);
+  rig.Run(0, 10);
+  Expect(rig.sessions.Pids() == (std::vector<std::int32_t>{10, 30}));
+  rig.sessions.StartDesktop(0);
+  Expect(rig.sessions.DesktopPid() == 0);
+  rig.sessions.OnDesktopReply(55, 0);
+  Expect(rig.sessions.DesktopPid() == 55);
+  rig.sessions.OnEnded(55, 100);
+  Expect(rig.sessions.DesktopPid() == 0);
+  rig.sessions.OnEnded(30, 100);
+  Expect(rig.sessions.Pids() == (std::vector<std::int32_t>{10}));
+  Expect(rig.sessions.Apps().Size() == 3);
+}
+
 void TestACallThatNamesAnAppPastTheFoundAppsGivesR34sProblem() {
   Rig rig;
   const char *problem = "app past the found apps";
@@ -702,6 +721,7 @@ int main() {
   TestTheRepliesPidIsTheAppsAndAFailureEndsItsConnection();
   TestARunningAppWithWindowsIsRaisedAndTheOneWithNoneReopened();
   TestARunningAppThatShowedNoWindowYetIsLeftAlone();
+  TestThePidsAreTheRunningAppsInDockOrderAndTheDesktopsWhileItRuns();
   TestACallThatNamesAnAppPastTheFoundAppsGivesR34sProblem();
   TestQuitSendsQuitToAResponsiveAppAndForceQuitsTheOtherKinds();
   TestAnAppEndingIsStoppedAndAStalePidChangesNothing();

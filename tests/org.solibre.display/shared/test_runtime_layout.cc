@@ -117,6 +117,7 @@ void TestTheOtherPathsBothProgramsNameAreFixed() {
   CHECK(solibre::display::kAppSocketPath == "org.solibre.display/apps/socket");
   CHECK(solibre::display::kWorkersFolder == "org.solibre.display/workers");
   CHECK(solibre::display::kWindowsPath == "org.solibre.display/core/windows");
+  CHECK(solibre::display::kAppsRecordPath == "org.solibre.display/core/apps");
 }
 
 }  // namespace

@@ -9,7 +9,6 @@
 #include <string_view>
 
 #include "protocol/processes.h"
-#include "startup.h"
 
 namespace solibre::display {
 
@@ -83,13 +82,10 @@ namespace solibre::display {
 [[nodiscard]] std::string CannotStartTestClientMessage(std::string_view title,
                                                        std::string_view reason);
 
-/// `display-core: cannot start the demo: <reason>` (toolkit-demo Messages).
-[[nodiscard]] std::string CannotStartDemoMessage(std::string_view reason);
-
-/// The line for an app of the startup file that could not be started, by its
-/// program (R20; toolkit-demo Messages).
-[[nodiscard]] std::string CannotStartAppMessage(const StartupEntry &app,
-                                                std::string_view reason);
+/// `display-core: <file>: unknown app <id>`, for an `app` of the startup file
+/// that names no found app (desktop Startup file).
+[[nodiscard]] std::string UnknownStartupAppMessage(std::string_view file,
+                                                   std::string_view id);
 
 /// `display-core: cannot start <app id>: <reason>`, and for the desktop
 /// `display-core: cannot start the desktop: <reason>` (desktop R13).

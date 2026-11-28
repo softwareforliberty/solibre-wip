@@ -1,4 +1,5 @@
 // Covers: seat-helper-split R19, R20
+// Covers: desktop R7, R10, R11, R13, R17, R21, R32, R33, Startup file
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
 //
@@ -7,6 +8,7 @@
 // frames, a window closed, gone or left without a worker, input, the variant,
 // the syncs and the watchdog.
 #include "core/display_model.h"
+#include "core/found_apps.h"
 #include "core/frame_stats.h"
 
 // jscpd:ignore-start (each file names the standard headers it uses)
@@ -47,12 +49,14 @@
 namespace {
 
 using solibre::display::AppId;
-using solibre::display::AppProgram;
+using solibre::display::BundleRoot;
 using solibre::display::Button;
 using solibre::display::CoreMessage;
 using solibre::display::CoreOutput;
 using solibre::display::DisplayModel;
 using solibre::display::DrawImage;
+using solibre::display::FoundApp;
+using solibre::display::FoundApps;
 using solibre::display::InputEvent;
 using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
@@ -67,8 +71,11 @@ using solibre::display::ProcessPurpose;
 using solibre::display::ScreenGeometry;
 using solibre::display::Scroll;
 using solibre::display::ScrollSource;
+using solibre::display::SignalsApp;
 using solibre::display::SignalsWorker;
 using solibre::display::StartsApp;
+using solibre::display::StartsBundle;
+using solibre::display::StartsDesktop;
 using solibre::display::StartsWorker;
 using solibre::display::StartupEntry;
 using solibre::display::WindowKey;
@@ -117,14 +124,32 @@ class FakeOutput final : public CoreOutput {
                const processes::Signal &signal) override {
     requests.push_back({purpose, signal});
   }
-  std::expected<void, int> StartApp(std::size_t entry,
-                                    const StartupEntry &app) override {
+  std::expected<void, int> StartTestClient(std::size_t entry,
+                                           const std::string &title) override {
     if (fail_client != 0) {
       return std::unexpected(fail_client);
     }
-    clients.emplace_back(entry, app.title);
-    programs.push_back(app.program);
+    clients.emplace_back(entry, title);
     return {};
+  }
+  std::expected<void, int> StartBundle(AppId app, std::size_t index,
+                                       const FoundApp &found) override {
+    if (fail_bundle != 0) {
+      return std::unexpected(fail_bundle);
+    }
+    bundles.push_back({app, index, found.id});
+    return {};
+  }
+  std::expected<void, int> StartDesktop(AppId app) override {
+    if (fail_desktop != 0) {
+      return std::unexpected(fail_desktop);
+    }
+    desktops.push_back(app);
+    return {};
+  }
+  bool WriteAppsRecord(const std::string &text) override {
+    app_records.push_back(text);
+    return true;
   }
   void CloseApp(AppId app) override { closed.push_back(app); }
   void CloseChannel(WorkerId id) override { closed_channels.push_back(id); }
@@ -182,7 +207,18 @@ class FakeOutput final : public CoreOutput {
   bool fail_start = false;
   int fail_client = 0;
   std::vector<std::pair<std::size_t, std::string>> clients;
-  std::vector<AppProgram> programs;
+  // The connections made for found apps (the connection, the place in dock
+  // order and the id) and for the desktop, and `core/apps` as written.
+  struct Bundle {
+    AppId app = 0;
+    std::size_t index = 0;
+    std::string id;
+  };
+  int fail_bundle = 0;
+  int fail_desktop = 0;
+  std::vector<Bundle> bundles;
+  std::vector<AppId> desktops;
+  std::vector<std::string> app_records;
 };
 
 // A mapping that says when it is let go.
@@ -455,13 +491,15 @@ const auto *TheWindow(const Rig &rig) {
   return window;
 }
 
-void TestTheSeventeenthConnectionIsRefused() {
+// Covers: desktop R17
+void TestTheNinthUnidentifiedConnectionIsRefused() {
   Rig rig;
-  for (std::int32_t peer = 1; peer <= 16; ++peer) {
+  for (std::int32_t peer = 1; peer <= 8; ++peer) {
     CHECK(rig.model.OnAppConnection(peer).has_value());
   }
-  CHECK(!rig.model.OnAppConnection(17).has_value());
-  CHECK(rig.model.AppCount() == 16);
+  CHECK(rig.model.AppCount() == 8);
+  CHECK(!rig.model.OnAppConnection(9).has_value());
+  CHECK(rig.model.AppCount() == 8);
 }
 
 void TestAnAdoptedAppStartsItsWorker() {
@@ -531,7 +569,8 @@ std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
   std::vector<StartupEntry> entries;
   entries.reserve(titles.size());
   for (std::string &title : titles) {
-    entries.push_back(StartupEntry{AppProgram::kTestClient, std::move(title)});
+    entries.push_back(
+        StartupEntry{StartupEntry::Kind::kTestClient, std::move(title)});
   }
   return entries;
 }
@@ -540,54 +579,243 @@ std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
 // `status` and `pid`.
 void StartOneTestClient(Rig &rig, processes::ReplyStatus status,
                         std::uint32_t pid) {
-  rig.model.SetStartup(Clients({"One"}));
+  rig.model.SetStartup(Clients({"One"}), "/startup.kdl");
   rig.model.OnTime(0);
   rig.model.OnProcessReply(StartsApp{0}, processes::Reply{status, pid}, 0);
 }
 
-// Covers: toolkit-demo R5, R6
-void TestTheDemoIsStartedWithItsProgramCarriedNotItsTitle() {
-  Rig rig;
-  rig.model.SetStartup({StartupEntry{AppProgram::kDemo, ""},
-                        StartupEntry{AppProgram::kTestClient, "demo"}});
+// The found apps `org.a.0` to `org.a.<count - 1>`, in that dock order.
+FoundApps Found(std::size_t count) {
+  std::vector<FoundApp> apps;
+  for (std::size_t index = 0; index < count; ++index) {
+    FoundApp app;
+    app.id = "org.a." + std::to_string(index);
+    app.name = "App " + std::to_string(index);
+    app.entry = "run";
+    app.folder = "a" + std::to_string(index) + ".app";
+    app.path = "/applications/" + app.folder;
+    app.root = BundleRoot::kMachine;
+    apps.push_back(std::move(app));
+  }
+  return FoundApps(std::move(apps));
+}
+
+StartupEntry Node(StartupEntry::Kind kind, std::string text = "") {
+  return StartupEntry{kind, std::move(text)};
+}
+
+// The startup file's one `app` node of this id, started at 0.
+void StartTheApp(Rig &rig, std::size_t found, std::string id) {
+  rig.model.SetApps(Found(found));
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, std::move(id))},
+                       "/startup.kdl");
   rig.model.OnTime(0);
-  CHECK(rig.output.programs == std::vector<AppProgram>{AppProgram::kDemo});
+}
+
+// Covers: desktop R7, R10, Startup file
+void TestAStartupAppIsStartedThroughItsBundleAndItsWorkerOnItsOwnConnection() {
+  Rig rig;
+  StartTheApp(rig, 2, "org.a.1");
+  CHECK(rig.output.bundles.size() == 1);
+  const auto bundle = rig.output.bundles.at(0);
+  CHECK(bundle.index == 1);
+  CHECK(bundle.id == "org.a.1");
+  CHECK(rig.output.starts.size() == 1);
+  CHECK(rig.output.starts.at(0).first == bundle.app);
+  CHECK(rig.model.AppCount() == 1);
+  CHECK(!rig.model.Apps().Running(1));
+}
+
+// Covers: desktop R10, R11
+void TestTheHelpersReplysPidIsTheAppsRunAndIsClaimedUnderApps() {
+  Rig rig;
+  StartTheApp(rig, 2, "org.a.1");
+  rig.model.OnProcessReply(
+      StartsBundle{1}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  CHECK(rig.model.Apps().Running(1));
+  CHECK(rig.model.Apps().Pid(1) == 700);
+  const auto held = rig.model.HeldProcesses();
+  CHECK(held.apps.size() == 1);
+  CHECK(held.apps.at(0).pid == 700);
+  CHECK(held.desktop.empty());
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: desktop Startup file
+void TestAStartupAppThatNamesNoFoundAppPrintsItsLineAndTheNextOneStarts() {
+  Rig rig;
+  rig.model.SetApps(Found(1));
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.nope"),
+                        Node(StartupEntry::Kind::kApp, "org.a.0")},
+                       "/startup.kdl");
+  rig.model.OnTime(0);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: /startup.kdl: unknown app org.a.nope"});
+  CHECK(rig.output.bundles.empty());
   rig.model.OnTime(5000);
-  CHECK(rig.output.programs ==
-        (std::vector<AppProgram>{AppProgram::kDemo, AppProgram::kTestClient}));
-  CHECK(rig.output.clients == (Started{{0, ""}, {1, "demo"}}));
+  CHECK(rig.output.bundles.size() == 1);
 }
 
-// Covers: toolkit-demo R5, Messages
-void TestAFailedDemoStartPrintsTheDemosLineNotTheTestClients() {
+// Covers: desktop R13
+void TestAConnectionThatCannotBeMadePrintsTheStartsLineAndEndsTheStart() {
   Rig rig;
-  rig.output.fail_client = 2;
-  rig.model.SetStartup({StartupEntry{AppProgram::kDemo, ""}});
-  rig.model.OnTime(0);
+  rig.output.fail_bundle = 24;
+  StartTheApp(rig, 1, "org.a.0");
   CHECK(
       rig.output.printed ==
-      std::vector<std::string>{"display-core: cannot start the demo: error 2"});
+      std::vector<std::string>{"display-core: cannot start org.a.0: error 24"});
+  CHECK(rig.model.AppCount() == 0);
+  CHECK(rig.output.starts.empty());
+  CHECK(!rig.model.Apps().Running(0));
+  CHECK(rig.model.HeldProcesses().apps.empty());
 }
 
-// Covers: toolkit-demo R5, Messages
-void TestAnErrorReplyForTheDemoPrintsTheDemosLine() {
+// Covers: desktop R13
+void TestAnErrorReplyPrintsTheStartsLineAndClosesTheAppsConnection() {
   Rig rig;
-  rig.model.SetStartup({StartupEntry{AppProgram::kDemo, ""}});
-  rig.model.OnTime(0);
+  StartTheApp(rig, 1, "org.a.0");
+  const AppId app = rig.output.bundles.at(0).app;
   rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 2}, 0);
+      StartsBundle{0}, processes::Reply{processes::ReplyStatus::kError, 2}, 0);
   CHECK(
       rig.output.printed ==
-      std::vector<std::string>{"display-core: cannot start the demo: error 2"});
-  // The demo that started is held as an app is.
+      std::vector<std::string>{"display-core: cannot start org.a.0: error 2"});
+  CHECK(rig.output.closed == std::vector<AppId>{app});
+  CHECK(rig.model.AppCount() == 0);
+  CHECK(!rig.model.Apps().Running(0));
+}
+
+// Covers: desktop R13, R17
+void TestAnAppStartedAtTheLimitOfSixteenConnectionsStartsNothingAndSaysWhy() {
+  Rig rig;
+  for (std::int32_t peer = 1; peer <= 8; ++peer) {
+    CHECK(rig.model.OnAppConnection(peer).has_value());
+  }
+  rig.model.SetApps(Found(9));
+  std::vector<StartupEntry> nodes;
+  for (std::size_t index = 0; index < 9; ++index) {
+    nodes.push_back(
+        Node(StartupEntry::Kind::kApp, "org.a." + std::to_string(index)));
+  }
+  rig.model.SetStartup(std::move(nodes), "/startup.kdl");
+  for (std::int64_t at = 0; at < 9; ++at) {
+    rig.model.OnTime(at * 5000);
+  }
+  CHECK(rig.output.bundles.size() == 8);
+  CHECK(rig.model.AppCount() == 16);
+  CHECK(
+      rig.output.printed ==
+      std::vector<std::string>{"display-core: cannot start org.a.8: error 24"});
+  // The desktop's connection is outside the sixteen.
+  rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
+  rig.model.OnTime(100000);
+  CHECK(rig.output.desktops.size() == 1);
+  CHECK(rig.model.AppCount() == 17);
+}
+
+// Covers: desktop R11, R32
+void TestTheDesktopStartsOnItsOwnConnectionAndItsPidIsHeldUnderDesktop() {
+  Rig rig;
+  rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
+  rig.model.OnTime(0);
+  CHECK(rig.output.desktops.size() == 1);
+  CHECK(rig.output.starts.size() == 1);
+  CHECK(rig.output.starts.at(0).first == rig.output.desktops.at(0));
+  CHECK(rig.model.HeldProcesses().desktop.empty());
   rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 701}, 0);
-  CHECK(rig.model.HeldProcesses().apps.size() == 1);
+      StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
+  const auto held = rig.model.HeldProcesses();
+  CHECK(held.desktop.size() == 1);
+  CHECK(held.desktop.at(0).pid == 800);
+  CHECK(held.apps.empty());
+  // It starts once: a second request while it runs starts nothing.
+  rig.model.OnTime(5000);
+  CHECK(rig.output.desktops.size() == 1);
+}
+
+// Covers: desktop R13, R33
+void TestAFailedDesktopStartPrintsItsLineAndIsTriedAgainAfterOneSecond() {
+  Rig rig;
+  rig.output.fail_desktop = 2;
+  rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
+  rig.model.OnTime(0);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: cannot start the desktop: error 2"});
+  CHECK(rig.model.AppCount() == 0);
+  CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1000));
+  rig.output.fail_desktop = 0;
+  rig.model.OnTime(1000);
+  CHECK(rig.output.desktops.size() == 1);
+  CHECK(rig.model.AppCount() == 1);
+}
+
+// Covers: desktop R33
+void TestAnErrorReplyForTheDesktopClosesItsConnectionAndItIsTriedAgain() {
+  Rig rig;
+  rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
+  rig.model.OnTime(0);
+  rig.model.OnProcessReply(StartsDesktop{},
+                           processes::Reply{processes::ReplyStatus::kError, 11},
+                           10);
+  CHECK(rig.output.printed ==
+        std::vector<std::string>{
+            "display-core: cannot start the desktop: error 11"});
+  CHECK(rig.model.AppCount() == 0);
+  rig.model.OnTime(1010);
+  CHECK(rig.output.desktops.size() == 2);
+}
+
+// Covers: desktop R14, R20
+void TestAnEndedProcessIsAnAppsRunNoMoreAndIsNotClaimed() {
+  Rig rig;
+  StartTheApp(rig, 1, "org.a.0");
+  rig.model.OnProcessReply(
+      StartsBundle{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0}, 5);
+  CHECK(!rig.model.Apps().Running(0));
+  CHECK(rig.model.HeldProcesses().apps.empty());
+}
+
+// Covers: desktop R21
+void TestTheAppsRecordIsWrittenAtOnceAndThenNoMoreOftenThanEverySecond() {
+  Rig rig;
+  StartTheApp(rig, 2, "org.a.1");
+  // The app's start is pending: the first record leaves it out.
+  CHECK(rig.output.app_records == std::vector<std::string>{""});
+  rig.model.OnProcessReply(
+      StartsBundle{1}, processes::Reply{processes::ReplyStatus::kOk, 700}, 10);
+  rig.model.OnTime(500);
+  CHECK(rig.output.app_records.size() == 1);
+  CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1000));
+  rig.model.OnTime(1000);
+  CHECK(rig.output.app_records.size() == 2);
+  CHECK(rig.output.app_records.back() == "org.a.1 700 starting 0 0\n");
+  rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0},
+                    1020);
+  rig.model.OnTime(1500);
+  CHECK(rig.output.app_records.size() == 2);
+  rig.model.OnTime(2000);
+  CHECK(rig.output.app_records.size() == 3);
+  CHECK(rig.output.app_records.back().empty());
+}
+
+// Covers: desktop R19
+void TestASignalAnAppSessionAsksForGoesToTheHelperForNoWorker() {
+  Rig rig;
+  StartTheApp(rig, 1, "org.a.0");
+  rig.model.OnProcessReply(
+      StartsBundle{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  // The desktop's end signals the desktop, whose reply nothing reads.
+  rig.model.OnProcessReply(SignalsApp{},
+                           processes::Reply{processes::ReplyStatus::kOk, 0}, 0);
+  CHECK(rig.output.printed.empty());
 }
 
 void TestTheFirstTestClientStartsAtOnce() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One", "Two"}));
+  rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   CHECK(rig.output.clients.empty());
   rig.model.OnTime(100);
   CHECK(rig.output.clients == (Started{{0, "One"}}));
@@ -597,7 +825,7 @@ void TestTheFirstTestClientStartsAtOnce() {
 
 void TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One", "Two"}));
+  rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   rig.model.OnTime(0);
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 1, 40);
@@ -607,7 +835,7 @@ void TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown() {
 
 void TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One", "Two"}));
+  rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   rig.model.OnTime(1000);
   CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(6000));
   rig.model.OnTime(5999);
@@ -620,7 +848,7 @@ void TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame() {
 void TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts() {
   Rig rig;
   rig.output.fail_client = 11;
-  rig.model.SetStartup(Clients({"One", "Two"}));
+  rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   rig.model.OnTime(0);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
@@ -632,7 +860,7 @@ void TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts() {
 
 void TestAnErrorReplyForATestClientIsPrintedWithItsTitle() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One", "Two"}));
+  rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   rig.model.OnTime(0);
   rig.model.OnProcessReply(
       StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
@@ -2185,7 +2413,7 @@ void TestTheRecordIsInDevicePixelsAtScaleTwo() {
 
 void TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded() {
   Rig rig;
-  rig.model.SetStartup(Clients({"One", "Two"}));
+  rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   rig.model.OnTime(0);
   CHECK(rig.model.HeldProcesses().workers.empty());
   CHECK(rig.model.HeldProcesses().apps.empty());
@@ -2277,15 +2505,24 @@ int main() {
   TestAGoneWorkerThatHeldAWindowAndHoldsNoneExitedWithStatusZero();
   TestAGoneWorkerThatStillHoldsAWindowCrashed();
   TestAGoneWorkerThatNeverHeldAWindowCrashed();
-  TestTheSeventeenthConnectionIsRefused();
+  TestTheNinthUnidentifiedConnectionIsRefused();
   TestAnAdoptedAppStartsItsWorker();
   TestAWorkerThatCannotBeStartedIsAnErrorReply();
   TestTheHelpersErrorReplyClosesTheAppToo();
   TestTheOpeningMessagesAreOneSendWithOneSync();
   TestTheThemeCarriesTheVariantTheCardIsIn();
-  TestTheDemoIsStartedWithItsProgramCarriedNotItsTitle();
-  TestAFailedDemoStartPrintsTheDemosLineNotTheTestClients();
-  TestAnErrorReplyForTheDemoPrintsTheDemosLine();
+  TestAStartupAppIsStartedThroughItsBundleAndItsWorkerOnItsOwnConnection();
+  TestTheHelpersReplysPidIsTheAppsRunAndIsClaimedUnderApps();
+  TestAStartupAppThatNamesNoFoundAppPrintsItsLineAndTheNextOneStarts();
+  TestAConnectionThatCannotBeMadePrintsTheStartsLineAndEndsTheStart();
+  TestAnErrorReplyPrintsTheStartsLineAndClosesTheAppsConnection();
+  TestAnAppStartedAtTheLimitOfSixteenConnectionsStartsNothingAndSaysWhy();
+  TestTheDesktopStartsOnItsOwnConnectionAndItsPidIsHeldUnderDesktop();
+  TestAFailedDesktopStartPrintsItsLineAndIsTriedAgainAfterOneSecond();
+  TestAnErrorReplyForTheDesktopClosesItsConnectionAndItIsTriedAgain();
+  TestAnEndedProcessIsAnAppsRunNoMoreAndIsNotClaimed();
+  TestTheAppsRecordIsWrittenAtOnceAndThenNoMoreOftenThanEverySecond();
+  TestASignalAnAppSessionAsksForGoesToTheHelperForNoWorker();
   TestTheFirstTestClientStartsAtOnce();
   TestTheNextTestClientStartsWhenTheFirstOnesWindowIsShown();
   TestTheNextTestClientStartsFiveSecondsAfterTheLastWhenNoWindowCame();

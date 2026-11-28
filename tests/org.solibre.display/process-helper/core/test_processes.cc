@@ -1,5 +1,5 @@
 // Covers: seat-helper-split R9, R10, R11, R12, R13; scene-workers R9, R10, R11,
-// R12
+// R12; desktop R10, R11, R12
 //
 // The process helper's rules against a fake port: the descriptor check and the
 // limit of 16, which claims count in, the pids and signals, a start's errno,
@@ -32,9 +32,11 @@ namespace {
 
 namespace seat = solibre::display::protocol::processes;
 using solibre::display::FakeProcessOps;
+using solibre::display::OpenCall;
 using solibre::display::Processes;
 using solibre::display::ProcessesRemainMessage;
 using solibre::display::Program;
+using solibre::display::StartCall;
 using solibre::display::Sweep;
 using solibre::kit::UniqueFd;
 
@@ -80,13 +82,46 @@ void ExpectError(const seat::Reply &reply, int error) {
               static_cast<std::uint32_t>(error));
 }
 
-seat::Reply StartApp(Processes &processes, std::string title = "One") {
-  return processes.Handle(seat::StartApp{std::move(title)}).reply;
+// A start-desktop request, and the number of its descriptor.
+struct DesktopRequest {
+  seat::StartDesktop message;
+  int app = -1;
+};
+
+DesktopRequest MakeDesktopRequest() {
+  DesktopRequest request;
+  request.message.app = OpenDescriptor();
+  request.app = request.message.app.Get();
+  return request;
 }
 
-seat::Reply StartProgram(Processes &processes, seat::AppProgram program,
-                         std::string title) {
-  return processes.Handle(seat::StartApp{std::move(title), program}).reply;
+seat::Reply StartDesktop(Processes &processes, DesktopRequest &request) {
+  return processes.Handle(std::move(request.message)).reply;
+}
+
+seat::Reply StartApp(Processes &processes, std::string title = "One") {
+  return processes.Handle(seat::StartTestClient{std::move(title)}).reply;
+}
+
+// A start-bundle request of the folder and entry, and its descriptor's number.
+struct BundleRequest {
+  seat::StartBundle message;
+  int app = -1;
+};
+
+BundleRequest MakeBundleRequest(std::string folder = "one.app",
+                                std::string entry = "one") {
+  BundleRequest request;
+  request.message.root = seat::BundleRoot::kMachine;
+  request.message.folder = std::move(folder);
+  request.message.entry = std::move(entry);
+  request.message.app = OpenDescriptor();
+  request.app = request.message.app.Get();
+  return request;
+}
+
+seat::Reply StartBundle(Processes &processes, BundleRequest &request) {
+  return processes.Handle(std::move(request.message)).reply;
 }
 
 void TestAWorkerStartsWithItsTwoDescriptorsInOrder() {
@@ -125,22 +160,22 @@ void TestADescriptorThatIsNotASeqpacketSocketGivesEinval() {
   }
 }
 
-void TestASeventeenthWorkerGivesEagainAndAnEndedOneMakesRoom() {
+void TestAEighteenthWorkerGivesEagainAndAnEndedOneMakesRoom() {
   FakeProcessOps ops;
   Processes processes(ops);
-  for (std::uint32_t worker = 0; worker < 16; ++worker) {
+  for (std::uint32_t worker = 0; worker < 17; ++worker) {
     WorkerRequest request = MakeWorkerRequest();
     ExpectReply(StartWorker(processes, request), seat::ReplyStatus::kOk,
                 100 + worker);
   }
   WorkerRequest refused = MakeWorkerRequest();
   ExpectError(StartWorker(processes, refused), EAGAIN);
-  CHECK(ops.Starts().size() == 16);
+  CHECK(ops.Starts().size() == 17);
   CHECK(!IsOpen(refused.app));
   CHECK(!IsOpen(refused.channel));
   CHECK(processes.Ended(100, seat::EndedHow::kExited, 0).has_value());
   WorkerRequest later = MakeWorkerRequest();
-  ExpectReply(StartWorker(processes, later), seat::ReplyStatus::kOk, 116);
+  ExpectReply(StartWorker(processes, later), seat::ReplyStatus::kOk, 117);
 }
 
 void TestAFailedWorkerStartGivesItsErrnoAndClosesBoth() {
@@ -154,52 +189,160 @@ void TestAFailedWorkerStartGivesItsErrnoAndClosesBoth() {
   CHECK(!processes.Ended(100, seat::EndedHow::kExited, 0).has_value());
 }
 
-void TestAnAppStartsWithItsTitleAndNoDescriptors() {
+// Covers: desktop R11
+void TestTheDesktopStartsWithItsOneDescriptorAndNoArgumentOrImage() {
   FakeProcessOps ops;
   Processes processes(ops);
-  ExpectReply(StartApp(processes, "Solibre"), seat::ReplyStatus::kOk, 100);
-  CHECK(ops.Starts().size() == 1);
-  if (ops.Starts().size() == 1) {
-    CHECK(ops.Starts()[0].program == Program::kTestClient);
-    CHECK(ops.Starts()[0].fds.empty());
-    CHECK(ops.Starts()[0].argument == "Solibre");
-  }
+  DesktopRequest request = MakeDesktopRequest();
+  ExpectReply(StartDesktop(processes, request), seat::ReplyStatus::kOk, 100);
+  CHECK(ops.Starts() == (std::vector<StartCall>{
+                            {Program::kDesktop, false, {request.app}, ""}}));
+  CHECK(!IsOpen(request.app));
 }
 
-// Covers: toolkit-demo R6
-void TestTheDemoStartsWithNoArgumentAndNoDescriptors() {
+// Covers: desktop R11
+void TestASecondDesktopGivesEbusyWhileOneRunsAndOneMayStartOnceItEnded() {
   FakeProcessOps ops;
   Processes processes(ops);
-  ExpectReply(StartProgram(processes, seat::AppProgram::kDemo, ""),
-              seat::ReplyStatus::kOk, 100);
+  DesktopRequest first = MakeDesktopRequest();
+  CHECK(StartDesktop(processes, first).status == seat::ReplyStatus::kOk);
+  DesktopRequest second = MakeDesktopRequest();
+  ExpectError(StartDesktop(processes, second), EBUSY);
+  CHECK(!IsOpen(second.app));
   CHECK(ops.Starts().size() == 1);
-  if (ops.Starts().size() == 1) {
-    CHECK(ops.Starts()[0].program == Program::kDemo);
-    CHECK(ops.Starts()[0].fds.empty());
-    CHECK(ops.Starts()[0].argument.empty());
-  }
+  CHECK(processes.Ended(100, seat::EndedHow::kExited, 0).has_value());
+  DesktopRequest third = MakeDesktopRequest();
+  ExpectReply(StartDesktop(processes, third), seat::ReplyStatus::kOk, 101);
 }
 
-// Covers: toolkit-demo R6
-void TestTheDemoWithATitleAndTheTestClientWithoutOneGiveEinval() {
+// Covers: desktop R11
+void TestADesktopDescriptorThatIsNoSeqpacketSocketGivesEinval() {
   FakeProcessOps ops;
   Processes processes(ops);
-  ExpectError(StartProgram(processes, seat::AppProgram::kDemo, "Demo"), EINVAL);
-  ExpectError(StartProgram(processes, seat::AppProgram::kTestClient, ""),
-              EINVAL);
+  DesktopRequest request = MakeDesktopRequest();
+  ops.RejectAsASocket(request.app);
+  ExpectError(StartDesktop(processes, request), EINVAL);
   CHECK(ops.Starts().empty());
-  // Neither is held: both refusals leave room for the sixteen.
+  // Nothing is held: a desktop may start.
+  ops.RejectAsASocket(-2);
+  DesktopRequest next = MakeDesktopRequest();
+  CHECK(StartDesktop(processes, next).status == seat::ReplyStatus::kOk);
+}
+
+// Covers: desktop R11
+void TestTheDesktopIsApartFromTheWorkersAndTheAppsAndItsPidCanBeSignalled() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  for (int worker = 0; worker < 16; ++worker) {
+    WorkerRequest request = MakeWorkerRequest();
+    CHECK(StartWorker(processes, request).status == seat::ReplyStatus::kOk);
+  }
   for (int app = 0; app < 16; ++app) {
     CHECK(StartApp(processes).status == seat::ReplyStatus::kOk);
   }
+  DesktopRequest desktop = MakeDesktopRequest();
+  ExpectReply(StartDesktop(processes, desktop), seat::ReplyStatus::kOk, 132);
+  // The desktop's worker is the 17th.
+  WorkerRequest seventeenth = MakeWorkerRequest();
+  CHECK(StartWorker(processes, seventeenth).status == seat::ReplyStatus::kOk);
+  WorkerRequest eighteenth = MakeWorkerRequest();
+  ExpectError(StartWorker(processes, eighteenth), EAGAIN);
+  ExpectReply(processes.Handle(seat::Signal{132, SIGTERM}),
+              seat::ReplyStatus::kOk, 0);
 }
 
-// Covers: toolkit-demo R6
-void TestAnAppsErrnoFromTheDemoIsGivenAsIs() {
+// Covers: desktop R10, R12
+void TestATestClientStartsWithItsTitleAsItsArgumentAndNoImage() {
   FakeProcessOps ops;
-  ops.FailStartsWith(ENOENT);
   Processes processes(ops);
-  ExpectError(StartProgram(processes, seat::AppProgram::kDemo, ""), ENOENT);
+  ExpectReply(StartApp(processes, "Solibre"), seat::ReplyStatus::kOk, 100);
+  CHECK(ops.Starts() ==
+        (std::vector<StartCall>{{Program::kTestClient, false, {}, "Solibre"}}));
+  CHECK(ops.Opens().empty());
+}
+
+// Covers: desktop R10
+void TestABundleStartsItsOpenedEntryWithItsDescriptorAndNoArgument() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  BundleRequest request = MakeBundleRequest("one.app", "run");
+  ExpectReply(StartBundle(processes, request), seat::ReplyStatus::kOk, 100);
+  CHECK(ops.Opens() == (std::vector<OpenCall>{
+                           {seat::BundleRoot::kMachine, "one.app", "run"}}));
+  CHECK(ops.Starts() ==
+        (std::vector<StartCall>{{Program::kApp, true, {request.app}, ""}}));
+  CHECK(!IsOpen(request.app));
+}
+
+// Covers: desktop R10
+void TestABundleNameThatIsNotOneSegmentGivesEinvalBeforeAnythingIsOpened() {
+  const std::vector<std::pair<std::string, std::string>> names{
+      {"one", "run"},     {"one.app/", "run"}, {"..", "run"},
+      {"a/b.app", "run"}, {"one.app", "."},    {"one.app", ".."},
+      {"one.app", "a/b"}, {"one.app", "/x"}};
+  for (const auto &[folder, entry] : names) {
+    FakeProcessOps ops;
+    Processes processes(ops);
+    BundleRequest request = MakeBundleRequest(folder, entry);
+    ExpectError(StartBundle(processes, request), EINVAL);
+    CHECK(ops.Opens().empty());
+    CHECK(ops.Starts().empty());
+    CHECK(!IsOpen(request.app));
+  }
+}
+
+// Covers: desktop R10
+void TestABundleDescriptorThatIsNoSeqpacketSocketGivesEinval() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  BundleRequest request = MakeBundleRequest();
+  ops.RejectAsASocket(request.app);
+  ExpectError(StartBundle(processes, request), EINVAL);
+  CHECK(ops.Starts().empty());
+  CHECK(!IsOpen(request.app));
+}
+
+// Covers: desktop R10
+void TestAnEntryThatCannotBeOpenedGivesItsErrnoAndStartsNothing() {
+  for (const int error : {ELOOP, ENOENT, EACCES}) {
+    FakeProcessOps ops;
+    ops.FailOpensWith(error);
+    Processes processes(ops);
+    BundleRequest request = MakeBundleRequest();
+    ExpectError(StartBundle(processes, request), error);
+    CHECK(ops.Starts().empty());
+    CHECK(!IsOpen(request.app));
+    // Nothing is held: sixteen more starts fit.
+    ops.FailOpensWith(0);
+    for (int app = 0; app < 16; ++app) {
+      BundleRequest next = MakeBundleRequest();
+      CHECK(StartBundle(processes, next).status == seat::ReplyStatus::kOk);
+    }
+  }
+}
+
+// Covers: desktop R10
+void TestASeventeenthBundleGivesEagainAndClosesItsDescriptor() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  for (int app = 0; app < 16; ++app) {
+    BundleRequest request = MakeBundleRequest();
+    CHECK(StartBundle(processes, request).status == seat::ReplyStatus::kOk);
+  }
+  BundleRequest refused = MakeBundleRequest();
+  ExpectError(StartBundle(processes, refused), EAGAIN);
+  CHECK(!IsOpen(refused.app));
+  CHECK(ops.Starts().size() == 16);
+}
+
+// Covers: desktop R10
+void TestABundleStartLeavesItsPidWaitingAtItsGate() {
+  FakeProcessOps ops;
+  Processes processes(ops);
+  BundleRequest request = MakeBundleRequest();
+  const solibre::display::Started started =
+      processes.Handle(std::move(request.message));
+  CHECK(started.waiting == std::optional<std::int32_t>(100));
 }
 
 void TestASeventeenthAppGivesEagainApartFromTheWorkers() {
@@ -301,15 +444,19 @@ void TestEndedIsNothingForAPidThisConnectionDidNotStart() {
   CHECK(!processes.Ended(7, seat::EndedHow::kExited, 0).has_value());
 }
 
-// A claim of these worker pids and these app pids.
+// A claim of these worker pids, these app pids and these desktop pids.
 seat::Claim MakeClaim(const std::vector<std::int32_t> &workers,
-                      const std::vector<std::int32_t> &apps = {}) {
+                      const std::vector<std::int32_t> &apps = {},
+                      const std::vector<std::int32_t> &desktop = {}) {
   seat::Claim claim;
   for (const std::int32_t pid : workers) {
     claim.workers.push_back(seat::Process{pid});
   }
   for (const std::int32_t pid : apps) {
     claim.apps.push_back(seat::Process{pid});
+  }
+  for (const std::int32_t pid : desktop) {
+    claim.desktop.push_back(seat::Process{pid});
   }
   return claim;
 }
@@ -335,6 +482,16 @@ void TestAClaimOfBothEmptyListsGivesTheLineWhenProcessesRemain() {
   ExpectReply(claimed.reply, seat::ReplyStatus::kOk, 0);
 }
 
+// Covers: desktop R11
+void TestAClaimWithOnlyADesktopPidSweepsNothing() {
+  FakeProcessOps ops;
+  ops.KeepAlive(40);
+  Processes processes(ops);
+  static_cast<void>(processes.Handle(MakeClaim({}, {}, {40})));
+  CHECK(ops.Sweeps() == 0);
+  CHECK(ops.Claims().size() == 1);
+}
+
 void TestAClaimWithAPidSweepsNothing() {
   FakeProcessOps ops;
   ops.KeepAlive(40);
@@ -348,16 +505,18 @@ void TestEachListedPidIsClaimedAsItsListsProgram() {
   ops.KeepAlive(40);
   ops.KeepAlive(41);
   Processes processes(ops);
+  ops.KeepAlive(42);
   const solibre::display::Claimed claimed =
-      processes.Handle(MakeClaim({40}, {41}));
+      processes.Handle(MakeClaim({40}, {41}, {42}));
   CHECK(claimed.gone.empty());
   CHECK(!claimed.invalid);
-  CHECK(ops.Claims().size() == 2);
-  if (ops.Claims().size() == 2) {
+  CHECK(ops.Claims().size() == 3);
+  if (ops.Claims().size() == 3) {
     CHECK(ops.Claims()[0] ==
           std::make_pair(std::int32_t{40}, Program::kWorker));
-    CHECK(ops.Claims()[1] ==
-          std::make_pair(std::int32_t{41}, Program::kTestClient));
+    CHECK(ops.Claims()[1] == std::make_pair(std::int32_t{41}, Program::kApp));
+    CHECK(ops.Claims()[2] ==
+          std::make_pair(std::int32_t{42}, Program::kDesktop));
   }
 }
 
@@ -378,11 +537,13 @@ void TestADeadPidIsGoneAndALivePidIsHeld() {
 
 void TestAPidListedTwiceIsInvalidAndClaimedOnce() {
   for (const seat::Claim &claim :
-       {MakeClaim({40, 40}), MakeClaim({}, {41, 41}), MakeClaim({42}, {42})}) {
+       {MakeClaim({40, 40}), MakeClaim({}, {41, 41}), MakeClaim({42}, {42}),
+        MakeClaim({}, {43}, {43})}) {
     FakeProcessOps ops;
     ops.KeepAlive(40);
     ops.KeepAlive(41);
     ops.KeepAlive(42);
+    ops.KeepAlive(43);
     Processes processes(ops);
     CHECK(processes.Handle(claim).invalid);
     CHECK(ops.Claims().size() == 1);
@@ -390,10 +551,10 @@ void TestAPidListedTwiceIsInvalidAndClaimedOnce() {
   }
 }
 
-void TestClaimedPidsCountInTheLimitOfSixteen() {
+void TestClaimedPidsCountInTheLimitOfSeventeenWorkers() {
   FakeProcessOps ops;
   std::vector<std::int32_t> pids;
-  for (std::int32_t pid = 40; pid < 56; ++pid) {
+  for (std::int32_t pid = 40; pid < 57; ++pid) {
     ops.KeepAlive(pid);
     pids.push_back(pid);
   }
@@ -415,7 +576,8 @@ void TestAStartLeavesItsPidWaitingAtItsGate() {
   const solibre::display::Started worker =
       processes.Handle(std::move(request.message));
   CHECK(worker.waiting == std::optional<std::int32_t>(100));
-  const solibre::display::Started app = processes.Handle(seat::StartApp{"One"});
+  const solibre::display::Started app =
+      processes.Handle(seat::StartTestClient{"One"});
   CHECK(app.waiting == std::optional<std::int32_t>(101));
   // Starting opens no gate: the session does, once the reply is sent.
   CHECK(ops.Released().empty());
@@ -426,7 +588,7 @@ void TestARefusedStartLeavesNothingWaiting() {
   FakeProcessOps ops;
   ops.FailStartsWith(ENOMEM);
   Processes processes(ops);
-  CHECK(!processes.Handle(seat::StartApp{"One"}).waiting.has_value());
+  CHECK(!processes.Handle(seat::StartTestClient{"One"}).waiting.has_value());
   FakeProcessOps other;
   Processes strict(other);
   WorkerRequest request = MakeWorkerRequest();
@@ -450,12 +612,19 @@ int main() {
   TestAWorkerStartsWithItsTwoDescriptorsInOrder();
   TestBothDescriptorsAreClosedAfterAStart();
   TestADescriptorThatIsNotASeqpacketSocketGivesEinval();
-  TestASeventeenthWorkerGivesEagainAndAnEndedOneMakesRoom();
+  TestAEighteenthWorkerGivesEagainAndAnEndedOneMakesRoom();
+  TestTheDesktopStartsWithItsOneDescriptorAndNoArgumentOrImage();
+  TestASecondDesktopGivesEbusyWhileOneRunsAndOneMayStartOnceItEnded();
+  TestADesktopDescriptorThatIsNoSeqpacketSocketGivesEinval();
+  TestTheDesktopIsApartFromTheWorkersAndTheAppsAndItsPidCanBeSignalled();
   TestAFailedWorkerStartGivesItsErrnoAndClosesBoth();
-  TestAnAppStartsWithItsTitleAndNoDescriptors();
-  TestTheDemoStartsWithNoArgumentAndNoDescriptors();
-  TestTheDemoWithATitleAndTheTestClientWithoutOneGiveEinval();
-  TestAnAppsErrnoFromTheDemoIsGivenAsIs();
+  TestATestClientStartsWithItsTitleAsItsArgumentAndNoImage();
+  TestABundleStartsItsOpenedEntryWithItsDescriptorAndNoArgument();
+  TestABundleNameThatIsNotOneSegmentGivesEinvalBeforeAnythingIsOpened();
+  TestABundleDescriptorThatIsNoSeqpacketSocketGivesEinval();
+  TestAnEntryThatCannotBeOpenedGivesItsErrnoAndStartsNothing();
+  TestASeventeenthBundleGivesEagainAndClosesItsDescriptor();
+  TestABundleStartLeavesItsPidWaitingAtItsGate();
   TestASeventeenthAppGivesEagainApartFromTheWorkers();
   TestAFailedAppStartGivesItsErrno();
   TestASignalToAStartedPidIsSentAsGiven();
@@ -469,10 +638,11 @@ int main() {
   TestAClaimOfBothEmptyListsSweepsAndClaimsNothing();
   TestAClaimOfBothEmptyListsGivesTheLineWhenProcessesRemain();
   TestAClaimWithAPidSweepsNothing();
+  TestAClaimWithOnlyADesktopPidSweepsNothing();
   TestEachListedPidIsClaimedAsItsListsProgram();
   TestADeadPidIsGoneAndALivePidIsHeld();
   TestAPidListedTwiceIsInvalidAndClaimedOnce();
-  TestClaimedPidsCountInTheLimitOfSixteen();
+  TestClaimedPidsCountInTheLimitOfSeventeenWorkers();
   TestAStartLeavesItsPidWaitingAtItsGate();
   TestARefusedStartLeavesNothingWaiting();
   TestSweepIsOneSweepAndGivesTheLineOnlyWhenSomeRemain();

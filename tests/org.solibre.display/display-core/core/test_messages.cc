@@ -4,8 +4,6 @@
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"
 
-#include "core/startup.h"
-
 #include <cerrno>
 
 #include "protocol/processes.h"
@@ -21,8 +19,6 @@ using EndedHow = solibre::display::protocol::processes::EndedHow;
 using solibre::display::AppNotRespondingMessage;
 using solibre::display::AppRespondingMessage;
 using solibre::display::CannotSetModeMessage;
-using solibre::display::CannotStartAppMessage;
-using solibre::display::CannotStartDemoMessage;
 using solibre::display::CannotStartDesktopMessage;
 using solibre::display::CannotStartFoundAppMessage;
 using solibre::display::CannotStartTestClientMessage;
@@ -36,6 +32,7 @@ using solibre::display::HelperProblemMessage;
 using solibre::display::KeymapFallbackMessage;
 using solibre::display::LostHelperMessage;
 using solibre::display::NoScreenMessage;
+using solibre::display::UnknownStartupAppMessage;
 using solibre::display::WorkerMissedDeadlinesMessage;
 using solibre::display::WorkerNotRespondingMessage;
 using solibre::display::WorkerProblemMessage;
@@ -97,23 +94,10 @@ void TestTheWorkerMessages() {
         "temporarily unavailable");
 }
 
-// Covers: toolkit-demo Messages
-void TestTheDemoMessage() {
-  CHECK(CannotStartDemoMessage("No such file or directory") ==
-        "display-core: cannot start the demo: No such file or directory");
-}
-
-// Covers: toolkit-demo Messages
-void TestAnAppThatCannotStartIsNamedAsTheDemoOrAsATestClient() {
-  const solibre::display::StartupEntry demo{solibre::display::AppProgram::kDemo,
-                                            ""};
-  const solibre::display::StartupEntry client{
-      solibre::display::AppProgram::kTestClient, "Solibre"};
-  CHECK(CannotStartAppMessage(demo, "No such file or directory") ==
-        "display-core: cannot start the demo: No such file or directory");
-  CHECK(CannotStartAppMessage(client, "Resource temporarily unavailable") ==
-        "display-core: cannot start the test client \"Solibre\": Resource "
-        "temporarily unavailable");
+// Covers: desktop Startup file
+void TestAnAppNamedByTheStartupFileThatIsNotFoundIsNamedWithTheFile() {
+  CHECK(UnknownStartupAppMessage("/x/startup.kdl", "org.a.one") ==
+        "display-core: /x/startup.kdl: unknown app org.a.one");
 }
 
 void TestAFileThatCannotBeReadIsTooLargeOrHasItsReason() {
@@ -153,8 +137,7 @@ int main() {
   TestTheMessagesThatGiveAReason();
   TestHowAWorkerEnded();
   TestTheWorkerMessages();
-  TestTheDemoMessage();
-  TestAnAppThatCannotStartIsNamedAsTheDemoOrAsATestClient();
+  TestAnAppNamedByTheStartupFileThatIsNotFoundIsNamedWithTheFile();
   TestAFileThatCannotBeReadIsTooLargeOrHasItsReason();
   TestTheFileAndFontMessages();
   TestTheDesktopAndFoundAppMessages();

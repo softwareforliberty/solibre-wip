@@ -204,6 +204,9 @@ the developer through `make run` and `make smoke-test`.
   R9. It starts no other program.
   Now: seat-helper-split R9 to R13; toolkit-demo R6 (`start-app` also starts
   the demo, by its `program`).
+  Now: desktop R10, R12: `start-app` is `start-test-client`, whose `title` is
+  1 to 64 bytes and which has no `program`; the helper starts an app of the
+  core's finding through `start-bundle`, and the demo's fixed path goes.
 - **R11:** For `signal`, naming a pid that this connection started and the
   helper hasn't yet reported ended, and `SIGTERM` or `SIGKILL`, the helper
   sends that signal to that process and replies `ok`. Another pid gives
@@ -245,6 +248,8 @@ the developer through `make run` and `make smoke-test`.
   round, so the round is not the last and the next one makes a new child; a
   child is done only when it exits with status 0.
   Now: seat-helper-split R9 to R13; "display-core R7's take-back follows" is dropped, since the device helper takes back on its own (R3, R4).
+  Now: desktop R11: it also ends the processes of `desktop`, with a short-lived
+  child for each of the three identities.
 - **R14:** Before it listens, the helper makes the runtime folder entries
   that [Runtime folder](#runtime-folder) gives it, as display-core R2 says,
   and removes everything inside `workers/`.
@@ -257,6 +262,9 @@ the developer through `make run` and `make smoke-test`.
   permitted and effective sets hold exactly `CAP_SETUID` and `CAP_SETGID`,
   its bounding, inheritable and ambient sets none.
   Now: seat-helper-split R14.
+  Now: desktop R10, R11: the helper also starts what `start-bundle` and
+  `start-desktop` name, opens the desktop's program besides those of the
+  display bundle, and opens an app's entry as R10 says.
 
 ### App socket and handoff
 
@@ -272,6 +280,9 @@ the developer through `make run` and `make smoke-test`.
 - **R17:** The core takes an app connection only from a peer whose uid is
   `app`'s, while it holds fewer than 16; it closes any other at once,
   unread. It never reads from or writes to an app connection.
+  Now: desktop R7, R8, Limits: the core also makes the connection of each app
+  it starts, which counts in the 16; it takes at most 8 connections from the
+  socket, and the desktop's connection is outside the 16.
 - **R18:** For each app connection it takes, the core makes a core channel
   and sends `start-worker` with the app connection and the channel's other
   end. An error reply, or a failure to make the channel or the request,
@@ -279,6 +290,8 @@ the developer through `make run` and `make smoke-test`.
   app connection. The core keeps its own copy of the app connection, only to
   give a restarted worker (R47), until R47 closes it.
   Now: seat-helper-split R9.
+  Now: desktop R7, R11: a connection the core made for a found app or the
+  desktop gets its worker the same way, the desktop's apart from the 16.
 - **R19:** display-core R13 holds, except that the core also holds the app
   socket, app connections, core channels, and the descriptors workers send
   it, each within [Limits](#limits) and each closed when its window, buffer
@@ -292,6 +305,11 @@ the developer through `make run` and `make smoke-test`.
   Now: seat-helper-split R9; toolkit-demo R5 (the file's `app` node starts the
   demo the same way, and an error reply for it prints `cannot start the
   demo`).
+  Now: desktop R32, R7, R13: the file's nodes are `desktop`, `test-client` and
+  `app "<id>"`; the core starts `desktop` through `start-desktop`, a
+  `test-client` through `start-test-client` and an `app` through its
+  activation (desktop R17), which uses `start-bundle`; an error reply prints
+  desktop R13's line.
 
 ### Scene worker
 
@@ -761,7 +779,7 @@ error, except where the row says.
 | A window the core removed (R41) | the worker's `buffer`s and `frame`s for it are ignored, closing their descriptors, a `frame` being answered by `release`; its next `window-gone` is accepted, frees its id and changes nothing on screen; this row takes precedence over the `buffer` and `frame` rows |
 | A `synced` | its serial the outstanding sync's |
 | App connections the core holds | 16; the 17th is closed (R17) |
-| Workers and apps the helper holds | 16 each; then `EAGAIN` (R9, R10) |
+| Workers and apps the helper holds | 16 each; then `EAGAIN` (R9, R10). Now: desktop Limits: 17 workers, 16 apps, and one desktop (`EBUSY`) |
 | Restarts | R47's |
 
 Now: toolkit-demo Limits (a `resize` outstanding to a worker is one, and a
@@ -881,6 +899,9 @@ or `invalid startup file`.
 
 Now: toolkit-demo R5 (the file also takes `app "org.solibre.demo"`, once,
 counted in the 8).
+
+Now: desktop Startup file: the nodes are `desktop` (once), `test-client` and
+`app "<id>"` (once per id), at most 8 in all.
 
 ### Window record
 
@@ -1273,3 +1294,6 @@ None.
 | 2026-11-26 | R10, R20, R25, R49, R57, R62, R63, Startup file, Window record, Messages | These gain `Now: toolkit-demo` lines: `start-app` and the startup file also start the demo; roles name durations and fonts their fallbacks; the test client on version 2; the shipped startup file, the README and `make run` show the demo; the window record's state `not-responding`. | toolkit-demo R68 (build batch 7, entry 7.8). |
 | 2026-11-28 | Assumptions | The helper's lines assumption gains a `Now: desktop R10, R11` line: the imports check allows libc++'s `std::filesystem`; streams stay forbidden. | desktop R67 (rebuild-1 entry 4). |
 | 2026-11-28 | R52, R53 | `Now: desktop R11` lines: R53's rounds also end the processes of `desktop`, a child for each of the four; R52's end `display`'s alone. | desktop R67 (rebuild-2 entry 10). |
+| 2026-11-28 | R10 | A `Now: desktop R10, R12` line: `start-test-client` and `start-bundle` in place of `start-app`. | desktop R67 (rebuild-3 entry 18). |
+| 2026-11-28 | R13, R15 | `Now: desktop R11` and `Now: desktop R10, R11` lines: the sweep also ends the processes of `desktop`; the helper also starts, and opens the programs of, `start-bundle` and `start-desktop`. | desktop R67 (rebuild-3 entries 18, 19). |
+| 2026-11-28 | R17, R18, R20, Startup file, Limits | `Now: desktop` lines: the connections the core makes, at most 8 taken from the socket, the desktop apart from the 16, the file's three kinds of node, and the helper's limits of 17 workers, 16 apps and one desktop. | desktop R67 (rebuild-3 entries 19, 20). |

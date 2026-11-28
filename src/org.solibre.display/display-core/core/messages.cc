@@ -6,7 +6,6 @@
 #include <string_view>
 
 #include "protocol/processes.h"
-#include "startup.h"
 
 namespace solibre::display {
 namespace {
@@ -119,15 +118,10 @@ std::string CannotStartTestClientMessage(std::string_view title,
          std::string(title) + "\": " + std::string(reason);
 }
 
-std::string CannotStartDemoMessage(std::string_view reason) {
-  return std::string(kPrefix) + "cannot start the demo: " + std::string(reason);
-}
-
-std::string CannotStartAppMessage(const StartupEntry &app,
-                                  std::string_view reason) {
-  return app.program == AppProgram::kDemo
-             ? CannotStartDemoMessage(reason)
-             : CannotStartTestClientMessage(app.title, reason);
+std::string UnknownStartupAppMessage(std::string_view file,
+                                     std::string_view id) {
+  return std::string(kPrefix) + std::string(file) + ": unknown app " +
+         std::string(id);
 }
 
 std::string CannotStartFoundAppMessage(std::string_view id,

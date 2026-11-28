@@ -13,6 +13,7 @@
 #include "sys/process_client.h"
 
 #include <fcntl.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <chrono>
@@ -56,6 +57,8 @@ using solibre::display::ProcessesInterface;
 using solibre::display::ProcessEvent;
 using solibre::display::Reached;
 using solibre::display::StartsApp;
+using solibre::display::StartsBundle;
+using solibre::display::StartsDesktop;
 using solibre::display::StartsWorker;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
@@ -82,11 +85,6 @@ std::optional<processes::FromCore> Next(const UniqueFd &connection) {
       });
 }
 
-using AppProgram = processes::AppProgram;
-
-// Added to the count in the reply to a request for the demo.
-constexpr std::uint32_t kDemoReplied = 1000;
-
 // A reply carrying the number of descriptors the request came with.
 void ServeOne(const UniqueFd &connection, const processes::FromCore &request,
               std::uint32_t served) {
@@ -95,10 +93,16 @@ void ServeOne(const UniqueFd &connection, const processes::FromCore &request,
         static_cast<std::uint32_t>(worker->app.Valid()) +
         static_cast<std::uint32_t>(worker->channel.Valid());
     Reply(connection, processes::ReplyStatus::kOk, descriptors * 100 + served);
-  } else if (const auto *app = std::get_if<processes::StartApp>(&request);
-             app != nullptr && app->program == AppProgram::kDemo) {
-    // The demo's request says so in its reply: it has no title.
-    Reply(connection, processes::ReplyStatus::kOk, kDemoReplied + served);
+  } else if (const auto *bundle =
+                 std::get_if<processes::StartBundle>(&request)) {
+    // The request's strings are told by their lengths, and its descriptor.
+    Reply(connection, processes::ReplyStatus::kOk,
+          static_cast<std::uint32_t>(bundle->app.Valid()) * 1000 +
+              static_cast<std::uint32_t>(bundle->folder.size()) * 10 + served);
+  } else if (const auto *desktop =
+                 std::get_if<processes::StartDesktop>(&request)) {
+    Reply(connection, processes::ReplyStatus::kOk,
+          static_cast<std::uint32_t>(desktop->app.Valid()) * 5000 + served);
   } else {
     Reply(connection, processes::ReplyStatus::kOk, served);
   }
@@ -311,10 +315,8 @@ std::vector<ProcessEvent> Events(ProcessClient &client) {
 
 // Two test clients, "One" and "Two", are asked for, as starts 1 and 2.
 void StartTwoTestClients(ProcessClient &client) {
-  Expect(client.StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
-  Expect(client.StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
-             .has_value());
+  Expect(client.StartTestClient(StartsApp{1}, "One").has_value());
+  Expect(client.StartTestClient(StartsApp{2}, "Two").has_value());
 }
 
 // Reads what the helper says until `count` events have come, as the loop does,
@@ -353,8 +355,7 @@ std::optional<std::size_t> EntryOf(const std::vector<ProcessEvent> &events,
 
 // Expects that the first request a helper serves is the one sent now.
 void ExpectTheFirstRequestIsServed(ProcessClient &client) {
-  Expect(client.StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
+  Expect(client.StartTestClient(StartsApp{1}, "One").has_value());
   const auto events = Gather(client, 1);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
 }
@@ -408,25 +409,66 @@ void TestATitleTheEncoderCannotCarryGivesEinvalAndIsNotQueued(
     const ScratchTree &tree) {
   const Scene scene(tree, Serves());
   const auto &client = scene.client;
-  Expect(FailedWith(client->StartApp(StartsApp{1}, AppProgram::kTestClient,
-                                     std::string(65, 'x')),
+  Expect(FailedWith(client->StartTestClient(StartsApp{1}, std::string(65, 'x')),
                     EINVAL));
   // Nothing was sent: the first request the helper serves is this one.
-  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
-             .has_value());
+  Expect(client->StartTestClient(StartsApp{2}, "Two").has_value());
   const auto events = Gather(*client, 1);
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1));
   Expect(EntryOf(events, 0) == std::optional<std::size_t>(2));
 }
 
-// Covers: toolkit-demo R6
-void TestTheDemoIsAskedForWithItsProgramAndNoTitle(const ScratchTree &tree) {
+// Covers: desktop R7, R10
+void TestABundleIsAskedForWithItsStringsAndItsDescriptorWhichIsClosed(
+    const ScratchTree &tree) {
   const Scene scene(tree, Serves());
   const auto &client = scene.client;
-  Expect(client->StartApp(StartsApp{0}, AppProgram::kDemo, "").has_value());
+  UniqueFd given(::dup(STDIN_FILENO));
+  const int number = given.Get();
+  Expect(client
+             ->StartBundle(StartsBundle{3}, processes::BundleRoot::kMachine,
+                           "one.app", "run", std::move(given))
+             .has_value());
   const auto events = Gather(*client, 1);
-  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(kDemoReplied + 1));
-  Expect(EntryOf(events, 0) == std::optional<std::size_t>(0));
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1000 + 70 + 1));
+  const auto *answer =
+      events.empty() ? nullptr : std::get_if<ProcessAnswer>(&events.at(0));
+  Expect(answer != nullptr &&
+         std::holds_alternative<StartsBundle>(answer->purpose));
+  Expect(!IsOpen(number));
+}
+
+// Covers: desktop R10
+void TestABundleWithAFolderOrEntryTheEncoderCannotCarryGivesEinvalAndIsNotQueued(
+    const ScratchTree &tree) {
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
+  const auto start = [&client](const std::string &folder,
+                               const std::string &entry) {
+    return client->StartBundle(StartsBundle{1}, processes::BundleRoot::kEdition,
+                               folder, entry, UniqueFd(::dup(STDIN_FILENO)));
+  };
+  Expect(FailedWith(start(std::string(256, 'x'), "run"), EINVAL));
+  Expect(FailedWith(start("one.app", std::string(256, 'x')), EINVAL));
+  Expect(FailedWith(start("", "run"), EINVAL));
+  Expect(FailedWith(start("one.app", ""), EINVAL));
+  // Nothing was sent: the first request the helper serves is this one.
+  Expect(start("one.app", "run").has_value());
+  const auto events = Gather(*client, 1);
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(1000 + 70 + 1));
+}
+
+// Covers: desktop R11
+void TestTheDesktopIsAskedForWithItsDescriptor(const ScratchTree &tree) {
+  const Scene scene(tree, Serves());
+  const auto &client = scene.client;
+  client->StartDesktop(StartsDesktop{}, UniqueFd(::dup(STDIN_FILENO)));
+  const auto events = Gather(*client, 1);
+  Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(5001));
+  const auto *answer =
+      events.empty() ? nullptr : std::get_if<ProcessAnswer>(&events.at(0));
+  Expect(answer != nullptr &&
+         std::holds_alternative<StartsDesktop>(answer->purpose));
 }
 
 // ---- After a crash ----
@@ -448,12 +490,10 @@ void TestARequestsAfterAReconnectWaitForTheClaimsReplyAndThenGoInOrder(
   CrashAndAwaitTheNextTry(*client, *first);
   // While no helper is connected the requests are held, and so they are
   // after the connection, until the claim is answered.
-  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
+  Expect(client->StartTestClient(StartsApp{1}, "One").has_value());
   const ForkedHelper second(path, 4, Serves());
   Expect(client->OnTimer().kind == Reached::Kind::kConnected);
-  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
-             .has_value());
+  Expect(client->StartTestClient(StartsApp{2}, "Two").has_value());
   client->Claim(processes::Claim{});
   // The claim has been sent; the requests wait for its reply, which the first
   // read takes, and then go to the helper in order.
@@ -553,8 +593,7 @@ void TestTheClaimCarriesTheCoresWorkersAndApps(const ScratchTree &tree) {
   claim.workers = {processes::Process{40}, processes::Process{41}};
   claim.apps = {processes::Process{42}};
   client->Claim(claim);
-  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
+  Expect(client->StartTestClient(StartsApp{1}, "One").has_value());
   const auto events = Gather(*client, 1);
   // Two workers and an app: 2 * 10 + 1.
   Expect(ValueAt(events, 0) == std::optional<std::uint32_t>(21));
@@ -640,12 +679,10 @@ void TestAFailedSendGivesItsChangeAndLeavesTheLinkClosed(
   client->Survive();
   Expect(solibre::display::PollReadable(client->Fd(), 2000));
   // The helper has closed: this request cannot be sent.
-  Expect(client->StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
-             .has_value());
+  Expect(client->StartTestClient(StartsApp{1}, "One").has_value());
   Expect(client->TakeChange().kind == Change::kEnded);
   // The link is closed: the next request is held, and sends nothing.
-  Expect(client->StartApp(StartsApp{2}, AppProgram::kTestClient, "Two")
-             .has_value());
+  Expect(client->StartTestClient(StartsApp{2}, "Two").has_value());
   Expect(client->TakeChange().kind == Change::kNone);
 }
 
@@ -659,7 +696,9 @@ int main(int argc, char **argv) {
        TestAWorkerRequestCarriesItsTwoDescriptorsAndTheyAreClosedWhenAnswered,
        TestEndedIsAnEventAfterTheClaimsReply,
        TestATitleTheEncoderCannotCarryGivesEinvalAndIsNotQueued,
-       TestTheDemoIsAskedForWithItsProgramAndNoTitle,
+       TestABundleIsAskedForWithItsStringsAndItsDescriptorWhichIsClosed,
+       TestABundleWithAFolderOrEntryTheEncoderCannotCarryGivesEinvalAndIsNotQueued,
+       TestTheDesktopIsAskedForWithItsDescriptor,
        TestARequestsAfterAReconnectWaitForTheClaimsReplyAndThenGoInOrder,
        TestAHelperThatAnswersOneAndEndsWithASecondUnreadGetsOnlyTheSecondAgain,
        TestAClaimReplyOtherThanOkIsAProtocolError,

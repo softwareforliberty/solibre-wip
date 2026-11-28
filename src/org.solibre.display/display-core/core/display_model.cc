@@ -2,6 +2,7 @@
 
 // jscpd:ignore-start (each file names the standard headers it uses)
 #include <algorithm>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -14,11 +15,15 @@
 #include <vector>
 // jscpd:ignore-end
 
+#include "app_sessions.h"
 #include "apps.h"
 #include "decorations.h"
+#include "desktop_feed.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "focus_rules.h"
+#include "found_apps.h"
 #include "frame_stats.h"
 #include "input_events.h"
 #include "messages.h"
@@ -29,6 +34,7 @@
 #include "protocol/worker.h"
 #include "router.h"
 #include "scene.h"
+#include "scene/kept_messages.h"
 #include "session.h"
 #include "startup.h"
 #include "window_record.h"
@@ -43,6 +49,14 @@ namespace processes = protocol::processes;
 namespace worker = protocol::worker;
 
 constexpr std::uint8_t kSigKill = 9;
+
+// A helper's reply to a start as `AppSessions` reads it: the pid, or the errno.
+AppSessions::Reply AsResult(const processes::Reply &reply) {
+  if (reply.status == processes::ReplyStatus::kOk) {
+    return static_cast<std::int32_t>(reply.value);
+  }
+  return std::unexpected(static_cast<int>(reply.value));
+}
 
 // A content box in logical units, in device pixels.
 PixelRect DeviceBox(const PixelRect &units, double scale) {
@@ -60,7 +74,8 @@ DisplayModel::DisplayModel(const ScreenGeometry &screen, Theme theme,
       stats_(&stats),
       mapper_(&mapper),
       session_(screen, std::move(theme), shaper),
-      stack_(screen.LogicalWidth(), screen.LogicalHeight(), screen.scale) {}
+      stack_(screen.LogicalWidth(), screen.LogicalHeight(), screen.scale),
+      sessions_(*this, *this) {}
 
 std::optional<AppId> DisplayModel::OnAppConnection(std::int32_t peer_pid) {
   return apps_.Add(peer_pid);
@@ -102,8 +117,14 @@ void DisplayModel::EndApp(AppId app) {
   output_->CloseApp(app);
 }
 
-void DisplayModel::SetStartup(std::vector<StartupEntry> entries) {
+void DisplayModel::SetStartup(std::vector<StartupEntry> entries,
+                              std::string file) {
   startup_ = StartupQueue(std::move(entries));
+  startup_file_ = std::move(file);
+}
+
+void DisplayModel::SetApps(FoundApps apps) {
+  sessions_.SetApps(std::move(apps));
 }
 
 void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
@@ -114,9 +135,19 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
     if (reply.status == processes::ReplyStatus::kOk) {
       client_pids_.insert(static_cast<std::int32_t>(reply.value));
     } else if (app != nullptr) {
-      output_->Print(CannotStartAppMessage(
-          *app, output_->Reason(static_cast<int>(reply.value))));
+      output_->Print(CannotStartTestClientMessage(
+          app->text, output_->Reason(static_cast<int>(reply.value))));
     }
+    return;
+  }
+  if (const auto *bundle = std::get_if<StartsBundle>(&purpose)) {
+    sessions_.OnBundleReply(bundle->index, AsResult(reply), now);
+    AnswerFailedStarts(now);
+    return;
+  }
+  if (std::holds_alternative<StartsDesktop>(purpose)) {
+    sessions_.OnDesktopReply(AsResult(reply), now);
+    AnswerFailedStarts(now);
     return;
   }
   const auto *starts = std::get_if<StartsWorker>(&purpose);
@@ -244,12 +275,19 @@ processes::Claim DisplayModel::HeldProcesses() const {
   for (const std::int32_t pid : client_pids_) {
     claim.apps.push_back(processes::Process{pid});
   }
+  for (const std::int32_t pid : sessions_.Pids()) {
+    claim.apps.push_back(processes::Process{pid});
+  }
+  if (sessions_.DesktopPid() != 0) {
+    claim.desktop.push_back(processes::Process{sessions_.DesktopPid()});
+  }
   return claim;
 }
 
 void DisplayModel::OnEnded(const processes::Ended &reported, Millis now) {
   now_ = now;
   client_pids_.erase(reported.pid);
+  sessions_.OnEnded(reported.pid, now);
   const WorkerState *state = workers_.FindByPid(reported.pid);
   if (state == nullptr) {
     return;
@@ -800,11 +838,7 @@ void DisplayModel::CloseWindow(const WindowKey &key, Millis now) {
 void DisplayModel::OnTime(Millis now) {
   now_ = now;
   if (const auto entry = startup_.Next(now)) {
-    if (const auto started = output_->StartApp(entry->index, entry->entry);
-        !started) {
-      output_->Print(CannotStartAppMessage(entry->entry,
-                                           output_->Reason(started.error())));
-    }
+    RunStartupEntry(*entry);
   }
   RepeatKey(now);
   RetryResizes();
@@ -819,6 +853,46 @@ void DisplayModel::OnTime(Millis now) {
     const bool written = output_->WriteRecord(
         WindowRecord::Text(stack_, PidOf(), screen_.scale, NotRespondingOf()));
     record_.Attempted(now, written);
+  }
+  sessions_.OnTime(now);
+  AnswerFailedStarts(now);
+}
+
+// One node of the startup file (R20, desktop Startup file).
+void DisplayModel::RunStartupEntry(const StartupQueue::Due &due) {
+  const StartupEntry &entry = due.entry;
+  switch (entry.kind) {
+    case StartupEntry::Kind::kDesktop:
+      sessions_.StartDesktop(now_);
+      break;
+    case StartupEntry::Kind::kTestClient:
+      if (const auto started = output_->StartTestClient(due.index, entry.text);
+          !started) {
+        output_->Print(CannotStartTestClientMessage(
+            entry.text, output_->Reason(started.error())));
+      }
+      break;
+    case StartupEntry::Kind::kApp:
+      if (const auto index = sessions_.Apps().Apps().IndexOf(entry.text)) {
+        static_cast<void>(sessions_.Activate(*index, now_));
+      } else {
+        output_->Print(UnknownStartupAppMessage(startup_file_, entry.text));
+      }
+      break;
+  }
+  AnswerFailedStarts(now_);
+}
+
+void DisplayModel::AnswerFailedStarts(Millis now) {
+  while (!failed_starts_.empty()) {
+    const FailedStart failed = failed_starts_.back();
+    failed_starts_.pop_back();
+    const AppSessions::Reply reply = std::unexpected(failed.error);
+    if (failed.app) {
+      sessions_.OnBundleReply(*failed.app, reply, now);
+    } else {
+      sessions_.OnDesktopReply(reply, now);
+    }
   }
 }
 
@@ -901,6 +975,7 @@ std::optional<DisplayModel::Millis> DisplayModel::NextDeadline() const {
     consider(entry.second);
   }
   consider(startup_.NextDeadline());
+  consider(sessions_.NextDeadline());
   consider(key_repeat_.Deadline());
   consider(apps_.NextDeadline());
   for (const WorkerState &state : workers_.All()) {
@@ -922,5 +997,116 @@ std::optional<DisplayModel::Millis> DisplayModel::KillDeadline(
   }
   return state.Unresponsive() ? *deadline + kKillWait : *deadline;
 }
+
+// What AppSessions reads (desktop R13 to R21).
+WindowSnapshot DisplayModel::Snapshot() const {
+  WindowSnapshot snapshot;
+  snapshot.apps.resize(sessions_.Apps().Size());
+  for (std::size_t app = 0; app < snapshot.apps.size(); ++app) {
+    snapshot.apps[app].connected = apps_.FoundApp(app).has_value();
+  }
+  return snapshot;
+}
+
+bool DisplayModel::AtAppLimit() const {
+  return apps_.Size() - (apps_.Desktop() ? 1 : 0) >= AppTable::kMaxApps;
+}
+
+bool DisplayModel::DesktopHeld() const { return apps_.Desktop().has_value(); }
+
+bool DisplayModel::DesktopReady() const {
+  const auto app = apps_.Desktop();
+  const AppState *held = app ? apps_.Find(*app) : nullptr;
+  const WorkerState *state =
+      held != nullptr && held->worker ? workers_.Find(*held->worker) : nullptr;
+  return state != nullptr && state->Pid() != 0 &&
+         state->Killing() == Kill::kNone;
+}
+
+// What AppSessions asks of the core. A start's own failure is answered once
+// the action has returned.
+void DisplayModel::StartBundle(std::size_t app, const FoundApp &found) {
+  const auto connection = apps_.Add(0, Connection::kFoundApp, app);
+  if (!connection) {
+    failed_starts_.push_back({app, EMFILE});
+    return;
+  }
+  if (const auto started = output_->StartBundle(*connection, app, found);
+      !started) {
+    apps_.Remove(*connection);
+    failed_starts_.push_back({app, started.error()});
+    return;
+  }
+  StartWorkerFor(*connection);
+}
+
+void DisplayModel::StartDesktop() {
+  const auto connection = apps_.Add(0, Connection::kDesktop);
+  if (!connection) {
+    failed_starts_.push_back({std::nullopt, EMFILE});
+    return;
+  }
+  if (const auto started = output_->StartDesktop(*connection); !started) {
+    apps_.Remove(*connection);
+    failed_starts_.push_back({std::nullopt, started.error()});
+    return;
+  }
+  StartWorkerFor(*connection);
+}
+
+void DisplayModel::Signal(std::int32_t pid, std::int32_t signal) {
+  output_->Request(SignalsApp{},
+                   processes::Signal{pid, static_cast<std::uint8_t>(signal)});
+}
+
+void DisplayModel::EndFoundApp(std::size_t app) {
+  if (const auto connection = apps_.FoundApp(app)) {
+    EndApp(*connection);
+  }
+}
+
+// Desktop R33: the desktop's windows go at once and its worker ends.
+void DisplayModel::EndDesktopConnection() {
+  const auto app = apps_.Desktop();
+  if (!app) {
+    return;
+  }
+  const AppState *state = apps_.Find(*app);
+  if (state != nullptr && state->worker) {
+    EndWorker(*state->worker);
+  }
+  ForgetApp(*app);
+}
+
+void DisplayModel::Print(const std::string &line) { output_->Print(line); }
+
+bool DisplayModel::WriteAppsRecord(const std::string &text) {
+  return output_->WriteAppsRecord(text);
+}
+
+std::string DisplayModel::Reason(int error) const {
+  return output_->Reason(error);
+}
+
+// The actions that wait for the focus and message changes of the later
+// entries of the rebuild plan (24 and 26).
+bool DisplayModel::SendToApp(std::size_t /*app*/,
+                             const scene::KeptMessage & /*message*/) {
+  return false;
+}
+
+bool DisplayModel::SendToDesktop(const DesktopMessage & /*message*/) {
+  return false;
+}
+
+void DisplayModel::RaiseAndFocus(const std::vector<WindowKey> & /*keys*/) {}
+
+void DisplayModel::FocusWindow(const std::optional<WindowKey> & /*key*/) {}
+
+void DisplayModel::CloseWindow(const WindowKey & /*key*/) {}
+
+void DisplayModel::ForceEnd(std::size_t /*app*/) {}
+
+void DisplayModel::AppStopped(std::size_t /*app*/) {}
 
 }  // namespace solibre::display

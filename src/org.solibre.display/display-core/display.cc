@@ -683,7 +683,7 @@ struct RunInputs {
   KeyboardSettings keyboard;
   ThemeParcel parcel;
   std::vector<StartupEntry> startup;
-  /// The apps found at the start, which the model takes in a later change.
+  /// The apps found at the start (R6), before the startup file is read.
   FoundApps found;
 };
 
@@ -713,14 +713,15 @@ std::optional<std::string> RunOn(DeviceClient &devices,
   }
   const PixelTarget first = screen.Target(0);
   const ScreenGeometry geometry{first.width, first.height, inputs.scale};
-  WorkerChannels channels(
-      processes, **loop, std::move(inputs.parcel),
-      RuntimePlaces{WorkersFolder(), CoreFolder(), WindowsFile()});
+  WorkerChannels channels(processes, **loop, std::move(inputs.parcel),
+                          RuntimePlaces{WorkersFolder(), CoreFolder(),
+                                        WindowsFile(), AppsRecordFile()});
   FrameStats stats;
   DisplayModel model(geometry, std::move(theme), fonts, channels, channels,
                      stats);
   channels.SetEvents(model);
-  model.SetStartup(std::move(inputs.startup));
+  model.SetApps(std::move(inputs.found));
+  model.SetStartup(std::move(inputs.startup), StartupFile());
   Core core(devices, processes, screen, kept.Fd(), model, stats, channels,
             app_listener, **input, **loop);
   if (const auto started = core.Start(); !started) {

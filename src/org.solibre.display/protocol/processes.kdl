@@ -1,5 +1,5 @@
 // The processes interface: the core and the process helper (seat-helper-split R26).
-interface "processes" version=2 max-size=512 {
+interface "processes" version=3 max-size=1024 {
   side "core"
   side "helper"
 
@@ -12,25 +12,34 @@ interface "processes" version=2 max-size=512 {
     value "killed" 1
     value "gone" 2
   }
-  enum "app-program" {
-    value "test-client" 0
-    value "demo" 1
+  enum "bundle-root" {
+    value "edition" 0
+    value "machine" 1
   }
   struct "process" {
     field "pid" "i32" min=1
   }
 
   message "claim" id=1 from="core" {
-    field "workers" "list" of="process" max=16
+    field "workers" "list" of="process" max=17
     field "apps" "list" of="process" max=16
+    field "desktop" "list" of="process" max=1
   }
   message "start-worker" id=2 from="core" {
     field "app" "fd"
     field "channel" "fd"
   }
-  message "start-app" id=3 from="core" {
-    field "title" "string" max=64
-    field "program" "enum" of="app-program"
+  message "start-test-client" id=3 from="core" {
+    field "title" "string" min=1 max=64
+  }
+  message "start-bundle" id=8 from="core" {
+    field "root" "enum" of="bundle-root"
+    field "folder" "string" min=1 max=255
+    field "entry" "string" min=1 max=255
+    field "app" "fd"
+  }
+  message "start-desktop" id=9 from="core" {
+    field "app" "fd"
   }
   message "signal" id=4 from="core" {
     field "pid" "i32" min=1

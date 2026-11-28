@@ -103,11 +103,10 @@ bool EndNoOne(uid_t /*uid*/) { return true; }
 // started.
 ProcessTable MakeTable(const std::string &folder) {
   const Ids own{::getuid(), ::getgid()};
-  return {UniqueFd(),
-          UniqueFd(),
-          UniqueFd(),
-          own,
-          own,
+  return {{{{UniqueFd(), own, "display-worker"},
+            {UniqueFd(), own, "test-client"},
+            {UniqueFd(), own, "app"},
+            {UniqueFd(), own, "desktop"}}},
           folder,
           solibre::display::OpenPidfd,
           EndNoOne};
@@ -142,7 +141,7 @@ pid_t ForkEnded() {
 Reaction Connect(ProcessService &service,
                  const std::vector<std::int32_t> &pids = {}) {
   static_cast<void>(service.Hello());
-  const Reaction greeted = service.Receive(FromCore(processes::Hello{2, 2}));
+  const Reaction greeted = service.Receive(FromCore(processes::Hello{3, 3}));
   Expect(greeted.send.empty());
   Expect(!greeted.end);
   processes::Claim claim;
@@ -202,7 +201,7 @@ void TestAPacketBeforeAnyConnectionEndsIt() {
   const ProcessesFolder folder;
   ProcessTable table = MakeTable(folder.Path());
   ProcessService service(table, *WatchChildren());
-  Expect(service.Receive(FromCore(processes::Hello{2, 2})).end);
+  Expect(service.Receive(FromCore(processes::Hello{3, 3})).end);
 }
 
 void TestAClaimedProcessThatEndsIsGoneOnItsPidfd() {
@@ -311,7 +310,7 @@ void TestEndedBeforeTheClaimSweepsNothing() {
   ProcessTable table = MakeTable("/nonexistent/processes");
   ProcessService service(table, *WatchChildren());
   static_cast<void>(service.Hello());
-  static_cast<void>(service.Receive(FromCore(processes::Hello{2, 2})));
+  static_cast<void>(service.Receive(FromCore(processes::Hello{3, 3})));
   Expect(service.Ended().empty());
 }
 

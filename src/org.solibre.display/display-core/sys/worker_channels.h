@@ -45,6 +45,7 @@ struct RuntimePlaces {
   std::string workers_folder;  // the workers' reconnect sockets (R47)
   std::string record_folder;   // the folder of `core/windows` (R43)
   std::string record_file;     // its name
+  std::string apps_file;       // the name of `core/apps` (desktop R21)
 };
 
 class WorkerChannels final : public CoreOutput, public PixelMapper {
@@ -79,8 +80,12 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
   std::expected<void, int> StartWorker(AppId app, WorkerId worker) override;
   void Request(ProcessPurpose purpose,
                const protocol::processes::Signal &signal) override;
-  std::expected<void, int> StartApp(std::size_t entry,
-                                    const StartupEntry &app) override;
+  std::expected<void, int> StartTestClient(std::size_t entry,
+                                           const std::string &title) override;
+  std::expected<void, int> StartBundle(AppId app, std::size_t index,
+                                       const FoundApp &found) override;
+  std::expected<void, int> StartDesktop(AppId app) override;
+  bool WriteAppsRecord(const std::string &text) override;
   void CloseApp(AppId app) override { apps_.erase(app); }
   void CloseChannel(WorkerId worker) override;
   void RemoveReconnectSocket(std::int32_t pid) override;
@@ -93,6 +98,10 @@ class WorkerChannels final : public CoreOutput, public PixelMapper {
       protocol::worker::Memfd &&buffer, const PixelSize &size) override;
 
  private:
+  /// Makes the connection of `app`: the core keeps one end and gives the
+  /// other, which the process takes as its descriptor 3 (desktop R7).
+  std::expected<kit::UniqueFd, int> MakeConnection(AppId app);
+
   /// Takes packets from the channel `fd` of the worker, up to the batch.
   void Serve(WorkerId id, int fd);
 
