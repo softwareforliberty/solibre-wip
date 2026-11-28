@@ -270,8 +270,12 @@ dev_offline() {
       --limited)
         # A mutant that forks without end must not take the engine's VM: the
         # container gets a process limit and no more than four processors
-        # (or the engine's, if it has fewer).
-        limits+=(--pids-limit 1024 --cpus "$(mull_cpus)")
+        # (or the engine's, if it has fewer). A mutant of sandbox-check's case
+        # runner forks without end, and Mull needs a thread for each mutant it
+        # starts: 512 processes were too few for sandbox-sys/test_check to
+        # get a score, 1024 failed once on a loaded machine, so the limit is
+        # 4096, which a storm still cannot take the engine's VM with.
+        limits+=(--pids-limit 4096 --cpus "$(mull_cpus)")
         ;;
       --obj-volume)
         # The C++ programs build the native runtime from its source, so this
