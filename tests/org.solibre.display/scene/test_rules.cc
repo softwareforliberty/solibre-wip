@@ -64,6 +64,28 @@ void TestAWindowsMinimumIs64UpToItsSize() {
                Rule::kMinimumOutOfRange));
 }
 
+// Covers: desktop R35
+void TestADesktopWindowIsAtLeastOneUnitAndANormalOneItsMinimum() {
+  using scene::WindowKind;
+  Expect(Passes(scene::CheckWindowSize(WindowKind::kNormal, 64, 64, 64)));
+  Expect(Fails(scene::CheckWindowSize(WindowKind::kNormal, 63, 64, 64),
+               Rule::kWindowTooSmall));
+  Expect(Fails(scene::CheckWindowSize(WindowKind::kNormal, 64, 63, 64),
+               Rule::kWindowTooSmall));
+  Expect(Passes(scene::CheckWindowSize(WindowKind::kNormal, 120, 100, 100)));
+  Expect(Fails(scene::CheckWindowSize(WindowKind::kNormal, 99, 100, 100),
+               Rule::kWindowTooSmall));
+  for (const WindowKind kind :
+       {WindowKind::kBar, WindowKind::kDock, WindowKind::kMenu}) {
+    Expect(Passes(scene::CheckWindowSize(kind, 1, 1, 64)));
+    Expect(Passes(scene::CheckWindowSize(kind, 1280, 28, 64)));
+    Expect(
+        Fails(scene::CheckWindowSize(kind, 0, 28, 64), Rule::kWindowTooSmall));
+    Expect(
+        Fails(scene::CheckWindowSize(kind, 28, 0, 64), Rule::kWindowTooSmall));
+  }
+}
+
 void TestOnlyAContainerHoldsChildren() {
   for (const Kind parent :
        {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList}) {
@@ -205,6 +227,7 @@ int main() {
   TestTheCountsPassBelowTheirLimitAndFailAt();
   TestAWindowsDevicePixelsAreLimitedAcrossAndInAll();
   TestAWindowsMinimumIs64UpToItsSize();
+  TestADesktopWindowIsAtLeastOneUnitAndANormalOneItsMinimum();
   TestOnlyAContainerHoldsChildren();
   TestAControlIsNotUnderAButton();
   TestAScrollHoldsExactlyOneChild();

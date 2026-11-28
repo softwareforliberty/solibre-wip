@@ -47,6 +47,20 @@ inline constexpr double kMaxSpacing = 1000.0;
 inline constexpr double kMaxDurationMs = 10000.0;
 /// An opacity, from 0.
 inline constexpr double kMaxOpacity = 255.0;
+/// An app's further menus, and the items one menu holds (R22, R49).
+inline constexpr std::size_t kMaxMenus = 8;
+inline constexpr std::size_t kMaxMenuItems = 32;
+/// A menu's or an item's title, in bytes of display text.
+inline constexpr std::size_t kMaxMenuTitleBytes = 64;
+/// A shortcut's text, such as `Super+Shift+K`, with room to spare.
+inline constexpr std::size_t kMaxShortcutBytes = 16;
+/// An item's id, from 1: 0 is a separator's.
+inline constexpr std::uint32_t kMaxItemId = 2147483647;
+/// The picked items one app's kept messages hold (R28).
+inline constexpr std::size_t kMaxKeptPicked = 32;
+/// A desktop window's smallest side, in logical units: the bar's, the dock's
+/// and a menu's. A normal window's is `kMinWindowSide`.
+inline constexpr int kMinDesktopWindowSide = 1;
 /// The longest text a value is parsed from: the schema's longest string for a
 /// property value.
 inline constexpr unsigned kMaxValueBytes = 64;

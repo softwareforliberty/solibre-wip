@@ -1,0 +1,236 @@
+#include "menus.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+// Our own headers, which are not the C library's.
+#include "limits.h"  // NOLINT(modernize-deprecated-headers)
+#include "rules.h"   // NOLINT(modernize-deprecated-headers)
+
+namespace solibre::display::scene {
+namespace {
+
+constexpr std::string_view kSuper = "Super+";
+constexpr std::string_view kShift = "Shift+";
+
+// UTF-8's byte ranges and code point classes are the encoding's numbers.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// What a UTF-8 lead byte of one length says: the bits of the code point it
+// holds, how many continuation bytes follow, and the first code point that
+// length may hold, so a longer form than needed is refused.
+struct Lead {
+  std::uint8_t payload_mask;
+  int continuations;
+  std::uint32_t lowest;
+};
+constexpr std::uint8_t kContinuationMask = 0xC0;
+constexpr std::uint8_t kContinuationTag = 0x80;
+constexpr std::uint8_t kContinuationBits = 0x3F;
+constexpr int kBitsPerContinuation = 6;
+constexpr std::uint32_t kLastCodePoint = 0x10FFFF;
+constexpr std::uint32_t kFirstSurrogate = 0xD800;
+constexpr std::uint32_t kLastSurrogate = 0xDFFF;
+
+// The lead byte's shape, or nothing for a byte that leads no sequence.
+std::optional<Lead> LeadOf(std::uint8_t byte) {
+  if (byte >= 0xC0 && byte < 0xE0) {
+    return Lead{0x1F, 1, 0x80};
+  }
+  if (byte >= 0xE0 && byte < 0xF0) {
+    return Lead{0x0F, 2, 0x800};
+  }
+  if (byte >= 0xF0 && byte < 0xF8) {
+    return Lead{0x07, 3, 0x10000};
+  }
+  return std::nullopt;
+}
+
+// The sequence at `at` in `text`: its code point, or nothing when it is not
+// well formed, and `at` moved past it.
+std::optional<std::uint32_t> Decode(std::string_view text, std::size_t &at) {
+  const auto lead_byte = static_cast<std::uint8_t>(text[at]);
+  if (lead_byte < kContinuationTag) {
+    ++at;
+    return lead_byte;
+  }
+  const auto lead = LeadOf(lead_byte);
+  const auto length = lead ? static_cast<std::size_t>(lead->continuations) : 0;
+  if (!lead || text.size() - at <= length) {
+    return std::nullopt;
+  }
+  std::uint32_t code = lead_byte & lead->payload_mask;
+  for (std::size_t i = 1; i <= length; ++i) {
+    const auto next = static_cast<std::uint8_t>(text[at + i]);
+    if ((next & kContinuationMask) != kContinuationTag) {
+      return std::nullopt;
+    }
+    code = (code << kBitsPerContinuation) | (next & kContinuationBits);
+  }
+  const bool surrogate = code >= kFirstSurrogate && code <= kLastSurrogate;
+  if (code < lead->lowest || code > kLastCodePoint || surrogate) {
+    return std::nullopt;
+  }
+  at += length + 1;
+  return code;
+}
+
+// Whether a code point is a control, a bidi embedding or override
+// (U+202A to U+202E) or a bidi isolate (U+2066 to U+2069).
+bool IsHidden(std::uint32_t code) {
+  return code < 0x20 || (code >= 0x7F && code <= 0x9F) ||
+         (code >= 0x202A && code <= 0x202E) ||
+         (code >= 0x2066 && code <= 0x2069);
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+bool IsTitle(std::string_view title, bool may_be_empty) {
+  return (may_be_empty || !title.empty()) &&
+         title.size() <= kMaxMenuTitleBytes && IsDisplayText(title);
+}
+
+Check Broken(Rule rule) { return std::unexpected(rule); }
+
+// Checks one item against the ids and shortcuts held so far, which it adds
+// itself to.
+Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
+                std::vector<Shortcut> &shortcuts) {
+  const bool separator = item.item == 0;
+  if (item.item > kMaxItemId || !IsTitle(item.title, true) ||
+      (separator && !item.title.empty())) {
+    return Broken(Rule::kMenuItemInvalid);
+  }
+  if (!separator && !ids.insert(item.item).second) {
+    return Broken(Rule::kMenuItemRepeated);
+  }
+  if (item.shortcut.empty()) {
+    return {};
+  }
+  const auto parsed = ParseShortcut(item.shortcut);
+  if (!parsed) {
+    return Broken(parsed.error());
+  }
+  if (std::ranges::find(shortcuts, *parsed) != shortcuts.end()) {
+    return Broken(Rule::kShortcutRepeated);
+  }
+  shortcuts.push_back(*parsed);
+  return {};
+}
+
+}  // namespace
+
+bool IsDisplayText(std::string_view text) {
+  std::size_t at = 0;
+  while (at < text.size()) {
+    const auto code = Decode(text, at);
+    if (!code || IsHidden(*code)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::expected<Shortcut, Rule> ParseShortcut(std::string_view text) {
+  const auto invalid = std::unexpected(Rule::kShortcutInvalid);
+  if (!text.starts_with(kSuper)) {
+    return invalid;
+  }
+  text.remove_prefix(kSuper.size());
+  Shortcut shortcut;
+  if (text.starts_with(kShift)) {
+    shortcut.shift = true;
+    text.remove_prefix(kShift.size());
+  }
+  if (text.size() != 1) {
+    return invalid;
+  }
+  shortcut.key = text.front();
+  const bool known = (shortcut.key >= 'A' && shortcut.key <= 'Z') ||
+                     (shortcut.key >= '0' && shortcut.key <= '9');
+  const bool taken =
+      !shortcut.shift && (shortcut.key == 'Q' || shortcut.key == 'W');
+  if (!known || taken) {
+    return invalid;
+  }
+  return shortcut;
+}
+
+bool AppMenus::Set(std::size_t index, MenuSpec spec) {
+  if (index > menus_.size()) {
+    return false;
+  }
+  if (index == menus_.size()) {
+    menus_.push_back(std::move(spec));
+  } else {
+    menus_.at(index) = std::move(spec);
+  }
+  return true;
+}
+
+void AppMenus::RemoveFrom(std::size_t index) {
+  if (index < menus_.size()) {
+    menus_.erase(menus_.begin() + static_cast<std::ptrdiff_t>(index),
+                 menus_.end());
+  }
+}
+
+const MenuItemSpec *AppMenus::Find(std::uint32_t item) const {
+  if (item == 0) {
+    return nullptr;
+  }
+  for (const MenuSpec &menu : menus_) {
+    for (const MenuItemSpec &candidate : menu.items) {
+      if (candidate.item == item) {
+        return &candidate;
+      }
+    }
+  }
+  return nullptr;
+}
+
+std::optional<std::uint32_t> AppMenus::Match(const Shortcut &shortcut) const {
+  for (const MenuSpec &menu : menus_) {
+    for (const MenuItemSpec &item : menu.items) {
+      if (!item.enabled || item.shortcut.empty()) {
+        continue;
+      }
+      const auto parsed = ParseShortcut(item.shortcut);
+      if (parsed && *parsed == shortcut) {
+        return item.item;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+Check CheckMenus(const AppMenus &menus) {
+  if (menus.Menus().size() > kMaxMenus) {
+    return Broken(Rule::kTooManyMenus);
+  }
+  std::set<std::uint32_t> ids;
+  std::vector<Shortcut> shortcuts;
+  for (const MenuSpec &menu : menus.Menus()) {
+    if (!IsTitle(menu.title, false)) {
+      return Broken(Rule::kMenuTitleInvalid);
+    }
+    if (menu.items.size() > kMaxMenuItems) {
+      return Broken(Rule::kTooManyMenuItems);
+    }
+    for (const MenuItemSpec &item : menu.items) {
+      if (const auto checked = CheckItem(item, ids, shortcuts); !checked) {
+        return checked;
+      }
+    }
+  }
+  return {};
+}
+
+}  // namespace solibre::display::scene

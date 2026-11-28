@@ -77,6 +77,9 @@ developer through `make run` and `make smoke-test`.
     `org.solibre.demo`; **the desktop**, the program of R31.
 - **Unidentified connection:** an app connection the core took on the app
   socket rather than made for a start (R7), such as the test client's.
+- **Display text:** valid UTF-8 holding no control character and no bidi
+  embedding, override or isolate character (U+202A to U+202E, U+2066 to
+  U+2069).
 - **Dock order:** Files first, then the other found apps by name, comparing
   code points after lowering ASCII letters, then by app id.
 - **Super:** either Super key, Linux's `KEY_LEFTMETA` and `KEY_RIGHTMETA`
@@ -406,7 +409,8 @@ developer through `make run` and `make smoke-test`.
   objects ([Toolkit API](#toolkit-api)), retained and changed only through
   their calls, sent at the next commit (toolkit-demo R52); `picked` calls
   its item's `OnPicked`. A call that would break [Limits](#limits) returns
-  its error and changes nothing.
+  the error [Toolkit API](#toolkit-api)'s `Error` row names for that rule
+  and changes nothing.
 - **R50:** On a new session (toolkit-demo R54), the toolkit also sends the
   menus and `set-app` again, in that transaction.
 - **R51:** `Application::Scale` and `OnEnvironment` give the latest
@@ -549,7 +553,7 @@ KDL v2: one node `app`, with no argument or child, and these properties:
 | Property | Rule |
 | --- | --- |
 | `id` | required; the bundle id rule |
-| `name` | required; 1 to 64 bytes, no control character |
+| `name` | required; 1 to 64 bytes of display text |
 | `entry` | required; 1 to 255 bytes, not `.` or `..`, no `/` |
 | `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
 
@@ -573,7 +577,7 @@ size (`SetIcon`'s `size`) or length makes the file unreadable (R37).
 | --- | --- | --- |
 | `create-window` | app | version 2's, and `kind` (`normal`, `bar`, `dock`, `menu`); `x`, `y` (0 to 8192, used for `bar`, `dock` and an unanchored `menu`); `anchor` (a node, or none). An anchored `menu` gives width and height 0 and an `anchor` naming a node of the desktop's `bar` window, and is placed and sized as [Menus](#menus) says, its `x` and `y` ignored. A protocol error: an `anchor` naming no node, or a node outside the `bar` window or before it exists, or with a width or height other than 0, or on another kind; a width or height of 0 anywhere else, a `menu` with no `anchor` included; a second `bar` or `dock`, or a third `menu`, while the others exist ([Limits](#limits)) |
 | `set-surface` | app | version 2's, and `alpha` (R41) |
-| `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
+| `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes of display text); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes of display text, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
 | `remove-menu` | app | `menu`: removes it and every later one |
 | `set-app` | app | `settings` |
 | `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection |
@@ -729,7 +733,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |
 | `Window` | `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
 | `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; making `bar` and `dock` windows at a place, and `CreateMenuWindow(anchor)` a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `Error::kAnchorNotInBar` for a widget outside it and `Error::kTooManyMenuWindows` past [Limits](#limits)' 2, and making nothing |
-| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyMenuWindows` |
+| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyMenuWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a window below its kind's floor, R35) |
 
 ### Theme additions
 
@@ -744,7 +748,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 
 | Limit | Value |
 | --- | --- |
-| An app's further menus | 8; 32 items each; titles of at most 64 bytes |
+| An app's further menus | 8; 32 items each; titles of at most 64 bytes of display text |
 | Item ids | unique among one app's menus, separators' 0 aside |
 | A shortcut | `Super+` or `Super+Shift+`, then `A` to `Z` or `0` to `9`; not `Super+Q` or `Super+W`; unique among one app's items |
 | Desktop windows | the desktop's only: one `bar`, one `dock`, at most 2 `menu` |
@@ -976,3 +980,5 @@ None.
 | 2026-11-28 | Smoke test, Q5 | Rows print their seconds on a `  time` line, boots and the run their totals; checks after one send share its limit; a launch row past 20 seconds fails, its wait staying 30 | rebuild-1 entry 2 (spike-1 spec-reviewer 12, performance-reviewer 1, 3; spike-spec-1 spec-reviewer 2) |
 | 2026-11-28 | Smoke test, Assumptions | Row times on a `  time` line of their own, R36's check lines unchanged (unattended decision) | rebuild-1 entry 2 (spike-spec-1 project-docs-reviewer 1) |
 | 2026-11-28 | Q5, R67, Smoke test, Assumptions | Q5's limit is 7 minutes: the base commit's run took 267 seconds, then console-shell Q1 is raised, with the lines restating it, and no check is cut; a run over 360 seconds prints a near-limit line | The user's answer on Q5; rebuild-1 entry 1 |
+| 2026-11-28 | Definitions, Manifest, App interface, Limits | Names and menu titles are display text | rebuild-1 entry 5 (spike-1 security-reviewer 5) |
+| 2026-11-28 | R49, Toolkit API | Each menu rule's error named; two the spike did not name are added: `kMenuItemRepeated`, since an item id another item has is a Limits rule that needs an error of its own, and `kWindowTooSmall` for the window floors of `CheckWindowSize`, which toolkit-demo's `kMinimumOutOfRange` does not cover for the desktop's windows | rebuild-1 entry 5 (spike-1 spec-reviewer 10); toolkit-core `TestEveryRuleMapsToItsOwnError` needs one error for each rule |

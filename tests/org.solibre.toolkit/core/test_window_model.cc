@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R51, R52, R54, R56, R76
+// Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49
 //
 // One window's nodes as the toolkit holds them: ids from a free list, each
 // node's record, the order of its children, what a flush sends, what a replay
@@ -1025,6 +1025,22 @@ void TestEveryRuleMapsToItsOwnError() {
          Error::kUnknownRole);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kRowHeld) ==
          Error::kRowHeld);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kTooManyMenus) ==
+         Error::kTooManyMenus);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kMenuTitleInvalid) ==
+         Error::kMenuTitleInvalid);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kTooManyMenuItems) ==
+         Error::kTooManyMenuItems);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kMenuItemInvalid) ==
+         Error::kMenuItemInvalid);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kMenuItemRepeated) ==
+         Error::kMenuItemRepeated);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kShortcutInvalid) ==
+         Error::kShortcutInvalid);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kShortcutRepeated) ==
+         Error::kShortcutRepeated);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kWindowTooSmall) ==
+         Error::kWindowTooSmall);
 }
 
 void TestTheRootIsTheWindowsNodeWithTheWindowRole() {

@@ -47,7 +47,7 @@ std::string_view Describe(Rule rule) {
     Rule rule;
     std::string_view text;
   };
-  static constexpr std::array<Described, 21> kDescribed{{
+  static constexpr std::array<Described, 29> kDescribed{{
       {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
       {Rule::kTooManyWindows, "more than 8 windows"},
       {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
@@ -72,6 +72,19 @@ std::string_view Describe(Rule rule) {
       {Rule::kTooManyMotions,
        "more than 256 transitions and animations in a window"},
       {Rule::kUnknownRole, "role is not an accessibility role"},
+      {Rule::kTooManyMenus, "more than 8 further menus"},
+      {Rule::kMenuTitleInvalid,
+       "menu title is not 1 to 64 bytes of display text"},
+      {Rule::kTooManyMenuItems, "more than 32 items in a menu"},
+      {Rule::kMenuItemInvalid,
+       "item id is above 2147483647 or its title is not at most 64 bytes of "
+       "display text, empty for a separator"},
+      {Rule::kMenuItemRepeated, "item id is held by another item"},
+      {Rule::kShortcutInvalid,
+       "shortcut is not Super+ or Super+Shift+ then A to Z or 0 to 9, other "
+       "than Super+Q and Super+W"},
+      {Rule::kShortcutRepeated, "shortcut is held by another item"},
+      {Rule::kWindowTooSmall, "window is smaller than its kind allows"},
   }};
   static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
                 "a rule of the scene has no description");
@@ -94,6 +107,12 @@ Check CheckDevicePixelsAcross(std::int64_t pixels) {
 
 Check CheckTotalDevicePixels(std::int64_t pixels) {
   return Require(pixels <= kMaxTotalDevicePixels, Rule::kTooManyDevicePixels);
+}
+
+Check CheckWindowSize(WindowKind kind, int width, int height, int minimum) {
+  const int floor =
+      kind == WindowKind::kNormal ? minimum : kMinDesktopWindowSide;
+  return Require(width >= floor && height >= floor, Rule::kWindowTooSmall);
 }
 
 Check CheckWindowMinimum(int min_width, int min_height, int width, int height) {

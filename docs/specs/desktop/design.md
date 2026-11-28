@@ -106,12 +106,18 @@ Unattended decisions, each with what wasn't chosen:
   keys and Close Window (R53, R55) and the desktop's Escape (R26) need.
   Not chosen, besides the spec's Assumptions: the core taking Escape
   (changes `dismiss`).
-- **Kept app messages:** the worker's `AppOutbox` keeps one each of `quit`,
-  `reopen` and `settings` and up to 32 `picked` in order while the app's
-  connection is full, and for the desktop the newest `found-app` and
-  `app-state` per app, the newest focused set, sent whole, and one
-  `dismiss`. Not chosen: scene-workers
-  R6's drop, which loses what R28 says waits; an unbounded queue.
+- **Kept app messages:** one pure policy, `KeptMessages` in
+  `<D>/scene/kept_messages.h`, over a plain message kind and item id:
+  one each of `quit`, `reopen` and `settings` and up to 32 `picked` in
+  order, a 33rd `picked` dropped. The worker's `AppOutbox` keeps an app's
+  by it while the app's connection is full, and for the desktop also the
+  newest `found-app` and `app-state` per app, the newest focused set, sent
+  whole, and one `dismiss`. `AppSessions` keeps a found app's by it while
+  its worker has no channel (between a worker's end and its
+  replacement's start reply), sending them on the new channel, since
+  `CoreOutput::Send` gives false with no channel. Not chosen: scene-workers
+  R6's drop, which loses what R28 says waits; an unbounded queue; a copy
+  of the rule in each.
 - **A found app's connection and worker end** once the app has stopped
   running and its last window has gone, as R41 does for unidentified ones,
   so a relaunch makes a new connection. Not chosen: keeping them, which
@@ -211,12 +217,20 @@ Unattended decisions, each with what wasn't chosen:
 - **Interface:** `menus.h`, pure, over its own plain types (as `rules.h`
   is): `ParseShortcut(text) -> std::expected<Shortcut, Rule>` (`Shortcut
   {key, shift}`); `AppMenus`, an app's further menus and Settings flag,
-  with `Set(index, MenuSpec)`, `RemoveFrom(index)` and `SetSettings`, each
-  checking [Limits](spec.md#limits) (counts, lengths, unique ids and
-  shortcuts, no `Super+Q` or `Super+W`) and changing nothing on failure;
-  `Find(item)` and `Match(Shortcut)`. `rules.h` gains `CheckWindowSize(kind,
-  width, height, minimum)`; `limits.h` the new constants.
-- **Entry points:** `menus.h`, `rules.h`, `limits.h`, `values.h`.
+  with one `Set(index, MenuSpec) -> bool` (false, changing nothing, for
+  an index past the count), `RemoveFrom(index)` and `SetSettings`, which
+  check no Limits rule, and `CheckMenus(const AppMenus &) ->
+  std::expected<void, Rule>`, the one predicate of
+  [Limits](spec.md#limits) (counts, display text, lengths, unique ids and
+  shortcuts, no `Super+Q` or `Super+W`) over a whole set, written there
+  alone and never through `Set`, which the toolkit runs on the state a
+  call would make, the worker at `commit` and the core at `menus-end`;
+  `IsDisplayText(text)`; `Find(item)` and `Match(Shortcut)`. `rules.h`
+  gains `CheckWindowSize(kind, width, height, minimum)`; `limits.h` the new
+  constants. `kept_messages.h`, pure: `KeptMessages`, the policy of
+  Approach's kept app messages, `Keep(kind, item)` and `Take()` in order.
+- **Entry points:** `menus.h`, `rules.h`, `limits.h`, `values.h`,
+  `kept_messages.h`.
 
 ### Drawing and render: `<D>/drawing/`, `<D>/render/`
 
@@ -844,3 +858,5 @@ fail on a planted breach, before the code it covers.
 | 2026-11-27 | Schemas, Scene worker core | The worker stops a menu set at its first refused message and sends it again whole; a `menus-end` outside a begun set is a protocol error. | design-3 architecture-reviewer 1: a `menu` taken after a refused one made `menus-end`'s `count` wrong, killing the worker. |
 | 2026-11-28 | Smoke test, Testing | Time budget (Q5): the base commit timed first (267 seconds), then console-shell Q1 raised to 7 minutes; `report_step` keeps R36's check line and adds a `  time` line; totals on every run and a near-limit line; a launch row past 20 seconds fails | rebuild-1 entries 1 and 2 (spike-2 spec-reviewer 1, performance-reviewer 1, 2, 4; spike-spec-1 spec-reviewer 2) |
 | 2026-11-28 | Boundary rules, Process helper, Documents | `display-escape` gains `scene/menus.h` and `scene/kept_messages.h` alone, not all of `scene/`, which leaves toolkit-demo's reason for `Escaped` standing; the process helper's budget bullet and the Documents bullet say the imports check allows `std::filesystem` (through its `std::error_code` overloads) and forbids streams, file and string streams included | rebuild-1 entries 3 and 4 (toolkit-demo's design row of 2026-11-27; spike-spec-1 project-docs-reviewer 2) |
+\n
+| 2026-11-28 | Scene rules | `scene/kept_messages.h`, the kept-message policy as one pure unit; `Set` returns false past the count and checks no Limits rule, `CheckMenus` is the one predicate over a whole set, with `IsDisplayText` | rebuild-1 entries 5 and 6 (spike-design-1 architecture-reviewer 2) |

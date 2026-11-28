@@ -63,6 +63,24 @@ enum class Error : std::uint8_t {
   /// A value outside what the scene takes: a title that is empty or longer
   /// than 128 bytes, or a length, offset or duration out of its range.
   kOutOfRange,
+  /// A ninth further menu (desktop R49).
+  kTooManyMenus,
+  /// A menu title that is not 1 to 64 bytes of display text.
+  kMenuTitleInvalid,
+  /// A 33rd item in a menu, separators counted.
+  kTooManyMenuItems,
+  /// An item id above 2147483647, or a title that is not at most 64 bytes of
+  /// display text, or not empty for a separator.
+  kMenuItemInvalid,
+  /// An item id that another item of the app has.
+  kMenuItemRepeated,
+  /// A shortcut the desktop's Limits do not allow, `Super+Q` and `Super+W`
+  /// included.
+  kShortcutInvalid,
+  /// A shortcut that another item of the app has.
+  kShortcutRepeated,
+  /// A window smaller than its kind allows.
+  kWindowTooSmall,
 };
 
 }  // namespace solibre::toolkit

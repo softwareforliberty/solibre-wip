@@ -152,7 +152,7 @@ Error ErrorFor(scene::Rule rule) {
     scene::Rule rule;
     Error error;
   };
-  static constexpr std::array<Mapping, 21> kMappings{{
+  static constexpr std::array<Mapping, 29> kMappings{{
       {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
       {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
       {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
@@ -174,6 +174,14 @@ Error ErrorFor(scene::Rule rule) {
       {scene::Rule::kWindowTextTooLong, Error::kWindowTextTooLong},
       {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
       {scene::Rule::kUnknownRole, Error::kUnknownRole},
+      {scene::Rule::kTooManyMenus, Error::kTooManyMenus},
+      {scene::Rule::kMenuTitleInvalid, Error::kMenuTitleInvalid},
+      {scene::Rule::kTooManyMenuItems, Error::kTooManyMenuItems},
+      {scene::Rule::kMenuItemInvalid, Error::kMenuItemInvalid},
+      {scene::Rule::kMenuItemRepeated, Error::kMenuItemRepeated},
+      {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},
+      {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
+      {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
   }};
   static_assert(
       kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),

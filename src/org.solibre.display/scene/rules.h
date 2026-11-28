@@ -48,6 +48,14 @@ enum class Rule : std::uint8_t {
   kWindowTextTooLong,
   kTooManyMotions,
   kUnknownRole,
+  kTooManyMenus,
+  kMenuTitleInvalid,
+  kTooManyMenuItems,
+  kMenuItemInvalid,
+  kMenuItemRepeated,
+  kShortcutInvalid,
+  kShortcutRepeated,
+  kWindowTooSmall,
   kCount,  ///< Not a rule: how many there are.
 };
 
@@ -65,6 +73,19 @@ using Check = std::expected<void, Rule>;
 [[nodiscard]] Check CheckDevicePixelsAcross(std::int64_t pixels);
 /// The app's windows are `pixels` device pixels in all.
 [[nodiscard]] Check CheckTotalDevicePixels(std::int64_t pixels);
+/// The kinds of window an app may ask for: `normal`, and the desktop's three.
+enum class WindowKind : std::uint8_t {
+  kNormal,
+  kBar,
+  kDock,
+  kMenu,
+};
+
+/// A window's `width` and `height`, in units, are each at least the kind's
+/// floor: `minimum` for a normal window, 1 for the desktop's. A fitted menu,
+/// which gives 0, is not checked by this.
+[[nodiscard]] Check CheckWindowSize(WindowKind kind, int width, int height,
+                                    int minimum);
 /// `create-window`'s minimum, 64 to the window's size.
 [[nodiscard]] Check CheckWindowMinimum(int min_width, int min_height, int width,
                                        int height);
