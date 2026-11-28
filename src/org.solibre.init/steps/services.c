@@ -14,6 +14,7 @@
 #include "../sys/process.h"
 #include "../sys/sweep.h"
 #include "services.h"
+#include "user.h"
 
 #define PATH_BYTES 256
 #define SERVICE_UMASK 022
@@ -70,7 +71,7 @@ static const struct service_row ROWS[SERVICE_ROWS] = {
 				     0,
 				     0,
 				     false,
-				     NULL,
+				     user_step_make_folders,
 				     NULL,
 				     NULL },
 	[SERVICE_DISPLAY_CORE] = { { SERVICE_GROUP_DISPLAY,
@@ -90,17 +91,6 @@ static const struct service_row ROWS[SERVICE_ROWS] = {
 				   NULL },
 };
 
-/* Formats a path from a paths.h format and one argument. The text is cut to
- * fit; the result is -ENAMETOOLONG when it was cut. */
-static int format_path(char *out, size_t size, const char *format,
-		       const char *arg)
-{
-	/* The format is a literal from paths.h. */
-	int n = snprintf(out, size, format, arg); // Flawfinder: ignore
-
-	return n < 0 || (size_t)n >= size ? -ENAMETOOLONG : 0;
-}
-
 /* R54: gives one settings root to `config`, unless its path was cut. A
  * failure prints one line. */
 static void give_root(const struct pid1 *p, const char *path, int err)
@@ -117,7 +107,7 @@ static void give_root(const struct pid1 *p, const char *path, int err)
 static void give_config_roots(const struct pid1 *p, const char *edition)
 {
 	char path[PATH_BYTES];
-	int err = format_path(
+	int err = path_format(
 		path, sizeof(path),
 		SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS_EDITION_ID_FMT, edition);
 
@@ -129,7 +119,7 @@ static void give_config_roots(const struct pid1 *p, const char *edition)
 static int make_runtime_folder(const struct service_row *row)
 {
 	char path[PATH_BYTES];
-	int err = format_path(path, sizeof(path),
+	int err = path_format(path, sizeof(path),
 			      SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE_BUNDLE_FMT,
 			      row->bundle);
 
@@ -269,7 +259,8 @@ void services_step_end_leftovers(const struct pid1 *p, struct services *s,
 	static const uid_t DISPLAY_ONLY[] = { SOLIBRE_IDENTITY_DISPLAY_UID };
 	static const uid_t ALL[] = { SOLIBRE_IDENTITY_DISPLAY_UID,
 				     SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
-				     SOLIBRE_IDENTITY_APP_UID };
+				     SOLIBRE_IDENTITY_APP_UID,
+				     SOLIBRE_IDENTITY_DESKTOP_UID };
 	bool all = services_end_all(s);
 	int remaining =
 		all ? sweep_end_uids(ALL, ARRAY_SIZE(ALL)) :

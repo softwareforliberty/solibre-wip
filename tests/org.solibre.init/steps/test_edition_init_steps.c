@@ -309,7 +309,7 @@ static void starts_the_console_shells_when_not_asked_to_power_off(void)
 	CHECK(ends_with(fake.events, "wait -1\nidle\n"));
 }
 
-/* Covers: console-shell R26, R42 */
+/* Covers: console-shell R26, R42; desktop R3 */
 static void starts_no_shell_and_makes_no_folder_when_powering_off(void)
 {
 	fresh();
@@ -319,6 +319,7 @@ static void starts_no_shell_and_makes_no_folder_when_powering_off(void)
 	CHECK_STR(fake.said, "powering off\n");
 	CHECK(fake.finished == 1);
 	CHECK(strstr(fake.events, "mkdir ") == NULL);
+	CHECK(strstr(fake.events, "ensure-folder") == NULL);
 	CHECK(strstr(fake.events, "events-setup") == NULL);
 	CHECK(strstr(fake.events, "console-level") == NULL);
 	CHECK(strstr(fake.events, "spawn ") == NULL);

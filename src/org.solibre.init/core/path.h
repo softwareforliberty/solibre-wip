@@ -29,4 +29,15 @@ int path_join(char *dst, size_t size, const char *dir, const char *name);
  */
 int path_cat(char *dst, size_t size, const char *prefix, const char *path);
 
+/**
+ * path_format() - Put a name into a paths.h format.
+ * @dst: Buffer for the result.
+ * @size: Size of @dst in bytes.
+ * @format: A format from <solibre/paths.h>, with one `%s`.
+ * @arg: What the `%s` takes.
+ *
+ * Return: 0, or -ENAMETOOLONG when the result and its NUL don't fit.
+ */
+int path_format(char *dst, size_t size, const char *format, const char *arg);
+
 #endif /* CORE_PATH_H */

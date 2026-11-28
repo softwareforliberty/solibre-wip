@@ -37,4 +37,19 @@ int owners_give(const char *path, uid_t uid, gid_t gid, mode_t mode);
  */
 int owners_make_folder(const char *path, uid_t uid, gid_t gid, mode_t mode);
 
+/**
+ * owners_ensure_folder() - Make a folder match its owner, group and mode.
+ * @path: The folder, whose parent exists.
+ * @uid: As owners_give() has it.
+ * @gid: As owners_give() has it.
+ * @mode: As owners_give() has it.
+ *
+ * Creates the folder when it's missing and gives it, following no symlink and
+ * removing nothing: a link or a file at @path is -ELOOP or -ENOTDIR, and a
+ * folder's contents are left as they are.
+ *
+ * Return: 0, or a negative errno.
+ */
+int owners_ensure_folder(const char *path, uid_t uid, gid_t gid, mode_t mode);
+
 #endif /* SYS_OWNERS_H */

@@ -1,5 +1,5 @@
 /* Covers: console-shell R25, R28, R29, R30, R31, R32, R33, R34, R35, R42 */
-/* Covers: process-identities R8 */
+/* Covers: process-identities R8; desktop R11 */
 /* Covers: display-core R1, R13, R32, R33, R34, R35, R36, R37, R59 */
 /* Covers: seat-helper-split R22, R23, R24, R25 */
 #include <errno.h>
@@ -13,6 +13,7 @@
 #include "../../../src/org.solibre.init/steps/console-shells.h"
 #include "../../support/check.h"
 #include "../fakes/fakes.h"
+#include "../fakes/user_events.h"
 
 #define BASH_DIR SOLIBRE_PATH_SYSTEM_CURRENT "/commands/" SOLIBRE_BASH_BUNDLE
 #define TEMP_DIR SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_BASH_BUNDLE
@@ -47,12 +48,12 @@
 #define RUNTIME_DIR \
 	SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_CONFIG_BUNDLE
 
-/* R54's two gives, and the start of the config server: R55's folder, then
+/* R54's two gives, desktop R3's folders, and the start of the config server: R55's folder, then
  * the program, whose one argument is the edition id (R49). */
 #define GIVES                                          \
 	"give " EDITION_ROOT " uid=104 gid=104 0755\n" \
 	"give " SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE  \
-	" uid=104 gid=104 0755\n"
+	" uid=104 gid=104 0755\n" USER_FOLDERS
 #define CONFIG_START                                                   \
 	"make-folder " RUNTIME_DIR " uid=104 gid=104 0755\n"           \
 	"spawn " KMSG " " CONFIG_DIR "/" SOLIBRE_CONFIG_SERVER_COMMAND \
@@ -508,7 +509,7 @@ static void says_so_and_carries_on_when_ctrl_alt_del_cannot_be_disabled(void)
 }
 
 /* The rounds that end leftovers, as the fake's end-uids lines record them. */
-#define END_ALL "end-uids 100 101 102\n"
+#define END_ALL "end-uids 100 101 102 105\n"
 #define END_DISPLAY "end-uids 100\n"
 
 static void

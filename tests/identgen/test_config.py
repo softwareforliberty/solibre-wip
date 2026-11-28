@@ -8,8 +8,8 @@ from tools.kdlnodes.parse import parse
 FILE = Path(__file__).resolve().parents[2] / "config" / "identities.kdl"
 
 
-# Covers: process-identities R1
-def test_the_file_declares_exactly_the_four_identities_in_order() -> None:
+# Covers: process-identities R1; desktop R11
+def test_the_file_declares_exactly_the_identities_in_order() -> None:
     nodes = parse(FILE.read_text(encoding="utf-8"))
 
     assert check(nodes) == [
@@ -18,4 +18,5 @@ def test_the_file_declares_exactly_the_four_identities_in_order() -> None:
         Identity("app", 102, 102),
         Identity("display-sweeper", 103, 103),
         Identity("config", 104, 104),
+        Identity("desktop", 105, 105),
     ]

@@ -523,11 +523,15 @@ the developer through `make run` and `make smoke-test`.
   (its ids could not be taken) it kills if it is still there, reaps and
   counts as one process remaining in that round, so the round is not the
   last.
+  Now: desktop R11: it ends `display`'s alone; `desktop`'s are ended by
+  R53's sweeps.
 - **R53:** Before each start of the helper after its first in the boot,
   and before it releases `tty1` after a display failure (display-core R35),
   init ends the processes of `display`, `display-worker` and `app`, in each
   round as R52 says, with a child for each of the three.
   Now: seat-helper-split R24.
+  Now: desktop R11: the processes of `desktop` too, with a child for each of
+  the four.
 - **R54:** When R52's or R53's processes remain after 5 seconds, init prints
   `init: display processes remain after 5 seconds` and carries on.
 
@@ -1268,3 +1272,4 @@ None.
 | 2026-11-26 | Q3 | Q3 gains a `Now: toolkit-demo Q3, Q4` line: the second boot's limits hold with the demo on screen, and `worker frame times` checks the worker's frames after the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.5). |
 | 2026-11-26 | R10, R20, R25, R49, R57, R62, R63, Startup file, Window record, Messages | These gain `Now: toolkit-demo` lines: `start-app` and the startup file also start the demo; roles name durations and fonts their fallbacks; the test client on version 2; the shipped startup file, the README and `make run` show the demo; the window record's state `not-responding`. | toolkit-demo R68 (build batch 7, entry 7.8). |
 | 2026-11-28 | Assumptions | The helper's lines assumption gains a `Now: desktop R10, R11` line: the imports check allows libc++'s `std::filesystem`; streams stay forbidden. | desktop R67 (rebuild-1 entry 4). |
+| 2026-11-28 | R52, R53 | `Now: desktop R11` lines: R53's rounds also end the processes of `desktop`, a child for each of the four; R52's end `display`'s alone. | desktop R67 (rebuild-2 entry 10). |

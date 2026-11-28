@@ -1,5 +1,6 @@
 /* Covers: filesystem-hierarchy R32 */
 /* Covers: test-scaffolding R27 */
+/* Covers: desktop R3 */
 #include <errno.h>
 
 #include "../../support/check.h"
@@ -68,6 +69,24 @@ static void cat_of_two_empty_strings_is_empty(void)
 	CHECK_STR(out, "");
 }
 
+static void format_puts_the_argument_where_the_format_has_it(void)
+{
+	char out[24];
+
+	CHECK(!path_format(out, sizeof(out), "/users/%s/music", "user"));
+	CHECK_STR(out, "/users/user/music");
+}
+
+static void format_fits_exactly_when_the_nul_has_room(void)
+{
+	char out[9];
+
+	CHECK(!path_format(out, sizeof(out), "/u/%s", "abcde"));
+	CHECK_STR(out, "/u/abcde");
+	CHECK(path_format(out, sizeof(out) - 1, "/u/%s", "abcde") ==
+	      -ENAMETOOLONG);
+}
+
 int main(void)
 {
 	join_puts_a_slash_between_the_parts();
@@ -78,5 +97,7 @@ int main(void)
 	cat_under_the_root_prefix_adds_nothing();
 	cat_reports_a_result_that_does_not_fit();
 	cat_of_two_empty_strings_is_empty();
+	format_puts_the_argument_where_the_format_has_it();
+	format_fits_exactly_when_the_nul_has_room();
 	return check_status();
 }

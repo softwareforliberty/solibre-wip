@@ -281,6 +281,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DISPLAY_BUNDLE    := org.solibre.display
     TOOLKIT_BUNDLE    := org.solibre.toolkit
     DEMO_BUNDLE       := org.solibre.demo
+    # The built-in user's name (desktop R3), which init and Files are built with.
+    BUILT_IN_USER     := user
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
     # header and source it makes, in the folder the programs include them from.
     PROTOGEN_SRC := $(wildcard tools/protogen/*.py) $(KDLNODES_SRC)
@@ -317,6 +319,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                      -DSOLIBRE_DEVICE_HELPER_COMMAND='"$(DEVICE_HELPER_COMMAND)"' \
                      -DSOLIBRE_PROCESS_HELPER_COMMAND='"$(PROCESS_HELPER_COMMAND)"' \
                      -DSOLIBRE_DISPLAY_CORE_COMMAND='"$(DISPLAY_CORE_COMMAND)"' \
+                     -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' \
                      -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
                      -DSOLIBRE_CONFIG_SERVER_COMMAND='"$(CONFIG_SERVER_COMMAND)"' \
                      -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
@@ -1224,6 +1227,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     EDITION_INIT_OBJS := $(BUILD_INIT)/edition-init.o \
         $(BUILD_INIT)/steps/edition-init-steps.o \
         $(BUILD_INIT)/steps/console-shells.o $(BUILD_INIT)/steps/services.o \
+        $(BUILD_INIT)/steps/user.o \
         $(BUILD_STEPS) $(BUILD_LIB)
 
     $(BUILD_INIT)/early-boot: $(EARLY_BOOT_OBJS)

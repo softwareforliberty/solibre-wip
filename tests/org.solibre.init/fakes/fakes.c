@@ -314,6 +314,15 @@ int owners_make_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
 	return fake.folder_err;
 }
 
+int owners_ensure_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
+{
+	record("ensure-folder %s uid=%u gid=%u %#o", path, (unsigned int)uid,
+	       (unsigned int)gid, (unsigned int)mode);
+	if (fake.fail_ensure_at && !strcmp(path, fake.fail_ensure_at))
+		return fake.ensure_err;
+	return 0;
+}
+
 int rootfs_delete_initramfs(char *failed, size_t size)
 {
 	record("delete");

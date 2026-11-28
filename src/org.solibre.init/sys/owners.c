@@ -70,7 +70,29 @@ static int make_in(int parent, const char *name, uid_t uid, gid_t gid,
 	return err;
 }
 
-int owners_make_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
+/* Opens the folder @name of @parent, made when it is missing, and gives it;
+ * anything else at @name is left alone and reported. */
+static int ensure_in(int parent, const char *name, uid_t uid, gid_t gid,
+		     mode_t mode)
+{
+	int fd;
+	int err;
+
+	if (mkdirat(parent, name, PRIVATE_MODE) < 0 && errno != EEXIST)
+		return -errno;
+	fd = open_folder(parent, name);
+	if (fd < 0)
+		return fd;
+	err = give_fd(fd, uid, gid, mode);
+	close(fd);
+	return err;
+}
+
+/* Runs @step on the last name of @path in its parent folder, opened without
+ * following a link. */
+static int in_parent(const char *path,
+		     int (*step)(int, const char *, uid_t, gid_t, mode_t),
+		     uid_t uid, gid_t gid, mode_t mode)
 {
 	char dir[PATH_BYTES];
 	const char *slash = strrchr(path, '/');
@@ -88,7 +110,17 @@ int owners_make_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
 	parent = open_folder(AT_FDCWD, dir);
 	if (parent < 0)
 		return parent;
-	err = make_in(parent, slash + 1, uid, gid, mode);
+	err = step(parent, slash + 1, uid, gid, mode);
 	close(parent);
 	return err;
+}
+
+int owners_make_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
+{
+	return in_parent(path, make_in, uid, gid, mode);
+}
+
+int owners_ensure_folder(const char *path, uid_t uid, gid_t gid, mode_t mode)
+{
+	return in_parent(path, ensure_in, uid, gid, mode);
 }

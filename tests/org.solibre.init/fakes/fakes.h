@@ -62,6 +62,8 @@ struct fake {
 		*fail_give_at; // folder whose owners_give fails with give_err
 	int give_err;	       // a negative errno
 	int folder_err;	       // what owners_make_folder returns, negative or 0
+	const char *fail_ensure_at; // folder whose owners_ensure_folder fails
+	int ensure_err;		    // with ensure_err, a negative errno
 
 	long long now_ms; // the fake clock; events_wait() advances it
 	struct fake_event script[FAKE_SCRIPT]; // what events_wait() returns

@@ -33,3 +33,11 @@ int path_cat(char *dst, size_t size, const char *prefix, const char *path)
 		prefix = "";
 	return format_checked(dst, size, prefix, path, "");
 }
+
+int path_format(char *dst, size_t size, const char *format, const char *arg)
+{
+	/* The format is a literal from paths.h. */
+	int n = snprintf(dst, size, format, arg); // Flawfinder: ignore
+
+	return n < 0 || (size_t)n >= size ? -ENAMETOOLONG : 0;
+}

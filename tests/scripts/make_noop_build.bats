@@ -989,16 +989,18 @@ backdate_identities_stamp() {
   run build
   no_steps
   backdate_identities_stamp
-  sed -i 's/uid=102 gid=102/uid=105 gid=102/' config/identities.kdl
+  sed -i 's/uid=102 gid=102/uid=106 gid=102/' config/identities.kdl
 
   run build
 
   [[ "${status}" -eq 0 ]]
-  # The probe's object, the services step, which names the display's ids, and
-  # the sweep, which names the sweeper's.
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 3 ]]
+  # The probe's object, the services step, which names the display's ids, the
+  # user step, which names the app's, and the sweep, which names the
+  # sweeper's.
+  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 4 ]]
   [[ "${output}" == *"-c -o build/obj/init/core/words.o "* ]]
   [[ "${output}" == *"-c -o build/obj/init/steps/services.o "* ]]
+  [[ "${output}" == *"-c -o build/obj/init/steps/user.o "* ]]
   [[ "${output}" == *"-c -o build/obj/init/sys/sweep.o "* ]]
   run build
   no_steps

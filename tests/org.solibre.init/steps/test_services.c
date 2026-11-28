@@ -1,4 +1,4 @@
-/* Covers: display-core R1, R13, R33, R34, R35, R37, R46; config-server R49, R54, R55, R56, R57; scene-workers R52, R53, R54 */
+/* Covers: desktop R3, R11; display-core R1, R13, R33, R34, R35, R37, R46; config-server R49, R54, R55, R56, R57; scene-workers R52, R53, R54 */
 /* Covers: seat-helper-split R22, R23, R24 */
 #include <errno.h>
 #include <signal.h>
@@ -9,6 +9,7 @@
 #include "../../../src/org.solibre.init/steps/services.h"
 #include "../../support/check.h"
 #include "../fakes/fakes.h"
+#include "../fakes/user_events.h"
 
 #define SERVICES_DIR \
 	SOLIBRE_PATH_SYSTEM_CURRENT "/services/" SOLIBRE_DISPLAY_BUNDLE
@@ -190,7 +191,7 @@ static void a_core_restart_ends_the_display_identity_only(void)
 	CHECK_STR(fake.said, "");
 }
 
-static void a_display_failure_ends_the_three_identities(void)
+static void a_display_failure_ends_the_four_identities(void)
 {
 	fresh();
 	CHECK(services_start_failed(&svc, SERVICE_DISPLAY_CORE, 0)
@@ -198,7 +199,7 @@ static void a_display_failure_ends_the_three_identities(void)
 
 	services_step_end_leftovers(&pid1, &svc, 0);
 
-	CHECK_STR(fake.events, "end-uids 100 101 102\n");
+	CHECK_STR(fake.events, "end-uids 100 101 102 105\n");
 }
 
 static void the_line_is_said_once_5_seconds_pass_with_some_left(void)
@@ -402,7 +403,8 @@ static void gives_both_settings_roots_to_config(void)
 
 	services_step_prepare(&pid1, EDITION);
 
-	CHECK_STR(fake.events, GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT));
+	CHECK_STR(fake.events,
+		  GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT) USER_FOLDERS);
 	CHECK_STR(fake.said, "");
 }
 
@@ -414,7 +416,8 @@ static void says_which_root_it_could_not_give_and_gives_the_other(void)
 
 	services_step_prepare(&pid1, EDITION);
 
-	CHECK_STR(fake.calls, GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT));
+	CHECK_STR(fake.calls,
+		  GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT) USER_FOLDERS);
 	CHECK_STR(fake.said, "cannot give " EDITION_ROOT
 			     " to the config server: Input/output error\n");
 }
@@ -442,7 +445,7 @@ static void says_a_root_that_does_not_fit_with_the_path_it_could_hold(void)
 	services_step_prepare(&pid1, edition);
 
 	/* The machine's root is still given, the edition's never tried. */
-	CHECK_STR(fake.calls, GIVE(MACHINE_ROOT));
+	CHECK_STR(fake.calls, GIVE(MACHINE_ROOT) USER_FOLDERS);
 	CHECK(strstr(fake.said,
 		     "cannot give " SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS
 		     "/eeee") == fake.said);
@@ -564,7 +567,7 @@ int main(void)
 	announces_the_failure_when_the_third_quick_end_is_found();
 	signals_a_running_process_with_sigterm_once();
 	a_core_restart_ends_the_display_identity_only();
-	a_display_failure_ends_the_three_identities();
+	a_display_failure_ends_the_four_identities();
 	the_line_is_said_once_5_seconds_pass_with_some_left();
 	flushes_tty1_and_releases_its_shell_when_tty1_is_a_console();
 	leaves_tty1_alone_when_it_is_no_console();

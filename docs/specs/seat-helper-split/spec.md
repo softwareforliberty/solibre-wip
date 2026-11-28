@@ -323,6 +323,7 @@ developer, through `make run` and `make smoke-test`.
 - **R24:** scene-workers R52 and R54 hold. scene-workers R53 holds only
   before init releases `tty1` after a display failure. A helper's start
   after its first is preceded by no sweep.
+  Now: desktop R11: scene-workers R53 also ends the processes of `desktop`.
 - **R25:** A helper's end and its restart signal nothing else and wait for
   nothing else. The other helper and the core run on.
 
@@ -863,3 +864,4 @@ None.
 | 2026-11-21 | Assumptions | The Unattended decision entry says the tests add no marker, as test_display_model.cc and test_process_ops.cc keep master's | rebuild-4 spec-reviewer 1 |
 | 2026-11-26 | R34 | R34 gains a `Now: toolkit-demo R71` line: the second boot also runs the demo's rows | toolkit-demo R68 (build batch 7, entry 7.3) |
 | 2026-11-26 | R9, R12, R14, R19, R26, Interfaces and messages | These gain `Now: toolkit-demo` lines: `start-app` also starts the demo, which the helper opens and starts as it does a test client, and `processes` is version 2. | toolkit-demo R68 (build batch 7, entry 7.8). |
+| 2026-11-28 | R24 | A `Now: desktop R11` line: scene-workers R53 also ends the processes of `desktop`. | desktop R67 (rebuild-2 entry 10). |
