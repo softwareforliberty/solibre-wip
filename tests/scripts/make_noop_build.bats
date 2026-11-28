@@ -198,12 +198,15 @@ stand_in_shared() {
 }
 
 # A stand-in for the scene rules, which need the generated app interface's
-# header: one file that defines a function, which the worker links.
+# header: one file that defines a function, which the worker links, and one
+# each for the menus and the kept messages, which the display core builds.
 stand_in_scene() {
   local scene="$1/src/org.solibre.display/scene"
   rm -rf "${scene:?}"
   mkdir -p "${scene}"
   printf 'int StandInScene() { return 6; }\n' >"${scene}/values.cc"
+  printf 'int StandInMenus() { return 8; }\n' >"${scene}/menus.cc"
+  printf 'int StandInKept() { return 9; }\n' >"${scene}/kept_messages.cc"
 }
 
 # A stand-in for the device helper's sources and the code it shares with the

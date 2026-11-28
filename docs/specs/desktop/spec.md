@@ -155,7 +155,8 @@ developer through `make run` and `make smoke-test`.
   skipped, printing nothing. One that does but is not a folder, a symlink
   included, prints `display-core: <path>: not a bundle folder`, and one
   whose name is over 128 bytes `display-core: <path>: name too long`; each
-  is skipped. A bundle folder whose `manifest.kdl` can't be read, is over
+  is skipped. A bundle folder whose `manifest.kdl` can't be read, isn't a
+  regular file (a FIFO included, which the core never waits on), is over
   4 KiB or breaks [Manifest](#manifest)'s rules prints
   `display-core: <manifest path>: <problem>` and is skipped. Of two with
   one id, the `/applications/` one is kept, or within one folder the first
@@ -209,8 +210,10 @@ developer through `make run` and `make smoke-test`.
 ### Focus and the app model
 
 - **R14:** A window's app is the found app whose start made its
-  connection; the desktop's windows and an unidentified connection's have
-  none.
+  connection, while that start's process runs; once it stops running, its
+  windows that remain have none, as the desktop's windows and an
+  unidentified connection's have none. So an app's window count and R17's
+  windows are its current run's only.
 - **R15:** A window getting keyboard focus, by a press (scene-workers R39),
   by being shown (scene-workers R34) or by R16, R17 or R72, makes its app
   the focused app, an unidentified connection's window making it none. One
@@ -557,7 +560,7 @@ KDL v2: one node `app`, with no argument or child, and these properties:
 | `entry` | required; 1 to 255 bytes, not `.` or `..`, no `/` |
 | `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
 
-Problems: the read's `<strerror>`, `too large` (over 4 KiB), the KDL
+Problems: the read's `<strerror>`, `not a regular file`, `too large` (over 4 KiB), the KDL
 parser's message, `missing <property>`, `invalid <property>`,
 `unknown property <name>`, `malformed node`.
 
@@ -567,7 +570,9 @@ PAM (netpbm `P7`) with `WIDTH`, `HEIGHT`, `DEPTH 4`, `MAXVAL 255` and
 `TUPLTYPE RGB_ALPHA`, then rows of straight (not premultiplied) RGBA. An
 app icon is 48 units, so 48 × 48 pixels at 1× and 96 × 96 at 2×; Files'
 `folder` and `document` are 16 units, 16 and 32 pixels. Another header,
-size (`SetIcon`'s `size`) or length makes the file unreadable (R37).
+size (`SetIcon`'s `size`) or length, or a path that isn't a regular file
+(a FIFO included, which the toolkit never waits on), makes the file
+unreadable (R37).
 
 ### App interface
 
@@ -984,3 +989,5 @@ None.
 | 2026-11-28 | Definitions, Manifest, App interface, Limits | Names and menu titles are display text | rebuild-1 entry 5 (spike-1 security-reviewer 5) |
 | 2026-11-28 | R49, Toolkit API | Each menu rule's error named; two the spike did not name are added: `kMenuItemRepeated`, since an item id another item has is a Limits rule that needs an error of its own, and `kWindowTooSmall` for the window floors of `CheckWindowSize`, which toolkit-demo's `kMinimumOutOfRange` does not cover for the desktop's windows | rebuild-1 entry 5 (spike-1 spec-reviewer 10); toolkit-core `TestEveryRuleMapsToItsOwnError` needs one error for each rule |
 | 2026-11-28 | Menus, Theme additions | The shortcut's text has `menu.shortcut.hover` and `menu.shortcut.disabled` | rebuild-1 entry 8 (spike-1 spec-reviewer 14) |
+| 2026-11-28 | R6, Manifest, Icon files | A manifest or icon that isn't a regular file is refused without waiting | rebuild-2 entry 12 (spike-1 security-reviewer 4, resource-leak-reviewer 4) |
+| 2026-11-28 | R14 | A stopped app's windows have no app, so counts and raises take the current run's | rebuild-2 entry 13 (spike-1 bug-reviewer 1, 8) |

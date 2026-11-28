@@ -23,6 +23,9 @@ namespace solibre::display {
 using AppId = std::uint32_t;
 using WorkerId = std::uint32_t;
 
+/// The kinds of window (desktop R35): a normal one, and the desktop's three.
+enum class WindowKind : std::uint8_t { kNormal, kBar, kDock, kMenu };
+
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain pair that is compared and keyed on.
 struct WindowKey {

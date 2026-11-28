@@ -2,12 +2,14 @@
 #include "display.h"
 
 #include <solibre/identities.h>
+#include <solibre/paths.h>
 
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
 #include <expected>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -18,6 +20,7 @@
 #include <vector>
 
 #include "core/display_model.h"
+#include "core/found_apps.h"
 #include "core/frame_pump.h"
 #include "core/frame_stats.h"
 #include "core/input_events.h"
@@ -37,6 +40,7 @@
 #include "protocol/processes.h"
 #include "render/cpu_renderer.h"
 #include "shared/devices.h"
+#include "sys/app_folders.h"
 #include "sys/app_socket.h"
 #include "sys/device_client.h"
 #include "sys/drm.h"
@@ -633,6 +637,24 @@ std::vector<StartupEntry> ReadStartup() {
   return *std::move(entries);
 }
 
+// The apps in the two applications folders (R6): the lines it prints are the
+// problems of the bundles it skips.
+FoundApps FindInstalledApps() {
+  const RootPaths roots{SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS,
+                        SOLIBRE_PATH_APPLICATIONS};
+  std::vector<BundleEntry> entries =
+      ListBundles(roots.edition, BundleRoot::kEdition);
+  std::vector<BundleEntry> machine =
+      ListBundles(roots.machine, BundleRoot::kMachine);
+  entries.insert(entries.end(), std::make_move_iterator(machine.begin()),
+                 std::make_move_iterator(machine.end()));
+  Found found = FindApps(std::move(entries), roots);
+  for (const std::string &line : found.lines) {
+    PrintError(line);
+  }
+  return std::move(found.apps);
+}
+
 // What the process helper's first claim lets the core do (R21): empty
 // `workers/`, whose workers the helper has ended, and bind the app socket. The
 // fatal message, or the socket.
@@ -661,6 +683,8 @@ struct RunInputs {
   KeyboardSettings keyboard;
   ThemeParcel parcel;
   std::vector<StartupEntry> startup;
+  /// The apps found at the start, which the model takes in a later change.
+  FoundApps found;
 };
 
 // Sets the screen's mode, opens the keyboards and the loop, and runs the
@@ -766,6 +790,7 @@ std::optional<std::string> RunDisplay() {
   if (!listener) {
     return listener.error();
   }
+  inputs.found = FindInstalledApps();
   inputs.startup = ReadStartup();
   auto taken = TakeScreen(**devices, inputs.choice);
   if (!taken) {

@@ -279,7 +279,8 @@ Unattended decisions, each with what wasn't chosen:
     or errno}`; `FindApps(entries) -> {FoundApps, lines}` applies R6
     (each root's entries sorted in byte order, precedence, duplicates, the
     16 by dock order); `FoundApps` is the dock
-    order, each `FoundApp {id, name, entry, icon, root, folder}`, and
+    order, each `FoundApp {id, name, entry, icon, root, folder, path}`
+    (`root` is the core's own `BundleRoot`, `edition` or `machine`), and
     `IndexOf(id)`.
   - `crash_count` (new): `CrashCount::Record(now) -> bool` (moved out of
     `AppTable`).
@@ -291,13 +292,39 @@ Unattended decisions, each with what wasn't chosen:
     responsive) -> SendQuit | ForceQuit | Nothing` (R19, `responsive`
     false when the app's connection has ended or `WorkerState` marks it
     not responding); `Snapshot(windows, not_responding) -> AppsView` for
-    the feed and the record, the two per found app given by `DisplayModel`
-    from `WindowStack` and `WorkerState`. It keeps no connection, window
-    or not-responding flag.
+    the feed and the record, the two per found app given by `AppSessions`
+    from `WindowView`. It keeps no connection, window or not-responding
+    flag.
   - `desktop_feed` (new): `DesktopFeed::Changes(AppsView) -> proposals`,
     in order, the focused set whole; `Taken(message)` for each one `Send`
     took; `Reset()` for a new desktop.
   - `desktop_restarts` (new): R33's 1-second restart over `CrashCount`.
+  - `focus_rules` (new, pure): `NextFocus(FocusInput) -> FocusAnswer
+    {window: a key | none | unchanged, focused app: an index | none |
+    unchanged}`, `FocusInput` (every field set) holding the stack
+    entries of `WindowView`'s snapshot, the focused app and one event: a
+    window focused (the app only, R15), the focused window gone (R72),
+    the focused app stopped (R16), or a menu closed (R26's return),
+    carrying the return window its removal reported, which it focuses if
+    still in the stack, else R72's answer. It
+    takes no run states: a window whose connection kind is a found app's
+    index is that app's current run's (R14), any other's has no app. A
+    window of the desktop's connection leaves the focused app unchanged; a
+    stopped app's or an unidentified one's makes it none; focus moved to
+    no window leaves it unchanged (R15's press over no window, R16, R17's
+    reopen). `DisplayModel`
+    alone (never `WindowStack`) asks it for the gone and menu-closed
+    events, once at the event's end, before `OnFocused`, never inside a
+    `SessionOutput` action, from `WindowView`'s snapshot and
+    `AppSessions::FocusedApp()`: for a menu closed during the event, with
+    the return window `WindowStack` reported for it, which `DisplayModel`
+    keeps until then and drops when a later `WindowStack::Focus` in the
+    same event focuses another window (such as a normal window shown, R15),
+    and
+    for the focused window gone during it unless a later change in the
+    same event (R16's or R17's) focused another.
+    `AppSessions` asks it for the other two, for R16 from a snapshot taken
+    after `AppStopped`.
   - `shortcuts` (new): `Shortcuts::OnKey(event, focused menus, focused app
     or none, focused window or none) -> Taken action | PassOn`, keeping the
     modifiers and the keycodes it took (their repeats and releases taken
@@ -335,8 +362,9 @@ Unattended decisions, each with what wasn't chosen:
 
 - **Job:** R6's reads, R7's pairs, R21's file, R33's kill.
 - **Interface:** `app_folders` (new): `ListBundles(root) ->
-  std::vector<BundleEntry>`, entries as read, with `O_NOFOLLOW`,
-  each manifest read up to 4 KiB + 1. `worker_channels`: `StartBundle` and
+  std::vector<BundleEntry>`, entries as read, each manifest opened with
+  `O_NOFOLLOW | O_NONBLOCK`, `fstat` refusing anything but a regular file
+  (`not a regular file`), and read up to 4 KiB + 1. `worker_channels`: `StartBundle` and
   `StartDesktop` make the pair (`SOCK_SEQPACKET | SOCK_CLOEXEC`), `Adopt`
   the core's end and queue the request; `WriteAppsRecord`.
   `process_client`: the three new requests and `claim`'s `desktop`.
@@ -393,8 +421,9 @@ Unattended decisions, each with what wasn't chosen:
     returns 0 after an accepted `quit` (R47). `ports.h` gains `IconFiles`
     (`Read(path) -> bytes`, at most 40 KiB).
   - `sys/`: `ConnectPlatform` takes fd 3 when it is a connected
-    `SOCK_SEQPACKET` socket, else the app socket; `FileIcons` reads an
-    icon file with `O_NOFOLLOW`.
+    `SOCK_SEQPACKET` socket, else the app socket; `FileIcons` opens an
+    icon file with `O_NOFOLLOW | O_NONBLOCK`, and `fstat` refuses anything
+    but a regular file.
 - **Entry points:** the public headers and `toolkit.h`; `api/testing.h`
   for tests.
 
@@ -860,3 +889,6 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Boundary rules, Process helper, Documents | `display-escape` gains `scene/menus.h` and `scene/kept_messages.h` alone, not all of `scene/`, which leaves toolkit-demo's reason for `Escaped` standing; the process helper's budget bullet and the Documents bullet say the imports check allows `std::filesystem` (through its `std::error_code` overloads) and forbids streams, file and string streams included | rebuild-1 entries 3 and 4 (toolkit-demo's design row of 2026-11-27; spike-spec-1 project-docs-reviewer 2) |
 \n
 | 2026-11-28 | Scene rules | `scene/kept_messages.h`, the kept-message policy as one pure unit; `Set` returns false past the count and checks no Limits rule, `CheckMenus` is the one predicate over a whole set, with `IsDisplayText` | rebuild-1 entries 5 and 6 (spike-design-1 architecture-reviewer 2) |
+| 2026-11-28 | Display core edges, Toolkit | Manifests and icons opened non-blocking, regular files only | rebuild-2 entry 12 (spike-1 security-reviewer 4, resource-leak-reviewer 4) |
+| 2026-11-28 | Display core | `FocusRules` for R15, R16, R26's return and R72; any window of the desktop's connection leaves the focused app | rebuild-2 entry 14 (spike-1 architecture-reviewer 2) |
+| 2026-11-28 | Display core, Testing | Focus moved to no window leaves the focused app unchanged | rebuild-2 entry 14 (spike-spec-4 architecture-reviewer 2) |

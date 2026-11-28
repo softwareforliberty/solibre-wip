@@ -1,0 +1,40 @@
+// An app bundle's `manifest.kdl` (desktop R5, Manifest): one `app` node, read
+// into the app's identity. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MANIFEST_H_
+#define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MANIFEST_H_
+
+#include <cstddef>
+#include <expected>
+#include <string>
+#include <string_view>
+
+namespace solibre::display {
+
+/// A manifest is at most this many bytes.
+inline constexpr std::size_t kMaxManifestBytes = 4096;
+
+/// What an app's manifest says.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the finding of apps reads.
+struct Manifest {
+  std::string id;
+  std::string name;
+  std::string entry;
+  /// Empty for none.
+  std::string icon;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// Reads the manifest, or gives the problem as the spec words it: `too
+/// large`, the KDL parser's message, `missing <property>`, `invalid
+/// <property>`, `unknown property <name>` or `malformed node`.
+[[nodiscard]] std::expected<Manifest, std::string> ParseManifest(
+    std::string_view text);
+
+/// Whether `id` is a bundle id: two or more labels of `[a-z0-9]+(-[a-z0-9]+)*`
+/// joined by `.`.
+[[nodiscard]] bool IsBundleId(std::string_view id);
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_MANIFEST_H_

@@ -132,6 +132,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   one node, `app id="org.solibre.demo" name="Demo" entry="demo"`; nothing
   reads it at run time in M1, and the gate checks it parses with our KDL
   parser and that `entry` names the program.
+  Now: desktop R5, R6: the core reads it at its start, as it reads every
+  app's manifest.
 - **R5:** The startup file (scene-workers' [Startup file](../scene-workers/spec.md#startup-file))
   also takes the node `app "org.solibre.demo"`, at most once and counted
   in its at most 8 nodes; an `app` node with any other argument makes the
@@ -1149,3 +1151,4 @@ None.
 | 2026-11-27 | List, Application, Smoke test, Messages | The List row says `SetRowCount(n)` is refused with `Error::kTooManyChanges`, and drops no row, when the turn has no room for the removals and its own change; the Application row lists `LastFailure()`; the smoke test names the region of `demo-clicked`, `demo-resized`, `frozen-marked`, `demo-resumed` and `killed-hover`; the Messages table gives the version cause, and says a problem that quotes the app's text escapes its control bytes as `\xNN` | rebuild-3 review: spec-reviewer 2, 4, 6, 8 and 9. Not chosen for the List row: dropping "always" alone, which would leave the refusal unsaid |
 | 2026-11-28 | Assumptions | The third-boot line gains a `Now: desktop Q5` line: about two minutes of Q5's limit, five minutes then. | desktop R67 (rebuild-1 entry 1). |
 | 2026-11-28 | Theme additions | A `Now: desktop R59` line: the desktop's additions are required too, after these. | desktop R67 (rebuild-1 entry 8). |
+| 2026-11-28 | R4 | A `Now: desktop R5, R6` line: the core reads the manifest at its start. | desktop R67 (rebuild-2 entry 12). |

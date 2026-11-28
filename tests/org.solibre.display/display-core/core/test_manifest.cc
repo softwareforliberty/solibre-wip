@@ -1,0 +1,169 @@
+// Covers: desktop R5
+//
+// An app's manifest: each property's rule and each problem's words.
+#include "core/manifest.h"
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
+
+// The sizes are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::IsBundleId;
+using solibre::display::ParseManifest;
+using solibre::testing::Expect;
+
+using Properties = std::vector<std::pair<std::string, std::string>>;
+
+// `value` as KDL text, in quotes.
+std::string Quoted(std::string_view value) {
+  std::string text(1, '"');
+  text += value;
+  text += '"';
+  return text;
+}
+
+// An `app` node with these properties, each a string.
+std::string Node(const Properties &properties) {
+  std::string text = "app";
+  for (const auto &[name, value] : properties) {
+    text += ' ';
+    text += name;
+    text += '=';
+    text += Quoted(value);
+  }
+  text += '\n';
+  return text;
+}
+
+// The properties of a good manifest, with the one called `name` (if any) set
+// to `value`.
+Properties With(const std::string &name, const std::string &value) {
+  Properties properties{{"id", "a.b"}, {"name", "N"}, {"entry", "e"}};
+  for (auto &property : properties) {
+    if (property.first == name) {
+      property.second = value;
+    }
+  }
+  return properties;
+}
+
+Properties Without(const std::string &name) {
+  Properties properties = With("", "");
+  std::erase_if(properties, [&name](const auto &property) {
+    return property.first == name;
+  });
+  return properties;
+}
+
+std::string Problem(const std::string &text) {
+  const auto parsed = ParseManifest(text);
+  Expect(!parsed.has_value());
+  return parsed ? std::string() : parsed.error();
+}
+
+void TestAManifestHoldsOneAppNodeWithItsProperties() {
+  const auto manifest = ParseManifest(Node({{"id", "org.solibre.files"},
+                                            {"name", "Files"},
+                                            {"entry", "files"},
+                                            {"icon", "i"}}));
+  Expect(manifest.has_value() && manifest->id == "org.solibre.files" &&
+         manifest->name == "Files" && manifest->entry == "files" &&
+         manifest->icon == "i");
+}
+
+void TestTheIconIsOptional() {
+  const auto manifest = ParseManifest(Node(With("", "")));
+  Expect(manifest.has_value() && manifest->icon.empty());
+}
+
+void TestEachRequiredPropertyIsNamedWhenMissing() {
+  Expect(Problem(Node(Without("id"))) == "missing id");
+  Expect(Problem(Node(Without("name"))) == "missing name");
+  Expect(Problem(Node(Without("entry"))) == "missing entry");
+}
+
+void TestTheIdIsABundleId() {
+  Expect(IsBundleId("org.solibre.files") && IsBundleId("a.b-c.d1"));
+  Expect(!IsBundleId("files") && !IsBundleId("a..b") && !IsBundleId("a.-b"));
+  Expect(!IsBundleId("a.b-") && !IsBundleId("a.b--c") && !IsBundleId("A.b"));
+  Expect(!IsBundleId("") && !IsBundleId(".a.b") && !IsBundleId("a.b."));
+  Expect(Problem(Node(With("id", "a"))) == "invalid id");
+  // An id that isn't a string is invalid, not missing.
+  Expect(Problem(R"(app id=7 name="N" entry="e")") == "invalid id");
+}
+
+void TestTheNameIsOneToSixtyFourBytesOfDisplayText() {
+  Expect(Problem(Node(With("name", ""))) == "invalid name");
+  Expect(Problem(Node(With("name", std::string(65, 'n')))) == "invalid name");
+  Expect(Problem(Node(With("name", R"(a\u{202e}b)"))) == "invalid name");
+  Expect(Problem(Node(With("name", R"(a\nb)"))) == "invalid name");
+  Expect(ParseManifest(Node(With("name", std::string(64, 'n')))).has_value());
+}
+
+void TestTheEntryAndIconAreOneFileName() {
+  const std::vector<std::string> bad_names{"", ".", "..", "a/b",
+                                           std::string(256, 'e')};
+  for (const std::string &bad : bad_names) {
+    Expect(Problem(Node(With("entry", bad))) == "invalid entry");
+    Properties with_icon = With("", "");
+    with_icon.emplace_back("icon", bad);
+    Expect(Problem(Node(with_icon)) == "invalid icon");
+  }
+  Properties longest = With("entry", std::string(255, 'e'));
+  longest.emplace_back("icon", std::string(255, 'i'));
+  Expect(ParseManifest(Node(longest)).has_value());
+}
+
+void TestAnUnknownPropertyIsNamed() {
+  Properties properties = With("", "");
+  properties.emplace_back("x", "1");
+  Expect(Problem(Node(properties)) == "unknown property x");
+}
+
+void TestOnlyOneBareAppNodeIsAManifest() {
+  const std::string good = Node(With("", ""));
+  Expect(Problem("") == "malformed node");
+  Expect(Problem("// nothing\n") == "malformed node");
+  Expect(Problem("other" + good.substr(3)) == "malformed node");
+  Expect(Problem(good + good) == "malformed node");
+  Expect(Problem(R"(app "a" id="a.b" name="N" entry="e")") == "malformed node");
+  Expect(Problem(R"(app id="a.b" name="N" entry="e" { })") == "malformed node");
+  Expect(Problem("(t)" + good) == "malformed node");
+}
+
+void TestTheParsersMessageIsGivenForBrokenKdl() {
+  Expect(Problem("app id=").find(':') != std::string::npos);
+}
+
+void TestAManifestIsAtMost4KiB() {
+  std::string at_limit = Node(With("", ""));
+  at_limit.resize(4096, ' ');
+  Expect(ParseManifest(at_limit).has_value());
+  at_limit += ' ';
+  Expect(Problem(at_limit) == "too large");
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestAManifestHoldsOneAppNodeWithItsProperties();
+  TestTheIconIsOptional();
+  TestEachRequiredPropertyIsNamedWhenMissing();
+  TestTheIdIsABundleId();
+  TestTheNameIsOneToSixtyFourBytesOfDisplayText();
+  TestTheEntryAndIconAreOneFileName();
+  TestAnUnknownPropertyIsNamed();
+  TestOnlyOneBareAppNodeIsAManifest();
+  TestTheParsersMessageIsGivenForBrokenKdl();
+  TestAManifestIsAtMost4KiB();
+  return check_status();
+}
