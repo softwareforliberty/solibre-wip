@@ -84,10 +84,13 @@ readonly CLIENT_DIR="${DISPLAY_DIR}/test-client"
 # folder with no folder, and another by its folder from the bundle's.
 readonly CONFIG_DIR='src/org.solibre.config'
 readonly KIT_DIR='src/org.solibre.service-kit'
-# The toolkit's bundle and the demo's: the toolkit's public headers are in
-# include/, and its layers core/, api/ and sys/; the demo's core is core/.
+# The toolkit's bundle and the apps': the toolkit's public headers are in
+# include/, and its layers core/, api/ and sys/; an app's core is core/, and
+# the desktop's and Files' also have sys/.
 readonly TOOLKIT_DIR='src/org.solibre.toolkit'
 readonly DEMO_DIR='src/org.solibre.demo'
+readonly DESKTOP_DIR='src/org.solibre.desktop'
+readonly FILES_DIR='src/org.solibre.files'
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
   "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc"
   "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
@@ -952,7 +955,8 @@ main() {
   local config_client_files config_server_files config_registry_files
   local config_lib_folders config_header config_top_files kit_files
   local docs_files scene_files unicode_files toolkit_public_files
-  local toolkit_layer_files toolkit_files demo_files foreign_files
+  local toolkit_layer_files toolkit_files app_files foreign_files
+  local demo_files desktop_files files_app_files
   local lint_files
   mapfile -t all_files < <(files)
   mapfile -t docs_files < <(api_docs_files)
@@ -1065,7 +1069,16 @@ main() {
     "${TOOLKIT_DIR}/api/*" "${TOOLKIT_DIR}/sys/*")
   mapfile -t toolkit_files < <(files "${TOOLKIT_DIR}/*")
   mapfile -t demo_files < <(files "${DEMO_DIR}/*")
-  foreign_files=("${toolkit_files[@]}" "${demo_files[@]}")
+  mapfile -t desktop_files < <(files "${DESKTOP_DIR}/*")
+  mapfile -t files_app_files < <(files "${FILES_DIR}/*")
+  foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
+    "${desktop_files[@]}" "${files_app_files[@]}")
+  # The apps' sources and the tests of them (the sources of the tests only).
+  mapfile -t app_files < <(files 'tests/org.solibre.demo/*.cc' \
+    'tests/org.solibre.demo/*.h' 'tests/org.solibre.desktop/*.cc' \
+    'tests/org.solibre.desktop/*.h' 'tests/org.solibre.files/*.cc' \
+    'tests/org.solibre.files/*.h')
+  app_files+=("${demo_files[@]}" "${desktop_files[@]}" "${files_app_files[@]}")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
@@ -1167,6 +1180,8 @@ main() {
     scripts/check-lines.sh device-helper-neighbour "${device_files[@]}"
   check 'the process helper never names the device helper' \
     scripts/check-lines.sh process-helper-neighbour "${process_files[@]}"
+  check 'the process helper reads no manifest' \
+    scripts/check-lines.sh helper-no-kdl "${process_files[@]}"
   check 'display core includes stay in its folder' \
     scripts/check-lines.sh display-escape "${display_files[@]}"
   check 'worker includes stay in its folder' \
@@ -1175,7 +1190,8 @@ main() {
     scripts/check-lines.sh client-escape "${client_files[@]}"
   protocol_files=("${device_files[@]}" "${process_files[@]}"
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
-    "${client_files[@]}" "${toolkit_files[@]}")
+    "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
+    "${files_app_files[@]}")
   check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
   check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
@@ -1203,9 +1219,9 @@ main() {
     scripts/check-lines.sh toolkit-public-include "${toolkit_public_files[@]}"
   check 'toolkit layers include only what their layer allows' \
     scripts/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
-  check 'the demo uses only the public toolkit API' \
-    scripts/check-lines.sh demo-include "${demo_files[@]}"
-  check 'the toolkit and the demo include no Wayland, X11 or xcb header' \
+  check 'the apps use only the public toolkit API' \
+    scripts/check-lines.sh app-include "${app_files[@]}"
+  check 'the toolkit and the apps include no Wayland, X11 or xcb header' \
     scripts/check-lines.sh no-foreign-display "${foreign_files[@]}"
   check 'config compile-fail cases' dev_obj make -s _compile-fail
   check 'config server opens nothing by path' \

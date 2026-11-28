@@ -141,7 +141,14 @@ Unattended decisions, each with what wasn't chosen:
   root descriptors held from the helper's start, which miss an
   `/applications` made later and add state.
 - **The process helper's budget (Q6)** is met by deleting `start-app`'s
-  program and title rules and the demo's path, and by tables: `Program`
+  program and title rules, the demo's path and `dir_names` (the process
+  names read through `std::filesystem`, only by its `std::error_code`
+  overloads, a `directory_iterator` advanced with `increment(ec)`, each
+  error turned into `std::expected`, so nothing throws under
+  `-fno-exceptions`; `scripts/check-helper-imports.sh` allows libc++'s
+  symbols, `std::filesystem` among them, and forbids only streams, which
+  supersedes the reason scene-workers' Assumptions give against it,
+  Documents), and by tables: `Program`
   indexes one array of `{image, ids, name}`, the claim and the sweep loop
   over its identities, and `start-test-client`'s title is non-empty by the
   schema's `min=1`. Never by raising the limit or moving helper code into
@@ -169,7 +176,10 @@ Unattended decisions, each with what wasn't chosen:
   `Window` and `Image` rows and its Limits row of pending messages a
   worker keeps (`Now: desktop R28, R34`); and seat-helper-split R12
   (`Now: desktop R10, R11`: an app or the desktop the helper starts is
-  held the same way).
+  held the same way); and scene-workers' Assumptions line "User decision,
+  the helper's lines again" (`Now: desktop R10, R11`: the imports check
+  now allows libc++'s `std::filesystem`, which the helper uses through its
+  `std::error_code` overloads; streams stay forbidden).
 
 ### Schemas: `<D>/protocol/`
 
@@ -807,6 +817,11 @@ fail on a planted breach, before the code it covers.
   since a harness for one case costs more than the one named breach.
   `cxx-system-include` allows system headers in `<DT>/sys/` and
   `<F>/sys/`.
+- **The display core names two scene headers** (`display-escape`): `core/`
+  and the files beside it name `scene/menus.h` and `scene/kept_messages.h`,
+  and no other `scene/` header, so toolkit-demo's reason for `Escaped`
+  standing in the display core, that the core may not include the scene,
+  holds for the rest of the scene.
 - **The toolkit's layers** (`toolkit-escape`): unchanged lists; `core/`
   may name `scene/menus.h` as it names `scene/`.
 - **The process helper reads no manifest** (`helper-no-kdl`, new, R10): no
@@ -828,3 +843,4 @@ fail on a planted breach, before the code it covers.
 | --- | --- | --- | --- |
 | 2026-11-27 | Schemas, Scene worker core | The worker stops a menu set at its first refused message and sends it again whole; a `menus-end` outside a begun set is a protocol error. | design-3 architecture-reviewer 1: a `menu` taken after a refused one made `menus-end`'s `count` wrong, killing the worker. |
 | 2026-11-28 | Smoke test, Testing | Time budget (Q5): the base commit timed first (267 seconds), then console-shell Q1 raised to 7 minutes; `report_step` keeps R36's check line and adds a `  time` line; totals on every run and a near-limit line; a launch row past 20 seconds fails | rebuild-1 entries 1 and 2 (spike-2 spec-reviewer 1, performance-reviewer 1, 2, 4; spike-spec-1 spec-reviewer 2) |
+| 2026-11-28 | Boundary rules, Process helper, Documents | `display-escape` gains `scene/menus.h` and `scene/kept_messages.h` alone, not all of `scene/`, which leaves toolkit-demo's reason for `Escaped` standing; the process helper's budget bullet and the Documents bullet say the imports check allows `std::filesystem` (through its `std::error_code` overloads) and forbids streams, file and string streams included | rebuild-1 entries 3 and 4 (toolkit-demo's design row of 2026-11-27; spike-spec-1 project-docs-reviewer 2) |

@@ -10,13 +10,13 @@
 #            render-layer-include|text-include|devices-include|
 #            helper-core-include|device-helper-escape|process-helper-escape|
 #            helper-common-escape|device-helper-neighbour|
-#            process-helper-neighbour|display-escape|worker-escape|
-#            client-escape|program-protocol|sandbox-include|
+#            process-helper-neighbour|helper-no-kdl|display-escape|
+#            worker-escape|client-escape|program-protocol|sandbox-include|
 #            config-file-include|config-server-core-include|
 #            config-public-include|config-client-escape|config-registry-wire|
 #            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
-#            toolkit-public-include|toolkit-escape|demo-include|
+#            toolkit-public-include|toolkit-escape|app-include|
 #            no-foreign-display [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -34,12 +34,13 @@ USAGE+=$'helper-core-include|cxx-system-include|\n\tdevice-include|api-include|'
 USAGE+=$'udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|'
 USAGE+=$'devices-include|device-helper-escape|process-helper-escape|'
 USAGE+=$'helper-common-escape|\n\tdevice-helper-neighbour|'
-USAGE+=$'process-helper-neighbour|display-escape|worker-escape|client-escape|'
+USAGE+=$'process-helper-neighbour|helper-no-kdl|'
+USAGE+=$'display-escape|worker-escape|client-escape|'
 USAGE+=$'\n\tprogram-protocol|sandbox-include|config-file-include|'
 USAGE+=$'config-server-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
-USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|demo-include|'
+USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display [<file>...]'
 readonly USAGE
 
@@ -154,6 +155,10 @@ rule_regex() {
       display-escape | worker-escape | client-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
       ;;
+    # The process helper reads no manifest, so it includes no KDL header.
+    helper-no-kdl)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*[Kk][Dd][Ll]'
+      ;;
     # Neither helper names the other's folder, in an include or anywhere else.
     device-helper-neighbour) printf 'process-helper/' ;;
     process-helper-neighbour) printf 'device-helper/' ;;
@@ -210,8 +215,15 @@ rule_regex() {
       ;;
     # The scene rules are pure: an angle include or a quoted one with a
     # folder, less the standard names and the app interface.
-    scene-include | demo-include)
+    scene-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
+      ;;
+    # An app's files name the public API and their own bundle. The lines
+    # that may be wrong are an angle include, a quoted one with a folder,
+    # and a quoted main.cc, main.h or Files' view header, which have none.
+    app-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/'
+      printf '|"(main\\.(cc|h)|files_(window|main)\\.h)")'
       ;;
     # Only the worker's Unicode edge includes the headers of libunibreak and
     # SheenBidi, in a path or not.
@@ -287,8 +299,9 @@ rule_allowed() {
       printf 'include[[:space:]]+"(helper-common/(core|sys)|shared|kit)/[^"/]*"'
       ;;
     display-escape)
-      printf 'include[[:space:]]+"(core|render|text|sys|devices|shared'
+      printf 'include[[:space:]]+("(core|render|text|sys|devices|shared'
       printf '|drawing|protocol|kit)/[^"/]*"'
+      printf '|"scene/(menus|kept_messages)\\.h")'
       ;;
     worker-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol|drawing|render'
@@ -310,10 +323,14 @@ rule_allowed() {
       printf '|(^|/)test-client/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       printf '|(^|/)org\\.solibre\\.toolkit/[^:]*:[0-9]+:[^"]*"protocol/app\\.h"'
       ;;
-    # Our headers anywhere, and any system header in the toolkit's sys/.
+    # Our headers anywhere, and any system header in the sys/ of the toolkit,
+    # the desktop and Files.
     cxx-system-include)
       case "$2" in
-        */org.solibre.toolkit/sys/*) printf 'include[[:space:]]+<' ;;
+        */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
+          */org.solibre.files/sys/*)
+          printf 'include[[:space:]]+<'
+          ;;
         *) printf 'include[[:space:]]+<solibre/' ;;
       esac
       ;;
@@ -325,15 +342,7 @@ rule_allowed() {
       printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>)'
       ;;
     toolkit-escape) toolkit_allowed "$2" ;;
-    demo-include)
-      case "$2" in
-        */core/*) printf 'include[[:space:]]+<[a-z0-9_]+>' ;;
-        *)
-          printf 'include[[:space:]]+(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>'
-          printf '|"core/[^"/]*")'
-          ;;
-      esac
-      ;;
+    app-include) app_allowed "$2" ;;
     # A bare standard name, <kdl.h>, or a quoted name with no folder or the
     # folder core/ (and, for the server's core, file/).
     config-file-include)
@@ -377,6 +386,46 @@ toolkit_allowed() {
   esac
 }
 
+# Prints the regex of the includes a file of an app (the demo, the desktop or
+# Files) may make, by where it is. A test names anything its bundle may,
+# and app_denied takes out main.cc. A source file in core/ names standard
+# headers; one in sys/ also system headers, <solibre/paths.h> and core/;
+# main.cc the public API, core/ and sys/; any other the public API and core/.
+# A quoted name with no folder is the bundle's own.
+app_allowed() {
+  local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
+  case "$1" in
+    */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
+    */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
+    */sys/*)
+      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
+        "${std}" "${own}"
+      printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
+      ;;
+    */main.cc)
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*")' \
+        "${std}" "${own}" "${toolkit}"
+      ;;
+    *)
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
+        "${std}" "${own}" "${toolkit}"
+      ;;
+  esac
+}
+
+# Prints the regex of the includes of an app's file that fail whatever the
+# file may include: main.cc and main.h, and Files' view headers outside Files'
+# own files and the desktop-render tests.
+app_denied() {
+  local denied='"([^"]*/)?main\.(cc|h)"'
+  case "$1" in
+    */org.solibre.files/* | tests/org.solibre.desktop/render/* | \
+      */tests/org.solibre.desktop/render/*) ;;
+    *) denied+='|"([^"]*/)?files_(window|main)\.h"' ;;
+  esac
+  printf 'include[[:space:]]+(%s)' "${denied}"
+}
+
 # Prints the regex of the includes of a file of the config library or the
 # probe: the folders of the client's side, the file layer for the probe, and
 # the library's internal header for the probe's own edge.
@@ -396,6 +445,7 @@ rule_denied() {
   case "$1" in
     # The server includes the core's files but the client's session.
     config-server-escape) printf 'include[[:space:]]+"core/client\\.h"' ;;
+    app-include) app_denied "$2" ;;
     *) ;;
   esac
 }
@@ -435,20 +485,20 @@ filter_lines() {
 }
 
 main() {
-  local regex denied
+  local regex
   if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
     printf '%s\n' "${USAGE}" >&2
     return 2
   fi
   local rule="$1"
-  denied="$(rule_denied "${rule}")"
   shift
 
-  local file allowed matched=0 failed=0 status
+  local file allowed denied matched=0 failed=0 status
   for file in "$@"; do
     status=0
     if [[ -f "${file}" ]]; then
       allowed="$(rule_allowed "${rule}" "${file}")"
+      denied="$(rule_denied "${rule}" "${file}")"
       match_lines "${regex}" "${allowed}" "${denied}" "${file}" || status=$?
     else
       status=2

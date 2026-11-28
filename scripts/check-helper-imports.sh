@@ -51,9 +51,12 @@ readonly DEVICE_NAMES=(__stack_chk_fail fchmod fchmodat fchown fchownat ioctl
 # the sized deletes, the non-throwing new) and `std::nothrow`.
 # shellcheck disable=SC2034 # The sourced check reads the two patterns.
 readonly CXX_ALLOWED='^_ZNSt3__1|^_Zn[wa]m(RKSt9nothrow_t)?$|^_Zd[la]Pv(m)?$|^_ZSt7nothrow$'
-# What the C++ names of libc++ must not reach: the streams, which write.
+# What the C++ names of libc++ must not reach: the streams, which write, the
+# file and string streams among them. libc++'s std::filesystem is allowed: the
+# process helper reads the process names through its std::error_code
+# overloads.
 # shellcheck disable=SC2034
-readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|[0-9](cout|cerr|clog|cin)E'
+readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|fstream|stringstream|[0-9](cout|cerr|clog|cin)E'
 
 if (($# != 3)); then
   printf '%s\n' "${USAGE}" >&2

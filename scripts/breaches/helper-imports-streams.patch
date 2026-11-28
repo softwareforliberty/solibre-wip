@@ -1,0 +1,15 @@
+Rule: the process helper imports no file stream
+Fails with: the file streams fail as the other streams do
+diff --git a/scripts/check-helper-imports.sh b/scripts/check-helper-imports.sh
+index d6394f1..6880e88 100755
+--- a/scripts/check-helper-imports.sh
++++ b/scripts/check-helper-imports.sh
+@@ -56,7 +56,7 @@ readonly CXX_ALLOWED='^_ZNSt3__1|^_Zn[wa]m(RKSt9nothrow_t)?$|^_Zd[la]Pv(m)?$|^_Z
+ # process helper reads the process names through its std::error_code
+ # overloads.
+ # shellcheck disable=SC2034
+-readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|fstream|stringstream|[0-9](cout|cerr|clog|cin)E'
++readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|[0-9](cout|cerr|clog|cin)E'
+ 
+ if (($# != 3)); then
+   printf '%s\n' "${USAGE}" >&2

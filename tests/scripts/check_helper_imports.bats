@@ -165,6 +165,35 @@ check() {
   done
 }
 
+# Covers: desktop R10, Q6
+@test "libc++'s std::filesystem, used through its error_code overloads, passes" {
+  printf '%s\n' \
+    _ZNSt3__14__fs10filesystem18directory_iteratorC1ERKNS1_4pathERNS_10error_codeENS1_17directory_optionsE \
+    _ZNSt3__14__fs10filesystem18directory_iterator11__incrementEPNS_10error_codeE \
+    _ZNSt3__14__fs10filesystem4path9__filenameEv \
+    >"${program}"
+  local kind
+  for kind in device process; do
+    run check "${kind}"
+    [[ "${status}" -eq 0 ]]
+    [[ -z "${output}" ]]
+  done
+}
+
+# Covers: desktop R10, Q6
+@test "the file streams fail as the other streams do" {
+  local name
+  for name in _ZNSt3__114basic_ifstreamIcNS_11char_traitsIcEEEC1EPKcj \
+    _ZNSt3__114basic_ofstreamIcNS_11char_traitsIcEEEC1EPKcj \
+    _ZNSt3__113basic_fstreamIcNS_11char_traitsIcEEEC1Ev \
+    _ZNSt3__119basic_istringstreamIcNS_11char_traitsIcEENS_9allocatorIcEEEC1Ej; do
+    printf '%s\n' "${name}" >"${program}"
+    run check process
+    [[ "${status}" -eq 1 ]]
+    [[ "${output}" == *"imports ${name}"* ]]
+  done
+}
+
 @test "every import that fails is named" {
   printf '%s\n' memcpy vfork write ptrace strlen >"${program}"
   run check process

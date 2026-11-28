@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|demo-include|\n\tno-foreign-display [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display [<file>...]'
 }
 
 teardown() {
@@ -599,6 +599,21 @@ check_line_in() {
     '#include <kdl.h>' 'int x = 1;'; do
     check_line display-escape "${line}"
     [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: desktop R22, R28
+@test "display-escape lets the core name scene/menus.h and scene/kept_messages.h and no other scene header" {
+  local line
+  for line in '#include "scene/menus.h"' '#include "scene/kept_messages.h"'; do
+    check_line display-escape "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "scene/rules.h"' '#include "scene/values.h"' \
+    '#include "scene/limits.h"' '#include "scene/menus.hh"' \
+    '#include "scene/a/menus.h"' '#include "../scene/menus.h"'; do
+    check_line display-escape "${line}"
+    [[ "${status}" -eq 1 ]]
   done
 }
 
@@ -1455,33 +1470,117 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
   done
 }
 
-# Covers: toolkit-demo R59, Q7
-@test "demo-include lets the demo name only the public API and its own core" {
-  local line
-  for line in '#include "a.h"' '#include <vector>' '#include "core/a.h"' \
-    '#include <solibre/toolkit/toolkit.h>'; do
-    check_line_in demo-include demo "${line}"
-    [[ "${status}" -eq 0 ]]
+# Writes the line to a file at the given path under the work folder, and runs
+# the rule over it.
+check_line_at() {
+  mkdir -p "${work}/${2%/*}"
+  write "$2" "$3\n"
+  run scripts/check-lines.sh "$1" "${work}/$2"
+}
+
+# Covers: desktop R31, R52
+@test "app-include lets an app's views and wiring name the public API and its own core" {
+  local bundle line
+  for bundle in demo desktop files; do
+    for line in '#include "a.h"' '#include <vector>' '#include "core/a.h"' \
+      '#include <solibre/toolkit/toolkit.h>'; do
+      check_line_at app-include "src/org.solibre.${bundle}/view.cc" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for line in '#include "protocol/app.h"' '#include <solibre/paths.h>' \
+      '#include "scene/values.h"' '#include <sys/stat.h>' '#include "../x.h"' \
+      '#include "toolkit/core/a.h"' '#include "sys/a.h"' '#include <unistd.h>'; do
+      check_line_at app-include "src/org.solibre.${bundle}/view.cc" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
   done
-  for line in '#include "protocol/app.h"' '#include <solibre/paths.h>' \
-    '#include "scene/values.h"' '#include <sys/stat.h>' '#include "../x.h"' \
-    '#include "toolkit/core/a.h"' '#include "sys/a.h"'; do
-    check_line_in demo-include demo "${line}"
+}
+
+# Covers: desktop R31, R52
+@test "app-include lets an app's core name standard headers and its own files only" {
+  local bundle line
+  for bundle in demo desktop files; do
+    for line in '#include "a.h"' '#include <vector>' 'int x = 1;'; do
+      check_line_at app-include "src/org.solibre.${bundle}/core/a.cc" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for line in '#include <solibre/toolkit/toolkit.h>' '#include "core/a.h"' \
+      '#include "../a.h"' '#include <unistd.h>' '#include <solibre/paths.h>'; do
+      check_line_at app-include "src/org.solibre.${bundle}/core/a.cc" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
+  done
+}
+
+# Covers: desktop R31, R52
+@test "app-include lets an app's sys name standard and system headers, paths.h and its own core" {
+  local bundle line
+  for bundle in desktop files; do
+    for line in '#include "a.h"' '#include <vector>' '#include <sys/stat.h>' \
+      '#include <fcntl.h>' '#include <unistd.h>' '#include <solibre/paths.h>' \
+      '#include "core/a.h"'; do
+      check_line_at app-include "src/org.solibre.${bundle}/sys/a.cc" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for line in '#include <solibre/toolkit/toolkit.h>' '#include "sys/a.h"' \
+      '#include "../a.h"' '#include "protocol/app.h"' '#include <solibre/other.h>'; do
+      check_line_at app-include "src/org.solibre.${bundle}/sys/a.cc" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
+  done
+}
+
+# Covers: desktop R31, R52
+@test "app-include lets only main.cc name its own sys" {
+  local bundle line
+  for bundle in demo desktop files; do
+    for line in '#include "sys/a.h"' '#include "core/a.h"' '#include <vector>' \
+      '#include <solibre/toolkit/toolkit.h>'; do
+      check_line_at app-include "src/org.solibre.${bundle}/main.cc" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for line in '#include <sys/stat.h>' '#include <solibre/paths.h>' \
+      '#include "protocol/app.h"'; do
+      check_line_at app-include "src/org.solibre.${bundle}/main.cc" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
+    check_line_at app-include "src/org.solibre.${bundle}/files_main.cc" '#include "sys/a.h"'
     [[ "${status}" -eq 1 ]]
   done
 }
 
-# Covers: toolkit-demo R59, Q7
-@test "demo-include lets the demo's core name standard headers and its own files only" {
-  local line
-  for line in '#include "a.h"' '#include <vector>' 'int x = 1;'; do
-    check_line_in demo-include demo/core "${line}"
-    [[ "${status}" -eq 0 ]]
+# Covers: desktop R31, R52
+@test "app-include lets a test name its bundle's headers, but not main.cc" {
+  local bundle line
+  for bundle in demo desktop files; do
+    for line in '#include "core/a.h"' '#include "sys/a.h"' '#include "view.h"' \
+      '#include "../../support/check.h"' '#include "protocol/app.h"' \
+      '#include <solibre/toolkit/error.h>' '#include <vector>'; do
+      check_line_at app-include "tests/org.solibre.${bundle}/core/a.cc" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for line in '#include "main.cc"' '#include "main.h"' \
+      '#include "../../../src/org.solibre.desktop/main.cc"'; do
+      check_line_at app-include "tests/org.solibre.${bundle}/core/a.cc" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
   done
-  for line in '#include <solibre/toolkit/toolkit.h>' '#include "core/a.h"' \
-    '#include "../a.h"' '#include <unistd.h>'; do
-    check_line_in demo-include demo/core "${line}"
-    [[ "${status}" -eq 1 ]]
+}
+
+# Covers: desktop R31, R52
+@test "app-include lets only Files' tests and the desktop-render tests name Files' view headers" {
+  local header folder
+  for header in files_window.h files_main.h; do
+    for folder in tests/org.solibre.files tests/org.solibre.files/render \
+      tests/org.solibre.desktop/render; do
+      check_line_at app-include "${folder}/a.cc" "#include \"${header}\""
+      [[ "${status}" -eq 0 ]]
+    done
+    for folder in tests/org.solibre.desktop tests/org.solibre.desktop/core \
+      tests/org.solibre.demo/render src/org.solibre.demo; do
+      check_line_at app-include "${folder}/a.cc" "#include \"${header}\""
+      [[ "${status}" -eq 1 ]]
+    done
   done
 }
 
@@ -1505,6 +1604,59 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
   done
 }
 
+# Covers: desktop R10, R66
+@test "helper-no-kdl finds a KDL include" {
+  local line
+  for line in '#include <kdl.h>' '#include "kdl.h"' '#include "kdl/kdl.h"' \
+    '  #  include <kdl/parser.h>' '#include "core/kdl_manifest.h"'; do
+    check_line helper-no-kdl "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: desktop R10, R66
+@test "helper-no-kdl passes other includes and text" {
+  local line
+  for line in '#include <vector>' '#include "core/ids.h"' '// no kdl here' \
+    'int kdl_nodes = 0;' '/// An identity from config/identities.kdl.'; do
+    check_line helper-no-kdl "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: desktop R10, R66
+@test "program-protocol lets the desktop and Files name no protocol header" {
+  local app header
+  for app in org.solibre.desktop org.solibre.files; do
+    for header in app worker devices processes seat; do
+      check_line_in program-protocol "${app}/core" "#include \"protocol/${header}.h\""
+      [[ "${status}" -eq 1 ]]
+    done
+  done
+}
+
+# Covers: desktop R66
+@test "no-foreign-display finds an include in a desktop or Files file" {
+  local app
+  for app in org.solibre.desktop org.solibre.files; do
+    check_line_in no-foreign-display "${app}/sys" '#include <wayland-client.h>'
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: desktop R10, R66
+@test "the gate runs helper-no-kdl over the process helper alone, and the apps' rules over both new bundles" {
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'scripts/check-lines.sh helper-no-kdl "${process_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  run grep -c 'DESKTOP_DIR}/\*' scripts/check
+  [[ "${output}" -ge 1 ]]
+  run grep -c 'FILES_DIR}/\*' scripts/check
+  [[ "${output}" -ge 1 ]]
+  run grep -c 'desktop_files\[@\]' scripts/check
+  [[ "${output}" -ge 3 ]]
+}
+
 # Covers: toolkit-demo R67, Q7
 @test "program-protocol lets the toolkit name only protocol/app.h" {
   check_line_in program-protocol org.solibre.toolkit/core '#include "protocol/app.h"'
@@ -1517,14 +1669,17 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
 }
 
 # Covers: toolkit-demo Q7
-@test "cxx-system-include allows system headers in the toolkit's sys folder alone" {
+@test "cxx-system-include allows system headers in the toolkit's, the desktop's and Files' sys folders alone" {
   local folder
-  for folder in org.solibre.toolkit/sys/a org.solibre.toolkit/sys; do
+  for folder in org.solibre.toolkit/sys/a org.solibre.toolkit/sys \
+    org.solibre.desktop/sys org.solibre.files/sys/a; do
     check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
     [[ "${status}" -eq 0 ]]
   done
   for folder in org.solibre.toolkit/core org.solibre.toolkit/api \
-    org.solibre.toolkit org.solibre.demo org.solibre.display/display-core/sys; do
+    org.solibre.toolkit org.solibre.demo org.solibre.display/display-core/sys \
+    org.solibre.desktop org.solibre.desktop/core org.solibre.files \
+    org.solibre.files/core; do
     check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
     [[ "${status}" -eq 1 ]]
   done
@@ -1534,7 +1689,7 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
 @test "the gate runs each new rule once, over its own folders" {
   local rule
   for rule in scene-include unicode-include toolkit-public-include \
-    toolkit-escape demo-include no-foreign-display; do
+    toolkit-escape app-include no-foreign-display; do
     run grep -c "scripts/check-lines.sh ${rule} " scripts/check
     [[ "${output}" -eq 1 ]]
   done
