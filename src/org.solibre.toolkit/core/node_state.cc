@@ -25,14 +25,6 @@ namespace app = display::protocol::app;
 namespace scene = display::scene;
 using Result = std::expected<void, Error>;
 
-// The error for a check of the scene that failed, or success.
-Result Mapped(const scene::Check &check) {
-  if (!check) {
-    return std::unexpected(ErrorFor(check.error()));
-  }
-  return {};
-}
-
 // The pre-order of a node's subtree, over either constness.
 template <typename Node>
 std::vector<Node *> PreOrder(Node &root) {

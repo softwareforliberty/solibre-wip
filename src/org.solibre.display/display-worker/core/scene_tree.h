@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -371,6 +372,18 @@ class SceneTrees {
 
   /// The pending node of any kind, marked touched.
   std::expected<Node *, std::string> TargetAny(WindowId window, NodeId node);
+
+  /// What `Handle` does with the pending node of any kind and a duration's text
+  /// parsed.
+  using WithDuration = std::function<std::expected<void, std::string>(
+      Node &target, const scene::Quantity &duration)>;
+
+  /// Runs `then` on the pending node of any kind and the duration's text
+  /// parsed, or gives the first error: the target's before the duration's.
+  std::expected<void, std::string> TargetAndDuration(WindowId window,
+                                                     NodeId node,
+                                                     const std::string &text,
+                                                     const WithDuration &then);
 
   /// A window's size in device pixels at the scale.
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;

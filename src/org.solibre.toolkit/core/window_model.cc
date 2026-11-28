@@ -31,13 +31,6 @@ using Result = std::expected<void, Error>;
 // The messages a node costs when it joins a window: its add and its set.
 constexpr std::size_t kMessagesPerNode = 2;
 
-Result Mapped(const scene::Check &check) {
-  if (!check) {
-    return std::unexpected(ErrorFor(check.error()));
-  }
-  return {};
-}
-
 // The properties of a window's root: a box with the role of the window, a
 // column that stretches its content across the window.
 Properties RootProperties() {
@@ -187,6 +180,13 @@ Error ErrorFor(scene::Rule rule) {
       "a rule of the scene has no error of the toolkit's");
   const auto *const found = std::ranges::find(kMappings, rule, &Mapping::rule);
   return found == kMappings.end() ? Error::kOutOfRange : found->error;
+}
+
+Result Mapped(const scene::Check &check) {
+  if (!check) {
+    return std::unexpected(ErrorFor(check.error()));
+  }
+  return {};
 }
 
 Result PendingChanges::Room(std::size_t more) const {

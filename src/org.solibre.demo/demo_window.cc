@@ -62,6 +62,7 @@ constexpr int kProgressHeight = 6;
 constexpr int kRowHeight = 28;
 constexpr int kRowCount = 1000;
 constexpr std::chrono::seconds kFreeze{10};
+constexpr const char *kFreezeLabel = "Freeze for 10 seconds";
 
 // The text of the paragraph, whose Hebrew and Arabic words read right to left.
 constexpr const char *kParagraph =
@@ -173,8 +174,7 @@ Result<void> AddFreeze(Container &root, const DemoWindow::Sleep &sleep) {
   if (!row) {
     return std::unexpected(row.error());
   }
-  const auto freeze =
-      AddTo(**row, std::make_unique<Button>("Freeze for 10 seconds"));
+  const auto freeze = AddTo(**row, std::make_unique<Button>(kFreezeLabel));
   if (!freeze) {
     return std::unexpected(freeze.error());
   }

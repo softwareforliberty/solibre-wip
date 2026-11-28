@@ -798,46 +798,49 @@ ParseEnds(const protocol::app::Animate &m) {
 
 }  // namespace
 
-// jscpd:ignore-start (the two motion handlers parse alike, in the order their
-// errors are told)
-std::expected<void, std::string> SceneTrees::Handle(
-    const protocol::app::SetTransition &m) {
-  auto target = TargetAny(m.window, m.node);
+std::expected<void, std::string> SceneTrees::TargetAndDuration(
+    WindowId window, NodeId node, const std::string &text,
+    const WithDuration &then) {
+  auto target = TargetAny(window, node);
   if (!target) {
     return Problem(target.error());
   }
-  auto duration = ParseDurationOf(m.duration);
+  auto duration = ParseDurationOf(text);
   if (!duration) {
     return Problem(duration.error());
   }
-  const bool remove = !duration->IsName() && duration->number == 0;
-  return Keep((*target)->transitions, m.property,
-              Transition{*duration, m.easing}, remove,
-              (*PendingOf(m.window))->counts);
+  return then(**target, *duration);
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetTransition &m) {
+  return TargetAndDuration(m.window, m.node, m.duration,
+                           [&](Node &target, const scene::Quantity &duration) {
+                             const bool remove =
+                                 !duration.IsName() && duration.number == 0;
+                             return Keep(target.transitions, m.property,
+                                         Transition{duration, m.easing}, remove,
+                                         (*PendingOf(m.window))->counts);
+                           });
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::Animate &m) {
-  auto target = TargetAny(m.window, m.node);
-  if (!target) {
-    return Problem(target.error());
-  }
-  auto duration = ParseDurationOf(m.duration);
-  if (!duration) {
-    return Problem(duration.error());
-  }
-  auto ends = ParseEnds(m);
-  if (!ends) {
-    return Problem(ends.error());
-  }
-  (*PendingOf(m.window))->motion_sent.insert({m.node, m.property});
-  return Keep((*target)->animations, m.property,
-              Animation{std::move(ends->first), std::move(ends->second),
-                        *duration, m.easing, m.repeat, m.alternate},
-              false, (*PendingOf(m.window))->counts);
+  return TargetAndDuration(
+      m.window, m.node, m.duration,
+      [&](Node &target,
+          const scene::Quantity &duration) -> std::expected<void, std::string> {
+        auto ends = ParseEnds(m);
+        if (!ends) {
+          return Problem(ends.error());
+        }
+        (*PendingOf(m.window))->motion_sent.insert({m.node, m.property});
+        return Keep(target.animations, m.property,
+                    Animation{std::move(ends->first), std::move(ends->second),
+                              duration, m.easing, m.repeat, m.alternate},
+                    false, (*PendingOf(m.window))->counts);
+      });
 }
-
-// jscpd:ignore-end
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::StopAnimation &m) {

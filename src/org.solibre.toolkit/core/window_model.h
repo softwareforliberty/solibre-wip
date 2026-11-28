@@ -26,6 +26,10 @@ namespace solibre::toolkit::detail {
 /// The toolkit's error for the scene's rule that was broken.
 [[nodiscard]] Error ErrorFor(display::scene::Rule rule);
 
+/// The toolkit's error for a check of the scene that failed, or success.
+[[nodiscard]] std::expected<void, Error> Mapped(
+    const display::scene::Check &check);
+
 /// How many messages the next transaction holds so far, across every window,
 /// which the scene limits (R56): each model adds what its changes will send
 /// and the loop starts again from 0 once the transaction is sent.

@@ -934,8 +934,11 @@ Decisions, each with what wasn't chosen:
   nothing changed; `Run`'s status (R57), and `Application::LastFailure()`,
   the cause of a failed connection as a line (`Received::failure`,
   `Transport::Failure()`, kept by `ToolkitCore`). It never prints or exits.
-- **Demo:** `main` returns 1 when `Connect` fails, else `Run`'s status, and
-  prints `LastFailure()` as `demo: <cause>` when the status is not 0.
+- **Demo:** `RunDemo` gives 1 and its line when `Connect` fails (`demo: cannot
+  connect to the display`) or the window cannot be made (`demo: cannot make
+  the window`), else `Run`'s status, with `demo: <cause>` when that status is
+  not 0 and `LastFailure()` is not empty. `main` writes the lines to standard
+  error and exits with the status.
 
 ## Dependencies
 
@@ -1234,3 +1237,4 @@ otherwise; the earlier rules stand.
 | 2026-11-27 | Toolkit | `core/values` keeps each integer to the bounds of its own field of the interface (`Checked` takes them), `Transport::Failure` has no default, the rule mappings are checked against `scene::Rule::kCount`, `toolkit.map` says what its `detail` pattern does, and the open item of the widgets' private state is recorded | rebuild-3 review: architecture-reviewer 1, 2, 4, 7 and 8 |
 | 2026-11-27 | Demo | `run_demo` holds the demo's run, so the lines it says and its status are tested (the demo's `main.cc` only passes the real sleep and standard error) | rebuild-3 review: spec-reviewer 3 |
 | 2026-11-27 | Gates and tests (`gate-folder.sh`) | The gate's test folder is named in one place, `scripts/gate-folder.sh`, which `scripts/check` and `scripts/audit` both call with the checkout's suffix | rebuild-3 review: architecture-reviewer 5 |
+| 2026-11-27 | Gates and tests | The repeated test setups became shared helpers and fixtures (`placed.h`, `harness.h`, `conformance.h`, `socket_ends.h` and the fixtures), so the duplication row above no longer lists them among the marked repeats. Markers remain only over include and `using` lists, the two UTF-8 decoders and the two constrained `SetContent` templates; the marker over `SetTransition` and `Animate` is gone, their shared target and duration parse being `SceneTrees::TargetAndDuration` | rebuild-3 review: spec-reviewer 1; rebuild-4 review: cleanliness-reviewer 1 |
