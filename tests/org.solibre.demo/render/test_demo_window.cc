@@ -408,7 +408,9 @@ void TestTheDemoSaysWhenThereIsNoDisplayToConnectTo() {
 // demo exits 1.
 void TestTheDemoSaysWhenItCannotMakeTheWindow() {
   Harness harness;
-  for (int window = 0; window < 8; ++window) {
+  // A connection holds at most eight windows, so the demo's is the ninth.
+  constexpr int kWindowsAlreadyMade = 8;
+  for (int window = 0; window < kWindowsAlreadyMade; ++window) {
     (void)harness.MakeWindow();
   }
 
@@ -436,21 +438,29 @@ void TestTheDemoSaysWhyTheConnectionFailed() {
          std::vector<std::string>{"demo: cannot receive: errno 5"});
 }
 
-// Covers: toolkit-demo R57, R58: a connection that ends in order, exits 1
-// with no cause, and a window that is closed, exits 0, say nothing.
-void TestTheDemoSaysNothingOfAnOrderlyEndOrAClosedWindow() {
+// Covers: toolkit-demo R57, R58: a connection that ends in order exits 1 with
+// no cause, and says nothing.
+void TestTheDemoSaysNothingWhenTheConnectionEndsInOrder() {
   Harness ended;
   ended.Platform().script.push_back(Handshake());
-  const Outcome orderly = RunTheDemo(ended.App());
-  Expect(orderly.status == 1);
-  Expect(orderly.lines.empty());
 
+  const Outcome outcome = RunTheDemo(ended.App());
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines.empty());
+}
+
+// Covers: toolkit-demo R57, R58: a window that is closed exits 0 and says
+// nothing.
+void TestClosingTheDemoWindowExitsZeroAndSaysNothing() {
   Harness closed;
   closed.Platform().script.push_back(Handshake());
   closed.Platform().script.push_back(Messages({app::Close{kWindow}}));
-  const Outcome done = RunTheDemo(closed.App());
-  Expect(done.status == 0);
-  Expect(done.lines.empty());
+
+  const Outcome outcome = RunTheDemo(closed.App());
+
+  Expect(outcome.status == 0);
+  Expect(outcome.lines.empty());
 }
 
 }  // namespace
@@ -474,6 +484,7 @@ int main() {
   TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();
   TestTheDemoSaysWhenItCannotMakeTheWindow();
   TestTheDemoSaysWhyTheConnectionFailed();
-  TestTheDemoSaysNothingOfAnOrderlyEndOrAClosedWindow();
+  TestTheDemoSaysNothingWhenTheConnectionEndsInOrder();
+  TestClosingTheDemoWindowExitsZeroAndSaysNothing();
   return check_status();
 }

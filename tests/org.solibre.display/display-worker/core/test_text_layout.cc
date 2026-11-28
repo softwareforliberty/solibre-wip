@@ -98,9 +98,6 @@ std::size_t GlyphsOf(const solibre::display::TextLine &line) {
   return count;
 }
 
-// Covers: toolkit-demo R13, R17: in a box too narrow for any grapheme, each
-// line holds one, and a line of nothing but spaces and tabs, which a cut can
-// leave, is laid out empty with the ellipsis too (a fuzzer's find).
 // The layout's caret stops are `stops`: a byte and the x of its edge.
 template <typename Layout>
 void ExpectStops(const Layout &layout,
@@ -112,6 +109,9 @@ void ExpectStops(const Layout &layout,
   }
 }
 
+// Covers: toolkit-demo R13, R17: in a box too narrow for any grapheme, each
+// line holds one, and a line of nothing but spaces and tabs, which a cut can
+// leave, is laid out empty with the ellipsis too (a fuzzer's find).
 void TestALineOfOnlyBlanksIsLaidOutEmpty() {
   Fixture f;
   const auto layout =

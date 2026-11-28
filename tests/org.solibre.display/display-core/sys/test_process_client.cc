@@ -309,8 +309,6 @@ std::vector<ProcessEvent> Events(ProcessClient &client) {
   return client.TakeEvents();
 }
 
-// Reads what the helper says until `count` events have come, as the loop does,
-// and gives them.
 // Two test clients, "One" and "Two", are asked for, as starts 1 and 2.
 void StartTwoTestClients(ProcessClient &client) {
   Expect(client.StartApp(StartsApp{1}, AppProgram::kTestClient, "One")
@@ -319,6 +317,8 @@ void StartTwoTestClients(ProcessClient &client) {
              .has_value());
 }
 
+// Reads what the helper says until `count` events have come, as the loop does,
+// and gives them.
 std::vector<ProcessEvent> Gather(ProcessClient &client, std::size_t count) {
   std::vector<ProcessEvent> events;
   for (int reads = 0; reads < 20 && events.size() < count; ++reads) {

@@ -42,7 +42,7 @@ using solibre::toolkit::detail::OffsetWire;
 using solibre::toolkit::detail::ToWire;
 using std::chrono::milliseconds;
 
-// Covers: toolkit-demo R51: each field is kept to its own range, which the
+// Covers: toolkit-demo R56: each field is kept to its own range, which the
 // caller names.
 void TestAnIntegerIsKeptToTheRangeOfItsField() {
   Expect(Checked(app::kItemX, 0).value() == 0);
@@ -77,6 +77,11 @@ void TestALengthIsAutoOrUnitsInTheRangeOfItsField() {
   Expect(LengthWire(Length::Units(8193), app::kItemMaxWidth).error() ==
          Error::kOutOfRange);
   Expect(LengthWire(Length::Units(-5), app::kItemMaxHeight).error() ==
+         Error::kOutOfRange);
+  // -1 is the field's own minimum, which the wire reads as `auto`.
+  Expect(LengthWire(Length::Units(-1), app::kItemWidth).error() ==
+         Error::kOutOfRange);
+  Expect(LengthWire(Length::Units(-1), app::kItemMaxWidth).error() ==
          Error::kOutOfRange);
 }
 
