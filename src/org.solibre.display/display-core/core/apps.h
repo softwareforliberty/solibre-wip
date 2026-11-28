@@ -7,11 +7,11 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <map>
 #include <optional>
 #include <vector>
 
+#include "crash_count.h"
 #include "windows.h"
 
 namespace solibre::display {
@@ -32,7 +32,7 @@ struct AppState {
   /// The workers started for this app so far: R23's `session` for the next.
   std::uint32_t sessions = 0;
   /// When the last four workers crashed, oldest first (R47).
-  std::deque<std::int64_t> crashes;
+  CrashCount crashes;
   std::optional<WorkerId> worker;
   std::vector<Awaited> awaited;
 };
@@ -46,10 +46,6 @@ class AppTable {
   static constexpr std::size_t kMaxApps = 16;
   /// A window the new worker must create again within this long (R47).
   static constexpr Millis kRecreate = 5000;
-  /// The crashes (the last of them one more than R47 allows) and the time
-  /// they must fall in.
-  static constexpr std::size_t kCrashLimit = 4;
-  static constexpr Millis kCrashWindow = 60000;
 
   /// Holds a new app connection from the process `peer_pid` and gives its
   /// id; nothing at the limit.

@@ -23,8 +23,11 @@ using solibre::display::AppRespondingMessage;
 using solibre::display::CannotSetModeMessage;
 using solibre::display::CannotStartAppMessage;
 using solibre::display::CannotStartDemoMessage;
+using solibre::display::CannotStartDesktopMessage;
+using solibre::display::CannotStartFoundAppMessage;
 using solibre::display::CannotStartTestClientMessage;
 using solibre::display::CannotStartWorkerMessage;
+using solibre::display::DesktopKeepsFailingMessage;
 using solibre::display::FatalMessage;
 using solibre::display::FileProblemMessage;
 using solibre::display::FileReadMessage;
@@ -133,6 +136,16 @@ void TestTheFileAndFontMessages() {
         "display-core: font body: /fonts/a.ttf: cannot open resource");
 }
 
+// Covers: desktop R13, R33
+void TestTheDesktopAndFoundAppMessages() {
+  CHECK(CannotStartFoundAppMessage("org.a.one", "Too many open files") ==
+        "display-core: cannot start org.a.one: Too many open files");
+  CHECK(CannotStartDesktopMessage("No such file or directory") ==
+        "display-core: cannot start the desktop: No such file or directory");
+  CHECK(DesktopKeepsFailingMessage() ==
+        "display-core: the desktop keeps failing");
+}
+
 }  // namespace
 
 int main() {
@@ -144,5 +157,6 @@ int main() {
   TestAnAppThatCannotStartIsNamedAsTheDemoOrAsATestClient();
   TestAFileThatCannotBeReadIsTooLargeOrHasItsReason();
   TestTheFileAndFontMessages();
+  TestTheDesktopAndFoundAppMessages();
   return check_status();
 }

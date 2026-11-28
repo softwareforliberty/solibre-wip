@@ -12,6 +12,7 @@
 
 #include "core/input_events.h"
 #include "core/settings.h"
+#include "core/shortcuts.h"
 
 namespace solibre::display {
 
@@ -38,6 +39,52 @@ std::string TextOf(xkb_state *state, xkb_keycode_t code) {
   std::vector<char> buffer(static_cast<std::size_t>(size) + 1);
   xkb_state_key_get_utf8(state, code, buffer.data(), buffer.size());
   return {buffer.data(), static_cast<std::size_t>(size)};
+}
+
+// A key's keysyms at levels 1 and 2 of a layout.
+struct Levels {
+  std::uint32_t first = 0;
+  std::uint32_t second = 0;
+};
+
+// The keysym the key has at the level (0 for the first) of the layout, or 0
+// when it has none.
+std::uint32_t LevelSym(xkb_keymap *keymap, xkb_keycode_t code,
+                       xkb_layout_index_t layout, xkb_level_index_t level) {
+  const xkb_keysym_t *syms = nullptr;
+  const int count =
+      xkb_keymap_key_get_syms_by_level(keymap, code, layout, level, &syms);
+  return count > 0 ? syms[0] : 0;
+}
+
+Levels LevelsIn(xkb_keymap *keymap, xkb_keycode_t code,
+                xkb_layout_index_t layout) {
+  return {LevelSym(keymap, code, layout, 0), LevelSym(keymap, code, layout, 1)};
+}
+
+bool GivesShortcutKey(const Levels &levels) {
+  return ShortcutKeyOf(levels.first) || ShortcutKeyOf(levels.second);
+}
+
+// The levels a shortcut matches (R29): those of the active layout, or when
+// they give no shortcut key, those of the first layout of the keymap that
+// does, so that Super+Q works with a Cyrillic layout active.
+Levels ShortcutLevels(xkb_keymap *keymap, xkb_state *state,
+                      xkb_keycode_t code) {
+  const xkb_layout_index_t active = xkb_state_key_get_layout(state, code);
+  const Levels levels = LevelsIn(keymap, code, active);
+  if (GivesShortcutKey(levels)) {
+    return levels;
+  }
+  const xkb_layout_index_t layouts =
+      xkb_keymap_num_layouts_for_key(keymap, code);
+  for (xkb_layout_index_t layout = 0; layout < layouts; ++layout) {
+    const Levels other = LevelsIn(keymap, code, layout);
+    if (layout != active && GivesShortcutKey(other)) {
+      return other;
+    }
+  }
+  return levels;
 }
 
 }  // namespace
@@ -85,7 +132,9 @@ InputEvent Keymap::Key(std::uint32_t evdev_code, bool pressed) {
   InputEvent event = KeyRelease{keysym, evdev_code};
   if (pressed) {
     const bool repeats = xkb_keymap_key_repeats(impl_->keymap.get(), code) != 0;
-    event = KeyPress{TextOf(state, code), keysym, evdev_code, repeats};
+    const Levels levels = ShortcutLevels(impl_->keymap.get(), state, code);
+    event = KeyPress{TextOf(state, code), keysym,       evdev_code, repeats,
+                     levels.first,        levels.second};
   }
   xkb_state_update_key(state, code, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
   return event;

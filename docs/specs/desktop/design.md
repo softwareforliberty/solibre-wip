@@ -79,7 +79,15 @@ which lays both out (Unattended decisions).
 **Shortcuts.** The core tracks Super, Shift, Ctrl and Alt from the keysyms
 of the presses and releases it reads (the spec's Assumptions), and a pure
 `Shortcuts` matches each press against the focused app's before routing
-(R29).
+(R29). It matches the key, not the event's keysym, which has Shift
+applied: `Keymap` gives each press its keycode's keysyms at levels 1 and
+2 of the active group, and the first that is a shortcut key (`A` to `Z`,
+letters folded, `0` to `9` or `,`) is the key; when none is, the same
+from the keymap's first group that has one. Shift is compared apart
+(the spec's Definitions). So
+Super+Shift+1 is `1` with Shift on a US layout, Super+1 is `1` on
+AZERTY, whose level 1 there is `ampersand`, and Super+Q is `Q` and
+Super+, is `,` with `us,ru` switched to `ru`.
 
 **Icons.** SVG to PNG by `rsvg-convert`, PNG to PAM by `tools.icongen`, on
 the host ([0002](../../adr/0002-icons-are-build-time-pam-rasters.md)). The
@@ -271,7 +279,7 @@ Unattended decisions, each with what wasn't chosen:
 
 - **Job:** R5 to R9, R13 to R21, R26, R29, R30, R32 to R35, R40, R42's
   `screen`, R72; its rows of Messages.
-- **Depends on:** as now, and `scene/menus.h`.
+- **Depends on:** as now, and `scene/menus.h` and `scene/kept_messages.h`.
 - **Interface:**
   - `manifest` (new): `ParseManifest(text) -> std::expected<Manifest,
     std::string>` by [Manifest](spec.md#manifest), its problems verbatim.
@@ -297,7 +305,7 @@ Unattended decisions, each with what wasn't chosen:
     flag.
   - `desktop_feed` (new): `DesktopFeed::Changes(AppsView) -> proposals`,
     in order, the focused set whole; `Taken(message)` for each one `Send`
-    took; `Reset()` for a new desktop.
+    took; `Reset()` for a new desktop or a new desktop worker.
   - `desktop_restarts` (new): R33's 1-second restart over `CrashCount`.
   - `focus_rules` (new, pure): `NextFocus(FocusInput) -> FocusAnswer
     {window: a key | none | unchanged, focused app: an index | none |
@@ -325,10 +333,56 @@ Unattended decisions, each with what wasn't chosen:
     same event (R16's or R17's) focused another.
     `AppSessions` asks it for the other two, for R16 from a snapshot taken
     after `AppStopped`.
+  - `app_sessions` (new): `AppSessions` runs the app lifecycle: activation,
+    starts and their replies, ends (a found app's connection becoming a
+    stopped app's), quit and force quit, the desktop's start, end and
+    restart, the feed and its 16 ms retry, the messages kept for a worker
+    with no channel (`scene/kept_messages.h`), R29's taken actions (a
+    taken press with a menu shown sending `dismiss` first) and the apps
+    record. Its calls, with plain arguments, each that names an app
+    giving R34's range problem for one past the found apps:
+    `StartDesktop(now)`, `Activate(app, now)`, `Quit(app)`,
+    `OpenSettings(app)`, `Pick(app, item)`, `OnBundleReply(app, pid or
+    errno, now)`, `OnDesktopReply(pid or errno, now)`, `OnEnded(pid, now)`,
+    `OnDesktopConnectionEnded()`, `OnWindowShown(app)`, `OnMenus(app,
+    AppMenus)`, `OnFocused(window or none)`, `OnKey(event, now) -> Taken |
+    PassOn`, `Pump(now)` (the feed), `OnTime(now)` and `NextDeadline()`;
+    and one const read, `FocusedApp() -> index or none`, which changes
+    nothing and calls no action.
+    `DisplayModel` visits a desktop worker's request by type and calls
+    the one that matches. It works over two ports and takes no
+    `CoreOutput`:
+    - `WindowView`, read-only: one snapshot value of the stack entries in
+      order (key, window kind, connection kind: a found app's index,
+      `stopped-app`, desktop or unidentified), the focused window, the
+      shown menu's return window, and for each found app whether it has a
+      connection and its not-responding flag; and `AtAppLimit()`,
+      `DesktopHeld()` and `DesktopReady()`. `AppSessions` adds the
+      focused app to its `FocusInput` itself, from `AppModel`.
+    - `SessionOutput`, exactly these actions: `StartBundle(app, const
+      FoundApp &)`; `StartDesktop()`, which also starts the desktop's
+      worker; `Signal(pid, signal)`; `SendToApp(app, message) -> bool`;
+      `SendToDesktop(message) -> bool`; `RaiseAndFocus(keys)`;
+      `FocusWindow(key or none)`; `CloseWindow(key)` (Super+W);
+      `EndFoundApp(app)` (a failed start's connection and worker);
+      `ForceEnd(app)` (R19: its windows removed at once, its worker
+      ended); `AppStopped(app)` (its connection `stopped-app` while
+      windows remain, which the last one's closing ends with its worker,
+      else ended now, R14); `EndDesktopConnection()` (R33);
+      `Print(line)`; `WriteAppsRecord(text)`.
+    No `SessionOutput` action calls back into `AppSessions`;
+    `DisplayModel` calls `OnFocused` once at the end of each event that
+    changed keyboard focus. Time reaches it as it reaches `DisplayModel`'s
+    `resize` retry: each call that can start or end a wait takes `Millis
+    now` (those above that list it), `OnTime(now)` runs what is due, and
+    `NextDeadline()` gives when that is, for the feed's 16 ms retry and
+    the desktop's 1-second restart; `DisplayModel` passes both through,
+    and `AppSessions` keeps no copy of the time.
   - `shortcuts` (new): `Shortcuts::OnKey(event, focused menus, focused app
     or none, focused window or none) -> Taken action | PassOn`, keeping the
     modifiers and the keycodes it took (their repeats and releases taken
-    too).
+    too), matching the key from the event's level-1 and level-2 keysyms
+    (Approach). A taken press ends the core's current key repeat.
   - `apps_record` (new): R21's text from the `AppsView`.
   - `apps`: `AppTable` entries gain `kind` (found app with its index,
     desktop, unidentified), the one record of which found app a
@@ -892,3 +946,13 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Display core edges, Toolkit | Manifests and icons opened non-blocking, regular files only | rebuild-2 entry 12 (spike-1 security-reviewer 4, resource-leak-reviewer 4) |
 | 2026-11-28 | Display core | `FocusRules` for R15, R16, R26's return and R72; any window of the desktop's connection leaves the focused app | rebuild-2 entry 14 (spike-1 architecture-reviewer 2) |
 | 2026-11-28 | Display core, Testing | Focus moved to no window leaves the focused app unchanged | rebuild-2 entry 14 (spike-spec-4 architecture-reviewer 2) |
+| 2026-11-28 | Display core | Shortcuts match levels 1 and 2 of the key; a taken press ends the repeat | rebuild-2 entry 16 (spike-1 bug-reviewer 6, 16) |
+| 2026-11-28 | Approach, Display core edges, Testing | Shortcut keys also from the first group with a Latin key | rebuild-2 entry 16 (spike-2 bug-reviewer 4) |
+| 2026-11-28 | Approach, Testing | `,` is a shortcut key; Super+, tested on US and `us,ru` | rebuild-2 entry 16 (spike-spec-3 spec-reviewer 1) |
+| 2026-11-28 | Display core | `AppSessions` runs the app lifecycle over narrow ports; `DisplayModel` only routes | rebuild-2 entry 17 (spike-1 architecture-reviewer 1) |
+| 2026-11-28 | Display core | `Send` false without a channel; kept messages for such a worker; the feed reset on a new desktop worker | rebuild-2 entry 17 (spike-1 bug-reviewer 9) |
+| 2026-11-28 | Display core | `WindowView` gives the normal windows in stack order with their connections; `SessionOutput` keeps the return window; time reaches `AppSessions` as `now`, `OnTime` and `NextDeadline` | rebuild-2 entry 17 (spike-design-1 architecture-reviewer 1) |
+| 2026-11-28 | Display core, Scene worker core | `AppModel`'s counts and flags, and the feed's stop, are `AppSessions`' | rebuild-2 entry 17 (spike-design-1 architecture-reviewer 6) |
+| 2026-11-28 | Display core, Flows, State and concurrency | `AppSessions`' calls, its two ports `WindowView` (one snapshot) and `SessionOutput` (named actions), no `CoreOutput`; it owns `Shortcuts` and the apps record; `StartDesktop` starts the desktop's worker; the kind stays `stopped-app` | rebuild-2 entry 17 (spike-2 architecture-reviewer 1, spec-reviewer 7; spike-fix-report 6) |
+| 2026-11-28 | Display core | The calls that take `now` listed; `AppSessions` keeps no time | rebuild-2 entry 17 (spike-2 architecture-reviewer 3) |
+| 2026-11-28 | Display core | Until the worker and process interfaces of version 3 exist, the core has its own `BundleRoot` (`edition`, `machine`), `WindowKind` (in `windows.h`), and `DesktopMessage` values for the feed; `RunState` has `kPending` for a start sent and unanswered, which the desktop is told as `starting` and the record leaves out; `SessionOutput` gains `Reason(errno)`, `SendToApp` takes a `scene::KeptMessage`, and `WriteAppsRecord` says whether it wrote; `ShortcutKeyOf` is shared by `Shortcuts` and `Keymap` | rebuild-2 entries 12 to 17: the plan puts these entries before the interfaces they send over; the model maps each to the wire's message when it comes |

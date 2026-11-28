@@ -86,7 +86,13 @@ developer through `make run` and `make smoke-test`.
   (xkb's `Super_L` and `Super_R`, on Mod4): the Command key of a Mac
   keyboard, and the Windows key of a PC's (source:
   research/command-key.md). **Super+K** is key K pressed while Super is
-  held, and **Super+Shift+K** while Shift is too.
+  held, and **Super+Shift+K** while Shift is too. The key is K when the
+  first of its level-1 and level-2 keysyms in the active layout that is a
+  letter `A` to `Z` (either case), a digit or `,` is K, or, when none
+  is, the first such in the first layout of the keymap that gives one: so
+  Super+Shift+1 on a US layout and Super+1 on AZERTY, whose level 1 there
+  is `&`, are both K = `1`, and Super+Q and Super+, work with a Cyrillic
+  layout active.
 
 ## Requirements
 
@@ -991,3 +997,5 @@ None.
 | 2026-11-28 | Menus, Theme additions | The shortcut's text has `menu.shortcut.hover` and `menu.shortcut.disabled` | rebuild-1 entry 8 (spike-1 spec-reviewer 14) |
 | 2026-11-28 | R6, Manifest, Icon files | A manifest or icon that isn't a regular file is refused without waiting | rebuild-2 entry 12 (spike-1 security-reviewer 4, resource-leak-reviewer 4) |
 | 2026-11-28 | R14 | A stopped app's windows have no app, so counts and raises take the current run's | rebuild-2 entry 13 (spike-1 bug-reviewer 1, 8) |
+| 2026-11-28 | Definitions | Super+K's key is the first letter or digit of its level-1 and level-2 keysyms, in the active layout, else the first layout that gives one | rebuild-2 entry 16 (spike-2 spec-reviewer 6, bug-reviewer 4) |
+| 2026-11-28 | Definitions | `,` is a shortcut key too, found as letters and digits are, so Super+, matches | rebuild-2 entry 16 (spike-spec-3 spec-reviewer 1) |

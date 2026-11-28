@@ -1029,6 +1029,8 @@ screendumps only once that field's caret has stopped blinking, shown
   known and testable; wrapping containers and grids come later.
 - Keyboard shortcuts use Ctrl, as QEMU's keyboard has no Command key; a
   later settings task can map Super.
+  Now: desktop R29: Ctrl is the field keys', Command reaching the guest as
+  Super within QEMU's grab, and desktop shortcuts use Super.
 - Key repeat's 500 ms and 33 ms are GNOME's defaults, fixed until there are
   settings.
 - Buttons don't take focus from a click, as on macOS; fields do.
@@ -1152,3 +1154,4 @@ None.
 | 2026-11-28 | Assumptions | The third-boot line gains a `Now: desktop Q5` line: about two minutes of Q5's limit, five minutes then. | desktop R67 (rebuild-1 entry 1). |
 | 2026-11-28 | Theme additions | A `Now: desktop R59` line: the desktop's additions are required too, after these. | desktop R67 (rebuild-1 entry 8). |
 | 2026-11-28 | R4 | A `Now: desktop R5, R6` line: the core reads the manifest at its start. | desktop R67 (rebuild-2 entry 12). |
+| 2026-11-28 | Assumptions | The line on shortcuts using Ctrl gains a `Now: desktop R29` line: Ctrl is the field keys', Command reaches the guest as Super, and desktop shortcuts use Super. | desktop R67 (rebuild-2 entry 16). |

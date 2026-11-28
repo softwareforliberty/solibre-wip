@@ -585,7 +585,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
         $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/worker.cc \
-        src/$(DISPLAY_BUNDLE)/scene/menus.cc
+        src/$(DISPLAY_BUNDLE)/scene/menus.cc \
+        src/$(DISPLAY_BUNDLE)/scene/kept_messages.cc
     CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
     # The helper's tests and the core's system tests link the generated
@@ -2847,7 +2848,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DISPLAY_CODECS    := $(filter worker devices processes,$(PROTOCOLS))
     DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED)) \
-        $(DISPLAY_WORK)/scene/menus.o \
+        $(DISPLAY_WORK)/scene/menus.o $(DISPLAY_WORK)/scene/kept_messages.o \
         $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .o,$(DISPLAY_CODECS)))
     # The prefixes' include folders of the libraries whose headers it reads.
     DISPLAY_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
@@ -2947,6 +2948,10 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
 
     $(DISPLAY_WORK)/scene/menus.o: src/$(DISPLAY_BUNDLE)/scene/menus.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    $(DISPLAY_WORK)/scene/kept_messages.o: src/$(DISPLAY_BUNDLE)/scene/kept_messages.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	mkdir -p $(dir $@)
 	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
 

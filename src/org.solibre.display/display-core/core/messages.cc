@@ -130,6 +130,21 @@ std::string CannotStartAppMessage(const StartupEntry &app,
              : CannotStartTestClientMessage(app.title, reason);
 }
 
+std::string CannotStartFoundAppMessage(std::string_view id,
+                                       std::string_view reason) {
+  return std::string(kPrefix) + "cannot start " + std::string(id) + ": " +
+         std::string(reason);
+}
+
+std::string CannotStartDesktopMessage(std::string_view reason) {
+  return std::string(kPrefix) +
+         "cannot start the desktop: " + std::string(reason);
+}
+
+std::string DesktopKeepsFailingMessage() {
+  return std::string(kPrefix) + "the desktop keeps failing";
+}
+
 std::string FatalMessage(std::string_view what, std::string_view reason) {
   return std::string(kPrefix) + std::string(what) + ": " + std::string(reason);
 }

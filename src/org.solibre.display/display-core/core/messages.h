@@ -91,6 +91,15 @@ namespace solibre::display {
 [[nodiscard]] std::string CannotStartAppMessage(const StartupEntry &app,
                                                 std::string_view reason);
 
+/// `display-core: cannot start <app id>: <reason>`, and for the desktop
+/// `display-core: cannot start the desktop: <reason>` (desktop R13).
+[[nodiscard]] std::string CannotStartFoundAppMessage(std::string_view id,
+                                                     std::string_view reason);
+[[nodiscard]] std::string CannotStartDesktopMessage(std::string_view reason);
+
+/// `display-core: the desktop keeps failing` (desktop R33).
+[[nodiscard]] std::string DesktopKeepsFailingMessage();
+
 /// `display-core: <what failed>: <reason>`, for any other fatal error.
 [[nodiscard]] std::string FatalMessage(std::string_view what,
                                        std::string_view reason);

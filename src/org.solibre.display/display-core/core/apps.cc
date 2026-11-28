@@ -34,15 +34,7 @@ std::uint32_t AppTable::NextSession(AppId app) {
 
 bool AppTable::RecordCrash(AppId app, Millis now) {
   AppState *state = Find(app);
-  if (state == nullptr) {
-    return false;
-  }
-  state->crashes.push_back(now);
-  if (state->crashes.size() > kCrashLimit) {
-    state->crashes.pop_front();
-  }
-  return state->crashes.size() == kCrashLimit &&
-         now - state->crashes.front() <= kCrashWindow;
+  return state != nullptr && state->crashes.Record(now);
 }
 
 void AppTable::AwaitWindows(AppId app,

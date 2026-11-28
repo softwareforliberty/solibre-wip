@@ -1,0 +1,136 @@
+#include "shortcuts.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <variant>
+
+#include "input_events.h"
+#include "scene/menus.h"
+
+namespace solibre::display {
+
+namespace {
+
+constexpr std::uint32_t kSuperLeft = 0xffeb;
+constexpr std::uint32_t kSuperRight = 0xffec;
+constexpr std::uint32_t kShiftLeft = 0xffe1;
+constexpr std::uint32_t kShiftRight = 0xffe2;
+constexpr std::uint32_t kControlLeft = 0xffe3;
+constexpr std::uint32_t kControlRight = 0xffe4;
+constexpr std::uint32_t kAltLeft = 0xffe9;
+constexpr std::uint32_t kAltRight = 0xffea;
+constexpr std::uint32_t kMetaLeft = 0xffe7;
+constexpr std::uint32_t kMetaRight = 0xffe8;
+constexpr std::uint32_t kComma = 0x2c;
+
+// The key of a press: the first of its level-1 and level-2 keysyms that is a
+// shortcut key, so the Shift applied to `keysym` and the layout's own change
+// to it don't matter (R29). A press the keymap gave no levels falls back to
+// its keysym.
+std::optional<char> PressKey(const KeyPress &press) {
+  for (const std::uint32_t keysym : {press.level1, press.level2}) {
+    if (const auto key = ShortcutKeyOf(keysym)) {
+      return key;
+    }
+  }
+  if (press.level1 == 0 && press.level2 == 0) {
+    return ShortcutKeyOf(press.keysym);
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+// The key a keysym is as a shortcut's (`A` to `Z`, `0` to `9`, or a comma), or
+// nothing.
+std::optional<char> ShortcutKeyOf(std::uint32_t keysym) {
+  if (keysym >= 'a' && keysym <= 'z') {
+    return static_cast<char>(keysym - 'a' + 'A');
+  }
+  if ((keysym >= 'A' && keysym <= 'Z') || (keysym >= '0' && keysym <= '9') ||
+      keysym == kComma) {
+    return static_cast<char>(keysym);
+  }
+  return std::nullopt;
+}
+
+bool Shortcuts::Held(Modifier modifier) const {
+  return std::ranges::any_of(held_, [modifier](const auto &entry) {
+    return entry.second == modifier;
+  });
+}
+
+void Shortcuts::Track(const KeyPress &press) {
+  switch (press.keysym) {
+    case kSuperLeft:
+    case kSuperRight:
+      held_[press.keycode] = Modifier::kSuper;
+      break;
+    case kShiftLeft:
+    case kShiftRight:
+      held_[press.keycode] = Modifier::kShift;
+      break;
+    case kControlLeft:
+    case kControlRight:
+      held_[press.keycode] = Modifier::kCtrl;
+      break;
+    case kAltLeft:
+    case kAltRight:
+    case kMetaLeft:
+    case kMetaRight:
+      held_[press.keycode] = Modifier::kAlt;
+      break;
+    default:
+      break;
+  }
+}
+
+std::optional<ShortcutAction> Shortcuts::Match(
+    const KeyPress &press, const ShortcutFocus &focus) const {
+  const auto key = PressKey(press);
+  if (!key || !Held(Modifier::kSuper) || Held(Modifier::kCtrl) ||
+      Held(Modifier::kAlt)) {
+    return std::nullopt;
+  }
+  const bool shift = Held(Modifier::kShift);
+  const bool app = focus.menus != nullptr;
+  if (!shift && *key == 'Q' && app) {
+    return ShortcutAction{ShortcutAction::Kind::kQuit, 0};
+  }
+  if (!shift && *key == 'W' && focus.window) {
+    return ShortcutAction{ShortcutAction::Kind::kCloseWindow, 0};
+  }
+  if (!shift && *key == ',' && app && focus.menus->Settings()) {
+    return ShortcutAction{ShortcutAction::Kind::kSettings, 0};
+  }
+  if (app && *key != ',') {
+    if (const auto item = focus.menus->Match({*key, shift})) {
+      return ShortcutAction{ShortcutAction::Kind::kPick, *item};
+    }
+  }
+  return std::nullopt;
+}
+
+ShortcutResult Shortcuts::OnKey(const InputEvent &event,
+                                const ShortcutFocus &focus) {
+  if (const auto *press = std::get_if<KeyPress>(&event)) {
+    // A repeat of a taken key does nothing, and is taken.
+    if (taken_.contains(press->keycode)) {
+      return {true, std::nullopt};
+    }
+    Track(*press);
+    if (const auto action = Match(*press, focus)) {
+      taken_.insert(press->keycode);
+      return {true, action};
+    }
+    return {};
+  }
+  if (const auto *release = std::get_if<KeyRelease>(&event)) {
+    held_.erase(release->keycode);
+    return {taken_.erase(release->keycode) > 0, std::nullopt};
+  }
+  return {};
+}
+
+}  // namespace solibre::display
