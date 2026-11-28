@@ -213,7 +213,7 @@ Unattended decisions, each with what wasn't chosen:
 
   | Message | From | Fields |
   | --- | --- | --- |
-  | `start` | core | gains `desktop` |
+  | `start` | core | gains `desktop` and `bundle` (for `environment`) |
   | `screen` | core | `width`, `height` (units) |
   | `window` | worker | gains `kind`, `x`, `y`; sizes from 1 |
   | `menus-begin` | worker | none; starts a set, the core dropping any part it holds |
@@ -981,3 +981,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Display core | A stopped app's connection is `stopped-app`, and `FoundApp` gives the current run's | rebuild-3 entry 20 (spike-1 bug-reviewer 1, 8; spike-spec-1 project-docs-reviewer 3) |
 | 2026-11-28 | Display core | 8 unidentified connections at most | rebuild-3 entry 20 (spike-1 security-reviewer 6) |
 | 2026-11-28 | Approach, Display core | `WindowStack` owns the shown menu's return window: `Focus` while a menu is shown keeps its target, the last menu window's removal reports it, a menu shown in the sync that removes the shown one takes it over; the router dismisses a press outside the desktop's windows or on the dock | rebuild-3 entry 21 (spike-1 bug-reviewer 2; spike-2 architecture-reviewer 2, bug-reviewer 3; spike-spec-4 architecture-reviewer 1) |
+| 2026-11-28 | Schemas | `start` and `environment` carry `bundle` | rebuild-3 entry 22 (spike-1 architecture-reviewer 10) |

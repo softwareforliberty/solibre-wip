@@ -45,10 +45,10 @@ using Log = std::vector<std::string>;
 void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                std::uint32_t session = 3, int fonts = 3, bool hello = true) {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{2, 2}).has_value());
+    Expect(worker.OnCore(worker::Hello{3, 3}).has_value());
   }
   if (first) {
-    Expect(worker.OnCore(worker::Start{session}).has_value());
+    Expect(worker.OnCore(worker::Start{session, false, ""}).has_value());
   }
   worker::Theme theme;
   theme.text.bytes = 1;
@@ -64,7 +64,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{2, 2}).has_value());
+  Expect(worker.OnApp(app::Hello{3, 3}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
@@ -153,7 +153,7 @@ void TestAHandshakeProblemIsTheCoresProblem() {
   FakeWorkerOutput output;
   FakeUnicode unicode;
   Worker worker(output, unicode);
-  const auto problem = worker.OnCore(worker::Start{3});
+  const auto problem = worker.OnCore(worker::Start{3, false, ""});
   Expect(!problem.has_value());
   Expect(problem.error() == "expected hello");
 }
@@ -171,7 +171,7 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{2, 2});
+  const auto problem = rig.worker.OnCore(worker::Hello{3, 3});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -379,7 +379,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{2, 2}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{3, 3}).has_value());
   rig.output.ForgetLog();
 }
 

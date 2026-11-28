@@ -17,9 +17,9 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::Choice;
 using solibre::display::Connection;
 using solibre::display::FocusAnswer;
+using solibre::display::FocusChange;
 using solibre::display::FocusEvent;
 using solibre::display::FocusInput;
 using solibre::display::NextFocus;
@@ -52,30 +52,31 @@ FocusAnswer Focused(const std::vector<StackEntry> &stack,
 void TestAFoundAppsWindowMakesItsAppTheFocusedApp() {
   const std::vector<StackEntry> stack{Window(1, Connection::kFoundApp, 3)};
   const FocusAnswer answer = Focused(stack, Key(1));
-  Expect(answer.app == Choice::kSet && answer.app_index == 3);
-  Expect(answer.window == Choice::kUnchanged);
+  Expect(answer.app == FocusChange::kSet && answer.app_index == 3);
+  Expect(answer.window == FocusChange::kUnchanged);
 }
 
 void TestTheDesktopsWindowsLeaveTheFocusedAppAsItWas() {
   const std::vector<StackEntry> stack{
       Window(1, Connection::kDesktop, 0),
       Window(2, Connection::kDesktop, 0, WindowKind::kMenu)};
-  Expect(Focused(stack, Key(1)).app == Choice::kUnchanged);
-  Expect(Focused(stack, Key(2)).app == Choice::kUnchanged);
+  Expect(Focused(stack, Key(1)).app == FocusChange::kUnchanged);
+  Expect(Focused(stack, Key(2)).app == FocusChange::kUnchanged);
 }
 
 void TestAStoppedAppsOrAnUnidentifiedWindowMakesTheFocusedAppNone() {
   const std::vector<StackEntry> stack{Window(1, Connection::kStoppedApp, 2),
                                       Window(2, Connection::kUnidentified, 0)};
-  Expect(Focused(stack, Key(1)).app == Choice::kNone);
-  Expect(Focused(stack, Key(2)).app == Choice::kNone);
+  Expect(Focused(stack, Key(1)).app == FocusChange::kNone);
+  Expect(Focused(stack, Key(2)).app == FocusChange::kNone);
 }
 
 void TestFocusMovedToNoWindowOrAMissingOneChangesNothing() {
   const std::vector<StackEntry> stack{Window(1, Connection::kFoundApp, 0)};
   const FocusAnswer none = Focused(stack, std::nullopt);
-  Expect(none.app == Choice::kUnchanged && none.window == Choice::kUnchanged);
-  Expect(Focused(stack, Key(9)).app == Choice::kUnchanged);
+  Expect(none.app == FocusChange::kUnchanged &&
+         none.window == FocusChange::kUnchanged);
+  Expect(Focused(stack, Key(9)).app == FocusChange::kUnchanged);
 }
 
 void TestTheFocusedWindowGoingMovesFocusToItsAppsTopWindow() {
@@ -84,17 +85,17 @@ void TestTheFocusedWindowGoingMovesFocusToItsAppsTopWindow() {
       Window(3, Connection::kFoundApp, 0), Window(4, Connection::kFoundApp, 1)};
   const FocusAnswer answer =
       Ask(FocusEvent::kFocusedGone, stack, std::nullopt, 0);
-  Expect(answer.window == Choice::kSet && answer.key == Key(3));
-  Expect(answer.app == Choice::kUnchanged);
+  Expect(answer.window == FocusChange::kSet && answer.key == Key(3));
+  Expect(answer.app == FocusChange::kUnchanged);
 }
 
 void TestTheFocusedWindowGoingWithNoWindowLeftOfItsAppMovesFocusToNone() {
   const std::vector<StackEntry> stack{Window(2, Connection::kFoundApp, 1)};
   Expect(Ask(FocusEvent::kFocusedGone, stack, std::nullopt, 0).window ==
-         Choice::kNone);
+         FocusChange::kNone);
   Expect(
       Ask(FocusEvent::kFocusedGone, stack, std::nullopt, std::nullopt).window ==
-      Choice::kNone);
+      FocusChange::kNone);
 }
 
 void TestTheAppsTopWindowIsANormalOneOfItsCurrentRun() {
@@ -104,24 +105,24 @@ void TestTheAppsTopWindowIsANormalOneOfItsCurrentRun() {
       Window(4, Connection::kFoundApp, 0, WindowKind::kMenu)};
   const FocusAnswer answer =
       Ask(FocusEvent::kFocusedGone, stack, std::nullopt, 0);
-  Expect(answer.window == Choice::kSet && answer.key == Key(1));
+  Expect(answer.window == FocusChange::kSet && answer.key == Key(1));
 }
 
 void TestAMenuClosingReturnsFocusToTheWindowThatHadIt() {
   const std::vector<StackEntry> stack{Window(1, Connection::kFoundApp, 0),
                                       Window(2, Connection::kFoundApp, 1)};
   const FocusAnswer answer = Ask(FocusEvent::kMenuClosed, stack, Key(1), 1);
-  Expect(answer.window == Choice::kSet && answer.key == Key(1));
-  Expect(answer.app == Choice::kUnchanged);
+  Expect(answer.window == FocusChange::kSet && answer.key == Key(1));
+  Expect(answer.app == FocusChange::kUnchanged);
 }
 
 void TestAMenuClosingWhoseReturnWindowIsGoneFollowsR72() {
   const std::vector<StackEntry> stack{Window(1, Connection::kFoundApp, 0),
                                       Window(2, Connection::kFoundApp, 1)};
   const FocusAnswer answer = Ask(FocusEvent::kMenuClosed, stack, Key(7), 1);
-  Expect(answer.window == Choice::kSet && answer.key == Key(2));
+  Expect(answer.window == FocusChange::kSet && answer.key == Key(2));
   const FocusAnswer none = Ask(FocusEvent::kMenuClosed, stack, Key(7), 4);
-  Expect(none.window == Choice::kNone);
+  Expect(none.window == FocusChange::kNone);
 }
 
 void TestTheFocusedAppStoppingFocusesTheTopWindowOfAnAppThatRuns() {
@@ -130,15 +131,16 @@ void TestTheFocusedAppStoppingFocusesTheTopWindowOfAnAppThatRuns() {
                                       Window(3, Connection::kUnidentified, 0)};
   const FocusAnswer answer =
       Ask(FocusEvent::kAppStopped, stack, std::nullopt, 1);
-  Expect(answer.window == Choice::kSet && answer.key == Key(1));
-  Expect(answer.app == Choice::kSet && answer.app_index == 0);
+  Expect(answer.window == FocusChange::kSet && answer.key == Key(1));
+  Expect(answer.app == FocusChange::kSet && answer.app_index == 0);
 }
 
 void TestTheFocusedAppStoppingWithNoAppRunningMakesTheAppNoneAndKeepsFocus() {
   const std::vector<StackEntry> stack{Window(2, Connection::kStoppedApp, 1)};
   const FocusAnswer answer =
       Ask(FocusEvent::kAppStopped, stack, std::nullopt, 1);
-  Expect(answer.app == Choice::kNone && answer.window == Choice::kUnchanged);
+  Expect(answer.app == FocusChange::kNone &&
+         answer.window == FocusChange::kUnchanged);
 }
 
 }  // namespace

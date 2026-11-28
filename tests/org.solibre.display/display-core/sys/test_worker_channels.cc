@@ -259,7 +259,7 @@ bool WorkerSends(int fd, const Message &message) {
 // worker's end; that end.
 int StartAndGreet(Rig &rig) {
   const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{2, 2}));
+  Expect(WorkerSends(fd, worker::Hello{3, 3}));
   return fd;
 }
 
@@ -389,12 +389,12 @@ void TestAMessageReachesTheWorkerAndOneForAnotherWorkerDoesNot(
   Rig rig(place);
   const int first = rig.Start(1, 7);
   const int second = rig.Start(2, 8);
-  rig.channels.Send(7, CoreMessage{worker::Start{3}});
+  rig.channels.Send(7, CoreMessage{worker::Start{3, false, ""}});
   const auto got = WorkerReceives<worker::Start>(first);
   Expect(got.has_value() && got->session == 3);
   Expect(Quiet(second));
   // To a worker with no channel: nothing happens.
-  rig.channels.Send(99, CoreMessage{worker::Start{3}});
+  rig.channels.Send(99, CoreMessage{worker::Start{3, false, ""}});
 }
 
 void TestAMessageToAFullChannelIsDroppedAndNeverWaits(
@@ -412,7 +412,7 @@ void TestAMessageToAFullChannelIsDroppedAndNeverWaits(
   Expect(received > 0);
   Expect(received < kSent);
   // Once it is read, it takes messages again.
-  rig.channels.Send(7, CoreMessage{worker::Start{5}});
+  rig.channels.Send(7, CoreMessage{worker::Start{5, false, ""}});
   Expect(WorkerReceives<worker::Start>(fd).has_value());
 }
 
@@ -423,7 +423,7 @@ void TestASendSaysWhetherTheChannelTookTheMessage(const ScratchTree &place) {
   const int fd = rig.Start(1, 7);
   Expect(rig.channels.Send(7, CoreMessage{worker::Resize{1, 100, 100}}));
   // A worker with no channel has nothing to retry for.
-  Expect(rig.channels.Send(99, CoreMessage{worker::Start{3}}));
+  Expect(rig.channels.Send(99, CoreMessage{worker::Start{3, false, ""}}));
   constexpr int kLimit = 100000;
   int refused_at = -1;
   for (int count = 0; count < kLimit && refused_at < 0; ++count) {
@@ -576,7 +576,7 @@ void TestAPacketTheDecoderRefusesIsAProtocolErrorAndEndsTheChannel(
 void TestAMessageOnlyTheCoreMaySendIsAProtocolError(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
-  const auto packet = worker::Encode(worker::Start{1});
+  const auto packet = worker::Encode(worker::Start{1, false, ""});
   Expect(packet.has_value() && solibre::display::Send(fd, *packet).has_value());
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.empty());
@@ -598,7 +598,7 @@ void TestTheLoopServesAChannelWhenItIsReadable(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
   rig.channels.SetAfter([&rig] { rig.loop->Stop(6); });
-  Expect(WorkerSends(fd, worker::Hello{2, 2}));
+  Expect(WorkerSends(fd, worker::Hello{3, 3}));
   Expect(rig.loop->Run() == 6);
   Expect(rig.events.messages.size() == 1);
 }

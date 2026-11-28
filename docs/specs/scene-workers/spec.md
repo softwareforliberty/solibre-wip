@@ -705,6 +705,7 @@ descriptors`, `too large`.
 ### Interfaces and messages
 
 Now: toolkit-demo R8 (the `app` interface is version 2).
+Now: desktop R34, R42 (the `app` and `worker` interfaces are version 3).
 
 Lengths are in logical units, points in 1/256 logical units, as `i32`.
 Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
@@ -730,7 +731,7 @@ order; `ended` may come between them.
 
 | Message | From | Fields |
 | --- | --- | --- |
-| `start` | core | `session` (R23) |
+| `start` | core | `session` (R23) (Now: desktop R42: and `desktop`, true for the desktop's connection; `bundle`, at most 255 bytes) |
 | `theme` | core | `text` (`memfd`, at most 64 KiB); `variant`; `scale` (in 1/256); `fonts`, 1 to 8 |
 | `font` | core | one `fd`; exactly `fonts` of them follow `theme` (R28) |
 | `variant` | core | `variant` |
@@ -740,7 +741,7 @@ order; `ended` may come between them.
 | `close` | core | `window` |
 | `sync`, `synced` | core, worker | `serial` |
 | `release` | core | `buffer` |
-| `window` | worker | `window`; `title`, at most 128 bytes; `width`, `height` |
+| `window` | worker | `window`; `title`, at most 128 bytes; `width`, `height` (Now: desktop R34, R42: and `kind`, `x`, `y`; the sizes from 1) |
 | `window-gone` | worker | `window` |
 | `buffer` | worker | `window`; `buffer`, 1 to 2³¹ − 1; `pixels` (`memfd`); `width`, `height` in device pixels; `stride` in bytes |
 | `frame` | worker | `window`; `buffer`; `damage`, 1 to 16 rectangles in device pixels |
@@ -1310,3 +1311,4 @@ None.
 | 2026-11-28 | R13, R15 | `Now: desktop R11` and `Now: desktop R10, R11` lines: the sweep also ends the processes of `desktop`; the helper also starts, and opens the programs of, `start-bundle` and `start-desktop`. | desktop R67 (rebuild-3 entries 18, 19). |
 | 2026-11-28 | R17, R18, R20, Startup file, Limits | `Now: desktop` lines: the connections the core makes, at most 8 taken from the socket, the desktop apart from the 16, the file's three kinds of node, and the helper's limits of 17 workers, 16 apps and one desktop. | desktop R67 (rebuild-3 entries 19, 20). |
 | 2026-11-28 | R34, R39, R40, Placement | `Now: desktop` lines: windows of the desktop's kinds, a press on one, a menu bar band no frame goes above, and the dock's band in Placement. | desktop R67 (rebuild-3 entry 21). |
+| 2026-11-28 | Interfaces and messages | `Now: desktop R34, R42` lines: version 3, and `start` and `window` gain fields. | desktop R67 (rebuild-3 entry 22). |

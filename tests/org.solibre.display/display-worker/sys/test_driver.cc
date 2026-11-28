@@ -210,7 +210,7 @@ struct Rig {
   }
 
   void Join() const {
-    SendTo(app.peer.Get(), app::Hello{2, 2});
+    SendTo(app.peer.Get(), app::Hello{3, 3});
     SendTo(app.peer.Get(), app::Join{3});
   }
 };
@@ -229,7 +229,7 @@ void TestTheCoresFirstHandshakeGivesTheWorkerItsThemeAndTheAppItsSession() {
 
 void TestAProblemOfTheCoreBeforeTheThemeIsPrintedAndFailsTheStart() {
   Rig rig;
-  SendTo(rig.core.peer.Get(), worker::Start{3});
+  SendTo(rig.core.peer.Get(), worker::Start{3, false, ""});
   Expect(!rig.driver.Start());
   Expect(rig.printed ==
          std::vector<std::string>{"display-worker: core: expected hello"});

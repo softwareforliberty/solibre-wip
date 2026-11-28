@@ -88,9 +88,9 @@ inline void SendBytes(int fd, const std::vector<std::uint8_t> &bytes) {
 inline void SendHandshake(int fd, bool first, std::uint32_t scale = 256,
                           std::uint32_t session = 3) {
   namespace worker = protocol::worker;
-  SendTo(fd, worker::Hello{2, 2});
+  SendTo(fd, worker::Hello{3, 3});
   if (first) {
-    SendTo(fd, worker::Start{session});
+    SendTo(fd, worker::Start{session, false, ""});
   }
   const std::string text = ShippedThemeText();
   auto theme = LoadTheme(text);

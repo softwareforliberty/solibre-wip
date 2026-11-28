@@ -111,7 +111,7 @@ class Stage {
                .OnCore(worker_if::Hello{worker_if::kMinVersion,
                                         worker_if::kMaxVersion})
                .has_value());
-    Expect(worker_.OnCore(worker_if::Start{3}).has_value());
+    Expect(worker_.OnCore(worker_if::Start{3, false, ""}).has_value());
     worker_if::Theme theme;
     theme.text.bytes = 1;
     theme.scale = static_cast<std::uint32_t>(scale * 256);

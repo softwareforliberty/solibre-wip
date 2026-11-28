@@ -171,7 +171,7 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   }
   // The opening messages are one send for the sync.
   output_->Send(id, worker::Hello{worker::kMinVersion, worker::kMaxVersion});
-  output_->Send(id, worker::Start{apps_.NextSession(state->App())});
+  output_->Send(id, worker::Start{apps_.NextSession(state->App()), false, ""});
   output_->SendTheme(id, CurrentVariant());
   SyncAfterSend(*state);
 }

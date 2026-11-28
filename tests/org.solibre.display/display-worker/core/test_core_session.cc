@@ -39,10 +39,12 @@ namespace worker = solibre::display::protocol::worker;
 using solibre::display::testing::FakeWorkerOutput;
 using FakeOutput = FakeWorkerOutput;
 
-FromCore Hello(std::uint16_t low = 2, std::uint16_t high = 2) {
+FromCore Hello(std::uint16_t low = 3, std::uint16_t high = 3) {
   return worker::Hello{low, high};
 }
-FromCore Start(std::uint32_t session = 3) { return worker::Start{session}; }
+FromCore Start(std::uint32_t session = 3) {
+  return worker::Start{session, false, ""};
+}
 
 // The sample theme names three font files.
 FromCore Theme(std::uint8_t fonts = 3, std::uint32_t scale = 384,
@@ -176,7 +178,7 @@ void TestTheFirstMessageHasToBeAHello() {
 void TestAHelloWithNoCommonVersionIsAProblem() {
   FakeOutput output;
   CoreSession session(output, true);
-  Expect(Says(session, Hello(3, 4)) == "no common version");
+  Expect(Says(session, Hello(4, 5)) == "no common version");
 }
 
 void TestASecondHelloIsAProblem() {

@@ -600,7 +600,7 @@ unreadable (R37).
 | `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes of display text); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes of display text, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
 | `remove-menu` | app | `menu`: removes it and every later one |
 | `set-app` | app | `settings` |
-| `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection |
+| `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection; `bundle`, the path of the bundle folder whose start made the connection (the desktop's service bundle for the desktop), empty for an unidentified connection, at most 255 bytes |
 | `picked` | worker | `item` |
 | `settings`, `quit`, `reopen` | worker | none |
 
@@ -1013,3 +1013,4 @@ None.
 | 2026-11-28 | R68 | Native tests cover R7 to R9 and R13 | rebuild-3 entry 20 (spike-spec-1 spec-reviewer 8) |
 | 2026-11-28 | R26 | A tile press with a menu open activates nothing; a focus change the core makes closes the menu first | rebuild-3 entry 21 (spike-1 bug-reviewer 2) |
 | 2026-11-28 | R35 | A press on the `dock` while a `menu` window is shown goes to no worker | rebuild-3 entry 21 (spike-spec-1 spec-reviewer 1) |
+| 2026-11-28 | App interface | `environment` gains `bundle`, the path of the bundle folder whose start made the connection | rebuild-3 entry 22 (spike-1 architecture-reviewer 10) |

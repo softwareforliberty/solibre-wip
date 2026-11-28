@@ -231,14 +231,14 @@ struct Devices : CoreAndHelper {
 };
 
 // Each interface speaks one version, with a limit of 512 bytes to a packet,
-// but for the app's, which speaks version 2 with 16,384 (toolkit-demo R8).
+// but for the app's, which speaks version 3 with 16,384 (toolkit-demo R8).
 void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMinVersion == 1 && devices::kMaxVersion == 1);
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 2 && worker::kMaxVersion == 2);
-  EXPECT(app::kMinVersion == 2 && app::kMaxVersion == 2);
+  EXPECT(worker::kMinVersion == 3 && worker::kMaxVersion == 3);
+  EXPECT(app::kMinVersion == 3 && app::kMaxVersion == 3);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -384,7 +384,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 2;
+  static constexpr int kVersion = 3;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -401,8 +401,11 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{2, 2}));
-    all.push_back(Make(0, worker::Start{0xFFFFFFF3U}));
+    all.push_back(Make(0, worker::Hello{3, 3}));
+    all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
+    all.push_back(Make(
+        0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
+    all.push_back(Make(0, worker::Screen{1920, 1080}));
     all.push_back(Make(
         0,
         worker::ThemeOut{{fds->Next(), 40000}, ThemeVariant::kDark, 512, 2}));
@@ -419,10 +422,13 @@ struct Worker {
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
     all.push_back(Make(0, worker::Release{0x7FFFFF04U}));
-    all.push_back(Make(1, worker::Hello{2, 2}));
+    all.push_back(Make(1, worker::Hello{3, 3}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
+    all.push_back(
+        Make(1, worker::Window{3, "", 1, 1, 64, 64, false,
+                               worker::WindowKind::kMenu, 8192, 8192}));
     all.push_back(Make(1, worker::WindowGone{2}));
     all.push_back(Make(
         1,
@@ -569,14 +575,39 @@ void TestWorkerKeyAndWindowLimits() {
   EXPECT(!Allowed<Worker>(window));
   window = {1, "", 4096, 4096};
   EXPECT(Allowed<Worker>(window));
-  window.width = 63;
+  window.width = 1;
+  EXPECT(Allowed<Worker>(window));
+  window.width = 0;
   EXPECT(!Allowed<Worker>(window));
   window.width = 4097;
   EXPECT(!Allowed<Worker>(window));
   window.width = 64;
-  window.height = 63;
+  window.height = 0;
   EXPECT(!Allowed<Worker>(window));
   window.height = 4097;
+  EXPECT(!Allowed<Worker>(window));
+}
+
+// The worker's `start` and `screen`, and a window's kind and place, with the
+// bounds of the schema (scene-workers R34, R35).
+void TestWorkerDesktopLimits() {
+  worker::Start start{1, true, Text(255)};
+  EXPECT(Allowed<Worker>(start));
+  start.bundle = Text(256);
+  EXPECT(!Allowed<Worker>(start));
+  EXPECT(Allowed<Worker>(worker::Screen{1, 1}));
+  EXPECT(Allowed<Worker>(worker::Screen{8192, 8192}));
+  EXPECT(!Allowed<Worker>(worker::Screen{0, 1}));
+  EXPECT(!Allowed<Worker>(worker::Screen{1, 0}));
+  EXPECT(!Allowed<Worker>(worker::Screen{8193, 1}));
+  EXPECT(!Allowed<Worker>(worker::Screen{1, 8193}));
+  worker::Window window{
+      1, "", 64, 64, 64, 64, false, worker::WindowKind::kBar, 8192, 8192};
+  EXPECT(Allowed<Worker>(window));
+  window.x = 8193;
+  EXPECT(!Allowed<Worker>(window));
+  window.x = 0;
+  window.y = 8193;
   EXPECT(!Allowed<Worker>(window));
 }
 
@@ -677,7 +708,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 2;
+  static constexpr int kVersion = 3;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -691,10 +722,15 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{2, 2}));
+    all.push_back(Make(0, app::Hello{3, 3}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
+    all.push_back(Make(
+        0, app::CreateWindow{3, "Menu", 0, 0, 64, 64, false,
+                             app::WindowKind::kMenu, 8192, 8192, 2147483647}));
+    all.push_back(Make(0, app::CreateWindow{4, "Bar", 0, 0, 64, 64, false,
+                                            app::WindowKind::kBar, 0, 0, -1}));
     all.push_back(Make(0, app::DestroyWindow{2}));
     all.push_back(Make(0, app::NodeAdd{2, 0x7FFFFF01U, 0x7FFFFF00U,
                                        app::NodeKind::kText, 7, 0x7FFFFF02U}));
@@ -712,12 +748,15 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{2, 2}));
+    all.push_back(Make(1, app::Hello{3, 3}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked}));
     all.push_back(Make(1, app::Key{2, 0x1000061, "a", true}));
     all.push_back(Make(1, app::Focus{2, false}));
+    all.push_back(Make(1, app::Environment{256, 1920, 1080, true,
+                                           "/bundles/org.solibre.files"}));
+    all.push_back(Make(1, app::Environment{4096, 8192, 8192, false, ""}));
     all.push_back(Make(1, app::Close{2}));
     all.push_back(
         Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
@@ -753,6 +792,21 @@ app::SetBox ValidBox() {
   return box;
 }
 
+// The app's `environment`: the scale, the screen's size and the bundle's path
+// (scene-workers R42).
+void TestAppEnvironmentLimits() {
+  app::Environment environment{1, 1, 1, false, Text(255)};
+  EXPECT(Allowed<App>(environment));
+  environment.bundle = Text(256);
+  EXPECT(!Allowed<App>(environment));
+  EXPECT(!Allowed<App>(app::Environment{0, 1, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{4097, 1, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 0, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 1, 0, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 8193, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 1, 8193, false, ""}));
+}
+
 void TestAppWindowLimits() {
   app::CreateWindow window{1, "x", 64, 64, 64, 64, false};
   EXPECT(Allowed<App>(window));
@@ -768,7 +822,11 @@ void TestAppWindowLimits() {
   EXPECT(!Allowed<App>(window));
   window.window = kIdMax + 1;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 63, 64, 64, 64, false};
+  window = {1, "x", 0, 0, 64, 64, false};
+  EXPECT(Allowed<App>(window));
+  window = {1, "x", -1, 64, 64, 64, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 4097, 64, 64, 64, false};
   EXPECT(!Allowed<App>(window));
   window = {1, "x", 64, 4097, 64, 64, false};
   EXPECT(!Allowed<App>(window));
@@ -777,6 +835,21 @@ void TestAppWindowLimits() {
   window = {1, "x", 64, 64, 64, 4097, false};
   EXPECT(!Allowed<App>(window));
   window = {1, "x", 4096, 4096, 4096, 4096, true};
+  EXPECT(Allowed<App>(window));
+  window = {1,    "x",  0,         0, 64, 64, false, app::WindowKind::kMenu,
+            8192, 8192, 2147483647};
+  EXPECT(Allowed<App>(window));
+  window.x = 8193;
+  EXPECT(!Allowed<App>(window));
+  window.x = -1;
+  EXPECT(!Allowed<App>(window));
+  window.x = 0;
+  window.y = 8193;
+  EXPECT(!Allowed<App>(window));
+  window.y = 0;
+  window.anchor = -2;
+  EXPECT(!Allowed<App>(window));
+  window.anchor = -1;
   EXPECT(Allowed<App>(window));
   EXPECT(!Allowed<App>(app::DestroyWindow{0}));
   EXPECT(!Allowed<App>(app::Region{0, 0, app::RegionKind::kPressed}));
@@ -1245,9 +1318,11 @@ int main() {
   TestWorkerCursorLimits();
   TestWorkerResizeLimits();
   TestWorkerKeyAndWindowLimits();
+  TestWorkerDesktopLimits();
   TestWorkerBufferAndFrameLimits();
   TestWorkerDamageLimits();
   TestAppWindowLimits();
+  TestAppEnvironmentLimits();
   TestAppNodeIdLimits();
   TestAppNodeAddLimits();
   TestAppItemLimits();

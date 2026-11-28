@@ -35,9 +35,9 @@ const StackEntry *TopOf(std::span<const StackEntry> stack,
 
 FocusAnswer Focus(const StackEntry &entry) {
   FocusAnswer answer;
-  answer.window = Choice::kSet;
+  answer.window = FocusChange::kSet;
   answer.key = entry.key;
-  answer.app = Choice::kSet;
+  answer.app = FocusChange::kSet;
   answer.app_index = entry.app;
   return answer;
 }
@@ -51,10 +51,10 @@ FocusAnswer AfterFocused(const FocusInput &input) {
   }
   FocusAnswer answer;
   if (entry->connection == Connection::kFoundApp) {
-    answer.app = Choice::kSet;
+    answer.app = FocusChange::kSet;
     answer.app_index = entry->app;
   } else {
-    answer.app = Choice::kNone;
+    answer.app = FocusChange::kNone;
   }
   return answer;
 }
@@ -65,9 +65,9 @@ FocusAnswer AfterFocusedGone(const FocusInput &input) {
   const StackEntry *top =
       input.focused_app ? TopOf(input.stack, input.focused_app) : nullptr;
   if (top == nullptr) {
-    answer.window = Choice::kNone;
+    answer.window = FocusChange::kNone;
   } else {
-    answer.window = Choice::kSet;
+    answer.window = FocusChange::kSet;
     answer.key = top->key;
   }
   return answer;
@@ -78,7 +78,7 @@ FocusAnswer AfterFocusedGone(const FocusInput &input) {
 FocusAnswer AfterMenuClosed(const FocusInput &input) {
   if (const StackEntry *back = Find(input.stack, input.window)) {
     FocusAnswer answer;
-    answer.window = Choice::kSet;
+    answer.window = FocusChange::kSet;
     answer.key = back->key;
     return answer;
   }
@@ -92,7 +92,7 @@ FocusAnswer AfterAppStopped(const FocusInput &input) {
     return Focus(*top);
   }
   FocusAnswer answer;
-  answer.app = Choice::kNone;
+  answer.app = FocusChange::kNone;
   return answer;
 }
 

@@ -290,14 +290,14 @@ void AppSessions::OnMenus(std::size_t app, scene::AppMenus menus) {
 }
 
 void AppSessions::Apply(const FocusAnswer &answer) {
-  if (answer.window == Choice::kSet) {
+  if (answer.window == FocusChange::kSet) {
     output_->FocusWindow(answer.key);
-  } else if (answer.window == Choice::kNone) {
+  } else if (answer.window == FocusChange::kNone) {
     output_->FocusWindow(std::nullopt);
   }
-  if (answer.app == Choice::kSet) {
+  if (answer.app == FocusChange::kSet) {
     model_.Focused(answer.app_index);
-  } else if (answer.app == Choice::kNone) {
+  } else if (answer.app == FocusChange::kNone) {
     model_.Focused(std::nullopt);
   }
 }
@@ -309,9 +309,9 @@ void AppSessions::OnFocused(const std::optional<WindowKey> &window) {
                                                   .stack = snapshot.stack,
                                                   .window = window,
                                                   .focused_app = std::nullopt});
-  if (answer.app == Choice::kSet) {
+  if (answer.app == FocusChange::kSet) {
     model_.Focused(answer.app_index);
-  } else if (answer.app == Choice::kNone) {
+  } else if (answer.app == FocusChange::kNone) {
     model_.Focused(std::nullopt);
   }
 }

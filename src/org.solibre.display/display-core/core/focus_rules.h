@@ -63,13 +63,13 @@ struct FocusInput {
 };
 
 /// What to do with the window or the app: leave it, make it none, or set it.
-enum class Choice : std::uint8_t { kUnchanged, kNone, kSet };
+enum class FocusChange : std::uint8_t { kUnchanged, kNone, kSet };
 
 struct FocusAnswer {
-  Choice window = Choice::kUnchanged;
+  FocusChange window = FocusChange::kUnchanged;
   /// The window to focus, for `window` being `kSet`.
   WindowKey key;
-  Choice app = Choice::kUnchanged;
+  FocusChange app = FocusChange::kUnchanged;
   /// The focused app, for `app` being `kSet`.
   std::size_t app_index = 0;
 };

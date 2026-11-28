@@ -307,7 +307,7 @@ void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
 
 void TestTheSessionsOwnMessagesAreLeftAlone() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Hello{2, 2});
+  fixture.dispatch.Handle(app::Hello{3, 3});
   fixture.dispatch.Handle(app::Session{1});
   fixture.dispatch.Handle(app::Ping{3});
   fixture.dispatch.Handle(app::Key{1, 65, "a", true});

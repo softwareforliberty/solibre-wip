@@ -166,12 +166,15 @@ desktop and later GUI tasks, and the developer through `make run` and
   and [Process interface](#process-interface). scene-workers' and
   seat-helper-split's rules for version 1 hold for version 2 unless this
   spec changes them.
-  Now: desktop R10 to R12: `processes` is version 3.
+  Now: desktop R10 to R12, R34, R42: `processes`, `app` and `worker` are
+  version 3.
 - **R9:** The test client speaks version 2 and answers each `ping` with its
   `pong`. Its window is created with
   `resizable` false, its root has `direction` `none`, and it draws exactly
   as scene-workers' [Test client window](../scene-workers/spec.md#test-client-window)
   says, so the references of boot 1 are unchanged.
+  Now: desktop R42: the test client speaks version 3, still an
+  unidentified connection (desktop R8), started by `start-test-client`.
 - **R10:** The worker keeps the node kinds and properties of
   [Scene nodes](#scene-nodes), and holds the [Tree rules](#tree-rules) and
   [Limits](#limits) added here as scene-workers R24 and R32 hold theirs.
@@ -585,7 +588,8 @@ desktop and later GUI tasks, and the developer through `make run` and
 
 ### App interface
 
-`app`, version 2, `max-size` 16384. Version 1's `session`, `join`,
+`app`, version 2, `max-size` 16384 (Now: desktop R34, R42: version 3, with
+the changes of desktop's App interface). Version 1's `session`, `join`,
 `destroy-window`, `node-remove`, `commit`, `region`, `key`, `focus` and
 `close` stay as they were. Lengths are logical units; strings UTF-8.
 
@@ -613,7 +617,9 @@ desktop and later GUI tasks, and the developer through `make run` and
 
 ### Worker interface
 
-`worker`, version 2. Version 1's messages stay, with these changes:
+`worker`, version 2 (Now: desktop R34, R42: version 3; `start` also
+carries `desktop` and `bundle`, `window` also `kind`, `x` and `y`, and
+the core sends `screen`). Version 1's messages stay, with these changes:
 
 | Message | From | Fields |
 | --- | --- | --- |
@@ -1166,3 +1172,4 @@ None.
 | 2026-11-28 | Assumptions | The line on shortcuts using Ctrl gains a `Now: desktop R29` line: Ctrl is the field keys', Command reaches the guest as Super, and desktop shortcuts use Super. | desktop R67 (rebuild-2 entry 16). |
 | 2026-11-28 | R6, R8, Process interface | `Now: desktop R10 to R12` lines: `start-test-client` and `start-bundle` in place of `start-app`; `processes` is version 3. | desktop R67 (rebuild-3 entry 18). |
 | 2026-11-28 | R5, Messages | A `Now: desktop R32` line on R5 and a `Now: desktop R13` note on the demo's start message: an `app` node names any found app. | desktop R67 (rebuild-3 entry 20). |
+| 2026-11-28 | R8, R9, App interface, Worker interface | `Now: desktop R34, R42` lines: `app` and `worker` are version 3; the test client speaks it. | desktop R67 (rebuild-3 entry 22). |

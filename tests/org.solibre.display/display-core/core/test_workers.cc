@@ -326,7 +326,7 @@ void TestASyncedMustAnswerTheOutstandingSync() {
   Expect(rig.state.Clock().AfterSend(0) == 1);
   Expect(rig.Ok(worker::Synced{1}));
   Expect(!rig.Ok(worker::Synced{2}));
-  Expect(rig.Ok(worker::Hello{2, 2}));
+  Expect(rig.Ok(worker::Hello{3, 3}));
   Expect(rig.Ok(worker::AppGone{}));
 }
 
