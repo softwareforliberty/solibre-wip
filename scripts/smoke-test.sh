@@ -21,7 +21,7 @@ fi
 
 readonly BUILD_DIR="${BUILD_DIR:-build}"
 readonly TIMEOUT="${TIMEOUT:-120}"
-HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
 readonly QEMU_SH="${HERE}/qemu.sh"
 # shellcheck source=serial-session.sh disable=SC1091
@@ -213,10 +213,29 @@ readonly GUI_LINES=(
 )
 readonly TEMP_FOLDER="/virtual/runtime/machine/org.gnu.bash"
 
+# The run's limit and the seconds past which a run is told it is near it (the
+# desktop spec's Q5), and the seconds a launch row may take from its click.
+readonly LIMIT_SECONDS=420
+readonly NEAR_SECONDS=360
+readonly LAUNCH_SECONDS=20
+
 scratch=""
 qemu_pid=""
 exited_on_own=0
 failed=0
+# When the run, the boot and the row began, in the clock's seconds.
+run_start=0
+boot_start=0
+row_start=0
+
+#######################################
+# The clock the smoke test's times read, in whole seconds. A test replaces it.
+# Outputs:
+#   The seconds since the epoch.
+#######################################
+smoke_now() {
+  date +%s
+}
 
 #######################################
 # Stop QEMU if it is running, end the session, and remove the scratch files.
@@ -627,18 +646,69 @@ step_poweroff() {
 }
 
 #######################################
-# Print one session step's result, and note a failure.
+# Note the clock at the start of a boot, which starts its first row.
 # Globals:
-#   failed
+#   boot_start
+#   row_start
+#######################################
+start_boot() {
+  boot_start="$(smoke_now)"
+  row_start="${boot_start}"
+}
+
+#######################################
+# Print how long the boot took.
+# Globals:
+#   boot_start
 # Arguments:
-#   The label and the step's status.
+#   The boot's name.
+#######################################
+end_boot() {
+  printf 'boot %s: %d s\n' "$1" $(($(smoke_now) - boot_start))
+}
+
+#######################################
+# Print one session step's result as filesystem-hierarchy R36 says, then its
+# seconds since the step before on a line of its own, and note a failure. A
+# launch row that passes but took more than LAUNCH_SECONDS fails.
+# Globals:
+#   LAUNCH_SECONDS
+#   failed
+#   row_start
+# Arguments:
+#   The label, the step's status and, for a launch row, "launch".
 #######################################
 report_step() {
-  if (($2 == 0)); then
-    printf '  PASS  %s\n' "$1"
-  else
-    printf '  FAIL  %s\n' "$1"
+  local label="$1" status="$2" now seconds
+  now="$(smoke_now)"
+  seconds=$((now - row_start))
+  row_start="${now}"
+  if ((status == 0 && seconds > LAUNCH_SECONDS)) && [[ "${3:-}" == launch ]]; then
+    printf '  FAIL  %s  (expected: within %d seconds, not %d)\n' \
+      "${label}" "${LAUNCH_SECONDS}" "${seconds}"
     failed=1
+  elif ((status == 0)); then
+    printf '  PASS  %s\n' "${label}"
+  else
+    printf '  FAIL  %s\n' "${label}"
+    failed=1
+  fi
+  printf '  time  %s  %d s\n' "${label}" "${seconds}"
+}
+
+#######################################
+# Print the run's seconds and, past NEAR_SECONDS, that it is near the limit.
+# Globals:
+#   LIMIT_SECONDS
+#   NEAR_SECONDS
+#   run_start
+#######################################
+print_totals() {
+  local seconds
+  seconds=$(($(smoke_now) - run_start))
+  printf 'smoke test: %d s\n' "${seconds}"
+  if ((seconds > NEAR_SECONDS)); then
+    printf 'smoke test: near the %d s limit\n' "${LIMIT_SECONDS}"
   fi
 }
 
@@ -648,10 +718,11 @@ report_step() {
 # Globals:
 #   TIMEOUT
 # Arguments:
-#   The steps, each "label|function".
+#   The steps, each "label|function", or "label|function|launch" for a row
+#   that starts an app, which report_step holds to its seconds.
 #######################################
 run_session() {
-  local entry status=0
+  local entry status=0 rest step kind
   if session::await 0 "${TIMEOUT}"; then
     report_step "shell prompt" 0
   else
@@ -659,10 +730,14 @@ run_session() {
     status=1
   fi
   for entry in "$@"; do
+    rest="${entry#*|}"
+    step="${rest%%|*}"
+    kind=""
+    [[ "${rest}" != *'|'* ]] || kind="${rest#*|}"
     if ((status == 0)); then
-      "${entry#*|}" || status=1
+      "${step}" || status=1
     fi
-    report_step "${entry%%|*}" "${status}"
+    report_step "${entry%%|*}" "${status}" "${kind}"
   done
 }
 
@@ -693,6 +768,7 @@ uefi_boot() {
   local name="$1" factor="$2" base="${scratch}/serial" qmp="${scratch}/qmp"
   local log="${scratch}/$1.log"
   shift 2
+  start_boot
   smoke::screen "${factor}"
   mkfifo "${base}.in" "${base}.out" "${qmp}.in" "${qmp}.out"
   copy_image "${scratch}/${name}.img"
@@ -713,6 +789,7 @@ uefi_boot() {
   run_checks "${log}" "${UEFI_CHECKS[@]}"
   check_mount_table "${log}"
   check_absent "${log}"
+  end_boot "${name}"
 }
 
 main() {
@@ -721,6 +798,7 @@ main() {
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
+  run_start="$(smoke_now)"
 
   echo "=== smoke test: UEFI boot ==="
   uefi_boot uefi 1 "${SESSION_STEPS[@]}"
@@ -731,6 +809,7 @@ main() {
   copy_image "${scratch}/direct.img"
 
   echo "=== smoke test: direct boot ==="
+  start_boot
   boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/direct.img" \
     --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
     --cmdline-file "${CMDLINE_FILE}" --append poweroff
@@ -747,6 +826,8 @@ main() {
     echo "  FAIL  QEMU exits on its own  (expected: exit before TIMEOUT)"
     failed=1
   fi
+  end_boot direct
+  print_totals
 
   if ((failed != 0)); then
     echo "--- UEFI serial output ---"
@@ -761,4 +842,7 @@ main() {
   echo "all checks passed"
 }
 
-main "$@"
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

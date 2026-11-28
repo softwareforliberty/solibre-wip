@@ -483,6 +483,56 @@ Unattended decisions, each with what wasn't chosen:
   `smoke::super <key>` sends `meta_l` then the key in one `send-key`.
   Every row polls its pass condition with one screendump per poll, never a
   fixed sleep.
+- **Time budget (Q5):** the plan that holds `make smoke-test` under the
+  user's 7 minutes (420 seconds), cutting no check:
+  1. **The base first.** The rebuild's first entry runs one full,
+     unfiltered `make smoke-test` of the base commit, keeps its output as
+     `.vibes/desktop/smoke-base.log` and its wall-clock seconds, from
+     `date +%s` before and after, as `.vibes/desktop/smoke-base.time`
+     (the base prints only R36's lines, no totals; it took 267 seconds), and
+     only then raises console-shell Q1, its change log row giving that
+     total (R67). The spike's run with every desktop row took 387 seconds (boot
+     1 196, boot 2 183, the direct boot about 8), and runs vary by tens
+     of seconds, so 420 leaves about 30: the rebuild's rows add
+     `focus by window`, `app about`, `frozen-menu`, `demo killed`'s check
+     and the screen matches, each to be measured.
+  2. **Timing on every run.** `report_step` prints each row's R36 check
+     line unchanged, then its `  time` line, and each boot and the run
+     their totals, on a failed run too, and the near-limit line past 360
+     seconds (Smoke test), so every choice is made on numbers. A launch
+     row's `time` line is its click-to-pass seconds, which include up to
+     one 2-second poll; `report_step` fails a launch row that passed
+     after more than 20 seconds (Q5). No stamps go to the kernel log,
+     which drops them (console log level 4, the rate limit), and no
+     timing call is added to a worker or app, whose sandbox kills a
+     process for a call outside its list: the row times are the measure.
+  3. **One deadline per send.** A row's checks after one send share one
+     `deadline` (`smoke::await_apps`, `await_windows` and the screen match
+     all take it), so a stuck launch costs its 30 seconds once, not 90 per
+     wait in turn as in the spike.
+  4. **Polls that don't slow what they wait on.** Launch waits poll every
+     2 seconds, other rows every 0.5 as now; a serial step that times out
+     inside a wait counts as not yet, until the row's deadline. Every
+     wait polls its pass condition, with no fixed sleep between a row's
+     sends (the spike's `files browse` slept 8 seconds).
+  5. **Three launches, the fewest.** Boot 2's three ends of a demo or Files
+     run (`demo killed`'s `SIGKILL`, `files quit`'s Super+Q, `hung quit`'s
+     Force Quit) each need a running app, so two apps need one relaunch:
+     `dock launch`, `demo relaunch` (which also proves a start after a
+     stop) and `files launch`. The demo's start at boot, which boot 2 had
+     before, goes, so the task adds two launches.
+  6. **Expected run,** on the user's Mac: about 390 seconds. Launches
+     take 2 to 4 seconds at scales 1 and 2, the three costing about 11;
+     the time is in the rows that were there before, boot 1's most.
+  7. **If a run passes 7 minutes,** rank the rows by seconds beside the
+     base run's (in the spike: `frame time at scale 2` 32, `frame time`
+     27, `device helper killed` 25, `files browse` 17, `process helper
+     killed` 16) and ask the user with those numbers, never cutting or
+     lowering a row's checks, moving rows between boots or raising the
+     limit again unasked. A launch has no part worth cutting. Moving the
+     Files rows to boot 1 is no fallback: `files launch`, `focus by
+     window`, `app about` and `files quit` check the demo, which boot 1
+     doesn't run.
 
 ### Gates and tests
 
@@ -633,7 +683,10 @@ Unattended decisions, each with what wasn't chosen:
   - bats: `edition_image.bats` (R60; each PAM's header and size, R71; each
     `.app`'s manifest by `tools.kdlnodes` with its entry and icons present,
     R5), `make_noop_build.bats` and `component_rebuilds.bats` (R61),
-    `check_lines.bats` for the new rules, `smoke_test.bats`, and
+    `check_lines.bats` for the new rules, `smoke_test.bats` (its anchored
+    `  PASS  <label>` matches unchanged beside the `  time` lines; the
+    totals in the spec's form on a failed run too; the near-limit line
+    past 360 seconds; a launch row past 20 seconds failing), and
     `tests/build/tools.bats`' `rsvg-convert runs`, checking it reports
     the pinned 2.58.0 (R44), as earlier tasks check each tool they add.
 - **Audit:** the harnesses (Q2), Mull and gcovr (Q1), the smoke test (Q3 to
@@ -774,3 +827,4 @@ fail on a planted breach, before the code it covers.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-27 | Schemas, Scene worker core | The worker stops a menu set at its first refused message and sends it again whole; a `menus-end` outside a begun set is a protocol error. | design-3 architecture-reviewer 1: a `menu` taken after a refused one made `menus-end`'s `count` wrong, killing the worker. |
+| 2026-11-28 | Smoke test, Testing | Time budget (Q5): the base commit timed first (267 seconds), then console-shell Q1 raised to 7 minutes; `report_step` keeps R36's check line and adds a `  time` line; totals on every run and a near-limit line; a launch row past 20 seconds fails | rebuild-1 entries 1 and 2 (spike-2 spec-reviewer 1, performance-reviewer 1, 2, 4; spike-spec-1 spec-reviewer 2) |

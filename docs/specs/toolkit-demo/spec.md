@@ -1016,6 +1016,7 @@ screendumps only once that field's caret has stopped blinking, shown
   references keep proving the scene-workers path; the demo's rows go in boot
   2, whose shipped startup now starts it, so boot 1 needs no new references.
   Not chosen: a third boot, which costs about two minutes of Q5's five.
+  Now: desktop Q5: about two minutes of Q5's limit, five minutes then.
 - Version 2 replaces version 1 on both interfaces, rather than both being
   spoken, since the generator has one version per schema and every client
   is ours.
@@ -1143,3 +1144,4 @@ None.
 | 2026-11-27 | R52 | A turn holding more than a transaction's 4,096 changes (removals can't be refused) is sent as several transactions | rebuild-2 review: bug-reviewer 2. Unattended decision: split, as the replay is (not chosen: a reserve of room the removals may use, which would limit what an app may build) |
 | 2026-11-27 | R57, Messages | `Application::LastFailure()` gives why `Run` gave 1; the Messages table lists the demo's lines | review round 1: architecture-reviewer 1, spec-reviewer 10 |
 | 2026-11-27 | List, Application, Smoke test, Messages | The List row says `SetRowCount(n)` is refused with `Error::kTooManyChanges`, and drops no row, when the turn has no room for the removals and its own change; the Application row lists `LastFailure()`; the smoke test names the region of `demo-clicked`, `demo-resized`, `frozen-marked`, `demo-resumed` and `killed-hover`; the Messages table gives the version cause, and says a problem that quotes the app's text escapes its control bytes as `\xNN` | rebuild-3 review: spec-reviewer 2, 4, 6, 8 and 9. Not chosen for the List row: dropping "always" alone, which would leave the refusal unsaid |
+| 2026-11-28 | Assumptions | The third-boot line gains a `Now: desktop Q5` line: about two minutes of Q5's limit, five minutes then. | desktop R67 (rebuild-1 entry 1). |

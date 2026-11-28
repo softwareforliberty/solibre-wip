@@ -580,6 +580,7 @@ one more row, whose step waits up to 60 seconds, followed by the
   only by `gui-check` in the booted system.
 - **Q4:** `make smoke-test` still meets console-shell Q1, under 5 minutes
   after an up-to-date `make build`.
+  Now: desktop Q5 (console-shell Q1's limit is 7 minutes).
 - **Q5:** Every new or changed file passes its guide's linters; kinds with
   no guide, such as `.quirks` files and the signing keys, go on the
   scripts' `# No guide` lines.
@@ -736,3 +737,4 @@ None.
 | 2026-11-12 | Q1 | R29's failure path (`cannot start libinput`, exit 1) and the routing of libinput's error messages are accepted as unproven; only their line format is tested. | rebuild review 1: spec-reviewer 7 |
 | 2026-11-12 | Unix paths | Added `/sys`, the alias of the sysfs root R18 accepts, which `strings` shows in `libudev.so.1`. | rebuild 5.9: the `strings` check over the new ELF files |
 | 2026-11-12 | R45 | R45 names both console-shell Smoke test rows and the change log row each has. | rebuild review 2: spec-reviewer |
+| 2026-11-28 | Q4 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |

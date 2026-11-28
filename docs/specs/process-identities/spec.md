@@ -343,6 +343,7 @@ with one more row:
   the container is x86-64.
 - **Q3:** `make smoke-test` still meets console-shell Q1: under 5 minutes
   after an up-to-date `make build`.
+  Now: desktop Q5 (console-shell Q1's limit is 7 minutes).
 - **Q4:** Every new or changed file passes the gate's linters under its
   guide.
 
@@ -429,3 +430,4 @@ None.
 | 2026-11-18 | Identities | The table gains `display-sweeper` (103, 103), the identity of the kill-all children of scene-workers R13, R52 and R53. | scene-workers: the user's decision of 2026-11-18 (rebuild review 3 security-reviewer 1): a process of the swept identity could stop a child that held that identity's ids. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
 | 2026-11-15 | Identities | The table gains `config` 104 104, the config server. | config-server R66, and its port onto the master that gave 103 to `display-sweeper`. |
+| 2026-11-28 | Q3 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |

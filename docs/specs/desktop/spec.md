@@ -502,6 +502,12 @@ developer through `make run` and `make smoke-test`.
     and Runtime folder;
   - display-core R40, R43, Theme file and Smoke test; process-identities'
     Identities;
+  - console-shell Q1, whose `make smoke-test` limit becomes 7 minutes
+    (Q5), its change log row giving the base commit's timed run, and the
+    lines that restate its 5 minutes: gui-toolchain Q4,
+    filesystem-hierarchy Q1, process-identities Q3 and toolkit-demo's
+    Assumptions line on a third boot, which becomes "about two minutes of
+    Q5's limit, five minutes then";
   - and each other the design finds.
 
 ### Testing
@@ -806,6 +812,18 @@ its `idle core` row holds for the desktop and its worker too, and it gains
 capabilities 0, `NoNewPrivs` 1) and `user folders` (each path of
 [Built-in user](#built-in-user) with its owner, group and mode).
 
+Each row's `PASS` or `FAIL` line stays as filesystem-hierarchy R36 says,
+and is followed by a line `  time  <label>  <n> s`, which no check reads;
+each boot ends with `boot <name>: <n> s` and the run with
+`smoke test: <n> s`, the total Q5 is read from, then, when that is over
+360, `smoke test: near the 420 s limit`, so a run creeping towards Q5's
+limit shows before it fails. A check's limit runs from
+the send before it, and the checks after one send share that limit: a
+row's second check never starts a limit of its own. A launch row
+(`dock launch`, `demo relaunch`, `files launch`) whose conditions all
+hold, but more than 20 seconds after its click, fails as
+`  FAIL  <label>  (expected: within 20 seconds, not <n>)` (Q5).
+
 Boot 2 runs the shipped startup file. `desktop shown` and `dock launch`
 come before `frame time at scale 2`; the demo's rows follow as before but
 for their references; `demo frozen` also, once marked, clicks the bar's
@@ -845,7 +863,13 @@ then K, which needs no grab (source: research/command-key.md).
 - **Q3:** display-core Q3's and scene-workers Q3's limits hold in both
   boots with the desktop on screen.
 - **Q4:** toolkit-demo Q4's frame budgets hold in boot 2.
-- **Q5:** `make smoke-test` still meets console-shell Q1.
+- **Q5:** `make smoke-test` meets console-shell Q1 as this task raises it
+  (R67, Assumptions' user decision), under 7 minutes (420 seconds) after
+  an up-to-date `make build` on the user's Mac, as its printed total
+  shows ([Smoke test](#smoke-test)), with no check cut; each launch row passes within 20
+  seconds of its click, the smoke test failing one that takes longer,
+  though the row waits its 30 seconds, so a slow launch is told from a
+  broken one.
 - **Q6:** Each helper still holds at most seat-helper-split Q3's 2,000
   lines.
 - **Q7:** Every new or changed file passes its guide's linters; manifests,
@@ -921,6 +945,19 @@ then K, which needs no grab (source: research/command-key.md).
 ## Open questions
 
 None.
+- **Unattended decision (smoke times):** the smoke test's seconds go on a
+  `  time` line of their own after each row's check line, so
+  filesystem-hierarchy R36's `  PASS  <label>` and
+  `  FAIL  <label>  (expected: <text>)` lines, and the smoke test's bats
+  cases that match them, stay as they are. Not chosen: changing R36's
+  format through R67, giving `  PASS  <label>  (<n> s)`.
+- **User decision (Q5, smoke test time):** the spike's full run took 387
+  seconds, over console-shell Q1's 5 minutes, with launches of 2 to 4
+  seconds and the time in rows that were there before. At the rebuild's
+  start the base commit's `make smoke-test` is timed (267 seconds); then
+  console-shell Q1's limit is raised to 7 minutes, the change noted in that
+  spec (R67), and no check is cut. Not chosen: cutting or merging rows;
+  keeping 5 minutes.
 
 ## Change log
 
@@ -936,3 +973,6 @@ None.
 | 2026-11-27 | Toolkit API | `SetIcon`'s `size` is 1 to 48 units, any other giving `kIconUnreadable` | spec-4 spec-reviewer 3 |
 | 2026-11-27 | App interface, Dock | `found-app` gains `count`; the desktop makes its dock once it has every found app, and none with no found apps | design-1 architecture-reviewer 8: the dock was made again for each `found-app` |
 | 2026-11-27 | Placement | The dock rule's band is the screen's bottom 68 units whether or not a dock is shown, not the dock's top edge | spec-5 spec-reviewer 1: with no dock, or before it is made, the edge had two readings |
+| 2026-11-28 | Smoke test, Q5 | Rows print their seconds on a `  time` line, boots and the run their totals; checks after one send share its limit; a launch row past 20 seconds fails, its wait staying 30 | rebuild-1 entry 2 (spike-1 spec-reviewer 12, performance-reviewer 1, 3; spike-spec-1 spec-reviewer 2) |
+| 2026-11-28 | Smoke test, Assumptions | Row times on a `  time` line of their own, R36's check lines unchanged (unattended decision) | rebuild-1 entry 2 (spike-spec-1 project-docs-reviewer 1) |
+| 2026-11-28 | Q5, R67, Smoke test, Assumptions | Q5's limit is 7 minutes: the base commit's run took 267 seconds, then console-shell Q1 is raised, with the lines restating it, and no check is cut; a run over 360 seconds prints a near-limit line | The user's answer on Q5; rebuild-1 entry 1 |

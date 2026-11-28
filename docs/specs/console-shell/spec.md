@@ -594,6 +594,8 @@ at scale 2` and before `powers off`).
 - **Q1:** On the user's Apple Silicon Mac, the UEFI smoke boot shows its
   first prompt within 120 seconds, and `make smoke-test` takes under 5
   minutes after an up-to-date `make build`.
+  Now: desktop Q5: under 7 minutes (420 seconds); the base commit's run,
+  timed before the change, took 267 seconds.
 - **Q2:** A new prompt appears within 3 seconds of `exit` in a shell that
   ran for more than a second.
 - **Q3:** `scripts/check` and the full `scripts/audit` pass, including
@@ -797,3 +799,4 @@ at scale 2` and before `powers off`).
 | 2026-11-23 | Edition layout | The libraries entry names libunibreak and SheenBidi, with a `Now: toolkit-demo R7` line. | toolkit-demo R7, R68. |
 | 2026-11-26 | Smoke test | The second boot's paragraph gains a `Now: toolkit-demo R71` line for the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.3). |
 | 2026-11-27 | Edition layout | The list gains the `applications/` folder with `demo.app/`, and the toolkit's library under `libraries/`; the `Now:` line cites toolkit-demo R61. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 1). |
+| 2026-11-28 | Q1 | The `make smoke-test` limit becomes 7 minutes, with a `Now: desktop Q5` line; the base commit's timed run was 267 seconds. | desktop Q5, R67 (rebuild-1 entry 1). |

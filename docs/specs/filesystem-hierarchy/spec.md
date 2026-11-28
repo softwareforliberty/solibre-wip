@@ -632,6 +632,7 @@ form.
 - **Q1:** Replaced by console-shell Q1: the UEFI smoke boot shows its first
   prompt within 120 seconds, and `make smoke-test` takes under 5 minutes
   after an up-to-date `make build`.
+  Now: desktop Q5 (console-shell Q1's limit is 7 minutes).
 - **Q2:** The Dockerfile builds for `linux/amd64` as well as for the
   native `linux/arm64`, and both containers provide everything R10 lists.
   Checked by building the image for both platforms and running each R10
@@ -762,3 +763,4 @@ None.
 | 2026-11-16 | R18 | The main partition also holds the file `library/settings/machine/org.solibre.display/startup.kdl`, a copy of `src/org.solibre.display/startup.kdl`, mode 0644. | scene-workers R57. |
 | 2026-11-16 | R20 | `src/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |
 | 2026-11-15 | Out of scope, Formats, tree, R26 | The settings API leaves Out of scope; the config server stores program-written settings; the tree lists `/virtual/runtime/machine/{bundle}/socket`; R26's roots go to `config`. | config-server R68. |
+| 2026-11-28 | Q1 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |

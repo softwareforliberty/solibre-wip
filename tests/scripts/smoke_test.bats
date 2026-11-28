@@ -64,6 +64,8 @@ echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
 if [ "${mode}" = direct ]; then
+  # The direct boot is the run's last, so the fake clock jumps from here.
+  [ -z "${FAKE_LATE:-}" ] || touch "${FAKE_DIR}/late"
   # When the direct boot began, for the case that bounds how long it takes.
   printf '%s' "${EPOCHREALTIME}" >"${FAKE_DIR}/direct.start"
   cat "${FAKE_DIR}/direct.log" >"${serial}"
@@ -2715,4 +2717,128 @@ demo_references() {
   FAKE_NOT_GONE=1 DEMO_SECONDS=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  demo killed"* ]]
+}
+
+# A `date` whose seconds stand still at 1000 until the direct boot begins, and
+# are 1000 plus FAKE_LATE after: the run and the direct boot take FAKE_LATE
+# seconds, the boots before it none.
+fake_clock() {
+  cat >"${work}/bin/date" <<'DATE'
+#!/usr/bin/env bash
+if [[ "$*" == "+%s" ]]; then
+  if [[ -e "${FAKE_DIR}/late" ]]; then
+    echo $((1000 + FAKE_LATE))
+  else
+    echo 1000
+  fi
+  exit 0
+fi
+exec /bin/date "$@"
+DATE
+  chmod +x "${work}/bin/date"
+}
+
+# Runs the commands given in the smoke test's script, sourced, with a clock
+# the commands set by NOW, which reads 100 when the boot starts.
+with_clock() {
+  run bash -c 'source scripts/smoke-test.sh
+    smoke_now() { echo "${NOW}"; }
+    failed=0
+    NOW=100
+    start_boot
+    '"$1"'
+    echo "failed=${failed}"'
+}
+
+# Covers: desktop Q5, R70
+@test "report_step prints the row's check line unchanged, then its seconds on a time line" {
+  with_clock 'NOW=103; report_step "shell prompt" 0'
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "  PASS  shell prompt" ]]
+  [[ "${lines[1]}" == "  time  shell prompt  3 s" ]]
+  [[ "${lines[2]}" == "failed=0" ]]
+}
+
+# Covers: desktop Q5
+@test "report_step times each row from the end of the one before and notes a failure" {
+  with_clock 'NOW=103; report_step "one" 0; NOW=110; report_step "two" 1'
+
+  [[ "${lines[0]}" == "  PASS  one" ]]
+  [[ "${lines[1]}" == "  time  one  3 s" ]]
+  [[ "${lines[2]}" == "  FAIL  two" ]]
+  [[ "${lines[3]}" == "  time  two  7 s" ]]
+  [[ "${lines[4]}" == "failed=1" ]]
+}
+
+# Covers: desktop Q5
+@test "a launch row that passes at 20 seconds passes and at 21 seconds fails" {
+  with_clock 'NOW=120; report_step "dock launch" 0 launch'
+  [[ "${lines[0]}" == "  PASS  dock launch" ]]
+  [[ "${lines[1]}" == "  time  dock launch  20 s" ]]
+  [[ "${lines[2]}" == "failed=0" ]]
+
+  with_clock 'NOW=121; report_step "dock launch" 0 launch'
+  [[ "${lines[0]}" == "  FAIL  dock launch  (expected: within 20 seconds, not 21)" ]]
+  [[ "${lines[1]}" == "  time  dock launch  21 s" ]]
+  [[ "${lines[2]}" == "failed=1" ]]
+}
+
+# Covers: desktop Q5
+@test "a row not marked as a launch passes however long it took, and a launch row that failed says nothing more" {
+  with_clock 'NOW=190; report_step "slow" 0'
+  [[ "${lines[0]}" == "  PASS  slow" ]]
+
+  with_clock 'NOW=190; report_step "dock launch" 1 launch'
+  [[ "${lines[0]}" == "  FAIL  dock launch" ]]
+}
+
+# Covers: desktop Q5
+@test "run_session marks a step with a third field as a launch row" {
+  with_clock 'launch_step() { NOW=125; }
+    session::await() { return 0; }
+    run_session "dock launch|launch_step|launch"'
+
+  [[ "${output}" == *"  FAIL  dock launch  (expected: within 20 seconds, not 25)"* ]]
+}
+
+# Covers: desktop Q5
+@test "each boot and the run end with their seconds" {
+  fake_clock
+  FAKE_LATE=7 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *$'\n'"boot uefi: 0 s"$'\n'* ]]
+  [[ "${output}" == *$'\n'"boot scale2: 0 s"$'\n'* ]]
+  [[ "${output}" == *$'\n'"boot direct: 7 s"$'\n'* ]]
+  [[ "${output}" == *$'\n'"smoke test: 7 s"$'\n'* ]]
+  [[ "${output}" == *"  time  shell prompt  0 s"* ]]
+  [[ "${output}" == *"all checks passed" ]]
+}
+
+# Covers: desktop Q5
+@test "the run says it is near the limit past 360 seconds and not at 360" {
+  fake_clock
+  FAKE_LATE=360 run scripts/smoke-test.sh
+  [[ "${output}" == *$'\n'"smoke test: 360 s"$'\n'* ]]
+  [[ "${output}" != *"near the 420 s limit"* ]]
+
+  rm -f "${fake}/late"
+  FAKE_LATE=361 run scripts/smoke-test.sh
+  [[ "${output}" == *$'\n'"smoke test: 361 s"$'\n'"smoke test: near the 420 s limit"$'\n'* ]]
+}
+
+# Covers: desktop Q5
+@test "a failed run prints its totals before the logs and the verdict" {
+  fake_clock
+  grep -v 'mount /system/boot' "${fake}/uefi.log" >"${fake}/uefi.new"
+  mv "${fake}/uefi.new" "${fake}/uefi.log"
+
+  FAKE_LATE=361 run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"  FAIL  "*"(expected: init: mount /system/boot vfat ro)"* ]]
+  [[ "${output}" == *$'\n'"boot direct: 361 s"$'\n'* ]]
+  [[ "${output}" == *"smoke test: near the 420 s limit"$'\n'"--- UEFI serial output ---"* ]]
+  [[ "${output}" == *"SMOKE TEST FAILED" ]]
 }
