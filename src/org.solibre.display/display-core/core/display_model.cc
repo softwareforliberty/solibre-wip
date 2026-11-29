@@ -538,6 +538,7 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::Frame &frame) { Handle(state, frame); },
           [&](const worker::Cursor &cursor) { Handle(state, cursor); },
           [&](const worker::Resized &resized) { Handle(state, resized); },
+          [&](const worker::WindowTitle &titled) { Handle(state, titled); },
           [&](const worker::AppGone &) { OnAppGone(state); },
           [&](const worker::NotResponding &) { SetNotResponding(state, true); },
           [&](const worker::Responding &) { SetNotResponding(state, false); },
@@ -687,6 +688,17 @@ void DisplayModel::UpdateCursor() {
   const Window *window = hit ? stack_.Find(hit->window) : nullptr;
   session_.SetCursorShape(InputRouter::CursorFor(
       hit, window == nullptr ? worker::CursorShape::kArrow : window->cursor));
+}
+
+// Desktop R54: the window's title bar shows the new title, and the record
+// states it. A window the core has already removed is not in the stack.
+void DisplayModel::Handle(WorkerState &state,
+                          const worker::WindowTitle &titled) {
+  const WindowKey key{state.App(), titled.window};
+  if (stack_.SetTitle(key, titled.title)) {
+    session_.DamageUnits(FrameGeometry(stack_.Find(key)->content).title_bar);
+    MarkRecord();
+  }
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Resized &resized) {

@@ -273,6 +273,21 @@ void TestACursorNamesAWindowThatIsOpen() {
   Expect(!rig.Ok(cursor));
 }
 
+// Covers: desktop R54: a `window-title` names one of the worker's windows that
+// has had `window` and is not gone, and one the core removed is ignored.
+void TestAWindowTitleNamesAWindowThatIsOpen() {
+  Rig rig;
+  const worker::WindowTitle titled{1, "Documents"};
+  Expect(rig.Ok(titled));
+  Expect(!rig.Ok(worker::WindowTitle{2, "Documents"}));
+  Expect(!rig.state.Ignores(titled));
+  Expect(rig.state.RemoveWindow(1).empty());
+  Expect(rig.state.Ignores(titled));
+  Expect(rig.Ok(titled));
+  rig.state.OnWindowGone(1);
+  Expect(!rig.Ok(titled));
+}
+
 void TestRemovingAWindowGivesTheBuffersTheCoreHeld() {
   Rig rig;
   rig.Open(2);
@@ -757,6 +772,7 @@ void TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone() {
 
 int main() {
   TestACursorNamesAWindowThatIsOpen();
+  TestAWindowTitleNamesAWindowThatIsOpen();
   TestAWorkerHasHeldAWindowOnceItOpenedOneAndStillAfterItIsGone();
   TestRemovingAWindowGivesTheBuffersTheCoreHeld();
   TestAWorkersProcessFactsAreKept();

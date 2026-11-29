@@ -470,6 +470,7 @@ struct Worker {
     all.push_back(Make(1, worker::OpenSettings{7}));
     all.push_back(Make(1, worker::Pick{15, 2147483647}));
     all.push_back(Make(1, worker::RaiseWindow{2147483647}));
+    all.push_back(Make(1, worker::WindowTitle{2147483647, "Documents"}));
     return all;
   }
 };
@@ -983,6 +984,23 @@ void TestDesktopMessageLimits() {
   EXPECT(!Allowed<App>(app::OpenSettings{16}));
   EXPECT(!Allowed<Worker>(worker::QuitApp{16}));
   EXPECT(!Allowed<Worker>(worker::OpenSettings{16}));
+}
+
+// Covers: desktop R54: a `window-title` names a window and a title of 1 to
+// 128 bytes, as `create-window`'s is.
+void TestWorkerWindowTitleLimits() {
+  worker::WindowTitle titled{kIdMax, Text(128)};
+  EXPECT(Allowed<Worker>(titled));
+  titled.title = Text(129);
+  EXPECT(!Allowed<Worker>(titled));
+  titled.title.clear();
+  EXPECT(!Allowed<Worker>(titled));
+  titled = {1, "x"};
+  EXPECT(Allowed<Worker>(titled));
+  titled.window = 0;
+  EXPECT(!Allowed<Worker>(titled));
+  titled.window = kIdMax + 1;
+  EXPECT(!Allowed<Worker>(titled));
 }
 
 void TestAppWindowLimits() {
@@ -1499,6 +1517,7 @@ int main() {
   TestWorkerDesktopLimits();
   TestWorkerBufferAndFrameLimits();
   TestWorkerDamageLimits();
+  TestWorkerWindowTitleLimits();
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
   TestMenuLimits();

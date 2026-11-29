@@ -246,6 +246,7 @@ Unattended decisions, each with what wasn't chosen:
   | `start` | core | gains `desktop` and `bundle` (for `environment`) |
   | `screen` | core | `width`, `height` (units) |
   | `window` | worker | gains `kind`, `x`, `y`; sizes from 1 |
+  | `window-title` | worker | `window`, `title`: an app's `set-title` at its commit |
   | `menus-begin` | worker | none; starts a set, the core dropping any part it holds |
   | `menu` | worker | `set-menu`'s fields; only after a `menus-begin` and before its `menus-end` (else a protocol error) |
   | `menus-end` | worker | `settings`; `count`, the menus since its `menus-begin`; only after a `menus-begin` (else, or with another count, a protocol error) |
@@ -326,8 +327,8 @@ Unattended decisions, each with what wasn't chosen:
 
 ### Display core: `<C>/core/`
 
-- **Job:** R5 to R9, R13 to R21, R26, R29, R30, R32 to R35, R40, R42's
-  `screen`, R72; its rows of Messages.
+- **Job:** R5 to R9, R13 to R21, R26, R29, R30, R32 to R35, R39's raise,
+  R40, R42's `screen`, R54's title, R72; its rows of Messages.
 - **Depends on:** as now, and `scene/menus.h` and `scene/kept_messages.h`.
 - **Interface:**
   - `manifest` (new): `ParseManifest(text) -> std::expected<Manifest,
@@ -440,7 +441,9 @@ Unattended decisions, each with what wasn't chosen:
     only while fewer than 8 are held (R8).
   - `windows`: `Window` gains `kind`; `WindowStack` keeps the three layers
     in `windows_` order, places desktop windows at their place kept on
-    screen, `RaiseAll(keys)`, holds no frame top above 28 units (R40) and
+    screen, `RaiseAll(keys)`, `SetTitle(key, title) -> bool` (false for a
+    window that isn't there; `DisplayModel` damages the title bar and
+    marks the record), holds no frame top above 28 units (R40) and
     applies [Placement](spec.md#placement)'s dock rule over the screen's
     bottom 68 units, with or without a dock window. It owns the shown
     menu's return window: `Focus(key)` while a menu is shown makes `key`
@@ -794,6 +797,9 @@ Unattended decisions, each with what wasn't chosen:
   connection `stopped-app` in `AppTable` → the tile bare; the windows left
   stay unresponsive, with no app; the last one closed ends the connection
   and worker (Approach).
+- **Title** (R54): `Window::SetTitle` → `set-title` → commit → worker
+  `window-title` → `WorkerState::Check` → `WindowStack::SetTitle` → when
+  true, `DisplayModel` damages the title bar and marks the record.
 - **The desktop's end** (R33): its connection ends → its windows removed,
   its worker ended, `SIGKILL` if it runs → its `ended` →
   `DesktopRestarts` → a new `start-desktop` after 1 second →
@@ -1086,3 +1092,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Schemas, Display core | `raise-window` is on both interfaces (`app` 49, `worker` 42), and `DisplayModel` visits the desktop's requests by type, `AppSessions` answering an app past the found apps | rebuild-3 entry 26 (spike-1 spec-reviewer 4) |
 | 2026-11-29 | Scene rules, Scene worker core | `KeptMessages` gains `Empty()`, which `AppOutbox` asks to know it holds an app's kept messages; `AppRole` carries the desktop flag that `Worker` and `SceneTrees` each held, and `SceneTrees` reads it through `SetRole` | rebuild-3 entry 26 (the builder: AppRole's job, and what AppOutbox needs) |
 | 2026-11-29 | Display core, Testing | `DisplayModel` calls `AppSessions::Pump` at the end of each event, after the focus is answered, and sends a found app's or the desktop's worker a message only once the worker has been sent its opening messages (its pid is known) and is not being killed | rebuild-3 entry 26 (the builder: the ports' effect) |
+| 2026-11-29 | Schemas, Display core, Flows | `window-title` (`worker` 41) and `WindowStack::SetTitle`, which gives a bool; `DisplayModel` damages the title bar and marks the record, and a `window-title` for a window the core removed is ignored | rebuild-3 entry 27 (spike-1 architecture-reviewer 5, spec-reviewer 2, spike-2 architecture-reviewer 7) |

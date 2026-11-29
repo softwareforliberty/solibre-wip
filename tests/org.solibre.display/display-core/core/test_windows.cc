@@ -648,10 +648,24 @@ void TestAMenuShownAfterTheShownOneWentTakesOverTheReportedReturnWindow() {
   Expect(last.has_value() && last->returned == kA);
 }
 
+// Covers: desktop R54: a title set on a window the stack holds is kept, and
+// one set on a window it doesn't hold is refused.
+void TestSetTitleKeepsTheTitleOfAWindowItHoldsAndRefusesOneItDoesNot() {
+  WindowStack stack(800, 600);
+  stack.Place(kA, "old", 100, 80);
+  Expect(stack.SetTitle(kA, "new"));
+  Expect(stack.Find(kA)->title == "new");
+  Expect(!stack.SetTitle(kB, "other"));
+  Expect(stack.Find(kB) == nullptr);
+  stack.Remove(kA);
+  Expect(!stack.SetTitle(kA, "gone"));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestSetTitleKeepsTheTitleOfAWindowItHoldsAndRefusesOneItDoesNot();
   TestAWindowWhoseFrameReachesIntoTheBottom68UnitsStartsAgain();
   TestAWindowIsNormalUntilTheDesktopPlacesAnother();
   TestADesktopWindowIsKeptOnTheScreenMovedLeftAndUp();

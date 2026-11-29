@@ -173,6 +173,10 @@ class WindowStack {
   [[nodiscard]] Window *Find(const WindowKey &key);
   [[nodiscard]] const Window *Find(const WindowKey &key) const;
 
+  /// Gives the window a new title (R54); false when the stack holds no such
+  /// window.
+  [[nodiscard]] bool SetTitle(const WindowKey &key, std::string title);
+
   /// Moves the normal window to the top of the normal windows. The desktop's
   /// windows are never raised.
   void Raise(const WindowKey &key);

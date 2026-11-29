@@ -308,6 +308,15 @@ Window *WindowStack::Place(const WindowKey &key, std::string title, int width,
   return &*inserted;
 }
 
+bool WindowStack::SetTitle(const WindowKey &key, std::string title) {
+  Window *window = Find(key);
+  if (window == nullptr) {
+    return false;
+  }
+  window->title = std::move(title);
+  return true;
+}
+
 Window *WindowStack::Find(const WindowKey &key) {
   const auto found = std::ranges::find(windows_, key, &Window::key);
   return found == windows_.end() ? nullptr : &*found;

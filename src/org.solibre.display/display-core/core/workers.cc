@@ -353,6 +353,11 @@ std::optional<std::string> WorkerState::CheckOther(
       return "cursor for window " + Number(cursor->window) +
              ", which is not open";
     }
+  } else if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
+    if (!windows_.contains(titled->window)) {
+      return "window-title for window " + Number(titled->window) +
+             ", which is not open";
+    }
   } else if (const auto *synced = std::get_if<worker::Synced>(&message)) {
     if (clock_.Outstanding() != synced->serial) {
       return "synced " + Number(synced->serial) +
@@ -412,6 +417,8 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
     window = cursor->window;
   } else if (const auto *resized = std::get_if<worker::Resized>(&message)) {
     window = resized->window;
+  } else if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
+    window = titled->window;
   } else {
     return false;
   }

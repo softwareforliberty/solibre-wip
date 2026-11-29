@@ -1760,6 +1760,29 @@ void TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt() {
   CHECK(frame.clip.Covers({40, 44, 200, 28}));
 }
 
+// Covers: desktop R54: a `window-title` is the window's new title, which
+// damages its title bar and not its content, and the record says.
+void TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnTime(50);
+  static_cast<void>(Draw(rig, 1));
+  static_cast<void>(Draw(rig, 0));
+  rig.output.records.clear();
+  rig.model.OnWorker(id, worker::WindowTitle{1, "Documents"}, 100);
+  CHECK(TheWindow(rig)->title == "Documents");
+  const auto frame = rig.model.BuildFrame(1);
+  CHECK(frame.clip.Covers({40, 44, 200, 28}));
+  CHECK(!frame.clip.Covers({40, 72, 200, 100}));
+  rig.model.OnTime(1300);
+  CHECK(rig.output.records ==
+        std::vector<std::string>{"101 1 40 72 200 100 1 ok Documents\n"});
+  // The same title again changes nothing to write.
+  rig.model.OnWorker(id, worker::WindowTitle{1, "Documents"}, 1400);
+  rig.model.OnTime(2600);
+  CHECK(rig.output.records.size() == 1);
+}
+
 void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   Rig rig;
   const auto [first, second] = rig.ConnectTwoWithWindows();
@@ -3525,6 +3548,7 @@ int main() {
   TestAFramesDamageIsOffsetToTheWindowAndWanted();
   TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer();
   TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt();
+  TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord();
   TestAKeyGoesOnlyToTheFocusedWindowsWorker();
   TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer();
   TestAScrollOverNoWindowGoesToNoWorker();
