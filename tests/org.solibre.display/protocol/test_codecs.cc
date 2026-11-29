@@ -1,5 +1,5 @@
 // Covers: scene-workers R1, R4, R5, R6, R7, R64; seat-helper-split R26, R27;
-// toolkit-demo R8
+// toolkit-demo R8; desktop R22
 //
 // The shipped interfaces' codecs: every message of each over a real
 // socket pair, each interface's limits, its descriptor counts and senders, a
@@ -23,6 +23,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -440,6 +441,13 @@ struct Worker {
     all.push_back(Make(1, worker::AppGone{}));
     all.push_back(Make(1, worker::NotResponding{}));
     all.push_back(Make(1, worker::Responding{}));
+    all.push_back(Make(1, worker::MenusBegin{}));
+    all.push_back(Make(
+        1, worker::Menu{7,
+                        "File",
+                        {worker::MenuItem{2147483647, "Open", true, "Super+O"},
+                         worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(1, worker::MenusEnd{true, 8}));
     return all;
   }
 };
@@ -782,6 +790,13 @@ struct App {
     all.push_back(Make(1, app::RowsWanted{2, 6, 0, 999999}));
     all.push_back(Make(1, app::Resized{2, 320, 200}));
     all.push_back(Make(1, app::Ping{0xFFFFFFF3U}));
+    all.push_back(Make(
+        0, app::SetMenu{7,
+                        "File",
+                        {app::MenuItem{2147483647, "Open", true, "Super+O"},
+                         app::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(0, app::RemoveMenu{7}));
+    all.push_back(Make(0, app::SetApp{true}));
     return all;
   }
 };
@@ -805,6 +820,47 @@ void TestAppEnvironmentLimits() {
   EXPECT(!Allowed<App>(app::Environment{1, 1, 0, false, ""}));
   EXPECT(!Allowed<App>(app::Environment{1, 8193, 1, false, ""}));
   EXPECT(!Allowed<App>(app::Environment{1, 1, 8193, false, ""}));
+}
+
+// Desktop R22, Limits: a menu is 0 to 7 with a title of 1 to 64 bytes and at
+// most 32 items, whose titles are at most 64 bytes and shortcuts at most 16.
+template <typename Menu, typename Item>
+void CheckMenuLimits(Menu menu, const Item &item) {
+  using Side =
+      std::conditional_t<std::is_same_v<Menu, app::SetMenu>, App, Worker>;
+  EXPECT(Allowed<Side>(menu));
+  menu.menu = 8;
+  EXPECT(!Allowed<Side>(menu));
+  menu.menu = 7;
+  menu.title.clear();
+  EXPECT(!Allowed<Side>(menu));
+  menu.title = Text(65);
+  EXPECT(!Allowed<Side>(menu));
+  menu.title = Text(64);
+  EXPECT(Allowed<Side>(menu));
+  menu.items.assign(32, item);
+  EXPECT(Allowed<Side>(menu));
+  menu.items.push_back(item);
+  EXPECT(!Allowed<Side>(menu));
+  menu.items.assign(1, item);
+  menu.items[0].title = Text(65);
+  EXPECT(!Allowed<Side>(menu));
+  menu.items[0].title = Text(64);
+  menu.items[0].shortcut = Text(17);
+  EXPECT(!Allowed<Side>(menu));
+}
+
+void TestMenuLimits() {
+  CheckMenuLimits(app::SetMenu{0, "File", {}},
+                  app::MenuItem{1, "Open", true, "Super+O"});
+  CheckMenuLimits(worker::Menu{0, "File", {}},
+                  worker::MenuItem{1, "Open", true, "Super+O"});
+  EXPECT(Allowed<App>(app::RemoveMenu{7}));
+  EXPECT(!Allowed<App>(app::RemoveMenu{8}));
+  EXPECT(Allowed<Worker>(worker::MenusEnd{false, 8}));
+  EXPECT(!Allowed<Worker>(worker::MenusEnd{false, 9}));
+  EXPECT(!Allowed<App>(
+      app::SetMenu{0, "x", {app::MenuItem{2147483648U, "", true, ""}}}));
 }
 
 void TestAppWindowLimits() {
@@ -1323,6 +1379,7 @@ int main() {
   TestWorkerDamageLimits();
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
+  TestMenuLimits();
   TestAppNodeIdLimits();
   TestAppNodeAddLimits();
   TestAppItemLimits();

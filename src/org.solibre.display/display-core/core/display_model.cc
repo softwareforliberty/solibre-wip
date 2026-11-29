@@ -35,6 +35,7 @@
 #include "router.h"
 #include "scene.h"
 #include "scene/kept_messages.h"
+#include "scene/menus.h"
 #include "session.h"
 #include "startup.h"
 #include "window_record.h"
@@ -472,8 +473,21 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::AppGone &) { OnAppGone(state); },
           [&](const worker::NotResponding &) { SetNotResponding(state, true); },
           [&](const worker::Responding &) { SetNotResponding(state, false); },
+          [&](const worker::MenusBegin &) { state.OnMenusBegin(); },
+          [&](const worker::Menu &menu) { state.OnMenu(menu); },
+          [&](const worker::MenusEnd &end) { StoreMenus(state, end); },
       },
       message);
+}
+
+// Desktop R22: a menu set that ended is the app's new menus. Only a found
+// app's are kept: no other connection has a tile or an app menu.
+void DisplayModel::StoreMenus(WorkerState &state, const worker::MenusEnd &end) {
+  scene::AppMenus menus = state.TakeMenus(end.settings);
+  const AppState *app = apps_.Find(state.App());
+  if (app != nullptr && app->kind == Connection::kFoundApp) {
+    sessions_.OnMenus(app->index, std::move(menus));
+  }
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {

@@ -1,5 +1,5 @@
 // Covers: seat-helper-split R19, R20
-// Covers: desktop R7, R8, R10, R11, R13, R17, R21, R32, R33, R34, R35,
+// Covers: desktop R7, R8, R10, R11, R13, R17, R21, R22, R32, R33, R34, R35,
 // R42, Startup file
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
@@ -1152,6 +1152,39 @@ void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.printed.at(0).find("desktop window") != std::string::npos);
   CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.output.requests.size() == 1);
+}
+
+worker::Menu OneMenu(std::uint32_t index) {
+  return worker::Menu{
+      index, "File", {worker::MenuItem{index + 1, "Open", true, ""}}};
+}
+
+// Covers: desktop R22: a menu set from its `menus-begin` to its `menus-end`
+// is taken, a set cut off partway then sent whole as well.
+void TestAMenuSetFromAWorkerIsTakenWithNoError() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, worker::MenusBegin{}, 0);
+  rig.model.OnWorker(id, OneMenu(0), 0);
+  rig.model.OnWorker(id, OneMenu(1), 0);
+  // Cut off here by a refusal: the whole set comes again.
+  rig.model.OnWorker(id, worker::MenusBegin{}, 0);
+  rig.model.OnWorker(id, OneMenu(0), 0);
+  rig.model.OnWorker(id, OneMenu(1), 0);
+  rig.model.OnWorker(id, worker::MenusEnd{true, 2}, 0);
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.output.requests.empty());
+}
+
+// Covers: desktop R22: a menu out of its set's order is a protocol error.
+void TestAMenuOutsideItsSetIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.model.OnWorker(id, OneMenu(0), 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.at(0).find("menu outside a menu set") !=
+        std::string::npos);
   CHECK(rig.output.requests.size() == 1);
 }
 
@@ -3249,6 +3282,8 @@ int main() {
   TestABarAndADockTakeNoKeyboardFocus();
   TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt();
   TestADesktopWindowFromAnotherWorkerIsAProtocolError();
+  TestAMenuSetFromAWorkerIsTakenWithNoError();
+  TestAMenuOutsideItsSetIsAProtocolError();
   TestASecondBarFromTheDesktopIsAProtocolError();
   TestABufferIsMappedAndKeptByItsWorker();
   TestABufferThatBreaksALimitIsAProtocolError();

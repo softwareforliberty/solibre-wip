@@ -1,5 +1,5 @@
 // Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20;
-// toolkit-demo R47, Limits; desktop R34, R35
+// toolkit-demo R47, Limits; desktop R22, R34, R35
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -18,6 +18,7 @@
 #include "../pixel_leases.h"
 #include "core/pixels.h"
 #include "protocol/worker.h"
+#include "scene/menus.h"
 
 // The sizes, ids and times are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -634,6 +635,83 @@ void TestTheTableMakesTheDesktopsWorkerADesktopOne() {
   Expect(table.Add(2, 1.0, true).Desktop());
 }
 
+worker::Menu MenuOf(std::uint32_t index, std::uint32_t item,
+                    const std::string &shortcut = "") {
+  return worker::Menu{
+      index, "Menu", {worker::MenuItem{item, "Item", true, shortcut}}};
+}
+
+// Takes a whole set the way the core does: `menus-begin`, each `menu` and
+// `menus-end`, each checked first. Whether every message passed.
+bool TakeSet(WorkerState &state, const std::vector<worker::Menu> &menus,
+             bool settings = false) {
+  bool passed = !state.Check(worker::MenusBegin{}).has_value();
+  state.OnMenusBegin();
+  for (const worker::Menu &menu : menus) {
+    passed = !state.Check(menu).has_value() && passed;
+    state.OnMenu(menu);
+  }
+  return !state
+              .Check(worker::MenusEnd{settings,
+                                      static_cast<std::uint32_t>(menus.size())})
+              .has_value() &&
+         passed;
+}
+
+// Covers: desktop R22
+void TestAMenuSetIsTakenWholeAtItsEnd() {
+  WorkerState state(1, 1, 1.0);
+  Expect(TakeSet(state, {MenuOf(0, 1), MenuOf(1, 2)}, true));
+  const solibre::display::scene::AppMenus menus = state.TakeMenus(true);
+  Expect(menus.Menus().size() == 2);
+  Expect(menus.Menus()[1].items[0].item == 2);
+  Expect(menus.Settings());
+  // An empty set is a set: the app has no further menus.
+  Expect(TakeSet(state, {}));
+  Expect(state.TakeMenus(false).Menus().empty());
+}
+
+// Covers: desktop R22, R34: a `menu` or a `menus-end` with no `menus-begin`
+// before it, and one the set's own state doesn't allow, is a protocol error.
+void TestAMenuOrAnEndOutsideASetIsRefused() {
+  WorkerState state(1, 1, 1.0);
+  Expect(state.Check(MenuOf(0, 1)).has_value());
+  Expect(state.Check(worker::MenusEnd{false, 0}).has_value());
+  state.OnMenusBegin();
+  Expect(!state.Check(MenuOf(0, 1)).has_value());
+  // The count must be the menus since `menus-begin`.
+  Expect(state.Check(worker::MenusEnd{false, 1}).has_value());
+  // A taken set ends: nothing more belongs to it.
+  static_cast<void>(state.TakeMenus(false));
+  Expect(state.Check(MenuOf(0, 1)).has_value());
+}
+
+// Covers: desktop R22, R49: each menu is the next of its set and keeps the
+// set inside Limits' rules, across all its menus.
+void TestAMenuMustBeTheNextAndKeepTheSetWithinLimits() {
+  WorkerState state(1, 1, 1.0);
+  state.OnMenusBegin();
+  Expect(state.Check(MenuOf(1, 1)).has_value());
+  state.OnMenu(MenuOf(0, 1, "Super+A"));
+  Expect(state.Check(MenuOf(0, 2)).has_value());
+  // An item id, or a shortcut, another menu holds.
+  Expect(state.Check(MenuOf(1, 1)).has_value());
+  Expect(state.Check(MenuOf(1, 2, "Super+A")).has_value());
+  Expect(state.Check(MenuOf(1, 2, "Super+Q")).has_value());
+  Expect(!state.Check(MenuOf(1, 2, "Super+B")).has_value());
+}
+
+// Covers: desktop R22: a set cut off partway is dropped at the next
+// `menus-begin`, and the whole set sent again is taken with no error.
+void TestASetCutOffPartwayThenSentWholeIsTakenWithNoError() {
+  WorkerState state(1, 1, 1.0);
+  state.OnMenusBegin();
+  state.OnMenu(MenuOf(0, 1));
+  state.OnMenu(MenuOf(1, 2));
+  Expect(TakeSet(state, {MenuOf(0, 1), MenuOf(1, 2), MenuOf(2, 3)}));
+  Expect(state.TakeMenus(false).Menus().size() == 3);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -687,5 +765,9 @@ int main() {
   TestTheDesktopMayHoldOneBarOneDockAndTwoMenus();
   TestAGoneOrRemovedDesktopWindowFreesItsPlaceForItsKind();
   TestTheTableMakesTheDesktopsWorkerADesktopOne();
+  TestAMenuSetIsTakenWholeAtItsEnd();
+  TestAMenuOrAnEndOutsideASetIsRefused();
+  TestAMenuMustBeTheNextAndKeepTheSetWithinLimits();
+  TestASetCutOffPartwayThenSentWholeIsTakenWithNoError();
   return check_status();
 }

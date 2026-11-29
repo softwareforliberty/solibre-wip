@@ -30,6 +30,13 @@ interface "app" version=3 max-size=16384 {
     value "dock" 2
     value "menu" 3
   }
+  struct "menu-item" {
+    field "item" "u32" max=2147483647
+    field "title" "string" max=64
+    field "enabled" "bool"
+    field "shortcut" "string" max=16
+  }
+
   enum "direction" {
     value "none" 0
     value "row" 1
@@ -290,6 +297,17 @@ interface "app" version=3 max-size=16384 {
   }
   message "ping" id=28 from="worker" {
     field "serial" "u32"
+  }
+  message "set-menu" id=29 from="app" {
+    field "menu" "u32" max=7
+    field "title" "string" min=1 max=64
+    field "items" "list" of="menu-item" max=32
+  }
+  message "remove-menu" id=30 from="app" {
+    field "menu" "u32" max=7
+  }
+  message "set-app" id=31 from="app" {
+    field "settings" "bool"
   }
   message "environment" id=32 from="worker" {
     field "scale" "u32" min=1 max=4096

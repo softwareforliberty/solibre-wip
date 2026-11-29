@@ -15,6 +15,7 @@
 #include "drawing/geometry.h"
 #include "pixels.h"
 #include "protocol/worker.h"
+#include "scene/menus.h"
 #include "windows.h"
 
 namespace solibre::display {
@@ -24,6 +25,14 @@ namespace {
 namespace worker = protocol::worker;
 
 std::string Number(std::uint32_t value) { return std::to_string(value); }
+
+scene::MenuSpec SpecOf(const worker::Menu &menu) {
+  scene::MenuSpec spec{menu.title, {}};
+  for (const worker::MenuItem &item : menu.items) {
+    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+  }
+  return spec;
+}
 
 }  // namespace
 
@@ -319,8 +328,48 @@ std::optional<std::string> WorkerState::CheckOther(
       return "synced " + Number(synced->serial) +
              " is not the outstanding sync";
     }
+  } else if (const auto *menu = std::get_if<worker::Menu>(&message)) {
+    return CheckMenu(*menu);
+  } else if (const auto *end = std::get_if<worker::MenusEnd>(&message)) {
+    if (!building_ || building_->Menus().size() != end->count) {
+      return "menus-end outside a menu set, or with another count";
+    }
   }
   return std::nullopt;
+}
+
+// The set so far with the menu added, which the Limits rules hold across all
+// the menus, not the menu alone.
+std::optional<std::string> WorkerState::CheckMenu(
+    const worker::Menu &menu) const {
+  if (!building_) {
+    return "menu outside a menu set";
+  }
+  if (menu.menu != building_->Menus().size()) {
+    return "menu is not the next of its set";
+  }
+  scene::AppMenus with = *building_;
+  static_cast<void>(with.Set(menu.menu, SpecOf(menu)));
+  if (const auto checked = scene::CheckMenus(with); !checked) {
+    // The core names no scene header but the menus (display-escape), so it
+    // has the rule's number and not its wording.
+    return "menus break Limits rule " +
+           Number(static_cast<std::uint32_t>(checked.error()));
+  }
+  return std::nullopt;
+}
+
+void WorkerState::OnMenu(const worker::Menu &menu) {
+  if (building_) {
+    static_cast<void>(building_->Set(menu.menu, SpecOf(menu)));
+  }
+}
+
+scene::AppMenus WorkerState::TakeMenus(bool settings) {
+  scene::AppMenus menus = building_.value_or(scene::AppMenus{});
+  menus.SetSettings(settings);
+  building_.reset();
+  return menus;
 }
 
 bool WorkerState::Ignores(const worker::FromWorker &message) const {

@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=3 max-size=4096 {
+interface "worker" version=3 max-size=8192 {
   side "core"
   side "worker"
 
@@ -34,6 +34,12 @@ interface "worker" version=3 max-size=4096 {
     value "bar" 1
     value "dock" 2
     value "menu" 3
+  }
+  struct "menu-item" {
+    field "item" "u32" max=2147483647
+    field "title" "string" max=64
+    field "enabled" "bool"
+    field "shortcut" "string" max=16
   }
   struct "rect" {
     field "x" "i32" min=0 max=8192
@@ -148,5 +154,16 @@ interface "worker" version=3 max-size=4096 {
   message "screen" id=23 from="core" {
     field "width" "i32" min=1 max=8192
     field "height" "i32" min=1 max=8192
+  }
+  message "menus-begin" id=24 from="worker" {
+  }
+  message "menu" id=25 from="worker" {
+    field "menu" "u32" max=7
+    field "title" "string" min=1 max=64
+    field "items" "list" of="menu-item" max=32
+  }
+  message "menus-end" id=26 from="worker" {
+    field "settings" "bool"
+    field "count" "u32" max=8
   }
 }

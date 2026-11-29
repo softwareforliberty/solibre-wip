@@ -16,6 +16,7 @@
 
 #include "pixels.h"
 #include "protocol/worker.h"
+#include "scene/menus.h"
 #include "windows.h"
 
 namespace solibre::display {
@@ -150,6 +151,14 @@ class WorkerState {
   /// core removed (R41), which the core drops with its descriptors.
   [[nodiscard]] bool Ignores(const protocol::worker::FromWorker &message) const;
 
+  /// A menu set the worker sends is built here from its `menus-begin`, which
+  /// drops any part held; each checked `menu` is added, and `TakeMenus` gives
+  /// the finished set at a checked `menus-end` (desktop R22). A set is the
+  /// worker's, so it ends with the worker.
+  void OnMenusBegin() { building_ = scene::AppMenus{}; }
+  void OnMenu(const protocol::worker::Menu &menu);
+  [[nodiscard]] scene::AppMenus TakeMenus(bool settings);
+
   /// The worker sent a checked `window`.
   void OnWindow(const protocol::worker::Window &window);
   /// Whether the worker has ever held a window, which R20's `gone` is judged
@@ -264,6 +273,10 @@ class WorkerState {
       const protocol::worker::Resized &resized) const;
   [[nodiscard]] std::optional<std::string> CheckFrame(
       const protocol::worker::Frame &frame) const;
+  /// Desktop R22: a `menu` is the next of the set, which stays within
+  /// Limits, and a `menus-end` counts the set's menus.
+  [[nodiscard]] std::optional<std::string> CheckMenu(
+      const protocol::worker::Menu &menu) const;
   [[nodiscard]] std::optional<std::string> CheckOther(
       const protocol::worker::FromWorker &message) const;
   void DropBuffers(std::uint32_t window);
@@ -280,6 +293,7 @@ class WorkerState {
   std::map<std::uint32_t, Open> windows_;
   std::map<std::uint32_t, Buffer> buffers_;
   std::map<std::uint32_t, std::uint32_t> pending_;
+  std::optional<scene::AppMenus> building_;
   std::int32_t pid_ = 0;
   bool agreed_ = false;
   bool app_gone_ = false;
