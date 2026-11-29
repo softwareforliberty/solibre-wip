@@ -1,5 +1,6 @@
 // Covers: seat-helper-split R19, R20
-// Covers: desktop R7, R10, R11, R13, R17, R21, R32, R33, Startup file
+// Covers: desktop R7, R8, R10, R11, R13, R17, R21, R32, R33, R34, R35,
+// R42, Startup file
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
 //
@@ -612,6 +613,78 @@ void StartTheApp(Rig &rig, std::size_t found, std::string id) {
   rig.model.OnTime(0);
 }
 
+// Covers: desktop R7, R10, R42
+void TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom() {
+  Rig rig;
+  StartTheApp(rig, 2, "org.a.1");
+  const WorkerId id = rig.output.starts.at(0).second;
+  rig.model.OnProcessReply(
+      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+  const auto starts = rig.output.Of<worker::Start>();
+  CHECK(starts.size() == 1);
+  CHECK(!starts.at(0).desktop);
+  CHECK(starts.at(0).bundle == "/applications/a1.app");
+}
+
+// Covers: desktop R10, R42: an edition app's folder is in the edition's root
+void TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot() {
+  Rig rig;
+  std::vector<FoundApp> apps;
+  FoundApp app;
+  app.id = "org.e.0";
+  app.name = "E";
+  app.entry = "run";
+  app.folder = "e0.app";
+  app.path = "/system/current/applications/e0.app";
+  app.root = BundleRoot::kEdition;
+  apps.push_back(app);
+  rig.model.SetApps(FoundApps(std::move(apps)));
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.e.0")},
+                       "/startup.kdl");
+  rig.model.OnTime(0);
+  const WorkerId id = rig.output.starts.at(0).second;
+  rig.model.OnProcessReply(
+      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+  CHECK(rig.output.Of<worker::Start>().at(0).bundle ==
+        "/system/current/applications/e0.app");
+}
+
+// Covers: desktop R31, R34, R42
+void TestTheDesktopsWorkerIsToldItIsTheDesktopAndItsServiceBundle() {
+  Rig rig;
+  rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
+  rig.model.OnTime(0);
+  const WorkerId id = rig.output.starts.at(0).second;
+  rig.model.OnProcessReply(
+      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+  const auto starts = rig.output.Of<worker::Start>();
+  CHECK(starts.size() == 1);
+  CHECK(starts.at(0).desktop);
+  CHECK(starts.at(0).bundle == "/system/current/services/org.solibre.desktop");
+}
+
+// Covers: desktop R8, R42: an unidentified connection has no bundle
+void TestAnUnidentifiedConnectionsWorkerIsToldNoBundleAndNoDesktop() {
+  Rig rig;
+  static_cast<void>(rig.Connect(5));
+  const auto starts = rig.output.Of<worker::Start>();
+  CHECK(!starts.at(0).desktop);
+  CHECK(starts.at(0).bundle.empty());
+}
+
+// Covers: desktop R42: the screen's size, in units, follows `start`
+void TestEachWorkerIsSentTheScreensSizeInUnitsRightAfterStart() {
+  Rig rig(2);
+  const WorkerId id = rig.Connect(5, false);
+  const auto screens = rig.output.To<worker::Screen>(id);
+  CHECK(screens.size() == 1);
+  CHECK(screens.at(0).width == 640);
+  CHECK(screens.at(0).height == 400);
+  const auto &sent = rig.output.sent;
+  CHECK(std::holds_alternative<worker::Start>(sent.at(1).message));
+  CHECK(std::holds_alternative<worker::Screen>(sent.at(2).message));
+}
+
 // Covers: desktop R7, R10, Startup file
 void TestAStartupAppIsStartedThroughItsBundleAndItsWorkerOnItsOwnConnection() {
   Rig rig;
@@ -883,6 +956,28 @@ void TestNoStartupStartsNoTestClient() {
   CHECK(rig.output.clients.empty());
 }
 
+// Covers: desktop R8, toolkit-demo R9: a test client is an unidentified
+// connection, so none of the found apps is its run, it has no tile and the
+// focused app stays none while its window has keyboard focus.
+void TestATestClientFromTheStartupFileHasNoAppSoNoTileAndNoAppMenu() {
+  Rig rig;
+  rig.model.SetApps(Found(2));
+  rig.model.SetStartup(Clients({"One"}), "/startup.kdl");
+  rig.model.OnTime(0);
+  rig.model.OnProcessReply(
+      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  const WorkerId id = rig.Connect(700);
+  rig.Open(id, 1);
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
+  CHECK(rig.model.AppCount() == 1);
+  CHECK(!rig.model.Apps().Running(0));
+  CHECK(!rig.model.Apps().Running(1));
+  CHECK(rig.model.Apps().Pids().empty());
+  CHECK(!rig.model.Apps().Focused().has_value());
+  CHECK(rig.output.bundles.empty());
+  CHECK(rig.output.Of<worker::Start>().at(0).bundle.empty());
+}
+
 void TestAMessageBeforeHelloIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
@@ -954,6 +1049,119 @@ void TestANewWindowTakesTheFocusFromTheOneThatHadIt() {
   CHECK(!focus.at(1).focused);
   CHECK(focus.at(2).focused);
   CHECK(rig.model.Windows().Focused() == (WindowKey{2, 1}));
+}
+
+// The desktop started from the startup file, its worker started and settled.
+WorkerId ConnectDesktop(Rig &rig) {
+  rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
+  rig.model.OnTime(0);
+  const WorkerId id = rig.output.starts.at(0).second;
+  rig.model.OnProcessReply(
+      StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
+  rig.model.OnProcessReply(
+      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 801}, 0);
+  rig.model.OnWorker(id, worker::Hello{3, 3}, 0);
+  rig.Settle(id);
+  return id;
+}
+
+// The window of the key, which the case needs to exist: it is checked here.
+const solibre::display::Window *Shown(const Rig &rig, const WindowKey &key) {
+  const auto *window = rig.model.Windows().Find(key);
+  CHECK(window != nullptr);
+  return window;
+}
+
+// A desktop window `id` of the kind at the place, from the worker.
+void OpenDesktopWindow(Rig &rig, WorkerId id, std::uint32_t window,
+                       worker::WindowKind kind, const PixelRect &place) {
+  rig.model.OnWorker(id,
+                     worker::Window{window, "d", place.width, place.height, 64,
+                                    64, false, kind, place.x, place.y},
+                     0);
+  rig.Settle(id);
+}
+
+// Covers: desktop R35
+void TestADesktopWindowIsPlacedWhereItSaysAboveTheNormalOnesAndNotFocused() {
+  Rig rig;
+  const WorkerId desktop = ConnectDesktop(rig);
+  const WorkerId app = rig.Connect(5);
+  rig.Open(app, 1);
+  const WindowKey normal{2, 1};
+  OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
+                    PixelRect{440, 740, 400, 52});
+  const auto *bar = Shown(rig, WindowKey{1, 1});
+  const auto *dock = Shown(rig, WindowKey{1, 2});
+  CHECK(bar->kind == solibre::display::WindowKind::kBar);
+  CHECK(dock->kind == solibre::display::WindowKind::kDock);
+  CHECK(bar->content.x == 0);
+  CHECK(bar->content.width == 1280);
+  CHECK(dock->content.x == 440);
+  CHECK(dock->content.y == 740);
+  CHECK(bar->worker == desktop);
+  CHECK(rig.model.Windows().BottomToTop().front().key == normal);
+}
+
+// Covers: desktop R35: no focus goes to a bar or a dock
+void TestABarAndADockTakeNoKeyboardFocus() {
+  Rig rig;
+  const WorkerId desktop = ConnectDesktop(rig);
+  const WorkerId app = rig.Connect(5);
+  rig.Open(app, 1);
+  OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
+                    PixelRect{440, 740, 400, 52});
+  CHECK(rig.model.Windows().Focused() == (WindowKey{2, 1}));
+  CHECK(rig.output.To<worker::Focus>(desktop).empty());
+}
+
+// Covers: desktop R35, R26
+void TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt() {
+  Rig rig;
+  const WorkerId desktop = ConnectDesktop(rig);
+  const WorkerId app = rig.Connect(5);
+  rig.Open(app, 1);
+  OpenDesktopWindow(rig, desktop, 3, worker::WindowKind::kMenu,
+                    PixelRect{100, 28, 200, 90});
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 3}));
+  CHECK(rig.model.Windows().ReturnWindow() == std::optional(WindowKey{2, 1}));
+  const auto lost = rig.output.To<worker::Focus>(app);
+  CHECK(lost.size() == 2);
+  CHECK(lost.at(0).focused);
+  CHECK(!lost.at(1).focused);
+  const auto taken = rig.output.To<worker::Focus>(desktop);
+  CHECK(taken.size() == 1);
+  CHECK(taken.at(0).window == 3);
+  CHECK(taken.at(0).focused);
+}
+
+// Covers: desktop R34, R35: a worker that is not the desktop's may not
+void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  OpenDesktopWindow(rig, id, 1, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.at(0).find("desktop window") != std::string::npos);
+  CHECK(rig.model.Windows().BottomToTop().empty());
+  CHECK(rig.output.requests.size() == 1);
+}
+
+// Covers: desktop R35, Limits: a second `bar`
+void TestASecondBarFromTheDesktopIsAProtocolError() {
+  Rig rig;
+  const WorkerId desktop = ConnectDesktop(rig);
+  OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  CHECK(rig.output.printed.empty());
+  OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.model.Windows().BottomToTop().size() == 1);
 }
 
 void TestABufferIsMappedAndKeptByItsWorker() {
@@ -2510,6 +2718,11 @@ int main() {
   TestAWorkerThatCannotBeStartedIsAnErrorReply();
   TestTheHelpersErrorReplyClosesTheAppToo();
   TestTheOpeningMessagesAreOneSendWithOneSync();
+  TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom();
+  TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot();
+  TestTheDesktopsWorkerIsToldItIsTheDesktopAndItsServiceBundle();
+  TestAnUnidentifiedConnectionsWorkerIsToldNoBundleAndNoDesktop();
+  TestEachWorkerIsSentTheScreensSizeInUnitsRightAfterStart();
   TestTheThemeCarriesTheVariantTheCardIsIn();
   TestAStartupAppIsStartedThroughItsBundleAndItsWorkerOnItsOwnConnection();
   TestTheHelpersReplysPidIsTheAppsRunAndIsClaimedUnderApps();
@@ -2529,11 +2742,17 @@ int main() {
   TestAFailureToStartATestClientIsPrintedAndTheNextOneStillStarts();
   TestAnErrorReplyForATestClientIsPrintedWithItsTitle();
   TestNoStartupStartsNoTestClient();
+  TestATestClientFromTheStartupFileHasNoAppSoNoTileAndNoAppMenu();
   TestAMessageBeforeHelloIsAProtocolError();
   TestHelloWithNoCommonVersionIsAProtocolError();
   TestAProtocolErrorKillsTheWorkerOnce();
   TestAWindowIsPlacedRaisedFocusedAndDamaged();
   TestANewWindowTakesTheFocusFromTheOneThatHadIt();
+  TestADesktopWindowIsPlacedWhereItSaysAboveTheNormalOnesAndNotFocused();
+  TestABarAndADockTakeNoKeyboardFocus();
+  TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt();
+  TestADesktopWindowFromAnotherWorkerIsAProtocolError();
+  TestASecondBarFromTheDesktopIsAProtocolError();
   TestABufferIsMappedAndKeptByItsWorker();
   TestABufferThatBreaksALimitIsAProtocolError();
   TestAFrameIsShownFromTheNextFrameTheCoreDraws();

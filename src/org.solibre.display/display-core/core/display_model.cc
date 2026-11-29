@@ -50,12 +50,31 @@ namespace worker = protocol::worker;
 
 constexpr std::uint8_t kSigKill = 9;
 
+// The desktop's service bundle (desktop R31), which its `start` names.
+constexpr const char *kDesktopBundle =
+    "/system/current/services/org.solibre.desktop";
+
 // A helper's reply to a start as `AppSessions` reads it: the pid, or the errno.
 AppSessions::Reply AsResult(const processes::Reply &reply) {
   if (reply.status == processes::ReplyStatus::kOk) {
     return static_cast<std::int32_t>(reply.value);
   }
   return std::unexpected(static_cast<int>(reply.value));
+}
+
+// The core's own kind of a window the wire names.
+WindowKind KindOf(worker::WindowKind kind) {
+  switch (kind) {
+    case worker::WindowKind::kBar:
+      return WindowKind::kBar;
+    case worker::WindowKind::kDock:
+      return WindowKind::kDock;
+    case worker::WindowKind::kMenu:
+      return WindowKind::kMenu;
+    case worker::WindowKind::kNormal:
+      break;
+  }
+  return WindowKind::kNormal;
 }
 
 // A content box in logical units, in device pixels.
@@ -86,8 +105,25 @@ void DisplayModel::OnAppAdopted(AppId app, Millis now) {
   StartWorkerFor(app);
 }
 
+// The folder the connection's start was made from (desktop R42): a found
+// app's bundle, the desktop's service bundle, none for any other connection.
+std::string DisplayModel::BundleOf(AppId app) const {
+  const AppState *state = apps_.Find(app);
+  if (state == nullptr) {
+    return "";
+  }
+  if (state->kind == Connection::kDesktop) {
+    return kDesktopBundle;
+  }
+  if (state->kind == Connection::kFoundApp) {
+    return sessions_.Apps().Apps().At(state->index).path;
+  }
+  return "";
+}
+
 void DisplayModel::StartWorkerFor(AppId app) {
-  const WorkerId id = workers_.Add(app, screen_.scale).Id();
+  const bool desktop = apps_.Find(app)->kind == Connection::kDesktop;
+  const WorkerId id = workers_.Add(app, screen_.scale, desktop).Id();
   apps_.Find(app)->worker = id;
   if (const auto started = output_->StartWorker(app, id); !started) {
     output_->Print(CannotStartWorkerMessage(output_->Reason(started.error())));
@@ -171,7 +207,10 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   }
   // The opening messages are one send for the sync.
   output_->Send(id, worker::Hello{worker::kMinVersion, worker::kMaxVersion});
-  output_->Send(id, worker::Start{apps_.NextSession(state->App()), false, ""});
+  output_->Send(id, worker::Start{apps_.NextSession(state->App()),
+                                  state->Desktop(), BundleOf(state->App())});
+  output_->Send(
+      id, worker::Screen{screen_.LogicalWidth(), screen_.LogicalHeight()});
   output_->SendTheme(id, CurrentVariant());
   SyncAfterSend(*state);
 }
@@ -413,6 +452,10 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     return;
   }
   const std::optional<WindowKey> before = stack_.Focused();
+  if (opened.kind != worker::WindowKind::kNormal) {
+    ShowDesktopWindow(state, key, opened, before);
+    return;
+  }
   Window *window = stack_.Place(key, opened.title, opened.width, opened.height);
   if (window == nullptr) {
     return;
@@ -432,6 +475,32 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     }
   }
   SendTo(id, worker::Focus{opened.window, true});
+}
+
+// Desktop R35: a window of the desktop is placed where it says, above the
+// others and not focused, but for a `menu`, which takes keyboard focus while
+// the stack remembers the window that had it (R26).
+void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
+                                     const worker::Window &opened,
+                                     const std::optional<WindowKey> &before) {
+  const PixelRect place{opened.x, opened.y, opened.width, opened.height};
+  Window *window =
+      stack_.PlaceDesktop(key, KindOf(opened.kind), opened.title, place);
+  if (window == nullptr) {
+    return;
+  }
+  window->worker = state.Id();
+  startup_.FirstWindowShown();
+  state.OnWindow(opened);
+  session_.DamageUnits(window->content);
+  if (opened.kind != worker::WindowKind::kMenu) {
+    return;
+  }
+  if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
+    session_.DamageUnits(FrameOfWindow(*lost));
+    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+  }
+  SendTo(state.Id(), worker::Focus{opened.window, true});
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Cursor &cursor) {

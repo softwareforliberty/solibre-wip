@@ -129,12 +129,15 @@ class WorkerState {
   static constexpr std::int64_t kMaxTotalDevicePixels = kMaxAppDevicePixels;
   static constexpr std::uint32_t kStrideSlack = 256;
 
-  /// A worker of the app, over a screen drawn at `scale`.
-  WorkerState(WorkerId id, AppId app, double scale)
-      : id_(id), app_(app), scale_(scale) {}
+  /// A worker of the app, over a screen drawn at `scale`; `desktop` when the
+  /// app's connection is the desktop's, the only one that may make desktop
+  /// windows (desktop R34).
+  WorkerState(WorkerId id, AppId app, double scale, bool desktop = false)
+      : id_(id), app_(app), scale_(scale), desktop_(desktop) {}
 
   [[nodiscard]] WorkerId Id() const { return id_; }
   [[nodiscard]] AppId App() const { return app_; }
+  [[nodiscard]] bool Desktop() const { return desktop_; }
   [[nodiscard]] SyncClock &Clock() { return clock_; }
   [[nodiscard]] const SyncClock &Clock() const { return clock_; }
 
@@ -245,10 +248,15 @@ class WorkerState {
     int width = 0;
     int height = 0;
     bool removed = false;
+    protocol::worker::WindowKind kind = protocol::worker::WindowKind::kNormal;
     ResizeState resize{WindowSize{}};
   };
 
   [[nodiscard]] std::optional<std::string> CheckWindow(
+      const protocol::worker::Window &window) const;
+  /// Desktop R34 and R35: a desktop window is the desktop's alone, one `bar`,
+  /// one `dock` and two `menu`s at most.
+  [[nodiscard]] std::optional<std::string> CheckKind(
       const protocol::worker::Window &window) const;
   [[nodiscard]] std::optional<std::string> CheckBuffer(
       const protocol::worker::Buffer &buffer) const;
@@ -267,6 +275,7 @@ class WorkerState {
   WorkerId id_;
   AppId app_;
   double scale_;
+  bool desktop_;
   SyncClock clock_;
   std::map<std::uint32_t, Open> windows_;
   std::map<std::uint32_t, Buffer> buffers_;
@@ -284,7 +293,7 @@ class WorkerState {
 class WorkerTable {
  public:
   /// Adds a worker for the app and gives it the next id.
-  WorkerState &Add(AppId app, double scale);
+  WorkerState &Add(AppId app, double scale, bool desktop = false);
   [[nodiscard]] WorkerState *Find(WorkerId id);
   [[nodiscard]] const WorkerState *Find(WorkerId id) const;
   /// The worker whose process has this pid, if the table holds one.

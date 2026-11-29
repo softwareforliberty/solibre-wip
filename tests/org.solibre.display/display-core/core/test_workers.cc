@@ -1,5 +1,5 @@
 // Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20;
-// toolkit-demo R47, Limits
+// toolkit-demo R47, Limits; desktop R34, R35
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -561,6 +561,79 @@ void TestTheTableGivesEachWorkerItsOwnId() {
   Expect(table.Size() == 1);
 }
 
+// A window of the kind, at a place, as the desktop would make it.
+worker::FromWorker DesktopWindow(std::uint32_t id, worker::WindowKind kind) {
+  return worker::Window{id, "d", 100, 20, 64, 64, false, kind, 0, 0};
+}
+
+// Covers: desktop R34, R35
+void TestADesktopWindowIsOnlyForTheDesktopsConnection() {
+  const WorkerState app(1, 1, 1.0);
+  Expect(app.Check(DesktopWindow(1, worker::WindowKind::kBar)).has_value());
+  Expect(app.Check(DesktopWindow(1, worker::WindowKind::kDock)).has_value());
+  Expect(app.Check(DesktopWindow(1, worker::WindowKind::kMenu)).has_value());
+  Expect(!app.Check(DesktopWindow(1, worker::WindowKind::kNormal)).has_value());
+  const WorkerState desktop(2, 2, 1.0, true);
+  Expect(desktop.Desktop());
+  Expect(!app.Desktop());
+  Expect(
+      !desktop.Check(DesktopWindow(1, worker::WindowKind::kBar)).has_value());
+  Expect(
+      !desktop.Check(DesktopWindow(1, worker::WindowKind::kDock)).has_value());
+  Expect(
+      !desktop.Check(DesktopWindow(1, worker::WindowKind::kMenu)).has_value());
+}
+
+// Covers: desktop R35, Limits: one `bar`, one `dock`, at most 2 `menu`
+void TestTheDesktopMayHoldOneBarOneDockAndTwoMenus() {
+  WorkerState desktop(1, 1, 1.0, true);
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(1, worker::WindowKind::kBar)));
+  Expect(desktop.Check(DesktopWindow(2, worker::WindowKind::kBar)).has_value());
+  Expect(
+      !desktop.Check(DesktopWindow(2, worker::WindowKind::kDock)).has_value());
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(2, worker::WindowKind::kDock)));
+  Expect(
+      desktop.Check(DesktopWindow(3, worker::WindowKind::kDock)).has_value());
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(3, worker::WindowKind::kMenu)));
+  Expect(
+      !desktop.Check(DesktopWindow(4, worker::WindowKind::kMenu)).has_value());
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(4, worker::WindowKind::kMenu)));
+  Expect(
+      desktop.Check(DesktopWindow(5, worker::WindowKind::kMenu)).has_value());
+  // Normal windows are not counted with them.
+  Expect(!desktop.Check(DesktopWindow(5, worker::WindowKind::kNormal))
+              .has_value());
+}
+
+// Covers: desktop R35: a window gone, or removed by the core, frees its place
+void TestAGoneOrRemovedDesktopWindowFreesItsPlaceForItsKind() {
+  WorkerState desktop(1, 1, 1.0, true);
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(1, worker::WindowKind::kBar)));
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(2, worker::WindowKind::kMenu)));
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(3, worker::WindowKind::kMenu)));
+  Expect(
+      desktop.Check(DesktopWindow(4, worker::WindowKind::kMenu)).has_value());
+  static_cast<void>(desktop.RemoveWindow(2));
+  Expect(
+      !desktop.Check(DesktopWindow(4, worker::WindowKind::kMenu)).has_value());
+  desktop.OnWindowGone(1);
+  Expect(
+      !desktop.Check(DesktopWindow(4, worker::WindowKind::kBar)).has_value());
+}
+
+void TestTheTableMakesTheDesktopsWorkerADesktopOne() {
+  WorkerTable table;
+  Expect(!table.Add(1, 1.0).Desktop());
+  Expect(table.Add(2, 1.0, true).Desktop());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -610,5 +683,9 @@ int main() {
   TestAnOldSizeFrameNotYetShownIsDroppedWhenAnotherReplacesIt();
   TestAWindowGoneClosesItsOldSizeAndNewSizeBuffers();
   TestTheTableGivesEachWorkerItsOwnId();
+  TestADesktopWindowIsOnlyForTheDesktopsConnection();
+  TestTheDesktopMayHoldOneBarOneDockAndTwoMenus();
+  TestAGoneOrRemovedDesktopWindowFreesItsPlaceForItsKind();
+  TestTheTableMakesTheDesktopsWorkerADesktopOne();
   return check_status();
 }

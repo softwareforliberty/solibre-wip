@@ -40,10 +40,10 @@ namespace solibre::display {
 /// The messages the model sends a worker, which carry no descriptor: the
 /// theme and the fonts go by `CoreOutput::SendTheme`.
 using CoreMessage = std::variant<
-    protocol::worker::Hello, protocol::worker::Start, protocol::worker::Variant,
-    protocol::worker::Pointer, protocol::worker::Key, protocol::worker::Scroll,
-    protocol::worker::Focus, protocol::worker::Resize, protocol::worker::Close,
-    protocol::worker::Sync, protocol::worker::Release>;
+    protocol::worker::Hello, protocol::worker::Start, protocol::worker::Screen,
+    protocol::worker::Variant, protocol::worker::Pointer, protocol::worker::Key,
+    protocol::worker::Scroll, protocol::worker::Focus, protocol::worker::Resize,
+    protocol::worker::Close, protocol::worker::Sync, protocol::worker::Release>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the
@@ -187,6 +187,9 @@ class DisplayModel final : public FrameSource,
 
  private:
   void StartWorkerFor(AppId app);
+  /// The bundle folder the connection's start named, the worker's `start`
+  /// tells (desktop R42); empty for an unidentified connection.
+  [[nodiscard]] std::string BundleOf(AppId app) const;
   void RunStartupEntry(const StartupQueue::Due &due);
   /// Tells `AppSessions` of each start that failed in its own action, when
   /// that action has returned, as its actions never call back into it.
@@ -216,6 +219,9 @@ class DisplayModel final : public FrameSource,
   void ReleaseHeld(WorkerId id, const std::vector<std::uint32_t> &buffers);
   void Dispatch(WorkerState &state, protocol::worker::FromWorker &message);
   void Handle(WorkerState &state, const protocol::worker::Window &opened);
+  void ShowDesktopWindow(WorkerState &state, const WindowKey &key,
+                         const protocol::worker::Window &opened,
+                         const std::optional<WindowKey> &before);
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
   void Handle(WorkerState &state, const protocol::worker::Cursor &cursor);
   void Handle(WorkerState &state, const protocol::worker::Resized &resized);

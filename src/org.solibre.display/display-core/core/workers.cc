@@ -161,10 +161,33 @@ void WorkerState::OnResized(const worker::Resized &resized) {
   });
 }
 
+std::optional<std::string> WorkerState::CheckKind(
+    const worker::Window &window) const {
+  if (window.kind == worker::WindowKind::kNormal) {
+    return std::nullopt;
+  }
+  if (!desktop_) {
+    return "window " + Number(window.window) +
+           " is a desktop window, from an app that is not the desktop";
+  }
+  const std::size_t most = window.kind == worker::WindowKind::kMenu ? 2 : 1;
+  const auto open = std::ranges::count_if(windows_, [&](const auto &entry) {
+    return entry.second.kind == window.kind && !entry.second.removed;
+  });
+  if (static_cast<std::size_t>(open) >= most) {
+    return "window " + Number(window.window) +
+           " is more desktop windows of its kind than the most";
+  }
+  return std::nullopt;
+}
+
 std::optional<std::string> WorkerState::CheckWindow(
     const worker::Window &window) const {
   if (windows_.contains(window.window)) {
     return "window " + Number(window.window) + " is open already";
+  }
+  if (const auto kind = CheckKind(window)) {
+    return kind;
   }
   if (windows_.size() >= kMaxWindows) {
     return "more than 8 windows";
@@ -320,7 +343,7 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
 void WorkerState::OnWindow(const worker::Window &window) {
   windows_.insert_or_assign(
       window.window,
-      Open{window.width, window.height, false,
+      Open{window.width, window.height, false, window.kind,
            ResizeState(WindowSize{window.width, window.height})});
   held_window_ = true;
 }
@@ -421,9 +444,9 @@ void WorkerState::DropIfOld(std::uint32_t buffer) {
   }
 }
 
-WorkerState &WorkerTable::Add(AppId app, double scale) {
+WorkerState &WorkerTable::Add(AppId app, double scale, bool desktop) {
   const WorkerId id = next_++;
-  return workers_.try_emplace(id, id, app, scale).first->second;
+  return workers_.try_emplace(id, id, app, scale, desktop).first->second;
 }
 
 WorkerState *WorkerTable::FindByPid(std::int32_t pid) {
