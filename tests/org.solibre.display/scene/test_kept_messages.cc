@@ -80,6 +80,17 @@ void TestA33rdPickedIsDropped() {
   Expect(taken.at(32).kind == MessageKind::kQuit);
 }
 
+void TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake() {
+  KeptMessages kept;
+  Expect(kept.Empty());
+  Expect(kept.Keep(MessageKind::kQuit));
+  Expect(!kept.Empty());
+  Expect(!kept.Keep(MessageKind::kQuit));
+  Expect(!kept.Empty());
+  Expect(kept.Take().size() == 1);
+  Expect(kept.Empty());
+}
+
 void TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain() {
   KeptMessages kept;
   for (std::uint32_t item = 1; item <= 32; ++item) {
@@ -102,6 +113,7 @@ int main() {
   TestThePickedAreKeptInOrderWithTheirItems();
   TestTheKindsComeOutInTheOrderTheyWereKept();
   TestA33rdPickedIsDropped();
+  TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake();
   TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain();
   return check_status();
 }

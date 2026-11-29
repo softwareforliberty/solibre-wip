@@ -14,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "app_role.h"
 #include "app_session.h"
 #include "core_session.h"
 #include "drawing/draw_list.h"
@@ -97,6 +98,7 @@ Worker::Worker(WorkerOutput &output, UnicodeText &text)
       outbox_(output),
       trees_(1),
       core_(std::make_unique<CoreSession>(output, true)) {
+  trees_.SetRole(role_);
   output_->ToCore(OurHello());
 }
 
@@ -135,9 +137,8 @@ std::expected<void, std::string> Worker::TakeHandshake(
   variant_ = handshake.variant;
   scale_ = handshake.scale;
   if (!ready_) {
-    desktop_ = handshake.desktop;
+    role_.SetDesktop(handshake.desktop);
     bundle_ = std::move(handshake.bundle);
-    trees_.SetDesktop(desktop_);
   }
   if (handshake.screen_width > 0) {
     screen_width_ = handshake.screen_width;
@@ -189,7 +190,7 @@ void Worker::SendEnvironment() {
   // Like the handshake, no event of R48's: nothing is kept of it and no ping
   // follows it.
   std::ignore = output_->ToApp(app::Environment{
-      scale, screen_width_, screen_height_, desktop_, bundle_});
+      scale, screen_width_, screen_height_, role_.Desktop(), bundle_});
 }
 
 void Worker::SendPing(std::optional<std::uint32_t> serial) {
@@ -258,9 +259,48 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     OnRelease(release->buffer);
     Flush();
   } else {
-    return Problem("unexpected message");
+    const auto relayed = RelayToApp(message);
+    if (!relayed) {
+      return Problem(relayed.error());
+    }
+    if (!*relayed) {
+      return Problem("unexpected message");
+    }
   }
   return {};
+}
+
+// Desktop R28, R33: what the core sends the app, as the app interface says
+// it; none of it is for an app that has gone.
+std::expected<bool, std::string> Worker::RelayToApp(
+    const worker::FromCore &message) {
+  auto given = role_.ToApp(message);
+  if (!given) {
+    return std::unexpected(std::move(given.error()));
+  }
+  const std::optional<app::FromWorker> &relayed = *given;
+  if (!relayed) {
+    return false;
+  }
+  if (!app_gone_) {
+    ToApp(*relayed);
+  }
+  return true;
+}
+
+// Desktop R34: the desktop's requests go to the core as the core's.
+std::expected<bool, std::string> Worker::RelayToCore(
+    const app::FromApp &message) {
+  const auto request = role_.ToCore(message);
+  if (!request) {
+    return std::unexpected(request.error());
+  }
+  const std::optional<DesktopRequest> &asked = *request;
+  if (!asked) {
+    return false;
+  }
+  std::visit([this](const auto &sent) { Announce(sent); }, *asked);
+  return true;
 }
 
 // Tells the core the shape the pointer is over when it changed (R50).
@@ -426,6 +466,13 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
   }
   if (const auto *pong = std::get_if<app::Pong>(&message)) {
     return OnPong(*pong);
+  }
+  const auto relayed = RelayToCore(message);
+  if (!relayed) {
+    return Problem(relayed.error());
+  }
+  if (*relayed) {
+    return {};
   }
   return OnScene(std::move(message));
 }

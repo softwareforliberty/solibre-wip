@@ -228,6 +228,22 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "menus-end " + std::to_string(end->count) +
              (end->settings ? " settings" : "");
     }
+    if (const auto *activate = std::get_if<worker::Activate>(&message)) {
+      return "activate " + std::to_string(activate->app);
+    }
+    if (const auto *quit = std::get_if<worker::QuitApp>(&message)) {
+      return "quit-app " + std::to_string(quit->app);
+    }
+    if (const auto *settings = std::get_if<worker::OpenSettings>(&message)) {
+      return "open-settings " + std::to_string(settings->app);
+    }
+    if (const auto *pick = std::get_if<worker::Pick>(&message)) {
+      return "pick " + std::to_string(pick->app) + " " +
+             std::to_string(pick->item);
+    }
+    if (const auto *raise = std::get_if<worker::RaiseWindow>(&message)) {
+      return "raise-window " + std::to_string(raise->window);
+    }
     return "app-gone";
   }
 
@@ -297,6 +313,49 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(environment->height) +
              (environment->desktop ? " desktop" : "") +
              (environment->bundle.empty() ? "" : " " + environment->bundle);
+    }
+    return DescribeDesktop(message);
+  }
+
+  // The messages to the app that a desktop and an outbox's kept messages
+  // are made of, and `close`.
+  static std::string DescribeDesktop(const protocol::app::FromWorker &message) {
+    namespace app = protocol::app;
+    if (const auto *picked = std::get_if<app::Picked>(&message)) {
+      return "picked " + std::to_string(picked->item);
+    }
+    if (std::holds_alternative<app::Settings>(message)) {
+      return "settings";
+    }
+    if (std::holds_alternative<app::Quit>(message)) {
+      return "quit";
+    }
+    if (std::holds_alternative<app::Reopen>(message)) {
+      return "reopen";
+    }
+    if (const auto *found = std::get_if<app::FoundApp>(&message)) {
+      return "found-app " + std::to_string(found->app) + " of " +
+             std::to_string(found->count) + " " + found->id;
+    }
+    if (const auto *state = std::get_if<app::AppState>(&message)) {
+      static const std::array<const char *, 4> kStates = {
+          "stopped", "starting", "running", "not-responding"};
+      return "app-state " + std::to_string(state->app) + " " +
+             kStates.at(static_cast<std::size_t>(state->state)) + " " +
+             std::to_string(state->windows);
+    }
+    if (const auto *focused = std::get_if<app::FocusedApp>(&message)) {
+      return "focused-app " + std::to_string(focused->app) +
+             (focused->settings ? " settings" : "");
+    }
+    if (const auto *menu = std::get_if<app::FocusedMenu>(&message)) {
+      return "focused-menu " + std::to_string(menu->menu) + " " + menu->title;
+    }
+    if (std::holds_alternative<app::FocusedMenusEnd>(message)) {
+      return "focused-menus-end";
+    }
+    if (std::holds_alternative<app::Dismiss>(message)) {
+      return "dismiss";
     }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }

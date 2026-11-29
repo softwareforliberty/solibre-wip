@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R34, R42, R47, R48, scene-workers R6
+// Covers: toolkit-demo R34, R42, R47, R48, scene-workers R6; desktop R28,
+// R33, R34
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `edited` of each field, `rows-wanted` of each list and `resized` of
@@ -188,6 +189,95 @@ void TestAClosedOutboxKeepsAndSendsNothing() {
   Expect(!full.outbox.WantsWritable());
 }
 
+// Covers: desktop R28: a `picked` waits for an app whose connection is full,
+// and goes when it can take it.
+void TestAPickedWaitsForAConnectionThatIsFull() {
+  FullConnection full;
+  full.outbox.Send(app::Picked{7});
+  Expect(full.outbox.WantsWritable());
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log() == Log{"app picked 7"});
+  Expect(!full.outbox.WantsWritable());
+}
+
+// Covers: desktop R28: one each of `quit`, `reopen` and `settings` and 32
+// `picked` are kept, in order, and a 33rd `picked` is dropped.
+void TestTheKeptMessagesOfAnAppAreOneEachAndThirtyTwoPicked() {
+  FullConnection full;
+  full.outbox.Send(app::Quit{});
+  full.outbox.Send(app::Quit{});
+  full.outbox.Send(app::Reopen{});
+  full.outbox.Send(app::Settings{});
+  full.outbox.Send(app::Settings{});
+  for (std::uint32_t item = 1; item <= 33; ++item) {
+    full.outbox.Send(app::Picked{item});
+  }
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Log expected{"app quit", "app reopen", "app settings"};
+  for (std::uint32_t item = 1; item <= 32; ++item) {
+    expected.push_back("app picked " + std::to_string(item));
+  }
+  Expect(full.output.Log() == expected);
+}
+
+// Covers: desktop R28: a message that goes ahead of none kept, and the rest
+// of the kept ones after a refusal, stay in order.
+void TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept() {
+  FullConnection full;
+  full.outbox.Send(app::Picked{1});
+  full.outbox.Send(app::Picked{2});
+  full.outbox.Send(app::Picked{3});
+  full.output.SetAppRoom(2);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log() == (Log{"app picked 1", "app picked 2"}));
+  Expect(full.outbox.WantsWritable());
+  full.outbox.Send(app::Picked{4});
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log().at(2) == "app picked 3");
+  Expect(full.output.Log().at(3) == "app picked 4");
+}
+
+// Covers: desktop R33, R34: the desktop's newest `found-app` and `app-state`
+// of each app are kept.
+void TestTheNewestFoundAppAndStateOfEachAppAreKept() {
+  FullConnection full;
+  full.outbox.Send(app::FoundApp{1, 3, "a", "A", "", ""});
+  full.outbox.Send(app::FoundApp{2, 3, "b", "B", "", ""});
+  full.outbox.Send(app::FoundApp{1, 3, "c", "C", "", ""});
+  full.outbox.Send(app::AppState{1, app::RunState::kStarting, 0});
+  full.outbox.Send(app::AppState{1, app::RunState::kRunning, 1});
+  full.outbox.Send(app::AppState{2, app::RunState::kStopped, 0});
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log() ==
+         (Log{"app found-app 2 of 3 b", "app found-app 1 of 3 c",
+              "app app-state 1 running 1", "app app-state 2 stopped 0"}));
+}
+
+// Covers: desktop R33, R34: the newest focused set is kept whole, a
+// `focused-app` starting a new one that drops what was kept of the last, and
+// one `dismiss`.
+void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
+  FullConnection full;
+  full.output.SetAppRoom(1);
+  full.outbox.Send(app::FocusedApp{1, false});
+  full.outbox.Send(app::FocusedMenu{0, "File", {}});
+  full.outbox.Send(app::Dismiss{});
+  full.outbox.Send(app::FocusedApp{2, true});
+  full.outbox.Send(app::FocusedMenu{0, "Edit", {}});
+  full.outbox.Send(app::FocusedMenusEnd{});
+  full.outbox.Send(app::Dismiss{});
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(
+      full.output.Log() ==
+      (Log{"app focused-app 1", "app focused-app 2 settings",
+           "app focused-menu 0 Edit", "app focused-menus-end", "app dismiss"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -203,5 +293,10 @@ int main() {
   TestAPingWaitsBehindMessagesKeptBeforeIt();
   TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall();
   TestAClosedOutboxKeepsAndSendsNothing();
+  TestAPickedWaitsForAConnectionThatIsFull();
+  TestTheKeptMessagesOfAnAppAreOneEachAndThirtyTwoPicked();
+  TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept();
+  TestTheNewestFoundAppAndStateOfEachAppAreKept();
+  TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept();
   return check_status();
 }

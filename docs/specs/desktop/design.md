@@ -275,7 +275,8 @@ Unattended decisions, each with what wasn't chosen:
   `IsDisplayText(text)`; `Find(item)` and `Match(Shortcut)`. `rules.h`
   gains `CheckWindowSize(kind, width, height, minimum)`; `limits.h` the new
   constants. `kept_messages.h`, pure: `KeptMessages`, the policy of
-  Approach's kept app messages, `Keep(kind, item)` and `Take()` in order.
+  Approach's kept app messages, `Keep(kind, item)`, `Take()` in order and
+  `Empty()`.
 - **Entry points:** `menus.h`, `rules.h`, `limits.h`, `values.h`,
   `kept_messages.h`.
 
@@ -1083,3 +1084,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Approach, Scene rules, Scene worker core, Testing | One `AppMenus::Set`, the Limits rules in `CheckMenus` alone; the worker applies each menu call to a working copy as it comes, checking `set-menu`'s index per message and the rest at `commit`, so at most 8 menus are held; the core words a menu set's breach by the rule's number, as it names no scene header but `menus.h` | rebuild-3 entry 25 (spike-2 architecture-reviewer 6, bug-reviewer 7, security-reviewer 2) |
 | 2026-11-29 | Scene worker core, Schemas | `ToCore` gives whether the channel took a message; only a menu message that finds the core's channel full is refused, not waited for (`CoreChannel::TrySend`), and the set is sent again whole 16 ms later | rebuild-3 entry 25 (spike-1 spec-reviewer 16) |
 | 2026-11-29 | Schemas, Display core | `raise-window` is on both interfaces (`app` 49, `worker` 42), and `DisplayModel` visits the desktop's requests by type, `AppSessions` answering an app past the found apps | rebuild-3 entry 26 (spike-1 spec-reviewer 4) |
+| 2026-11-29 | Scene rules, Scene worker core | `KeptMessages` gains `Empty()`, which `AppOutbox` asks to know it holds an app's kept messages; `AppRole` carries the desktop flag that `Worker` and `SceneTrees` each held, and `SceneTrees` reads it through `SetRole` | rebuild-3 entry 26 (the builder: AppRole's job, and what AppOutbox needs) |

@@ -1,0 +1,153 @@
+// Covers: desktop R27, R28, R33, R34, R39
+//
+// What the app is to its worker: the desktop's requests only from the
+// desktop, the desktop's messages only for it, and each message relayed as
+// the other side's.
+#include "core/app_role.h"
+
+#include <optional>
+#include <variant>
+
+#include "../../../support/check.h"
+#include "../../../support/cxx/expect.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+
+// The ids and counts are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::AppRole;
+using solibre::display::DesktopRequest;
+using solibre::testing::Expect;
+namespace app = solibre::display::protocol::app;
+namespace worker = solibre::display::protocol::worker;
+
+// The request the app's message is for a role that takes it, and a request
+// that no case names when it isn't one.
+DesktopRequest Request(const AppRole &role, const app::FromApp &message) {
+  const auto given = role.ToCore(message);
+  Expect(given.has_value());
+  const std::optional<DesktopRequest> request = given.value_or(std::nullopt);
+  Expect(request.has_value());
+  return request.value_or(worker::Activate{999});
+}
+
+// The app's message that the core's is, for a role that is sent it, and a
+// `close` that no case names when it isn't.
+app::FromWorker Relayed(const AppRole &role, const worker::FromCore &message) {
+  const auto given = role.ToApp(message);
+  Expect(given.has_value());
+  const std::optional<app::FromWorker> relayed = given.value_or(std::nullopt);
+  Expect(relayed.has_value());
+  return relayed.value_or(app::Close{999});
+}
+
+// Covers: desktop R34, R39
+void TestTheDesktopsRequestsGoToTheCoreAsTheCoresOwn() {
+  const AppRole role(true);
+  Expect(std::get<worker::Activate>(Request(role, app::Activate{3})).app == 3);
+  Expect(std::get<worker::QuitApp>(Request(role, app::QuitApp{4})).app == 4);
+  Expect(
+      std::get<worker::OpenSettings>(Request(role, app::OpenSettings{5})).app ==
+      5);
+  const auto pick = std::get<worker::Pick>(Request(role, app::Pick{6, 70}));
+  Expect(pick.app == 6 && pick.item == 70);
+  Expect(std::get<worker::RaiseWindow>(Request(role, app::RaiseWindow{8}))
+             .window == 8);
+}
+
+// Covers: desktop R34
+void TestAnAppThatIsNotTheDesktopMayNotMakeTheDesktopsRequests() {
+  const AppRole role;
+  Expect(!role.ToCore(app::Activate{3}).has_value());
+  Expect(!role.ToCore(app::QuitApp{3}).has_value());
+  Expect(!role.ToCore(app::OpenSettings{3}).has_value());
+  Expect(!role.ToCore(app::Pick{3, 1}).has_value());
+  Expect(!role.ToCore(app::RaiseWindow{1}).has_value());
+}
+
+void TestAnyOtherMessageOfTheAppIsNotARequest() {
+  for (const bool desktop : {false, true}) {
+    const AppRole role(desktop);
+    const auto other = role.ToCore(app::Pong{1});
+    Expect(other.has_value());
+    Expect(!other.value_or(std::nullopt).has_value());
+  }
+}
+
+// Covers: desktop R28: any app is sent these four.
+void TestAnyAppIsSentQuitReopenSettingsAndPicked() {
+  for (const bool desktop : {false, true}) {
+    const AppRole role(desktop);
+    Expect(std::holds_alternative<app::Quit>(Relayed(role, worker::Quit{})));
+    Expect(
+        std::holds_alternative<app::Reopen>(Relayed(role, worker::Reopen{})));
+    Expect(std::holds_alternative<app::Settings>(
+        Relayed(role, worker::Settings{})));
+    Expect(std::get<app::Picked>(Relayed(role, worker::Picked{9})).item == 9);
+  }
+}
+
+// Covers: desktop R27, R33, R34: the desktop is sent the found apps, their
+// states and the focused set, as the app interface's.
+void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
+  const AppRole role(true);
+  const auto found = std::get<app::FoundApp>(Relayed(
+      role,
+      worker::FoundApp{2, 5, "org.a.2", "App 2", "/applications/a2", "icon"}));
+  Expect(found.app == 2 && found.count == 5 && found.id == "org.a.2");
+  Expect(found.name == "App 2" && found.bundle == "/applications/a2");
+  Expect(found.icon == "icon");
+  const auto state = std::get<app::AppState>(
+      Relayed(role, worker::AppState{2, worker::RunState::kRunning, 3}));
+  Expect(state.state == app::RunState::kRunning && state.windows == 3);
+  const auto focused =
+      std::get<app::FocusedApp>(Relayed(role, worker::FocusedApp{-1, true}));
+  Expect(focused.app == -1 && focused.settings);
+  const auto menu = std::get<app::FocusedMenu>(Relayed(
+      role, worker::FocusedMenu{
+                1, "File", {worker::MenuItem{4, "Open", true, "Super+O"}}}));
+  Expect(menu.menu == 1 && menu.title == "File" && menu.items.size() == 1);
+  const app::MenuItem item =
+      menu.items.empty() ? app::MenuItem{} : menu.items.at(0);
+  Expect(item.item == 4 && item.title == "Open" && item.enabled);
+  Expect(item.shortcut == "Super+O");
+  Expect(std::holds_alternative<app::FocusedMenusEnd>(
+      Relayed(role, worker::FocusedMenusEnd{})));
+  Expect(
+      std::holds_alternative<app::Dismiss>(Relayed(role, worker::Dismiss{})));
+}
+
+// Covers: desktop R34: the core never sends an app the desktop's messages.
+void TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages() {
+  const AppRole role;
+  Expect(!role.ToApp(worker::FoundApp{0, 1, "a", "A", "", ""}).has_value());
+  Expect(!role.ToApp(worker::AppState{0, worker::RunState::kStopped, 0})
+              .has_value());
+  Expect(!role.ToApp(worker::FocusedApp{0, false}).has_value());
+  Expect(!role.ToApp(worker::FocusedMenu{0, "m", {}}).has_value());
+  Expect(!role.ToApp(worker::FocusedMenusEnd{}).has_value());
+  Expect(!role.ToApp(worker::Dismiss{}).has_value());
+}
+
+void TestAnyOtherMessageOfTheCoreIsNotRelayed() {
+  const AppRole role(true);
+  const auto other = role.ToApp(worker::Focus{1, true});
+  Expect(other.has_value());
+  Expect(!other.value_or(std::nullopt).has_value());
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheDesktopsRequestsGoToTheCoreAsTheCoresOwn();
+  TestAnAppThatIsNotTheDesktopMayNotMakeTheDesktopsRequests();
+  TestAnyOtherMessageOfTheAppIsNotARequest();
+  TestAnyAppIsSentQuitReopenSettingsAndPicked();
+  TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn();
+  TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages();
+  TestAnyOtherMessageOfTheCoreIsNotRelayed();
+  return check_status();
+}

@@ -17,6 +17,7 @@
 #include <variant>
 #include <vector>
 
+#include "app_role.h"
 #include "protocol/app.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
@@ -296,9 +297,9 @@ class SceneTrees {
   /// Sets the scale the next `create-window` is checked at.
   void SetScale(double scale) { scale_ = scale; }
 
-  /// Whether the app is the desktop, the only one that may make desktop
-  /// windows (desktop R34).
-  void SetDesktop(bool desktop) { desktop_ = desktop; }
+  /// What the app is, which says whether it may make desktop windows,
+  /// which only the desktop may (desktop R34). The role outlives the trees.
+  void SetRole(const AppRole &role) { role_ = &role; }
 
   /// A fitted window's size and place, once it is laid out: its tree and
   /// place in both copies.
@@ -428,7 +429,7 @@ class SceneTrees {
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   double scale_;
-  bool desktop_ = false;
+  const AppRole *role_ = nullptr;
   /// Changes applied since the last commit.
   std::size_t changes_ = 0;
   std::map<WindowId, Pending> pending_;

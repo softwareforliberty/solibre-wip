@@ -407,7 +407,7 @@ std::expected<void, std::string> SceneTrees::Handle(
 std::optional<std::string> SceneTrees::DesktopWindowProblem(
     const protocol::app::CreateWindow &m) const {
   using protocol::app::WindowKind;
-  if (!desktop_) {
+  if (role_ == nullptr || !role_->Desktop()) {
     return "a desktop window from an app that is not the desktop";
   }
   const auto count = std::ranges::count_if(pending_, [&m](const auto &entry) {

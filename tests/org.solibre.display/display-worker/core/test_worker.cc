@@ -1,6 +1,6 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
 // R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
-// R49
+// R27, R28, R33, R34, R39, R49
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -1793,9 +1793,110 @@ void TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards() {
   }
 }
 
+// The log without the pings that follow what the app is sent (R48).
+Log WithoutPings(const Log &log) {
+  Log kept;
+  for (const std::string &entry : log) {
+    if (!entry.starts_with("app ping")) {
+      kept.push_back(entry);
+    }
+  }
+  return kept;
+}
+
+// A desktop worker with its first handshake done and the app joined.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain triple that the cases read.
+struct DesktopRig {
+  DesktopRig() : worker(output, unicode) {
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+    Join(worker);
+    output.ForgetLog();
+  }
+
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: desktop R27, R33, R34: the core's desktop messages reach the
+// desktop as the app interface's.
+void TestTheCoresDesktopMessagesReachTheDesktop() {
+  DesktopRig rig;
+  Expect(
+      rig.worker.OnCore(worker::FoundApp{0, 2, "org.a.0", "App 0", "/a0", ""})
+          .has_value());
+  Expect(rig.worker.OnCore(worker::AppState{0, worker::RunState::kRunning, 1})
+             .has_value());
+  Expect(rig.worker.OnCore(worker::FocusedApp{0, true}).has_value());
+  Expect(rig.worker.OnCore(worker::FocusedMenu{0, "File", {}}).has_value());
+  Expect(rig.worker.OnCore(worker::FocusedMenusEnd{}).has_value());
+  Expect(rig.worker.OnCore(worker::Dismiss{}).has_value());
+  Expect(WithoutPings(rig.output.Log()) ==
+         (Log{"app found-app 0 of 2 org.a.0", "app app-state 0 running 1",
+              "app focused-app 0 settings", "app focused-menu 0 File",
+              "app focused-menus-end", "app dismiss"}));
+}
+
+// Covers: desktop R28, R39: the desktop's requests reach the core.
+void TestTheDesktopsRequestsReachTheCore() {
+  DesktopRig rig;
+  Apply(rig.worker, app::Activate{1});
+  Apply(rig.worker, app::QuitApp{2});
+  Apply(rig.worker, app::OpenSettings{3});
+  Apply(rig.worker, app::Pick{4, 50});
+  Apply(rig.worker, app::RaiseWindow{6});
+  Expect(rig.output.Log() ==
+         (Log{"core activate 1", "core quit-app 2", "core open-settings 3",
+              "core pick 4 50", "core raise-window 6"}));
+}
+
+// Covers: desktop R28: any app is sent `quit`, `reopen`, `settings` and
+// `picked`, and the app that is not responding gets them when it can.
+void TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked() {
+  Rig rig;
+  Expect(rig.worker.OnCore(worker::Quit{}).has_value());
+  Expect(rig.worker.OnCore(worker::Reopen{}).has_value());
+  Expect(rig.worker.OnCore(worker::Settings{}).has_value());
+  Expect(rig.worker.OnCore(worker::Picked{9}).has_value());
+  Expect(WithoutPings(rig.output.Log()) ==
+         (Log{"app quit", "app reopen", "app settings", "app picked 9"}));
+}
+
+void TestAPickedIsKeptWhileTheAppsConnectionIsFull() {
+  Rig rig;
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Picked{9}).has_value());
+  Expect(rig.output.Log().empty());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(WithoutPings(rig.output.Log()) == Log{"app picked 9"});
+  Expect(!rig.worker.WantsAppWritable());
+}
+
+// Covers: desktop R34: an app that is not the desktop sends no request of the
+// desktop's, and is sent none of its messages.
+void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
+  Rig rig;
+  const auto request = rig.worker.OnApp(app::Activate{0});
+  Expect(!request.has_value());
+  Expect(request.error().find("not the desktop") != std::string::npos);
+  Expect(!rig.worker.OnApp(app::RaiseWindow{1}).has_value());
+  const auto sent = rig.worker.OnCore(worker::Dismiss{});
+  Expect(!sent.has_value());
+  Expect(rig.output.Log().empty());
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheCoresDesktopMessagesReachTheDesktop();
+  TestTheDesktopsRequestsReachTheCore();
+  TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked();
+  TestAPickedIsKeptWhileTheAppsConnectionIsFull();
+  TestAnAppThatIsNotTheDesktopHasNoDesktopMessages();
   TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen();
   TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle();
   TestANewScreenSizeIsSentOnAsANewEnvironment();

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app_outbox.h"
+#include "app_role.h"
 #include "app_session.h"
 #include "core_session.h"
 #include "drawing/theme.h"
@@ -104,6 +105,13 @@ class Worker {
   std::expected<void, std::string> HandleApp(protocol::app::FromApp message);
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);
   std::expected<void, std::string> OnPong(const protocol::app::Pong &pong);
+  /// Gives the app the core's message when the app is sent it (desktop R28,
+  /// R33), and the core the desktop's request that the app's message is, if
+  /// it is one. Whether the message was one of these.
+  std::expected<bool, std::string> RelayToApp(
+      const protocol::worker::FromCore &message);
+  std::expected<bool, std::string> RelayToCore(
+      const protocol::app::FromApp &message);
   /// The event that is ending sent the app its messages: any ping it makes
   /// due goes after them (R48).
   void EndEvent();
@@ -171,6 +179,7 @@ class Worker {
   UnicodeText *text_;
   AppOutbox outbox_;
   PingWatch pings_;
+  AppRole role_;
   SceneTrees trees_;
   std::unique_ptr<AppSession> app_;
   std::unique_ptr<CoreSession> core_;
@@ -179,9 +188,8 @@ class Worker {
   double scale_ = 1;
   bool ready_ = false;
   bool app_gone_ = false;
-  /// Whether the app is the desktop, the bundle folder that started it, and
-  /// the screen's size in units; 0 until the core has said (desktop R42).
-  bool desktop_ = false;
+  /// The bundle folder that started the app, and the screen's size in
+  /// units; 0 until the core has said (desktop R42).
   std::string bundle_;
   int screen_width_ = 0;
   int screen_height_ = 0;

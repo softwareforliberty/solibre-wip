@@ -8,18 +8,69 @@
 #include <vector>
 
 #include "protocol/app.h"
+#include "scene/kept_messages.h"
 
 namespace solibre::display {
 namespace {
 
 namespace app = protocol::app;
 
+// Whether the message is one of a focused set, which a `focused-app` starts.
+bool InFocusedSet(const app::FromWorker &message) {
+  return std::holds_alternative<app::FocusedApp>(message) ||
+         std::holds_alternative<app::FocusedMenu>(message) ||
+         std::holds_alternative<app::FocusedMenusEnd>(message);
+}
+
+// The kept message of an app that a message is, if it is one.
+std::optional<scene::KeptMessage> KeptOf(const app::FromWorker &message) {
+  if (std::holds_alternative<app::Quit>(message)) {
+    return scene::KeptMessage{scene::MessageKind::kQuit, 0};
+  }
+  if (std::holds_alternative<app::Reopen>(message)) {
+    return scene::KeptMessage{scene::MessageKind::kReopen, 0};
+  }
+  if (std::holds_alternative<app::Settings>(message)) {
+    return scene::KeptMessage{scene::MessageKind::kSettings, 0};
+  }
+  if (const auto *picked = std::get_if<app::Picked>(&message)) {
+    return scene::KeptMessage{scene::MessageKind::kPicked, picked->item};
+  }
+  return std::nullopt;
+}
+
+// The message a kept message is.
+app::FromWorker MessageOf(const scene::KeptMessage &kept) {
+  switch (kept.kind) {
+    case scene::MessageKind::kQuit:
+      return app::Quit{};
+    case scene::MessageKind::kReopen:
+      return app::Reopen{};
+    case scene::MessageKind::kSettings:
+      return app::Settings{};
+    case scene::MessageKind::kPicked:
+      break;
+  }
+  return app::Picked{kept.item};
+}
+
+// Whether `kept` is a message of type `Kind` that `message` is too, for the
+// same `key`.
+template <typename Kind, typename Key>
+bool SameKey(const app::FromWorker &kept, const Kind &message, Key key) {
+  const auto *other = std::get_if<Kind>(&kept);
+  return other != nullptr && key(*other) == key(message);
+}
+
 }  // namespace
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
   return std::holds_alternative<app::Edited>(message) ||
          std::holds_alternative<app::RowsWanted>(message) ||
-         std::holds_alternative<app::Resized>(message);
+         std::holds_alternative<app::Resized>(message) ||
+         std::holds_alternative<app::FoundApp>(message) ||
+         std::holds_alternative<app::AppState>(message) ||
+         std::holds_alternative<app::Dismiss>(message) || InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
@@ -34,6 +85,15 @@ bool AppOutbox::Same(const app::FromWorker &kept,
     return other != nullptr && other->window == wanted->window &&
            other->node == wanted->node;
   }
+  if (const auto *found = std::get_if<app::FoundApp>(&message)) {
+    return SameKey(kept, *found, [](const auto &one) { return one.app; });
+  }
+  if (const auto *state = std::get_if<app::AppState>(&message)) {
+    return SameKey(kept, *state, [](const auto &one) { return one.app; });
+  }
+  if (std::holds_alternative<app::Dismiss>(message)) {
+    return std::holds_alternative<app::Dismiss>(kept);
+  }
   const auto *resized = std::get_if<app::Resized>(&message);
   const auto *other = std::get_if<app::Resized>(&kept);
   return resized != nullptr && other != nullptr &&
@@ -41,10 +101,26 @@ bool AppOutbox::Same(const app::FromWorker &kept,
 }
 
 void AppOutbox::Keep(const app::FromWorker &message) {
-  std::erase_if(kept_, [&message](const app::FromWorker &older) {
-    return Same(older, message);
+  // A `focused-app` starts a new focused set, which the one kept is not.
+  const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
+  std::erase_if(kept_, [&](const app::FromWorker &older) {
+    return starts_set ? InFocusedSet(older) : Same(older, message);
   });
   kept_.push_back(message);
+}
+
+bool AppOutbox::SendMessages() {
+  const std::vector<scene::KeptMessage> waiting = messages_.Take();
+  for (std::size_t sent = 0; sent < waiting.size(); ++sent) {
+    if (!output_->ToApp(MessageOf(waiting.at(sent)))) {
+      for (std::size_t rest = sent; rest < waiting.size(); ++rest) {
+        static_cast<void>(
+            messages_.Keep(waiting.at(rest).kind, waiting.at(rest).item));
+      }
+      return false;
+    }
+  }
+  return true;
 }
 
 void AppOutbox::Send(const app::FromWorker &message) {
@@ -54,7 +130,9 @@ void AppOutbox::Send(const app::FromWorker &message) {
   gave_ = true;
   // A message never goes ahead of one kept before it.
   if (WantsWritable() || !output_->ToApp(message)) {
-    if (Keeps(message)) {
+    if (const auto kept = KeptOf(message)) {
+      static_cast<void>(messages_.Keep(kept->kind, kept->item));
+    } else if (Keeps(message)) {
       Keep(message);
     }
   }
@@ -80,6 +158,9 @@ std::optional<std::uint32_t> AppOutbox::OnWritable() {
     taken = ping_;
     ping_.reset();
   }
+  if (!SendMessages()) {
+    return taken;
+  }
   std::size_t sent = 0;
   while (sent < kept_.size() && output_->ToApp(kept_.at(sent))) {
     ++sent;
@@ -93,6 +174,7 @@ bool AppOutbox::TakeGave() { return std::exchange(gave_, false); }
 void AppOutbox::Close() {
   closed_ = true;
   kept_.clear();
+  static_cast<void>(messages_.Take());
   ping_.reset();
 }
 

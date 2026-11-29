@@ -4,6 +4,7 @@
 // The scene trees: the rules of Tree rules and the counts of Limits, the
 // pending and committed copies, the version 2 properties parsed once, the
 // motion messages counted, and what a commit says changed.
+#include "core/app_role.h"
 #include "core/scene_tree.h"
 
 #include <cstddef>
@@ -26,6 +27,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::AppRole;
 using solibre::display::BoxProps;
 using solibre::display::ChangedWindow;
 using solibre::display::CommitResult;
@@ -254,9 +256,14 @@ void TestAChangeIsSeenOnlyAfterTheCommit() {
 
 // ----- The desktop's windows (desktop R34, R35).
 
+const AppRole &TheDesktopsRole() {
+  static const AppRole kRole(true);
+  return kRole;
+}
+
 SceneTrees ForTheDesktop() {
   SceneTrees trees(1);
-  trees.SetDesktop(true);
+  trees.SetRole(TheDesktopsRole());
   return trees;
 }
 

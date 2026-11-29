@@ -38,6 +38,9 @@ class KeptMessages {
   /// Gives everything kept, in the order it was kept, and keeps nothing.
   [[nodiscard]] std::vector<KeptMessage> Take();
 
+  /// Whether nothing is kept.
+  [[nodiscard]] bool Empty() const { return kept_.empty(); }
+
  private:
   std::vector<KeptMessage> kept_;
 };
