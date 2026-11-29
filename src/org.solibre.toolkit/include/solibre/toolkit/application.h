@@ -24,6 +24,7 @@ namespace detail {
 class Connector;
 class CoreAccess;
 class Platform;
+struct WindowSpec;
 }  // namespace detail
 
 /// An app's connection to the display, its event loop and its windows. Every
@@ -114,6 +115,10 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
 
   struct Impl;
 
+  // Makes a window of any kind from a spec, as `CreateWindow` and the
+  // desktop's calls do, after the rules of a new window.
+  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error> MakeWindow(
+      detail::WindowSpec spec);
   [[nodiscard]] std::expected<void, Error> Attach(
       std::unique_ptr<detail::Platform> platform);
   // `Attach`, then the wait for the first `environment` that `Connect` makes.

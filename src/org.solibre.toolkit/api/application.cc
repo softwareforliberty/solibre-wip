@@ -17,6 +17,8 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
+#include "core/desktop_events.h"
+#include "core/desktop_port.h"
 #include "core/events.h"
 #include "core/icons.h"
 #include "core/menu_model.h"
@@ -178,6 +180,25 @@ detail::ImageSet &detail::CoreAccess::Images(Application &application) {
   return application.impl_->images;
 }
 
+detail::DesktopEvents *detail::CoreAccess::Events(Application &application) {
+  return application.impl_->core ? &application.impl_->core->Desktop()
+                                 : nullptr;
+}
+
+detail::DesktopPort *detail::CoreAccess::Requests(Application &application) {
+  return application.impl_->core ? &application.impl_->core->DesktopRequests()
+                                 : nullptr;
+}
+
+bool detail::CoreAccess::IsDesktop(const Application &application) {
+  return application.impl_->environment.desktop;
+}
+
+std::expected<std::reference_wrapper<Window>, Error>
+detail::CoreAccess::MakeWindow(Application &application, WindowSpec spec) {
+  return application.MakeWindow(std::move(spec));
+}
+
 int Application::Run() {
   constexpr int kNotConnectedStatus = 1;
   return impl_->core ? impl_->core->Run() : kNotConnectedStatus;
@@ -245,12 +266,18 @@ void Application::After(std::chrono::milliseconds delay,
 
 std::expected<std::reference_wrapper<Window>, Error> Application::CreateWindow(
     std::string title, Size size, Size minimum, bool resizable) {
+  return MakeWindow(
+      detail::WindowSpec{std::move(title), size, minimum, resizable});
+}
+
+std::expected<std::reference_wrapper<Window>, Error> Application::MakeWindow(
+    detail::WindowSpec spec) {
   if (!impl_->core) {
     return std::unexpected(Error::kNotConnected);
   }
-  detail::WindowSpec spec{std::move(title), size, minimum, resizable};
-  if (const auto fits =
-          detail::WindowModel::CheckWindow(spec, impl_->core->WindowCount());
+  if (const auto fits = detail::WindowModel::CheckWindow(
+          spec, impl_->core->WindowCount(),
+          impl_->core->WindowCountOf(spec.kind));
       !fits) {
     return std::unexpected(fits.error());
   }

@@ -19,6 +19,7 @@
 #include "events.h"
 #include "node_state.h"
 #include "ports.h"
+#include "protocol/app.h"
 #include "scene/rules.h"
 
 namespace solibre::toolkit::detail {
@@ -48,6 +49,18 @@ class PendingChanges {
   std::size_t count_ = 0;
 };
 
+/// The kinds of window: only the desktop makes any but a normal one.
+enum class WindowKind : std::uint8_t {
+  /// An app's own window.
+  kNormal,
+  /// The menu bar.
+  kBar,
+  /// The dock.
+  kDock,
+  /// A menu, fitted to its content below an anchor in the bar.
+  kMenu,
+};
+
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 
@@ -61,6 +74,12 @@ struct WindowSpec {
   Size minimum;
   /// Whether the user may resize the window.
   bool resizable = false;
+  /// The kind of window: only the desktop makes any but a normal one.
+  WindowKind kind = WindowKind::kNormal;
+  /// Where a bar or a dock is, in units from the screen's corner.
+  Point at{0, 0};
+  /// The node of the bar a menu is placed below, or -1 for none.
+  int anchor = -1;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -80,12 +99,16 @@ class WindowModel {
   WindowModel &operator=(WindowModel &&) = delete;
 
   /// Tests the rules of a new window: that `windows` windows exist already,
-  /// its title and sides, and its minimum size.
+  /// of which `of_kind` are of its kind, its title and sides, and its minimum
+  /// size; for a desktop kind, the floor of its kind and the desktop's limit
+  /// on its windows in place of the minimum size.
   [[nodiscard]] static std::expected<void, Error> CheckWindow(
-      const WindowSpec &spec, std::size_t windows);
+      const WindowSpec &spec, std::size_t windows, std::size_t of_kind = 0);
 
   /// The window's id.
   [[nodiscard]] std::uint32_t Id() const { return id_; }
+  /// The window's kind.
+  [[nodiscard]] WindowKind Kind() const { return spec_.kind; }
   /// What hears the worker's messages for the window.
   [[nodiscard]] WindowEvents *Events() const { return events_; }
   /// The window's size, as the worker last said it.
@@ -160,6 +183,8 @@ class WindowModel {
   void EmitAll(NodeState &node, std::vector<Outbound> &out);
   [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
   void Describe(const NodeState &node, std::vector<Outbound> &out) const;
+  // The message that makes the window, at the latest size.
+  [[nodiscard]] display::protocol::app::CreateWindow Creation() const;
 
   std::uint32_t id_;
   WindowSpec spec_;

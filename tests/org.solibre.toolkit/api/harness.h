@@ -53,7 +53,9 @@ inline constexpr Size kMinimum{360, 480};
 /// what each wait gives.
 class Harness {
  public:
-  Harness() {
+  /// An application whose worker's `environment` says it is the desktop's
+  /// connection when `desktop` is true.
+  explicit Harness(bool desktop = false) : desktop_(desktop) {
     auto fake = std::make_unique<FakePlatform>();
     platform_ = fake.get();
     solibre::testing::Expect(
@@ -75,7 +77,7 @@ class Harness {
   /// `later` messages, one to a wait, and then the connection ends. The
   /// status `Run` gave.
   int Run(std::vector<detail::Received> later = {}, std::uint32_t session = 0) {
-    platform_->script.push_back(Handshake(session));
+    platform_->script.push_back(Handshake(session, desktop_));
     for (auto &batch : later) {
       platform_->script.push_back(std::move(batch));
     }
@@ -85,6 +87,7 @@ class Harness {
  private:
   Application app_;
   FakePlatform *platform_ = nullptr;
+  bool desktop_;
 };
 
 /// Whether `result` is a failure, and with `error`.

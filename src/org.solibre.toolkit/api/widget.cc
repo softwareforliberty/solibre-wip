@@ -1,5 +1,6 @@
 #include <solibre/toolkit/widget.h>
 
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <string>
@@ -11,8 +12,18 @@
 #include "core/edits.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
+#include "core/window_model.h"
+#include "core_access.h"
 
 namespace solibre::toolkit {
+
+const detail::WindowModel *detail::CoreAccess::WindowOf(const Widget &widget) {
+  return widget.node_->State().Window();
+}
+
+std::uint32_t detail::CoreAccess::NodeId(const Widget &widget) {
+  return widget.node_->State().Id();
+}
 
 Widget::Widget(std::unique_ptr<detail::WidgetNode> node)
     : node_(std::move(node)) {}

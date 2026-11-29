@@ -18,6 +18,7 @@
 namespace solibre::toolkit {
 
 namespace detail {
+class CoreAccess;
 class WidgetNode;
 }  // namespace detail
 
@@ -112,6 +113,7 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   friend class ProgressBar;
   friend class ScrollView;
   friend class Window;
+  friend class detail::CoreAccess;
 
   std::unique_ptr<detail::WidgetNode> node_;
 };

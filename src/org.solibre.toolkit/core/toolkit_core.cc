@@ -48,10 +48,17 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       app_(&app),
       timers_(platform.Time()),
       posts_(platform.Wakeup()),
-      dispatch_(windows_, closing_) {}
+      dispatch_(windows_, closing_),
+      requests_(changes_) {}
 
 void ToolkitCore::Register(WindowModel &model) {
   windows_[model.Id()] = &model;
+}
+
+std::size_t ToolkitCore::WindowCountOf(WindowKind kind) const {
+  return static_cast<std::size_t>(std::ranges::count_if(
+      windows_,
+      [kind](const auto &entry) { return entry.second->Kind() == kind; }));
 }
 
 void ToolkitCore::Unregister(std::uint32_t window) {
@@ -191,7 +198,7 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     app_->OnSettings();
   } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
     app_->Picked(picked->item);
-  } else {
+  } else if (!desktop_.Handle(message)) {
     dispatch_.Handle(message);
   }
 }
@@ -219,6 +226,7 @@ void ToolkitCore::Flush() {
     }
   }
   std::ranges::move(app_->FlushMenus(), std::back_inserter(transaction));
+  std::ranges::move(requests_.Flush(), std::back_inserter(transaction));
   for (const std::uint32_t id : closing_) {
     const auto found = windows_.find(id);
     if (found != windows_.end() && found->second->Created()) {

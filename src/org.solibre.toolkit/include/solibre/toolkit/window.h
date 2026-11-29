@@ -20,6 +20,7 @@
 namespace solibre::toolkit {
 
 namespace detail {
+class CoreAccess;
 class WindowNode;
 }  // namespace detail
 
@@ -74,6 +75,7 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
 
  private:
   friend class Application;
+  friend class detail::CoreAccess;
 
   explicit Window(std::unique_ptr<detail::WindowNode> node);
   [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(

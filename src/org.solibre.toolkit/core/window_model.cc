@@ -145,6 +145,27 @@ int DepthOf(const NodeState &node) {
   return depth;
 }
 
+// The app interface's kind of window.
+app::WindowKind ProtocolKindOf(WindowKind kind) {
+  switch (kind) {
+    case WindowKind::kNormal:
+      return app::WindowKind::kNormal;
+    case WindowKind::kBar:
+      return app::WindowKind::kBar;
+    case WindowKind::kDock:
+      return app::WindowKind::kDock;
+    case WindowKind::kMenu:
+      break;
+  }
+  return app::WindowKind::kMenu;
+}
+
+// Whether `value` is within the bounds of a field of the app interface.
+template <typename Bounds>
+bool InBounds(const Bounds &bounds, int value) {
+  return value >= bounds.min && value <= bounds.max;
+}
+
 }  // namespace
 
 Error ErrorFor(scene::Rule rule) {
@@ -225,7 +246,8 @@ WindowModel::~WindowModel() {
   }
 }
 
-Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows) {
+Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows,
+                                std::size_t of_kind) {
   if (const auto room = Mapped(scene::CheckWindowCount(windows)); !room) {
     return room;
   }
@@ -236,9 +258,29 @@ Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows) {
       spec.size.height > app::kCreateWindowHeight.max) {
     return std::unexpected(Error::kWindowTooWide);
   }
-  return Mapped(scene::CheckWindowMinimum(spec.minimum.width,
-                                          spec.minimum.height, spec.size.width,
-                                          spec.size.height));
+  if (spec.kind == WindowKind::kNormal) {
+    return Mapped(scene::CheckWindowMinimum(spec.minimum.width,
+                                            spec.minimum.height,
+                                            spec.size.width, spec.size.height));
+  }
+  // The desktop's windows: its limit on each kind, a place on the screen, and
+  // the floor of the kind, which a menu fitted to its content, sized 0, has
+  // none of.
+  const std::size_t most = spec.kind == WindowKind::kMenu ? 2 : 1;
+  if (of_kind >= most) {
+    return std::unexpected(Error::kTooManyDesktopWindows);
+  }
+  if (!InBounds(app::kCreateWindowX, spec.at.x) ||
+      !InBounds(app::kCreateWindowY, spec.at.y)) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (spec.kind == WindowKind::kMenu) {
+    return {};
+  }
+  return Mapped(scene::CheckWindowSize(
+      spec.kind == WindowKind::kBar ? scene::WindowKind::kBar
+                                    : scene::WindowKind::kDock,
+      spec.size.width, spec.size.height, spec.minimum.width));
 }
 
 Result WindowModel::SetTitle(std::string title) {
@@ -534,11 +576,7 @@ std::vector<Outbound> WindowModel::Flush() {
     return out;
   }
   if (!created_) {
-    out.push_back(
-        {Message{app::CreateWindow{id_, spec_.title, size_.width, size_.height,
-                                   spec_.minimum.width, spec_.minimum.height,
-                                   spec_.resizable}},
-         nullptr});
+    out.push_back({Message{Creation()}, nullptr});
     created_ = true;
   }
   if (title_dirty_) {
@@ -564,10 +602,7 @@ std::vector<Outbound> WindowModel::Flush() {
 
 std::vector<Outbound> WindowModel::Replay() {
   std::vector<Outbound> out;
-  out.push_back({app::CreateWindow{id_, spec_.title, size_.width, size_.height,
-                                   spec_.minimum.width, spec_.minimum.height,
-                                   spec_.resizable},
-                 nullptr});
+  out.push_back({Creation(), nullptr});
   created_ = true;
   title_dirty_ = false;
   removed_.clear();
@@ -588,6 +623,20 @@ std::vector<Outbound> WindowModel::Replay() {
     node->motions_out_.clear();
   }
   return out;
+}
+
+app::CreateWindow WindowModel::Creation() const {
+  return app::CreateWindow{id_,
+                           spec_.title,
+                           size_.width,
+                           size_.height,
+                           spec_.minimum.width,
+                           spec_.minimum.height,
+                           spec_.resizable,
+                           ProtocolKindOf(spec_.kind),
+                           spec_.at.x,
+                           spec_.at.y,
+                           spec_.anchor};
 }
 
 Message WindowModel::Destroy() const { return app::DestroyWindow{id_}; }

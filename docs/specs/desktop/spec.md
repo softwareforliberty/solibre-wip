@@ -446,7 +446,12 @@ developer through `make run` and `make smoke-test`.
   premultiplied pixels with `alpha` true. `Connect` returns once the first
   `environment` has come. The `Desktop` calls work only on the desktop's
   connection, as that `environment`'s `desktop` says, giving
-  `Error::kNotDesktop` elsewhere.
+  `Error::kNotDesktop` elsewhere. The desktop's messages that come before
+  their handler is set, from `Connect` on, are kept: setting `OnFoundApp`
+  first calls it with each found app, `OnAppState` with each app's latest
+  state, and `OnFocusedApp` with the latest focused set. A `dismiss` that
+  comes before `OnDismiss` is set is dropped, since no menu the desktop
+  opened can be shown then.
 
 ### Files
 
@@ -772,8 +777,8 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `List` | `OnRowDropped(row)`, called with a row's number just before the list destroys the widget its builder made for that row, as the worker stops wanting it or a smaller `SetRowCount` takes it, and for a widget the list can't place, whose destruction has begun by then; so an app holding that widget can forget it; not called when the list itself is destroyed |
 | `Button` | `SetContent(widget)`, replacing the button's text with `widget` (such as a `Row` of an image and a label), which `SetText` replaces again; a control anywhere in it gives `kControlUnderButton`; `SetFill` (as `Column`'s, its hovered, pressed and disabled looks resolved from that role as the worker resolves a button's), `SetRadius`, `SetPadding`; `OnHovered(bool)`, called with true when the pointer comes onto the button and false when it leaves (`hovered`) |
 | `Window` | `SetTitle(title)` (`set-title`; a title `create-window` wouldn't take gives `kOutOfRange`); `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
-| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; making `bar` and `dock` windows at a place, and `CreateMenuWindow(anchor)` a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `Error::kAnchorNotInBar` for a widget outside it and `Error::kTooManyMenuWindows` past [Limits](#limits)' 2, and making nothing |
-| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyMenuWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a window below its kind's floor, R35) |
+| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), each first given what came before it (R51), and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; `RaiseWindow(window)` (`raise-window`, R39; a `bar`, `dock` or `menu` window gives `kOutOfRange`); `CreateWindow(kind, at, size)` making a `bar` or `dock` window at a place; `CreateMenuWindow(anchor)` making a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `kAnchorNotInBar` for a widget outside it; a second `bar` or `dock`, or a third `menu`, gives `kTooManyDesktopWindows` ([Limits](#limits)); each failing call making nothing |
+| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyDesktopWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a window below its kind's floor, R35) |
 
 ### Theme additions
 
@@ -1068,3 +1073,6 @@ None.
 | 2026-11-29 | Toolkit API | `Button::SetContent(widget)` replaces the button's text, which `SetText` replaces again; a control anywhere in the content gives `kControlUnderButton` | rebuild-4 entry 32 (spike S6, spike-1 spec-reviewer 9, architecture-reviewer 9) |
 | 2026-11-29 | Toolkit API, Assumptions | `List::OnRowDropped`, so Files can restyle a selected row in place (unattended decision) | rebuild-4 entry 32 (spike S38: spike-2 spec-reviewer 4, bug-reviewer 1) |
 | 2026-11-29 | Toolkit API | `List::OnRowDropped` is also called for a built widget the list can't place, after its destruction has begun | rebuild-4 entry 32 (spike S45: spike-spec-3 architecture-reviewer 2) |
+| 2026-11-29 | R51, Toolkit API | The desktop's messages before their handler are kept from `Connect` on and given when it is set: each found app, each app's latest state, the latest focused set | rebuild-4 entry 33 (spike S8: spike-1 spec-reviewer 11, architecture-reviewer 6) |
+| 2026-11-29 | R51, Toolkit API | A `dismiss` before `OnDismiss` is set is dropped | rebuild-4 entry 33 (spike S31: spike-spec-1 spec-reviewer 6) |
+| 2026-11-29 | Toolkit API | `Desktop::RaiseWindow`, `CreateWindow` and `CreateMenuWindow` in the table; `kTooManyMenuWindows` becomes `kTooManyDesktopWindows`, also for a second `bar` or `dock` | rebuild-4 entry 33 (spike-1 spec-reviewer 4, 9) |

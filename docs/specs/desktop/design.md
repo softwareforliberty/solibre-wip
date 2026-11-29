@@ -1140,3 +1140,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Toolkit | The spike's toolkit calls listed; a button's content is one widget (`SetContent`) | rebuild-4 entry 32 (spike-1 architecture-reviewer 9, spec-reviewer 9) |
 | 2026-11-29 | Toolkit | `Hovered` is `NodeEvents`', pure virtual | rebuild-4 entry 32 (spike-2 architecture-reviewer 4; spike-fix-report 8) |
 | 2026-11-29 | Toolkit, Files, Testing | `OnRowDropped` for every widget the list destroys but in `~List`, an unplaceable one included; Files' row buttons kept in the per-list record | rebuild-4 entry 32 (spike-spec-3 architecture-reviewer 2) |
+| 2026-11-29 | Toolkit | `DesktopEvents` keeps the desktop's early messages; `Desktop` over `detail::DesktopPort`, both owned by `ToolkitCore` and reached through `detail::CoreAccess` | rebuild-4 entry 33 (spike D8: spike-1 architecture-reviewer 6, spec-reviewer 11) |

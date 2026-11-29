@@ -39,6 +39,7 @@ using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::PendingChanges;
 using solibre::toolkit::detail::Placement;
 using solibre::toolkit::detail::Properties;
+using solibre::toolkit::detail::WindowKind;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
@@ -1060,6 +1061,99 @@ void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
   Expect(WindowModel::CheckWindow(titled, 0).has_value());
 }
 
+// A desktop window of the kind, as the desktop makes it.
+WindowSpec Desktop(WindowKind kind, Size size) {
+  WindowSpec spec{"Desktop", size, {64, 64}, false};
+  spec.kind = kind;
+  return spec;
+}
+
+// Covers: desktop R34, R35, R65: a bar or a dock has the floor of its kind
+// and no minimum of its own, and the desktop has one of each and two menus.
+void TestADesktopWindowHasItsKindsFloorAndLimit() {
+  const auto bar = Desktop(WindowKind::kBar, {1280, 28});
+  Expect(WindowModel::CheckWindow(bar, 0, 0).has_value());
+  Expect(Refused(WindowModel::CheckWindow(bar, 0, 1),
+                 Error::kTooManyDesktopWindows));
+  Expect(Refused(WindowModel::CheckWindow(bar, 8, 0), Error::kTooManyWindows));
+  Expect(WindowModel::CheckWindow(Desktop(WindowKind::kDock, {1, 1}), 0, 0)
+             .has_value());
+  Expect(Refused(
+      WindowModel::CheckWindow(Desktop(WindowKind::kDock, {1, 0}), 0, 0),
+      Error::kWindowTooSmall));
+  Expect(Refused(
+      WindowModel::CheckWindow(Desktop(WindowKind::kBar, {0, 28}), 0, 0),
+      Error::kWindowTooSmall));
+  Expect(Refused(
+      WindowModel::CheckWindow(Desktop(WindowKind::kBar, {4097, 28}), 0, 0),
+      Error::kWindowTooWide));
+  WindowSpec untitled = bar;
+  untitled.title = "";
+  Expect(Refused(WindowModel::CheckWindow(untitled, 0, 0), Error::kOutOfRange));
+}
+
+// Covers: desktop R35, R65: a menu window is fitted, so it has no size, and
+// the desktop has two.
+void TestAMenuWindowIsFittedAndTheDesktopHasTwo() {
+  WindowSpec menu = Desktop(WindowKind::kMenu, {0, 0});
+  menu.anchor = 3;
+  Expect(WindowModel::CheckWindow(menu, 0, 0).has_value());
+  Expect(WindowModel::CheckWindow(menu, 2, 1).has_value());
+  Expect(Refused(WindowModel::CheckWindow(menu, 2, 2),
+                 Error::kTooManyDesktopWindows));
+}
+
+// Covers: desktop R35: a bar or a dock is placed on the screen.
+void TestADesktopWindowsPlaceIsWithinTheScreensBounds() {
+  WindowSpec bar = Desktop(WindowKind::kBar, {1280, 28});
+  bar.at = {8192, 8192};
+  Expect(WindowModel::CheckWindow(bar, 0, 0).has_value());
+  bar.at = {8193, 0};
+  Expect(Refused(WindowModel::CheckWindow(bar, 0, 0), Error::kOutOfRange));
+  bar.at = {0, 8193};
+  Expect(Refused(WindowModel::CheckWindow(bar, 0, 0), Error::kOutOfRange));
+  bar.at = {-1, 0};
+  Expect(Refused(WindowModel::CheckWindow(bar, 0, 0), Error::kOutOfRange));
+}
+
+// Covers: desktop R35: the creation carries the kind, the place and the
+// anchor, the first time and in a replay.
+void TestTheCreationCarriesTheKindThePlaceAndTheAnchor() {
+  PendingChanges pending;
+  FakeWindowEvents events;
+  WindowSpec spec = Desktop(WindowKind::kMenu, {0, 0});
+  spec.at = {30, 40};
+  spec.anchor = 5;
+  WindowModel model{2, spec, &events, pending};
+  Expect(model.Kind() == WindowKind::kMenu);
+
+  const auto flushed = model.Flush();
+  Expect(!flushed.empty() && Is<app::CreateWindow>(flushed.at(0)));
+  const auto replayed = model.Replay();
+  Expect(!replayed.empty() && Is<app::CreateWindow>(replayed.at(0)));
+  for (const auto &out : {flushed, replayed}) {
+    if (out.empty() || !Is<app::CreateWindow>(out.at(0))) {
+      continue;
+    }
+    const auto &create = As<app::CreateWindow>(out.at(0));
+    Expect(create.kind == app::WindowKind::kMenu);
+    Expect(create.x == 30 && create.y == 40);
+    Expect(create.anchor == 5);
+    Expect(create.width == 0 && create.height == 0);
+  }
+}
+
+// Covers: desktop R35: a normal window is `normal`, at no place, anchored to
+// nothing.
+void TestANormalWindowIsSentAsNormalWithNoAnchor() {
+  Window window;
+  const auto out = window.Send();
+  const auto &create = As<app::CreateWindow>(out.at(0));
+  Expect(create.kind == app::WindowKind::kNormal);
+  Expect(create.x == 0 && create.y == 0 && create.anchor == -1);
+  Expect(window.model.Kind() == WindowKind::kNormal);
+}
+
 // The titles the `set-title` messages carry, and the title of the creation.
 std::vector<std::string> Titles(const std::vector<Outbound> &out) {
   std::vector<std::string> titles;
@@ -1339,6 +1433,11 @@ int main() {
   TestATransitionOfDurationZeroRemovesItAndAStopRemovesAnAnimation();
   TestAMotionSentBeforeTheNodeJoinsIsSentWithItsAdd();
   TestWindowRulesAreCheckedBeforeAWindowIsMade();
+  TestADesktopWindowHasItsKindsFloorAndLimit();
+  TestAMenuWindowIsFittedAndTheDesktopHasTwo();
+  TestADesktopWindowsPlaceIsWithinTheScreensBounds();
+  TestTheCreationCarriesTheKindThePlaceAndTheAnchor();
+  TestANormalWindowIsSentAsNormalWithNoAnchor();
   TestATitleSetAfterTheWindowIsSentIsSentOnceAsSetTitle();
   TestTheLatestTitleIsInTheCreationAndInAReplay();
   TestATitleThatBreaksARuleIsRefusedAndChangesNothing();

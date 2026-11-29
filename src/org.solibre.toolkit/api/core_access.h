@@ -5,15 +5,24 @@
 #ifndef SOLIBRE_TOOLKIT_API_CORE_ACCESS_H_
 #define SOLIBRE_TOOLKIT_API_CORE_ACCESS_H_
 
+#include <cstdint>
+#include <expected>
+#include <functional>
 #include <set>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/widget.h>
+#include <solibre/toolkit/window.h>
 
+#include "core/desktop_events.h"
+#include "core/desktop_port.h"
 #include "core/icons.h"
 #include "core/menu_model.h"
 #include "core/ports.h"
+#include "core/window_model.h"
 
 namespace solibre::toolkit::detail {
 
@@ -49,6 +58,24 @@ class CoreAccess {
   [[nodiscard]] static IconCache &Icons(Application &application);
   /// The images that show an icon.
   [[nodiscard]] static ImageSet &Images(Application &application);
+  /// What hears the desktop's messages; null before it is connected.
+  [[nodiscard]] static DesktopEvents *Events(Application &application);
+  /// What takes the desktop's requests; null before it is connected.
+  [[nodiscard]] static DesktopPort *Requests(Application &application);
+  /// Whether the latest `environment` says this is the desktop's connection.
+  [[nodiscard]] static bool IsDesktop(const Application &application);
+  /// Makes a window of any kind, which the application owns, after the rules
+  /// of a new window.
+  [[nodiscard]] static std::expected<std::reference_wrapper<Window>, Error>
+  MakeWindow(Application &application, WindowSpec spec);
+  /// The id the worker knows the window by.
+  [[nodiscard]] static std::uint32_t WindowId(const Window &window);
+  /// The kind of the window.
+  [[nodiscard]] static WindowKind KindOf(const Window &window);
+  /// The model of the window the widget is in, or null when it is in none.
+  [[nodiscard]] static const WindowModel *WindowOf(const Widget &widget);
+  /// The id of the widget's node in its window.
+  [[nodiscard]] static std::uint32_t NodeId(const Widget &widget);
 };
 
 }  // namespace solibre::toolkit::detail

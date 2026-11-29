@@ -59,13 +59,14 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 23> kNames{
+constexpr std::array<std::string_view, 28> kNames{
     "hello",      "join",           "create-window", "destroy-window",
     "node-add",   "set-box",        "set-text",      "set-surface",
     "set-region", "node-remove",    "commit",        "set-button",
     "set-scroll", "set-list",       "set-field",     "set-transition",
     "animate",    "stop-animation", "pong",          "set-app",
-    "set-menu",   "remove-menu",    "set-title"};
+    "set-menu",   "remove-menu",    "set-title",     "activate",
+    "quit-app",   "open-settings",  "pick",          "raise-window"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -769,6 +770,71 @@ void TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows() {
   Expect(loop.platform.Sent().empty());
 }
 
+// Covers: desktop R51: the desktop's six messages reach what hears them, one
+// call for a whole focused set, and what came before a handler is given to it.
+void TestTheDesktopsMessagesReachItsEvents() {
+  Loop loop;
+  std::vector<std::string> heard;
+  (void)loop.Connect();
+  (void)loop.core.Turn(
+      Messages({app::FoundApp{1, 2, "org.b", "b", "/b", ""},
+                app::AppState{1, app::RunState::kRunning, 2}, app::Dismiss{}}));
+  loop.core.Desktop().OnFoundApp(
+      [&heard](const solibre::toolkit::FoundAppInfo &found) {
+        heard.push_back("found " + found.name);
+      });
+  loop.core.Desktop().OnAppState(
+      [&heard](const solibre::toolkit::AppStateInfo &state) {
+        heard.push_back("state " + std::to_string(state.windows));
+      });
+  loop.core.Desktop().OnFocusedApp(
+      [&heard](const solibre::toolkit::FocusedAppInfo &focused) {
+        heard.push_back("focused " + std::to_string(focused.menus.size()));
+      });
+  loop.core.Desktop().OnDismiss([&heard] { heard.emplace_back("dismiss"); });
+  Expect(heard == (std::vector<std::string>{"found b", "state 2"}));
+
+  (void)loop.core.Turn(
+      Messages({app::FocusedApp{0, true}, app::FocusedMenu{0, "File", {}},
+                app::FocusedMenu{1, "Edit", {}}, app::FocusedMenusEnd{},
+                app::Dismiss{}}));
+
+  Expect(heard == (std::vector<std::string>{"found b", "state 2", "focused 2",
+                                            "dismiss"}));
+}
+
+// Covers: desktop R51, R65: the desktop's requests join the turn's
+// transaction after the windows' changes and the menus, and are not sent
+// again.
+void TestTheDesktopsRequestsJoinTheTurnsTransactionAfterTheMenus() {
+  Loop loop;
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  loop.app.waiting_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
+  Expect(loop.core.DesktopRequests().Activate(1).has_value());
+  Expect(loop.core.DesktopRequests().Pick(1, 9).has_value());
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+
+  Expect(Trace(loop.platform) == "set-menu activate pick commit");
+  loop.platform.ClearSent();
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.platform.Sent().empty());
+}
+
+// Covers: desktop R51: a request made before the session is held with the
+// first transaction.
+void TestARequestBeforeTheSessionIsHeldUntilIt() {
+  Loop loop;
+  Expect(loop.core.DesktopRequests().QuitApp(2).has_value());
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.platform.Sent().empty());
+
+  Expect(!loop.Connect().has_value());
+
+  Expect(Trace(loop.platform) == "hello join quit-app commit");
+}
+
 // Covers: desktop R49: a turn with only a menu change is one transaction.
 void TestAMenuChangeAloneIsOneTransaction() {
   Loop loop;
@@ -899,6 +965,9 @@ int main() {
   TestReopenSettingsAndEnvironmentAreGivenToTheApp();
   TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows();
   TestAMenuChangeAloneIsOneTransaction();
+  TestTheDesktopsMessagesReachItsEvents();
+  TestTheDesktopsRequestsJoinTheTurnsTransactionAfterTheMenus();
+  TestARequestBeforeTheSessionIsHeldUntilIt();
   TestANewSessionIsSentTheMenusInTheReplay();
   TestAReplayOfWindowsAndMenusIsSplitWithinTheLimit();
   TestAPickedItemIsGivenToTheApp();

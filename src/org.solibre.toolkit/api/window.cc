@@ -1,5 +1,6 @@
 #include <solibre/toolkit/window.h>
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -13,6 +14,8 @@
 #include "core/edits.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
+#include "core/window_model.h"
+#include "core_access.h"
 #include "window_node.h"
 
 namespace solibre::toolkit {
@@ -37,6 +40,14 @@ std::expected<std::reference_wrapper<Widget>, Error> Window::Place(
   }
   node_->Content() = std::move(content);
   return std::ref(*node_->Content());
+}
+
+std::uint32_t detail::CoreAccess::WindowId(const Window &window) {
+  return window.node_->Model().Id();
+}
+
+detail::WindowKind detail::CoreAccess::KindOf(const Window &window) {
+  return window.node_->Model().Kind();
 }
 
 std::expected<void, Error> Window::SetTitle(std::string title) {

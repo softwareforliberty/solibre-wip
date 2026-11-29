@@ -4,9 +4,12 @@
 #define SOLIBRE_TOOLKIT_TYPES_H_
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace solibre::toolkit {
 
@@ -279,6 +282,102 @@ struct Key {
 
   /// Whether both keys are the same.
   bool operator==(const Key &other) const = default;
+};
+
+/// A place on the screen, in logical units (desktop R35).
+struct Point {
+  /// Across.
+  int x = 0;
+  /// Down.
+  int y = 0;
+
+  /// Whether both places are the same.
+  bool operator==(const Point &other) const = default;
+};
+
+/// An app the core found, as the desktop is told of it (`found-app`, desktop
+/// R51).
+struct FoundAppInfo {
+  /// Its place in dock order, from 0.
+  std::size_t app = 0;
+  /// How many apps were found.
+  std::size_t count = 0;
+  /// Its app id.
+  std::string id;
+  /// Its name.
+  std::string name;
+  /// Its bundle folder's path.
+  std::string bundle;
+  /// The name of its icon, which is empty for none.
+  std::string icon;
+
+  /// Whether both are the same.
+  bool operator==(const FoundAppInfo &other) const = default;
+};
+
+/// Whether an app runs, as the desktop is told of it.
+enum class AppRunState : std::uint8_t {
+  /// It does not run.
+  kStopped,
+  /// It was started and has shown no window yet.
+  kStarting,
+  /// It runs.
+  kRunning,
+  /// It runs and does not answer.
+  kNotResponding,
+};
+
+/// An app's state and its window count (`app-state`).
+struct AppStateInfo {
+  /// Its place in dock order.
+  std::size_t app = 0;
+  /// Whether it runs.
+  AppRunState state = AppRunState::kStopped;
+  /// How many windows it has.
+  std::size_t windows = 0;
+
+  /// Whether both are the same.
+  bool operator==(const AppStateInfo &other) const = default;
+};
+
+/// An item of a menu the focused app declared.
+struct MenuItemInfo {
+  /// Its id, 0 for a separator.
+  std::uint32_t item = 0;
+  /// Its title, empty for a separator.
+  std::string title;
+  /// Whether it can be picked.
+  bool enabled = true;
+  /// Its shortcut, or empty.
+  std::string shortcut;
+
+  /// Whether both are the same.
+  bool operator==(const MenuItemInfo &other) const = default;
+};
+
+/// A further menu of the focused app.
+struct MenuInfo {
+  /// Its title.
+  std::string title;
+  /// Its items, in order.
+  std::vector<MenuItemInfo> items;
+
+  /// Whether both are the same.
+  bool operator==(const MenuInfo &other) const = default;
+};
+
+/// The focused app, its Settings state and its further menus
+/// (`focused-app`, its `focused-menu`s and `focused-menus-end`).
+struct FocusedAppInfo {
+  /// Its place in dock order, or none.
+  std::optional<std::size_t> app;
+  /// Whether it handles Settings.
+  bool settings = false;
+  /// Its further menus, in order.
+  std::vector<MenuInfo> menus;
+
+  /// Whether both are the same.
+  bool operator==(const FocusedAppInfo &other) const = default;
 };
 
 /// What the app learns of the screen it is on (desktop R51).

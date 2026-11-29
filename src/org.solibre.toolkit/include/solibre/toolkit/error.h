@@ -84,6 +84,12 @@ enum class Error : std::uint8_t {
   /// An icon whose size is not 1 to 48 units, whose name is not a file name,
   /// or whose rasters cannot be read or are another size (desktop R37).
   kIconUnreadable,
+  /// A call only the desktop's connection may make (desktop R51).
+  kNotDesktop,
+  /// A menu window anchored to a widget that is not in the bar's window.
+  kAnchorNotInBar,
+  /// A second bar or dock window, or a third menu window.
+  kTooManyDesktopWindows,
 };
 
 }  // namespace solibre::toolkit

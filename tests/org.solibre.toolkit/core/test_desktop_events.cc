@@ -1,0 +1,286 @@
+// Covers: desktop R51
+//
+// The desktop's messages as the toolkit's values: given to a handler as they
+// come, kept until a handler is set (the newest of each app, the newest whole
+// focused set) and given to it then, and a `dismiss` before its handler
+// dropped.
+#include "core/desktop_events.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/types.h"
+
+// The numbers are places in dock order, counts and item ids.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::AppRunState;
+using solibre::toolkit::AppStateInfo;
+using solibre::toolkit::FocusedAppInfo;
+using solibre::toolkit::FoundAppInfo;
+using solibre::toolkit::MenuInfo;
+using solibre::toolkit::MenuItemInfo;
+using solibre::toolkit::detail::DesktopEvents;
+
+app::FoundApp Found(std::uint32_t place, const std::string &name) {
+  return app::FoundApp{place,         3, "org." + name, name, "/bundle/" + name,
+                       name + "-icon"};
+}
+
+app::AppState State(std::uint32_t place, app::RunState state,
+                    std::uint32_t windows) {
+  return app::AppState{place, state, windows};
+}
+
+// A focused set of the app with one menu of one item, the whole of it.
+void FocusSet(DesktopEvents &events, std::int32_t place, bool settings,
+              const std::string &menu) {
+  events.On(app::FocusedApp{place, settings});
+  events.On(
+      app::FocusedMenu{0, menu, {app::MenuItem{7, "Open", true, "Super+O"}}});
+  events.On(app::FocusedMenusEnd{});
+}
+
+// What `FocusSet` with the same arguments gives.
+FocusedAppInfo OneMenu(std::size_t place, bool settings,
+                       const std::string &menu) {
+  return FocusedAppInfo{
+      place,
+      settings,
+      {MenuInfo{menu, {MenuItemInfo{7, "Open", true, "Super+O"}}}}};
+}
+
+// Whether the `place`th of `all` is `expected`, and there is one.
+template <typename T>
+bool Is(const std::vector<T> &all, std::size_t place, const T &expected) {
+  return place < all.size() && all.at(place) == expected;
+}
+
+// Records what each handler was given.
+struct Heard {
+  std::vector<FoundAppInfo> found;
+  std::vector<AppStateInfo> states;
+  std::vector<FocusedAppInfo> focused;
+  int dismissed = 0;
+};
+
+void Listen(DesktopEvents &events, Heard &heard) {
+  events.OnFoundApp(
+      [&heard](const FoundAppInfo &info) { heard.found.push_back(info); });
+  events.OnAppState(
+      [&heard](const AppStateInfo &info) { heard.states.push_back(info); });
+  events.OnFocusedApp(
+      [&heard](const FocusedAppInfo &info) { heard.focused.push_back(info); });
+  events.OnDismiss([&heard] { ++heard.dismissed; });
+}
+
+void TestMessagesAreGivenAsTheValuesTheyCarryWhenHandlersAreSet() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+
+  events.On(Found(2, "files"));
+  events.On(State(2, app::RunState::kNotResponding, 4));
+  FocusSet(events, 2, true, "File");
+  events.On(app::Dismiss{});
+
+  Expect(heard.found.size() == 1);
+  Expect(Is(
+      heard.found, 0,
+      FoundAppInfo{2, 3, "org.files", "files", "/bundle/files", "files-icon"}));
+  Expect(heard.states.size() == 1);
+  Expect(Is(heard.states, 0, AppStateInfo{2, AppRunState::kNotResponding, 4}));
+  Expect(heard.focused.size() == 1);
+  Expect(
+      Is(heard.focused, 0,
+         FocusedAppInfo{
+             2,
+             true,
+             {MenuInfo{"File", {MenuItemInfo{7, "Open", true, "Super+O"}}}}}));
+  Expect(heard.dismissed == 1);
+}
+
+void TestEveryRunStateIsMapped() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.On(State(0, app::RunState::kStopped, 0));
+  events.On(State(0, app::RunState::kStarting, 0));
+  events.On(State(0, app::RunState::kRunning, 1));
+  events.On(State(0, app::RunState::kNotResponding, 1));
+  Expect(heard.states.size() == 4);
+  Expect(Is(heard.states, 0, AppStateInfo{0, AppRunState::kStopped, 0}));
+  Expect(Is(heard.states, 1, AppStateInfo{0, AppRunState::kStarting, 0}));
+  Expect(Is(heard.states, 2, AppStateInfo{0, AppRunState::kRunning, 1}));
+  Expect(Is(heard.states, 3, AppStateInfo{0, AppRunState::kNotResponding, 1}));
+}
+
+void TestWhatCameBeforeAHandlerIsGivenWhenItIsSet() {
+  DesktopEvents events;
+  events.On(Found(1, "b"));
+  events.On(Found(0, "a"));
+  events.On(State(1, app::RunState::kRunning, 2));
+  events.On(State(0, app::RunState::kStarting, 0));
+  FocusSet(events, 1, false, "Edit");
+
+  Heard heard;
+  Listen(events, heard);
+
+  // In dock order, whatever the order they came in.
+  Expect(heard.found.size() == 2);
+  Expect(Is(heard.found, 0,
+            FoundAppInfo{0, 3, "org.a", "a", "/bundle/a", "a-icon"}));
+  Expect(Is(heard.found, 1,
+            FoundAppInfo{1, 3, "org.b", "b", "/bundle/b", "b-icon"}));
+  Expect(heard.states.size() == 2);
+  Expect(Is(heard.states, 0, AppStateInfo{0, AppRunState::kStarting, 0}));
+  Expect(Is(heard.states, 1, AppStateInfo{1, AppRunState::kRunning, 2}));
+  Expect(heard.focused.size() == 1);
+  Expect(Is(heard.focused, 0, OneMenu(1, false, "Edit")));
+}
+
+void TestOnlyTheNewestOfEachAppIsKept() {
+  DesktopEvents events;
+  events.On(Found(0, "old"));
+  events.On(Found(0, "new"));
+  events.On(State(0, app::RunState::kStarting, 0));
+  events.On(State(0, app::RunState::kRunning, 3));
+  FocusSet(events, 0, false, "First");
+  FocusSet(events, 1, true, "Second");
+
+  Heard heard;
+  Listen(events, heard);
+
+  Expect(heard.found.size() == 1);
+  Expect(Is(heard.found, 0,
+            FoundAppInfo{0, 3, "org.new", "new", "/bundle/new", "new-icon"}));
+  Expect(heard.states.size() == 1);
+  Expect(Is(heard.states, 0, AppStateInfo{0, AppRunState::kRunning, 3}));
+  Expect(heard.focused.size() == 1);
+  Expect(Is(heard.focused, 0, OneMenu(1, true, "Second")));
+}
+
+void TestWhatWasGivenIsNotGivenAgain() {
+  DesktopEvents events;
+  events.On(Found(0, "a"));
+  Heard first;
+  Listen(events, first);
+  Heard second;
+  Listen(events, second);
+  Expect(first.found.size() == 1);
+  Expect(second.found.empty());
+}
+
+void TestAFocusedSetIsGatheredIntoOneCall() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+
+  events.On(app::FocusedApp{3, false});
+  Expect(heard.focused.empty());
+  events.On(app::FocusedMenu{0, "One", {}});
+  events.On(app::FocusedMenu{1, "Two", {app::MenuItem{0, "", true, ""}}});
+  Expect(heard.focused.empty());
+  events.On(app::FocusedMenusEnd{});
+
+  Expect(heard.focused.size() == 1);
+  Expect(
+      Is(heard.focused, 0,
+         FocusedAppInfo{3,
+                        false,
+                        {MenuInfo{"One", {}},
+                         MenuInfo{"Two", {MenuItemInfo{0, "", true, ""}}}}}));
+}
+
+void TestNoFocusedAppIsNoPlace() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.On(app::FocusedApp{-1, false});
+  events.On(app::FocusedMenusEnd{});
+  Expect(heard.focused.size() == 1);
+  Expect(Is(heard.focused, 0, FocusedAppInfo{}));
+}
+
+void TestASetThatBeganAfterAnEarlierOneStartsAgainFromNothing() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  FocusSet(events, 0, true, "Old");
+  events.On(app::FocusedApp{1, false});
+  events.On(app::FocusedMenusEnd{});
+  Expect(heard.focused.size() == 2);
+  Expect(Is(heard.focused, 1, FocusedAppInfo{1, false, {}}));
+}
+
+void TestADismissBeforeItsHandlerIsDropped() {
+  DesktopEvents events;
+  events.On(app::Dismiss{});
+  Heard heard;
+  Listen(events, heard);
+  Expect(heard.dismissed == 0);
+  events.On(app::Dismiss{});
+  Expect(heard.dismissed == 1);
+}
+
+void TestAnEmptyHandlerKeepsWhatCame() {
+  DesktopEvents events;
+  events.On(Found(0, "a"));
+  events.OnFoundApp({});
+  Heard heard;
+  Listen(events, heard);
+  Expect(heard.found.size() == 1);
+}
+
+void TestClearTakesTheHandlersAwayAndKeepsAgain() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.Clear();
+  events.On(Found(0, "a"));
+  events.On(app::Dismiss{});
+  Expect(heard.found.empty() && heard.dismissed == 0);
+
+  Heard later;
+  Listen(events, later);
+  Expect(later.found.size() == 1);
+}
+
+void TestAHandlerMaySetAnotherWhileItIsCalled() {
+  DesktopEvents events;
+  Heard heard;
+  events.OnFoundApp([&](const FoundAppInfo &info) {
+    heard.found.push_back(info);
+    events.OnFoundApp({});
+  });
+  events.On(Found(0, "a"));
+  events.On(Found(1, "b"));
+  Expect(heard.found.size() == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestMessagesAreGivenAsTheValuesTheyCarryWhenHandlersAreSet();
+  TestEveryRunStateIsMapped();
+  TestWhatCameBeforeAHandlerIsGivenWhenItIsSet();
+  TestOnlyTheNewestOfEachAppIsKept();
+  TestWhatWasGivenIsNotGivenAgain();
+  TestAFocusedSetIsGatheredIntoOneCall();
+  TestNoFocusedAppIsNoPlace();
+  TestASetThatBeganAfterAnEarlierOneStartsAgainFromNothing();
+  TestADismissBeforeItsHandlerIsDropped();
+  TestAnEmptyHandlerKeepsWhatCame();
+  TestClearTakesTheHandlersAwayAndKeepsAgain();
+  TestAHandlerMaySetAnotherWhileItIsCalled();
+  return check_status();
+}

@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "desktop_events.h"
+#include "desktop_port.h"
 #include "dispatch.h"
 #include "events.h"
 #include "ports.h"
@@ -40,6 +42,8 @@ class ToolkitCore {
   [[nodiscard]] std::uint32_t NextWindowId() { return next_window_++; }
   /// How many windows are registered.
   [[nodiscard]] std::size_t WindowCount() const { return windows_.size(); }
+  /// How many of the registered windows are of the kind.
+  [[nodiscard]] std::size_t WindowCountOf(WindowKind kind) const;
   /// The change count the windows' models share, which each turn's
   /// transaction ends.
   [[nodiscard]] PendingChanges &Changes() { return changes_; }
@@ -51,6 +55,12 @@ class ToolkitCore {
   void Unregister(std::uint32_t window);
   /// Asks for the window to be destroyed at the end of this turn.
   void CloseWindow(std::uint32_t window);
+
+  /// What hears the desktop's messages, which keeps them until it has a
+  /// handler (desktop R51).
+  [[nodiscard]] DesktopEvents &Desktop() { return desktop_; }
+  /// What takes the desktop's requests, which the turn sends (desktop R51).
+  [[nodiscard]] DesktopPort &DesktopRequests() { return requests_; }
 
   /// Runs `function` on the loop's thread, in the order posted, after the
   /// worker's messages of a turn. From any thread.
@@ -109,6 +119,8 @@ class ToolkitCore {
   WindowMap windows_;
   std::set<std::uint32_t> closing_;
   Dispatch dispatch_;
+  DesktopEvents desktop_;
+  DesktopPort requests_;
   std::optional<int> status_;
   std::string failure_;
   std::uint32_t next_window_ = 1;

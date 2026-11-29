@@ -7,6 +7,7 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
+#include <solibre/toolkit/desktop.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>

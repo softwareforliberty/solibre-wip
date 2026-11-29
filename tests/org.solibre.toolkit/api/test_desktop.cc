@@ -1,0 +1,461 @@
+// Covers: desktop R34, R51, R65
+//
+// The desktop's calls through the public API, over a fake worker: each refused
+// off the desktop's connection, each handler given what came before it and
+// what comes after, the requests sent in the next transaction, and the windows
+// of the bar, the dock and the menus.
+#include "solibre/toolkit/desktop.h"
+
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "core/ports.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/application.h"
+#include "solibre/toolkit/button.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/types.h"
+#include "solibre/toolkit/window.h"
+
+// The numbers are places in dock order, sizes and ids.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::AppRunState;
+using solibre::toolkit::AppStateInfo;
+using solibre::toolkit::Button;
+using solibre::toolkit::Desktop;
+using solibre::toolkit::DesktopWindowKind;
+using solibre::toolkit::Error;
+using solibre::toolkit::FocusedAppInfo;
+using solibre::toolkit::FoundAppInfo;
+using solibre::toolkit::Point;
+using solibre::toolkit::Size;
+using solibre::toolkit::Window;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+using Batches = std::vector<solibre::toolkit::detail::Received>;
+
+// Runs `act` in the first turn, after the handshake and its `environment`.
+int RunAfterHandshake(Harness &harness, std::function<void()> act,
+                      Batches later = {}) {
+  harness.App().Post(std::move(act));
+  return harness.Run(std::move(later));
+}
+
+// Runs `act` in the second turn, after the first batch of `later`.
+int RunAfterFirstBatch(Harness &harness, std::function<void()> act,
+                       Batches later) {
+  harness.App().Post(
+      [&harness, act = std::move(act)] { harness.App().Post(act); });
+  return harness.Run(std::move(later));
+}
+
+// A bar window of the desktop, with a button as its content, node 1.
+struct Bar {
+  Window *window = nullptr;
+  Button *button = nullptr;
+};
+
+// Both are null when the bar could not be made.
+Bar MakeBar(Desktop &desktop) {
+  auto window = desktop.CreateWindow(DesktopWindowKind::kBar, Point{0, 0},
+                                     Size{1280, 28});
+  Expect(window.has_value());
+  if (!window) {
+    return Bar{};
+  }
+  auto button = window->get().SetContent(std::make_unique<Button>("File"));
+  Expect(button.has_value());
+  return Bar{&window->get(), button ? &button->get() : nullptr};
+}
+
+// Covers: desktop R51: every call that asks something of the core is refused
+// off the desktop's connection, and sends and makes nothing.
+void TestEveryCallIsRefusedOffTheDesktopsConnection() {
+  Harness harness;
+  Desktop desktop(harness.App());
+  Window &normal = harness.MakeWindow();
+  Button *content = nullptr;
+  if (auto set = normal.SetContent(std::make_unique<Button>("Button")); set) {
+    content = &set->get();
+  }
+  Expect(content != nullptr);
+
+  const int status = RunAfterHandshake(harness, [&] {
+    Expect(Is(desktop.Activate(0), Error::kNotDesktop));
+    Expect(Is(desktop.QuitApp(0), Error::kNotDesktop));
+    Expect(Is(desktop.OpenSettings(0), Error::kNotDesktop));
+    Expect(Is(desktop.Pick(0, 1), Error::kNotDesktop));
+    Expect(Is(desktop.RaiseWindow(normal), Error::kNotDesktop));
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
+              Error::kNotDesktop));
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {0, 0}, {10, 10}),
+              Error::kNotDesktop));
+    if (content != nullptr) {
+      Expect(Is(desktop.CreateMenuWindow(*content), Error::kNotDesktop));
+    }
+  });
+
+  Expect(status == 1);
+  Expect(harness.Platform().Count<app::Activate>() == 0);
+  Expect(harness.Platform().Count<app::QuitApp>() == 0);
+  Expect(harness.Platform().Count<app::OpenSettings>() == 0);
+  Expect(harness.Platform().Count<app::Pick>() == 0);
+  Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 1);
+}
+
+// Covers: desktop R51: before the first `environment` the connection is not
+// known to be the desktop's.
+void TestACallBeforeTheEnvironmentIsRefusedAsNotTheDesktops() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  Expect(Is(desktop.Activate(0), Error::kNotDesktop));
+}
+
+// Covers: desktop R51: each handler is given the desktop's messages as they
+// come, and a focused set whole.
+void TestHandlersAreGivenWhatComesAfterTheyAreSet() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  std::vector<FoundAppInfo> found;
+  std::vector<AppStateInfo> states;
+  std::vector<FocusedAppInfo> focused;
+  int dismissed = 0;
+
+  const int status = RunAfterHandshake(
+      harness,
+      [&] {
+        desktop.OnFoundApp(
+            [&found](const FoundAppInfo &info) { found.push_back(info); });
+        desktop.OnAppState(
+            [&states](const AppStateInfo &info) { states.push_back(info); });
+        desktop.OnFocusedApp([&focused](const FocusedAppInfo &info) {
+          focused.push_back(info);
+        });
+        desktop.OnDismiss([&dismissed] { ++dismissed; });
+      },
+      {Messages(
+          {app::FoundApp{0, 1, "org.files", "Files", "/files", "files"},
+           app::AppState{0, app::RunState::kRunning, 2},
+           app::FocusedApp{0, true},
+           app::FocusedMenu{0, "File", {app::MenuItem{5, "Open", true, ""}}},
+           app::FocusedMenusEnd{}, app::Dismiss{}})});
+
+  Expect(status == 1);
+  Expect(found.size() == 1 && found.front().name == "Files");
+  Expect(states.size() == 1 && states.front().state == AppRunState::kRunning &&
+         states.front().windows == 2);
+  Expect(focused.size() == 1 && focused.front().settings &&
+         focused.front().menus.size() == 1 &&
+         focused.front().menus.front().items.size() == 1);
+  Expect(dismissed == 1);
+}
+
+// Covers: desktop R51, S8, S31: what came before a handler is given to it
+// when it is set, a `dismiss` that came is dropped.
+void TestHandlersAreGivenWhatCameBeforeTheyWereSet() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  std::vector<std::string> heard;
+
+  const int status = RunAfterFirstBatch(
+      harness,
+      [&] {
+        desktop.OnDismiss([&heard] { heard.emplace_back("dismiss"); });
+        desktop.OnFocusedApp([&heard](const FocusedAppInfo &info) {
+          heard.push_back("focused " + std::to_string(info.menus.size()));
+        });
+        desktop.OnAppState([&heard](const AppStateInfo &info) {
+          heard.push_back("state " + std::to_string(info.windows));
+        });
+        desktop.OnFoundApp([&heard](const FoundAppInfo &info) {
+          heard.push_back("found " + info.name);
+        });
+      },
+      {Messages({app::FoundApp{1, 2, "org.b", "B", "/b", ""},
+                 app::FoundApp{0, 2, "org.a", "A", "/a", ""},
+                 app::AppState{0, app::RunState::kStarting, 0},
+                 app::AppState{0, app::RunState::kRunning, 3},
+                 app::FocusedApp{0, false}, app::FocusedMenu{0, "Menu", {}},
+                 app::FocusedMenusEnd{}, app::Dismiss{}})});
+
+  Expect(status == 1);
+  // In the order the handlers were set, each given its own in dock order.
+  Expect(heard == (std::vector<std::string>{"focused 1", "state 3", "found A",
+                                            "found B"}));
+}
+
+// Covers: desktop R51: a `Desktop` that is gone hears nothing, and what comes
+// is kept for the next.
+void TestADestroyedDesktopHearsNothingAndWhatComesIsKept() {
+  Harness harness(true);
+  std::vector<std::string> heard;
+  auto desktop = std::make_unique<Desktop>(harness.App());
+  desktop->OnFoundApp([&heard](const FoundAppInfo &info) {
+    heard.push_back("first " + info.name);
+  });
+  std::unique_ptr<Desktop> next;
+
+  // The first `Desktop` goes in the first turn, before the app is found; the
+  // next one hears of it in the second.
+  const int status = RunAfterHandshake(
+      harness,
+      [&] {
+        desktop.reset();
+        next = std::make_unique<Desktop>(harness.App());
+        harness.App().Post([&] {
+          next->OnFoundApp([&heard](const FoundAppInfo &info) {
+            heard.push_back("next " + info.name);
+          });
+        });
+      },
+      {Messages({app::FoundApp{0, 1, "org.a", "A", "/a", ""}})});
+
+  Expect(status == 1);
+  Expect(heard == (std::vector<std::string>{"next A"}));
+}
+
+// Covers: desktop R51: the requests are sent in the next transaction, in
+// order, and the worker's bounds are kept.
+void TestRequestsAreSentInTheNextTransaction() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  Window &normal = harness.MakeWindow();
+
+  const int status = RunAfterHandshake(harness, [&] {
+    Expect(desktop.Activate(1).has_value());
+    Expect(desktop.QuitApp(2).has_value());
+    Expect(desktop.OpenSettings(3).has_value());
+    Expect(desktop.Pick(4, 50).has_value());
+    Expect(desktop.RaiseWindow(normal).has_value());
+    Expect(Is(desktop.Activate(16), Error::kOutOfRange));
+    Expect(Is(desktop.Pick(0, 0), Error::kOutOfRange));
+  });
+
+  Expect(status == 1);
+  const auto activations = SentOf<app::Activate>(harness.Platform());
+  Expect(activations.size() == 1 && activations.front().app == 1);
+  const auto quits = SentOf<app::QuitApp>(harness.Platform());
+  Expect(quits.size() == 1 && quits.front().app == 2);
+  const auto settings = SentOf<app::OpenSettings>(harness.Platform());
+  Expect(settings.size() == 1 && settings.front().app == 3);
+  const auto picks = SentOf<app::Pick>(harness.Platform());
+  Expect(picks.size() == 1 && picks.front().app == 4 &&
+         picks.front().item == 50);
+  const auto raises = SentOf<app::RaiseWindow>(harness.Platform());
+  Expect(raises.size() == 1 && raises.front().window == 1);
+}
+
+// Covers: desktop R39, R51: the window of a bar, a dock or a menu is not
+// raised.
+void TestRaisingADesktopWindowGivesOutOfRange() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+
+  const int status = RunAfterHandshake(harness, [&] {
+    const Bar bar = MakeBar(desktop);
+    auto dock =
+        desktop.CreateWindow(DesktopWindowKind::kDock, {0, 700}, {600, 60});
+    Expect(dock.has_value());
+    if (bar.button == nullptr || !dock) {
+      return;
+    }
+    auto menu = desktop.CreateMenuWindow(*bar.button);
+    Expect(menu.has_value());
+    Expect(Is(desktop.RaiseWindow(*bar.window), Error::kOutOfRange));
+    Expect(Is(desktop.RaiseWindow(dock->get()), Error::kOutOfRange));
+    if (menu) {
+      Expect(Is(desktop.RaiseWindow(menu->get()), Error::kOutOfRange));
+    }
+  });
+
+  Expect(status == 1);
+  Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
+}
+
+// Covers: desktop R35, R65: the bar and the dock are made at a place, each
+// once.
+void TestTheBarAndTheDockAreMadeAtAPlaceEachOnce() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+
+  const int status = RunAfterHandshake(harness, [&] {
+    Expect(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {1280, 28})
+               .has_value());
+    Expect(desktop.CreateWindow(DesktopWindowKind::kDock, {300, 650}, {680, 60})
+               .has_value());
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
+              Error::kTooManyDesktopWindows));
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {0, 0}, {10, 10}),
+              Error::kTooManyDesktopWindows));
+  });
+
+  Expect(status == 1);
+  const auto creations = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creations.size() == 2);
+  Expect(creations.size() == 2 &&
+         creations.at(0).kind == app::WindowKind::kBar);
+  Expect(creations.size() == 2 && creations.at(0).width == 1280 &&
+         creations.at(0).height == 28);
+  Expect(creations.size() == 2 && creations.at(0).anchor == -1);
+  Expect(creations.size() == 2 &&
+         creations.at(1).kind == app::WindowKind::kDock);
+  Expect(creations.size() == 2 && creations.at(1).x == 300 &&
+         creations.at(1).y == 650);
+}
+
+// Covers: desktop R35, R65: a window below its kind's floor, or off the
+// screen, is not made, and a refused one does not count against the limit.
+void TestADesktopWindowThatBreaksARuleIsNotMade() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+
+  const int status = RunAfterHandshake(harness, [&] {
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {0, 28}),
+              Error::kWindowTooSmall));
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {-1, 0}, {10, 28}),
+              Error::kOutOfRange));
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {5000, 28}),
+              Error::kWindowTooWide));
+    Expect(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {1, 1})
+               .has_value());
+  });
+
+  Expect(status == 1);
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 1);
+}
+
+// Covers: desktop R35, R65: a menu window is anchored to a widget of the bar,
+// sized to its content, and the desktop has two.
+void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+
+  const int status = RunAfterHandshake(harness, [&] {
+    const Bar bar = MakeBar(desktop);
+    if (bar.button == nullptr) {
+      return;
+    }
+    Expect(desktop.CreateMenuWindow(*bar.button).has_value());
+    Expect(desktop.CreateMenuWindow(*bar.button).has_value());
+    Expect(Is(desktop.CreateMenuWindow(*bar.button),
+              Error::kTooManyDesktopWindows));
+  });
+
+  Expect(status == 1);
+  const auto creations = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creations.size() == 3);
+  for (std::size_t each = 1; each < creations.size(); ++each) {
+    Expect(creations.at(each).kind == app::WindowKind::kMenu);
+    Expect(creations.at(each).anchor == 1);
+    Expect(creations.at(each).width == 0 && creations.at(each).height == 0);
+  }
+}
+
+// Covers: desktop R65: a widget outside the bar's window, or the bar's own
+// root, is no anchor.
+void TestAWidgetOutsideTheBarIsNoAnchor() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  Window &normal = harness.MakeWindow();
+  auto outside = normal.SetContent(std::make_unique<Button>("Outside"));
+  Expect(outside.has_value());
+  if (!outside) {
+    return;
+  }
+
+  const int status = RunAfterHandshake(harness, [&] {
+    auto dock =
+        desktop.CreateWindow(DesktopWindowKind::kDock, {0, 700}, {600, 60});
+    Expect(dock.has_value());
+    if (!dock) {
+      return;
+    }
+    auto tile = dock->get().SetContent(std::make_unique<Button>("Tile"));
+    Expect(tile.has_value());
+    if (!tile) {
+      return;
+    }
+    Expect(
+        Is(desktop.CreateMenuWindow(outside->get()), Error::kAnchorNotInBar));
+    // Before any bar there is none to anchor to either.
+    Expect(Is(desktop.CreateMenuWindow(tile->get()), Error::kAnchorNotInBar));
+    const Bar bar = MakeBar(desktop);
+    Expect(Is(desktop.CreateMenuWindow(tile->get()), Error::kAnchorNotInBar));
+    if (bar.button != nullptr) {
+      Expect(desktop.CreateMenuWindow(*bar.button).has_value());
+    }
+  });
+
+  Expect(status == 1);
+  // The normal window, the dock, the bar and the one menu.
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 4);
+}
+
+// Covers: desktop R65: a widget that is in no window is no anchor.
+void TestAWidgetInNoWindowIsNoAnchor() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  const Button loose("Loose");
+
+  const int status = RunAfterHandshake(harness, [&] {
+    const Bar bar = MakeBar(desktop);
+    Expect(Is(desktop.CreateMenuWindow(loose), Error::kAnchorNotInBar));
+    if (bar.button != nullptr) {
+      Expect(desktop.CreateMenuWindow(*bar.button).has_value());
+    }
+  });
+
+  Expect(status == 1);
+}
+
+// Covers: desktop R35: the desktop's windows count in the eight a worker
+// holds.
+void TestTheDesktopsWindowsCountAgainstTheWindowLimit() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  for (int each = 0; each < 8; ++each) {
+    (void)harness.MakeWindow();
+  }
+
+  const int status = RunAfterHandshake(harness, [&] {
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
+              Error::kTooManyWindows));
+  });
+
+  Expect(status == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestEveryCallIsRefusedOffTheDesktopsConnection();
+  TestACallBeforeTheEnvironmentIsRefusedAsNotTheDesktops();
+  TestHandlersAreGivenWhatComesAfterTheyAreSet();
+  TestHandlersAreGivenWhatCameBeforeTheyWereSet();
+  TestADestroyedDesktopHearsNothingAndWhatComesIsKept();
+  TestRequestsAreSentInTheNextTransaction();
+  TestRaisingADesktopWindowGivesOutOfRange();
+  TestTheBarAndTheDockAreMadeAtAPlaceEachOnce();
+  TestADesktopWindowThatBreaksARuleIsNotMade();
+  TestAMenuWindowIsAnchoredToAWidgetOfTheBar();
+  TestAWidgetOutsideTheBarIsNoAnchor();
+  TestAWidgetInNoWindowIsNoAnchor();
+  TestTheDesktopsWindowsCountAgainstTheWindowLimit();
+  return check_status();
+}

@@ -22,6 +22,7 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`, `Remove` (this menu alone) |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
 | `Image` | `SetPixels(pixels, width, height, alpha)`; `SetIcon(folder, name, size)` |
+| `Desktop` (`desktop.h`, the desktop's own) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp`, each first given what came before it was set, and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; `RaiseWindow(window)`; `CreateWindow(kind, at, size)` (the `bar` or the `dock`); `CreateMenuWindow(anchor)`; every call gives `kNotDesktop` on another app's connection |
 
 `Column` and `Row` are boxes of direction `column` and `row`; `Box` places its
 children by their `x` and `y`. Widgets are owned by their parent through
@@ -36,7 +37,8 @@ Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
 `kTooManyNodes`, `kTooDeep`, `kParentHoldsNothing`, `kControlUnderButton`,
 `kScrollHoldsOne`, `kRowOutOfRange`, `kRowHeld`,
 `kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
-`kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`
+`kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`,
+the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and `kTooManyDesktopWindows`,
 and the rest of `error.h`.
 
 ## Limits
