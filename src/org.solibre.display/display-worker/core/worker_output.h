@@ -29,7 +29,9 @@ using ToCoreMessage =
                  protocol::worker::Window, protocol::worker::WindowGone,
                  protocol::worker::Frame, protocol::worker::AppGone,
                  protocol::worker::NotResponding, protocol::worker::Responding,
-                 protocol::worker::Cursor, protocol::worker::Resized>;
+                 protocol::worker::Cursor, protocol::worker::Resized,
+                 protocol::worker::MenusBegin, protocol::worker::Menu,
+                 protocol::worker::MenusEnd>;
 
 class WorkerOutput {
  public:
@@ -41,8 +43,12 @@ class WorkerOutput {
   virtual ~WorkerOutput() = default;
 
   /// Sends to the core on its current channel; a message that can't be sent
-  /// is dropped, and the loop learns the channel is lost.
-  virtual void ToCore(const ToCoreMessage &message) = 0;
+  /// is dropped, and the loop learns the channel is lost. Whether the
+  /// channel took the message: false only for a message of a menu set
+  /// that found the channel full, which is not waited for, so the worker
+  /// sends the whole set again later (desktop R22). Every other message
+  /// waits for room (R6) and is taken, so its answer is ignored.
+  virtual bool ToCore(const ToCoreMessage &message) = 0;
   /// Sends to the app, and whether the connection took the message: false
   /// only when it is full (`AppOutbox` decides what is then kept or dropped,
   /// R6).

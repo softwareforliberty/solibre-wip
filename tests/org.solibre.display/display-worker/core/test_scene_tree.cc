@@ -1,4 +1,5 @@
-// Covers: scene-workers R24, R32, R60; toolkit-demo R10, R27, R35, R44, R56
+// Covers: scene-workers R24, R32, R60; toolkit-demo R10, R27, R35, R44, R56;
+// desktop R22, R49
 //
 // The scene trees: the rules of Tree rules and the counts of Limits, the
 // pending and committed copies, the version 2 properties parsed once, the
@@ -1365,6 +1366,101 @@ void TestANodeAddedWithAnAnimationReportsItAsStarted() {
          change->started.at(0) == app::Property::kFill);
 }
 
+// A `set-menu` of one item, whose id and shortcut a case chooses.
+FromApp MenuOf(std::uint32_t menu, std::uint32_t item,
+               const std::string &shortcut = "") {
+  return app::SetMenu{
+      menu, "Menu", {app::MenuItem{item, "Item", true, shortcut}}};
+}
+
+// Covers: desktop R22: the menu calls are applied to the transaction's
+// working copy as they come and become the committed menus at `commit`.
+void TestMenuCallsTakeEffectAtTheCommitAndSetTheAppsSettings() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, MenuOf(0, 1)));
+  Expect(Takes(trees, MenuOf(1, 2)));
+  Expect(Takes(trees, app::SetApp{true}));
+  Expect(trees.Menus().Menus().empty());
+  Expect(trees.CheckPendingMenus().has_value());
+  const CommitResult result = trees.Commit();
+  Expect(result.menus);
+  Expect(trees.Menus().Menus().size() == 2);
+  Expect(trees.Menus().Settings());
+  // A commit that changes nothing in them says so.
+  Expect(Takes(trees, MenuOf(1, 2)));
+  Expect(!trees.Commit().menus);
+  Expect(Takes(trees, app::RemoveMenu{1}));
+  Expect(trees.Commit().menus);
+  Expect(trees.Menus().Menus().size() == 1);
+}
+
+// Covers: desktop R22, R49: a transaction that breaks a rule on the way and
+// meets it again is taken, one valid only as a whole is taken.
+void TestATransactionValidOnlyAsAWholeIsTaken() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, MenuOf(0, 1, "Super+A")));
+  Expect(Takes(trees, MenuOf(1, 2, "Super+B")));
+  Expect(trees.CheckPendingMenus().has_value());
+  static_cast<void>(trees.Commit());
+  // The two swap their ids: the id 2 is held twice between the two calls.
+  Expect(Takes(trees, MenuOf(0, 2, "Super+B")));
+  Expect(Takes(trees, MenuOf(1, 1, "Super+A")));
+  Expect(trees.CheckPendingMenus().has_value());
+  Expect(trees.Commit().menus);
+  // A remove then a re-add is valid whole.
+  Expect(Takes(trees, app::RemoveMenu{0}));
+  Expect(Takes(trees, MenuOf(0, 2, "Super+B")));
+  Expect(Takes(trees, MenuOf(1, 1, "Super+A")));
+  Expect(trees.CheckPendingMenus().has_value());
+  Expect(!trees.Commit().menus);
+}
+
+// Covers: desktop R22, R49: the whole is checked at the commit, by the Limits
+// predicate, and a breach drops the copy.
+void TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, MenuOf(0, 1)));
+  static_cast<void>(trees.Commit());
+  Expect(Takes(trees, MenuOf(1, 1)));
+  const auto problem = trees.CheckPendingMenus();
+  Expect(!problem.has_value());
+  Expect(trees.Menus().Menus().size() == 1);
+  // The copy is the committed one again.
+  Expect(trees.CheckPendingMenus().has_value());
+  Expect(!trees.Commit().menus);
+}
+
+// Covers: desktop R22: a `set-menu` past the working copy's count, and a
+// ninth menu, are protocol errors, so the copy never holds more than 8.
+void TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld() {
+  SceneTrees trees = Shown();
+  Expect(!Takes(trees, MenuOf(1, 1)));
+  for (std::uint32_t menu = 0; menu < 8; ++menu) {
+    Expect(Takes(trees, MenuOf(menu, menu + 1)));
+  }
+  Expect(!Takes(trees, MenuOf(8, 9)));
+  trees.DropPending();
+  // Thousands of uncommitted calls: each is a replacement or a refusal.
+  for (std::uint32_t call = 0; call < 5000; ++call) {
+    const auto applied = trees.Apply(MenuOf(call, call + 1));
+    Expect(applied.has_value() == (call < 8));
+  }
+  Expect(trees.CheckPendingMenus().has_value());
+  static_cast<void>(trees.Commit());
+  Expect(trees.Menus().Menus().size() == 8);
+}
+
+// Covers: desktop R22: what the app left uncommitted is never kept.
+void TestDroppingThePendingChangesDropsTheMenuCalls() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, MenuOf(0, 1)));
+  Expect(Takes(trees, app::SetApp{true}));
+  trees.DropPending();
+  Expect(!trees.Commit().menus);
+  Expect(trees.Menus().Menus().empty());
+  Expect(!trees.Menus().Settings());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1440,5 +1536,10 @@ int main() {
   TestAChangedTransitionedPropertyReportsItsOldValue();
   TestACommitReportsTheAnimationsItStartedAndStopped();
   TestANodeAddedWithAnAnimationReportsItAsStarted();
+  TestMenuCallsTakeEffectAtTheCommitAndSetTheAppsSettings();
+  TestATransactionValidOnlyAsAWholeIsTaken();
+  TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit();
+  TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
+  TestDroppingThePendingChangesDropsTheMenuCalls();
   return check_status();
 }

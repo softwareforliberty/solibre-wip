@@ -29,7 +29,7 @@ class Output final : public WorkerOutput {
   Output(kit::UniqueFd app, CoreChannel &core, Buffers &buffers)
       : app_(std::move(app)), core_(&core), buffers_(&buffers) {}
 
-  void ToCore(const ToCoreMessage &message) override;
+  bool ToCore(const ToCoreMessage &message) override;
   [[nodiscard]] bool ToApp(const protocol::app::FromWorker &message) override;
   [[nodiscard]] std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) override;

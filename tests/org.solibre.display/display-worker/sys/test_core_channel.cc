@@ -166,6 +166,29 @@ void TestAPeerThatClosesDuringTheWaitLosesTheChannel() {
   Expect(channel.Lost());
 }
 
+// Covers: desktop R22: a menu message that finds the channel full is not
+// taken and is not waited for; the channel stays whole.
+void TestATrySendToAFullChannelIsRefusedAndNotWaitedFor() {
+  FullChannel full;
+  Expect(!full.Channel().TrySend(Packet(1024)));
+  Expect(full.Channel().Valid());
+  Expect(Drain(full.Peer()) == full.Queued());
+  Expect(full.Channel().TrySend(Packet(1024)));
+}
+
+// Covers: desktop R22: a message with no channel, or a channel that ended,
+// has nothing to wait for and is taken (dropped).
+void TestATrySendWithNoChannelOrAClosedPeerIsTaken() {
+  CoreChannel none;
+  Expect(none.TrySend(Packet(8)));
+  Pair pair = MakePair();
+  CoreChannel channel;
+  channel.Use(std::move(pair.mine));
+  pair.peer.Reset();
+  Expect(channel.TrySend(Packet(8)));
+  Expect(channel.Lost());
+}
+
 void TestASendToAClosedPeerLosesTheChannelAtOnce() {
   Pair pair = MakePair();
   CoreChannel channel;
@@ -444,6 +467,8 @@ int main() {
   TestAWaitThatIsInterruptedIsMadeAgain();
   TestAWaitThatFailsLosesTheChannel();
   TestAPeerThatClosesDuringTheWaitLosesTheChannel();
+  TestATrySendToAFullChannelIsRefusedAndNotWaitedFor();
+  TestATrySendWithNoChannelOrAClosedPeerIsTaken();
   TestASendToAClosedPeerLosesTheChannelAtOnce();
   TestASendWithNoChannelIsDropped();
   TestTheNextChannelEndsTheLoss();

@@ -16,6 +16,7 @@
 #include "drawing/geometry.h"
 #include "protocol/app.h"
 #include "scene/limits.h"
+#include "scene/menus.h"
 #include "scene/rules.h"
 #include "scene/values.h"
 
@@ -320,7 +321,45 @@ void SceneTrees::DropPending() {
   for (const auto &[id, window] : committed_) {
     pending_.emplace(id, Pending{window, false, {}, {}, CountsOf(window.tree)});
   }
+  pending_menus_ = menus_;
   changes_ = 0;
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetMenu &message) {
+  if (message.menu >= scene::kMaxMenus) {
+    return Broke(scene::Rule::kTooManyMenus);
+  }
+  scene::MenuSpec spec{message.title, {}};
+  for (const protocol::app::MenuItem &item : message.items) {
+    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+  }
+  if (!pending_menus_.Set(message.menu, std::move(spec))) {
+    return Problem("set-menu " + Number(message.menu) +
+                   " is past the menus of the app");
+  }
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::RemoveMenu &message) {
+  pending_menus_.RemoveFrom(message.menu);
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetApp &message) {
+  pending_menus_.SetSettings(message.settings);
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::CheckPendingMenus() {
+  const auto checked = scene::CheckMenus(pending_menus_);
+  if (!checked) {
+    pending_menus_ = menus_;
+    return Broke(checked.error());
+  }
+  return {};
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -1242,6 +1281,8 @@ CommitResult SceneTrees::Commit() {
     pending.touched.clear();
     pending.motion_sent.clear();
   }
+  result.menus = pending_menus_ != menus_;
+  menus_ = pending_menus_;
   changes_ = 0;
   return result;
 }

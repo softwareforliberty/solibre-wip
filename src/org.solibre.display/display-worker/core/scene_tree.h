@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "protocol/app.h"
+#include "scene/menus.h"
 #include "scene/rules.h"
 #include "scene/values.h"
 
@@ -280,6 +281,9 @@ struct CommitResult {
   std::vector<WindowId> destroyed;
   std::vector<NewWindow> created;
   std::vector<ChangedWindow> changed;
+  /// The menus of the app, or whether it handles Settings, changed
+  /// (desktop R22).
+  bool menus = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -313,8 +317,17 @@ class SceneTrees {
   /// last commit: the pending trees are the committed ones again.
   void DropPending();
 
+  /// Checks the menu calls of the transaction as a whole by the Limits
+  /// rules, as the `commit` that ends it needs (desktop R22, R49): a
+  /// breach is the problem, and the working copy is the current menus
+  /// again.
+  [[nodiscard]] std::expected<void, std::string> CheckPendingMenus();
+
   /// Makes every pending change visible and says what changed.
   [[nodiscard]] CommitResult Commit();
+
+  /// The menus of the app as of the last commit.
+  [[nodiscard]] const scene::AppMenus &Menus() const { return menus_; }
 
   /// The committed window, or nothing.
   [[nodiscard]] const Window *Committed(WindowId id) const;
@@ -377,6 +390,15 @@ class SceneTrees {
       const protocol::app::Animate &message);
   std::expected<void, std::string> Handle(
       const protocol::app::StopAnimation &message);
+  /// The menu calls change the working copy of the menus as they come,
+  /// the index of a `set-menu` checked against the count alone, so the
+  /// copy never holds more than 8 menus; the rest is left to
+  /// `CheckPendingMenus` (desktop R22).
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetMenu &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::RemoveMenu &message);
+  std::expected<void, std::string> Handle(const protocol::app::SetApp &message);
   template <typename Other>
   std::expected<void, std::string> Handle(const Other &message);
 
@@ -411,6 +433,10 @@ class SceneTrees {
   std::size_t changes_ = 0;
   std::map<WindowId, Pending> pending_;
   std::map<WindowId, Window> committed_;
+  /// The menus of the app now, and the working copy the transaction
+  /// changes.
+  scene::AppMenus menus_;
+  scene::AppMenus pending_menus_;
 };
 
 }  // namespace solibre::display

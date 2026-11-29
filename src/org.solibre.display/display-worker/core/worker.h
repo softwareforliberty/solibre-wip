@@ -111,6 +111,11 @@ class Worker {
   /// serial of a ping the connection took.
   void SendPing(std::optional<std::uint32_t> serial);
   void Commit();
+  /// Sends the core the menus of the app as a whole set, unless a new
+  /// channel is in its handshake, which `Reshow` sends it after. Stops at
+  /// the first message the channel refuses and tries the whole set again
+  /// 16 ms later (desktop R22).
+  void SendMenus();
   void Show(WindowId id, const Window &window);
   /// A window of no size takes the size of its content, and an anchored menu
   /// is placed below its anchor in the bar: both once, as it is shown
@@ -184,6 +189,9 @@ class Worker {
   /// until the first theme.
   std::unique_ptr<TextLayouter> layouter_;
   std::map<WindowId, Shown> shown_;
+  /// When a refused menu set is due again, in the microseconds of
+  /// `WorkerOutput::Now()`.
+  std::optional<std::int64_t> menus_due_;
   std::optional<std::uint32_t> sync_;
 };
 

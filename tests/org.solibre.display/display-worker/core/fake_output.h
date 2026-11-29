@@ -71,11 +71,21 @@ class FakeWorkerOutput final : public WorkerOutput {
     return fake_shaper_.RunCalls().size();
   }
 
-  void ToCore(const ToCoreMessage &message) override {
+  /// The core channel takes this many more menu messages, then is full: -1
+  /// for as many as are sent. Every other message is taken.
+  void SetCoreRoom(int messages) { core_room_ = messages; }
+  bool ToCore(const ToCoreMessage &message) override {
     if (const auto *frame = std::get_if<protocol::worker::Frame>(&message)) {
       last_draw_time_ = frame->draw_time;
     }
+    if (IsMenuMessage(message)) {
+      if (core_room_ == 0) {
+        return false;
+      }
+      core_room_ = core_room_ > 0 ? core_room_ - 1 : core_room_;
+    }
     log_.push_back("core " + Describe(message));
+    return true;
   }
   /// The clock, which a draw advances by its cost (microseconds).
   std::int64_t Now() override { return now_; }
@@ -207,7 +217,25 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "cursor " + std::to_string(cursor->window) +
              (cursor->shape == worker::CursorShape::kText ? " text" : " arrow");
     }
+    if (std::holds_alternative<worker::MenusBegin>(message)) {
+      return "menus-begin";
+    }
+    if (const auto *menu = std::get_if<worker::Menu>(&message)) {
+      return "menu " + std::to_string(menu->menu) + " \"" + menu->title +
+             "\" " + std::to_string(menu->items.size()) + " items";
+    }
+    if (const auto *end = std::get_if<worker::MenusEnd>(&message)) {
+      return "menus-end " + std::to_string(end->count) +
+             (end->settings ? " settings" : "");
+    }
     return "app-gone";
+  }
+
+  static bool IsMenuMessage(const ToCoreMessage &message) {
+    namespace worker = protocol::worker;
+    return std::holds_alternative<worker::MenusBegin>(message) ||
+           std::holds_alternative<worker::Menu>(message) ||
+           std::holds_alternative<worker::MenusEnd>(message);
   }
 
   // ` bar at 0,0` for a window of the desktop's kinds, and nothing for a
@@ -280,6 +308,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string pixels_problem_;
   int buffer_error_ = 0;
   int app_room_ = -1;
+  int core_room_ = -1;
   int maps_ = 0;
   std::uint32_t seen_bytes_ = 0;
   double scale_ = 0;

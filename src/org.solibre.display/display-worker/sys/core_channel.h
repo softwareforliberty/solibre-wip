@@ -29,6 +29,12 @@ class CoreChannel {
   /// a lost channel, or none, drops the packet.
   void Send(const Outgoing &outgoing);
 
+  /// Sends one packet without waiting: false only when the channel is
+  /// full. A channel that ends before or during the send is marked lost
+  /// and a lost channel, or none, drops the packet, as `Send` does, which
+  /// the sender has nothing to wait for and so is true.
+  [[nodiscard]] bool TrySend(const Outgoing &outgoing);
+
   /// Marks the channel lost, as a read that found it ended does.
   void MarkLost() { lost_ = true; }
 

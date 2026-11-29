@@ -1,5 +1,6 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
-// R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits
+// R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
+// R49
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -1569,6 +1570,109 @@ void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
   Expect(rig.output.Index("app rows-wanted") < rig.output.Index("app ping"));
 }
 
+// A `set-menu` of one item.
+app::SetMenu MenuOf(std::uint32_t menu, std::uint32_t item,
+                    const std::string &title = "File") {
+  return app::SetMenu{menu, title, {app::MenuItem{item, "Item", true, ""}}};
+}
+
+// Covers: desktop R22: the app menus are sent after the commit that changed
+// them, `menus-begin`, a `menu` for each and `menus-end`.
+void TestTheMenusAreSentAfterTheCommitThatChangedThem() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, MenuOf(1, 2, "Edit"));
+  Apply(rig.worker, app::SetApp{true});
+  Expect(rig.output.Count("core menus") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect((rig.output.Log() ==
+          Log{"core menus-begin", "core menu 0 \"File\" 1 items",
+              "core menu 1 \"Edit\" 1 items", "core menus-end 2 settings"}));
+  // A commit that changes nothing in them sends nothing.
+  rig.output.ForgetLog();
+  Apply(rig.worker, MenuOf(1, 2, "Edit"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus") == 0);
+}
+
+// Covers: desktop R22, R49: a transaction that breaks a Limits rule as a
+// whole is a protocol error at its commit, and sends nothing.
+void TestAMenuTransactionThatBreaksALimitIsAProtocolError() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, MenuOf(1, 1));
+  Expect(!rig.worker.OnApp(app::Commit{}).has_value());
+  Expect(rig.output.Count("core menus") == 0);
+}
+
+// Covers: desktop R22: a set that was never committed is never sent.
+void TestMenusTheAppLeftUncommittedAreNeverSent() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("core menus") == 0);
+}
+
+// Covers: desktop R22: the set goes again, whole, after a new core channel's
+// handshake, and not while it runs.
+void TestTheMenusAreSentAgainAfterANewChannelsHandshake() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, app::Commit{});
+  ReconnectUntilTheHandshake(rig);
+  Apply(rig.worker, MenuOf(0, 1, "New"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus") == 0);
+  Handshake(rig.worker, false, 256, 3, 3, false);
+  Expect(rig.output.Count("core menus-begin") == 1);
+  Expect(rig.output.Count("core menu 0 \"New\" 1 items") == 1);
+  Expect(rig.output.Count("core menus-end 1") == 1);
+}
+
+// Covers: desktop R22: a set the channel refused part of stops at the first
+// refusal, and goes again whole 16 ms later.
+void TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater() {
+  Rig rig;
+  rig.output.SetCoreRoom(2);
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, MenuOf(1, 2, "Edit"));
+  Apply(rig.worker, app::Commit{});
+  Expect((rig.output.Log() ==
+          Log{"core menus-begin", "core menu 0 \"File\" 1 items"}));
+  Expect(rig.worker.NextDeadline().has_value());
+  rig.output.ForgetLog();
+  // Not before its time, whatever room the channel has.
+  rig.output.SetCoreRoom(-1);
+  rig.output.Advance(15000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus") == 0);
+  rig.output.Advance(1000);
+  rig.worker.OnTime();
+  Expect((rig.output.Log() ==
+          Log{"core menus-begin", "core menu 0 \"File\" 1 items",
+              "core menu 1 \"Edit\" 1 items", "core menus-end 2"}));
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: desktop R22: a set refused again waits another 16 ms, and a later
+// commit that changes the menus sends the new set whole at once.
+void TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt() {
+  Rig rig;
+  rig.output.SetCoreRoom(0);
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, app::Commit{});
+  rig.output.Advance(16000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus") == 0);
+  Expect(rig.worker.NextDeadline().has_value());
+  rig.output.SetCoreRoom(-1);
+  Apply(rig.worker, MenuOf(0, 1, "Other"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus-begin") == 1);
+  Expect(rig.output.Count("core menu 0 \"Other\" 1 items") == 1);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
 }  // namespace
 
 // ----- The environment and the desktop's windows (desktop R34, R35, R42).
@@ -1788,5 +1892,11 @@ int main() {
   TestANewChannelAtAnotherScaleRemakesTheBuffersAtTheNewSize();
   TestANewChannelTellsTheCoreOfAnEndedAppAfterTheWindows();
   TestALostChannelDropsTheSyncItWasToAnswer();
+  TestTheMenusAreSentAfterTheCommitThatChangedThem();
+  TestAMenuTransactionThatBreaksALimitIsAProtocolError();
+  TestMenusTheAppLeftUncommittedAreNeverSent();
+  TestTheMenusAreSentAgainAfterANewChannelsHandshake();
+  TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater();
+  TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt();
   return check_status();
 }

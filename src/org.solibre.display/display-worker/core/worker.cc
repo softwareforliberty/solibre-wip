@@ -23,6 +23,7 @@
 #include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/menus.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
 #include "text_layout.h"
@@ -65,6 +66,28 @@ worker::Window Described(WindowId id, const Window &window, int width,
           window.x,
           window.y};
 }
+
+// The menus as the core is to have them: a `menu` for each, between a
+// begin and an end.
+std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
+  std::vector<ToCoreMessage> set;
+  set.emplace_back(worker::MenusBegin{});
+  std::uint32_t index = 0;
+  for (const scene::MenuSpec &spec : menus.Menus()) {
+    worker::Menu menu{index++, spec.title, {}};
+    for (const scene::MenuItemSpec &item : spec.items) {
+      menu.items.push_back(
+          {item.item, item.title, item.enabled, item.shortcut});
+    }
+    set.emplace_back(std::move(menu));
+  }
+  set.emplace_back(worker::MenusEnd{
+      menus.Settings(), static_cast<std::uint32_t>(menus.Menus().size())});
+  return set;
+}
+
+// How long a refused menu set waits before it is sent again.
+constexpr std::int64_t kMenuRetry = 16000;
 
 }  // namespace
 
@@ -347,6 +370,8 @@ void Worker::OnClose(const worker::Close &close) {
 void Worker::OnChannelLost() {
   core_.reset();
   sync_.reset();
+  // The new channel is sent the set whole after its handshake.
+  menus_due_.reset();
 }
 
 void Worker::OnReconnected() {
@@ -393,6 +418,9 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
     return {};
   }
   if (std::holds_alternative<app::Commit>(message)) {
+    if (auto menus = trees_.CheckPendingMenus(); !menus) {
+      return menus;
+    }
     Commit();
     return {};
   }
@@ -447,7 +475,23 @@ void Worker::Commit() {
         .scene.OnCommit(trees_.Committed(changed.id)->tree, changed,
                         output_->Now(), Styled());
   }
+  if (result.menus) {
+    SendMenus();
+  }
   Flush();
+}
+
+void Worker::SendMenus() {
+  menus_due_.reset();
+  if (Handshaking()) {
+    return;
+  }
+  for (const ToCoreMessage &message : MenuSet(trees_.Menus())) {
+    if (!output_->ToCore(message)) {
+      menus_due_ = output_->Now() + kMenuRetry;
+      return;
+    }
+  }
 }
 
 bool Worker::Handshaking() const { return ready_ && core_ != nullptr; }
@@ -671,6 +715,9 @@ void Worker::Flush() {
 std::optional<std::int64_t> Worker::NextDeadline() {
   // The outstanding ping's 5 seconds are the one timer an idle worker has.
   std::optional<std::int64_t> deadline = pings_.Deadline();
+  if (menus_due_) {
+    deadline = deadline ? std::min(*deadline, *menus_due_) : *menus_due_;
+  }
   if (Handshaking() || layouter_ == nullptr) {
     return deadline;
   }
@@ -699,6 +746,9 @@ std::optional<std::int64_t> Worker::NextDeadline() {
 void Worker::OnTime() {
   if (pings_.OnTime(output_->Now())) {
     Announce(worker::NotResponding{});
+  }
+  if (menus_due_ && *menus_due_ <= output_->Now()) {
+    SendMenus();
   }
   for (auto &entry : shown_) {
     entry.second.scene.OnTime(output_->Now());
@@ -752,6 +802,7 @@ void Worker::Reshow(bool rescale) {
   if (app_gone_) {
     Announce(worker::AppGone{});
   }
+  SendMenus();
   // A new core channel knows nothing of the mark.
   if (pings_.NotResponding()) {
     Announce(worker::NotResponding{});

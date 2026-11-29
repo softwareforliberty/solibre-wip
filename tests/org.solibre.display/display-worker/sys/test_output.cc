@@ -246,6 +246,21 @@ void TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld() {
   Expect(rig.output.ExitStatus() == 2);
 }
 
+// Covers: desktop R22: a menu message to a full core channel is not taken
+// and not waited for, and every other message is taken.
+void TestAMenuMessageToAFullCoreChannelIsNotTaken() {
+  Rig rig;
+  Expect(rig.output.ToCore(worker::MenusBegin{}));
+  Expect(Is<worker::MenusBegin>(NextToCore(rig.core.peer.Get())));
+  // The core never reads: its queue fills.
+  bool taken = true;
+  for (int i = 0; i < 2000 && taken; ++i) {
+    taken = rig.output.ToCore(worker::MenusEnd{false, 0});
+  }
+  Expect(!taken);
+  Expect(!rig.output.ToCore(worker::MenusBegin{}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -258,6 +273,7 @@ int main() {
   TestAFontThatIsNoFontIsAProblemNamingIt();
   TestWithNoThemeTheShaperGivesNothing();
   TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken();
+  TestAMenuMessageToAFullCoreChannelIsNotTaken();
   TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed();
   TestTheClockNeverGoesBack();
   TestABufferThatCannotBeMadeSaysSoOnTheKernelLog();

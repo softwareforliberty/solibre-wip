@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -70,13 +71,30 @@ std::optional<Outgoing> Packet(const Message &message) {
   return *std::move(encoded);
 }
 
+// Whether the message is one of a menu set.
+template <typename Message>
+inline constexpr bool kIsMenuMessage =
+    std::is_same_v<std::remove_cvref_t<Message>,
+                   protocol::worker::MenusBegin> ||
+    std::is_same_v<std::remove_cvref_t<Message>, protocol::worker::Menu> ||
+    std::is_same_v<std::remove_cvref_t<Message>, protocol::worker::MenusEnd>;
+
 }  // namespace
 
-void Output::ToCore(const ToCoreMessage &message) {
-  std::visit(
+bool Output::ToCore(const ToCoreMessage &message) {
+  return std::visit(
       [this](const auto &concrete) {
-        if (const auto packet = Packet(concrete)) {
+        const auto packet = Packet(concrete);
+        if (!packet) {
+          return true;
+        }
+        // A menu set is the one thing the worker sends again, so it is
+        // not waited for (desktop R22); everything else waits (R6).
+        if constexpr (kIsMenuMessage<decltype(concrete)>) {
+          return core_->TrySend(*packet);
+        } else {
           core_->Send(*packet);
+          return true;
         }
       },
       message);

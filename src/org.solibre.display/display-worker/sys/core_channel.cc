@@ -49,6 +49,22 @@ void CoreChannel::Send(const Outgoing &outgoing) {
   }
 }
 
+bool CoreChannel::TrySend(const Outgoing &outgoing) {
+  while (Valid()) {
+    const auto sent = ::solibre::display::Send(fd_.Get(), outgoing);
+    if (sent) {
+      return true;
+    }
+    if (sent.error() == EAGAIN) {
+      return false;
+    }
+    if (sent.error() != EINTR) {
+      lost_ = true;
+    }
+  }
+  return true;
+}
+
 bool CoreChannel::TakeLost() {
   if (!lost_ || !fd_.Valid()) {
     return false;

@@ -70,7 +70,14 @@ wherever one is received, so a part of a set never stands.
 
 **Menus.** The toolkit keeps an app's menus in a `MenuModel` and sends
 `set-menu`, `remove-menu` and `set-app` in each turn's transaction. The
-worker applies them at `commit` and sends the core the whole set
+worker applies each, as it comes, to a working copy of the app's
+`AppMenus`, checking only `set-menu`'s index (at most the copy's count,
+as the spec's App interface says, so the copy never holds more than 8
+menus), and at `commit` checks the copy as a whole by the Limits
+predicate, so a transaction is never refused for the order in which it
+breaks and then meets a Limits rule (counts, display text, unique ids
+and shortcuts); a breach drops the copy. It then sends the core the
+whole set
 (`menus-begin`, a `menu` for each, then `menus-end` with their count); a
 set the core's channel refuses part of goes again whole 16 ms later, and
 the core drops any part it holds at each `menus-begin`, as a `focused-app`
@@ -286,8 +293,13 @@ Unattended decisions, each with what wasn't chosen:
   - `scene_tree`: version 3's `create-window` (kinds only on the desktop's
     connection, else a protocol error; the App interface's anchor rules;
     `CheckWindowSize`) and
-    `set-surface`'s `alpha`; `set-menu`, `remove-menu` and `set-app` into a
-    pending `AppMenus`, made current at `commit`.
+    `set-surface`'s `alpha`; `set-menu`, `remove-menu` and `set-app`
+    each applied as it comes to the transaction's working copy of the
+    current `AppMenus` (`Set`'s false, an index past the copy's count, a
+    protocol error), then at `commit` checked as a whole by
+    `CheckMenus`, a breach a protocol error and the copy dropped;
+    nothing else is staged, so an app that never commits holds at most 8
+    menus of 32 items.
   - `app_role` (new): `AppRole`, from `start`'s `desktop`: whether the
     app's desktop messages are allowed (else a protocol error, R34), and
     the relay of the core's desktop messages to the app and the app's to
@@ -862,7 +874,10 @@ Unattended decisions, each with what wasn't chosen:
   - `scene-rules`: `menus.h` at and past each limit.
   - `worker-core`: version 3's messages, fitted and anchored windows (an
     anchor moved, and removed), the menu set after commit, after a
-    reconnect and again whole after a refusal, `AppOutbox`'s kept
+    reconnect and again whole after a refusal, a transaction valid
+    only as a whole (a remove, then a re-add), a `set-menu` past the
+    working copy's count a protocol error, thousands of uncommitted
+    menu calls holding at most 8 menus, `AppOutbox`'s kept
     messages, a focused set restarted by `focused-app`, `environment`.
   - `display-render`, `worker-render`: alpha surfaces (R41) against
     references.
@@ -1062,3 +1077,6 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Display core, Testing | The kept return window is dropped when a later `WindowStack::Focus` in the same event focuses another window; `display_model` tests a menu removed and a normal window shown in one sync, in both orders | rebuild-3 entry 24 (spike-spec-5 architecture-reviewer 1) |
 | 2026-11-29 | Traceability | R17 names `focus_rules` and `display_model` | rebuild-3 entry 24 (spike-spec-5 architecture-reviewer 2) |
 | 2026-11-29 | Approach, Display core, Display core edges, Testing | A menu removed and a menu shown in one worker sync arrive as two messages: the removal's return window is kept until the end of the core's handling of that worker's batch (`WorkerEvents::OnBatchEnd`) or the next call into the model, whichever comes first, and given to the new menu as `takes_over`; `Send` gives false for a worker with no channel; `DisplayModel::Snapshot()` and `FocusCalls()` are public for the tests | rebuild-3 entry 24 (the main agent's decision on build-3d's decision 3; build-3d's decision 4) |
+| 2026-11-29 | Scene rules, Scene worker core | Menus are checked as a whole at `commit` | rebuild-3 entry 25 (spike-1 bug-reviewer 5) |
+| 2026-11-29 | Approach, Scene rules, Scene worker core, Testing | One `AppMenus::Set`, the Limits rules in `CheckMenus` alone; the worker applies each menu call to a working copy as it comes, checking `set-menu`'s index per message and the rest at `commit`, so at most 8 menus are held; the core words a menu set's breach by the rule's number, as it names no scene header but `menus.h` | rebuild-3 entry 25 (spike-2 architecture-reviewer 6, bug-reviewer 7, security-reviewer 2) |
+| 2026-11-29 | Scene worker core, Schemas | `ToCore` gives whether the channel took a message; only a menu message that finds the core's channel full is refused, not waited for (`CoreChannel::TrySend`), and the set is sent again whole 16 ms later | rebuild-3 entry 25 (spike-1 spec-reviewer 16) |
