@@ -238,6 +238,7 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** R10 to R12's, R22's, R34's, R41's and R42's wire.
 - **Interface:** `app.kdl` version 3 as the spec's App interface, with
   `create-window`'s sizes from 0;
+  `set-button`'s `hover-events` among them;
   `processes.kdl` version 3 as its Process interface, `max-size` 1024 for
   `start-bundle`'s two 255-byte strings; `worker.kdl` version 3:
 
@@ -295,14 +296,15 @@ Unattended decisions, each with what wasn't chosen:
 - **Interface:**
   - `scene_tree`: version 3's `create-window` (kinds only on the desktop's
     connection, else a protocol error; the App interface's anchor rules;
-    `CheckWindowSize`) and
-    `set-surface`'s `alpha`; `set-menu`, `remove-menu` and `set-app`
-    each applied as it comes to the transaction's working copy of the
-    current `AppMenus` (`Set`'s false, an index past the copy's count, a
-    protocol error), then at `commit` checked as a whole by
-    `CheckMenus`, a breach a protocol error and the copy dropped;
-    nothing else is staged, so an app that never commits holds at most 8
-    menus of 32 items.
+    `CheckWindowSize`),
+    `set-surface`'s `alpha` and `set-title`; `set-menu`, `remove-menu` and
+    `set-app` each applied as it comes to the transaction's working copy
+    of the current `AppMenus` (`Set`'s false, an index past the copy's
+    count, a protocol error), then at `commit` checked as a whole by
+    `CheckMenus`, a breach a protocol error and the copy dropped; nothing
+    else is staged, so an app that never commits holds at most 8 menus
+    of 32 items; a button node's `hover-events` flag, from `set-button`,
+    which `Button::OnHovered` sets.
   - `app_role` (new): `AppRole`, from `start`'s `desktop`: whether the
     app's desktop messages are allowed (else a protocol error, R34), and
     the relay of the core's desktop messages to the app and the app's to
@@ -314,6 +316,11 @@ Unattended decisions, each with what wasn't chosen:
     desktop's connection, at most one `bar` and one `dock` and two `menu`
     windows, each anchor error) and keeps the window's kind, place and
     anchor.
+  - `window_scene`: `TakeHovered`, after each pointer event and each
+    commit, compares the hovered button with `hover-events` against the
+    one it last told the app, and gives the `hovered` messages that differ
+    (a leave, then an enter), which the worker sends as input events under
+    scene-workers R6, as `clicked` is, not through the kept messages.
   - `app_outbox`: the kept messages of Approach.
   - `app_role` and `app_outbox` start a new focused set at each
     `focused-app`.
@@ -323,7 +330,8 @@ Unattended decisions, each with what wasn't chosen:
     does); it stops a set at its first refused message, as `DisplayModel`
     stops the feed, and sends it again whole 16 ms later; sends
     `environment` after `join` and when `screen` or `theme`'s scale
-    changes; hands `quit`, `reopen`, `settings` and `picked` to the outbox.
+    changes; hands `quit`, `reopen`, `settings` and `picked` to the outbox;
+    sends `window-title` after a commit with a `set-title`.
 
 ### Display core: `<C>/core/`
 
@@ -887,7 +895,9 @@ Unattended decisions, each with what wasn't chosen:
     only as a whole (a remove, then a re-add), a `set-menu` past the
     working copy's count a protocol error, thousands of uncommitted
     menu calls holding at most 8 menus, `AppOutbox`'s kept
-    messages, a focused set restarted by `focused-app`, `environment`.
+    messages, a focused set restarted by `focused-app`, `environment`,
+    `hovered` (a leave then an enter as the pointer crosses two buttons),
+    `window-title`.
   - `display-render`, `worker-render`: alpha surfaces (R41) against
     references.
   - `process-helper-core`, `-sys`, `-process`: R10's errors over a real
@@ -1093,3 +1103,7 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Scene rules, Scene worker core | `KeptMessages` gains `Empty()`, which `AppOutbox` asks to know it holds an app's kept messages; `AppRole` carries the desktop flag that `Worker` and `SceneTrees` each held, and `SceneTrees` reads it through `SetRole` | rebuild-3 entry 26 (the builder: AppRole's job, and what AppOutbox needs) |
 | 2026-11-29 | Display core, Testing | `DisplayModel` calls `AppSessions::Pump` at the end of each event, after the focus is answered, and sends a found app's or the desktop's worker a message only once the worker has been sent its opening messages (its pid is known) and is not being killed | rebuild-3 entry 26 (the builder: the ports' effect) |
 | 2026-11-29 | Schemas, Display core, Flows | `window-title` (`worker` 41) and `WindowStack::SetTitle`, which gives a bool; `DisplayModel` damages the title bar and marks the record, and a `window-title` for a window the core removed is ignored | rebuild-3 entry 27 (spike-1 architecture-reviewer 5, spec-reviewer 2, spike-2 architecture-reviewer 7) |
+| 2026-11-29 | Schemas, Scene worker core | `set-title` (`app` 47) and `window-title`'s worker half: `SceneTrees` keeps the pending title and `CommitResult` says which shown windows it changed, which `Worker` sends the core after the commit | rebuild-3 entry 27 (spike-1 spec-reviewer 2, architecture-reviewer 5) |
+| 2026-11-29 | Schemas, Scene worker core | `hovered` (`app` 48) and `Button::OnHovered`; `bar_view` calls `HoverTitle` | rebuild-3 entry 27 (spike-1 architecture-reviewer 4, spec-reviewer 3) |
+| 2026-11-29 | Schemas, Scene worker core | `hover-events` is `set-button`'s, a paint key of the node, so a change of it is a change the commit reports | rebuild-3 entry 27 (spike-design-1 architecture-reviewer 3, spike-spec-1 spec-reviewer 5) |
+| 2026-11-29 | Scene worker core, Traceability | `window_scene`'s `TakeHovered` in place of a `hover` module; `hovered` is an input event under scene-workers R6 | rebuild-3 entry 27 (spike-2 architecture-reviewer 5) |

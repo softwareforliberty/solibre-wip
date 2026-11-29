@@ -228,6 +228,13 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "menus-end " + std::to_string(end->count) +
              (end->settings ? " settings" : "");
     }
+    return DescribeRequest(message);
+  }
+
+  // The desktop's requests, and a window's new title, which end the messages
+  // to the core.
+  static std::string DescribeRequest(const ToCoreMessage &message) {
+    namespace worker = protocol::worker;
     if (const auto *activate = std::get_if<worker::Activate>(&message)) {
       return "activate " + std::to_string(activate->app);
     }
@@ -243,6 +250,10 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (const auto *raise = std::get_if<worker::RaiseWindow>(&message)) {
       return "raise-window " + std::to_string(raise->window);
+    }
+    if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
+      return "window-title " + std::to_string(titled->window) + " \"" +
+             titled->title + "\"";
     }
     return "app-gone";
   }
@@ -306,6 +317,10 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (const auto *ping = std::get_if<app::Ping>(&message)) {
       return "ping " + std::to_string(ping->serial);
+    }
+    if (const auto *hovered = std::get_if<app::Hovered>(&message)) {
+      return "hovered " + std::to_string(hovered->window) + " " +
+             std::to_string(hovered->node) + (hovered->inside ? " in" : " out");
     }
     if (const auto *environment = std::get_if<app::Environment>(&message)) {
       return "environment " + std::to_string(environment->scale) + " " +

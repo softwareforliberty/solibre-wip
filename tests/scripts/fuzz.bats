@@ -118,7 +118,7 @@ teardown() {
   local expected=(devices_from_core:3
     devices_from_helper:4 processes_from_core:7 processes_from_helper:4
     worker_from_core:24
-    worker_from_worker:20 app_from_app:27 app_from_worker:22)
+    worker_from_worker:20 app_from_app:28 app_from_worker:23)
   local entry harness count seeds
   for entry in "${expected[@]}"; do
     harness="${entry%%:*}"

@@ -436,6 +436,27 @@ void TestASurfaceIsItsPixelsScaledToItsBox() {
   Expect(At<DrawImage>(scene.Draw(1.5), 1).dest == (PixelRect{15, 15, 24, 12}));
 }
 
+// Covers: desktop R41: a surface with `alpha` is drawn as premultiplied
+// ARGB8888 pixels, and one without as XRGB8888.
+void TestASurfaceWithAlphaIsDrawnAsPremultipliedPixels() {
+  for (const bool alpha : {false, true}) {
+    Scene scene;
+    scene.Add(5, 0, NodeKind::kSurface);
+    auto message = Placed<app::SetSurface>(5, 10, 10, 16, 8);
+    message.pixels.bytes = 32;
+    message.pixel_width = 4;
+    message.pixel_height = 2;
+    message.stride = 16;
+    message.alpha = alpha;
+    Expect(scene.Trees()
+               .Apply(std::move(message),
+                      std::make_shared<const std::vector<std::uint32_t>>(
+                          8, 0x80402010U))
+               .has_value());
+    Expect(At<DrawImage>(scene.Draw(), 1).source.premultiplied == alpha);
+  }
+}
+
 void TestASurfaceWithNoPixelsAndARegionDrawNothing() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kSurface);
@@ -745,6 +766,7 @@ int main() {
   TestATextWithNothingToShowOrNoColourDrawsNothing();
   TestATextInAClippingBoxIsCutToTheBoxAndTheClip();
   TestASurfaceIsItsPixelsScaledToItsBox();
+  TestASurfaceWithAlphaIsDrawnAsPremultipliedPixels();
   TestASurfaceWithNoPixelsAndARegionDrawNothing();
   TestTheBoundsOfANodeAreItsBoxRoundedOutInDevicePixels();
   TestTheRootsBoundsAreTheBuffer();

@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -101,6 +102,8 @@ struct ButtonProps {
   Container container;
   Flex flex;
   bool enabled = false;
+  /// The app asked to hear the pointer come and go (desktop R26).
+  bool hover_events = false;
   friend bool operator==(const ButtonProps &, const ButtonProps &) = default;
 };
 struct ScrollProps {
@@ -139,6 +142,8 @@ struct SurfaceProps {
   SurfacePixels pixels;
   int pixel_width = 0;
   int pixel_height = 0;
+  /// Premultiplied ARGB8888 pixels, not XRGB8888 (desktop R41).
+  bool alpha = false;
   friend bool operator==(const SurfaceProps &, const SurfaceProps &) = default;
 };
 struct RegionProps {
@@ -285,6 +290,9 @@ struct CommitResult {
   /// The menus of the app, or whether it handles Settings, changed
   /// (desktop R22).
   bool menus = false;
+  /// The windows already shown whose title a `set-title` changed, with the
+  /// new title (desktop R54).
+  std::vector<std::pair<WindowId, std::string>> retitled;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -366,6 +374,8 @@ class SceneTrees {
       const protocol::app::CreateWindow &message) const;
   std::expected<void, std::string> Handle(
       const protocol::app::DestroyWindow &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetTitle &message);
   std::expected<void, std::string> Handle(
       const protocol::app::NodeAdd &message);
   std::expected<void, std::string> Handle(

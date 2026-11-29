@@ -391,6 +391,30 @@ std::optional<protocol::worker::CursorShape> WindowScene::TakeCursor() {
   return shape;
 }
 
+std::vector<protocol::app::Hovered> WindowScene::TakeHovered() {
+  std::optional<NodeId> now = interaction_.Hovered();
+  if (now) {
+    const Node *node = tree_->Find(*now);
+    const auto *button =
+        node != nullptr ? std::get_if<ButtonProps>(&node->props) : nullptr;
+    if (button == nullptr || !button->hover_events) {
+      now.reset();
+    }
+  }
+  if (now == hover_told_) {
+    return {};
+  }
+  std::vector<protocol::app::Hovered> told;
+  if (hover_told_) {
+    told.push_back({id_, *hover_told_, false});
+  }
+  if (now) {
+    told.push_back({id_, *now, true});
+  }
+  hover_told_ = now;
+  return told;
+}
+
 void WindowScene::ForgetCursor() {
   cursor_ = protocol::worker::CursorShape::kArrow;
 }

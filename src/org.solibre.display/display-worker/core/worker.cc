@@ -310,6 +310,16 @@ void Worker::SendCursor(WindowId window, WindowScene &scene) {
   }
 }
 
+// Desktop R26: tells the app the pointer came onto or left a button that asked
+// to hear it. An input event: nothing of it is kept for a full connection.
+void Worker::SendHovered(WindowScene &scene) {
+  for (const app::Hovered &event : scene.TakeHovered()) {
+    if (!app_gone_) {
+      ToApp(event);
+    }
+  }
+}
+
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   // An edit's text is written into the trees, whose serial it takes, and sent
@@ -330,6 +340,7 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       ToApp(submitted);
     }
   }
+  SendHovered(scene);
 }
 
 void Worker::OnKey(const worker::Key &key) {
@@ -521,6 +532,10 @@ void Worker::Commit() {
     shown_.at(changed.id)
         .scene.OnCommit(trees_.Committed(changed.id)->tree, changed,
                         output_->Now(), Styled());
+    SendHovered(shown_.at(changed.id).scene);
+  }
+  for (const auto &[id, title] : result.retitled) {
+    Announce(worker::WindowTitle{id, title});
   }
   if (result.menus) {
     SendMenus();

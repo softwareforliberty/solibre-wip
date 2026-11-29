@@ -229,6 +229,7 @@ class Resolver {
       out.pixels = surface->pixels;
       out.pixel_width = surface->pixel_width;
       out.pixel_height = surface->pixel_height;
+      out.pixels_alpha = surface->alpha;
     }
   }
 

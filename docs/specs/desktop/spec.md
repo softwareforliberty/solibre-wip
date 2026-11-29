@@ -597,10 +597,13 @@ unreadable (R37).
 | --- | --- | --- |
 | `create-window` | app | version 2's, and `kind` (`normal`, `bar`, `dock`, `menu`); `x`, `y` (0 to 8192, used for `bar`, `dock` and an unanchored `menu`); `anchor` (a node, or none). An anchored `menu` gives width and height 0 and an `anchor` naming a node of the desktop's `bar` window, and is placed and sized as [Menus](#menus) says, its `x` and `y` ignored. A protocol error: an `anchor` naming no node, or a node outside the `bar` window or before it exists, or with a width or height other than 0, or on another kind; a width or height of 0 anywhere else, a `menu` with no `anchor` included; a second `bar` or `dock`, or a third `menu`, while the others exist ([Limits](#limits)) |
 | `set-surface` | app | version 2's, and `alpha` (R41) |
+| `set-button` | app | version 2's, and `hover-events`: true when the app asks for `hovered` for this button (`Button::OnHovered` set) |
 | `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes of display text); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes of display text, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
 | `remove-menu` | app | `menu`: removes it and every later one |
 | `set-app` | app | `settings` |
+| `set-title` | app | `window`; `title`, as `create-window`'s: the window's new title, in its title bar and the record, at the next `commit` |
 | `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection; `bundle`, the path of the bundle folder whose start made the connection (the desktop's service bundle for the desktop), empty for an unidentified connection, at most 255 bytes |
+| `hovered` | worker | `window`, `node`, `inside`: the pointer came onto (`inside` true) or left a button whose `hover-events` is true |
 | `picked` | worker | `item` |
 | `settings`, `quit`, `reopen` | worker | none |
 
@@ -1018,3 +1021,6 @@ None.
 | 2026-11-28 | Menus | An anchored `menu` is placed once, from the bar's layout at the commit that makes it, and stays there until it is destroyed | rebuild-3 entry 22 (spike-1 spec-reviewer 13, architecture-reviewer 3) |
 | 2026-11-29 | R39, App interface | The desktop's `raise-window`, which raises and focuses a normal window of its own; the toolkit's `Desktop::RaiseWindow` comes with the toolkit | rebuild-3 entry 26 (spike-1 spec-reviewer 4) |
 | 2026-11-29 | R35, App interface | `dismiss` is sent for every R26 case: a press outside the desktop's windows or on the dock, a core focus change, a taken press | rebuild-3 entry 26 (spike-spec-1 spec-reviewer 1) |
+| 2026-11-29 | App interface | `set-title`, which Files uses to follow its folder; its `Window::SetTitle` comes with the toolkit | rebuild-3 entry 27 (spike-1 spec-reviewer 2, architecture-reviewer 5) |
+| 2026-11-29 | R26, App interface | `hovered`, so the desktop can switch open menus; its `Button::OnHovered` comes with the toolkit | rebuild-3 entry 27 (spike-1 spec-reviewer 3, architecture-reviewer 4) |
+| 2026-11-29 | App interface | `set-button` gains `hover-events`, which `hovered` follows | rebuild-3 entry 27 (spike-spec-1 spec-reviewer 5, spike-design-1 architecture-reviewer 3) |

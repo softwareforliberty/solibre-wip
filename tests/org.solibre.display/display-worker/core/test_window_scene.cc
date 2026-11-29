@@ -120,11 +120,13 @@ class Rig {
     styling_.theme = &wider_;
   }
   // A button, 30 by 20, at (x, y), on the button's fill.
-  void Button(std::uint32_t node, int x, int y, bool enabled = true) {
+  void Button(std::uint32_t node, int x, int y, bool enabled = true,
+              bool hover_events = false) {
     Ensure(node, app::NodeKind::kButton);
     auto button = Placed<app::SetButton>(node, x, y, 30, 20);
     button.container.fill = "button.fill";
     button.enabled = enabled;
+    button.hover_events = hover_events;
     Expect(trees_.Apply(button).has_value());
   }
 
@@ -1537,6 +1539,60 @@ void TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect() {
   Expect(rig.Scene().TakeCursor() == CursorShape::kArrow);
 }
 
+// What `TakeHovered` gave, as `1:5+ ` for the pointer coming onto node 5 of
+// window 1 and `1:5- ` for it leaving.
+std::string Told(Rig &rig) {
+  std::string told;
+  for (const auto &event : rig.Scene().TakeHovered()) {
+    told += std::to_string(event.window) + ":" + std::to_string(event.node) +
+            (event.inside ? "+ " : "- ");
+  }
+  return told;
+}
+
+// Covers: desktop R26: the buttons that asked for it are told the pointer
+// came onto them and left them, a leave before the enter as the pointer
+// crosses from one to another, and each change once.
+void TestHoveredGivesALeaveThenAnEnterAsThePointerCrossesTwoButtons() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  rig.Button(5, 10, 10, true, true);
+  rig.Button(7, 50, 10, true, true);
+  rig.CommitAndFocus();
+  Expect(Told(rig).empty());
+  Pointer(rig, Kind::kMotion, 20, 15);
+  Expect(Told(rig) == "1:5+ ");
+  Expect(Told(rig).empty());
+  Pointer(rig, Kind::kMotion, 25, 18);
+  Expect(Told(rig).empty());
+  Pointer(rig, Kind::kMotion, 60, 15);
+  Expect(Told(rig) == "1:5- 1:7+ ");
+  Pointer(rig, Kind::kLeave, 60, 15);
+  Expect(Told(rig) == "1:7- ");
+}
+
+// Covers: desktop R26: a button that did not ask for hover events, and a
+// control that is no button, are never told of, and a button that goes while
+// the pointer is on it is told the pointer left.
+void TestHoveredIsOnlyForButtonsThatAskedAndEndsWithTheButton() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  rig.Button(5, 10, 10, true, false);
+  rig.Button(7, 50, 10, true, true);
+  rig.Field(6, 10, 40, "hello", 60);
+  rig.CommitAndFocus();
+  Pointer(rig, Kind::kMotion, 20, 15);
+  Expect(Told(rig).empty());
+  Pointer(rig, Kind::kMotion, 20, 45);
+  Expect(Told(rig).empty());
+  Pointer(rig, Kind::kMotion, 60, 15);
+  Expect(Told(rig) == "1:7+ ");
+  rig.Remove(7);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Told(rig) == "1:7- ");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1608,5 +1664,7 @@ int main() {
   TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret();
   TestTheCursorIsTheTextShapeOverAFieldAndTheArrowElsewhere();
   TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect();
+  TestHoveredGivesALeaveThenAnEnterAsThePointerCrossesTwoButtons();
+  TestHoveredIsOnlyForButtonsThatAskedAndEndsWithTheButton();
   return check_status();
 }

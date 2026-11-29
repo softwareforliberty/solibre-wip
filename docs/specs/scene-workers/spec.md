@@ -826,6 +826,12 @@ surface has no pixels.
 | `surface` | its pixels, XRGB8888 | its pixels scaled to its box, nearest neighbour; nothing with no pixels |
 | `region` | none | nothing; R29's target |
 
+Now: desktop R41, R26: a `surface` whose `set-surface` has `alpha` true holds
+premultiplied ARGB8888 pixels, drawn over what lies below it by
+source-over blending. A button whose `set-button` has `hover-events` true
+has the app sent `hovered` as the pointer comes onto it and leaves it, an
+input event of R6's, dropped while the app's connection is full.
+
 ### Tree rules
 
 Now: toolkit-demo R10 (Tree rules).
@@ -1320,3 +1326,4 @@ None.
 | 2026-11-28 | R34, R39, R40, Placement | `Now: desktop` lines: windows of the desktop's kinds, a press on one, a menu bar band no frame goes above, and the dock's band in Placement. | desktop R67 (rebuild-3 entry 21). |
 | 2026-11-28 | Interfaces and messages | `Now: desktop R34, R42` lines: version 3, `start` and `window` gain fields, and `screen` gives the screen's size. | desktop R67 (rebuild-3 entry 22). |
 | 2026-11-29 | R41, R43, Window record | `Now: desktop` lines: R41's kill applies to an unidentified connection's worker and a stopped app's, not a found app's or the desktop's; the record has no line for a desktop window, and no focused line while a menu is shown. | desktop R67 (rebuild-3 entry 24). |
+| 2026-11-29 | Scene nodes | A `Now: desktop R41, R26` paragraph: a surface's `alpha`, and a button's `hover-events` with the `hovered` messages it asks for, input events of R6's. | desktop R67 (rebuild-3 entry 27). |

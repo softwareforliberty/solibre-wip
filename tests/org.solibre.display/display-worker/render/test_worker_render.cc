@@ -256,6 +256,53 @@ void TestTheTokensCaseMatchesItsReference() {
   Expect(MatchesReference("tokens", drawing.Whole(trees.Committed(1)->tree)));
 }
 
+// Covers: desktop R41: a surface with `alpha` is premultiplied ARGB8888 drawn
+// over what lies below it: an icon whose alpha grows from the left, across two
+// fills.
+void TestTheAlphaSurfaceCaseMatchesItsReference() {
+  constexpr std::uint32_t kIconWidth = 16;
+  constexpr std::uint32_t kIconHeight = 8;
+  constexpr std::uint32_t kFull = 255;
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "alpha", 128, 64, 64, 64, false})
+             .has_value());
+  const std::vector<std::string> fills = {"button.fill", "accent"};
+  for (std::uint32_t i = 0; i < 2; ++i) {
+    auto box = Placed<app::SetBox>(i + 1, static_cast<std::int32_t>(i) * 64, 0,
+                                   64, 64);
+    box.container.fill = fills.at(i);
+    Expect(trees.Apply(Added(i + 1, app::NodeKind::kBox)).has_value());
+    Expect(trees.Apply(box).has_value());
+  }
+  std::vector<std::uint32_t> icon;
+  for (std::uint32_t y = 0; y < kIconHeight; ++y) {
+    for (std::uint32_t x = 0; x < kIconWidth; ++x) {
+      const std::uint32_t alpha = x * kFull / (kIconWidth - 1);
+      const auto premultiplied = [alpha](std::uint32_t channel) {
+        return channel * alpha / kFull;
+      };
+      icon.push_back((alpha << 24U) | (premultiplied(kFull) << 16U) |
+                     (premultiplied(64) << 8U) | premultiplied(64));
+    }
+  }
+  Expect(trees.Apply(Added(3, app::NodeKind::kSurface)).has_value());
+  auto surface = Placed<app::SetSurface>(3, 32, 16, 64, 32);
+  surface.pixels.bytes = kIconWidth * kIconHeight * 4;
+  surface.pixel_width = kIconWidth;
+  surface.pixel_height = kIconHeight;
+  surface.stride = kIconWidth * 4;
+  surface.alpha = true;
+  Expect(trees
+             .Apply(std::move(surface),
+                    std::make_shared<const std::vector<std::uint32_t>>(
+                        std::move(icon)))
+             .has_value());
+  (void)trees.Commit();
+  Drawing drawing(Variant::kLight, 1);
+  Expect(MatchesReference("alpha-surface",
+                          drawing.Whole(trees.Committed(1)->tree)));
+}
+
 // A button of the toolkit's look at (x, y), 84 by 32, with its label.
 void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
                const std::string &label, bool enabled) {
@@ -498,6 +545,7 @@ int main() {
   TestTheClientsWindowMatchesItsDarkReference();
   TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf();
   TestTheTokensCaseMatchesItsReference();
+  TestTheAlphaSurfaceCaseMatchesItsReference();
   TestTheControlsCaseMatchesItsReference();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();

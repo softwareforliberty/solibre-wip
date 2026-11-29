@@ -459,6 +459,16 @@ std::expected<void, std::string> SceneTrees::Handle(
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetTitle &message) {
+  const auto found = PendingOf(message.window);
+  if (!found) {
+    return Problem(found.error());
+  }
+  (*found)->window.title = message.title;
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::NodeAdd &message) {
   const auto found = PendingOf(message.window);
   if (!found) {
@@ -643,7 +653,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
-    return ButtonProps{std::move(container), flex, m.enabled};
+    return ButtonProps{std::move(container), flex, m.enabled, m.hover_events};
   });
 }
 
@@ -815,7 +825,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     return set;
   }
   (*target)->props = SurfaceProps{pixels, static_cast<int>(m.pixel_width),
-                                  static_cast<int>(m.pixel_height)};
+                                  static_cast<int>(m.pixel_height), m.alpha};
   return {};
 }
 
@@ -1034,9 +1044,11 @@ struct PaintKey {
   std::uint8_t opacity = 0;
   std::optional<Container> container;
   bool enabled = false;
+  bool hover_events = false;
   std::string colour;
   protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
   SurfacePixels pixels;
+  bool pixels_alpha = false;
   friend bool operator==(const PaintKey &, const PaintKey &) = default;
 };
 
@@ -1065,6 +1077,7 @@ void AddProps(Keys &keys, const ButtonProps &p) {
   keys.layout.flex = p.flex;
   keys.paint.container = p.container;
   keys.paint.enabled = p.enabled;
+  keys.paint.hover_events = p.hover_events;
 }
 void AddProps(Keys &keys, const ScrollProps &p) {
   keys.layout.padding = p.container.padding;
@@ -1095,6 +1108,7 @@ void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;
   keys.layout.pixel_height = p.pixel_height;
   keys.paint.pixels = p.pixels;
+  keys.paint.pixels_alpha = p.alpha;
 }
 void AddProps(Keys & /*keys*/, const RegionProps & /*p*/) {}
 
@@ -1259,7 +1273,12 @@ CommitResult SceneTrees::Commit() {
       committed_.insert_or_assign(id, pending.window);
       continue;
     }
-    Tree &shown = committed_.at(id).tree;
+    Window &committed = committed_.at(id);
+    if (committed.title != pending.window.title) {
+      committed.title = pending.window.title;
+      result.retitled.emplace_back(id, committed.title);
+    }
+    Tree &shown = committed.tree;
     std::vector<NodeChange> changes =
         ChangesOf(shown, pending.window.tree, pending.touched);
     for (const NodeId node : pending.touched) {

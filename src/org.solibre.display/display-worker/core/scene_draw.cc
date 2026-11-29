@@ -64,11 +64,12 @@ void DrawSurface(DrawList &list, const ResolvedNode &node) {
   if (node.pixels == nullptr) {
     return;
   }
-  list.emplace_back(DrawImage{
-      {*node.pixels, node.pixel_width, node.pixel_height, node.pixel_width},
-      node.device,
-      node.clip,
-      node.opacity});
+  list.emplace_back(
+      DrawImage{{*node.pixels, node.pixel_width, node.pixel_height,
+                 node.pixel_width, node.pixels_alpha},
+                node.device,
+                node.clip,
+                node.opacity});
 }
 
 // A list's rows that its app has not built, each a box in one colour, clipped

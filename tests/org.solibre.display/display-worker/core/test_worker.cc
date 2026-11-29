@@ -1218,6 +1218,46 @@ void TestTheWorkerSendsTheCursorShapeWhenItChanges() {
   Expect(rig.output.Count("core cursor 1 arrow") == 1);
 }
 
+// Covers: desktop R26: the app is told the pointer came onto and left a button
+// that asked for hover events, and nothing for one that did not.
+void TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(6, app::NodeKind::kButton));
+  auto asking = Placed<app::SetButton>(6, 40, 10, 30, 20);
+  asking.enabled = true;
+  asking.hover_events = true;
+  Apply(rig.worker, asking);
+  Apply(rig.worker, Added(7, app::NodeKind::kButton));
+  auto silent = Placed<app::SetButton>(7, 40, 40, 30, 20);
+  silent.enabled = true;
+  Apply(rig.worker, silent);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("app hovered 1 6 in") == 1);
+  MovePointer(rig, 55, 18);
+  Expect(rig.output.Count("app hovered") == 1);
+  MovePointer(rig, 50, 45);
+  Expect(rig.output.Count("app hovered 1 6 out") == 1);
+  Expect(rig.output.Count("app hovered") == 2);
+}
+
+// Covers: desktop R54: a title the app sets reaches the core at the commit,
+// not before, and once.
+void TestATitleTheAppSetsIsToldToTheCoreAtItsCommit() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::SetTitle{1, "Documents"});
+  Expect(rig.output.Count("core window-title") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window-title 1 \"Documents\"") == 1);
+  Apply(rig.worker, app::SetTitle{1, "Documents"});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window-title") == 1);
+  Expect(!rig.worker.OnApp(app::SetTitle{9, "x"}).has_value());
+}
+
 // Covers: toolkit-demo R50: a new core channel knows no shape, so the shape
 // over a field is sent again once the handshake is done.
 void TestTheShapeIsSentAgainToANewCoreChannel() {
@@ -1967,6 +2007,8 @@ int main() {
   TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();
   TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
   TestTheWorkerSendsTheCursorShapeWhenItChanges();
+  TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked();
+  TestATitleTheAppSetsIsToldToTheCoreAtItsCommit();
   TestTheShapeIsSentAgainToANewCoreChannel();
   TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline();
   TestABlinkingWindowWithBothBuffersHeldWaitsForARelease();

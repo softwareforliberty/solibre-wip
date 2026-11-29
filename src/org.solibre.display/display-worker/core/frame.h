@@ -102,6 +102,8 @@ struct ResolvedNode {
   SurfacePixels pixels;
   int pixel_width = 0;
   int pixel_height = 0;
+  /// The pixels are premultiplied ARGB8888, not XRGB8888 (desktop R41).
+  bool pixels_alpha = false;
 
   friend bool operator==(const ResolvedNode &, const ResolvedNode &) = default;
 };

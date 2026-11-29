@@ -184,6 +184,7 @@ interface "app" version=3 max-size=16384 {
     field "pixel-width" "u32" min=1 max=2048
     field "pixel-height" "u32" min=1 max=2048
     field "stride" "u32" min=4 max=8448
+    field "alpha" "bool"
   }
   message "set-region" id=9 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -224,6 +225,7 @@ interface "app" version=3 max-size=16384 {
     field "align" "enum" of="align"
     field "gap" "string" max=64
     field "enabled" "bool"
+    field "hover-events" "bool"
   }
   message "set-scroll" id=17 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -369,6 +371,15 @@ interface "app" version=3 max-size=16384 {
   message "pick" id=46 from="app" {
     field "app" "u32" max=15
     field "item" "u32" min=1 max=2147483647
+  }
+  message "set-title" id=47 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "title" "string" min=1 max=128
+  }
+  message "hovered" id=48 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "inside" "bool"
   }
   message "raise-window" id=49 from="app" {
     field "window" "u32" min=1 max=2147483647

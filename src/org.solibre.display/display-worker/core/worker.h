@@ -149,6 +149,8 @@ class Worker {
   void OnPointer(const protocol::worker::Pointer &pointer);
   /// Tells the core the cursor shape under the pointer, if it changed.
   void SendCursor(WindowId window, WindowScene &scene);
+  /// Tells the app the pointer came onto or left a button that asked (R26).
+  void SendHovered(WindowScene &scene);
   /// Writes the edits that one of the window's events made into the trees,
   /// and sends the app the messages it gave.
   void SendSceneEvents(WindowId window, WindowScene &scene);

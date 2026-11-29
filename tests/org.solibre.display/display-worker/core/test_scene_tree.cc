@@ -254,6 +254,73 @@ void TestAChangeIsSeenOnlyAfterTheCommit() {
   Expect(Shown(trees, 1, 0).children.size() == 1);
 }
 
+// Covers: desktop R54: a `set-title` shows at the commit, once, and a title
+// the window already has is no change.
+void TestATitleIsSeenOnlyAfterTheCommitAndOnlyWhenItChanged() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, app::SetTitle{1, "Documents"}));
+  Expect(trees.Committed(1)->title == "t");
+  const CommitResult result = trees.Commit();
+  using Retitled = std::pair<std::uint32_t, std::string>;
+  Expect(result.retitled == std::vector<Retitled>{{1, "Documents"}});
+  Expect(trees.Committed(1)->title == "Documents");
+  Expect(Takes(trees, app::SetTitle{1, "Documents"}));
+  Expect(trees.Commit().retitled.empty());
+  Expect(Takes(trees, app::SetTitle{1, "Home"}));
+  Expect(Takes(trees, app::SetTitle{1, "t"}));
+  Expect(Takes(trees, app::SetTitle{1, "Documents"}));
+  Expect(trees.Commit().retitled.empty());
+}
+
+// Covers: desktop R54: a title for a window that is not in use is a problem,
+// and one set in the transaction that creates a window is the new window's.
+void TestATitleNeedsAWindowInUseAndANewWindowTakesIt() {
+  SceneTrees trees(1);
+  Expect(Says(trees, app::SetTitle{3, "x"}) == "window 3 is not in use");
+  Expect(Takes(trees, Create(3)));
+  Expect(Takes(trees, app::SetTitle{3, "Home"}));
+  const CommitResult result = trees.Commit();
+  Expect(result.created.at(0).title == "Home");
+  Expect(result.retitled.empty());
+}
+
+// Covers: desktop R26, R41: a button keeps its `hover-events` and a surface
+// its `alpha`, which `set-button` and `set-surface` replace with the rest.
+void TestAButtonKeepsItsHoverEventsAndASurfaceItsAlpha() {
+  const SurfacePixels pixels =
+      std::make_shared<const std::vector<std::uint32_t>>(4, 0);
+  const auto set_both = [&pixels](SceneTrees &trees, bool on) {
+    auto button = Placed<app::SetButton>(5, 0, 0, 10, 10);
+    button.hover_events = on;
+    Expect(Takes(trees, button));
+    auto surface = Placed<app::SetSurface>(6, 0, 0, 4, 4);
+    surface.pixels.bytes = 16;
+    surface.pixel_width = 2;
+    surface.pixel_height = 2;
+    surface.stride = 8;
+    surface.alpha = on;
+    Expect(trees.Apply(std::move(surface), pixels).has_value());
+  };
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kButton)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kSurface)));
+  set_both(trees, true);
+  (void)trees.Commit();
+  Expect(std::get<solibre::display::ButtonProps>(Shown(trees, 1, 5).props)
+             .hover_events);
+  Expect(
+      std::get<solibre::display::SurfaceProps>(Shown(trees, 1, 6).props).alpha);
+  set_both(trees, false);
+  const CommitResult result = trees.Commit();
+  Expect(!std::get<solibre::display::ButtonProps>(Shown(trees, 1, 5).props)
+              .hover_events);
+  Expect(!std::get<solibre::display::SurfaceProps>(Shown(trees, 1, 6).props)
+              .alpha);
+  // Each is a change the window shows, whatever else stayed the same.
+  Expect(ChangeOf(result, 1) != nullptr);
+  Expect(ChangeOf(result, 1)->nodes.size() == 2);
+}
+
 // ----- The desktop's windows (desktop R34, R35).
 
 const AppRole &TheDesktopsRole() {
@@ -1475,6 +1542,9 @@ int main() {
   TestAWindowIsSeenOnlyAfterTheCommitThatCreatesIt();
   TestACreatedWindowIsReportedWithItsTitleAndSizeAndHasItsRoot();
   TestAChangeIsSeenOnlyAfterTheCommit();
+  TestATitleIsSeenOnlyAfterTheCommitAndOnlyWhenItChanged();
+  TestATitleNeedsAWindowInUseAndANewWindowTakesIt();
+  TestAButtonKeepsItsHoverEventsAndASurfaceItsAlpha();
   TestAnAppThatIsNotTheDesktopMakesNormalWindowsOnly();
   TestTheDesktopsWindowsKeepTheirKindAndPlace();
   TestOnlyOneBarOneDockAndTwoMenusAtATime();

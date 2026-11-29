@@ -33,7 +33,8 @@ using ToCoreMessage =
                  protocol::worker::MenusBegin, protocol::worker::Menu,
                  protocol::worker::MenusEnd, protocol::worker::Activate,
                  protocol::worker::QuitApp, protocol::worker::OpenSettings,
-                 protocol::worker::Pick, protocol::worker::RaiseWindow>;
+                 protocol::worker::Pick, protocol::worker::RaiseWindow,
+                 protocol::worker::WindowTitle>;
 
 class WorkerOutput {
  public:

@@ -773,9 +773,9 @@ struct App {
         Make(0, app::SetText{2, 1, SampleItem(), "Hello", "font.body", "colour",
                              app::TextAlign::kEnd, app::TextWrap::kWords, 3,
                              app::Overflow::kEllipsis}));
-    all.push_back(Make(
-        0,
-        app::SetSurfaceOut{2, 2, SampleItem(), {fds->Next(), 256}, 8, 8, 32}));
+    all.push_back(
+        Make(0, app::SetSurfaceOut{
+                    2, 2, SampleItem(), {fds->Next(), 256}, 8, 8, 32, true}));
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
@@ -792,7 +792,7 @@ struct App {
     all.push_back(
         Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
                                app::Direction::kColumn, app::Justify::kEnd,
-                               app::Align::kCentre, "gap", false}));
+                               app::Align::kCentre, "gap", false, true}));
     all.push_back(
         Make(0, app::SetScroll{2, 5, SampleItem(), SampleContainer()}));
     all.push_back(Make(
@@ -825,6 +825,8 @@ struct App {
     all.push_back(Make(0, app::OpenSettings{7}));
     all.push_back(Make(0, app::Pick{15, 2147483647}));
     all.push_back(Make(0, app::RaiseWindow{2147483647}));
+    all.push_back(Make(0, app::SetTitle{2147483647, "Documents"}));
+    all.push_back(Make(1, app::Hovered{2147483647, 2147483647, true}));
     all.push_back(Make(1, app::Picked{2147483647}));
     all.push_back(Make(1, app::Settings{}));
     all.push_back(Make(1, app::Quit{}));
@@ -1001,6 +1003,31 @@ void TestWorkerWindowTitleLimits() {
   EXPECT(!Allowed<Worker>(titled));
   titled.window = kIdMax + 1;
   EXPECT(!Allowed<Worker>(titled));
+}
+
+// Covers: desktop R54, R26: a `set-title` names a window and a title of 1 to
+// 128 bytes, and a `hovered` a window and a node.
+void TestAppTitleAndHoveredLimits() {
+  app::SetTitle titled{kIdMax, Text(128)};
+  EXPECT(Allowed<App>(titled));
+  titled.title = Text(129);
+  EXPECT(!Allowed<App>(titled));
+  titled.title.clear();
+  EXPECT(!Allowed<App>(titled));
+  titled = {1, "x"};
+  EXPECT(Allowed<App>(titled));
+  titled.window = 0;
+  EXPECT(!Allowed<App>(titled));
+  titled.window = kIdMax + 1;
+  EXPECT(!Allowed<App>(titled));
+  app::Hovered hovered{kIdMax, kIdMax, false};
+  EXPECT(Allowed<App>(hovered));
+  hovered.window = 0;
+  EXPECT(!Allowed<App>(hovered));
+  hovered = {1, 0, true};
+  EXPECT(Allowed<App>(hovered));
+  hovered.node = kIdMax + 1;
+  EXPECT(!Allowed<App>(hovered));
 }
 
 void TestAppWindowLimits() {
@@ -1273,7 +1300,7 @@ void TestAppWorkerMessageLimits() {
 }
 
 app::SetSurfaceOut ValidSurface(Descriptors *fds) {
-  return {1, 1, app::Item{}, {fds->Next(), 4}, 1, 1, 4};
+  return {1, 1, app::Item{}, {fds->Next(), 4}, 1, 1, 4, false};
 }
 
 void TestAppSurfaceLimits() {
@@ -1518,6 +1545,7 @@ int main() {
   TestWorkerBufferAndFrameLimits();
   TestWorkerDamageLimits();
   TestWorkerWindowTitleLimits();
+  TestAppTitleAndHoveredLimits();
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
   TestMenuLimits();

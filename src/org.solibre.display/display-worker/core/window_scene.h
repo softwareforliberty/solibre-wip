@@ -108,6 +108,10 @@ class WindowScene {
   /// `TakeCursor` gives it again if it is not the arrow.
   void ForgetCursor();
 
+  /// The buttons that asked for it (`hover-events`) which the pointer left or
+  /// came onto since the last call, in that order (desktop R26).
+  [[nodiscard]] std::vector<protocol::app::Hovered> TakeHovered();
+
   /// The fields that Enter submitted since the last call (R25).
   [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
 
@@ -208,6 +212,9 @@ class WindowScene {
   bool blinking_keyboard_ = false;
   /// Whether the last frame drew the focused field's caret.
   bool caret_drawn_ = false;
+  /// The node of a button asking for hover events that the app was last told
+  /// the pointer is on.
+  std::optional<NodeId> hover_told_;
   /// The shape the core was last given.
   protocol::worker::CursorShape cursor_ = protocol::worker::CursorShape::kArrow;
   /// Keeps what an event of `interaction_` asked of the scene, at `now`.
