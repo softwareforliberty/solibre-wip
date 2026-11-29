@@ -277,6 +277,10 @@ class WorkerState {
   /// Limits, and a `menus-end` counts the set's menus.
   [[nodiscard]] std::optional<std::string> CheckMenu(
       const protocol::worker::Menu &menu) const;
+  /// Desktop R34, R39: a request of the desktop's, and a `raise-window`'s
+  /// window.
+  [[nodiscard]] std::optional<std::string> CheckRequest(
+      const protocol::worker::FromWorker &message) const;
   [[nodiscard]] std::optional<std::string> CheckOther(
       const protocol::worker::FromWorker &message) const;
   void DropBuffers(std::uint32_t window);

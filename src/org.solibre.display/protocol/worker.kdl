@@ -35,6 +35,12 @@ interface "worker" version=3 max-size=8192 {
     value "dock" 2
     value "menu" 3
   }
+  enum "run-state" {
+    value "stopped" 0
+    value "starting" 1
+    value "running" 2
+    value "not-responding" 3
+  }
   struct "menu-item" {
     field "item" "u32" max=2147483647
     field "title" "string" max=64
@@ -165,5 +171,56 @@ interface "worker" version=3 max-size=8192 {
   message "menus-end" id=26 from="worker" {
     field "settings" "bool"
     field "count" "u32" max=8
+  }
+  message "quit" id=27 from="core" {
+  }
+  message "reopen" id=28 from="core" {
+  }
+  message "settings" id=29 from="core" {
+  }
+  message "picked" id=30 from="core" {
+    field "item" "u32" min=1 max=2147483647
+  }
+  message "found-app" id=31 from="core" {
+    field "app" "u32" max=15
+    field "count" "u32" min=1 max=16
+    field "id" "string" max=128
+    field "name" "string" max=64
+    field "bundle" "string" max=255
+    field "icon" "string" max=255
+  }
+  message "app-state" id=32 from="core" {
+    field "app" "u32" max=15
+    field "state" "enum" of="run-state"
+    field "windows" "u32" max=8
+  }
+  message "focused-app" id=33 from="core" {
+    field "app" "i32" min=-1 max=15
+    field "settings" "bool"
+  }
+  message "focused-menu" id=34 from="core" {
+    field "menu" "u32" max=7
+    field "title" "string" min=1 max=64
+    field "items" "list" of="menu-item" max=32
+  }
+  message "focused-menus-end" id=35 from="core" {
+  }
+  message "dismiss" id=36 from="core" {
+  }
+  message "activate" id=37 from="worker" {
+    field "app" "u32" max=15
+  }
+  message "quit-app" id=38 from="worker" {
+    field "app" "u32" max=15
+  }
+  message "open-settings" id=39 from="worker" {
+    field "app" "u32" max=15
+  }
+  message "pick" id=40 from="worker" {
+    field "app" "u32" max=15
+    field "item" "u32" min=1 max=2147483647
+  }
+  message "raise-window" id=42 from="worker" {
+    field "window" "u32" min=1 max=2147483647
   }
 }

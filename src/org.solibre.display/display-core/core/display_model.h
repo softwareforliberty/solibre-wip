@@ -253,6 +253,9 @@ class DisplayModel final : public FrameSource,
   void Handle(WorkerState &state, const protocol::worker::Frame &frame);
   void OnAppGone(WorkerState &state);
   void StoreMenus(WorkerState &state, const protocol::worker::MenusEnd &end);
+  void Answer(const WorkerState &state, const AppSessions::Problem &problem);
+  void Handle(const WorkerState &state,
+              const protocol::worker::RaiseWindow &raise);
   void OnRouted(const Routed &routed);
   /// R29: whether the shortcuts take the event, which then goes no further.
   [[nodiscard]] bool TakenByShortcuts(const InputEvent &event, Millis now);

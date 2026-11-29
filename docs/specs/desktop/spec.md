@@ -612,9 +612,10 @@ The desktop's messages, which only its connection sends or gets (R34):
 | `app-state` | worker | `app`; `state` (`stopped`; `starting`, from its start's request until its first window is shown; `running`; `not-responding`); `windows` (0 to 8) |
 | `focused-app` | worker | `app` (−1 for none); `settings` (R25) |
 | `focused-menu`, `focused-menus-end` | worker | the focused app's further menus, as `set-menu`'s fields, then their end |
-| `dismiss` | worker | none: a press outside the desktop's windows while a `menu` window is shown (R26) |
+| `dismiss` | worker | none: while a `menu` window is shown, a press outside the desktop's windows or on the `dock`, a change of keyboard focus the core would make, or a taken press (R26, R29) |
 | `activate`, `quit-app`, `open-settings` | desktop | `app` |
 | `pick` | desktop | `app`; `item` |
+| `raise-window` | desktop | `window`, a `normal` window of the desktop's own (else a protocol error): raised above every other normal window and focused, as R15 says (R39) |
 
 The `worker` interface's version 3 carries these between the worker and
 the core, and each app's menus and `set-app` to the core; the design names
@@ -1015,3 +1016,5 @@ None.
 | 2026-11-28 | R35 | A press on the `dock` while a `menu` window is shown goes to no worker | rebuild-3 entry 21 (spike-spec-1 spec-reviewer 1) |
 | 2026-11-28 | App interface | `environment` gains `bundle`, the path of the bundle folder whose start made the connection | rebuild-3 entry 22 (spike-1 architecture-reviewer 10) |
 | 2026-11-28 | Menus | An anchored `menu` is placed once, from the bar's layout at the commit that makes it, and stays there until it is destroyed | rebuild-3 entry 22 (spike-1 spec-reviewer 13, architecture-reviewer 3) |
+| 2026-11-29 | R39, App interface | The desktop's `raise-window`, which raises and focuses a normal window of its own; the toolkit's `Desktop::RaiseWindow` comes with the toolkit | rebuild-3 entry 26 (spike-1 spec-reviewer 4) |
+| 2026-11-29 | R35, App interface | `dismiss` is sent for every R26 case: a press outside the desktop's windows or on the dock, a core focus change, a taken press | rebuild-3 entry 26 (spike-spec-1 spec-reviewer 1) |

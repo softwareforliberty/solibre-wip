@@ -1,5 +1,5 @@
 // Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20;
-// toolkit-demo R47, Limits; desktop R22, R34, R35
+// toolkit-demo R47, Limits; desktop R22, R34, R35, R39
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -712,6 +712,36 @@ void TestASetCutOffPartwayThenSentWholeIsTakenWithNoError() {
   Expect(state.TakeMenus(false).Menus().size() == 3);
 }
 
+// Covers: desktop R34: the desktop's requests come from the desktop's worker
+// alone.
+void TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection() {
+  const WorkerState app(1, 1, 1.0);
+  Expect(app.Check(worker::Activate{0}).has_value());
+  Expect(app.Check(worker::QuitApp{0}).has_value());
+  Expect(app.Check(worker::OpenSettings{0}).has_value());
+  Expect(app.Check(worker::Pick{0, 1}).has_value());
+  Expect(app.Check(worker::RaiseWindow{1}).has_value());
+  const WorkerState desktop(2, 2, 1.0, true);
+  Expect(!desktop.Check(worker::Activate{15}).has_value());
+  Expect(!desktop.Check(worker::QuitApp{15}).has_value());
+  Expect(!desktop.Check(worker::OpenSettings{15}).has_value());
+  Expect(!desktop.Check(worker::Pick{15, 1}).has_value());
+}
+
+// Covers: desktop R34, R39: `raise-window` names a normal window the desktop's
+// own connection holds: not one it never opened, and not a `bar`, `dock` or
+// `menu`.
+void TestARaiseNamesANormalWindowOfTheDesktopsOwn() {
+  WorkerState desktop(1, 1, 1.0, true);
+  Expect(desktop.Check(worker::RaiseWindow{1}).has_value());
+  desktop.OnWindow(std::get<worker::Window>(Window(1)));
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(2, worker::WindowKind::kBar)));
+  Expect(!desktop.Check(worker::RaiseWindow{1}).has_value());
+  Expect(desktop.Check(worker::RaiseWindow{2}).has_value());
+  Expect(desktop.Check(worker::RaiseWindow{3}).has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -769,5 +799,7 @@ int main() {
   TestAMenuOrAnEndOutsideASetIsRefused();
   TestAMenuMustBeTheNextAndKeepTheSetWithinLimits();
   TestASetCutOffPartwayThenSentWholeIsTakenWithNoError();
+  TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection();
+  TestARaiseNamesANormalWindowOfTheDesktopsOwn();
   return check_status();
 }

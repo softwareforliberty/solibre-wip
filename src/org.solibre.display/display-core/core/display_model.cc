@@ -476,6 +476,19 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::MenusBegin &) { state.OnMenusBegin(); },
           [&](const worker::Menu &menu) { state.OnMenu(menu); },
           [&](const worker::MenusEnd &end) { StoreMenus(state, end); },
+          [&](const worker::Activate &activate) {
+            Answer(state, sessions_.Activate(activate.app, now_));
+          },
+          [&](const worker::QuitApp &quit) {
+            Answer(state, sessions_.Quit(quit.app));
+          },
+          [&](const worker::OpenSettings &settings) {
+            Answer(state, sessions_.OpenSettings(settings.app));
+          },
+          [&](const worker::Pick &pick) {
+            Answer(state, sessions_.Pick(pick.app, pick.item));
+          },
+          [&](const worker::RaiseWindow &raise) { Handle(state, raise); },
       },
       message);
 }
@@ -487,6 +500,25 @@ void DisplayModel::StoreMenus(WorkerState &state, const worker::MenusEnd &end) {
   const AppState *app = apps_.Find(state.App());
   if (app != nullptr && app->kind == Connection::kFoundApp) {
     sessions_.OnMenus(app->index, std::move(menus));
+  }
+}
+
+// Desktop R34: a request that names an app past the found apps is a protocol
+// error of the desktop's.
+void DisplayModel::Answer(const WorkerState &state,
+                          const AppSessions::Problem &problem) {
+  if (problem) {
+    OnProtocolError(state.Id(), *problem);
+  }
+}
+
+// Desktop R39: the desktop raises one of its own normal windows, which is then
+// focused as R15 says; one the core removed is no longer there to raise.
+void DisplayModel::Handle(const WorkerState &state,
+                          const worker::RaiseWindow &raise) {
+  const WindowKey key{state.App(), raise.window};
+  if (stack_.Find(key) != nullptr) {
+    RaiseAndFocus({key});
   }
 }
 

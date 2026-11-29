@@ -1,6 +1,6 @@
 // Covers: seat-helper-split R19, R20
 // Covers: desktop R7, R8, R10, R11, R13, R17, R21, R22, R32, R33, R34, R35,
-// R42, Startup file
+// R39, R42, Startup file
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
 //
@@ -3231,6 +3231,103 @@ void TestActivatingAnAppWithWindowsRaisesThemAndFocusesTheTopmost() {
   CHECK(rig.model.FocusCalls().told == before.told + 1);
 }
 
+// Covers: desktop R34: a request of the desktop's from an app that is not the
+// desktop is a protocol error, whichever it is.
+template <typename Request>
+void ExpectAnAppsRequestIsRefused(const Request &request) {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, request, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.at(0).find("not the desktop") != std::string::npos);
+  CHECK(rig.output.requests.size() == 1);
+}
+
+void TestARequestOfTheDesktopFromAnotherAppIsAProtocolError() {
+  ExpectAnAppsRequestIsRefused(worker::Activate{0});
+  ExpectAnAppsRequestIsRefused(worker::QuitApp{0});
+  ExpectAnAppsRequestIsRefused(worker::OpenSettings{0});
+  ExpectAnAppsRequestIsRefused(worker::Pick{0, 1});
+  ExpectAnAppsRequestIsRefused(worker::RaiseWindow{1});
+}
+
+// Covers: desktop R34: a request that names an app past the found apps is a
+// protocol error of the desktop's.
+template <typename Request>
+void ExpectARequestPastTheAppsIsRefused(const Request &request) {
+  Rig rig;
+  const World world = StartWorld(rig, 2);
+  rig.model.OnWorker(world.desktop.worker, request, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.at(0).find("past the found apps") !=
+        std::string::npos);
+  CHECK(rig.output.requests.size() == 1);
+}
+
+void TestADesktopRequestPastTheFoundAppsIsAProtocolError() {
+  ExpectARequestPastTheAppsIsRefused(worker::Activate{2});
+  ExpectARequestPastTheAppsIsRefused(worker::QuitApp{2});
+  ExpectARequestPastTheAppsIsRefused(worker::OpenSettings{2});
+  ExpectARequestPastTheAppsIsRefused(worker::Pick{2, 1});
+}
+
+// Covers: desktop R17, R34: the desktop's `activate` starts an app that is
+// stopped.
+void TestTheDesktopsActivateStartsAStoppedApp() {
+  Rig rig;
+  rig.model.SetApps(Found(2));
+  const WorkerId desktop = ConnectDesktop(rig);
+  rig.model.OnWorker(desktop, worker::Activate{1}, 0);
+  CHECK(rig.output.bundles.size() == 1);
+  CHECK(rig.output.bundles.at(0).index == 1);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: desktop R25, R27, R34: a `pick` of an app that isn't focused, or
+// an item it has not, and Settings of an app that has none, are ignored.
+void TestARequestThatNamesNothingItCanActOnIsIgnored() {
+  Rig rig;
+  const World world = StartWorld(rig, 2);
+  rig.model.OnWorker(world.desktop.worker, worker::Pick{0, 1}, 0);
+  rig.model.OnWorker(world.desktop.worker, worker::Pick{1, 99}, 0);
+  rig.model.OnWorker(world.desktop.worker, worker::OpenSettings{1}, 0);
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.output.requests.empty());
+}
+
+// Covers: desktop R39: `raise-window` raises a normal window of the desktop's
+// above the other windows and focuses it.
+void TestTheDesktopsRaiseWindowRaisesAndFocusesItsNormalWindow() {
+  Rig rig;
+  const World world = StartWorld(rig, 1);
+  rig.Open(world.desktop.worker, 1);
+  const WindowKey own{world.desktop.app, 1};
+  const WindowKey other = OpenOf(rig, world.apps.at(0), 1);
+  CHECK(rig.model.Windows().Focused() == std::optional(other));
+  rig.model.OnWorker(world.desktop.worker, worker::RaiseWindow{1}, 0);
+  CHECK(rig.model.Windows().Focused() == std::optional(own));
+  CHECK(rig.model.Windows().BottomToTop().back().key == own);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: desktop R34, R39: `raise-window` of a window the desktop's
+// connection doesn't hold, such as another connection's, is a protocol error
+// that raises nothing.
+void TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError() {
+  Rig rig;
+  const World world = StartWorld(rig, 2);
+  const WindowKey first = OpenOf(rig, world.apps.at(0), 1);
+  const WindowKey second = OpenOf(rig, world.apps.at(1), 1);
+  rig.model.OnWorker(world.desktop.worker, worker::RaiseWindow{1}, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.at(0).find("not one of its normal windows") !=
+        std::string::npos);
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.model.Windows().Focused() == std::optional(second));
+  CHECK(rig.model.Windows().BottomToTop().front().key == first);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -3284,6 +3381,12 @@ int main() {
   TestADesktopWindowFromAnotherWorkerIsAProtocolError();
   TestAMenuSetFromAWorkerIsTakenWithNoError();
   TestAMenuOutsideItsSetIsAProtocolError();
+  TestARequestOfTheDesktopFromAnotherAppIsAProtocolError();
+  TestADesktopRequestPastTheFoundAppsIsAProtocolError();
+  TestTheDesktopsActivateStartsAStoppedApp();
+  TestARequestThatNamesNothingItCanActOnIsIgnored();
+  TestTheDesktopsRaiseWindowRaisesAndFocusesItsNormalWindow();
+  TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError();
   TestASecondBarFromTheDesktopIsAProtocolError();
   TestABufferIsMappedAndKeptByItsWorker();
   TestABufferThatBreaksALimitIsAProtocolError();

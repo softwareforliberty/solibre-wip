@@ -34,6 +34,15 @@ scene::MenuSpec SpecOf(const worker::Menu &menu) {
   return spec;
 }
 
+// Whether the message is a request only the desktop makes (desktop R34).
+bool IsDesktopRequest(const worker::FromWorker &message) {
+  return std::holds_alternative<worker::Activate>(message) ||
+         std::holds_alternative<worker::QuitApp>(message) ||
+         std::holds_alternative<worker::OpenSettings>(message) ||
+         std::holds_alternative<worker::Pick>(message) ||
+         std::holds_alternative<worker::RaiseWindow>(message);
+}
+
 }  // namespace
 
 std::uint32_t SyncClock::Send(Millis now) {
@@ -311,9 +320,30 @@ std::optional<std::string> WorkerState::Check(
   return CheckOther(message);
 }
 
+// Desktop R34, R39: a request is the desktop's alone, and a `raise-window`
+// names a normal window it holds.
+std::optional<std::string> WorkerState::CheckRequest(
+    const worker::FromWorker &message) const {
+  if (!desktop_) {
+    return "a request of the desktop, from an app that is not the desktop";
+  }
+  if (const auto *raise = std::get_if<worker::RaiseWindow>(&message)) {
+    const auto open = windows_.find(raise->window);
+    if (open == windows_.end() ||
+        open->second.kind != worker::WindowKind::kNormal) {
+      return "raise-window names window " + Number(raise->window) +
+             ", which is not one of its normal windows";
+    }
+  }
+  return std::nullopt;
+}
+
 // What a message that names a window or a sync, and no more, must name.
 std::optional<std::string> WorkerState::CheckOther(
     const worker::FromWorker &message) const {
+  if (IsDesktopRequest(message)) {
+    return CheckRequest(message);
+  }
   if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
     if (!windows_.contains(gone->window)) {
       return "window " + Number(gone->window) + " is not open";

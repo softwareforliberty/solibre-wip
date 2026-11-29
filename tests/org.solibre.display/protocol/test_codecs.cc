@@ -1,5 +1,5 @@
 // Covers: scene-workers R1, R4, R5, R6, R7, R64; seat-helper-split R26, R27;
-// toolkit-demo R8; desktop R22
+// toolkit-demo R8; desktop R22, R27, R28, R33, R34, R39
 //
 // The shipped interfaces' codecs: every message of each over a real
 // socket pair, each interface's limits, its descriptor counts and senders, a
@@ -423,6 +423,23 @@ struct Worker {
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
     all.push_back(Make(0, worker::Release{0x7FFFFF04U}));
+    all.push_back(Make(0, worker::Quit{}));
+    all.push_back(Make(0, worker::Reopen{}));
+    all.push_back(Make(0, worker::Settings{}));
+    all.push_back(Make(0, worker::Picked{2147483647}));
+    all.push_back(
+        Make(0, worker::FoundApp{15, 16, "org.solibre.files", "Files",
+                                 "/bundles/org.solibre.files", "icons/files"}));
+    all.push_back(Make(0, worker::AppState{15, worker::RunState::kRunning, 8}));
+    all.push_back(Make(0, worker::FocusedApp{-1, true}));
+    all.push_back(
+        Make(0, worker::FocusedMenu{
+                    7,
+                    "File",
+                    {worker::MenuItem{2147483647, "Open", true, "Super+O"},
+                     worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(0, worker::FocusedMenusEnd{}));
+    all.push_back(Make(0, worker::Dismiss{}));
     all.push_back(Make(1, worker::Hello{3, 3}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
@@ -448,6 +465,11 @@ struct Worker {
                         {worker::MenuItem{2147483647, "Open", true, "Super+O"},
                          worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(1, worker::MenusEnd{true, 8}));
+    all.push_back(Make(1, worker::Activate{15}));
+    all.push_back(Make(1, worker::QuitApp{0}));
+    all.push_back(Make(1, worker::OpenSettings{7}));
+    all.push_back(Make(1, worker::Pick{15, 2147483647}));
+    all.push_back(Make(1, worker::RaiseWindow{2147483647}));
     return all;
   }
 };
@@ -797,6 +819,27 @@ struct App {
                          app::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, app::RemoveMenu{7}));
     all.push_back(Make(0, app::SetApp{true}));
+    all.push_back(Make(0, app::Activate{15}));
+    all.push_back(Make(0, app::QuitApp{0}));
+    all.push_back(Make(0, app::OpenSettings{7}));
+    all.push_back(Make(0, app::Pick{15, 2147483647}));
+    all.push_back(Make(0, app::RaiseWindow{2147483647}));
+    all.push_back(Make(1, app::Picked{2147483647}));
+    all.push_back(Make(1, app::Settings{}));
+    all.push_back(Make(1, app::Quit{}));
+    all.push_back(Make(1, app::Reopen{}));
+    all.push_back(
+        Make(1, app::FoundApp{15, 16, "org.solibre.files", "Files",
+                              "/bundles/org.solibre.files", "icons/files"}));
+    all.push_back(Make(1, app::AppState{15, app::RunState::kRunning, 8}));
+    all.push_back(Make(1, app::FocusedApp{-1, true}));
+    all.push_back(Make(
+        1, app::FocusedMenu{7,
+                            "File",
+                            {app::MenuItem{2147483647, "Open", true, "Super+O"},
+                             app::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(1, app::FocusedMenusEnd{}));
+    all.push_back(Make(1, app::Dismiss{}));
     return all;
   }
 };
@@ -861,6 +904,85 @@ void TestMenuLimits() {
   EXPECT(!Allowed<Worker>(worker::MenusEnd{false, 9}));
   EXPECT(!Allowed<App>(
       app::SetMenu{0, "x", {app::MenuItem{2147483648U, "", true, ""}}}));
+}
+
+// Desktop R27, R28, R33, R34, R39, Limits: the desktop's messages name an app
+// of the 16 found, a window of 1 up, an item of 1 up, and at most 8 windows.
+template <typename Side, typename Found, typename State, typename Focused>
+void CheckDesktopFeedLimits(Found found, State state, Focused focused) {
+  EXPECT(Allowed<Side>(found));
+  found.app = 16;
+  EXPECT(!Allowed<Side>(found));
+  found.app = 15;
+  found.count = 0;
+  EXPECT(!Allowed<Side>(found));
+  found.count = 17;
+  EXPECT(!Allowed<Side>(found));
+  found.count = 16;
+  found.id = Text(129);
+  EXPECT(!Allowed<Side>(found));
+  found.id = Text(128);
+  found.name = Text(65);
+  EXPECT(!Allowed<Side>(found));
+  found.name = Text(64);
+  found.bundle = Text(256);
+  EXPECT(!Allowed<Side>(found));
+  found.bundle = Text(255);
+  found.icon = Text(256);
+  EXPECT(!Allowed<Side>(found));
+  EXPECT(Allowed<Side>(state));
+  state.app = 16;
+  EXPECT(!Allowed<Side>(state));
+  state.app = 0;
+  state.windows = 9;
+  EXPECT(!Allowed<Side>(state));
+  EXPECT(Allowed<Side>(focused));
+  focused.app = 16;
+  EXPECT(!Allowed<Side>(focused));
+  focused.app = -2;
+  EXPECT(!Allowed<Side>(focused));
+}
+
+template <typename Side, typename Activate, typename Pick, typename Raise,
+          typename Picked>
+void CheckDesktopRequestLimits(Activate activate, Pick pick, Raise raise,
+                               Picked picked) {
+  EXPECT(Allowed<Side>(activate));
+  activate.app = 16;
+  EXPECT(!Allowed<Side>(activate));
+  EXPECT(Allowed<Side>(pick));
+  pick.item = 0;
+  EXPECT(!Allowed<Side>(pick));
+  pick.item = 1;
+  pick.app = 16;
+  EXPECT(!Allowed<Side>(pick));
+  EXPECT(Allowed<Side>(raise));
+  raise.window = 0;
+  EXPECT(!Allowed<Side>(raise));
+  EXPECT(Allowed<Side>(picked));
+  picked.item = 0;
+  EXPECT(!Allowed<Side>(picked));
+}
+
+void TestDesktopMessageLimits() {
+  CheckDesktopFeedLimits<Worker>(
+      worker::FoundApp{15, 16, "id", "name", "bundle", "icon"},
+      worker::AppState{15, worker::RunState::kStopped, 8},
+      worker::FocusedApp{15, false});
+  CheckDesktopFeedLimits<App>(
+      app::FoundApp{15, 16, "id", "name", "bundle", "icon"},
+      app::AppState{15, app::RunState::kStopped, 8},
+      app::FocusedApp{15, false});
+  CheckDesktopRequestLimits<Worker>(worker::Activate{15}, worker::Pick{15, 1},
+                                    worker::RaiseWindow{1}, worker::Picked{1});
+  CheckDesktopRequestLimits<App>(app::Activate{15}, app::Pick{15, 1},
+                                 app::RaiseWindow{1}, app::Picked{1});
+  EXPECT(Allowed<Worker>(worker::FocusedApp{-1, false}));
+  EXPECT(Allowed<App>(app::QuitApp{15}));
+  EXPECT(!Allowed<App>(app::QuitApp{16}));
+  EXPECT(!Allowed<App>(app::OpenSettings{16}));
+  EXPECT(!Allowed<Worker>(worker::QuitApp{16}));
+  EXPECT(!Allowed<Worker>(worker::OpenSettings{16}));
 }
 
 void TestAppWindowLimits() {
@@ -1380,6 +1502,7 @@ int main() {
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
   TestMenuLimits();
+  TestDesktopMessageLimits();
   TestAppNodeIdLimits();
   TestAppNodeAddLimits();
   TestAppItemLimits();

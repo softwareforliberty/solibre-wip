@@ -252,6 +252,7 @@ Unattended decisions, each with what wasn't chosen:
   | `quit`, `reopen`, `settings`, `picked` | core | as the app's |
   | `found-app` … `dismiss` | core | the desktop's messages to it, as the app interface's |
   | `activate`, `quit-app`, `open-settings`, `pick` | worker | from the desktop, as the app interface's |
+  | `raise-window` | worker | from the desktop, as the app interface's, with the core's window key |
 
   A shortcut is a string of at most 16 bytes. Protogen needs no change;
   its layout check confirms `max-size` holds the largest `menu`.
@@ -459,7 +460,8 @@ Unattended decisions, each with what wasn't chosen:
     `StartBundleRequest` (with the helper's end of the pair, kept until the
     reply) and `StartDesktopRequest`.
   - `workers`: `WorkerState::Check` gains the new rows: desktop kinds and
-    the desktop's messages only from the desktop's worker, Limits' window
+    the desktop's messages (`raise-window` included, naming a normal window
+    of the desktop's connection) only from the desktop's worker, Limits' window
     counts, each menu set from its `menus-begin` through `AppMenus`, a
     pending part dropped at the next `menus-begin`.
   - `display_model`: routes events to `AppSessions`, `WindowStack` and the
@@ -1080,3 +1082,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Scene rules, Scene worker core | Menus are checked as a whole at `commit` | rebuild-3 entry 25 (spike-1 bug-reviewer 5) |
 | 2026-11-29 | Approach, Scene rules, Scene worker core, Testing | One `AppMenus::Set`, the Limits rules in `CheckMenus` alone; the worker applies each menu call to a working copy as it comes, checking `set-menu`'s index per message and the rest at `commit`, so at most 8 menus are held; the core words a menu set's breach by the rule's number, as it names no scene header but `menus.h` | rebuild-3 entry 25 (spike-2 architecture-reviewer 6, bug-reviewer 7, security-reviewer 2) |
 | 2026-11-29 | Scene worker core, Schemas | `ToCore` gives whether the channel took a message; only a menu message that finds the core's channel full is refused, not waited for (`CoreChannel::TrySend`), and the set is sent again whole 16 ms later | rebuild-3 entry 25 (spike-1 spec-reviewer 16) |
+| 2026-11-29 | Schemas, Display core | `raise-window` is on both interfaces (`app` 49, `worker` 42), and `DisplayModel` visits the desktop's requests by type, `AppSessions` answering an app past the found apps | rebuild-3 entry 26 (spike-1 spec-reviewer 4) |
