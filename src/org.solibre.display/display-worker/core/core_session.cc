@@ -52,7 +52,15 @@ std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnMessage(
   if (const auto *start = std::get_if<worker::Start>(&message);
       start != nullptr && wants_ == Wants::kStart) {
     session_ = start->session;
+    handshake_.desktop = start->desktop;
+    handshake_.bundle = start->bundle;
     wants_ = Wants::kTheme;
+    return std::nullopt;
+  }
+  if (const auto *screen = std::get_if<worker::Screen>(&message);
+      screen != nullptr && wants_ == Wants::kTheme) {
+    handshake_.screen_width = screen->width;
+    handshake_.screen_height = screen->height;
     return std::nullopt;
   }
   if (auto *theme = std::get_if<worker::Theme>(&message);

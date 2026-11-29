@@ -178,7 +178,8 @@ class FakeWorkerOutput final : public WorkerOutput {
              (window->resizable
                   ? " min " + std::to_string(window->min_width) + "x" +
                         std::to_string(window->min_height) + " resizable"
-                  : "");
+                  : "") +
+             KindAndPlace(*window);
     }
     if (const auto *resized = std::get_if<worker::Resized>(&message)) {
       return detail::Resized(*resized);
@@ -207,6 +208,18 @@ class FakeWorkerOutput final : public WorkerOutput {
              (cursor->shape == worker::CursorShape::kText ? " text" : " arrow");
     }
     return "app-gone";
+  }
+
+  // ` bar at 0,0` for a window of the desktop's kinds, and nothing for a
+  // normal one.
+  static std::string KindAndPlace(const protocol::worker::Window &window) {
+    static const std::array<const char *, 4> kKinds = {"normal", "bar", "dock",
+                                                       "menu"};
+    if (window.kind == protocol::worker::WindowKind::kNormal) {
+      return "";
+    }
+    return std::string(" ") + kKinds.at(static_cast<std::size_t>(window.kind)) +
+           " at " + std::to_string(window.x) + "," + std::to_string(window.y);
   }
 
   static std::string Describe(const protocol::app::FromWorker &message) {
@@ -249,6 +262,13 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (const auto *ping = std::get_if<app::Ping>(&message)) {
       return "ping " + std::to_string(ping->serial);
+    }
+    if (const auto *environment = std::get_if<app::Environment>(&message)) {
+      return "environment " + std::to_string(environment->scale) + " " +
+             std::to_string(environment->width) + "x" +
+             std::to_string(environment->height) +
+             (environment->desktop ? " desktop" : "") +
+             (environment->bundle.empty() ? "" : " " + environment->bundle);
     }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }

@@ -676,11 +676,11 @@ left to stay on screen, as wide as its widest item plus 32 units, at
 least 160: an item's width is its title's, plus a 16-unit gap and its
 shortcut's when it has one, so the widest title and shortcut plus 48. The
 desktop gives its title as `anchor` and width and height 0, and its
-worker places it at the anchor's left, just below the bar, at each layout
-of the bar, so it follows its title, and sizes it to its content, which
+worker places it at the anchor's left, just below the bar, from the bar's
+layout at the commit that makes it, and sizes it to its content, which
 gives that width (borders take no layout space, toolkit-demo's box
-model). Once its anchor is removed, it stays at its last place until it
-is destroyed. The
+model). It stays at that place until it is destroyed, whatever becomes of
+its anchor. The
 root has fill `menu.fill`, a 1-unit border `menu.border` and padding 4. An item is a button 24 high, padding 12 at
 left and right, its title at the left in `menu.text` and its shortcut at
 the right in `menu.shortcut`, both `font.menu`; hovered, its fill is
@@ -1014,3 +1014,4 @@ None.
 | 2026-11-28 | R26 | A tile press with a menu open activates nothing; a focus change the core makes closes the menu first | rebuild-3 entry 21 (spike-1 bug-reviewer 2) |
 | 2026-11-28 | R35 | A press on the `dock` while a `menu` window is shown goes to no worker | rebuild-3 entry 21 (spike-spec-1 spec-reviewer 1) |
 | 2026-11-28 | App interface | `environment` gains `bundle`, the path of the bundle folder whose start made the connection | rebuild-3 entry 22 (spike-1 architecture-reviewer 10) |
+| 2026-11-28 | Menus | An anchored `menu` is placed once, from the bar's layout at the commit that makes it, and stays there until it is destroyed | rebuild-3 entry 22 (spike-1 spec-reviewer 13, architecture-reviewer 3) |

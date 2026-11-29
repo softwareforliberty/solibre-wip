@@ -8,6 +8,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -43,12 +44,18 @@ using Log = std::vector<std::string>;
 // The core's handshake on a channel: `hello`, `start` when it is the first
 // channel, the theme at `scale` (in 256ths) and its three fonts.
 void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
-               std::uint32_t session = 3, int fonts = 3, bool hello = true) {
+               std::uint32_t session = 3, int fonts = 3, bool hello = true,
+               int screen_width = 1920, int screen_height = 1080,
+               bool desktop = false, const std::string &bundle = "") {
   if (hello) {
     Expect(worker.OnCore(worker::Hello{3, 3}).has_value());
   }
   if (first) {
-    Expect(worker.OnCore(worker::Start{session, false, ""}).has_value());
+    Expect(worker.OnCore(worker::Start{session, desktop, bundle}).has_value());
+  }
+  if (screen_width > 0) {
+    Expect(
+        worker.OnCore(worker::Screen{screen_width, screen_height}).has_value());
   }
   worker::Theme theme;
   theme.text.bytes = 1;
@@ -1563,9 +1570,137 @@ void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
 }
 
 }  // namespace
+
+// ----- The environment and the desktop's windows (desktop R34, R35, R42).
+
+bool Logged(const FakeWorkerOutput &output, const std::string &entry) {
+  const Log &log = output.Log();
+  return std::ranges::find(log, entry) != log.end();
+}
+
+void TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 384);
+  output.ForgetLog();
+  Join(worker);
+  Expect(Logged(output, "app environment 384 1920x1080"));
+}
+
+void TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1280, 720, true, "/b/desktop");
+  output.ForgetLog();
+  Join(worker);
+  Expect(Logged(output, "app environment 256 1280x720 desktop /b/desktop"));
+}
+
+void TestANewScreenSizeIsSentOnAsANewEnvironment() {
+  Rig rig;
+  Expect(rig.worker.OnCore(worker::Screen{1024, 768}).has_value());
+  Expect(rig.output.Log() == Log{"app environment 256 1024x768"});
+}
+
+void TestANewScaleOnAReconnectIsSentOnAsANewEnvironment() {
+  Rig rig;
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 512);
+  Expect(Logged(rig.output, "app environment 512 1920x1080"));
+}
+
+void TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0);
+  Join(worker);
+  Expect(!Logged(output, "app environment 256 1920x1080"));
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(output.Log() == Log{"app environment 256 1920x1080"});
+}
+
+void TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds() {
+  Rig rig;
+  const auto problem = rig.worker.OnApp(app::CreateWindow{
+      1, "t", 1920, 28, 64, 64, false, app::WindowKind::kBar, 0, 0, -1});
+  Expect(!problem.has_value());
+}
+
+void TestTheCoreIsToldAWindowsKindAndPlace() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+  Join(worker);
+  output.ForgetLog();
+  Apply(worker, app::CreateWindow{1, "t", 1920, 28, 64, 64, false,
+                                  app::WindowKind::kBar, 4, 5, -1});
+  Apply(worker, app::Commit{});
+  Expect(Logged(output, "core window 1 \"t\" 1920x28 bar at 4,5"));
+}
+
+// The desktop's bar, 1920 by 28, holding a title (node 3) at 100, 0 of 60 by
+// 28, and a fitted menu anchored to it, holding a box of 150 by 90.
+void MakeABarAndAnAnchoredMenu(Worker &worker) {
+  Apply(worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
+                                  app::WindowKind::kBar, 0, 0, -1});
+  Apply(worker, Added(3, app::NodeKind::kBox));
+  Apply(worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
+  Apply(worker, app::Commit{});
+  Apply(worker, app::CreateWindow{2, "menu", 0, 0, 64, 64, false,
+                                  app::WindowKind::kMenu, 7, 7, 3});
+  auto add = Added(1, app::NodeKind::kBox);
+  add.window = 2;
+  Apply(worker, add);
+  auto box = Placed<app::SetBox>(1, 0, 0, 150, 90);
+  box.window = 2;
+  Apply(worker, box);
+  Apply(worker, app::Commit{});
+}
+
+void TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+  Join(worker);
+  output.ForgetLog();
+  MakeABarAndAnAnchoredMenu(worker);
+  Expect(Logged(output, "core window 2 \"menu\" 150x90 menu at 100,28"));
+}
+
+void TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+  Join(worker);
+  MakeABarAndAnAnchoredMenu(worker);
+  output.ForgetLog();
+  Apply(worker, Placed<app::SetBox>(3, 300, 0, 60, 28));
+  Apply(worker, app::Commit{});
+  for (const std::string &entry : output.Log()) {
+    Expect(!entry.starts_with("core window "));
+  }
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen();
+  TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle();
+  TestANewScreenSizeIsSentOnAsANewEnvironment();
+  TestANewScaleOnAReconnectIsSentOnAsANewEnvironment();
+  TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown();
+  TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds();
+  TestTheCoreIsToldAWindowsKindAndPlace();
+  TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar();
+  TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards();
   TestTheWindowMessageCarriesTheMinimumAndResizable();
   TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame();
   TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem();

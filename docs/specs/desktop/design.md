@@ -269,9 +269,13 @@ Unattended decisions, each with what wasn't chosen:
     app's desktop messages are allowed (else a protocol error, R34), and
     the relay of the core's desktop messages to the app and the app's to
     the core.
-  - `window_scene`: a fitted window takes its root's content size; an
-    anchored one its anchor's box at each layout of the bar, which `Worker`
-    gives it, keeping its last place once its anchor is gone.
+  - `worker` (`FitAndPlace`): a fitted window takes its root's content
+    size, laid out once as it is shown; an anchored one is placed once from
+    its anchor's box in the bar's layout at that commit, and never again.
+    `scene_tree` holds the window kinds' rules (desktop windows only from the
+    desktop's connection, at most one `bar` and one `dock` and two `menu`
+    windows, each anchor error) and keeps the window's kind, place and
+    anchor.
   - `app_outbox`: the kept messages of Approach.
   - `app_role` and `app_outbox` start a new focused set at each
     `focused-app`.
@@ -982,3 +986,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Display core | 8 unidentified connections at most | rebuild-3 entry 20 (spike-1 security-reviewer 6) |
 | 2026-11-28 | Approach, Display core | `WindowStack` owns the shown menu's return window: `Focus` while a menu is shown keeps its target, the last menu window's removal reports it, a menu shown in the sync that removes the shown one takes it over; the router dismisses a press outside the desktop's windows or on the dock | rebuild-3 entry 21 (spike-1 bug-reviewer 2; spike-2 architecture-reviewer 2, bug-reviewer 3; spike-spec-4 architecture-reviewer 1) |
 | 2026-11-28 | Schemas | `start` and `environment` carry `bundle` | rebuild-3 entry 22 (spike-1 architecture-reviewer 10) |
+| 2026-11-28 | Scene worker core | A fitted window is sized and an anchored one placed once, by `Worker`, as it is shown; `scene_tree` holds the kind and anchor rules | rebuild-3 entry 22 (spike-1 architecture-reviewer 3) |

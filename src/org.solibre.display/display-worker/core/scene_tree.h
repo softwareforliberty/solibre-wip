@@ -214,6 +214,12 @@ struct Window {
   int min_width = 0;
   int min_height = 0;
   bool resizable = false;
+  /// A desktop window's kind and place (desktop R35), and the node of the bar
+  /// a `menu` is anchored to, or -1.
+  protocol::app::WindowKind kind = protocol::app::WindowKind::kNormal;
+  int x = 0;
+  int y = 0;
+  int anchor = -1;
 };
 
 /// A property that has a transition and changed: its value before the commit.
@@ -286,6 +292,14 @@ class SceneTrees {
   /// Sets the scale the next `create-window` is checked at.
   void SetScale(double scale) { scale_ = scale; }
 
+  /// Whether the app is the desktop, the only one that may make desktop
+  /// windows (desktop R34).
+  void SetDesktop(bool desktop) { desktop_ = desktop; }
+
+  /// A fitted window's size and place, once it is laid out: its tree and
+  /// place in both copies.
+  void Fit(WindowId id, int x, int y, int width, int height);
+
   /// Applies one of the app's scene messages to the pending trees, giving
   /// the problem when it breaks a rule of Tree rules or Limits, which is a
   /// protocol error, and changing nothing. Every rule is tested through
@@ -333,6 +347,9 @@ class SceneTrees {
   /// What each of the app's messages does to the pending trees.
   std::expected<void, std::string> Handle(
       const protocol::app::CreateWindow &message);
+  /// What is wrong with a window of a desktop kind, when something is.
+  [[nodiscard]] std::optional<std::string> DesktopWindowProblem(
+      const protocol::app::CreateWindow &message) const;
   std::expected<void, std::string> Handle(
       const protocol::app::DestroyWindow &message);
   std::expected<void, std::string> Handle(
@@ -389,6 +406,7 @@ class SceneTrees {
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   double scale_;
+  bool desktop_ = false;
   /// Changes applied since the last commit.
   std::size_t changes_ = 0;
   std::map<WindowId, Pending> pending_;

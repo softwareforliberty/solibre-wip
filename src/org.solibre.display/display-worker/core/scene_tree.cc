@@ -331,9 +331,14 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
   }
-  if (const auto fits = scene::CheckWindowMinimum(
-          message.min_width, message.min_height, message.width, message.height);
-      !fits) {
+  if (message.kind != protocol::app::WindowKind::kNormal) {
+    if (const auto problem = DesktopWindowProblem(message)) {
+      return Problem(*problem);
+    }
+  } else if (const auto fits = scene::CheckWindowMinimum(
+                 message.min_width, message.min_height, message.width,
+                 message.height);
+             !fits) {
     return Broke(fits.error());
   }
   if (!scene::CheckDevicePixelsAcross(DevicePixels(message.width, scale_)) ||
@@ -349,12 +354,61 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto room = scene::CheckTotalDevicePixels(total); !room) {
     return Broke(room.error());
   }
-  Window window{message.title, Tree(message.width, message.height),
-                message.min_width, message.min_height, message.resizable};
+  Window window{message.title,     Tree(message.width, message.height),
+                message.min_width, message.min_height,
+                message.resizable, message.kind,
+                message.x,         message.y,
+                message.anchor};
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
                    Pending{std::move(window), true, {}, {}, counts});
   return {};
+}
+
+std::optional<std::string> SceneTrees::DesktopWindowProblem(
+    const protocol::app::CreateWindow &m) const {
+  using protocol::app::WindowKind;
+  if (!desktop_) {
+    return "a desktop window from an app that is not the desktop";
+  }
+  const auto count = std::ranges::count_if(pending_, [&m](const auto &entry) {
+    return entry.second.window.kind == m.kind;
+  });
+  if (count >= (m.kind == WindowKind::kMenu ? 2 : 1)) {
+    return "more desktop windows of its kind than the limit";
+  }
+  if (m.anchor >= 0) {
+    if (m.kind != WindowKind::kMenu || m.width != 0 || m.height != 0) {
+      return "an anchor on a window that is not a fitted menu";
+    }
+    const auto bar = std::ranges::find_if(committed_, [](const auto &entry) {
+      return entry.second.kind == WindowKind::kBar;
+    });
+    if (bar == committed_.end() || m.anchor == 0 ||
+        bar->second.tree.Find(static_cast<NodeId>(m.anchor)) == nullptr) {
+      return "an anchor that is no node of the bar";
+    }
+    return std::nullopt;
+  }
+  if (m.width == 0 || m.height == 0) {
+    return "a desktop window of no size and no anchor";
+  }
+  return std::nullopt;
+}
+
+void SceneTrees::Fit(WindowId id, int x, int y, int width, int height) {
+  const auto fit = [&](Window &window) {
+    window.x = x;
+    window.y = y;
+    window.tree.width_ = width;
+    window.tree.height_ = height;
+  };
+  if (const auto found = committed_.find(id); found != committed_.end()) {
+    fit(found->second);
+  }
+  if (const auto found = pending_.find(id); found != pending_.end()) {
+    fit(found->second.window);
+  }
 }
 
 std::expected<void, std::string> SceneTrees::Handle(

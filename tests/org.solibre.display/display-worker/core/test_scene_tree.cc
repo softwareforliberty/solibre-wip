@@ -48,6 +48,13 @@ FromApp Create(std::uint32_t window, int width = 100, int height = 80,
   return app::CreateWindow{window, std::move(title), width, height, 64, 64,
                            true};
 }
+// A window of the desktop's kinds, at `x`, `y`, anchored to a node of the bar
+// when `anchor` isn't -1 (desktop R34, R35).
+FromApp CreateKind(std::uint32_t window, app::WindowKind kind, int width,
+                   int height, int x = 0, int y = 0, int anchor = -1) {
+  return app::CreateWindow{window, "t",  width, height, 64,    64,
+                           false,  kind, x,     y,      anchor};
+}
 FromApp Destroy(std::uint32_t window) { return app::DestroyWindow{window}; }
 FromApp Add(std::uint32_t window, std::uint32_t node, std::uint32_t parent,
             NodeKind kind = NodeKind::kBox, std::uint32_t row = 0,
@@ -242,6 +249,131 @@ void TestAChangeIsSeenOnlyAfterTheCommit() {
   Expect(Shown(trees, 1, 5).item.width == 30);
   Expect(Shown(trees, 1, 5).parent == 0);
   Expect(Shown(trees, 1, 0).children.size() == 1);
+}
+
+// ----- The desktop's windows (desktop R34, R35).
+
+SceneTrees ForTheDesktop() {
+  SceneTrees trees(1);
+  trees.SetDesktop(true);
+  return trees;
+}
+
+void TestAnAppThatIsNotTheDesktopMakesNormalWindowsOnly() {
+  SceneTrees trees(1);
+  for (const app::WindowKind kind :
+       {app::WindowKind::kBar, app::WindowKind::kDock,
+        app::WindowKind::kMenu}) {
+    Expect(Says(trees, CreateKind(1, kind, 100, 28)) ==
+           "a desktop window from an app that is not the desktop");
+  }
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kNormal, 100, 80)) == "ok");
+}
+
+void TestTheDesktopsWindowsKeepTheirKindAndPlace() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kBar, 1920, 28, 4, 5)) ==
+         "ok");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kDock, 400, 68, 6, 7)) ==
+         "ok");
+  Expect(Says(trees, CreateKind(3, app::WindowKind::kMenu, 150, 90, 8, 9)) ==
+         "ok");
+  (void)trees.Commit();
+  const Window &bar = *trees.Committed(1);
+  Expect(bar.kind == app::WindowKind::kBar && bar.x == 4 && bar.y == 5);
+  Expect(bar.tree.Width() == 1920 && bar.tree.Height() == 28);
+  Expect(trees.Committed(2)->kind == app::WindowKind::kDock);
+  Expect(trees.Committed(3)->kind == app::WindowKind::kMenu);
+  Expect(trees.Committed(3)->x == 8 && trees.Committed(3)->y == 9);
+}
+
+void TestOnlyOneBarOneDockAndTwoMenusAtATime() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kBar, 100, 28)) == "ok");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kBar, 100, 28)) ==
+         "more desktop windows of its kind than the limit");
+  Expect(Says(trees, CreateKind(3, app::WindowKind::kDock, 100, 68)) == "ok");
+  Expect(Says(trees, CreateKind(4, app::WindowKind::kDock, 100, 68)) ==
+         "more desktop windows of its kind than the limit");
+  Expect(Says(trees, CreateKind(5, app::WindowKind::kMenu, 100, 68)) == "ok");
+  Expect(Says(trees, CreateKind(6, app::WindowKind::kMenu, 100, 68)) == "ok");
+  Expect(Says(trees, CreateKind(7, app::WindowKind::kMenu, 100, 68)) ==
+         "more desktop windows of its kind than the limit");
+  // A destroyed one makes room.
+  Expect(Says(trees, Destroy(6)) == "ok");
+  Expect(Says(trees, CreateKind(7, app::WindowKind::kMenu, 100, 68)) == "ok");
+}
+
+void TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kBar, 0, 28)) ==
+         "a desktop window of no size and no anchor");
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kMenu, 100, 0)) ==
+         "a desktop window of no size and no anchor");
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kMenu, 0, 0)) ==
+         "a desktop window of no size and no anchor");
+  // The desktop's windows may be smaller than a normal window's 64.
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kDock, 1, 1)) == "ok");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kNormal, 63, 80)) != "ok");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kNormal, 0, 0)) != "ok");
+}
+
+// The desktop's trees with a 1920 by 28 bar shown and one box in it, node 3.
+SceneTrees WithABar() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, CreateKind(1, app::WindowKind::kBar, 1920, 28)) == "ok");
+  Expect(Says(trees, Add(1, 3, 0)) == "ok");
+  (void)trees.Commit();
+  return trees;
+}
+
+void TestAnAnchoredMenuIsFittedAndNamesANodeOfTheBar() {
+  SceneTrees trees = WithABar();
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 3)) ==
+         "ok");
+  (void)trees.Commit();
+  const Window &menu = *trees.Committed(2);
+  Expect(menu.anchor == 3 && menu.kind == app::WindowKind::kMenu);
+  Expect(menu.tree.Width() == 0 && menu.tree.Height() == 0);
+}
+
+void TestEachAnchorErrorIsAProblem() {
+  SceneTrees trees = WithABar();
+  // No node of that number in the bar, or the root, which isn't a title.
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 4)) ==
+         "an anchor that is no node of the bar");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 0)) ==
+         "an anchor that is no node of the bar");
+  // Not a fitted menu.
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 100, 80, 0, 0, 3)) ==
+         "an anchor on a window that is not a fitted menu");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kDock, 0, 0, 0, 0, 3)) ==
+         "an anchor on a window that is not a fitted menu");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kNormal, 0, 0, 0, 0, 3)) !=
+         "ok");
+}
+
+void TestAnAnchorWithNoBarShownIsAProblem() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 3)) ==
+         "an anchor that is no node of the bar");
+}
+
+void TestFitSetsTheSizeAndPlaceInBothCopies() {
+  SceneTrees trees = WithABar();
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 3)) ==
+         "ok");
+  (void)trees.Commit();
+  // A pending copy now exists for the shown menu and the bar.
+  Expect(Says(trees, Add(2, 1, 0)) == "ok");
+  trees.Fit(2, 40, 28, 150, 90);
+  const Window &shown = *trees.Committed(2);
+  Expect(shown.x == 40 && shown.y == 28);
+  Expect(shown.tree.Width() == 150 && shown.tree.Height() == 90);
+  (void)trees.Commit();
+  const Window &after = *trees.Committed(2);
+  Expect(after.x == 40 && after.tree.Width() == 150);
+  Expect(after.tree.Size() == 2);
 }
 
 void TestAWindowIdInUseOrAnAppsNinthWindowIsAProblem() {
@@ -1240,6 +1372,14 @@ int main() {
   TestAWindowIsSeenOnlyAfterTheCommitThatCreatesIt();
   TestACreatedWindowIsReportedWithItsTitleAndSizeAndHasItsRoot();
   TestAChangeIsSeenOnlyAfterTheCommit();
+  TestAnAppThatIsNotTheDesktopMakesNormalWindowsOnly();
+  TestTheDesktopsWindowsKeepTheirKindAndPlace();
+  TestOnlyOneBarOneDockAndTwoMenusAtATime();
+  TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum();
+  TestAnAnchoredMenuIsFittedAndNamesANodeOfTheBar();
+  TestEachAnchorErrorIsAProblem();
+  TestAnAnchorWithNoBarShownIsAProblem();
+  TestFitSetsTheSizeAndPlaceInBothCopies();
   TestAWindowIdInUseOrAnAppsNinthWindowIsAProblem();
   TestAWindowOverEightThousandDevicePixelsIsAProblem();
   TestTheWindowsOfOneConnectionMayHaveSixtyFourMiDevicePixelsInAll();

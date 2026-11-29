@@ -112,6 +112,13 @@ class Worker {
   void SendPing(std::optional<std::uint32_t> serial);
   void Commit();
   void Show(WindowId id, const Window &window);
+  /// A window of no size takes the size of its content, and an anchored menu
+  /// is placed below its anchor in the bar: both once, as it is shown
+  /// (desktop R35, Menus). The window's place, after it is fitted.
+  PixelRect FitAndPlace(WindowId id, const Window &window);
+  /// Tells the app the scale and the screen's size, once both are known
+  /// (desktop R42).
+  void SendEnvironment();
   /// Whether a new core channel is still in its handshake, when nothing is
   /// sent on it but the handshake's own messages.
   [[nodiscard]] bool Handshaking() const;
@@ -167,6 +174,12 @@ class Worker {
   double scale_ = 1;
   bool ready_ = false;
   bool app_gone_ = false;
+  /// Whether the app is the desktop, the bundle folder that started it, and
+  /// the screen's size in units; 0 until the core has said (desktop R42).
+  bool desktop_ = false;
+  std::string bundle_;
+  int screen_width_ = 0;
+  int screen_height_ = 0;
   /// The text layouter of the current theme, shared by the windows; none
   /// until the first theme.
   std::unique_ptr<TextLayouter> layouter_;

@@ -1,6 +1,7 @@
 #include "worker.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -59,7 +60,10 @@ worker::Window Described(WindowId id, const Window &window, int width,
           height,
           window.min_width,
           window.min_height,
-          window.resizable};
+          window.resizable,
+          static_cast<worker::WindowKind>(window.kind),
+          window.x,
+          window.y};
 }
 
 }  // namespace
@@ -107,6 +111,15 @@ std::expected<void, std::string> Worker::TakeHandshake(
   theme_ = std::move(handshake.theme);
   variant_ = handshake.variant;
   scale_ = handshake.scale;
+  if (!ready_) {
+    desktop_ = handshake.desktop;
+    bundle_ = std::move(handshake.bundle);
+    trees_.SetDesktop(desktop_);
+  }
+  if (handshake.screen_width > 0) {
+    screen_width_ = handshake.screen_width;
+    screen_height_ = handshake.screen_height;
+  }
   trees_.SetScale(scale_);
   layouter_ = std::make_unique<TextLayouter>(output_->Shaper(), *text_, scale_);
   Restyle();
@@ -115,6 +128,9 @@ std::expected<void, std::string> Worker::TakeHandshake(
   core_.reset();
   if (ready_) {
     Reshow(rescale);
+    if (app_ != nullptr && app_->Joined()) {
+      SendEnvironment();
+    }
     return {};
   }
   ready_ = true;
@@ -137,6 +153,21 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
 }
 
 void Worker::ToApp(const app::FromWorker &message) { outbox_.Send(message); }
+
+// Desktop R42: the screen's size and the scale, in the app's units, once the
+// core has said the screen's size.
+void Worker::SendEnvironment() {
+  if (screen_width_ <= 0 || app_gone_) {
+    return;
+  }
+  constexpr double kScaleSteps = 256;
+  const auto scale = static_cast<std::uint32_t>(
+      std::max(1.0, std::round(scale_ * kScaleSteps)));
+  // Like the handshake, no event of R48's: nothing is kept of it and no ping
+  // follows it.
+  std::ignore = output_->ToApp(app::Environment{
+      scale, screen_width_, screen_height_, desktop_, bundle_});
+}
 
 void Worker::SendPing(std::optional<std::uint32_t> serial) {
   if (!serial) {
@@ -185,7 +216,13 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   if (OnInput(message)) {
     return {};
   }
-  if (const auto *variant = std::get_if<worker::Variant>(&message)) {
+  if (const auto *screen = std::get_if<worker::Screen>(&message)) {
+    screen_width_ = screen->width;
+    screen_height_ = screen->height;
+    if (app_ != nullptr && app_->Joined()) {
+      SendEnvironment();
+    }
+  } else if (const auto *variant = std::get_if<worker::Variant>(&message)) {
     variant_ = variant->variant == worker::ThemeVariant::kDark
                    ? Variant::kDark
                    : Variant::kLight;
@@ -350,6 +387,9 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
     return Problem(step.error());
   }
   if (*step == AppSession::Step::kConsumed) {
+    if (app_->Joined() && std::holds_alternative<app::Join>(message)) {
+      SendEnvironment();
+    }
     return {};
   }
   if (std::holds_alternative<app::Commit>(message)) {
@@ -446,8 +486,52 @@ PixelRect Worker::DeviceSize(const Shown &shown) const {
           DevicePixels(shown.height, scale_)};
 }
 
+// Desktop R35, Menus: a window of no size takes the size of its content, laid
+// out in the room a window may have; an anchored one is below its anchor's
+// title in the bar, at its left, at the bar's bottom.
+PixelRect Worker::FitAndPlace(WindowId id, const Window &window) {
+  PixelRect place{window.x, window.y, window.tree.Width(),
+                  window.tree.Height()};
+  if (window.tree.Width() == 0 && layouter_ != nullptr) {
+    const Layout laid =
+        LayOut(window.tree, SizeD{4096, 4096}, theme_, *layouter_);
+    double right = 1;
+    double bottom = 1;
+    for (const Placement &entry : laid.Entries()) {
+      if (entry.id != 0) {
+        right = std::max(right, entry.box.x + entry.box.width);
+        bottom = std::max(bottom, entry.box.y + entry.box.height);
+      }
+    }
+    place.width = static_cast<int>(std::ceil(right));
+    place.height = static_cast<int>(std::ceil(bottom));
+  }
+  if (window.anchor >= 0) {
+    for (const auto &[bar_id, bar] : shown_) {
+      const Window *bar_window = trees_.Committed(bar_id);
+      if (bar_window == nullptr || bar_window->kind != app::WindowKind::kBar) {
+        continue;
+      }
+      if (const auto box =
+              bar.scene.Laid().Box(static_cast<NodeId>(window.anchor))) {
+        place.x = bar_window->x + static_cast<int>(std::lround(box->x));
+        place.y = bar_window->y + bar_window->tree.Height();
+      }
+    }
+  }
+  if (place.width != window.tree.Width() || place.x != window.x ||
+      place.y != window.y) {
+    trees_.Fit(id, place.x, place.y, place.width, place.height);
+  }
+  return place;
+}
+
 void Worker::Show(WindowId id, const Window &window) {
-  Announce(Described(id, window, window.tree.Width(), window.tree.Height()));
+  const PixelRect place = FitAndPlace(id, window);
+  Announce(worker::Window{id, window.title, place.width, place.height,
+                          window.min_width, window.min_height, window.resizable,
+                          static_cast<worker::WindowKind>(window.kind), place.x,
+                          place.y});
   Shown &shown =
       shown_
           .emplace(id,

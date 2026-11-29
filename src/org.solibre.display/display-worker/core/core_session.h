@@ -27,6 +27,13 @@ struct CoreHandshake {
   /// The core's scale, `theme`'s 256ths of it divided out.
   double scale = 1;
   std::vector<kit::UniqueFd> fonts;
+  /// Whether the app is the desktop and the bundle folder whose start made
+  /// it, from `start`, and the screen's size in units, from `screen` (desktop
+  /// R34, R42).
+  bool desktop = false;
+  std::string bundle;
+  int screen_width = 0;
+  int screen_height = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
