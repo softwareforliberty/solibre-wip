@@ -220,6 +220,7 @@ void WorkerChannels::OnReadable(WorkerId id) {
     return;
   }
   Serve(id, found->second.Get());
+  events_->OnBatchEnd(id);
   if (after_) {
     after_();
   }
@@ -261,8 +262,10 @@ void WorkerChannels::Serve(WorkerId id, int fd) {
 
 bool WorkerChannels::Send(WorkerId worker, const CoreMessage &message) {
   const auto found = channels_.find(worker);
+  // A worker with no channel takes nothing, so what is for it is kept (desktop
+  // R28).
   if (found == channels_.end()) {
-    return true;
+    return false;
   }
   return std::visit(
       [fd = found->second.Get()](const auto &sent) { return Took(fd, sent); },

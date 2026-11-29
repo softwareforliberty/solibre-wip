@@ -85,6 +85,23 @@ PixelRect DeviceBox(const PixelRect &units, double scale) {
 
 }  // namespace
 
+// Marks one call into the model: the outermost call is one event.
+class DisplayModel::EventScope {
+ public:
+  EventScope(DisplayModel &model, std::optional<WorkerId> from)
+      : model_(&model) {
+    model_->BeginEvent(from);
+  }
+  EventScope(const EventScope &) = delete;
+  EventScope &operator=(const EventScope &) = delete;
+  EventScope(EventScope &&) = delete;
+  EventScope &operator=(EventScope &&) = delete;
+  ~EventScope() { model_->EndEvent(); }
+
+ private:
+  DisplayModel *model_;
+};
+
 DisplayModel::DisplayModel(const ScreenGeometry &screen, Theme theme,
                            TextShaper &shaper, PixelMapper &mapper,
                            CoreOutput &output, FrameStats &stats)
@@ -101,6 +118,7 @@ std::optional<AppId> DisplayModel::OnAppConnection(std::int32_t peer_pid) {
 }
 
 void DisplayModel::OnAppAdopted(AppId app, Millis now) {
+  const EventScope event(*this, std::nullopt);
   now_ = now;
   StartWorkerFor(app);
 }
@@ -165,6 +183,7 @@ void DisplayModel::SetApps(FoundApps apps) {
 
 void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
                                   const processes::Reply &reply, Millis now) {
+  const EventScope event(*this, std::nullopt);
   now_ = now;
   if (const auto *started = std::get_if<StartsApp>(&purpose)) {
     const StartupEntry *app = startup_.At(started->entry);
@@ -254,6 +273,7 @@ void DisplayModel::KillWorker(WorkerId id, Kill kind) {
 // A worker that breaks a rule is condemned once: one line, one kill, and its
 // channel is closed, so nothing it sent after is read.
 void DisplayModel::OnProtocolError(WorkerId id, const std::string &problem) {
+  const EventScope event(*this, id);
   const WorkerState *state = workers_.Find(id);
   if (state == nullptr || state->Killing() != Kill::kNone) {
     return;
@@ -282,7 +302,10 @@ void DisplayModel::EndWorker(WorkerId id) {
 
 void DisplayModel::EndIfEmpty(AppId app) {
   const AppState *state = apps_.Find(app);
-  if (state != nullptr && state->worker && KeysOfApp(app).empty()) {
+  const bool ends =
+      state != nullptr && (state->kind == Connection::kUnidentified ||
+                           state->kind == Connection::kStoppedApp);
+  if (ends && state->worker && KeysOfApp(app).empty()) {
     EndWorker(*state->worker);
   }
 }
@@ -300,7 +323,14 @@ bool DisplayModel::HoldsWindowOf(WorkerId id) const {
   });
 }
 
+// R26: the end of the messages read from a worker in one wakeup ends what a
+// menu's removal kept for the messages that might follow it.
+void DisplayModel::OnBatchEnd(WorkerId /*id*/) {
+  const EventScope event(*this, std::nullopt);
+}
+
 void DisplayModel::OnChannelClosed(WorkerId id) {
+  const EventScope event(*this, id);
   KillWorker(id, Kill::kCrash);
 }
 
@@ -324,6 +354,7 @@ processes::Claim DisplayModel::HeldProcesses() const {
 }
 
 void DisplayModel::OnEnded(const processes::Ended &reported, Millis now) {
+  const EventScope event(*this, std::nullopt);
   now_ = now;
   client_pids_.erase(reported.pid);
   sessions_.OnEnded(reported.pid, now);
@@ -387,6 +418,7 @@ void DisplayModel::OnCrash(AppId app, const processes::Ended &ended) {
 
 void DisplayModel::OnWorker(WorkerId id, worker::FromWorker message,
                             Millis now) {
+  const EventScope event(*this, id);
   now_ = now;
   WorkerState *state = workers_.Find(id);
   // A worker the core has asked to kill is not served any more.
@@ -456,6 +488,7 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
     ShowDesktopWindow(state, key, opened, before);
     return;
   }
+  const bool menu_shown = stack_.MenuShown();
   Window *window = stack_.Place(key, opened.title, opened.width, opened.height);
   if (window == nullptr) {
     return;
@@ -466,8 +499,17 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
   window->resizable = opened.resizable;
   startup_.FirstWindowShown();
   state.OnWindow(opened);
+  if (const AppState *app = apps_.Find(state.App());
+      app != nullptr && app->kind == Connection::kFoundApp) {
+    sessions_.OnWindowShown(app->index);
+  }
   session_.DamageUnits(FrameOf(window->content));
   MarkRecord();
+  if (menu_shown) {
+    // The menu closes first (R26), and focus goes to this window after it.
+    static_cast<void>(SendToDesktop(DesktopDismiss{}));
+    return;
+  }
   if (before) {
     if (const Window *lost = stack_.Find(*before)) {
       session_.DamageUnits(FrameGeometry(lost->content).title_bar);
@@ -484,8 +526,16 @@ void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
                                      const worker::Window &opened,
                                      const std::optional<WindowKey> &before) {
   const PixelRect place{opened.x, opened.y, opened.width, opened.height};
-  Window *window =
-      stack_.PlaceDesktop(key, KindOf(opened.kind), opened.title, place);
+  // A menu shown in the sync that removed the shown one takes over the window
+  // focus was to return to, so that window sees no focus in between (R26).
+  std::optional<WindowKey> takes_over;
+  if (opened.kind == worker::WindowKind::kMenu && pending_ && pending_->menu &&
+      pending_->worker == state.Id()) {
+    takes_over = pending_->returned;
+    pending_.reset();
+  }
+  Window *window = stack_.PlaceDesktop(key, KindOf(opened.kind), opened.title,
+                                       place, takes_over);
   if (window == nullptr) {
     return;
   }
@@ -585,6 +635,12 @@ void DisplayModel::Handle(WorkerState &state, const worker::WindowGone &gone) {
   RemoveWindow(WindowKey{state.App(), gone.window});
   if (state.AppGone() && !HoldsWindowOf(id)) {
     EndWorker(id);
+    return;
+  }
+  // R18: a stopped app's connection ends with its last window.
+  if (const AppState *app = apps_.Find(state.App());
+      app != nullptr && app->kind == Connection::kStoppedApp) {
+    EndIfEmpty(state.App());
   }
 }
 
@@ -704,7 +760,13 @@ void DisplayModel::RemoveWindow(const WindowKey &key) {
   }
   router_.Forget(key);
   session_.DamageUnits(FrameOf(window->content));
-  stack_.Remove(key);
+  const bool focused = stack_.Focused() == key;
+  const WorkerId worker = window->worker;
+  if (const auto closed = stack_.Remove(key)) {
+    pending_ = PendingFocus{true, worker, closed->returned};
+  } else if (focused) {
+    pending_ = PendingFocus{false, worker, std::nullopt};
+  }
   closing_.erase(key);
   restarting_.erase(key);
   apps_.Recreated(key.app, key.id);
@@ -736,7 +798,11 @@ void DisplayModel::ShowPending(Window &window) {
 }
 
 void DisplayModel::OnInput(const InputEvent &event, Millis now) {
+  const EventScope scope(*this, std::nullopt);
   now_ = now;
+  if (TakenByShortcuts(event, now)) {
+    return;
+  }
   PointF device = session_.PointerPosition();
   if (const auto *motion = std::get_if<PointerMotion>(&event)) {
     device = session_.MovePointer(*motion);
@@ -754,6 +820,22 @@ void DisplayModel::OnInput(const InputEvent &event, Millis now) {
   TrackKeyRepeat(event, now);
   UpdateCursor();
   MarkRecord();
+}
+
+// A key the shortcuts take goes no further; a taken press ends the repeat of
+// the key before it and starts none, and its repeats and release do nothing.
+bool DisplayModel::TakenByShortcuts(const InputEvent &event, Millis now) {
+  const bool press = std::holds_alternative<KeyPress>(event);
+  if (!press && !std::holds_alternative<KeyRelease>(event)) {
+    return false;
+  }
+  if (!sessions_.OnKey(event, now)) {
+    return false;
+  }
+  if (press) {
+    key_repeat_.FocusLost();
+  }
+  return true;
 }
 
 // A key press ends the repeat of the key before it and starts its own if the
@@ -897,6 +979,7 @@ void DisplayModel::MarkRecord() {
 }
 
 void DisplayModel::CloseWindow(const WindowKey &key, Millis now) {
+  const EventScope event(*this, std::nullopt);
   now_ = now;
   const Window *window = stack_.Find(key);
   if (window == nullptr) {
@@ -908,6 +991,7 @@ void DisplayModel::CloseWindow(const WindowKey &key, Millis now) {
 }
 
 void DisplayModel::OnTime(Millis now) {
+  const EventScope event(*this, std::nullopt);
   now_ = now;
   if (const auto entry = startup_.Next(now)) {
     RunStartupEntry(*entry);
@@ -1073,9 +1157,27 @@ std::optional<DisplayModel::Millis> DisplayModel::KillDeadline(
 // What AppSessions reads (desktop R13 to R21).
 WindowSnapshot DisplayModel::Snapshot() const {
   WindowSnapshot snapshot;
+  for (const Window &window : stack_.BottomToTop()) {
+    StackEntry entry{.key = window.key, .kind = window.kind};
+    if (const AppState *app = apps_.Find(window.key.app)) {
+      entry.connection = app->kind;
+      entry.app = app->index;
+    }
+    snapshot.stack.push_back(entry);
+  }
+  snapshot.focused = stack_.Focused();
+  snapshot.menu_shown = stack_.MenuShown();
+  snapshot.menu_return = stack_.ReturnWindow();
   snapshot.apps.resize(sessions_.Apps().Size());
   for (std::size_t app = 0; app < snapshot.apps.size(); ++app) {
-    snapshot.apps[app].connected = apps_.FoundApp(app).has_value();
+    const auto connection = apps_.FoundApp(app);
+    snapshot.apps[app].connected = connection.has_value();
+    const AppState *state = connection ? apps_.Find(*connection) : nullptr;
+    const WorkerState *worker = state != nullptr && state->worker
+                                    ? workers_.Find(*state->worker)
+                                    : nullptr;
+    snapshot.apps[app].not_responding =
+        worker != nullptr && worker->NotResponding();
   }
   return snapshot;
 }
@@ -1143,11 +1245,7 @@ void DisplayModel::EndDesktopConnection() {
   if (!app) {
     return;
   }
-  const AppState *state = apps_.Find(*app);
-  if (state != nullptr && state->worker) {
-    EndWorker(*state->worker);
-  }
-  ForgetApp(*app);
+  EndConnection(*app);
 }
 
 void DisplayModel::Print(const std::string &line) { output_->Print(line); }
@@ -1160,8 +1258,135 @@ std::string DisplayModel::Reason(int error) const {
   return output_->Reason(error);
 }
 
-// The actions that wait for the focus and message changes of the later
-// entries of the rebuild plan (24 and 26).
+// R26: an event that moves keyboard focus first closes the menu that is open.
+void DisplayModel::FocusWindow(const std::optional<WindowKey> &key) {
+  if (stack_.MenuShown()) {
+    stack_.Focus(key);
+    static_cast<void>(SendToDesktop(DesktopDismiss{}));
+    return;
+  }
+  const std::optional<WindowKey> before = stack_.Focused();
+  if (before == key) {
+    return;
+  }
+  stack_.Focus(key);
+  if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
+    session_.DamageUnits(FrameOfWindow(*lost));
+    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+  }
+  if (const Window *gained = key ? stack_.Find(*key) : nullptr) {
+    session_.DamageUnits(FrameOfWindow(*gained));
+    SendTo(gained->worker, worker::Focus{gained->key.id, true});
+  }
+}
+
+// R17: the app's windows go above the other normal windows, in order, and
+// the topmost of them is focused.
+void DisplayModel::RaiseAndFocus(const std::vector<WindowKey> &keys) {
+  stack_.RaiseAll(keys);
+  std::optional<WindowKey> top;
+  for (const Window &window : stack_.BottomToTop()) {
+    if (std::ranges::find(keys, window.key) != keys.end()) {
+      top = window.key;
+      session_.DamageUnits(FrameOfWindow(window));
+    }
+  }
+  FocusWindow(top);
+}
+
+void DisplayModel::CloseWindow(const WindowKey &key) { CloseWindow(key, now_); }
+
+// Ends a found app's connection, its worker and its windows at once.
+void DisplayModel::EndConnection(AppId app) {
+  const AppState *state = apps_.Find(app);
+  if (state != nullptr && state->worker) {
+    EndWorker(*state->worker);
+  }
+  ForgetApp(app);
+}
+
+void DisplayModel::ForceEnd(std::size_t app) {
+  if (const auto connection = apps_.FoundApp(app)) {
+    EndConnection(*connection);
+  }
+}
+
+// R14, R18: the app's connection is a stopped app's while windows remain, else
+// it ends now.
+void DisplayModel::AppStopped(std::size_t app) {
+  const auto connection = apps_.FoundApp(app);
+  if (!connection) {
+    return;
+  }
+  if (KeysOfApp(*connection).empty()) {
+    EndConnection(*connection);
+    return;
+  }
+  apps_.Find(*connection)->kind = Connection::kStoppedApp;
+}
+
+// R72, R26: at the end of the outermost call, the focus a removal left to
+// answer is answered once, and `AppSessions` is told the focused window if it
+// changed. A menu's removal waits for what its worker sends after it in the
+// same batch of messages, which may show the next menu.
+void DisplayModel::BeginEvent(std::optional<WorkerId> from) {
+  if (depth_++ > 0) {
+    return;
+  }
+  event_from_ = from;
+  if (pending_ && !(pending_->menu && from == pending_->worker)) {
+    ResolvePending();
+    TellFocus();
+  }
+}
+
+void DisplayModel::EndEvent() {
+  if (--depth_ > 0) {
+    return;
+  }
+  // A focus the event gave after the removal replaces the answer.
+  if (pending_ && stack_.Focused()) {
+    pending_.reset();
+  }
+  if (pending_ && pending_->menu && event_from_ == pending_->worker) {
+    return;
+  }
+  ResolvePending();
+  TellFocus();
+}
+
+void DisplayModel::ResolvePending() {
+  const std::optional<PendingFocus> taken =
+      std::exchange(pending_, std::nullopt);
+  if (!taken) {
+    return;
+  }
+  const PendingFocus &pending = *taken;
+  const WindowSnapshot snapshot = Snapshot();
+  ++tally_.asked;
+  const FocusAnswer answer =
+      NextFocus(FocusInput{.event = pending.menu ? FocusEvent::kMenuClosed
+                                                 : FocusEvent::kFocusedGone,
+                           .stack = snapshot.stack,
+                           .window = pending.returned,
+                           .focused_app = sessions_.FocusedApp()});
+  if (answer.window == FocusChange::kSet) {
+    FocusWindow(answer.key);
+  }
+}
+
+void DisplayModel::TellFocus() {
+  const std::optional<WindowKey> focused = stack_.Focused();
+  if (focused == told_focus_) {
+    return;
+  }
+  told_focus_ = focused;
+  ++tally_.told;
+  sessions_.OnFocused(focused);
+}
+
+// The actions that wait for the messages of the later entries of the rebuild
+// plan (26).
 bool DisplayModel::SendToApp(std::size_t /*app*/,
                              const scene::KeptMessage & /*message*/) {
   return false;
@@ -1170,15 +1395,5 @@ bool DisplayModel::SendToApp(std::size_t /*app*/,
 bool DisplayModel::SendToDesktop(const DesktopMessage & /*message*/) {
   return false;
 }
-
-void DisplayModel::RaiseAndFocus(const std::vector<WindowKey> & /*keys*/) {}
-
-void DisplayModel::FocusWindow(const std::optional<WindowKey> & /*key*/) {}
-
-void DisplayModel::CloseWindow(const WindowKey & /*key*/) {}
-
-void DisplayModel::ForceEnd(std::size_t /*app*/) {}
-
-void DisplayModel::AppStopped(std::size_t /*app*/) {}
 
 }  // namespace solibre::display

@@ -37,17 +37,32 @@ found app's, the desktop's, or unidentified (R8).
 
 **The app model.** A new pure `AppModel` in the core owns, for each found
 app, its run state, pid, menus and Settings flag, and the focused app.
-Every other fact keeps its one owner, which `DisplayModel` reads and passes
-in when `AppModel` decides: `AppTable`'s kind says which found app a
-connection is, `WindowStack` holds the windows and so their counts, and
-`WorkerState` the not-responding flag. `DisplayModel` hands `AppModel`
-every event that bears on its state and does what it answers (start,
-raise, `reopen`, `quit`, force quit). A `DesktopFeed` compares an
+Every other fact keeps its one owner, which is read and passed in when
+`AppModel` decides: `AppTable`'s kind says which found app a connection
+is, `WindowStack` holds the windows and so their counts, and
+`WorkerState` the not-responding flag. The app lifecycle's flows live in
+a core component of their own, `AppSessions`, over narrow ports
+(Components), so `DisplayModel` only routes events to it and does no app
+rule. `AppSessions` hands `AppModel` every event that bears on its state
+and does what it answers (start, raise, `reopen`, `quit`, force quit).
+Keyboard focus has one direction: `WindowStack`, the router and
+`DisplayModel` move it, as scene-workers does, and `DisplayModel` tells
+`AppSessions` the focused window once, at the end of each event that
+changed it, never from inside a `SessionOutput` action; no
+`SessionOutput` action calls back into `AppSessions`. One pure function,
+`FocusRules`, says which window gets focus when the focused window goes
+(R72), the focused app stops (R16) or a menu closes (R26's return), and
+what a focused window makes the focused app (R15): a window of the
+desktop's connection, whatever its kind, leaves the focused app as it
+was, and one of a stopped app's connection (below) makes it none. When a found app's process ends, its connection, if its windows
+keep it, takes the `AppTable` kind `stopped-app`, no longer that app's
+(R14), so a relaunch's connection is the app's only one. A `DesktopFeed` compares an
 `AppsView`, built from `AppModel` and those owners, with what the
 desktop's worker has taken, and proposes the messages that differ, so
 "each as it changes" (R34) and "a new desktop is sent the current…" (R33)
-are one rule. A message counts as taken only when `CoreOutput::Send`
-returns true: `DisplayModel` stops at the first refusal and asks the feed
+are one rule. A message counts as taken only when
+`SessionOutput::SendToDesktop`, over `CoreOutput::Send`, returns true:
+`AppSessions` stops at the first refusal and asks the feed
 again 16 ms later, as the `resize` retry does, and the focused set
 (`focused-app`, its `focused-menu`s, `focused-menus-end`) counts only once
 all of it is taken, else goes again whole. A `focused-app` starts a new set
@@ -77,7 +92,15 @@ and changes no focus, and a shown `menu` window takes keyboard focus while
 `DisplayModel` follows it with `dismiss` (R26). A `menu` window shown in
 the same worker sync that removes the shown one (the desktop switching
 menus) takes over its return window, focus going straight to it, so the
-app under the menu sees no focus in between. A menu window is placed below a
+app under the menu sees no focus in between. The two arrive as separate
+messages, so `DisplayModel` keeps what the removal reported (its
+`MenuClosed`) past the removal's event, and hands it to `PlaceDesktop` as
+`takes_over` for a `menu` window of the same worker, until the end of the
+core's handling of the batch of messages it read from that worker in one
+wakeup (`WorkerEvents::OnBatchEnd`, which the edge gives after each
+channel's batch) or until the next event, whichever comes first: any
+call into the model but a message of that worker is the next event. Then
+focus returns as R26 says, so it is never left on no window. A menu window is placed below a
 title of the bar and sized to its content by the desktop's own worker, which
 lays both out, once, at the commit that makes it (Unattended decisions).
 
@@ -427,12 +450,21 @@ Unattended decisions, each with what wasn't chosen:
     the desktop's messages only from the desktop's worker, Limits' window
     counts, each menu set from its `menus-begin` through `AppMenus`, a
     pending part dropped at the next `menus-begin`.
-  - `display_model`: wires the above, sending every worker `screen` after
-    `start` and at a change of the screen's size (R42), and the feed's
-    proposals until the first refusal, retried 16 ms later. `CoreOutput`
-    gains `StartBundle(AppId, const FoundApp &)`, `StartDesktop(AppId)` and
-    `WriteAppsRecord(text)`; `StartApp` goes to `StartTestClient`. R18's
-    rule replaces `EndIfEmpty`'s for found apps and the desktop.
+  - `display_model`: routes events to `AppSessions`, `WindowStack` and the
+    router, and implements `AppSessions`' ports over them; sends every
+    worker `screen` after `start` and at a change of the screen's size
+    (R42). It holds no app rule. `CoreOutput` gains `StartBundle(AppId,
+    const FoundApp &)`, `StartDesktop(AppId)` and `WriteAppsRecord(text)`;
+    `StartApp` goes to `StartTestClient`; `Send` gives false while the
+    worker has no channel. R18's rule replaces `EndIfEmpty`'s for found
+    apps and the desktop; a `stopped-app` connection ends with its last
+    window, as an unidentified one does. A removal of the focused window or
+    of the last menu is answered at the end of the outermost call (a menu's
+    after its worker's batch, above), once, and `OnFocused` follows, once,
+    if keyboard focus changed. `Snapshot()` and `FocusCalls()` (how many
+    times `OnFocused` was called and `NextFocus` asked, counting for the
+    tests) are public, read-only; `AppSessions` and `FocusRules` are
+    inside `DisplayModel`, with no seam to fake.
 - **Entry points:** each header in `<C>/core/`, which `<C>/sys/`,
   `display.cc` and the tests include by `core/<name>.h`.
 
@@ -442,7 +474,9 @@ Unattended decisions, each with what wasn't chosen:
 - **Interface:** `app_folders` (new): `ListBundles(root) ->
   std::vector<BundleEntry>`, entries as read, each manifest opened with
   `O_NOFOLLOW | O_NONBLOCK`, `fstat` refusing anything but a regular file
-  (`not a regular file`), and read up to 4 KiB + 1. `worker_channels`: `StartBundle` and
+  (`not a regular file`), and read up to 4 KiB + 1. `worker_channels`: `Send` gives false for a worker with no channel,
+  and the edge calls `WorkerEvents::OnBatchEnd` after each channel's
+  batch of messages; `StartBundle` and
   `StartDesktop` make the pair (`SOCK_SEQPACKET | SOCK_CLOEXEC`), `Adopt`
   the core's end and queue the request; `WriteAppsRecord`.
   `process_client`: the three new requests and `claim`'s `desktop`.
@@ -710,11 +744,24 @@ Unattended decisions, each with what wasn't chosen:
   reply's pid → `Started`. The app's toolkit connects on fd 3. A new
   desktop gets each `found-app`, carrying `count`, and makes its dock once
   all have come.
-- **Focus** (R15 to R17, R72): a press, a shown window or a raise focuses
-  in `WindowStack` → `AppModel::Focused(the found app of the window's
-  connection, from `AppTable`)`, a desktop window or unidentified one
-  leaving it or making it none → `DesktopFeed` proposes the focused set
-  → the desktop redraws the bar and tiles. A tile press → `activate` → `AppModel::Activate`.
+- **Focus** (R15 to R17, R26, R72): a press or a shown window → the
+  router or `DisplayModel` → `WindowStack::Focus`; R17's raise →
+  `AppSessions` → `SessionOutput::RaiseAndFocus` → `WindowStack`; the
+  focused window going or a menu closing, in any event, a
+  `SessionOutput` action's (`ForceEnd`, `CloseWindow`) included → at the
+  event's end `DisplayModel` asks `FocusRules::NextFocus`, with
+  `AppSessions::FocusedApp()` and the return window the menu's removal
+  reported → `WindowStack::Focus`; the focused app
+  stopping → `AppSessions` asks `NextFocus` → `AppModel::Focused` with
+  its app answer and `SessionOutput::FocusWindow` with its window. With
+  a menu shown, `WindowStack::Focus` keeps the target as the return
+  window and `DisplayModel` sends `dismiss`. Then, still at the event's
+  end, if keyboard focus changed, `DisplayModel` → `AppSessions::OnFocused` →
+  `NextFocus`'s app answer for that window → `AppModel::Focused` (any
+  window of the desktop's connection leaving it unchanged; a stopped
+  app's or an unidentified one's making it none) → `DesktopFeed`
+  proposes the focused set → the desktop redraws the bar and tiles. A
+  tile press → `activate` → `AppSessions::Activate`.
 - **Menus** (R22 to R28): app `set-menu` … `commit` → worker
   `menus-begin`, `menu` ×n, `menus-end` → `WorkerState::Check` → `AppModel::Menus` → feed. A title
   press in the bar → `DesktopState::PressTitle` → `CreateMenuWindow` →
@@ -726,11 +773,12 @@ Unattended decisions, each with what wasn't chosen:
   a taken press with a menu shown first sends `dismiss`, then acts on the
   remembered window.
 - **Quit** (R19, R20): `quit-app` or Super+Q → `AppModel::Quit(index,
-  responsive)`, `responsive` from `AppTable` and `WorkerState` →
+  responsive)`, `responsive` from `WindowView` →
   `quit` to the worker, or force quit: `signal` `SIGKILL`, the windows
   removed, the worker ended quietly. The helper's `ended` → `Ended` → the
-  tile bare; the windows left stay unresponsive; the last one closed ends
-  the connection and worker (Approach).
+  connection `stopped-app` in `AppTable` → the tile bare; the windows left
+  stay unresponsive, with no app; the last one closed ends the connection
+  and worker (Approach).
 - **The desktop's end** (R33): its connection ends → its windows removed,
   its worker ended, `SIGKILL` if it runs → its `ended` →
   `DesktopRestarts` → a new `start-desktop` after 1 second →
@@ -786,12 +834,31 @@ Unattended decisions, each with what wasn't chosen:
     `app_model` (R13 to R20, R72, each `Activate` case), `desktop_feed`
     (only changes; a refused message proposed again; a focused set taken
     in part proposed again whole; `Reset`),
-    `desktop_restarts`, `shortcuts` (exact modifiers, repeats, Ctrl never
-    taken), `apps_record`, `windows` (layers, R40, Placement), `router`
-    (desktop presses, `Dismiss`), `startup`, `workers` (each new row; a
-    menu set cut off partway, then the whole set from its `menus-begin`,
-    taken with no protocol error) and `display_model` against fake
-    workers and a fake helper.
+    `desktop_restarts`, `focus_rules` (an About window, a menu, a stopped
+    app's window, an ended app, R72, a menu's return window gone, focus
+    moved to no window), `app_sessions` against fakes of its
+    ports (R13 to R20, R29's actions, R33, a relaunch beside a stopped
+    app's connection, a taken press with a menu shown, messages held while
+    a worker has no channel, the feed's retry and the restart through
+    `OnTime` and `NextDeadline` at times the test sets; a fake
+    `SessionOutput` that fails the test if an action calls into
+    `AppSessions`), `shortcuts` (exact modifiers, repeats, Ctrl
+    never taken, Super+Shift+1 on US, Super+1 on AZERTY, Super+, on US,
+    and Super+Q and Super+, with `us,ru` switched to `ru`), `apps_record` (no line for a pending
+    start), `windows` (layers, R40, Placement, `SetTitle`'s false, the
+    return window cleared and reported by the menu's removal, a focus with a menu shown kept as the return
+    window, a menu replaced in one sync keeping it with no focus given
+    back), `router` (desktop
+    presses, `Dismiss`, a dock press with a menu shown), `startup`,
+    `workers` (each new row; a menu set cut off partway, then the whole
+    set from its `menus-begin`, taken with no protocol error), `apps` (8
+    unidentified connections) and `display_model`'s routing against fake
+    workers and a fake helper (R72's move once at the end of a Super+W and
+    of a force quit that remove the focused window, `FocusedApp()` read;
+    a menu closed by Escape and by `EndDesktopConnection` inside an
+    action, focus returned once at the event's end; a menu removed and a
+    normal window shown in one sync, in both orders, the shown window
+    keeping focus; R17's reopen kept past `OnFocused(none)`).
   - `scene-rules`: `menus.h` at and past each limit.
   - `worker-core`: version 3's messages, fitted and anchored windows (an
     anchor moved, and removed), the menu set after commit, after a
@@ -849,23 +916,23 @@ Unattended decisions, each with what wasn't chosen:
 | R10 | Process helper, Schemas |
 | R11 | Process helper, Init, Display core (`display_model`), Display core edges |
 | R12 | Process helper, Test client, Schemas |
-| R13 | Display core (`app_model`, `display_model`) |
-| R14 | Display core (`app_model`) |
-| R15 | Display core (`app_model`, `windows`) |
-| R16 | Display core (`app_model`) |
-| R17 | Display core (`app_model`, `windows`), Desktop |
-| R18 | Display core (`display_model`) |
-| R19 | Display core (`app_model`, `display_model`), Process helper |
-| R20 | Display core (`app_model`), Desktop |
+| R13 | Display core (`app_model`, `app_sessions`) |
+| R14 | Display core (`apps`, `app_model`, `focus_rules`) |
+| R15 | Display core (`focus_rules`, `app_model`, `windows`, `app_sessions`, `display_model`) |
+| R16 | Display core (`focus_rules`, `app_sessions`, `app_model`) |
+| R17 | Display core (`app_model`, `app_sessions`, `windows`, `focus_rules`, `display_model`), Desktop |
+| R18 | Display core (`app_sessions`, `display_model`) |
+| R19 | Display core (`app_model`, `app_sessions`), Process helper |
+| R20 | Display core (`app_model`, `app_sessions`, `apps`), Desktop |
 | R21 | Display core (`apps_record`), Display core edges |
 | R22 | Toolkit, Scene rules, Scene worker core, Display core (`workers`, `app_model`) |
 | R23 | Desktop |
 | R24 | Desktop |
 | R25 | Desktop |
-| R26 | Desktop, Display core (`router`, `windows`), Toolkit |
+| R26 | Desktop, Display core (`router`, `windows`, `focus_rules`, `display_model`, `app_sessions` for R29's `dismiss`), Toolkit |
 | R27 | Desktop, Display core (`app_model`), Scene worker core |
 | R28 | Desktop, Display core (`app_model`), Scene worker core (`app_outbox`) |
-| R29 | Display core (`shortcuts`, `display_model`), Scene rules |
+| R29 | Display core (`shortcuts`, `app_sessions`), Display core edges (`keymap`), Scene rules |
 | R30 | Display core (`windows`) |
 | R31 | Desktop, Build |
 | R32 | Display core (`startup`), Bundle files |
@@ -908,7 +975,7 @@ Unattended decisions, each with what wasn't chosen:
 | R69 | Build, Gates and tests |
 | R70 | Smoke test |
 | R71 | Gates and tests, Smoke test |
-| R72 | Display core (`app_model`, `windows`) |
+| R72 | Display core (`focus_rules`, `app_model`, `windows`, `display_model`) |
 | Q1 | Gates and tests |
 | Q2 | Gates and tests |
 | Q3 | Smoke test |
@@ -987,3 +1054,11 @@ fail on a planted breach, before the code it covers.
 | 2026-11-28 | Approach, Display core | `WindowStack` owns the shown menu's return window: `Focus` while a menu is shown keeps its target, the last menu window's removal reports it, a menu shown in the sync that removes the shown one takes it over; the router dismisses a press outside the desktop's windows or on the dock | rebuild-3 entry 21 (spike-1 bug-reviewer 2; spike-2 architecture-reviewer 2, bug-reviewer 3; spike-spec-4 architecture-reviewer 1) |
 | 2026-11-28 | Schemas | `start` and `environment` carry `bundle` | rebuild-3 entry 22 (spike-1 architecture-reviewer 10) |
 | 2026-11-28 | Scene worker core | A fitted window is sized and an anchored one placed once, by `Worker`, as it is shown; `scene_tree` holds the kind and anchor rules | rebuild-3 entry 22 (spike-1 architecture-reviewer 3) |
+| 2026-11-29 | Approach, Display core, Flows, Testing | Focus has one direction: `WindowStack` owns the return window, `DisplayModel` calls `OnFocused` once per event, no `SessionOutput` action calls back; a menu replaced in one sync keeps the return window | rebuild-3 entry 24 (spike-2 architecture-reviewer 2, bug-reviewer 3) |
+| 2026-11-29 | Display core, Flows, Testing, Traceability | `FocusInput` holds the focused app, not run states; `AppSessions::FocusedApp()`; `DisplayModel` alone answers the gone and menu-closed events, once at the event's end, never inside an action | rebuild-3 entry 24 (spike-spec-3 architecture-reviewer 1) |
+| 2026-11-29 | Traceability | R15, R39 and R72 name the components of the Focus and Raise flows | rebuild-3 entry 24 (spike-spec-3 architecture-reviewer 3) |
+| 2026-11-29 | Display core, Testing | The shown menu's removal reports the return window it clears; `DisplayModel` keeps it to the event's end for `NextFocus`'s menu-closed event, used if still in the stack, else R72's answer | rebuild-3 entry 24 (spike-spec-4 architecture-reviewer 1) |
+| 2026-11-29 | Traceability | R26 names `display_model`, and `app_sessions` for R29's `dismiss` | rebuild-3 entry 24 (spike-spec-4 architecture-reviewer 3) |
+| 2026-11-29 | Display core, Testing | The kept return window is dropped when a later `WindowStack::Focus` in the same event focuses another window; `display_model` tests a menu removed and a normal window shown in one sync, in both orders | rebuild-3 entry 24 (spike-spec-5 architecture-reviewer 1) |
+| 2026-11-29 | Traceability | R17 names `focus_rules` and `display_model` | rebuild-3 entry 24 (spike-spec-5 architecture-reviewer 2) |
+| 2026-11-29 | Approach, Display core, Display core edges, Testing | A menu removed and a menu shown in one worker sync arrive as two messages: the removal's return window is kept until the end of the core's handling of that worker's batch (`WorkerEvents::OnBatchEnd`) or the next call into the model, whichever comes first, and given to the new menu as `takes_over`; `Send` gives false for a worker with no channel; `DisplayModel::Snapshot()` and `FocusCalls()` are public for the tests | rebuild-3 entry 24 (the main agent's decision on build-3d's decision 3; build-3d's decision 4) |

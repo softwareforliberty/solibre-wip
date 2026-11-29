@@ -58,8 +58,9 @@ class CoreOutput {
   virtual ~CoreOutput() = default;
 
   /// Sends a message to a worker's channel; one that can't be sent is dropped
-  /// by the edge (R6). Whether the connection took it: false only when it was
-  /// full (`EAGAIN`), as the `resize` retry of R47 reads it.
+  /// by the edge (R6). Whether the connection took it: false when it was full
+  /// (`EAGAIN`), as the `resize` retry of R47 reads it, and when the worker
+  /// has no channel, which desktop R28 keeps messages for.
   virtual bool Send(WorkerId worker, const CoreMessage &message) = 0;
   /// Sends the `theme`, in the variant the card is in, and then each `font`
   /// of R28.
@@ -118,6 +119,9 @@ class WorkerEvents {
   virtual void OnProtocolError(WorkerId id, const std::string &problem) = 0;
   /// A worker's core channel ended before the helper said it ended (R47).
   virtual void OnChannelClosed(WorkerId id) = 0;
+  /// The edge has given the model every message it read from the worker's
+  /// channel in one wakeup.
+  virtual void OnBatchEnd(WorkerId id) = 0;
 };
 
 class DisplayModel final : public FrameSource,
@@ -159,6 +163,7 @@ class DisplayModel final : public FrameSource,
   void OnEnded(const protocol::processes::Ended &reported, Millis now);
   void OnProtocolError(WorkerId id, const std::string &problem) override;
   void OnChannelClosed(WorkerId id) override;
+  void OnBatchEnd(WorkerId id) override;
   void OnWorker(WorkerId id, protocol::worker::FromWorker message,
                 Millis now) override;
   /// An input event: the pointer moves first, then the router sends the event
@@ -182,6 +187,17 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] std::optional<WindowKey> CloseHovered() const {
     return router_.CloseHovered();
   }
+  /// What `AppSessions` reads of the windows, the connections and the
+  /// workers, as one value.
+  [[nodiscard]] WindowSnapshot Snapshot() const override;
+  /// How many times the model has told `AppSessions` the focused window, and
+  /// asked `NextFocus` for the answer to a window gone or a menu closed: once
+  /// at the end of each event that needed it.
+  struct FocusTally {
+    std::size_t told = 0;
+    std::size_t asked = 0;
+  };
+  [[nodiscard]] FocusTally FocusCalls() const { return tally_; }
   [[nodiscard]] std::size_t AppCount() const { return apps_.Size(); }
   [[nodiscard]] std::size_t WorkerCount() const { return workers_.Size(); }
 
@@ -237,6 +253,8 @@ class DisplayModel final : public FrameSource,
   void Handle(WorkerState &state, const protocol::worker::Frame &frame);
   void OnAppGone(WorkerState &state);
   void OnRouted(const Routed &routed);
+  /// R29: whether the shortcuts take the event, which then goes no further.
+  [[nodiscard]] bool TakenByShortcuts(const InputEvent &event, Millis now);
   void TrackKeyRepeat(const InputEvent &event, Millis now);
   void RepeatKey(Millis now);
   void SendVariant();
@@ -254,13 +272,24 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] WindowRecord::PidOf PidOf() const;
   [[nodiscard]] WindowPredicate NotRespondingOf() const;
   void RemoveWindow(const WindowKey &key);
+  /// Takes the first and last of each event's calls: the model gives focus
+  /// back where R72 and R26 say, and tells `AppSessions` the focused window,
+  /// once, at the end of the event.
+  class EventScope;
+  void BeginEvent(std::optional<WorkerId> from);
+  void EndEvent();
+  /// Answers what a removal left: R72's move after the focused window went,
+  /// R26's return after a menu closed.
+  void ResolvePending();
+  void TellFocus();
+  /// R18: ends a found app's leftover connection, its worker and windows.
+  void EndConnection(AppId app);
   void ShowPending(Window &window);
   [[nodiscard]] bool HoldsWindowOf(WorkerId id) const;
   [[nodiscard]] std::vector<WindowKey> KeysOf(WorkerId id) const;
   [[nodiscard]] std::vector<WindowKey> KeysOfApp(AppId app) const;
 
   // What AppSessions reads and does (desktop R13 to R21).
-  [[nodiscard]] WindowSnapshot Snapshot() const override;
   [[nodiscard]] bool AtAppLimit() const override;
   [[nodiscard]] bool DesktopHeld() const override;
   [[nodiscard]] bool DesktopReady() const override;
@@ -280,6 +309,15 @@ class DisplayModel final : public FrameSource,
   void Print(const std::string &line) override;
   [[nodiscard]] bool WriteAppsRecord(const std::string &text) override;
   [[nodiscard]] std::string Reason(int error) const override;
+
+  /// What a removal left to answer at the event's end: the focused window
+  /// went (R72), or the last menu did, which reported the window that had
+  /// keyboard focus before it (R26), kept while its worker's messages go on.
+  struct PendingFocus {
+    bool menu = false;
+    WorkerId worker = 0;
+    std::optional<WindowKey> returned;
+  };
 
   // A start that failed in the action that made it: a found app's place in
   // dock order, or none for the desktop, and the errno.
@@ -313,6 +351,14 @@ class DisplayModel final : public FrameSource,
   std::string startup_file_;
   std::vector<FailedStart> failed_starts_;
   Millis now_ = 0;
+  FocusTally tally_;
+  std::optional<PendingFocus> pending_;
+  /// The window `AppSessions` was last told had keyboard focus.
+  std::optional<WindowKey> told_focus_;
+  /// How many calls into the model are under way, and the worker whose
+  /// message the outermost one is.
+  int depth_ = 0;
+  std::optional<WorkerId> event_from_;
   AppSessions sessions_;
 };
 

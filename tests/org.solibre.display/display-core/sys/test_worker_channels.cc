@@ -151,6 +151,7 @@ class FakeEvents final : public WorkerEvents {
     errors.emplace_back(id, problem);
   }
   void OnChannelClosed(WorkerId id) override { closed.push_back(id); }
+  void OnBatchEnd(WorkerId id) override { batch_ends.push_back(id); }
 
   // Whether the message at `index` is a `Message`.
   template <typename Message>
@@ -168,6 +169,7 @@ class FakeEvents final : public WorkerEvents {
   std::vector<std::pair<WorkerId, worker::FromWorker>> messages;
   std::vector<std::pair<WorkerId, std::string>> errors;
   std::vector<WorkerId> closed;
+  std::vector<WorkerId> batch_ends;
   std::int64_t last_time = 0;
   // What the model does while it is given a message, such as closing the
   // channel the message came on.
@@ -422,8 +424,9 @@ void TestASendSaysWhetherTheChannelTookTheMessage(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
   Expect(rig.channels.Send(7, CoreMessage{worker::Resize{1, 100, 100}}));
-  // A worker with no channel has nothing to retry for.
-  Expect(rig.channels.Send(99, CoreMessage{worker::Start{3, false, ""}}));
+  // A worker with no channel takes nothing, so what is for it is kept
+  // (desktop R28).
+  Expect(!rig.channels.Send(99, CoreMessage{worker::Start{3, false, ""}}));
   constexpr int kLimit = 100000;
   int refused_at = -1;
   for (int count = 0; count < kLimit && refused_at < 0; ++count) {
@@ -511,9 +514,12 @@ void TestAtMostSixtyFourPacketsAreTakenForAWorkerAtATime(
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.size() == 64);
   Expect(after == 1);
+  // The model is told once for each wakeup's messages (desktop R26).
+  Expect(rig.events.batch_ends == std::vector<WorkerId>{7});
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.size() == 100);
   Expect(after == 2);
+  Expect(rig.events.batch_ends == (std::vector<WorkerId>{7, 7}));
   // Nothing more waits.
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.size() == 100);

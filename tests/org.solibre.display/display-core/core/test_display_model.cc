@@ -9,6 +9,7 @@
 // frames, a window closed, gone or left without a worker, input, the variant,
 // the syncs and the watchdog.
 #include "core/display_model.h"
+#include "core/focus_rules.h"
 #include "core/found_apps.h"
 #include "core/frame_stats.h"
 
@@ -52,6 +53,7 @@ namespace {
 using solibre::display::AppId;
 using solibre::display::BundleRoot;
 using solibre::display::Button;
+using solibre::display::Connection;
 using solibre::display::CoreMessage;
 using solibre::display::CoreOutput;
 using solibre::display::DisplayModel;
@@ -74,12 +76,14 @@ using solibre::display::Scroll;
 using solibre::display::ScrollSource;
 using solibre::display::SignalsApp;
 using solibre::display::SignalsWorker;
+using solibre::display::StackEntry;
 using solibre::display::StartsApp;
 using solibre::display::StartsBundle;
 using solibre::display::StartsDesktop;
 using solibre::display::StartsWorker;
 using solibre::display::StartupEntry;
 using solibre::display::WindowKey;
+using solibre::display::WindowKind;
 using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
 using solibre::display::testing::FakeShaper;
@@ -2701,6 +2705,499 @@ void TestAGoneWorkerThatNeverHeldAWindowCrashed() {
   ExpectAGoneWorkerCrashed(rig, rig.Connect(5));
 }
 
+// A connection the startup file started, and its worker.
+struct Connected {
+  WorkerId worker = 0;
+  AppId app = 0;
+};
+
+// The desktop, if asked, and then `count` found apps, each started by its
+// startup node 5 seconds after the last, answered by the helper, and its
+// worker connected and settled.
+struct World {
+  Connected desktop;
+  std::vector<Connected> apps;
+};
+
+Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
+                         AppId connection, std::uint32_t pid) {
+  const WorkerId id = rig.output.starts.back().second;
+  rig.model.OnProcessReply(
+      purpose, processes::Reply{processes::ReplyStatus::kOk, pid}, 0);
+  rig.model.OnProcessReply(
+      StartsWorker{id},
+      processes::Reply{processes::ReplyStatus::kOk,
+                       static_cast<std::uint32_t>(100 + id)},
+      0);
+  rig.model.OnWorker(id, worker::Hello{3, 3}, 0);
+  rig.Settle(id);
+  return {id, connection};
+}
+
+World StartWorld(Rig &rig, std::size_t apps, bool desktop = true) {
+  std::vector<StartupEntry> nodes;
+  if (desktop) {
+    nodes.push_back(Node(StartupEntry::Kind::kDesktop));
+  }
+  for (std::size_t index = 0; index < apps; ++index) {
+    nodes.push_back(
+        Node(StartupEntry::Kind::kApp, "org.a." + std::to_string(index)));
+  }
+  rig.model.SetApps(Found(apps));
+  rig.model.SetStartup(std::move(nodes), "/startup.kdl");
+  World world;
+  std::int64_t now = 0;
+  if (desktop) {
+    rig.model.OnTime(now);
+    world.desktop =
+        ConnectStarted(rig, StartsDesktop{}, rig.output.desktops.back(), 800);
+    now += 5000;
+  }
+  for (std::size_t index = 0; index < apps; ++index) {
+    rig.model.OnTime(now);
+    world.apps.push_back(
+        ConnectStarted(rig, StartsBundle{index}, rig.output.bundles.back().app,
+                       static_cast<std::uint32_t>(500 + index)));
+    now += 5000;
+  }
+  return world;
+}
+
+// Opens window `window` of the app, shown at 0, and settles its worker.
+WindowKey OpenOf(Rig &rig, const Connected &app, std::uint32_t window) {
+  rig.Open(app.worker, window);
+  return WindowKey{app.app, window};
+}
+
+// The desktop opens a menu window `window`, and it takes the keyboard.
+WindowKey OpenMenu(Rig &rig, const World &world, std::uint32_t window) {
+  OpenDesktopWindow(rig, world.desktop.worker, window,
+                    worker::WindowKind::kMenu, PixelRect{100, 28, 200, 90});
+  return WindowKey{world.desktop.app, window};
+}
+
+void GoneOf(Rig &rig, const Connected &app, std::uint32_t window) {
+  rig.model.OnWorker(app.worker, worker::WindowGone{window}, 0);
+}
+
+bool WasClosed(const Rig &rig, AppId app) {
+  return std::ranges::find(rig.output.closed, app) != rig.output.closed.end();
+}
+
+std::size_t FocusMessages(const Rig &rig, const Connected &app) {
+  return rig.output.To<worker::Focus>(app.worker).size();
+}
+
+// Two found apps with a window each, the second's on top and focused, and the
+// desktop's bar.
+struct TwoApps {
+  World world;
+  WindowKey first;
+  WindowKey second;
+};
+
+TwoApps OpenTwoApps(Rig &rig) {
+  TwoApps two;
+  two.world = StartWorld(rig, 2);
+  two.first = OpenOf(rig, two.world.apps.at(0), 1);
+  two.second = OpenOf(rig, two.world.apps.at(1), 1);
+  return two;
+}
+
+// Covers: desktop R15, R30: the snapshot's stack is the stack as it is, each
+// normal window with its kind, its connection and its app
+void TestTheSnapshotsStackHasEachNormalWindowsConnectionAndApp() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const auto snapshot = rig.model.Snapshot();
+  CHECK(snapshot.stack.size() == 2);
+  const StackEntry &first = snapshot.stack.at(0);
+  CHECK(first.key == two.first);
+  CHECK(first.kind == WindowKind::kNormal);
+  CHECK(first.connection == Connection::kFoundApp);
+  CHECK(first.app == 0);
+  CHECK(snapshot.stack.at(1).key == two.second);
+  CHECK(snapshot.stack.at(1).app == 1);
+  CHECK(snapshot.focused == std::optional(two.second));
+}
+
+// Covers: desktop R15, R35: a window of the desktop's is in the stack with
+// its kind and the desktop's connection
+void TestTheSnapshotsStackHasTheDesktopsWindowsKindAndConnection() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  OpenDesktopWindow(rig, two.world.desktop.worker, 1, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  const auto snapshot = rig.model.Snapshot();
+  CHECK(snapshot.stack.size() == 3);
+  const StackEntry &bar = snapshot.stack.at(2);
+  CHECK(bar.key == (WindowKey{two.world.desktop.app, 1}));
+  CHECK(bar.kind == WindowKind::kBar);
+  CHECK(bar.connection == Connection::kDesktop);
+}
+
+// Covers: desktop R26, R30: the snapshot says whether a menu is shown and the
+// window focus returns to
+void TestTheSnapshotSaysTheMenuAndItsReturnWindow() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  CHECK(!rig.model.Snapshot().menu_shown);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  const auto snapshot = rig.model.Snapshot();
+  CHECK(snapshot.menu_shown);
+  CHECK(snapshot.menu_return == std::optional(two.second));
+  CHECK(snapshot.focused == std::optional(menu));
+}
+
+// Covers: desktop R14, R20, R30: the snapshot has each found app's connection
+// and its worker's not-responding mark
+void TestTheSnapshotHasEachAppsConnectionAndNotRespondingMark() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  auto snapshot = rig.model.Snapshot();
+  CHECK(snapshot.apps.size() == 2);
+  CHECK(snapshot.apps.at(0).connected);
+  CHECK(!snapshot.apps.at(1).not_responding);
+  rig.model.OnWorker(two.world.apps.at(1).worker, worker::NotResponding{}, 0);
+  snapshot = rig.model.Snapshot();
+  CHECK(snapshot.apps.at(1).not_responding);
+  CHECK(!snapshot.apps.at(0).not_responding);
+}
+
+// Covers: desktop R15, R30: a press that moves focus tells AppSessions once,
+// and an event that moves none, never
+void TestAPressThatMovesFocusTellsAppSessionsOnceAndAMotionNever() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(1));
+  const auto before = rig.model.FocusCalls();
+  rig.MoveTo(50, 80, 20);
+  CHECK(rig.model.FocusCalls().told == before.told);
+  rig.Click(50, 80, 20);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.first));
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  CHECK(rig.model.FocusCalls().asked == before.asked);
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
+}
+
+// Covers: desktop R72: the focused window gone moves focus to the focused
+// app's topmost remaining window, asked once at the event's end
+void TestTheFocusedWindowGoneFocusesItsAppsTopmostWindowOnce() {
+  Rig rig;
+  const World world = StartWorld(rig, 1, false);
+  const Connected &app = world.apps.at(0);
+  const WindowKey lower = OpenOf(rig, app, 1);
+  const WindowKey upper = OpenOf(rig, app, 2);
+  CHECK(rig.model.Windows().Focused() == std::optional(upper));
+  const auto before = rig.model.FocusCalls();
+  GoneOf(rig, app, 2);
+  CHECK(rig.model.Windows().Focused() == std::optional(lower));
+  CHECK(rig.output.To<worker::Focus>(app.worker).back().window == 1);
+  CHECK(rig.output.To<worker::Focus>(app.worker).back().focused);
+  CHECK(rig.model.FocusCalls().asked == before.asked + 1);
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+}
+
+// Covers: desktop R72, R15: no window of the app left, focus goes to none,
+// and the focused app stays
+void TestTheFocusedWindowGoneWithNoneLeftOfItsAppFocusesNoWindow() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const auto before = rig.model.FocusCalls();
+  GoneOf(rig, two.world.apps.at(1), 1);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(1));
+  CHECK(rig.model.FocusCalls().asked == before.asked + 1);
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+}
+
+KeyPress SuperPress() {
+  return KeyPress{"", 0xffeb, 125, false, 0xffeb, 0xffeb};
+}
+
+KeyPress LetterPress(char letter, std::uint32_t code) {
+  const auto level = static_cast<std::uint32_t>(letter);
+  return KeyPress{std::string(1, letter), level, code, true, level, level};
+}
+
+// Covers: desktop R29, R72: Super+W sends `close` to the focused window and
+// goes no further, and the window's going moves focus once
+void TestSuperWClosesTheFocusedWindowAndItsGoingMovesFocusOnce() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnInput(SuperPress(), 100);
+  rig.model.OnInput(LetterPress('w', 17), 100);
+  const auto closes = rig.output.To<worker::Close>(top.worker);
+  CHECK(closes.size() == 1);
+  const bool closes_the_window = closes.size() == 1 && closes.at(0).window == 1;
+  CHECK(closes_the_window);
+  // Only the Super press went on to the window.
+  CHECK(rig.output.To<worker::Key>(top.worker).size() == 1);
+  const auto before = rig.model.FocusCalls();
+  GoneOf(rig, top, 1);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  CHECK(rig.model.FocusCalls().asked == before.asked + 1);
+}
+
+// Covers: desktop R29: a taken press ends the key repeat and starts none
+void TestATakenPressMakesNoRepeatAndGoesToNoWorker() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnInput(SuperPress(), 100);
+  rig.model.OnInput(LetterPress('q', 16), 200);
+  rig.model.OnTime(1000);
+  rig.model.OnTime(2000);
+  // Only the Super press went on to the window, and no repeat followed.
+  CHECK(rig.output.To<worker::Key>(top.worker).size() == 1);
+}
+
+// Covers: desktop R19, R72, R16: a force quit signals the app and removes its
+// windows at once, moving focus once; its end then focuses the topmost window
+// of an app that runs
+void TestAForceQuitSignalsRemovesTheWindowsAndMovesFocusOnce() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnWorker(top.worker, worker::NotResponding{}, 0);
+  rig.model.OnInput(SuperPress(), 100);
+  const auto before = rig.model.FocusCalls();
+  rig.model.OnInput(LetterPress('q', 16), 100);
+  const auto signal =
+      std::ranges::find_if(rig.output.requests, [](const Requested &request) {
+        return std::holds_alternative<SignalsApp>(request.purpose);
+      });
+  const bool kills_the_app = signal != rig.output.requests.end() &&
+                             signal->signal.pid == 501 &&
+                             signal->signal.signal == 9;
+  CHECK(kills_the_app);
+  CHECK(!rig.model.Windows().Find(two.second));
+  CHECK(!rig.model.Windows().Focused().has_value());
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(1));
+  rig.model.OnEnded(processes::Ended{501, processes::EndedHow::kKilled, 9},
+                    200);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.first));
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
+  CHECK(rig.model.FocusCalls().told == before.told + 2);
+}
+
+// Covers: desktop R14, R16, R18: a stopped app's connection stays while its
+// windows do, and ends with the last
+void TestAStoppedAppsConnectionEndsWithItsLastWindow() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &first = two.world.apps.at(0);
+  rig.model.OnEnded(processes::Ended{500, processes::EndedHow::kExited, 0},
+                    100);
+  CHECK(rig.model.Windows().Find(two.first) != nullptr);
+  const auto stopped = rig.model.Snapshot();
+  CHECK(stopped.stack.at(0).connection == Connection::kStoppedApp);
+  CHECK(!stopped.apps.at(0).connected);
+  CHECK(!WasClosed(rig, first.app));
+  GoneOf(rig, first, 1);
+  CHECK(WasClosed(rig, first.app));
+}
+
+// Covers: desktop R18: a stopped app with no window ends at once
+void TestAStoppedAppWithNoWindowEndsItsConnectionAtOnce() {
+  Rig rig;
+  const World world = StartWorld(rig, 1, false);
+  rig.model.OnEnded(processes::Ended{500, processes::EndedHow::kExited, 0},
+                    100);
+  CHECK(WasClosed(rig, world.apps.at(0).app));
+}
+
+// Covers: desktop R18: a found app's worker and connection stay when its
+// last window is removed after a close nobody answered
+void TestAFoundAppsLastWindowRemovedAfterACloseLeavesItsConnection() {
+  Rig rig;
+  const World world = StartWorld(rig, 1, false);
+  const Connected &app = world.apps.at(0);
+  const WindowKey key = OpenOf(rig, app, 1);
+  rig.Close(key, 100);
+  rig.model.OnTime(3200);
+  CHECK(rig.model.Windows().Find(key) == nullptr);
+  CHECK(!WasClosed(rig, app.app));
+  CHECK(rig.model.WorkerCount() == 1);
+}
+
+// Covers: desktop R26: a menu closed returns focus to the window that had
+// it, once, at the batch's end
+void TestAMenuClosedReturnsFocusOnceByTheEndOfTheBatch() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  const std::size_t focus_messages = FocusMessages(rig, two.world.apps.at(1));
+  const auto before = rig.model.FocusCalls();
+  GoneOf(rig, two.world.desktop, menu.id);
+  rig.model.OnBatchEnd(two.world.desktop.worker);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.second));
+  CHECK(FocusMessages(rig, two.world.apps.at(1)) == focus_messages + 1);
+  CHECK(
+      rig.output.To<worker::Focus>(two.world.apps.at(1).worker).back().focused);
+  CHECK(rig.model.FocusCalls().asked == before.asked + 1);
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  CHECK(!rig.model.Windows().MenuShown());
+}
+
+// Covers: desktop R26: with nothing after the removal, the next event gives
+// focus back before it does anything else
+void TestAMenuClosedWithNothingAfterItReturnsFocusAtTheNextEvent() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  GoneOf(rig, two.world.desktop, menu.id);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  rig.model.OnTime(10);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.second));
+}
+
+// Covers: desktop R26: another worker's message is the next event
+void TestAnotherWorkersMessageGivesTheFocusBackBeforeItIsHandled() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  GoneOf(rig, two.world.desktop, menu.id);
+  rig.model.OnWorker(two.world.apps.at(0).worker, worker::Synced{0}, 10);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.second));
+}
+
+// Covers: desktop R26: a menu removed and a menu shown in one batch of the
+// desktop's messages gives no focus to the window under them in between
+void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey old_menu = OpenMenu(rig, two.world, 2);
+  const std::size_t focus_messages = FocusMessages(rig, two.world.apps.at(1));
+  const auto before = rig.model.FocusCalls();
+  GoneOf(rig, two.world.desktop, old_menu.id);
+  OpenDesktopWindow(rig, two.world.desktop.worker, 3, worker::WindowKind::kMenu,
+                    PixelRect{300, 28, 200, 90});
+  rig.model.OnBatchEnd(two.world.desktop.worker);
+  const WindowKey new_menu{two.world.desktop.app, 3};
+  CHECK(rig.model.Windows().Focused() == std::optional(new_menu));
+  CHECK(rig.model.Windows().ReturnWindow() == std::optional(two.second));
+  CHECK(FocusMessages(rig, two.world.apps.at(1)) == focus_messages);
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  CHECK(rig.model.FocusCalls().asked == before.asked);
+}
+
+// Covers: desktop R26: a menu shown first and then the old one removed
+void TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey old_menu = OpenMenu(rig, two.world, 2);
+  const std::size_t focus_messages = FocusMessages(rig, two.world.apps.at(1));
+  OpenDesktopWindow(rig, two.world.desktop.worker, 3, worker::WindowKind::kMenu,
+                    PixelRect{300, 28, 200, 90});
+  GoneOf(rig, two.world.desktop, old_menu.id);
+  rig.model.OnBatchEnd(two.world.desktop.worker);
+  CHECK(rig.model.Windows().Focused() ==
+        std::optional(WindowKey{two.world.desktop.app, 3}));
+  CHECK(rig.model.Windows().ReturnWindow() == std::optional(two.second));
+  CHECK(FocusMessages(rig, two.world.apps.at(1)) == focus_messages);
+}
+
+// Covers: desktop R26: a menu removed and a normal window another worker
+// shows next focuses the new window, the window under the menu having had its
+// focus back first
+void TestAMenuRemovedAndANormalWindowShownNextFocusesTheNewWindow() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  GoneOf(rig, two.world.desktop, menu.id);
+  const WindowKey shown = OpenOf(rig, two.world.apps.at(0), 2);
+  CHECK(rig.model.Windows().Focused() == std::optional(shown));
+  const auto focus = rig.output.To<worker::Focus>(two.world.apps.at(1).worker);
+  const bool had_it_back_then_lost_it = focus.size() >= 2 &&
+                                        focus.at(focus.size() - 2).focused &&
+                                        !focus.back().focused;
+  CHECK(had_it_back_then_lost_it);
+}
+
+// Covers: desktop R26: a normal window shown while the menu is open becomes
+// the window focus returns to
+void TestANormalWindowShownBeforeTheMenuIsRemovedGetsTheFocusBack() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  const WindowKey shown = OpenOf(rig, two.world.apps.at(0), 2);
+  GoneOf(rig, two.world.desktop, menu.id);
+  rig.model.OnBatchEnd(two.world.desktop.worker);
+  CHECK(rig.model.Windows().Focused() == std::optional(shown));
+}
+
+// Covers: desktop R26: the desktop's connection ending inside an action
+// closes its menu, and focus returns by the event's end
+void TestTheDesktopsEndClosesItsMenuAndFocusReturnsByTheEventsEnd() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  static_cast<void>(OpenMenu(rig, two.world, 2));
+  const auto before = rig.model.FocusCalls();
+  rig.model.OnEnded(processes::Ended{800, processes::EndedHow::kKilled, 9},
+                    100);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.second));
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+}
+
+// Covers: desktop R26: Escape goes to the menu, which the desktop closes
+void TestEscapeGoesToTheMenuAndItsClosingReturnsFocus() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 2);
+  rig.model.OnInput(KeyPress{"", 0xff1b, 1, false, 0xff1b, 0xff1b}, 100);
+  CHECK(rig.output.To<worker::Key>(two.world.desktop.worker).size() == 1);
+  GoneOf(rig, two.world.desktop, menu.id);
+  rig.model.OnBatchEnd(two.world.desktop.worker);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.second));
+}
+
+// Covers: desktop R26: the window under the menu gone while it is open, so
+// R72's answer is the focused app's topmost window
+void TestAMenuClosedWhenItsReturnWindowIsGoneFocusesTheAppsTopmost() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey second_window = OpenOf(rig, two.world.apps.at(1), 2);
+  const WindowKey menu = OpenMenu(rig, two.world, 3);
+  GoneOf(rig, two.world.apps.at(1), second_window.id);
+  GoneOf(rig, two.world.desktop, menu.id);
+  rig.model.OnBatchEnd(two.world.desktop.worker);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.second));
+}
+
+// Covers: desktop R17: activating an app that shows no window leaves no
+// window focused and makes it the focused app, past OnFocused(none)
+void TestReopeningAnAppLeavesNoWindowFocusedAndTheAppFocused() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  GoneOf(rig, two.world.apps.at(0), 1);
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},
+                       "/startup.kdl");
+  const auto before = rig.model.FocusCalls();
+  rig.model.OnTime(20000);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+}
+
+// Covers: desktop R17: activating an app with windows raises them and
+// focuses the topmost, once
+void TestActivatingAnAppWithWindowsRaisesThemAndFocusesTheTopmost() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},
+                       "/startup.kdl");
+  const auto before = rig.model.FocusCalls();
+  rig.model.OnTime(20000);
+  CHECK(rig.model.Windows().BottomToTop().back().key == two.first);
+  CHECK(rig.model.Windows().Focused() == std::optional(two.first));
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -2863,5 +3360,30 @@ int main() {
   TestDamageOutsideTheScaledContentBoxIsCutAwayAtScaleTwo();
   TestAFrameUnderAnotherWindowIsShownAtOnceAtScaleTwo();
   TestTheRecordIsInDevicePixelsAtScaleTwo();
+  TestTheSnapshotsStackHasEachNormalWindowsConnectionAndApp();
+  TestTheSnapshotsStackHasTheDesktopsWindowsKindAndConnection();
+  TestTheSnapshotSaysTheMenuAndItsReturnWindow();
+  TestTheSnapshotHasEachAppsConnectionAndNotRespondingMark();
+  TestAPressThatMovesFocusTellsAppSessionsOnceAndAMotionNever();
+  TestTheFocusedWindowGoneFocusesItsAppsTopmostWindowOnce();
+  TestTheFocusedWindowGoneWithNoneLeftOfItsAppFocusesNoWindow();
+  TestSuperWClosesTheFocusedWindowAndItsGoingMovesFocusOnce();
+  TestATakenPressMakesNoRepeatAndGoesToNoWorker();
+  TestAForceQuitSignalsRemovesTheWindowsAndMovesFocusOnce();
+  TestAStoppedAppsConnectionEndsWithItsLastWindow();
+  TestAStoppedAppWithNoWindowEndsItsConnectionAtOnce();
+  TestAFoundAppsLastWindowRemovedAfterACloseLeavesItsConnection();
+  TestAMenuClosedReturnsFocusOnceByTheEndOfTheBatch();
+  TestAMenuClosedWithNothingAfterItReturnsFocusAtTheNextEvent();
+  TestAnotherWorkersMessageGivesTheFocusBackBeforeItIsHandled();
+  TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween();
+  TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow();
+  TestAMenuRemovedAndANormalWindowShownNextFocusesTheNewWindow();
+  TestANormalWindowShownBeforeTheMenuIsRemovedGetsTheFocusBack();
+  TestTheDesktopsEndClosesItsMenuAndFocusReturnsByTheEventsEnd();
+  TestEscapeGoesToTheMenuAndItsClosingReturnsFocus();
+  TestAMenuClosedWhenItsReturnWindowIsGoneFocusesTheAppsTopmost();
+  TestReopeningAnAppLeavesNoWindowFocusedAndTheAppFocused();
+  TestActivatingAnAppWithWindowsRaisesThemAndFocusesTheTopmost();
   return check_status();
 }

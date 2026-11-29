@@ -466,7 +466,10 @@ the developer through `make run` and `make smoke-test`.
   window the core holds, or the core holds no window of a worker that has
   sent `app-gone` (R31), the core has the helper send it `SIGKILL` and
   closes its copy of the app connection.
-  Now: seat-helper-split R9.
+  Now: seat-helper-split R9; desktop R18: the kill applies only to an
+  unidentified connection's worker, which a stopped app's connection joins
+  once its app has stopped running; a found app's or the desktop's worker
+  and connection stay.
 - **R42:** The core draws a window's unresponsive mark from R45's missed
   deadline until the `synced`, from R47's crash until the new worker's
   first `frame` for it, and from `app-gone` (R31) until it is removed.
@@ -475,6 +478,7 @@ the developer through `make run` and `make smoke-test`.
   does not end it, and `responding` does not end this one).
 - **R43:** The core keeps `core/windows` as [Window record](#window-record)
   says.
+  Now: desktop R26, R35: see Window record.
 
 ### Watchdog and restarts
 
@@ -937,7 +941,9 @@ bytes in the title, and the C1 controls U+0080 to U+009F, are written as
 gui-toolchain's escaping, each byte as `\xNN`.
 
 Now: seat-helper-split R9 (a pid from the process helper); toolkit-demo R48
-(the state `not-responding`).
+(the state `not-responding`); desktop R26, R35 (the desktop's windows, the
+`bar`, `dock` and `menu`, have no line, and `focused` is `0` on every line
+while a `menu` window is shown, as it has the keyboard).
 
 ### Test client window
 
@@ -1313,3 +1319,4 @@ None.
 | 2026-11-28 | R17, R18, R20, Startup file, Limits | `Now: desktop` lines: the connections the core makes, at most 8 taken from the socket, the desktop apart from the 16, the file's three kinds of node, and the helper's limits of 17 workers, 16 apps and one desktop. | desktop R67 (rebuild-3 entries 19, 20). |
 | 2026-11-28 | R34, R39, R40, Placement | `Now: desktop` lines: windows of the desktop's kinds, a press on one, a menu bar band no frame goes above, and the dock's band in Placement. | desktop R67 (rebuild-3 entry 21). |
 | 2026-11-28 | Interfaces and messages | `Now: desktop R34, R42` lines: version 3, `start` and `window` gain fields, and `screen` gives the screen's size. | desktop R67 (rebuild-3 entry 22). |
+| 2026-11-29 | R41, R43, Window record | `Now: desktop` lines: R41's kill applies to an unidentified connection's worker and a stopped app's, not a found app's or the desktop's; the record has no line for a desktop window, and no focused line while a menu is shown. | desktop R67 (rebuild-3 entry 24). |
