@@ -61,6 +61,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   void FailTheme(std::string problem) { theme_problem_ = std::move(problem); }
   void FailBuffers(int error) { buffer_error_ = error; }
   void FailPixels(std::string problem) { pixels_problem_ = std::move(problem); }
+  /// The next surface the worker maps has these pixels, in place of the
+  /// fake's, which a test that draws an image gives from the app's.
+  void UsePixels(SurfacePixels pixels) { next_pixels_ = std::move(pixels); }
 
   [[nodiscard]] int Maps() const { return maps_; }
   [[nodiscard]] std::uint32_t SeenBytes() const { return seen_bytes_; }
@@ -129,6 +132,9 @@ class FakeWorkerOutput final : public WorkerOutput {
     const protocol::app::Memfd taken(std::move(pixels));
     if (!pixels_problem_.empty()) {
       return std::unexpected(pixels_problem_);
+    }
+    if (next_pixels_) {
+      return std::exchange(next_pixels_, nullptr);
     }
     return std::make_shared<const std::vector<std::uint32_t>>(
         static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 7U);
@@ -380,6 +386,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string map_problem_;
   std::string theme_problem_;
   std::string pixels_problem_;
+  SurfacePixels next_pixels_;
   int buffer_error_ = 0;
   int app_room_ = -1;
   int core_room_ = -1;

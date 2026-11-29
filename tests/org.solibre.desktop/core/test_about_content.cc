@@ -55,6 +55,13 @@ void TestAboutSolibreShowsTheEditionAndTheKernel() {
   Expect(about.icon.empty());
 }
 
+void TestAboutSolibreLeavesTheEditionLineOutWithNoEdition() {
+  const AboutContent about = SystemAbout(SystemInfo{"", "6.12.1", "x86_64"});
+
+  Expect(about.lines == std::vector<std::string>({"Linux 6.12.1 x86_64"}));
+  Expect(about.heading == "Solibre");
+}
+
 void TestAnAppsAboutShowsItsNameItsIdAndItsIcon() {
   const AboutContent about = AppAbout("Files", "org.solibre.files",
                                       "/applications/files.app", "files");
@@ -82,6 +89,7 @@ int main() {
   TestNoEditionGivesEmpty();
   TestOnlyAWholeWordIsTheKey();
   TestAboutSolibreShowsTheEditionAndTheKernel();
+  TestAboutSolibreLeavesTheEditionLineOutWithNoEdition();
   TestAnAppsAboutShowsItsNameItsIdAndItsIcon();
   TestAnAppWithNoIconKeepsItEmptySoTheDesktopsOwnIsDrawn();
   return check_status();

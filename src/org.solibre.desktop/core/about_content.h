@@ -35,8 +35,8 @@ struct AboutContent {
 /// empty when it has none.
 [[nodiscard]] std::string EditionOf(std::string_view command_line);
 
-/// About Solibre: `Solibre`, then `Edition <edition>` and `Linux <release>
-/// <machine>`.
+/// About Solibre: `Solibre`, then `Edition <edition>`, left out when there is
+/// no edition, and `Linux <release> <machine>`.
 [[nodiscard]] AboutContent SystemAbout(const SystemInfo &info);
 
 /// About an app: its name, its id under it and its icon.

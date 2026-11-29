@@ -737,7 +737,7 @@ a column centred both ways, gap `card.gap`, fill `card.fill`:
 
 | Window | Content |
 | --- | --- |
-| About Solibre | `Solibre` in `font.title`, `text.title`; then `Edition <edition id>` and `Linux <release> <machine>`, from the kernel command line and `uname`, in `font.body`, `text.secondary` |
+| About Solibre | `Solibre` in `font.title`, `text.title`; then `Edition <edition id>`, left out when the command line names no edition, and `Linux <release> <machine>`, from the kernel command line and `uname`, in `font.body`, `text.secondary` |
 | About an app | its icon, 48 × 48; its name in `font.title`, `text.title`; its id in `font.body`, `text.secondary` |
 
 ### Files window
@@ -1007,6 +1007,11 @@ then K, which needs no grab (source: research/command-key.md).
   "in the replay's transactions (toolkit-demo R54)", since a replay of
   more than 4,096 changes is several transactions. Not chosen: keeping
   "in that transaction".
+- **Unattended decision (About Solibre without an edition):** when the
+  kernel command line names no edition (or an empty one), About Solibre
+  leaves its edition line out and shows the `Linux` line alone. Not chosen:
+  showing `Edition ` with nothing after it; showing `Edition unknown`,
+  which says something the command line didn't.
 
 ## Open questions
 
@@ -1084,3 +1089,4 @@ None.
 | 2026-11-29 | R43 | A damaged PNG fails with the same line as an unsupported one; a PNG that can't be read fails with the system's reason; both exit 1, never a traceback | rebuild-4 entry 34 |
 | 2026-11-29 | R37 | `dock.running` from a pending start | rebuild-5 entry 36 (spike S14: spike-1 spec-reviewer 22) |
 | 2026-11-29 | R36 | The bar and dock are made again when the screen's size changes | rebuild-5 entry 36 (spike S15: spike-1 architecture-reviewer 7) |
+| 2026-11-29 | About windows, Assumptions | About Solibre leaves its edition line out when there is no edition (unattended decision). Not chosen: `Edition ` bare; `Edition unknown` | rebuild-5 entry 37 (builder 5b; entry 36's decision 8) |
