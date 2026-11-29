@@ -365,14 +365,17 @@ developer through `make run` and `make smoke-test`.
   worker (R26); an open menu takes keyboard focus (R26). Desktop windows aren't in
   the record.
 - **R36:** The menu bar and the dock are drawn as [Menu bar](#menu-bar) and
-  [Dock](#dock) say, in both variants, at every scale. display-core's card
+  [Dock](#dock) say, in both variants, at every scale; when the screen's
+  size changes, the desktop makes both again for it, closing an open menu
+  as R26 says. display-core's card
   stays the background behind every window, its button still switching
   light and dark.
 - **R37:** The dock shows a tile for each found app, in dock order, with
   the icon its manifest names, or the desktop's own `app` icon when it
   names none or the files can't be read. A tile's background is
   `dock.active` while its app is the focused app, `dock.running` while it
-  runs unfocused, and none otherwise.
+  is unfocused and its `app-state` isn't `stopped` (a pending start
+  included), and none otherwise.
 - **R38:** A left click on a tile activates its app (R17).
 - **R39:** [About windows](#about-windows) are the desktop's ordinary
   windows, at most one open: picking its About again raises and focuses
@@ -1079,3 +1082,5 @@ None.
 | 2026-11-29 | R51, Toolkit API | A `dismiss` before `OnDismiss` is set is dropped | rebuild-4 entry 33 (spike S31: spike-spec-1 spec-reviewer 6) |
 | 2026-11-29 | Toolkit API | `Desktop::RaiseWindow`, `CreateWindow` and `CreateMenuWindow` in the table; `kTooManyMenuWindows` becomes `kTooManyDesktopWindows`, also for a second `bar` or `dock` | rebuild-4 entry 33 (spike-1 spec-reviewer 4, 9) |
 | 2026-11-29 | R43 | A damaged PNG fails with the same line as an unsupported one; a PNG that can't be read fails with the system's reason; both exit 1, never a traceback | rebuild-4 entry 34 |
+| 2026-11-29 | R37 | `dock.running` from a pending start | rebuild-5 entry 36 (spike S14: spike-1 spec-reviewer 22) |
+| 2026-11-29 | R36 | The bar and dock are made again when the screen's size changes | rebuild-5 entry 36 (spike S15: spike-1 architecture-reviewer 7) |

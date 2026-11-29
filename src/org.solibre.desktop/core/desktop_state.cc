@@ -1,0 +1,230 @@
+#include "desktop_state.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "about_content.h"
+#include "dock_model.h"
+#include "menu_content.h"
+
+namespace solibre::desktop {
+
+DesktopState::DesktopState(SystemInfo info) : info_(std::move(info)) {}
+
+Effects DesktopState::OnFoundApp(std::size_t place, std::size_t count,
+                                 App app) {
+  if (count == 0 || count > kMaxApps || place >= count) {
+    return {};
+  }
+  const std::vector<std::string> before = Titles();
+  count_ = count;
+  apps_.resize(count);
+  apps_[place] = std::move(app);
+  return CloseIfTitlesChanged(before);
+}
+
+void DesktopState::OnAppState(std::size_t place, Run run, std::size_t windows) {
+  if (place < apps_.size()) {
+    apps_[place].run = run;
+    apps_[place].windows = windows;
+  }
+}
+
+Effects DesktopState::OnFocusedApp(std::optional<std::size_t> app,
+                                   bool settings, std::vector<Menu> menus) {
+  const std::vector<std::string> before = Titles();
+  const std::optional<std::size_t> was = FocusedApp();
+  focused_ = app;
+  settings_ = settings;
+  menus_ = std::move(menus);
+  return FocusedApp() == was ? CloseIfTitlesChanged(before) : CloseOpen();
+}
+
+Effects DesktopState::OnScreen(int width, int height) {
+  const bool changed = width != screen_width_ || height != screen_height_;
+  screen_width_ = width;
+  screen_height_ = height;
+  return changed ? CloseOpen() : Effects{};
+}
+
+Effects DesktopState::OnDismiss() { return CloseOpen(); }
+
+Effects DesktopState::Escape() { return CloseOpen(); }
+
+void DesktopState::OnAboutClosed() { about_.reset(); }
+
+bool DesktopState::HasEveryApp() const {
+  if (count_ == 0 || apps_.size() != count_) {
+    return false;
+  }
+  return std::ranges::all_of(apps_,
+                             [](const App &app) { return !app.id.empty(); });
+}
+
+std::optional<std::size_t> DesktopState::FocusedApp() const {
+  if (focused_ && *focused_ < apps_.size()) {
+    return focused_;
+  }
+  return std::nullopt;
+}
+
+std::vector<std::string> DesktopState::Titles() const {
+  std::vector<std::string> titles{SystemMenu().title};
+  if (const std::optional<std::size_t> app = FocusedApp()) {
+    titles.push_back(apps_[*app].name);
+    for (const Menu &menu : menus_) {
+      titles.push_back(menu.title);
+    }
+  }
+  return titles;
+}
+
+BarModel DesktopState::Bar() const {
+  return BarModel{BarBox(screen_width_), Titles(), open_};
+}
+
+Menu DesktopState::MenuAt(std::size_t title) const {
+  if (title == 0) {
+    return SystemMenu();
+  }
+  const std::optional<std::size_t> app = FocusedApp();
+  if (!app) {
+    return {};
+  }
+  if (title == 1) {
+    const App &focused = apps_[*app];
+    return AppMenu(focused.name, settings_, focused.run == Run::kNotResponding);
+  }
+  const std::size_t further = title - 2;
+  return further < menus_.size() ? menus_[further] : Menu{};
+}
+
+Background DesktopState::BackgroundOf(std::size_t tile) const {
+  if (focused_ == tile) {
+    return Background::kActive;
+  }
+  return apps_[tile].run == Run::kStopped ? Background::kNone
+                                          : Background::kRunning;
+}
+
+std::optional<DockModel> DesktopState::Dock() const {
+  if (!HasEveryApp() || screen_width_ <= 0) {
+    return std::nullopt;
+  }
+  DockModel dock;
+  dock.box = DockBox(apps_.size(), screen_width_, screen_height_);
+  for (std::size_t tile = 0; tile < apps_.size(); ++tile) {
+    const App &app = apps_[tile];
+    dock.tiles.push_back(
+        Tile{app.name, app.bundle, app.icon, BackgroundOf(tile)});
+  }
+  return dock;
+}
+
+Effects DesktopState::CloseOpen() {
+  if (!open_) {
+    return {};
+  }
+  open_.reset();
+  Effects effects;
+  effects.close_menu = true;
+  return effects;
+}
+
+Effects DesktopState::CloseIfTitlesChanged(
+    const std::vector<std::string> &before) {
+  return Titles() == before ? Effects{} : CloseOpen();
+}
+
+Effects DesktopState::PressTitle(std::size_t title) {
+  if (title >= Titles().size()) {
+    return {};
+  }
+  if (open_ == title) {
+    return CloseOpen();
+  }
+  open_ = title;
+  Effects effects;
+  effects.open_menu = title;
+  return effects;
+}
+
+Effects DesktopState::HoverTitle(std::size_t title) {
+  return open_ && *open_ != title ? PressTitle(title) : Effects{};
+}
+
+Request DesktopState::AboutRequest(const AboutSubject &subject) {
+  if (about_ == subject) {
+    return RaiseAbout{};
+  }
+  if (subject.of_system) {
+    about_ = subject;
+    return ShowAbout{SystemAbout(info_)};
+  }
+  if (subject.app >= apps_.size()) {
+    return Nothing{};
+  }
+  about_ = subject;
+  const App &app = apps_[subject.app];
+  return ShowAbout{AppAbout(app.name, app.id, app.bundle, app.icon)};
+}
+
+Request DesktopState::ItemRequest(std::size_t title, std::uint32_t id) {
+  if (title == 0) {
+    return AboutRequest(AboutSubject{.of_system = true, .app = 0});
+  }
+  const std::optional<std::size_t> app = FocusedApp();
+  if (!app) {
+    return Nothing{};
+  }
+  if (title >= 2) {
+    return Pick{*app, id};
+  }
+  switch (id) {
+    case kAboutItem:
+      return AboutRequest(AboutSubject{.of_system = false, .app = *app});
+    case kSettingsItem:
+      return OpenSettings{*app};
+    case kQuitItem:
+      return QuitApp{*app};
+    default:
+      return Nothing{};
+  }
+}
+
+Effects DesktopState::PressItem(std::size_t title, std::size_t row) {
+  if (open_ != title) {
+    return {};
+  }
+  const Menu menu = MenuAt(title);
+  if (row >= menu.items.size()) {
+    return {};
+  }
+  const Item &item = menu.items[row];
+  if (item.id == kSeparatorItem || !item.enabled) {
+    return {};
+  }
+  Effects effects = CloseOpen();
+  effects.request = ItemRequest(title, item.id);
+  return effects;
+}
+
+Effects DesktopState::PressTile(std::size_t tile) {
+  if (open_) {
+    return CloseOpen();
+  }
+  Effects effects;
+  if (tile < apps_.size()) {
+    effects.request = Activate{tile};
+  }
+  return effects;
+}
+
+Effects DesktopState::PressBar() { return CloseOpen(); }
+
+}  // namespace solibre::desktop

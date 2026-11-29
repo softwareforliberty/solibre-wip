@@ -1719,6 +1719,23 @@ check_line_at() {
   grep -qx 'filter = src/org.solibre.demo/' gcovr.cfg
 }
 
+# Covers: desktop R23, R36
+@test "the gate formats and lints the desktop's bundle and its pure layer's tests run as the desktop-core kind" {
+  local folder
+  for folder in src/org.solibre.desktop tests/org.solibre.desktop; do
+    run grep -cE "^  .*${folder}([ )]|$)" scripts/check
+    [[ "${output}" -ge 1 ]]
+    [[ -L "${folder}/.clang-format" ]]
+    [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
+  done
+  grep -q 'org\\.solibre\\.(.*demo|desktop)' .clang-tidy
+  grep -qx 'filter = src/org.solibre.desktop/' gcovr.cfg
+  grep -qx '    CXX_LAYERS_desktop-core   := core' Makefile
+  # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
+  grep -qx '    CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)' Makefile
+  grep -qE '^        demo-core demo-render desktop-core$' Makefile
+}
+
 # Covers: toolkit-demo Q7
 @test "the gate lists toolkit.map without a guide and the no-path-literal rule covers both bundles" {
   run grep -c 'No guide:.*src/org.solibre.toolkit/toolkit.map' scripts/check

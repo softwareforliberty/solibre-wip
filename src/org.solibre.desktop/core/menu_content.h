@@ -1,0 +1,49 @@
+// What the System menu and an app's menu hold (desktop R24, R25): the items,
+// their titles, shortcuts and whether each is enabled. Pure.
+#ifndef SOLIBRE_DESKTOP_CORE_MENU_CONTENT_H_
+#define SOLIBRE_DESKTOP_CORE_MENU_CONTENT_H_
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace solibre::desktop {
+
+/// The id of a separator, which an item never has.
+inline constexpr std::uint32_t kSeparatorItem = 0;
+
+/// The ids of the items of the System menu and of the app menu.
+inline constexpr std::uint32_t kAboutItem = 1;
+inline constexpr std::uint32_t kSettingsItem = 2;
+inline constexpr std::uint32_t kQuitItem = 3;
+
+/// An item of a menu as the bar's menu window shows it.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// Plain values that the views read.
+struct Item {
+  std::uint32_t id = kSeparatorItem;
+  std::string title;
+  bool enabled = true;
+  std::string shortcut;
+};
+
+/// A menu as the bar's menu window shows it.
+struct Menu {
+  std::string title;
+  std::vector<Item> items;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The System menu, `Solibre`, with its one item, `About Solibre` (R24).
+[[nodiscard]] Menu SystemMenu();
+
+/// The app menu of the app `name`: its About, Settings, which is enabled only
+/// when the app `handles_settings`, and Quit, which reads `Force Quit` while
+/// the app is `not_responding` (R25).
+[[nodiscard]] Menu AppMenu(std::string_view name, bool handles_settings,
+                           bool not_responding);
+
+}  // namespace solibre::desktop
+
+#endif  // SOLIBRE_DESKTOP_CORE_MENU_CONTENT_H_

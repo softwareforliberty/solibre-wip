@@ -459,6 +459,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_demo-core      := core
     CXX_LAYERS_demo-render    := core
     CXX_TESTS_demo-render     := tests/$(DEMO_BUNDLE)/render
+    # The desktop's pure layer: its state and the models its views draw.
+    CXX_LAYERS_desktop-core   := core
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -498,6 +500,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_toolkit-api    := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_demo-core      := $(DEMO_BUNDLE)
     CXX_BUNDLE_demo-render    := $(DEMO_BUNDLE)
+    CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -512,7 +515,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
-        demo-core demo-render
+        demo-core demo-render desktop-core
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)

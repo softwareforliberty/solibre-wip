@@ -55,10 +55,11 @@ readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   src/org.solibre.kdl src/org.solibre.display src/org.solibre.config
   src/org.solibre.service-kit src/org.solibre.toolkit src/org.solibre.demo
+  src/org.solibre.desktop
   tests/org.solibre.udev tests/org.solibre.gui-check
   tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
   tests/org.solibre.service-kit tests/org.solibre.toolkit
-  tests/org.solibre.demo tests/support/cxx)
+  tests/org.solibre.demo tests/org.solibre.desktop tests/support/cxx)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -821,7 +822,7 @@ cxx_lint() {
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
-    "${DEMO_DIR}"; do
+    "${DEMO_DIR}" "${DESKTOP_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
@@ -829,7 +830,8 @@ cxx_lint() {
           "${file}" != */process-helper/* && "${file}" != */display-worker/* &&
           "${file}" != */test-client/* && "${file}" != */"${TOOLKIT_DIR##*/}"/* &&
           "${file}" != */"${CONFIG_DIR##*/}"/* &&
-          "${file}" != */"${DEMO_DIR##*/}"/* ]] && group+=("${file}")
+          "${file}" != */"${DEMO_DIR##*/}"/* &&
+          "${file}" != */"${DESKTOP_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
       fi

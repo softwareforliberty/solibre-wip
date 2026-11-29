@@ -17,7 +17,7 @@ Checks: >-
   -performance-enum-size,
   -readability-identifier-length
 WarningsAsErrors: "*"
-HeaderFilterRegex: .*/org\.solibre\.(udev|gui-check|kdl|display|config|service-kit|toolkit|demo)/.*
+HeaderFilterRegex: .*/org\.solibre\.(udev|gui-check|kdl|display|config|service-kit|toolkit|demo|desktop)/.*
 CheckOptions:
   # The tool's table of standard symbols lacks <expected>, which it takes
   # for unused where it is the header that provides std::expected, and it

@@ -599,12 +599,16 @@ Unattended decisions, each with what wasn't chosen:
     `OnFoundApp`, `OnAppState`, `OnFocusedApp`, `OnDismiss`, `PressTitle(i)`,
     `HoverTitle(i)`, `Escape()`, `PressItem(menu, row)`, `PressTile(i)`,
     each giving `Effects` (activate, quit, settings, pick, open or close a
-    menu, show or close an About) as the desktop's command layer;
-    `BarModel` (titles), `MenuContent` for the System and app menus (R24,
-    R25, `Force Quit` and Settings' state), `DockModel` (tiles, R37's
-    backgrounds, the window's place and size, made once every found app
-    has come), `AboutContent`, `SystemInfo {edition, release, machine}`,
-    and `EditionOf(cmdline)` (the last `solibre.edition=`).
+    menu, show or raise an About) as the desktop's command layer, and
+    `OnScreen(w, h)`, which closes an open menu; `BarModel` (titles,
+    the window's place and size), `MenuContent` for the System and app
+    menus (R24, R25, `Force Quit` and Settings' state), `DockModel` (tiles,
+    R37's backgrounds, the window's place and size, made once every found
+    app has come), `AboutContent`, `SystemInfo {edition, release,
+    machine}`, and `EditionOf(cmdline)` (the last `solibre.edition=`). The
+    files are `core/desktop_state`, `core/menu_content`, `core/dock_model`
+    (which holds `BarModel`) and `core/about_content` (which holds
+    `SystemInfo` and `EditionOf`).
   - Views: `bar_view`, `menu_view`, `dock_view`, `about_view`, which build
     [Menu bar](spec.md#menu-bar), [Menus](spec.md#menus),
     [Dock](spec.md#dock) and [About windows](spec.md#about-windows) from
@@ -1145,3 +1149,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Toolkit, Files, Testing | `OnRowDropped` for every widget the list destroys but in `~List`, an unplaceable one included; Files' row buttons kept in the per-list record | rebuild-4 entry 32 (spike-spec-3 architecture-reviewer 2) |
 | 2026-11-29 | Toolkit | `DesktopEvents` keeps the desktop's early messages; `Desktop` over `detail::DesktopPort`, both owned by `ToolkitCore` and reached through `detail::CoreAccess` | rebuild-4 entry 33 (spike D8: spike-1 architecture-reviewer 6, spec-reviewer 11) |
 | 2026-11-29 | Build | The icon rasters' PAMs are in the bundle folders and follow a stamp that follows the SVG and the icon tools | rebuild-4 entry 35 |
+| 2026-11-29 | Desktop | The desktop's `core/` is four files (`desktop_state`, `menu_content`, `dock_model` with `BarModel`, `about_content` with `SystemInfo` and `EditionOf`); `DesktopState` also takes `OnScreen`, which closes an open menu and gives the bar's and dock's places | rebuild-5 entry 36 (spike S15) |
