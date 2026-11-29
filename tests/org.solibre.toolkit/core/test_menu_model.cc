@@ -1,0 +1,327 @@
+// Covers: desktop R27, R49, R50, R65
+//
+// An app's further menus as the toolkit holds them: each call checked on the
+// state it would make, `Menu::Remove` alone, and what the worker is not yet
+// told as `set-menu`, `remove-menu` and `set-app` messages.
+#include "core/menu_model.h"
+
+#include <cstdint>
+#include <expected>
+#include <string>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../support.h"
+#include "core/ports.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/error.h"
+
+// The numbers are the menu Limits and arbitrary values in them.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Error;
+using solibre::toolkit::detail::MenuModel;
+using solibre::toolkit::detail::Outbound;
+using solibre::toolkit::testing::As;
+using solibre::toolkit::testing::CountOf;
+using solibre::toolkit::testing::Is;
+
+// One menu with the title, and its key.
+std::uint32_t Menu(MenuModel &model, const std::string &title) {
+  const auto key = model.AddMenu(title);
+  Expect(key.has_value());
+  return key.value_or(0);
+}
+
+// An item of the menu, and its id.
+std::uint32_t Item(MenuModel &model, std::uint32_t menu,
+                   const std::string &title, const std::string &shortcut = "") {
+  const auto id = model.AddItem(menu, title, shortcut);
+  Expect(id.has_value());
+  return id.value_or(0);
+}
+
+bool Refused(const std::expected<void, Error> &result, Error error) {
+  return !result.has_value() && result.error() == error;
+}
+
+bool Refused(const std::expected<std::uint32_t, Error> &result, Error error) {
+  return !result.has_value() && result.error() == error;
+}
+
+// Covers: desktop R49: a menu is sent once, whole, at the flush.
+void TestAMenuIsSentOnceWithItsItemsAtTheFlush() {
+  MenuModel model;
+  const auto file = Menu(model, "File");
+  const auto open = Item(model, file, "Open", "Super+O");
+  Expect(model.AddSeparator(file).has_value());
+  Expect(model.SetItemEnabled(open, false).has_value());
+
+  const std::vector<Outbound> sent = model.Flush();
+
+  Expect(sent.size() == 1 && Is<app::SetMenu>(sent.at(0)));
+  const auto &set = As<app::SetMenu>(sent.at(0));
+  Expect(set.menu == 0 && set.title == "File" && set.items.size() == 2);
+  Expect(set.items.at(0).item == open && set.items.at(0).title == "Open");
+  Expect(!set.items.at(0).enabled && set.items.at(0).shortcut == "Super+O");
+  Expect(set.items.at(1).item == 0);
+  Expect(model.Flush().empty());
+}
+
+// Covers: desktop R49: only the menus changed are sent again, at their
+// places.
+void TestOnlyAChangedMenuIsSentAgain() {
+  MenuModel model;
+  const auto first = Menu(model, "One");
+  const auto second = Menu(model, "Two");
+  const auto item = Item(model, second, "Item");
+  static_cast<void>(model.Flush());
+
+  Expect(model.SetItemTitle(item, "Renamed").has_value());
+  const std::vector<Outbound> sent = model.Flush();
+
+  Expect(sent.size() == 1);
+  Expect(As<app::SetMenu>(sent.at(0)).menu == 1);
+  Expect(As<app::SetMenu>(sent.at(0)).items.at(0).title == "Renamed");
+  Expect(model.SetMenuTitle(first, "First").has_value());
+  Expect(model.SetItemShortcut(item, "Super+Shift+K").has_value());
+  Expect(model.Flush().size() == 2);
+}
+
+// Covers: desktop R49: a call that would break a rule changes nothing and
+// gives the rule's error.
+void TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing() {
+  MenuModel model;
+  Expect(Refused(model.AddMenu(""), Error::kMenuTitleInvalid));
+  Expect(
+      Refused(model.AddMenu(std::string(65, 'x')), Error::kMenuTitleInvalid));
+  Expect(Refused(model.AddMenu("bad\ntitle"), Error::kMenuTitleInvalid));
+  const auto menu = Menu(model, "Menu");
+  const auto item = Item(model, menu, "Item", "Super+K");
+  static_cast<void>(model.Flush());
+
+  Expect(Refused(model.SetMenuTitle(menu, ""), Error::kMenuTitleInvalid));
+  Expect(Refused(model.AddItem(menu, std::string(65, 'x'), ""),
+                 Error::kMenuItemInvalid));
+  Expect(Refused(model.AddItem(menu, "Other", "Super+Q"),
+                 Error::kShortcutInvalid));
+  Expect(Refused(model.AddItem(menu, "Other", "Super+W"),
+                 Error::kShortcutInvalid));
+  Expect(
+      Refused(model.AddItem(menu, "Other", "Ctrl+K"), Error::kShortcutInvalid));
+  Expect(Refused(model.AddItem(menu, "Other", "Super+K"),
+                 Error::kShortcutRepeated));
+  Expect(Refused(model.SetItemTitle(item, std::string(65, 'x')),
+                 Error::kMenuItemInvalid));
+  Expect(Refused(model.SetItemShortcut(item, "Super+Space"),
+                 Error::kShortcutInvalid));
+  Expect(Refused(model.SetItemShortcut(item + 100, "Super+J"),
+                 Error::kMenuItemInvalid));
+  Expect(
+      Refused(model.AddItem(menu + 100, "Other", ""), Error::kMenuItemInvalid));
+
+  // Nothing changed, so nothing is sent, and a replay holds what there was.
+  Expect(model.Flush().empty());
+  const std::vector<Outbound> replay = model.Replay();
+  Expect(replay.size() == 1);
+  Expect(As<app::SetMenu>(replay.at(0)).items.size() == 1);
+  Expect(As<app::SetMenu>(replay.at(0)).items.at(0).title == "Item");
+}
+
+// Covers: desktop R49: at most 8 menus and 32 items, separators counted.
+void TestTheCountsOfMenusAndItemsAreLimited() {
+  MenuModel model;
+  std::uint32_t last = 0;
+  for (int each = 0; each < 8; ++each) {
+    last = Menu(model, "Menu " + std::to_string(each));
+  }
+  Expect(Refused(model.AddMenu("Ninth"), Error::kTooManyMenus));
+  for (int each = 0; each < 31; ++each) {
+    static_cast<void>(Item(model, last, "Item " + std::to_string(each)));
+  }
+  Expect(model.AddSeparator(last).has_value());
+  Expect(
+      Refused(model.AddItem(last, "Too many", ""), Error::kTooManyMenuItems));
+  Expect(Refused(model.AddSeparator(last), Error::kTooManyMenuItems));
+  Expect(CountOf<app::SetMenu>(model.Flush()) == 8);
+}
+
+// Covers: desktop R49: an item's shortcut may move to another item once the
+// first has let it go.
+void TestAShortcutIsFreedByItsItemLettingItGo() {
+  MenuModel model;
+  const auto menu = Menu(model, "Menu");
+  const auto first = Item(model, menu, "First", "Super+K");
+  const auto second = Item(model, menu, "Second");
+
+  Expect(Refused(model.SetItemShortcut(second, "Super+K"),
+                 Error::kShortcutRepeated));
+  Expect(model.SetItemShortcut(first, "").has_value());
+  Expect(model.SetItemShortcut(second, "Super+K").has_value());
+}
+
+// Covers: desktop R49 (S24): removing a menu takes that menu alone; the later
+// menus move up a place, sent again there, and their items stay valid.
+void TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp() {
+  MenuModel model;
+  const auto first = Menu(model, "First");
+  const auto second = Menu(model, "Second");
+  const auto third = Menu(model, "Third");
+  static_cast<void>(Item(model, second, "Gone"));
+  const auto kept = Item(model, third, "Kept");
+  static_cast<void>(model.Flush());
+
+  model.RemoveMenu(second);
+  const std::vector<Outbound> sent = model.Flush();
+
+  Expect(sent.size() == 2);
+  Expect(Is<app::RemoveMenu>(sent.at(0)));
+  Expect(As<app::RemoveMenu>(sent.at(0)).menu == 1);
+  Expect(Is<app::SetMenu>(sent.at(1)));
+  Expect(As<app::SetMenu>(sent.at(1)).menu == 1);
+  Expect(As<app::SetMenu>(sent.at(1)).title == "Third");
+  // The later menu and its item are still the app's, at the new place.
+  Expect(model.SetItemTitle(kept, "Still").has_value());
+  Expect(model.AddItem(third, "More", "").has_value());
+  const std::vector<Outbound> later = model.Flush();
+  Expect(later.size() == 1 && As<app::SetMenu>(later.at(0)).menu == 1);
+  Expect(model.SetMenuTitle(first, "Same").has_value());
+  // The gone menu is not found any more.
+  Expect(Refused(model.SetMenuTitle(second, "Gone"), Error::kMenuTitleInvalid));
+  model.RemoveMenu(second);
+  Expect(CountOf<app::RemoveMenu>(model.Flush()) == 0);
+}
+
+// Covers: desktop R49: the last menu removed is a `remove-menu` alone, and a
+// menu the worker never heard of is removed without a word.
+void TestRemovingTheLastMenuSendsOneRemoveAndAnUnsentOneNothing() {
+  MenuModel model;
+  const auto first = Menu(model, "First");
+  static_cast<void>(model.Flush());
+  const auto second = Menu(model, "Second");
+
+  model.RemoveMenu(second);
+  Expect(model.Flush().empty());
+
+  model.RemoveMenu(first);
+  const std::vector<Outbound> sent = model.Flush();
+  Expect(sent.size() == 1 && Is<app::RemoveMenu>(sent.at(0)));
+  Expect(As<app::RemoveMenu>(sent.at(0)).menu == 0);
+}
+
+// Covers: desktop R49: a menu added after a removal in the same flush goes
+// after the removal.
+void TestAMenuAddedAfterARemovalIsSentAfterIt() {
+  MenuModel model;
+  static_cast<void>(Menu(model, "One"));
+  const auto two = Menu(model, "Two");
+  static_cast<void>(model.Flush());
+
+  model.RemoveMenu(two);
+  static_cast<void>(Menu(model, "Three"));
+  const std::vector<Outbound> sent = model.Flush();
+
+  Expect(sent.size() == 2);
+  Expect(Is<app::RemoveMenu>(sent.at(0)) && Is<app::SetMenu>(sent.at(1)));
+  Expect(As<app::SetMenu>(sent.at(1)).menu == 1);
+  Expect(As<app::SetMenu>(sent.at(1)).title == "Three");
+}
+
+// Covers: desktop R49: a handler runs for its item, and may replace itself.
+void TestPickingAnItemRunsItsHandler() {
+  MenuModel model;
+  const auto menu = Menu(model, "Menu");
+  const auto item = Item(model, menu, "Item");
+  const auto other = Item(model, menu, "Other");
+  int picked = 0;
+  int others = 0;
+  model.SetHandler(item, [&] { ++picked; });
+  model.SetHandler(other, [&] { ++others; });
+
+  model.Picked(item);
+  model.Picked(item);
+  model.Picked(item + 100);
+  model.Picked(0);
+
+  Expect(picked == 2 && others == 0);
+  model.SetHandler(item, [&] {
+    ++picked;
+    model.SetHandler(item, nullptr);
+  });
+  model.Picked(item);
+  model.Picked(item);
+  Expect(picked == 3);
+  // A handler for an item that isn't there is never run.
+  model.SetHandler(item + 100, [&] { ++others; });
+  model.Picked(item + 100);
+  Expect(others == 0);
+}
+
+// Covers: desktop R48, R50: whether the app handles Settings is sent once
+// when it changes, and again with a replay only while it is true.
+void TestTheSettingsFlagIsSentOnceWhenItChangesAndReplayedWhileTrue() {
+  MenuModel model;
+  model.SetSettings(false);
+  Expect(model.Flush().empty());
+
+  model.SetSettings(true);
+  model.SetSettings(true);
+  const std::vector<Outbound> sent = model.Flush();
+  Expect(sent.size() == 1 && As<app::SetApp>(sent.at(0)).settings);
+  Expect(model.Flush().empty());
+
+  const std::vector<Outbound> replay = model.Replay();
+  Expect(replay.size() == 1 && As<app::SetApp>(replay.at(0)).settings);
+  Expect(model.Flush().empty());
+
+  model.SetSettings(false);
+  const std::vector<Outbound> off = model.Flush();
+  Expect(off.size() == 1 && !As<app::SetApp>(off.at(0)).settings);
+  Expect(model.Replay().empty());
+}
+
+// Covers: desktop R50: a worker that knows nothing is sent every menu at its
+// place, then `set-app`, and what was waiting is not sent again.
+void TestAReplayHoldsEveryMenuAtItsPlaceAndUsesUpWhatWasWaiting() {
+  MenuModel model;
+  const auto first = Menu(model, "First");
+  const auto second = Menu(model, "Second");
+  static_cast<void>(Item(model, first, "A"));
+  static_cast<void>(Item(model, second, "B"));
+  model.SetSettings(true);
+  static_cast<void>(model.Flush());
+  model.RemoveMenu(first);
+
+  const std::vector<Outbound> replay = model.Replay();
+
+  Expect(replay.size() == 2);
+  Expect(As<app::SetMenu>(replay.at(0)).menu == 0);
+  Expect(As<app::SetMenu>(replay.at(0)).title == "Second");
+  Expect(Is<app::SetApp>(replay.at(1)));
+  Expect(model.Flush().empty());
+  // A new menu goes after the replayed ones.
+  static_cast<void>(Menu(model, "Third"));
+  Expect(As<app::SetMenu>(model.Flush().at(0)).menu == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestAMenuIsSentOnceWithItsItemsAtTheFlush();
+  TestOnlyAChangedMenuIsSentAgain();
+  TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing();
+  TestTheCountsOfMenusAndItemsAreLimited();
+  TestAShortcutIsFreedByItsItemLettingItGo();
+  TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp();
+  TestRemovingTheLastMenuSendsOneRemoveAndAnUnsentOneNothing();
+  TestAMenuAddedAfterARemovalIsSentAfterIt();
+  TestPickingAnItemRunsItsHandler();
+  TestTheSettingsFlagIsSentOnceWhenItChangesAndReplayedWhileTrue();
+  TestAReplayHoldsEveryMenuAtItsPlaceAndUsesUpWhatWasWaiting();
+  return check_status();
+}

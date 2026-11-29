@@ -11,6 +11,7 @@
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>
+#include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>

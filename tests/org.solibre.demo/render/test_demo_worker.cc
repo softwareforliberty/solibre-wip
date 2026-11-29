@@ -197,6 +197,15 @@ class Refuses final : public detail::PixelSealer {
   }
 };
 
+// The demo has no icon file either.
+class NoIcons final : public detail::IconFiles {
+ public:
+  std::optional<std::vector<std::uint8_t>> Read(
+      const std::string & /*path*/) override {
+    return std::nullopt;
+  }
+};
+
 // The toolkit and the whole worker joined: what the toolkit sends goes to the
 // worker, and a wait gives what the worker sent the app. When the worker has
 // nothing more to say, the next of the test's steps runs, and when there is
@@ -212,6 +221,7 @@ class Loopback final : public detail::Platform,
   [[nodiscard]] detail::Clock &Time() override { return *this; }
   [[nodiscard]] detail::Waker &Wakeup() override { return *this; }
   [[nodiscard]] detail::PixelSealer &Sealer() override { return sealer_; }
+  [[nodiscard]] detail::IconFiles &Icons() override { return icons_; }
 
   [[nodiscard]] detail::Received Wait(
       std::optional<detail::TimePoint> /*deadline*/) override {
@@ -288,6 +298,7 @@ class Loopback final : public detail::Platform,
   Stage *stage_;
   SceneTrees mirror_;
   Refuses sealer_;
+  NoIcons icons_;
   std::deque<std::function<void()>> steps_;
   std::vector<detail::Message> sent_;
   std::vector<std::string> rejected_;

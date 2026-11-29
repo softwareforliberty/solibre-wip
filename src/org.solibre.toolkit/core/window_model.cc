@@ -467,6 +467,7 @@ void WindowModel::Describe(const NodeState &node,
         auto set = SetOf<app::SetSurfaceOut>(id_, node);
         set.pixel_width = p.pixel_width;
         set.pixel_height = p.pixel_height;
+        set.alpha = p.alpha;
         set.stride = p.pixel_width * scene::kBytesPerPixel;
         set.pixels = {-1, set.stride * p.pixel_height};
         out.push_back({std::move(set), p.pixels});

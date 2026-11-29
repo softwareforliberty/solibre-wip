@@ -6,9 +6,11 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <solibre/toolkit/types.h>
 
+#include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
 
@@ -80,6 +82,16 @@ class AppEvents {
 
   /// The app's Settings item was picked.
   virtual void OnSettings() = 0;
+
+  /// What the app's menus have waiting for the worker (desktop R49), taken:
+  /// the loop sends it in the turn's transaction, after the windows'.
+  [[nodiscard]] virtual std::vector<Outbound> FlushMenus() = 0;
+
+  /// Every menu, for a worker that knows none (desktop R50).
+  [[nodiscard]] virtual std::vector<Outbound> ReplayMenus() = 0;
+
+  /// The desktop picked the item, by the pointer or its shortcut.
+  virtual void Picked(std::uint32_t item) = 0;
 };
 
 }  // namespace solibre::toolkit::detail

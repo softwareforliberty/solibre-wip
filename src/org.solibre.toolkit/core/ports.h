@@ -33,7 +33,8 @@ using Message = std::variant<
     display::protocol::app::SetScroll, display::protocol::app::SetList,
     display::protocol::app::SetField, display::protocol::app::SetTransition,
     display::protocol::app::Animate, display::protocol::app::StopAnimation,
-    display::protocol::app::Pong, display::protocol::app::SetApp>;
+    display::protocol::app::Pong, display::protocol::app::SetApp,
+    display::protocol::app::SetMenu, display::protocol::app::RemoveMenu>;
 
 /// A point of the steady clock.
 using TimePoint = std::chrono::steady_clock::time_point;
@@ -145,7 +146,25 @@ class PixelSealer {
   Seal(std::span<const std::uint32_t> pixels, int width, int height) = 0;
 };
 
-/// The four ports, and the wait that joins them.
+/// What reads an icon file of an app bundle (Icon files).
+class IconFiles {
+ public:
+  IconFiles() = default;
+  IconFiles(const IconFiles &) = delete;
+  IconFiles &operator=(const IconFiles &) = delete;
+  IconFiles(IconFiles &&) = delete;
+  IconFiles &operator=(IconFiles &&) = delete;
+  virtual ~IconFiles() = default;
+
+  /// The whole file at `path`, when it is a regular file of at most 40 KiB;
+  /// none for anything else, a file that cannot be opened or read, and a
+  /// link, a folder, a FIFO or a device, which is refused without waiting on
+  /// it.
+  [[nodiscard]] virtual std::optional<std::vector<std::uint8_t>> Read(
+      const std::string &path) = 0;
+};
+
+/// The five ports, and the wait that joins them.
 class Platform {
  public:
   Platform() = default;
@@ -163,6 +182,8 @@ class Platform {
   [[nodiscard]] virtual Waker &Wakeup() = 0;
   /// The sealer of pixels.
   [[nodiscard]] virtual PixelSealer &Sealer() = 0;
+  /// The reader of icon files.
+  [[nodiscard]] virtual IconFiles &Icons() = 0;
 
   /// Returns at a message, at a wake or at `deadline`, never before it when
   /// it is what ends the wait, with every whole message read.

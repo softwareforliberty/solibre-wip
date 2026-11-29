@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -44,6 +45,7 @@ using solibre::toolkit::Environment;
 using solibre::toolkit::Size;
 using solibre::toolkit::detail::AppEvents;
 using solibre::toolkit::detail::Message;
+using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::ToolkitCore;
 using solibre::toolkit::detail::WindowModel;
@@ -57,12 +59,13 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 20> kNames{
+constexpr std::array<std::string_view, 22> kNames{
     "hello",      "join",           "create-window", "destroy-window",
     "node-add",   "set-box",        "set-text",      "set-surface",
     "set-region", "node-remove",    "commit",        "set-button",
     "set-scroll", "set-list",       "set-field",     "set-transition",
-    "animate",    "stop-animation", "pong",          "set-app"};
+    "animate",    "stop-animation", "pong",          "set-app",
+    "set-menu",   "remove-menu"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -94,7 +97,20 @@ class FakeApp final : public AppEvents {
   }
   void OnReopen() override { ++reopens; }
   void OnSettings() override { ++settings; }
+  [[nodiscard]] std::vector<Outbound> FlushMenus() override {
+    return std::exchange(waiting_menus, {});
+  }
+  [[nodiscard]] std::vector<Outbound> ReplayMenus() override {
+    ++menu_replays;
+    return replayed_menus;
+  }
+  void Picked(std::uint32_t item) override { picked.push_back(item); }
 
+  // What the menus have waiting for the next flush, and what they replay.
+  std::vector<Outbound> waiting_menus;
+  std::vector<Outbound> replayed_menus;
+  int menu_replays = 0;
+  std::vector<std::uint32_t> picked;
   std::vector<std::uint32_t> destroyed;
   std::vector<Environment> environments;
   bool allow_quit = true;
@@ -732,20 +748,94 @@ void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
   Expect(second.bundle == "/b");
 }
 
-// Covers: desktop R48: the settings are announced in the next transaction,
-// after the windows' changes.
-void TestTheAppsSettingsAreAnnouncedInTheNextTransaction() {
+// Covers: desktop R48, R49: what the menus have waiting joins the turn's
+// transaction after the windows' changes, and is not sent again.
+void TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows() {
   Loop loop;
+  Win win(loop.core);
+  const auto field = MakeNode(Kind::kField);
   (void)loop.Connect();
   loop.platform.ClearSent();
-  loop.core.AnnounceSettings(true);
+  Expect(win.model.Root().Adopt(*field).has_value());
+  loop.app.waiting_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
+  loop.app.waiting_menus.push_back({app::SetApp{true}, nullptr});
 
   Expect(!loop.core.Turn(Messages({})).has_value());
 
-  Expect(Trace(loop.platform) == "set-app commit");
+  Expect(Trace(loop.platform) == "node-add set-field set-menu set-app commit");
   loop.platform.ClearSent();
   Expect(!loop.core.Turn(Messages({})).has_value());
   Expect(loop.platform.Sent().empty());
+}
+
+// Covers: desktop R49: a turn with only a menu change is one transaction.
+void TestAMenuChangeAloneIsOneTransaction() {
+  Loop loop;
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  loop.app.waiting_menus.push_back({app::RemoveMenu{1}, nullptr});
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+
+  Expect(Trace(loop.platform) == "remove-menu commit");
+}
+
+// Covers: desktop R50, toolkit-demo R54: a new session is sent the menus after
+// the windows, in the replay's transactions.
+void TestANewSessionIsSentTheMenusInTheReplay() {
+  Loop loop;
+  const Win win(loop.core);
+  (void)loop.Connect();
+  loop.app.replayed_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
+  loop.app.replayed_menus.push_back({app::SetApp{true}, nullptr});
+  loop.platform.ClearSent();
+
+  ReconnectAsSession1(loop);
+
+  Expect(Trace(loop.platform) ==
+         "hello join create-window set-box set-menu set-app commit");
+  // The first session's answer asked for them too.
+  Expect(loop.app.menu_replays == 2);
+}
+
+// Covers: desktop R50, toolkit-demo R54: the menus of a replay join the
+// windows' messages before they are split, so no transaction passes the limit.
+void TestAReplayOfWindowsAndMenusIsSplitWithinTheLimit() {
+  Loop loop;
+  std::vector<std::unique_ptr<Win>> windows;
+  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> nodes;
+  (void)loop.Connect();
+  for (const int boxes : {1500, 600}) {
+    windows.push_back(std::make_unique<Win>(loop.core));
+    for (int index = 0; index < boxes; ++index) {
+      nodes.push_back(MakeNode(Kind::kBox));
+      Expect(windows.back()->model.Root().Adopt(*nodes.back()).has_value());
+    }
+    Expect(!loop.core.Turn(Messages({})).has_value());
+  }
+  for (std::uint32_t menu = 0; menu < 8; ++menu) {
+    loop.app.replayed_menus.push_back(
+        {app::SetMenu{menu, "Menu", {}}, nullptr});
+  }
+  loop.app.replayed_menus.push_back({app::SetApp{true}, nullptr});
+  loop.platform.ClearSent();
+
+  ReconnectAsSession1(loop);
+
+  ExpectSentInTransactionsWithinTheLimit(loop);
+  Expect(loop.platform.Count<app::SetMenu>() == 8);
+  Expect(loop.platform.Count<app::SetApp>() == 1);
+}
+
+// Covers: desktop R49: `picked` is the app's to hear.
+void TestAPickedItemIsGivenToTheApp() {
+  Loop loop;
+  (void)loop.Connect();
+
+  Expect(
+      !loop.core.Turn(Messages({app::Picked{4}, app::Picked{9}})).has_value());
+
+  Expect((loop.app.picked == std::vector<std::uint32_t>{4, 9}));
 }
 
 void TestARunEndsWithOneWhenTheConnectionEnds() {
@@ -806,7 +896,11 @@ int main() {
   TestAQuitClosesEveryWindowAndEndsTheLoopWithZeroWhenTheAppAllowsIt();
   TestAQuitTheAppRefusesChangesNothing();
   TestReopenSettingsAndEnvironmentAreGivenToTheApp();
-  TestTheAppsSettingsAreAnnouncedInTheNextTransaction();
+  TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows();
+  TestAMenuChangeAloneIsOneTransaction();
+  TestANewSessionIsSentTheMenusInTheReplay();
+  TestAReplayOfWindowsAndMenusIsSplitWithinTheLimit();
+  TestAPickedItemIsGivenToTheApp();
   TestARunEndsWithOneWhenTheConnectionEnds();
   TestWindowIdsCountFromOneAndAreNeverReused();
   return check_status();

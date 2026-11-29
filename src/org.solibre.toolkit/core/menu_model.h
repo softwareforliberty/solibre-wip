@@ -1,0 +1,115 @@
+// An app's further menus as the toolkit holds them (desktop R49, R50): the
+// menus and their items, each call tested by `CheckMenus` on the state it would
+// make before anything changes, and what the worker is not yet told, as
+// `set-menu`, `remove-menu` and `set-app` messages. Pure.
+#ifndef SOLIBRE_TOOLKIT_CORE_MENU_MODEL_H_
+#define SOLIBRE_TOOLKIT_CORE_MENU_MODEL_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <solibre/toolkit/error.h>
+
+#include "ports.h"
+#include "scene/menus.h"
+
+namespace solibre::toolkit::detail {
+
+class MenuModel {
+ public:
+  /// Adds a menu after the others, and gives its key, which names it until it
+  /// is removed.
+  [[nodiscard]] std::expected<std::uint32_t, Error> AddMenu(std::string title);
+  [[nodiscard]] std::expected<void, Error> SetMenuTitle(std::uint32_t key,
+                                                        std::string title);
+  /// Removes that menu alone: the later ones move up a place and keep their
+  /// keys and their items' ids. A key that names no menu changes nothing.
+  void RemoveMenu(std::uint32_t key);
+
+  /// Adds an item with a new id to the end of the menu, and gives the id.
+  [[nodiscard]] std::expected<std::uint32_t, Error> AddItem(
+      std::uint32_t key, std::string title, std::string shortcut);
+  /// Adds a separator, which has no id, to the end of the menu.
+  [[nodiscard]] std::expected<void, Error> AddSeparator(std::uint32_t key);
+  [[nodiscard]] std::expected<void, Error> SetItemTitle(std::uint32_t id,
+                                                        std::string title);
+  [[nodiscard]] std::expected<void, Error> SetItemEnabled(std::uint32_t id,
+                                                          bool enabled);
+  [[nodiscard]] std::expected<void, Error> SetItemShortcut(
+      std::uint32_t id, std::string shortcut);
+  /// Sets what runs when the item is picked; none for a handler that is
+  /// empty. An id that names no item changes nothing.
+  void SetHandler(std::uint32_t id, std::function<void()> handler);
+
+  /// Sets whether the app handles Settings; sent at the next flush when it
+  /// changes.
+  void SetSettings(bool handles);
+
+  /// Runs the handler of the item the desktop picked, if it has one.
+  void Picked(std::uint32_t id);
+
+  /// What the worker is not yet told, then nothing: a `remove-menu` first,
+  /// then each changed menu in order, then `set-app`.
+  [[nodiscard]] std::vector<Outbound> Flush();
+  /// Everything, for a worker that knows nothing (R50), then nothing is
+  /// waiting.
+  [[nodiscard]] std::vector<Outbound> Replay();
+
+ private:
+  struct Item {
+    std::uint32_t id = 0;
+    std::string title;
+    bool enabled = true;
+    std::string shortcut;
+    std::function<void()> handler;
+  };
+  struct Menu {
+    std::uint32_t key = 0;
+    std::string title;
+    std::vector<Item> items;
+  };
+  // Where an item is: its menu's index and its own.
+  struct Place {
+    std::size_t menu = 0;
+    std::size_t item = 0;
+  };
+
+  [[nodiscard]] std::optional<std::size_t> IndexOf(std::uint32_t key) const;
+  [[nodiscard]] std::optional<Place> Find(std::uint32_t id) const;
+  /// Tests the whole with the menu at `index` as `candidate`, or after the
+  /// others when `index` is their count.
+  [[nodiscard]] std::expected<void, Error> Check(std::size_t index,
+                                                 const Menu &candidate) const;
+  /// Replaces the menu at `index` by `next` when the whole still holds every
+  /// rule, and marks it to be sent.
+  [[nodiscard]] std::expected<void, Error> Replace(std::size_t index,
+                                                   Menu next);
+  /// Changes the item `id` names with `change` when its whole menu still
+  /// holds every rule.
+  template <typename Change>
+  [[nodiscard]] std::expected<void, Error> EditItem(std::uint32_t id,
+                                                    const Change &change);
+  [[nodiscard]] Outbound SetOf(std::size_t index) const;
+
+  std::vector<Menu> menus_;
+  std::uint32_t next_key_ = 1;
+  std::uint32_t next_item_ = 1;
+  // The keys of the menus to send again.
+  std::set<std::uint32_t> dirty_;
+  // How many menus the worker holds, and the lowest place a menu has been
+  // removed from since it was told.
+  std::size_t told_ = 0;
+  std::optional<std::size_t> removed_from_;
+  bool settings_ = false;
+  bool settings_dirty_ = false;
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_MENU_MODEL_H_

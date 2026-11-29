@@ -214,6 +214,29 @@ void TestASurfaceIsSentWithItsSealedPixels() {
   Expect(out.at(1).pixels->Descriptor() == 9);
 }
 
+// Covers: desktop R41: a surface with alpha is sent with `alpha` true, and
+// one without it with `alpha` false.
+void TestASurfaceIsSentWithItsAlpha() {
+  for (const bool alpha : {false, true}) {
+    Window window;
+    (void)window.Send();
+    const Node surface = Add(window.model.Root(), Kind::kSurface);
+    Expect(surface
+               ->Edit([&](Properties &p) {
+                 p.pixels = std::make_shared<const FakePixels>(9);
+                 p.pixel_width = 1;
+                 p.pixel_height = 1;
+                 p.alpha = alpha;
+               })
+               .has_value());
+
+    const auto out = window.Send();
+
+    Expect(out.size() == 2);
+    Expect(As<app::SetSurfaceOut>(out.at(1)).alpha == alpha);
+  }
+}
+
 void TestASurfaceWithNoPixelsSendsOnlyItsAdd() {
   Window window;
   (void)window.Send();
@@ -1160,6 +1183,7 @@ int main() {
   TestOnlyAChangedNodeIsSetAgain();
   TestEachKindIsSetWithItsOwnMessage();
   TestASurfaceIsSentWithItsSealedPixels();
+  TestASurfaceIsSentWithItsAlpha();
   TestASurfaceWithNoPixelsSendsOnlyItsAdd();
   TestAChildInsertedBeforeASiblingNamesIt();
   TestAddedSiblingsKeepTheirOrderWhateverIsAnnounced();

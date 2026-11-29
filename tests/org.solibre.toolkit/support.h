@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -66,8 +67,59 @@ class FakePixels final : public detail::SealedPixels {
   int descriptor_;
 };
 
+// The colours and shifts of PAM bytes are the format's own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+/// The colour of a fake icon's pixels: half-transparent red, straight.
+inline constexpr std::uint32_t kIconColour = 0x80FF0000U;
+
+/// The bytes of an icon file: a PAM of `width` by `height` pixels, all the
+/// straight `0xAARRGGBB` colour `argb`.
+[[nodiscard]] inline std::vector<std::uint8_t> PamBytes(
+    int width, int height, std::uint32_t argb = kIconColour) {
+  const std::string header = "P7\nWIDTH " + std::to_string(width) +
+                             "\nHEIGHT " + std::to_string(height) +
+                             "\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\n"
+                             "ENDHDR\n";
+  std::vector<std::uint8_t> bytes(header.begin(), header.end());
+  for (int pixel = 0; pixel < width * height; ++pixel) {
+    bytes.push_back(static_cast<std::uint8_t>(argb >> 16U));
+    bytes.push_back(static_cast<std::uint8_t>(argb >> 8U));
+    bytes.push_back(static_cast<std::uint8_t>(argb));
+    bytes.push_back(static_cast<std::uint8_t>(argb >> 24U));
+  }
+  return bytes;
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
 // The fakes' records and answers are read and set by the tests.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+/// Icon files held in memory, which keep the paths that were read.
+class FakeIconFiles final : public detail::IconFiles {
+ public:
+  [[nodiscard]] std::optional<std::vector<std::uint8_t>> Read(
+      const std::string &path) override {
+    reads.push_back(path);
+    const auto found = files.find(path);
+    if (found == files.end()) {
+      return std::nullopt;
+    }
+    return found->second;
+  }
+
+  /// Both rasters of the icon `name` of `folder`, for `size` units.
+  void AddIcon(const std::string &folder, const std::string &name, int size,
+               std::uint32_t argb = kIconColour) {
+    files[folder + "/icons/" + name + "-1x.pam"] = PamBytes(size, size, argb);
+    files[folder + "/icons/" + name + "-2x.pam"] =
+        PamBytes(size * 2, size * 2, argb);
+  }
+
+  std::map<std::string, std::vector<std::uint8_t>> files;
+  std::vector<std::string> reads;
+};
 
 /// A window's events that record what they heard, and answer as told.
 class FakeWindowEvents final : public detail::WindowEvents {

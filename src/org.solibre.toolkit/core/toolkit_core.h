@@ -61,9 +61,6 @@ class ToolkitCore {
   void Quit(int code);
   /// Closes every window at the end of this turn (desktop R47).
   void CloseAll();
-  /// Tells the worker whether the app has a Settings item, in the next
-  /// transaction, after the windows' changes (desktop R48).
-  void AnnounceSettings(bool settings);
 
   /// Takes turns until the worker's first `environment` has come (desktop
   /// R51); false when the connection ended before it did.
@@ -72,7 +69,7 @@ class ToolkitCore {
   /// One turn: the received messages in order through the session and the
   /// dispatch, a `pong` in the place of each `ping`; then the posted
   /// functions in order; then the timers that are due; then every changed
-  /// window's flush, the app's requests and the destruction of each closed
+  /// window's flush, the app's menus and the destruction of each closed
   /// window as one transaction with one `commit`, none when nothing changed;
   /// then the app is told of each window closed. The status once the loop is
   /// to end.
@@ -119,7 +116,6 @@ class ToolkitCore {
   // whether its first `environment` has come.
   bool joined_ = false;
   bool environment_seen_ = false;
-  std::vector<Outbound> requests_;
 };
 
 }  // namespace solibre::toolkit::detail

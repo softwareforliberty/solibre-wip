@@ -37,6 +37,7 @@ class FakePlatform final : public detail::Platform {
   [[nodiscard]] detail::Clock &Time() override { return clock_; }
   [[nodiscard]] detail::Waker &Wakeup() override { return waker_; }
   [[nodiscard]] detail::PixelSealer &Sealer() override { return sealer_; }
+  [[nodiscard]] detail::IconFiles &Icons() override { return icons; }
 
   // The scripted waits in order; once they are used up the connection ends.
   [[nodiscard]] Received Wait(std::optional<TimePoint> deadline) override {
@@ -74,6 +75,11 @@ class FakePlatform final : public detail::Platform {
   /// Makes the sealer seal as told, or fail again.
   void SealPixels(bool seals) { sealer_.seals = seals; }
 
+  /// The pixels each seal was given, in order.
+  [[nodiscard]] const std::vector<std::vector<std::uint32_t>> &Sealed() const {
+    return sealer_.given;
+  }
+
   void ClearSent() { transport_.sent.clear(); }
   void FailSends() { transport_.fail = true; }
   void Advance(std::chrono::milliseconds time) { clock_.now += time; }
@@ -82,6 +88,7 @@ class FakePlatform final : public detail::Platform {
 
   std::deque<Received> script;
   std::vector<std::optional<TimePoint>> deadlines;
+  FakeIconFiles icons;
 
  private:
   struct FakeTransport final : detail::Transport {
@@ -111,15 +118,17 @@ class FakePlatform final : public detail::Platform {
   };
   struct FakeSealer final : detail::PixelSealer {
     std::expected<std::shared_ptr<const detail::SealedPixels>, Error> Seal(
-        std::span<const std::uint32_t> /*pixels*/, int /*width*/,
+        std::span<const std::uint32_t> pixels, int /*width*/,
         int /*height*/) override {
       if (!seals) {
         return std::unexpected(Error::kOutOfRange);
       }
+      given.emplace_back(pixels.begin(), pixels.end());
       return std::make_shared<const FakePixels>(++sealed);
     }
     bool seals = false;
     int sealed = 0;
+    std::vector<std::vector<std::uint32_t>> given;
   };
 
   FakeTransport transport_;

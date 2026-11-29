@@ -530,42 +530,61 @@ Unattended decisions, each with what wasn't chosen:
 
 ### Toolkit: `<K>/`
 
-- **Job:** R7's fd 3, R46 to R51, the Toolkit API's `SetIcon`, `OnKey`,
-  `OnFocused` and `CreateMenuWindow`.
+- **Job:** R7's fd 3, R46 to R51, the Toolkit API's additions.
 - **Depends on:** as now; `core/` also on `scene/menus.h`.
 - **Interface:**
   - Public (`include/solibre/toolkit/`): `Application` gains `OnQuit`,
-    `OnReopen`, `OnSettings`, `AddMenu`, `RemoveMenu`, `Scale`,
-    `OnEnvironment`; `menu.h` (`Menu`, `MenuItem`, owned by the
-    `Application`, as windows are); `Image::SetPixels(…, Alpha)` and
-    `SetIcon(folder, name, size)`; `Window::OnKey` and `OnFocused`; `desktop.h`
-    (`Desktop(Application &)`; `OnFoundApp`, `OnAppState`, `OnFocusedApp`,
-    `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`;
-    `CreateWindow(kind, Point, Size)` and `CreateMenuWindow(const Widget
-    &anchor)`); `types.h` gains `Point`, `Key` and `Environment`;
-    `error.h` `kNotDesktop`, `kIconUnreadable`, `kAnchorNotInBar`,
-    `kTooManyMenuWindows` and one value per menu rule. `Connect` returns
-    once the first `environment` has come (R51).
-  - `core/`: `menu_model` (the menus through `AppMenus`, item ids, a dirty
-    flag, `Flush` and `Replay`, R49, R50); `icons` (`DecodePam(bytes) ->
-    std::expected<IconPixels, Error>` by [Icon files](spec.md#icon-files),
-    and the raster for a scale); `events.h`'s `AppEvents` gains `Quit() ->
-    bool`, `Reopen`, `Settings`, `Environment`, `Picked`, and
+    `OnReopen`, `OnSettings`, `AddMenu`, `Scale`, `ScreenSize`,
+    `BundleFolder`, `OnEnvironment`; `menu.h` (`Menu`, `MenuItem`, owned by
+    the `Application`, as windows are, each `Menu` held by a stable pointer
+    so `Menu::Remove` destroys that one alone); `Button::SetContent`,
+    `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`;
+    `List::OnRowDropped`, called before every builder widget the list
+    destroys other than in `~List`: from `List::Drop`, for each built row
+    a `SetRowCount` drops, and in `List::Build` for a widget it can't
+    place (the row box's restyle, `Add` or `Adopt` failing);
+    `Image::SetPixels(…, Alpha)` and `SetIcon(folder, name, size)`;
+    `Window::SetTitle`, `OnKey` and `OnFocused`; `desktop.h`
+    (`Desktop(Application &)`, a facade over `detail::DesktopPort`;
+    `OnFoundApp`, `OnAppState`, `OnFocusedApp`, `OnDismiss`; `Activate`,
+    `QuitApp`, `OpenSettings`, `Pick`, `RaiseWindow`; `CreateWindow(kind,
+    Point, Size)` and `CreateMenuWindow(const Widget &anchor)`); `types.h`
+    gains `Point`, `Key` and `Environment`; `error.h` the spec's new
+    values. `Connect` returns once the first `environment` has come (R51).
+    `Application` has no desktop-only member, private or public: its
+    private part has one route to its internals, `friend class
+    detail::CoreAccess`, whose `static detail::ToolkitCore &Of(Application
+    &)` `Image`, `Menu`, `MenuItem` and `Desktop` use, in place of
+    per-feature friends and accessors (`Sealer`, `Menus`,
+    `DesktopHandlers`); `Desktop` takes its `detail::DesktopPort` from the
+    core so reached.
+  - `core/`: `menu_model` (the menus, item ids, a dirty flag, `Flush` and
+    `Replay`, R49, R50; each call checked by `CheckMenus` on the state it
+    would make; `Menu::Remove` flushed as `remove-menu` from its index,
+    then a `set-menu` for each later one at its new index); `icons`
+    (`DecodePam(bytes) -> std::expected<IconPixels, Error>` by
+    [Icon files](spec.md#icon-files), the raster for a scale, and the
+    cache of Approach); `events.h`'s `AppEvents` gains `Quit() -> bool`,
+    `Reopen`, `Settings`, `Environment` and `Picked`, its `NodeEvents`
+    gains `Hovered(node, inside)`, pure virtual like the rest of
+    `NodeEvents` (no default body; the fakes implement it), and
     `DesktopEvents` the desktop's four, a focused set's parts gathered
     from its `focused-app` to its `focused-menus-end` into one
-    `OnFocusedApp`; `ToolkitCore` sends the menu
-    model's flush and the desktop's requests in the turn's transaction,
-    no longer ends at the last window (R46), and closes every window and
-    returns 0 after an accepted `quit` (R47), and destroys every window, and so every
-    `Image`, before the `Application`'s state goes; `Run` sends once before
-    it waits, so what the app made after `Connect` needs no message to wake
-    it. `ports.h` gains `IconFiles` (`Read(path) -> bytes`, at most 40 KiB).
+    `OnFocusedApp`, and keeping what comes before a handler is set
+    (Unattended decisions); `ToolkitCore` joins the menu model's flush and
+    the desktop's requests to the turn's messages, and its `Replay` to a
+    session's, before `AppendTransactions` splits them into transactions of
+    at most 4,096 changes (toolkit-demo R54), never after a `commit` of
+    their own; it no longer ends at the
+    last window (R46), closes every window and returns 0 after an accepted
+    `quit` (R47), and destroys every window, and so every `Image`, before
+    the `Application`'s state goes. `ports.h` gains `IconFiles`
+    (`Read(path) -> bytes`, at most 40 KiB).
   - `sys/`: `ConnectPlatform` moves a connection on fd 3 (a connected
     `SOCK_SEQPACKET` socket) with `F_DUPFD_CLOEXEC` and closes 3, else
     connects to the app socket with `SOCK_CLOEXEC`, leaving any other fd
-    3 open, and calls `prctl(PR_SET_DUMPABLE, 0)` (R7); `FileIcons` opens an
-    icon file with `O_NOFOLLOW | O_NONBLOCK`, and `fstat` refuses anything
-    but a regular file.
+    3 open, and calls `prctl(PR_SET_DUMPABLE, 0)` (R7); `FileIcons` opens an icon file with `O_NOFOLLOW | O_NONBLOCK`,
+    and `fstat` refuses anything but a regular file.
 - **Entry points:** the public headers and `toolkit.h`; `api/testing.h`
   for tests.
 
@@ -1114,3 +1133,7 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Toolkit | fd 3 moved close-on-exec; apps not dumpable | rebuild-4 entry 29 (spike-1 security-reviewer 1, 2, bug-reviewer 7) |
 | 2026-11-29 | Toolkit | `ConnectPlatform` closes fd 3 only when it was the connection; the app socket's connection is `SOCK_CLOEXEC` | rebuild-4 entry 29 (spike-spec-2 spec-reviewer 2) |
 | 2026-11-29 | Toolkit | `ToolkitCore` destroys every window, and so every `Image`, before the `Application`'s state goes; `Run` sends once before it waits | rebuild-4 entry 28 |
+| 2026-11-29 | Toolkit | `Menu::Remove` removes that menu alone: later menus keep their keys and items, and are sent again at their new places after one `remove-menu` from the removed index; `Application` has no `RemoveMenu` | rebuild-4 entry 30 (spike-1 bug-reviewer 3, 15, resource-leak-reviewer 2) |
+| 2026-11-29 | Toolkit | `Application` reaches its internals through `detail::CoreAccess` alone, which has one named call for each thing `Image`, `Menu` and `MenuItem` reach (`Menus`, `RemoveMenu`, `Sealer`, `Files`, `Icons`, `Images`) in place of `Of(Application &)` returning the core: the menus and the icon cache are the application's own state, which the core reaches only through `AppEvents` | rebuild-4 entry 30 (spike-design-1 architecture-reviewer 5) |
+| 2026-11-29 | Toolkit | The menu model's flush and replay join a turn's or a session's messages before they are split into transactions (toolkit-demo R54), not "in the turn's transaction"; `AppEvents` gains `FlushMenus`, `ReplayMenus` and `Picked`; `set-app` is part of the menu model, so a new session is sent it too | rebuild-4 entry 30 (R50) |
+| 2026-11-29 | Icons | The toolkit's icon cache: at most 64 icons by `(folder, name, size)`, the least recently used dropped; an image shows its icon again only when the scale changes the raster | rebuild-4 entry 31 (spike-1 performance-reviewer 4) |

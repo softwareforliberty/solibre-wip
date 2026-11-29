@@ -327,11 +327,12 @@ Result SetRowHeight(NodeState &node, int height) {
 }
 
 Result SetPixels(NodeState &node, std::shared_ptr<const SealedPixels> pixels,
-                 int width, int height) {
+                 int width, int height, bool alpha) {
   return node.Edit([&](Properties &record) {
     record.pixels = std::move(pixels);
     record.pixel_width = static_cast<std::uint32_t>(width);
     record.pixel_height = static_cast<std::uint32_t>(height);
+    record.alpha = alpha;
   });
 }
 

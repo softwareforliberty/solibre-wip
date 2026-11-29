@@ -439,7 +439,8 @@ developer through `make run` and `make smoke-test`.
   the error [Toolkit API](#toolkit-api)'s `Error` row names for that rule
   and changes nothing.
 - **R50:** On a new session (toolkit-demo R54), the toolkit also sends the
-  menus and `set-app` again, in that transaction.
+  menus and `set-app` again, in the replay's transactions (toolkit-demo
+  R54).
 - **R51:** `Application::Scale`, `ScreenSize`, `BundleFolder` and
   `OnEnvironment` give the latest `environment`; `Image::SetPixels` takes an alpha mode, sending
   premultiplied pixels with `alpha` true. `Connect` returns once the first
@@ -763,8 +764,8 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`, `RemoveMenu`; `Scale()`, `ScreenSize()` (the screen's size in units), `BundleFolder()` (`environment`'s `bundle`), `OnEnvironment` |
-| `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `Remove`, `SetTitle` |
+| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`; `Scale()`, `ScreenSize()` (the screen's size in units), `BundleFolder()` (`environment`'s `bundle`), `OnEnvironment` |
+| `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`; `Remove`, which removes this menu alone, destroying it and its items: later menus move up one place, their objects and items still valid |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
 | `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |
 | `Window` | `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
@@ -989,6 +990,10 @@ then K, which needs no grab (source: research/command-key.md).
 - **Unattended decision (R46):** R46 replaces only toolkit-demo R57's first
   sentence, so `Application::LastFailure()` and "the library never prints"
   stand. Not chosen: striking all of R57.
+- **Unattended decision (R50):** R50 says the menus and `set-app` are sent
+  "in the replay's transactions (toolkit-demo R54)", since a replay of
+  more than 4,096 changes is several transactions. Not chosen: keeping
+  "in that transaction".
 
 ## Open questions
 
@@ -1048,3 +1053,6 @@ None.
 | 2026-11-29 | R46, Assumptions | R46 replaces only toolkit-demo R57's first sentence; the rest of R57 stands. Unattended decision, not chosen: striking all of R57 | rebuild-4 entry 28 (Spec changes waiting on the main agent, item 1) |
 | 2026-11-29 | R51, Toolkit API | `Application::ScreenSize` and `BundleFolder` give the latest `environment`'s size and `bundle` | rebuild-4 entry 28 (spike-1 architecture-reviewer 10) |
 | 2026-11-29 | R68 | The toolkit's tests cover the Toolkit API's additions that no requirement id names | rebuild-4 entry 28 (spike-spec-3 spec-reviewer 4) |
+| 2026-11-29 | R50, Assumptions | R50 says "in the replay's transactions (toolkit-demo R54)". Unattended decision, not chosen: keeping "in that transaction" | rebuild-4 entry 30 (Spec changes waiting on the main agent, item 2) |
+| 2026-11-29 | Toolkit API | `Menu::Remove` removes that menu alone, later ones staying valid | rebuild-4 entry 30 (spike-1 bug-reviewer 15, resource-leak-reviewer 2) |
+| 2026-11-29 | Toolkit API | `Application::RemoveMenu` goes; `Menu::Remove` removes one menu | rebuild-4 entry 30 (spike-spec-1 spec-reviewer 7) |

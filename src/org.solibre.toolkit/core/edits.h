@@ -86,7 +86,7 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result CheckRoom(const NodeState &node, std::size_t more);
 [[nodiscard]] Result SetPixels(NodeState &node,
                                std::shared_ptr<const SealedPixels> pixels,
-                               int width, int height);
+                               int width, int height, bool alpha);
 
 /// Puts `next` where `old_child`, a child of `parent` or null, was, which
 /// goes first. When `next` cannot join, `old_child` is put back.

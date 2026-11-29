@@ -18,9 +18,11 @@
 
 namespace solibre::toolkit {
 
+class Menu;
+
 namespace detail {
 class Connector;
-class PixelSealer;
+class CoreAccess;
 class Platform;
 }  // namespace detail
 
@@ -80,6 +82,14 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// The library prints nothing itself.
   [[nodiscard]] std::string LastFailure() const;
 
+  /// Adds a further menu after the others, which the application owns until
+  /// `Menu::Remove`, and gives a reference to it. The menus are sent at the
+  /// next transaction, and again to a new worker (R49, R50). At most 8, with
+  /// a title of 1 to 64 bytes of display text: `Error::kTooManyMenus` or
+  /// `Error::kMenuTitleInvalid` otherwise, changing nothing.
+  [[nodiscard]] std::expected<std::reference_wrapper<Menu>, Error> AddMenu(
+      std::string title);
+
   /// Ends `Run` with `code` once the turn in which it was called ends. The
   /// first code stands.
   void Quit(int code);
@@ -99,7 +109,7 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   CreateWindow(std::string title, Size size, Size minimum, bool resizable);
 
  private:
-  friend class Image;
+  friend class detail::CoreAccess;
   friend class detail::Connector;
 
   struct Impl;
@@ -109,7 +119,6 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   // `Attach`, then the wait for the first `environment` that `Connect` makes.
   [[nodiscard]] std::expected<void, Error> AttachAndAwait(
       std::unique_ptr<detail::Platform> platform);
-  [[nodiscard]] detail::PixelSealer *Sealer() const;
 
   std::unique_ptr<Impl> impl_;
 };

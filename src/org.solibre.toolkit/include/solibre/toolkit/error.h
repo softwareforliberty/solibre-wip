@@ -81,6 +81,9 @@ enum class Error : std::uint8_t {
   kShortcutRepeated,
   /// A window smaller than its kind allows.
   kWindowTooSmall,
+  /// An icon whose size is not 1 to 48 units, whose name is not a file name,
+  /// or whose rasters cannot be read or are another size (desktop R37).
+  kIconUnreadable,
 };
 
 }  // namespace solibre::toolkit

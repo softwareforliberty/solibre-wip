@@ -9,7 +9,7 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `OnEnvironment`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
+| `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `OnEnvironment`; `AddMenu(title) → Menu`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
 | `Window` | `SetContent`; `Close`; `OnClose(→ bool)`; `OnResized(size)` |
 | `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
@@ -19,7 +19,9 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | `ScrollView` | `SetContent` |
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)` |
 | `ProgressBar` | an indeterminate bar animated by the scene worker |
-| `Image` | `SetPixels` |
+| `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`, `Remove` (this menu alone) |
+| `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
+| `Image` | `SetPixels(pixels, width, height, alpha)`; `SetIcon(folder, name, size)` |
 
 `Column` and `Row` are boxes of direction `column` and `row`; `Box` places its
 children by their `x` and `y`. Widgets are owned by their parent through

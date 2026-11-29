@@ -1,5 +1,6 @@
 #include <solibre/toolkit/application.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -8,16 +9,22 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/image.h>
+#include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/events.h"
+#include "core/icons.h"
+#include "core/menu_model.h"
 #include "core/platform.h"
 #include "core/ports.h"
 #include "core/toolkit_core.h"
 #include "core/window_model.h"
+#include "core_access.h"
 #include "window_node.h"
 
 namespace solibre::toolkit {
@@ -39,6 +46,12 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
 
   void OnEnvironment(const Environment &next) override {
     environment = next;
+    // Each icon is shown again at the new scale, before the app hears of it.
+    for (Image *image : images.Copy()) {
+      if (images.Has(*image)) {
+        image->Rescale(environment.scale);
+      }
+    }
     if (on_environment) {
       // A copy, as the handler may set another in its place.
       const auto handler = on_environment;
@@ -68,6 +81,16 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
     }
   }
 
+  [[nodiscard]] std::vector<detail::Outbound> FlushMenus() override {
+    return menus.Flush();
+  }
+
+  [[nodiscard]] std::vector<detail::Outbound> ReplayMenus() override {
+    return menus.Replay();
+  }
+
+  void Picked(std::uint32_t item) override { menus.Picked(item); }
+
   std::unique_ptr<detail::Platform> platform;
   std::unique_ptr<detail::ToolkitCore> core;
   Environment environment;
@@ -75,6 +98,11 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   std::function<void()> on_reopen;
   std::function<void()> on_settings;
   std::function<void(const Environment &)> on_environment;
+  detail::MenuModel menus;
+  std::vector<std::unique_ptr<Menu>> menu_objects;
+  detail::IconCache icons;
+  // The images that show an icon, which each environment shows again.
+  detail::ImageSet images;
   // Last, so that the windows go first: they are registered with the core.
   std::map<std::uint32_t, std::unique_ptr<Window>> windows;
 };
@@ -116,8 +144,38 @@ std::expected<void, Error> Application::AttachAndAwait(
   return {};
 }
 
-detail::PixelSealer *Application::Sealer() const {
-  return impl_->platform ? &impl_->platform->Sealer() : nullptr;
+detail::MenuModel &detail::CoreAccess::Menus(Application &application) {
+  return application.impl_->menus;
+}
+
+void detail::CoreAccess::RemoveMenu(Application &application, Menu &menu) {
+  auto &objects = application.impl_->menu_objects;
+  const auto found = std::ranges::find_if(
+      objects, [&menu](const auto &each) { return each.get() == &menu; });
+  if (found == objects.end()) {
+    return;
+  }
+  application.impl_->menus.RemoveMenu(menu.key_);
+  objects.erase(found);
+}
+
+detail::PixelSealer *detail::CoreAccess::Sealer(
+    const Application &application) {
+  return application.impl_->platform ? &application.impl_->platform->Sealer()
+                                     : nullptr;
+}
+
+detail::IconFiles *detail::CoreAccess::Files(const Application &application) {
+  return application.impl_->platform ? &application.impl_->platform->Icons()
+                                     : nullptr;
+}
+
+detail::IconCache &detail::CoreAccess::Icons(Application &application) {
+  return application.impl_->icons;
+}
+
+detail::ImageSet &detail::CoreAccess::Images(Application &application) {
+  return application.impl_->images;
 }
 
 int Application::Run() {
@@ -144,11 +202,8 @@ void Application::OnReopen(std::function<void()> handler) {
 }
 
 void Application::OnSettings(std::function<void()> handler) {
-  const bool settings = static_cast<bool>(handler);
+  impl_->menus.SetSettings(static_cast<bool>(handler));
   impl_->on_settings = std::move(handler);
-  if (impl_->core) {
-    impl_->core->AnnounceSettings(settings);
-  }
 }
 
 double Application::Scale() const { return impl_->environment.scale; }
@@ -162,6 +217,17 @@ std::string Application::BundleFolder() const {
 void Application::OnEnvironment(
     std::function<void(const Environment &)> handler) {
   impl_->on_environment = std::move(handler);
+}
+
+std::expected<std::reference_wrapper<Menu>, Error> Application::AddMenu(
+    std::string title) {
+  const auto key = impl_->menus.AddMenu(std::move(title));
+  if (!key) {
+    return std::unexpected(key.error());
+  }
+  // The constructor is private to this class, so make_unique cannot call it.
+  impl_->menu_objects.push_back(std::unique_ptr<Menu>(new Menu(*this, *key)));
+  return std::ref(*impl_->menu_objects.back());
 }
 
 void Application::Post(std::function<void()> function) {

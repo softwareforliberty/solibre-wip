@@ -93,6 +93,9 @@ struct Properties {
   std::uint32_t pixel_width = 0;
   /// A surface's height in pixels.
   std::uint32_t pixel_height = 0;
+  /// Whether a surface's pixels are premultiplied ARGB, drawn over what lies
+  /// below, and not opaque (R41).
+  bool alpha = false;
 };
 
 /// The kinds of node, as the scene names them.

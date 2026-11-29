@@ -254,6 +254,17 @@ struct Animation {
   bool alternate = false;
 };
 
+/// How the pixels of an image carry their alpha (desktop R41).
+enum class Alpha : std::uint8_t {
+  /// `0x00RRGGBB`: drawn opaque.
+  kOpaque,
+  /// `0xAARRGGBB` with the colour as it is: drawn over what lies below.
+  kStraight,
+  /// `0xAARRGGBB` with each colour multiplied by the alpha: drawn over what
+  /// lies below.
+  kPremultiplied,
+};
+
 /// What the app learns of the screen it is on (desktop R51).
 struct Environment {
   /// The scale of the screen: 1 is one device pixel to a unit.

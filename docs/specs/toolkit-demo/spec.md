@@ -481,6 +481,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   transaction may hold, in as many as it takes, each ending in a `commit`),
   with nothing from the app. A new worker's fields have had no
   edit, so each `set-field` of that transaction has `seen` 0 (R35).
+  Now: desktop R50: the app's menus and `set-app` are sent again in these
+  transactions, after the windows' messages.
 - **R55:** Callbacks run on the thread that runs `Application::Run`; every
   call but `Application::Post` must come from that thread. `Post` may come
   from any thread and runs its function on that thread, in order.
@@ -832,7 +834,7 @@ at the next commit (R52).
 | `ScrollView` | `SetContent` |
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
 | `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
-| `Image` | `SetPixels` |
+| `Image` | `SetPixels` (Now: desktop R41, R51: with an `Alpha` mode, and `SetIcon(folder, name, size)`, R37, R42) |
 
 An application connects once: a second `Connect` returns an error and
 changes nothing. On `close`, the toolkit calls the window's `OnClose`; with no handler, or
@@ -1177,3 +1179,4 @@ None.
 | 2026-11-28 | R5, Messages | A `Now: desktop R32` line on R5 and a `Now: desktop R13` note on the demo's start message: an `app` node names any found app. | desktop R67 (rebuild-3 entry 20). |
 | 2026-11-28 | R8, R9, App interface, Worker interface | `Now: desktop R34, R42` lines: `app` and `worker` are version 3; the test client speaks it. | desktop R67 (rebuild-3 entry 22). |
 | 2026-11-29 | R57, R58 | `Now: desktop R46` and `Now: desktop R46, R58` lines: the last window closing, or the demo's window, no longer ends `Run` or exits the demo | desktop R67 (rebuild-4 entry 28). |
+| 2026-11-29 | R54, Toolkit API | A `Now: desktop R50` line on R54 (the menus and `set-app` join the replay) and a note on the `Image` row (`Alpha`, `SetIcon`) | desktop R67 (rebuild-4 entries 30 and 31). |

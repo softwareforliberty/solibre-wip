@@ -1,0 +1,208 @@
+// Covers: desktop R27, R49, R50, R65
+//
+// An app's further menus through the public API, over a fake worker: what
+// each call sends, what each rule gives and changes nothing of, the menus sent
+// again on a new session, and `picked` calling its item's handler.
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/application.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/menu.h"
+
+// The numbers are the menu Limits and arbitrary values in them.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Error;
+using solibre::toolkit::Menu;
+using solibre::toolkit::MenuItem;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+
+Menu &AddMenu(Harness &harness, const std::string &title) {
+  auto menu = harness.App().AddMenu(title);
+  Expect(menu.has_value());
+  return menu->get();
+}
+
+MenuItem &AddItem(Menu &menu, const std::string &title,
+                  const std::string &shortcut = "") {
+  auto item = menu.AddItem(title, shortcut);
+  Expect(item.has_value());
+  return item->get();
+}
+
+// Covers: desktop R49: the menus are sent at the next transaction, whole,
+// each once.
+void TestMenusAreSentInTheNextTransactionWithTheirItems() {
+  Harness harness;
+  Menu &file = AddMenu(harness, "File");
+  MenuItem &open = AddItem(file, "Open", "Super+O");
+  Expect(file.AddSeparator().has_value());
+  Expect(open.SetEnabled(false).has_value());
+  Menu &edit = AddMenu(harness, "Edit");
+  Expect(edit.SetTitle("Change").has_value());
+
+  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+
+  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(0).menu == 0 && sets.at(0).title == "File");
+  Expect(sets.at(0).items.size() == 2);
+  Expect(sets.at(0).items.at(0).title == "Open");
+  Expect(!sets.at(0).items.at(0).enabled);
+  Expect(sets.at(0).items.at(0).shortcut == "Super+O");
+  Expect(sets.at(0).items.at(1).item == 0);
+  Expect(sets.at(1).menu == 1 && sets.at(1).title == "Change");
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+}
+
+// Covers: desktop R49: a rule broken gives its error, and nothing is sent of
+// the call.
+void TestACallThatBreaksARuleGivesItsErrorAndSendsNothing() {
+  Harness harness;
+  Menu &menu = AddMenu(harness, "Menu");
+  MenuItem &item = AddItem(menu, "Item", "Super+K");
+  Expect(Is(harness.App().AddMenu(""), Error::kMenuTitleInvalid));
+  Expect(Is(menu.SetTitle(std::string(65, 'x')), Error::kMenuTitleInvalid));
+  Expect(Is(menu.AddItem("Other", "Super+Q"), Error::kShortcutInvalid));
+  Expect(Is(menu.AddItem("Other", "Super+K"), Error::kShortcutRepeated));
+  Expect(Is(menu.AddItem(std::string(65, 'x')), Error::kMenuItemInvalid));
+  Expect(Is(item.SetShortcut("Super+W"), Error::kShortcutInvalid));
+  Expect(Is(item.SetTitle(std::string(65, 'x')), Error::kMenuItemInvalid));
+  for (int each = 0; each < 7; ++each) {
+    Expect(harness.App().AddMenu("Menu").has_value());
+  }
+  Expect(Is(harness.App().AddMenu("Ninth"), Error::kTooManyMenus));
+  for (int each = 0; each < 31; ++each) {
+    Expect(menu.AddItem("Item").has_value());
+  }
+  Expect(Is(menu.AddItem("Last"), Error::kTooManyMenuItems));
+
+  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+
+  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  Expect(sets.size() == 8);
+  Expect(sets.at(0).items.size() == 32);
+  Expect(sets.at(0).items.at(0).title == "Item");
+  Expect(sets.at(0).items.at(0).shortcut == "Super+K");
+}
+
+// Covers: desktop R49 (S24): a menu removed goes alone; a later menu's objects
+// are still the app's, and the worker is sent that menu at its new place.
+void TestRemovingAMenuLeavesTheLaterMenusAndTheirObjectsValid() {
+  Harness harness;
+  Menu &first = AddMenu(harness, "First");
+  Menu &second = AddMenu(harness, "Second");
+  Menu &third = AddMenu(harness, "Third");
+  MenuItem &kept = AddItem(third, "Kept");
+  // The menus are sent in the first turn, and changed in the second.
+  harness.App().Post([&] {
+    harness.App().Post([&] {
+      second.Remove();
+      Expect(kept.SetTitle("Still").has_value());
+      Expect(third.AddItem("More").has_value());
+      Expect(first.SetTitle("Same").has_value());
+    });
+  });
+
+  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+
+  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  Expect(sets.size() == 5);
+  const auto removes = SentOf<app::RemoveMenu>(harness.Platform());
+  Expect(removes.size() == 1 && removes.at(0).menu == 1);
+  Expect(sets.at(3).menu == 0 && sets.at(3).title == "Same");
+  Expect(sets.at(4).menu == 1 && sets.at(4).title == "Third");
+  Expect(sets.at(4).items.size() == 2);
+  Expect(sets.at(4).items.at(0).title == "Still");
+  Expect(sets.at(4).items.at(1).title == "More");
+  Expect(harness.Platform().Count<app::Commit>() == 2);
+}
+
+// Covers: desktop R50: a new session is sent the menus and `set-app` again.
+void TestANewSessionIsSentTheMenusAndSetAppAgain() {
+  Harness harness;
+  Menu &menu = AddMenu(harness, "Menu");
+  AddItem(menu, "Item", "Super+K");
+  harness.App().OnSettings([] {});
+
+  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
+
+  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(1).title == "Menu" && sets.at(1).items.size() == 1);
+  const auto settings = SentOf<app::SetApp>(harness.Platform());
+  Expect(settings.size() == 2);
+  Expect(settings.at(0).settings && settings.at(1).settings);
+}
+
+// Covers: desktop R49: `picked` calls the handler of its item, and an item
+// that is not the app's calls none.
+void TestAPickedItemCallsItsHandler() {
+  Harness harness;
+  Menu &menu = AddMenu(harness, "Menu");
+  MenuItem &first = AddItem(menu, "First");
+  MenuItem &second = AddItem(menu, "Second");
+  int firsts = 0;
+  int seconds = 0;
+  first.OnPicked([&firsts] { ++firsts; });
+  second.OnPicked([&seconds] { ++seconds; });
+
+  // Items are numbered from 1 in the order they were added.
+  Expect(harness.Run({Messages({app::Picked{1}, app::Picked{2}, app::Picked{1},
+                                app::Picked{99}})}) == 1);
+
+  Expect(firsts == 2 && seconds == 1);
+}
+
+// Covers: desktop R49: a handler may remove its own menu.
+void TestAHandlerMayRemoveItsOwnMenu() {
+  Harness harness;
+  Menu &menu = AddMenu(harness, "Menu");
+  MenuItem &item = AddItem(menu, "Item");
+  int picked = 0;
+  item.OnPicked([&] {
+    ++picked;
+    menu.Remove();
+  });
+
+  Expect(harness.Run({Messages({app::Picked{1}, app::Picked{1}})}) == 1);
+
+  Expect(picked == 1);
+}
+
+// Covers: desktop R49: menus can be made before the application is connected,
+// and are sent once it is.
+void TestAnUnconnectedApplicationTakesMenus() {
+  solibre::toolkit::Application application;
+  auto menu = application.AddMenu("Menu");
+  Expect(menu.has_value());
+  Expect(menu->get().AddItem("Item").has_value());
+  Expect(Is(application.AddMenu(""), Error::kMenuTitleInvalid));
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestMenusAreSentInTheNextTransactionWithTheirItems();
+  TestACallThatBreaksARuleGivesItsErrorAndSendsNothing();
+  TestRemovingAMenuLeavesTheLaterMenusAndTheirObjectsValid();
+  TestANewSessionIsSentTheMenusAndSetAppAgain();
+  TestAPickedItemCallsItsHandler();
+  TestAHandlerMayRemoveItsOwnMenu();
+  TestAnUnconnectedApplicationTakesMenus();
+  return check_status();
+}

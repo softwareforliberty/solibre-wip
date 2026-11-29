@@ -13,6 +13,7 @@
 
 #include "core/ports.h"
 #include "event_fd_waker.h"
+#include "file_icons.h"
 #include "kit/unique_fd.h"
 #include "memfd_sealer.h"
 #include "socket_transport.h"
@@ -29,6 +30,7 @@ class SocketPlatform final : public Platform {
   [[nodiscard]] Clock &Time() override { return clock_; }
   [[nodiscard]] Waker &Wakeup() override { return waker_; }
   [[nodiscard]] PixelSealer &Sealer() override { return sealer_; }
+  [[nodiscard]] IconFiles &Icons() override { return icons_; }
 
   /// Polls the socket and the wake, with a timeout that never ends before
   /// `deadline`, then reads every whole message that came. The connection has
@@ -42,6 +44,7 @@ class SocketPlatform final : public Platform {
   SteadyClock clock_;
   EventFdWaker waker_;
   MemfdSealer sealer_;
+  FileIcons icons_;
 };
 
 /// A platform over a connection to the socket at `path`;

@@ -86,10 +86,6 @@ void ToolkitCore::CloseAll() {
   }
 }
 
-void ToolkitCore::AnnounceSettings(bool settings) {
-  requests_.push_back({app::SetApp{settings}, nullptr});
-}
-
 bool ToolkitCore::AwaitEnvironment() {
   while (!environment_seen_) {
     if (Turn(platform_->Wait(std::nullopt))) {
@@ -158,6 +154,8 @@ void ToolkitCore::OnSession(const app::Session &session) {
     }
     std::ranges::move(model->Replay(), std::back_inserter(replay));
   }
+  // The menus join the windows' messages before the split (R50).
+  std::ranges::move(app_->ReplayMenus(), std::back_inserter(replay));
   AppendTransactions(std::move(replay), answer);
   joined_ = true;
   changes_.Reset();
@@ -191,6 +189,8 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     app_->OnReopen();
   } else if (std::holds_alternative<app::Settings>(message)) {
     app_->OnSettings();
+  } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
+    app_->Picked(picked->item);
   } else {
     dispatch_.Handle(message);
   }
@@ -218,8 +218,7 @@ void ToolkitCore::Flush() {
       std::ranges::move(model->Flush(), std::back_inserter(transaction));
     }
   }
-  std::ranges::move(std::exchange(requests_, {}),
-                    std::back_inserter(transaction));
+  std::ranges::move(app_->FlushMenus(), std::back_inserter(transaction));
   for (const std::uint32_t id : closing_) {
     const auto found = windows_.find(id);
     if (found != windows_.end() && found->second->Created()) {
