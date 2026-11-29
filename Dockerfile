@@ -292,6 +292,16 @@ ln -s /usr/bin/clang-format-18 /usr/local/bin/clang-format
 git config --system --add safe.directory /os
 EOT
 
+# The rasteriser of the icons (desktop R44): librsvg 2.58.0 of Ubuntu 24.04,
+# in a layer of its own so that the layers above are not made again.
+# hadolint ignore=DL3008
+RUN <<EOT
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends librsvg2-bin=2.58.0+dfsg-1ubuntu0.1
+rm -rf /var/lib/apt/lists/*
+EOT
+
 WORKDIR /os
 
 # A build environment, not a service: there is nothing to health-check.

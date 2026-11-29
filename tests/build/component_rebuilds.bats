@@ -1,4 +1,4 @@
-# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48, toolkit-demo R7, R62
+# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48, toolkit-demo R7, R62, desktop R43, R61
 #
 # Needs `make build` first, the vendor volumes and the volume of intermediate
 # files. `make -n` names the work folders a build would remake, each by its
@@ -575,4 +575,24 @@ image_remade() {
     [[ "$(probe "${file}")" == "demo " ]]
   done
   [[ "$(probe src/org.solibre.demo/manifest.kdl)" == "" ]]
+}
+
+# Prints the rasters a build would make, as their names, sorted, on one line.
+rasterised() {
+  plan | grep -oE -- '-o build/obj/icons/[^ ]+\.png' \
+    | sed -E 's|.*/([^/]+)\.png$|\1|' | LC_ALL=C sort | tr '\n' ' '
+}
+
+# Covers: desktop R43, R61
+@test "nothing is rasterised when nothing changed, and an edited SVG rerasterises its own two rasters alone" {
+  local file=src/org.solibre.demo/icons/demo.svg reference
+
+  [[ "$(rasterised)" == "" ]]
+  reference="$(mktemp)"
+  touch -r "${file}" "${reference}"
+  touch "${file}"
+  [[ "$(rasterised)" == "demo-1x demo-2x " ]]
+  touch -r "${reference}" "${file}"
+  rm -f "${reference}"
+  [[ "$(rasterised)" == "" ]]
 }

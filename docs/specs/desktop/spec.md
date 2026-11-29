@@ -404,8 +404,10 @@ developer through `make run` and `make smoke-test`.
   Python's standard library, turns it into the PAM. It takes 8-bit RGBA
   (PNG colour type 6, straight alpha) as it is, and gives 8-bit RGB
   (colour type 2), which `rsvg-convert` writes for a fully opaque image,
-  alpha 255 (source: research/rsvg-convert.md). Any other PNG fails the
-  step with `icongen: <png path>: unsupported PNG`. A no-change build runs no
+  alpha 255 (source: research/rsvg-convert.md). Any other PNG, and one whose
+  pixel data is damaged, fails the step with
+  `icongen: <png path>: unsupported PNG`, and a PNG that can't be read with
+  `icongen: <png path>: <the system's reason>`, both with exit 1. A no-change build runs no
   rasterising; editing an SVG rerasterises only it.
 - **R44:** The dev image gains `rsvg-convert` from Ubuntu 24.04's
   `librsvg2-bin` (librsvg 2.58.0), pinned as its other packages are
@@ -1076,3 +1078,4 @@ None.
 | 2026-11-29 | R51, Toolkit API | The desktop's messages before their handler are kept from `Connect` on and given when it is set: each found app, each app's latest state, the latest focused set | rebuild-4 entry 33 (spike S8: spike-1 spec-reviewer 11, architecture-reviewer 6) |
 | 2026-11-29 | R51, Toolkit API | A `dismiss` before `OnDismiss` is set is dropped | rebuild-4 entry 33 (spike S31: spike-spec-1 spec-reviewer 6) |
 | 2026-11-29 | Toolkit API | `Desktop::RaiseWindow`, `CreateWindow` and `CreateMenuWindow` in the table; `kTooManyMenuWindows` becomes `kTooManyDesktopWindows`, also for a second `bar` or `dock` | rebuild-4 entry 33 (spike-1 spec-reviewer 4, 9) |
+| 2026-11-29 | R43 | A damaged PNG fails with the same line as an unsupported one; a PNG that can't be read fails with the system's reason; both exit 1, never a traceback | rebuild-4 entry 34 |

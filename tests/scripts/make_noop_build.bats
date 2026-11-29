@@ -1,6 +1,6 @@
 # Covers: filesystem-hierarchy R14, R16, R20, R38, console-shell R13, R15,
 # process-identities R2, R20, gui-toolchain R1, R4, R5, R6, R14, R15, R33, R34,
-# R35, R40
+# R35, R40, desktop R43, R61
 # shellcheck disable=SC2016 # The stand-ins' make and shell expand the variables.
 #
 # Builds the init, the components, the initramfs, the UKI and the disk image
@@ -1602,6 +1602,55 @@ sysroot=build/obj/toolchain/sysroot
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
   [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
+}
+
+# Covers: desktop R43, R61
+@test "a build runs no rasterising when nothing changed, and an edited SVG rerasterises only its own two rasters" {
+  [[ -s build/obj/bundles/org.solibre.demo/icons/demo-1x.pam ]]
+  [[ -s build/obj/bundles/org.solibre.demo/icons/demo-2x.pam ]]
+
+  run build
+  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+
+  touch src/org.solibre.demo/icons/demo.svg
+  run build
+  [[ "$(grep -c '^rsvg-convert ' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep -c 'tools.icongen' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+
+  run build
+  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+}
+
+# Covers: desktop R43, R45
+@test "the desktop's and Files' icons rasterise to PAM files of the sizes of their SVGs, once" {
+  local icons=(org.solibre.desktop/app:48 org.solibre.files/files:48
+    org.solibre.files/folder:16 org.solibre.files/document:16)
+  local entry bundle name side goals=() file
+
+  for entry in "${icons[@]}"; do
+    bundle="${entry%%/*}"
+    name="${entry#*/}"
+    name="${name%%:*}"
+    goals+=("build/obj/bundles/${bundle}/icons/${name}-1x.pam"
+      "build/obj/bundles/${bundle}/icons/${name}-2x.pam")
+    [[ "$(grep -c '<text' "src/${bundle}/icons/${name}.svg")" -eq 0 ]]
+  done
+  run build "${goals[@]}"
+  [[ "${status}" -eq 0 ]]
+  for entry in "${icons[@]}"; do
+    bundle="${entry%%/*}"
+    name="${entry#*/}"
+    side="${name##*:}"
+    name="${name%%:*}"
+    file="build/obj/bundles/${bundle}/icons/${name}-1x.pam"
+    [[ "$(head -n 2 "${file}" | tail -n 1)" == "WIDTH ${side}" ]]
+    file="build/obj/bundles/${bundle}/icons/${name}-2x.pam"
+    [[ "$(head -n 2 "${file}" | tail -n 1)" == "WIDTH $((side * 2))" ]]
+  done
+
+  run build "${goals[@]}"
+  [[ "${output}" != *rsvg-convert* ]]
 }
 
 # Covers: toolkit-demo R7

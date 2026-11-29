@@ -89,6 +89,13 @@ readonly PYTHON=/opt/solibre-python/bin/python
   [[ "${output}" == *"0.37.0"* ]]
 }
 
+# Covers: desktop R44
+@test "rsvg-convert runs, and is librsvg 2.58.0" {
+  run rsvg-convert --version
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "rsvg-convert version 2.58.0" ]]
+}
+
 # Covers: console-shell R16
 @test "gpg runs" {
   run gpg --version

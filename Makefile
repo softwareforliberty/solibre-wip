@@ -281,6 +281,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DISPLAY_BUNDLE    := org.solibre.display
     TOOLKIT_BUNDLE    := org.solibre.toolkit
     DEMO_BUNDLE       := org.solibre.demo
+    DESKTOP_BUNDLE    := org.solibre.desktop
+    FILES_BUNDLE      := org.solibre.files
     # The built-in user's name (desktop R3), which init and Files are built with.
     BUILT_IN_USER     := user
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
@@ -824,6 +826,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TOOLKIT_BUNDLE)/api,application.cc window.cc)
     TEST_SUBJECT_toolkit-api/test_widget := \
         src/$(TOOLKIT_BUNDLE)/api/widget.cc,src/$(TOOLKIT_BUNDLE)/core/looks.cc
+    TEST_SUBJECT_toolkit-api/test_desktop := src/$(TOOLKIT_BUNDLE)/api/desktop.cc
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
         src/$(DEMO_BUNDLE),demo_window.cc run_demo.cc)
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
@@ -1176,7 +1179,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _test: _c-tests
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
-		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/imagecmp
+		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/imagecmp \
+		tests/icongen
 	$(PYBIN)/coverage report
 
     # The compile flags the gate's C checks share with the build.
@@ -3183,6 +3187,46 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _toolkit
     _toolkit: $(DIGESTS)/toolkit $(TOOLKIT_FILE) $(BUNDLES)/$(TOOLKIT_BUNDLE)/manifest.kdl
 
+    # ── Icons (desktop R43, R44, R45, R61) ────────────────────────────────────
+    # An icon is an SVG file in its bundle's icons/ folder. The build
+    # rasterises it on the host, at 1x and 2x, with rsvg-convert to a PNG and
+    # tools.icongen to the PAM the bundle ships, so no SVG code runs in the OS.
+    # A list is `name:size` for each icon, the size in units. A raster's PAM
+    # follows its stamp with an empty recipe, as other installed files do, so
+    # an SVG touched to the same raster bytes leaves the PAM alone and the
+    # image is not remade; the stamp follows the SVG and the tools alone.
+    ICONGEN_SRC := $(wildcard tools/icongen/*.py tools/imagecmp/*.py)
+    icon_name = $(word 1,$(subst :, ,$(1)))
+    icon_size = $(word 2,$(subst :, ,$(1)))
+    icon_files = $(foreach i,$(1),icons/$(call icon_name,$(i))-1x.pam:0644 \
+        icons/$(call icon_name,$(i))-2x.pam:0644)
+
+    define ICON_RASTER
+    $(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam: $$(call stamped,icon-$(1)-$(2)-$(3)x)
+	$$(NO_COMMAND)
+
+    $$(call stamped,icon-$(1)-$(2)-$(3)x): src/$(1)/icons/$(2).svg $$(ICONGEN_SRC) \
+        $$(call missing,$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam)
+	mkdir -p $(BUNDLES)/$(1)/icons $(OBJ)/icons/$(1) $$(dir $$@)
+	rsvg-convert --width $(4) --height $(4) $$< -o $(OBJ)/icons/$(1)/$(2)-$(3)x.png
+	$(PYBIN)/python -m tools.icongen $(OBJ)/icons/$(1)/$(2)-$(3)x.png \
+		$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam.new \
+		|| { rm -f $(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam.new; exit 1; }
+	$$(call INSTALL_TO,$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam) && touch $$@
+    endef
+
+    define ICON_RASTERS
+    $(call ICON_RASTER,$(1),$(call icon_name,$(2)),1,$(call icon_size,$(2)))
+    $(call ICON_RASTER,$(1),$(call icon_name,$(2)),2,$(shell expr $(call icon_size,$(2)) \* 2))
+    endef
+
+    DEMO_ICONS    := demo:48
+    DESKTOP_ICONS := app:48
+    FILES_ICONS   := files:48 folder:16 document:16
+    $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
+    $(foreach i,$(DESKTOP_ICONS),$(eval $(call ICON_RASTERS,$(DESKTOP_BUNDLE),$(i))))
+    $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
+
     # ── The demo (toolkit-demo R4, R61, R62) ──────────────────────────────────
     # An app of the built-in application bundle that links the toolkit by its
     # bundle folder, so it relinks only when the toolkit's digest changes. Its
@@ -3193,7 +3237,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DEMO_WORK        := $(OBJ)/demo
     DEMO_COMMAND     := demo
     DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
-    DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644
+    DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DEMO_ICONS))
     DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc)
     DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.o,$(DEMO_SOURCES))

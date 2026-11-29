@@ -1,7 +1,7 @@
 """Read and write the PNG files of the display's references.
 
 Only 8-bit RGB, not interlaced, is read, with every filter, and none is used
-on write.
+on write. ``decode_rgba`` also reads 8-bit RGBA, for the icons.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ _BYTE_MASK = 0xFF
 _IHDR_SIZE = 13
 _DEPTH = 8
 _COLOUR_RGB = 2
+_COLOUR_RGBA = 6
+_BYTES_RGBA = 4
 _FILTER_NONE = 0
 _FILTER_SUB = 1
 _FILTER_UP = 2
@@ -77,9 +79,10 @@ def _paeth(left: int, above: int, corner: int) -> int:
     return min((left, above, corner), key=lambda neighbour: abs(estimate - neighbour))
 
 
-def _unfilter(kind: int, row: bytearray, above: bytes) -> None:
+def _unfilter(
+    kind: int, row: bytearray, above: bytes, step: int = _BYTES_PER_PIXEL
+) -> None:
     """Undo filter ``kind`` on ``row`` in place, given the row above."""
-    step = _BYTES_PER_PIXEL
     for i in range(len(row)):
         left = row[i - step] if i >= step else 0
         corner = above[i - step] if i >= step else 0
@@ -94,23 +97,25 @@ def _unfilter(kind: int, row: bytearray, above: bytes) -> None:
         row[i] = (row[i] + predictor) & _BYTE_MASK
 
 
-def _size(chunks: list[tuple[bytes, bytes]]) -> tuple[int, int]:
-    """Return the width and height of a PNG, from its IHDR chunk."""
+def _size(
+    chunks: list[tuple[bytes, bytes]], colours: tuple[int, ...] = (_COLOUR_RGB,)
+) -> tuple[int, int, int]:
+    """Return the width, height and colour type of a PNG, from its IHDR chunk."""
     if not chunks or chunks[0][0] != b"IHDR" or len(chunks[0][1]) != _IHDR_SIZE:
         raise ValueError("a PNG starts with its IHDR chunk")
     width, height, depth, colour, _, _, interlace = struct.unpack(
         ">IIBBBBB", chunks[0][1]
     )
-    if (depth, colour) != (_DEPTH, _COLOUR_RGB):
+    if depth != _DEPTH or colour not in colours:
         raise ValueError("only 8-bit RGB PNGs are read")
     if interlace:
         raise ValueError("interlaced PNGs are not read")
-    return width, height
+    return width, height, colour
 
 
-def _rows(raw: bytes, width: int, height: int) -> bytes:
+def _rows(raw: bytes, width: int, height: int, step: int = _BYTES_PER_PIXEL) -> bytes:
     """Return the pixels of filtered rows, each led by its filter byte."""
-    stride = width * _BYTES_PER_PIXEL
+    stride = width * step
     if len(raw) != height * (stride + 1):
         raise ValueError("the pixel data is not one filtered row per row")
     rows: list[bytes] = []
@@ -121,7 +126,7 @@ def _rows(raw: bytes, width: int, height: int) -> bytes:
         if kind > _FILTER_PAETH:
             raise ValueError(f"unknown PNG filter {kind}")
         if kind != _FILTER_NONE:
-            _unfilter(kind, row, above)
+            _unfilter(kind, row, above, step)
         above = bytes(row)
         rows.append(above)
     return b"".join(rows)
@@ -135,6 +140,35 @@ def decode(data: bytes) -> Image:
             PNG.
     """
     chunks = _chunks(data)
-    width, height = _size(chunks)
+    width, height, _ = _size(chunks)
     raw = zlib.decompress(b"".join(body for kind, body in chunks if kind == b"IDAT"))
     return Image(width, height, _rows(raw, width, height))
+
+
+def decode_rgba(data: bytes) -> tuple[int, int, bytes]:
+    """Return the width, height and RGBA pixels of 8-bit PNG ``data``.
+
+    An RGB image (colour type 2, which ``rsvg-convert`` writes for a fully
+    opaque one) gets alpha 255; an RGBA image (colour type 6) is taken as it
+    is, with straight alpha.
+
+    Raises:
+        ValueError: The file is damaged, is interlaced, or is any other kind
+            of PNG.
+    """
+    chunks = _chunks(data)
+    width, height, colour = _size(chunks, (_COLOUR_RGB, _COLOUR_RGBA))
+    try:
+        raw = zlib.decompress(
+            b"".join(body for kind, body in chunks if kind == b"IDAT")
+        )
+    except zlib.error as error:
+        raise ValueError("the pixel data is damaged") from error
+    step = _BYTES_RGBA if colour == _COLOUR_RGBA else _BYTES_PER_PIXEL
+    pixels = _rows(raw, width, height, step)
+    if colour == _COLOUR_RGBA:
+        return width, height, pixels
+    out = bytearray()
+    for at in range(0, len(pixels), _BYTES_PER_PIXEL):
+        out += pixels[at : at + _BYTES_PER_PIXEL] + b"\xff"
+    return width, height, bytes(out)

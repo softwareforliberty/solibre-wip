@@ -675,8 +675,11 @@ Unattended decisions, each with what wasn't chosen:
 ### Build: the Makefile
 
 - **Job:** R31, R43, R52, R60, R61.
-- **Interface:** an icon rule per raster (`build/obj/icons/<bundle>/<icon>-<n>x.pam`
-  from the SVG, through a PNG beside it), stamped on the SVG alone; the
+- **Interface:** an icon rule per raster (the PAM at
+  `build/obj/bundles/<bundle>/icons/<icon>-<n>x.pam` from the SVG, through a
+  PNG in `build/obj/icons/<bundle>/`), its stamp following the SVG and
+  the sources of `tools.icongen` and `tools.imagecmp`, so a PAM of the same
+  bytes keeps its time and the image is not remade; the
   desktop and Files linked to the toolkit's bundle folder, their stamps on
   the toolkit library's digest; `STAGE_EDITION` stages
   [Edition layout](spec.md#edition-layout); `BUILT_IN_USER`; test kinds
@@ -1141,3 +1144,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Toolkit | `Hovered` is `NodeEvents`', pure virtual | rebuild-4 entry 32 (spike-2 architecture-reviewer 4; spike-fix-report 8) |
 | 2026-11-29 | Toolkit, Files, Testing | `OnRowDropped` for every widget the list destroys but in `~List`, an unplaceable one included; Files' row buttons kept in the per-list record | rebuild-4 entry 32 (spike-spec-3 architecture-reviewer 2) |
 | 2026-11-29 | Toolkit | `DesktopEvents` keeps the desktop's early messages; `Desktop` over `detail::DesktopPort`, both owned by `ToolkitCore` and reached through `detail::CoreAccess` | rebuild-4 entry 33 (spike D8: spike-1 architecture-reviewer 6, spec-reviewer 11) |
+| 2026-11-29 | Build | The icon rasters' PAMs are in the bundle folders and follow a stamp that follows the SVG and the icon tools | rebuild-4 entry 35 |

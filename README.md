@@ -251,6 +251,10 @@ every checkout.
   at boot; their usage docs are in `src/org.solibre.toolkit/docs/`,
   `src/org.solibre.demo/docs/` and `src/org.solibre.display/docs/` (the
   toolkit-demo spec in `docs/specs/toolkit-demo/`).
+- `src/org.solibre.desktop/` and `src/org.solibre.files/` are the desktop and
+  the Files app, which so far hold their icons: SVG files in `icons/`, as the
+  demo does, which the build rasterises on the host with `rsvg-convert` and
+  `tools/icongen/` into the PAM files the toolkit reads.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

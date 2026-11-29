@@ -1,6 +1,6 @@
 # Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
 # gui-toolchain R1, R3, R14, R15, R17, R33, R34, R35, R36, R5, R10, R12, R37, R39, R40, R42,
-# display-core R47; toolkit-demo R3, R4, R7, R61
+# display-core R47; toolkit-demo R3, R4, R7, R61; desktop R43, R60, R71
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -212,6 +212,9 @@ expected_listing() {
     'applications d 755' \
     'applications/demo.app d 755' \
     'applications/demo.app/demo f 755' \
+    'applications/demo.app/icons d 755' \
+    'applications/demo.app/icons/demo-1x.pam f 644' \
+    'applications/demo.app/icons/demo-2x.pam f 644' \
     'applications/demo.app/manifest.kdl f 644' \
     'commands d 755' \
     'commands/net.landley.toybox d 755' \
@@ -547,6 +550,28 @@ assert nodes[0].props == {"id": "org.solibre.demo", "name": "Demo", "entry": "de
 libc.so
 libsolibre-toolkit.so.0" ]]
   [[ "$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")" == "/system/current/libraries/org.solibre.toolkit/0:/system/current/libraries/org.llvm.libcxx/1" ]]
+}
+
+# The header of a PAM icon of side pixels (Icon files), as the build writes it.
+pam_header() {
+  printf 'P7\nWIDTH %d\nHEIGHT %d\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n' "$1" "$1"
+}
+
+# Covers: desktop R43, R60, R71
+@test "the demo's icons are PAM files of the sizes of their header and no more (R71)" {
+  extract
+  local folder="${tree}/applications/demo.app/icons" side file size
+
+  for side in 48 96; do
+    file="${folder}/demo-$((side / 48))x.pam"
+    pam_header "${side}" >"${work}/header"
+    size="$(stat -c %s "${work}/header")"
+    # Only the header and the size are checked: the pixels may differ between
+    # hosts.
+    head -c "${size}" "${file}" | cmp - "${work}/header"
+    [[ "$(stat -c %s "${file}")" -eq $((size + side * side * 4)) ]]
+    cmp "${file}" "build/obj/bundles/org.solibre.demo/icons/demo-$((side / 48))x.pam"
+  done
 }
 
 # Covers: gui-toolchain R3, R42

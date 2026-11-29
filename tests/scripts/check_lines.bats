@@ -745,6 +745,15 @@ check_line_in() {
   done
 }
 
+# Covers: desktop R43, R45
+@test "the gate and the audit let the SVG icons and the PAM rasters go unguided" {
+  local script
+  for script in scripts/check scripts/audit; do
+    run grep -c '^# No guide:.* \*\.svg \*\.pam' "${script}"
+    [[ "${output}" -eq 1 ]]
+  done
+}
+
 # Covers: gui-toolchain R26
 @test "udev-path-io finds a path call and the file stream headers" {
   local line

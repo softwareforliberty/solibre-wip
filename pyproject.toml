@@ -7,6 +7,7 @@ testpaths = [
   "tests/kdlnodes",
   "tests/vendortree",
   "tests/imagecmp",
+  "tests/icongen",
 ]
 addopts = ["--import-mode=importlib"]
 markers = [
@@ -64,6 +65,7 @@ source = [
   "tools/kdlnodes",
   "tools/vendortree",
   "tools/imagecmp",
+  "tools/icongen",
 ]
 
 [tool.coverage.report]
