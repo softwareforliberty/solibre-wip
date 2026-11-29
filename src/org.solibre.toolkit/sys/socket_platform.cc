@@ -1,8 +1,11 @@
 #include "socket_platform.h"
 
+#include <fcntl.h>
 #include <poll.h>
+#include <sys/prctl.h>
 // NOLINTNEXTLINE(misc-include-cleaner)
 #include <sys/socket.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -108,7 +111,56 @@ std::expected<std::unique_ptr<Platform>, Error> ConnectPlatformAt(
   return std::make_unique<SocketPlatform>(*std::move(socket));
 }
 
+namespace {
+
+// The descriptor a start hands an app its connection on (desktop R7).
+constexpr int kConnectionFd = 3;
+
+// Whether descriptor 3 is a connected `SOCK_SEQPACKET` socket, which the core
+// made for this app's start.
+bool ThirdIsConnection() {
+  int type = 0;
+  socklen_t size = sizeof type;
+  sockaddr_storage peer{};
+  socklen_t peer_size = sizeof peer;
+  return ::getsockopt(kConnectionFd, SOL_SOCKET, SO_TYPE, &type, &size) == 0 &&
+         type == SOCK_SEQPACKET &&
+         // getpeername takes the generic address type.
+         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+         ::getpeername(kConnectionFd, reinterpret_cast<sockaddr *>(&peer),
+                       &peer_size) == 0;
+}
+
+// Moves descriptor 3 to one that closes on `exec` and closes 3, so no program
+// the app starts inherits its connection. Nothing when it fails.
+std::optional<kit::UniqueFd> MoveConnection() {
+  // Past the descriptors a start passes, so that nothing later takes 3 again.
+  constexpr int kLeastMoved = 10;
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const int moved = ::fcntl(kConnectionFd, F_DUPFD_CLOEXEC, kLeastMoved);
+  if (moved < 0) {
+    return std::nullopt;
+  }
+  static_cast<void>(::close(kConnectionFd));
+  return kit::UniqueFd(moved);
+}
+
+}  // namespace
+
 std::expected<std::unique_ptr<Platform>, Error> ConnectPlatform() {
+  // From here on no other app process can trace this one or take its
+  // descriptors (desktop R7).
+  // prctl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  static_cast<void>(::prctl(PR_SET_DUMPABLE, 0, 0, 0, 0));
+  if (ThirdIsConnection()) {
+    auto moved = MoveConnection();
+    if (!moved) {
+      return std::unexpected(Error::kNotConnected);
+    }
+    return std::make_unique<SocketPlatform>(*std::move(moved));
+  }
   const std::string path = std::string(SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE) +
                            '/' + std::string(display::kAppSocketPath);
   return ConnectPlatformAt(path);

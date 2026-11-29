@@ -38,16 +38,41 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// Destroys the windows, which closes the connection.
   ~Application();
 
-  /// Connects to the display. `Error::kNotConnected` when the display is not
-  /// there, and `Error::kAlreadyConnected` on a second call, which changes
-  /// nothing.
+  /// Connects to the display, and returns once its first `environment` has
+  /// come, so `Scale` is known. `Error::kNotConnected` when the display is not
+  /// there or ends first, and `Error::kAlreadyConnected` on a second call,
+  /// which changes nothing.
   [[nodiscard]] std::expected<void, Error> Connect();
 
   /// Runs the event loop until it ends, and gives the status for the process
-  /// to exit with: 0 once the last window has gone, 1 when the connection
-  /// fails or ends, and the code `Quit` was given. Gives 1 at once when the
-  /// application is not connected.
+  /// to exit with: the code `Quit` was given, which the desktop's quit gives
+  /// as 0 once every window is closed, and 1 when the connection fails or
+  /// ends. The last window closing does not end it: the app runs until it
+  /// quits. Gives 1 at once when the application is not connected.
   [[nodiscard]] int Run();
+
+  /// Sets what runs when the desktop quits the app: it gives whether the app
+  /// is to quit. With no handler, or when it gives true, every window closes
+  /// and `Run` gives 0; when it gives false, nothing happens.
+  void OnQuit(std::function<bool()> handler);
+  /// Sets what runs when the desktop asks for a window again, after the app's
+  /// last one closed. With no handler, nothing happens.
+  void OnReopen(std::function<void()> handler);
+  /// Sets what runs for the app's Settings menu item, and tells the desktop
+  /// the app has one; with no handler the item is disabled.
+  void OnSettings(std::function<void()> handler);
+
+  /// The screen's scale: 1 is one device pixel to a unit, 1 before the first
+  /// `environment`.
+  [[nodiscard]] double Scale() const;
+  /// The screen's size in units, from the latest `environment`.
+  [[nodiscard]] Size ScreenSize() const;
+  /// The path of the bundle folder whose start made the connection, from the
+  /// latest `environment`; empty when none did.
+  [[nodiscard]] std::string BundleFolder() const;
+  /// Sets what runs, on the thread of `Run`, at each `environment` that comes
+  /// once it is set.
+  void OnEnvironment(std::function<void(const Environment &)> handler);
 
   /// Why `Run` gave 1 because the connection failed, in a line to print: what
   /// could not be read, sent or decoded. Empty before `Run` ends, when the
@@ -80,6 +105,9 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   struct Impl;
 
   [[nodiscard]] std::expected<void, Error> Attach(
+      std::unique_ptr<detail::Platform> platform);
+  // `Attach`, then the wait for the first `environment` that `Connect` makes.
+  [[nodiscard]] std::expected<void, Error> AttachAndAwait(
       std::unique_ptr<detail::Platform> platform);
   [[nodiscard]] detail::PixelSealer *Sealer() const;
 

@@ -137,10 +137,24 @@ inline Received Messages(std::vector<app::FromWorker> messages) {
   return received;
 }
 
-/// The worker's first messages: its hello and a session.
+/// The worker's first `environment`: a screen of 1280 by 720 units at scale 1,
+/// not the desktop's, in no bundle folder.
+inline app::Environment FirstEnvironment() {
+  constexpr std::uint32_t kScaleOne = 256;
+  constexpr std::int32_t kWidth = 1280;
+  constexpr std::int32_t kHeight = 720;
+  return app::Environment{kScaleOne, kWidth, kHeight, false, ""};
+}
+
+/// The worker's first messages: its hello, a session, and, for the first
+/// session only, the first `environment` that `Connect` waits for.
 inline Received Handshake(std::uint32_t session = 0) {
-  return Messages(
-      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{session}});
+  std::vector<app::FromWorker> messages{
+      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{session}};
+  if (session == 0) {
+    messages.emplace_back(FirstEnvironment());
+  }
+  return Messages(std::move(messages));
 }
 
 }  // namespace solibre::toolkit::testing

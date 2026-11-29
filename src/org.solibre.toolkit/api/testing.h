@@ -25,6 +25,13 @@ class Connector {
       Application &application, std::unique_ptr<Platform> platform) {
     return application.Attach(std::move(platform));
   }
+
+  /// Connects `application` over `platform` and waits for the first
+  /// `environment`, as `Application::Connect` does.
+  [[nodiscard]] static std::expected<void, Error> ConnectAwaiting(
+      Application &application, std::unique_ptr<Platform> platform) {
+    return application.AttachAndAwait(std::move(platform));
+  }
 };
 
 }  // namespace solibre::toolkit::detail

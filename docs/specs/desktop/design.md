@@ -556,10 +556,14 @@ Unattended decisions, each with what wasn't chosen:
     `OnFocusedApp`; `ToolkitCore` sends the menu
     model's flush and the desktop's requests in the turn's transaction,
     no longer ends at the last window (R46), and closes every window and
-    returns 0 after an accepted `quit` (R47). `ports.h` gains `IconFiles`
-    (`Read(path) -> bytes`, at most 40 KiB).
-  - `sys/`: `ConnectPlatform` takes fd 3 when it is a connected
-    `SOCK_SEQPACKET` socket, else the app socket; `FileIcons` opens an
+    returns 0 after an accepted `quit` (R47), and destroys every window, and so every
+    `Image`, before the `Application`'s state goes; `Run` sends once before
+    it waits, so what the app made after `Connect` needs no message to wake
+    it. `ports.h` gains `IconFiles` (`Read(path) -> bytes`, at most 40 KiB).
+  - `sys/`: `ConnectPlatform` moves a connection on fd 3 (a connected
+    `SOCK_SEQPACKET` socket) with `F_DUPFD_CLOEXEC` and closes 3, else
+    connects to the app socket with `SOCK_CLOEXEC`, leaving any other fd
+    3 open, and calls `prctl(PR_SET_DUMPABLE, 0)` (R7); `FileIcons` opens an
     icon file with `O_NOFOLLOW | O_NONBLOCK`, and `fstat` refuses anything
     but a regular file.
 - **Entry points:** the public headers and `toolkit.h`; `api/testing.h`
@@ -1107,3 +1111,6 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Schemas, Scene worker core | `hovered` (`app` 48) and `Button::OnHovered`; `bar_view` calls `HoverTitle` | rebuild-3 entry 27 (spike-1 architecture-reviewer 4, spec-reviewer 3) |
 | 2026-11-29 | Schemas, Scene worker core | `hover-events` is `set-button`'s, a paint key of the node, so a change of it is a change the commit reports | rebuild-3 entry 27 (spike-design-1 architecture-reviewer 3, spike-spec-1 spec-reviewer 5) |
 | 2026-11-29 | Scene worker core, Traceability | `window_scene`'s `TakeHovered` in place of a `hover` module; `hovered` is an input event under scene-workers R6 | rebuild-3 entry 27 (spike-2 architecture-reviewer 5) |
+| 2026-11-29 | Toolkit | fd 3 moved close-on-exec; apps not dumpable | rebuild-4 entry 29 (spike-1 security-reviewer 1, 2, bug-reviewer 7) |
+| 2026-11-29 | Toolkit | `ConnectPlatform` closes fd 3 only when it was the connection; the app socket's connection is `SOCK_CLOEXEC` | rebuild-4 entry 29 (spike-spec-2 spec-reviewer 2) |
+| 2026-11-29 | Toolkit | `ToolkitCore` destroys every window, and so every `Image`, before the `Application`'s state goes; `Run` sends once before it waits | rebuild-4 entry 28 |

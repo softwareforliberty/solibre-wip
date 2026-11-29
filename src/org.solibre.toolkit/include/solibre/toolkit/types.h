@@ -254,6 +254,19 @@ struct Animation {
   bool alternate = false;
 };
 
+/// What the app learns of the screen it is on (desktop R51).
+struct Environment {
+  /// The scale of the screen: 1 is one device pixel to a unit.
+  double scale = 1;
+  /// The screen's size, in units.
+  Size screen;
+  /// Whether this is the desktop's connection.
+  bool desktop = false;
+  /// The path of the bundle folder whose start made the connection; empty
+  /// when none did.
+  std::string bundle;
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 }  // namespace solibre::toolkit

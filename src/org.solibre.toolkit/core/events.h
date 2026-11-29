@@ -67,6 +67,19 @@ class AppEvents {
 
   /// The window's destruction was sent: destroy its object.
   virtual void DestroyWindow(std::uint32_t window) = 0;
+
+  /// The worker sent an `environment`, the first one included.
+  virtual void OnEnvironment(const Environment &next) = 0;
+
+  /// The desktop asked the app to quit. True when it is to: every window
+  /// then closes and the loop ends with 0.
+  [[nodiscard]] virtual bool OnQuit() = 0;
+
+  /// The desktop asked for a window again.
+  virtual void OnReopen() = 0;
+
+  /// The app's Settings item was picked.
+  virtual void OnSettings() = 0;
 };
 
 }  // namespace solibre::toolkit::detail

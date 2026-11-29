@@ -31,6 +31,7 @@
 #include "protocol/app.h"
 #include "scene/limits.h"
 #include "scene/rules.h"
+#include "solibre/toolkit/types.h"
 
 // The numbers are ids, serials and milliseconds.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -39,6 +40,8 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
+using solibre::toolkit::Environment;
+using solibre::toolkit::Size;
 using solibre::toolkit::detail::AppEvents;
 using solibre::toolkit::detail::Message;
 using solibre::toolkit::detail::Properties;
@@ -54,12 +57,12 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 19> kNames{
+constexpr std::array<std::string_view, 20> kNames{
     "hello",      "join",           "create-window", "destroy-window",
     "node-add",   "set-box",        "set-text",      "set-surface",
     "set-region", "node-remove",    "commit",        "set-button",
     "set-scroll", "set-list",       "set-field",     "set-transition",
-    "animate",    "stop-animation", "pong"};
+    "animate",    "stop-animation", "pong",          "set-app"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -75,13 +78,29 @@ std::string Trace(const FakePlatform &platform) {
 // The tests read what the fakes and fixtures keep.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-// The application's side of the loop: which windows it was told to destroy.
+// The application's side of the loop: which windows it was told to destroy,
+// and what the worker told it of the app.
 class FakeApp final : public AppEvents {
  public:
   void DestroyWindow(std::uint32_t window) override {
     destroyed.push_back(window);
   }
+  void OnEnvironment(const Environment &next) override {
+    environments.push_back(next);
+  }
+  [[nodiscard]] bool OnQuit() override {
+    ++quits;
+    return allow_quit;
+  }
+  void OnReopen() override { ++reopens; }
+  void OnSettings() override { ++settings; }
+
   std::vector<std::uint32_t> destroyed;
+  std::vector<Environment> environments;
+  bool allow_quit = true;
+  int quits = 0;
+  int reopens = 0;
+  int settings = 0;
 };
 
 WindowSpec Spec() { return WindowSpec{"Title", {400, 300}, {200, 100}, true}; }
@@ -206,7 +225,7 @@ void TestAWindowClosedBeforeTheWorkerHeardOfItSendsNothing() {
   loop.core.CloseWindow(win.model.Id());
 
   const auto status = loop.Connect();
-  Expect(status == 0);
+  Expect(!status.has_value());
   Expect(Trace(loop.platform) == "hello join");
   Expect(loop.app.destroyed.size() == 1);
 }
@@ -231,13 +250,16 @@ void TestTheWorkersCloseDestroysTheWindowOnlyWhenTheAppAllows() {
   Expect(kept.events.closes == 1 && gone.events.closes == 1);
 }
 
-void TestTheLastWindowGoingEndsTheLoopWithZero() {
+// Covers: desktop R46: the app stays open with no window.
+void TestTheLastWindowGoingDoesNotEndTheLoop() {
   Loop loop;
   const Win win(loop.core);
   (void)loop.Connect();
   loop.core.CloseWindow(win.model.Id());
 
-  Expect(loop.core.Turn(Messages({})) == 0);
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.app.destroyed.size() == 1);
+  Expect(loop.core.WindowCount() == 0);
 }
 
 void TestNoWindowEverMadeDoesNotEndTheLoop() {
@@ -607,17 +629,123 @@ void TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer() {
   Expect(loop.platform.deadlines.at(0) == deadline);
 }
 
-void TestARunEndsWithZeroOnceTheLastWindowHasGone() {
+// Covers: desktop R46: the last window going ends nothing; the connection does.
+void TestARunGoesOnOnceTheLastWindowHasGone() {
   Loop loop;
   const Win win(loop.core);
   loop.platform.script.emplace_back(Handshake());
   loop.platform.script.emplace_back(Messages({app::Close{win.model.Id()}}));
   loop.platform.script.emplace_back(Messages({}));
 
-  Expect(loop.core.Run() == 0);
-  Expect(loop.platform.deadlines.size() == 2);
-  Expect(!loop.platform.deadlines.at(0).has_value());
+  Expect(loop.core.Run() == 1);
+  // The handshake, the close and the idle turn, then the end.
+  Expect(loop.platform.deadlines.size() == 4);
   Expect(loop.app.destroyed.size() == 1);
+}
+
+// Covers: desktop R46, R51: what the app made after `Connect` and before `Run`
+// is sent before the first wait, which nothing may come to end.
+void TestARunFlushesOnceBeforeItWaits() {
+  Loop loop;
+  Expect(!loop.Connect().has_value());
+  const Win win(loop.core);
+  loop.platform.ClearSent();
+
+  Expect(loop.core.Run() == 1);
+
+  Expect(Trace(loop.platform) == "create-window set-box commit");
+  Expect(loop.platform.deadlines.size() == 1);
+}
+
+// Covers: desktop R51: `Connect` waits for the first `environment`.
+void TestAwaitingTheEnvironmentTakesTurnsUntilItComes() {
+  Loop loop;
+  loop.platform.script.emplace_back(Messages(
+      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+  loop.platform.script.emplace_back(Messages({}));
+  loop.platform.script.emplace_back(
+      Messages({solibre::toolkit::testing::FirstEnvironment()}));
+
+  Expect(loop.core.AwaitEnvironment());
+
+  Expect(loop.platform.deadlines.size() == 3);
+  Expect(loop.app.environments.size() == 1);
+  Expect(Trace(loop.platform) == "hello join");
+}
+
+void TestAwaitingTheEnvironmentFailsWhenTheConnectionEndsFirst() {
+  Loop loop;
+  loop.platform.script.emplace_back(Messages(
+      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+
+  Expect(!loop.core.AwaitEnvironment());
+  Expect(loop.app.environments.empty());
+}
+
+// Covers: desktop R47: with no handler, or a yes, every window closes and
+// `Run` gives 0; a no changes nothing.
+void TestAQuitClosesEveryWindowAndEndsTheLoopWithZeroWhenTheAppAllowsIt() {
+  Loop loop;
+  const Win first(loop.core);
+  const Win second(loop.core);
+  (void)loop.Connect();
+
+  Expect(loop.core.Turn(Messages({app::Quit{}})) == 0);
+
+  Expect(loop.app.quits == 1);
+  Expect(loop.app.destroyed.size() == 2);
+  Expect(loop.platform.Count<app::DestroyWindow>() == 2);
+}
+
+void TestAQuitTheAppRefusesChangesNothing() {
+  Loop loop;
+  const Win win(loop.core);
+  (void)loop.Connect();
+  loop.app.allow_quit = false;
+  loop.platform.ClearSent();
+
+  Expect(!loop.core.Turn(Messages({app::Quit{}})).has_value());
+
+  Expect(loop.app.quits == 1);
+  Expect(loop.app.destroyed.empty());
+  Expect(loop.platform.Sent().empty());
+}
+
+// Covers: desktop R48, R51: each is the app's to hear.
+void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
+  Loop loop;
+  (void)loop.Connect();
+  const app::Environment next{512, 800, 600, true, "/b"};
+
+  Expect(!loop.core
+              .Turn(Messages(
+                  {app::Reopen{}, app::Settings{}, next, app::Settings{}}))
+              .has_value());
+
+  Expect(loop.app.reopens == 1);
+  Expect(loop.app.settings == 2);
+  // The first came with the handshake.
+  Expect(loop.app.environments.size() == 2);
+  const Environment &second = loop.app.environments.at(1);
+  Expect(second.scale == 2.0 && second.desktop);
+  Expect(second.screen == (Size{800, 600}));
+  Expect(second.bundle == "/b");
+}
+
+// Covers: desktop R48: the settings are announced in the next transaction,
+// after the windows' changes.
+void TestTheAppsSettingsAreAnnouncedInTheNextTransaction() {
+  Loop loop;
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  loop.core.AnnounceSettings(true);
+
+  Expect(!loop.core.Turn(Messages({})).has_value());
+
+  Expect(Trace(loop.platform) == "set-app commit");
+  loop.platform.ClearSent();
+  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(loop.platform.Sent().empty());
 }
 
 void TestARunEndsWithOneWhenTheConnectionEnds() {
@@ -653,7 +781,7 @@ int main() {
   TestAClosedWindowIsDestroyedInTheTurnsOneTransaction();
   TestAWindowClosedBeforeTheWorkerHeardOfItSendsNothing();
   TestTheWorkersCloseDestroysTheWindowOnlyWhenTheAppAllows();
-  TestTheLastWindowGoingEndsTheLoopWithZero();
+  TestTheLastWindowGoingDoesNotEndTheLoop();
   TestNoWindowEverMadeDoesNotEndTheLoop();
   TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins();
   TestAnEndedConnectionEndsTheLoopWithOne();
@@ -671,7 +799,14 @@ int main() {
   TestAReplayLeavesOutAWindowBeingClosed();
   TestPostsFromAnotherThreadRunInOrderOnTheLoopsThreadAndWakeIt();
   TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer();
-  TestARunEndsWithZeroOnceTheLastWindowHasGone();
+  TestARunGoesOnOnceTheLastWindowHasGone();
+  TestARunFlushesOnceBeforeItWaits();
+  TestAwaitingTheEnvironmentTakesTurnsUntilItComes();
+  TestAwaitingTheEnvironmentFailsWhenTheConnectionEndsFirst();
+  TestAQuitClosesEveryWindowAndEndsTheLoopWithZeroWhenTheAppAllowsIt();
+  TestAQuitTheAppRefusesChangesNothing();
+  TestReopenSettingsAndEnvironmentAreGivenToTheApp();
+  TestTheAppsSettingsAreAnnouncedInTheNextTransaction();
   TestARunEndsWithOneWhenTheConnectionEnds();
   TestWindowIdsCountFromOneAndAreNeverReused();
   return check_status();

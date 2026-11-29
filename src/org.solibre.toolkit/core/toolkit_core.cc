@@ -13,6 +13,8 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/toolkit/types.h>
+
 #include "events.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -27,6 +29,9 @@ namespace scene = display::scene;
 
 // What `Run` gives for a connection that ends or fails.
 constexpr int kConnectionFailed = 1;
+
+// The worker gives the scale in 256ths.
+constexpr double kScaleSteps = 256;
 
 // The messages of the handshake that answers a `session`.
 std::vector<Outbound> Answer(std::uint32_t session) {
@@ -47,7 +52,6 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
 
 void ToolkitCore::Register(WindowModel &model) {
   windows_[model.Id()] = &model;
-  had_window_ = true;
 }
 
 void ToolkitCore::Unregister(std::uint32_t window) {
@@ -74,6 +78,25 @@ void ToolkitCore::Quit(int code) {
   if (!status_) {
     status_ = code;
   }
+}
+
+void ToolkitCore::CloseAll() {
+  for (const auto &[id, model] : windows_) {
+    closing_.insert(id);
+  }
+}
+
+void ToolkitCore::AnnounceSettings(bool settings) {
+  requests_.push_back({app::SetApp{settings}, nullptr});
+}
+
+bool ToolkitCore::AwaitEnvironment() {
+  while (!environment_seen_) {
+    if (Turn(platform_->Wait(std::nullopt))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void ToolkitCore::Fail(const std::string &cause) {
@@ -152,6 +175,22 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     // R53: its pong here, after the callbacks of the messages before it and
     // before those of the messages after it, whatever the app is doing.
     [[maybe_unused]] const bool sent = Send({app::Pong{ping->serial}, nullptr});
+  } else if (const auto *environment =
+                 std::get_if<app::Environment>(&message)) {
+    environment_seen_ = true;
+    app_->OnEnvironment(
+        Environment{environment->scale / kScaleSteps,
+                    Size{environment->width, environment->height},
+                    environment->desktop, environment->bundle});
+  } else if (std::holds_alternative<app::Quit>(message)) {
+    if (app_->OnQuit()) {
+      CloseAll();
+      Quit(0);
+    }
+  } else if (std::holds_alternative<app::Reopen>(message)) {
+    app_->OnReopen();
+  } else if (std::holds_alternative<app::Settings>(message)) {
+    app_->OnSettings();
   } else {
     dispatch_.Handle(message);
   }
@@ -179,6 +218,8 @@ void ToolkitCore::Flush() {
       std::ranges::move(model->Flush(), std::back_inserter(transaction));
     }
   }
+  std::ranges::move(std::exchange(requests_, {}),
+                    std::back_inserter(transaction));
   for (const std::uint32_t id : closing_) {
     const auto found = windows_.find(id);
     if (found != windows_.end() && found->second->Created()) {
@@ -218,13 +259,14 @@ std::optional<int> ToolkitCore::Turn(const Received &received) {
     Flush();
   }
   DestroyClosed();
-  if (had_window_ && windows_.empty()) {
-    Quit(0);
-  }
   return status_;
 }
 
 int ToolkitCore::Run() {
+  // What the app made after `Connect` took the session goes first: nothing
+  // may come to wake the loop for it. A send that fails here ends the loop at
+  // its first turn.
+  Flush();
   while (true) {
     if (const auto status = Turn(platform_->Wait(NextDeadline()))) {
       return *status;

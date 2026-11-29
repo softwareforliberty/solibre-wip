@@ -175,7 +175,17 @@ developer through `make run` and `make smoke-test`.
   the core made, so each connection made for a start is that app's.
   The started process holds it as fd 3, and the toolkit's `Connect` uses
   fd 3 when it is a connected `SOCK_SEQPACKET` socket, else connects to
-  the app socket. A connection the core makes for a found app counts in
+  the app socket. `Connect` at once moves a connection on fd 3 to a
+  close-on-exec descriptor, closing fd 3, and makes one to the app socket
+  close-on-exec, so no program the app starts holds it; and it makes the
+  process not dumpable (`PR_SET_DUMPABLE` 0), as scene-workers R21 makes
+  each worker, so from `Connect` on no other `app` process can trace it
+  or take its descriptors (ptrace, `pidfd_getfd`,
+  `/virtual/processes/<pid>/fd`), while its `status` and `stat` stay
+  readable for the sweeps and the smoke test. Before `Connect` runs, from
+  the helper's `exec` (which makes it dumpable again), it holds fd 3
+  unguarded, as does a started process that never calls `Connect`. A
+  connection the core makes for a found app counts in
   scene-workers R17's 16; the desktop's connection, worker and process
   are apart from scene-workers' 16s, as [Limits](#limits) says.
 - **R8:** An unidentified connection keeps scene-workers' and
@@ -415,7 +425,7 @@ developer through `make run` and `make smoke-test`.
 
 - **R46:** `Run` returns the code `Quit` gives, or 1 when the connection
   fails or ends; the last window closing no longer ends it (replacing
-  toolkit-demo R57).
+  toolkit-demo R57's first sentence; the rest of R57 stands).
 - **R47:** On `quit`, the toolkit calls the `Application`'s `OnQuit`; with no
   handler, or when it returns true, it closes every window and `Run`
   returns 0; when it returns false, nothing happens.
@@ -430,8 +440,8 @@ developer through `make run` and `make smoke-test`.
   and changes nothing.
 - **R50:** On a new session (toolkit-demo R54), the toolkit also sends the
   menus and `set-app` again, in that transaction.
-- **R51:** `Application::Scale` and `OnEnvironment` give the latest
-  `environment`; `Image::SetPixels` takes an alpha mode, sending
+- **R51:** `Application::Scale`, `ScreenSize`, `BundleFolder` and
+  `OnEnvironment` give the latest `environment`; `Image::SetPixels` takes an alpha mode, sending
   premultiplied pixels with `alpha` true. `Connect` returns once the first
   `environment` has come. The `Desktop` calls work only on the desktop's
   connection, as that `environment`'s `desktop` says, giving
@@ -538,7 +548,8 @@ developer through `make run` and `make smoke-test`.
   their errors (R10 to R12) as scene-workers R64
   tests the helper, the focus and app model (R14 to R21, R72), menus and
   shortcuts (R22 to R30), desktop windows and rights (R34, R35, R40), alpha
-  surfaces (R41), the toolkit's additions (R46 to R51) against a fake
+  surfaces (R41), the toolkit's additions (R46 to R51 and
+  [Toolkit API](#toolkit-api)) against a fake
   worker, the desktop's and Files' state against fakes, init's R3
   against its fakes, and R43's script against fixed PNGs of colour types
   6 and 2 and one it rejects.
@@ -752,7 +763,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`, `RemoveMenu`; `Scale()`, `OnEnvironment` |
+| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`, `RemoveMenu`; `Scale()`, `ScreenSize()` (the screen's size in units), `BundleFolder()` (`environment`'s `bundle`), `OnEnvironment` |
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `Remove`, `SetTitle` |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
 | `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |
@@ -971,6 +982,13 @@ then K, which needs no grab (source: research/command-key.md).
   a round trip to the worker every time; the worker reporting node boxes
   to every app; the desktop and Files each reading PAM themselves, two
   readers of one format.
+- **Unattended decision (R7):** an app is not dumpable from `Connect` on,
+  not from its `exec`. Not chosen: the kernel's Yama with
+  `ptrace_scope` 1, a new kernel feature, which would close the time
+  before `Connect`.
+- **Unattended decision (R46):** R46 replaces only toolkit-demo R57's first
+  sentence, so `Application::LastFailure()` and "the library never prints"
+  stand. Not chosen: striking all of R57.
 
 ## Open questions
 
@@ -1024,3 +1042,9 @@ None.
 | 2026-11-29 | App interface | `set-title`, which Files uses to follow its folder; its `Window::SetTitle` comes with the toolkit | rebuild-3 entry 27 (spike-1 spec-reviewer 2, architecture-reviewer 5) |
 | 2026-11-29 | R26, App interface | `hovered`, so the desktop can switch open menus; its `Button::OnHovered` comes with the toolkit | rebuild-3 entry 27 (spike-1 spec-reviewer 3, architecture-reviewer 4) |
 | 2026-11-29 | App interface | `set-button` gains `hover-events`, which `hovered` follows | rebuild-3 entry 27 (spike-spec-1 spec-reviewer 5, spike-design-1 architecture-reviewer 3) |
+| 2026-11-29 | R7 | `Connect` moves fd 3 to a close-on-exec descriptor and makes the app not dumpable; R2's gui.md says identity isn't a boundary between apps | rebuild-4 entry 29 (spike-1 security-reviewer 1, 2, bug-reviewer 7) |
+| 2026-11-29 | R7 | fd 3 closed only when it was the connection; the app socket's connection made close-on-exec; the not-dumpable checks named, after scene-workers R21 | rebuild-4 entry 29 (spike-spec-1 spec-reviewer 3, 4) |
+| 2026-11-29 | R7, Assumptions | The not-dumpable guard holds from `Connect` on, the time before it stated; the path is `/virtual/processes/<pid>/fd` | rebuild-4 entry 29 (spike-spec-2 spec-reviewer 1, project-docs-reviewer 1; spike-2 security-reviewer 1) |
+| 2026-11-29 | R46, Assumptions | R46 replaces only toolkit-demo R57's first sentence; the rest of R57 stands. Unattended decision, not chosen: striking all of R57 | rebuild-4 entry 28 (Spec changes waiting on the main agent, item 1) |
+| 2026-11-29 | R51, Toolkit API | `Application::ScreenSize` and `BundleFolder` give the latest `environment`'s size and `bundle` | rebuild-4 entry 28 (spike-1 architecture-reviewer 10) |
+| 2026-11-29 | R68 | The toolkit's tests cover the Toolkit API's additions that no requirement id names | rebuild-4 entry 28 (spike-spec-3 spec-reviewer 4) |

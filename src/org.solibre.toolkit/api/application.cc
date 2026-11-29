@@ -37,8 +37,44 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
 
   void DestroyWindow(std::uint32_t window) override { windows.erase(window); }
 
+  void OnEnvironment(const Environment &next) override {
+    environment = next;
+    if (on_environment) {
+      // A copy, as the handler may set another in its place.
+      const auto handler = on_environment;
+      handler(environment);
+    }
+  }
+
+  [[nodiscard]] bool OnQuit() override {
+    if (!on_quit) {
+      return true;
+    }
+    const auto handler = on_quit;
+    return handler();
+  }
+
+  void OnReopen() override {
+    if (on_reopen) {
+      const auto handler = on_reopen;
+      handler();
+    }
+  }
+
+  void OnSettings() override {
+    if (on_settings) {
+      const auto handler = on_settings;
+      handler();
+    }
+  }
+
   std::unique_ptr<detail::Platform> platform;
   std::unique_ptr<detail::ToolkitCore> core;
+  Environment environment;
+  std::function<bool()> on_quit;
+  std::function<void()> on_reopen;
+  std::function<void()> on_settings;
+  std::function<void(const Environment &)> on_environment;
   // Last, so that the windows go first: they are registered with the core.
   std::map<std::uint32_t, std::unique_ptr<Window>> windows;
 };
@@ -66,7 +102,18 @@ std::expected<void, Error> Application::Connect() {
   if (!platform) {
     return std::unexpected(platform.error());
   }
-  return Attach(*std::move(platform));
+  return AttachAndAwait(*std::move(platform));
+}
+
+std::expected<void, Error> Application::AttachAndAwait(
+    std::unique_ptr<detail::Platform> platform) {
+  if (const auto attached = Attach(std::move(platform)); !attached) {
+    return attached;
+  }
+  if (!impl_->core->AwaitEnvironment()) {
+    return std::unexpected(Error::kNotConnected);
+  }
+  return {};
 }
 
 detail::PixelSealer *Application::Sealer() const {
@@ -86,6 +133,35 @@ void Application::Quit(int code) {
   if (impl_->core) {
     impl_->core->Quit(code);
   }
+}
+
+void Application::OnQuit(std::function<bool()> handler) {
+  impl_->on_quit = std::move(handler);
+}
+
+void Application::OnReopen(std::function<void()> handler) {
+  impl_->on_reopen = std::move(handler);
+}
+
+void Application::OnSettings(std::function<void()> handler) {
+  const bool settings = static_cast<bool>(handler);
+  impl_->on_settings = std::move(handler);
+  if (impl_->core) {
+    impl_->core->AnnounceSettings(settings);
+  }
+}
+
+double Application::Scale() const { return impl_->environment.scale; }
+
+Size Application::ScreenSize() const { return impl_->environment.screen; }
+
+std::string Application::BundleFolder() const {
+  return impl_->environment.bundle;
+}
+
+void Application::OnEnvironment(
+    std::function<void(const Environment &)> handler) {
+  impl_->on_environment = std::move(handler);
 }
 
 void Application::Post(std::function<void()> function) {

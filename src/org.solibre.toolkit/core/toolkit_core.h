@@ -59,18 +59,29 @@ class ToolkitCore {
   void After(std::chrono::milliseconds delay, std::function<void()> function);
   /// Ends `Run` with `code` at the end of the turn. The first code stands.
   void Quit(int code);
+  /// Closes every window at the end of this turn (desktop R47).
+  void CloseAll();
+  /// Tells the worker whether the app has a Settings item, in the next
+  /// transaction, after the windows' changes (desktop R48).
+  void AnnounceSettings(bool settings);
+
+  /// Takes turns until the worker's first `environment` has come (desktop
+  /// R51); false when the connection ended before it did.
+  [[nodiscard]] bool AwaitEnvironment();
 
   /// One turn: the received messages in order through the session and the
   /// dispatch, a `pong` in the place of each `ping`; then the posted
   /// functions in order; then the timers that are due; then every changed
-  /// window's flush and the destruction of each closed one as one transaction
-  /// with one `commit`, none when nothing changed; then the app is told of
-  /// each window closed. The status once the loop is to end.
+  /// window's flush, the app's requests and the destruction of each closed
+  /// window as one transaction with one `commit`, none when nothing changed;
+  /// then the app is told of each window closed. The status once the loop is
+  /// to end.
   [[nodiscard]] std::optional<int> Turn(const Received &received);
 
-  /// Waits, up to the next timer, and takes turns until a status: `Quit`'s
-  /// code, 0 once the last window has gone, 1 when the connection ends or a
-  /// send fails.
+  /// Sends what the app made since the session began, once, then waits, up
+  /// to the next timer, and takes turns until a status: `Quit`'s code, 1 when
+  /// the connection ends or a send fails. The last window going ends nothing
+  /// (desktop R46).
   [[nodiscard]] int Run();
 
   /// Why the connection failed, when it did: the cause the platform gave, in a
@@ -105,9 +116,10 @@ class ToolkitCore {
   std::string failure_;
   std::uint32_t next_window_ = 1;
   // Whether the worker's session has begun, so transactions are sent, and
-  // whether any window was ever registered, so that none left ends the loop.
+  // whether its first `environment` has come.
   bool joined_ = false;
-  bool had_window_ = false;
+  bool environment_seen_ = false;
+  std::vector<Outbound> requests_;
 };
 
 }  // namespace solibre::toolkit::detail

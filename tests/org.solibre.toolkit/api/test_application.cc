@@ -1,10 +1,11 @@
-// Covers: toolkit-demo R51, R52, R54, R55, R56, R57
+// Covers: toolkit-demo R51, R52, R54, R55, R56, R57, desktop R46, R47, R48, R51
 //
 // The application and its windows through the public API, over a fake
 // platform: the connection, the one window factory and the errors it gives,
 // what a window sends, one commit for a turn's changes, the replay for a new
 // session, the posts and timers, and the three ends of `Run`.
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -14,11 +15,13 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "api/testing.h"
 #include "core/ports.h"
 #include "harness.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/image.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
@@ -30,10 +33,14 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
+using solibre::toolkit::Environment;
 using solibre::toolkit::Error;
+using solibre::toolkit::Image;
 using solibre::toolkit::Label;
 using solibre::toolkit::Size;
 using solibre::toolkit::Window;
+using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::FirstEnvironment;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
@@ -153,7 +160,8 @@ void TestChangesInOneTurnAreOneTransactionAndNoChangeSendsNone() {
   Expect(texts.at(0).text == "three");
 }
 
-void TestTheCloseButtonClosesTheWindowAndEndsRunWithZero() {
+// Covers: desktop R46: the last window going does not end `Run`.
+void TestTheCloseButtonClosesTheWindowAndRunGoesOn() {
   Harness harness;
   Window &window = harness.MakeWindow();
   int closes = 0;
@@ -164,7 +172,8 @@ void TestTheCloseButtonClosesTheWindowAndEndsRunWithZero() {
 
   const int status = harness.Run({Messages({app::Close{1}})});
 
-  Expect(status == 0);
+  // Only the connection's end ended it.
+  Expect(status == 1);
   Expect(closes == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
@@ -173,7 +182,7 @@ void TestAWindowWithNoCloseHandlerClosesOnTheCloseButton() {
   Harness harness;
   (void)harness.MakeWindow();
 
-  Expect(harness.Run({Messages({app::Close{1}})}) == 0);
+  Expect(harness.Run({Messages({app::Close{1}})}) == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
@@ -193,13 +202,163 @@ void TestACloseHandlerThatSaysNoKeepsTheWindow() {
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
 }
 
-void TestClosingAWindowFromTheAppEndsRunWithZero() {
+void TestClosingAWindowFromTheAppDoesNotEndRun() {
   Harness harness;
   Window &window = harness.MakeWindow();
   harness.App().Post([&window] { window.Close(); });
 
-  Expect(harness.Run() == 0);
+  Expect(harness.Run() == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
+// Covers: desktop R47: no handler, or a handler that says yes, closes every
+// window and ends `Run` with 0.
+void TestAQuitWithNoHandlerClosesEveryWindowAndRunGivesZero() {
+  Harness harness;
+  (void)harness.MakeWindow();
+  (void)harness.MakeWindow();
+
+  Expect(harness.Run({Messages({app::Quit{}})}) == 0);
+
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 2);
+}
+
+void TestAQuitTheHandlerAllowsClosesEveryWindow() {
+  Harness harness;
+  (void)harness.MakeWindow();
+  int asked = 0;
+  harness.App().OnQuit([&asked] {
+    ++asked;
+    return true;
+  });
+
+  Expect(harness.Run({Messages({app::Quit{}})}) == 0);
+
+  Expect(asked == 1);
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
+void TestAQuitTheHandlerRefusesChangesNothing() {
+  Harness harness;
+  (void)harness.MakeWindow();
+  harness.App().OnQuit([] { return false; });
+
+  Expect(harness.Run({Messages({app::Quit{}})}) == 1);
+
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+}
+
+// Covers: desktop R48: each handler is called by its message, and a message
+// with no handler changes nothing.
+void TestReopenAndSettingsCallTheirHandlers() {
+  Harness harness;
+  int reopened = 0;
+  int settings = 0;
+  harness.App().OnReopen([&reopened] { ++reopened; });
+  harness.App().OnSettings([&settings] { ++settings; });
+
+  Expect(harness.Run({Messages(
+             {app::Reopen{}, app::Settings{}, app::Settings{}})}) == 1);
+
+  Expect(reopened == 1);
+  Expect(settings == 2);
+}
+
+void TestReopenAndSettingsWithNoHandlerChangeNothing() {
+  Harness harness;
+
+  Expect(harness.Run({Messages({app::Reopen{}, app::Settings{}})}) == 1);
+
+  Expect(harness.Platform().Count<app::SetApp>() == 0);
+  Expect(harness.Platform().Count<app::Commit>() == 0);
+}
+
+// Covers: desktop R48: setting `OnSettings` sends `set-app` with `settings`
+// true, in the next transaction, once.
+void TestSettingTheSettingsHandlerSendsSetAppWithSettingsTrue() {
+  Harness harness;
+  harness.App().OnSettings([] {});
+
+  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+
+  const auto sent = SentOf<app::SetApp>(harness.Platform());
+  Expect(sent.size() == 1);
+  Expect(sent.at(0).settings);
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+}
+
+// Covers: desktop R51: the latest `environment` is what the calls give.
+void TestTheEnvironmentCallsGiveTheLatestEnvironment() {
+  Harness harness;
+  std::vector<Environment> heard;
+  harness.App().OnEnvironment(
+      [&heard](const Environment &next) { heard.push_back(next); });
+
+  Expect(harness.Run({Messages(
+             {app::Environment{384, 800, 600, true, "/a.app"}})}) == 1);
+
+  Expect(harness.App().Scale() == 1.5);
+  Expect(harness.App().ScreenSize() == (Size{800, 600}));
+  Expect(harness.App().BundleFolder() == "/a.app");
+  Expect(heard.size() == 2);
+  Expect(heard.at(0).scale == 1.0 && !heard.at(0).desktop);
+  Expect(heard.at(1).scale == 1.5 && heard.at(1).desktop);
+  Expect(heard.at(1).screen == (Size{800, 600}));
+}
+
+// Covers: desktop R51: before any `environment` the screen is the unit one.
+void TestTheEnvironmentIsUnitUntilOneComes() {
+  Harness harness;
+
+  Expect(harness.App().Scale() == 1.0);
+  Expect(harness.App().ScreenSize() == (Size{}));
+  Expect(harness.App().BundleFolder().empty());
+}
+
+// Covers: desktop R51: `Connect` returns once the first `environment` came,
+// and fails when the connection ends first.
+void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
+  Application application;
+  auto fake = std::make_unique<FakePlatform>();
+  fake->script.push_back(Messages(
+      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+  fake->script.push_back(Messages({FirstEnvironment()}));
+
+  Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application,
+                                                              std::move(fake))
+             .has_value());
+
+  Expect(application.Scale() == 1.0);
+  Expect(application.ScreenSize() == (Size{1280, 720}));
+}
+
+void TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment() {
+  Application application;
+  auto fake = std::make_unique<FakePlatform>();
+  fake->script.push_back(Messages(
+      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+
+  Expect(Is(solibre::toolkit::detail::Connector::ConnectAwaiting(
+                application, std::move(fake)),
+            Error::kNotConnected));
+}
+
+// Covers: desktop R46: `Run` returns with windows left, each holding an image,
+// and the application goes with the windows first.
+void TestRunReturnsWithWindowsHoldingImages() {
+  {
+    Harness harness;
+    Window &window = harness.MakeWindow();
+    auto content = window.SetContent(std::make_unique<Image>(harness.App()));
+    Expect(content.has_value());
+    harness.Platform().SealPixels(true);
+    const std::vector<std::uint32_t> pixels(4, 0xff00ff00U);
+    Expect(content->get().SetPixels(pixels, 2, 2).has_value());
+
+    Expect(harness.Run({Messages({app::Close{99}})}) == 1);
+
+    Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+  }
 }
 
 void TestQuitEndsRunWithItsFirstCode() {
@@ -264,10 +423,21 @@ int main() {
   TestAWindowIsCreatedWithItsRootInOneTransaction();
   TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing();
   TestChangesInOneTurnAreOneTransactionAndNoChangeSendsNone();
-  TestTheCloseButtonClosesTheWindowAndEndsRunWithZero();
+  TestTheCloseButtonClosesTheWindowAndRunGoesOn();
   TestAWindowWithNoCloseHandlerClosesOnTheCloseButton();
   TestACloseHandlerThatSaysNoKeepsTheWindow();
-  TestClosingAWindowFromTheAppEndsRunWithZero();
+  TestClosingAWindowFromTheAppDoesNotEndRun();
+  TestAQuitWithNoHandlerClosesEveryWindowAndRunGivesZero();
+  TestAQuitTheHandlerAllowsClosesEveryWindow();
+  TestAQuitTheHandlerRefusesChangesNothing();
+  TestReopenAndSettingsCallTheirHandlers();
+  TestReopenAndSettingsWithNoHandlerChangeNothing();
+  TestSettingTheSettingsHandlerSendsSetAppWithSettingsTrue();
+  TestTheEnvironmentCallsGiveTheLatestEnvironment();
+  TestTheEnvironmentIsUnitUntilOneComes();
+  TestConnectReturnsOnceTheFirstEnvironmentHasCome();
+  TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment();
+  TestRunReturnsWithWindowsHoldingImages();
   TestQuitEndsRunWithItsFirstCode();
   TestPostedFunctionsRunInOrderAndTimersWhenDue();
   TestANewSessionCreatesTheWindowAgainAtItsLatestSize();

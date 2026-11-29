@@ -4,7 +4,7 @@
 // each part of the spec's Demo window as the messages it sends, and each
 // behaviour of R58: the count, the echo, the digits amended with the edit's
 // serial, the freeze through `Sleep` for 10 seconds, the rows the worker
-// wants, and the close that ends `Run` with 0.
+// wants, and the close that no longer ends `Run` (desktop R46, R58).
 #include "demo_window.h"
 
 #include <chrono>
@@ -359,12 +359,14 @@ void TestTheListRowsAreTheLabelsTheWorkerWants() {
   Expect(TextNode(platform, "Row 4") == 0);
 }
 
-void TestClosingTheWindowEndsTheLoopWithZero() {
+// Covers: desktop R46, R58: the window goes, and the loop with it only when
+// the connection ends.
+void TestClosingTheWindowDoesNotEndTheLoop() {
   Demo demo;
 
   const int status = demo.harness.Run({Messages({app::Close{kWindow}})});
 
-  Expect(status == 0);
+  Expect(status == 1);
   Expect(demo.harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
@@ -450,16 +452,19 @@ void TestTheDemoSaysNothingWhenTheConnectionEndsInOrder() {
   Expect(outcome.lines.empty());
 }
 
-// Covers: toolkit-demo R57, R58: a window that is closed exits 0 and says
-// nothing.
-void TestClosingTheDemoWindowExitsZeroAndSaysNothing() {
+// Covers: desktop R46, R58: a window that is closed does not exit the demo, so
+// it says nothing; only the connection's end, which the script now brings,
+// gives its status 1.
+void TestClosingTheDemoWindowDoesNotExitItAndSaysNothing() {
   Harness closed;
   closed.Platform().script.push_back(Handshake());
   closed.Platform().script.push_back(Messages({app::Close{kWindow}}));
+  closed.Platform().script.push_back(Messages({}));
 
   const Outcome outcome = RunTheDemo(closed.App());
 
-  Expect(outcome.status == 0);
+  Expect(outcome.status == 1);
+  Expect(closed.Platform().deadlines.size() == 4);
   Expect(outcome.lines.empty());
 }
 
@@ -479,12 +484,12 @@ int main() {
   TestTheDigitsFieldIsAmendedToItsDigitsWithTheEditsSerial();
   TestTheFreezeButtonSleepsTenSecondsOnceForEachClick();
   TestTheListRowsAreTheLabelsTheWorkerWants();
-  TestClosingTheWindowEndsTheLoopWithZero();
+  TestClosingTheWindowDoesNotEndTheLoop();
   TestTheDemoIsNotMadeOnAnApplicationThatIsNotConnected();
   TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();
   TestTheDemoSaysWhenItCannotMakeTheWindow();
   TestTheDemoSaysWhyTheConnectionFailed();
   TestTheDemoSaysNothingWhenTheConnectionEndsInOrder();
-  TestClosingTheDemoWindowExitsZeroAndSaysNothing();
+  TestClosingTheDemoWindowDoesNotExitItAndSaysNothing();
   return check_status();
 }

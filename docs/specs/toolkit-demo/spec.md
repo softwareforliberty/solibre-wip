@@ -493,6 +493,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   keeps the cause, and `Application::LastFailure()` gives it as a line to
   print (empty when the connection ended in order). The library never
   prints; the demo does, as `demo: <cause>`.
+  Now: desktop R46: `Run` no longer returns 0 once the last window is closed;
+  the rest of this requirement stands.
 
 ### Demo
 
@@ -503,6 +505,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   character (R35); its freeze button blocks the event loop for
   10 seconds; it supplies the list rows the worker wants; and closing the
   window exits 0.
+  Now: desktop R46, R58: closing the window no longer exits the demo.
 - **R59:** The demo uses only the toolkit's public API.
 
 ### Theme
@@ -1173,3 +1176,4 @@ None.
 | 2026-11-28 | R6, R8, Process interface | `Now: desktop R10 to R12` lines: `start-test-client` and `start-bundle` in place of `start-app`; `processes` is version 3. | desktop R67 (rebuild-3 entry 18). |
 | 2026-11-28 | R5, Messages | A `Now: desktop R32` line on R5 and a `Now: desktop R13` note on the demo's start message: an `app` node names any found app. | desktop R67 (rebuild-3 entry 20). |
 | 2026-11-28 | R8, R9, App interface, Worker interface | `Now: desktop R34, R42` lines: `app` and `worker` are version 3; the test client speaks it. | desktop R67 (rebuild-3 entry 22). |
+| 2026-11-29 | R57, R58 | `Now: desktop R46` and `Now: desktop R46, R58` lines: the last window closing, or the demo's window, no longer ends `Run` or exits the demo | desktop R67 (rebuild-4 entry 28). |

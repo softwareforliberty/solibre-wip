@@ -72,7 +72,8 @@ an `Error` and changes nothing; here the text is short enough that none can.
 Put `return application.Run();` last. In this first milestone the display's
 startup file starts only the demo (`app "org.solibre.demo"`) and the test
 client, so an app of your own is run in place of the demo, or in a test over
-the fake platform; the window then appears, and closing it ends `Run` with 0.
+the fake platform; the window then appears. Closing it does not end `Run`: the app
+runs until it calls `Quit` or the desktop asks it to quit.
 
 Next, the [how-to guides](how-to.md) show a list, an animation and an
 amending edit, and the [reference](reference.md) lists every call.
