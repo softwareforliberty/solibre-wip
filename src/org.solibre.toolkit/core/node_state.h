@@ -56,6 +56,9 @@ struct Properties {
   std::string gap;
   /// Whether a button or a field takes input.
   bool enabled = true;
+  /// Whether the worker is to tell the app when the pointer comes onto a
+  /// button or leaves it (`hover-events`).
+  bool hover_events = false;
   /// A text's or a field's text.
   std::string text;
   /// A field's placeholder.

@@ -265,6 +265,22 @@ enum class Alpha : std::uint8_t {
   kPremultiplied,
 };
 
+/// A key press or release, as the window with keyboard focus hears it
+/// (desktop R67).
+struct Key {
+  /// The keysym of xkb.
+  std::uint32_t keysym = 0;
+  /// The UTF-8 text of the key, which may be empty.
+  std::string text;
+  /// Whether it is a press.
+  bool pressed = false;
+  /// Whether it is a repeat of the press.
+  bool repeat = false;
+
+  /// Whether both keys are the same.
+  bool operator==(const Key &other) const = default;
+};
+
 /// What the app learns of the screen it is on (desktop R51).
 struct Environment {
   /// The scale of the screen: 1 is one device pixel to a unit.

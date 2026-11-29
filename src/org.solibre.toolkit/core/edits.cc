@@ -282,6 +282,10 @@ Result SetEnabled(NodeState &node, bool enabled) {
   return node.Edit([&](Properties &record) { record.enabled = enabled; });
 }
 
+Result SetHoverEvents(NodeState &node, bool wanted) {
+  return node.Edit([&](Properties &record) { record.hover_events = wanted; });
+}
+
 Result SetButtonLabel(NodeState &node, std::string_view text) {
   return node.Edit([&](Properties &record) {
     if (!record.custom_label) {

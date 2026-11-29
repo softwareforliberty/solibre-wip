@@ -71,6 +71,8 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetOverflow(NodeState &node, Overflow overflow);
 
 // A button's and a field's own properties.
+/// Sets whether the worker sends `hovered` for a button.
+[[nodiscard]] Result SetHoverEvents(NodeState &node, bool wanted);
 [[nodiscard]] Result SetEnabled(NodeState &node, bool enabled);
 /// Sets a button's label unless the app set it.
 [[nodiscard]] Result SetButtonLabel(NodeState &node, std::string_view text);

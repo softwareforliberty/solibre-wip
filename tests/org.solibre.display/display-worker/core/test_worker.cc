@@ -1194,6 +1194,8 @@ void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
   Expect(rig.output.Count("app key") == 0);
   Expect(rig.worker.OnCore(worker::Key{1, 0xffbe, "", true, true}).has_value());
   Expect(rig.output.Count("app key") == 1);
+  // Covers: desktop R67: the app is told it is a repeat (`Window::OnKey`).
+  Expect(rig.output.Count("app key 1  down repeat") == 1);
 }
 
 void MovePointer(Rig &rig, int x, int y) {

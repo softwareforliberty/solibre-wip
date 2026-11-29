@@ -59,13 +59,13 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 22> kNames{
+constexpr std::array<std::string_view, 23> kNames{
     "hello",      "join",           "create-window", "destroy-window",
     "node-add",   "set-box",        "set-text",      "set-surface",
     "set-region", "node-remove",    "commit",        "set-button",
     "set-scroll", "set-list",       "set-field",     "set-transition",
     "animate",    "stop-animation", "pong",          "set-app",
-    "set-menu",   "remove-menu"};
+    "set-menu",   "remove-menu",    "set-title"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -375,6 +375,7 @@ class QuietEvents : public solibre::toolkit::detail::NodeEvents {
   void Submitted() override {}
   void RowsWanted(
       const solibre::toolkit::detail::RowsChange & /*change*/) override {}
+  void Hovered(bool /*inside*/) override {}
 };
 
 // A node's events that note how many pongs had been sent when each message

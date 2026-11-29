@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -107,14 +108,23 @@ void TestAListIsSetWithItsRowCountAndHeight() {
 struct Rows {
   explicit Rows(Harness &harness) : list(ContentOf<List>(harness)) {
     Expect(list.SetRowCount(1000).has_value());
+    list.OnRowDropped([this](std::uint32_t row) {
+      // The widget is still the list's to destroy: the app may read it.
+      Expect(labels.at(row)->Text() == "Row " + std::to_string(row + 1));
+      dropped.push_back(row);
+    });
     list.SetRowBuilder([this](std::uint32_t row) -> std::unique_ptr<Widget> {
       built.push_back(row);
-      return std::make_unique<Label>("Row " + std::to_string(row + 1));
+      auto label = std::make_unique<Label>("Row " + std::to_string(row + 1));
+      labels[row] = label.get();
+      return label;
     });
   }
 
   List &list;
   std::vector<std::uint32_t> built;
+  std::vector<std::uint32_t> dropped;
+  std::map<std::uint32_t, Label *> labels;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
 
@@ -225,6 +235,7 @@ void TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction() {
 struct Shrink {
   std::expected<void, Error> result;
   std::size_t removes;
+  std::vector<std::uint32_t> dropped;
 };
 
 Shrink ShrinkWhileBuilding(std::uint32_t at) {
@@ -232,6 +243,8 @@ Shrink ShrinkWhileBuilding(std::uint32_t at) {
   List &list = ContentOf<List>(harness);
   Expect(list.SetRowCount(2000).has_value());
   std::expected<void, Error> shrunk;
+  std::vector<std::uint32_t> dropped;
+  list.OnRowDropped([&dropped](std::uint32_t row) { dropped.push_back(row); });
   list.SetRowBuilder(
       [&list, &shrunk, at](std::uint32_t row) -> std::unique_ptr<Widget> {
         if (row == at) {
@@ -241,7 +254,7 @@ Shrink ShrinkWhileBuilding(std::uint32_t at) {
       });
   Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 10}}),
                       Messages({app::RowsWanted{1, 1, 0, at}})}) == 1);
-  return {shrunk, harness.Platform().Count<app::NodeRemove>()};
+  return {shrunk, harness.Platform().Count<app::NodeRemove>(), dropped};
 }
 
 // Covers: toolkit-demo R51, R56: a count that cannot be sent drops no row.
@@ -250,6 +263,11 @@ void TestARowCountThatCannotBeSentDropsNoRow() {
   const Shrink full = ShrinkWhileBuilding(1100);
   Expect(Is(full.result, Error::kTooManyChanges));
   Expect(full.removes == 0);
+  // Covers: desktop R67: a refused count calls `OnRowDropped` for none of the
+  // rows held, the rows 0 to 10; the rows that came after the transaction was
+  // full, which the list could not place, are told.
+  Expect(std::ranges::none_of(full.dropped,
+                              [](std::uint32_t row) { return row <= 10; }));
 }
 
 // Covers: toolkit-demo R51, R56: the room the drop needs is its eleven
@@ -260,10 +278,72 @@ void TestARowCountNeedsRoomForTheRemovesAndTheCount() {
   const Shrink fits = ShrinkWhileBuilding(827);
   Expect(fits.result.has_value());
   Expect(fits.removes == 11);
+  // Covers: desktop R67: each row the count drops is told, once: the 11 sent
+  // and the 816 built in the turn, and the row being built, which the new
+  // count leaves nowhere to go.
+  Expect(fits.dropped.size() == 828);
 
   const Shrink one_short = ShrinkWhileBuilding(828);
   Expect(Is(one_short.result, Error::kTooManyChanges));
   Expect(one_short.removes == 0);
+}
+
+// Covers: desktop R67: a row the worker stops wanting is told, in row order,
+// with its widget still alive, once for each.
+void TestARowTheWorkerStopsWantingIsToldToTheApp() {
+  Harness harness;
+  Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}),
+                      Messages({app::RowsWanted{1, 1, 3, 7}}),
+                      Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
+
+  Expect(rows.dropped == (std::vector<std::uint32_t>{0, 1, 2}));
+}
+
+// Covers: desktop R67: a smaller row count tells the app of each row it drops.
+void TestARowCountThatDropsRowsTellsTheAppOfEach() {
+  Harness harness;
+  Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
+  harness.App().Post([&harness, &rows] {
+    harness.App().Post(
+        [&rows] { Expect(rows.list.SetRowCount(3).has_value()); });
+  });
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}), Messages({})}) ==
+         1);
+
+  Expect(rows.dropped == (std::vector<std::uint32_t>{3, 4}));
+}
+
+// Covers: desktop R67: a widget the list cannot place is told as dropped.
+void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(10).has_value());
+  std::vector<std::uint32_t> dropped;
+  list.OnRowDropped([&dropped](std::uint32_t row) { dropped.push_back(row); });
+  list.SetRowBuilder([](std::uint32_t /*row*/) -> std::unique_ptr<Widget> {
+    return std::make_unique<Label>(std::string(4097, 'a'));
+  });
+
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
+
+  Expect(dropped == (std::vector<std::uint32_t>{0, 1}));
+}
+
+// Covers: desktop R67: destroying the list tells the app of no row.
+void TestDestroyingAListTellsTheAppOfNoRow() {
+  std::vector<std::uint32_t> dropped;
+  {
+    Harness harness;
+    Rows rows(harness);
+    rows.list.OnRowDropped(
+        [&dropped](std::uint32_t row) { dropped.push_back(row); });
+    Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}})}) == 1);
+    Expect(rows.built.size() == 5);
+  }
+  Expect(dropped.empty());
 }
 
 void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
@@ -367,6 +447,10 @@ int main() {
   TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction();
   TestARowCountThatCannotBeSentDropsNoRow();
   TestARowCountNeedsRoomForTheRemovesAndTheCount();
+  TestARowTheWorkerStopsWantingIsToldToTheApp();
+  TestARowCountThatDropsRowsTellsTheAppOfEach();
+  TestAWidgetTheListCannotPlaceIsToldAsDropped();
+  TestDestroyingAListTellsTheAppOfNoRow();
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();

@@ -50,7 +50,11 @@ std::expected<void, Error> List::SetRowCount(int rows) {
       !room) {
     return room;
   }
-  rows_.erase(rows_.lower_bound(first), rows_.end());
+  const auto from = rows_.lower_bound(first);
+  for (auto row = from; row != rows_.end(); ++row) {
+    Notify(row->first);
+  }
+  rows_.erase(from, rows_.end());
   return detail::edit::SetRowCount(Node().State(), rows);
 }
 
@@ -63,9 +67,28 @@ void List::SetRowBuilder(
   builder_ = std::move(builder);
 }
 
+void List::OnRowDropped(std::function<void(std::uint32_t)> handler) {
+  on_row_dropped_ = std::move(handler);
+}
+
 // The row's box, which is destroyed with the widget it holds, takes its node
 // out of the list.
-void List::Drop(std::uint32_t row) { rows_.erase(row); }
+void List::Drop(std::uint32_t row) {
+  if (rows_.contains(row)) {
+    Notify(row);
+  }
+  rows_.erase(row);
+}
+
+// Each handler is copied before it runs, so one that sets another handler
+// does not destroy the function that is running.
+void List::Notify(std::uint32_t row) const {
+  if (!on_row_dropped_) {
+    return;
+  }
+  const auto handler = on_row_dropped_;
+  handler(row);
+}
 
 void List::Build(std::uint32_t row) {
   if (!builder_) {
@@ -76,10 +99,15 @@ void List::Build(std::uint32_t row) {
     return;
   }
   auto box = std::make_unique<Box>();
-  if (!detail::edit::Restyle(box->Node().State(), detail::ListRowLook()) ||
-      !box->Add(std::move(content)) ||
+  // A widget the list cannot place is destroyed with its box, or by `Add`.
+  if (!detail::edit::Restyle(box->Node().State(), detail::ListRowLook())) {
+    Notify(row);
+    return;
+  }
+  if (!box->Add(std::move(content)) ||
       !Node().State().Adopt(box->Node().State(),
                             detail::Placement{nullptr, row})) {
+    Notify(row);
     return;
   }
   rows_[row] = std::move(box);

@@ -41,6 +41,9 @@ class Dispatch {
   void On(const display::protocol::app::RowsWanted &wanted);
   void On(const display::protocol::app::Resized &resized);
   void On(const display::protocol::app::Close &close);
+  void On(const display::protocol::app::Hovered &hovered);
+  void On(const display::protocol::app::Key &key);
+  void On(const display::protocol::app::Focus &focus);
   template <typename Other>
   void On(const Other & /*message*/) {}
 

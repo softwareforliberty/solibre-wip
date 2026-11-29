@@ -352,7 +352,7 @@ void Worker::OnKey(const worker::Key &key) {
     Flush();
   }
   if (!taken && !app_gone_) {
-    ToApp(app::Key{key.window, key.keysym, key.text, key.pressed});
+    ToApp(app::Key{key.window, key.keysym, key.text, key.pressed, key.repeat});
   }
 }
 

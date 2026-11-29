@@ -3,6 +3,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 
 #include <solibre/toolkit/error.h>
@@ -38,6 +39,10 @@ std::expected<std::reference_wrapper<Widget>, Error> Window::Place(
   return std::ref(*node_->Content());
 }
 
+std::expected<void, Error> Window::SetTitle(std::string title) {
+  return node_->Model().SetTitle(std::move(title));
+}
+
 void Window::Close() { node_->RequestClose(); }
 
 void Window::OnClose(std::function<bool()> handler) {
@@ -46,6 +51,14 @@ void Window::OnClose(std::function<bool()> handler) {
 
 void Window::OnResized(std::function<void(Size)> handler) {
   node_->OnResized(std::move(handler));
+}
+
+void Window::OnKey(std::function<void(const Key &)> handler) {
+  node_->OnKey(std::move(handler));
+}
+
+void Window::OnFocused(std::function<void(bool)> handler) {
+  node_->OnFocused(std::move(handler));
 }
 
 }  // namespace solibre::toolkit

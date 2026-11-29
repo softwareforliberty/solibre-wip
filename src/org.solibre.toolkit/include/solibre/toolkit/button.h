@@ -2,14 +2,20 @@
 #ifndef SOLIBRE_TOOLKIT_BUTTON_H_
 #define SOLIBRE_TOOLKIT_BUTTON_H_
 
+// jscpd:ignore-start (each header names the toolkit headers it uses, as the
+// include check asks)
+#include <concepts>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 namespace solibre::toolkit {
 
@@ -36,9 +42,44 @@ class SOLIBRE_TOOLKIT_EXPORT Button final : public Widget {
   /// Sets what runs, on the thread of the event loop, when the button is
   /// clicked: pressed and released on it.
   void OnClicked(std::function<void()> handler);
+  /// Sets what runs, on the thread of the event loop, when the pointer comes
+  /// onto the button (true) and when it leaves (false); none stops it.
+  [[nodiscard]] std::expected<void, Error> OnHovered(
+      std::function<void(bool)> handler);
+
+  /// The button's fill: a colour role or token of the theme, or `#rrggbb`. A
+  /// fill that is a role gives `<role>.hover`, `<role>.pressed` and
+  /// `<role>.disabled` for the states the theme defines them for.
+  [[nodiscard]] std::expected<void, Error> SetFill(const std::string &colour);
+  /// The radius of the button's corners.
+  [[nodiscard]] std::expected<void, Error> SetRadius(const Metric &radius);
+  /// The space between the button's edges and its content, side by side.
+  [[nodiscard]] std::expected<void, Error> SetPadding(const Metric &top,
+                                                      const Metric &right,
+                                                      const Metric &bottom,
+                                                      const Metric &left);
+
+  /// Sets the button's content, which the button owns, in place of its text
+  /// or the content it had, such as a `Row` of an image and a label, and
+  /// gives a reference to it, or the rule that was broken: a control
+  /// anywhere in it gives `kControlUnderButton`. `SetText` replaces it with
+  /// the text again. The content is destroyed when it fails.
+  // jscpd:ignore-start (a constrained template, so it is declared in each class
+  // that takes content)
+  template <std::derived_from<Widget> W>
+  [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetContent(
+      std::unique_ptr<W> content) {
+    return detail::AsPlaced<W>(
+        Place(std::unique_ptr<Widget>(std::move(content))));
+  }
+  // jscpd:ignore-end
 
  private:
+  [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(
+      std::unique_ptr<Widget> content);
+
   std::unique_ptr<Label> text_;
+  std::unique_ptr<Widget> content_;
 };
 
 }  // namespace solibre::toolkit

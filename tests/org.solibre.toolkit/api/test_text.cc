@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R27, R35, R51, R52, R56, R57
+// Covers: toolkit-demo R27, R35, R51, R52, R56, R57, desktop R26, R67
 //
 // The label, the button and the text field through the public API: each one's
 // default look, role and label, each setter, the click that reaches
@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../support/check.h"
@@ -32,6 +33,7 @@ using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
+using solibre::toolkit::Metric;
 using solibre::toolkit::Overflow;
 using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
@@ -194,6 +196,99 @@ void TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction() {
   Expect(harness.Platform().Count<app::Commit>() == 2);
 }
 
+// Covers: desktop R26: a button that asked to hear the pointer sends
+// `hover-events`, is given each `hovered`, and asks no more when its handler
+// is cleared.
+void TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Menu"));
+  std::vector<bool> hovers;
+  Expect(button.OnHovered([&hovers](bool inside) { hovers.push_back(inside); })
+             .has_value());
+
+  Expect(harness.Run({Messages({app::Hovered{1, 1, true}}),
+                      Messages({app::Hovered{1, 1, false}}),
+                      Messages({app::Hovered{1, 7, true}})}) == 1);
+
+  Expect(hovers == (std::vector<bool>{true, false}));
+  Expect(LastFor<app::SetButton>(harness.Platform(), 1).hover_events);
+
+  Harness quiet;
+  Button &other = ContentOf<Button>(quiet, std::string("Menu"));
+  int heard = 0;
+  Expect(other.OnHovered([&heard](bool) { ++heard; }).has_value());
+  Expect(other.OnHovered({}).has_value());
+  Expect(quiet.Run({Messages({app::Hovered{1, 1, true}})}) == 1);
+  Expect(heard == 0);
+  Expect(!LastFor<app::SetButton>(quiet.Platform(), 1).hover_events);
+}
+
+// Covers: desktop R67: a button's fill, radius and padding are sent as the
+// container's, and each refusal gives its error and changes nothing.
+void TestAButtonsFillRadiusAndPaddingAreSent() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Tile"));
+  Expect(button.SetFill("tile.fill").has_value());
+  Expect(button.SetRadius(Metric::Units(6)).has_value());
+  Expect(button
+             .SetPadding(Metric::Units(1), Metric::Units(2),
+                         Metric::Role("tile.pad"), Metric::Units(4))
+             .has_value());
+  Expect(Is(button.SetRadius(Metric::Units(1001)), Error::kOutOfRange));
+  Expect(Is(button.SetPadding(Metric::Units(-1), Metric::Units(0),
+                              Metric::Units(0), Metric::Units(0)),
+            Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetButton>(harness.Platform(), 1);
+  Expect(set.container.fill == "tile.fill");
+  Expect(set.container.radius == "6");
+  Expect(set.container.padding_top == "1" &&
+         set.container.padding_right == "2");
+  Expect(set.container.padding_bottom == "tile.pad" &&
+         set.container.padding_left == "4");
+}
+
+// Covers: desktop R67: content replaces the button's text, `SetText` puts
+// the text back, and each swap is one remove and one add.
+void TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Tile"));
+  auto content = button.SetContent(std::make_unique<Label>("Custom"));
+  Expect(content.has_value());
+  harness.App().Post([&button] { Expect(button.SetText("Back").has_value()); });
+
+  Expect(harness.Run({Messages({})}) == 1);
+
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  // The button, its text 2, then the content 3 (the id of the text is free).
+  Expect(adds.size() >= 3);
+  Expect(adds.size() < 3 ||
+         (adds.at(2).parent == 1 && adds.at(2).kind == app::NodeKind::kText));
+  Expect(harness.Platform().Count<app::NodeRemove>() >= 1);
+  Expect(LastFor<app::SetButton>(harness.Platform(), 1).item.label == "Back");
+}
+
+// Covers: desktop R67: a control under a button is refused with
+// `kControlUnderButton`, the old content stays, and the new one is destroyed.
+void TestAControlInAButtonsContentIsRefusedAndTheTextStays() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Tile"));
+
+  const auto refused = button.SetContent(std::make_unique<Button>("Inner"));
+  Expect(Is(refused, Error::kControlUnderButton));
+  auto row = std::make_unique<Box>();
+  Expect(row->Add(std::make_unique<TextField>()).has_value());
+  Expect(Is(button.SetContent(std::move(row)), Error::kControlUnderButton));
+
+  Expect(harness.Run() == 1);
+
+  // Only the button and its text were ever sent.
+  Expect(SentOf<app::NodeAdd>(harness.Platform()).size() == 2);
+  Expect(harness.Platform().Count<app::NodeRemove>() == 0);
+}
+
 void TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel() {
   Harness harness;
   TextField &field = ContentOf<TextField>(harness);
@@ -325,6 +420,10 @@ int main() {
   TestAButtonsTextAndEnabledStateCanChange();
   TestAClickOnAButtonRunsItsHandlerOnce();
   TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction();
+  TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks();
+  TestAButtonsFillRadiusAndPaddingAreSent();
+  TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent();
+  TestAControlInAButtonsContentIsRefusedAndTheTextStays();
   TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel();
   TestAFieldsSettersSendTheValuesOfTheInterface();
   TestATextPastTheMaximumLengthAndAMaximumBelowTheTextAreRefused();

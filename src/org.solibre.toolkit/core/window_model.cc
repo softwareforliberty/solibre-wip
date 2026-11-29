@@ -241,13 +241,34 @@ Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows) {
                                           spec.size.height));
 }
 
+Result WindowModel::SetTitle(std::string title) {
+  if (title.empty() || title.size() > app::kSetTitleTitle.max) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (title == spec_.title) {
+    return {};
+  }
+  // A window not yet sent takes its latest title in its creation, and a title
+  // already waiting is one message however often it changes.
+  const bool sends = created_ && !title_dirty_;
+  if (sends) {
+    if (const auto room = CheckRoom(1); !room) {
+      return room;
+    }
+    pending_->Add(1);
+    title_dirty_ = true;
+  }
+  spec_.title = std::move(title);
+  return {};
+}
+
 NodeState *WindowModel::Find(std::uint32_t node) const {
   const auto found = nodes_.find(node);
   return found == nodes_.end() ? nullptr : found->second;
 }
 
 bool WindowModel::Dirty() const {
-  return !created_ || !removed_.empty() || !dirty_.empty();
+  return !created_ || title_dirty_ || !removed_.empty() || !dirty_.empty();
 }
 
 std::uint32_t WindowModel::TakeId() {
@@ -436,6 +457,7 @@ void WindowModel::Describe(const NodeState &node,
       auto set = SetOf<app::SetButton>(id_, node);
       TakeFlex(set, p);
       set.enabled = p.enabled;
+      set.hover_events = p.hover_events;
       out.push_back({std::move(set), nullptr});
       break;
     }
@@ -519,6 +541,10 @@ std::vector<Outbound> WindowModel::Flush() {
          nullptr});
     created_ = true;
   }
+  if (title_dirty_) {
+    out.push_back({app::SetTitle{id_, spec_.title}, nullptr});
+    title_dirty_ = false;
+  }
   for (const std::uint32_t node : removed_) {
     out.push_back({app::NodeRemove{id_, node}, nullptr});
   }
@@ -543,6 +569,7 @@ std::vector<Outbound> WindowModel::Replay() {
                                    spec_.resizable},
                  nullptr});
   created_ = true;
+  title_dirty_ = false;
   removed_.clear();
   dirty_.clear();
   // The new worker knows none of what the old one was told, removed nodes

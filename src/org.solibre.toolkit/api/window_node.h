@@ -56,6 +56,29 @@ class WindowNode final : public WindowEvents {
       handler(size);
     }
   }
+  /// Sets what runs for each key the desktop does not take.
+  void OnKey(std::function<void(const toolkit::Key &)> handler) {
+    on_key_ = std::move(handler);
+  }
+  /// Sets what runs when the window gains or loses keyboard focus.
+  void OnFocused(std::function<void(bool)> handler) {
+    on_focused_ = std::move(handler);
+  }
+
+  /// Runs the key handler.
+  void Key(const toolkit::Key &key) override {
+    if (on_key_) {
+      const auto handler = on_key_;
+      handler(key);
+    }
+  }
+  /// Runs the focus handler.
+  void Focused(bool focused) override {
+    if (on_focused_) {
+      const auto handler = on_focused_;
+      handler(focused);
+    }
+  }
   /// Asks the close handler, and closes when there is none.
   [[nodiscard]] bool Close() override {
     if (!on_close_) {
@@ -69,6 +92,8 @@ class WindowNode final : public WindowEvents {
   ToolkitCore *core_;
   std::function<bool()> on_close_;
   std::function<void(Size)> on_resized_;
+  std::function<void(const toolkit::Key &)> on_key_;
+  std::function<void(bool)> on_focused_;
   WindowModel model_;
   // After the model, so that it is destroyed first, while its parent lives.
   std::unique_ptr<Widget> content_;

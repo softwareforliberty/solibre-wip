@@ -293,7 +293,7 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (const auto *key = std::get_if<app::Key>(&message)) {
       return "key " + std::to_string(key->window) + " " + key->text +
-             (key->pressed ? " down" : " up");
+             (key->pressed ? " down" : " up") + (key->repeat ? " repeat" : "");
     }
     if (const auto *focus = std::get_if<app::Focus>(&message)) {
       return std::string("focus ") + (focus->focused ? "in" : "out");

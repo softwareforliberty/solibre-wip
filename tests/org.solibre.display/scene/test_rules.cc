@@ -188,18 +188,20 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
   Expect(Fails(counts.CheckNode(), Rule::kTooManyNodes));
 }
 
-void TestTheAccessibilityRolesAreTheSpecsNine() {
-  for (const char *role : {"window", "group", "button", "text-field", "label",
-                           "list", "list-item", "image", "progress"}) {
+// Covers: desktop R67: the four roles the desktop adds to toolkit-demo's nine.
+void TestTheAccessibilityRolesAreTheSpecsThirteen() {
+  for (const char *role :
+       {"window", "group", "button", "text-field", "label", "list", "list-item",
+        "image", "progress", "menu-bar", "menu", "menu-item", "toolbar"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
-  for (const char *role :
-       {"", "Window", "text", "checkbox", "button ", "list-items"}) {
+  for (const char *role : {"", "Window", "text", "checkbox", "button ",
+                           "list-items", "menubar", "Menu"}) {
     Expect(!scene::IsAccessibilityRole(role));
   }
 }
 
-// R27: a role is one of the nine, or empty.
+// R27: a role is one of the thirteen, or empty.
 void TestARoleIsAnAccessibilityRoleOrEmpty() {
   Expect(scene::CheckRole("").has_value());
   Expect(scene::CheckRole("progress").has_value());
@@ -238,7 +240,7 @@ int main() {
   TestAFieldsTextIsNoLongerThanItsMaximumInCodePoints();
   TestATextNodesTextIsAtMost4096Bytes();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsNine();
+  TestTheAccessibilityRolesAreTheSpecsThirteen();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryRuleHasAProblemText();
   return check_status();

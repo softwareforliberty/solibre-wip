@@ -65,4 +65,16 @@ void WidgetNode::RowsWanted(const RowsChange &change) {
   handler(change);
 }
 
+void WidgetNode::OnHovered(std::function<void(bool)> handler) {
+  on_hovered_ = std::move(handler);
+}
+
+void WidgetNode::Hovered(bool inside) {
+  if (!on_hovered_) {
+    return;
+  }
+  const auto handler = on_hovered_;
+  handler(inside);
+}
+
 }  // namespace solibre::toolkit::detail

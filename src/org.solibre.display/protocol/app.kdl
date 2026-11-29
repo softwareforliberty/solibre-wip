@@ -207,6 +207,7 @@ interface "app" version=3 max-size=16384 {
     field "keysym" "u32"
     field "text" "string" max=32
     field "pressed" "bool"
+    field "repeat" "bool"
   }
   message "focus" id=14 from="worker" {
     field "window" "u32" min=1 max=2147483647

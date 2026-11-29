@@ -8,6 +8,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 
 #include <solibre/toolkit/error.h>
@@ -49,6 +50,9 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   }
   // jscpd:ignore-end
 
+  /// Sets the window's title, 1 to 128 bytes, in its title bar and the
+  /// display's record; `kOutOfRange` for any other, which changes nothing.
+  [[nodiscard]] std::expected<void, Error> SetTitle(std::string title);
   /// Closes the window at the end of the event loop's turn, as its close
   /// button does, without asking `OnClose`.
   void Close();
@@ -59,6 +63,14 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   /// Sets what runs, on the thread of the event loop, when the window's size
   /// changes, given the new size in logical units.
   void OnResized(std::function<void(Size)> handler);
+  /// Sets what runs, on the thread of the event loop, for each key the
+  /// desktop does not take (its Super shortcuts), while the window has
+  /// keyboard focus.
+  void OnKey(std::function<void(const Key &)> handler);
+  /// Sets what runs, on the thread of the event loop, when the window gains
+  /// or loses keyboard focus, which an open menu taking it from the window
+  /// is too.
+  void OnFocused(std::function<void(bool)> handler);
 
  private:
   friend class Application;

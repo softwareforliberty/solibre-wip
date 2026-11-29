@@ -29,6 +29,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
+using solibre::toolkit::Key;
 using solibre::toolkit::Size;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::detail::Dispatch;
@@ -305,13 +306,53 @@ void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
   Expect(closing.contains(1));
 }
 
+// Covers: desktop R26, R67: the pointer coming onto a button and leaving it
+// reach its events.
+void TestAHoverReachesTheButtonItNames() {
+  Fixture fixture(Kind::kButton);
+  fixture.dispatch.Handle(app::Hovered{1, fixture.node->Id(), true});
+  fixture.dispatch.Handle(app::Hovered{1, fixture.node->Id(), false});
+  fixture.dispatch.Handle(app::Hovered{1, 99, true});
+  fixture.dispatch.Handle(app::Hovered{2, fixture.node->Id(), true});
+
+  Expect(fixture.events.hovers == (std::vector<bool>{true, false}));
+}
+
+// Covers: desktop R67: a key and a change of focus reach the window they
+// name, and one for another window reaches none.
+void TestAKeyAndAFocusReachTheWindowTheyName() {
+  Fixture fixture;
+  fixture.dispatch.Handle(app::Key{1, 65, "a", true, false});
+  fixture.dispatch.Handle(app::Key{1, 65, "a", true, true});
+  fixture.dispatch.Handle(app::Key{2, 66, "b", true, false});
+  fixture.dispatch.Handle(app::Focus{1, true});
+  fixture.dispatch.Handle(app::Focus{1, false});
+  fixture.dispatch.Handle(app::Focus{2, true});
+
+  Expect(fixture.window_events.keys ==
+         (std::vector<Key>{{65, "a", true, false}, {65, "a", true, true}}));
+  Expect(fixture.window_events.focus == (std::vector<bool>{true, false}));
+}
+
+void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
+  PendingChanges pending;
+  WindowModel model(1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
+                    nullptr, pending);
+  const std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
+  std::set<std::uint32_t> closing;
+  Dispatch dispatch(windows, closing);
+
+  dispatch.Handle(app::Key{1, 65, "a", true, false});
+  dispatch.Handle(app::Focus{1, true});
+
+  Expect(closing.empty());
+}
+
 void TestTheSessionsOwnMessagesAreLeftAlone() {
   Fixture fixture;
   fixture.dispatch.Handle(app::Hello{3, 3});
   fixture.dispatch.Handle(app::Session{1});
   fixture.dispatch.Handle(app::Ping{3});
-  fixture.dispatch.Handle(app::Key{1, 65, "a", true});
-  fixture.dispatch.Handle(app::Focus{1, true});
 
   Expect(fixture.events.regions.empty());
   Expect(fixture.window_events.closes == 0);
@@ -342,6 +383,9 @@ int main() {
   TestACloseTheWindowAllowsIsKeptToBeClosed();
   TestACloseTheWindowRefusesKeepsTheWindow();
   TestAWindowWithNoEventsIsClosedAndResizedAllTheSame();
+  TestAHoverReachesTheButtonItNames();
+  TestAKeyAndAFocusReachTheWindowTheyName();
+  TestAWindowWithNoEventsHearsNoKeyOrFocus();
   TestTheSessionsOwnMessagesAreLeftAlone();
   return check_status();
 }

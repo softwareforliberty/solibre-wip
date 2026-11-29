@@ -49,6 +49,10 @@ class WidgetNode final : public NodeEvents {
   void Submitted() override;
   /// Runs the rows handler.
   void RowsWanted(const RowsChange &change) override;
+  /// Sets what runs when the pointer comes onto the node or leaves it.
+  void OnHovered(std::function<void(bool)> handler);
+  /// Runs the hover handler.
+  void Hovered(bool inside) override;
 
  private:
   NodeState state_;
@@ -56,6 +60,7 @@ class WidgetNode final : public NodeEvents {
   std::function<std::optional<std::string>(const std::string &)> on_edited_;
   std::function<void()> on_submitted_;
   std::function<void(const RowsChange &)> on_rows_wanted_;
+  std::function<void(bool)> on_hovered_;
 };
 
 }  // namespace solibre::toolkit::detail

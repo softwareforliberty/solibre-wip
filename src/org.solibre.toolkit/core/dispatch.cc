@@ -97,4 +97,25 @@ void Dispatch::On(const display::protocol::app::Close &close) {
   }
 }
 
+void Dispatch::On(const display::protocol::app::Hovered &hovered) {
+  if (const NodeState *node = FindNode(hovered.window, hovered.node)) {
+    node->Events()->Hovered(hovered.inside);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Key &key) {
+  const WindowModel *window = FindWindow(key.window);
+  if (window != nullptr && window->Events() != nullptr) {
+    window->Events()->Key(
+        toolkit::Key{key.keysym, key.text, key.pressed, key.repeat});
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Focus &focus) {
+  const WindowModel *window = FindWindow(focus.window);
+  if (window != nullptr && window->Events() != nullptr) {
+    window->Events()->Focused(focus.focused);
+  }
+}
+
 }  // namespace solibre::toolkit::detail

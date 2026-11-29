@@ -92,6 +92,10 @@ class WindowModel {
   [[nodiscard]] Size CurrentSize() const { return size_; }
   /// Records the size the worker says the window has.
   void SetSize(Size size) { size_ = size; }
+  /// Sets the window's title, 1 to 128 bytes, sent at the next flush as
+  /// `set-title`, or in the creation when that has not been sent. Another
+  /// length gives `kOutOfRange` and changes nothing.
+  [[nodiscard]] std::expected<void, Error> SetTitle(std::string title);
   /// The window's root, node 0.
   [[nodiscard]] NodeState &Root() { return root_; }
   /// The node with the id, or null.
@@ -176,6 +180,8 @@ class WindowModel {
   std::vector<std::uint32_t> removed_;
   std::vector<std::uint32_t> release_after_flush_;
   bool created_ = false;
+  // Whether the title changed since the worker was told of it.
+  bool title_dirty_ = false;
 };
 
 }  // namespace solibre::toolkit::detail

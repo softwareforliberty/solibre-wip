@@ -41,12 +41,21 @@ class SOLIBRE_TOOLKIT_EXPORT List final : public Widget {
   /// list puts it in a box of its own, the row's box, which fills the row.
   void SetRowBuilder(
       std::function<std::unique_ptr<Widget>(std::uint32_t)> builder);
+  /// Sets what runs, with a row's number, just before the list destroys the
+  /// widget its builder made for that row: as the worker stops wanting the
+  /// row or a smaller `SetRowCount` takes it. It runs too for a widget the
+  /// list cannot place, whose destruction has begun by then. An app that holds
+  /// that widget forgets it there. It is not called when the list itself is
+  /// destroyed.
+  void OnRowDropped(std::function<void(std::uint32_t)> handler);
 
  private:
   void Build(std::uint32_t row);
   void Drop(std::uint32_t row);
+  void Notify(std::uint32_t row) const;
 
   std::function<std::unique_ptr<Widget>(std::uint32_t)> builder_;
+  std::function<void(std::uint32_t)> on_row_dropped_;
   std::map<std::uint32_t, std::unique_ptr<Box>> rows_;
 };
 

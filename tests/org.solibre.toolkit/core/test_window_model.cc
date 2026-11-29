@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49
+// Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49, R67
 //
 // One window's nodes as the toolkit holds them: ids from a free list, each
 // node's record, the order of its children, what a flush sends, what a replay
@@ -18,6 +18,7 @@
 #include "../support.h"
 #include "core/edits.h"
 #include "core/node_state.h"
+#include "core/ports.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/error.h"
@@ -34,6 +35,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Size;
 using solibre::toolkit::detail::NodeState;
+using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::PendingChanges;
 using solibre::toolkit::detail::Placement;
 using solibre::toolkit::detail::Properties;
@@ -188,6 +190,34 @@ void TestEachKindIsSetWithItsOwnMessage() {
   Expect(set_field.max_length == 10 && set_field.seen == 0);
   const auto &set_list = As<app::SetList>(out.at(7));
   Expect(set_list.rows == 5 && set_list.row_height == 30);
+}
+
+// The `hover-events` of each `set-button` among the messages.
+std::vector<bool> HoverFlags(const std::vector<Outbound> &out) {
+  std::vector<bool> flags;
+  for (const auto &outbound : out) {
+    if (Is<app::SetButton>(outbound)) {
+      flags.push_back(As<app::SetButton>(outbound).hover_events);
+    }
+  }
+  return flags;
+}
+
+// Covers: desktop R26, R67: a button is sent with `hover-events` as set, and
+// a change of that alone sends it again.
+void TestAButtonIsSentWithItsHoverEvents() {
+  Window window;
+  (void)window.Send();
+  const Node button = Add(window.model.Root(), Kind::kButton);
+  Expect(HoverFlags(window.Send()) == (std::vector<bool>{false}));
+
+  Expect(edit::SetHoverEvents(*button, true).has_value());
+  const auto wanted = window.Send();
+  Expect(wanted.size() == 1);
+  Expect(HoverFlags(wanted) == (std::vector<bool>{true}));
+  Expect(window.Send().empty());
+  Expect(edit::SetHoverEvents(*button, false).has_value());
+  Expect(HoverFlags(window.Send()) == (std::vector<bool>{false}));
 }
 
 void TestASurfaceIsSentWithItsSealedPixels() {
@@ -1030,6 +1060,83 @@ void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
   Expect(WindowModel::CheckWindow(titled, 0).has_value());
 }
 
+// The titles the `set-title` messages carry, and the title of the creation.
+std::vector<std::string> Titles(const std::vector<Outbound> &out) {
+  std::vector<std::string> titles;
+  for (const auto &outbound : out) {
+    if (Is<app::SetTitle>(outbound)) {
+      titles.push_back(As<app::SetTitle>(outbound).title);
+    }
+  }
+  return titles;
+}
+
+std::string CreatedAs(const std::vector<Outbound> &out) {
+  for (const auto &outbound : out) {
+    if (Is<app::CreateWindow>(outbound)) {
+      return As<app::CreateWindow>(outbound).title;
+    }
+  }
+  return {};
+}
+
+// Covers: desktop R67: a title set after the window was sent goes as
+// `set-title`, the latest of several once, and an unchanged one nothing.
+void TestATitleSetAfterTheWindowIsSentIsSentOnceAsSetTitle() {
+  Window window;
+  (void)window.Send();
+  Expect(window.model.SetTitle("Other").has_value());
+  Expect(window.model.SetTitle("Latest").has_value());
+  Expect(window.model.Dirty());
+
+  const auto out = window.Send();
+
+  Expect(out.size() == 1);
+  Expect(Titles(out) == (std::vector<std::string>{"Latest"}));
+  Expect(window.Send().empty());
+  Expect(window.model.SetTitle("Latest").has_value());
+  Expect(!window.model.Dirty());
+  Expect(window.model.SetTitle("Title").has_value());
+  Expect(Titles(window.Send()) == (std::vector<std::string>{"Title"}));
+}
+
+// Covers: desktop R67: a title set before the window was sent is in its
+// creation, and a replay creates the window with the latest title.
+void TestTheLatestTitleIsInTheCreationAndInAReplay() {
+  Window window;
+  Expect(window.model.SetTitle("First").has_value());
+  const auto out = window.Send();
+  Expect(out.size() == 2);
+  Expect(Titles(out).empty());
+  Expect(CreatedAs(out) == "First");
+
+  Expect(window.model.SetTitle("Second").has_value());
+  (void)window.Send();
+  const auto replay = window.model.Replay();
+  Expect(CreatedAs(replay) == "Second");
+  Expect(Titles(replay).empty());
+  Expect(window.Send().empty());
+}
+
+// Covers: desktop R67: a title that is not 1 to 128 bytes, or that the turn
+// has no room to send, is refused and changes nothing.
+void TestATitleThatBreaksARuleIsRefusedAndChangesNothing() {
+  Window window;
+  (void)window.Send();
+  Expect(Refused(window.model.SetTitle(""), Error::kOutOfRange));
+  Expect(Refused(window.model.SetTitle(std::string(129, 'x')),
+                 Error::kOutOfRange));
+  Expect(!window.model.Dirty());
+  Expect(window.model.SetTitle(std::string(128, 'x')).has_value());
+  (void)window.Send();
+
+  window.pending.Add(4096);
+  Expect(Refused(window.model.SetTitle("Late"), Error::kTooManyChanges));
+  window.pending.Reset();
+  Expect(!window.model.Dirty());
+  Expect(window.Send().empty());
+}
+
 void TestEveryRuleMapsToItsOwnError() {
   std::vector<Error> seen;
   for (std::uint8_t at = 0; at < static_cast<std::uint8_t>(scene::Rule::kCount);
@@ -1182,6 +1289,7 @@ int main() {
   TestAParentIsAnnouncedBeforeItsChildren();
   TestOnlyAChangedNodeIsSetAgain();
   TestEachKindIsSetWithItsOwnMessage();
+  TestAButtonIsSentWithItsHoverEvents();
   TestASurfaceIsSentWithItsSealedPixels();
   TestASurfaceIsSentWithItsAlpha();
   TestASurfaceWithNoPixelsSendsOnlyItsAdd();
@@ -1231,6 +1339,9 @@ int main() {
   TestATransitionOfDurationZeroRemovesItAndAStopRemovesAnAnimation();
   TestAMotionSentBeforeTheNodeJoinsIsSentWithItsAdd();
   TestWindowRulesAreCheckedBeforeAWindowIsMade();
+  TestATitleSetAfterTheWindowIsSentIsSentOnceAsSetTitle();
+  TestTheLatestTitleIsInTheCreationAndInAReplay();
+  TestATitleThatBreaksARuleIsRefusedAndChangesNothing();
   TestEveryRuleMapsToItsOwnError();
   TestTheRootIsTheWindowsNodeWithTheWindowRole();
   TestResizingRecordsTheLatestSize();

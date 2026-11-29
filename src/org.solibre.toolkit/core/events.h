@@ -38,6 +38,10 @@ class NodeEvents {
 
   /// A list wants rows built and dropped.
   virtual void RowsWanted(const RowsChange &change) = 0;
+
+  /// The pointer came onto a button that asked for it (`inside` true) or left
+  /// it (desktop R26).
+  virtual void Hovered(bool inside) = 0;
 };
 
 /// What the worker tells a window.
@@ -55,6 +59,12 @@ class WindowEvents {
 
   /// The close button was pressed. True when the window is to go.
   [[nodiscard]] virtual bool Close() = 0;
+
+  /// A key the desktop does not take, while the window has keyboard focus.
+  virtual void Key(const toolkit::Key &key) = 0;
+
+  /// The window gained or lost keyboard focus.
+  virtual void Focused(bool focused) = 0;
 };
 
 /// What the core asks of the application.

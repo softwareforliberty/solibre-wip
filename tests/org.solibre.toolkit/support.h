@@ -129,10 +129,14 @@ class FakeWindowEvents final : public detail::WindowEvents {
     return allow_close;
   }
   void Resized(Size size) override { resized.push_back(size); }
+  void Key(const toolkit::Key &key) override { keys.push_back(key); }
+  void Focused(bool focused) override { focus.push_back(focused); }
 
   bool allow_close = true;
   int closes = 0;
   std::vector<Size> resized;
+  std::vector<toolkit::Key> keys;
+  std::vector<bool> focus;
 };
 
 /// A node's events that record what they heard, and answer as told.
@@ -150,7 +154,9 @@ class FakeNodeEvents final : public detail::NodeEvents {
   void RowsWanted(const detail::RowsChange &change) override {
     wanted.push_back(change);
   }
+  void Hovered(bool inside) override { hovers.push_back(inside); }
 
+  std::vector<bool> hovers;
   std::optional<std::string> amended;
   /// What the handler of an edit does besides answering, such as removing
   /// its own field.

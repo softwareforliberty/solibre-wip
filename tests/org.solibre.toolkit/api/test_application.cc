@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R51, R52, R54, R55, R56, R57, desktop R46, R47, R48, R51
+// Covers: toolkit-demo R51, R52, R54, R55, R56, R57, desktop R46, R47, R48,
+// R51, R67
 //
 // The application and its windows through the public API, over a fake
 // platform: the connection, the one window factory and the errors it gives,
@@ -412,6 +413,52 @@ void TestANewSessionCreatesTheWindowAgainAtItsLatestSize() {
   Expect(harness.Platform().Count<app::Commit>() == 2);
 }
 
+// Covers: desktop R67: `SetTitle` sends `set-title` in the turn's transaction,
+// the title again in a new session's creation, and a title outside 1 to 128
+// bytes gives `kOutOfRange` and sends nothing.
+void TestATitleIsSentInTheTurnAndAgainInANewSessionsCreation() {
+  Harness harness;
+  Window &window = harness.MakeWindow();
+  harness.App().Post([&window] {
+    Expect(window.SetTitle("Files - Documents").has_value());
+    Expect(Is(window.SetTitle(""), Error::kOutOfRange));
+    Expect(Is(window.SetTitle(std::string(129, 'x')), Error::kOutOfRange));
+  });
+
+  const int status = harness.Run({Messages({}), Messages({app::Session{2}})});
+
+  Expect(status == 1);
+  const auto titles = SentOf<app::SetTitle>(harness.Platform());
+  Expect(titles.size() == 1);
+  Expect(titles.empty() || (titles.front().window == 1 &&
+                            titles.front().title == "Files - Documents"));
+  const auto creates = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creates.size() == 2);
+  Expect(creates.size() < 2 || creates.at(1).title == "Files - Documents");
+}
+
+// Covers: desktop R67: `OnKey` is given each key the worker sends the window,
+// and `OnFocused` each change of its keyboard focus.
+void TestAWindowHearsItsKeysAndItsFocus() {
+  Harness harness;
+  Window &window = harness.MakeWindow();
+  std::vector<solibre::toolkit::Key> keys;
+  std::vector<bool> focus;
+  window.OnKey(
+      [&keys](const solibre::toolkit::Key &key) { keys.push_back(key); });
+  window.OnFocused([&focus](bool focused) { focus.push_back(focused); });
+
+  const int status = harness.Run(
+      {Messages({app::Focus{1, true}, app::Key{1, 0xff1b, "", true, false}}),
+       Messages({app::Key{1, 0x61, "a", false, true}, app::Focus{1, false},
+                 app::Key{2, 0x62, "b", true, false}})});
+
+  Expect(status == 1);
+  Expect(keys == (std::vector<solibre::toolkit::Key>{
+                     {0xff1b, "", true, false}, {0x61, "a", false, true}}));
+  Expect(focus == (std::vector<bool>{true, false}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -441,5 +488,7 @@ int main() {
   TestQuitEndsRunWithItsFirstCode();
   TestPostedFunctionsRunInOrderAndTimersWhenDue();
   TestANewSessionCreatesTheWindowAgainAtItsLatestSize();
+  TestATitleIsSentInTheTurnAndAgainInANewSessionsCreation();
+  TestAWindowHearsItsKeysAndItsFocus();
   return check_status();
 }

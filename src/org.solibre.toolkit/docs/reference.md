@@ -10,14 +10,14 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | Class | Calls |
 | --- | --- |
 | `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `OnEnvironment`; `AddMenu(title) → Menu`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
-| `Window` | `SetContent`; `Close`; `OnClose(→ bool)`; `OnResized(size)` |
+| `Window` | `SetContent`; `SetTitle(title)`; `Close`; `OnClose(→ bool)`; `OnResized(size)`; `OnKey(key)` (each key the desktop does not take, while the window has keyboard focus); `OnFocused(focused)` |
 | `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
-| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked`; `OnHovered(inside)`; `SetFill`, `SetRadius`, `SetPadding`; `SetContent(widget)` (replaces the text, which `SetText` brings back; a control anywhere in it gives `kControlUnderButton`) |
 | `TextField` | `Text`, `SetText`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
-| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)` |
+| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)`; `OnRowDropped(row)` (a row's widget is about to be destroyed: the worker stops wanting it, a smaller count takes it, or the list could not place it; not for the list's own destruction) |
 | `ProgressBar` | an indeterminate bar animated by the scene worker |
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`, `Remove` (this menu alone) |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |

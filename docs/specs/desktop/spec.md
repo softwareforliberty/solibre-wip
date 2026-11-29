@@ -768,7 +768,10 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`; `Remove`, which removes this menu alone, destroying it and its items: later menus move up one place, their objects and items still valid |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
 | `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |
-| `Window` | `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
+| `Column`, `Row`, `Box` | `Remove(child)` (toolkit-demo's) takes `child` and its subtree out of the container and of the window's scene at the next commit, and gives it back to the caller, who destroys it or adds it elsewhere; for a widget that isn't its child it gives null and changes nothing |
+| `List` | `OnRowDropped(row)`, called with a row's number just before the list destroys the widget its builder made for that row, as the worker stops wanting it or a smaller `SetRowCount` takes it, and for a widget the list can't place, whose destruction has begun by then; so an app holding that widget can forget it; not called when the list itself is destroyed |
+| `Button` | `SetContent(widget)`, replacing the button's text with `widget` (such as a `Row` of an image and a label), which `SetText` replaces again; a control anywhere in it gives `kControlUnderButton`; `SetFill` (as `Column`'s, its hovered, pressed and disabled looks resolved from that role as the worker resolves a button's), `SetRadius`, `SetPadding`; `OnHovered(bool)`, called with true when the pointer comes onto the button and false when it leaves (`hovered`) |
+| `Window` | `SetTitle(title)` (`set-title`; a title `create-window` wouldn't take gives `kOutOfRange`); `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
 | `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; making `bar` and `dock` windows at a place, and `CreateMenuWindow(anchor)` a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `Error::kAnchorNotInBar` for a widget outside it and `Error::kTooManyMenuWindows` past [Limits](#limits)' 2, and making nothing |
 | `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyMenuWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a window below its kind's floor, R35) |
 
@@ -998,6 +1001,11 @@ then K, which needs no grab (source: research/command-key.md).
 ## Open questions
 
 None.
+- **Unattended decision (Files' selection):** `List::OnRowDropped` lets
+  Files restyle a selected row in place, so a double click's second
+  press lands on the same row. Not chosen: rebuilding the list at each
+  selection, which loses its scroll and the second press; a `List` call
+  giving a built row's widget, which Files would have to downcast.
 - **Unattended decision (smoke times):** the smoke test's seconds go on a
   `  time` line of their own after each row's check line, so
   filesystem-hierarchy R36's `  PASS  <label>` and
@@ -1056,3 +1064,7 @@ None.
 | 2026-11-29 | R50, Assumptions | R50 says "in the replay's transactions (toolkit-demo R54)". Unattended decision, not chosen: keeping "in that transaction" | rebuild-4 entry 30 (Spec changes waiting on the main agent, item 2) |
 | 2026-11-29 | Toolkit API | `Menu::Remove` removes that menu alone, later ones staying valid | rebuild-4 entry 30 (spike-1 bug-reviewer 15, resource-leak-reviewer 2) |
 | 2026-11-29 | Toolkit API | `Application::RemoveMenu` goes; `Menu::Remove` removes one menu | rebuild-4 entry 30 (spike-spec-1 spec-reviewer 7) |
+| 2026-11-29 | Toolkit API | `Button` gains `SetFill`, `SetRadius`, `SetPadding` and `OnHovered`; `Window::SetTitle`; `Remove(child)` is in the table | rebuild-4 entry 32 (spike S1: the tiles, titles and menu items need a button with its own fill and content) |
+| 2026-11-29 | Toolkit API | `Button::SetContent(widget)` replaces the button's text, which `SetText` replaces again; a control anywhere in the content gives `kControlUnderButton` | rebuild-4 entry 32 (spike S6, spike-1 spec-reviewer 9, architecture-reviewer 9) |
+| 2026-11-29 | Toolkit API, Assumptions | `List::OnRowDropped`, so Files can restyle a selected row in place (unattended decision) | rebuild-4 entry 32 (spike S38: spike-2 spec-reviewer 4, bug-reviewer 1) |
+| 2026-11-29 | Toolkit API | `List::OnRowDropped` is also called for a built widget the list can't place, after its destruction has begun | rebuild-4 entry 32 (spike S45: spike-spec-3 architecture-reviewer 2) |

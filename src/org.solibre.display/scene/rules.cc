@@ -36,9 +36,10 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 9> kRoles = {
+constexpr std::array<std::string_view, 13> kRoles = {
     "window", "group",     "button", "text-field", "label",
-    "list",   "list-item", "image",  "progress"};
+    "list",   "list-item", "image",  "progress",   "menu-bar",
+    "menu",   "menu-item", "toolbar"};
 
 }  // namespace
 

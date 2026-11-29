@@ -748,6 +748,8 @@ Word moves and deletions pass over the segments that aren't words.
 `progress`. The toolkit gives each widget its role and, as its label, its
 text, or for a field its placeholder.
 
+Now: desktop R67: also `menu-bar`, `menu`, `menu-item` and `toolbar`.
+
 ### Tokens
 
 scene-workers' [Tokens](../scene-workers/spec.md#tokens) order, after
@@ -825,11 +827,11 @@ at the next commit (R52).
 | Class | Calls |
 | --- | --- |
 | `Application` | `Connect()`; `Run()`; `LastFailure()` (why `Run` gave 1: empty when the connection ended in order); `Quit(code)`; `Post(function)`; `After(milliseconds, function)` |
-| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` |
+| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` (Now: desktop R67: also `SetTitle`, `OnKey`, `OnFocused`) |
 | `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
-| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` (Now: desktop R67: also `SetContent`, `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`) |
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
@@ -1180,3 +1182,4 @@ None.
 | 2026-11-28 | R8, R9, App interface, Worker interface | `Now: desktop R34, R42` lines: `app` and `worker` are version 3; the test client speaks it. | desktop R67 (rebuild-3 entry 22). |
 | 2026-11-29 | R57, R58 | `Now: desktop R46` and `Now: desktop R46, R58` lines: the last window closing, or the demo's window, no longer ends `Run` or exits the demo | desktop R67 (rebuild-4 entry 28). |
 | 2026-11-29 | R54, Toolkit API | A `Now: desktop R50` line on R54 (the menus and `set-app` join the replay) and a note on the `Image` row (`Alpha`, `SetIcon`) | desktop R67 (rebuild-4 entries 30 and 31). |
+| 2026-11-29 | Toolkit API, Accessibility roles | `Now: desktop R67` notes on the `Window` and `Button` rows (the calls entry 32 adds) and under the accessibility roles (the four new ones) | desktop R67 (rebuild-4 entry 32). |
