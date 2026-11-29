@@ -15,6 +15,7 @@
 #include <vector>
 // jscpd:ignore-end
 
+#include "app_model.h"
 #include "app_sessions.h"
 #include "apps.h"
 #include "decorations.h"
@@ -82,6 +83,73 @@ WindowKind KindOf(worker::WindowKind kind) {
 PixelRect DeviceBox(const PixelRect &units, double scale) {
   return {DevicePixels(units.x, scale), DevicePixels(units.y, scale),
           DevicePixels(units.width, scale), DevicePixels(units.height, scale)};
+}
+
+// The wire's run state for the core's.
+worker::RunState WireOf(RunState state) {
+  switch (state) {
+    case RunState::kStopped:
+      return worker::RunState::kStopped;
+    case RunState::kPending:
+    case RunState::kStarting:
+      return worker::RunState::kStarting;
+    case RunState::kRunning:
+      return worker::RunState::kRunning;
+    case RunState::kNotResponding:
+      break;
+  }
+  return worker::RunState::kNotResponding;
+}
+
+// The wire's `focused-menu` for a menu of the focused app.
+worker::FocusedMenu WireOf(const DesktopFocusedMenu &menu) {
+  worker::FocusedMenu wire{menu.menu, menu.spec.title, {}};
+  for (const scene::MenuItemSpec &item : menu.spec.items) {
+    wire.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+  }
+  return wire;
+}
+
+// The messages the core's own values are on the wire.
+CoreMessage WireOf(const DesktopMessage &message) {
+  return std::visit(
+      Overloaded{
+          [](const DesktopFoundApp &found) -> CoreMessage {
+            return worker::FoundApp{found.app,  found.count,  found.id,
+                                    found.name, found.bundle, found.icon};
+          },
+          [](const DesktopAppState &state) -> CoreMessage {
+            return worker::AppState{state.app, WireOf(state.state),
+                                    state.windows};
+          },
+          [](const DesktopFocusedApp &focused) -> CoreMessage {
+            return worker::FocusedApp{focused.app, focused.settings};
+          },
+          [](const DesktopFocusedMenu &menu) -> CoreMessage {
+            return WireOf(menu);
+          },
+          [](const DesktopFocusedMenusEnd & /*end*/) -> CoreMessage {
+            return worker::FocusedMenusEnd{};
+          },
+          [](const DesktopDismiss & /*dismiss*/) -> CoreMessage {
+            return worker::Dismiss{};
+          },
+      },
+      message);
+}
+
+CoreMessage WireOf(const scene::KeptMessage &message) {
+  switch (message.kind) {
+    case scene::MessageKind::kQuit:
+      return worker::Quit{};
+    case scene::MessageKind::kReopen:
+      return worker::Reopen{};
+    case scene::MessageKind::kSettings:
+      return worker::Settings{};
+    case scene::MessageKind::kPicked:
+      break;
+  }
+  return worker::Picked{message.item};
 }
 
 }  // namespace
@@ -1394,11 +1462,12 @@ void DisplayModel::EndEvent() {
   if (pending_ && stack_.Focused()) {
     pending_.reset();
   }
-  if (pending_ && pending_->menu && event_from_ == pending_->worker) {
-    return;
+  if (!(pending_ && pending_->menu && event_from_ == pending_->worker)) {
+    ResolvePending();
+    TellFocus();
   }
-  ResolvePending();
-  TellFocus();
+  // What the event changed that the desktop and the apps are to be told.
+  sessions_.Pump(now_);
 }
 
 void DisplayModel::ResolvePending() {
@@ -1431,15 +1500,31 @@ void DisplayModel::TellFocus() {
   sessions_.OnFocused(focused);
 }
 
-// The actions that wait for the messages of the later entries of the rebuild
-// plan (26).
-bool DisplayModel::SendToApp(std::size_t /*app*/,
-                             const scene::KeptMessage & /*message*/) {
-  return false;
+std::optional<WorkerId> DisplayModel::ReadyWorker(
+    std::optional<AppId> connection) const {
+  const AppState *held = connection ? apps_.Find(*connection) : nullptr;
+  const WorkerState *state =
+      held != nullptr && held->worker ? workers_.Find(*held->worker) : nullptr;
+  if (state == nullptr || state->Pid() == 0 ||
+      state->Killing() != Kill::kNone) {
+    return std::nullopt;
+  }
+  return state->Id();
 }
 
-bool DisplayModel::SendToDesktop(const DesktopMessage & /*message*/) {
-  return false;
+// Desktop R28: a message for a found app, to its worker; false while the
+// worker has no channel, so that it is kept.
+bool DisplayModel::SendToApp(std::size_t app,
+                             const scene::KeptMessage &message) {
+  const auto id = ReadyWorker(apps_.FoundApp(app));
+  return id && SendTo(*id, WireOf(message));
+}
+
+// Desktop R34: a message for the desktop, to its worker, which the feed then
+// counts as told.
+bool DisplayModel::SendToDesktop(const DesktopMessage &message) {
+  const auto id = ReadyWorker(apps_.Desktop());
+  return id && SendTo(*id, WireOf(message));
 }
 
 }  // namespace solibre::display

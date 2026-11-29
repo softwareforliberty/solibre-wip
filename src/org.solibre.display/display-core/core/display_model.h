@@ -43,7 +43,12 @@ using CoreMessage = std::variant<
     protocol::worker::Hello, protocol::worker::Start, protocol::worker::Screen,
     protocol::worker::Variant, protocol::worker::Pointer, protocol::worker::Key,
     protocol::worker::Scroll, protocol::worker::Focus, protocol::worker::Resize,
-    protocol::worker::Close, protocol::worker::Sync, protocol::worker::Release>;
+    protocol::worker::Close, protocol::worker::Sync, protocol::worker::Release,
+    protocol::worker::Quit, protocol::worker::Reopen,
+    protocol::worker::Settings, protocol::worker::Picked,
+    protocol::worker::FoundApp, protocol::worker::AppState,
+    protocol::worker::FocusedApp, protocol::worker::FocusedMenu,
+    protocol::worker::FocusedMenusEnd, protocol::worker::Dismiss>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the
@@ -254,6 +259,11 @@ class DisplayModel final : public FrameSource,
   void OnAppGone(WorkerState &state);
   void StoreMenus(WorkerState &state, const protocol::worker::MenusEnd &end);
   void Answer(const WorkerState &state, const AppSessions::Problem &problem);
+  /// The worker of the connection that has been sent its opening messages
+  /// and is not being killed, which is the one a message for its app may go
+  /// to (desktop R28, R34).
+  [[nodiscard]] std::optional<WorkerId> ReadyWorker(
+      std::optional<AppId> connection) const;
   void Handle(const WorkerState &state,
               const protocol::worker::RaiseWindow &raise);
   void OnRouted(const Routed &routed);

@@ -1,6 +1,6 @@
 // Covers: seat-helper-split R19, R20
 // Covers: desktop R7, R8, R10, R11, R13, R17, R21, R22, R32, R33, R34, R35,
-// R39, R42, Startup file
+// R27, R28, R33, R39, R42, Startup file
 // Covers: scene-workers R17, R18, R19, R28, R34, R35, R37, R39, R40, R41,
 // R42, R44, R45, R46, R47
 //
@@ -2791,6 +2791,10 @@ World StartWorld(Rig &rig, std::size_t apps, bool desktop = true) {
     world.apps.push_back(
         ConnectStarted(rig, StartsBundle{index}, rig.output.bundles.back().app,
                        static_cast<std::uint32_t>(500 + index)));
+    // The desktop is told each app's new state, and answers its sync.
+    if (desktop) {
+      rig.Settle(world.desktop.worker, now);
+    }
     now += 5000;
   }
   return world;
@@ -3328,6 +3332,112 @@ void TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError() {
   CHECK(rig.model.Windows().BottomToTop().front().key == first);
 }
 
+// Covers: desktop R33, R34: a desktop that is started is sent each found
+// app, with how many there are, and each app's state, and nothing of any
+// other app.
+void TestTheDesktopIsSentTheFoundAppsAndTheirStates() {
+  Rig rig;
+  const World world = StartWorld(rig, 2);
+  const auto found = rig.output.To<worker::FoundApp>(world.desktop.worker);
+  CHECK(found.size() == 2);
+  const bool counted = found.size() == 2 && found.at(0).count == 2 &&
+                       found.at(0).id == "org.a.0" &&
+                       found.at(1).id == "org.a.1" &&
+                       found.at(1).bundle == "/applications/a1.app";
+  CHECK(counted);
+  const auto states = rig.output.To<worker::AppState>(world.desktop.worker);
+  CHECK(!states.empty());
+  // No app is sent any of the desktop's messages.
+  CHECK(rig.output.To<worker::FoundApp>(world.apps.at(0).worker).empty());
+  CHECK(rig.output.To<worker::AppState>(world.apps.at(1).worker).empty());
+}
+
+// The `menus-begin`, one menu with an `Open` item of id 3 on `Super+O`, and
+// the `menus-end` of the app's worker.
+void SetTheAppsMenu(Rig &rig, const Connected &app) {
+  rig.model.OnWorker(app.worker, worker::MenusBegin{}, 0);
+  rig.model.OnWorker(
+      app.worker,
+      worker::Menu{0, "File", {worker::MenuItem{3, "Open", true, "Super+O"}}},
+      0);
+  rig.model.OnWorker(app.worker, worker::MenusEnd{false, 1}, 0);
+}
+
+// Covers: desktop R22, R27, R28: a found app's menu set, then its shortcut,
+// sends its worker `picked`, and the key goes no further.
+void TestAFoundAppsMenuSetThenItsShortcutSendsPicked() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  SetTheAppsMenu(rig, top);
+  rig.model.OnInput(SuperPress(), 100);
+  rig.model.OnInput(LetterPress('o', 24), 100);
+  const auto picked = rig.output.To<worker::Picked>(top.worker);
+  CHECK(picked.size() == 1);
+  const bool is_open = picked.size() == 1 && picked.at(0).item == 3;
+  CHECK(is_open);
+  CHECK(rig.output.To<worker::Picked>(two.world.apps.at(0).worker).empty());
+  // Only the Super press went on to the window.
+  CHECK(rig.output.To<worker::Key>(top.worker).size() == 1);
+}
+
+// Covers: desktop R27, R28, R34: the desktop's `pick` of the focused app's
+// enabled item sends the app `picked`.
+void TestTheDesktopsPickSendsTheFocusedAppPicked() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  SetTheAppsMenu(rig, top);
+  rig.model.OnWorker(two.world.desktop.worker, worker::Pick{1, 3}, 0);
+  const auto picked = rig.output.To<worker::Picked>(top.worker);
+  const bool is_open = picked.size() == 1 && picked.at(0).item == 3;
+  CHECK(is_open);
+  // An item the menus do not have, and an app that does not have the focus,
+  // are ignored.
+  rig.model.OnWorker(two.world.desktop.worker, worker::Pick{1, 4}, 0);
+  rig.model.OnWorker(two.world.desktop.worker, worker::Pick{0, 3}, 0);
+  CHECK(rig.output.To<worker::Picked>(top.worker).size() == 1);
+  CHECK(rig.output.To<worker::Picked>(two.world.apps.at(0).worker).empty());
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: desktop R19, R34: the desktop's `quit-app` of a running app asks it
+// to quit, and of one that is not responding signals it at once.
+void TestTheDesktopsQuitAppAsksOrSignalsTheApp() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &first = two.world.apps.at(0);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnWorker(two.world.desktop.worker, worker::QuitApp{0}, 0);
+  CHECK(rig.output.To<worker::Quit>(first.worker).size() == 1);
+  rig.model.OnWorker(top.worker, worker::NotResponding{}, 0);
+  rig.model.OnWorker(two.world.desktop.worker, worker::QuitApp{1}, 100);
+  const auto signal =
+      std::ranges::find_if(rig.output.requests, [](const Requested &request) {
+        return std::holds_alternative<SignalsApp>(request.purpose);
+      });
+  const bool kills_the_app = signal != rig.output.requests.end() &&
+                             signal->signal.pid == 501 &&
+                             signal->signal.signal == 9;
+  CHECK(kills_the_app);
+  CHECK(!rig.model.Windows().Find(two.second));
+  CHECK(rig.output.To<worker::Quit>(top.worker).empty());
+}
+
+// Covers: desktop R25, R34: the desktop's `open-settings` of an app that
+// handles Settings sends it `settings`.
+void TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnWorker(two.world.desktop.worker, worker::OpenSettings{1}, 0);
+  CHECK(rig.output.To<worker::Settings>(top.worker).empty());
+  rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
+  rig.model.OnWorker(top.worker, worker::MenusEnd{true, 0}, 0);
+  rig.model.OnWorker(two.world.desktop.worker, worker::OpenSettings{1}, 0);
+  CHECK(rig.output.To<worker::Settings>(top.worker).size() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -3387,6 +3497,11 @@ int main() {
   TestARequestThatNamesNothingItCanActOnIsIgnored();
   TestTheDesktopsRaiseWindowRaisesAndFocusesItsNormalWindow();
   TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError();
+  TestTheDesktopIsSentTheFoundAppsAndTheirStates();
+  TestAFoundAppsMenuSetThenItsShortcutSendsPicked();
+  TestTheDesktopsPickSendsTheFocusedAppPicked();
+  TestTheDesktopsQuitAppAsksOrSignalsTheApp();
+  TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem();
   TestASecondBarFromTheDesktopIsAProtocolError();
   TestABufferIsMappedAndKeptByItsWorker();
   TestABufferThatBreaksALimitIsAProtocolError();
