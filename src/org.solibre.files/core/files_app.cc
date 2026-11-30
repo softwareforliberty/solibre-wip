@@ -6,10 +6,7 @@
 
 namespace solibre::files {
 
-std::optional<WindowId> FilesApp::Open() {
-  if (!CanOpen()) {
-    return std::nullopt;
-  }
+WindowId FilesApp::Open() {
   const WindowId window = next_++;
   recent_.insert(recent_.begin(), window);
   return window;

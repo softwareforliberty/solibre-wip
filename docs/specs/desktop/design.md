@@ -646,20 +646,38 @@ Unattended decisions, each with what wasn't chosen:
     boundary within 125 and ending in `…`), `Browser` (one window's folder, history,
     selection, R55's clicks with their times and keys, never above the
     home folder, reading each folder it shows through `FolderSource`),
-    `FilesApp` (windows up to 8, the window that last had focus, New
-    Window's and Close Window's states); `files_ports.h`'s `Clock`
+    `FilesApp` (its windows with no cap, the window that last had focus,
+    Close Window's state); `files_ports.h`'s `Clock`
     (`NowMs()`), whose time `files_main` passes to `Browser::Click`.
-  - Views: `files_window` builds [Files window](spec.md#files-window);
-    `files_main` (not `main.cc`) wires the File menu, `OnReopen` and the
-    windows, over the `FolderSource`, `Clock` and home folder `main.cc`
-    gives it.
+  - Views: `files_window` builds [Files window](spec.md#files-window),
+    setting the title with `SetTitle` at each folder change, from
+    `Listing`'s display name, cut as Files window says; the content under
+    the toolbar is one column holding the header row, then the list or
+    the message, built in that order for every folder, readable, empty or
+    not. It replaces that column whole only when the shown folder
+    changes (a click on a folder, Back, Forward, a sidebar place),
+    checking what `Remove` gives. A selection change (a click, Up, Down)
+    restyles only the old and new selected rows in place, through the
+    row buttons it holds from its builder and forgets on
+    `List::OnRowDropped`, so the `List` node, its scroll and the row a
+    second click lands on all stay. Each list's builder reads only the
+    listing it was made for, kept with it in one per-list record that
+    also holds the row buttons, which `files_window` replaces together
+    with the column, so nothing it holds outlives its list (a `rows-wanted`
+    for an old list served after the folder changed gives that old
+    listing's rows, never an index into the new one); `files_main` (not
+    `main.cc`) wires the File menu, `OnReopen` and the windows, holding
+    `FilesApp` for the menu's states, over the `FolderSource`, `Clock` and
+    home folder it is given, and icons from `BundleFolder()`.
   - `sys/folders`: `SysFolders`, the `FolderSource` over `O_DIRECTORY |
     O_NOFOLLOW` and `fstatat` with `AT_SYMLINK_NOFOLLOW`, stopping after
     10,001 entries counted before any filter (Files window); the home
     folder from `paths.h` and `SOLIBRE_BUILT_IN_USER`. `sys/clock`:
     `SysClock` over `steady_clock`.
-  - `main.cc`: `Connect`, `SysFolders`, `SysClock` and the home folder,
-    `files_main`, `Run`.
+  - `run_files`: `RunFiles(application, source, clock, home, say)`, the
+    whole run (`Connect`, `files_main`, `Run`) and the lines of Messages, so
+    a test checks them as the demo's `run_demo`; `main.cc` gives it
+    `SysFolders`, `SysClock`, the home folder and standard error.
 - **Entry points:** as the desktop's; the `desktop-render` tests also use
   `files_window.h` (Boundary rules).
 
@@ -667,7 +685,8 @@ Unattended decisions, each with what wasn't chosen:
 
 - **Job:** R57, R58.
 - **Interface:** `manifest.kdl` and `icons/demo.svg`; the window titled
-  `Toolkit Demo`; `main.cc` sets `OnReopen` to make `DemoWindow` again in
+  `Toolkit Demo`; `RunDemo` (not `main.cc`, which only passes the real
+  sleep and standard error) sets `OnReopen` to make `DemoWindow` again in
   its initial state.
 
 ### Init: `<I>/`, `config/identities.kdl`
@@ -957,7 +976,11 @@ Unattended decisions, each with what wasn't chosen:
   - `desktop-core`, `files-core` (a name over 128 bytes cut; a name that
     isn't valid UTF-8, each bad byte U+FFFD, in its row and title, and cut
     after the replacement when that makes it over 128 bytes), `files-sys`
-    (a real temporary folder, 10,001 entries with dot names);
+    (a real temporary folder, 10,001 entries with dot names); Files' view
+    tests in `files-render`: a selection change keeps the `List` and
+    restyles two rows, an empty folder keeps its header row, and a
+    `rows-wanted` for the old list after a folder change gives that list's
+    rows; Files' run and menu as the demo's and the desktop's;
     `desktop-render`, `files-render`: [Reference cases](spec.md#reference-cases),
     icons drawn from fixed test rasters (R71).
   - Init's step tests against its fakes: R3's table, a symlink, `ENOTDIR`,
@@ -1179,3 +1202,7 @@ fail on a planted breach, before the code it covers.
 | 2026-11-30 | Files | A folder name over 128 bytes cut for the title | rebuild-5 entry 38 (spike D48: spike-2 bug-reviewer 5) |
 | 2026-11-30 | Testing | `files-core` tests a name that isn't valid UTF-8 | rebuild-5 entry 38 (spike D50: spike-spec-3 spec-reviewer 2) |
 | 2026-11-30 | Files | Files' ports are `core/files_ports.h`, not `core/ports.h`: its render tests include the toolkit's `core/ports.h` too, and two files of one name cannot both be found by `core/ports.h` | rebuild-5 entry 38 (builder 5c) |
+| 2026-11-30 | Files, Toolkit, Smoke test, Testing | The content column holds the header row, then the list or message; it is replaced only on a folder change, a selection restyling two rows in place through `List::OnRowDropped`; each list's builder reads its own listing; `files browse` keeps its double click | rebuild-5 entry 40 (spike D46: spike-2 spec-reviewer 3, 4, bug-reviewer 1, 2, 6; spike-fix-report 3, 5) |
+| 2026-11-30 | Files | `run_files` is the whole run and its failure lines, as `run_demo`; `main.cc` gives it the system's folders, clock, home and standard error | rebuild-5 entry 40 (Spec changes waiting on the main agent, item 3) |
+| 2026-11-30 | Demo | `RunDemo`, not `main.cc`, sets `OnReopen`, since `main.cc` only passes the real sleep and standard error to `RunDemo` | rebuild-5 entry 41 (Merged code). |
+| 2026-11-30 | Files, Testing | Files has no window cap of its own, so `FilesApp::Open` always gives an id; the toolkit refuses a window past the connection's 64 Mi device pixels (`kTooManyDevicePixels`), so a refused window opens nothing and Files carries on | The user's decision, 2026-11-30 (rebuild-5 entry 40). |

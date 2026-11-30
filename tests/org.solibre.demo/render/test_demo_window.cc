@@ -128,7 +128,8 @@ void TestTheWindowIsDemoSizedAndResizable() {
 
   const auto creates = SentOf<app::CreateWindow>(demo.harness.Platform());
   Expect(creates.size() == 1);
-  Expect(creates.at(0).window == kWindow && creates.at(0).title == "Demo");
+  Expect(creates.at(0).window == kWindow &&
+         creates.at(0).title == "Toolkit Demo");
   Expect(creates.at(0).width == 560 && creates.at(0).height == 640);
   Expect(creates.at(0).min_width == 360 && creates.at(0).min_height == 480);
   Expect(creates.at(0).resizable);
@@ -468,6 +469,60 @@ void TestClosingTheDemoWindowDoesNotExitItAndSaysNothing() {
   Expect(outcome.lines.empty());
 }
 
+// Covers: desktop R58, toolkit-demo R58: on `reopen` the demo opens its window
+// again, titled `Toolkit Demo`, in its initial state: the two clicks made in
+// the first window are not in the second.
+void TestReopenOpensTheWindowAgainInItsInitialState() {
+  Demo ids;
+  Expect(ids.harness.Run() == 1);
+  const std::uint32_t count = ButtonWith(ids.harness.Platform(), "Count");
+  const app::Region click{kWindow, count, app::RegionKind::kClicked};
+  Harness harness;
+  harness.Platform().script.push_back(Handshake());
+  harness.Platform().script.push_back(Messages({click, click}));
+  harness.Platform().script.push_back(Messages({app::Close{kWindow}}));
+  harness.Platform().script.push_back(Messages({app::Reopen{}}));
+  harness.Platform().script.push_back(Messages({}));
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1 && outcome.lines.empty());
+  const auto creates = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creates.size() == 2);
+  if (creates.size() == 2) {
+    Expect(creates.at(1).window == kWindow + 1);
+    Expect(creates.at(1).title == "Toolkit Demo");
+    Expect(creates.at(1).width == 560 && creates.at(1).height == 640);
+  }
+  std::vector<std::string> second;
+  for (const auto &set : SentOf<app::SetText>(harness.Platform())) {
+    if (set.window == kWindow + 1 && set.text.starts_with("Clicks: ")) {
+      second.push_back(set.text);
+    }
+  }
+  Expect(second == std::vector<std::string>{"Clicks: 0"});
+}
+
+// Covers: desktop R58: a `reopen` the toolkit cannot make a window for says
+// nothing and changes nothing.
+void TestReopenWithNoRoomForAWindowSaysNothing() {
+  Harness harness;
+  // A connection holds at most 256 windows: 255 are made, then the demo's is
+  // the 256th, and the one a `reopen` asks for the 257th.
+  constexpr int kWindowsToFill = 255;
+  for (int window = 0; window < kWindowsToFill; ++window) {
+    (void)harness.MakeWindow({64, 64}, {64, 64});
+  }
+  harness.Platform().script.push_back(Handshake());
+  harness.Platform().script.push_back(Messages({app::Reopen{}}));
+  harness.Platform().script.push_back(Messages({}));
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1 && outcome.lines.empty());
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 256);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -491,5 +546,7 @@ int main() {
   TestTheDemoSaysWhyTheConnectionFailed();
   TestTheDemoSaysNothingWhenTheConnectionEndsInOrder();
   TestClosingTheDemoWindowDoesNotExitItAndSaysNothing();
+  TestReopenOpensTheWindowAgainInItsInitialState();
+  TestReopenWithNoRoomForAWindowSaysNothing();
   return check_status();
 }

@@ -17,12 +17,12 @@ namespace solibre::demo {
 using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
-/// as it is), makes the demo's window with `sleep` for the freeze button, and
-/// runs the loop. Each failure is one line to `say`: `demo: cannot connect to
-/// the display`, `demo: cannot make the window`, or, when `Run` gave a status
-/// other than 0 for a cause, `demo: <cause>`. The exit status: what `Run`
-/// gave, which closing the window no longer ends (desktop R46); 1 for each
-/// failure above.
+/// as it is), makes the demo's window with `sleep` for the freeze button,
+/// makes it again in its initial state on each `reopen`, and runs the loop.
+/// Each failure is one line to `say`: `demo: cannot connect to the display`,
+/// `demo: cannot make the window`, or, when `Run` gave a status other than 0
+/// for a cause, `demo: <cause>`. The exit status: what `Run` gave, which
+/// closing the window no longer ends (desktop R46); 1 for each failure above.
 [[nodiscard]] int RunDemo(toolkit::Application &application,
                           DemoWindow::Sleep sleep, const Say &say);
 

@@ -174,6 +174,8 @@ declare -grA SLOW_BATS=(
     :(exclude,glob)src/org.solibre.desktop/*.h
     :(exclude)src/org.solibre.files/core
     :(exclude)src/org.solibre.files/sys
+    :(exclude,glob)src/org.solibre.files/*.cc
+    :(exclude,glob)src/org.solibre.files/*.h
     :(exclude)src/org.solibre.gui-check/core
     :(exclude)src/org.solibre.gui-check/sys
     :(exclude,glob)src/org.solibre.gui-check/*.cc
@@ -858,10 +860,11 @@ cxx_lint() {
       # The demo's, the desktop's and Files' render tests read the toolkit's
       # test fakes, which name the toolkit's layers from its folder, and run
       # the whole worker, whose folder comes after the toolkit's as both have
-      # a core/, and their programs include the toolkit's public headers.
+      # a core/, and their programs include the toolkit's public headers. The
+      # desktop's `desktop scale 2` case also draws Files' window.
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
-        "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" -- \
-        "${group[@]}" || status=1
+        "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
+        "-I${FILES_DIR}" -- "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
         || status=1
@@ -1102,6 +1105,7 @@ main() {
     "${config_top_files[@]}" "${foreign_files[@]}")
   mapfile -t udev_files < <(files 'src/org.solibre.udev/*')
   mapfile -t make_files < <(files Makefile scripts/mkdisk.sh 'src/*/build.mk')
+  mapfile -t manifest_files < <(files 'src/*/manifest.kdl')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
   mapfile -t edge_files < <(files 'src/org.solibre.init/sys/process.c' \
     'src/org.solibre.init/sys/events.c' \
@@ -1151,6 +1155,7 @@ main() {
     check 'toml lint' dev taplo lint "${toml_files[@]}"
   fi
   check 'bundle ids' bundle_ids
+  check 'app manifests' scripts/check-app-manifests.sh "${manifest_files[@]}"
   check 'helper sizes' helper_sizes
   check 'core includes' core_includes "${core_files[@]}"
   check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"

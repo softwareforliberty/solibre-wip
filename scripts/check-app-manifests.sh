@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#
+# Check each app bundle's manifest by the Manifest rules (desktop R5): one
+# `app` node with no argument or child, the properties id, name and entry, and
+# icon as an option, each as the rules say; and that the Makefile builds the
+# bundle's entry and the bundle holds the SVG of its icon. A manifest that
+# holds only comments belongs to a bundle that isn't an app, and is left
+# alone.
+#
+# Usage: check-app-manifests.sh [<manifest.kdl>...]
+#
+# Each problem is printed as <manifest>: <problem>. Exit status: 0 when every
+# manifest passes, 1 when one doesn't.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/check_app_manifests.bats
+
+set -euo pipefail
+
+readonly LABEL='[a-z0-9]+(-[a-z0-9]+)*'
+readonly NODE='^app( [a-z]+="[^"]*")+$'
+readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
+readonly MOST_ENTRY=255
+readonly MOST_NAME=64
+
+# Succeeds when the file name is a legal entry or icon: 1 to 255 bytes, not
+# `.` or `..`, with no `/`.
+legal_file_name() {
+  local name="$1"
+  ((${#name} >= 1 && ${#name} <= MOST_ENTRY)) \
+    && [[ "${name}" != . && "${name}" != .. && "${name}" != */* ]]
+}
+
+# Prints the problems of the entry and the icon: the Manifest's rule for
+# each, that the Makefile builds the entry, and that the icon's SVG is there.
+file_problems() {
+  local bundle="$1" entry="$2" icon="$3"
+  if [[ -n "${entry}" ]]; then
+    legal_file_name "${entry}" || printf 'invalid entry\n'
+    if ! grep -qE "^[[:space:]]+[A-Z_]+_COMMAND[[:space:]]+:=[[:space:]]+${entry}$" Makefile; then
+      printf 'entry %s is not built by the Makefile\n' "${entry}"
+    fi
+  fi
+  if [[ -n "${icon}" ]]; then
+    legal_file_name "${icon}" || printf 'invalid icon\n'
+    if [[ ! -f "${bundle}/icons/${icon}.svg" ]]; then
+      printf 'icon %s has no SVG in %s/icons\n' "${icon}" "${bundle}"
+    fi
+  fi
+}
+
+# Prints each problem of the manifest on its own line, and nothing when it
+# has none.
+problems_of() {
+  local manifest="$1" bundle line id='' name='' entry='' icon=''
+  local pair key value
+  local -a pairs=()
+  bundle="$(dirname -- "${manifest}")"
+  line="$(grep -vE "${COMMENT_OR_BLANK}" -- "${manifest}")"
+  if [[ ! "${line}" =~ ${NODE} ]]; then
+    printf 'malformed node\n'
+    return 0
+  fi
+  mapfile -t pairs < <(grep -oE '[a-z]+="[^"]*"' <<<"${line}")
+  for pair in "${pairs[@]}"; do
+    key="${pair%%=*}"
+    value="${pair#*=\"}"
+    value="${value%\"}"
+    case "${key}" in
+      id) id="${value}" ;;
+      name) name="${value}" ;;
+      entry) entry="${value}" ;;
+      icon) icon="${value}" ;;
+      *) printf 'unknown property %s\n' "${key}" ;;
+    esac
+  done
+  [[ -n "${id}" ]] || printf 'missing id\n'
+  [[ -n "${name}" ]] || printf 'missing name\n'
+  [[ -n "${entry}" ]] || printf 'missing entry\n'
+  if [[ -n "${id}" && ! "${id}" =~ ^${LABEL}(\.${LABEL})+$ ]]; then
+    printf 'invalid id\n'
+  fi
+  if ((${#name} > MOST_NAME)); then
+    printf 'invalid name\n'
+  fi
+  file_problems "${bundle}" "${entry}" "${icon}"
+}
+
+main() {
+  local manifest problem status=0
+  for manifest; do
+    if ! grep -qvE "${COMMENT_OR_BLANK}" -- "${manifest}"; then
+      continue
+    fi
+    while read -r problem; do
+      printf '%s: %s\n' "${manifest}" "${problem}"
+      status=1
+    done < <(problems_of "${manifest}")
+  done
+  return "${status}"
+}
+
+main "$@"

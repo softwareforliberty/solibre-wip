@@ -1,0 +1,11 @@
+tile-files 684 1072 112 112
+tile-demo 804 1072 112 112
+title-solibre 16 0 126 54
+title-files 141 0 100 54
+title-file 240 0 84 54
+item-about-solibre 24 64 304 48
+item-about-files 150 64 304 48
+item-settings 150 130 304 48
+item-quit-files 150 196 304 48
+item-new-window 248 64 352 48
+item-close-window 248 112 352 48

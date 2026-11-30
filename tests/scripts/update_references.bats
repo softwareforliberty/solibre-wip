@@ -20,7 +20,8 @@ setup() {
     "${work}/build/obj/tests/references/worker-render" \
     "${work}/build/obj/tests/references/worker-text" \
     "${work}/build/obj/tests/references/demo-render" \
-    "${work}/build/obj/tests/references/desktop-render"
+    "${work}/build/obj/tests/references/desktop-render" \
+    "${work}/build/obj/tests/references/files-render"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -47,7 +48,7 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"worker-render/test_worker_render"* ]]
   [[ "${output}" == *"worker-text/test_worker_references"* ]]
-  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker desktop-render/test_desktop_views; do WRITE_REFERENCES=build/obj/references-new "* ]]
+  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker desktop-render/test_desktop_views files-render/test_files_window; do WRITE_REFERENCES=build/obj/references-new "* ]]
 }
 
 @test "update-references encodes each image into the tests' references folder" {
@@ -62,7 +63,7 @@ teardown() {
   run make -n -C "${work}" _update-references
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"for box in scene-boxes demo-boxes; do cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
+  [[ "${output}" == *"for box in scene-boxes demo-boxes desktop-boxes; do cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
 }
 
 # Covers: toolkit-demo R70
@@ -71,7 +72,16 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"demo-render/test_demo_worker"* ]]
-  [[ "${output}" == *"for box in scene-boxes demo-boxes; do"* ]]
+  [[ "${output}" == *"for box in scene-boxes demo-boxes desktop-boxes; do"* ]]
+}
+
+# Covers: desktop R69, R71
+@test "update-references writes the desktop's boxes beside the scene's and the demo's" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
+  [[ "${output}" == *"desktop-boxes"* ]]
 }
 
 # Covers: desktop R69
@@ -80,6 +90,14 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"desktop-render/test_desktop_views"* ]]
+}
+
+# Covers: desktop R69
+@test "update-references runs Files' window test too, which writes the files home, empty and error references" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"files-render/test_files_window"* ]]
 }
 
 @test "the host's update-references runs the container's goal" {

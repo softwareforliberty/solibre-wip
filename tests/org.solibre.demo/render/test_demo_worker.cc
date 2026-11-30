@@ -139,7 +139,7 @@ void TestTheFirstTransactionIsAcceptedAtBothScales() {
     Expect(joined.Run() == 1);
     Expect(joined.loop->Rejected().empty());
     const FakeWorkerOutput &output = joined.stage.Output();
-    Expect(output.Count("core window 1 \"Demo\"") == 1);
+    Expect(output.Count("core window 1 \"Toolkit Demo\"") == 1);
     Expect(output.Count("core frame 1") >= 1);
   }
 }

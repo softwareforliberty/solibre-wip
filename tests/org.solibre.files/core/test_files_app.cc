@@ -1,8 +1,8 @@
 // Covers: desktop R53
 //
 // Which Files windows are open and which last had the keyboard focus: New
-// Window's and Close Window's states, up to 8 windows, and Close Window's
-// target.
+// Window's and Close Window's states, no cap on the windows, and Close
+// Window's target.
 #include "core/files_app.h"
 
 #include <cstddef>
@@ -12,25 +12,22 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 
-// The 8 is the spec's own.
+// The count is only large enough to pass the display's old limit of 8.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 using solibre::files::FilesApp;
-using solibre::files::kMostWindows;
 using solibre::files::WindowId;
 using solibre::testing::Expect;
 
 using Id = std::optional<WindowId>;
 
-// The id of a window that was opened, or 0, which is no window's, when it was
-// refused, so a refusal fails the checks on it rather than ending the test.
-WindowId IdOf(const Id &opened) { return opened ? *opened : 0; }
+// More windows than the display once allowed an app connection.
+constexpr std::size_t kWindows = 300;
 
-void TestWithNoWindowNewWindowIsEnabledAndCloseWindowIsNot() {
+void TestWithNoWindowCloseWindowIsDisabled() {
   const FilesApp app;
 
-  Expect(app.CanOpen());
   Expect(!app.CanClose());
   Expect(app.Count() == 0);
   Expect(!app.CloseTarget());
@@ -39,61 +36,44 @@ void TestWithNoWindowNewWindowIsEnabledAndCloseWindowIsNot() {
 void TestOpeningAWindowEnablesCloseWindowAndTargetsIt() {
   FilesApp app;
 
-  const Id first = app.Open();
+  const WindowId first = app.Open();
 
-  Expect(first.has_value());
   Expect(app.Count() == 1);
   Expect(app.CanClose());
-  Expect(app.CloseTarget() == first);
+  Expect(app.CloseTarget() == Id(first));
 }
 
 void TestEachWindowHasItsOwnId() {
   FilesApp app;
   std::set<WindowId> ids;
 
-  for (std::size_t each = 0; each < kMostWindows; ++each) {
-    ids.insert(IdOf(app.Open()));
+  for (std::size_t each = 0; each < kWindows; ++each) {
+    ids.insert(app.Open());
   }
 
-  Expect(ids.size() == kMostWindows);
+  Expect(ids.size() == kWindows);
   Expect(!ids.contains(0));
 }
 
-void TestNewWindowIsDisabledAtEightWindowsAndOpensNoNinth() {
+void TestNewWindowIsNeverRefusedAndCountsEachWindow() {
   FilesApp app;
-  for (std::size_t each = 0; each < 7; ++each) {
-    Expect(app.Open().has_value());
-  }
-  Expect(app.CanOpen());
 
-  Expect(app.Open().has_value());
-
-  Expect(app.Count() == 8);
-  Expect(!app.CanOpen());
-  Expect(!app.Open().has_value());
-  Expect(app.Count() == 8);
-}
-
-void TestClosingAWindowEnablesNewWindowAgain() {
-  FilesApp app;
-  Id last;
-  for (std::size_t each = 0; each < 8; ++each) {
-    last = app.Open();
+  for (std::size_t each = 0; each < kWindows; ++each) {
+    static_cast<void>(app.Open());
   }
 
-  app.Closed(IdOf(last));
-
-  Expect(app.Count() == 7);
-  Expect(app.CanOpen());
-  Expect(app.Open().has_value());
+  Expect(app.Count() == kWindows);
+  Expect(app.CanClose());
+  Expect(app.Open() != 0);
+  Expect(app.Count() == kWindows + 1);
 }
 
 void TestAnIdIsNotGivenAgainAfterItsWindowCloses() {
   FilesApp app;
-  const WindowId first = IdOf(app.Open());
+  const WindowId first = app.Open();
   app.Closed(first);
 
-  const WindowId second = IdOf(app.Open());
+  const WindowId second = app.Open();
 
   Expect(second != first);
   Expect(second != 0);
@@ -101,9 +81,9 @@ void TestAnIdIsNotGivenAgainAfterItsWindowCloses() {
 
 void TestCloseWindowTargetsTheWindowThatLastHadTheFocus() {
   FilesApp app;
-  const WindowId a = IdOf(app.Open());
-  const WindowId b = IdOf(app.Open());
-  const WindowId c = IdOf(app.Open());
+  const WindowId a = app.Open();
+  const WindowId b = app.Open();
+  const WindowId c = app.Open();
   // A new window opens with the focus.
   Expect(app.CloseTarget() == Id(c));
 
@@ -117,9 +97,9 @@ void TestCloseWindowTargetsTheWindowThatLastHadTheFocus() {
 
 void TestWhenTheFocusedWindowClosesTheTargetIsTheOneBeforeIt() {
   FilesApp app;
-  const WindowId a = IdOf(app.Open());
-  const WindowId b = IdOf(app.Open());
-  const WindowId c = IdOf(app.Open());
+  const WindowId a = app.Open();
+  const WindowId b = app.Open();
+  const WindowId c = app.Open();
   app.Focused(a);
   app.Focused(c);
   app.Focused(b);
@@ -137,8 +117,8 @@ void TestWhenTheFocusedWindowClosesTheTargetIsTheOneBeforeIt() {
 
 void TestClosingAnotherWindowKeepsTheTarget() {
   FilesApp app;
-  const WindowId a = IdOf(app.Open());
-  const WindowId b = IdOf(app.Open());
+  const WindowId a = app.Open();
+  const WindowId b = app.Open();
   app.Focused(a);
 
   app.Closed(b);
@@ -149,7 +129,7 @@ void TestClosingAnotherWindowKeepsTheTarget() {
 
 void TestAWindowThatIsNotOpenIsIgnored() {
   FilesApp app;
-  const WindowId a = IdOf(app.Open());
+  const WindowId a = app.Open();
 
   app.Focused(99);
   app.Closed(99);
@@ -165,11 +145,10 @@ void TestAWindowThatIsNotOpenIsIgnored() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestWithNoWindowNewWindowIsEnabledAndCloseWindowIsNot();
+  TestWithNoWindowCloseWindowIsDisabled();
   TestOpeningAWindowEnablesCloseWindowAndTargetsIt();
   TestEachWindowHasItsOwnId();
-  TestNewWindowIsDisabledAtEightWindowsAndOpensNoNinth();
-  TestClosingAWindowEnablesNewWindowAgain();
+  TestNewWindowIsNeverRefusedAndCountsEachWindow();
   TestAnIdIsNotGivenAgainAfterItsWindowCloses();
   TestCloseWindowTargetsTheWindowThatLastHadTheFocus();
   TestWhenTheFocusedWindowClosesTheTargetIsTheOneBeforeIt();

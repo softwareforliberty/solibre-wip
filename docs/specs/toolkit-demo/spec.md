@@ -134,6 +134,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   parser and that `entry` names the program.
   Now: desktop R5, R6: the core reads it at its start, as it reads every
   app's manifest.
+  Now: desktop R57: it is `app id="org.solibre.demo" name="Toolkit Demo"
+  entry="demo" icon="demo"`, and the gate checks it by the Manifest rules.
 - **R5:** The startup file (scene-workers' [Startup file](../scene-workers/spec.md#startup-file))
   also takes the node `app "org.solibre.demo"`, at most once and counted
   in its at most 8 nodes; an `app` node with any other argument makes the
@@ -507,7 +509,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   character (R35); its freeze button blocks the event loop for
   10 seconds; it supplies the list rows the worker wants; and closing the
   window exits 0.
-  Now: desktop R46, R58: closing the window no longer exits the demo.
+  Now: desktop R46, R58: closing the window no longer exits the demo; on
+  `reopen` it opens its window again in its initial state.
 - **R59:** The demo uses only the toolkit's public API.
 
 ### Theme
@@ -858,6 +861,8 @@ the content `grow` 1, which the app may change.
 
 ### Demo window
 
+Now: desktop R57: titled `Toolkit Demo`.
+
 Titled `Demo`, 560 × 640 units, minimum 360 × 480, resizable. The root is a
 column with padding `card.padding`, gap `card.gap`, fill `card.fill`:
 
@@ -892,6 +897,9 @@ libraries/<bundle>/<abi>/<library>                           file 0755
 libraries/<bundle>/<abi>/<each licence file>                 file 0644
 libraries/<bundle>/<abi>/manifest.kdl                        file 0644
 ```
+
+Now: desktop R60: `applications/demo.app/icons/` holds `demo-1x.pam` and
+`demo-2x.pam`, and the image gains Files' bundle and the desktop's.
 
 ### Vendored libraries
 
@@ -1183,3 +1191,4 @@ None.
 | 2026-11-29 | R57, R58 | `Now: desktop R46` and `Now: desktop R46, R58` lines: the last window closing, or the demo's window, no longer ends `Run` or exits the demo | desktop R67 (rebuild-4 entry 28). |
 | 2026-11-29 | R54, Toolkit API | A `Now: desktop R50` line on R54 (the menus and `set-app` join the replay) and a note on the `Image` row (`Alpha`, `SetIcon`) | desktop R67 (rebuild-4 entries 30 and 31). |
 | 2026-11-29 | Toolkit API, Accessibility roles | `Now: desktop R67` notes on the `Window` and `Button` rows (the calls entry 32 adds) and under the accessibility roles (the four new ones) | desktop R67 (rebuild-4 entry 32). |
+| 2026-11-30 | R4, R58, Demo window, Edition layout | `Now: desktop R57, R58, R60` lines: the demo's manifest names `Toolkit Demo` and its icon, its window is titled `Toolkit Demo`, `reopen` opens its window again, and the image's `demo.app` icons and Files' bundle | desktop R67 (rebuild-5 entry 41). |

@@ -466,7 +466,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files' pure layer, and its system layer over a real folder and the clock.
     CXX_LAYERS_files-core     := core
     CXX_LAYERS_files-sys      := core sys
+    # Its views over the toolkit and the whole worker, as the desktop's.
+    CXX_LAYERS_files-render   := core
     CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
+    CXX_TESTS_files-render    := tests/$(FILES_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -510,6 +513,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_desktop-render := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
+    CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -524,7 +528,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
-        demo-core demo-render desktop-core desktop-render files-core files-sys
+        demo-core demo-render desktop-core desktop-render files-core files-sys \
+        files-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -665,10 +670,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         bar_view.cc desktop_views.cc dock_view.cc menu_view.cc run_desktop.cc \
         view_support.cc) \
         $(wildcard src/$(DESKTOP_BUNDLE)/sys/*.cc)
-    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render)
-    CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(CXX_ALSO_RENDER)
+    # Its `desktop scale 2` case also draws Files' window, so it also links
+    # Files' views and core, whose headers it names from Files' folder.
+    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -Isrc/$(FILES_BUNDLE)
+    CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
+        $(wildcard src/$(FILES_BUNDLE)/core/*.cc) $(CXX_ALSO_RENDER)
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render)
+    # Files' views and its run, over the same.
+    FILES_VIEW_SOURCES        = $(addprefix src/$(FILES_BUNDLE)/,files_main.cc \
+        files_window.cc run_files.cc)
+    CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render)
+    CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_LIBS_files-render     = $(CXX_LIBS_demo-render)
+    CXX_DEPS_files-render     = $(CXX_DEPS_demo-render)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -860,6 +875,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(DESKTOP_BUNDLE)/run_desktop.cc
     TEST_SUBJECT_desktop-render/test_system_info := \
         $(wildcard src/$(DESKTOP_BUNDLE)/sys/*.cc)
+    TEST_SUBJECT_files-render/test_files_window := \
+        src/$(FILES_BUNDLE)/files_window.cc
+    TEST_SUBJECT_files-render/test_files_main := \
+        src/$(FILES_BUNDLE)/files_main.cc
+    TEST_SUBJECT_files-render/test_run_files := \
+        src/$(FILES_BUNDLE)/run_files.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
@@ -1147,7 +1168,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCES_TEST := $(OBJ)/tests/references
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
         worker-render/test_worker_render worker-text/test_worker_references \
-        demo-render/test_demo_worker desktop-render/test_desktop_views
+        demo-render/test_demo_worker desktop-render/test_desktop_views \
+        files-render/test_files_window
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
@@ -1155,7 +1177,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(MAKE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
-	for box in scene-boxes demo-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
+	for box in scene-boxes demo-boxes desktop-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
     # generated decoder's harness; each replaces the committed corpus of the same
@@ -3350,6 +3372,50 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     .PHONY: _desktop
     _desktop: $(DESKTOP_FILE) $(BUNDLES)/$(DESKTOP_BUNDLE)/manifest.kdl $(BUNDLES)/$(DESKTOP_BUNDLE)/icons/app-1x.pam $(BUNDLES)/$(DESKTOP_BUNDLE)/icons/app-2x.pam
 
+    # ── Files (desktop R52, R60, R61) ─────────────────────────────────────────
+    # An app of the built-in application bundle, built as the demo is, linked to
+    # the toolkit by its bundle folder, and reading the built-in user's home
+    # folder (its icons are rasterised from its SVGs).
+    FILES_SRC_DIR     := src/$(FILES_BUNDLE)
+    FILES_WORK        := $(OBJ)/files
+    FILES_COMMAND     := files
+    FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
+    FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
+    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
+    FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc $(FILES_SRC_DIR)/sys/*.cc)
+    FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.o,$(FILES_SOURCES))
+    FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
+    FILES_FLAGS_FILE  := $(OBJ)/files-flags
+    FILES_LINK_LIBS   ?= -nostdlib++ -lc++
+
+    $(FILES_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(FILES_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    FILES_OBJECT_DEPS := $(FILES_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(FILES_WORK)/%.o: $(FILES_SRC_DIR)/%.cc $(FILES_OBJECT_DEPS) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(FILES_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(FILES_WORK)/*.d $(FILES_WORK)/*/*.d)
+
+    $(FILES_FILE): $(call stamped,files)
+	$(NO_COMMAND)
+
+    $(call stamped,files): $(FILES_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_FILE))
+	mkdir -p $(dir $(FILES_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(FILES_LINKS)) \
+		-o $(FILES_FILE).new $(FILES_OBJECTS) $(TOOLKIT_FILE) $(FILES_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(FILES_FILE).new
+	$(call INSTALL_TO,$(FILES_FILE)) && touch $@
+
+    .PHONY: _files
+    _files: $(FILES_FILE) $(BUNDLES)/$(FILES_BUNDLE)/manifest.kdl $(foreach i,$(FILES_ICONS),$(foreach x,1 2,$(BUNDLES)/$(FILES_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
+
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
     # (The manifest is copied by the rule for every bundle's.)
@@ -3393,6 +3459,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     DEMO_APP_DIR  := $(call edition_relative,$(subst {app-name},$(DEMO_COMMAND),\
         $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
     DEMO_STAGE    := $(EDITION_STAGE)/$(DEMO_APP_DIR)
+    FILES_APP_DIR := $(call edition_relative,$(subst {app-name},$(FILES_COMMAND),\
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
+    FILES_STAGE   := $(EDITION_STAGE)/$(FILES_APP_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
@@ -3407,6 +3476,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) \
         $(call bundle_inputs,$(DEMO_BUNDLE),$(DEMO_FILES)) \
         $(call bundle_inputs,$(DESKTOP_BUNDLE),$(DESKTOP_FILES)) \
+        $(call bundle_inputs,$(FILES_BUNDLE),$(FILES_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -3443,6 +3513,7 @@ $(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
 $(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
 $(call stage_bundle,$(DEMO_STAGE),$(DEMO_BUNDLE),$(DEMO_FILES))
 $(call stage_bundle,$(DESKTOP_STAGE),$(DESKTOP_BUNDLE),$(DESKTOP_FILES))
+$(call stage_bundle,$(FILES_STAGE),$(FILES_BUNDLE),$(FILES_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/

@@ -8,6 +8,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -118,6 +120,47 @@ class Stage {
   /// The shipped theme the worker is styled by.
   [[nodiscard]] const display::Theme &ThemeOf() const { return theme_; }
 
+  /// What the core does when the worker has nothing more to say: gives back
+  /// the buffer of each frame the worker sent since the last call, as the
+  /// display core does once it has shown it, and lets the time pass to the
+  /// worker's next frame when that is due within a few frames (a button that
+  /// changes fill is paced, as a moving window is). Whether it did anything
+  /// the worker may answer, such as drawing the next frame, which comes with
+  /// the rows it wants.
+  bool Settle() {
+    constexpr std::string_view kFrame = "core frame ";
+    constexpr std::string_view kBuffer = " buffer ";
+    // The pacing and the fades of a few frames, in microseconds.
+    constexpr std::int64_t kWithin = 50000;
+    bool did = false;
+    for (; logged_ < output_.Log().size(); ++logged_) {
+      const std::string &line = output_.Log().at(logged_);
+      if (!line.starts_with(kFrame)) {
+        continue;
+      }
+      const std::size_t at = line.find(kBuffer);
+      Expect(at != std::string::npos);
+      std::uint32_t buffer = 0;
+      for (const char digit :
+           std::string_view(line).substr(at + kBuffer.size())) {
+        if (digit < '0' || digit > '9') {
+          break;
+        }
+        buffer = (buffer * 10U) + static_cast<std::uint32_t>(digit - '0');
+      }
+      Expect(worker_.OnCore(worker_if::Release{buffer}).has_value());
+      did = true;
+    }
+    const std::optional<std::int64_t> due = worker_.NextDeadline();
+    if (due && *due - output_.Now() <= kWithin) {
+      const std::size_t before = output_.Log().size();
+      output_.Advance(std::max<std::int64_t>(*due - output_.Now(), 0) + 1);
+      worker_.OnTime();
+      did = did || output_.Log().size() != before;
+    }
+    return did;
+  }
+
   /// The tree drawn whole as the worker draws it, in a content box of `size`
   /// units, with every control in no state, unless `states` says, and every
   /// scroll at its top.
@@ -155,6 +198,7 @@ class Stage {
   display::Theme theme_;
   display::TextLayouter layouter_;
   display::Worker worker_;
+  std::size_t logged_ = 0;
 };
 
 /// Pixels sealed in memory of the test: a descriptor of no memory.
@@ -240,6 +284,9 @@ class Loopback final : public detail::Platform,
         woken_ = false;
         return received;
       }
+      if (idle_ && idle_()) {
+        continue;
+      }
       if (steps_.empty()) {
         received.ended = true;
         return received;
@@ -252,6 +299,12 @@ class Loopback final : public detail::Platform,
 
   /// What the test does when the worker has nothing more to say.
   void Then(std::function<void()> step) { steps_.push_back(std::move(step)); }
+
+  /// What the test does each time the worker has nothing more to say, before
+  /// its next step and before the connection ends, such as the core releasing
+  /// the buffers of the frames the worker sent: it says whether it did
+  /// anything the worker may answer.
+  void WhenIdle(std::function<bool()> hook) { idle_ = std::move(hook); }
 
   /// What the toolkit sent, in order, and the problems the worker found.
   [[nodiscard]] const std::vector<detail::Message> &Sent() const {
@@ -349,6 +402,7 @@ class Loopback final : public detail::Platform,
   KeepingSealer sealer_;
   FakeIconFiles icons_;
   std::deque<std::function<void()>> steps_;
+  std::function<bool()> idle_;
   std::vector<detail::Message> sent_;
   std::vector<std::string> rejected_;
   bool woken_ = false;

@@ -466,11 +466,13 @@ developer through `make run` and `make smoke-test`.
   and meeting gui-toolchain R40. Its manifest is
   `app id="org.solibre.files" name="Files" entry="files" icon="files"`.
 - **R53:** At its start, and on `reopen`, Files opens a
-  [Files window](#files-window) on the home folder. Its `File` menu's
-  items are `New Window` (Super+N), then `Close Window`. New Window opens
-  another, up to 8, being disabled at 8, and Close Window, disabled while
-  Files has no window, closes the Files window that last had keyboard
-  focus. Each window keeps its own folder and history. Files doesn't
+  [Files window](#files-window) on the home folder; `reopen` always opens
+  a new one. Its `File` menu's items are `New Window` (Super+N), then
+  `Close Window`. New Window opens another, never disabled, and Close
+  Window, disabled while Files has no window, closes the Files window that
+  last had keyboard focus. When the display refuses a window (its limits of
+  windows and device pixels, Limits), New Window or `reopen` opens nothing
+  and Files carries on, its windows unaffected. Each window keeps its own folder and history. Files doesn't
   handle Settings.
 - **R54:** Files lists a folder's entries as [Files window](#files-window)
   says, and shows only the home folder and folders below it.
@@ -824,6 +826,9 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | desktop | `desktop: cannot connect to the display` | exit 1 |
 | desktop | `desktop: cannot make the menu bar` | exit 1 |
 | desktop | `desktop: <cause>` (`Application::LastFailure()`, as the demo's) | exit 1, after `Run` |
+| files | `files: cannot connect to the display` | exit 1 |
+| files | `files: cannot make the window` | exit 1 |
+| files | `files: <cause>` (`Application::LastFailure()`, as the demo's) | exit 1, after `Run` |
 | init | `init: cannot make <path> for the user: <strerror>` | carries on |
 
 ### Edition layout
@@ -864,7 +869,7 @@ toolkit-demo's Component docs say.
 | `dock` | 200 × 72: two tiles, one `dock.running`, one `dock.active`, at scales 1 and 2 |
 | `alpha surface` | 128 × 64: an alpha icon over two fills |
 | `about` | both About windows |
-| `files home`, `files empty`, `files error` | Files' window on a fake folder |
+| `files home`, `files empty`, `files error` | Files' window on a fake folder, each drawn twice: as first shown, which is the reference, and after the window has shown another of the three and come back, which is the same below the toolbar (its Back and Forward buttons say where the window has been), so the header row and the list or message are each there once |
 | `desktop scale 2` | the bar, the dock and Files' window at scale 2; writes `desktop-boxes.txt`, each tile, bar title and menu item by name |
 
 ### Smoke test
@@ -906,7 +911,7 @@ then K, which needs no grab (source: research/command-key.md).
 | `demo stays open` | a click on its close button | within 5 seconds its window gone, `core/apps` the demo `running`, focused, 0 windows, and `demo-no-windows` (tile green, bar `Toolkit Demo`) |
 | `demo reopen` | a click on its tile | its window back within 5 seconds |
 | `files launch` | a click on Files' tile | `files-home` (six folders) within 30 seconds; Files green, the demo blue |
-| `files browse` | a click on `Documents` in the sidebar; then on `‹` | `files-documents` (`This folder is empty`); then `files-home`; within 5 seconds each |
+| `files browse` | a double click on the `documents` row; a click on `‹`; a click on `Documents` in the sidebar; a click on `‹` | after each, within 5 seconds: `files-documents` (titled `Documents`, one header row, `This folder is empty` once); `files-home` (titled `Home`, one header row); `files-documents`; `files-home` |
 | `files new window` | Super+N | `files-two` within 5 seconds; `core/apps` Files with 2 windows |
 | `focus by window` | a click in the demo's content, clear of its controls | `focus-demo` (the demo green, Files blue, bar `Toolkit Demo`) within 5 seconds |
 | `system about` | a click on `Solibre`; on `About Solibre`; on its close button | `system-menu`; `about-solibre`; it gone; within 5 seconds each |
@@ -954,8 +959,12 @@ then K, which needs no grab (source: research/command-key.md).
 
 ## Assumptions
 
-- Files' 8 windows are scene-workers' 8 windows per app connection,
-  unchanged.
+- **User decision (window limit, 2026-11-30):** Files has no cap of its
+  own. The display server's limit on the windows of one app connection goes
+  from 8 to 256 (scene-workers' Limits, `Now: desktop R53`), and its 64 Mi
+  device-pixel budget per connection stays. When the display refuses a
+  Files window, by either limit, New Window or `reopen` opens nothing and
+  Files carries on, its windows unaffected. Not chosen: a cap in Files.
 - The desktop's program is a service, not an `.app`, so it is never a found
   app; the test client stays a developer tool, off the dock.
 - About Solibre reads the edition id from the kernel command line's last
@@ -1016,11 +1025,12 @@ then K, which needs no grab (source: research/command-key.md).
   "in the replay's transactions (toolkit-demo R54)", since a replay of
   more than 4,096 changes is several transactions. Not chosen: keeping
   "in that transaction".
-- **Unattended decision (the desktop's failure lines):** the desktop says
-  why it failed as the demo does ([Messages](#messages)), through a run
-  that tests check as `run_demo` is, since the toolkit prints nothing now
-  (toolkit-demo R57's `LastFailure()`). Not chosen: no lines, so a desktop
-  that dies says nothing in the log; only the `<cause>` line.
+- **Unattended decision (the desktop's and Files' failure lines):** the
+  desktop and Files say why they failed as the demo does
+  ([Messages](#messages)), through a run that tests check as `run_demo`
+  is, since the toolkit prints nothing now (toolkit-demo R57's
+  `LastFailure()`). Not chosen: no lines, so a desktop or Files that dies
+  says nothing in the log; only the `<cause>` line.
 - **Unattended decision (About Solibre without an edition):** when the
   kernel command line names no edition (or an empty one), About Solibre
   leaves its edition line out and shows the `Linux` line alone. Not chosen:
@@ -1109,3 +1119,7 @@ None.
 | 2026-11-30 | Files window | The 10,000 entries are read in the file system's order, dot names counted | rebuild-5 entry 38 (spike S13: spike-1 spec-reviewer 19, bug-reviewer 10) |
 | 2026-11-30 | Files window | A folder name over 128 bytes is cut, ending in `…`, so it fits a title | rebuild-5 entry 38 (spike S39: spike-2 bug-reviewer 5) |
 | 2026-11-30 | Files window | Each byte of a name that isn't valid UTF-8 shows as U+FFFD, before the 128-byte cut | rebuild-5 entry 38 (spike S42: spike-spec-3 spec-reviewer 2) |
+| 2026-11-30 | Reference cases, Smoke test | The Files cases are each drawn twice to one reference, as first shown and after another folder and back; `files browse` goes into a folder by its row and back, and into the empty one by the sidebar | rebuild-5 entry 40 (spike S25: spike-1 user-findings 1, bug-reviewer 7) |
+| 2026-11-30 | Smoke test, Reference cases | "header row" throughout, as Files window says | rebuild-5 entry 40 (spike S40: spike-2 spec-reviewer 3) |
+| 2026-11-30 | Messages, Assumptions | Files' failure lines, as the demo's and the desktop's (unattended decision). Not chosen: no lines; only the `<cause>` line | rebuild-5 entry 40 (Spec changes waiting on the main agent, item 3) |
+| 2026-11-30 | R53, Assumptions | Files has no window cap: New Window is never disabled and `reopen` always opens a window; the display's windows per app connection go from 8 to 256 (scene-workers Limits, a `Now: desktop R53` note), its device-pixel budget staying; a window the display refuses opens nothing and Files carries on. User decision, not unattended | The user, 2026-11-30 (rebuild-5 entry 40) |

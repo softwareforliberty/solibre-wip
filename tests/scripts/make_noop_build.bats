@@ -370,12 +370,14 @@ stand_in_desktop() {
 }
 
 # A stand-in for Files' sources, as the desktop's: a file each in core/ and
-# sys/ that defines a function. The icons stay. (Its program's stand-ins come
-# with the program.)
+# sys/ that defines a function, and a program and a view at its top. The
+# manifest and the icons stay.
 stand_in_files() {
   local files="$1/src/org.solibre.files"
-  rm -rf "${files:?}/core" "${files:?}/sys"
+  rm -rf "${files:?}/core" "${files:?}/sys" "${files:?}"/*.cc "${files:?}"/*.h
   mkdir -p "${files}/core" "${files}/sys"
+  printf 'int main() { return 0; }\n' >"${files}/main.cc"
+  printf 'int StandInFilesViews() { return 3; }\n' >"${files}/files_window.cc"
   printf 'int StandInFilesCore() { return 1; }\n' >"${files}/core/other.cc"
   printf 'int StandInFilesSys() { return 2; }\n' >"${files}/sys/other.cc"
 }
@@ -681,6 +683,7 @@ build() {
     "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "TOOLKIT_LINK_LIBS=-nostdlib" "DEMO_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DESKTOP_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "FILES_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "$@" 2>&1
 }
 

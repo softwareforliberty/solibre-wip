@@ -1,6 +1,6 @@
 # Covers: process-identities R17, R21, R23; filesystem-hierarchy R14, console-shell R12, R17, R18, R19, R20, R39,
 # gui-toolchain R1, R3, R14, R15, R17, R33, R34, R35, R36, R5, R10, R12, R37, R39, R40, R42,
-# display-core R47; toolkit-demo R3, R4, R7, R61; desktop R43, R60, R71
+# display-core R47; toolkit-demo R3, R4, R7, R61; desktop R5, R43, R52, R57, R60, R71
 #
 # Needs `make build` first. Run in the build container with the repository
 # at /os, the volume of intermediate files at /os/build/obj and the vendor
@@ -154,7 +154,7 @@ new_elf_files() {
   local -a folders=("${tree}/commands/org.solibre.gui-check"
     "${tree}/services/org.solibre.display" "${tree}/services/org.solibre.config"
     "${tree}/services/org.solibre.desktop"
-    "${tree}/applications/demo.app")
+    "${tree}/applications/demo.app" "${tree}/applications/files.app")
   for entry in "${library_bundles[@]}"; do
     folders+=("${tree}/libraries/${entry%%:*}")
   done
@@ -217,6 +217,16 @@ expected_listing() {
     'applications/demo.app/icons/demo-1x.pam f 644' \
     'applications/demo.app/icons/demo-2x.pam f 644' \
     'applications/demo.app/manifest.kdl f 644' \
+    'applications/files.app d 755' \
+    'applications/files.app/files f 755' \
+    'applications/files.app/icons d 755' \
+    'applications/files.app/icons/document-1x.pam f 644' \
+    'applications/files.app/icons/document-2x.pam f 644' \
+    'applications/files.app/icons/files-1x.pam f 644' \
+    'applications/files.app/icons/files-2x.pam f 644' \
+    'applications/files.app/icons/folder-1x.pam f 644' \
+    'applications/files.app/icons/folder-2x.pam f 644' \
+    'applications/files.app/manifest.kdl f 644' \
     'commands d 755' \
     'commands/net.landley.toybox d 755' \
     'commands/net.landley.toybox/LICENSE f 644' \
@@ -451,7 +461,7 @@ libc.so" ]]
     [[ "$(tr ':' '\n' <<<"${runpath}" | grep . | LC_ALL=C sort -u)" == "$(grep . <<<"${wanted}" | LC_ALL=C sort -u)" ]]
     [[ "${needed}" == *libc.so* ]]
   done < <(new_elf_files)
-  [[ "${found}" -ge 12 ]]
+  [[ "${found}" -ge 13 ]]
 }
 
 # Covers: gui-toolchain R1, R40
@@ -466,7 +476,8 @@ libc.so" ]]
       "${file}" == */services/org.solibre.display/* ||
       "${file}" == */services/org.solibre.config/* ||
       "${file}" == */services/org.solibre.desktop/* ||
-      "${file}" == */applications/demo.app/demo ]]; then
+      "${file}" == */applications/demo.app/demo ||
+      "${file}" == */applications/files.app/files ]]; then
       programs=$((programs + 1))
       [[ "${output}" == *"Requesting program interpreter: ${loader}]"* ]]
     else
@@ -474,7 +485,7 @@ libc.so" ]]
       [[ "${output}" != *"Requesting program interpreter"* ]]
     fi
   done < <(new_elf_files)
-  [[ "${programs}" -eq 10 ]]
+  [[ "${programs}" -eq 11 ]]
 }
 
 # Covers: display-core R8, R47; gui-toolchain R40; seat-helper-split R28
@@ -549,7 +560,7 @@ from tools.kdlnodes.parse import parse
 
 nodes = parse(open(sys.argv[1]).read())
 assert len(nodes) == 1 and nodes[0].name == "app", nodes
-assert nodes[0].props == {"id": "org.solibre.demo", "name": "Demo", "entry": "demo"}, nodes
+assert nodes[0].props == {"id": "org.solibre.demo", "name": "Toolkit Demo", "entry": "demo", "icon": "demo"}, nodes
 ' "${folder}/manifest.kdl"
   [[ "${status}" -eq 0 ]]
   [[ -f "${folder}/$(sed -n 's/.*entry="\([^"]*\)".*/\1/p' "${folder}/manifest.kdl")" ]]
@@ -575,6 +586,37 @@ libsolibre-toolkit.so.0" ]]
   [[ "$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")" == "/system/current/libraries/org.solibre.toolkit/0:/system/current/libraries/org.llvm.libcxx/1" ]]
   cmp "${folder}/icons/app-1x.pam" build/obj/bundles/org.solibre.desktop/icons/app-1x.pam
   cmp "${folder}/icons/app-2x.pam" build/obj/bundles/org.solibre.desktop/icons/app-2x.pam
+}
+
+# Covers: desktop R52, R60
+@test "Files' bundle holds the program, a copy of its manifest and its icons, linked to the toolkit (R52, R60)" {
+  extract
+  local folder="${tree}/applications/files.app"
+
+  cmp "${folder}/manifest.kdl" src/org.solibre.files/manifest.kdl
+  cmp "${folder}/files" build/obj/bundles/org.solibre.files/files
+  run /opt/solibre-python/bin/python -I -c '
+import sys
+
+sys.path.insert(0, ".")
+from tools.kdlnodes.parse import parse
+
+nodes = parse(open(sys.argv[1]).read())
+assert len(nodes) == 1 and nodes[0].name == "app", nodes
+assert nodes[0].props == {"id": "org.solibre.files", "name": "Files", "entry": "files", "icon": "files"}, nodes
+' "${folder}/manifest.kdl"
+  [[ "${status}" -eq 0 ]]
+  [[ -f "${folder}/$(sed -n 's/.*entry="\([^"]*\)".*/\1/p' "${folder}/manifest.kdl")" ]]
+  run readelf -d "${folder}/files"
+  [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
+libc.so
+libsolibre-toolkit.so.0" ]]
+  [[ "$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")" == "/system/current/libraries/org.solibre.toolkit/0:/system/current/libraries/org.llvm.libcxx/1" ]]
+  local icon
+  for icon in files folder document; do
+    cmp "${folder}/icons/${icon}-1x.pam" "build/obj/bundles/org.solibre.files/icons/${icon}-1x.pam"
+    cmp "${folder}/icons/${icon}-2x.pam" "build/obj/bundles/org.solibre.files/icons/${icon}-2x.pam"
+  done
 }
 
 # The header of a PAM icon of side pixels (Icon files), as the build writes it.

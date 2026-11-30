@@ -1,4 +1,4 @@
-// Covers: desktop R23, R24, R25, R26, R27, R36, R37, R38, R39, R69
+// Covers: desktop R23, R24, R25, R26, R27, R36, R37, R38, R39, R69, R71
 //
 // The desktop's views over the whole scene worker: the toolkit's sends go to
 // a `Worker` over the real Unicode edge and the shipped fonts, and the
@@ -9,7 +9,10 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,17 +20,21 @@
 
 #include "../../org.solibre.display/display-worker/core/fake_output.h"
 #include "../../org.solibre.display/render/reference.h"
+#include "../../org.solibre.files/render/fakes.h"
 #include "../../org.solibre.toolkit/loopback_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "core/about_content.h"
+#include "core/files_ports.h"
 #include "core/frame.h"
 #include "core/layout.h"
+#include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "core/tokens.h"
 #include "desktop_views.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "files_window.h"
 #include "protocol/worker.h"
 #include "solibre/toolkit/desktop.h"
 
@@ -39,14 +46,18 @@ namespace worker_if = solibre::display::protocol::worker;
 using solibre::desktop::DesktopViews;
 using solibre::desktop::SystemInfo;
 using solibre::display::ControlStates;
+using solibre::display::DeviceBounds;
 using solibre::display::Layout;
 using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::StatesOf;
 using solibre::display::Variant;
 using solibre::display::testing::FakeWorkerOutput;
+using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
+using solibre::files::Entry;
+using solibre::files::FilesWindow;
 using solibre::testing::Expect;
 using solibre::toolkit::Desktop;
 using solibre::toolkit::testing::At;
@@ -59,6 +70,7 @@ using solibre::toolkit::testing::Stage;
 using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
 
+constexpr double kScaleTwo = 2;
 constexpr int kScreenWidth = 1280;
 constexpr int kScreenHeight = 720;
 constexpr std::uint32_t kEscape = 0xff1b;
@@ -650,6 +662,121 @@ void TestTheAboutCaseMatchesItsReference() {
   Expect(MatchesReference("about", canvas));
 }
 
+// One line of the boxes file: `<name> <x> <y> <width> <height>`, in the pixels
+// of the screen at scale 2, for a box of a window placed at (`x`, `y`) units.
+std::string BoxLine(const std::string &name, const solibre::display::RectF &box,
+                    int x, int y) {
+  const auto placed =
+      DeviceBounds({box.x + x, box.y + y, box.width, box.height}, kScaleTwo);
+  Expect(placed.width > 0 && placed.height > 0);
+  std::ostringstream line;
+  line << name << " " << placed.x << " " << placed.y << " " << placed.width
+       << " " << placed.height << "\n";
+  return line.str();
+}
+
+// The box of the node `levels` above the text, in the window, as a line.
+std::string TextBox(Rig &rig, const Announced &window, const std::string &text,
+                    int levels, const std::string &name) {
+  const auto box =
+      BoxOf(rig.LaidOut(window), AboveText(rig, window, text, levels));
+  return BoxLine(name, box, window.x, window.y);
+}
+
+// Files' window at scale 2, once its first transaction is done, drawn in its
+// 720 by 480 units.
+Image FilesWindowAtScaleTwo() {
+  const std::string bundle = "/system/current/applications/files.app";
+  solibre::toolkit::testing::Joined joined(
+      StageOptions{kScaleTwo, false, bundle, kScreenWidth, kScreenHeight});
+  joined.loop->IconFiles().AddIcon(bundle, "folder", 16, 0xFF3B95E6);
+  joined.loop->IconFiles().AddIcon(bundle, "document", 16, 0xFF9AA0A6);
+  joined.loop->WhenIdle([&joined] { return joined.stage.Settle(); });
+  solibre::files::testing::FakeFolders folders;
+  solibre::files::testing::FakeClock clock;
+  std::vector<Entry> entries;
+  for (const char *name : {"desktop", "documents", "music", "pictures"}) {
+    entries.push_back(solibre::files::testing::Folder(name));
+  }
+  entries.push_back(solibre::files::testing::Document("notes.txt", 1500));
+  folders.Set(solibre::files::testing::kHome, std::move(entries));
+  FilesWindow window(
+      joined.application, folders, clock, solibre::files::testing::kHome,
+      [](FilesWindow &) {}, [](FilesWindow &) {});
+  Expect(window.Open());
+  Expect(joined.Run() == 1);
+  return joined.stage.Drawn(joined.loop->Mirror().Committed(1)->tree,
+                            SizeD{720, 480}, Variant::kLight);
+}
+
+// Covers: desktop R69, R71, Reference cases, Smoke test (desktop-boxes.txt):
+// the bar, the dock and Files' window at scale 2 match their reference, and
+// each tile, bar title and menu item has its box, by name, in screen pixels
+// at scale 2, as the smoke test clicks them.
+void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
+  constexpr int kWidth = 800;
+  constexpr int kHeight = 600;
+  Rig rig(kScaleTwo, kWidth, kHeight);
+  std::string boxes;
+  std::optional<Image> bar_image;
+  std::optional<Image> dock_image;
+  rig.Loop().Then([&rig] {
+    TellApps(rig.Worker());
+    TellState(rig.Worker(), 0, worker_if::RunState::kRunning);
+    TellFocus(rig.Worker(), 0, true, FilesMenu());
+  });
+  rig.Loop().Then([&] {
+    const Announced bar = Need(rig.Output(), "bar");
+    const Announced dock = Need(rig.Output(), "dock");
+    bar_image = rig.Drawn(bar, Variant::kLight);
+    dock_image = rig.Drawn(dock, Variant::kLight);
+    // The tiles are the spec's boxes: padding 4, 56 square, a gap of 4.
+    boxes += BoxLine("tile-files", {4, 4, 56, 56}, dock.x, dock.y);
+    boxes += BoxLine("tile-demo", {64, 4, 56, 56}, dock.x, dock.y);
+    boxes += TextBox(rig, bar, "Solibre", 1, "title-solibre");
+    boxes += TextBox(rig, bar, "Files", 1, "title-files");
+    boxes += TextBox(rig, bar, "File", 1, "title-file");
+    ClickTitle(rig, "Solibre");
+  });
+  rig.Loop().Then([&] {
+    boxes += TextBox(rig, Need(rig.Output(), "menu"), "About Solibre", 2,
+                     "item-about-solibre");
+    MoveOntoTitle(rig, "Files");
+  });
+  rig.Loop().Then([&] {
+    const Announced menu = Need(rig.Output(), "menu");
+    boxes += TextBox(rig, menu, "About Files", 2, "item-about-files");
+    boxes += TextBox(rig, menu, "Settings\xE2\x80\xA6", 2, "item-settings");
+    boxes += TextBox(rig, menu, "Quit Files", 2, "item-quit-files");
+    MoveOntoTitle(rig, "File");
+  });
+  rig.Loop().Then([&] {
+    const Announced menu = Need(rig.Output(), "menu");
+    boxes += TextBox(rig, menu, "New Window", 2, "item-new-window");
+    boxes += TextBox(rig, menu, "Close Window", 2, "item-close-window");
+  });
+  Expect(rig.Run() == 1);
+  Expect(bar_image && dock_image);
+  if (!bar_image || !dock_image) {
+    return;
+  }
+  const Announced dock = Need(rig.Output(), "dock");
+  Image canvas = Canvas(kWidth * 2, kHeight * 2);
+  Place(canvas, *bar_image, 0, 0);
+  Place(canvas, FilesWindowAtScaleTwo(), 2 * 40, 2 * 60);
+  Place(canvas, *dock_image, 2 * dock.x, 2 * dock.y);
+  Expect(MatchesReference("desktop-scale-2", canvas));
+
+  if (const std::optional<std::string> folder = FolderToWrite()) {
+    std::ofstream(*folder + "/desktop-boxes.txt") << boxes;
+    return;
+  }
+  std::ifstream file("tests/smoke/references/desktop-boxes.txt");
+  const std::string held((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
+  Expect(held == boxes);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -669,5 +796,6 @@ int main() {
   TestTheMenusCaseMatchesItsReference();
   TestTheDockCaseMatchesItsReferenceAtBothScales();
   TestTheAboutCaseMatchesItsReference();
+  TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes();
   return check_status();
 }
