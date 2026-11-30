@@ -19,7 +19,8 @@ setup() {
     "${work}/build/obj/tests/references/display-render" \
     "${work}/build/obj/tests/references/worker-render" \
     "${work}/build/obj/tests/references/worker-text" \
-    "${work}/build/obj/tests/references/demo-render"
+    "${work}/build/obj/tests/references/demo-render" \
+    "${work}/build/obj/tests/references/desktop-render"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -46,7 +47,7 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"worker-render/test_worker_render"* ]]
   [[ "${output}" == *"worker-text/test_worker_references"* ]]
-  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker; do WRITE_REFERENCES=build/obj/references-new "* ]]
+  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker desktop-render/test_desktop_views; do WRITE_REFERENCES=build/obj/references-new "* ]]
 }
 
 @test "update-references encodes each image into the tests' references folder" {
@@ -71,6 +72,14 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"demo-render/test_demo_worker"* ]]
   [[ "${output}" == *"for box in scene-boxes demo-boxes; do"* ]]
+}
+
+# Covers: desktop R69
+@test "update-references runs the desktop's views test too, which writes the bar, menu, dock and About references" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"desktop-render/test_desktop_views"* ]]
 }
 
 @test "the host's update-references runs the container's goal" {

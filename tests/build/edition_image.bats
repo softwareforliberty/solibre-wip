@@ -153,6 +153,7 @@ new_elf_files() {
   local entry folder file
   local -a folders=("${tree}/commands/org.solibre.gui-check"
     "${tree}/services/org.solibre.display" "${tree}/services/org.solibre.config"
+    "${tree}/services/org.solibre.desktop"
     "${tree}/applications/demo.app")
   for entry in "${library_bundles[@]}"; do
     folders+=("${tree}/libraries/${entry%%:*}")
@@ -248,6 +249,12 @@ expected_listing() {
     'services/org.solibre.config/config-probe f 755' \
     'services/org.solibre.config/config-server f 755' \
     'services/org.solibre.config/manifest.kdl f 644' \
+    'services/org.solibre.desktop d 755' \
+    'services/org.solibre.desktop/desktop f 755' \
+    'services/org.solibre.desktop/icons d 755' \
+    'services/org.solibre.desktop/icons/app-1x.pam f 644' \
+    'services/org.solibre.desktop/icons/app-2x.pam f 644' \
+    'services/org.solibre.desktop/manifest.kdl f 644' \
     'services/org.solibre.display d 755' \
     'services/org.solibre.display/device-helper f 755' \
     'services/org.solibre.display/display-core f 755' \
@@ -444,7 +451,7 @@ libc.so" ]]
     [[ "$(tr ':' '\n' <<<"${runpath}" | grep . | LC_ALL=C sort -u)" == "$(grep . <<<"${wanted}" | LC_ALL=C sort -u)" ]]
     [[ "${needed}" == *libc.so* ]]
   done < <(new_elf_files)
-  [[ "${found}" -ge 11 ]]
+  [[ "${found}" -ge 12 ]]
 }
 
 # Covers: gui-toolchain R1, R40
@@ -458,6 +465,7 @@ libc.so" ]]
     if [[ "${file}" == */commands/org.solibre.gui-check/gui-check ||
       "${file}" == */services/org.solibre.display/* ||
       "${file}" == */services/org.solibre.config/* ||
+      "${file}" == */services/org.solibre.desktop/* ||
       "${file}" == */applications/demo.app/demo ]]; then
       programs=$((programs + 1))
       [[ "${output}" == *"Requesting program interpreter: ${loader}]"* ]]
@@ -466,7 +474,7 @@ libc.so" ]]
       [[ "${output}" != *"Requesting program interpreter"* ]]
     fi
   done < <(new_elf_files)
-  [[ "${programs}" -eq 9 ]]
+  [[ "${programs}" -eq 10 ]]
 }
 
 # Covers: display-core R8, R47; gui-toolchain R40; seat-helper-split R28
@@ -550,6 +558,23 @@ assert nodes[0].props == {"id": "org.solibre.demo", "name": "Demo", "entry": "de
 libc.so
 libsolibre-toolkit.so.0" ]]
   [[ "$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")" == "/system/current/libraries/org.solibre.toolkit/0:/system/current/libraries/org.llvm.libcxx/1" ]]
+}
+
+# Covers: desktop R31, R60
+@test "the desktop bundle holds the program, a manifest that is a comment only and its icon, linked to the toolkit (R31, R60)" {
+  extract
+  local folder="${tree}/services/org.solibre.desktop"
+
+  cmp "${folder}/manifest.kdl" src/org.solibre.desktop/manifest.kdl
+  cmp "${folder}/desktop" build/obj/bundles/org.solibre.desktop/desktop
+  [[ "$(grep -cv '^//' "${folder}/manifest.kdl")" -eq 0 ]]
+  run readelf -d "${folder}/desktop"
+  [[ "$(sed -n 's/.*(NEEDED).*Shared library: \[\(.*\)\]/\1/p' <<<"${output}" | LC_ALL=C sort)" == "libc++.so.1
+libc.so
+libsolibre-toolkit.so.0" ]]
+  [[ "$(sed -n 's/.*(RUNPATH).*Library runpath: \[\(.*\)\]/\1/p' <<<"${output}")" == "/system/current/libraries/org.solibre.toolkit/0:/system/current/libraries/org.llvm.libcxx/1" ]]
+  cmp "${folder}/icons/app-1x.pam" build/obj/bundles/org.solibre.desktop/icons/app-1x.pam
+  cmp "${folder}/icons/app-2x.pam" build/obj/bundles/org.solibre.desktop/icons/app-2x.pam
 }
 
 # The header of a PAM icon of side pixels (Icon files), as the build writes it.

@@ -68,6 +68,7 @@ setup_file() {
   stand_in_test_client "${template}"
   stand_in_toolkit "${template}"
   stand_in_demo "${template}"
+  stand_in_desktop "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -351,6 +352,20 @@ stand_in_demo() {
   printf 'int main() { return 0; }\n' >"${demo}/main.cc"
   printf 'int StandInDemoWindow() { return 1; }\n' >"${demo}/demo_window.cc"
   printf 'int StandInDemoCore() { return 2; }\n' >"${demo}/core/other.cc"
+}
+
+# A stand-in for the desktop's sources, which need the toolkit's real headers,
+# as the demo's: a program that does nothing, and a file each at its top and in
+# core/ and sys/ that defines a function. The manifest and the icons stay.
+stand_in_desktop() {
+  local desktop="$1/src/org.solibre.desktop"
+  rm -rf "${desktop:?}/core" "${desktop:?}/sys" "${desktop:?}"/*.cc \
+    "${desktop:?}"/*.h
+  mkdir -p "${desktop}/core" "${desktop}/sys"
+  printf 'int main() { return 0; }\n' >"${desktop}/main.cc"
+  printf 'int StandInDesktopViews() { return 1; }\n' >"${desktop}/desktop_views.cc"
+  printf 'int StandInDesktopCore() { return 2; }\n' >"${desktop}/core/other.cc"
+  printf 'int StandInDesktopSys() { return 3; }\n' >"${desktop}/sys/other.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:
@@ -653,6 +668,7 @@ build() {
     "WORKER_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "CLIENT_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "TOOLKIT_LINK_LIBS=-nostdlib" "DEMO_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "DESKTOP_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "$@" 2>&1
 }
 

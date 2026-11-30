@@ -316,13 +316,24 @@ class Loopback final : public detail::Platform,
     }
   }
 
+  // Whether the message is the desktop's request of the core, which no scene
+  // holds.
+  static bool IsRequest(const app::FromApp &message) {
+    return std::holds_alternative<app::Activate>(message) ||
+           std::holds_alternative<app::QuitApp>(message) ||
+           std::holds_alternative<app::OpenSettings>(message) ||
+           std::holds_alternative<app::Pick>(message) ||
+           std::holds_alternative<app::RaiseWindow>(message);
+  }
+
   // The same scene messages into a copy of the trees, to lay it out.
   void Follow(const app::FromApp &message) {
     if (std::holds_alternative<app::Commit>(message)) {
       (void)mirror_.Commit();
     } else if (!std::holds_alternative<app::Hello>(message) &&
                !std::holds_alternative<app::Join>(message) &&
-               !std::holds_alternative<app::Pong>(message)) {
+               !std::holds_alternative<app::Pong>(message) &&
+               !IsRequest(message)) {
       Expect(mirror_.Apply(message).has_value());
     }
   }
@@ -375,23 +386,28 @@ struct Joined {
   Application application;
 };
 
-/// The node whose `set-text` holds the text; 0 when none does.
-inline std::uint32_t TextNode(const Loopback &loop, const std::string &text) {
+/// The node whose `set-text` last held the text, in `window` unless it is 0;
+/// 0 when none did.
+inline std::uint32_t TextNode(const Loopback &loop, const std::string &text,
+                              std::uint32_t window = 0) {
+  std::uint32_t found = 0;
   for (const detail::Message &message : loop.Sent()) {
     if (const auto *set = std::get_if<app::SetText>(&message)) {
-      if (set->text == text) {
-        return set->node;
+      if (set->text == text && (window == 0 || set->window == window)) {
+        found = set->node;
       }
     }
   }
-  return 0;
+  return found;
 }
 
-/// The parent the app gave `node`; 0 when it gave none.
-inline std::uint32_t ParentOf(const Loopback &loop, std::uint32_t node) {
+/// The parent the app gave `node`, in `window` unless it is 0; 0 when it gave
+/// none.
+inline std::uint32_t ParentOf(const Loopback &loop, std::uint32_t node,
+                              std::uint32_t window = 0) {
   for (const detail::Message &message : loop.Sent()) {
     if (const auto *add = std::get_if<app::NodeAdd>(&message)) {
-      if (add->node == node) {
+      if (add->node == node && (window == 0 || add->window == window)) {
         return add->parent;
       }
     }

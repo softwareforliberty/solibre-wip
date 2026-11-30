@@ -461,6 +461,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_demo-render     := tests/$(DEMO_BUNDLE)/render
     # The desktop's pure layer: its state and the models its views draw.
     CXX_LAYERS_desktop-core   := core
+    # Its views over the toolkit and the whole worker, as the demo's window.
+    CXX_LAYERS_desktop-render := core
+    CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -501,6 +504,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_demo-core      := $(DEMO_BUNDLE)
     CXX_BUNDLE_demo-render    := $(DEMO_BUNDLE)
     CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)
+    CXX_BUNDLE_desktop-render := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -515,7 +519,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
-        demo-core demo-render desktop-core
+        demo-core demo-render desktop-core desktop-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -637,17 +641,26 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_demo-render  = $(CXX_INCLUDES_toolkit-core) \
         -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
-    CXX_ALSO_demo-render      = src/$(DEMO_BUNDLE)/demo_window.cc \
-        src/$(DEMO_BUNDLE)/run_demo.cc \
-        $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
+    CXX_ALSO_RENDER           = $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
         src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
         $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
         src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc \
         src/$(DISPLAY_BUNDLE)/render/*.cc) \
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc
+    CXX_ALSO_demo-render      = src/$(DEMO_BUNDLE)/demo_window.cc \
+        src/$(DEMO_BUNDLE)/run_demo.cc $(CXX_ALSO_RENDER)
     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
     CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
+    # The desktop's views, its run and its system layer, over the same.
+    DESKTOP_VIEW_SOURCES      = $(addprefix src/$(DESKTOP_BUNDLE)/,about_view.cc \
+        bar_view.cc desktop_views.cc dock_view.cc menu_view.cc run_desktop.cc \
+        view_support.cc) \
+        $(wildcard src/$(DESKTOP_BUNDLE)/sys/*.cc)
+    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render)
+    CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render)
+    CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -832,6 +845,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_desktop := src/$(TOOLKIT_BUNDLE)/api/desktop.cc
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
         src/$(DEMO_BUNDLE),demo_window.cc run_demo.cc)
+    TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
+        src/$(DESKTOP_BUNDLE),about_view.cc bar_view.cc desktop_views.cc \
+        dock_view.cc menu_view.cc view_support.cc)
+    TEST_SUBJECT_desktop-render/test_run_desktop := \
+        src/$(DESKTOP_BUNDLE)/run_desktop.cc
+    TEST_SUBJECT_desktop-render/test_system_info := \
+        $(wildcard src/$(DESKTOP_BUNDLE)/sys/*.cc)
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
@@ -1119,7 +1139,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCES_TEST := $(OBJ)/tests/references
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
         worker-render/test_worker_render worker-text/test_worker_references \
-        demo-render/test_demo_worker
+        demo-render/test_demo_worker desktop-render/test_desktop_views
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
@@ -3277,6 +3297,51 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     _demo: $(DEMO_FILE) $(BUNDLES)/$(DEMO_BUNDLE)/manifest.kdl
 
 
+    # ── The desktop (desktop R31, R60, R61) ───────────────────────────────────
+    # A service of the built-in service bundles, built as the demo is and linked
+    # to the toolkit by its bundle folder, so it relinks only when the toolkit's
+    # digest changes. Its manifest is a comment, as display-core R50 says of a
+    # service, and its icons are rasterised from its SVGs.
+    DESKTOP_SRC_DIR     := src/$(DESKTOP_BUNDLE)
+    DESKTOP_WORK        := $(OBJ)/desktop
+    DESKTOP_COMMAND     := desktop
+    DESKTOP_FILE        := $(BUNDLES)/$(DESKTOP_BUNDLE)/$(DESKTOP_COMMAND)
+    DESKTOP_FILES       := $(DESKTOP_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DESKTOP_ICONS))
+    DESKTOP_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
+    DESKTOP_SOURCES     := $(wildcard $(DESKTOP_SRC_DIR)/*.cc $(DESKTOP_SRC_DIR)/core/*.cc $(DESKTOP_SRC_DIR)/sys/*.cc)
+    DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.o,$(DESKTOP_SOURCES))
+    DESKTOP_CXXFLAGS    := -I$(DESKTOP_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        -I$(OBJ)/include
+    DESKTOP_FLAGS_FILE  := $(OBJ)/desktop-flags
+    DESKTOP_LINK_LIBS   ?= -nostdlib++ -lc++
+
+    $(DESKTOP_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(DESKTOP_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    DESKTOP_OBJECT_DEPS := $(DESKTOP_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(DESKTOP_WORK)/%.o: $(DESKTOP_SRC_DIR)/%.cc $(DESKTOP_OBJECT_DEPS) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(CXX_TARGET) $(DESKTOP_CXXFLAGS) -MMD -MP -c -o $@ $<
+
+    -include $(wildcard $(DESKTOP_WORK)/*.d $(DESKTOP_WORK)/*/*.d)
+
+    $(DESKTOP_FILE): $(call stamped,desktop)
+	$(NO_COMMAND)
+
+    $(call stamped,desktop): $(DESKTOP_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DESKTOP_FILE))
+	mkdir -p $(dir $(DESKTOP_FILE)) $(dir $@)
+	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DESKTOP_LINKS)) \
+		-o $(DESKTOP_FILE).new $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) $(DESKTOP_LINK_LIBS)
+	$(CROSS_COMPILE)strip --strip-unneeded $(DESKTOP_FILE).new
+	$(call INSTALL_TO,$(DESKTOP_FILE)) && touch $@
+
+    .PHONY: _desktop
+    _desktop: $(DESKTOP_FILE) $(BUNDLES)/$(DESKTOP_BUNDLE)/manifest.kdl $(BUNDLES)/$(DESKTOP_BUNDLE)/icons/app-1x.pam $(BUNDLES)/$(DESKTOP_BUNDLE)/icons/app-2x.pam
+
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
     # (The manifest is copied by the rule for every bundle's.)
@@ -3311,6 +3376,9 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     SANDBOX_STAGE := $(EDITION_STAGE)/$(SANDBOX_DIR)
     GUICHECK_STAGE := $(EDITION_STAGE)/$(GUICHECK_DIR)
     DISPLAY_STAGE := $(EDITION_STAGE)/$(DISPLAY_DIR)
+    DESKTOP_DIR   := $(call edition_relative,$(subst {bundle},$(DESKTOP_BUNDLE),\
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
+    DESKTOP_STAGE := $(EDITION_STAGE)/$(DESKTOP_DIR)
     CONFIG_BUNDLE_DIR := $(call edition_relative,$(subst {bundle},$(CONFIG_BUNDLE),\
         $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
     CONFIG_STAGE  := $(EDITION_STAGE)/$(CONFIG_BUNDLE_DIR)
@@ -3330,6 +3398,7 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES)) \
         $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) \
         $(call bundle_inputs,$(DEMO_BUNDLE),$(DEMO_FILES)) \
+        $(call bundle_inputs,$(DESKTOP_BUNDLE),$(DESKTOP_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -3365,6 +3434,7 @@ $(call stage_bundle,$(GUICHECK_STAGE),$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES))
 $(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
 $(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
 $(call stage_bundle,$(DEMO_STAGE),$(DEMO_BUNDLE),$(DEMO_FILES))
+$(call stage_bundle,$(DESKTOP_STAGE),$(DESKTOP_BUNDLE),$(DESKTOP_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/

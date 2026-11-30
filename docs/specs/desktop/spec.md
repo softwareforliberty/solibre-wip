@@ -690,10 +690,11 @@ screen's bottom 68 units, the dock's band, whether or not a dock is shown.
 
 A `bar` window at (0, 0), the screen's width by 28 units, fill
 `menubar.fill`, with a 1-unit line in `menubar.border` along its bottom.
-Each title is a button 28 high with `padding-left` and `padding-right`
-10, its text centred in `font.menu` and `menubar.text`, the app menu's in
+Each title is a button 27 high, above the line, with `padding-left` and
+`padding-right` 10, its text centred in `font.menu` and `menubar.text`, the app menu's in
 `font.menu.app`; the titles start 8 units from the left with no gap. The
-open menu's title has fill `menubar.title.fill.open`.
+open menu's title has fill `menubar.title.fill.open`. A press on the bar
+outside a title reaches the desktop, for R26.
 
 ### Menus
 
@@ -815,6 +816,9 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | core | `display-core: cannot start <app id>: <strerror>`, `display-core: cannot start the desktop: <strerror>` | carries on |
 | core | `display-core: <file>: unknown app <id>` | skips the node |
 | core | `display-core: the desktop keeps failing` | R33 |
+| desktop | `desktop: cannot connect to the display` | exit 1 |
+| desktop | `desktop: cannot make the menu bar` | exit 1 |
+| desktop | `desktop: <cause>` (`Application::LastFailure()`, as the demo's) | exit 1, after `Run` |
 | init | `init: cannot make <path> for the user: <strerror>` | carries on |
 
 ### Edition layout
@@ -1007,6 +1011,11 @@ then K, which needs no grab (source: research/command-key.md).
   "in the replay's transactions (toolkit-demo R54)", since a replay of
   more than 4,096 changes is several transactions. Not chosen: keeping
   "in that transaction".
+- **Unattended decision (the desktop's failure lines):** the desktop says
+  why it failed as the demo does ([Messages](#messages)), through a run
+  that tests check as `run_demo` is, since the toolkit prints nothing now
+  (toolkit-demo R57's `LastFailure()`). Not chosen: no lines, so a desktop
+  that dies says nothing in the log; only the `<cause>` line.
 - **Unattended decision (About Solibre without an edition):** when the
   kernel command line names no edition (or an empty one), About Solibre
   leaves its edition line out and shows the `Linux` line alone. Not chosen:
@@ -1090,3 +1099,5 @@ None.
 | 2026-11-29 | R37 | `dock.running` from a pending start | rebuild-5 entry 36 (spike S14: spike-1 spec-reviewer 22) |
 | 2026-11-29 | R36 | The bar and dock are made again when the screen's size changes | rebuild-5 entry 36 (spike S15: spike-1 architecture-reviewer 7) |
 | 2026-11-29 | About windows, Assumptions | About Solibre leaves its edition line out when there is no edition (unattended decision). Not chosen: `Edition ` bare; `Edition unknown` | rebuild-5 entry 37 (builder 5b; entry 36's decision 8) |
+| 2026-11-29 | Menu bar | Titles are 27 high, above the line; a press on the bar outside a title reaches the desktop | rebuild-5 entry 37 (spike S12: spike-1 spec-reviewer 18, bug-reviewer 2) |
+| 2026-11-29 | Messages, Assumptions | The desktop's failure lines, as the demo's (unattended decision). Not chosen: no lines; only the `<cause>` line | rebuild-5 entry 37 (Spec changes waiting on the main agent, item 3) |

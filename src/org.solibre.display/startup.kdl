@@ -1,2 +1,2 @@
-// The apps the display core starts, in order (scene-workers R20; toolkit-demo R5).
-app "org.solibre.demo"
+// What the display core starts, in order (scene-workers R20; desktop R32).
+desktop

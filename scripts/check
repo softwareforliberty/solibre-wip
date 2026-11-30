@@ -166,6 +166,10 @@ declare -grA SLOW_BATS=(
     :(exclude)src/org.solibre.demo/core
     :(exclude,glob)src/org.solibre.demo/*.cc
     :(exclude,glob)src/org.solibre.demo/*.h
+    :(exclude)src/org.solibre.desktop/core
+    :(exclude)src/org.solibre.desktop/sys
+    :(exclude,glob)src/org.solibre.desktop/*.cc
+    :(exclude,glob)src/org.solibre.desktop/*.h
     :(exclude)src/org.solibre.gui-check/core
     :(exclude)src/org.solibre.gui-check/sys
     :(exclude,glob)src/org.solibre.gui-check/*.cc
@@ -844,10 +848,11 @@ cxx_lint() {
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
-    elif [[ "${program}" == "${DEMO_DIR}" ]]; then
-      # The demo's window test reads the toolkit's test fakes, which name the
-      # toolkit's layers from its folder, and its worker test runs the whole
-      # worker, whose folder comes after the toolkit's as both have a core/.
+    elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ]]; then
+      # The demo's and the desktop's render tests read the toolkit's test
+      # fakes, which name the toolkit's layers from its folder, and run the
+      # whole worker, whose folder comes after the toolkit's as both have a
+      # core/, and their programs include the toolkit's public headers.
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" -- \
         "${group[@]}" || status=1

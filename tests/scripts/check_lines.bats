@@ -1733,7 +1733,8 @@ check_line_at() {
   grep -qx '    CXX_LAYERS_desktop-core   := core' Makefile
   # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
   grep -qx '    CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)' Makefile
-  grep -qE '^        demo-core demo-render desktop-core$' Makefile
+  grep -qE '^        demo-core demo-render desktop-core desktop-render$' Makefile
+  grep -qx '    CXX_LAYERS_desktop-render := core' Makefile
 }
 
 # Covers: toolkit-demo Q7

@@ -612,12 +612,26 @@ Unattended decisions, each with what wasn't chosen:
   - Views: `bar_view`, `menu_view`, `dock_view`, `about_view`, which build
     [Menu bar](spec.md#menu-bar), [Menus](spec.md#menus),
     [Dock](spec.md#dock) and [About windows](spec.md#about-windows) from
-    the models and turn presses into `DesktopState` calls; `desktop_app`
-    wires `Desktop`'s callbacks to `DesktopState` and its effects to the
-    calls and views, taking the `SystemInfo` `main.cc` gives it.
+    the models and turn presses into `DesktopState` calls; `bar_view`
+    gives each title `OnHovered`, calling `HoverTitle`, and lays a plain
+    button after the titles, growing to the rest, whose press is
+    `PressBar`. `desktop_views` (the spike's `DesktopApp`, renamed since
+    the desktop isn't an app) wires `Desktop`'s callbacks to
+    `DesktopState` and its effects to the calls and views, taking the
+    `SystemInfo` it is given, and routes each `OnEnvironment` to
+    `DesktopState::OnScreen`; for a new size it closes the bar and the
+    dock, and makes them again in the turn after, when the closed windows
+    have gone (a second of a kind is refused until then). It holds each
+    window it made so that a pointer never outlives it: the bar, the dock
+    and the menu are forgotten when it closes them, and an About through
+    its `OnClose`. Its icons come from `BundleFolder()`, never from a path
+    of its own.
   - `sys/system_info`: the command line and `uname`.
-  - `main.cc`: `Connect`, `Desktop`, `SystemInfo` read once through
-    `sys/system_info`, the views built at the first `OnEnvironment`, `Run`.
+  - `run_desktop`: `RunDesktop(application, info, say)`, the whole run
+    (`Connect`, `Desktop`, `desktop_views` built once right after it from
+    `ScreenSize()`, `Run`) and the lines of Messages, so a test checks them
+    as the demo's `run_demo`; `main.cc` gives it `ReadSystemInfo()` and
+    standard error.
 - **Entry points:** `main.cc`; tests use `core/*.h` and the view headers.
 
 ### Files: `<F>/`
@@ -1150,3 +1164,6 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Toolkit | `DesktopEvents` keeps the desktop's early messages; `Desktop` over `detail::DesktopPort`, both owned by `ToolkitCore` and reached through `detail::CoreAccess` | rebuild-4 entry 33 (spike D8: spike-1 architecture-reviewer 6, spec-reviewer 11) |
 | 2026-11-29 | Build | The icon rasters' PAMs are in the bundle folders and follow a stamp that follows the SVG and the icon tools | rebuild-4 entry 35 |
 | 2026-11-29 | Desktop | The desktop's `core/` is four files (`desktop_state`, `menu_content`, `dock_model` with `BarModel`, `about_content` with `SystemInfo` and `EditionOf`); `DesktopState` also takes `OnScreen`, which closes an open menu and gives the bar's and dock's places | rebuild-5 entry 36 (spike S15) |
+| 2026-11-29 | Desktop | Views built after `Connect` from `ScreenSize`, and made again on a new size, in the turn after the old ones close | rebuild-5 entry 37 (spike D9: spike-1 architecture-reviewer 7) |
+| 2026-11-29 | Desktop | `DesktopApp` becomes `desktop_views`; windows held through `OnClose` | rebuild-5 entry 37 (spike D14: spike-1 project-docs-reviewer 5, resource-leak-reviewer 3) |
+| 2026-11-29 | Desktop | `desktop_views` is built once, by `run_desktop` right after `Connect`, and routes `OnEnvironment` to `DesktopState::OnScreen` | rebuild-5 entry 37 (spike D33: spike-design-1 architecture-reviewer 4) |
