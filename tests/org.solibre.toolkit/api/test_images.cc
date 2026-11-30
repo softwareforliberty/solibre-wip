@@ -94,7 +94,7 @@ void TestPremultipliedPixelsAreSentAsTheyAreWithAlphaTrue() {
   Expect(harness.Platform().Sealed().at(0).at(0) == kPremultipliedPixel);
 }
 
-// Covers: desktop R41, R54: a replay sends the same alpha again.
+// Covers: desktop R41, toolkit-demo R54: a replay sends the same alpha again.
 void TestAReplayKeepsTheAlpha() {
   Harness harness;
   harness.Platform().SealPixels(true);
@@ -227,7 +227,7 @@ void TestAnImageThatHasGoneIsNotShownAgain() {
 
 // Covers: desktop R37, R42: an icon handler that makes an image is not
 // disturbed by the images the new scale shows again.
-void TestAnEnvironmentHandlerMayMakeAndDropImages() {
+void TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale() {
   Harness harness;
   harness.Platform().SealPixels(true);
   harness.Platform().icons.AddIcon("/b.app", "app", 16);
@@ -242,8 +242,7 @@ void TestAnEnvironmentHandlerMayMakeAndDropImages() {
   Expect(harness.Run({Messages({At(512)})}) == 1);
 
   Expect(made != nullptr);
-  // The first image was shown at the new scale before the handler ran, and
-  // the new one at the scale it found.
+  // The image the handler made is sealed at the scale it found.
   Expect(harness.Platform().Sealed().back().size() == Square(32));
 }
 
@@ -262,6 +261,6 @@ int main() {
   TestAnIconOfAnApplicationNotConnectedIsNotConnected();
   TestTwoImagesOfOneIconReadItsFilesOnce();
   TestAnImageThatHasGoneIsNotShownAgain();
-  TestAnEnvironmentHandlerMayMakeAndDropImages();
+  TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale();
   return check_status();
 }

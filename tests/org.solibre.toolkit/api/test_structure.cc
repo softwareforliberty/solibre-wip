@@ -263,7 +263,7 @@ void TestARowCountThatCannotBeSentDropsNoRow() {
   const Shrink full = ShrinkWhileBuilding(1100);
   Expect(Is(full.result, Error::kTooManyChanges));
   Expect(full.removes == 0);
-  // Covers: desktop R67: a refused count calls `OnRowDropped` for none of the
+  // Covers: desktop R68: a refused count calls `OnRowDropped` for none of the
   // rows held, the rows 0 to 10; the rows that came after the transaction was
   // full, which the list could not place, are told.
   Expect(std::ranges::none_of(full.dropped,
@@ -278,7 +278,7 @@ void TestARowCountNeedsRoomForTheRemovesAndTheCount() {
   const Shrink fits = ShrinkWhileBuilding(827);
   Expect(fits.result.has_value());
   Expect(fits.removes == 11);
-  // Covers: desktop R67: each row the count drops is told, once: the 11 sent
+  // Covers: desktop R68: each row the count drops is told, once: the 11 sent
   // and the 816 built in the turn, and the row being built, which the new
   // count leaves nowhere to go.
   Expect(fits.dropped.size() == 828);
@@ -288,7 +288,7 @@ void TestARowCountNeedsRoomForTheRemovesAndTheCount() {
   Expect(one_short.removes == 0);
 }
 
-// Covers: desktop R67: a row the worker stops wanting is told, in row order,
+// Covers: desktop R68: a row the worker stops wanting is told, in row order,
 // with its widget still alive, once for each.
 void TestARowTheWorkerStopsWantingIsToldToTheApp() {
   Harness harness;
@@ -301,7 +301,7 @@ void TestARowTheWorkerStopsWantingIsToldToTheApp() {
   Expect(rows.dropped == (std::vector<std::uint32_t>{0, 1, 2}));
 }
 
-// Covers: desktop R67: a smaller row count tells the app of each row it drops.
+// Covers: desktop R68: a smaller row count tells the app of each row it drops.
 void TestARowCountThatDropsRowsTellsTheAppOfEach() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
@@ -316,7 +316,7 @@ void TestARowCountThatDropsRowsTellsTheAppOfEach() {
   Expect(rows.dropped == (std::vector<std::uint32_t>{3, 4}));
 }
 
-// Covers: desktop R67: a widget the list cannot place is told as dropped.
+// Covers: desktop R68: a widget the list cannot place is told as dropped.
 void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
   Harness harness;
   List &list = ContentOf<List>(harness);
@@ -332,7 +332,7 @@ void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
   Expect(dropped == (std::vector<std::uint32_t>{0, 1}));
 }
 
-// Covers: desktop R67: destroying the list tells the app of no row.
+// Covers: desktop R68: destroying the list tells the app of no row.
 void TestDestroyingAListTellsTheAppOfNoRow() {
   std::vector<std::uint32_t> dropped;
   {

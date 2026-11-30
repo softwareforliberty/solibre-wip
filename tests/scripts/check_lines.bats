@@ -1719,7 +1719,7 @@ check_line_at() {
   grep -qx 'filter = src/org.solibre.demo/' gcovr.cfg
 }
 
-# Covers: desktop R23, R36
+# Covers: desktop R68
 @test "the gate formats and lints the desktop's bundle and its pure layer's tests run as the desktop-core kind" {
   local folder
   for folder in src/org.solibre.desktop tests/org.solibre.desktop; do
@@ -1737,7 +1737,7 @@ check_line_at() {
   grep -qx '    CXX_LAYERS_desktop-render := core' Makefile
 }
 
-# Covers: desktop R54, R56
+# Covers: desktop R68
 @test "the gate formats and lints Files' bundle and its pure and system layers' tests run as the files-core and files-sys kinds" {
   local folder
   for folder in src/org.solibre.files tests/org.solibre.files; do

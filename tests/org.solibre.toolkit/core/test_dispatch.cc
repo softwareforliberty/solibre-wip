@@ -318,7 +318,7 @@ void TestAHoverReachesTheButtonItNames() {
   Expect(fixture.events.hovers == (std::vector<bool>{true, false}));
 }
 
-// Covers: desktop R67: a key and a change of focus reach the window they
+// Covers: desktop R68: a key and a change of focus reach the window they
 // name, and one for another window reaches none.
 void TestAKeyAndAFocusReachTheWindowTheyName() {
   Fixture fixture;

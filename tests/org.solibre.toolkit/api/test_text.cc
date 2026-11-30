@@ -223,7 +223,7 @@ void TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks() {
   Expect(!LastFor<app::SetButton>(quiet.Platform(), 1).hover_events);
 }
 
-// Covers: desktop R67: a button's fill, radius and padding are sent as the
+// Covers: desktop R68: a button's fill, radius and padding are sent as the
 // container's, and each refusal gives its error and changes nothing.
 void TestAButtonsFillRadiusAndPaddingAreSent() {
   Harness harness;
@@ -250,7 +250,7 @@ void TestAButtonsFillRadiusAndPaddingAreSent() {
          set.container.padding_left == "4");
 }
 
-// Covers: desktop R67: content replaces the button's text, `SetText` puts
+// Covers: desktop R68: content replaces the button's text, `SetText` puts
 // the text back, and each swap is one remove and one add.
 void TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent() {
   Harness harness;
@@ -270,7 +270,7 @@ void TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent() {
   Expect(LastFor<app::SetButton>(harness.Platform(), 1).item.label == "Back");
 }
 
-// Covers: desktop R67: a control under a button is refused with
+// Covers: desktop R68: a control under a button is refused with
 // `kControlUnderButton`, the old content stays, and the new one is destroyed.
 void TestAControlInAButtonsContentIsRefusedAndTheTextStays() {
   Harness harness;

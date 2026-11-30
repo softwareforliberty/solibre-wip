@@ -1,4 +1,4 @@
-// Covers: desktop R34, R51, R65
+// Covers: desktop R34, R51
 //
 // The desktop's calls through the public API, over a fake worker: each refused
 // off the desktop's connection, each handler given what came before it and
@@ -287,7 +287,7 @@ void TestRaisingADesktopWindowGivesOutOfRange() {
   Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
 }
 
-// Covers: desktop R35, R65: the bar and the dock are made at a place, each
+// Covers: desktop R35: the bar and the dock are made at a place, each
 // once.
 void TestTheBarAndTheDockAreMadeAtAPlaceEachOnce() {
   Harness harness(true);
@@ -318,7 +318,7 @@ void TestTheBarAndTheDockAreMadeAtAPlaceEachOnce() {
          creations.at(1).y == 650);
 }
 
-// Covers: desktop R35, R65: a window below its kind's floor, or off the
+// Covers: desktop R35: a window below its kind's floor, or off the
 // screen, is not made, and a refused one does not count against the limit.
 void TestADesktopWindowThatBreaksARuleIsNotMade() {
   Harness harness(true);
@@ -339,7 +339,7 @@ void TestADesktopWindowThatBreaksARuleIsNotMade() {
   Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 1);
 }
 
-// Covers: desktop R35, R65: a menu window is anchored to a widget of the bar,
+// Covers: desktop R35: a menu window is anchored to a widget of the bar,
 // sized to its content, and the desktop has two.
 void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
   Harness harness(true);
@@ -366,7 +366,7 @@ void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
   }
 }
 
-// Covers: desktop R65: a widget outside the bar's window, or the bar's own
+// Covers: desktop R68: a widget outside the bar's window, or the bar's own
 // root, is no anchor.
 void TestAWidgetOutsideTheBarIsNoAnchor() {
   Harness harness(true);
@@ -406,7 +406,7 @@ void TestAWidgetOutsideTheBarIsNoAnchor() {
   Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 4);
 }
 
-// Covers: desktop R65: a widget that is in no window is no anchor.
+// Covers: desktop R68: a widget that is in no window is no anchor.
 void TestAWidgetInNoWindowIsNoAnchor() {
   Harness harness(true);
   Desktop desktop(harness.App());

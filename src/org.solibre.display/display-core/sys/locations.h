@@ -95,6 +95,13 @@ inline std::string ThemeFile() {
       "themes/solibre.kdl");
 }
 
+/// The desktop's service bundle's folder (desktop R31), as the process helper
+/// makes it, which the desktop's `start` names.
+inline std::string DesktopBundleFolder() {
+  return detail::Format(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT,
+                        "org.solibre.desktop");
+}
+
 /// A file of the display's machine settings.
 inline std::string SettingsFile(std::string_view name) {
   return detail::Join(

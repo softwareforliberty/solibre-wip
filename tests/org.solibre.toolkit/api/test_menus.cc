@@ -1,4 +1,4 @@
-// Covers: desktop R27, R49, R50, R65
+// Covers: desktop R27, R49, R50
 //
 // An app's further menus through the public API, over a fake worker: what
 // each call sends, what each rule gives and changes nothing of, the menus sent

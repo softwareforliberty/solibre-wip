@@ -1,4 +1,4 @@
-// Covers: desktop R37, R65
+// Covers: desktop R37
 //
 // The icon files an app reads from its bundle: regular files only, opened
 // with no link followed and no wait, and at most 40 KiB.
@@ -62,7 +62,7 @@ void TestAFileOverFortyKibIsRefused(const std::string &scratch) {
   Expect(!files.Read(tree.Root() + "/over.pam").has_value());
 }
 
-// Covers: desktop R37, R65: a path that isn't a regular file is refused with
+// Covers: desktop R37: a path that isn't a regular file is refused with
 // no link followed and no wait: a link, a folder, a missing path and a FIFO,
 // which would hold a read until something wrote to it.
 void TestAnythingButARegularFileIsRefusedWithoutWaiting(

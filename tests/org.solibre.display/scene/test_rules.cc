@@ -188,7 +188,7 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
   Expect(Fails(counts.CheckNode(), Rule::kTooManyNodes));
 }
 
-// Covers: desktop R67: the four roles the desktop adds to toolkit-demo's nine.
+// Covers: desktop R68: the four roles the desktop adds to toolkit-demo's nine.
 void TestTheAccessibilityRolesAreTheSpecsThirteen() {
   for (const char *role :
        {"window", "group", "button", "text-field", "label", "list", "list-item",

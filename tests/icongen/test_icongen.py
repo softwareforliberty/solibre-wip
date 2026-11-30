@@ -53,11 +53,23 @@ def test_an_rgb_png_gets_alpha_255(tmp_path: Path) -> None:
 
 
 # Covers: desktop R43
-@pytest.mark.parametrize("kind", [0, 1, 2], ids=["none", "sub", "up"])
+@pytest.mark.parametrize(
+    "kind", [0, 1, 2, 3, 4], ids=["none", "sub", "up", "average", "paeth"]
+)
 def test_it_unfilters_four_byte_pixels(kind: int) -> None:
     data = png_of(WIDTH, HEIGHT, RGBA, 6, filters=(kind,))
 
     assert png.decode_rgba(data) == (WIDTH, HEIGHT, RGBA)
+
+
+# Covers: desktop R43
+@pytest.mark.parametrize(
+    "kind", [0, 1, 2, 3, 4], ids=["none", "sub", "up", "average", "paeth"]
+)
+def test_it_unfilters_three_byte_pixels(kind: int) -> None:
+    data = png_of(WIDTH, HEIGHT, RGB, 2, filters=(kind,))
+
+    assert png.decode_rgba(data) == (WIDTH, HEIGHT, with_alpha(RGB))
 
 
 # Covers: desktop R43
@@ -89,7 +101,7 @@ def test_a_missing_png_fails_with_one_line_and_exit_1(
     missing = tmp_path / "missing.png"
 
     assert cli.main(["icongen", str(missing), str(tmp_path / "x.pam")]) == 1
-    assert capsys.readouterr().err.startswith(f"icongen: {missing}: ")
+    assert capsys.readouterr().err == f"icongen: {missing}: No such file or directory\n"
 
 
 # Covers: desktop R43

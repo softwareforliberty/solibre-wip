@@ -276,7 +276,9 @@ class Rig {
   Rig() : Rig(1) {}
   explicit Rig(double scale)
       : model(ScreenGeometry{1280, 800, scale}, SampleTheme(), shaper, mapper,
-              output, stats) {}
+              output, stats) {
+    model.SetDesktopBundle("/system/current/services/org.solibre.desktop");
+  }
 
   // An app that connects and is adopted, and nothing more; its id.
   AppId Adopt(std::int32_t peer = 5) {

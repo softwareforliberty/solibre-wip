@@ -13,6 +13,7 @@ namespace {
 using solibre::display::AppSocketPath;
 using solibre::display::AppsRecordFile;
 using solibre::display::CoreFolder;
+using solibre::display::DesktopBundleFolder;
 using solibre::display::DeviceSocket;
 using solibre::display::FontFile;
 using solibre::display::FrameTimesFile;
@@ -49,6 +50,12 @@ void TestTheFrameTimesFileIsNamedInTheCoreFolder() {
 void TestTheThemeIsInTheBundleOfTheCurrentSystem() {
   CHECK(ThemeFile() ==
         "/system/current/services/org.solibre.display/themes/solibre.kdl");
+}
+
+// Covers: desktop R31
+void TestTheDesktopsBundleIsAServiceBundleOfTheCurrentSystem() {
+  CHECK(DesktopBundleFolder() ==
+        "/system/current/services/org.solibre.desktop");
 }
 
 void TestASettingsFileIsInTheMachineSettings() {
@@ -93,6 +100,7 @@ int main() {
   TestTheCoreFolderIsBesideTheSeatFolder();
   TestTheFrameTimesFileIsNamedInTheCoreFolder();
   TestTheThemeIsInTheBundleOfTheCurrentSystem();
+  TestTheDesktopsBundleIsAServiceBundleOfTheCurrentSystem();
   TestASettingsFileIsInTheMachineSettings();
   TestTheAppSocketIsInTheAppsFolder();
   TestTheWorkersFolderHoldsTheReconnectSockets();

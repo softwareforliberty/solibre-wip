@@ -9,6 +9,8 @@ _SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _COLOUR_BYTES = {2: 3, 6: 4}
 _SUB = 1
 _UP = 2
+_AVERAGE = 3
+_PAETH = 4
 
 
 def chunk(kind: bytes, data: bytes) -> bytes:
@@ -17,11 +19,23 @@ def chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
 
+def _paeth(left: int, above: int, corner: int) -> int:
+    estimate = left + above - corner
+    return min((left, above, corner), key=lambda near: abs(estimate - near))
+
+
 def _filtered(kind: int, row: bytes, above: bytes, step: int) -> bytes:
     out = bytearray([kind])
     for i, value in enumerate(row):
         left = row[i - step] if i >= step else 0
-        predictor = {0: 0, _SUB: left, _UP: above[i]}[kind]
+        corner = above[i - step] if i >= step else 0
+        predictor = {
+            0: 0,
+            _SUB: left,
+            _UP: above[i],
+            _AVERAGE: (left + above[i]) // 2,
+            _PAETH: _paeth(left, above[i], corner),
+        }[kind]
         out.append((value - predictor) & 255)
     return bytes(out)
 

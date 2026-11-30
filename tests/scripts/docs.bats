@@ -240,7 +240,7 @@ toolkit_tree() {
   done
 }
 
-# Covers: desktop R64, R63
+# Covers: desktop R64
 @test "every link between the new pages and to the specs points at a file that exists" {
   local page target
   for page in "${repo}"/src/org.solibre.desktop/docs/*.md "${repo}"/src/org.solibre.files/docs/*.md \
@@ -262,7 +262,7 @@ toolkit_tree() {
   grep -qF 'Toolkit Demo' "${repo}/src/org.solibre.demo/docs/reference.md"
 }
 
-# Covers: desktop R64, R53
+# Covers: desktop R64
 @test "Files' docs say it has no window limit of its own, the display's 256 windows and the 64 MiB pixel budget" {
   grep -qiE 'no limit of its own|none of its own' "${repo}/src/org.solibre.files/docs/how-to.md"
   grep -qF '256' "${repo}/src/org.solibre.files/docs/how-to.md"

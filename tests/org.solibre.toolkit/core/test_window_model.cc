@@ -1083,7 +1083,7 @@ WindowSpec Desktop(WindowKind kind, Size size) {
   return spec;
 }
 
-// Covers: desktop R34, R35, R65: a bar or a dock has the floor of its kind
+// Covers: desktop R34, R35: a bar or a dock has the floor of its kind
 // and no minimum of its own, and the desktop has one of each and two menus.
 void TestADesktopWindowHasItsKindsFloorAndLimit() {
   const auto bar = Desktop(WindowKind::kBar, {1280, 28});
@@ -1108,7 +1108,7 @@ void TestADesktopWindowHasItsKindsFloorAndLimit() {
   Expect(Refused(WindowModel::CheckWindow(untitled, 0, 0), Error::kOutOfRange));
 }
 
-// Covers: desktop R35, R65: a menu window is fitted, so it has no size, and
+// Covers: desktop R35: a menu window is fitted, so it has no size, and
 // the desktop has two.
 void TestAMenuWindowIsFittedAndTheDesktopHasTwo() {
   WindowSpec menu = Desktop(WindowKind::kMenu, {0, 0});
@@ -1190,7 +1190,7 @@ std::string CreatedAs(const std::vector<Outbound> &out) {
   return {};
 }
 
-// Covers: desktop R67: a title set after the window was sent goes as
+// Covers: desktop R68: a title set after the window was sent goes as
 // `set-title`, the latest of several once, and an unchanged one nothing.
 void TestATitleSetAfterTheWindowIsSentIsSentOnceAsSetTitle() {
   Window window;
@@ -1210,7 +1210,7 @@ void TestATitleSetAfterTheWindowIsSentIsSentOnceAsSetTitle() {
   Expect(Titles(window.Send()) == (std::vector<std::string>{"Title"}));
 }
 
-// Covers: desktop R67: a title set before the window was sent is in its
+// Covers: desktop R68: a title set before the window was sent is in its
 // creation, and a replay creates the window with the latest title.
 void TestTheLatestTitleIsInTheCreationAndInAReplay() {
   Window window;
@@ -1228,7 +1228,7 @@ void TestTheLatestTitleIsInTheCreationAndInAReplay() {
   Expect(window.Send().empty());
 }
 
-// Covers: desktop R67: a title that is not 1 to 128 bytes, or that the turn
+// Covers: desktop R68: a title that is not 1 to 128 bytes, or that the turn
 // has no room to send, is refused and changes nothing.
 void TestATitleThatBreaksARuleIsRefusedAndChangesNothing() {
   Window window;

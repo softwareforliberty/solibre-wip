@@ -721,6 +721,7 @@ std::optional<std::string> RunOn(DeviceClient &devices,
                      stats);
   channels.SetEvents(model);
   model.SetApps(std::move(inputs.found));
+  model.SetDesktopBundle(DesktopBundleFolder());
   model.SetStartup(std::move(inputs.startup), StartupFile());
   Core core(devices, processes, screen, kept.Fd(), model, stats, channels,
             app_listener, **input, **loop);

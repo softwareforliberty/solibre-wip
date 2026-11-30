@@ -6,6 +6,7 @@
 // them. A press, the pointer moving onto a title and a new screen size do
 // what the spec says, and the bar, the menus, the dock and the About
 // windows, drawn as the worker draws them, match their references.
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -775,10 +776,40 @@ void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
   Expect(held == boxes);
 }
 
+// Covers: desktop R37: a tile whose app names no icon, or whose icon's rasters
+// can't be read, shows the desktop's own `app` icon.
+void TestATileWithNoIconOrAnUnreadableOneShowsTheDesktopsOwn() {
+  Rig rig;
+  auto &icons = rig.Loop().IconFiles();
+  icons.files.erase(kDemoBundle + "/icons/demo-1x.pam");
+  icons.files.erase(kDemoBundle + "/icons/demo-2x.pam");
+  icons.reads.clear();
+  rig.Loop().Then([&rig] {
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::FoundApp{0, 2, "org.solibre.files", "Files",
+                                           kFilesBundle, ""})
+               .has_value());
+    TellApp(rig.Worker(), 1);
+  });
+  rig.Loop().Then([&rig] {
+    const auto &reads = rig.Loop().IconFiles().reads;
+    const std::string own = kOwnBundle + "/icons/app-1x.pam";
+    // The icons are kept by path, so the second tile reads nothing more.
+    Expect(std::ranges::count(reads, own) >= 1);
+    Expect(std::ranges::count(reads, kDemoBundle + "/icons/demo-1x.pam") == 1);
+    Expect(std::ranges::count(reads, kFilesBundle + "/icons/files-1x.pam") ==
+           0);
+  });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestATileWithNoIconOrAnUnreadableOneShowsTheDesktopsOwn();
   TestTheBarIsMadeAtOnceAndTheDockOnceEveryAppIsKnown();
   TestTheTitlesAreTheSystemsThenTheFocusedAppsAndItsMenus();
   TestAPressOnATitleOpensItsMenuBelowItAndAnotherPressClosesIt();

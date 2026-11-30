@@ -52,10 +52,6 @@ namespace worker = protocol::worker;
 
 constexpr std::uint8_t kSigKill = 9;
 
-// The desktop's service bundle (desktop R31), which its `start` names.
-constexpr const char *kDesktopBundle =
-    "/system/current/services/org.solibre.desktop";
-
 // A helper's reply to a start as `AppSessions` reads it: the pid, or the errno.
 AppSessions::Reply AsResult(const processes::Reply &reply) {
   if (reply.status == processes::ReplyStatus::kOk) {
@@ -200,7 +196,7 @@ std::string DisplayModel::BundleOf(AppId app) const {
     return "";
   }
   if (state->kind == Connection::kDesktop) {
-    return kDesktopBundle;
+    return desktop_bundle_;
   }
   if (state->kind == Connection::kFoundApp) {
     return sessions_.Apps().Apps().At(state->index).path;

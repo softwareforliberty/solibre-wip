@@ -17,7 +17,8 @@ forced=(
   build/obj/settings/musl build/obj/settings/bash build/obj/settings/toybox
   build/obj/init-flags build/obj/udev-flags build/obj/gui-check-flags
   build/obj/kdl-flags build/obj/service-kit-flags build/obj/config-flags
-  build/obj/toolkit-flags build/obj/demo-flags
+  build/obj/toolkit-flags build/obj/demo-flags build/obj/desktop-flags
+  build/obj/files-flags
   build/obj/device-helper-flags
   build/obj/process-helper-flags
   build/obj/display-flags
@@ -155,8 +156,8 @@ plan() {
 remade() {
   local steps
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|libunibreak|libunibreak-native|sheenbidi|sheenbidi-native|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-soname,libsolibre-toolkit\.so\.0|-o build/obj/bundles/org\.solibre\.(demo/demo|gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client|config/config-server|config/config-probe)\.new' <<<"${steps}" \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-soname,libsolibre-toolkit\.so\.0$|toolkit|; s|^-o .*/(demo\|gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client\|config-server\|config-probe)\.new$|\1|; s|/sysroot$||; s|.*/||' \
+  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|libunibreak|libunibreak-native|sheenbidi|sheenbidi-native|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-soname,libsolibre-toolkit\.so\.0|-o build/obj/bundles/org\.solibre\.(demo/demo|desktop/desktop|files/files|gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client|config/config-server|config/config-probe)\.new' <<<"${steps}" \
+    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-soname,libsolibre-toolkit\.so\.0$|toolkit|; s|^-o .*/(demo\|desktop\|files\|gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client\|config-server\|config-probe)\.new$|\1|; s|/sysroot$||; s|.*/||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
 
@@ -192,15 +193,15 @@ probe() {
 }
 
 @test "the kernel's pinned version remakes the kernel headers, the toolchain, libc++, the libraries and toybox" {
-  [[ "$(remade -W "${kernel_pin}")" == "config-probe config-server demo device-helper display-core display-worker freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolchain toolkit toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${kernel_pin}")" == "config-probe config-server demo desktop device-helper display-core display-worker files freetype gui-check harfbuzz kernel-headers libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolchain toolkit toybox udev xkbcommon " ]]
 }
 
 @test "musl's settings remake musl and what follows from it" {
-  [[ "$(probe src/org.libc.musl/build.mk)" == "bash config-probe config-server demo device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev musl process-helper sheenbidi test-client toolchain toolkit toybox udev xkbcommon " ]]
+  [[ "$(probe src/org.libc.musl/build.mk)" == "bash config-probe config-server demo desktop device-helper display-core display-worker files freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev musl process-helper sheenbidi test-client toolchain toolkit toybox udev xkbcommon " ]]
 }
 
 @test "musl's pinned version remakes musl and what follows from it" {
-  [[ "$(remade -W "${musl_pin}")" == "bash config-probe config-server demo device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev musl process-helper sheenbidi test-client toolchain toolkit toybox udev xkbcommon " ]]
+  [[ "$(remade -W "${musl_pin}")" == "bash config-probe config-server demo desktop device-helper display-core display-worker files freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev musl process-helper sheenbidi test-client toolchain toolkit toybox udev xkbcommon " ]]
 }
 
 @test "a copied file remakes no component" {
@@ -252,13 +253,13 @@ probe() {
 
 # Covers: gui-toolchain R14
 @test "libc++'s settings and pinned version remake libc++ and the libraries built against it" {
-  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "config-probe config-server demo device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolkit udev xkbcommon " ]]
-  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server demo device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolkit udev xkbcommon " ]]
+  [[ "$(probe src/org.llvm.libcxx/build.mk)" == "config-probe config-server demo desktop device-helper display-core display-worker files freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolkit udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server demo desktop device-helper display-core display-worker files freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolkit udev xkbcommon " ]]
 }
 
 # Covers: gui-toolchain R14, R46
 @test "the build's goal never makes the native runtime, and its own goal makes it alone" {
-  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server demo device-helper display-core display-worker freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolkit udev xkbcommon " ]]
+  [[ "$(remade -W "${libcxx_pin}")" == "config-probe config-server demo desktop device-helper display-core display-worker files freetype gui-check harfbuzz libcxx libevdev libinput libunibreak mtdev process-helper sheenbidi test-client toolkit udev xkbcommon " ]]
   [[ "$(goal=_libcxx-native remade -W "${libcxx_pin}")" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native probe src/org.llvm.libcxx/build.mk)" == "libcxx-native " ]]
   [[ "$(goal=_libcxx-native remade -W "${musl_pin}")" == "" ]]
@@ -383,7 +384,7 @@ probe() {
   [[ "$(probe src/org.solibre.display/process-helper/sys/service.cc)" == "process-helper " ]]
   [[ "$(probe src/org.solibre.display/helper-common/sys/serve.cc)" == "device-helper process-helper " ]]
   [[ "$(probe src/org.solibre.display/helper-common/core/lines.cc)" == "device-helper process-helper " ]]
-  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "demo device-helper display-core display-worker process-helper test-client toolkit " ]]
+  [[ "$(probe src/org.solibre.display/shared/transport.cc)" == "demo desktop device-helper display-core display-worker files process-helper test-client toolkit " ]]
 }
 
 # Covers: scene-workers R58
@@ -399,17 +400,17 @@ probe() {
   [[ "$(probe src/org.solibre.display/protocol/devices.kdl)" == "device-helper display-core " ]]
   [[ "$(probe src/org.solibre.display/protocol/processes.kdl)" == "display-core process-helper " ]]
   [[ "$(probe src/org.solibre.display/protocol/worker.kdl)" == "display-core display-worker " ]]
-  [[ "$(probe src/org.solibre.display/protocol/app.kdl)" == "demo display-worker test-client toolkit " ]]
+  [[ "$(probe src/org.solibre.display/protocol/app.kdl)" == "demo desktop display-worker files test-client toolkit " ]]
 }
 
 # Covers: scene-workers R58
 @test "the generator's own sources remake every program that includes a codec" {
-  [[ "$(probe tools/protogen/render.py)" == "demo device-helper display-core display-worker process-helper test-client toolkit " ]]
+  [[ "$(probe tools/protogen/render.py)" == "demo desktop device-helper display-core display-worker files process-helper test-client toolkit " ]]
 }
 
 # Covers: scene-workers R58
 @test "a shared source remakes the programs that link it, and a drawing source those that draw" {
-  [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "demo device-helper display-core display-worker process-helper test-client toolkit " ]]
+  [[ "$(probe src/org.solibre.display/shared/runtime_layout.cc)" == "demo desktop device-helper display-core display-worker files process-helper test-client toolkit " ]]
   [[ "$(probe src/org.solibre.display/drawing/geometry.cc)" == "display-core display-worker " ]]
 }
 
@@ -555,16 +556,16 @@ image_remade() {
   done
 }
 
-# Covers: toolkit-demo R62
-@test "a source of the toolkit, its version script or a unit it compiles remakes the toolkit and the demo, which links it, and its manifest remakes neither" {
+# Covers: toolkit-demo R62, desktop R61
+@test "a source of the toolkit, its version script or a unit it compiles remakes the toolkit and the demo, the desktop and Files, which link it, and its manifest remakes neither" {
   for file in src/org.solibre.toolkit/core/rows.cc src/org.solibre.toolkit/api/widget.cc \
     src/org.solibre.toolkit/sys/steady_clock.cc src/org.solibre.toolkit/toolkit.map; do
-    [[ "$(probe "${file}")" == "demo toolkit " ]]
+    [[ "$(probe "${file}")" == "demo desktop files toolkit " ]]
   done
   # The toolkit also compiles the scene rules and the sealed buffers, which the
   # worker (and, for the buffers, the core and the test client) build too.
-  [[ "$(probe src/org.solibre.display/scene/rules.cc)" == "demo display-worker toolkit " ]]
-  [[ "$(probe src/org.solibre.display/shared/sealed.cc)" == "demo display-core display-worker test-client toolkit " ]]
+  [[ "$(probe src/org.solibre.display/scene/rules.cc)" == "demo desktop display-worker files toolkit " ]]
+  [[ "$(probe src/org.solibre.display/shared/sealed.cc)" == "demo desktop display-core display-worker files test-client toolkit " ]]
   [[ "$(probe src/org.solibre.toolkit/manifest.kdl)" == "" ]]
 }
 
@@ -575,6 +576,16 @@ image_remade() {
     [[ "$(probe "${file}")" == "demo " ]]
   done
   [[ "$(probe src/org.solibre.demo/manifest.kdl)" == "" ]]
+}
+
+# Covers: desktop R61
+@test "a source of the desktop remakes the desktop alone, and one of Files remakes Files alone" {
+  [[ "$(probe src/org.solibre.desktop/bar_view.cc)" == "desktop " ]]
+  [[ "$(probe src/org.solibre.desktop/core/desktop_state.cc)" == "desktop " ]]
+  [[ "$(probe src/org.solibre.files/files_window.cc)" == "files " ]]
+  [[ "$(probe src/org.solibre.files/core/browser.cc)" == "files " ]]
+  [[ "$(probe src/org.solibre.desktop/manifest.kdl)" == "" ]]
+  [[ "$(probe src/org.solibre.files/manifest.kdl)" == "" ]]
 }
 
 # Prints the rasters a build would make, as their names, sorted, on one line.

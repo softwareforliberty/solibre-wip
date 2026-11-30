@@ -434,7 +434,7 @@ void TestANewSessionCreatesTheWindowAgainAtItsLatestSize() {
   Expect(harness.Platform().Count<app::Commit>() == 2);
 }
 
-// Covers: desktop R67: `SetTitle` sends `set-title` in the turn's transaction,
+// Covers: desktop R68: `SetTitle` sends `set-title` in the turn's transaction,
 // the title again in a new session's creation, and a title outside 1 to 128
 // bytes gives `kOutOfRange` and sends nothing.
 void TestATitleIsSentInTheTurnAndAgainInANewSessionsCreation() {
@@ -458,7 +458,7 @@ void TestATitleIsSentInTheTurnAndAgainInANewSessionsCreation() {
   Expect(creates.size() < 2 || creates.at(1).title == "Files - Documents");
 }
 
-// Covers: desktop R67: `OnKey` is given each key the worker sends the window,
+// Covers: desktop R68: `OnKey` is given each key the worker sends the window,
 // and `OnFocused` each change of its keyboard focus.
 void TestAWindowHearsItsKeysAndItsFocus() {
   Harness harness;

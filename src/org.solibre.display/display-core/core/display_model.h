@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -150,6 +151,11 @@ class DisplayModel final : public FrameSource,
   void SetStartup(std::vector<StartupEntry> entries, std::string file);
   /// The apps the core found (desktop R6), before the startup file is read.
   void SetApps(FoundApps apps);
+  /// The desktop's service bundle's folder (desktop R31), which the desktop's
+  /// `start` names, before the first `OnTime`.
+  void SetDesktopBundle(std::string folder) {
+    desktop_bundle_ = std::move(folder);
+  }
   /// An app connected from the peer process `peer_pid`: its id, or nothing
   /// at the limit of 16, when the edge closes the connection unread (R17).
   [[nodiscard]] std::optional<AppId> OnAppConnection(std::int32_t peer_pid);
@@ -375,6 +381,7 @@ class DisplayModel final : public FrameSource,
   int depth_ = 0;
   std::optional<WorkerId> event_from_;
   AppSessions sessions_;
+  std::string desktop_bundle_;
 };
 
 }  // namespace solibre::display

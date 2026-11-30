@@ -1654,9 +1654,10 @@ sysroot=build/obj/toolchain/sysroot
 }
 
 # Covers: desktop R43, R45
-@test "the desktop's and Files' icons rasterise to PAM files of the sizes of their SVGs, once" {
+@test "the desktop's, Files' and the demo's icons rasterise to PAM files of the sizes of their SVGs, once" {
   local icons=(org.solibre.desktop/app:48 org.solibre.files/files:48
-    org.solibre.files/folder:16 org.solibre.files/document:16)
+    org.solibre.files/folder:16 org.solibre.files/document:16
+    org.solibre.demo/demo:48)
   local entry bundle name side goals=() file
 
   for entry in "${icons[@]}"; do

@@ -79,7 +79,7 @@ void TestTheFourthEndInAMinuteSaysItKeepsFailingOnceAndStartsNothing() {
   Expect(!restarts.Deadline().has_value());
 }
 
-void TestEndsMoreThanAMinuteApartNeverGiveUp() {
+void TestEndsHalfAMinuteApartNeverGiveUp() {
   DesktopRestarts restarts;
   for (DesktopRestarts::Millis at = 0; at < 8; ++at) {
     Expect(restarts.Ended(at * 30000) == DesktopRestarts::End::kRestart);
@@ -97,6 +97,6 @@ int main() {
   TestClearForgetsTheEnds();
   TestTheDesktopStartsAgainOneSecondAfterAnEnd();
   TestTheFourthEndInAMinuteSaysItKeepsFailingOnceAndStartsNothing();
-  TestEndsMoreThanAMinuteApartNeverGiveUp();
+  TestEndsHalfAMinuteApartNeverGiveUp();
   return check_status();
 }

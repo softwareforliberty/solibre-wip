@@ -1,4 +1,4 @@
-// Covers: desktop R52, R53, R54, R55, R56, R60, R61, R69
+// Covers: desktop R52, R53, R54, R55, R56, R69
 //
 // Files' window over the whole scene worker: the toolkit's sends go to a
 // `Worker` over the real Unicode edge and the shipped fonts. The sidebar, the

@@ -1,4 +1,4 @@
-// Covers: desktop R51, R65
+// Covers: desktop R51
 //
 // The desktop's requests: each queued as its message, in order, checked
 // against the worker's bounds and the transaction's room before anything is

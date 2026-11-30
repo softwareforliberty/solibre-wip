@@ -803,7 +803,7 @@ void TestTheDesktopsMessagesReachItsEvents() {
                                             "dismiss"}));
 }
 
-// Covers: desktop R51, R65: the desktop's requests join the turn's
+// Covers: desktop R51: the desktop's requests join the turn's
 // transaction after the windows' changes and the menus, and are not sent
 // again.
 void TestTheDesktopsRequestsJoinTheTurnsTransactionAfterTheMenus() {

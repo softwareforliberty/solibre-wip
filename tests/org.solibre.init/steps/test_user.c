@@ -28,7 +28,7 @@ static void makes_the_home_folder_and_the_six_under_it_for_app(void)
 	CHECK_STR(fake.said, "");
 }
 
-static void a_folder_that_is_there_is_given_again_not_made_anew(void)
+static void each_boot_ensures_every_folder_again(void)
 {
 	fresh();
 
@@ -67,7 +67,7 @@ static void says_a_path_that_is_no_folder_and_goes_on(void)
 int main(void)
 {
 	makes_the_home_folder_and_the_six_under_it_for_app();
-	a_folder_that_is_there_is_given_again_not_made_anew();
+	each_boot_ensures_every_folder_again();
 	says_a_symlink_in_the_path_and_goes_on();
 	says_a_path_that_is_no_folder_and_goes_on();
 	return check_status();

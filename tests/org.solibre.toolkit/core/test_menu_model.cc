@@ -1,4 +1,4 @@
-// Covers: desktop R27, R49, R50, R65
+// Covers: desktop R27, R49, R50
 //
 // An app's further menus as the toolkit holds them: each call checked on the
 // state it would make, `Menu::Remove` alone, and what the worker is not yet
