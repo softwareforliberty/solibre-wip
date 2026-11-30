@@ -176,7 +176,9 @@ the developer through `make run` and `make smoke-test`.
   worker's send to its app reports whether the connection took it, and a
   full connection keeps the newest `edited` of each field, `rows-wanted` of
   each list and `resized` of each window, and one due `ping`, which goes
-  first; every other message is dropped as here).
+  first; every other message is dropped as here); desktop R28, R34: a full
+  connection also keeps the app's `picked`, `quit`, `settings` and `reopen`
+  rather than dropping them.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -1339,3 +1341,4 @@ None.
 | 2026-11-29 | Scene nodes | A `Now: desktop R41, R26` paragraph: a surface's `alpha`, and a button's `hover-events` with the `hovered` messages it asks for, input events of R6's. | desktop R67 (rebuild-3 entry 27). |
 | 2026-11-30 | Limits | Windows of one app connection: 256, not 8 (a `Now: desktop R53` note); the device-pixel budget stays | desktop R67 (the user's decision, 2026-11-30, with rebuild-5 entry 40). |
 | 2026-11-30 | R66, Smoke test | `Now: desktop R70, Smoke test` lines: boot 1's startup file holds `desktop` first, its references are taken again, and `idle core` and the stray-process and restart checks cover the desktop. | desktop R67 (rebuild-6 entry 43). |
+| 2026-11-30 | R6 | A `Now: desktop R28, R34` line: a full connection also keeps the app's `picked`, `quit`, `settings` and `reopen`. | desktop R67 (rebuild-1 project-docs-reviewer 2). |

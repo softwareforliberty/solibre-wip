@@ -220,7 +220,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 | `display` | 100 | 100 | the display core |
 | `display-worker` | 101 | 101 | every scene worker |
 | `app` | 102 | 102 | every app |
-| `display-sweeper` | 103 | 103 | the short-lived children that end every process of the other three (scene-workers R13, R52, R53), and nothing else |
+| `display-sweeper` | 103 | 103 | the short-lived children that end every process of the other four (scene-workers R13, R52, R53), and nothing else |
 | `config` | 104 | 104 | the config server |
 | `desktop` | 105 | 105 | the desktop (desktop R11) |
 
@@ -436,3 +436,4 @@ None.
 | 2026-11-15 | Identities | The table gains `config` 104 104, the config server. | config-server R66, and its port onto the master that gave 103 to `display-sweeper`. |
 | 2026-11-28 | Q3 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
 | 2026-11-28 | Identities | The table gains `desktop` 105 105, with a `Now: desktop R11` line. | desktop R67 (rebuild-2 entry 10). |
+| 2026-11-30 | Identities | The `display-sweeper` row says its children end every process of the other four, `desktop` included. | desktop R67 (rebuild-1 project-docs-reviewer 3). |

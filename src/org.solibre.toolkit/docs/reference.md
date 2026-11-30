@@ -46,7 +46,7 @@ the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
 
 | Limit | Value |
 | --- | --- |
-| Windows per application | 256, and the 64 Mi device pixels of all its windows (`kTooManyDevicePixels`) |
+| Windows per app connection | 256, and the 64 Mi device pixels of all its windows (`kTooManyDevicePixels`) |
 | Further menus; items in a menu | 8; 32 |
 | Widgets in a window | 4,096; nested at most 32 deep |
 | Changes before one commit | 4,096 |

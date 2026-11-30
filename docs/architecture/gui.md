@@ -143,8 +143,9 @@ the app's job, so a hung app's button lights up but does nothing.
     core its screen and input descriptors; the core opens its input again
     through the new helper.
   - The **process helper** alone keeps `CAP_SETUID` and `CAP_SETGID`. It
-    starts scene workers as `display-worker` and apps as `app`, each with no
-    extra groups, signals and kills those and no other process, and sweeps
+    starts scene workers as `display-worker`, apps as `app` and the desktop as
+    `desktop`, each with no extra groups, signals and kills those and no
+    other process, and sweeps
     the leftovers. A new process helper claims the workers and apps the core
     lists, so a crash of it ends none of them.
 

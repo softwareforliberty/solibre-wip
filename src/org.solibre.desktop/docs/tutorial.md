@@ -45,7 +45,7 @@ window comes back.
 ## 6. Quit an app
 
 Click `Toolkit Demo` in the bar and then `Quit Toolkit Demo`, or press Super+Q
-(the Command key on a Mac keyboard). The demo's windows close, it exits and its
+(the Command key on a Mac keyboard). The demo quits: its windows close and its
 tile loses its background.
 
 ## Next

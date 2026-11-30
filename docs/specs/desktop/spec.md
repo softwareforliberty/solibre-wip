@@ -471,7 +471,7 @@ developer through `make run` and `make smoke-test`.
   `Close Window`. New Window opens another, never disabled, and Close
   Window, disabled while Files has no window, closes the Files window that
   last had keyboard focus. When the display refuses a window (its limits of
-  windows and device pixels, Limits), New Window or `reopen` opens nothing
+  windows and device pixels, scene-workers' Limits), New Window or `reopen` opens nothing
   and Files carries on, its windows unaffected. Each window keeps its own folder and history. Files doesn't
   handle Settings.
 - **R54:** Files lists a folder's entries as [Files window](#files-window)
@@ -636,7 +636,7 @@ The desktop's messages, which only its connection sends or gets (R34):
 | Message | From | Fields |
 | --- | --- | --- |
 | `found-app` | worker | `app` (its place in dock order, 0 to 15); `count` (the number of found apps, 1 to 16); `id`; `name`; `bundle` (its folder's path, at most 255 bytes); `icon` (empty for none); one for each found app |
-| `app-state` | worker | `app`; `state` (`stopped`; `starting`, from its start's request until its first window is shown; `running`; `not-responding`); `windows` (0 to 8) |
+| `app-state` | worker | `app`; `state` (`stopped`; `starting`, from its start's request until its first window is shown; `running`; `not-responding`); `windows` (0 to 256, scene-workers' Limits) |
 | `focused-app` | worker | `app` (−1 for none); `settings` (R25) |
 | `focused-menu`, `focused-menus-end` | worker | the focused app's further menus, as `set-menu`'s fields, then their end |
 | `dismiss` | worker | none: while a `menu` window is shown, a press outside the desktop's windows or on the `dock`, a change of keyboard focus the core would make, or a taken press (R26, R29) |
@@ -791,7 +791,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `Button` | `SetContent(widget)`, replacing the button's text with `widget` (such as a `Row` of an image and a label), which `SetText` replaces again; a control anywhere in it gives `kControlUnderButton`; `SetFill` (as `Column`'s, its hovered, pressed and disabled looks resolved from that role as the worker resolves a button's), `SetRadius`, `SetPadding`; `OnHovered(bool)`, called with true when the pointer comes onto the button and false when it leaves (`hovered`) |
 | `Window` | `SetTitle(title)` (`set-title`; a title `create-window` wouldn't take gives `kOutOfRange`); `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
 | `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), each first given what came before it (R51), and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; `RaiseWindow(window)` (`raise-window`, R39; a `bar`, `dock` or `menu` window gives `kOutOfRange`); `CreateWindow(kind, at, size)` making a `bar` or `dock` window at a place; `CreateMenuWindow(anchor)` making a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `kAnchorNotInBar` for a widget outside it; a second `bar` or `dock`, or a third `menu`, gives `kTooManyDesktopWindows` ([Limits](#limits)); each failing call making nothing |
-| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyDesktopWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a window below its kind's floor, R35) |
+| `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyDesktopWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a `bar`, `dock` or unanchored `menu` window of width or height 0, or a normal one below its minimum size, R35) |
 
 ### Theme additions
 
@@ -1036,10 +1036,6 @@ then K, which needs no grab (source: research/command-key.md).
   leaves its edition line out and shows the `Linux` line alone. Not chosen:
   showing `Edition ` with nothing after it; showing `Edition unknown`,
   which says something the command line didn't.
-
-## Open questions
-
-None.
 - **Unattended decision (Files' selection):** `List::OnRowDropped` lets
   Files restyle a selected row in place, so a double click's second
   press lands on the same row. Not chosen: rebuilding the list at each
@@ -1058,6 +1054,11 @@ None.
   console-shell Q1's limit is raised to 7 minutes, the change noted in that
   spec (R67), and no check is cut. Not chosen: cutting or merging rows;
   keeping 5 minutes.
+
+## Open questions
+
+None.
+
 
 ## Change log
 
@@ -1127,3 +1128,4 @@ None.
 | 2026-11-30 | Smoke test | `hung quit` waits for the menu (`hung-menu`) before it clicks `Force Quit`, with no fixed sleep; it reads signal 9 from a stopped process's going, which only `SIGKILL` does; `files quit` reads Files' exit 0 from the absence of a `files:` failure line, as the core prints no line for an app's end | rebuild-6 entry 44 (spike-1 spec-reviewer 8: signal 9 checked) |
 | 2026-11-30 | Reference cases | `desktop scale 2` is drawn on the smoke boot's own screen, 1280 × 800 units, so its boxes are the tiles, titles and items where boot 2 clicks them (the 800 × 600 of batch 5 put the dock elsewhere) | rebuild-6 entry 44 (the first boot 2 run) |
 | 2026-11-30 | Reference cases, Smoke test | The Files home case also writes `files-boxes.txt`, so `files browse` clicks by the renderer's boxes as boot 2's other rows click by `desktop-boxes.txt`'s and the demo's by `demo-boxes.txt`'s | rebuild-6 entry 44 (spike-1 spec-reviewer 8: coordinates from the reference boxes) |
+| 2026-11-30 | App interface (`app-state`), Messages (`kWindowTooSmall`), R53, Open questions | `app-state`'s `windows` reads 0 to 256, as the user's decision and the protocol have it; `kWindowTooSmall` names its floors; R53 points to scene-workers' Limits; the three decisions under Open questions move to Assumptions | rebuild-1 (spec-reviewer 1, 7, 8, 9: spec faults) |

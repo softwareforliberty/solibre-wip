@@ -553,10 +553,10 @@ Unattended decisions, each with what wasn't chosen:
     values. `Connect` returns once the first `environment` has come (R51).
     `Application` has no desktop-only member, private or public: its
     private part has one route to its internals, `friend class
-    detail::CoreAccess`, whose `static detail::ToolkitCore &Of(Application
-    &)` `Image`, `Menu`, `MenuItem` and `Desktop` use, in place of
-    per-feature friends and accessors (`Sealer`, `Menus`,
-    `DesktopHandlers`); `Desktop` takes its `detail::DesktopPort` from the
+    detail::CoreAccess`, which has one named call for each thing `Image`,
+    `Menu`, `MenuItem` and `Desktop` reach (`Menus`, `RemoveMenu`, `Sealer`,
+    `Files`, `Icons`, `Images`, `Events`, `Requests`), in place of one call
+    returning the core; `Desktop` takes its `detail::DesktopPort` from the
     core so reached.
   - `core/`: `menu_model` (the menus, item ids, a dirty flag, `Flush` and
     `Replay`, R49, R50; each call checked by `CheckMenus` on the state it
@@ -632,7 +632,8 @@ Unattended decisions, each with what wasn't chosen:
     `ScreenSize()`, `Run`) and the lines of Messages, so a test checks them
     as the demo's `run_demo`; `main.cc` gives it `ReadSystemInfo()` and
     standard error.
-- **Entry points:** `main.cc`; tests use `core/*.h` and the view headers.
+- **Entry points:** `main.cc`; tests use `core/*.h`, `sys/*.h` and the view
+  headers.
 
 ### Files: `<F>/`
 
@@ -898,7 +899,7 @@ Unattended decisions, each with what wasn't chosen:
 - **Toolkit:** the thread of `Run` owns the menus and the `Desktop`, as it
   owns windows; `Application` owns `Menu`s, each `Menu` its items.
 - **Desktop and Files:** single-threaded; `DesktopState` is owned by
-  `desktop_app`, `FilesApp` and one `Browser` per window by `files_main`.
+  `desktop_views`, `FilesApp` and one `Browser` per window by `files_main`.
   Files reads a folder on the loop's thread; 10,000 entries bound it.
 
 ## Errors
@@ -1206,3 +1207,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-30 | Files | `run_files` is the whole run and its failure lines, as `run_demo`; `main.cc` gives it the system's folders, clock, home and standard error | rebuild-5 entry 40 (Spec changes waiting on the main agent, item 3) |
 | 2026-11-30 | Demo | `RunDemo`, not `main.cc`, sets `OnReopen`, since `main.cc` only passes the real sleep and standard error to `RunDemo` | rebuild-5 entry 41 (Merged code). |
 | 2026-11-30 | Files, Testing | Files has no window cap of its own, so `FilesApp::Open` always gives an id; the toolkit refuses a window past the connection's 64 Mi device pixels (`kTooManyDevicePixels`), so a refused window opens nothing and Files carries on | The user's decision, 2026-11-30 (rebuild-5 entry 40). |
+| 2026-11-30 | Toolkit, Desktop and Files | The Toolkit Interface bullet describes the named calls `CoreAccess` has; `DesktopState` is owned by `desktop_views`; the desktop's tests use `sys/*.h` too | rebuild-1 (architecture-reviewer 2, 4) |
