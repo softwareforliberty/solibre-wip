@@ -109,6 +109,13 @@ vibes hook runs it on each file an agent writes. What needs the whole
 project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
 and the tests, is left to `scripts/check`.
 
+The vibes gate runs `scripts/check` in a throwaway copy of what's staged
+(its `# Gate: copy` line), so you can keep working while a commit's checks
+run; only staging something refuses the commit. The copy builds with the
+checkout's image, volumes and gate test folder, which are warm, and its
+files take the checkout's times wherever they match it, so make rebuilds
+only what the commit changed. Its containers are its own.
+
 `scripts/check-cleanup` removes what `scripts/check` started for a
 throwaway copy of the checkout: every container, volume and image named
 with the copy's own suffix. vibes runs it in rules-bite's copies and the

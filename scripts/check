@@ -26,6 +26,11 @@
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm tests/*/fuzz/corpus/*
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
+#
+# The vibes gate runs this in a throwaway copy of what's staged, so the
+# checkout may change while it runs (see set_names), and then runs
+# scripts/check-cleanup there.
+# Gate: copy
 
 set -euo pipefail
 
@@ -392,15 +397,25 @@ finish_background() {
 # so a worktree never shares a name with another checkout. It fails, and sets
 # no name, when the helper fails, before any docker command. Run it in the
 # top of the checkout.
+#
+# In the vibes gate's copy, VIBES_GATE_CHECKOUT names the checkout, and the
+# image, the volumes and the gate test folder are the checkout's, which are
+# warm. The containers, which mount the copy, are the copy's own, so the
+# checkout's gate container keeps serving scripts/check-file and
+# scripts/test-one, and scripts/check-cleanup removes the copy's.
 # Globals:
-#   CHECKOUT_SUFFIX, IMAGE, OBJ_VOLUME (set, read-only)
+#   CHECKOUT_ROOT, CHECKOUT_SUFFIX, IMAGE, OBJ_VOLUME, OWN_SUFFIX (set,
+#   read-only); VIBES_GATE_CHECKOUT (optional)
 set_names() {
-  local suffix
-  suffix="$(sh scripts/checkout-suffix.sh)" || return
+  local own_suffix suffix root="${VIBES_GATE_CHECKOUT:-${PWD}}"
+  own_suffix="$(sh scripts/checkout-suffix.sh)" || return
+  suffix="$(sh scripts/checkout-suffix.sh "${root}")" || return
+  declare -gr CHECKOUT_ROOT="${root}"
   declare -gr CHECKOUT_SUFFIX="${suffix}"
+  declare -gr OWN_SUFFIX="${own_suffix}"
   declare -gr IMAGE="myfoss-os-dev${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
-  declare -gr GATE_CONTAINER="${VOLPFX}-gate${suffix}"
+  declare -gr GATE_CONTAINER="${VOLPFX}-gate${own_suffix}"
   # One compiler cache for every checkout, so a new worktree compiles what
   # another already did in seconds (R10).
   declare -gr CCACHE_VOLUME="${VOLPFX}-ccache"
@@ -410,10 +425,10 @@ set_names() {
 # check running, if any, and the detail given, if any, with the gate's pid
 # and the checkout's suffix.
 # Globals:
-#   CHECK_NAME, CHECKOUT_SUFFIX, CONTAINER_TOOL
+#   CHECK_NAME, CHECKOUT_SUFFIX, CONTAINER_TOOL, OWN_SUFFIX
 run_name() {
   container_name "${CONTAINER_TOOL}" "${CHECK_NAME:-}" "${1:-}" "$$" \
-    "${CHECKOUT_SUFFIX:-}"
+    "${OWN_SUFFIX-${CHECKOUT_SUFFIX:-}}"
 }
 
 # Prints a job for each of the bats files given, or for each shard of one in
@@ -531,9 +546,31 @@ dev_obj() {
 }
 
 # Prints the folder, in the build objects volume, of the gate's test
-# programs, as scripts/gate-folder.sh names it for this checkout's suffix.
+# programs, as scripts/gate-folder.sh names it for this checkout's suffix:
+# the checkout's, in the gate's copy, as the folder carries its id.
+# Globals:
+#   CHECKOUT_ROOT (optional), CHECKOUT_SUFFIX
 gate_test_folder() {
-  sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}"
+  (cd -- "${CHECKOUT_ROOT:-.}" && sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}")
+}
+
+# In the vibes gate's copy, gives each tracked file the time it has in the
+# checkout, unless it has changed there since it was staged. The copy's files
+# are all new, so make would rebuild every object in the checkout's volume;
+# this way it rebuilds only what differs from the checkout's last build.
+# Globals:
+#   VIBES_GATE_CHECKOUT (optional)
+take_checkout_times() {
+  local checkout="${VIBES_GATE_CHECKOUT:-}" path
+  [[ -n "${checkout}" ]] || return 0
+  local -A changed=()
+  while IFS= read -r -d '' path; do
+    changed[${path}]=1
+  done < <(git -C "${checkout}" diff -z --name-only --no-renames)
+  while IFS= read -r -d '' path; do
+    [[ -z "${changed[${path}]+set}" && -f "${checkout}/${path}" ]] || continue
+    touch -r "${checkout}/${path}" -- "${path}"
+  done < <(git ls-files -z)
 }
 
 # Builds and runs the unit tests in the offline objects container. The job
@@ -852,6 +889,7 @@ main() {
   read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
+  take_checkout_times
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local cxx_files cxx_host_files
