@@ -167,7 +167,13 @@ an earlier section.
   outside its left-out paths; a full run runs every bats file, as
   gate-speed R3 says.
 
-### clang-tidy's cache across `.clang-tidy` changes
+### clang-tidy's cache across `.clang-tidy` changes (deferred)
+
+Deferred on 2026-11-30, by the user's choice, to a task of its own: R12 to
+R15, R17, R18 and Q3, the clang-tidy sentence of R16 and R19's
+`Now: gate-speed-2 R12 to R14, R17.` line aren't built in this task, which
+builds R1 to R11, the rest of R16 and R19, Q1 and Q2. The text stays here,
+as approved, for that task to start from.
 
 - **R12:** In gate-speed R2's key, the configuration clang-tidy uses for a
   source is everything `--dump-config` prints for it but the header filter,
@@ -260,7 +266,7 @@ an earlier section.
 - **Q2:** Replayed over vibe 6's commits, every check a commit run ran on
   a commit before this task still runs on it, but for a slow bats file
   left out under R9 or R10.
-- **Q3:** After adding `desktop` to the filter's bundle alternatives
+- **Q3 (deferred, with R12):** After adding `desktop` to the filter's bundle alternatives
   (R12's first acceptance case), a warm static run takes no more
   than 3 minutes longer than a warm static run with no change, by measured
   time.
@@ -309,6 +315,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-30 | R12 to R15, R17, R18, Q3, parts of R16 and R19 | Deferred to a task of their own. | The user chose speed-ups 1 and 2 now, the clang-tidy cache after, since its measurements need cold clang-tidy runs of 25 to 68 minutes. |
 | 2026-11-30 | Filter selection | Matched byte by byte whatever the locale, with an example. | Q11: `llvm::Regex` ignores the locale (research/regex-validity.md). |
 | 2026-11-30 | Plain filter | Names `()` as not plain; says every plain filter compiles and matches as POSIX ERE byte by byte. | Q11 answered (research/regex-validity.md). |
 | 2026-11-30 | R14 | Empty or non-plain filter listed apart from the cases that can't be worked out; acceptance added for compiling non-plain filters. | Q11: such filters compile, and some, such as `a{,2}` and `\w`, mean something else to GNU `grep -E` (research/regex-validity.md). |

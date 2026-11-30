@@ -9,6 +9,11 @@ functions with the I/O at the edges. Nothing under `src/` changes.
 
 ## Approach
 
+R12 to R15, R17, R18 and Q3 are deferred to a task of their own (see the
+spec's change log), so the Cache (`tidy-cached.sh`) parts below, step 5 of
+the Order of work and the Q3 measurement aren't built in this task; they
+stay as approved, for that task to start from.
+
 Each change goes in the one place that already owns the decision:
 
 - **R1 to R4, R7:** a new table `STATIC_BATS` in `scripts/check`, beside
@@ -395,6 +400,7 @@ Test first throughout, each step through the gate.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-11-30 | Cache, Order of work 5, Q3 | Deferred to a task of their own. | The user chose speed-ups 1 and 2 now, the clang-tidy cache after. |
 | 2026-11-30 | All | Design approved in review round design-2. | Review. |
 | 2026-11-30 | Cache (`header_filter`) | A filter holding a NUL, found from its escape while decoding, isn't probed, but is keyed by its printed value and linted. | Design open question 1, taken as recommended under the user's "go with your recommended answers"; the user may override. |
 | 2026-11-30 | Cache (`exact`), Tests (`tidy_cached.bats`) | The directive-line scan drops a leading byte-order mark, joins a `\` followed by spaces, tabs, `\v`, `\f` or `\r` before the line's end, no longer matches `??=`, and lists its three alternatives plainly; the table test gains the `/* c`+`*/ #line`, CRLF splice, `#\ ` splice and byte-order mark rows, and `??=line` moves to the rows not matched. | architecture-reviewer design-2 1: clang reads those forms as directives, and trigraphs don't exist under `-std=c++23`. |
