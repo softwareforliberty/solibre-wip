@@ -29,7 +29,6 @@ class AboutView {
   void Raise();
   /// Closes the window shown, if there is one.
   void Close();
-  [[nodiscard]] bool IsShown() const { return window_ != nullptr; }
 
  private:
   toolkit::Application *application_;
