@@ -122,6 +122,15 @@ unquoted_script() {
   run ! grep -q 'build/gen.sh' "${calls}"
 }
 
+@test "a file whose extension is never shell isn't sent to shfmt to sort" {
+  printf '# Notes\n' >notes.md
+  printf '{}\n' >data.json
+  printf 'notes\n' >notes.txt
+  run main notes.md data.json notes.txt
+  [[ "${status}" -eq 0 ]]
+  run ! grep -q 'shfmt -f' "${calls}"
+}
+
 @test "before the build image is built, every file passes untouched" {
   # shellcheck disable=SC2329 # The script's functions call this.
   docker() {
