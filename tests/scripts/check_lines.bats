@@ -896,8 +896,9 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 
 # Covers: console-shell Q5
 @test "the gate formats and lints the Bash bundle's profile" {
-  run grep -c 'shell_files+=(src/org.gnu.bash/profile)' scripts/check
-
+  run grep -c "^  printf '%s\\\\n' src/org.gnu.bash/profile$" scripts/check
+  [[ "${output}" -eq 1 ]]
+  run grep -c 'shell_files < <(gate_shell_files ' scripts/check
   [[ "${output}" -eq 1 ]]
 }
 

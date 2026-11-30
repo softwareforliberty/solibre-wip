@@ -27,7 +27,8 @@
 # No guide: .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm tests/*/fuzz/corpus/*
-# (The profile is still linted and formatted as Bash: shell_files adds it.)
+# (The profile is still linted and formatted as Bash: gate_shell_files
+# adds it.)
 #
 # The vibes gate runs this in a throwaway copy of what's staged, so the
 # checkout may change while it runs (see set_names), and then runs
@@ -253,6 +254,21 @@ changed_files() {
   done
 }
 
+# Prints the files deleted since HEAD, staged or not, a moved file's old path
+# included, unquoted as changed_files prints them.
+deleted_files() {
+  git -c core.quotePath=false diff --no-renames --name-only --diff-filter=D \
+    HEAD
+}
+
+# Prints the files the api docs check looks at: those changed and those
+# deleted since HEAD, so a header deleted or moved away builds the pages too
+# (gate-speed-2 R6).
+api_docs_files() {
+  changed_files
+  deleted_files
+}
+
 # Scans for secrets: the whole tree in a full run, and otherwise the changed
 # files only, copied with their paths into a scratch folder, so the config's
 # allowlist reads the same paths (R5).
@@ -316,6 +332,14 @@ shell_lint_files() {
   for file; do
     [[ -z "${picked[${file}]+set}" ]] || printf '%s\n' "${file}"
   done
+}
+
+# Prints the shell files shell format checks among the given files: those
+# shfmt finds by extension or #! line, every .bats file included, then the
+# Bash bundle's profile, which has neither (gate-speed-2 R5).
+gate_shell_files() {
+  dev shfmt -f "$@"
+  printf '%s\n' src/org.gnu.bash/profile
 }
 
 # Lints the given shell files with ShellCheck; none passes.
@@ -926,15 +950,13 @@ main() {
   local config_core_files config_file_files config_server_core_files
   local config_client_files config_server_files config_registry_files
   local config_lib_folders config_header config_top_files kit_files
-  local staged_files scene_files unicode_files toolkit_public_files
+  local docs_files scene_files unicode_files toolkit_public_files
   local toolkit_layer_files toolkit_files demo_files foreign_files
   local lint_files
   mapfile -t all_files < <(files)
-  mapfile -t staged_files < <(git diff --cached --name-only)
+  mapfile -t docs_files < <(api_docs_files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
-  mapfile -t shell_files < <(dev shfmt -f "${all_files[@]}")
-  # The Bash bundle's profile has no extension and no #! line.
-  shell_files+=(src/org.gnu.bash/profile)
+  mapfile -t shell_files < <(gate_shell_files "${all_files[@]}")
   mapfile -t c_files < <(c_sources '*.c')
   mapfile -t c_format_files < <(c_format_sources)
   mapfile -t cxx_files < <(cxx_sources)
@@ -1086,7 +1108,7 @@ main() {
   check 'c++ lint' cxx_lint "${cxx_host_files[@]}"
   check 'c++ static analysis' cxx_static_analysis "${cxx_host_files[@]}"
   check 'c++ risky functions' risky_functions "${cxx_files[@]}"
-  check 'api docs' docs_pages "${staged_files[@]}"
+  check 'api docs' docs_pages "${docs_files[@]}"
   check 'yaml lint' dev yamllint --strict "${yaml_files[@]}"
   check 'opengrep' dev opengrep scan --config .opengrep/ --error --quiet .
   if ((${#py_files[@]} > 0)); then

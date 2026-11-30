@@ -125,6 +125,44 @@ lint_files() {
   [[ "${output}" == *caller.sh* ]]
 }
 
+# Covers: gate-speed-2 R5
+@test "the gate's shell files are every bats file under tests/ and the Bash profile" {
+  mkdir -p tests/scripts tests/org.solibre.x/deep
+  printf '@test "a" {\n  true\n}\n' >tests/scripts/a.bats
+  printf '@test "b" {\n  true\n}\n' >tests/org.solibre.x/deep/b.bats
+  local -a all
+  mapfile -t all < <(files)
+  run gate_shell_files "${all[@]}"
+  [[ "${output}" == *tests/scripts/a.bats* ]]
+  [[ "${output}" == *tests/org.solibre.x/deep/b.bats* ]]
+  [[ "${output}" == *src/org.gnu.bash/profile* ]]
+}
+
+# Covers: gate-speed-2 R5
+@test "a static run fails shell format on a bats file shfmt would reformat" {
+  mkdir -p tests/scripts
+  printf '@test "a" {\n  if true;  then\n    true\n  fi\n}\n' \
+    >tests/scripts/a.bats
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  GATE_MODE=static
+  run dev shfmt -d tests/scripts/a.bats
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: gate-speed-2 R5
+@test "a static run lints a changed bats file and fails it on SC2016" {
+  mkdir -p tests/scripts
+  # shellcheck disable=SC2016 # The bats file holds the expansion.
+  printf '@test "a" {\n  echo '"'"'$(date)'"'"'\n}\n' >tests/scripts/a.bats
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  GATE_MODE=static
+  run shell_lint_files scripts/clean.sh tests/scripts/a.bats
+  [[ "${output}" == tests/scripts/a.bats ]]
+  run shell_lint tests/scripts/a.bats
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *SC2016* ]]
+}
+
 @test "no shell file to check passes" {
   run shell_lint
   [[ "${status}" -eq 0 ]]
