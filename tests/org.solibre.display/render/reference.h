@@ -129,6 +129,15 @@ inline std::optional<std::string> FolderToWrite() {
   return folder;
 }
 
+/// One line of a boxes file the smoke test reads: `<name> <x> <y> <width>
+/// <height>`, in screen pixels, which each test's box is written as.
+inline std::string BoxFileLine(const std::string &name, int x, int y, int width,
+                               int height) {
+  std::ostringstream line;
+  line << name << " " << x << " " << y << " " << width << " " << height << "\n";
+  return line.str();
+}
+
 /// Whether `image` is an offline match for the reference called `name`, or,
 /// when WRITE_REFERENCES names a folder, writes it there and is.
 inline bool MatchesReference(const std::string &name, const Image &image) {

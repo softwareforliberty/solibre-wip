@@ -310,14 +310,16 @@ readonly PIDOF='pidof_() { local p c; for p in /virtual/processes/[0-9]*; do rea
 # A guest function that prints the controlling terminal number of each process
 # whose comm is its first argument (tty1 is 1025, ttyS0 is 1088).
 readonly TTYOF='ttyof_() { local p c f; for p in /virtual/processes/[0-9]*; do read -r c <"${p}/comm" && [ "${c}" = "$1" ] && read -r -a f <"${p}/stat" && echo "${f[6]}"; done; }'
-# Guest text that records the workers and test clients before a restart, and
-# prints how many of them are still there afterwards (scene-workers' Smoke
-# test: no worker or test client from before remains).
-readonly OLD_CHILDREN='olds="$(pidof_ display-worker) $(pidof_ test-client)";'
+# Guest text that records the workers, test clients and the desktop before a
+# restart, and prints how many of them are still there afterwards
+# (scene-workers' Smoke test: no worker or test client from before remains;
+# desktop R70: nor the desktop).
+readonly OLD_CHILDREN='olds="$(pidof_ display-worker) $(pidof_ test-client) $(pidof_ desktop)";'
 readonly LEFT_CHILDREN='left=0; for p in $olds; do [ -e /virtual/processes/$p ] && left=$((left + 1)); done; echo "left $left";'
 # Guest text that prints a line for each process that runs as the display's
-# identities: the core (100), the workers (101) and the apps (102).
-readonly STRAY_PROCESSES='for p in /virtual/processes/[0-9]*; do while read -r k u _; do [ "$k" = Uid: ] && case "$u" in 100|101|102) echo "stray $p $u";; esac; done <$p/status 2>/dev/null; done;'
+# identities: the core (100), the workers (101), the apps (102) and the
+# desktop (105).
+readonly STRAY_PROCESSES='for p in /virtual/processes/[0-9]*; do while read -r k u _; do [ "$k" = Uid: ] && case "$u" in 100|101|102|105) echo "stray $p $u";; esac; done <$p/status 2>/dev/null; done;'
 # R35's line, which init prints when the display keeps failing.
 readonly FALLBACK_LINE='init: the display keeps failing; starting a shell on tty1'
 # The most `display falls back` may kill the core before R35's line appears, and
@@ -404,14 +406,14 @@ smoke::section() {
 
 # R43: scale 1 for the later steps, and a core that reads it (R14: a keyboard
 # layout that doesn't compile, so the kernel log gets the core's one message).
-# R66: and the startup file with the windows `One` and `Two`, which the later
-# steps run with.
+# R66, desktop R70: and the startup file with the desktop and the windows
+# `One` and `Two`, which the later steps run with.
 step_display_scale() {
   smoke::start_container
   local line="${PIDOF}; old=\$(pidof_ display-core);"
   line+=" echo 'display scale=1' >${DISPLAY_SETTINGS}/display.kdl;"
   line+=" echo 'keyboard layout=\"zz\"' >${DISPLAY_SETTINGS}/keyboard.kdl;"
-  line+=" printf 'test-client \"One\"\\ntest-client \"Two\"\\n'"
+  line+=" printf 'desktop\\ntest-client \"One\"\\ntest-client \"Two\"\\n'"
   line+=" >${DISPLAY_SETTINGS}/startup.kdl;"
   line+=" kill \$old; cat ${DISPLAY_SETTINGS}/display.kdl;"
   line+=' for try in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5;'
@@ -560,8 +562,8 @@ smoke::demo_box() {
   read -r x y w h < <(awk -v name="${DEMO_SET}$1" \
     '$1 == name { print $2, $3, $4, $5; found = 1 } END { exit !found }' \
     "${SMOKE_REFERENCES}/demo-boxes.txt") || return 1
-  left="$(smoke::wfield Demo 3)"
-  top="$(smoke::wfield Demo 4)"
+  left="$(smoke::wfield "Toolkit Demo" 3)"
+  top="$(smoke::wfield "Toolkit Demo" 4)"
   [[ -n "${left}" && -n "${top}" ]] || return 1
   echo "$((left + x)) $((top + y)) ${w} ${h}"
 }
@@ -798,7 +800,7 @@ step_frame_time_scale2() {
   line+=' echo waited'
   step_line "${line}" 70 && step_has_line waited \
     && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" \
-    && smoke::titles | grep -qxF Demo && step_frame_time count
+    && smoke::titles | grep -qxF "Toolkit Demo" && step_frame_time count
 }
 
 # Toolkit-demo R71: the demo's window shows, its count at 10 from frame time's
@@ -936,10 +938,10 @@ step_demo_scroll() {
 step_demo_resize() {
   local x y w h corner_x corner_y step
   smoke::windows || return 1
-  x="$(smoke::wfield Demo 3)"
-  y="$(smoke::wfield Demo 4)"
-  w="$(smoke::wfield Demo 5)"
-  h="$(smoke::wfield Demo 6)"
+  x="$(smoke::wfield "Toolkit Demo" 3)"
+  y="$(smoke::wfield "Toolkit Demo" 4)"
+  w="$(smoke::wfield "Toolkit Demo" 5)"
+  h="$(smoke::wfield "Toolkit Demo" 6)"
   [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
   corner_x=$((x + w + SMOKE_FACTOR + 2))
   corner_y=$((y + h + SMOKE_FACTOR + 2))
@@ -956,8 +958,8 @@ step_demo_resize() {
   DEMO_SET=resized-
   w=$((w - DEMO_RESIZE_STEP_X * 10))
   h=$((h - DEMO_RESIZE_STEP_Y * 10))
-  smoke::await_field Demo 5 "${w}" "${DEMO_SECONDS}" \
-    && smoke::await_field Demo 6 "${h}" "${DEMO_SECONDS}" || return 1
+  smoke::await_field "Toolkit Demo" 5 "${w}" "${DEMO_SECONDS}" \
+    && smoke::await_field "Toolkit Demo" 6 "${h}" "${DEMO_SECONDS}" || return 1
   smoke::demo_matches demo-resized "${DEMO_SECONDS}" --region "${x},${y},${w},${h}"
 }
 
@@ -1002,10 +1004,10 @@ step_demo_animates() {
 #######################################
 smoke::demo_frame_region() {
   local x y w h bar=$((DEMO_TITLE_UNITS * SMOKE_FACTOR))
-  x="$(smoke::wfield Demo 3)"
-  y="$(smoke::wfield Demo 4)"
-  w="$(smoke::wfield Demo 5)"
-  h="$(smoke::wfield Demo 6)"
+  x="$(smoke::wfield "Toolkit Demo" 3)"
+  y="$(smoke::wfield "Toolkit Demo" 4)"
+  w="$(smoke::wfield "Toolkit Demo" 5)"
+  h="$(smoke::wfield "Toolkit Demo" 6)"
   [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
   echo "$((x - DEMO_MARGIN)),$((y - bar - DEMO_MARGIN)),$((w + 2 * DEMO_MARGIN)),$((h + bar + 2 * DEMO_MARGIN))"
 }
@@ -1027,7 +1029,7 @@ step_demo_frozen() {
   pressed_at="${SECONDS}"
   qmp::button true || return 1
   smoke::input_done
-  smoke::await_state Demo not-responding \
+  smoke::await_state "Toolkit Demo" not-responding \
     $((DEMO_MARK_SECONDS - SECONDS + pressed_at)) || return 1
   smoke::demo_matches frozen-pressed "${DEMO_SECONDS}" --region "${row}" \
     || return 1
@@ -1044,7 +1046,14 @@ step_demo_frozen() {
   smoke::demo_matches frozen-scrolled "${DEMO_SECONDS}" --region "${list}" \
     || return 1
   frame="$(smoke::demo_frame_region)" || return 1
-  smoke::demo_matches frozen-marked "${DEMO_SECONDS}" --region "${frame}"
+  smoke::demo_matches frozen-marked "${DEMO_SECONDS}" --region "${frame}" \
+    || return 1
+  # Desktop R28, R70: the stopped app's menu still opens, with its Quit reading
+  # Force Quit; Escape closes it.
+  smoke::click_desktop title-files "${DESKTOP_CLICK_INSET}" || return 1
+  smoke::demo_matches frozen-menu "${DEMO_SECONDS}" \
+    --region "${DESKTOP_MENU_REGION}" || return 1
+  qmp::key esc
 }
 
 # Toolkit-demo R49, R71: the demo, continued, answers at once: the record says
@@ -1053,7 +1062,7 @@ step_demo_resumes() {
   local frame
   step_line "${PIDOF}; kill -CONT \$(pidof_ demo)" || return 1
   smoke::input_done
-  smoke::await_state Demo ok "${DEMO_SECONDS}" || return 1
+  smoke::await_state "Toolkit Demo" ok "${DEMO_SECONDS}" || return 1
   frame="$(smoke::demo_frame_region)" || return 1
   smoke::demo_matches demo-resumed "${DEMO_SECONDS}" --region "${frame}"
 }
@@ -1067,9 +1076,9 @@ step_demo_freeze_button() {
   read -r x y < <(smoke::demo_middle freeze) || return 1
   clicked_at="${SECONDS}"
   smoke::click_at "${x}" "${y}" || return 1
-  smoke::await_state Demo not-responding "${DEMO_FREEZE_MARK_SECONDS}" \
+  smoke::await_state "Toolkit Demo" not-responding "${DEMO_FREEZE_MARK_SECONDS}" \
     || return 1
-  smoke::await_state Demo ok \
+  smoke::await_state "Toolkit Demo" ok \
     $((DEMO_FREEZE_END_SECONDS - SECONDS + clicked_at))
 }
 
@@ -1079,19 +1088,20 @@ step_demo_freeze_button() {
 step_demo_killed() {
   local x y worker frame
   smoke::windows || return 1
-  worker="$(smoke::wfield Demo 1)"
+  worker="$(smoke::wfield "Toolkit Demo" 1)"
   [[ -n "${worker}" ]] || return 1
   step_line "${PIDOF}; kill -9 \$(pidof_ demo)" || return 1
-  smoke::await_state Demo unresponsive "${DEMO_SECONDS}" || return 1
+  smoke::await_state "Toolkit Demo" unresponsive "${DEMO_SECONDS}" || return 1
   read -r x y < <(smoke::demo_middle count) || return 1
   frame="$(smoke::demo_frame_region)" || return 1
   smoke::point_at "${x}" "${y}" || return 1
   smoke::input_done
   smoke::demo_matches killed-hover "${DEMO_SECONDS}" --region "${frame}" \
     || return 1
-  smoke::click_window Demo close || return 1
-  smoke::await_state Demo gone "${DEMO_SECONDS}" || return 1
-  smoke::await_gone "${worker}"
+  smoke::click_window "Toolkit Demo" close || return 1
+  smoke::await_state "Toolkit Demo" gone "${DEMO_SECONDS}" || return 1
+  smoke::await_gone "${worker}" \
+    && smoke::await_no_apps '^org\.solibre\.demo ' "${DEMO_SECONDS}"
 }
 
 # Toolkit-demo Q4: the worker's frame times, after the demo's rows: at least
@@ -1109,18 +1119,29 @@ step_worker_frame_times() {
     "${Q4_FULL_P95}"
 }
 
-# R29: an idle core uses no CPU.
+# R29, desktop Q8: an idle core, and the desktop and its worker, use no CPU.
+# The desktop's worker is the display-worker that no window of the record
+# names: the record lists the test clients' workers' windows, and the desktop's
+# bar and dock are not among them.
 step_idle_core() {
-  local line="${PIDOF}; core=\$(pidof_ display-core);"
-  line+=" sleep 2; a=\$(cut -d' ' -f14,15 /virtual/processes/\$core/stat);"
-  line+=" sleep 3; b=\$(cut -d' ' -f14,15 /virtual/processes/\$core/stat);"
-  line+=' echo "cpu $a | $b"'
+  local line="${PIDOF}; cpu_() { cut -d' ' -f14,15 /virtual/processes/\$1/stat; };"
+  line+=' core=$(pidof_ display-core); desktop=$(pidof_ desktop); worker=;'
+  line+=" named=\" \$(while read -r p _; do printf '%s ' \$p; done"
+  line+=" <${DISPLAY_RUNTIME}/core/windows)\";"
+  line+=' for p in $(pidof_ display-worker); do'
+  line+=' case "$named" in *" $p "*) ;; *) worker=$p;; esac; done;'
+  line+=' sleep 2; ca=$(cpu_ $core); da=$(cpu_ $desktop); wa=$(cpu_ $worker);'
+  line+=' sleep 3; cb=$(cpu_ $core); db=$(cpu_ $desktop); wb=$(cpu_ $worker);'
+  line+=' echo "idle core $ca | $cb"; echo "idle desktop $da | $db";'
+  line+=' echo "idle worker $wa | $wb"'
   step_line "${line}" 15 || return 1
-  local got
-  got="$(grep -E '^cpu [0-9]+ [0-9]+ \| [0-9]+ [0-9]+$' \
-    <<<"${SESSION_OUT}")"
-  [[ "${got#cpu }" =~ ^([0-9]+\ [0-9]+)\ \|\ ([0-9]+\ [0-9]+)$ ]] \
-    && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
+  local who got
+  for who in core desktop worker; do
+    got="$(grep -E "^idle ${who} [0-9]+ [0-9]+ \| [0-9]+ [0-9]+\$" \
+      <<<"${SESSION_OUT}")"
+    [[ "${got#idle "${who}" }" =~ ^([0-9]+\ [0-9]+)\ \|\ ([0-9]+\ [0-9]+)$ ]] \
+      && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]] || return 1
+  done
 }
 
 #######################################
@@ -1193,9 +1214,10 @@ step_display_falls_back() {
   line+=" do sleep 0.5; found=0; for t in \$(ttyof_ bash); do"
   line+=" [ \"\$t\" = ${TTY1} ] && found=1; done; [ \$found = 1 ] && break; done;"
   line+=' for t in $(ttyof_ bash); do echo "bashtty $t"; done;'
-  line+=' echo "core [$(pidof_ display-core)] helper [$(pidof_ device-helper)$(pidof_ process-helper)]";'
+  line+=' echo "core [$(pidof_ display-core)] helper [$(pidof_ device-helper)$(pidof_ process-helper)] desktop [$(pidof_ desktop)]";'
   line+=" ${STRAY_PROCESSES} echo strays-checked"
   step_line "${line}" 15 || return 1
-  step_has_line "bashtty ${TTY1}" && step_has_line 'core [] helper []' \
+  step_has_line "bashtty ${TTY1}" \
+    && step_has_line 'core [] helper [] desktop []' \
     && step_has_line strays-checked && ! grep -q '^stray ' <<<"${SESSION_OUT}"
 }

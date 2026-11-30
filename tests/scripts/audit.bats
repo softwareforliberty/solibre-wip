@@ -378,6 +378,31 @@ docker_lines() {
   [[ "${output}" == *$'\nudev-core/test_uevent src/org.solibre.udev/core/uevent.cc\n'* ]]
 }
 
+# Covers: desktop Q1
+@test "the desktop's, Files' and the toolkit's new programs each score the source they test" {
+  make -s _paths OBJ="${work}/obj" >/dev/null
+  run make -s _print-test-programs OBJ="${work}/obj"
+  [[ "${status}" -eq 0 ]]
+  output=$'\n'"${output}"$'\n'
+  [[ "${output}" == *$'\ntoolkit-api/test_menus src/org.solibre.toolkit/api/menu.cc\n'* ]]
+  [[ "${output}" == *$'\ntoolkit-api/test_images src/org.solibre.toolkit/api/image.cc\n'* ]]
+  [[ "${output}" == *$'\nfiles-core/test_browser src/org.solibre.files/core/browser.cc\n'* ]]
+  [[ "${output}" == *$'\ndesktop-core/test_desktop_state src/org.solibre.desktop/core/desktop_state.cc\n'* ]]
+  [[ "${output}" == *$'\ndesktop-render/test_run_desktop src/org.solibre.desktop/run_desktop.cc\n'* ]]
+  [[ "${output}" == *$'\nfiles-render/test_run_files src/org.solibre.files/run_files.cc\n'* ]]
+}
+
+# Covers: desktop Q1
+@test "every program of the desktop, Files or the toolkit has a source its mutants score, but those of headers alone" {
+  make -s _paths OBJ="${work}/obj" >/dev/null
+  run make -s _print-test-programs OBJ="${work}/obj"
+  [[ "${status}" -eq 0 ]]
+  local bare
+  bare="$(grep -E '^(desktop|files|toolkit)-[a-z]+/[a-z_]+ -$' <<<"${output}" | cut -d' ' -f1 | tr '\n' ' ')"
+  # Only the toolkit's test of its types, which are declarations, has none.
+  [[ "${bare}" == "toolkit-core/test_types " ]]
+}
+
 @test "a test program with no source of its own prints a dash" {
   make -s _paths OBJ="${work}/obj" >/dev/null
   run make -s _print-test-programs OBJ="${work}/obj" \

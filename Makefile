@@ -866,6 +866,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_widget := \
         src/$(TOOLKIT_BUNDLE)/api/widget.cc,src/$(TOOLKIT_BUNDLE)/core/looks.cc
     TEST_SUBJECT_toolkit-api/test_desktop := src/$(TOOLKIT_BUNDLE)/api/desktop.cc
+    TEST_SUBJECT_toolkit-api/test_menus := src/$(TOOLKIT_BUNDLE)/api/menu.cc
+    TEST_SUBJECT_toolkit-api/test_images := src/$(TOOLKIT_BUNDLE)/api/image.cc
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
         src/$(DEMO_BUNDLE),demo_window.cc run_demo.cc)
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
@@ -1177,7 +1179,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(MAKE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
-	for box in scene-boxes demo-boxes desktop-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
+	for box in scene-boxes demo-boxes desktop-boxes files-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
     # generated decoder's harness; each replaces the committed corpus of the same
@@ -2112,11 +2114,34 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode)))
 
+    # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
+    # core's reader, over our KDL parser. Its seeds are kept by hand.
+    $(eval $(call fuzz_program,fuzz_manifest,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_manifest.cc \
+        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.cc \
+        src/$(DISPLAY_BUNDLE)/scene/menus.cc \
+        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),\
+        -Isrc/$(KDL_BUNDLE) -Isrc/$(DISPLAY_BUNDLE) \
+        -Isrc/$(DISPLAY_BUNDLE)/display-core,$(DISPLAY_BUNDLE),\
+        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.h \
+        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h src/$(KDL_BUNDLE)/*.h \
+        src/$(KDL_BUNDLE)/core/*.h)))
+
+    # An icon file (desktop Q2): any bytes of at most 40 KiB through the
+    # toolkit's PAM decoder. Its seeds are kept by hand.
+    $(eval $(call fuzz_program,fuzz_icon,\
+        tests/$(TOOLKIT_BUNDLE)/fuzz/fuzz_icon.cc \
+        src/$(TOOLKIT_BUNDLE)/core/icons.cc,\
+        -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE)/include \
+        -Isrc/$(DISPLAY_BUNDLE) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
+        src/$(TOOLKIT_BUNDLE)/core/icons.h src/$(TOOLKIT_BUNDLE)/core/ports.h \
+        $(PROTOGEN_DIR)/app.h))
+
     .PHONY: _fuzz
     _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
         _fuzz-fuzz_property_values _fuzz-fuzz_text_layout \
         _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
-        _fuzz-fuzz_client_message
+        _fuzz-fuzz_client_message _fuzz-fuzz_manifest _fuzz-fuzz_icon
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived

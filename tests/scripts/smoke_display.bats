@@ -244,7 +244,7 @@ qmp::screendump() {
   printf 'field 48 282 1024 72\ncount 48 537 155 71\n' \
     >"${SMOKE_REFERENCES}/demo-boxes.txt"
   # shellcheck disable=SC2329 # The sourced script calls it.
-  smoke::wfield() { [[ "$1" == Demo ]] && { [[ "$2" == 3 ]] && echo 40 || echo 72; }; }
+  smoke::wfield() { [[ "$1" == "Toolkit Demo" ]] && { [[ "$2" == 3 ]] && echo 40 || echo 72; }; }
 
   [[ "$(smoke::demo_box count)" == "88 609 155 71" ]]
   [[ "$(smoke::demo_box field)" == "88 354 1024 72" ]]

@@ -63,7 +63,7 @@ teardown() {
   run make -n -C "${work}" _update-references
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"for box in scene-boxes demo-boxes desktop-boxes; do cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
+  [[ "${output}" == *"for box in scene-boxes demo-boxes desktop-boxes files-boxes; do cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
 }
 
 # Covers: toolkit-demo R70
@@ -72,7 +72,7 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"demo-render/test_demo_worker"* ]]
-  [[ "${output}" == *"for box in scene-boxes demo-boxes desktop-boxes; do"* ]]
+  [[ "${output}" == *"for box in scene-boxes demo-boxes desktop-boxes files-boxes; do"* ]]
 }
 
 # Covers: desktop R69, R71
@@ -82,6 +82,15 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"cp build/obj/references-new/\$box.txt tests/smoke/references/\$box.txt"* ]]
   [[ "${output}" == *"desktop-boxes"* ]]
+}
+
+# Covers: desktop Reference cases, Smoke test
+@test "update-references writes Files' boxes too, from the Files window's test it already runs" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"files-render/test_files_window"* ]]
+  [[ "${output}" == *"files-boxes"* ]]
 }
 
 # Covers: desktop R69

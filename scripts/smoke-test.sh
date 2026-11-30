@@ -32,6 +32,8 @@ source "${HERE}/qmp-session.sh"
 source "${HERE}/smoke-display.sh"
 # shellcheck source=smoke-windows.sh disable=SC1091
 source "${HERE}/smoke-windows.sh"
+# shellcheck source=smoke-desktop.sh disable=SC1091
+source "${HERE}/smoke-desktop.sh"
 # shellcheck source=smoke-config.sh disable=SC1091
 source "${HERE}/smoke-config.sh"
 readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
@@ -102,6 +104,8 @@ readonly SESSION_STEPS=(
   "display at scale 1|step_display_scale"
   "scene shown|step_scene_shown"
   "display identities|step_display_identities"
+  "desktop identity|step_desktop_identity"
+  "user folders|step_user_folders"
   "machine keys off|step_machine_keys_off"
   "cursor follows|step_cursor_follows"
   "relative move|step_relative_move"
@@ -140,6 +144,8 @@ readonly SESSION_STEPS=(
 )
 # The second boot, at 2560 x 1600 and scale 2 (display-core R43, Q3).
 readonly SCALE2_STEPS=(
+  "desktop shown|step_desktop_shown"
+  "dock launch|step_dock_launch|launch"
   "frame time at scale 2|step_frame_time_scale2"
   "demo shown|step_demo_shown"
   "demo hover|step_demo_hover"
@@ -155,6 +161,17 @@ readonly SCALE2_STEPS=(
   "demo resumes|step_demo_resumes"
   "demo freeze button|step_demo_freeze_button"
   "demo killed|step_demo_killed"
+  "demo relaunch|step_demo_relaunch|launch"
+  "demo stays open|step_demo_stays_open"
+  "demo reopen|step_demo_reopen"
+  "files launch|step_files_launch|launch"
+  "files browse|step_files_browse"
+  "files new window|step_files_new_window"
+  "focus by window|step_focus_by_window"
+  "system about|step_system_about"
+  "app about|step_app_about"
+  "files quit|step_files_quit"
+  "hung quit|step_hung_quit"
   "worker frame times|step_worker_frame_times"
   "powers off|step_poweroff"
 )

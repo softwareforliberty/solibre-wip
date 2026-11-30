@@ -13,6 +13,8 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,6 +28,7 @@
 #include "../../support/cxx/expect.h"
 #include "core/files_ports.h"
 #include "core/layout.h"
+#include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -40,6 +43,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::ButtonProps;
+using solibre::display::DeviceBounds;
 using solibre::display::Layout;
 using solibre::display::ListProps;
 using solibre::display::Node;
@@ -48,6 +52,8 @@ using solibre::display::SizeD;
 using solibre::display::TextProps;
 using solibre::display::Tree;
 using solibre::display::Variant;
+using solibre::display::testing::BoxFileLine;
+using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::files::Entry;
@@ -657,6 +663,41 @@ void TestHomeEmptyAndErrorMatchTheirReferences() {
   }
 }
 
+// One line of the boxes file: `<name> <x> <y> <width> <height>`, in the pixels
+// of the window's content box at scale 2.
+std::string BoxLine(const std::string &name,
+                    const solibre::display::RectF &box) {
+  const auto placed = DeviceBounds(box, 2);
+  Expect(placed.width > 0 && placed.height > 0);
+  return BoxFileLine(name, placed.x, placed.y, placed.width, placed.height);
+}
+
+// Covers: desktop R54, R55, Reference cases, Smoke test (files-boxes.txt): the
+// `documents` row, the Back button and the sidebar's `Documents`, which
+// `files browse` clicks, are written by name in screen pixels at scale 2, and
+// each is a box that has a size.
+void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
+  Rig rig;
+  Expect(rig.Run() == 1);
+  const Layout layout = rig.LaidOut();
+  const Tree &scene = rig.Scene();
+  // Folders come first, so `documents` is the second row of the home folder.
+  std::string wanted;
+  wanted += BoxLine("row-documents", Placed(rig, layout, RowButton(scene, 1)));
+  wanted += BoxLine("back",
+                    Placed(rig, layout, ButtonHolding(scene, "\xE2\x80\xB9")));
+  wanted += BoxLine("sidebar-documents",
+                    Placed(rig, layout, ButtonHolding(scene, "Documents")));
+  if (const std::optional<std::string> folder = FolderToWrite()) {
+    std::ofstream(*folder + "/files-boxes.txt") << wanted;
+    return;
+  }
+  std::ifstream file("tests/smoke/references/files-boxes.txt");
+  const std::string held((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
+  Expect(held == wanted);
+}
+
 // Covers: desktop R52: the window tells its owner when it has the focus and
 // after it is closed, and a closed window is gone.
 void TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing() {
@@ -685,6 +726,7 @@ int main() {
   TestBackAndForwardFollowTheHistoryAndAreDisabledAtItsEnds();
   TestARowsWantedForTheOldListAfterAFolderChangeGivesItsRows();
   TestHomeEmptyAndErrorMatchTheirReferences();
+  TestTheSmokeTestsFilesBoxesAreThoseItClicks();
   TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing();
   return check_status();
 }

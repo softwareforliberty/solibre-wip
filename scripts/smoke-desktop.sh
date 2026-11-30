@@ -1,0 +1,479 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034,SC2154 # smoke-test.sh uses what it sets.
+# shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
+#
+# The smoke test's desktop rows (desktop R70): the desktop's identity, the
+# built-in user's folders and, in the second boot, what the dock, the menu bar
+# and the shortcuts do to the apps. Source it after smoke-display.sh and
+# smoke-windows.sh: it uses step_line, the window record's functions and the
+# references there.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/smoke_test.bats
+
+# R4, R11, R70: the desktop runs as `desktop`: uid and gid 105, no groups, no
+# capabilities and no new privileges.
+step_desktop_identity() {
+  local line="${PIDOF}; p=\$(pidof_ desktop); echo \"desktop \$p\";"
+  line+=' grep -E "^(Uid|Gid|Groups|CapEff|NoNewPrivs):" /virtual/processes/$p/status'
+  step_line "${line}" || return 1
+  grep -qE '^desktop [0-9]+$' <<<"${SESSION_OUT}" \
+    && grep -q '^Uid:.105.105.105.105$' <<<"${SESSION_OUT}" \
+    && grep -q '^Gid:.105.105.105.105$' <<<"${SESSION_OUT}" \
+    && grep -qE '^Groups:[[:space:]]*$' <<<"${SESSION_OUT}" \
+    && grep -q '^CapEff:.0*$' <<<"${SESSION_OUT}" \
+    && grep -q '^NoNewPrivs:.1$' <<<"${SESSION_OUT}"
+}
+
+# R3, R70: the built-in user's seven folders, owned by `app` (102), mode 0700.
+step_user_folders() {
+  local line='for d in "" /desktop /documents /downloads /music /pictures /videos; do'
+  line+=' stat -c "folder %u %g %a /users/user$d" /users/user$d; done'
+  step_line "${line}" || return 1
+  [[ "$(grep -cE '^folder 102 102 700 /users/user' <<<"${SESSION_OUT}")" -eq 7 ]]
+}
+
+# The seconds boot 2's desktop rows wait: `desktop shown`, a launch row (a
+# row marked `launch` fails past 20 seconds, though its wait is 30), and each
+# other row, and how often a launch row polls (each poll is a serial line).
+readonly DESKTOP_SHOWN_SECONDS="${DESKTOP_SHOWN_SECONDS:-30}"
+readonly DESKTOP_LAUNCH_SECONDS="${DESKTOP_LAUNCH_SECONDS:-30}"
+readonly DESKTOP_LAUNCH_POLL="${DESKTOP_LAUNCH_POLL:-2}"
+readonly DESKTOP_ROW_SECONDS="${DESKTOP_ROW_SECONDS:-5}"
+readonly DESKTOP_RETURN_TRIES="${DESKTOP_RETURN_TRIES:-4}"
+# The seconds `hung quit` waits for the demo's window to be marked, and the
+# region of the screen `frozen-menu` compares: the bar and the menu below it,
+# in pixels at scale 2.
+readonly DESKTOP_MARK_SECONDS="${DESKTOP_MARK_SECONDS:-20}"
+readonly DESKTOP_MENU_REGION="${DESKTOP_MENU_REGION:-0,0,800,280}"
+# The pixels from the left of a title or an item that a click lands at, so
+# that it hits the app's title and its first menu's items whatever their
+# width: Files' boxes are the demo's from their left edge.
+readonly DESKTOP_CLICK_INSET=24
+# The place of Files' window, which `files browse` reads once.
+FILES_X=0
+FILES_Y=0
+
+#######################################
+# Read the apps record into APPS, one line a running app.
+# Globals:
+#   APPS
+#   DISPLAY_RUNTIME
+#   SESSION_OUT
+# Returns:
+#   1 when the line sent timed out, which a wait counts as not yet.
+#######################################
+smoke::apps() {
+  step_line "cat ${DISPLAY_RUNTIME}/core/apps; echo apps-end" || return 1
+  APPS="$(tr '\r' '\n' <<<"${SESSION_OUT}" \
+    | grep -oE 'org\.[a-z.-]+ [0-9]+ (starting|running|not-responding) [01] [0-9]+$' \
+    || true)"
+}
+
+#######################################
+# The seconds left until the deadline, at least 1.
+# Arguments:
+#   A deadline, in SECONDS.
+#######################################
+smoke::left() {
+  local left=$(($1 - SECONDS))
+  echo $((left > 1 ? left : 1))
+}
+
+#######################################
+# Succeed when a line of the apps record matches, waiting up to the seconds,
+# reading it every poll seconds. A read that times out counts as not yet.
+# Arguments:
+#   An extended regular expression, the seconds and optionally the poll.
+#######################################
+smoke::await_apps() {
+  local deadline=$((SECONDS + $2)) poll="${3:-${SMOKE_POLL}}"
+  while :; do
+    if smoke::apps && grep -qE "$1" <<<"${APPS}"; then
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${poll}"
+  done
+}
+
+#######################################
+# Succeed when no line of the apps record matches, waiting up to the seconds.
+# Arguments:
+#   An extended regular expression and the seconds.
+#######################################
+smoke::await_no_apps() {
+  local deadline=$((SECONDS + $2))
+  while :; do
+    if smoke::apps && ! grep -qE "$1" <<<"${APPS}"; then
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+#######################################
+# Print "x y w h" of a named box of the desktop, in the pixels of the boot's
+# screen: desktop-boxes.txt holds each at scale 2, which boot 2 is.
+# Arguments:
+#   The box's name.
+#######################################
+smoke::desktop_box() {
+  awk -v name="$1" '$1 == name { print $2, $3, $4, $5; found = 1 }
+    END { exit !found }' "${SMOKE_REFERENCES}/desktop-boxes.txt"
+}
+
+#######################################
+# Print "x y" at the middle of a named box of the desktop, or, with an inset,
+# that many pixels in from its left edge and at its middle height.
+# Arguments:
+#   The box's name and optionally the inset.
+#######################################
+smoke::desktop_middle() {
+  local x y w h
+  read -r x y w h < <(smoke::desktop_box "$1") || return 1
+  if (($# > 1)); then
+    echo "$((x + $2)) $((y + h / 2))"
+  else
+    echo "$((x + w / 2)) $((y + h / 2))"
+  fi
+}
+
+#######################################
+# Click a named box of the desktop, at its middle or with an inset.
+# Arguments:
+#   The box's name and optionally the inset.
+#######################################
+smoke::click_desktop() {
+  local x y
+  read -r x y < <(smoke::desktop_middle "$@") || return 1
+  smoke::click_at "${x}" "${y}"
+}
+
+#######################################
+# Send a key while Super is held, as QMP's `send-key` does (desktop R70).
+# Arguments:
+#   The key's qcode.
+#######################################
+smoke::super() {
+  local meta='{"type":"qcode","data":"meta_l"}'
+  local key="{\"type\":\"qcode\",\"data\":\"$1\"}"
+  qmp::send "{\"type\":\"key\",\"data\":{\"down\":true,\"key\":${meta}}},{\"type\":\"key\",\"data\":{\"down\":true,\"key\":${key}}},{\"type\":\"key\",\"data\":{\"down\":false,\"key\":${key}}},{\"type\":\"key\",\"data\":{\"down\":false,\"key\":${meta}}}"
+}
+
+#######################################
+# Succeed when the screen matches the reference within the seconds, leaving
+# out the demo's progress bar when its window is shown, which animates.
+# Arguments:
+#   The reference's name, the seconds, then the comparison's options.
+#######################################
+smoke::desktop_matches() {
+  local name="$1" seconds="$2" x y w h
+  local -a ignore=()
+  shift 2
+  smoke::windows || return 1
+  if [[ -n "$(smoke::wfield "Toolkit Demo" 3)" ]] \
+    && read -r x y w h < <(smoke::demo_box progress); then
+    ignore=(--ignore "${x},${y},${w},${h}")
+  fi
+  smoke::screen_matches "${name}" "${seconds}" "${ignore[@]}" "$@"
+}
+
+#######################################
+# Succeed when a window of the title is in the record, waiting up to the
+# seconds.
+# Arguments:
+#   The title and the seconds.
+#######################################
+smoke::await_title() {
+  local deadline=$((SECONDS + $2))
+  while :; do
+    if smoke::windows && smoke::titles | grep -qxF "$1"; then
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+# R2, R70: `desktop shown` is the bar `Solibre` and both tiles bare within 30
+# seconds, with no app running.
+step_desktop_shown() {
+  smoke::screen_matches desktop-shown "${DESKTOP_SHOWN_SECONDS}" \
+    && smoke::apps && [[ -z "${APPS}" ]]
+}
+
+# R17, R38, R70: a click on the demo's tile starts it, and it is the focused
+# app with one window and its tile green, within 30 seconds.
+step_dock_launch() {
+  local deadline
+  smoke::click_desktop tile-demo || return 1
+  deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
+  smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 1$' \
+    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::desktop_matches dock-launched "$(smoke::left "${deadline}")"
+}
+
+# R17, R70: after the demo was killed, a click on its tile starts it again, its
+# window shown and its tile green; the window is in its initial state.
+step_demo_relaunch() {
+  local deadline
+  smoke::click_desktop tile-demo || return 1
+  deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
+  DEMO_SET=""
+  smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 1$' \
+    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::await_title "Toolkit Demo" "$(smoke::left "${deadline}")"
+}
+
+# R18, R58, R70: the demo's close button takes its window and not the app,
+# which stays focused with no window, its tile green and the bar its name.
+step_demo_stays_open() {
+  local deadline
+  smoke::click_window "Toolkit Demo" close || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_state "Toolkit Demo" gone "$(smoke::left "${deadline}")" \
+    && smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 0$' \
+      "$(smoke::left "${deadline}")" \
+    && smoke::desktop_matches demo-no-windows "$(smoke::left "${deadline}")"
+}
+
+# R17, R58, R70: a click on the demo's tile opens its window again.
+step_demo_reopen() {
+  local deadline
+  smoke::click_desktop tile-demo || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_state "Toolkit Demo" ok "$(smoke::left "${deadline}")"
+}
+
+# R17, R52, R53, R70: Files starts from its tile, with its home folder shown,
+# Files' tile green and the demo's blue, within 30 seconds.
+step_files_launch() {
+  local deadline
+  smoke::click_desktop tile-files || return 1
+  deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
+  smoke::await_apps '^org\.solibre\.files [0-9]+ running 1 1$' \
+    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::await_apps '^org\.solibre\.demo [0-9]+ running 0 1$' \
+      "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::desktop_matches files-home "$(smoke::left "${deadline}")"
+}
+
+#######################################
+# Read the place of Files' window, which is titled Home or Documents.
+# Globals:
+#   FILES_X
+#   FILES_Y
+#######################################
+smoke::files_origin() {
+  local title
+  smoke::windows || return 1
+  for title in Home Documents; do
+    FILES_X="$(smoke::wfield "${title}" 3)"
+    FILES_Y="$(smoke::wfield "${title}" 4)"
+    [[ -z "${FILES_X}" || -z "${FILES_Y}" ]] || return 0
+  done
+  return 1
+}
+
+#######################################
+# Print "x y" at the middle of a named box of Files' window.
+# Arguments:
+#   The box's name, from files-boxes.txt in pixels from the window's corner.
+#######################################
+smoke::files_middle() {
+  local x y w h
+  read -r x y w h < <(awk -v name="$1" '$1 == name { print $2, $3, $4, $5; found = 1 }
+    END { exit !found }' "${SMOKE_REFERENCES}/files-boxes.txt") || return 1
+  echo "$((FILES_X + x + w / 2)) $((FILES_Y + y + h / 2))"
+}
+
+#######################################
+# Press Return until a window of the title is in the record: a Return before
+# the click's selection has landed does nothing, and one after opening a folder
+# has nothing selected to open, so it can be sent again.
+# Arguments:
+#   The title.
+#######################################
+smoke::press_return_until() {
+  local try
+  for ((try = 0; try < DESKTOP_RETURN_TRIES; try++)); do
+    qmp::key ret || return 1
+    smoke::await_title "$1" 1 && return 0
+  done
+  return 1
+}
+
+#######################################
+# Click the middle of a named box of Files' window, then press Return when a
+# second argument is given (a double click's second press comes more than
+# 500 ms after the first under emulation, so a click and Return open a folder).
+# Arguments:
+#   The box's name and optionally `enter`.
+#######################################
+smoke::click_files() {
+  local x y
+  read -r x y < <(smoke::files_middle "$1") || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true && qmp::button false || return 1
+  [[ "${2:-}" != enter ]] || smoke::press_return_until Documents
+}
+
+# R54, R55, R70: a click on the `documents` row; a click on `‹`; a click
+# on `Documents` in the sidebar; a click on `‹`. Each shows its folder within 5
+# seconds: titled `Documents` with one header row and `This folder is empty`
+# once, then `Home` with one header row.
+step_files_browse() {
+  smoke::files_origin || return 1
+  smoke::browse_step row-documents files-documents enter \
+    && smoke::browse_step back files-home \
+    && smoke::browse_step sidebar-documents files-documents \
+    && smoke::browse_step back files-home
+}
+
+#######################################
+# Click a box of Files' window and succeed when the screen matches the
+# reference within 5 seconds.
+# Arguments:
+#   The box's name, the reference, and optionally `enter`.
+#######################################
+smoke::browse_step() {
+  local deadline
+  smoke::click_files "$1" "${3:-}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches "$2" "$(smoke::left "${deadline}")"
+}
+
+# R53, R29, R70: Super+N opens a second Files window, over the first.
+step_files_new_window() {
+  local deadline
+  smoke::super n || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_apps '^org\.solibre\.files [0-9]+ running 1 2$' \
+    "$(smoke::left "${deadline}")" \
+    && smoke::desktop_matches files-two "$(smoke::left "${deadline}")"
+}
+
+# R15, R70: a click in the demo's content, clear of its controls, focuses it
+# and its app: its tile is green, Files' blue and the bar says its name.
+step_focus_by_window() {
+  local deadline x y
+  smoke::windows || return 1
+  read -r x y < <(smoke::wpoint "Toolkit Demo" blank) || return 1
+  smoke::click_at "${x}" "${y}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches focus-demo "$(smoke::left "${deadline}")"
+}
+
+#######################################
+# Open an About through the bar and close it: a click on the bar's title, the
+# menu shown, a click on its first item, the About window shown, a click on its
+# close button, the window gone, each within 5 seconds.
+# Arguments:
+#   The title's box, the item's box, the About window's title, and the
+#   references of the menu and of the window.
+#######################################
+smoke::about() {
+  local deadline
+  smoke::click_desktop "$1" "${DESKTOP_CLICK_INSET}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches "$4" "$(smoke::left "${deadline}")" || return 1
+  smoke::click_desktop "$2" "${DESKTOP_CLICK_INSET}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches "$5" "$(smoke::left "${deadline}")" || return 1
+  # The record follows the screen by up to a second.
+  smoke::await_title "$3" "$(smoke::left "${deadline}")" || return 1
+  smoke::click_window "$3" close || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_state "$3" gone "$(smoke::left "${deadline}")"
+}
+
+# R24, R39, R70: Solibre's menu opens, About Solibre shows its window, and its
+# close button takes the window away.
+step_system_about() {
+  smoke::about title-solibre item-about-solibre "About Solibre" system-menu \
+    about-solibre
+}
+
+# R25, R39, R70: the same through the focused app's menu, the demo's, whose
+# first item is where Files' is.
+step_app_about() {
+  smoke::about title-files item-about-files "About Toolkit Demo" app-menu \
+    about-demo
+}
+
+# R19, R29, R70: Files' tile focuses Files, and Super+Q quits it: both its
+# windows go, it leaves the apps record without a failure line of its own, the
+# demo is focused and Files' tile is bare, within 5 seconds.
+step_files_quit() {
+  local deadline
+  smoke::click_desktop tile-files || return 1
+  smoke::await_apps '^org\.solibre\.files [0-9]+ running 1 2$' \
+    "${DESKTOP_ROW_SECONDS}" || return 1
+  smoke::super q || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_no_apps '^org\.solibre\.files ' "$(smoke::left "${deadline}")" \
+    && smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 1$' \
+      "$(smoke::left "${deadline}")" \
+    && smoke::await_no_files_windows "$(smoke::left "${deadline}")" \
+    && smoke::no_failure_line files \
+    && smoke::desktop_matches files-quit "$(smoke::left "${deadline}")"
+}
+
+#######################################
+# Succeed when no window of Files is in the record, waiting up to the seconds.
+# Arguments:
+#   The seconds.
+#######################################
+smoke::await_no_files_windows() {
+  local deadline=$((SECONDS + $1))
+  while :; do
+    if smoke::windows && ! smoke::titles | grep -qxE 'Home|Documents'; then
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+#######################################
+# Succeed when the kernel log holds no failure line of the program, which
+# prints `<program>: <cause>` when it ends other than by its quit.
+# Arguments:
+#   The program's name.
+#######################################
+smoke::no_failure_line() {
+  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
+  line+=" case \"\$entry\" in *';$1: '*) echo failed;; esac;"
+  line+=' done; exec 9<&-; echo checked'
+  step_line "${line}" 5 && step_has_line checked && ! step_has_line failed
+}
+
+# R19, R25, R28, R70: a hung demo's menus still open, its Quit reads Force
+# Quit, and picking it ends the app, which only SIGKILL can do to a stopped
+# process, and removes its window, leaving no app, within 5 seconds.
+step_hung_quit() {
+  local deadline x y pid
+  step_line "${PIDOF}; echo \"demo \$(pidof_ demo)\"; kill -STOP \$(pidof_ demo)" \
+    || return 1
+  pid="$(sed -En 's/^demo ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  [[ -n "${pid}" ]] || return 1
+  # A press on Count gives the stopped app an event no one answers.
+  smoke::windows || return 1
+  read -r x y < <(smoke::demo_middle count) || return 1
+  smoke::click_at "${x}" "${y}" || return 1
+  smoke::await_state "Toolkit Demo" not-responding "${DESKTOP_MARK_SECONDS}" \
+    || return 1
+  smoke::click_desktop title-files "${DESKTOP_CLICK_INSET}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches hung-menu "$(smoke::left "${deadline}")" \
+    --region "${DESKTOP_MENU_REGION}" || return 1
+  smoke::click_desktop item-quit-files "${DESKTOP_CLICK_INSET}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_no_apps '^org\.solibre\.demo ' "$(smoke::left "${deadline}")" \
+    && smoke::await_state "Toolkit Demo" gone "$(smoke::left "${deadline}")" \
+    && smoke::await_gone "${pid}" \
+    && smoke::desktop_matches hung-quit "$(smoke::left "${deadline}")"
+}

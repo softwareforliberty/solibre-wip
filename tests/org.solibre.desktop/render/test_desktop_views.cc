@@ -12,7 +12,6 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -52,6 +51,7 @@ using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::StatesOf;
 using solibre::display::Variant;
+using solibre::display::testing::BoxFileLine;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
@@ -669,10 +669,7 @@ std::string BoxLine(const std::string &name, const solibre::display::RectF &box,
   const auto placed =
       DeviceBounds({box.x + x, box.y + y, box.width, box.height}, kScaleTwo);
   Expect(placed.width > 0 && placed.height > 0);
-  std::ostringstream line;
-  line << name << " " << placed.x << " " << placed.y << " " << placed.width
-       << " " << placed.height << "\n";
-  return line.str();
+  return BoxFileLine(name, placed.x, placed.y, placed.width, placed.height);
 }
 
 // The box of the node `levels` above the text, in the window, as a line.
@@ -714,8 +711,9 @@ Image FilesWindowAtScaleTwo() {
 // each tile, bar title and menu item has its box, by name, in screen pixels
 // at scale 2, as the smoke test clicks them.
 void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
-  constexpr int kWidth = 800;
-  constexpr int kHeight = 600;
+  // The screen of the smoke test's second boot, whose clicks the boxes give.
+  constexpr int kWidth = 1280;
+  constexpr int kHeight = 800;
   Rig rig(kScaleTwo, kWidth, kHeight);
   std::string boxes;
   std::optional<Image> bar_image;

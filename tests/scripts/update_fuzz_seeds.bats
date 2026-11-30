@@ -99,3 +99,24 @@ teardown() {
   [[ "$(ls "${corpus}/fuzz_devices_from_core")" == $'seed-a\nseed-b' ]]
   [[ "$(ls "${corpus}/fuzz_devices_open_path")" == $'seed-a\nseed-b' ]]
 }
+
+# Covers: desktop Q2
+@test "update-fuzz-seeds leaves the manifest and icon harnesses' corpora, which are kept by hand, alone" {
+  local loop before icons
+  run make -n -C "${work}" _update-fuzz-seeds
+  [[ "${status}" -eq 0 ]]
+  while IFS= read -r line; do
+    [[ "${line}" == *"no seeds were written"* ]] && loop="${line}"
+  done <<<"${output}"
+  # The recipe's loops, run by hand over fresh seeds of one decoder only.
+  local fresh="${work}/build/obj/fuzz-seeds-new/fuzz_app_from_app"
+  mkdir -p "${fresh}"
+  printf 'a' >"${fresh}/seed-a"
+  before="$(cat "${work}"/tests/org.solibre.display/fuzz/corpus/fuzz_manifest/*)"
+  icons="$(cat "${work}"/tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/* | wc -c)"
+  run bash -c "cd '${work}' && ${loop}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${work}"/tests/org.solibre.display/fuzz/corpus/fuzz_manifest/*)" == "${before}" ]]
+  [[ "$(cat "${work}"/tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/* | wc -c)" -eq "${icons}" ]]
+}

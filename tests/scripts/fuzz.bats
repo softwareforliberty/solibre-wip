@@ -167,3 +167,36 @@ teardown() {
   [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_text_layout/"* ]]
   [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_text_layout)" ]]
 }
+
+# Covers: desktop Q2
+@test "_fuzz builds a harness over the manifest parser, from a committed corpus" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.display/fuzz/fuzz_manifest.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-core/core/manifest.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.kdl/core/parser.cc"* ]]
+  [[ "${output}" == *"cp tests/org.solibre.display/fuzz/corpus/fuzz_manifest/"* ]]
+  [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_manifest)" ]]
+}
+
+# Covers: desktop Q2
+@test "_fuzz builds a harness over the icon decoder, from a committed corpus" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.toolkit/fuzz/fuzz_icon.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.toolkit/core/icons.cc"* ]]
+  [[ "${output}" == *"cp tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/"* ]]
+  [[ -n "$(ls tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon)" ]]
+}
+
+# Covers: desktop Q2
+@test "the manifest and icon harnesses read at most 4 KiB and 40 KiB, and each corpus holds a seed that is accepted and three that are not" {
+  grep -q 'kMaxManifestBytes' tests/org.solibre.display/fuzz/fuzz_manifest.cc
+  grep -q 'kMaxIconBytes' tests/org.solibre.toolkit/fuzz/fuzz_icon.cc
+  grep -lq 'app id=' tests/org.solibre.display/fuzz/corpus/fuzz_manifest/*
+  [[ "$(grep -L 'app id=' tests/org.solibre.display/fuzz/corpus/fuzz_manifest/* | wc -l)" -ge 3 ]]
+  grep -lq 'TUPLTYPE RGB_ALPHA' tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/*
+  [[ "$(grep -L 'TUPLTYPE RGB_ALPHA' tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/* | wc -l)" -ge 3 ]]
+}

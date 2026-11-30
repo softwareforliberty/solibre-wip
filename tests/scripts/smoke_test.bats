@@ -59,7 +59,7 @@ fi
 # A run of the test starts with the windows as they were first.
 [ "${scale}" != 1 ] || [ "${mode}" != uefi ] || rm -f "${FAKE_DIR}/phase" "${FAKE_DIR}/reads" "${FAKE_DIR}/moved" "${FAKE_DIR}/drags" "${FAKE_DIR}/device" "${FAKE_DIR}/process" "${FAKE_DIR}/two"
 # The second boot counts the drags of its own: the bar's, then the resize's.
-[ "${scale}" != 2 ] || rm -f "${FAKE_DIR}/drags" "${FAKE_DIR}/demo-phase" "${FAKE_DIR}/demo-reads"
+[ "${scale}" != 2 ] || rm -f "${FAKE_DIR}/drags" "${FAKE_DIR}/demo-phase" "${FAKE_DIR}/demo-reads" "${FAKE_DIR}/relall" "${FAKE_DIR}/rel2" "${FAKE_DIR}/gone-seen" "${FAKE_DIR}/super-n" "${FAKE_DIR}/super-q"
 echo "${mode} $*" >>"${FAKE_DIR}/invocations"
 echo "$$" >"${FAKE_DIR}/${mode}.pid"
 printf 'written by a boot' >>"${disk}"
@@ -108,6 +108,20 @@ qmp_monitor() {
         esac
         ;;
     esac
+    # The second boot's desktop rows: each release of the left button counts,
+    # and so does each since the killed demo's window went (`rel2`), and each
+    # Super+N and Super+Q, which the fake guest's records follow.
+    if [ "${scale:-1}" = 2 ]; then
+      case "${line}" in
+        *'"down":false,"button":"left"'*)
+          echo x >>"${FAKE_DIR}/relall"
+          [ "$(cat "${FAKE_DIR}/demo-phase" 2>/dev/null)" != gone ] || touch "${FAKE_DIR}/gone-seen"
+          [ ! -e "${FAKE_DIR}/gone-seen" ] || echo x >>"${FAKE_DIR}/rel2"
+          ;;
+        *'"data":"meta_l"'*'"data":"n"'*) echo x >>"${FAKE_DIR}/super-n" ;;
+        *'"data":"meta_l"'*'"data":"q"'*) echo x >>"${FAKE_DIR}/super-q" ;;
+      esac
+    fi
     case "${line}" in
       *screendump*)
         file="${line#*\"filename\":\"}"
@@ -246,7 +260,7 @@ fall_back_reply() {
 # of each bash, and what is left of the helper and the core.
 fallen_back_reply() {
   local lines=("bashtty 1088" "bashtty ${FAKE_BASH_TTY-1025}"
-    "core [${FAKE_CORE_LEFT-}] helper [${FAKE_HELPER_LEFT-}]"
+    "core [${FAKE_CORE_LEFT-}] helper [${FAKE_HELPER_LEFT-}] desktop [${FAKE_DESKTOP_LEFT-}]"
     ${FAKE_STRAY:+"stray /virtual/processes/9 ${FAKE_STRAY}"} "strays-checked")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
@@ -299,6 +313,76 @@ set_phase() {
   [ "$1" != returned ] || rm -f "${FAKE_DIR}/moved"
   echo "$1" >"${FAKE_DIR}/phase"
   echo 0 >"${FAKE_DIR}/reads"
+}
+# How many lines a file of the fake's holds, 0 when it is not there.
+count_of() {
+  wc -l <"${FAKE_DIR}/$1" 2>/dev/null || echo 0
+}
+# The second boot's world once the killed demo's window has gone, by how many
+# left releases (`n`) and Super+N and Super+Q there have been since, as the
+# desktop rows make them: the demo's tile (2), its close button (3), its tile
+# (4), Files' tile (5), a click on a row, then Return (6), Back (7), a place (8),
+# Back (9), Super+N, the demo's window (10), the bar's title, an item and the
+# close button of the About window of Solibre (11, 12, 13) and of the demo
+# (14, 15, 16), Files' tile (17), Super+Q, Count (18) and the bar's title (19)
+# and its Force Quit item (20).
+world2() {
+  local n sn sq
+  n="$(count_of rel2)"
+  sn="$(count_of super-n)"
+  sq="$(count_of super-q)"
+  demo_alive=0 demo_wins=0 files_alive=0 files_wins=0 files_title=Home
+  about="" focus=demo
+  [ "${n}" -lt 2 ] || { demo_alive=1; demo_wins=1; }
+  [ "${n}" -lt 3 ] || demo_wins=0
+  [ "${n}" -lt 4 ] || demo_wins=1
+  [ "${n}" -lt 5 ] || { files_alive=1; files_wins=1; focus=files; }
+  [ "${n}" -lt 6 ] || files_title=Documents
+  [ "${n}" -lt 7 ] || files_title=Home
+  [ "${n}" -lt 8 ] || files_title=Documents
+  [ "${n}" -lt 9 ] || files_title=Home
+  [ "${sn}" -lt 1 ] || files_wins=2
+  [ "${n}" -lt 10 ] || focus=demo
+  [ "${n}" -ne 12 ] || about="About Solibre"
+  [ "${n}" -ne 15 ] || about="About Toolkit Demo"
+  [ "${n}" -lt 17 ] || focus=files
+  [ "${sq}" -lt 1 ] || { files_alive=0 files_wins=0 focus=demo; }
+  [ "${n}" -lt 20 ] || { demo_alive=0 demo_wins=0; }
+}
+# What the guest prints for the core's apps record, one line a running app:
+# none before the first click of the second boot, the demo alone until it is
+# killed, then what the world says. FAKE_APPS_EXTRA adds a line.
+apps_reply() {
+  local lines=() phase
+  phase="$(cat "${FAKE_DIR}/demo-phase" 2>/dev/null)"
+  if [ "$(count_of relall)" -eq 0 ]; then
+    :
+  elif [ "$(count_of rel2)" -eq 0 ]; then
+    case "${phase}" in
+      killed | gone) ;;
+      *) lines+=("org.solibre.demo 83 running 1 1") ;;
+    esac
+  else
+    world2
+    [ "${files_alive}" -eq 0 ] || lines+=("org.solibre.files 84 running $([ "${focus}" = files ] && echo 1 || echo 0) ${files_wins}")
+    [ "${demo_alive}" -eq 0 ] || lines+=("org.solibre.demo 83 running $([ "${focus}" = demo ] && echo 1 || echo 0) ${demo_wins}")
+  fi
+  [ -z "${FAKE_APPS_EXTRA:-}" ] || lines+=("${FAKE_APPS_EXTRA}")
+  lines+=("apps-end")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
+# The second boot's windows once the killed demo's window has gone: the demo's,
+# Files', and an About window, as the world says.
+world2_windows() {
+  local each lines=() demo_state=ok
+  world2
+  [ "$(cat "${FAKE_DIR}/demo-phase" 2>/dev/null)" != frozen ] || demo_state=not-responding
+  [ "${demo_wins}" -eq 0 ] || lines+=("83 1 40 72 1120 1280 $([ "${focus}" = demo ] && echo 1 || echo 0) ${demo_state} ${FAKE_SCALE2_TITLE-Toolkit Demo}")
+  for ((each = 1; each <= files_wins; each++)); do
+    lines+=("84 $((each + 1)) $((200 + each * 16)) $((300 + each * 16)) 1440 960 $([ "${focus}" = files ] && [ "${each}" -eq "${files_wins}" ] && echo 1 || echo 0) ok ${files_title}")
+  done
+  [ -z "${about}" ] || lines+=("85 9 600 500 640 440 1 ok ${about}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
 }
 windows_reply() {
   local phase reads one two top=1
@@ -366,9 +450,11 @@ windows_reply() {
       killed) state=unresponsive ;;
       gone) [ -z "${FAKE_NOT_GONE:-}" ] && state=gone || state=unresponsive ;;
     esac
-    one="83 1 40 72 ${size} 1 ${state} ${FAKE_SCALE2_TITLE-Demo}"
+    one="83 1 40 72 ${size} 1 ${state} ${FAKE_SCALE2_TITLE-Toolkit Demo}"
     [ "${state}" != gone ] || one=""
     two=""
+    # Once the killed demo's window has gone, the desktop rows' world says.
+    [ "$(count_of rel2)" -lt 2 ] || { world2_windows; return; }
   fi
   printf '%s\r\n' ${one:+"${one}"} ${two:+"${two}"} | head -c -2
 }
@@ -455,6 +541,35 @@ config_migrates_reply() {
     || printf '%s\r\n' "${FAKE_CFG_SUM_AFTER:-${sum}}  ${file}"
   printf '%s' "1 2"
 }
+# What the guest prints for the desktop's identity: its pid and status lines.
+# FAKE_DESKTOP_UID, FAKE_DESKTOP_CAP and FAKE_DESKTOP_NNP change one each.
+desktop_identity_reply() {
+  local lines=("desktop 119" "Uid:	${FAKE_DESKTOP_UID:-105}	105	105	105"
+    $'Gid:\t105\t105\t105\t105' "Groups:"
+    "CapEff:	${FAKE_DESKTOP_CAP:-0000000000000000}"
+    "NoNewPrivs:	${FAKE_DESKTOP_NNP:-1}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
+# What the guest prints for the built-in user's folders: each one's owner,
+# group and mode. FAKE_FOLDER_OWNER and FAKE_FOLDER_MODE change them all, and
+# FAKE_FOLDERS is how many of the seven it lists.
+user_folders_reply() {
+  local names=("" /desktop /documents /downloads /music /pictures /videos)
+  local lines=() each
+  for each in "${names[@]:0:${FAKE_FOLDERS:-7}}"; do
+    lines+=("folder ${FAKE_FOLDER_OWNER:-102} ${FAKE_FOLDER_OWNER:-102} ${FAKE_FOLDER_MODE:-700} /users/user${each}")
+  done
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
+# What the guest prints for `idle core`: the processor times of the core, the
+# desktop and its worker, before and after. FAKE_CPU, FAKE_DESKTOP_CPU and
+# FAKE_DESKTOP_WORKER_CPU change the last number of each.
+idle_reply() {
+  local lines=("idle core 5 6 | 5 ${FAKE_CPU:-6}"
+    "idle desktop 7 8 | 7 ${FAKE_DESKTOP_CPU:-8}"
+    "idle worker 9 1 | 9 ${FAKE_DESKTOP_WORKER_CPU:-1}")
+  printf '%s\r\n' "${lines[@]}" | head -c -2
+}
 while read -r -N1 ch <&4; do
   buf+="${ch}"
   printf '%s' "${ch}" >>"${typed}"
@@ -524,8 +639,10 @@ while read -r -N1 ch <&4; do
     *'kill -STOP 72'$'\r') reply "" ;;
     *'kill -STOP $(pidof_ demo)'$'\r')
       echo frozen >"${FAKE_DIR}/demo-phase"
-      reply ""
+      reply "demo 83"
       ;;
+    *'/core/apps; echo apps-end'$'\r') reply "$(apps_reply)" ;;
+    *"';files: '"*$'\r') reply "${FAKE_FILES_FAILED:+failed$'\r\n'}checked" ;;
     *'kill -CONT $(pidof_ demo)'$'\r')
       echo resumed >"${FAKE_DIR}/demo-phase"
       reply ""
@@ -565,7 +682,9 @@ while read -r -N1 ch <&4; do
     *'chmod 777 $P/1;'*$'\r') reply "$(config_heals_reply)" ;;
     *'config-probe watch 1 10;'*$'\r') reply "$(config_hand_edit_reply)" ;;
     *'config-probe show 2;'*$'\r') reply "$(config_migrates_reply)" ;;
-    *'echo "cpu '*$'\r') reply "cpu 5 6 | 5 ${FAKE_CPU:-6}" ;;
+    *'echo "idle core '*$'\r') reply "$(idle_reply)" ;;
+    *'echo "desktop $p"'*$'\r') reply "$(desktop_identity_reply)" ;;
+    *'stat -c "folder '*$'\r') reply "$(user_folders_reply)" ;;
     *'echo "status $?"'$'\r') reply "status 130" ;;
     *'cho edited'$'\001'e$'\r') reply "edited" ;;
     *'echo recalled'$'\r') reply "recalled" ;;
@@ -1619,6 +1738,59 @@ hotplug_trace() {
   [[ "${output}" == *"  FAIL  idle core"* ]]
 }
 
+# Covers: desktop Q8, Smoke test
+@test "idle core also holds for the desktop and its worker, the display-worker no window names" {
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  idle core"* ]]
+  grep -qF 'for p in $(pidof_ display-worker)' "${fake}/typed"
+  grep -qF '/virtual/runtime/machine/org.solibre.display/core/windows' "${fake}/typed"
+
+  FAKE_DESKTOP_CPU=9 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  idle core"* ]]
+
+  FAKE_DESKTOP_WORKER_CPU=2 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  idle core"* ]]
+}
+
+# Covers: desktop R4, R11, R70, Smoke test
+@test "desktop identity passes for uid and gid 105, no groups, no capabilities and no new privileges" {
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  desktop identity"* ]]
+
+  FAKE_DESKTOP_UID=102 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  desktop identity"* ]]
+
+  FAKE_DESKTOP_CAP=0000000000000400 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  desktop identity"* ]]
+
+  FAKE_DESKTOP_NNP=0 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  desktop identity"* ]]
+}
+
+# Covers: desktop R3, Smoke test
+@test "user folders passes when all seven are owned by app with mode 0700" {
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  user folders"* ]]
+
+  FAKE_FOLDER_OWNER=0 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  user folders"* ]]
+
+  FAKE_FOLDER_MODE=755 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  user folders"* ]]
+
+  FAKE_FOLDERS=6 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  user folders"* ]]
+}
+
+# Covers: desktop Smoke test
+@test "desktop identity and user folders come right after display identities" {
+  run scripts/smoke-test.sh
+
+  local first
+  first="$(sed -n '/=== smoke test: UEFI boot ===/,/=== smoke test: UEFI boot at scale 2 ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | cut -c9-)"
+  [[ "$(grep -A2 '^display identities$' <<<"${first}" | tr '\n' ',')" == "display identities,desktop identity,user folders," ]]
+}
+
 # Covers: config-server R61
 @test "config server fails when the server holds a capability" {
   FAKE_CFG_CAPS=1 run scripts/smoke-test.sh
@@ -1719,6 +1891,7 @@ hotplug_trace() {
 @test "UPDATE_REFERENCES=1 writes each reference, and relative move still compares" {
   mkdir -p "${work}/references"
   cp tests/smoke/references/scene-boxes.txt tests/smoke/references/demo-boxes.txt \
+    tests/smoke/references/desktop-boxes.txt tests/smoke/references/files-boxes.txt \
     "${work}/references/"
 
   SMOKE_REFERENCES="${work}/references" SMOKE_STEADY_SECONDS=0.05 UPDATE_REFERENCES=1 \
@@ -1735,7 +1908,9 @@ hotplug_trace() {
   for reference in demo-shown demo-hover demo-pressed demo-clicked demo-focus \
     demo-keyed demo-typed demo-bar-hover demo-bar-dragged demo-bar-paged \
     demo-scrolled demo-resized frozen-pressed frozen-typed frozen-scrolled \
-    frozen-marked demo-resumed killed-hover; do
+    frozen-marked frozen-menu demo-resumed killed-hover desktop-shown dock-launched \
+    demo-no-windows files-home files-documents files-two focus-demo system-menu \
+    about-solibre app-menu about-demo files-quit hung-menu hung-quit; do
     [[ -s "${work}/references/${reference}.png" ]]
   done
   # Only the relative move and the helper rows compare a screen with a
@@ -1745,7 +1920,7 @@ hotplug_trace() {
   grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
   # The demo's rows take two dumps as equal outside the progress box, and
   # `demo animates` compares its three.
-  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 18 ]]
+  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 33 ]]
 }
 
 # Covers: display-core R43, R58
@@ -1765,20 +1940,60 @@ hotplug_trace() {
 }
 
 # Covers: display-core R43, scene-workers R63, toolkit-demo R71
-@test "the second boot's steps are frame time at scale 2, the demo's rows in table order, and powers off, after it reads the startup's window in the record" {
+@test "the second boot's steps are the desktop's two, frame time at scale 2, the demo's rows, the desktop's, and powers off, in table order" {
   run scripts/smoke-test.sh
 
   local section
-  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 18 | cut -c9-)"
-  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'demo frozen' 'demo resumes' 'demo freeze button' 'demo killed' 'worker frame times' 'powers off')" ]]
+  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 31 | cut -c9-)"
+  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'desktop shown' 'dock launch' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'demo frozen' 'demo resumes' 'demo freeze button' 'demo killed' 'demo relaunch' 'demo stays open' 'demo reopen' 'files launch' 'files browse' 'files new window' 'focus by window' 'system about' 'app about' 'files quit' 'hung quit' 'worker frame times' 'powers off')" ]]
   [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
   # The window the startup file's demo makes is read from the record
   # before the frame times are measured.
   grep -qF 'core/windows' "${fake}/typed2"
 }
 
+# Covers: desktop R70, Smoke test
+@test "each desktop row fails when the reference it compares never matches" {
+  export DESKTOP_SHOWN_SECONDS=1 DESKTOP_LAUNCH_SECONDS=1 DESKTOP_LAUNCH_POLL=0.1 \
+    DESKTOP_ROW_SECONDS=1 DEMO_SECONDS=1 STEP_TIMEOUT=2
+  local pair row reference
+  for pair in 'desktop shown:desktop-shown' 'dock launch:dock-launched' \
+    'demo stays open:demo-no-windows' 'files launch:files-home' \
+    'files browse:files-documents' 'files new window:files-two' \
+    'focus by window:focus-demo' 'system about:system-menu' \
+    'app about:app-menu' 'files quit:files-quit' 'hung quit:hung-menu' \
+    'demo frozen:frozen-menu'; do
+    row="${pair%%:*}"
+    reference="${pair##*:}"
+    FAKE_NO_MATCH="${reference}" run scripts/smoke-test.sh
+    [[ "${output}" == *"  FAIL  ${row}"* ]] || {
+      printf 'row %s passed with %s never matching\n' "${row}" "${reference}" >&2
+      return 1
+    }
+  done
+}
+
+# Covers: desktop R70, Smoke test
+@test "the desktop rows pass in the fake world, and the dock rows click the tiles of desktop-boxes.txt" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  # The demo's tile is at (1284, 1472), 112 square: its middle is (1340, 1528).
+  grep -qF -- "$(abs2_at 1340 1528)" "${fake}/qmp2.log"
+}
+
+# Covers: desktop R70, Smoke test
+@test "demo killed fails when the demo stays in the apps record, and files quit when Files prints a failure line" {
+  export DESKTOP_ROW_SECONDS=1 DEMO_SECONDS=1 STEP_TIMEOUT=2
+  FAKE_APPS_EXTRA='org.solibre.demo 83 running 1 1' run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  demo killed"* ]]
+
+  FAKE_FILES_FAILED=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  files quit"* ]]
+}
+
 # Covers: scene-workers R63, toolkit-demo R5, R71
-@test "the second boot's frame time fails unless the record holds a window titled Demo" {
+@test "the second boot's frame time fails unless the record holds a window titled Toolkit Demo" {
   FAKE_SCALE2_TITLE=Other run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -2055,11 +2270,11 @@ abs_at() {
 }
 
 # Covers: scene-workers R66
-@test "the first display step writes the startup file with One then Two" {
+@test "the first display step writes the startup file with the desktop, then One, then Two" {
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
-  grep -qF -- 'test-client "One"\ntest-client "Two"\n' "${fake}/typed"
+  grep -qF -- 'desktop\ntest-client "One"\ntest-client "Two"\n' "${fake}/typed"
   grep -qF -- '>/library/settings/machine/org.solibre.display/startup.kdl' \
     "${fake}/typed"
 }
@@ -2420,6 +2635,28 @@ abs_at() {
   [[ "${output}" == *"  FAIL  display falls back"* ]]
 }
 
+# Covers: desktop R70, Smoke test
+@test "display falls back also fails when a process still runs as the desktop, uid 105" {
+  run scripts/smoke-test.sh
+  grep -qF '100|101|102|105)' "${fake}/typed"
+
+  FAKE_STRAY=105 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+}
+
+# Covers: desktop R70, Smoke test
+@test "display falls back, display restarts and seat restarts check the desktop's processes" {
+  run scripts/smoke-test.sh
+  [[ "${status}" -eq 0 ]]
+  # The restarts record the desktop with the workers and the test clients.
+  [[ "$(grep -cF 'olds="$(pidof_ display-worker) $(pidof_ test-client) $(pidof_ desktop)";' "${fake}/typed")" -ge 1 ]]
+  # Falling back checks that no desktop is left.
+  grep -qF 'desktop [$(pidof_ desktop)]' "${fake}/typed"
+
+  FAKE_DESKTOP_LEFT=97 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  display falls back"* ]]
+}
+
 # Covers: scene-workers R66, Q3
 @test "frame time also clicks the top window's button ten times, Two in the first boot" {
   FRAME_CLICKS=10 run scripts/smoke-test.sh
@@ -2451,7 +2688,7 @@ demo_references() {
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(demo_references)" == "demo-shown.png demo-hover.png demo-pressed.png demo-clicked.png demo-focus.png demo-keyed.png demo-typed.png demo-bar-hover.png demo-bar-dragged.png demo-bar-paged.png demo-scrolled.png demo-resized.png frozen-pressed.png frozen-typed.png frozen-scrolled.png frozen-marked.png demo-resumed.png killed-hover.png " ]]
+  [[ "$(demo_references)" == "demo-shown.png demo-hover.png demo-pressed.png demo-clicked.png demo-focus.png demo-keyed.png demo-typed.png demo-bar-hover.png demo-bar-dragged.png demo-bar-paged.png demo-scrolled.png demo-resized.png frozen-pressed.png frozen-typed.png frozen-scrolled.png frozen-marked.png frozen-menu.png demo-resumed.png killed-hover.png demo-no-windows.png " ]]
 }
 
 # Covers: toolkit-demo R71
@@ -2493,8 +2730,8 @@ demo_references() {
   # The presses of the left button: frame time's two clicks on the card's
   # button and two on Count (the tests make fewer than ten), the press row's, typing's two clicks, the bar's drag and
   # page, and the resize.
-  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 14 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 14 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 35 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 35 ]]
 }
 
 # Covers: toolkit-demo R71
@@ -2516,7 +2753,7 @@ demo_references() {
   # frozen row's a, b and c.
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc ret n q " ]]
   grep -qE '/demo-typed\.png --region 76,342,1048,255 --ignore ' "${fake}/docker.log"
 }
 
@@ -2634,7 +2871,7 @@ demo_references() {
   [[ "$(grep -cF "$(abs2_at 400 1008)" "${fake}/qmp2.log")" -ge 1 ]]
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc ret n q " ]]
   [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 20 ]]
 }
 

@@ -664,6 +664,10 @@ the developer through `make run` and `make smoke-test`.
   Now: toolkit-demo R71 (the window on top in the second boot is the demo's,
   and its `frame time` clicks the demo's `Count` button; the demo's rows
   follow).
+  Now: desktop R70, Smoke test (the file is `desktop`, `test-client "One"`,
+  `test-client "Two"`, so the bar and the dock stand over every first-boot
+  screen and its references are taken again; the rows `desktop identity` and
+  `user folders` follow `display identities`).
 
 ## Interfaces
 
@@ -1031,6 +1035,12 @@ quick end (display-core R35); `display falls back` doesn't wait.
 Now: seat-helper-split Smoke test (the rest rule covers the core and both
 helpers).
 
+Now: desktop Smoke test (boot 1 runs with the desktop: its references are
+taken with the bar and the dock on screen, `idle core` holds for the desktop
+and its worker too, a stray process also runs as uid 105, and `display
+restarts`, `seat restarts` and `display falls back` check the desktop's
+processes as they check the workers' and test clients').
+
 | Label | Sends | Passes when |
 | --- | --- | --- |
 | `windows shown` | a shell line printing the record | it lists `One` then `Two`, `Two` focused (`scene shown`'s `scene-light` already shows both windows with count 0; `frame time` has since made `Two`'s count 10) |
@@ -1328,3 +1338,4 @@ None.
 | 2026-11-29 | R41, R43, Window record | `Now: desktop` lines: R41's kill applies to an unidentified connection's worker and a stopped app's, not a found app's or the desktop's; the record has no line for a desktop window, and no focused line while a menu is shown. | desktop R67 (rebuild-3 entry 24). |
 | 2026-11-29 | Scene nodes | A `Now: desktop R41, R26` paragraph: a surface's `alpha`, and a button's `hover-events` with the `hovered` messages it asks for, input events of R6's. | desktop R67 (rebuild-3 entry 27). |
 | 2026-11-30 | Limits | Windows of one app connection: 256, not 8 (a `Now: desktop R53` note); the device-pixel budget stays | desktop R67 (the user's decision, 2026-11-30, with rebuild-5 entry 40). |
+| 2026-11-30 | R66, Smoke test | `Now: desktop R70, Smoke test` lines: boot 1's startup file holds `desktop` first, its references are taken again, and `idle core` and the stray-process and restart checks cover the desktop. | desktop R67 (rebuild-6 entry 43). |

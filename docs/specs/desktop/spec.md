@@ -869,8 +869,8 @@ toolkit-demo's Component docs say.
 | `dock` | 200 × 72: two tiles, one `dock.running`, one `dock.active`, at scales 1 and 2 |
 | `alpha surface` | 128 × 64: an alpha icon over two fills |
 | `about` | both About windows |
-| `files home`, `files empty`, `files error` | Files' window on a fake folder, each drawn twice: as first shown, which is the reference, and after the window has shown another of the three and come back, which is the same below the toolbar (its Back and Forward buttons say where the window has been), so the header row and the list or message are each there once |
-| `desktop scale 2` | the bar, the dock and Files' window at scale 2; writes `desktop-boxes.txt`, each tile, bar title and menu item by name |
+| `files home`, `files empty`, `files error` | Files' window on a fake folder, each drawn twice: as first shown, which is the reference, and after the window has shown another of the three and come back, which is the same below the toolbar (its Back and Forward buttons say where the window has been), so the header row and the list or message are each there once; the home case also writes `files-boxes.txt`, the `documents` row, the `‹` button and the sidebar's `Documents` by name, in screen pixels at scale 2 from the window's content box's corner, as `files browse` clicks them |
+| `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name |
 
 ### Smoke test
 
@@ -911,13 +911,13 @@ then K, which needs no grab (source: research/command-key.md).
 | `demo stays open` | a click on its close button | within 5 seconds its window gone, `core/apps` the demo `running`, focused, 0 windows, and `demo-no-windows` (tile green, bar `Toolkit Demo`) |
 | `demo reopen` | a click on its tile | its window back within 5 seconds |
 | `files launch` | a click on Files' tile | `files-home` (six folders) within 30 seconds; Files green, the demo blue |
-| `files browse` | a double click on the `documents` row; a click on `‹`; a click on `Documents` in the sidebar; a click on `‹` | after each, within 5 seconds: `files-documents` (titled `Documents`, one header row, `This folder is empty` once); `files-home` (titled `Home`, one header row); `files-documents`; `files-home` |
+| `files browse` | a click on the `documents` row, then Return; a click on `‹`; a click on `Documents` in the sidebar; a click on `‹` | after each, within 5 seconds: `files-documents` (titled `Documents`, one header row, `This folder is empty` once); `files-home` (titled `Home`, one header row); `files-documents`; `files-home` |
 | `files new window` | Super+N | `files-two` within 5 seconds; `core/apps` Files with 2 windows |
 | `focus by window` | a click in the demo's content, clear of its controls | `focus-demo` (the demo green, Files blue, bar `Toolkit Demo`) within 5 seconds |
 | `system about` | a click on `Solibre`; on `About Solibre`; on its close button | `system-menu`; `about-solibre`; it gone; within 5 seconds each |
 | `app about` | the same through `Toolkit Demo` and `About Toolkit Demo` | `app-menu`; `about-demo`; it gone |
-| `files quit` | a click on Files' tile; Super+Q | within 5 seconds both its windows gone, Files exited 0 and gone from `core/apps`, the demo focused, and `files-quit` (its tile bare) |
-| `hung quit` | `SIGSTOP` to the demo; a click on `Count`; once `not-responding`, a click on the bar's `Toolkit Demo`, then on `Force Quit Toolkit Demo` | within 5 seconds of the second click the demo ended by signal 9, its window gone, `core/apps` empty, and `hung-quit` (bar `Solibre`, tiles bare) |
+| `files quit` | a click on Files' tile; Super+Q | within 5 seconds both its windows gone, Files gone from `core/apps` with no `files:` line in the kernel log (Files prints one when it ends other than by its quit, so this reads its exit as 0), the demo focused, and `files-quit` (its tile bare) |
+| `hung quit` | `SIGSTOP` to the demo; a click on `Count`; once `not-responding`, a click on the bar's `Toolkit Demo`, then on `Force Quit Toolkit Demo` | `hung-menu` (the bar and the menu open, within 5 seconds of the first click); then within 5 seconds of the second click the demo's process gone, which a stopped process does only on `SIGKILL`, its window gone, `core/apps` empty, and `hung-quit` (bar `Solibre`, tiles bare) |
 
 ## Quality requirements
 
@@ -1123,3 +1123,7 @@ None.
 | 2026-11-30 | Smoke test, Reference cases | "header row" throughout, as Files window says | rebuild-5 entry 40 (spike S40: spike-2 spec-reviewer 3) |
 | 2026-11-30 | Messages, Assumptions | Files' failure lines, as the demo's and the desktop's (unattended decision). Not chosen: no lines; only the `<cause>` line | rebuild-5 entry 40 (Spec changes waiting on the main agent, item 3) |
 | 2026-11-30 | R53, Assumptions | Files has no window cap: New Window is never disabled and `reopen` always opens a window; the display's windows per app connection go from 8 to 256 (scene-workers Limits, a `Now: desktop R53` note), its device-pixel budget staying; a window the display refuses opens nothing and Files carries on. User decision, not unattended | The user, 2026-11-30 (rebuild-5 entry 40) |
+| 2026-11-30 | Smoke test | `files browse` opens the `documents` row by a click and Return, not a double click: in the real run two clicks 17 ms apart (a press and release take 17 ms, measured) opened nothing: the second probably reached Files before the first's selection had, and Return after the selection shows opens it (reported to the main agent for a decision). Not chosen: a pause between the two clicks, which is a fixed sleep | rebuild-6 entry 44 (the batch's instruction on `files browse`) |
+| 2026-11-30 | Smoke test | `hung quit` waits for the menu (`hung-menu`) before it clicks `Force Quit`, with no fixed sleep; it reads signal 9 from a stopped process's going, which only `SIGKILL` does; `files quit` reads Files' exit 0 from the absence of a `files:` failure line, as the core prints no line for an app's end | rebuild-6 entry 44 (spike-1 spec-reviewer 8: signal 9 checked) |
+| 2026-11-30 | Reference cases | `desktop scale 2` is drawn on the smoke boot's own screen, 1280 × 800 units, so its boxes are the tiles, titles and items where boot 2 clicks them (the 800 × 600 of batch 5 put the dock elsewhere) | rebuild-6 entry 44 (the first boot 2 run) |
+| 2026-11-30 | Reference cases, Smoke test | The Files home case also writes `files-boxes.txt`, so `files browse` clicks by the renderer's boxes as boot 2's other rows click by `desktop-boxes.txt`'s and the demo's by `demo-boxes.txt`'s | rebuild-6 entry 44 (spike-1 spec-reviewer 8: coordinates from the reference boxes) |

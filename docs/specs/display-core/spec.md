@@ -320,6 +320,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   is focused the host pointer is hidden over it, so only the scene's cursor
   shows.
   The serial terminal keeps its shell.
+  Now: desktop R36, R70 (the scene is under the desktop's menu bar and
+  dock, the card staying the background behind every window).
 
 ### Testing
 
@@ -348,6 +350,10 @@ tasks, and the developer through `make run` and `make smoke-test`.
   Now: toolkit-demo R71 (the second boot's steps after `frame time at
   scale 2` are the demo's rows of toolkit-demo's Smoke test, before
   `powers off`).
+  Now: desktop R70, Smoke test (the second boot's rows gain the desktop's:
+  `desktop shown` and `dock launch` before `frame time at scale 2`, and the
+  rows from `demo relaunch` to `hung quit` before `worker frame times`; the
+  first boot gains `desktop identity` and `user folders`).
 - **R44:** A smoke step's screendump comparison polls QEMU's `screendump`
   until a screen match with its reference image or its time limit. On a
   failure, it keeps the last screendump as
@@ -751,6 +757,8 @@ box from `scene-boxes.txt` is doubled:
 
 Now: toolkit-demo Smoke test (the second boot clicks the demo's `Count` button and checks the record's title `Demo`).
 
+Now: desktop Smoke test (the title is `Toolkit Demo`, the demo is started by a click on its tile before this row, and the second boot's other rows are the desktop's own).
+
 ## Quality requirements
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
@@ -991,3 +999,4 @@ None.
 | 2026-11-26 | Smoke test | The introduction gains a `Now: toolkit-demo R71` line: the second boot's window is the demo's, and the demo's rows follow. | toolkit-demo R68 (build batch 7, entry 7.8). |
 | 2026-11-27 | Smoke test | The second boot's row gains a `Now: toolkit-demo` line: it clicks the demo's `Count` button and checks the title `Demo`. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 2). |
 | 2026-11-28 | Theme file | A `Now: desktop R59` line: `missing role` also names the desktop's additions, after toolkit-demo's. | desktop R67 (rebuild-1 entry 8). |
+| 2026-11-30 | R40, R43, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop over the card; the second boot's rows gain the desktop's, and the demo's title is `Toolkit Demo`. | desktop R67 (rebuild-6 entries 43, 44 and 47). |

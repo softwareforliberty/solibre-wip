@@ -531,11 +531,18 @@ desktop and later GUI tasks, and the developer through `make run` and
   every behaviour of R11 to R58 but R39 (QEMU's mouse gives no finger
   scrolls), and of R72 to R75, working under the host's mouse and
   keyboard.
+  Now: desktop R63, R70 (`make run` ends showing the desktop, and the demo's
+  window opens from its tile in the dock).
 - **R64:** The README says `make run` shows the demo, and its layout section
   names `src/org.solibre.toolkit/`, `src/org.solibre.demo/` and the
   folders of [Vendored libraries](#vendored-libraries).
+  Now: desktop R63: the README says `make run` shows the desktop and how to
+  launch the apps, and its layout section also names `src/org.solibre.desktop/`
+  and `src/org.solibre.files/`.
 - **R65:** scene-workers' and display-core's smoke steps and references of
   boot 1 pass unchanged but for R68's edits.
+  Now: desktop R70: they run with the desktop, which the startup file starts,
+  and their references are taken again.
 - **R66:** `src/org.solibre.toolkit/docs/`, `src/org.solibre.demo/docs/` and
   `src/org.solibre.display/docs/` each hold `README.md`, `tutorial.md`,
   `how-to.md`, `reference.md` and `explanation.md`, as
@@ -591,6 +598,10 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R71:** Boot 2 runs the rows of [Smoke test](#smoke-test) after
   `frame time at scale 2`, its references taken and compared as that
   section says.
+  Now: desktop R70, Smoke test: the demo's window is opened by `dock launch`
+  before `frame time at scale 2`, its references are taken again with the
+  bar and the dock on screen, and `demo frozen` and `demo killed` gain the
+  checks Smoke test says.
 
 ## Interfaces
 
@@ -989,6 +1000,13 @@ its check that two screendumps are equal, `demo animates` excepted. With
 screendumps only once that field's caret has stopped blinking, shown
 (R28), so each reference holds the caret shown.
 
+Now: desktop Smoke test (the window's title is `Toolkit Demo`; `dock launch`
+opens it before `frame time at scale 2`; `demo frozen` also clicks the bar's
+`Toolkit Demo` title once `frozen-marked` is taken and passes on
+`frozen-menu` within 5 seconds, then sends Escape; `demo killed` also passes
+only when `core/apps` loses the demo within 5 seconds; the demo references
+are taken again with the bar and the dock on screen).
+
 | Label | Sends | Passes when |
 | --- | --- | --- |
 | `demo shown` | screendumps | `demo-shown` (count 10) within 30 seconds |
@@ -1192,3 +1210,4 @@ None.
 | 2026-11-29 | R54, Toolkit API | A `Now: desktop R50` line on R54 (the menus and `set-app` join the replay) and a note on the `Image` row (`Alpha`, `SetIcon`) | desktop R67 (rebuild-4 entries 30 and 31). |
 | 2026-11-29 | Toolkit API, Accessibility roles | `Now: desktop R67` notes on the `Window` and `Button` rows (the calls entry 32 adds) and under the accessibility roles (the four new ones) | desktop R67 (rebuild-4 entry 32). |
 | 2026-11-30 | R4, R58, Demo window, Edition layout | `Now: desktop R57, R58, R60` lines: the demo's manifest names `Toolkit Demo` and its icon, its window is titled `Toolkit Demo`, `reopen` opens its window again, and the image's `demo.app` icons and Files' bundle | desktop R67 (rebuild-5 entry 41). |
+| 2026-11-30 | R63, R64, R65, R71, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop, the README says so and names the new bundles, boot 1 runs with the desktop, and boot 2 opens the demo by its tile and gains `frozen-menu` and the `core/apps` check. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
