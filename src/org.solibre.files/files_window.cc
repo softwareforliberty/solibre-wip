@@ -155,7 +155,11 @@ bool FilesWindow::Open() {
   }
   window_ = &made->get();
   window_->OnClose([this] {
-    // The window goes at the end of this turn; its owner is told after it.
+    // The window goes at the end of this turn; its owner is told after it,
+    // once, however the close came.
+    if (window_ == nullptr) {
+      return true;
+    }
     window_ = nullptr;
     application_->Post([this] { on_closed_(*this); });
     return true;
@@ -390,7 +394,9 @@ std::unique_ptr<toolkit::Widget> FilesWindow::BuildRow(
 // selection, in place.
 void FilesWindow::RowClicked(const std::shared_ptr<ListRecord> &record,
                              std::uint32_t at) {
-  if (record != record_) {
+  // Nothing after the close, and nothing for a list the folder has left.
+  if (window_ == nullptr || record != record_ ||
+      record->listing != browser_.Shown()) {
     return;
   }
   if (browser_.Click(at, clock_->NowMs())) {
@@ -424,7 +430,7 @@ void FilesWindow::Restyle() {
 }
 
 void FilesWindow::OnKey(const toolkit::Key &key) {
-  if (!key.pressed) {
+  if (!key.pressed || window_ == nullptr) {
     return;
   }
   if (key.keysym == kUp) {
@@ -445,7 +451,8 @@ void FilesWindow::OnKey(const toolkit::Key &key) {
 // A refresh after the handler that asked for it has returned, once however
 // many handlers asked.
 void FilesWindow::RefreshAfter() {
-  if (refreshing_) {
+  // After the close the owner destroys the window, which a refresh would meet.
+  if (refreshing_ || window_ == nullptr) {
     return;
   }
   refreshing_ = true;

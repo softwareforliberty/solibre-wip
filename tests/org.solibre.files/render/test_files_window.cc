@@ -712,6 +712,60 @@ void TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing() {
   Expect(rig.Loop().Rejected().empty());
 }
 
+// Covers: desktop R52: a window that has begun to close tells its owner once,
+// however it was closed, and acts on nothing that reaches it after.
+void TestAWindowClosedTwiceTellsItsOwnerOnce() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    rig.window->Close();
+    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+  });
+  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
+// Covers: desktop R52, R55: a key or a click that reaches a window after its
+// close does nothing, so it asks for no refresh of a window about to go.
+void TestAKeyAfterTheCloseOpensNothing() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, 3);
+  });
+  std::size_t reads = 0;
+  rig.Loop().Then([&rig, &reads] {
+    reads = rig.folders.reads.size();
+    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+    Press(rig, kReturn);
+  });
+  rig.Loop().Then([&rig, &reads] {
+    Expect(rig.closed == 1);
+    Expect(rig.folders.reads.size() == reads);
+  });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
+// Covers: desktop R55: two clicks on a folder's row that reach Files in one
+// turn, before the first's restyle is committed, open the folder.
+void TestTwoClicksInOneTurnOpenTheFolder() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    rig.clock.now = 1000;
+    ClickRow(rig, 3);
+    rig.clock.now = 1017;
+    ClickRow(rig, 3);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(ToolbarShows(rig, "Music"));
+    Expect(rig.folders.reads.back() == kHome + "/music");
+  });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -728,5 +782,8 @@ int main() {
   TestHomeEmptyAndErrorMatchTheirReferences();
   TestTheSmokeTestsFilesBoxesAreThoseItClicks();
   TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing();
+  TestAWindowClosedTwiceTellsItsOwnerOnce();
+  TestAKeyAfterTheCloseOpensNothing();
+  TestTwoClicksInOneTurnOpenTheFolder();
   return check_status();
 }

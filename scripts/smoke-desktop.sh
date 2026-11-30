@@ -307,8 +307,12 @@ smoke::press_return_until() {
 
 #######################################
 # Click the middle of a named box of Files' window, then press Return when a
-# second argument is given (a double click's second press comes more than
-# 500 ms after the first under emulation, so a click and Return open a folder).
+# second argument is given. Two clicks 17 ms apart opened nothing in a real
+# run (Files times a click when it handles it, not when it was made, so a
+# worker that is busy restyling the row makes the second one late: the spec's
+# change log, Smoke test), so a click and Return open a folder here. The
+# native case that two clicks in one turn open it is
+# TestTwoClicksInOneTurnOpenTheFolder in test_files_window.cc.
 # Arguments:
 #   The box's name and optionally `enter`.
 #######################################
