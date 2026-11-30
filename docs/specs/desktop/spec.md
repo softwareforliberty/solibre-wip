@@ -307,7 +307,9 @@ developer through `make run` and `make smoke-test`.
 - **R28:** A menu of an app that is not responding, paused (`SIGSTOP`) or
   gone still
   opens, and its items still pick: About and Quit act at once, and a
-  `picked` or `settings` waits for the app.
+  `picked` or `settings` waits for the app. A busy or hung app keeps one
+  each of `quit`, `reopen` and `settings`, and up to 32 `picked`, in order;
+  a later pick is dropped, as is a second of the others.
 - **R29:** The core takes each of these key presses, with its repeats and
   release, before the focused window would get it, so they act on an app
   that is not responding: Super+Q, quitting the focused app; Super+W,
@@ -814,6 +816,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | Unidentified connections | 8 of the core's 16 app connections (R8) |
 | The desktop's connection, worker and process | one each, counted in none of scene-workers' 16s, so the core holds 16 app connections and the helper 16 workers and 16 apps besides them (R7) |
 | About windows | one open (R39) |
+| Messages kept for a busy or hung app (R28) | one each of `quit`, `reopen` and `settings`, and up to 32 `picked`; a later `picked`, or a second of the others, is dropped |
 
 ### Messages
 
@@ -1129,3 +1132,4 @@ None.
 | 2026-11-30 | Reference cases | `desktop scale 2` is drawn on the smoke boot's own screen, 1280 × 800 units, so its boxes are the tiles, titles and items where boot 2 clicks them (the 800 × 600 of batch 5 put the dock elsewhere) | rebuild-6 entry 44 (the first boot 2 run) |
 | 2026-11-30 | Reference cases, Smoke test | The Files home case also writes `files-boxes.txt`, so `files browse` clicks by the renderer's boxes as boot 2's other rows click by `desktop-boxes.txt`'s and the demo's by `demo-boxes.txt`'s | rebuild-6 entry 44 (spike-1 spec-reviewer 8: coordinates from the reference boxes) |
 | 2026-11-30 | App interface (`app-state`), Messages (`kWindowTooSmall`), R53, Open questions | `app-state`'s `windows` reads 0 to 256, as the user's decision and the protocol have it; `kWindowTooSmall` names its floors; R53 points to scene-workers' Limits; the three decisions under Open questions move to Assumptions | rebuild-1 (spec-reviewer 1, 7, 8, 9: spec faults) |
+| 2026-11-30 | R28, Limits | R28 gains the clause, and Limits the row, for the messages kept for a busy or hung app: one each of `quit`, `reopen` and `settings`, up to 32 `picked`, later ones dropped. This writes down the cap the code has. User decision | The user, 2026-11-30 (rebuild-1 spec-reviewer 2) |
