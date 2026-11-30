@@ -95,7 +95,9 @@ could affect, so a typical commit's run takes minutes:
   the build image changes.
 
 While you work, `scripts/test-one <test>...` runs only the tests you name,
-in seconds: a bats file, a Python test file or folder, a test program such
+in seconds: a bats file, or one of its tests as
+`tests/scripts/check_mode.bats::<test name>`, a Python test file or folder,
+a test program such
 as `udev-core/test_input_id`, or a C or C++ file. A source stands for every
 test program that compiles it, and a header for every one whose objects
 include it in the gate's last build. Its programs build in a folder of

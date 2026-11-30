@@ -1,5 +1,7 @@
 # Covers: gate-speed R9, R15
 
+bats_require_minimum_version 1.5.0
+
 # scripts/test-one sends each test it's given to the runner for its kind. The
 # containers are stand-ins that record what they were asked to run.
 
@@ -53,6 +55,24 @@ setup() {
   [[ "${status}" -eq 0 ]]
   grep -q "^docker run --rm --name myfoss-os-test-one-p$$ --network none .* image bats tests/scripts/check_mode.bats$" \
     "${calls}"
+}
+
+@test "one bats test runs alone, by its name, anchored and escaped" {
+  bats_file="${BATS_TEST_TMPDIR}/names.bats"
+  printf '@test "a (b).c* [d]" {\n  true\n}\n' >"${bats_file}"
+  run main "${bats_file}::a (b).c* [d]"
+  [[ "${status}" -eq 0 ]]
+  grep -q -F -- "image bats --filter ^a \(b\)\.c\* \[d\]$ ${bats_file}" \
+    "${calls}"
+}
+
+@test "a bats test the file doesn't have fails, naming it, before any run" {
+  bats_file="${BATS_TEST_TMPDIR}/names.bats"
+  printf '@test "there" {\n  true\n}\n' >"${bats_file}"
+  run main tests/scripts/check_mode.bats "${bats_file}::missing"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"no test 'missing' in ${bats_file}"* ]]
+  run ! grep -q 'docker run' "${calls}"
 }
 
 @test "test-one names its containers after itself" {

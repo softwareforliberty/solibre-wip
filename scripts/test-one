@@ -9,6 +9,8 @@
 #
 # A test is one of:
 #   a bats file, such as tests/scripts/check_mode.bats;
+#   one test of a bats file, by its name after "::", such as
+#     'tests/scripts/check_mode.bats::a commit runs every check';
 #   a Python test file, or a folder of them under tests/, such as
 #     tests/pathgen;
 #   a test program, such as udev-core/test_input_id;
@@ -81,6 +83,14 @@ run_bats() {
     -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}:/os" -w /os "${IMAGE}" bats "$@"
 }
 
+# Prints the bats filter that matches only the test named: the name with
+# every character special to a regular expression escaped, anchored.
+bats_filter() {
+  local escaped
+  escaped="$(printf '%s' "$1" | sed 's/[][\\.^$*+?(){}|]/\\&/g')" || return
+  printf '^%s$\n' "${escaped}"
+}
+
 # Runs the given Python test files or folders, quietly.
 run_python() {
   dev_obj /opt/solibre-python/bin/python -m pytest -q -p no:cacheprovider "$@"
@@ -95,11 +105,19 @@ main() {
     return
   fi
   local test found known
-  local -a bats=() python=() programs=()
+  local -a bats=() bats_one_files=() bats_one_names=() python=() programs=()
   local -A wanted=()
   known=" $(list_programs | cut -d ' ' -f 1 | tr '\n' ' ') "
   for test; do
     case "${test}" in
+      *.bats::*)
+        # bats exits 1 both for a failing test and for a filter that
+        # matches none, so a name the file lacks is caught here.
+        grep -q -F -- "@test \"${test#*::}\"" "${test%%::*}" 2>/dev/null \
+          || die "no test '${test#*::}' in ${test%%::*}"
+        bats_one_files+=("${test%%::*}")
+        bats_one_names+=("${test#*::}")
+        ;;
       *.bats) bats+=("${test}") ;;
       *.py) python+=("${test}") ;;
       *.c | *.cc | *.h)
@@ -133,6 +151,11 @@ main() {
   if ((${#bats[@]} > 0)); then
     run_bats "${bats[@]}" || status=1
   fi
+  local i
+  for i in "${!bats_one_files[@]}"; do
+    run_bats --filter "$(bats_filter "${bats_one_names[i]}")" \
+      "${bats_one_files[i]}" || status=1
+  done
   if ((${#python[@]} > 0)); then
     run_python "${python[@]}" || status=1
   fi
