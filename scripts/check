@@ -146,6 +146,7 @@ declare -grA SLOW_BATS=(
     :(exclude)src/org.solibre.display/device-helper
     :(exclude)src/org.solibre.display/helper-common
     :(exclude)src/org.solibre.display/process-helper
+    :(exclude,glob)src/org.solibre.display/protocol/*.kdl
     :(exclude)src/org.solibre.display/display-core
     :(exclude)src/org.solibre.display/drawing
     :(exclude)src/org.solibre.display/render

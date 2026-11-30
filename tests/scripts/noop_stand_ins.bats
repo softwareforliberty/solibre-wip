@@ -133,3 +133,60 @@ run_stand_ins() {
   run_stand_ins "${BATS_TEST_TMPDIR}/other"
   diff -r "${BATS_TEST_TMPDIR}/real" "${BATS_TEST_TMPDIR}/other"
 }
+
+# Makes the folder given a copy of src/, with the tests/ folder the stand-ins
+# write beside it, replacing any copy already there.
+fresh_copy() {
+  rm -rf "$1"
+  mkdir -p "$1/tests"
+  cp -R src "$1/"
+}
+
+# Succeeds when the given files of src/ are replaced whole: overwriting them
+# in a fresh copy, then running the stand-ins, gives the same tree as the
+# stand-ins give the checkout's, in "${BATS_TEST_TMPDIR}/real".
+replaced_whole() {
+  local copy="$1" file
+  shift
+  fresh_copy "${copy}"
+  for file; do
+    printf 'not the checkout'"'"'s\n' >"${copy}/${file}"
+  done
+  run_stand_ins "${copy}"
+  diff -r -q "${BATS_TEST_TMPDIR}/real" "${copy}" >/dev/null
+}
+
+# Covers: gate-speed-2 R10
+@test "every file of src/ the stand-ins replace whole is under a left-out path" {
+  local file path copy="${BATS_TEST_TMPDIR}/copy" candidates=() missing=()
+  local -A left=()
+  stand_ins >"${BATS_TEST_TMPDIR}/stand-ins.sh"
+  # shellcheck source=/dev/null
+  source "${BATS_TEST_TMPDIR}/stand-ins.sh"
+  for path in "${left_out[@]}"; do
+    while read -r file; do
+      left[${file}]=1
+    done < <(files_under "${path}")
+  done
+  fresh_copy "${BATS_TEST_TMPDIR}/real"
+  run_stand_ins "${BATS_TEST_TMPDIR}/real"
+  # A candidate is a file outside the left-out paths that the stand-ins
+  # removed or changed.
+  while read -r file; do
+    [[ -z "${left[${file}]+set}" ]] || continue
+    cmp -s "${file}" "${BATS_TEST_TMPDIR}/real/${file}" \
+      || candidates+=("${file}")
+  done < <(find src -type f)
+  ((${#candidates[@]} > 0)) || return 0
+  if replaced_whole "${copy}" "${candidates[@]}"; then
+    missing=("${candidates[@]}")
+  else
+    for file in "${candidates[@]}"; do
+      if replaced_whole "${copy}" "${file}"; then
+        missing+=("${file}")
+      fi
+    done
+  fi
+  printf '%s is replaced whole but not left out\n' "${missing[@]}"
+  ((${#missing[@]} == 0))
+}
