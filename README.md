@@ -176,6 +176,14 @@ every checkout.
   `make prune-checkouts` removes them, and `make prune-checkouts DRY_RUN=1`
   lists them first. It counts the suffixed names of another clone's worktrees on
   the same Docker as orphaned, so don't run it when you keep several clones.
+- **Measuring in a worktree.** A worktree made to time something, such as a
+  spike's baseline, keeps its own image and volumes, so the checkout's
+  builds never skew its timings. Warm it before the first timing: run
+  `make vendor`, which seeds from the main checkout, then each command to be
+  timed once, untimed. Compiles come from the shared `myfoss-os-ccache`, but
+  clang-tidy's cache starts empty, so the first `scripts/check --static`
+  takes up to an hour. Run `make distclean` in it before
+  `git worktree remove`, or `make prune-checkouts` after.
 - **Jobs.** `make build JOBS=4` (also `JOBS=4 scripts/check`) sets the job
   count; give each checkout a lower one, such as `JOBS=2`, when several build at
   once.
