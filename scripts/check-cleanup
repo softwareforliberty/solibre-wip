@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+#
+# Remove what scripts/check started for a throwaway copy of the checkout:
+# every container, volume and image named with the copy's own suffix
+# (scripts/checkout-suffix.sh). vibes runs it in its gate's copy and in
+# rules-bite's, just before removing the copy. A gate copy uses its
+# checkout's image and volumes, which are named with the checkout's suffix,
+# so they stay.
+#
+# Usage: scripts/check-cleanup
+#
+# In a main checkout, whose suffix is empty, or a copy that names itself as
+# its checkout (VIBES_GATE_CHECKOUT), it removes nothing.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/check_cleanup.bats
+
+set -euo pipefail
+
+# Prints the names of the given kind of Docker object (container, volume or
+# image) of this project that end in the suffix given.
+named_with() {
+  local kind="$1" suffix="$2"
+  case "${kind}" in
+    container) docker container ls --all --format '{{.Names}}' ;;
+    volume) docker volume ls --format '{{.Name}}' ;;
+    image) docker image ls --format '{{.Repository}}' ;;
+    *) return 2 ;;
+  esac | grep -x -E "myfoss-os-.*${suffix}" | awk '!seen[$0]++' || true
+}
+
+# Removes every Docker object of the given kind named with the suffix.
+remove_named() {
+  local kind="$1" suffix="$2"
+  local -a found
+  mapfile -t found < <(named_with "${kind}" "${suffix}")
+  ((${#found[@]} > 0)) || return 0
+  case "${kind}" in
+    container) docker container rm -f "${found[@]}" >/dev/null ;;
+    *) docker "${kind}" rm "${found[@]}" >/dev/null ;;
+  esac
+}
+
+main() {
+  cd -- "$(git rev-parse --show-toplevel)"
+  local own checkout=''
+  own="$(sh scripts/checkout-suffix.sh)"
+  [[ -n "${own}" ]] || return 0
+  if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
+    checkout="$(sh scripts/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
+  fi
+  [[ "${own}" != "${checkout}" ]] || return 0
+  # Containers first: a volume or image a container uses can't be removed.
+  remove_named container "${own}"
+  remove_named volume "${own}"
+  remove_named image "${own}"
+}
+
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
