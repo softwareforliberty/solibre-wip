@@ -17,12 +17,19 @@ kernel, the initramfs, the edition image and the disk image inside Docker, and
 boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
 window. Kernel messages also stream to the terminal over serial.
 The window shows the display's themed scene (a card with a text field and a
-Dark/Light button) with the demo's window, `Demo`, over it: a title bar with a
-close button that closes it, a heading, a paragraph, two fields, a button that
-counts clicks, a button that freezes the demo for 10 seconds (its window is
-then marked not responding but still works), a progress bar and a list of 1,000
-rows. You can resize the window. The cursor follows the host pointer, which QEMU
-hides while the window is focused, and you get a Bash prompt on the serial
+Dark/Light button) under the desktop: a menu bar along the top, whose first
+menu, `Solibre`, has About, and whose next shows the focused app's menus, and
+a dock along the bottom with a tile for Files and for Toolkit Demo. Click a
+tile to start the app, or to bring it back; a blue tile runs, a green one is
+the focused app. Files browses your folders. Toolkit Demo has a title bar with
+a close button, a heading, a paragraph, two fields, a button that counts
+clicks, a button that freezes it for 10 seconds (its window is then marked not
+responding but still works), a progress bar and a list of 1,000 rows. An app
+keeps running when its last window closes, and quits from its app menu or with
+Super+Q. On a Mac, Command is Super, and it reaches Solibre only once the
+pointer is in QEMU's window or has clicked in it; before that, Cmd+Q asks to
+quit QEMU. You can resize windows. The cursor follows the host pointer, which
+QEMU hides while the window is focused, and you get a Bash prompt on the serial
 terminal as
 the administrator (uid 0), with the toybox commands. On the serial terminal
 Ctrl-C interrupts the running command, and Ctrl-A then X quits QEMU (closing the
@@ -40,8 +47,8 @@ needs a matching `scale` in that file.
 | `make run` | Build in Docker, boot `build/solibre.img` under UEFI in a QEMU window |
 | `make run-direct` | Build, boot the kernel and initramfs directly, for kernel work |
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
-| `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times and the demo's rows, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
-| `make update-references` | Rewrite the display's offline reference images and the smoke test's scene boxes from the renderer as it is now |
+| `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times and the demo's, the desktop's and Files' rows, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
+| `make update-references` | Rewrite the display's offline reference images and the smoke test's boxes (the scene's, the demo's, the desktop's and Files') from the renderer as it is now |
 | `make update-fuzz-seeds` | Rewrite the fuzzers' seed corpora for the generated decoders from the codecs' test, one real message per id |
 | `make docs` | Build the API pages of each bundle that has a `docs/Doxyfile` into `build/docs/<bundle-id>/html/`; it fails on a public declaration with no doc comment |
 | `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
@@ -247,14 +254,18 @@ every checkout.
   holds the edges the services share.
 - `src/org.solibre.toolkit/` is the app toolkit (C++23, namespace
   `solibre::toolkit`) that builds windows and widgets on the app interface, and
-  `src/org.solibre.demo/` is the demo app built on it, which the display starts
-  at boot; their usage docs are in `src/org.solibre.toolkit/docs/`,
+  `src/org.solibre.demo/` is the demo app built on it, which the dock starts;
+  their usage docs are in `src/org.solibre.toolkit/docs/`,
   `src/org.solibre.demo/docs/` and `src/org.solibre.display/docs/` (the
   toolkit-demo spec in `docs/specs/toolkit-demo/`).
-- `src/org.solibre.desktop/` and `src/org.solibre.files/` are the desktop and
-  the Files app, which so far hold their icons: SVG files in `icons/`, as the
-  demo does, which the build rasterises on the host with `rsvg-convert` and
-  `tools/icongen/` into the PAM files the toolkit reads.
+- `src/org.solibre.desktop/` is the desktop, the menu bar and the dock, which
+  the display's startup file starts, and `src/org.solibre.files/` is Files, the
+  browser of your folders; both are built on the toolkit, and their usage docs
+  are in `src/org.solibre.desktop/docs/` and `src/org.solibre.files/docs/` (the
+  desktop spec in `docs/specs/desktop/`, and `docs/adr/` for its decisions).
+  Their icons, and the demo's, are SVG files in `icons/`, which the build
+  rasterises on the host with `rsvg-convert` and `tools/icongen/` into the PAM
+  files the toolkit reads.
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

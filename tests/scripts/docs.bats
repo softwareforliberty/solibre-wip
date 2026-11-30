@@ -209,3 +209,64 @@ toolkit_tree() {
 
   [[ -s "${work}/ran" ]]
 }
+
+# Covers: desktop R64
+@test "the desktop's and Files' folders each hold the five pages, and each README links the other four" {
+  local bundle page
+  for bundle in desktop files; do
+    for page in README tutorial how-to reference explanation; do
+      [[ -s "${repo}/src/org.solibre.${bundle}/docs/${page}.md" ]]
+    done
+    for page in tutorial how-to reference explanation; do
+      grep -qF "(${page}.md)" "${repo}/src/org.solibre.${bundle}/docs/README.md"
+    done
+    grep -qF '(../../../docs/specs/desktop/spec.md)' "${repo}/src/org.solibre.${bundle}/docs/README.md"
+    grep -qF '(../../../docs/specs/desktop/design.md)' "${repo}/src/org.solibre.${bundle}/docs/README.md"
+    grep -qF '(../../../docs/README.md)' "${repo}/src/org.solibre.${bundle}/docs/README.md"
+  done
+}
+
+# Covers: desktop R64
+@test "docs/README.md links every page of the desktop and of Files, this spec's folder and the decision records" {
+  local bundle page record
+  for bundle in desktop files; do
+    for page in README tutorial how-to reference explanation; do
+      grep -qF "(../src/org.solibre.${bundle}/docs/${page}.md)" "${repo}/docs/README.md"
+    done
+  done
+  grep -qF '(specs/desktop/)' "${repo}/docs/README.md"
+  for record in "${repo}"/docs/adr/*.md; do
+    grep -qF "(adr/$(basename "${record}"))" "${repo}/docs/README.md"
+  done
+}
+
+# Covers: desktop R64, R63
+@test "every link between the new pages and to the specs points at a file that exists" {
+  local page target
+  for page in "${repo}"/src/org.solibre.desktop/docs/*.md "${repo}"/src/org.solibre.files/docs/*.md \
+    "${repo}"/docs/README.md; do
+    while IFS= read -r target; do
+      [[ -e "$(dirname "${page}")/${target%%#*}" ]]
+    done < <(grep -oE '\]\([^)#]+(#[^)]*)?\)' "${page}" | sed -E 's/^\]\(//; s/\)$//' | grep -vE '^(https?:|mailto:)')
+  done
+}
+
+# Covers: desktop R64
+# shellcheck disable=SC2016 # The patterns hold backticks, which the pages do.
+@test "the display, demo and toolkit pages no longer say the demo is titled Demo or started by the startup file" {
+  run grep -rnE 'titled `Demo`|titled `Demo \(|startup file starts (only )?the demo|`app "org.solibre.demo"`.*(demo|Demo)' \
+    "${repo}/src/org.solibre.demo/docs" "${repo}/src/org.solibre.toolkit/docs" \
+    "${repo}/src/org.solibre.display/docs"
+
+  [[ "${status}" -eq 1 ]]
+  grep -qF 'Toolkit Demo' "${repo}/src/org.solibre.demo/docs/reference.md"
+}
+
+# Covers: desktop R64, R53
+@test "Files' docs say it has no window limit of its own, the display's 256 windows and the 64 MiB pixel budget" {
+  grep -qiE 'no limit of its own|none of its own' "${repo}/src/org.solibre.files/docs/how-to.md"
+  grep -qF '256' "${repo}/src/org.solibre.files/docs/how-to.md"
+  grep -qF '64 MiB' "${repo}/src/org.solibre.files/docs/how-to.md"
+  grep -qF '256' "${repo}/src/org.solibre.files/docs/reference.md"
+  grep -qF '64 MiB' "${repo}/src/org.solibre.files/docs/reference.md"
+}

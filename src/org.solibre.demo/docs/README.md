@@ -3,11 +3,13 @@
 For anyone running it. The demo is a window that shows what the toolkit and
 its scene worker do: layout, text in several scripts, buttons, fields,
 scrolling, a long list, an animation, resizing, and what happens when the app
-stops answering. It is also the app the second smoke boot starts.
+stops answering. It is also the app the second smoke boot opens from the dock.
 
-`make run` boots the OS in QEMU; the display's startup file starts the demo, so
-its window shows over the card. The demo takes no option and runs under the
-identity it was started with.
+`make run` boots the OS in QEMU, and the desktop's dock has a tile for the demo,
+named Toolkit Demo. Click it and the window opens; the startup file starts only
+the desktop. The demo takes no option and runs under the identity it was started
+with. Closing its window leaves it running, as every app does; its tile opens the
+window again.
 
 ## The pages
 

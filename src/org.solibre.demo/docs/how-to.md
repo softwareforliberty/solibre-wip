@@ -3,7 +3,7 @@
 ## Freeze the demo
 
 Click `Freeze for 10 seconds`. The demo's event loop blocks for 10 seconds.
-Within 5 or 6 seconds the title becomes `Demo (not responding)` and its bar
+Within 5 or 6 seconds the title becomes `Toolkit Demo (not responding)` and its bar
 changes colour. The window still works: the buttons light up, the fields take
 typing, the list scrolls (rows not built yet show placeholders), the progress
 bar moves. After 10 seconds the demo answers, the mark goes, and what you did

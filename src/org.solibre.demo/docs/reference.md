@@ -2,8 +2,9 @@
 
 ## The window
 
-Titled `Demo`, 560 by 640 units, at least 360 by 480, resizable. The root is a
-column with the card's padding and gap.
+Titled `Toolkit Demo`, 560 by 640 units, at least 360 by 480, resizable. The root
+is a column with the card's padding and gap. The app's manifest is
+`app id="org.solibre.demo" name="Toolkit Demo" entry="demo" icon="demo"`.
 
 | Part | Content |
 | --- | --- |
@@ -30,9 +31,15 @@ column with the card's padding and gap.
 
 ## Running it
 
-The demo is started by the display's startup file, `app "org.solibre.demo"`,
-through the process helper, under the `app` identity. It takes no option.
-It is at `applications/demo.app/demo` in the image.
+The demo is started by the display, through the process helper, under the `app`
+identity, when its tile in the dock is clicked or a startup file's
+`app "org.solibre.demo"` names it. It takes no option. It is at
+`applications/demo.app/demo` in the image.
+
+Closing its window leaves the demo running, as for any app: its tile stays and a
+click on it, or `reopen`, opens the window again in its initial state. Its app
+menu is the desktop's own, with `About Toolkit Demo` and `Quit Toolkit Demo`; it
+has no further menus and no Settings.
 
 ## Limits
 

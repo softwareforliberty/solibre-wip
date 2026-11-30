@@ -28,10 +28,28 @@ which span bundles, stay here.
   [how-to guides](../src/org.solibre.display/docs/how-to.md),
   [reference](../src/org.solibre.display/docs/reference.md) and
   [explanation](../src/org.solibre.display/docs/explanation.md).
+- [The desktop](../src/org.solibre.desktop/docs/README.md), for users and app
+  authors:
+  [tutorial](../src/org.solibre.desktop/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.desktop/docs/how-to.md),
+  [reference](../src/org.solibre.desktop/docs/reference.md) and
+  [explanation](../src/org.solibre.desktop/docs/explanation.md).
+- [Files](../src/org.solibre.files/docs/README.md), for its users:
+  [tutorial](../src/org.solibre.files/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.files/docs/how-to.md),
+  [reference](../src/org.solibre.files/docs/reference.md) and
+  [explanation](../src/org.solibre.files/docs/explanation.md).
 
 ## Architecture
 
 - [The GUI](architecture/gui.md).
+
+## Decisions
+
+Why the system is built as it is, one record for each decision, in `adr/`:
+
+- [0001 App connections are made by the core](adr/0001-app-connections-made-by-the-core.md)
+- [0002 Icons are build-time PAM rasters](adr/0002-icons-are-build-time-pam-rasters.md)
 
 ## Specs
 
@@ -40,6 +58,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [blockdev-failed-path](specs/blockdev-failed-path/)
 - [config-server](specs/config-server/)
 - [console-shell](specs/console-shell/)
+- [desktop](specs/desktop/)
 - [display-core](specs/display-core/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [gate-speed](specs/gate-speed/)

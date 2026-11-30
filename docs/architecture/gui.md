@@ -29,7 +29,7 @@ From the hardware up:
 | Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and server-side behaviours; draws its windows into shared buffers |
 | Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps widgets and turns them into scene descriptions and protocol messages |
 | Apps | one process each | App logic: what a click does, what text means |
-| Desktop | `org.solibre.desktop`, privileged clients | Panel, launcher and notifications, as ordinary clients with extra rights |
+| Desktop | `org.solibre.desktop`, one client with extra rights | The menu bar and the dock, drawn from what the core tells it of the apps and the focused app's menus |
 
 The display core and the scene workers together are the display server.
 The server draws every pixel of the UI; apps describe it.
@@ -114,7 +114,8 @@ the app's job, so a hung app's button lights up but does nothing.
   While everything runs as uid 0, an app could `ptrace` the core or read
   any worker's memory, which would defeat the isolation. So these ids
   come before the GUI. They're a slice of the accounts work: there's no
-  login and no home folder.
+  login. There is one built-in user, `user`, whose home folder, owned by
+  `app`, holds the folders of filesystem-hierarchy.
 - **Init starts services as a given identity:** init can start a service
   as a given uid and gid, with no supplementary groups. Init itself stays
   uid 0.
@@ -170,7 +171,11 @@ the app's job, so a hung app's button lights up but does nothing.
   whose path rules (Landlock) confine it without one.
 - **Sandboxed workers:** a worker drops to a fixed seccomp syscall
   allow-list once it's set up. It holds no files beyond what it was given,
-  no other app's data and no input from other windows. A sandbox helper in
+  no other app's data and no input from other windows. The desktop's worker
+  is the one exception to "no other app's data": it holds only the found
+  apps, their states and window counts, the focused app's menus and
+  Settings state, and `dismiss`, nothing more; it stays sandboxed, and the
+  core validates everything it sends. A sandbox helper in
   `src/` does the dropping, for use by any of our processes.
 - **The core trusts no worker:** it validates every size, count and
   buffer a worker sends, since a compromised worker is untrusted.
@@ -191,9 +196,9 @@ the app's job, so a hung app's button lights up but does nothing.
   - each window comes back in place, with its app still running.
 
 - **Leftovers in M1:** until M2 lets workers outlive the core, the process
-  helper ends every `display-worker` and `app` process when the core's
+  helper ends every `display-worker`, `app` and `desktop` process when the core's
   connection ends or it is told to stop, and init ends the `display`
-  identity's processes before it restarts the core, and all three
+  identity's processes before it restarts the core, and all four
   identities' before it gives `tty1` a shell. A restart of a helper alone
   is preceded by no sweep.
 
@@ -240,10 +245,11 @@ no protocol change.
 - **Windows:** floating, moved and resized like macOS. The server draws
   the decorations, so they're always themed and a hung app can always be
   closed. Snapping and tiling come later.
-- **App lifecycle:** apps are bundles under `/applications` with a
-  `manifest.kdl` that gives their id, name, icon and entry point. The
-  desktop's launcher starts them, and the core starts each one's worker
-  when it connects.
+- **App lifecycle:** apps are bundles under `/applications` (and the
+  edition's) with a `manifest.kdl` that gives their id, name, icon and entry
+  point. The core finds them at its start, starts them through the process
+  helper (the desktop's dock asks it to) and knows each by its manifest, and
+  starts each one's worker as it connects.
 
 ## Desktop
 
@@ -356,7 +362,7 @@ before 5 merged.
   through its own gid with no supplementary group; `workers/`
   (display-worker:display, 2770), which the core empties at its start, holds
   the reconnect socket each `display-worker` binds as `<pid>`; and the core's
-  `windows` file sits in `core/`.
+  `windows` file sits in `core/`, beside the core's `apps` file.
 
 ## Deferred
 
@@ -364,3 +370,12 @@ before 5 merged.
 - SVG drawn at run time, by lunasvg with plutovg or by ThorVG, each to be
   checked against the `-fno-exceptions -fno-rtti` runtime.
 - The live theme switch, which left M1's list.
+- Logins, accounts, more than one user, and the user's `library`,
+  `applications` and `components` folders; installing apps.
+- Minimising and hiding apps, Force Quit and Settings windows of the
+  system, a clock and status items in the menu bar, keyboard navigation of
+  menus, submenus, checked items, and dragging from a title into a menu.
+- Arranging, pinning or removing tiles, names shown on hover, launch
+  animations, and a translucent or rounded dock.
+- In Files: opening files, dates, live updates, going above the home
+  folder, copying, moving, renaming, deleting, and icon and column views.

@@ -1,0 +1,42 @@
+# Explanation
+
+## What Files is for
+
+Solibre has one built-in user with no login, and a home folder with seven folders
+in it. Files is how you see it. It is deliberately simple: a Finder-like list of a
+folder, a sidebar of places and a history. It is also the first real app on the
+desktop, so it exercises what the desktop gives an app: a manifest and an icon in
+its bundle, a `File` menu declared through the toolkit, Super shortcuts,
+`reopen`, many windows in one process and icons drawn from the build's rasters.
+
+## One process, many windows
+
+Files is application-centric like every app here: one process, and each window is a
+view onto its own folder with its own history. Closing the last window leaves Files
+running in the dock; `reopen`, which the dock's tile sends, opens a new window on the
+home folder. Files sets no limit of its own on windows. The display allows an app
+connection 256, and the toolkit refuses a window that would pass the display's 64 MiB
+of window pixels, so a refused window only means nothing opens: the windows that
+exist, and Files, carry on. (The user chose this over a count limit of Files' own.)
+
+## Why only the home folder
+
+Files shows the home folder and what is below it, and cannot go above it. The
+built-in user's folders are owned by the `app` identity with mode 0700, so only the
+apps can read them, and the rest of the file system is not Files' business. Going
+above the home folder, copying, moving, renaming, deleting and opening a document
+are left for later tasks (the text editor opens a text file from Files).
+
+## Why the list builds only the rows it shows
+
+A folder can hold 10,000 entries, and a list asks its builder for a row only when it
+is on screen. Files keeps a record of each row it has built and forgets it when the
+list drops the row, so selecting a row restyles the old and new rows in place and
+rebuilds nothing. Files reads at most 10,000 entries, in the order the file system
+gives them, and says so when there are more.
+
+## Why names are sorted the dock's way
+
+Folders first, then everything else, each by name with ASCII letters lowered and
+compared by code point, then by the name itself. It is the order the dock uses for
+apps, and it needs no locale, which the OS does not have yet.

@@ -69,11 +69,13 @@ an `Error` and changes nothing; here the text is short enough that none can.
 
 ## 5. Run
 
-Put `return application.Run();` last. In this first milestone the display's
-startup file starts only the demo (`app "org.solibre.demo"`) and the test
-client, so an app of your own is run in place of the demo, or in a test over
-the fake platform; the window then appears. Closing it does not end `Run`: the app
-runs until it calls `Quit` or the desktop asks it to quit.
+Put `return application.Run();` last. The display's startup file starts only the
+desktop; apps are found by their manifests in `applications/` and started from
+the dock, so an app of your own needs a bundle with a `manifest.kdl`
+(`app id="..." name="..." entry="..."`) and an icon, or it is run in a test over
+the fake platform. Closing its window does not end `Run`: the app runs until it
+calls `Quit`, or the desktop's Quit menu item or Super+Q asks it to quit
+(`OnQuit`).
 
 Next, the [how-to guides](how-to.md) show a list, an animation and an
 amending edit, and the [reference](reference.md) lists every call.

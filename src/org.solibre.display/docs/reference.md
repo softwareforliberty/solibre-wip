@@ -34,8 +34,8 @@ and `missing role`. Only the first is reported.
 ## Startup file
 
 `/library/settings/machine/org.solibre.display/startup.kdl`, KDL v2, read once.
-Nodes: `app "org.solibre.demo"` (at most once) and `test-client "<title>"`; at
-most 8 in all.
+Nodes: `desktop` (at most once), `app "<app id>"` (at most once for each id) and
+`test-client "<title>"`; at most 8 in all. The shipped file holds only `desktop`.
 
 ## Settings
 
@@ -49,7 +49,17 @@ Messages, by direction. From the worker: `session`, `region`, `key`, `focus`,
 `join`, `create-window`, `destroy-window`, `node-add`, `node-remove`, `set-box`,
 `set-text`, `set-surface`, `set-region`, `set-button`, `set-scroll`, `set-list`,
 `set-field`, `set-transition`, `animate`, `stop-animation`, `commit`, `pong`.
-The schema is `src/org.solibre.display/protocol/app.kdl`.
+Version 3 adds, from the worker, `environment`, `hovered`, `picked`, `settings`,
+`quit` and `reopen`; from the app, `set-menu`, `remove-menu`, `set-app` and
+`set-title`; and the desktop's own, which only its connection sends or gets:
+`found-app`, `app-state`, `focused-app`, `focused-menu`, `focused-menus-end`,
+`dismiss`, `activate`, `quit-app`, `open-settings`, `pick` and `raise-window`.
+`create-window` gains a `kind` (`normal`, `bar`, `dock` or `menu`), and
+`set-surface` an `alpha` mode. The schema is
+`src/org.solibre.display/protocol/app.kdl`.
+
+The core also keeps `core/apps` beside `core/windows`: one line for each running
+app, `<app id> <pid> <state> <focused> <windows>`.
 
 | Limit | Value |
 | --- | --- |

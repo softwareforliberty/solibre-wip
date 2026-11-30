@@ -318,10 +318,53 @@
 }
 
 # Covers: scene-workers R62
-@test "the README says make run shows the demo's window over the card, and names the schemas and the generator" {
-  grep -qF "the demo's window, \`Demo\`, over it" README.md
+@test "the README says make run shows the desktop over the card, and names the schemas and the generator" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"under the desktop"* ]]
+  [[ "${text}" != *"the demo's window, \`Demo\`, over it"* ]]
   grep -qF 'src/org.solibre.display/protocol/' README.md
   grep -qF 'tools/protogen/' README.md
+}
+
+# Covers: desktop R63
+@test "the README says how to launch the apps, what Command is, when it reaches Solibre and what Cmd+Q does" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"a dock along the bottom with a tile for Files and for Toolkit Demo"* ]]
+  [[ "${text}" == *"Click a tile to start the app"* ]]
+  [[ "${text}" == *"On a Mac, Command is Super"* ]]
+  [[ "${text}" == *"only once the pointer is in QEMU's window or has clicked in it"* ]]
+  [[ "${text}" == *"Cmd+Q asks to quit QEMU"* ]]
+}
+
+# Covers: desktop R63
+@test "the README's layout section names the desktop and Files bundles and their docs" {
+  grep -qF "\`src/org.solibre.desktop/\`" README.md
+  grep -qF "\`src/org.solibre.files/\`" README.md
+  grep -qF 'src/org.solibre.desktop/docs/' README.md
+  grep -qF 'src/org.solibre.files/docs/' README.md
+}
+
+# Covers: desktop R2
+@test "gui.md settles the desktop's layer, the app lifecycle, the built-in user, the desktop worker's one exception, the apps file and the deferred list" {
+  local text
+  text="$(tr '\n' ' ' <docs/architecture/gui.md | tr -s ' ')"
+
+  [[ "${text}" == *"one client with extra rights"* ]]
+  [[ "${text}" == *"The menu bar and the dock"* ]]
+  [[ "${text}" == *"The core finds them at its start, starts them through the process helper"* ]]
+  [[ "${text}" == *"There is one built-in user, \`user\`"* ]]
+  [[ "${text}" == *"The desktop's worker is the one exception to \"no other app's data\""* ]]
+  [[ "${text}" == *"beside the core's \`apps\` file"* ]]
+  [[ "${text}" == *"\`display-worker\`, \`app\` and \`desktop\` process"* ]]
+  [[ "${text}" == *"Logins, accounts, more than one user"* ]]
+  [[ "${text}" == *"Minimising and hiding apps"* ]]
+  [[ "${text}" == *"Arranging, pinning or removing tiles"* ]]
+  [[ "${text}" == *"In Files: opening files"* ]]
+  [[ "${text}" != *"there's no login and no home folder"* ]]
 }
 
 # Covers: toolkit-demo R64

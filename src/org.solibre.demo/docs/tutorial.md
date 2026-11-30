@@ -6,8 +6,9 @@ takes about five minutes.
 ## 1. Start it
 
 Run `make run`. QEMU opens, the OS boots, and the display shows a card titled
-`Solibre` with a field and a `Dark` button. Over it, at the top left, is the
-demo's window, titled `Demo`.
+`Solibre` with a field and a `Dark` button, a menu bar along the top and a dock
+along the bottom. Click the demo's tile in the dock, the orange one named
+Toolkit Demo. Its window opens at the top left, titled `Toolkit Demo`.
 
 ## 2. Point and click
 

@@ -16,10 +16,12 @@ the worker holds at most 8 distinct files.
 
 ## Start an app at boot
 
-Put `app "org.solibre.demo"` in the startup file, at most once. A
-`test-client "<title>"` node (1 to 64 bytes) starts the test client; at most 8
-nodes in all. Anything else makes the file invalid and prints
-`display-core: <file>: invalid startup file`.
+Put `app "<app id>"` in the startup file, at most once for each id; the core
+activates that found app as a click on its tile does, and an id that names no app
+prints `display-core: <file>: unknown app <id>` and is skipped. The node `desktop`
+starts the desktop, at most once. A `test-client "<title>"` node (1 to 64 bytes)
+starts the test client; at most 8 nodes in all. Anything else makes the file invalid
+and prints `display-core: <file>: invalid startup file`.
 
 ## Set the scale or the keyboard
 

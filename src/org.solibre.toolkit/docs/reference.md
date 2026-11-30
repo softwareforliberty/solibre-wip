@@ -38,14 +38,16 @@ Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
 `kScrollHoldsOne`, `kRowOutOfRange`, `kRowHeld`,
 `kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
 `kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`,
-the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and `kTooManyDesktopWindows`,
-and the rest of `error.h`.
+the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
+`kIconUnreadable`, the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and
+`kTooManyDesktopWindows`, and the rest of `error.h`.
 
 ## Limits
 
 | Limit | Value |
 | --- | --- |
-| Windows per application | 256 |
+| Windows per application | 256, and the 64 Mi device pixels of all its windows (`kTooManyDevicePixels`) |
+| Further menus; items in a menu | 8; 32 |
 | Widgets in a window | 4,096; nested at most 32 deep |
 | Changes before one commit | 4,096 |
 | Text in one widget | 4,096 bytes; 256 KiB in a window |

@@ -24,8 +24,10 @@ accent shows when the machine boots. A mistake makes the display print one line
 
 ## 4. Choose the app
 
-`src/org.solibre.display/startup.kdl` holds `app "org.solibre.demo"`. The core
-starts that app when it starts. Remove the line and the display shows only its
-card.
+`src/org.solibre.display/startup.kdl` holds `desktop`. The core starts the
+desktop, the menu bar and dock, when it starts, and the dock starts the apps. To
+open an app at boot too, add `app "org.solibre.files"`; the core activates it as
+a click on its tile would. Remove the `desktop` line and the display shows only
+its card.
 
 Next, the [how-to guides](how-to.md) add a role and a font.
