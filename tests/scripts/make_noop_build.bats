@@ -69,6 +69,7 @@ setup_file() {
   stand_in_toolkit "${template}"
   stand_in_demo "${template}"
   stand_in_desktop "${template}"
+  stand_in_files "${template}"
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -366,6 +367,17 @@ stand_in_desktop() {
   printf 'int StandInDesktopViews() { return 1; }\n' >"${desktop}/desktop_views.cc"
   printf 'int StandInDesktopCore() { return 2; }\n' >"${desktop}/core/other.cc"
   printf 'int StandInDesktopSys() { return 3; }\n' >"${desktop}/sys/other.cc"
+}
+
+# A stand-in for Files' sources, as the desktop's: a file each in core/ and
+# sys/ that defines a function. The icons stay. (Its program's stand-ins come
+# with the program.)
+stand_in_files() {
+  local files="$1/src/org.solibre.files"
+  rm -rf "${files:?}/core" "${files:?}/sys"
+  mkdir -p "${files}/core" "${files}/sys"
+  printf 'int StandInFilesCore() { return 1; }\n' >"${files}/core/other.cc"
+  printf 'int StandInFilesSys() { return 2; }\n' >"${files}/sys/other.cc"
 }
 
 # A stand-in for gui-check's sources, which need the real libraries' headers:

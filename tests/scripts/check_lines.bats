@@ -1728,13 +1728,33 @@ check_line_at() {
     [[ -L "${folder}/.clang-format" ]]
     [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
   done
-  grep -q 'org\\.solibre\\.(.*demo|desktop)' .clang-tidy
+  grep -q 'org\\.solibre\\.(.*demo|desktop[|)]' .clang-tidy
   grep -qx 'filter = src/org.solibre.desktop/' gcovr.cfg
   grep -qx '    CXX_LAYERS_desktop-core   := core' Makefile
   # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
   grep -qx '    CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)' Makefile
-  grep -qE '^        demo-core demo-render desktop-core desktop-render$' Makefile
+  grep -qE '^        demo-core demo-render desktop-core desktop-render( |$)' Makefile
   grep -qx '    CXX_LAYERS_desktop-render := core' Makefile
+}
+
+# Covers: desktop R54, R56
+@test "the gate formats and lints Files' bundle and its pure and system layers' tests run as the files-core and files-sys kinds" {
+  local folder
+  for folder in src/org.solibre.files tests/org.solibre.files; do
+    run grep -cE "^  .*${folder}([ )]|$)" scripts/check
+    [[ "${output}" -ge 1 ]]
+    [[ -L "${folder}/.clang-format" ]]
+    [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
+  done
+  grep -q 'org\\.solibre\\.(.*desktop|files)' .clang-tidy
+  grep -qx 'filter = src/org.solibre.files/' gcovr.cfg
+  grep -qx '    CXX_LAYERS_files-core     := core' Makefile
+  grep -qx '    CXX_LAYERS_files-sys      := core sys' Makefile
+  # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
+  grep -qx '    CXX_BUNDLE_files-core     := $(FILES_BUNDLE)' Makefile
+  # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
+  grep -qx '    CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)' Makefile
+  grep -qE '^        demo-core demo-render desktop-core desktop-render files-core files-sys$' Makefile
 }
 
 # Covers: toolkit-demo Q7

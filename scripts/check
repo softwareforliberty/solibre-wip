@@ -55,11 +55,12 @@ readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   src/org.solibre.kdl src/org.solibre.display src/org.solibre.config
   src/org.solibre.service-kit src/org.solibre.toolkit src/org.solibre.demo
-  src/org.solibre.desktop
+  src/org.solibre.desktop src/org.solibre.files
   tests/org.solibre.udev tests/org.solibre.gui-check
   tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
   tests/org.solibre.service-kit tests/org.solibre.toolkit
-  tests/org.solibre.demo tests/org.solibre.desktop tests/support/cxx)
+  tests/org.solibre.demo tests/org.solibre.desktop tests/org.solibre.files
+  tests/support/cxx)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -107,7 +108,8 @@ readonly CXX_INCLUDES=(-Isrc/org.solibre.udev -Isrc/org.solibre.gui-check
   -Isrc/org.solibre.service-kit -Ibuild/obj/include -Ibuild/obj/protogen
   '-DSOLIBRE_CONFIG_BUNDLE="org.solibre.config"'
   '-DSOLIBRE_DISPLAY_BUNDLE="org.solibre.display"'
-  '-DSOLIBRE_ACCOUNTS_BUNDLE="org.solibre.accounts"')
+  '-DSOLIBRE_ACCOUNTS_BUNDLE="org.solibre.accounts"'
+  '-DSOLIBRE_BUILT_IN_USER="user"')
 readonly VENV="/opt/solibre-python/bin"
 
 # The init core may include only these C standard headers and its own
@@ -170,6 +172,8 @@ declare -grA SLOW_BATS=(
     :(exclude)src/org.solibre.desktop/sys
     :(exclude,glob)src/org.solibre.desktop/*.cc
     :(exclude,glob)src/org.solibre.desktop/*.h
+    :(exclude)src/org.solibre.files/core
+    :(exclude)src/org.solibre.files/sys
     :(exclude)src/org.solibre.gui-check/core
     :(exclude)src/org.solibre.gui-check/sys
     :(exclude,glob)src/org.solibre.gui-check/*.cc
@@ -826,7 +830,7 @@ cxx_lint() {
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
-    "${DEMO_DIR}" "${DESKTOP_DIR}"; do
+    "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
@@ -835,7 +839,8 @@ cxx_lint() {
           "${file}" != */test-client/* && "${file}" != */"${TOOLKIT_DIR##*/}"/* &&
           "${file}" != */"${CONFIG_DIR##*/}"/* &&
           "${file}" != */"${DEMO_DIR##*/}"/* &&
-          "${file}" != */"${DESKTOP_DIR##*/}"/* ]] && group+=("${file}")
+          "${file}" != */"${DESKTOP_DIR##*/}"/* &&
+          "${file}" != */"${FILES_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
       fi
@@ -848,11 +853,12 @@ cxx_lint() {
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
-    elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ]]; then
-      # The demo's and the desktop's render tests read the toolkit's test
-      # fakes, which name the toolkit's layers from its folder, and run the
-      # whole worker, whose folder comes after the toolkit's as both have a
-      # core/, and their programs include the toolkit's public headers.
+    elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
+      "${program}" == "${FILES_DIR}" ]]; then
+      # The demo's, the desktop's and Files' render tests read the toolkit's
+      # test fakes, which name the toolkit's layers from its folder, and run
+      # the whole worker, whose folder comes after the toolkit's as both have
+      # a core/, and their programs include the toolkit's public headers.
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" -- \
         "${group[@]}" || status=1

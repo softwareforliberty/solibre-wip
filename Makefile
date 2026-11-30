@@ -463,6 +463,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_desktop-core   := core
     # Its views over the toolkit and the whole worker, as the demo's window.
     CXX_LAYERS_desktop-render := core
+    # Files' pure layer, and its system layer over a real folder and the clock.
+    CXX_LAYERS_files-core     := core
+    CXX_LAYERS_files-sys      := core sys
     CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
@@ -505,6 +508,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_demo-render    := $(DEMO_BUNDLE)
     CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_desktop-render := $(DESKTOP_BUNDLE)
+    CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
+    CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -519,10 +524,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
-        demo-core demo-render desktop-core desktop-render
+        demo-core demo-render desktop-core desktop-render files-core files-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
+    # Files' sys layer names the built-in user's home folder from the user's
+    # name, which the program takes from the same variable.
+    CXX_INCLUDES_files-sys    := -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     # The library's sys layer names its server's socket from the bundle id, so
     # this variable holds a preprocessor define as well as include flags.
     CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE) \

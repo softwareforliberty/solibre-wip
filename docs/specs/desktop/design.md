@@ -639,22 +639,27 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** R52 to R56, R45's three icons.
 - **Depends on:** as the desktop.
 - **Interface:**
-  - `core/` (pure): `ports.h`'s `FolderSource`, `Read(path) ->
+  - `core/` (pure): `files_ports.h`'s `FolderSource`, `Read(path) ->
     std::expected<std::vector<Entry>, int>`, with `Entry {name, kind,
     size}`; `Listing` (R54's filter, order, kinds, size text and the
-    10,000 cap, display names), `Browser` (one window's folder, history,
+    10,000 cap, display names, a name over 128 bytes cut at a UTF-8
+    boundary within 125 and ending in `…`), `Browser` (one window's folder, history,
     selection, R55's clicks with their times and keys, never above the
     home folder, reading each folder it shows through `FolderSource`),
     `FilesApp` (windows up to 8, the window that last had focus, New
-    Window's and Close Window's states).
+    Window's and Close Window's states); `files_ports.h`'s `Clock`
+    (`NowMs()`), whose time `files_main` passes to `Browser::Click`.
   - Views: `files_window` builds [Files window](spec.md#files-window);
     `files_main` (not `main.cc`) wires the File menu, `OnReopen` and the
-    windows, over the `FolderSource` and home folder `main.cc` gives it.
+    windows, over the `FolderSource`, `Clock` and home folder `main.cc`
+    gives it.
   - `sys/folders`: `SysFolders`, the `FolderSource` over `O_DIRECTORY |
-    O_NOFOLLOW` and `fstatat` with `AT_SYMLINK_NOFOLLOW`; the home folder
-    from `paths.h` and `SOLIBRE_BUILT_IN_USER`.
-  - `main.cc`: `Connect`, `SysFolders` and the home folder, `files_main`,
-    `Run`.
+    O_NOFOLLOW` and `fstatat` with `AT_SYMLINK_NOFOLLOW`, stopping after
+    10,001 entries counted before any filter (Files window); the home
+    folder from `paths.h` and `SOLIBRE_BUILT_IN_USER`. `sys/clock`:
+    `SysClock` over `steady_clock`.
+  - `main.cc`: `Connect`, `SysFolders`, `SysClock` and the home folder,
+    `files_main`, `Run`.
 - **Entry points:** as the desktop's; the `desktop-render` tests also use
   `files_window.h` (Boundary rules).
 
@@ -949,7 +954,10 @@ Unattended decisions, each with what wasn't chosen:
     claim and sweep.
   - `toolkit-core`, `toolkit-api`, `toolkit-sys`: R46 to R51 against a fake
     worker; `DecodePam`; fd 3 over a real socket pair.
-  - `desktop-core`, `files-core`, `files-sys` (a real temporary folder);
+  - `desktop-core`, `files-core` (a name over 128 bytes cut; a name that
+    isn't valid UTF-8, each bad byte U+FFFD, in its row and title, and cut
+    after the replacement when that makes it over 128 bytes), `files-sys`
+    (a real temporary folder, 10,001 entries with dot names);
     `desktop-render`, `files-render`: [Reference cases](spec.md#reference-cases),
     icons drawn from fixed test rasters (R71).
   - Init's step tests against its fakes: R3's table, a symlink, `ENOTDIR`,
@@ -1167,3 +1175,7 @@ fail on a planted breach, before the code it covers.
 | 2026-11-29 | Desktop | Views built after `Connect` from `ScreenSize`, and made again on a new size, in the turn after the old ones close | rebuild-5 entry 37 (spike D9: spike-1 architecture-reviewer 7) |
 | 2026-11-29 | Desktop | `DesktopApp` becomes `desktop_views`; windows held through `OnClose` | rebuild-5 entry 37 (spike D14: spike-1 project-docs-reviewer 5, resource-leak-reviewer 3) |
 | 2026-11-29 | Desktop | `desktop_views` is built once, by `run_desktop` right after `Connect`, and routes `OnEnvironment` to `DesktopState::OnScreen` | rebuild-5 entry 37 (spike D33: spike-design-1 architecture-reviewer 4) |
+| 2026-11-30 | Files | A `Clock` port gives `Browser::Click` its time | rebuild-5 entry 38 (spike D13: spike-1 architecture-reviewer 11) |
+| 2026-11-30 | Files | A folder name over 128 bytes cut for the title | rebuild-5 entry 38 (spike D48: spike-2 bug-reviewer 5) |
+| 2026-11-30 | Testing | `files-core` tests a name that isn't valid UTF-8 | rebuild-5 entry 38 (spike D50: spike-spec-3 spec-reviewer 2) |
+| 2026-11-30 | Files | Files' ports are `core/files_ports.h`, not `core/ports.h`: its render tests include the toolkit's `core/ports.h` too, and two files of one name cannot both be found by `core/ports.h` | rebuild-5 entry 38 (builder 5c) |

@@ -745,7 +745,11 @@ a column centred both ways, gap `card.gap`, fill `card.fill`:
 
 Titled with the shown folder's display name: `Home` for the home folder;
 `Desktop`, `Documents`, `Downloads`, `Music`, `Pictures` and `Videos` for
-its six; else the folder's name. 720 × 480, minimum 480 × 320, resizable.
+its six; else the folder's name, which, when over 128 bytes, is cut at
+the last UTF-8 character boundary within 125 bytes and ends in `…`, in
+the title and the toolbar alike. In every name Files shows, in a row, the
+title and the toolbar, each byte that isn't part of valid UTF-8 shows as
+U+FFFD, before that cut. 720 × 480, minimum 480 × 320, resizable.
 A row of:
 
 - a sidebar 168 wide, fill `sidebar.fill`, padding 8: a column of the
@@ -764,8 +768,9 @@ its size; a symlink, never followed, `Link` and `—`; anything else, `Other`
 and `—`. A size below 1,000 bytes reads `<n> bytes` (`1 byte`), else one
 decimal, rounded half up, of the first of KB, MB, GB and TB (powers of
 1,000) that keeps it below `1000.0`, or of TB: `1.5 KB`, and `1.0 MB` for
-999,999 bytes. At most 10,000
-entries are read; a folder with more ends with the row
+999,999 bytes. Files reads at most a folder's first 10,000 entries, in
+the order the file system gives them, names starting with `.` counted
+among them; a folder with more ends its list with the row
 `More items not shown`. The selected row's fill is
 `list.row.fill.selected` and its texts `list.row.text.selected`.
 
@@ -1101,3 +1106,6 @@ None.
 | 2026-11-29 | About windows, Assumptions | About Solibre leaves its edition line out when there is no edition (unattended decision). Not chosen: `Edition ` bare; `Edition unknown` | rebuild-5 entry 37 (builder 5b; entry 36's decision 8) |
 | 2026-11-29 | Menu bar | Titles are 27 high, above the line; a press on the bar outside a title reaches the desktop | rebuild-5 entry 37 (spike S12: spike-1 spec-reviewer 18, bug-reviewer 2) |
 | 2026-11-29 | Messages, Assumptions | The desktop's failure lines, as the demo's (unattended decision). Not chosen: no lines; only the `<cause>` line | rebuild-5 entry 37 (Spec changes waiting on the main agent, item 3) |
+| 2026-11-30 | Files window | The 10,000 entries are read in the file system's order, dot names counted | rebuild-5 entry 38 (spike S13: spike-1 spec-reviewer 19, bug-reviewer 10) |
+| 2026-11-30 | Files window | A folder name over 128 bytes is cut, ending in `…`, so it fits a title | rebuild-5 entry 38 (spike S39: spike-2 bug-reviewer 5) |
+| 2026-11-30 | Files window | Each byte of a name that isn't valid UTF-8 shows as U+FFFD, before the 128-byte cut | rebuild-5 entry 38 (spike S42: spike-spec-3 spec-reviewer 2) |
