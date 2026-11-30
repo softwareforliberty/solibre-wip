@@ -1032,6 +1032,20 @@ void TestAMotionSentBeforeTheNodeJoinsIsSentWithItsAdd() {
   Expect(out.size() == 3);
 }
 
+// Covers: desktop R53, Limits: the windows of a connection hold 64 Mi device
+// pixels in all, the new one counted at the scale.
+void TestTheDevicePixelsOfAllTheWindowsAreCheckedBeforeAWindowIsMade() {
+  constexpr std::int64_t kBudget = 67108864;
+  constexpr std::int64_t kSpec = std::int64_t{400} * 300;
+  Expect(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - kSpec).has_value());
+  Expect(Refused(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - kSpec + 1),
+                 Error::kTooManyDevicePixels));
+  Expect(Refused(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - kSpec, 2),
+                 Error::kTooManyDevicePixels));
+  Expect(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - (4 * kSpec), 2)
+             .has_value());
+}
+
 void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
   Expect(WindowModel::CheckWindow(Spec(), 0).has_value());
   Expect(
@@ -1434,6 +1448,7 @@ int main() {
   TestMotionsAreSentOnceAndReplayedAsTheyStand();
   TestATransitionOfDurationZeroRemovesItAndAStopRemovesAnAnimation();
   TestAMotionSentBeforeTheNodeJoinsIsSentWithItsAdd();
+  TestTheDevicePixelsOfAllTheWindowsAreCheckedBeforeAWindowIsMade();
   TestWindowRulesAreCheckedBeforeAWindowIsMade();
   TestADesktopWindowHasItsKindsFloorAndLimit();
   TestAMenuWindowIsFittedAndTheDesktopHasTwo();

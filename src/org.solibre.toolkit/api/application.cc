@@ -277,7 +277,8 @@ std::expected<std::reference_wrapper<Window>, Error> Application::MakeWindow(
   }
   if (const auto fits = detail::WindowModel::CheckWindow(
           spec, impl_->core->WindowCount(),
-          impl_->core->WindowCountOf(spec.kind));
+          impl_->core->WindowCountOf(spec.kind),
+          impl_->core->WindowPixels(Scale()), Scale());
       !fits) {
     return std::unexpected(fits.error());
   }

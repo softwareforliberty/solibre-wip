@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <string>
@@ -53,6 +54,13 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
 
 void ToolkitCore::Register(WindowModel &model) {
   windows_[model.Id()] = &model;
+}
+
+std::int64_t ToolkitCore::WindowPixels(double scale) const {
+  return std::accumulate(windows_.begin(), windows_.end(), std::int64_t{0},
+                         [scale](std::int64_t total, const auto &entry) {
+                           return total + entry.second->DevicePixels(scale);
+                         });
 }
 
 std::size_t ToolkitCore::WindowCountOf(WindowKind kind) const {

@@ -101,9 +101,19 @@ class WindowModel {
   /// Tests the rules of a new window: that `windows` windows exist already,
   /// of which `of_kind` are of its kind, its title and sides, and its minimum
   /// size; for a desktop kind, the floor of its kind and the desktop's limit
-  /// on its windows in place of the minimum size.
+  /// on its windows in place of the minimum size. The device pixels of the
+  /// existing windows, `pixels`, and of the new one at `scale`, are held to
+  /// the connection's budget.
   [[nodiscard]] static std::expected<void, Error> CheckWindow(
-      const WindowSpec &spec, std::size_t windows, std::size_t of_kind = 0);
+      const WindowSpec &spec, std::size_t windows, std::size_t of_kind = 0,
+      std::int64_t pixels = 0, double scale = 1);
+
+  /// A size in device pixels at `scale`, as the worker counts it.
+  [[nodiscard]] static std::int64_t DevicePixelsAt(Size size, double scale);
+  /// This window's device pixels at `scale`.
+  [[nodiscard]] std::int64_t DevicePixels(double scale) const {
+    return DevicePixelsAt(size_, scale);
+  }
 
   /// The window's id.
   [[nodiscard]] std::uint32_t Id() const { return id_; }

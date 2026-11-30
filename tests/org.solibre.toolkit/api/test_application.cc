@@ -114,6 +114,27 @@ void TestAWindowIsCreatedWithItsRootInOneTransaction() {
   Expect(harness.Platform().Count<app::Commit>() == 1);
 }
 
+// Covers: desktop R53, Limits: the windows of an application hold 64 Mi device
+// pixels in all, so a fifth window of 4,096 by 4,096 units is refused.
+void TestTheDevicePixelsOfAllTheWindowsAreLimited() {
+  Harness harness;
+  Application &application = harness.App();
+  std::vector<std::reference_wrapper<Window>> made;
+  for (int i = 0; i < 4; ++i) {
+    auto window =
+        application.CreateWindow("Big", {4096, 4096}, {64, 64}, false);
+    Expect(window.has_value());
+    if (window) {
+      made.push_back(*window);
+    }
+  }
+
+  Expect(Is(application.CreateWindow("Big", {64, 64}, {64, 64}, false),
+            Error::kTooManyDevicePixels));
+  Expect(harness.Run() == 1);
+  Expect(harness.Platform().Count<app::CreateWindow>() == 4);
+}
+
 void TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing() {
   Harness harness;
   Application &application = harness.App();
@@ -468,6 +489,7 @@ int main() {
   TestAnApplicationThatIsNotConnectedHasNoFailure();
   TestASecondConnectIsRefusedAndSendsNothing();
   TestAWindowIsCreatedWithItsRootInOneTransaction();
+  TestTheDevicePixelsOfAllTheWindowsAreLimited();
   TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing();
   TestChangesInOneTurnAreOneTransactionAndNoChangeSendsNone();
   TestTheCloseButtonClosesTheWindowAndRunGoesOn();

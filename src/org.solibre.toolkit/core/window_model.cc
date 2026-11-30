@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -246,9 +247,25 @@ WindowModel::~WindowModel() {
   }
 }
 
+// The worker rounds a side to the nearest device pixel.
+constexpr double kRounding = 0.5;
+
+std::int64_t WindowModel::DevicePixelsAt(Size size, double scale) {
+  const auto side = [scale](int units) {
+    return static_cast<std::int64_t>(std::floor((units * scale) + kRounding));
+  };
+  return side(size.width) * side(size.height);
+}
+
 Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows,
-                                std::size_t of_kind) {
+                                std::size_t of_kind, std::int64_t pixels,
+                                double scale) {
   if (const auto room = Mapped(scene::CheckWindowCount(windows)); !room) {
+    return room;
+  }
+  if (const auto room = Mapped(scene::CheckTotalDevicePixels(
+          pixels + DevicePixelsAt(spec.size, scale)));
+      !room) {
     return room;
   }
   if (spec.title.empty() || spec.title.size() > app::kCreateWindowTitle.max) {

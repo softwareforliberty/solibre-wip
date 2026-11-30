@@ -42,6 +42,8 @@ class ToolkitCore {
   [[nodiscard]] std::uint32_t NextWindowId() { return next_window_++; }
   /// How many windows are registered.
   [[nodiscard]] std::size_t WindowCount() const { return windows_.size(); }
+  /// The device pixels of the registered windows, at `scale`.
+  [[nodiscard]] std::int64_t WindowPixels(double scale) const;
   /// How many of the registered windows are of the kind.
   [[nodiscard]] std::size_t WindowCountOf(WindowKind kind) const;
   /// The change count the windows' models share, which each turn's
