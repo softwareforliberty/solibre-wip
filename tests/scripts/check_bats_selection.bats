@@ -1,4 +1,4 @@
-# Covers: gate-speed R3
+# Covers: gate-speed R3; gate-speed-2 R2 to R4
 
 # Which bats files a run runs: the slow ones in the gate's table only when a
 # file they read changed, every other one always, and all of them in a full
@@ -101,6 +101,48 @@ selected() {
   echo change >>scripts/other.sh
   run selected
   [[ "${output}" == tests/scripts/quick.bats ]]
+}
+
+# Covers: gate-speed-2 R2
+@test "a static run runs exactly the static bats files, whatever changed" {
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  GATE_MODE=static
+  echo change >>scripts/smoke-test.sh
+  echo change >>src/a/a.cc
+  run select_bats tests/scripts/smoke_test.bats \
+    tests/scripts/make_noop_build.bats tests/scripts/quick.bats \
+    "${STATIC_BATS[@]}"
+  [[ "${output}" == "$(printf '%s\n' "${STATIC_BATS[@]}")" ]]
+}
+
+# Covers: gate-speed-2 R3
+@test "a commit run and a full run run each static bats file once" {
+  local mode
+  for mode in commit all; do
+    # shellcheck disable=SC2034 # The gate's functions read it.
+    GATE_MODE="${mode}"
+    run select_bats tests/scripts/quick.bats "${STATIC_BATS[@]}"
+    [[ "${output}" == "$(printf '%s\n' tests/scripts/quick.bats "${STATIC_BATS[@]}")" ]]
+  done
+}
+
+# Covers: gate-speed-2 R4
+@test "each static bats file exists, is a gate bats file and isn't slow" {
+  local root="${BATS_TEST_DIRNAME}/../.." file bad=()
+  for file in "${STATIC_BATS[@]}"; do
+    if [[ ! -f "${root}/${file}" ]]; then
+      bad+=("${file}: no such file")
+    # BATS_PATHSPEC: every .bats file but those under tests/build/.
+    elif [[ "${BATS_PATHSPEC[*]}" != "*.bats :!tests/build/*" ||
+      "${file}" != *.bats || "${file}" == tests/build/* ]]; then
+      bad+=("${file}: not among the gate's bats files")
+    elif [[ -n "${SLOW_BATS[${file}]+set}" ]]; then
+      bad+=("${file}: a slow bats file")
+    fi
+  done
+  printf '%s\n' "${bad[@]}"
+  ((${#bad[@]} == 0))
+  ((${#STATIC_BATS[@]} > 0))
 }
 
 @test "a full run runs every bats file" {

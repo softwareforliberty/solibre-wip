@@ -1,5 +1,14 @@
 # Covers: filesystem-hierarchy R4, gui-toolchain R43, R44
 
+# Covers: gate-speed-2 R16
+@test "the README and the gate say a static run runs the static bats files and no unit test" {
+  grep -q 'runs every check and the static bats files, but no' README.md
+  grep -q '^unit test and no other bats file' README.md
+  grep -q 'STATIC_BATS' README.md
+  grep -q '^# STATIC_BATS, the quick ones that most often failed a commit, but no unit$' \
+    scripts/check
+}
+
 @test "the README calls the OS Solibre" {
   grep -q 'Solibre' README.md
 }

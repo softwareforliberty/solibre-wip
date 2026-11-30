@@ -123,8 +123,12 @@ gate's, just before removing each, so their `myfoss-os-gate$S` containers
 no longer pile up. In a main checkout it removes nothing.
 
 `scripts/check --all` runs every check on every file, as the audit does, and
-`scripts/check --static` runs every check but the tests. A changed file is
-one that differs from `HEAD`: staged, unstaged, or new and not ignored.
+`scripts/check --static` runs every check and the static bats files, but no
+unit test and no other bats file. The static bats files, `STATIC_BATS` in
+`scripts/check`, are the quick ones that most often failed a commit:
+`fuzz.bats`, `check_lines.bats`, `docs.bats`, `readme.bats` and
+`manifests.bats`. A changed file is one that differs from `HEAD`: staged,
+unstaged, or new and not ignored.
 
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't

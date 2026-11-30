@@ -14,8 +14,10 @@
 #
 # With no argument, the commit gate's run, the checks take only what the
 # change could affect; --all runs every check on every file, as vibes does at
-# the end of each batch; --static runs the checks but none of the tests, as
-# the gate does for a commit of documents only (gate-speed R1).
+# the end of each batch; --static, as the gate runs for a commit of documents
+# only (gate-speed R1), runs the checks and the static bats files of
+# STATIC_BATS, the quick ones that most often failed a commit, but no unit
+# test (gate-speed-2 R2).
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
@@ -168,6 +170,16 @@ declare -grA SLOW_BATS=(
     tests/org.solibre.display/references/'
 )
 
+# The static bats files: the quick ones that failed vibe 6's first gate runs,
+# which a static run runs too, whatever changed (gate-speed-2 R1, R2). Each
+# took at most 30 s alone in its container (median of three warm runs on the
+# M4, 2026-11-30), so all five candidates joined: fuzz 6.45 s, check_lines
+# 5.69 s, docs 0.81 s, readme 0.65 s and manifests 0.48 s. A commit run and a
+# full run run them as any other bats file.
+readonly STATIC_BATS=(tests/scripts/fuzz.bats tests/scripts/check_lines.bats
+  tests/scripts/docs.bats tests/scripts/readme.bats
+  tests/scripts/manifests.bats)
+
 # What every slow bats file reads besides its own paths: the build image.
 readonly BATS_IMAGE_PATHS=(Dockerfile docker/)
 
@@ -216,8 +228,9 @@ read_mode() {
   esac
 }
 
-# Succeeds when this run runs the tests: every run but a --static one.
-runs_tests() {
+# Succeeds when this run runs the unit test programs: every run but a
+# --static one, which runs only the static bats files (gate-speed-2 R2).
+runs_unit_tests() {
   [[ "${GATE_MODE}" != static ]]
 }
 
@@ -312,11 +325,18 @@ shell_lint() {
 }
 
 # Prints the given bats files that this run runs, and on stderr each slow one
-# it leaves out (R3).
+# it leaves out (R3). A static run runs only the static bats files, whatever
+# changed (gate-speed-2 R2).
 # Globals:
-#   GATE_MODE, SLOW_BATS, BATS_IMAGE_PATHS
+#   GATE_MODE, SLOW_BATS, STATIC_BATS, BATS_IMAGE_PATHS
 select_bats() {
   local file paths
+  if [[ "${GATE_MODE}" == static ]]; then
+    for file; do
+      [[ " ${STATIC_BATS[*]} " != *" ${file} "* ]] || printf '%s\n' "${file}"
+    done
+    return
+  fi
   for file; do
     if [[ "${GATE_MODE}" == all || -z "${SLOW_BATS[${file}]+set}" ]]; then
       printf '%s\n' "${file}"
@@ -1044,7 +1064,7 @@ main() {
   gate_container || true
   background 'secrets' secrets_scan
   # bats fails when it finds no tests, so this runs from the first one on.
-  if runs_tests && ((${#bats_files[@]} > 0)); then
+  if ((${#bats_files[@]} > 0)); then
     background 'shell tests' bats_in_parallel "${bats_files[@]}"
   fi
   check 'dockerfile build checks' docker build --quiet --check .
@@ -1185,7 +1205,7 @@ main() {
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
   check 'sandbox imports' dev_obj make -s _sandbox-imports
-  if runs_tests; then
+  if runs_unit_tests; then
     check 'tests' unit_tests
   fi
   finish_background
