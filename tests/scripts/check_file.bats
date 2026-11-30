@@ -58,6 +58,17 @@ unquoted_script() {
   [[ "${output}" == *'==> shell lint failed:'*'SC2086'* ]]
 }
 
+@test "a file a shell script names in a source directive is linted with it" {
+  printf '# shellcheck shell=bash\n# shellcheck disable=SC2034\nlib_value=1\n' \
+    >scripts/lib.sh
+  # shellcheck disable=SC2016 # The script's own expansion, never done here.
+  printf '#!/usr/bin/env bash\n# shellcheck source=scripts/lib.sh\nsource "${0%%/*}/lib.sh"\necho "${lib_value}"\n' \
+    >scripts/tool
+  run main scripts/tool
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
 @test "a lint problem fails, naming the check, and every file is still checked" {
   unquoted_script scripts/bad.sh
   printf 'import os\n' >tool.py
