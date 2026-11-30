@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+#
+# Format and lint the files given, as each one is written: the per-file
+# checks of scripts/check, with the same tools and configs, in the gate
+# container. Formatting is rewritten rather than reported. What needs the
+# whole project, such as compiling, clang-tidy, cppcheck, mypy, the boundary
+# rules and the tests, stays with scripts/check, which runs it on every
+# commit.
+#
+# Usage: scripts/check-file <path>...
+#
+# Each path is from the repository root. A file no check covers passes, and
+# so does an ignored one. It prints nothing when every check passes, and each
+# failing check's output otherwise. Until the build image is built there is
+# nothing to check with, so every file passes; scripts/check builds it.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/check_file.bats
+
+set -euo pipefail
+
+# shellcheck source=/dev/null # The gate's functions, checked with it.
+source "$(dirname -- "${BASH_SOURCE[0]}")/check"
+
+# Runs one check, printing its output only when it fails: unlike the gate's
+# check, a pass prints nothing.
+# Globals:
+#   failed (appended)
+quiet_check() {
+  local name="$1" output
+  shift
+  if ! output="$("$@" 2>&1)"; then
+    printf '==> %s failed:\n%s\n' "${name}" "${output}"
+    failed+=("${name}")
+  fi
+}
+
+# Runs the command before the "--" in the build image on the files after it,
+# or nothing when there are none.
+on_files() {
+  local command=()
+  while [[ "$1" != -- ]]; do
+    command+=("$1")
+    shift
+  done
+  shift
+  (($# > 0)) || return 0
+  dev "${command[@]}" "$@"
+}
+
+# Succeeds when a path is a file of the project's own: one that exists,
+# tracked or not, and isn't ignored.
+own_file() {
+  [[ -f "$1" ]] \
+    && [[ -n "$(git ls-files --cached --others --exclude-standard \
+      -- ":(literal)$1")" ]]
+}
+
+# Succeeds when a path is in one of the C++ folders.
+in_cxx_folder() {
+  local folder
+  for folder in "${CXX_FOLDERS[@]}"; do
+    [[ "$1" != "${folder}/"* ]] || return 0
+  done
+  return 1
+}
+
+main() {
+  cd -- "$(git rev-parse --show-toplevel)"
+  set_names
+
+  # The files of each kind, as scripts/check sorts them: clang-format takes
+  # C sources and headers outside the C++ folders and C++ ones inside them,
+  # and flawfinder C sources outside them and every C++ file inside them.
+  local path dockerfiles=() clang_files=() risky_files=() yaml_files=()
+  local py_files=() toml_files=() make_files=() shell_files=()
+  local other_files=() any=0
+  for path; do
+    own_file "${path}" || continue
+    any=1
+    case "${path}" in
+      Dockerfile | */Dockerfile) dockerfiles+=("${path}") ;;
+      Makefile) make_files+=("${path}") ;;
+      *.c | *.h | *.cc)
+        if in_cxx_folder "${path}"; then
+          if [[ "${path}" != *.c ]]; then
+            clang_files+=("${path}")
+            risky_files+=("${path}")
+          fi
+        elif [[ "${path}" != *.cc ]]; then
+          clang_files+=("${path}")
+          [[ "${path}" != *.c ]] || risky_files+=("${path}")
+        fi
+        ;;
+      *.yaml | *.yml) yaml_files+=("${path}") ;;
+      *.py) py_files+=("${path}") ;;
+      *.toml) toml_files+=("${path}") ;;
+      # The Bash bundle's profile has no extension and no #! line.
+      src/org.gnu.bash/profile) shell_files+=("${path}") ;;
+      *) other_files+=("${path}") ;;
+    esac
+  done
+  ((any)) || return 0
+  docker image inspect "${IMAGE}" >/dev/null 2>&1 || return 0
+
+  # shfmt finds the shell files, by extension or #! line, as the gate does.
+  if ((${#other_files[@]} > 0)); then
+    mapfile -t -O "${#shell_files[@]}" shell_files \
+      < <(dev shfmt -f "${other_files[@]}")
+  fi
+  quiet_check 'dockerfile format' on_files dockerfmt --write -- \
+    "${dockerfiles[@]}"
+  quiet_check 'dockerfile lint' on_files hadolint -- "${dockerfiles[@]}"
+  quiet_check 'make lint' on_files checkmake -- "${make_files[@]}"
+  quiet_check 'shell format' on_files shfmt -w -- "${shell_files[@]}"
+  quiet_check 'shell lint' on_files shellcheck -- "${shell_files[@]}"
+  quiet_check 'c and c++ format' on_files clang-format -i -- \
+    "${clang_files[@]}"
+  quiet_check 'c risky functions' risky_functions "${risky_files[@]}"
+  quiet_check 'yaml lint' on_files yamllint --strict -- "${yaml_files[@]}"
+  quiet_check 'python format' on_files "${VENV}/ruff" format --no-cache \
+    --quiet -- "${py_files[@]}"
+  quiet_check 'python lint' on_files "${VENV}/ruff" check --no-cache \
+    --quiet -- "${py_files[@]}"
+  quiet_check 'toml format' on_files taplo fmt -- "${toml_files[@]}"
+  quiet_check 'toml lint' on_files taplo lint -- "${toml_files[@]}"
+  ((${#failed[@]} == 0))
+}
+
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

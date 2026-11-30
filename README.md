@@ -101,6 +101,13 @@ test program that compiles it, and a header for every one whose objects
 include it in the gate's last build. Its programs build in a folder of
 their own, so a run never meets the gate's.
 
+`scripts/check-file <path>...` formats and lints the files you name in under
+a second, in the gate's container: the formatters rewrite each file, and
+the linters report what they find, with the gate's tools and configs. The
+vibes hook runs it on each file an agent writes. What needs the whole
+project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
+and the tests, is left to `scripts/check`.
+
 `scripts/check --all` runs every check on every file, as the audit does, and
 `scripts/check --static` runs every check but the tests. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.
