@@ -129,7 +129,7 @@ void TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing() {
             Error::kMinimumOutOfRange));
   Expect(Is(application.CreateWindow("Demo", {560, 640}, {561, 480}, true),
             Error::kMinimumOutOfRange));
-  for (int i = 0; i < 8; ++i) {
+  for (int i = 0; i < 256; ++i) {
     Expect(application.CreateWindow("Demo", {100, 100}, {64, 64}, false)
                .has_value());
   }
@@ -137,7 +137,7 @@ void TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing() {
             Error::kTooManyWindows));
 
   Expect(harness.Run() == 1);
-  Expect(harness.Platform().Count<app::CreateWindow>() == 8);
+  Expect(harness.Platform().Count<app::CreateWindow>() == 256);
 }
 
 void TestChangesInOneTurnAreOneTransactionAndNoChangeSendsNone() {

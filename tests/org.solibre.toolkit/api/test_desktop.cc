@@ -423,13 +423,13 @@ void TestAWidgetInNoWindowIsNoAnchor() {
   Expect(status == 1);
 }
 
-// Covers: desktop R35: the desktop's windows count in the eight a worker
+// Covers: desktop R35: the desktop's windows count in the 256 a worker
 // holds.
 void TestTheDesktopsWindowsCountAgainstTheWindowLimit() {
   Harness harness(true);
   Desktop desktop(harness.App());
-  for (int each = 0; each < 8; ++each) {
-    (void)harness.MakeWindow();
+  for (int each = 0; each < 256; ++each) {
+    (void)harness.MakeWindow({64, 64}, {64, 64});
   }
 
   const int status = RunAfterHandshake(harness, [&] {

@@ -117,17 +117,17 @@ void TestTheWindowsOfAWorkerMayHaveSixtyFourMiDevicePixelsInAll() {
   Expect(at_two.Check(Window(2, 64, 64)).has_value());
 }
 
-void TestAWorkerMayHoldEightWindows() {
+void TestAWorkerMayHold256Windows() {
   Rig rig;
-  for (std::uint32_t id = 2; id <= 8; ++id) {
+  for (std::uint32_t id = 2; id <= 256; ++id) {
     Expect(rig.Ok(Window(id)));
     rig.Open(id);
   }
-  Expect(rig.state.WindowCount() == 8);
-  Expect(!rig.Ok(Window(9)));
+  Expect(rig.state.WindowCount() == 256);
+  Expect(!rig.Ok(Window(257)));
   // A gone window frees its place and id.
   rig.state.OnWindowGone(3);
-  Expect(rig.Ok(Window(9)));
+  Expect(rig.Ok(Window(257)));
   Expect(rig.Ok(Window(3)));
 }
 
@@ -779,7 +779,7 @@ int main() {
   TestAWindowOfAnIdInUseOrOverTheLimitsIsRefused();
   TestAWindowMayBeExactlyTheMostDevicePixelsAcross();
   TestTheWindowsOfAWorkerMayHaveSixtyFourMiDevicePixelsInAll();
-  TestAWorkerMayHoldEightWindows();
+  TestAWorkerMayHold256Windows();
   TestAWindowGoneIsForAWindowOpen();
   TestABufferMustBeForAnOpenWindowAtItsSizeAndStride();
   TestABufferIsInDevicePixelsAtTheScale();

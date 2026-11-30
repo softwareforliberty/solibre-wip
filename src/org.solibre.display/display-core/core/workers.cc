@@ -208,7 +208,7 @@ std::optional<std::string> WorkerState::CheckWindow(
     return kind;
   }
   if (windows_.size() >= kMaxWindows) {
-    return "more than 8 windows";
+    return "more than 256 windows";
   }
   if (DevicePixels(window.width, scale_) > kMaxDevicePixels ||
       DevicePixels(window.height, scale_) > kMaxDevicePixels) {

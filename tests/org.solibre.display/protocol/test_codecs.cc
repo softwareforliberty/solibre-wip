@@ -910,7 +910,7 @@ void TestMenuLimits() {
 }
 
 // Desktop R27, R28, R33, R34, R39, Limits: the desktop's messages name an app
-// of the 16 found, a window of 1 up, an item of 1 up, and at most 8 windows.
+// of the 16 found, a window of 1 up, an item of 1 up, and at most 256 windows.
 template <typename Side, typename Found, typename State, typename Focused>
 void CheckDesktopFeedLimits(Found found, State state, Focused focused) {
   EXPECT(Allowed<Side>(found));
@@ -937,7 +937,7 @@ void CheckDesktopFeedLimits(Found found, State state, Focused focused) {
   state.app = 16;
   EXPECT(!Allowed<Side>(state));
   state.app = 0;
-  state.windows = 9;
+  state.windows = 257;
   EXPECT(!Allowed<Side>(state));
   EXPECT(Allowed<Side>(focused));
   focused.app = 16;

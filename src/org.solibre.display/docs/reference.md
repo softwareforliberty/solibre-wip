@@ -53,7 +53,7 @@ The schema is `src/org.solibre.display/protocol/app.kdl`.
 
 | Limit | Value |
 | --- | --- |
-| Windows of one app connection | 8 |
+| Windows of one app connection | 256 |
 | A window's width and height | 64 to 4096 units |
 | Nodes per window | 4096; depth 32 |
 | Pending changes before `commit` | 4096 |

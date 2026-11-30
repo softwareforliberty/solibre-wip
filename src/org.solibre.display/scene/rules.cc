@@ -50,7 +50,7 @@ std::string_view Describe(Rule rule) {
   };
   static constexpr std::array<Described, 29> kDescribed{{
       {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
-      {Rule::kTooManyWindows, "more than 8 windows"},
+      {Rule::kTooManyWindows, "more than 256 windows"},
       {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
       {Rule::kTooManyDevicePixels,
        "windows are more than 64 Mi device pixels in all"},

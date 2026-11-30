@@ -451,18 +451,18 @@ void TestFitSetsTheSizeAndPlaceInBothCopies() {
   Expect(after.tree.Size() == 2);
 }
 
-void TestAWindowIdInUseOrAnAppsNinthWindowIsAProblem() {
+void TestAWindowIdInUseOrAnAppsWindowPast256IsAProblem() {
   SceneTrees trees(1);
   Expect(Takes(trees, Create(1)));
   Expect(Says(trees, Create(1)) == "window 1 is in use");
-  for (std::uint32_t id = 2; id <= 8; ++id) {
+  for (std::uint32_t id = 2; id <= 256; ++id) {
     Expect(Takes(trees, Create(id)));
   }
-  Expect(Says(trees, Create(9)) == "more than 8 windows");
+  Expect(Says(trees, Create(257)) == "more than 256 windows");
   // A destroyed one makes room.
   Expect(Takes(trees, Destroy(3)));
-  Expect(Takes(trees, Create(9)));
-  Expect(Says(trees, Create(3)) == "more than 8 windows");
+  Expect(Takes(trees, Create(257)));
+  Expect(Says(trees, Create(3)) == "more than 256 windows");
 }
 
 void TestAWindowOverEightThousandDevicePixelsIsAProblem() {
@@ -1553,7 +1553,7 @@ int main() {
   TestEachAnchorErrorIsAProblem();
   TestAnAnchorWithNoBarShownIsAProblem();
   TestFitSetsTheSizeAndPlaceInBothCopies();
-  TestAWindowIdInUseOrAnAppsNinthWindowIsAProblem();
+  TestAWindowIdInUseOrAnAppsWindowPast256IsAProblem();
   TestAWindowOverEightThousandDevicePixelsIsAProblem();
   TestTheWindowsOfOneConnectionMayHaveSixtyFourMiDevicePixelsInAll();
   TestANodeThatMovesToAnotherParentChangesWhateverItsOwnProperties();

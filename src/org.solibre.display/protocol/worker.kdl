@@ -192,7 +192,7 @@ interface "worker" version=3 max-size=8192 {
   message "app-state" id=32 from="core" {
     field "app" "u32" max=15
     field "state" "enum" of="run-state"
-    field "windows" "u32" max=8
+    field "windows" "u32" max=256
   }
   message "focused-app" id=33 from="core" {
     field "app" "i32" min=-1 max=15

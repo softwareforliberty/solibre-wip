@@ -17,7 +17,7 @@ enum class Error : std::uint8_t {
   kAlreadyConnected,
   /// More than 4,096 changes before one commit.
   kTooManyChanges,
-  /// More than 8 windows.
+  /// More than 256 windows.
   kTooManyWindows,
   /// A window wider than the worker holds: over 4,096 units, or 8,192 device
   /// pixels across.

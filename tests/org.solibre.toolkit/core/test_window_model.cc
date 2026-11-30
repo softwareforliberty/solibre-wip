@@ -1034,7 +1034,8 @@ void TestAMotionSentBeforeTheNodeJoinsIsSentWithItsAdd() {
 
 void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
   Expect(WindowModel::CheckWindow(Spec(), 0).has_value());
-  Expect(Refused(WindowModel::CheckWindow(Spec(), 8), Error::kTooManyWindows));
+  Expect(
+      Refused(WindowModel::CheckWindow(Spec(), 256), Error::kTooManyWindows));
   WindowSpec wide = Spec();
   wide.size = {4097, 300};
   Expect(Refused(WindowModel::CheckWindow(wide, 0), Error::kWindowTooWide));
@@ -1075,7 +1076,8 @@ void TestADesktopWindowHasItsKindsFloorAndLimit() {
   Expect(WindowModel::CheckWindow(bar, 0, 0).has_value());
   Expect(Refused(WindowModel::CheckWindow(bar, 0, 1),
                  Error::kTooManyDesktopWindows));
-  Expect(Refused(WindowModel::CheckWindow(bar, 8, 0), Error::kTooManyWindows));
+  Expect(
+      Refused(WindowModel::CheckWindow(bar, 256, 0), Error::kTooManyWindows));
   Expect(WindowModel::CheckWindow(Desktop(WindowKind::kDock, {1, 1}), 0, 0)
              .has_value());
   Expect(Refused(

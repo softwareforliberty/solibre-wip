@@ -9,7 +9,7 @@
 namespace solibre::display::scene {
 
 /// Windows of one app connection.
-inline constexpr std::size_t kMaxWindows = 8;
+inline constexpr std::size_t kMaxWindows = 256;
 /// A window's smallest side, in logical units.
 inline constexpr int kMinWindowSide = 64;
 /// A window's side in device pixels.

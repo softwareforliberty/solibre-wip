@@ -123,7 +123,7 @@ class WorkerState {
  public:
   /// Windows one worker may hold, and the most device pixels a window and a
   /// buffer have along an edge.
-  static constexpr std::size_t kMaxWindows = 8;
+  static constexpr std::size_t kMaxWindows = 256;
   static constexpr int kMaxDevicePixels = kMaxWindowDevicePixels;
   static constexpr std::size_t kMaxBuffersPerWindow = 2;
   /// The device pixels all of a worker's windows may have together.

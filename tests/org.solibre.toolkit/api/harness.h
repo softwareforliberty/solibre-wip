@@ -66,9 +66,9 @@ class Harness {
   [[nodiscard]] FakePlatform &Platform() { return *platform_; }
 
   /// A window, from the application, that is resizable, 560 by 640 with a
-  /// minimum of 360 by 480.
-  [[nodiscard]] Window &MakeWindow() {
-    auto window = app_.CreateWindow("Demo", kSize, kMinimum, true);
+  /// minimum of 360 by 480 unless it is given other sizes.
+  [[nodiscard]] Window &MakeWindow(Size size = kSize, Size minimum = kMinimum) {
+    auto window = app_.CreateWindow("Demo", size, minimum, true);
     solibre::testing::Expect(window.has_value());
     return window->get();
   }

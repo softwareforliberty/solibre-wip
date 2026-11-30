@@ -779,7 +779,7 @@ error, except where the row says.
 
 | Limit | Value |
 | --- | --- |
-| Windows of one app connection | 8 |
+| Windows of one app connection | 256. Now: desktop R53, Assumptions: 256, not 8, so Files may have as many windows as the user opens; the device-pixel budget below stays |
 | A window's width and height | 64 to 4096 units, and at most 8192 device pixels |
 | Device pixels of one app connection's windows | 64 Mi (67,108,864) in all, each window's width × height counted at the scale |
 | Window and node ids | 1 to 2³¹ − 1; node 0 is each window's root, the content box |
@@ -1327,3 +1327,4 @@ None.
 | 2026-11-28 | Interfaces and messages | `Now: desktop R34, R42` lines: version 3, `start` and `window` gain fields, and `screen` gives the screen's size. | desktop R67 (rebuild-3 entry 22). |
 | 2026-11-29 | R41, R43, Window record | `Now: desktop` lines: R41's kill applies to an unidentified connection's worker and a stopped app's, not a found app's or the desktop's; the record has no line for a desktop window, and no focused line while a menu is shown. | desktop R67 (rebuild-3 entry 24). |
 | 2026-11-29 | Scene nodes | A `Now: desktop R41, R26` paragraph: a surface's `alpha`, and a button's `hover-events` with the `hovered` messages it asks for, input events of R6's. | desktop R67 (rebuild-3 entry 27). |
+| 2026-11-30 | Limits | Windows of one app connection: 256, not 8 (a `Now: desktop R53` note); the device-pixel budget stays | desktop R67 (the user's decision, 2026-11-30, with rebuild-5 entry 40). |

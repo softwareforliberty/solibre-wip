@@ -45,7 +45,7 @@ and the rest of `error.h`.
 
 | Limit | Value |
 | --- | --- |
-| Windows per application | 8 |
+| Windows per application | 256 |
 | Widgets in a window | 4,096; nested at most 32 deep |
 | Changes before one commit | 4,096 |
 | Text in one widget | 4,096 bytes; 256 KiB in a window |

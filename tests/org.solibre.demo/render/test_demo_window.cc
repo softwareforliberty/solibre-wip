@@ -410,10 +410,10 @@ void TestTheDemoSaysWhenThereIsNoDisplayToConnectTo() {
 // demo exits 1.
 void TestTheDemoSaysWhenItCannotMakeTheWindow() {
   Harness harness;
-  // A connection holds at most eight windows, so the demo's is the ninth.
-  constexpr int kWindowsAlreadyMade = 8;
+  // A connection holds at most 256 windows, so the demo's is the 257th.
+  constexpr int kWindowsAlreadyMade = 256;
   for (int window = 0; window < kWindowsAlreadyMade; ++window) {
-    (void)harness.MakeWindow();
+    (void)harness.MakeWindow({64, 64}, {64, 64});
   }
 
   const Outcome outcome = RunTheDemo(harness.App());

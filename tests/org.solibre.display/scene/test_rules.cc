@@ -35,8 +35,8 @@ bool Fails(const Check &check, Rule rule) {
 void TestTheCountsPassBelowTheirLimitAndFailAt() {
   Expect(Passes(scene::CheckChanges(4095)));
   Expect(Fails(scene::CheckChanges(4096), Rule::kTooManyChanges));
-  Expect(Passes(scene::CheckWindowCount(7)));
-  Expect(Fails(scene::CheckWindowCount(8), Rule::kTooManyWindows));
+  Expect(Passes(scene::CheckWindowCount(255)));
+  Expect(Fails(scene::CheckWindowCount(256), Rule::kTooManyWindows));
   Expect(Passes(scene::CheckNodeCount(4095)));
   Expect(Fails(scene::CheckNodeCount(4096), Rule::kTooManyNodes));
   Expect(Passes(scene::CheckDepth(31)));
