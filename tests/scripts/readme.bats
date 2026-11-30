@@ -9,6 +9,21 @@
     scripts/check
 }
 
+# Covers: gate-speed-2 R16
+@test "the docs index lists gate-speed and gate-speed-2 among the specs, in order" {
+  run sed -n 's/^- \[\([a-z0-9-]*\)\](specs\/.*/\1/p' docs/README.md
+  [[ $'\n'"${output}"$'\n' == *$'\ngate-speed\ngate-speed-2\n'* ]]
+  [[ "${output}" == "$(LC_ALL=C sort <<<"${output}")" ]]
+}
+
+# Covers: gate-speed-2 R19
+@test "the specs gate-speed-2 changes say so, each with a change log row" {
+  [[ "$(grep -c '^  Now: gate-speed-2 R2\.$' docs/specs/gate-speed/spec.md)" -eq 2 ]]
+  grep -q '^| 2026-11-30 | R1, R3 | .*gate-speed-2 R2' docs/specs/gate-speed/spec.md
+  grep -q '^  Now: gate-speed-2 R6\.$' docs/specs/config-server/spec.md
+  grep -q '^| 2026-11-30 | R77 | .*gate-speed-2 R6' docs/specs/config-server/spec.md
+}
+
 @test "the README calls the OS Solibre" {
   grep -q 'Solibre' README.md
 }

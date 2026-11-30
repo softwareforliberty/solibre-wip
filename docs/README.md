@@ -42,6 +42,8 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [console-shell](specs/console-shell/)
 - [display-core](specs/display-core/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
+- [gate-speed](specs/gate-speed/)
+- [gate-speed-2](specs/gate-speed-2/)
 - [gui-toolchain](specs/gui-toolchain/)
 - [parallel-checkouts](specs/parallel-checkouts/)
 - [process-identities](specs/process-identities/)

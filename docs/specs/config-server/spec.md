@@ -633,6 +633,7 @@ Synced (R74, R75);
   and `scripts/check` runs it when a commit changes a bundle's public header
   or `Doxyfile`, so an undocumented public call fails the commit. The
   Dockerfile pins Doxygen's package version.
+  Now: gate-speed-2 R6.
 - **R78:** `docs/README.md` is the global index: it links the usage docs of
   each bundle that has them (R70), the architecture and each task's spec
   folder, and says each bundle keeps its usage docs in `src/<bundle-id>/docs/`.
@@ -1128,3 +1129,4 @@ None.
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |
 | 2026-11-21 | R56, R71, Reuse | Init starts the server before the display's helpers, the device helper and the process helper, in place of the seat helper that seat-helper-split split in two; Reuse names the former seat helper's listener and the device helper's repair model | port onto master: seat-helper-split |
+| 2026-11-30 | R77 | The gate builds the pages when a header or `Doxyfile` is changed or deleted, staged or not. | gate-speed-2 R6: a deleted header built no pages. |

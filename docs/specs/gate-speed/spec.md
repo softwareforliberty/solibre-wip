@@ -50,6 +50,7 @@ each batch.
   fails with its usage and status 2 on anything else. A static run runs
   every check but the bats files and the unit tests. A full run runs
   every check on every file, as the gate did before this task.
+  Now: gate-speed-2 R2.
 - **R2:** Outside a full run, clang-tidy doesn't analyse a C++ source
   again when it was clean the last time with the same key: the source
   after preprocessing, with its line markers and its comments; its
@@ -68,6 +69,7 @@ each batch.
   it, the build image's paths (`Dockerfile`, `docker/`), or the bats file
   itself; the gate names each one it leaves out. Every other bats file
   runs in every run that runs the tests. A full run runs every bats file.
+  Now: gate-speed-2 R2.
 - **R4:** Outside a full run, a unit test program runs only when it, or a
   file it reads, changed since it last passed. The coverage floors are
   checked against every program's counters, those of the programs that
@@ -157,3 +159,9 @@ each batch.
   in under 10 minutes on a warm checkout.
 - **Q2:** Every check a commit run narrows still fails on a planted
   problem in a changed file, and a full run still runs it on every file.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
+| 2026-11-30 | R1, R3 | A static run also runs the static bats files. | gate-speed-2 R2: they were the checks most often failing a commit's first gate run. |
