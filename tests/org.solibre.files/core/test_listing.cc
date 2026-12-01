@@ -2,6 +2,7 @@
 //
 // What a folder's listing shows: the entries left out, their order, their kinds
 // and sizes as text, the 10,000 cap, and the names as Files shows them.
+#include "../render/fakes.h"
 #include "core/listing.h"
 
 #include <cstddef>
@@ -26,6 +27,7 @@ using solibre::files::Listing;
 using solibre::files::Printable;
 using solibre::files::Row;
 using solibre::files::SizeText;
+using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 constexpr const char *kReplacement = "\xEF\xBF\xBD";
@@ -60,15 +62,6 @@ std::string Repeated(const std::string &text, std::size_t count) {
     result += text;
   }
   return result;
-}
-
-std::vector<Entry> Numbered(std::size_t count) {
-  std::vector<Entry> entries;
-  entries.reserve(count);
-  for (std::size_t each = 0; each < count; ++each) {
-    entries.push_back(Make("f" + std::to_string(each)));
-  }
-  return entries;
 }
 
 void TestASizeBelow1000ReadsInBytes() {

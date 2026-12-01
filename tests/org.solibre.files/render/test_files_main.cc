@@ -29,29 +29,20 @@ using solibre::files::FilesMain;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
-using solibre::toolkit::testing::Joined;
-using solibre::toolkit::testing::Loopback;
-using solibre::toolkit::testing::Stage;
+using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
 
 // Files over a worker, started.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-struct Rig {
+struct Rig : JoinedRig {
   Rig()
-      : joined(StageOptions{1, false, "/system/current/applications/files.app",
-                            1280, 720}),
+      : JoinedRig(StageOptions{
+            1, false, "/system/current/applications/files.app", 1280, 720}),
         files(joined.application, folders, kHome) {
     folders.Set(kHome, {});
-    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     Expect(files.Start());
   }
 
-  [[nodiscard]] Stage &Worker() { return joined.stage; }
-  [[nodiscard]] Loopback &Loop() const { return *joined.loop; }
-  [[nodiscard]] int Run() { return joined.Run(); }
-  // jscpd:ignore-end
-
-  Joined joined;
   FakeFolders folders;
   FilesMain files;
 };
@@ -117,6 +108,12 @@ void Pick(Rig &rig, const std::string &title) {
 void Focus(Rig &rig, std::uint32_t window) {
   Expect(
       rig.Worker().Core().OnCore(worker_if::Focus{window, true}).has_value());
+}
+
+// Gives `window` the focus in one turn, and picks `Close Window` in the next.
+void FocusThenCloseWindow(Rig &rig, std::uint32_t window) {
+  rig.Loop().Then([&rig, window] { Focus(rig, window); });
+  rig.Loop().Then([&rig] { Pick(rig, "Close Window"); });
 }
 
 void Reopen(Rig &rig) {
@@ -192,14 +189,11 @@ void TestAWindowTheDisplayRefusesOpensNothingAndFilesCarriesOn() {
 // keyboard focus, and is disabled once Files has no window.
 void TestCloseWindowClosesTheWindowThatLastHadTheFocus() {
   Rig rig;
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   rig.Loop().Then([&rig] { Pick(rig, "New Window"); });
-  rig.Loop().Then([&rig] { Focus(rig, 1); });
-  rig.Loop().Then([&rig] { Pick(rig, "Close Window"); });
+  FocusThenCloseWindow(rig, 1);
   rig.Loop().Then([&rig] {
     Expect(Destroyed(rig, 1) == 1 && Destroyed(rig, 2) == 0);
     Expect(ItemEnabled(rig, "Close Window"));
-    // jscpd:ignore-end
     Pick(rig, "Close Window");
   });
   rig.Loop().Then([&rig] {
@@ -207,8 +201,7 @@ void TestCloseWindowClosesTheWindowThatLastHadTheFocus() {
     Expect(!ItemEnabled(rig, "Close Window"));
     Expect(ItemEnabled(rig, "New Window"));
   });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R53: a window closed by its close button is forgotten, so
@@ -221,8 +214,7 @@ void TestAWindowClosedByItsButtonIsForgotten() {
   rig.Loop().Then([&rig] {
     Expect(rig.Worker().Core().OnCore(worker_if::Close{3}).has_value());
   });
-  rig.Loop().Then([&rig] { Focus(rig, 1); });
-  rig.Loop().Then([&rig] { Pick(rig, "Close Window"); });
+  FocusThenCloseWindow(rig, 1);
   rig.Loop().Then([&rig] {
     Expect(Destroyed(rig, 1) == 1 && Destroyed(rig, 2) == 0);
     Focus(rig, 2);
@@ -232,8 +224,7 @@ void TestAWindowClosedByItsButtonIsForgotten() {
     Expect(Destroyed(rig, 2) == 1);
     Expect(!ItemEnabled(rig, "Close Window"));
   });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R53, Assumptions (user decision): `reopen` always opens a

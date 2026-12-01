@@ -65,9 +65,7 @@ using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Click;
-using solibre::toolkit::testing::Joined;
-using solibre::toolkit::testing::Loopback;
-using solibre::toolkit::testing::Stage;
+using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
 
 constexpr std::uint32_t kWindow = 1;
@@ -87,9 +85,9 @@ enum class Home : std::uint8_t { kListed, kEmpty, kUnreadable };
 // Files over a worker: a window on the fake home folder, which holds the six
 // places as folders, more folders and some documents.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-struct Rig {
+struct Rig : JoinedRig {
   explicit Rig(Home shown = Home::kListed)
-      : joined(StageOptions{1, false, kBundle, 1280, 720}) {
+      : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kBundle, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kBundle, "document", 16, 0xFF9AA0A6);
@@ -129,9 +127,6 @@ struct Rig {
     Expect(window->Open());
   }
 
-  [[nodiscard]] Stage &Worker() { return joined.stage; }
-  [[nodiscard]] Loopback &Loop() const { return *joined.loop; }
-  [[nodiscard]] int Run() { return joined.Run(); }
   [[nodiscard]] const Tree &Scene() const {
     return Loop().Mirror().Committed(kWindow)->tree;
   }
@@ -139,7 +134,6 @@ struct Rig {
     return Worker().Laid(Scene(), SizeD{kWidth, kHeight});
   }
 
-  Joined joined;
   FakeFolders folders;
   std::unique_ptr<FilesWindow> window;
   int closed = 0;
@@ -278,6 +272,17 @@ void Press(Rig &rig, std::uint32_t keysym) {
              .has_value());
 }
 
+// The worker tells the window it is closed, as the close button does.
+void TheWorkerClosesTheWindow(Rig &rig) {
+  Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+}
+
+// Expects the owner told once of the close, and no folder read since `reads`.
+void ExpectClosedOnceWithNoMoreReads(const Rig &rig, std::size_t reads) {
+  Expect(rig.closed == 1);
+  Expect(rig.folders.reads.size() == reads);
+}
+
 void GiveFocus(Rig &rig) {
   Expect(
       rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
@@ -290,6 +295,12 @@ bool ToolbarShows(const Rig &rig, const std::string &title) {
   return std::ranges::any_of(texts, [&rig](NodeId text) {
     return ButtonAbove(rig.Scene(), text) == 0;
   });
+}
+
+// Expects the toolbar to show Music, which was the last folder read.
+void ExpectMusicIsOpen(const Rig &rig) {
+  Expect(ToolbarShows(rig, "Music"));
+  Expect(rig.folders.reads.back() == kHome + "/music");
 }
 
 std::string LastTitle(const Rig &rig) {
@@ -375,8 +386,7 @@ void TestEachFolderChangeLeavesOneHeaderRowAndOneListOrMessage() {
     ClickPlace(rig, "Documents");
   });
   rig.Loop().Then([&check] { check(true, ""); });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R54, Files window: a row holds the icon, the name as it is
@@ -517,12 +527,10 @@ void TestASecondClickWithin500msLandsOnTheRowAndOpensItsFolder() {
     ClickRow(rig, 3, 1900);
   });
   rig.Loop().Then([&rig] {
-    Expect(ToolbarShows(rig, "Music"));
-    Expect(rig.folders.reads.back() == kHome + "/music");
+    ExpectMusicIsOpen(rig);
     Expect(TextsOf(rig.Scene(), "albums").size() == 1);
   });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R55: Down with none selected selects the first row, Up the
@@ -544,8 +552,7 @@ void TestTheKeysMoveTheSelectionAndEnterOpensTheFolder() {
     Expect(ToolbarShows(rig, "albums"));
     Expect(TextsOf(rig.Scene(), "one.ogg").size() == 1);
   });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R55: Back and Forward are disabled at the ends of the
@@ -701,14 +708,11 @@ void TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing() {
   rig.Loop().Then([&rig] { GiveFocus(rig); });
   rig.Loop().Then([&rig] {
     Expect(rig.focused == 1 && rig.closed == 0);
-    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     rig.window->Close();
   });
   rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
-// jscpd:ignore-end
 
 // Covers: desktop R52: a window that has begun to close tells its owner once,
 // however it was closed, and acts on nothing that reaches it after.
@@ -716,11 +720,10 @@ void TestAWindowClosedTwiceTellsItsOwnerOnce() {
   Rig rig;
   rig.Loop().Then([&rig] {
     rig.window->Close();
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+    TheWorkerClosesTheWindow(rig);
   });
   rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R52, R55: a key or a click that reaches a window after its
@@ -729,23 +732,18 @@ void TestAKeyAfterTheCloseOpensNothing() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
-    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     ClickRow(rig, 3);
   });
   std::size_t reads = 0;
   rig.Loop().Then([&rig, &reads] {
     reads = rig.folders.reads.size();
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+    TheWorkerClosesTheWindow(rig);
     Press(rig, kReturn);
   });
-  rig.Loop().Then([&rig, &reads] {
-    Expect(rig.closed == 1);
-    Expect(rig.folders.reads.size() == reads);
-  });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.Loop().Then(
+      [&rig, &reads] { ExpectClosedOnceWithNoMoreReads(rig, reads); });
+  rig.RunWithNothingRejected();
 }
-// jscpd:ignore-end
 
 // Covers: desktop R55, R73: two clicks on a folder's row that reach Files in
 // one turn, before the first's restyle is committed, open the folder.
@@ -753,18 +751,12 @@ void TestTwoClicksInOneTurnOpenTheFolder() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
-    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     ClickRow(rig, 3, 1000);
     ClickRow(rig, 3, 1017);
   });
-  rig.Loop().Then([&rig] {
-    Expect(ToolbarShows(rig, "Music"));
-    Expect(rig.folders.reads.back() == kHome + "/music");
-  });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.Loop().Then([&rig] { ExpectMusicIsOpen(rig); });
+  rig.RunWithNothingRejected();
 }
-// jscpd:ignore-end
 
 // Covers: desktop R55, R73: a second click whose press came 17 ms after the
 // first's is a double click and opens the folder, though Files handles it a
@@ -779,12 +771,8 @@ void TestASecondClickHandledLateButPressedInTimeOpensTheFolder() {
     Expect(ToolbarShows(rig, "Home"));
     ClickRow(rig, 3, 1017);
   });
-  rig.Loop().Then([&rig] {
-    Expect(ToolbarShows(rig, "Music"));
-    Expect(rig.folders.reads.back() == kHome + "/music");
-  });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.Loop().Then([&rig] { ExpectMusicIsOpen(rig); });
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R52, R55: a click that reaches a window after its close
@@ -795,16 +783,13 @@ void TestAClickAfterTheCloseOpensNothing() {
   std::size_t reads = 0;
   rig.Loop().Then([&rig, &reads] {
     reads = rig.folders.reads.size();
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+    TheWorkerClosesTheWindow(rig);
     ClickRow(rig, 3, 1000);
     ClickRow(rig, 3, 1017);
   });
-  rig.Loop().Then([&rig, &reads] {
-    Expect(rig.closed == 1);
-    Expect(rig.folders.reads.size() == reads);
-  });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.Loop().Then(
+      [&rig, &reads] { ExpectClosedOnceWithNoMoreReads(rig, reads); });
+  rig.RunWithNothingRejected();
 }
 
 // Covers: desktop R55, R73: a third click on the old list, in the turn of the
@@ -826,8 +811,7 @@ void TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing() {
     Expect(FillOfRow(rig, 0) == "list.row.fill");
     Expect(FillOfRow(rig, 1) == "list.row.fill");
   });
-  Expect(rig.Run() == 1);
-  Expect(rig.Loop().Rejected().empty());
+  rig.RunWithNothingRejected();
 }
 
 }  // namespace

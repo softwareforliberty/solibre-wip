@@ -8,8 +8,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
-#include <expected>
-#include <map>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -18,6 +16,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "../render/fakes.h"
 #include "core/files_ports.h"
 #include "core/listing.h"
 
@@ -27,16 +26,15 @@ namespace {
 
 using solibre::files::Browser;
 using solibre::files::Entry;
-using solibre::files::FolderSource;
 using solibre::files::Kind;
 using solibre::files::kPlaces;
 using solibre::files::PlaceName;
 using solibre::files::Row;
+using solibre::files::testing::FakeFolders;
+using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 const std::string kHome = "/users/user";
-
-using Result = std::expected<std::vector<Entry>, int>;
 
 Entry Folder(std::string name) { return {std::move(name), Kind::kFolder, 0}; }
 Entry Document(std::string name) {
@@ -47,7 +45,7 @@ Entry Document(std::string name) {
 // not hold is missing. It starts as home with these folders: in the list's
 // order docs, empty, locked and pics (rows 0 to 3), then a.txt and b.txt (rows
 // 4 and 5); `.hidden`, `.` and `..` are left out of the list.
-class Tree final : public FolderSource {
+class Tree final : public FakeFolders {
  public:
   Tree() {
     Set(kHome, {Document("b.txt"), Folder("pics"), Document(".hidden"),
@@ -64,37 +62,16 @@ class Tree final : public FolderSource {
     }
   }
 
-  Result Read(const std::string &path) override {
-    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-    ++reads_[path];
-    const auto found = folders_.find(path);
-    return found == folders_.end() ? Result(std::unexpected(ENOENT))
-                                   : found->second;
-  }
-
-  void Set(const std::string &path, std::vector<Entry> entries) {
-    folders_[path] = std::move(entries);
-  }
-  void Fail(const std::string &path, int error) {
-    folders_[path] = std::unexpected(error);
-  }
-  // jscpd:ignore-end
-
   /// How many times the folder at `path` was read.
   [[nodiscard]] int ReadsOf(const std::string &path) const {
-    const auto found = reads_.find(path);
-    return found == reads_.end() ? 0 : found->second;
+    return static_cast<int>(std::ranges::count(reads, path));
   }
   /// Whether any folder was read that is not `top` or below it.
   [[nodiscard]] bool ReadAbove(const std::string &top) const {
-    return std::ranges::any_of(reads_, [&top](const auto &read) {
-      return read.first != top && !read.first.starts_with(top + "/");
+    return std::ranges::any_of(reads, [&top](const std::string &read) {
+      return read != top && !read.starts_with(top + "/");
     });
   }
-
- private:
-  std::map<std::string, Result> folders_;
-  std::map<std::string, int> reads_;
 };
 
 constexpr std::size_t kDocs = 0;
@@ -355,18 +332,7 @@ void TestTheKeysDoNothingInAFolderWithNoRows() {
 
   Expect(!browser.Down());
   Expect(!browser.Up());
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(!browser.Selected());
-}
-
-std::vector<Entry> Numbered(std::size_t count) {
-  std::vector<Entry> entries;
-  entries.reserve(count);
-  for (std::size_t each = 0; each < count; ++each) {
-    entries.push_back(Document("f" + std::to_string(each)));
-    // jscpd:ignore-end
-  }
-  return entries;
 }
 
 void TestTheRowOfMoreItemsIsNeverSelected() {

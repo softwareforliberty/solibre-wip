@@ -440,6 +440,26 @@ struct Joined {
   Application application;
 };
 
+/// What a case's rig over a `Joined` reads: the worker, the loop and the run.
+/// The rig derives from it and adds what it holds.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct JoinedRig {
+  explicit JoinedRig(const StageOptions &options) : joined(options) {}
+
+  [[nodiscard]] Stage &Worker() { return joined.stage; }
+  [[nodiscard]] Loopback &Loop() const { return *joined.loop; }
+  [[nodiscard]] int Run() { return joined.Run(); }
+
+  /// Runs the loop to its end, which has to leave nothing the worker rejected.
+  void RunWithNothingRejected() {
+    Expect(Run() == 1);
+    Expect(Loop().Rejected().empty());
+  }
+
+  Joined joined;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// The node whose `set-text` last held the text, in `window` unless it is 0;
 /// 0 when none did.
 inline std::uint32_t TextNode(const Loopback &loop, const std::string &text,

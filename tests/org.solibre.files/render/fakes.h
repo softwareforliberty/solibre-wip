@@ -21,7 +21,7 @@ inline const std::string kHome = "/users/user";
 
 /// A folder tree in memory: what reading a path gives, or ENOENT for a path it
 /// does not hold. It keeps each path it was asked for.
-class FakeFolders final : public FolderSource {
+class FakeFolders : public FolderSource {
  public:
   using Result = std::expected<std::vector<Entry>, int>;
 
@@ -52,6 +52,16 @@ class FakeFolders final : public FolderSource {
 [[nodiscard]] inline Entry Document(const std::string &name,
                                     std::uint64_t size) {
   return {name, Kind::kDocument, size};
+}
+
+/// `count` documents of no size, named f0, f1 and on.
+[[nodiscard]] inline std::vector<Entry> Numbered(std::size_t count) {
+  std::vector<Entry> entries;
+  entries.reserve(count);
+  for (std::size_t each = 0; each < count; ++each) {
+    entries.push_back(Document("f" + std::to_string(each), 0));
+  }
+  return entries;
 }
 
 }  // namespace solibre::files::testing
