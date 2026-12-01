@@ -73,14 +73,20 @@ class Harness {
     return window->get();
   }
 
-  /// Runs the loop: the worker's handshake with `session`, then each batch of
-  /// `later` messages, one to a wait, and then the connection ends. The
-  /// status `Run` gave.
-  int Run(std::vector<detail::Received> later = {}, std::uint32_t session = 0) {
+  /// Scripts what the waits give: the worker's handshake with `session`, then
+  /// each batch of `later` messages, one to a wait.
+  void Script(std::vector<detail::Received> later = {},
+              std::uint32_t session = 0) {
     platform_->script.push_back(Handshake(session, desktop_));
     for (auto &batch : later) {
       platform_->script.push_back(std::move(batch));
     }
+  }
+
+  /// Runs the loop over `Script`, and then the connection ends. The status
+  /// `Run` gave.
+  int Run(std::vector<detail::Received> later = {}, std::uint32_t session = 0) {
+    Script(std::move(later), session);
     return app_.Run();
   }
 
@@ -89,6 +95,14 @@ class Harness {
   FakePlatform *platform_ = nullptr;
   bool desktop_;
 };
+
+/// A wait that gives a connection that ended, with `cause` as its failure.
+[[nodiscard]] inline detail::Received Failed(const std::string &cause) {
+  detail::Received failed;
+  failed.ended = true;
+  failed.failure = cause;
+  return failed;
+}
 
 /// Whether `result` is a failure, and with `error`.
 [[nodiscard]] inline bool Is(const auto &result, Error error) {

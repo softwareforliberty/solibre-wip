@@ -34,6 +34,7 @@ using solibre::demo::RunDemo;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
+using solibre::toolkit::testing::Failed;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::Harness;
@@ -426,17 +427,11 @@ void TestTheDemoSaysWhenItCannotMakeTheWindow() {
 
 // Covers: toolkit-demo R57, R58: a connection that failed has its cause said
 // after `Run`, with the status 1.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestTheDemoSaysWhyTheConnectionFailed() {
   Harness harness;
-  solibre::toolkit::detail::Received failed;
-  failed.ended = true;
-  failed.failure = "cannot receive: errno 5";
-  harness.Platform().script.push_back(Handshake());
-  harness.Platform().script.push_back(failed);
+  harness.Script({Failed("cannot receive: errno 5")});
 
   const Outcome outcome = RunTheDemo(harness.App());
-  // jscpd:ignore-end
 
   Expect(outcome.status == 1);
   Expect(outcome.lines ==
@@ -471,6 +466,15 @@ void TestClosingTheDemoWindowDoesNotExitItAndSaysNothing() {
   Expect(outcome.lines.empty());
 }
 
+// Runs the demo over the handshake and then `later`, and expects it to end
+// with the status 1 and say nothing.
+void RunTheDemoQuietly(Harness &harness,
+                       std::vector<solibre::toolkit::detail::Received> later) {
+  harness.Script(std::move(later));
+  const Outcome outcome = RunTheDemo(harness.App());
+  Expect(outcome.status == 1 && outcome.lines.empty());
+}
+
 // Covers: desktop R58, toolkit-demo R58: on `reopen` the demo opens its window
 // again, titled `Toolkit Demo`, in its initial state: the two clicks made in
 // the first window are not in the second.
@@ -480,17 +484,9 @@ void TestReopenOpensTheWindowAgainInItsInitialState() {
   const std::uint32_t count = ButtonWith(ids.harness.Platform(), "Count");
   const app::Region click{kWindow, count, app::RegionKind::kClicked, 1};
   Harness harness;
-  harness.Platform().script.push_back(Handshake());
-  harness.Platform().script.push_back(Messages({click, click}));
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  harness.Platform().script.push_back(Messages({app::Close{kWindow}}));
-  harness.Platform().script.push_back(Messages({app::Reopen{}}));
-  harness.Platform().script.push_back(Messages({}));
-
-  const Outcome outcome = RunTheDemo(harness.App());
-
-  Expect(outcome.status == 1 && outcome.lines.empty());
-  // jscpd:ignore-end
+  RunTheDemoQuietly(harness,
+                    {Messages({click, click}), Messages({app::Close{kWindow}}),
+                     Messages({app::Reopen{}}), Messages({})});
   const auto creates = SentOf<app::CreateWindow>(harness.Platform());
   Expect(creates.size() == 2);
   if (creates.size() == 2) {
@@ -517,13 +513,7 @@ void TestReopenWithNoRoomForAWindowSaysNothing() {
   for (int window = 0; window < kWindowsToFill; ++window) {
     (void)harness.MakeWindow({64, 64}, {64, 64});
   }
-  harness.Platform().script.push_back(Handshake());
-  harness.Platform().script.push_back(Messages({app::Reopen{}}));
-  harness.Platform().script.push_back(Messages({}));
-
-  const Outcome outcome = RunTheDemo(harness.App());
-
-  Expect(outcome.status == 1 && outcome.lines.empty());
+  RunTheDemoQuietly(harness, {Messages({app::Reopen{}}), Messages({})});
   Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 256);
 }
 

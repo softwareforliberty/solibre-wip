@@ -11,7 +11,6 @@
 #include "../../org.solibre.toolkit/fake_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
-#include "core/ports.h"
 #include "fakes.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
@@ -29,6 +28,7 @@ using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
+using solibre::toolkit::testing::Failed;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::SentOf;
@@ -80,11 +80,7 @@ void TestFilesSaysWhenItCannotMakeTheWindow() {
 // after `Run`, with the status 1.
 void TestFilesSaysWhyTheConnectionFailed() {
   Harness harness;
-  solibre::toolkit::detail::Received failed;
-  failed.ended = true;
-  failed.failure = "cannot receive: errno 5";
-  harness.Platform().script.push_back(Handshake());
-  harness.Platform().script.push_back(failed);
+  harness.Script({Failed("cannot receive: errno 5")});
 
   const Outcome outcome = RunTheFiles(harness.App());
 
