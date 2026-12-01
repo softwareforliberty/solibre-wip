@@ -101,10 +101,15 @@ class Worker {
   std::expected<void, std::string> OnReady(protocol::worker::FromCore message);
   /// Handles an input message of the core; false for any other kind.
   bool OnInput(const protocol::worker::FromCore &message);
+  /// Handles a message of the core that is the worker's own: the screen, the
+  /// theme variant, a sync and a released buffer; false for any other kind.
+  bool OnState(const protocol::worker::FromCore &message);
   std::expected<void, std::string> TakeHandshake(CoreHandshake handshake);
   std::expected<void, std::string> HandleApp(protocol::app::FromApp message);
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);
   std::expected<void, std::string> OnPong(const protocol::app::Pong &pong);
+  /// The app's commit: the menus it set are checked, then the scene is drawn.
+  std::expected<void, std::string> OnCommit();
   /// Gives the app the core's message when the app is sent it (desktop R28,
   /// R33), and the core the desktop's request that the app's message is, if
   /// it is one. Whether the message was one of these.
@@ -129,6 +134,15 @@ class Worker {
   /// is placed below its anchor in the bar: both once, as it is shown
   /// (desktop R35, Menus). The window's place, after it is fitted.
   PixelRect FitAndPlace(WindowId id, const Window &window);
+  /// The size of the window's content, laid out in the room a window may have.
+  SizeD ContentSize(const Window &window);
+  /// Moves an anchored window's place below its anchor, in the bar.
+  void PlaceBelowAnchor(const Window &window, PixelRect &place);
+  /// When the window next needs drawing, if it does and can.
+  static std::optional<std::int64_t> DueTime(const Shown &shown,
+                                             std::int64_t now);
+  /// Whether the app is connected and has not gone.
+  [[nodiscard]] bool AppLive() const { return app_ != nullptr && !app_gone_; }
   /// Tells the app the scale and the screen's size, once both are known
   /// (desktop R42).
   void SendEnvironment();

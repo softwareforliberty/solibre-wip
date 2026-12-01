@@ -50,6 +50,15 @@ std::uint32_t DrawTime(std::int64_t started, std::int64_t finished) {
       std::clamp<std::int64_t>(finished - started, 0, kLongest));
 }
 
+// The earlier of two optional times, either of which may be none.
+std::optional<std::int64_t> Earlier(std::optional<std::int64_t> first,
+                                    std::optional<std::int64_t> second) {
+  if (!first || !second) {
+    return first ? first : second;
+  }
+  return std::min(*first, *second);
+}
+
 worker::Hello OurHello() { return {worker::kMinVersion, worker::kMaxVersion}; }
 
 // The core's view of a window: its title, its size in units as it is now, its
@@ -236,10 +245,9 @@ bool Worker::OnInput(const worker::FromCore &message) {
   return true;
 }
 
-std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
-  if (OnInput(message)) {
-    return {};
-  }
+// The messages that are the worker's own to take: the screen, the theme
+// variant, a sync and a released buffer. Whether the message was one of them.
+bool Worker::OnState(const worker::FromCore &message) {
   if (const auto *screen = std::get_if<worker::Screen>(&message)) {
     screen_width_ = screen->width;
     screen_height_ = screen->height;
@@ -259,13 +267,21 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     OnRelease(release->buffer);
     Flush();
   } else {
-    const auto relayed = RelayToApp(message);
-    if (!relayed) {
-      return Problem(relayed.error());
-    }
-    if (!*relayed) {
-      return Problem("unexpected message");
-    }
+    return false;
+  }
+  return true;
+}
+
+std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
+  if (OnInput(message) || OnState(message)) {
+    return {};
+  }
+  const auto relayed = RelayToApp(message);
+  if (!relayed) {
+    return Problem(relayed.error());
+  }
+  if (!*relayed) {
+    return Problem("unexpected message");
   }
   return {};
 }
@@ -454,8 +470,16 @@ std::expected<void, std::string> Worker::OnPong(const app::Pong &pong) {
   return {};
 }
 
+std::expected<void, std::string> Worker::OnCommit() {
+  if (auto menus = trees_.CheckPendingMenus(); !menus) {
+    return menus;
+  }
+  Commit();
+  return {};
+}
+
 std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
-  if (app_ == nullptr || app_gone_) {
+  if (!AppLive()) {
     return {};
   }
   const auto step = app_->OnMessage(message);
@@ -469,11 +493,7 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
     return {};
   }
   if (std::holds_alternative<app::Commit>(message)) {
-    if (auto menus = trees_.CheckPendingMenus(); !menus) {
-      return menus;
-    }
-    Commit();
-    return {};
+    return OnCommit();
   }
   if (const auto *pong = std::get_if<app::Pong>(&message)) {
     return OnPong(*pong);
@@ -482,10 +502,8 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
   if (!relayed) {
     return Problem(relayed.error());
   }
-  if (*relayed) {
-    return {};
-  }
-  return OnScene(std::move(message));
+  return *relayed ? std::expected<void, std::string>{}
+                  : OnScene(std::move(message));
 }
 
 std::expected<void, std::string> Worker::OnScene(app::FromApp message) {
@@ -599,37 +617,49 @@ PixelRect Worker::FitAndPlace(WindowId id, const Window &window) {
   PixelRect place{window.x, window.y, window.tree.Width(),
                   window.tree.Height()};
   if (window.tree.Width() == 0 && layouter_ != nullptr) {
-    const Layout laid =
-        LayOut(window.tree, SizeD{4096, 4096}, theme_, *layouter_);
-    double right = 1;
-    double bottom = 1;
-    for (const Placement &entry : laid.Entries()) {
-      if (entry.id != 0) {
-        right = std::max(right, entry.box.x + entry.box.width);
-        bottom = std::max(bottom, entry.box.y + entry.box.height);
-      }
-    }
-    place.width = static_cast<int>(std::ceil(right));
-    place.height = static_cast<int>(std::ceil(bottom));
+    const SizeD content = ContentSize(window);
+    place.width = static_cast<int>(std::ceil(content.width));
+    place.height = static_cast<int>(std::ceil(content.height));
   }
   if (window.anchor >= 0) {
-    for (const auto &[bar_id, bar] : shown_) {
-      const Window *bar_window = trees_.Committed(bar_id);
-      if (bar_window == nullptr || bar_window->kind != app::WindowKind::kBar) {
-        continue;
-      }
-      if (const auto box =
-              bar.scene.Laid().Box(static_cast<NodeId>(window.anchor))) {
-        place.x = bar_window->x + static_cast<int>(std::lround(box->x));
-        place.y = bar_window->y + bar_window->tree.Height();
-      }
-    }
+    PlaceBelowAnchor(window, place);
   }
   if (place.width != window.tree.Width() || place.x != window.x ||
       place.y != window.y) {
     trees_.Fit(id, place.x, place.y, place.width, place.height);
   }
   return place;
+}
+
+// The size of the window's content laid out in the room a window may have.
+SizeD Worker::ContentSize(const Window &window) {
+  const Layout laid =
+      LayOut(window.tree, SizeD{4096, 4096}, theme_, *layouter_);
+  double right = 1;
+  double bottom = 1;
+  for (const Placement &entry : laid.Entries()) {
+    if (entry.id != 0) {
+      right = std::max(right, entry.box.x + entry.box.width);
+      bottom = std::max(bottom, entry.box.y + entry.box.height);
+    }
+  }
+  return {right, bottom};
+}
+
+// Moves the place of an anchored window below its anchor's title in the bar,
+// at its left, at the bar's bottom.
+void Worker::PlaceBelowAnchor(const Window &window, PixelRect &place) {
+  for (const auto &[bar_id, bar] : shown_) {
+    const Window *bar_window = trees_.Committed(bar_id);
+    if (bar_window == nullptr || bar_window->kind != app::WindowKind::kBar) {
+      continue;
+    }
+    if (const auto box =
+            bar.scene.Laid().Box(static_cast<NodeId>(window.anchor))) {
+      place.x = bar_window->x + static_cast<int>(std::lround(box->x));
+      place.y = bar_window->y + bar_window->tree.Height();
+    }
+  }
 }
 
 void Worker::Show(WindowId id, const Window &window) {
@@ -776,33 +806,33 @@ void Worker::Flush() {
 
 std::optional<std::int64_t> Worker::NextDeadline() {
   // The outstanding ping's 5 seconds are the one timer an idle worker has.
-  std::optional<std::int64_t> deadline = pings_.Deadline();
-  if (menus_due_) {
-    deadline = deadline ? std::min(*deadline, *menus_due_) : *menus_due_;
-  }
+  std::optional<std::int64_t> deadline = Earlier(pings_.Deadline(), menus_due_);
   if (Handshaking() || layouter_ == nullptr) {
     return deadline;
   }
   const std::int64_t now = output_->Now();
   for (const auto &entry : shown_) {
-    const Shown &shown = entry.second;
-    // A window with no buffer to draw into waits for a release, not a time.
-    if (!shown.buffers.Pick()) {
-      continue;
-    }
-    std::optional<std::int64_t> due;
-    if (shown.scene.Animating(now)) {
-      due = shown.buffers.ReadyAt();
-    } else if (const auto next = shown.scene.NextDeadline(now)) {
-      // The caret changes or an indicator fades then, and no sooner than the
-      // pace allows.
-      due = std::max(*next, shown.buffers.ReadyAt());
-    }
-    if (due) {
-      deadline = deadline ? std::min(*deadline, *due) : *due;
-    }
+    deadline = Earlier(deadline, DueTime(entry.second, now));
   }
   return deadline;
+}
+
+// When the window next needs drawing: none for a window with no buffer to draw
+// into, which waits for a release, not a time.
+std::optional<std::int64_t> Worker::DueTime(const Shown &shown,
+                                            std::int64_t now) {
+  if (!shown.buffers.Pick()) {
+    return std::nullopt;
+  }
+  if (shown.scene.Animating(now)) {
+    return shown.buffers.ReadyAt();
+  }
+  if (const auto next = shown.scene.NextDeadline(now)) {
+    // The caret changes or an indicator fades then, and no sooner than the
+    // pace allows.
+    return std::max(*next, shown.buffers.ReadyAt());
+  }
+  return std::nullopt;
 }
 
 void Worker::OnTime() {
