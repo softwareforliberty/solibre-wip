@@ -413,18 +413,23 @@ void TestOnlyTheNodesThatMeetTheDamageAreDrawn() {
   Expect(scene.Draw(1, Variant::kLight, SampleTheme(), Region()).size() == 1);
 }
 
-void TestASurfaceIsItsPixelsScaledToItsBox() {
-  Scene scene;
-  scene.Add(5, 0, NodeKind::kSurface);
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  const auto pixels =
-      std::make_shared<const std::vector<std::uint32_t>>(8, 0xAB);
+// A `set-surface` of node 5 with pixels 4 by 2 shown in a box of 16 by 8 at
+// 10, 10.
+app::SetSurface FourByTwoSurface() {
   auto message = Placed<app::SetSurface>(5, 10, 10, 16, 8);
   message.pixels.bytes = 32;
   message.pixel_width = 4;
   message.pixel_height = 2;
   message.stride = 16;
-  // jscpd:ignore-end
+  return message;
+}
+
+void TestASurfaceIsItsPixelsScaledToItsBox() {
+  Scene scene;
+  scene.Add(5, 0, NodeKind::kSurface);
+  const auto pixels =
+      std::make_shared<const std::vector<std::uint32_t>>(8, 0xAB);
+  auto message = FourByTwoSurface();
   Expect(scene.Trees().Apply(std::move(message), pixels).has_value());
   const DrawList list = scene.Draw();
   const auto &image = At<DrawImage>(list, 1);
@@ -444,11 +449,7 @@ void TestASurfaceWithAlphaIsDrawnAsPremultipliedPixels() {
   for (const bool alpha : {false, true}) {
     Scene scene;
     scene.Add(5, 0, NodeKind::kSurface);
-    auto message = Placed<app::SetSurface>(5, 10, 10, 16, 8);
-    message.pixels.bytes = 32;
-    message.pixel_width = 4;
-    message.pixel_height = 2;
-    message.stride = 16;
+    auto message = FourByTwoSurface();
     message.alpha = alpha;
     Expect(scene.Trees()
                .Apply(std::move(message),

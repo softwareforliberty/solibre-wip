@@ -154,23 +154,23 @@ void TestALightVariantAndAScaleOfOneAreRead() {
   Expect(handed.scale == 1);
 }
 
+// The last font, which ends the handshake; the handshake it gives.
+CoreHandshake FinishWithTheLastFont(CoreSession &session) {
+  std::optional<CoreHandshake> done =
+      session.OnMessage(Font()).value_or(std::nullopt);
+  Expect(done.has_value());
+  return done ? *std::move(done) : CoreHandshake{};
+}
+
 // The desktop's flag, the bundle's path and the screen's size, which `start`
 // and `screen` give before the theme (desktop R34, R42).
 void TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen() {
   FakeOutput output;
   CoreSession session(output, true);
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   ExpectMore(session, Hello(), worker::Start{3, true, "/bundles/desktop"},
              worker::Screen{1920, 1080}, Theme(), Font(), Font());
-  const std::optional<CoreHandshake> done =
-      session.OnMessage(Font()).value_or(std::nullopt);
-  if (!done.has_value()) {
-    Expect(false);
-    return;
-  }
-  const CoreHandshake &handed = *done;
+  const CoreHandshake handed = FinishWithTheLastFont(session);
   Expect(handed.desktop);
-  // jscpd:ignore-end
   Expect(handed.bundle == "/bundles/desktop");
   Expect(handed.screen_width == 1920 && handed.screen_height == 1080);
 }
@@ -179,13 +179,7 @@ void TestAnAppThatIsNotTheDesktopHasNoScreenUntilOneComes() {
   FakeOutput output;
   CoreSession session(output, true);
   ExpectMore(session, Hello(), Start(3), Theme(), Font(), Font());
-  const std::optional<CoreHandshake> done =
-      session.OnMessage(Font()).value_or(std::nullopt);
-  if (!done.has_value()) {
-    Expect(false);
-    return;
-  }
-  const CoreHandshake &handed = *done;
+  const CoreHandshake handed = FinishWithTheLastFont(session);
   Expect(!handed.desktop && handed.bundle.empty());
   Expect(handed.screen_width == 0 && handed.screen_height == 0);
 }

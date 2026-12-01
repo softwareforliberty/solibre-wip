@@ -329,12 +329,13 @@ void TestAButtonSendsPressedThenReleasedAndClickedWhileStillOverIt() {
 // when the worker handles them.
 constexpr std::uint64_t kMs = 1000;
 
+// The region and count of a `clicked` event, or none.
+using Counted = std::optional<std::pair<std::uint32_t, int>>;
+
 // A left click at (x, y) pressed at `time` (microseconds) and released later;
 // the `clicked` event's region and count, or none.
-std::optional<std::pair<std::uint32_t, int>> Click(Interaction &interaction,
-                                                   const ResolvedFrame &frame,
-                                                   int x, int y,
-                                                   std::uint64_t time) {
+Counted Click(Interaction &interaction, const ResolvedFrame &frame, int x,
+              int y, std::uint64_t time) {
   (void)interaction.OnPointer(
       At(worker::PointerKind::kPress, x, y, worker::Button::kLeft, time),
       frame);
@@ -349,6 +350,19 @@ std::optional<std::pair<std::uint32_t, int>> Click(Interaction &interaction,
   }
   return std::nullopt;
 }
+
+// The fixture's frame and an interaction over it, which the click tests press.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct ClickRig {
+  Counted Click(int x, int y, std::uint64_t time) {
+    return ::Click(interaction, frame, x, y, time);
+  }
+
+  Fixture fixture;
+  ResolvedFrame frame = fixture.Frame();
+  Interaction interaction{1};
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 void TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne() {
   Fixture fixture;
@@ -367,24 +381,18 @@ void TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne() {
   Expect(up.events.at(1).count == 1);
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
-  Expect(Click(interaction, frame, 20, 20, 1000 * kMs) == Counted({5, 1}));
-  // jscpd:ignore-end
-  Expect(Click(interaction, frame, 20, 20, 1400 * kMs) == Counted({5, 2}));
+  ClickRig rig;
+  Expect(rig.Click(20, 20, 1000 * kMs) == Counted({5, 1}));
+  Expect(rig.Click(20, 20, 1400 * kMs) == Counted({5, 2}));
   // The time is that of the previous click's press, so a third 300 ms after
   // the second is a third.
-  Expect(Click(interaction, frame, 20, 20, 1700 * kMs) == Counted({5, 3}));
+  Expect(rig.Click(20, 20, 1700 * kMs) == Counted({5, 3}));
 }
 
 void TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
   Interaction exact(1);
   (void)Click(exact, frame, 20, 20, 1000 * kMs);
   Expect(Click(exact, frame, 20, 20, 1500 * kMs) == Counted({5, 2}));
@@ -393,54 +401,39 @@ void TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd() {
   Expect(Click(late, frame, 20, 20, 1500 * kMs + 1) == Counted({5, 1}));
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAClickOnAnotherNodeStartsAgainAtOne() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
-  Expect(Click(interaction, frame, 20, 20, 1000 * kMs) == Counted({5, 1}));
-  // jscpd:ignore-end
+  ClickRig rig;
+  Expect(rig.Click(20, 20, 1000 * kMs) == Counted({5, 1}));
   // Button 9, then region 5 again: the click before it was on another node.
-  Expect(Click(interaction, frame, 110, 70, 1100 * kMs) == Counted({9, 1}));
-  Expect(Click(interaction, frame, 20, 20, 1200 * kMs) == Counted({5, 1}));
+  Expect(rig.Click(110, 70, 1100 * kMs) == Counted({9, 1}));
+  Expect(rig.Click(20, 20, 1200 * kMs) == Counted({5, 1}));
 }
 
 void TestPressesSeventeenMsApartCountTwo() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  ClickRig rig;
   // Interaction has no clock: only the input times count, however late the
   // worker handles the presses (Files' own late case is
   // TestASecondClickHandledLateButPressedInTimeOpensTheFolder).
-  Expect(Click(interaction, frame, 20, 20, 7000 * kMs) == Counted({5, 1}));
-  Expect(Click(interaction, frame, 20, 20, 7017 * kMs) == Counted({5, 2}));
+  Expect(rig.Click(20, 20, 7000 * kMs) == Counted({5, 1}));
+  Expect(rig.Click(20, 20, 7017 * kMs) == Counted({5, 2}));
 }
 
 void TestTheCountStopsAt255() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  ClickRig rig;
   Counted last;
   for (std::uint64_t at = 0; at < 256; ++at) {
-    last = Click(interaction, frame, 20, 20, (1000 + at * 100) * kMs);
+    last = rig.Click(20, 20, (1000 + at * 100) * kMs);
   }
   Expect(last == Counted({5, 255}));
   // One more is still 255, never 0.
-  Expect(Click(interaction, frame, 20, 20, (1000 + 256 * 100) * kMs) ==
-         Counted({5, 255}));
+  Expect(rig.Click(20, 20, (1000 + 256 * 100) * kMs) == Counted({5, 255}));
 }
 
 void TestAPressTimedBeforeTheLastClickCountsOne() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
-  (void)Click(interaction, frame, 20, 20, 2000 * kMs);
+  ClickRig rig;
+  (void)rig.Click(20, 20, 2000 * kMs);
   // A press stamped earlier than the last one is not within 500 ms after it.
-  Expect(Click(interaction, frame, 20, 20, 1900 * kMs) == Counted({5, 1}));
+  Expect(rig.Click(20, 20, 1900 * kMs) == Counted({5, 1}));
 }
 
 void TestADisabledButtonSendsNothing() {
@@ -644,17 +637,12 @@ void TestRetainKeepsWhatIsStillThere() {
 
 // Desktop R73: the toolkit reuses a removed node's id, so the click that a
 // removed node made is forgotten, and the next click on that id is a first.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAClickedNodeThatIsRemovedDoesNotCountForOneThatTakesItsId() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
-  Expect(Click(interaction, frame, 20, 20, 1000 * kMs) == Counted({5, 1}));
-  // jscpd:ignore-end
-  interaction.Retain(Says(5, NodeState::kGone));
-  interaction.Retain(Says(5, NodeState::kEnabled));
-  Expect(Click(interaction, frame, 20, 20, 1100 * kMs) == Counted({5, 1}));
+  ClickRig rig;
+  Expect(rig.Click(20, 20, 1000 * kMs) == Counted({5, 1}));
+  rig.interaction.Retain(Says(5, NodeState::kGone));
+  rig.interaction.Retain(Says(5, NodeState::kEnabled));
+  Expect(rig.Click(20, 20, 1100 * kMs) == Counted({5, 1}));
 }
 
 void TestAPressOnAnEnabledFieldFocusesItAndOneOnAButtonDoesNot() {
@@ -1081,26 +1069,21 @@ void TestShiftTabAndIsoLeftTabMoveTheFocusBackAndWrap() {
   Expect(interaction.Focused() == 9);
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAKeyClickCountsOneAndStartsAgain() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  using Counted = std::optional<std::pair<std::uint32_t, int>>;
-  Expect(Click(interaction, frame, 110, 70, 1000 * kMs) == Counted({9, 1}));
-  // jscpd:ignore-end
-  (void)interaction.OnFocus(true, frame);
+  ClickRig rig;
+  Expect(rig.Click(110, 70, 1000 * kMs) == Counted({9, 1}));
+  (void)rig.interaction.OnFocus(true, rig.frame);
   // Tab from the first field to the button 9, then Space: a click with no
   // input time.
-  (void)interaction.OnKey(Key(keys::kTab), frame);
-  (void)interaction.OnKey(Key(keys::kTab), frame);
-  Expect(interaction.Focused() == 9);
-  (void)interaction.OnKey(Key(keys::kSpace), frame);
-  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  (void)rig.interaction.OnKey(Key(keys::kTab), rig.frame);
+  (void)rig.interaction.OnKey(Key(keys::kTab), rig.frame);
+  Expect(rig.interaction.Focused() == 9);
+  (void)rig.interaction.OnKey(Key(keys::kSpace), rig.frame);
+  const Effects up = rig.interaction.OnKey(Key(keys::kSpace, false), rig.frame);
   Expect(up.events.size() == 2);
   Expect(up.events.at(1).kind == RegionKind::kClicked);
   Expect(up.events.at(1).count == 1);
-  Expect(Click(interaction, frame, 110, 70, 1100 * kMs) == Counted({9, 1}));
+  Expect(rig.Click(110, 70, 1100 * kMs) == Counted({9, 1}));
 }
 
 void TestEitherShiftKeyAndOnlyWhileHeldMakesTabGoBack() {

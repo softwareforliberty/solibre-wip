@@ -1777,19 +1777,28 @@ void TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds() {
   Expect(!problem.has_value());
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
-void TestTheCoreIsToldAWindowsKindAndPlace() {
+// A desktop worker with its first handshake done and the app joined.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain triple that the cases read.
+struct DesktopRig {
+  DesktopRig() : worker(output, unicode) {
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+    Join(worker);
+    output.ForgetLog();
+  }
+
   FakeWorkerOutput output;
   FakeUnicode unicode;
-  Worker worker(output, unicode);
-  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
-  Join(worker);
-  output.ForgetLog();
-  // jscpd:ignore-end
-  Apply(worker, app::CreateWindow{1, "t", 1920, 28, 64, 64, false,
-                                  app::WindowKind::kBar, 4, 5, -1});
-  Apply(worker, app::Commit{});
-  Expect(Logged(output, "core window 1 \"t\" 1920x28 bar at 4,5"));
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void TestTheCoreIsToldAWindowsKindAndPlace() {
+  DesktopRig rig;
+  Apply(rig.worker, app::CreateWindow{1, "t", 1920, 28, 64, 64, false,
+                                      app::WindowKind::kBar, 4, 5, -1});
+  Apply(rig.worker, app::Commit{});
+  Expect(Logged(rig.output, "core window 1 \"t\" 1920x28 bar at 4,5"));
 }
 
 // The desktop's bar, 1920 by 28, holding a title (node 3) at 100, 0 of 60 by
@@ -1812,27 +1821,18 @@ void MakeABarAndAnAnchoredMenu(Worker &worker) {
 }
 
 void TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar() {
-  FakeWorkerOutput output;
-  FakeUnicode unicode;
-  Worker worker(output, unicode);
-  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
-  Join(worker);
-  output.ForgetLog();
-  MakeABarAndAnAnchoredMenu(worker);
-  Expect(Logged(output, "core window 2 \"menu\" 150x90 menu at 100,28"));
+  DesktopRig rig;
+  MakeABarAndAnAnchoredMenu(rig.worker);
+  Expect(Logged(rig.output, "core window 2 \"menu\" 150x90 menu at 100,28"));
 }
 
 void TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards() {
-  FakeWorkerOutput output;
-  FakeUnicode unicode;
-  Worker worker(output, unicode);
-  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
-  Join(worker);
-  MakeABarAndAnAnchoredMenu(worker);
-  output.ForgetLog();
-  Apply(worker, Placed<app::SetBox>(3, 300, 0, 60, 28));
-  Apply(worker, app::Commit{});
-  for (const std::string &entry : output.Log()) {
+  DesktopRig rig;
+  MakeABarAndAnAnchoredMenu(rig.worker);
+  rig.output.ForgetLog();
+  Apply(rig.worker, Placed<app::SetBox>(3, 300, 0, 60, 28));
+  Apply(rig.worker, app::Commit{});
+  for (const std::string &entry : rig.output.Log()) {
     Expect(!entry.starts_with("core window "));
   }
 }
@@ -1847,22 +1847,6 @@ Log WithoutPings(const Log &log) {
   }
   return kept;
 }
-
-// A desktop worker with its first handshake done and the app joined.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain triple that the cases read.
-struct DesktopRig {
-  DesktopRig() : worker(output, unicode) {
-    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
-    Join(worker);
-    output.ForgetLog();
-  }
-
-  FakeWorkerOutput output;
-  FakeUnicode unicode;
-  Worker worker;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 // Covers: desktop R27, R33, R34: the core's desktop messages reach the
 // desktop as the app interface's.

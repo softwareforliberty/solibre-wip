@@ -402,14 +402,18 @@ SceneTrees WithABar() {
   return trees;
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
-void TestAnAnchoredMenuIsFittedAndNamesANodeOfTheBar() {
+// The same, with a menu, window 2, anchored to the box and shown.
+SceneTrees WithABarAndItsMenu() {
   SceneTrees trees = WithABar();
   Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 3)) ==
          "ok");
   (void)trees.Commit();
+  return trees;
+}
+
+void TestAnAnchoredMenuIsFittedAndNamesANodeOfTheBar() {
+  const SceneTrees trees = WithABarAndItsMenu();
   const Window &menu = *trees.Committed(2);
-  // jscpd:ignore-end
   Expect(menu.anchor == 3 && menu.kind == app::WindowKind::kMenu);
   Expect(menu.tree.Width() == 0 && menu.tree.Height() == 0);
 }
@@ -437,10 +441,7 @@ void TestAnAnchorWithNoBarShownIsAProblem() {
 }
 
 void TestFitSetsTheSizeAndPlaceInBothCopies() {
-  SceneTrees trees = WithABar();
-  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 3)) ==
-         "ok");
-  (void)trees.Commit();
+  SceneTrees trees = WithABarAndItsMenu();
   // A pending copy now exists for the shown menu and the bar.
   Expect(Says(trees, Add(2, 1, 0)) == "ok");
   trees.Fit(2, 40, 28, 150, 90);

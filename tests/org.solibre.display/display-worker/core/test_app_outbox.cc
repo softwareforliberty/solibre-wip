@@ -33,6 +33,12 @@ using Log = std::vector<std::string>;
 struct FullConnection {
   FullConnection() { output.SetAppRoom(0); }
 
+  // The connection takes everything now, and the outbox writes what it holds.
+  void GiveRoomAndWrite() {
+    output.SetAppRoom(-1);
+    Expect(!outbox.OnWritable().has_value());
+  }
+
   FakeWorkerOutput output;
   AppOutbox outbox{output};
 };
@@ -60,18 +66,15 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   full.outbox.Send(app::RowsWanted{1, 7, 10, 19});
   full.outbox.Send(app::Resized{1, 300, 200});
   full.outbox.Send(app::Resized{2, 100, 100});
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   full.outbox.Send(app::Resized{1, 320, 240});
   Expect(full.outbox.WantsWritable());
 
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
 
   Expect(full.output.Log() ==
          (Log{"app edited 1 6 serial 1 x", "app edited 1 5 serial 2 ab",
               "app rows-wanted 1 7 10-19", "app resized 2 100x100",
               "app resized 1 320x240"}));
-  // jscpd:ignore-end
   Expect(!full.outbox.WantsWritable());
 }
 
@@ -84,8 +87,7 @@ void TestAFullConnectionDropsEveryOtherMessage() {
   full.outbox.Send(app::Submitted{1, 5});
 
   Expect(!full.outbox.WantsWritable());
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Expect(full.output.Log().empty());
 }
 
@@ -115,8 +117,7 @@ void TestAConnectionThatTakesSomeKeepsTheRest() {
          (Log{"app edited 1 5 serial 1 a", "app edited 1 6 serial 1 b"}));
   Expect(full.outbox.WantsWritable());
 
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Expect(full.output.Log().back() == "app edited 1 7 serial 1 c");
   Expect(!full.outbox.WantsWritable());
 }
@@ -197,8 +198,7 @@ void TestAPickedWaitsForAConnectionThatIsFull() {
   FullConnection full;
   full.outbox.Send(app::Picked{7});
   Expect(full.outbox.WantsWritable());
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Expect(full.output.Log() == Log{"app picked 7"});
   Expect(!full.outbox.WantsWritable());
 }
@@ -215,8 +215,7 @@ void TestTheKeptMessagesOfAnAppAreOneEachAndThirtyTwoPicked() {
   for (std::uint32_t item = 1; item <= 33; ++item) {
     full.outbox.Send(app::Picked{item});
   }
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Log expected{"app quit", "app reopen", "app settings"};
   for (std::uint32_t item = 1; item <= 32; ++item) {
     expected.push_back("app picked " + std::to_string(item));
@@ -236,8 +235,7 @@ void TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept() {
   Expect(full.output.Log() == (Log{"app picked 1", "app picked 2"}));
   Expect(full.outbox.WantsWritable());
   full.outbox.Send(app::Picked{4});
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Expect(full.output.Log().at(2) == "app picked 3");
   Expect(full.output.Log().at(3) == "app picked 4");
 }
@@ -252,8 +250,7 @@ void TestTheNewestFoundAppAndStateOfEachAppAreKept() {
   full.outbox.Send(app::AppState{1, app::RunState::kStarting, 0});
   full.outbox.Send(app::AppState{1, app::RunState::kRunning, 1});
   full.outbox.Send(app::AppState{2, app::RunState::kStopped, 0});
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Expect(full.output.Log() ==
          (Log{"app found-app 2 of 3 b", "app found-app 1 of 3 c",
               "app app-state 1 running 1", "app app-state 2 stopped 0"}));
@@ -272,8 +269,7 @@ void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
   full.outbox.Send(app::FocusedMenu{0, "Edit", {}});
   full.outbox.Send(app::FocusedMenusEnd{});
   full.outbox.Send(app::Dismiss{});
-  full.output.SetAppRoom(-1);
-  Expect(!full.outbox.OnWritable().has_value());
+  full.GiveRoomAndWrite();
   Expect(
       full.output.Log() ==
       (Log{"app focused-app 1", "app focused-app 2 settings",
