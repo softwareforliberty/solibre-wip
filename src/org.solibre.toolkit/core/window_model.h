@@ -165,6 +165,10 @@ class WindowModel {
  private:
   friend class NodeState;
 
+  /// What `CheckWindow` checks of a window of a desktop kind.
+  [[nodiscard]] static std::expected<void, Error> CheckDesktopWindow(
+      const WindowSpec &spec, std::size_t of_kind);
+
   // The window's counts less the nodes, text and motions of the subtree
   // `leaving`, if there is one.
   [[nodiscard]] display::scene::WindowCounts CountsWithout(

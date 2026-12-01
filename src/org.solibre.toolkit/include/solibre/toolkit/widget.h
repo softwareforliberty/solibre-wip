@@ -19,6 +19,7 @@ namespace solibre::toolkit {
 
 namespace detail {
 class CoreAccess;
+class NodeState;
 class WidgetNode;
 }  // namespace detail
 
@@ -105,6 +106,13 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   /// as one removal. A widget that owns children calls this first when it is
   /// destroyed, so the worker is not told of each child.
   void LeaveParent();
+
+  /// Puts `content` in `slot` as the widget's one child, in place of the
+  /// node `old_child` (null when there is none), and gives the child back;
+  /// a refusal leaves both where they were.
+  [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error>
+  ReplaceContent(std::unique_ptr<Widget> &slot, detail::NodeState *old_child,
+                 std::unique_ptr<Widget> content);
 
  private:
   friend class Container;

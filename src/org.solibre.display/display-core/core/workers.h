@@ -283,6 +283,13 @@ class WorkerState {
       const protocol::worker::FromWorker &message) const;
   [[nodiscard]] std::optional<std::string> CheckOther(
       const protocol::worker::FromWorker &message) const;
+  /// The window is open, or the problem, which is its number between the
+  /// words given.
+  [[nodiscard]] std::optional<std::string> CheckOpen(
+      std::uint32_t window, std::string_view before,
+      std::string_view after) const;
+  [[nodiscard]] std::optional<std::string> CheckMenusEnd(
+      const protocol::worker::MenusEnd &end) const;
   void DropBuffers(std::uint32_t window);
   /// Whether the buffer is of the size its window has now, in device pixels.
   [[nodiscard]] bool IsCurrent(const Buffer &buffer, const Open &window) const;

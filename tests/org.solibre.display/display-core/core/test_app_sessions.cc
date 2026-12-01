@@ -356,6 +356,17 @@ void TestACallThatNamesAnAppPastTheFoundAppsGivesR34sProblem() {
   Expect(LogOf(rig).empty());
 }
 
+void TestAnAppIndexJustPastTheFoundAppsIsIgnoredByTheRepliesAndEvents() {
+  Rig rig;
+  const std::size_t past = rig.sessions.Apps().Size();
+  rig.sessions.OnBundleReply(past, 77, 10);
+  rig.sessions.OnWindowShown(past);
+  rig.sessions.OnMenus(past, AppMenus());
+  Expect(LogOf(rig).empty());
+  Expect(rig.output.lines.empty());
+  Expect(rig.sessions.Pids().empty());
+}
+
 void TestQuitSendsQuitToAResponsiveAppAndForceQuitsTheOtherKinds() {
   Rig rig;
   rig.Run(0, 40);
@@ -700,6 +711,32 @@ void TestTheRecordIsWrittenWhenItChangesAndAtMostOnceASecond() {
   Expect(!rig.sessions.NextDeadline().has_value());
 }
 
+void TestTheRecordShowsTheSecondAppsOwnWindowsAndWhetherItAnswers() {
+  Rig rig;
+  rig.Run(1, 41);
+  rig.sessions.OnWindowShown(1);
+  rig.Window(1, Connection::kFoundApp, 1);
+  rig.view.snapshot.apps[1].not_responding = true;
+  rig.sessions.Pump(0);
+  rig.sessions.OnTime(0);
+  Expect(rig.output.records.size() == 1);
+  Expect(RecordAt(rig, 0) == "org.a.two 41 not-responding 0 1\n");
+}
+
+void TestAMessageKeptForTheSecondAppIsSentWhenItsWorkerTakesIt() {
+  Rig rig;
+  rig.Run(1, 41);
+  rig.output.apps_take = false;
+  static_cast<void>(rig.sessions.Quit(1));
+  rig.sessions.OnTime(1000);
+  Expect(rig.sessions.NextDeadline() == 1016);
+  rig.output.apps_take = true;
+  rig.sessions.OnTime(1016);
+  Expect(rig.output.sent.size() == 1);
+  Expect(!rig.output.sent.empty() && rig.output.sent[0].first == 1);
+  Expect(SentAt(rig, 0).kind == MessageKind::kQuit);
+}
+
 void TestAFailedRecordWriteIsTriedAgainAfterASecond() {
   Rig rig;
   rig.output.record_written = false;
@@ -723,6 +760,7 @@ int main() {
   TestARunningAppThatShowedNoWindowYetIsLeftAlone();
   TestThePidsAreTheRunningAppsInDockOrderAndTheDesktopsWhileItRuns();
   TestACallThatNamesAnAppPastTheFoundAppsGivesR34sProblem();
+  TestAnAppIndexJustPastTheFoundAppsIsIgnoredByTheRepliesAndEvents();
   TestQuitSendsQuitToAResponsiveAppAndForceQuitsTheOtherKinds();
   TestAnAppEndingIsStoppedAndAStalePidChangesNothing();
   TestARelaunchBesideAStoppedAppsConnectionStartsAFreshRun();
@@ -745,6 +783,8 @@ int main() {
   TestARefusedFeedMessageIsTriedAgainSixteenMillisecondsLater();
   TestNothingIsSentWhileTheDesktopsWorkerIsNotReady();
   TestTheRecordIsWrittenWhenItChangesAndAtMostOnceASecond();
+  TestTheRecordShowsTheSecondAppsOwnWindowsAndWhetherItAnswers();
+  TestAMessageKeptForTheSecondAppIsSentWhenItsWorkerTakesIt();
   TestAFailedRecordWriteIsTriedAgainAfterASecond();
   return check_status();
 }

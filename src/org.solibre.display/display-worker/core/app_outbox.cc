@@ -62,6 +62,15 @@ bool SameKey(const app::FromWorker &kept, const Kind &message, Key key) {
   return other != nullptr && key(*other) == key(message);
 }
 
+// Whether the kept message is of the message's kind, for the same node of the
+// same window.
+template <typename Kind>
+bool SameNode(const app::FromWorker &kept, const Kind &message) {
+  const auto *other = std::get_if<Kind>(&kept);
+  return other != nullptr && other->window == message.window &&
+         other->node == message.node;
+}
+
 }  // namespace
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
@@ -76,14 +85,10 @@ bool AppOutbox::Keeps(const app::FromWorker &message) {
 bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
   if (const auto *edited = std::get_if<app::Edited>(&message)) {
-    const auto *other = std::get_if<app::Edited>(&kept);
-    return other != nullptr && other->window == edited->window &&
-           other->node == edited->node;
+    return SameNode(kept, *edited);
   }
   if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
-    const auto *other = std::get_if<app::RowsWanted>(&kept);
-    return other != nullptr && other->window == wanted->window &&
-           other->node == wanted->node;
+    return SameNode(kept, *wanted);
   }
   if (const auto *found = std::get_if<app::FoundApp>(&message)) {
     return SameKey(kept, *found, [](const auto &one) { return one.app; });
@@ -95,9 +100,8 @@ bool AppOutbox::Same(const app::FromWorker &kept,
     return std::holds_alternative<app::Dismiss>(kept);
   }
   const auto *resized = std::get_if<app::Resized>(&message);
-  const auto *other = std::get_if<app::Resized>(&kept);
-  return resized != nullptr && other != nullptr &&
-         other->window == resized->window;
+  return resized != nullptr &&
+         SameKey(kept, *resized, [](const auto &one) { return one.window; });
 }
 
 void AppOutbox::Keep(const app::FromWorker &message) {

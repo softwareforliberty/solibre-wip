@@ -105,6 +105,12 @@ class ToolkitCore {
  private:
   void Handle(const display::protocol::app::FromWorker &message);
   void OnSession(const display::protocol::app::Session &session);
+  /// Fails the connection when the display's version is not one the
+  /// toolkit speaks.
+  void CheckHello(const display::protocol::app::Hello &hello);
+  /// The display's request that the app quit: it does when the app says
+  /// so.
+  void OnQuitRequest();
   void RunPosted();
   void RunTimers();
   void Flush();

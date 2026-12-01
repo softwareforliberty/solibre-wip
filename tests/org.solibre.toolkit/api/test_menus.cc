@@ -52,12 +52,14 @@ void TestMenusAreSentInTheNextTransactionWithTheirItems() {
   Expect(file.AddSeparator().has_value());
   Expect(open.SetEnabled(false).has_value());
   Menu &edit = AddMenu(harness, "Edit");
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(edit.SetTitle("Change").has_value());
 
   Expect(harness.Run({Messages({}), Messages({})}) == 1);
 
   const auto sets = SentOf<app::SetMenu>(harness.Platform());
   Expect(sets.size() == 2);
+  // jscpd:ignore-end
   Expect(sets.at(0).menu == 0 && sets.at(0).title == "File");
   Expect(sets.at(0).items.size() == 2);
   Expect(sets.at(0).items.at(0).title == "Open");
@@ -88,12 +90,14 @@ void TestACallThatBreaksARuleGivesItsErrorAndSendsNothing() {
   for (int each = 0; each < 31; ++each) {
     Expect(menu.AddItem("Item").has_value());
   }
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(Is(menu.AddItem("Last"), Error::kTooManyMenuItems));
 
   Expect(harness.Run({Messages({}), Messages({})}) == 1);
 
   const auto sets = SentOf<app::SetMenu>(harness.Platform());
   Expect(sets.size() == 8);
+  // jscpd:ignore-end
   Expect(sets.at(0).items.size() == 32);
   Expect(sets.at(0).items.at(0).title == "Item");
   Expect(sets.at(0).items.at(0).shortcut == "Super+K");

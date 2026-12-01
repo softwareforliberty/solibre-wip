@@ -402,12 +402,14 @@ SceneTrees WithABar() {
   return trees;
 }
 
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAnAnchoredMenuIsFittedAndNamesANodeOfTheBar() {
   SceneTrees trees = WithABar();
   Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 0, 0, 0, 0, 3)) ==
          "ok");
   (void)trees.Commit();
   const Window &menu = *trees.Committed(2);
+  // jscpd:ignore-end
   Expect(menu.anchor == 3 && menu.kind == app::WindowKind::kMenu);
   Expect(menu.tree.Width() == 0 && menu.tree.Height() == 0);
 }

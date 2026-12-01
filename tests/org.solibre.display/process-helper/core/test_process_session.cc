@@ -205,6 +205,7 @@ void TestAPidListedTwiceEndsTheConnection() {
 void TestAStartWorkerGivesItsPidAndLeavesTheGateShut() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   const ProcessStep step = fixture.session.Receive(WorkerRequest());
   const auto *reply = Only<processes::Reply>(step);
   CHECK(reply != nullptr);
@@ -213,6 +214,7 @@ void TestAStartWorkerGivesItsPidAndLeavesTheGateShut() {
     CHECK(reply->value == 100);
   }
   CHECK(fixture.ops.Released().empty());
+  // jscpd:ignore-end
   CHECK(fixture.ops.Abandoned().empty());
 }
 
@@ -238,6 +240,7 @@ void TestAReplyThatWasNotSentClosesTheGateUnwritten() {
 }
 
 void TestAStartBundleGivesItsPidAndOpensTheGateOnlyOnceTheReplyIsSent() {
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Fixture fixture;
   static_cast<void>(Claim(fixture));
   const ProcessStep step = fixture.session.Receive(BundleRequest());
@@ -245,6 +248,7 @@ void TestAStartBundleGivesItsPidAndOpensTheGateOnlyOnceTheReplyIsSent() {
   CHECK(reply != nullptr);
   if (reply != nullptr) {
     CHECK(reply->status == processes::ReplyStatus::kOk);
+    // jscpd:ignore-end
     CHECK(reply->value == 100);
   }
   CHECK(fixture.ops.Released().empty());

@@ -1777,6 +1777,7 @@ void TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds() {
   Expect(!problem.has_value());
 }
 
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestTheCoreIsToldAWindowsKindAndPlace() {
   FakeWorkerOutput output;
   FakeUnicode unicode;
@@ -1784,6 +1785,7 @@ void TestTheCoreIsToldAWindowsKindAndPlace() {
   Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
   Join(worker);
   output.ForgetLog();
+  // jscpd:ignore-end
   Apply(worker, app::CreateWindow{1, "t", 1920, 28, 64, 64, false,
                                   app::WindowKind::kBar, 4, 5, -1});
   Apply(worker, app::Commit{});

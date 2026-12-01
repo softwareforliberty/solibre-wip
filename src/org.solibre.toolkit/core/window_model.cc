@@ -280,9 +280,14 @@ Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows,
                                             spec.minimum.height,
                                             spec.size.width, spec.size.height));
   }
-  // The desktop's windows: its limit on each kind, a place on the screen, and
-  // the floor of the kind, which a menu fitted to its content, sized 0, has
-  // none of.
+  return CheckDesktopWindow(spec, of_kind);
+}
+
+// The desktop's windows: its limit on each kind, a place on the screen, and
+// the floor of the kind, which a menu fitted to its content, sized 0, has
+// none of.
+Result WindowModel::CheckDesktopWindow(const WindowSpec &spec,
+                                       std::size_t of_kind) {
   const std::size_t most = spec.kind == WindowKind::kMenu ? 2 : 1;
   if (of_kind >= most) {
     return std::unexpected(Error::kTooManyDesktopWindows);

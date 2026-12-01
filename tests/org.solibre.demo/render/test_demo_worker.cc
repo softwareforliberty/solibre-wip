@@ -53,12 +53,14 @@ using solibre::display::Layout;
 using solibre::display::ResolveSpacing;
 using solibre::display::SizeD;
 using solibre::display::Thumb;
+// jscpd:ignore-start (each test names the headers and symbols it uses)
 using solibre::display::Variant;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::testing::Expect;
+// jscpd:ignore-end
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;
 using solibre::toolkit::testing::Click;

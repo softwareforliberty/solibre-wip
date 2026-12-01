@@ -24,6 +24,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/image.h"
 #include "solibre/toolkit/label.h"
+#include "solibre/toolkit/menu.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 
@@ -41,12 +42,14 @@ using solibre::toolkit::Label;
 using solibre::toolkit::Size;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::FakePlatform;
+// jscpd:ignore-start (each test names the headers and symbols it uses)
 using solibre::toolkit::testing::FirstEnvironment;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 using std::chrono::milliseconds;
+// jscpd:ignore-end
 
 void TestAnApplicationWithNoDisplayIsNotConnected() {
   Application application;
@@ -339,12 +342,14 @@ void TestTheEnvironmentIsUnitUntilOneComes() {
 
 // Covers: desktop R51: `Connect` returns once the first `environment` came,
 // and fails when the connection ends first.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
   Application application;
   auto fake = std::make_unique<FakePlatform>();
   fake->script.push_back(Messages(
       {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
   fake->script.push_back(Messages({FirstEnvironment()}));
+  // jscpd:ignore-end
 
   Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application,
                                                               std::move(fake))
@@ -480,10 +485,31 @@ void TestAWindowHearsItsKeysAndItsFocus() {
   Expect(focus == (std::vector<bool>{true, false}));
 }
 
+// Covers: desktop R49 (S24): a menu removed goes alone, and the app's other
+// menu is still its own.
+void TestRemovingOneOfTwoMenusLeavesTheOtherValid() {
+  Harness harness;
+  auto first = harness.App().AddMenu("First");
+  auto second = harness.App().AddMenu("Second");
+  Expect(first.has_value() && second.has_value());
+  harness.App().Post([&] {
+    harness.App().Post([&] {
+      second->get().Remove();
+      Expect(first->get().SetTitle("Same").has_value());
+    });
+  });
+
+  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+
+  const auto removes = SentOf<app::RemoveMenu>(harness.Platform());
+  Expect(removes.size() == 1 && removes.at(0).menu == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestRemovingOneOfTwoMenusLeavesTheOtherValid();
   TestAnApplicationWithNoDisplayIsNotConnected();
   TestRunsFailureIsTheCauseTheConnectionEndedWith();
   TestAnApplicationThatIsNotConnectedHasNoFailure();

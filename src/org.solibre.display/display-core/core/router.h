@@ -102,6 +102,14 @@ class InputRouter {
                                    const PointF &position, WindowStack &stack,
                                    std::vector<Routed> &out);
   void BeginGrab(Grab grab, WindowKey window);
+  void PressContent(const Window *window, WindowKey key,
+                    const PointerButton &button, const PointF &position,
+                    std::vector<Routed> &out);
+  void PressCard(const PointerButton &button, WindowStack &stack,
+                 std::vector<Routed> &out);
+  void ReleaseToWindow(const PointerButton &button, const PointF &position,
+                       const WindowStack &stack,
+                       std::vector<Routed> &out) const;
   void PressFrame(const Hit &hit, const PointF &position, WindowStack &stack);
   void MoveGrabbed(const PointF &position, WindowStack &stack,
                    std::vector<Routed> &out);

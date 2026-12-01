@@ -6,6 +6,8 @@
 #include <array>
 #include <cstddef>
 #include <expected>
+#include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -25,15 +27,21 @@ std::unexpected<std::string> Problem(std::string_view text) {
   return std::unexpected(std::string(text));
 }
 
+// Whether a character may follow the previous one in a label: a lower case
+// letter or a digit, or a hyphen that is not doubled.
+bool IsLabelChar(char each, char previous) {
+  const bool word =
+      (each >= 'a' && each <= 'z') || (each >= '0' && each <= '9');
+  return word || (each == '-' && previous != '-');
+}
+
 bool IsLabel(std::string_view label) {
   if (label.empty() || label.front() == '-' || label.back() == '-') {
     return false;
   }
   char previous = '\0';
   for (const char each : label) {
-    const bool word =
-        (each >= 'a' && each <= 'z') || (each >= '0' && each <= '9');
-    if (!word && (each != '-' || previous == '-')) {
+    if (!IsLabelChar(each, previous)) {
       return false;
     }
     previous = each;
@@ -67,21 +75,64 @@ Property Find(const kdl::Node &node, std::string_view name) {
   return {};
 }
 
+// What is wrong with the shape of the manifest's node: its name, its
+// arguments and children, and its properties' names.
+std::optional<std::string> ShapeProblem(const kdl::Node &node) {
+  if (node.name != "app" || node.type || node.has_children ||
+      !node.arguments.empty()) {
+    return "malformed node";
+  }
+  for (const auto &[name, value] : node.properties) {
+    if (std::ranges::find(kKnown, name) == kKnown.end()) {
+      return "unknown property " + name;
+    }
+  }
+  for (const std::string_view required : kRequired) {
+    if (!Find(node, required).present) {
+      return "missing " + std::string(required);
+    }
+  }
+  return std::nullopt;
+}
+
+// Whether the property is a plain string that the check passes.
+bool Valid(const Property &property, bool (*check)(std::string_view)) {
+  return property.text != nullptr && check(*property.text);
+}
+
+// The manifest the node's properties make, or what is wrong with one.
+std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
+  const Property id = Find(node, "id");
+  const Property name = Find(node, "name");
+  const Property entry = Find(node, "entry");
+  const Property icon = Find(node, "icon");
+  if (!Valid(id, IsBundleId)) {
+    return Problem("invalid id");
+  }
+  if (!Valid(name, IsName)) {
+    return Problem("invalid name");
+  }
+  if (!Valid(entry, IsFileName)) {
+    return Problem("invalid entry");
+  }
+  if (icon.present && !Valid(icon, IsFileName)) {
+    return Problem("invalid icon");
+  }
+  return Manifest{*id.text, *name.text, *entry.text,
+                  icon.present ? *icon.text : std::string()};
+}
+
 }  // namespace
 
 bool IsBundleId(std::string_view id) {
   std::size_t labels = 0;
-  while (true) {
-    const std::size_t dot = id.find('.');
-    if (!IsLabel(id.substr(0, dot))) {
+  for (const auto label : std::views::split(id, '.')) {
+    if (!IsLabel(std::string_view(label.begin(), label.end()))) {
       return false;
     }
     ++labels;
-    if (dot == std::string_view::npos) {
-      return labels >= 2;
-    }
-    id.remove_prefix(dot + 1);
   }
+  return labels >= 2;
 }
 
 std::expected<Manifest, std::string> ParseManifest(std::string_view text) {
@@ -96,38 +147,10 @@ std::expected<Manifest, std::string> ParseManifest(std::string_view text) {
     return Problem("malformed node");
   }
   const kdl::Node &node = document->nodes.front();
-  if (node.name != "app" || node.type || node.has_children ||
-      !node.arguments.empty()) {
-    return Problem("malformed node");
+  if (const auto shape = ShapeProblem(node)) {
+    return Problem(*shape);
   }
-  for (const auto &[name, value] : node.properties) {
-    if (std::ranges::find(kKnown, name) == kKnown.end()) {
-      return Problem("unknown property " + name);
-    }
-  }
-  for (const std::string_view required : kRequired) {
-    if (!Find(node, required).present) {
-      return Problem("missing " + std::string(required));
-    }
-  }
-  const Property id = Find(node, "id");
-  const Property name = Find(node, "name");
-  const Property entry = Find(node, "entry");
-  const Property icon = Find(node, "icon");
-  if (id.text == nullptr || !IsBundleId(*id.text)) {
-    return Problem("invalid id");
-  }
-  if (name.text == nullptr || !IsName(*name.text)) {
-    return Problem("invalid name");
-  }
-  if (entry.text == nullptr || !IsFileName(*entry.text)) {
-    return Problem("invalid entry");
-  }
-  if (icon.present && (icon.text == nullptr || !IsFileName(*icon.text))) {
-    return Problem("invalid icon");
-  }
-  return Manifest{*id.text, *name.text, *entry.text,
-                  icon.present ? *icon.text : std::string()};
+  return ManifestOf(node);
 }
 
 }  // namespace solibre::display

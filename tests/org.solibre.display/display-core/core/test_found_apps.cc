@@ -133,6 +133,33 @@ void TestDockOrderIsFilesThenNamesWithoutCaseThenIds() {
   Expect(Field(found, 4, &FoundApp::id) == "org.a.z");
 }
 
+void TestOnlyTheLettersOfTheAlphabetAreLowered() {
+  // `[` (91) and `{` (123) lie between `Z` and `a`, and `@` (64) before `A`:
+  // a lowered `A` sorts after `[`, a lowered `Z` after `a`, and `@` stays.
+  const Found found = FindApps(
+      {Edition("a.app", "org.a.a", "Alpha"), Edition("b.app", "org.a.b", "[b"),
+       Edition("c.app", "org.a.c", "Zulu"),
+       Edition("d.app", "org.a.d", "alpha"), Edition("e.app", "org.a.e", "@e")},
+      kRoots);
+  Expect(found.apps.Size() == 5);
+  Expect(Field(found, 0, &FoundApp::name) == "@e");
+  Expect(Field(found, 1, &FoundApp::name) == "[b");
+  Expect(Field(found, 2, &FoundApp::name) == "Alpha");
+  Expect(Field(found, 3, &FoundApp::name) == "alpha");
+  Expect(Field(found, 4, &FoundApp::name) == "Zulu");
+}
+
+void TestTheEditionsEntriesAreReadBeforeTheMachinesWhateverOrderTheyCome() {
+  const BundleEntry edition{BundleRoot::kEdition, "a.app", true,
+                            std::string("other id=\"a.b\"")};
+  const BundleEntry machine{BundleRoot::kMachine, "a.app", true,
+                            std::string("other id=\"a.b\"")};
+  const Found found = FindApps({machine, edition}, kRoots);
+  Expect(found.lines.size() == 2);
+  Expect(Line(found, 0).starts_with(kEdition));
+  Expect(Line(found, 1).starts_with("display-core: /applications/"));
+}
+
 void TestOnly16AreKeptAndEachOneLeftOutPrintsTheLimit() {
   std::vector<BundleEntry> entries;
   for (std::size_t each = 0; each < 18; ++each) {
@@ -181,6 +208,8 @@ int main() {
   TestWithinOneFolderTheFirstReadKeepsAnId();
   TestEntriesAreReadInByteOrderWhateverOrderTheyCome();
   TestDockOrderIsFilesThenNamesWithoutCaseThenIds();
+  TestOnlyTheLettersOfTheAlphabetAreLowered();
+  TestTheEditionsEntriesAreReadBeforeTheMachinesWhateverOrderTheyCome();
   TestOnly16AreKeptAndEachOneLeftOutPrintsTheLimit();
   TestFilesIsKeptWhenItIsThe17th();
   TestIndexOfFindsAnIdOrNothing();

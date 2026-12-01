@@ -572,12 +572,14 @@ void TestTheThemeCarriesTheVariantTheCardIsIn() {
 using Started = std::vector<std::pair<std::size_t, std::string>>;
 
 // The test clients of these titles, as a startup file names them.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
   std::vector<StartupEntry> entries;
   entries.reserve(titles.size());
   for (std::string &title : titles) {
     entries.push_back(
         StartupEntry{StartupEntry::Kind::kTestClient, std::move(title)});
+    // jscpd:ignore-end
   }
   return entries;
 }
@@ -622,6 +624,7 @@ void StartTheApp(Rig &rig, std::size_t found, std::string id) {
 // Covers: desktop R7, R10, R42
 void TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom() {
   Rig rig;
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   StartTheApp(rig, 2, "org.a.1");
   const WorkerId id = rig.output.starts.at(0).second;
   rig.model.OnProcessReply(
@@ -629,6 +632,7 @@ void TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom() {
   const auto starts = rig.output.Of<worker::Start>();
   CHECK(starts.size() == 1);
   CHECK(!starts.at(0).desktop);
+  // jscpd:ignore-end
   CHECK(starts.at(0).bundle == "/applications/a1.app");
 }
 
@@ -645,12 +649,14 @@ void TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot() {
   app.root = BundleRoot::kEdition;
   apps.push_back(app);
   rig.model.SetApps(FoundApps(std::move(apps)));
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.e.0")},
                        "/startup.kdl");
   rig.model.OnTime(0);
   const WorkerId id = rig.output.starts.at(0).second;
   rig.model.OnProcessReply(
       StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+  // jscpd:ignore-end
   CHECK(rig.output.Of<worker::Start>().at(0).bundle ==
         "/system/current/applications/e0.app");
 }
@@ -1094,12 +1100,14 @@ void TestADesktopWindowIsPlacedWhereItSaysAboveTheNormalOnesAndNotFocused() {
   const WorkerId desktop = ConnectDesktop(rig);
   const WorkerId app = rig.Connect(5);
   rig.Open(app, 1);
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   const WindowKey normal{2, 1};
   OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
                     PixelRect{0, 0, 1280, 28});
   OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
                     PixelRect{440, 740, 400, 52});
   const auto *bar = Shown(rig, WindowKey{1, 1});
+  // jscpd:ignore-end
   const auto *dock = Shown(rig, WindowKey{1, 2});
   CHECK(bar->kind == solibre::display::WindowKind::kBar);
   CHECK(dock->kind == solibre::display::WindowKind::kDock);
@@ -2984,12 +2992,14 @@ KeyPress LetterPress(char letter, std::uint32_t code) {
 
 // Covers: desktop R29, R72: Super+W sends `close` to the focused window and
 // goes no further, and the window's going moves focus once
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestSuperWClosesTheFocusedWindowAndItsGoingMovesFocusOnce() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   const Connected &top = two.world.apps.at(1);
   rig.model.OnInput(SuperPress(), 100);
   rig.model.OnInput(LetterPress('w', 17), 100);
+  // jscpd:ignore-end
   const auto closes = rig.output.To<worker::Close>(top.worker);
   CHECK(closes.size() == 1);
   const bool closes_the_window = closes.size() == 1 && closes.at(0).window == 1;
@@ -3026,6 +3036,7 @@ void TestAForceQuitSignalsRemovesTheWindowsAndMovesFocusOnce() {
   rig.model.OnWorker(top.worker, worker::NotResponding{}, 0);
   rig.model.OnInput(SuperPress(), 100);
   const auto before = rig.model.FocusCalls();
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   rig.model.OnInput(LetterPress('q', 16), 100);
   const auto signal =
       std::ranges::find_if(rig.output.requests, [](const Requested &request) {
@@ -3037,6 +3048,7 @@ void TestAForceQuitSignalsRemovesTheWindowsAndMovesFocusOnce() {
   CHECK(kills_the_app);
   CHECK(!rig.model.Windows().Find(two.second));
   CHECK(!rig.model.Windows().Focused().has_value());
+  // jscpd:ignore-end
   CHECK(rig.model.FocusCalls().told == before.told + 1);
   CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(1));
   rig.model.OnEnded(processes::Ended{501, processes::EndedHow::kKilled, 9},
@@ -3129,12 +3141,14 @@ void TestAnotherWorkersMessageGivesTheFocusBackBeforeItIsHandled() {
 
 // Covers: desktop R26: a menu removed and a menu shown in one batch of the
 // desktop's messages gives no focus to the window under them in between
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   const WindowKey old_menu = OpenMenu(rig, two.world, 2);
   const std::size_t focus_messages = FocusMessages(rig, two.world.apps.at(1));
   const auto before = rig.model.FocusCalls();
+  // jscpd:ignore-end
   GoneOf(rig, two.world.desktop, old_menu.id);
   OpenDesktopWindow(rig, two.world.desktop.worker, 3, worker::WindowKind::kMenu,
                     PixelRect{300, 28, 200, 90});
@@ -3240,6 +3254,7 @@ void TestReopeningAnAppLeavesNoWindowFocusedAndTheAppFocused() {
                        "/startup.kdl");
   const auto before = rig.model.FocusCalls();
   rig.model.OnTime(20000);
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   CHECK(!rig.model.Windows().Focused().has_value());
   CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
   CHECK(rig.model.FocusCalls().told == before.told + 1);
@@ -3248,6 +3263,7 @@ void TestReopeningAnAppLeavesNoWindowFocusedAndTheAppFocused() {
 // Covers: desktop R17: activating an app with windows raises them and
 // focuses the topmost, once
 void TestActivatingAnAppWithWindowsRaisesThemAndFocusesTheTopmost() {
+  // jscpd:ignore-end
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},

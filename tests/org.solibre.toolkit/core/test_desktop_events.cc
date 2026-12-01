@@ -218,6 +218,7 @@ void TestASetThatBeganAfterAnEarlierOneStartsAgainFromNothing() {
   events.On(app::FocusedApp{1, false});
   events.On(app::FocusedMenusEnd{});
   Expect(heard.focused.size() == 2);
+  Expect(Is(heard.focused, 0, OneMenu(0, true, "Old")));
   Expect(Is(heard.focused, 1, FocusedAppInfo{1, false, {}}));
 }
 

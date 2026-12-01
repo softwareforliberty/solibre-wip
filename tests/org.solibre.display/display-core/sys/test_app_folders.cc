@@ -6,6 +6,7 @@
 #include "sys/app_folders.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -129,6 +130,23 @@ void TestANameOver128BytesIsListedButItsManifestIsNotRead(
          First(entries).manifest->empty());
 }
 
+void TestANameOf128BytesHasItsManifestRead(const ScratchTree &tree) {
+  const std::string name = std::string(124, 'a') + ".app";
+  Put(tree, name + "/manifest.kdl", "text");
+  const auto entries = ListBundles(tree.Root(), BundleRoot::kEdition);
+  Expect(entries.size() == 1 && First(entries).folder);
+  Expect(First(entries).manifest.value_or("") == "text");
+}
+
+// An `errno` left by an earlier call that was interrupted is not an
+// interrupted read.
+void TestAStaleInterruptedErrnoIsNotAnInterruptedRead(const ScratchTree &tree) {
+  Put(tree, "one.app/manifest.kdl", "text");
+  errno = EINTR;
+  const auto entries = ListBundles(tree.Root(), BundleRoot::kEdition);
+  Expect(First(entries).manifest.value_or("") == "text");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -142,6 +160,8 @@ int main(int argc, char **argv) {
        TestALinkedManifestIsNotFollowed,
        TestAFifoManifestIsRefusedWithoutWaiting,
        TestAManifestIsReadToOneByteOverTheLimit,
-       TestANameOver128BytesIsListedButItsManifestIsNotRead});
+       TestANameOver128BytesIsListedButItsManifestIsNotRead,
+       TestANameOf128BytesHasItsManifestRead,
+       TestAStaleInterruptedErrnoIsNotAnInterruptedRead});
   return check_status();
 }

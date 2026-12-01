@@ -42,12 +42,14 @@ struct Rig {
                             1280, 720}),
         files(joined.application, folders, kHome) {
     folders.Set(kHome, {});
+    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     Expect(files.Start());
   }
 
   [[nodiscard]] Stage &Worker() { return joined.stage; }
   [[nodiscard]] Loopback &Loop() const { return *joined.loop; }
   [[nodiscard]] int Run() { return joined.Run(); }
+  // jscpd:ignore-end
 
   Joined joined;
   FakeFolders folders;
@@ -190,12 +192,14 @@ void TestAWindowTheDisplayRefusesOpensNothingAndFilesCarriesOn() {
 // keyboard focus, and is disabled once Files has no window.
 void TestCloseWindowClosesTheWindowThatLastHadTheFocus() {
   Rig rig;
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   rig.Loop().Then([&rig] { Pick(rig, "New Window"); });
   rig.Loop().Then([&rig] { Focus(rig, 1); });
   rig.Loop().Then([&rig] { Pick(rig, "Close Window"); });
   rig.Loop().Then([&rig] {
     Expect(Destroyed(rig, 1) == 1 && Destroyed(rig, 2) == 0);
     Expect(ItemEnabled(rig, "Close Window"));
+    // jscpd:ignore-end
     Pick(rig, "Close Window");
   });
   rig.Loop().Then([&rig] {

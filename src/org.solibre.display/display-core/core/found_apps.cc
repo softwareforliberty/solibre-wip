@@ -27,11 +27,10 @@ std::string Join(std::string_view folder, std::string_view name) {
 
 std::string Lowered(std::string_view text) {
   std::string lowered(text);
-  for (char &each : lowered) {
-    if (each >= 'A' && each <= 'Z') {
-      each = static_cast<char>(each - 'A' + 'a');
-    }
-  }
+  std::ranges::transform(lowered, lowered.begin(), [](char each) {
+    return each >= 'A' && each <= 'Z' ? static_cast<char>(each - 'A' + 'a')
+                                      : each;
+  });
   return lowered;
 }
 
@@ -87,22 +86,11 @@ bool DockBefore(const Keyed &a, const Keyed &b) {
   return a.app.id < b.app.id;
 }
 
-}  // namespace
-
-std::optional<std::size_t> FoundApps::IndexOf(std::string_view id) const {
-  const auto found = std::ranges::find(apps_, id, &FoundApp::id);
-  if (found == apps_.end()) {
-    return std::nullopt;
-  }
-  return static_cast<std::size_t>(found - apps_.begin());
-}
-
-Found FindApps(std::vector<BundleEntry> entries, const RootPaths &roots) {
-  Found found;
-  std::ranges::stable_sort(
-      entries, [](const BundleEntry &a, const BundleEntry &b) {
-        return a.root != b.root ? a.root < b.root : a.name < b.name;
-      });
+// The apps the entries make, one for each id, in the order of the entries:
+// when two have an id, the machine's wins over the edition's, and the other
+// is a duplicate, which `found` says of.
+std::vector<FoundApp> Kept(const std::vector<BundleEntry> &entries,
+                           const RootPaths &roots, Found &found) {
   std::vector<FoundApp> kept;
   for (const BundleEntry &entry : entries) {
     const std::string &root =
@@ -125,6 +113,12 @@ Found FindApps(std::vector<BundleEntry> entries, const RootPaths &roots) {
                                                "duplicate app id"));
     }
   }
+  return kept;
+}
+
+// The apps in the dock's order, without those over the limit, which `found`
+// says of.
+std::vector<FoundApp> Ordered(std::vector<FoundApp> kept, Found &found) {
   std::vector<Keyed> keyed;
   keyed.reserve(kept.size());
   for (FoundApp &app : kept) {
@@ -143,7 +137,26 @@ Found FindApps(std::vector<BundleEntry> entries, const RootPaths &roots) {
   for (Keyed &each : keyed) {
     ordered.push_back(std::move(each.app));
   }
-  found.apps = FoundApps(std::move(ordered));
+  return ordered;
+}
+
+}  // namespace
+
+std::optional<std::size_t> FoundApps::IndexOf(std::string_view id) const {
+  const auto found = std::ranges::find(apps_, id, &FoundApp::id);
+  if (found == apps_.end()) {
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(found - apps_.begin());
+}
+
+Found FindApps(std::vector<BundleEntry> entries, const RootPaths &roots) {
+  Found found;
+  std::ranges::stable_sort(
+      entries, [](const BundleEntry &a, const BundleEntry &b) {
+        return a.root != b.root ? a.root < b.root : a.name < b.name;
+      });
+  found.apps = FoundApps(Ordered(Kept(entries, roots, found), found));
   return found;
 }
 

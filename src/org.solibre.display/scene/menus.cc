@@ -53,6 +53,23 @@ std::optional<Lead> LeadOf(std::uint8_t byte) {
   return std::nullopt;
 }
 
+// The code point of the sequence at `at` whose lead byte is `lead_byte`, or
+// nothing when a continuation byte is not one.
+std::optional<std::uint32_t> Continued(std::string_view text, std::size_t at,
+                                       std::uint8_t lead_byte,
+                                       const Lead &lead) {
+  std::uint32_t code = lead_byte & lead.payload_mask;
+  for (std::size_t i = 1; i <= static_cast<std::size_t>(lead.continuations);
+       ++i) {
+    const auto next = static_cast<std::uint8_t>(text[at + i]);
+    if ((next & kContinuationMask) != kContinuationTag) {
+      return std::nullopt;
+    }
+    code = (code << kBitsPerContinuation) | (next & kContinuationBits);
+  }
+  return code;
+}
+
 // The sequence at `at` in `text`: its code point, or nothing when it is not
 // well formed, and `at` moved past it.
 std::optional<std::uint32_t> Decode(std::string_view text, std::size_t &at) {
@@ -66,16 +83,12 @@ std::optional<std::uint32_t> Decode(std::string_view text, std::size_t &at) {
   if (!lead || text.size() - at <= length) {
     return std::nullopt;
   }
-  std::uint32_t code = lead_byte & lead->payload_mask;
-  for (std::size_t i = 1; i <= length; ++i) {
-    const auto next = static_cast<std::uint8_t>(text[at + i]);
-    if ((next & kContinuationMask) != kContinuationTag) {
-      return std::nullopt;
-    }
-    code = (code << kBitsPerContinuation) | (next & kContinuationBits);
+  const auto code = Continued(text, at, lead_byte, *lead);
+  if (!code) {
+    return std::nullopt;
   }
-  const bool surrogate = code >= kFirstSurrogate && code <= kLastSurrogate;
-  if (code < lead->lowest || code > kLastCodePoint || surrogate) {
+  const bool surrogate = *code >= kFirstSurrogate && *code <= kLastSurrogate;
+  if (*code < lead->lowest || *code > kLastCodePoint || surrogate) {
     return std::nullopt;
   }
   at += length + 1;
@@ -125,6 +138,14 @@ Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
   return {};
 }
 
+// Whether a key may end a shortcut: a letter or a digit, but not Q or W
+// without Shift, which close the app and the window.
+bool IsShortcutKey(char key, bool shift) {
+  const bool known = (key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9');
+  const bool taken = !shift && (key == 'Q' || key == 'W');
+  return known && !taken;
+}
+
 }  // namespace
 
 bool IsDisplayText(std::string_view text) {
@@ -153,11 +174,7 @@ std::expected<Shortcut, Rule> ParseShortcut(std::string_view text) {
     return invalid;
   }
   shortcut.key = text.front();
-  const bool known = (shortcut.key >= 'A' && shortcut.key <= 'Z') ||
-                     (shortcut.key >= '0' && shortcut.key <= '9');
-  const bool taken =
-      !shortcut.shift && (shortcut.key == 'Q' || shortcut.key == 'W');
-  if (!known || taken) {
+  if (!IsShortcutKey(shortcut.key, shortcut.shift)) {
     return invalid;
   }
   return shortcut;

@@ -65,6 +65,7 @@ class Tree final : public FolderSource {
   }
 
   Result Read(const std::string &path) override {
+    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     ++reads_[path];
     const auto found = folders_.find(path);
     return found == folders_.end() ? Result(std::unexpected(ENOENT))
@@ -77,6 +78,7 @@ class Tree final : public FolderSource {
   void Fail(const std::string &path, int error) {
     folders_[path] = std::unexpected(error);
   }
+  // jscpd:ignore-end
 
   /// How many times the folder at `path` was read.
   [[nodiscard]] int ReadsOf(const std::string &path) const {
@@ -353,6 +355,7 @@ void TestTheKeysDoNothingInAFolderWithNoRows() {
 
   Expect(!browser.Down());
   Expect(!browser.Up());
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(!browser.Selected());
 }
 
@@ -361,6 +364,7 @@ std::vector<Entry> Numbered(std::size_t count) {
   entries.reserve(count);
   for (std::size_t each = 0; each < count; ++each) {
     entries.push_back(Document("f" + std::to_string(each)));
+    // jscpd:ignore-end
   }
   return entries;
 }

@@ -8,7 +8,6 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/widget.h>
 
-#include "core/edits.h"
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
@@ -24,13 +23,7 @@ ScrollView::~ScrollView() { LeaveParent(); }
 std::expected<std::reference_wrapper<Widget>, Error> ScrollView::Place(
     std::unique_ptr<Widget> content) {
   detail::NodeState *old_state = content_ ? &content_->Node().State() : nullptr;
-  if (const auto replaced = detail::edit::ReplaceChild(
-          Node().State(), old_state, content->Node().State());
-      !replaced) {
-    return std::unexpected(replaced.error());
-  }
-  content_ = std::move(content);
-  return std::ref(*content_);
+  return ReplaceContent(content_, old_state, std::move(content));
 }
 
 }  // namespace solibre::toolkit

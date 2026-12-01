@@ -854,9 +854,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         text_paragraph.cc)
     # The toolkit's public API tests each hold the widgets of one part of it:
     # the core files they call have tests of their own, named for them.
+    # image.cc is test_images' alone: its icon calls are tested there.
     TEST_SUBJECT_toolkit-api/test_structure := $(call joined_sources, \
-        src/$(TOOLKIT_BUNDLE)/api,scroll_view.cc list.cc progress_bar.cc \
-        image.cc)
+        src/$(TOOLKIT_BUNDLE)/api,scroll_view.cc list.cc progress_bar.cc)
     TEST_SUBJECT_toolkit-api/test_text := $(call joined_sources, \
         src/$(TOOLKIT_BUNDLE)/api,label.cc button.cc text_field.cc)
     TEST_SUBJECT_toolkit-api/test_container := $(call joined_sources, \

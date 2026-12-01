@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -35,6 +36,18 @@ void Widget::LeaveParent() {
   if (detail::NodeState *parent = state.Parent()) {
     parent->Release(state);
   }
+}
+
+std::expected<std::reference_wrapper<Widget>, Error> Widget::ReplaceContent(
+    std::unique_ptr<Widget> &slot, detail::NodeState *old_child,
+    std::unique_ptr<Widget> content) {
+  if (const auto replaced = detail::edit::ReplaceChild(
+          Node().State(), old_child, content->Node().State());
+      !replaced) {
+    return std::unexpected(replaced.error());
+  }
+  slot = std::move(content);
+  return std::ref(*slot);
 }
 
 std::expected<void, Error> Widget::SetPosition(int x, int y) {

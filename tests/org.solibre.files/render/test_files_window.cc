@@ -701,12 +701,14 @@ void TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing() {
   rig.Loop().Then([&rig] { GiveFocus(rig); });
   rig.Loop().Then([&rig] {
     Expect(rig.focused == 1 && rig.closed == 0);
+    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     rig.window->Close();
   });
   rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
   Expect(rig.Run() == 1);
   Expect(rig.Loop().Rejected().empty());
 }
+// jscpd:ignore-end
 
 // Covers: desktop R52: a window that has begun to close tells its owner once,
 // however it was closed, and acts on nothing that reaches it after.
@@ -727,6 +729,7 @@ void TestAKeyAfterTheCloseOpensNothing() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
+    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     ClickRow(rig, 3);
   });
   std::size_t reads = 0;
@@ -742,6 +745,7 @@ void TestAKeyAfterTheCloseOpensNothing() {
   Expect(rig.Run() == 1);
   Expect(rig.Loop().Rejected().empty());
 }
+// jscpd:ignore-end
 
 // Covers: desktop R55, R73: two clicks on a folder's row that reach Files in
 // one turn, before the first's restyle is committed, open the folder.
@@ -749,6 +753,7 @@ void TestTwoClicksInOneTurnOpenTheFolder() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
+    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     ClickRow(rig, 3, 1000);
     ClickRow(rig, 3, 1017);
   });
@@ -759,6 +764,7 @@ void TestTwoClicksInOneTurnOpenTheFolder() {
   Expect(rig.Run() == 1);
   Expect(rig.Loop().Rejected().empty());
 }
+// jscpd:ignore-end
 
 // Covers: desktop R55, R73: a second click whose press came 17 ms after the
 // first's is a double click and opens the folder, though Files handles it a

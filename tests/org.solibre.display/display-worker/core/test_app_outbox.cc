@@ -60,6 +60,7 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   full.outbox.Send(app::RowsWanted{1, 7, 10, 19});
   full.outbox.Send(app::Resized{1, 300, 200});
   full.outbox.Send(app::Resized{2, 100, 100});
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   full.outbox.Send(app::Resized{1, 320, 240});
   Expect(full.outbox.WantsWritable());
 
@@ -70,6 +71,7 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
          (Log{"app edited 1 6 serial 1 x", "app edited 1 5 serial 2 ab",
               "app rows-wanted 1 7 10-19", "app resized 2 100x100",
               "app resized 1 320x240"}));
+  // jscpd:ignore-end
   Expect(!full.outbox.WantsWritable());
 }
 

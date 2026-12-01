@@ -595,38 +595,42 @@ Effects Interaction::OnFrame(const ResolvedFrame &frame) {
   return effects;
 }
 
-void Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
-  const auto is = [&](std::optional<NodeId> node, NodeState wanted) {
-    return node && state(*node) == wanted;
-  };
-  if (is(hovered_, NodeState::kGone)) {
-    hovered_.reset();
+namespace {
+
+// Forgets the node when the test says to; whether it did.
+template <typename Test>
+bool ForgetIf(std::optional<NodeId> &node, const Test &test) {
+  if (!node || !test(*node)) {
+    return false;
   }
+  node.reset();
+  return true;
+}
+
+}  // namespace
+
+void Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
+  const auto gone = [&](NodeId node) {
+    return state(node) == NodeState::kGone;
+  };
   const auto unusable = [&](NodeId node) {
     return state(node) != NodeState::kEnabled;
   };
-  if (is(bar_over_, NodeState::kGone)) {
-    bar_over_.reset();
-  }
-  if (is(thumb_hover_, NodeState::kGone)) {
-    thumb_hover_.reset();
-  }
-  if (is(bar_press_, NodeState::kGone)) {
-    bar_press_.reset();
+  ForgetIf(hovered_, gone);
+  ForgetIf(bar_over_, gone);
+  ForgetIf(thumb_hover_, gone);
+  if (ForgetIf(bar_press_, gone)) {
     bar_drag_ = false;
   }
   // The toolkit reuses a removed node's id, which must not count as a second
   // click on the node that took it (R73).
-  if (last_click_ && state(last_click_->node) == NodeState::kGone) {
+  if (last_click_ && gone(last_click_->node)) {
     last_click_.reset();
   }
-  if (pressed_ && unusable(*pressed_)) {
-    pressed_.reset();
+  if (ForgetIf(pressed_, unusable)) {
     pressed_over_ = false;
   }
-  if (focus_ && unusable(*focus_)) {
-    focus_.reset();
-  }
+  ForgetIf(focus_, unusable);
   std::erase_if(key_presses_,
                 [&](const auto &entry) { return unusable(entry.second); });
 }

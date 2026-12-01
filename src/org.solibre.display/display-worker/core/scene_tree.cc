@@ -1,5 +1,6 @@
 #include "scene_tree.h"
 
+// jscpd:ignore-start (each file names the standard headers it uses)
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -12,6 +13,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+// jscpd:ignore-end
 
 #include "drawing/geometry.h"
 #include "protocol/app.h"
@@ -417,20 +419,26 @@ std::optional<std::string> SceneTrees::DesktopWindowProblem(
     return "more desktop windows of its kind than the limit";
   }
   if (m.anchor >= 0) {
-    if (m.kind != WindowKind::kMenu || m.width != 0 || m.height != 0) {
-      return "an anchor on a window that is not a fitted menu";
-    }
-    const auto bar = std::ranges::find_if(committed_, [](const auto &entry) {
-      return entry.second.kind == WindowKind::kBar;
-    });
-    if (bar == committed_.end() || m.anchor == 0 ||
-        bar->second.tree.Find(static_cast<NodeId>(m.anchor)) == nullptr) {
-      return "an anchor that is no node of the bar";
-    }
-    return std::nullopt;
+    return AnchorProblem(m);
   }
   if (m.width == 0 || m.height == 0) {
     return "a desktop window of no size and no anchor";
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> SceneTrees::AnchorProblem(
+    const protocol::app::CreateWindow &m) const {
+  using protocol::app::WindowKind;
+  if (m.kind != WindowKind::kMenu || m.width != 0 || m.height != 0) {
+    return "an anchor on a window that is not a fitted menu";
+  }
+  const auto bar = std::ranges::find_if(committed_, [](const auto &entry) {
+    return entry.second.kind == WindowKind::kBar;
+  });
+  if (bar == committed_.end() || m.anchor == 0 ||
+      bar->second.tree.Find(static_cast<NodeId>(m.anchor)) == nullptr) {
+    return "an anchor that is no node of the bar";
   }
   return std::nullopt;
 }
@@ -1256,6 +1264,29 @@ std::vector<NodeChange> ChangesOf(const Tree &was, const Tree &is,
 
 }  // namespace
 
+// Makes the pending changes of a window that was committed before visible.
+void SceneTrees::CommitKept(WindowId id, Pending &pending,
+                            CommitResult &result) {
+  Window &committed = committed_.at(id);
+  if (committed.title != pending.window.title) {
+    committed.title = pending.window.title;
+    result.retitled.emplace_back(id, committed.title);
+  }
+  Tree &shown = committed.tree;
+  std::vector<NodeChange> changes =
+      ChangesOf(shown, pending.window.tree, pending.touched);
+  for (const NodeId node : pending.touched) {
+    if (const Node *now = pending.window.tree.Find(node)) {
+      shown.nodes_.insert_or_assign(node, *now);
+    } else {
+      shown.nodes_.erase(node);
+    }
+  }
+  if (!changes.empty()) {
+    result.changed.push_back({id, std::move(changes)});
+  }
+}
+
 CommitResult SceneTrees::Commit() {
   CommitResult result;
   for (const auto &[id, window] : committed_) {
@@ -1273,24 +1304,7 @@ CommitResult SceneTrees::Commit() {
       committed_.insert_or_assign(id, pending.window);
       continue;
     }
-    Window &committed = committed_.at(id);
-    if (committed.title != pending.window.title) {
-      committed.title = pending.window.title;
-      result.retitled.emplace_back(id, committed.title);
-    }
-    Tree &shown = committed.tree;
-    std::vector<NodeChange> changes =
-        ChangesOf(shown, pending.window.tree, pending.touched);
-    for (const NodeId node : pending.touched) {
-      if (const Node *now = pending.window.tree.Find(node)) {
-        shown.nodes_.insert_or_assign(node, *now);
-      } else {
-        shown.nodes_.erase(node);
-      }
-    }
-    if (!changes.empty()) {
-      result.changed.push_back({id, std::move(changes)});
-    }
+    CommitKept(id, pending, result);
   }
   std::erase_if(committed_, [&](const auto &entry) {
     return !pending_.contains(entry.first);

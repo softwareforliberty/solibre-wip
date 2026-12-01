@@ -372,6 +372,11 @@ class SceneTrees {
   /// What is wrong with a window of a desktop kind, when something is.
   [[nodiscard]] std::optional<std::string> DesktopWindowProblem(
       const protocol::app::CreateWindow &message) const;
+  /// What is wrong with the anchor of a window of a desktop kind.
+  [[nodiscard]] std::optional<std::string> AnchorProblem(
+      const protocol::app::CreateWindow &message) const;
+  /// Makes the pending changes of a window committed before visible.
+  void CommitKept(WindowId id, Pending &pending, CommitResult &result);
   std::expected<void, std::string> Handle(
       const protocol::app::DestroyWindow &message);
   std::expected<void, std::string> Handle(

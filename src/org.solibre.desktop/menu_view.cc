@@ -5,6 +5,7 @@
 #include <memory>
 #include <utility>
 
+// jscpd:ignore-start (each view names the toolkit headers it uses)
 #include <solibre/toolkit/box.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
@@ -13,6 +14,7 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 #include "core/menu_content.h"
 #include "view_support.h"

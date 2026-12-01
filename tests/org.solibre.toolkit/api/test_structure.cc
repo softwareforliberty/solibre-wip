@@ -154,6 +154,7 @@ void TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox() {
          box.container.padding_right == "8");
 }
 
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
@@ -163,6 +164,7 @@ void TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly() {
                       Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
 
   Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 6, 7}));
+  // jscpd:ignore-end
   // Rows 0, 1 and 2 went, with their boxes: one remove for each box.
   Expect(harness.Platform().Count<app::NodeRemove>() == 3);
 }
@@ -323,6 +325,7 @@ void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
   Expect(list.SetRowCount(10).has_value());
   std::vector<std::uint32_t> dropped;
   list.OnRowDropped([&dropped](std::uint32_t row) { dropped.push_back(row); });
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   list.SetRowBuilder([](std::uint32_t /*row*/) -> std::unique_ptr<Widget> {
     return std::make_unique<Label>(std::string(4097, 'a'));
   });
@@ -330,6 +333,7 @@ void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
   Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
 
   Expect(dropped == (std::vector<std::uint32_t>{0, 1}));
+  // jscpd:ignore-end
 }
 
 // Covers: desktop R68: destroying the list tells the app of no row.
@@ -402,11 +406,13 @@ void TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated() {
   ExpectOffsetSweep(animates.at(0), 0);
 }
 
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay() {
   Harness harness;
   harness.Platform().SealPixels(true);
   Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
   const std::array<std::uint32_t, 6> pixels{1, 2, 3, 4, 5, 6};
+  // jscpd:ignore-end
   Expect(image.SetPixels(pixels, 3, 2).has_value());
 
   Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);

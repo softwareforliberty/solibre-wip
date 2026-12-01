@@ -177,11 +177,22 @@ void ToolkitCore::OnSession(const app::Session &session) {
   [[maybe_unused]] const bool sent = SendAll(answer);
 }
 
+void ToolkitCore::CheckHello(const app::Hello &hello) {
+  if (!app::Agree(hello)) {
+    Fail("the display's version is not one the toolkit speaks");
+  }
+}
+
+void ToolkitCore::OnQuitRequest() {
+  if (app_->OnQuit()) {
+    CloseAll();
+    Quit(0);
+  }
+}
+
 void ToolkitCore::Handle(const app::FromWorker &message) {
   if (const auto *hello = std::get_if<app::Hello>(&message)) {
-    if (!app::Agree(*hello)) {
-      Fail("the display's version is not one the toolkit speaks");
-    }
+    CheckHello(*hello);
   } else if (const auto *session = std::get_if<app::Session>(&message)) {
     OnSession(*session);
   } else if (const auto *ping = std::get_if<app::Ping>(&message)) {
@@ -196,10 +207,7 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
                     Size{environment->width, environment->height},
                     environment->desktop, environment->bundle});
   } else if (std::holds_alternative<app::Quit>(message)) {
-    if (app_->OnQuit()) {
-      CloseAll();
-      Quit(0);
-    }
+    OnQuitRequest();
   } else if (std::holds_alternative<app::Reopen>(message)) {
     app_->OnReopen();
   } else if (std::holds_alternative<app::Settings>(message)) {

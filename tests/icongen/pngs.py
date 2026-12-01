@@ -16,7 +16,7 @@ _PAETH = 4
 def chunk(kind: bytes, data: bytes) -> bytes:
     """Return one PNG chunk with its length and CRC."""
     body = kind + data
-    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    return len(data).to_bytes(4, "big") + body + zlib.crc32(body).to_bytes(4, "big")
 
 
 def _paeth(left: int, above: int, corner: int) -> int:

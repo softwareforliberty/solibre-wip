@@ -20,6 +20,7 @@
 #include "solibre/toolkit/error.h"
 
 // The numbers are places in dock order, item ids and window ids.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
@@ -28,6 +29,7 @@ namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::detail::DesktopPort;
+// jscpd:ignore-end
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::PendingChanges;
 using solibre::toolkit::testing::As;

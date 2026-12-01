@@ -57,13 +57,11 @@ bool DockView::Make(const DockModel &model) {
     Style(model);
     return true;
   }
-  auto made = desktop_->CreateWindow(toolkit::DesktopWindowKind::kDock,
-                                     {model.box.x, model.box.y},
-                                     {model.box.width, model.box.height});
-  if (!made) {
+  window_ = MakeDesktopWindow(*desktop_, toolkit::DesktopWindowKind::kDock,
+                              model.box);
+  if (window_ == nullptr) {
     return false;
   }
-  window_ = &made->get();
   made_at_ = model.box;
   const auto root = window_->SetContent(std::make_unique<toolkit::Row>());
   if (!root) {

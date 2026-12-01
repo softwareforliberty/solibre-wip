@@ -345,20 +345,17 @@ std::optional<std::string> WorkerState::CheckOther(
     return CheckRequest(message);
   }
   if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
-    if (!windows_.contains(gone->window)) {
-      return "window " + Number(gone->window) + " is not open";
-    }
-  } else if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
-    if (!windows_.contains(cursor->window)) {
-      return "cursor for window " + Number(cursor->window) +
-             ", which is not open";
-    }
-  } else if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
-    if (!windows_.contains(titled->window)) {
-      return "window-title for window " + Number(titled->window) +
-             ", which is not open";
-    }
-  } else if (const auto *synced = std::get_if<worker::Synced>(&message)) {
+    return CheckOpen(gone->window, "window ", " is not open");
+  }
+  if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
+    return CheckOpen(cursor->window, "cursor for window ",
+                     ", which is not open");
+  }
+  if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
+    return CheckOpen(titled->window, "window-title for window ",
+                     ", which is not open");
+  }
+  if (const auto *synced = std::get_if<worker::Synced>(&message)) {
     if (clock_.Outstanding() != synced->serial) {
       return "synced " + Number(synced->serial) +
              " is not the outstanding sync";
@@ -366,9 +363,26 @@ std::optional<std::string> WorkerState::CheckOther(
   } else if (const auto *menu = std::get_if<worker::Menu>(&message)) {
     return CheckMenu(*menu);
   } else if (const auto *end = std::get_if<worker::MenusEnd>(&message)) {
-    if (!building_ || building_->Menus().size() != end->count) {
-      return "menus-end outside a menu set, or with another count";
-    }
+    return CheckMenusEnd(*end);
+  }
+  return std::nullopt;
+}
+
+// The window is one the worker has open, or the problem, made of the words
+// before and after its number.
+std::optional<std::string> WorkerState::CheckOpen(
+    std::uint32_t window, std::string_view before,
+    std::string_view after) const {
+  if (windows_.contains(window)) {
+    return std::nullopt;
+  }
+  return std::string(before) + Number(window) + std::string(after);
+}
+
+std::optional<std::string> WorkerState::CheckMenusEnd(
+    const worker::MenusEnd &end) const {
+  if (!building_ || building_->Menus().size() != end.count) {
+    return "menus-end outside a menu set, or with another count";
   }
   return std::nullopt;
 }

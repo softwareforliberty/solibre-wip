@@ -91,12 +91,15 @@ std::expected<void, Error> Button::SetRadius(const Metric &radius) {
   return detail::edit::SetRadius(Node().State(), radius);
 }
 
+// jscpd:ignore-start (Button and Container each forward their padding to the
+// same edit, and neither is the other's base)
 std::expected<void, Error> Button::SetPadding(const Metric &top,
                                               const Metric &right,
                                               const Metric &bottom,
                                               const Metric &left) {
   return detail::edit::SetPadding(Node().State(), top, right, bottom, left);
 }
+// jscpd:ignore-end
 
 std::expected<std::reference_wrapper<Widget>, Error> Button::Place(
     std::unique_ptr<Widget> content) {
@@ -114,13 +117,7 @@ std::expected<std::reference_wrapper<Widget>, Error> Button::Place(
   // content joins; a refusal leaves it where it is.
   detail::NodeState *old_state =
       content_ ? &content_->Node().State() : &text_->Node().State();
-  if (const auto replaced = detail::edit::ReplaceChild(
-          Node().State(), old_state, content->Node().State());
-      !replaced) {
-    return std::unexpected(replaced.error());
-  }
-  content_ = std::move(content);
-  return std::ref(*content_);
+  return ReplaceContent(content_, old_state, std::move(content));
 }
 
 }  // namespace solibre::toolkit

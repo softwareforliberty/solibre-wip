@@ -294,6 +294,7 @@ void TestACloseTheWindowRefusesKeepsTheWindow() {
   Expect(fixture.closing.empty());
 }
 
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
   PendingChanges pending;
   WindowModel model(1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
@@ -303,6 +304,7 @@ void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
   Dispatch dispatch(windows, closing);
 
   dispatch.Handle(app::Resized{1, 500, 400});
+  // jscpd:ignore-end
   dispatch.Handle(app::Close{1});
 
   Expect(model.CurrentSize() == (Size{500, 400}));

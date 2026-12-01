@@ -56,7 +56,11 @@ class Shortcuts {
  private:
   enum class Modifier : std::uint8_t { kSuper, kShift, kCtrl, kAlt };
 
+  /// The modifier a key is, if it is one of the four.
+  [[nodiscard]] static std::optional<Modifier> ModifierOf(std::uint32_t keysym);
   void Track(const KeyPress &press);
+  /// Whether Super is held, and neither Control nor Alt.
+  [[nodiscard]] bool SuperAlone() const;
   [[nodiscard]] std::optional<ShortcutAction> Match(
       const KeyPress &press, const ShortcutFocus &focus) const;
   [[nodiscard]] bool Held(Modifier modifier) const;

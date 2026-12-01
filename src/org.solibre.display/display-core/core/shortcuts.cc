@@ -1,8 +1,10 @@
 #include "shortcuts.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <variant>
 
 #include "input_events.h"
@@ -40,6 +42,22 @@ std::optional<char> PressKey(const KeyPress &press) {
   return std::nullopt;
 }
 
+// What Super and the key do without Shift: Q quits the app and W closes the
+// window, which each is the focus of, and comma opens the app's settings.
+std::optional<ShortcutAction> Unshifted(char key, const ShortcutFocus &focus) {
+  const bool app = focus.menus != nullptr;
+  if (key == 'Q' && app) {
+    return ShortcutAction{ShortcutAction::Kind::kQuit, 0};
+  }
+  if (key == 'W' && focus.window) {
+    return ShortcutAction{ShortcutAction::Kind::kCloseWindow, 0};
+  }
+  if (key == ',' && app && focus.menus->Settings()) {
+    return ShortcutAction{ShortcutAction::Kind::kSettings, 0};
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 // The key a keysym is as a shortcut's (`A` to `Z`, `0` to `9`, or a comma), or
@@ -61,48 +79,51 @@ bool Shortcuts::Held(Modifier modifier) const {
   });
 }
 
-void Shortcuts::Track(const KeyPress &press) {
-  switch (press.keysym) {
-    case kSuperLeft:
-    case kSuperRight:
-      held_[press.keycode] = Modifier::kSuper;
-      break;
-    case kShiftLeft:
-    case kShiftRight:
-      held_[press.keycode] = Modifier::kShift;
-      break;
-    case kControlLeft:
-    case kControlRight:
-      held_[press.keycode] = Modifier::kCtrl;
-      break;
-    case kAltLeft:
-    case kAltRight:
-    case kMetaLeft:
-    case kMetaRight:
-      held_[press.keycode] = Modifier::kAlt;
-      break;
-    default:
-      break;
+std::optional<Shortcuts::Modifier> Shortcuts::ModifierOf(std::uint32_t keysym) {
+  using Entry = std::pair<std::uint32_t, Modifier>;
+  static constexpr std::array<Entry, 10> kModifiers{{
+      {kSuperLeft, Modifier::kSuper},
+      {kSuperRight, Modifier::kSuper},
+      {kShiftLeft, Modifier::kShift},
+      {kShiftRight, Modifier::kShift},
+      {kControlLeft, Modifier::kCtrl},
+      {kControlRight, Modifier::kCtrl},
+      {kAltLeft, Modifier::kAlt},
+      {kAltRight, Modifier::kAlt},
+      {kMetaLeft, Modifier::kAlt},
+      {kMetaRight, Modifier::kAlt},
+  }};
+  const auto *const found =
+      std::ranges::find(kModifiers, keysym, &Entry::first);
+  if (found == kModifiers.end()) {
+    return std::nullopt;
   }
+  return found->second;
+}
+
+void Shortcuts::Track(const KeyPress &press) {
+  if (const auto modifier = ModifierOf(press.keysym)) {
+    held_[press.keycode] = *modifier;
+  }
+}
+
+bool Shortcuts::SuperAlone() const {
+  return Held(Modifier::kSuper) && !Held(Modifier::kCtrl) &&
+         !Held(Modifier::kAlt);
 }
 
 std::optional<ShortcutAction> Shortcuts::Match(
     const KeyPress &press, const ShortcutFocus &focus) const {
   const auto key = PressKey(press);
-  if (!key || !Held(Modifier::kSuper) || Held(Modifier::kCtrl) ||
-      Held(Modifier::kAlt)) {
+  if (!key || !SuperAlone()) {
     return std::nullopt;
   }
   const bool shift = Held(Modifier::kShift);
   const bool app = focus.menus != nullptr;
-  if (!shift && *key == 'Q' && app) {
-    return ShortcutAction{ShortcutAction::Kind::kQuit, 0};
-  }
-  if (!shift && *key == 'W' && focus.window) {
-    return ShortcutAction{ShortcutAction::Kind::kCloseWindow, 0};
-  }
-  if (!shift && *key == ',' && app && focus.menus->Settings()) {
-    return ShortcutAction{ShortcutAction::Kind::kSettings, 0};
+  if (!shift) {
+    if (const auto action = Unshifted(*key, focus)) {
+      return action;
+    }
   }
   if (app && *key != ',') {
     if (const auto item = focus.menus->Match({*key, shift})) {

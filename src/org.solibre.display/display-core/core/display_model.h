@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_DISPLAY_MODEL_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_DISPLAY_MODEL_H_
 
+// jscpd:ignore-start (each file names the standard headers it uses)
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -14,6 +15,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+// jscpd:ignore-end
 
 #include "app_model.h"
 #include "app_sessions.h"

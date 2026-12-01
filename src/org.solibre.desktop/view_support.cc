@@ -4,8 +4,12 @@
 #include <string>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/desktop.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/window.h>
+
+#include "core/dock_model.h"
 
 namespace solibre::desktop {
 
@@ -15,6 +19,14 @@ namespace {
 constexpr const char *kOwnIcon = "app";
 
 }  // namespace
+
+toolkit::Window *MakeDesktopWindow(toolkit::Desktop &desktop,
+                                   toolkit::DesktopWindowKind kind,
+                                   const Box &box) {
+  auto made =
+      desktop.CreateWindow(kind, {box.x, box.y}, {box.width, box.height});
+  return made ? &made->get() : nullptr;
+}
 
 std::unique_ptr<toolkit::Label> MakeLabel(const std::string &text,
                                           const std::string &font,

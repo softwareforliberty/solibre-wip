@@ -401,37 +401,49 @@ void InputRouter::Press(const PointerButton &button, const PointF &position,
   }
   if (over != nullptr && over->kind != WindowKind::kNormal) {
     // The desktop's windows are neither raised nor focused by a press.
-    BeginGrab(Grab::kWindow, hit->window);
-    inside_ = hit->window;
-    Send(out, hit->window,
-         PointerAt(*over, worker::PointerKind::kPress, ButtonOf(button.button),
-                   position));
+    PressContent(over, hit->window, button, position, out);
     return;
   }
   if (!hit) {
-    const auto before = stack.Focused();
-    stack.Focus(std::nullopt);
-    if (before) {
-      Send(out, *before, worker::Focus{before->id, false});
-      AddRedraw(out, stack, before, &FrameBoxes::title_bar);
-    }
-    grab_ = Grab::kCard;
-    held_ = 1;
-    out.emplace_back(ToCard{PointerButton{button.button, true}});
+    PressCard(button, stack, out);
     return;
   }
   Take(hit->window, stack, out);
   if (hit->part == Part::kContent) {
-    BeginGrab(Grab::kWindow, hit->window);
-    inside_ = hit->window;
-    if (const Window *window = stack.Find(hit->window)) {
-      Send(out, hit->window,
-           PointerAt(*window, worker::PointerKind::kPress,
-                     ButtonOf(button.button), position));
-    }
+    PressContent(stack.Find(hit->window), hit->window, button, position, out);
   } else if (button.button == Button::kLeft) {
     PressFrame(*hit, position, stack);
   }
+}
+
+// A press on a window's content: the window grabs it, and is told of it if it
+// is still there.
+void InputRouter::PressContent(const Window *window, WindowKey key,
+                               const PointerButton &button,
+                               const PointF &position,
+                               std::vector<Routed> &out) {
+  BeginGrab(Grab::kWindow, key);
+  inside_ = key;
+  if (window != nullptr) {
+    Send(out, key,
+         PointerAt(*window, worker::PointerKind::kPress,
+                   ButtonOf(button.button), position));
+  }
+}
+
+// A press on no window, which the card has: the focused window loses its
+// focus.
+void InputRouter::PressCard(const PointerButton &button, WindowStack &stack,
+                            std::vector<Routed> &out) {
+  const auto before = stack.Focused();
+  stack.Focus(std::nullopt);
+  if (before) {
+    Send(out, *before, worker::Focus{before->id, false});
+    AddRedraw(out, stack, before, &FrameBoxes::title_bar);
+  }
+  grab_ = Grab::kCard;
+  held_ = 1;
+  out.emplace_back(ToCard{PointerButton{button.button, true}});
 }
 
 // The left press of a window's frame: the title bar moves it, the close
@@ -485,11 +497,7 @@ void InputRouter::EndGrab(const PointerButton &button, const PointF &position,
     case Grab::kSwallow:
       break;
     case Grab::kWindow:
-      if (const Window *window = stack.Find(grabbed_)) {
-        Send(out, grabbed_,
-             PointerAt(*window, worker::PointerKind::kRelease,
-                       ButtonOf(button.button), position));
-      }
+      ReleaseToWindow(button, position, stack, out);
       break;
     case Grab::kMove:
     case Grab::kResize:
@@ -503,6 +511,18 @@ void InputRouter::EndGrab(const PointerButton &button, const PointF &position,
         held_ = 0;
       }
       break;
+  }
+}
+
+// Gives the release to the window the press grabbed, if it is still there.
+void InputRouter::ReleaseToWindow(const PointerButton &button,
+                                  const PointF &position,
+                                  const WindowStack &stack,
+                                  std::vector<Routed> &out) const {
+  if (const Window *window = stack.Find(grabbed_)) {
+    Send(out, grabbed_,
+         PointerAt(*window, worker::PointerKind::kRelease,
+                   ButtonOf(button.button), position));
   }
 }
 

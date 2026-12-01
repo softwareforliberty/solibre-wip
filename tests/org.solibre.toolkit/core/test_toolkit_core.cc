@@ -48,6 +48,7 @@ using solibre::toolkit::detail::Message;
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::ToolkitCore;
+using solibre::toolkit::detail::WindowKind;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::FakePlatform;
@@ -146,6 +147,25 @@ struct Win {
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+void TestWindowsAreCountedByKindAndTheirPixelsAreSummed() {
+  Loop loop;
+  const Win first(loop.core);
+  const Win second(loop.core);
+  WindowSpec bar_spec = Spec();
+  bar_spec.kind = WindowKind::kBar;
+  FakeWindowEvents bar_events;
+  WindowModel bar(loop.core.NextWindowId(), bar_spec, &bar_events,
+                  loop.core.Changes());
+  loop.core.Register(bar);
+
+  Expect(loop.core.WindowCountOf(WindowKind::kNormal) == 2);
+  Expect(loop.core.WindowCountOf(WindowKind::kBar) == 1);
+  Expect(loop.core.WindowCountOf(WindowKind::kDock) == 0);
+  const std::int64_t one = first.model.DevicePixels(1.0);
+  Expect(one > 0);
+  Expect(loop.core.WindowPixels(1.0) == 3 * one);
+}
 
 void TestTheFirstSessionIsAnsweredWithHelloAndJoin() {
   Loop loop;
@@ -546,19 +566,23 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
 
 // Covers: toolkit-demo R54, R56: a replay of more than a transaction may hold
 // is sent as several, each ending in a `commit` and none over the limit.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
   Loop loop;
   std::vector<std::unique_ptr<Win>> windows;
   std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> nodes;
   (void)loop.Connect();
   for (int window = 0; window < 3; ++window) {
+    // jscpd:ignore-end
     windows.push_back(std::make_unique<Win>(loop.core));
+    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
     for (int index = 0; index < 1000; ++index) {
       nodes.push_back(MakeNode(Kind::kBox));
       Expect(windows.back()->model.Root().Adopt(*nodes.back()).has_value());
     }
     Expect(!loop.core.Turn(Messages({})).has_value());
   }
+  // jscpd:ignore-end
   loop.platform.ClearSent();
 
   ReconnectAsSession1(loop);
@@ -929,6 +953,7 @@ void TestWindowIdsCountFromOneAndAreNeverReused() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
   TestAHelloNoVersionAgreesWithEndsTheLoop();
   TestTheFirstTransactionIsHeldUntilTheSession();

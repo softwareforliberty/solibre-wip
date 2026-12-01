@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+// jscpd:ignore-start (each file names the toolkit headers it uses; toolkit.h
+// lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
@@ -21,6 +23,7 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 #include "core/browser.h"
 #include "core/files_ports.h"

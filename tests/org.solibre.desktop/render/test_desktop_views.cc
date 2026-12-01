@@ -53,6 +53,7 @@ using solibre::display::SizeD;
 using solibre::display::StatesOf;
 using solibre::display::Variant;
 using solibre::display::testing::BoxFileLine;
+// jscpd:ignore-start (each test names the headers and symbols it uses)
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
@@ -60,13 +61,16 @@ using solibre::display::testing::MatchesReference;
 using solibre::files::Entry;
 using solibre::files::FilesWindow;
 using solibre::testing::Expect;
+// jscpd:ignore-end
 using solibre::toolkit::Desktop;
+// jscpd:ignore-start (each test names the headers and symbols it uses)
 using solibre::toolkit::testing::At;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::Loopback;
 using solibre::toolkit::testing::ParentOf;
+// jscpd:ignore-end
 using solibre::toolkit::testing::Stage;
 using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
@@ -335,12 +339,14 @@ void TestTheTitlesAreTheSystemsThenTheFocusedAppsAndItsMenus() {
 
 // Covers: desktop R26: a press on a title opens its menu below it, and a
 // press on the open menu's title closes it.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAPressOnATitleOpensItsMenuBelowItAndAnotherPressClosesIt() {
   Rig rig;
   rig.Loop().Then([&rig] { FocusDemo(rig); });
   rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
   rig.Loop().Then([&rig] {
     const Announced menu = Need(rig.Output(), "menu");
+    // jscpd:ignore-end
     Expect(menu.y == 28);
     Expect(menu.x > 8);
     Expect(menu.width >= 160);

@@ -5,6 +5,7 @@
 // theme names files.
 #include "core/core_session.h"
 
+// jscpd:ignore-start (each test names the headers and symbols it uses)
 #include <unistd.h>
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "core/worker_output.h"
+// jscpd:ignore-end
 #include "drawing/theme.h"
 #include "fake_output.h"
 #include "kit/unique_fd.h"
@@ -157,6 +159,7 @@ void TestALightVariantAndAScaleOfOneAreRead() {
 void TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen() {
   FakeOutput output;
   CoreSession session(output, true);
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   ExpectMore(session, Hello(), worker::Start{3, true, "/bundles/desktop"},
              worker::Screen{1920, 1080}, Theme(), Font(), Font());
   const std::optional<CoreHandshake> done =
@@ -167,6 +170,7 @@ void TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen() {
   }
   const CoreHandshake &handed = *done;
   Expect(handed.desktop);
+  // jscpd:ignore-end
   Expect(handed.bundle == "/bundles/desktop");
   Expect(handed.screen_width == 1920 && handed.screen_height == 1080);
 }

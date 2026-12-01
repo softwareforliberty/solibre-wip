@@ -426,6 +426,7 @@ void TestTheDemoSaysWhenItCannotMakeTheWindow() {
 
 // Covers: toolkit-demo R57, R58: a connection that failed has its cause said
 // after `Run`, with the status 1.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestTheDemoSaysWhyTheConnectionFailed() {
   Harness harness;
   solibre::toolkit::detail::Received failed;
@@ -435,6 +436,7 @@ void TestTheDemoSaysWhyTheConnectionFailed() {
   harness.Platform().script.push_back(failed);
 
   const Outcome outcome = RunTheDemo(harness.App());
+  // jscpd:ignore-end
 
   Expect(outcome.status == 1);
   Expect(outcome.lines ==
@@ -480,6 +482,7 @@ void TestReopenOpensTheWindowAgainInItsInitialState() {
   Harness harness;
   harness.Platform().script.push_back(Handshake());
   harness.Platform().script.push_back(Messages({click, click}));
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   harness.Platform().script.push_back(Messages({app::Close{kWindow}}));
   harness.Platform().script.push_back(Messages({app::Reopen{}}));
   harness.Platform().script.push_back(Messages({}));
@@ -487,6 +490,7 @@ void TestReopenOpensTheWindowAgainInItsInitialState() {
   const Outcome outcome = RunTheDemo(harness.App());
 
   Expect(outcome.status == 1 && outcome.lines.empty());
+  // jscpd:ignore-end
   const auto creates = SentOf<app::CreateWindow>(harness.Platform());
   Expect(creates.size() == 2);
   if (creates.size() == 2) {

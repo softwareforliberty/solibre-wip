@@ -4,6 +4,7 @@
 // with no link followed and no wait, and at most 40 KiB.
 #include "sys/file_icons.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <fstream>
 #include <ios>
@@ -81,6 +82,20 @@ void TestAnythingButARegularFileIsRefusedWithoutWaiting(
   Expect(!files.Read(tree.Root() + "/missing.pam").has_value());
 }
 
+// Covers: desktop R37: an `errno` left by an earlier interrupted call is not
+// an interrupted read, and the file is read whole.
+void TestAStaleInterruptedErrnoIsNotAnInterruptedRead(
+    const std::string &scratch) {
+  const ScratchTree tree(scratch);
+  Write(tree, "icons/app-1x.pam", 1000, 'a');
+  FileIcons files;
+
+  errno = EINTR;
+  const auto bytes = files.Read(tree.Root() + "/icons/app-1x.pam");
+
+  Expect(bytes.has_value() && bytes->size() == 1000);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -89,6 +104,7 @@ int main(int argc, char **argv) {
   const std::string scratch = args.size() > 1 ? args[1] : "/tmp";
   TestARegularFileIsReadWhole(scratch);
   TestAFileOverFortyKibIsRefused(scratch);
+  TestAStaleInterruptedErrnoIsNotAnInterruptedRead(scratch);
   TestAnythingButARegularFileIsRefusedWithoutWaiting(scratch);
   return check_status();
 }

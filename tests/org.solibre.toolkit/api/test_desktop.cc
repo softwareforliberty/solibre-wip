@@ -26,6 +26,7 @@
 #include "solibre/toolkit/window.h"
 
 // The numbers are places in dock order, sizes and ids.
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
@@ -34,6 +35,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::AppRunState;
 using solibre::toolkit::AppStateInfo;
 using solibre::toolkit::Button;
+// jscpd:ignore-end
 using solibre::toolkit::Desktop;
 using solibre::toolkit::DesktopWindowKind;
 using solibre::toolkit::Error;

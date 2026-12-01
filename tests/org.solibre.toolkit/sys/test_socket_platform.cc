@@ -233,6 +233,7 @@ void TestAConnectionToNothingIsNotConnected() {
   Expect(!there.has_value() && there.error() == Error::kNotConnected);
 }
 
+// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAConnectionToASocketThatIsThereMakesAPlatform(
     const std::string &scratch) {
   const solibre::testing::ScratchTree tree(scratch);
@@ -242,6 +243,7 @@ void TestAConnectionToASocketThatIsThereMakesAPlatform(
   if (!listener) {
     return;
   }
+  // jscpd:ignore-end
 
   auto platform = ConnectPlatformAt(path);
   Expect(platform.has_value());

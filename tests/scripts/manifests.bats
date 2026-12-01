@@ -54,6 +54,7 @@ print(len(ckdl.parse(open(sys.argv[1]).read(), version=2).nodes))
 }
 
 # Covers: toolkit-demo R4; desktop R57
+# jscpd:ignore-start (each case sets itself up, so that it reads alone)
 @test "the demo's manifest is one app node naming its id, its name, its program and its icon" {
   run "${PYTHON}" -I -c '
 import sys
@@ -65,6 +66,7 @@ node = nodes[0]
 assert node.name == "app" and not node.args
 props = {key: value.value if hasattr(value, "value") else value for key, value in node.properties.items()}
 assert props == {"id": "org.solibre.demo", "name": "Toolkit Demo", "entry": "demo", "icon": "demo"}, props
+# jscpd:ignore-end
 ' "${DEMO_MANIFEST}"
 
   [[ "${status}" -eq 0 ]]

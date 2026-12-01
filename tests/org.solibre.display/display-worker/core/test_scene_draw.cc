@@ -416,6 +416,7 @@ void TestOnlyTheNodesThatMeetTheDamageAreDrawn() {
 void TestASurfaceIsItsPixelsScaledToItsBox() {
   Scene scene;
   scene.Add(5, 0, NodeKind::kSurface);
+  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   const auto pixels =
       std::make_shared<const std::vector<std::uint32_t>>(8, 0xAB);
   auto message = Placed<app::SetSurface>(5, 10, 10, 16, 8);
@@ -423,6 +424,7 @@ void TestASurfaceIsItsPixelsScaledToItsBox() {
   message.pixel_width = 4;
   message.pixel_height = 2;
   message.stride = 16;
+  // jscpd:ignore-end
   Expect(scene.Trees().Apply(std::move(message), pixels).has_value());
   const DrawList list = scene.Draw();
   const auto &image = At<DrawImage>(list, 1);
