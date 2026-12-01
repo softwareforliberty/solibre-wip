@@ -2978,13 +2978,13 @@ DATE
 # Runs the commands given in the smoke test's script, sourced, with a clock
 # the commands set by NOW, which reads 100 when the boot starts.
 with_clock() {
-  run bash -c 'source scripts/smoke-test.sh
-    smoke_now() { echo "${NOW}"; }
-    failed=0
-    NOW=100
-    start_boot
-    '"$1"'
-    echo "failed=${failed}"'
+  # A script file, not `bash -c`: kcov's helper reads BASH_SOURCE, and under
+  # it the sourced script would think it is the one that was run.
+  local script="${BATS_TEST_TMPDIR}/with-clock.sh"
+  printf '%s\n' 'source scripts/smoke-test.sh' \
+    'smoke_now() { echo "${NOW}"; }' 'failed=0' 'NOW=100' 'start_boot' \
+    "$1" 'echo "failed=${failed}"' >"${script}"
+  run bash "${script}"
 }
 
 # Covers: desktop Q5, R70
