@@ -34,12 +34,11 @@ class FilesWindow {
   using Notify = std::function<void(FilesWindow &)>;
 
   /// A window of `application`, which is connected, on `home`, which `source`
-  /// reads, with the time of `clock`. The three outlive it. `on_closed` runs
+  /// reads. The two outlive it. `on_closed` runs
   /// in the turn after the window closes, and `on_focused` when it gains the
   /// keyboard focus.
   FilesWindow(toolkit::Application &application, FolderSource &source,
-              Clock &clock, std::string home, Notify on_closed,
-              Notify on_focused);
+              std::string home, Notify on_closed, Notify on_focused);
   FilesWindow(const FilesWindow &) = delete;
   FilesWindow &operator=(const FilesWindow &) = delete;
   FilesWindow(FilesWindow &&) = delete;
@@ -75,12 +74,12 @@ class FilesWindow {
   void ShowList();
   [[nodiscard]] std::unique_ptr<toolkit::Widget> BuildRow(
       const std::shared_ptr<ListRecord> &record, std::uint32_t at);
-  void RowClicked(const std::shared_ptr<ListRecord> &record, std::uint32_t at);
+  void RowClicked(const std::shared_ptr<ListRecord> &record, std::uint32_t at,
+                  std::uint32_t count);
   void Restyle();
   void OnKey(const toolkit::Key &key);
 
   toolkit::Application *application_;
-  Clock *clock_;
   Notify on_closed_;
   Notify on_focused_;
   Browser browser_;

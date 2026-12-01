@@ -26,7 +26,6 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::files::FilesMain;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
@@ -41,7 +40,7 @@ struct Rig {
   Rig()
       : joined(StageOptions{1, false, "/system/current/applications/files.app",
                             1280, 720}),
-        files(joined.application, folders, clock, kHome) {
+        files(joined.application, folders, kHome) {
     folders.Set(kHome, {});
     Expect(files.Start());
   }
@@ -52,7 +51,6 @@ struct Rig {
 
   Joined joined;
   FakeFolders folders;
-  FakeClock clock;
   FilesMain files;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)

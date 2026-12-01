@@ -267,7 +267,7 @@ void TestEachClickOnTheCountButtonShowsTheCount() {
   const std::uint32_t clicks = TextNode(first, "Clicks: 0");
 
   Demo second;
-  const app::Region click{kWindow, count, app::RegionKind::kClicked};
+  const app::Region click{kWindow, count, app::RegionKind::kClicked, 1};
   Expect(second.harness.Run({Messages({click}), Messages({click})}) == 1);
 
   const auto texts = SentOf<app::SetText>(second.harness.Platform());
@@ -333,7 +333,7 @@ void TestTheFreezeButtonSleepsTenSecondsOnceForEachClick() {
       ButtonWith(demo.harness.Platform(), "Freeze for 10 seconds");
 
   Demo second;
-  const app::Region click{kWindow, freeze, app::RegionKind::kClicked};
+  const app::Region click{kWindow, freeze, app::RegionKind::kClicked, 1};
   Expect(second.harness.Run({Messages({click}), Messages({click})}) == 1);
 
   Expect(second.slept == (std::vector<seconds>{seconds{10}, seconds{10}}));
@@ -476,7 +476,7 @@ void TestReopenOpensTheWindowAgainInItsInitialState() {
   Demo ids;
   Expect(ids.harness.Run() == 1);
   const std::uint32_t count = ButtonWith(ids.harness.Platform(), "Count");
-  const app::Region click{kWindow, count, app::RegionKind::kClicked};
+  const app::Region click{kWindow, count, app::RegionKind::kClicked, 1};
   Harness harness;
   harness.Platform().script.push_back(Handshake());
   harness.Platform().script.push_back(Messages({click, click}));

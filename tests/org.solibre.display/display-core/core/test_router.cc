@@ -1,4 +1,5 @@
-// Covers: scene-workers R36, R38, R39, R40; toolkit-demo R37, R47, R50
+// Covers: scene-workers R36, R38, R39, R40; toolkit-demo R37, R47, R50;
+// desktop R55
 //
 // Where each input event goes: to the card, to a worker, or to a move, with
 // the grab, the content box the pointer is in and the close button's hover.
@@ -264,6 +265,28 @@ void TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp() {
          last.at(1).kind == worker::PointerKind::kLeave);
   // Free again: the card gets motion over nothing.
   Expect(Cards(rig.Move(901, 700)) == 1);
+}
+
+// Desktop R55: each pointer message carries the time of the input event that
+// made it, so a worker never times a click by when it handles it.
+void TestEachPointerMessageCarriesTheTimeOfItsInputEvent() {
+  Rig rig;
+  const PointF inside = rig.In(1, 1);
+  auto routed = rig.At(inside.x, inside.y, PointerMotion{0, 0, 1000});
+  Expect(Workers<worker::Pointer>(routed).at(0).time == 1000);
+  routed = rig.At(inside.x, inside.y, PointerButton{Button::kLeft, true, 2000});
+  Expect(Workers<worker::Pointer>(routed).at(0).kind ==
+         worker::PointerKind::kPress);
+  Expect(Workers<worker::Pointer>(routed).at(0).time == 2000);
+  routed =
+      rig.At(inside.x, inside.y, PointerButton{Button::kLeft, false, 3000});
+  Expect(Workers<worker::Pointer>(routed).at(0).kind ==
+         worker::PointerKind::kRelease);
+  Expect(Workers<worker::Pointer>(routed).at(0).time == 3000);
+  routed = rig.At(900, 700, PointerAbsolute{0.9, 0.9, 4000});
+  Expect(Workers<worker::Pointer>(routed).at(0).kind ==
+         worker::PointerKind::kLeave);
+  Expect(Workers<worker::Pointer>(routed).at(0).time == 4000);
 }
 
 void TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored() {
@@ -803,6 +826,7 @@ int main() {
   TestEnteringAContentBoxSendsEnterThenMotionThenLeave();
   TestAPositionBetweenUnitsKeepsItsFractionInPoints();
   TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp();
+  TestEachPointerMessageCarriesTheTimeOfItsInputEvent();
   TestAMiddlePressIsRoutedAndOtherButtonsAreIgnored();
   TestAPressOverNoWindowGivesTheCardEverythingUntilTheRelease();
   TestALeftPressOnTheTitleBarMovesTheWindowAndNoWorkerHearsIt();

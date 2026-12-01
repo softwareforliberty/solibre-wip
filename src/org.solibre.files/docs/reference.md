@@ -32,7 +32,7 @@ valid UTF-8 shows as U+FFFD. 720 by 480 units, at least 480 by 320, resizable.
 | Input | Does |
 | --- | --- |
 | a click on a row | selects it |
-| a second click within 500 ms, or Enter | opens the selected folder in that window |
+| a second click on it within 500 ms of the first, or Enter | opens the selected folder in that window |
 | Up, Down | move the selection one row; with none selected, Down takes the first row and Up the last |
 | a click on a sidebar place | shows that place |
 | `‹`, `›` | Back and Forward, each disabled at its end |

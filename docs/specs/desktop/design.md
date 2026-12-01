@@ -238,7 +238,7 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** R10 to R12's, R22's, R34's, R41's and R42's wire.
 - **Interface:** `app.kdl` version 3 as the spec's App interface, with
   `create-window`'s sizes from 0;
-  `set-button`'s `hover-events` among them;
+  `set-button`'s `hover-events` and `region`'s `count` (R73) among them;
   `processes.kdl` version 3 as its Process interface, `max-size` 1024 for
   `start-bundle`'s two 255-byte strings; `worker.kdl` version 3:
 
@@ -246,6 +246,7 @@ Unattended decisions, each with what wasn't chosen:
   | --- | --- | --- |
   | `start` | core | gains `desktop` and `bundle` (for `environment`) |
   | `screen` | core | `width`, `height` (units) |
+  | `pointer` | core | gains `time` (`u64`, microseconds: the input event's own, R73) |
   | `window` | worker | gains `kind`, `x`, `y`; sizes from 1 |
   | `window-title` | worker | `window`, `title`: an app's `set-title` at its commit |
   | `menus-begin` | worker | none; starts a set, the core dropping any part it holds |
@@ -645,11 +646,11 @@ Unattended decisions, each with what wasn't chosen:
     size}`; `Listing` (R54's filter, order, kinds, size text and the
     10,000 cap, display names, a name over 128 bytes cut at a UTF-8
     boundary within 125 and ending in `…`), `Browser` (one window's folder, history,
-    selection, R55's clicks with their times and keys, never above the
+    selection, R55's clicks with their counts (R73) and keys, never above the
     home folder, reading each folder it shows through `FolderSource`),
     `FilesApp` (its windows with no cap, the window that last had focus,
-    Close Window's state); `files_ports.h`'s `Clock`
-    (`NowMs()`), whose time `files_main` passes to `Browser::Click`.
+    Close Window's state); `Browser::Click(row, count)` opens a folder on a
+    count of 2 and keeps no time.
   - Views: `files_window` builds [Files window](spec.md#files-window),
     setting the title with `SetTitle` at each folder change, from
     `Listing`'s display name, cut as Files window says; the content under
@@ -668,17 +669,16 @@ Unattended decisions, each with what wasn't chosen:
     for an old list served after the folder changed gives that old
     listing's rows, never an index into the new one); `files_main` (not
     `main.cc`) wires the File menu, `OnReopen` and the windows, holding
-    `FilesApp` for the menu's states, over the `FolderSource`, `Clock` and
+    `FilesApp` for the menu's states, over the `FolderSource` and
     home folder it is given, and icons from `BundleFolder()`.
   - `sys/folders`: `SysFolders`, the `FolderSource` over `O_DIRECTORY |
     O_NOFOLLOW` and `fstatat` with `AT_SYMLINK_NOFOLLOW`, stopping after
     10,001 entries counted before any filter (Files window); the home
-    folder from `paths.h` and `SOLIBRE_BUILT_IN_USER`. `sys/clock`:
-    `SysClock` over `steady_clock`.
-  - `run_files`: `RunFiles(application, source, clock, home, say)`, the
+    folder from `paths.h` and `SOLIBRE_BUILT_IN_USER`.
+  - `run_files`: `RunFiles(application, source, home, say)`, the
     whole run (`Connect`, `files_main`, `Run`) and the lines of Messages, so
     a test checks them as the demo's `run_demo`; `main.cc` gives it
-    `SysFolders`, `SysClock`, the home folder and standard error.
+    `SysFolders`, the home folder and standard error.
 - **Entry points:** as the desktop's; the `desktop-render` tests also use
   `files_window.h` (Boundary rules).
 
@@ -1086,6 +1086,7 @@ Unattended decisions, each with what wasn't chosen:
 | R70 | Smoke test |
 | R71 | Gates and tests, Smoke test |
 | R72 | Display core (`focus_rules`, `app_model`, `windows`, `display_model`) |
+| R73 | Schemas, Display core (`input_events`, `router`), Scene worker core (`interaction`), Toolkit, Files, Smoke test |
 | Q1 | Gates and tests |
 | Q2 | Gates and tests |
 | Q3 | Smoke test |
@@ -1208,3 +1209,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-30 | Demo | `RunDemo`, not `main.cc`, sets `OnReopen`, since `main.cc` only passes the real sleep and standard error to `RunDemo` | rebuild-5 entry 41 (Merged code). |
 | 2026-11-30 | Files, Testing | Files has no window cap of its own, so `FilesApp::Open` always gives an id; the toolkit refuses a window past the connection's 64 Mi device pixels (`kTooManyDevicePixels`), so a refused window opens nothing and Files carries on | The user's decision, 2026-11-30 (rebuild-5 entry 40). |
 | 2026-11-30 | Toolkit, Desktop and Files | The Toolkit Interface bullet describes the named calls `CoreAccess` has; `DesktopState` is owned by `desktop_views`; the desktop's tests use `sys/*.h` too | rebuild-1 (architecture-reviewer 2, 4) |
+| 2026-11-30 | Schemas, Display core, Scene worker core, Toolkit, Files, Smoke test | R73: `pointer.time` stamped by `InputRouter::Route` from the input event (`PointerMotion`, `PointerAbsolute` and `PointerButton` gain `time_us`, read from libinput); `region.count` counted by `Interaction` (`CountClick`); `Button::OnClicked` gains a count form; Files' `Clock`, `SysClock` and the time of `Browser::Click` go, `Click` taking the count; `files browse` opens `documents` by a double click again | The user, 2026-11-30 (rebuild-1 bug-reviewer 3, test-reviewer 1, spec-reviewer 5) |

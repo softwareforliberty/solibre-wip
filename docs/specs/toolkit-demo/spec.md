@@ -845,7 +845,7 @@ at the next commit (R52).
 | `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
-| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` (Now: desktop R67: also `SetContent`, `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`) |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` (Now: desktop R67: also `SetContent`, `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`; desktop R73: `OnClicked` also takes a handler given the click count) |
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
@@ -1211,3 +1211,4 @@ None.
 | 2026-11-29 | Toolkit API, Accessibility roles | `Now: desktop R67` notes on the `Window` and `Button` rows (the calls entry 32 adds) and under the accessibility roles (the four new ones) | desktop R67 (rebuild-4 entry 32). |
 | 2026-11-30 | R4, R58, Demo window, Edition layout | `Now: desktop R57, R58, R60` lines: the demo's manifest names `Toolkit Demo` and its icon, its window is titled `Toolkit Demo`, `reopen` opens its window again, and the image's `demo.app` icons and Files' bundle | desktop R67 (rebuild-5 entry 41). |
 | 2026-11-30 | R63, R64, R65, R71, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop, the README says so and names the new bundles, boot 1 runs with the desktop, and boot 2 opens the demo by its tile and gains `frozen-menu` and the `core/apps` check. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
+| 2026-11-30 | Toolkit API | A `Now: desktop R73` note on the `Button` row: `OnClicked` also takes a handler given the click count. | desktop R73 (rebuild-1 bug-reviewer 3, the user's decision). |

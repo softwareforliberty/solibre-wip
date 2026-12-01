@@ -11,13 +11,13 @@
 namespace solibre::files {
 
 int RunFiles(toolkit::Application &application, FolderSource &source,
-             Clock &clock, const std::string &home, const Say &say) {
+             const std::string &home, const Say &say) {
   const auto connected = application.Connect();
   if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
     say("files: cannot connect to the display");
     return 1;
   }
-  FilesMain files(application, source, clock, home);
+  FilesMain files(application, source, home);
   if (!files.Start()) {
     say("files: cannot make the window");
     return 1;

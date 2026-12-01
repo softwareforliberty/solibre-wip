@@ -52,11 +52,15 @@ std::int32_t Points(double units) {
 }
 
 // The pointer's place in points (1/256 logical unit) from the window's content
-// box.
+// box. Its time is stamped by `Route`.
 worker::Pointer PointerAt(const Window &window, worker::PointerKind kind,
                           worker::Button button, const PointF &position) {
-  return {window.key.id, kind, button, Points(position.x - window.content.x),
-          Points(position.y - window.content.y)};
+  return {window.key.id,
+          kind,
+          button,
+          Points(position.x - window.content.x),
+          Points(position.y - window.content.y),
+          0};
 }
 
 void Send(std::vector<Routed> &out, const WindowKey &window,
@@ -135,6 +139,18 @@ bool TakesPressWithMenu(const Window *over) {
          (over->kind == WindowKind::kBar || over->kind == WindowKind::kMenu);
 }
 
+// Gives each pointer message the time of the input event that made it
+// (desktop R55).
+void StampTime(std::vector<Routed> &out, std::uint64_t time) {
+  for (Routed &item : out) {
+    if (auto *to = std::get_if<ToWorker>(&item)) {
+      if (auto *pointer = std::get_if<worker::Pointer>(&to->message)) {
+        pointer->time = time;
+      }
+    }
+  }
+}
+
 }  // namespace
 
 std::vector<Routed> InputRouter::Route(const InputEvent &event,
@@ -162,6 +178,7 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
   } else {
     OnMotion(event, position, stack, out);
   }
+  StampTime(out, InputTime(event));
   return out;
 }
 

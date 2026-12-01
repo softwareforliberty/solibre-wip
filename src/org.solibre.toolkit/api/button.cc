@@ -1,6 +1,7 @@
 #include <solibre/toolkit/button.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -68,6 +69,10 @@ std::expected<void, Error> Button::SetEnabled(bool enabled) {
 }
 
 void Button::OnClicked(std::function<void()> handler) {
+  Node().OnClicked(std::move(handler));
+}
+
+void Button::OnClicked(std::function<void(std::uint32_t)> handler) {
   Node().OnClicked(std::move(handler));
 }
 

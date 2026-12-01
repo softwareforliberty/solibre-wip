@@ -51,10 +51,11 @@ class Browser {
   /// The place of the sidebar that is shown, if the folder is one.
   [[nodiscard]] std::optional<std::size_t> Place() const;
 
-  /// A click on a row at `now_ms`: selects it, and a second on the same row
-  /// within 500 ms opens it if it is a folder. Whether a folder was opened. A
-  /// row past the list's end, and the row of more items, are not clicked.
-  bool Click(std::size_t row, std::int64_t now_ms);
+  /// A click on a row, with its click count (desktop R73): selects it, and
+  /// the second of a double click, a count of 2, opens it if it is a folder.
+  /// Whether a folder was opened. A row past the list's end, and the row of
+  /// more items, are not clicked.
+  bool Click(std::size_t row, std::uint32_t count);
   /// Enter: opens the selected folder. Whether a folder was opened.
   bool Enter();
   /// Up and Down move the selection one row; Down with none selects the first
@@ -85,8 +86,6 @@ class Browser {
   std::shared_ptr<const Listing> listing_;
   std::string message_;
   std::optional<std::size_t> selected_;
-  std::optional<std::size_t> last_clicked_;
-  std::int64_t last_click_ms_ = 0;
 };
 
 }  // namespace solibre::files

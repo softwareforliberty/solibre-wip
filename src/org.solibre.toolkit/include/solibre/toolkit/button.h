@@ -5,6 +5,7 @@
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -42,6 +43,12 @@ class SOLIBRE_TOOLKIT_EXPORT Button final : public Widget {
   /// Sets what runs, on the thread of the event loop, when the button is
   /// clicked: pressed and released on it.
   void OnClicked(std::function<void()> handler);
+  /// As above, and the handler is given the click's count: how many clicks in
+  /// a row on this button, each pressed within 500 ms of the one before, so 1
+  /// for a click and 2 for the second of a double click (1 to 255). A click
+  /// is delivered at once, never held back to see whether a second follows. It
+  /// replaces any handler set by the form above, and either replaces this one.
+  void OnClicked(std::function<void(std::uint32_t count)> handler);
   /// Sets what runs, on the thread of the event loop, when the pointer comes
   /// onto the button (true) and when it leaves (false); none stops it.
   [[nodiscard]] std::expected<void, Error> OnHovered(

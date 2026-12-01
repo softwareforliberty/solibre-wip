@@ -691,7 +691,6 @@ Image FilesWindowAtScaleTwo() {
   joined.loop->IconFiles().AddIcon(bundle, "document", 16, 0xFF9AA0A6);
   joined.loop->WhenIdle([&joined] { return joined.stage.Settle(); });
   solibre::files::testing::FakeFolders folders;
-  solibre::files::testing::FakeClock clock;
   std::vector<Entry> entries;
   for (const char *name : {"desktop", "documents", "music", "pictures"}) {
     entries.push_back(solibre::files::testing::Folder(name));
@@ -699,7 +698,7 @@ Image FilesWindowAtScaleTwo() {
   entries.push_back(solibre::files::testing::Document("notes.txt", 1500));
   folders.Set(solibre::files::testing::kHome, std::move(entries));
   FilesWindow window(
-      joined.application, folders, clock, solibre::files::testing::kHome,
+      joined.application, folders, solibre::files::testing::kHome,
       [](FilesWindow &) {}, [](FilesWindow &) {});
   Expect(window.Open());
   Expect(joined.Run() == 1);

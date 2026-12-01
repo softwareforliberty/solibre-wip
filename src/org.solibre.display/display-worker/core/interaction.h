@@ -105,11 +105,11 @@ class Interaction {
   /// A pointer event of the window over `frame`. A left press on the region
   /// or enabled button that holds the point (the last in tree order, each box
   /// as drawn with its clips) gives `pressed`; the left release after it gives
-  /// `released` to the same node and then `clicked` when the pointer is over
-  /// it, and nothing when the node is gone or disabled by then. A press on an
-  /// enabled field focuses it (R22); one on a button or on nothing leaves the
-  /// focus. A disabled control takes no press and no focus. Motion, enter and
-  /// leave move the hover.
+  /// `released` to the same node and then `clicked`, with its count (desktop
+  /// R55), when the pointer is over it, and nothing when the node is gone or
+  /// disabled by then. A press on an enabled field focuses it (R22); one on a
+  /// button or on nothing leaves the focus. A disabled control takes no press
+  /// and no focus. Motion, enter and leave move the hover.
   [[nodiscard]] Effects OnPointer(const protocol::worker::Pointer &event,
                                   const ResolvedFrame &frame);
 
@@ -164,11 +164,12 @@ class Interaction {
   /// The node that takes a point in device pixels, if any.
   [[nodiscard]] static std::optional<NodeId> Hit(const ResolvedFrame &frame,
                                                  double x, double y);
-  Effects Press(const ResolvedFrame &frame, double x, double y);
+  Effects Press(const ResolvedFrame &frame, double x, double y,
+                std::uint64_t time);
   Effects Motion(const ResolvedFrame &frame, double x, double y);
   Effects Leave(const ResolvedFrame &frame, double y);
-  Effects PressAny(protocol::worker::Button button, const ResolvedFrame &frame,
-                   double x, double y);
+  Effects PressAny(const protocol::worker::Pointer &event,
+                   const ResolvedFrame &frame, double x, double y);
   Effects ReleaseAny(protocol::worker::Button button,
                      const ResolvedFrame &frame, double x, double y);
   /// The node whose band holds a point in device pixels, if any: the last in
@@ -184,6 +185,10 @@ class Interaction {
   Effects ReleaseBar(NodeId node, double y);
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
+  /// How many clicks the click on `node` makes (desktop R55): one more than
+  /// the last click when it was on the same node and its press came at most
+  /// 500 ms of input time before this one's, else one. Remembers the click.
+  std::uint8_t CountClick(NodeId node);
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
   void PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                     Effects &effects);
@@ -206,6 +211,15 @@ class Interaction {
   std::optional<PointF> pointer_;
   std::optional<NodeId> hovered_;
   std::optional<NodeId> pressed_;
+  /// The input time, in microseconds, of the press that began `pressed_`.
+  std::uint64_t press_time_ = 0;
+  /// The last click: its node, the input time of its press, and its count.
+  struct LastClick {
+    NodeId node = 0;
+    std::uint64_t time = 0;
+    std::uint8_t count = 0;
+  };
+  std::optional<LastClick> last_click_;
   /// Whether the pointer is over the pressed node.
   bool pressed_over_ = false;
   std::optional<NodeId> focus_;

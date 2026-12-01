@@ -32,7 +32,7 @@ NodeState *Dispatch::FindNode(std::uint32_t window, std::uint32_t node) const {
 
 void Dispatch::On(const display::protocol::app::Region &region) {
   if (const NodeState *node = FindNode(region.window, region.region)) {
-    node->Events()->Region(region.kind);
+    node->Events()->Region(region.kind, region.count);
   }
 }
 

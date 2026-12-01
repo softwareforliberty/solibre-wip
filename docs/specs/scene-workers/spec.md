@@ -386,7 +386,10 @@ the developer through `make run` and `make smoke-test`.
   again. It passes `key`, `focus` and `close` to its app unchanged.
   Now: toolkit-demo R21 (a button sends the same events, and a disabled one
   none; each hit test reads the box as drawn, with its offsets and its
-  ancestors' clips).
+  ancestors' clips); desktop R73 (each `pointer` carries the time of its
+  input event, and `clicked` a count of 1 to 255: one more than the last
+  `clicked` when it was on the same node and its press came at most 500 ms of
+  input time before this one's, else 1; a click by key is 1).
 - **R30:** The worker answers each `sync` once it has sent the frames for
   every message before it.
 - **R31:** When its app connection ends, the worker sends `app-gone`, keeps
@@ -748,7 +751,7 @@ order; `ended` may come between them.
 | `theme` | core | `text` (`memfd`, at most 64 KiB); `variant`; `scale` (in 1/256); `fonts`, 1 to 8 |
 | `font` | core | one `fd`; exactly `fonts` of them follow `theme` (R28) |
 | `variant` | core | `variant` |
-| `pointer` | core | `window`; `kind` (`enter`, `motion`, `press`, `release`, `leave`); `button` (`none`, `left`, `right`, `middle`); `x`, `y` |
+| `pointer` | core | `window`; `kind` (`enter`, `motion`, `press`, `release`, `leave`); `button` (`none`, `left`, `right`, `middle`); `x`, `y` (Now: desktop R73: and `time`, the input event's time in microseconds) |
 | `key` | core | `window`; `keysym`; `text`, at most 32 bytes; `pressed` |
 | `focus` | core | `window`; `focused` |
 | `close` | core | `window` |
@@ -772,7 +775,7 @@ order; `ended` may come between them.
 | `set-box`, `set-text`, `set-surface`, `set-region` | app | `window`; `node`; then `x`, `y`, `width`, `height`, `role`, `label` and the kind's properties ([Scene nodes](#scene-nodes)), replacing all of the node's; `set-surface`'s pixels are a `memfd` with their `pixel-width`, `pixel-height` and `stride` |
 | `node-remove` | app | `window`; `node`, which removes its subtree |
 | `commit` | app | none |
-| `region` | worker | `window`; `region`; `kind` (`pressed`, `released`, `clicked`) |
+| `region` | worker | `window`; `region`; `kind` (`pressed`, `released`, `clicked`) (Now: desktop R73: and `count`, 0 for `pressed` and `released`, else the click count) |
 | `key`, `focus`, `close` | worker | as the `worker` interface's |
 
 A worker's `window` ids are its app's, so the app, the worker and the core
@@ -1345,3 +1348,4 @@ None.
 | 2026-11-30 | R66, Smoke test | `Now: desktop R70, Smoke test` lines: boot 1's startup file holds `desktop` first, its references are taken again, and `idle core` and the stray-process and restart checks cover the desktop. | desktop R67 (rebuild-6 entry 43). |
 | 2026-11-30 | R6 | A `Now: desktop R28, R34` line: a full connection also keeps the app's `picked`, `quit`, `settings` and `reopen`. | desktop R67 (rebuild-1 project-docs-reviewer 2). |
 | 2026-11-30 | R6 | The `Now: desktop R28, R34` line gives the numbers of the kept messages: one each of `quit`, `settings` and `reopen`, up to 32 `picked`. | desktop R28 (rebuild-1 spec-reviewer 2, the user's decision). |
+| 2026-11-30 | R29, Interfaces and messages | A `Now: desktop R73` note and fields: `pointer`'s `time` and `region`'s `count`, with the worker's click count. Both interfaces stay at version 3. | desktop R73 (rebuild-1 bug-reviewer 3, the user's decision). |

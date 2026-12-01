@@ -321,11 +321,11 @@ count_of() {
 # The second boot's world once the killed demo's window has gone, by how many
 # left releases (`n`) and Super+N and Super+Q there have been since, as the
 # desktop rows make them: the demo's tile (2), its close button (3), its tile
-# (4), Files' tile (5), a click on a row, then Return (6), Back (7), a place (8),
-# Back (9), Super+N, the demo's window (10), the bar's title, an item and the
-# close button of the About window of Solibre (11, 12, 13) and of the demo
-# (14, 15, 16), Files' tile (17), Super+Q, Count (18) and the bar's title (19)
-# and its Force Quit item (20).
+# (4), Files' tile (5), a double click on a row (6, 7), Back (8), a place (9),
+# Back (10), Super+N, the demo's window (11), the bar's title, an item and the
+# close button of the About window of Solibre (12, 13, 14) and of the demo
+# (15, 16, 17), Files' tile (18), Super+Q, Count (19) and the bar's title (20)
+# and its Force Quit item (21).
 world2() {
   local n sn sq
   n="$(count_of rel2)"
@@ -337,17 +337,17 @@ world2() {
   [ "${n}" -lt 3 ] || demo_wins=0
   [ "${n}" -lt 4 ] || demo_wins=1
   [ "${n}" -lt 5 ] || { files_alive=1; files_wins=1; focus=files; }
-  [ "${n}" -lt 6 ] || files_title=Documents
-  [ "${n}" -lt 7 ] || files_title=Home
-  [ "${n}" -lt 8 ] || files_title=Documents
-  [ "${n}" -lt 9 ] || files_title=Home
+  [ "${n}" -lt 7 ] || files_title=Documents
+  [ "${n}" -lt 8 ] || files_title=Home
+  [ "${n}" -lt 9 ] || files_title=Documents
+  [ "${n}" -lt 10 ] || files_title=Home
   [ "${sn}" -lt 1 ] || files_wins=2
-  [ "${n}" -lt 10 ] || focus=demo
-  [ "${n}" -ne 12 ] || about="About Solibre"
-  [ "${n}" -ne 15 ] || about="About Toolkit Demo"
-  [ "${n}" -lt 17 ] || focus=files
+  [ "${n}" -lt 11 ] || focus=demo
+  [ "${n}" -ne 13 ] || about="About Solibre"
+  [ "${n}" -ne 16 ] || about="About Toolkit Demo"
+  [ "${n}" -lt 18 ] || focus=files
   [ "${sq}" -lt 1 ] || { files_alive=0 files_wins=0 focus=demo; }
-  [ "${n}" -lt 20 ] || { demo_alive=0 demo_wins=0; }
+  [ "${n}" -lt 21 ] || { demo_alive=0 demo_wins=0; }
 }
 # What the guest prints for the core's apps record, one line a running app:
 # none before the first click of the second boot, the demo alone until it is
@@ -2730,8 +2730,8 @@ demo_references() {
   # The presses of the left button: frame time's two clicks on the card's
   # button and two on Count (the tests make fewer than ten), the press row's, typing's two clicks, the bar's drag and
   # page, and the resize.
-  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 35 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 35 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 36 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 36 ]]
 }
 
 # Covers: toolkit-demo R71
@@ -2753,7 +2753,7 @@ demo_references() {
   # frozen row's a, b and c.
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc ret n q " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc n q " ]]
   grep -qE '/demo-typed\.png --region 76,342,1048,255 --ignore ' "${fake}/docker.log"
 }
 
@@ -2871,7 +2871,7 @@ demo_references() {
   [[ "$(grep -cF "$(abs2_at 400 1008)" "${fake}/qmp2.log")" -ge 1 ]]
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc ret n q " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc n q " ]]
   [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 20 ]]
 }
 

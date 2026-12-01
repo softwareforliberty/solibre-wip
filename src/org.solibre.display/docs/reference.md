@@ -55,7 +55,10 @@ Version 3 adds, from the worker, `environment`, `hovered`, `picked`, `settings`,
 `found-app`, `app-state`, `focused-app`, `focused-menu`, `focused-menus-end`,
 `dismiss`, `activate`, `quit-app`, `open-settings`, `pick` and `raise-window`.
 `create-window` gains a `kind` (`normal`, `bar`, `dock` or `menu`), and
-`set-surface` an `alpha` mode. The schema is
+`set-surface` an `alpha` mode. `region` gains a `count`: 0 for `pressed` and
+`released`, and for `clicked` the number of clicks in a row on the same node,
+each press within 500 ms of the last (1 to 255, from the input events' own
+times, which the `worker` interface's `pointer` now carries as `time`). The schema is
 `src/org.solibre.display/protocol/app.kdl`.
 
 The core also keeps `core/apps` beside `core/windows`: one line for each running

@@ -40,7 +40,6 @@ readonly DESKTOP_SHOWN_SECONDS="${DESKTOP_SHOWN_SECONDS:-30}"
 readonly DESKTOP_LAUNCH_SECONDS="${DESKTOP_LAUNCH_SECONDS:-30}"
 readonly DESKTOP_LAUNCH_POLL="${DESKTOP_LAUNCH_POLL:-2}"
 readonly DESKTOP_ROW_SECONDS="${DESKTOP_ROW_SECONDS:-5}"
-readonly DESKTOP_RETURN_TRIES="${DESKTOP_RETURN_TRIES:-4}"
 # The seconds `hung quit` waits for the demo's window to be marked, and the
 # region of the screen `frozen-menu` compares: the bar and the menu below it,
 # in pixels at scale 2.
@@ -290,31 +289,15 @@ smoke::files_middle() {
 }
 
 #######################################
-# Press Return until a window of the title is in the record: a Return before
-# the click's selection has landed does nothing, and one after opening a folder
-# has nothing selected to open, so it can be sent again.
+# Click the middle of a named box of Files' window, twice in a row when a
+# second argument says `double`. The display worker counts the two clicks from
+# the times of the input events, so a double click opens a folder however busy
+# Files is restyling the row between them (R73); the native case that a second
+# click handled late still opens it is
+# TestASecondClickHandledLateButPressedInTimeOpensTheFolder in
+# test_files_window.cc.
 # Arguments:
-#   The title.
-#######################################
-smoke::press_return_until() {
-  local try
-  for ((try = 0; try < DESKTOP_RETURN_TRIES; try++)); do
-    qmp::key ret || return 1
-    smoke::await_title "$1" 1 && return 0
-  done
-  return 1
-}
-
-#######################################
-# Click the middle of a named box of Files' window, then press Return when a
-# second argument is given. Two clicks 17 ms apart opened nothing in a real
-# run (Files times a click when it handles it, not when it was made, so a
-# worker that is busy restyling the row makes the second one late: the spec's
-# change log, Smoke test), so a click and Return open a folder here. The
-# native case that two clicks in one turn open it is
-# TestTwoClicksInOneTurnOpenTheFolder in test_files_window.cc.
-# Arguments:
-#   The box's name and optionally `enter`.
+#   The box's name and optionally `double`.
 #######################################
 smoke::click_files() {
   local x y
@@ -322,16 +305,16 @@ smoke::click_files() {
   smoke::point_at "${x}" "${y}" || return 1
   sleep "${MOVE_SETTLE}"
   qmp::button true && qmp::button false || return 1
-  [[ "${2:-}" != enter ]] || smoke::press_return_until Documents
+  [[ "${2:-}" != double ]] || { qmp::button true && qmp::button false; }
 }
 
-# R54, R55, R70: a click on the `documents` row; a click on `‹`; a click
+# R54, R55, R70: a double click on the `documents` row; a click on `‹`; a click
 # on `Documents` in the sidebar; a click on `‹`. Each shows its folder within 5
 # seconds: titled `Documents` with one header row and `This folder is empty`
 # once, then `Home` with one header row.
 step_files_browse() {
   smoke::files_origin || return 1
-  smoke::browse_step row-documents files-documents enter \
+  smoke::browse_step row-documents files-documents double \
     && smoke::browse_step back files-home \
     && smoke::browse_step sidebar-documents files-documents \
     && smoke::browse_step back files-home
@@ -341,7 +324,7 @@ step_files_browse() {
 # Click a box of Files' window and succeed when the screen matches the
 # reference within 5 seconds.
 # Arguments:
-#   The box's name, the reference, and optionally `enter`.
+#   The box's name, the reference, and optionally `double`.
 #######################################
 smoke::browse_step() {
   local deadline

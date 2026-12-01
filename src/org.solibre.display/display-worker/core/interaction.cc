@@ -243,7 +243,7 @@ ControlStates Interaction::States(NodeId node) const {
 void Interaction::EndKeyPresses(const ResolvedFrame &frame, Effects &effects) {
   for (const auto &[key, node] : key_presses_) {
     if (FindEnabled(frame, node) != nullptr) {
-      effects.events.push_back({window_, node, RegionKind::kReleased});
+      effects.events.push_back({window_, node, RegionKind::kReleased, 0});
     }
   }
   effects.redraw = effects.redraw || !key_presses_.empty();
@@ -261,7 +261,8 @@ void Interaction::MoveFocus(std::optional<NodeId> to,
   effects.reveal = to;
 }
 
-Effects Interaction::Press(const ResolvedFrame &frame, double x, double y) {
+Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
+                           std::uint64_t time) {
   Effects effects;
   const std::optional<NodeId> hit = Hit(frame, x, y);
   if (!hit) {
@@ -272,6 +273,7 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y) {
     return effects;
   }
   pressed_ = hit;
+  press_time_ = time;
   pressed_over_ = true;
   effects.redraw = Visual(frame, hit);
   if (node->kind == NodeKind::kField) {
@@ -284,7 +286,7 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y) {
     effects.edits.push_back(edit);
   }
   if (SendsEvents(*node)) {
-    effects.events.push_back({window_, *hit, RegionKind::kPressed});
+    effects.events.push_back({window_, *hit, RegionKind::kPressed, 0});
   }
   return effects;
 }
@@ -302,11 +304,25 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   if (node == nullptr || !SendsEvents(*node)) {
     return effects;
   }
-  effects.events.push_back({window_, id, RegionKind::kReleased});
+  effects.events.push_back({window_, id, RegionKind::kReleased, 0});
   if (Holds(node->visible, x, y)) {
-    effects.events.push_back({window_, id, RegionKind::kClicked});
+    effects.events.push_back(
+        {window_, id, RegionKind::kClicked, CountClick(id)});
   }
   return effects;
+}
+
+std::uint8_t Interaction::CountClick(NodeId node) {
+  constexpr std::uint64_t kDoubleClickUs = 500'000;
+  constexpr std::uint8_t kMostClicks = 255;
+  const bool again = last_click_ && last_click_->node == node &&
+                     press_time_ >= last_click_->time &&
+                     press_time_ - last_click_->time <= kDoubleClickUs;
+  const std::uint8_t count = again ? static_cast<std::uint8_t>(std::min<int>(
+                                         last_click_->count + 1, kMostClicks))
+                                   : 1;
+  last_click_ = LastClick{node, press_time_, count};
+  return count;
 }
 
 Effects Interaction::Hover(std::optional<NodeId> now) {
@@ -333,7 +349,7 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
     case worker::PointerKind::kLeave:
       return Leave(frame, y);
     case worker::PointerKind::kPress:
-      return PressAny(event.button, frame, x, y);
+      return PressAny(event, frame, x, y);
     case worker::PointerKind::kRelease:
       return ReleaseAny(event.button, frame, x, y);
   }
@@ -382,8 +398,9 @@ Effects Interaction::Leave(const ResolvedFrame &frame, double y) {
 // A press of any button: the band of a scroll bar takes a left one that begins
 // where no press holds (R73), and nothing else of it; a press that begins
 // outside every band keeps the pointer from them until its release.
-Effects Interaction::PressAny(worker::Button button, const ResolvedFrame &frame,
-                              double x, double y) {
+Effects Interaction::PressAny(const worker::Pointer &event,
+                              const ResolvedFrame &frame, double x, double y) {
+  const worker::Button button = event.button;
   const bool first = held_ == 0;
   ++held_;
   if (bar_press_) {
@@ -396,7 +413,8 @@ Effects Interaction::PressAny(worker::Button button, const ResolvedFrame &frame,
     }
     outside_ = first;
   }
-  return button == worker::Button::kLeft ? Press(frame, x, y) : Effects{};
+  return button == worker::Button::kLeft ? Press(frame, x, y, event.time)
+                                         : Effects{};
 }
 
 Effects Interaction::ReleaseAny(worker::Button button,
@@ -501,7 +519,7 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
   if (focused->kind == NodeKind::kButton &&
       (key.keysym == keysym::kSpace || IsEnter(key.keysym))) {
     key_presses_[key.keysym] = focused->id;
-    effects.events.push_back({window_, focused->id, RegionKind::kPressed});
+    effects.events.push_back({window_, focused->id, RegionKind::kPressed, 0});
     effects.redraw = true;
   } else if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
     effects.submitted.push_back({window_, focused->id});
@@ -529,8 +547,10 @@ Effects Interaction::ReleaseKey(const KeyInput &key,
   key_presses_.erase(held);
   effects.redraw = true;
   if (FindEnabled(frame, node) != nullptr) {
-    effects.events.push_back({window_, node, RegionKind::kReleased});
-    effects.events.push_back({window_, node, RegionKind::kClicked});
+    effects.events.push_back({window_, node, RegionKind::kReleased, 0});
+    // A key has no input time: it is one click, and the next starts again.
+    last_click_.reset();
+    effects.events.push_back({window_, node, RegionKind::kClicked, 1});
   }
   return effects;
 }

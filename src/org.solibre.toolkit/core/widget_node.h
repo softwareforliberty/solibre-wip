@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
 #define SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -31,8 +32,12 @@ class WidgetNode final : public NodeEvents {
   /// The node's state.
   [[nodiscard]] const NodeState &State() const { return state_; }
 
-  /// Sets what runs when the node is clicked.
+  /// Sets what runs when the node is clicked, in place of any other click
+  /// handler.
   void OnClicked(std::function<void()> handler);
+  /// Sets what runs when the node is clicked, given the click's count
+  /// (desktop R73), in place of any other click handler.
+  void OnClicked(std::function<void(std::uint32_t)> handler);
   /// Sets what runs after an edit, which gives the amended text or nothing.
   void OnEdited(
       std::function<std::optional<std::string>(const std::string &)> handler);
@@ -42,7 +47,8 @@ class WidgetNode final : public NodeEvents {
   void OnRowsWanted(std::function<void(const RowsChange &)> handler);
 
   /// Runs the click handler for a click and none for a press or a release.
-  void Region(display::protocol::app::RegionKind event) override;
+  void Region(display::protocol::app::RegionKind event,
+              std::uint32_t count) override;
   /// Runs the edit handler.
   std::optional<std::string> Edited(const std::string &text) override;
   /// Runs the submit handler.
@@ -56,7 +62,7 @@ class WidgetNode final : public NodeEvents {
 
  private:
   NodeState state_;
-  std::function<void()> on_clicked_;
+  std::function<void(std::uint32_t)> on_clicked_;
   std::function<std::optional<std::string>(const std::string &)> on_edited_;
   std::function<void()> on_submitted_;
   std::function<void(const RowsChange &)> on_rows_wanted_;

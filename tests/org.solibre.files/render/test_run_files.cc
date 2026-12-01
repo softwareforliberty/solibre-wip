@@ -25,7 +25,6 @@ constexpr solibre::toolkit::Size kSmall{64, 64};
 
 namespace app = solibre::display::protocol::app;
 using solibre::files::RunFiles;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
@@ -41,10 +40,9 @@ struct Outcome {
 
 Outcome RunTheFiles(Application &application) {
   FakeFolders folders;
-  FakeClock clock;
   Outcome outcome;
   outcome.status = RunFiles(
-      application, folders, clock, kHome,
+      application, folders, kHome,
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

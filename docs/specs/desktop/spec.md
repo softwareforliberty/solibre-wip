@@ -478,8 +478,8 @@ developer through `make run` and `make smoke-test`.
   handle Settings.
 - **R54:** Files lists a folder's entries as [Files window](#files-window)
   says, and shows only the home folder and folders below it.
-- **R55:** A click on a row selects it; a second click on it within 500 ms,
-  or Enter, opens a selected folder in that window, adding it to the
+- **R55:** A click on a row selects it; a second click on it, a click of
+  count 2 (R73), or Enter, opens a selected folder in that window, adding it to the
   window's history; Up and Down move the selection one row, Down with none
   selecting the first row and Up the last, each doing nothing at its end.
   A click on a sidebar place shows it, adding it to the history. A folder
@@ -574,6 +574,18 @@ developer through `make run` and `make smoke-test`.
 - **R70:** Both boots start the desktop, so every full-screen reference of
   both is retaken with the menu bar and dock, and they run
   [Smoke test](#smoke-test)'s rows.
+- **R73:** Each `pointer` message the core sends a worker carries the time of
+  the input event that made it, in microseconds as the input library gives
+  it, so no click is timed by when a program handles it. The display worker
+  counts clicks: a `clicked` on the same node as the last `clicked`, whose
+  press came at most 500 ms (by those times) after that last click's press,
+  has that count plus 1, up to 255; any other `clicked` has count 1, a click
+  on another node and one made with Space or Enter included. `pressed` and
+  `released` carry count 0. Nothing is held back or delayed: a double click
+  reaches the app as two `clicked`, counts 1 then 2, however long the app
+  takes to handle the first. A toolkit program gets the count from
+  `Button`'s `OnClicked` ([Toolkit API](#toolkit-api)); Files opens a folder
+  on a click of count 2 (R55).
 
 ## Interfaces
 
@@ -629,6 +641,7 @@ unreadable (R37).
 | `set-app` | app | `settings` |
 | `set-title` | app | `window`; `title`, as `create-window`'s: the window's new title, in its title bar and the record, at the next `commit` |
 | `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection; `bundle`, the path of the bundle folder whose start made the connection (the desktop's service bundle for the desktop), empty for an unidentified connection, at most 255 bytes |
+| `region` | worker | version 2's, and `count` (0 to 255): 0 for `pressed` and `released`, and for `clicked` the click count of R73 |
 | `hovered` | worker | `window`, `node`, `inside`: the pointer came onto (`inside` true) or left a button whose `hover-events` is true |
 | `picked` | worker | `item` |
 | `settings`, `quit`, `reopen` | worker | none |
@@ -648,7 +661,9 @@ The desktop's messages, which only its connection sends or gets (R34):
 
 The `worker` interface's version 3 carries these between the worker and
 the core, and each app's menus and `set-app` to the core; the design names
-its messages.
+its messages. Its `pointer` also gains `time` (a `u64`, the input event's
+time in microseconds, R73). Versions 2 and 3 are one change for this task,
+so neither interface goes to version 4.
 
 ### Process interface
 
@@ -790,7 +805,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |
 | `Column`, `Row`, `Box` | `Remove(child)` (toolkit-demo's) takes `child` and its subtree out of the container and of the window's scene at the next commit, and gives it back to the caller, who destroys it or adds it elsewhere; for a widget that isn't its child it gives null and changes nothing |
 | `List` | `OnRowDropped(row)`, called with a row's number just before the list destroys the widget its builder made for that row, as the worker stops wanting it or a smaller `SetRowCount` takes it, and for a widget the list can't place, whose destruction has begun by then; so an app holding that widget can forget it; not called when the list itself is destroyed |
-| `Button` | `SetContent(widget)`, replacing the button's text with `widget` (such as a `Row` of an image and a label), which `SetText` replaces again; a control anywhere in it gives `kControlUnderButton`; `SetFill` (as `Column`'s, its hovered, pressed and disabled looks resolved from that role as the worker resolves a button's), `SetRadius`, `SetPadding`; `OnHovered(bool)`, called with true when the pointer comes onto the button and false when it leaves (`hovered`) |
+| `Button` | `OnClicked(handler(count))` as well as toolkit-demo's `OnClicked(handler)`, the handler taking a `std::uint32_t` click count (R73: 1 for a click, 2 for the second of a double click, up to 255), each click delivered at once; the handler given last, of either form, is the one that runs, and the plain one runs once per click whatever its count; `SetContent(widget)`, replacing the button's text with `widget` (such as a `Row` of an image and a label), which `SetText` replaces again; a control anywhere in it gives `kControlUnderButton`; `SetFill` (as `Column`'s, its hovered, pressed and disabled looks resolved from that role as the worker resolves a button's), `SetRadius`, `SetPadding`; `OnHovered(bool)`, called with true when the pointer comes onto the button and false when it leaves (`hovered`) |
 | `Window` | `SetTitle(title)` (`set-title`; a title `create-window` wouldn't take gives `kOutOfRange`); `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
 | `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), each first given what came before it (R51), and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; `RaiseWindow(window)` (`raise-window`, R39; a `bar`, `dock` or `menu` window gives `kOutOfRange`); `CreateWindow(kind, at, size)` making a `bar` or `dock` window at a place; `CreateMenuWindow(anchor)` making a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `kAnchorNotInBar` for a widget outside it; a second `bar` or `dock`, or a third `menu`, gives `kTooManyDesktopWindows` ([Limits](#limits)); each failing call making nothing |
 | `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyDesktopWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a `bar`, `dock` or unanchored `menu` window of width or height 0, or a normal one below its minimum size, R35) |
@@ -914,7 +929,7 @@ then K, which needs no grab (source: research/command-key.md).
 | `demo stays open` | a click on its close button | within 5 seconds its window gone, `core/apps` the demo `running`, focused, 0 windows, and `demo-no-windows` (tile green, bar `Toolkit Demo`) |
 | `demo reopen` | a click on its tile | its window back within 5 seconds |
 | `files launch` | a click on Files' tile | `files-home` (six folders) within 30 seconds; Files green, the demo blue |
-| `files browse` | a click on the `documents` row, then Return; a click on `‹`; a click on `Documents` in the sidebar; a click on `‹` | after each, within 5 seconds: `files-documents` (titled `Documents`, one header row, `This folder is empty` once); `files-home` (titled `Home`, one header row); `files-documents`; `files-home` |
+| `files browse` | a double click on the `documents` row (two clicks in a row, R73); a click on `‹`; a click on `Documents` in the sidebar; a click on `‹` | after each, within 5 seconds: `files-documents` (titled `Documents`, one header row, `This folder is empty` once); `files-home` (titled `Home`, one header row); `files-documents`; `files-home` |
 | `files new window` | Super+N | `files-two` within 5 seconds; `core/apps` Files with 2 windows |
 | `focus by window` | a click in the demo's content, clear of its controls | `focus-demo` (the demo green, Files blue, bar `Toolkit Demo`) within 5 seconds |
 | `system about` | a click on `Solibre`; on `About Solibre`; on its close button | `system-menu`; `about-solibre`; it gone; within 5 seconds each |
@@ -1133,3 +1148,6 @@ None.
 | 2026-11-30 | Reference cases, Smoke test | The Files home case also writes `files-boxes.txt`, so `files browse` clicks by the renderer's boxes as boot 2's other rows click by `desktop-boxes.txt`'s and the demo's by `demo-boxes.txt`'s | rebuild-6 entry 44 (spike-1 spec-reviewer 8: coordinates from the reference boxes) |
 | 2026-11-30 | App interface (`app-state`), Messages (`kWindowTooSmall`), R53, Open questions | `app-state`'s `windows` reads 0 to 256, as the user's decision and the protocol have it; `kWindowTooSmall` names its floors; R53 points to scene-workers' Limits; the three decisions under Open questions move to Assumptions | rebuild-1 (spec-reviewer 1, 7, 8, 9: spec faults) |
 | 2026-11-30 | R28, Limits | R28 gains the clause, and Limits the row, for the messages kept for a busy or hung app: one each of `quit`, `reopen` and `settings`, up to 32 `picked`, later ones dropped. This writes down the cap the code has. User decision | The user, 2026-11-30 (rebuild-1 spec-reviewer 2) |
+| 2026-11-30 | R73, App interface | New R73: `pointer` gains `time` (the input event's own time) and `region` gains `count`; the display worker counts clicks (same node, presses within 500 ms of input time, 1 to 255), and a click made with a key counts 1. Interfaces stay at version 3, which this task has not yet released. R55's second click within 500 ms becomes a click of count 2 when Files uses it. User decision | The user, 2026-11-30 (rebuild-1 bug-reviewer 3, test-reviewer 1, spec-reviewer 5: a worker busy restyling a row made the second click late) |
+| 2026-11-30 | Toolkit API | `Button::OnClicked` gains a form whose handler is given the click count (an overload; the plain form is unchanged and runs once per click) | The user, 2026-11-30 (R73) |
+| 2026-11-30 | R55, Smoke test | R55's second click within 500 ms is a click of count 2 (R73), which Files is given and no longer times itself; `files browse` opens `documents` by a real double click again, not a click and Return. Undoes the 2026-11-30 Smoke test row's workaround. User decision | The user, 2026-11-30 (rebuild-1 bug-reviewer 3, test-reviewer 1, spec-reviewer 5) |

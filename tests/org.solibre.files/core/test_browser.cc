@@ -1,6 +1,6 @@
-// Covers: desktop R54, R55, R56
+// Covers: desktop R54, R55, R56, R73
 //
-// One Files window's folder, history and selection: clicks at given times,
+// One Files window's folder, history and selection: clicks with their counts,
 // keys, the sidebar's places, Back and Forward, the home folder as the top, and
 // what takes the list's place when a folder can't be read or is empty.
 #include "core/browser.h"
@@ -111,10 +111,11 @@ std::vector<std::string> NamesOf(const Browser &browser) {
 
 using Names = std::vector<std::string>;
 
-// Opens the folder at `row` the way a double click does.
+// Opens the folder at `row` the way a double click does: a click of count 1,
+// then one of count 2 (desktop R73).
 void OpenByClicks(Browser &browser, std::size_t row) {
-  browser.Click(row, 1000);
-  browser.Click(row, 1100);
+  browser.Click(row, 1);
+  browser.Click(row, 2);
 }
 
 void TestItStartsOnTheHomeFolderWithItsRows() {
@@ -214,18 +215,18 @@ void TestAClickSelectsARow() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kATxt, 1000));
+  Expect(!browser.Click(kATxt, 1));
   Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
-  Expect(!browser.Click(kPics, 5000));
+  Expect(!browser.Click(kPics, 1));
   Expect(browser.Selected() == std::optional<std::size_t>(kPics));
 }
 
-void TestASecondClickWithin500msOpensAFolderAndAddsItToTheHistory() {
+void TestAClickOfCount2OpensAFolderAndAddsItToTheHistory() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 1000));
-  Expect(browser.Click(kDocs, 1500));
+  Expect(!browser.Click(kDocs, 1));
+  Expect(browser.Click(kDocs, 2));
 
   Expect(browser.Path() == kHome + "/docs");
   Expect(NamesOf(browser) == Names{"deep", "x.txt"});
@@ -234,30 +235,35 @@ void TestASecondClickWithin500msOpensAFolderAndAddsItToTheHistory() {
   Expect(!browser.CanGoForward());
 }
 
-void TestASecondClickAfter500msOnlySelectsAgain() {
+void TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 1000));
-  Expect(!browser.Click(kDocs, 1501));
+  Expect(!browser.Click(kDocs, 1));
+  Expect(!browser.Click(kDocs, 1));
 
   Expect(browser.Path() == kHome);
   Expect(browser.Selected() == std::optional<std::size_t>(kDocs));
-  // The second click counts as the first of the next pair.
-  Expect(browser.Click(kDocs, 2000));
-  Expect(browser.Path() == kHome + "/docs");
 }
 
-void TestASecondClickOnAnotherRowOnlySelectsIt() {
+void TestAClickOfAnotherCountOnlySelects() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 1000));
-  Expect(!browser.Click(kPics, 1100));
+  Expect(!browser.Click(kDocs, 3));
+  Expect(!browser.Click(kDocs, 0));
 
   Expect(browser.Path() == kHome);
-  Expect(browser.Selected() == std::optional<std::size_t>(kPics));
-  Expect(browser.Click(kPics, 1200));
+  Expect(browser.Selected() == std::optional<std::size_t>(kDocs));
+}
+
+void TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected() {
+  Tree source;
+  Browser browser(kHome, source);
+
+  Expect(!browser.Click(kDocs, 1));
+  Expect(browser.Click(kPics, 2));
+
   Expect(browser.Path() == kHome + "/pics");
 }
 
@@ -265,8 +271,8 @@ void TestADocumentIsNotOpenedByTwoClicks() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kATxt, 1000));
-  Expect(!browser.Click(kATxt, 1100));
+  Expect(!browser.Click(kATxt, 1));
+  Expect(!browser.Click(kATxt, 2));
 
   Expect(browser.Path() == kHome);
   Expect(!browser.CanGoBack());
@@ -276,28 +282,18 @@ void TestADocumentIsNotOpenedByTwoClicks() {
 void TestAClickOnNoRowChangesNothing() {
   Tree source;
   Browser browser(kHome, source);
-  browser.Click(kATxt, 1000);
+  browser.Click(kATxt, 1);
 
-  Expect(!browser.Click(99, 1100));
+  Expect(!browser.Click(99, 1));
+  Expect(!browser.Click(99, 2));
 
   Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
-}
-
-void TestTheClickTimeResetsWithANewFolder() {
-  Tree source;
-  Browser browser(kHome, source);
-  OpenByClicks(browser, kDocs);
-  browser.Back();
-
-  // Row 0 was clicked in the folder before; this is the first click here.
-  Expect(!browser.Click(0, 1200));
-  Expect(browser.Path() == kHome);
 }
 
 void TestEnterOpensTheSelectedFolder() {
   Tree source;
   Browser browser(kHome, source);
-  browser.Click(kPics, 1000);
+  browser.Click(kPics, 1);
 
   Expect(browser.Enter());
 
@@ -310,7 +306,7 @@ void TestEnterOnADocumentOrWithNoSelectionDoesNothing() {
   Browser browser(kHome, source);
 
   Expect(!browser.Enter());
-  browser.Click(kATxt, 1000);
+  browser.Click(kATxt, 1);
   Expect(!browser.Enter());
 
   Expect(browser.Path() == kHome);
@@ -340,12 +336,12 @@ void TestUpWithNoSelectionSelectsTheLastRowAndMovesOneAtATime() {
 void TestEachKeyDoesNothingAtItsEnd() {
   Tree source;
   Browser browser(kHome, source);
-  browser.Click(0, 1000);
+  browser.Click(0, 1);
 
   Expect(!browser.Up());
   Expect(browser.Selected() == std::optional<std::size_t>(0));
 
-  browser.Click(5, 2000);
+  browser.Click(5, 1);
   Expect(!browser.Down());
   Expect(browser.Selected() == std::optional<std::size_t>(5));
 }
@@ -375,7 +371,7 @@ void TestTheRowOfMoreItemsIsNeverSelected() {
   Browser browser(kHome, source);
   Expect(browser.Rows().size() == 10001);
 
-  Expect(!browser.Click(10000, 1000));
+  Expect(!browser.Click(10000, 1));
   Expect(!browser.Selected());
   Expect(browser.Up());
   Expect(browser.Selected() == std::optional<std::size_t>(9999));
@@ -549,12 +545,12 @@ void TestEachFolderShownIsReadOnceAndBackReadsItAgain() {
 void TestTheSelectionIsClearedWhenTheFolderChanges() {
   Tree source;
   Browser browser(kHome, source);
-  browser.Click(kATxt, 1000);
+  browser.Click(kATxt, 1);
 
   browser.ShowPlace(1);
   Expect(!browser.Selected());
 
-  browser.Click(0, 2000);
+  browser.Click(0, 1);
   browser.Back();
   Expect(!browser.Selected());
 }
@@ -583,12 +579,12 @@ int main() {
   TestAFolderNamedLikeAPlaceBelowAnotherIsNoPlace();
   TestALongFoldersTitleIsCutAndABadOnesIsReplaced();
   TestAClickSelectsARow();
-  TestASecondClickWithin500msOpensAFolderAndAddsItToTheHistory();
-  TestASecondClickAfter500msOnlySelectsAgain();
-  TestASecondClickOnAnotherRowOnlySelectsIt();
+  TestAClickOfCount2OpensAFolderAndAddsItToTheHistory();
+  TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain();
+  TestAClickOfAnotherCountOnlySelects();
+  TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected();
   TestADocumentIsNotOpenedByTwoClicks();
   TestAClickOnNoRowChangesNothing();
-  TestTheClickTimeResetsWithANewFolder();
   TestEnterOpensTheSelectedFolder();
   TestEnterOnADocumentOrWithNoSelectionDoesNothing();
   TestDownWithNoSelectionSelectsTheFirstRowAndMovesOneAtATime();

@@ -463,7 +463,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_desktop-core   := core
     # Its views over the toolkit and the whole worker, as the demo's window.
     CXX_LAYERS_desktop-render := core
-    # Files' pure layer, and its system layer over a real folder and the clock.
+    # Files' pure layer, and its system layer over a real folder.
     CXX_LAYERS_files-core     := core
     CXX_LAYERS_files-sys      := core sys
     # Its views over the toolkit and the whole worker, as the desktop's.

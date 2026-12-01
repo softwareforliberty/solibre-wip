@@ -139,10 +139,9 @@ std::unique_ptr<toolkit::Button> MakeLine(const char *fill, int radius,
 }  // namespace
 
 FilesWindow::FilesWindow(toolkit::Application &application,
-                         FolderSource &source, Clock &clock, std::string home,
+                         FolderSource &source, std::string home,
                          Notify on_closed, Notify on_focused)
     : application_(&application),
-      clock_(&clock),
       on_closed_(std::move(on_closed)),
       on_focused_(std::move(on_focused)),
       browser_(std::move(home), source) {}
@@ -385,21 +384,23 @@ std::unique_ptr<toolkit::Widget> FilesWindow::BuildRow(
     StyleRow(widgets, true);
   }
   record->built[at] = widgets;
-  line->OnClicked([this, record, at] { RowClicked(record, at); });
+  line->OnClicked([this, record, at](std::uint32_t count) {
+    RowClicked(record, at, count);
+  });
   return line;
 }
 
-// A click on a row of the list: the second of two within 500 ms opens a
-// folder, which replaces the list after this handler; the first only moves the
-// selection, in place.
+// A click on a row of the list: the second of a double click, a count of 2,
+// opens a folder, which replaces the list after this handler; the first only
+// moves the selection, in place.
 void FilesWindow::RowClicked(const std::shared_ptr<ListRecord> &record,
-                             std::uint32_t at) {
+                             std::uint32_t at, std::uint32_t count) {
   // Nothing after the close, and nothing for a list the folder has left.
   if (window_ == nullptr || record != record_ ||
       record->listing != browser_.Shown()) {
     return;
   }
-  if (browser_.Click(at, clock_->NowMs())) {
+  if (browser_.Click(at, count)) {
     RefreshAfter();
     return;
   }

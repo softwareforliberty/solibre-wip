@@ -480,24 +480,30 @@ inline display::RectF BoxOf(const display::Layout &layout, std::uint32_t node) {
 }
 
 /// The worker's pointer message for a press or release at the centre of a
-/// box of `window`, in device pixels, which are the box's units at scale 1.
+/// box of `window`, in device pixels, which are the box's units at scale 1,
+/// made by the input event at `time_us` microseconds (desktop R73).
 inline worker_if::Pointer At(worker_if::PointerKind kind,
                              const display::RectF &box,
-                             std::uint32_t window = 1) {
+                             std::uint32_t window = 1,
+                             std::uint64_t time_us = 0) {
   return worker_if::Pointer{
-      window, kind, worker_if::Button::kLeft,
+      window,
+      kind,
+      worker_if::Button::kLeft,
       static_cast<std::int32_t>((box.x + box.width / 2) * 256),
-      static_cast<std::int32_t>((box.y + box.height / 2) * 256)};
+      static_cast<std::int32_t>((box.y + box.height / 2) * 256),
+      time_us};
 }
 
-/// A press and a release at the middle of `box` of `window`.
+/// A press and a release at the middle of `box` of `window`, the press at
+/// `time_us` microseconds of input time.
 inline void Click(Stage &stage, const display::RectF &box,
-                  std::uint32_t window = 1) {
+                  std::uint32_t window = 1, std::uint64_t time_us = 0) {
   Expect(stage.Core()
-             .OnCore(At(worker_if::PointerKind::kPress, box, window))
+             .OnCore(At(worker_if::PointerKind::kPress, box, window, time_us))
              .has_value());
   Expect(stage.Core()
-             .OnCore(At(worker_if::PointerKind::kRelease, box, window))
+             .OnCore(At(worker_if::PointerKind::kRelease, box, window, time_us))
              .has_value());
 }
 

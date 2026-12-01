@@ -41,7 +41,7 @@ struct FullConnection {
 void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   FakeWorkerOutput output;
   AppOutbox outbox(output);
-  outbox.Send(app::Region{1, 4, app::RegionKind::kPressed});
+  outbox.Send(app::Region{1, 4, app::RegionKind::kPressed, 0});
   outbox.Send(app::Edited{1, 5, 2, "ab"});
   outbox.Send(app::Resized{1, 300, 200});
 
@@ -75,7 +75,7 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
 
 void TestAFullConnectionDropsEveryOtherMessage() {
   FullConnection full;
-  full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
+  full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked, 1});
   full.outbox.Send(app::Key{1, 65, "a", true});
   full.outbox.Send(app::Focus{1, true});
   full.outbox.Send(app::Close{1});
@@ -92,7 +92,7 @@ void TestAMessageNeverGoesAheadOfOneKept() {
   full.outbox.Send(app::Edited{1, 5, 1, "a"});
   // The connection drains, but the kept message goes first.
   full.output.SetAppRoom(-1);
-  full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
+  full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked, 1});
   full.outbox.Send(app::Edited{1, 6, 1, "b"});
   Expect(full.output.Log().empty());
 
@@ -122,7 +122,7 @@ void TestAConnectionThatTakesSomeKeepsTheRest() {
 void TestAPingTheConnectionTakesIsReportedAtOnce() {
   FakeWorkerOutput output;
   AppOutbox outbox(output);
-  outbox.Send(app::Region{1, 4, app::RegionKind::kClicked});
+  outbox.Send(app::Region{1, 4, app::RegionKind::kClicked, 1});
 
   Expect(outbox.SendPing(3) == std::optional<std::uint32_t>(3));
   Expect(output.Log() == (Log{"app region 4 clicked", "app ping 3"}));
@@ -167,7 +167,7 @@ void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
   AppOutbox outbox(output);
   Expect(!outbox.TakeGave());
   output.SetAppRoom(0);
-  outbox.Send(app::Region{1, 4, app::RegionKind::kPressed});
+  outbox.Send(app::Region{1, 4, app::RegionKind::kPressed, 0});
   Expect(outbox.TakeGave());
   Expect(!outbox.TakeGave());
   Expect(!outbox.SendPing(1).has_value());
@@ -182,7 +182,7 @@ void TestAClosedOutboxKeepsAndSendsNothing() {
 
   Expect(!full.outbox.WantsWritable());
   full.output.SetAppRoom(-1);
-  full.outbox.Send(app::Region{1, 4, app::RegionKind::kPressed});
+  full.outbox.Send(app::Region{1, 4, app::RegionKind::kPressed, 0});
   Expect(!full.outbox.SendPing(3).has_value());
   Expect(!full.outbox.OnWritable().has_value());
   Expect(full.output.Log().empty());

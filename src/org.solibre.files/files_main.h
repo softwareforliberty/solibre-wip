@@ -19,9 +19,9 @@ namespace solibre::files {
 class FilesMain {
  public:
   /// Files over a connected `application`, whose windows show `home` as
-  /// `source` reads it, with the time of `clock`. The three outlive it.
+  /// `source` reads it. The two outlive it.
   FilesMain(toolkit::Application &application, FolderSource &source,
-            Clock &clock, std::string home);
+            std::string home);
   FilesMain(const FilesMain &) = delete;
   FilesMain &operator=(const FilesMain &) = delete;
   FilesMain(FilesMain &&) = delete;
@@ -41,7 +41,6 @@ class FilesMain {
 
   toolkit::Application *application_;
   FolderSource *source_;
-  Clock *clock_;
   std::string home_;
   FilesApp app_;
   std::map<WindowId, std::unique_ptr<FilesWindow>> windows_;

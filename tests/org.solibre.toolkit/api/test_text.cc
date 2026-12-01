@@ -4,6 +4,7 @@
 // default look, role and label, each setter, the click that reaches
 // `OnClicked`, the edit that `OnEdited` amends with the edit's serial, and
 // every refusal giving its error with nothing sent.
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -171,13 +172,29 @@ void TestAClickOnAButtonRunsItsHandlerOnce() {
   int clicks = 0;
   button.OnClicked([&clicks] { ++clicks; });
 
-  const int status =
-      harness.Run({Messages({app::Region{1, 1, app::RegionKind::kPressed}}),
-                   Messages({app::Region{1, 1, app::RegionKind::kReleased}}),
-                   Messages({app::Region{1, 1, app::RegionKind::kClicked}})});
+  const int status = harness.Run(
+      {Messages({app::Region{1, 1, app::RegionKind::kPressed, 0}}),
+       Messages({app::Region{1, 1, app::RegionKind::kReleased, 0}}),
+       Messages({app::Region{1, 1, app::RegionKind::kClicked, 1}})});
 
   Expect(status == 1);
   Expect(clicks == 1);
+}
+
+// Covers: desktop R73: a handler that takes the count is given each click's.
+void TestAClickHandlerThatTakesTheCountIsGivenIt() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Count"));
+  std::vector<std::uint32_t> counts;
+  button.OnClicked([&counts](std::uint32_t count) { counts.push_back(count); });
+
+  Expect(harness.Run(
+             {Messages({app::Region{1, 1, app::RegionKind::kPressed, 0}}),
+              Messages({app::Region{1, 1, app::RegionKind::kClicked, 1}}),
+              Messages({app::Region{1, 1, app::RegionKind::kClicked, 2}})}) ==
+         1);
+
+  Expect(counts == (std::vector<std::uint32_t>{1, 2}));
 }
 
 void TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction() {
@@ -186,8 +203,8 @@ void TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction() {
   button.OnClicked(
       [&button] { Expect(button.SetText("Clicked").has_value()); });
 
-  Expect(harness.Run(
-             {Messages({app::Region{1, 1, app::RegionKind::kClicked}})}) == 1);
+  Expect(harness.Run({Messages(
+             {app::Region{1, 1, app::RegionKind::kClicked, 1}})}) == 1);
 
   const auto texts = SentOf<app::SetText>(harness.Platform());
   Expect(texts.size() == 2);
@@ -419,6 +436,7 @@ int main() {
   TestAButtonIsAButtonWithItsTextInsideCentred();
   TestAButtonsTextAndEnabledStateCanChange();
   TestAClickOnAButtonRunsItsHandlerOnce();
+  TestAClickHandlerThatTakesTheCountIsGivenIt();
   TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction();
   TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks();
   TestAButtonsFillRadiusAndPaddingAreSent();

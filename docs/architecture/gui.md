@@ -235,7 +235,10 @@ no protocol change.
     bundles through their build options only.
 - **Input routing:** the core works out which window is under the pointer
   and which has keyboard focus, and hands each event to that window's
-  worker. Only the focused window's worker gets key events.
+  worker. Only the focused window's worker gets key events. Each pointer
+  event carries the time of the input event that made it, and the worker
+  counts a window's clicks by those times, so a double click is two clicks
+  of count 1 and 2 however busy the app is.
 - **Startup:** init starts and supervises the device helper, then the
   process helper, both as root, and then the display core as `display`,
   which starts only while both helpers run, restarting each on its own as it

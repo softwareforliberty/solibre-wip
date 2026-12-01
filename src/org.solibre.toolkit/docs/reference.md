@@ -14,7 +14,7 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
-| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked`; `OnHovered(inside)`; `SetFill`, `SetRadius`, `SetPadding`; `SetContent(widget)` (replaces the text, which `SetText` brings back; a control anywhere in it gives `kControlUnderButton`) |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked(handler)` or `OnClicked(handler(count))`, which is given the click count (1 for a click, 2 for the second of a double click, up to 255; each click is delivered at once), the handler set last being the one that runs; `OnHovered(inside)`; `SetFill`, `SetRadius`, `SetPadding`; `SetContent(widget)` (replaces the text, which `SetText` brings back; a control anywhere in it gives `kControlUnderButton`) |
 | `TextField` | `Text`, `SetText`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)`; `OnRowDropped(row)` (a row's widget is about to be destroyed: the worker stops wanting it, a smaller count takes it, or the list could not place it; not for the list's own destruction) |

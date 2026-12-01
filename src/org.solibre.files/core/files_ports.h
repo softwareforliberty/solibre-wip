@@ -46,20 +46,6 @@ class FolderSource {
       const std::string &path) = 0;
 };
 
-/// What tells the time.
-class Clock {
- public:
-  Clock() = default;
-  Clock(const Clock &) = delete;
-  Clock &operator=(const Clock &) = delete;
-  Clock(Clock &&) = delete;
-  Clock &operator=(Clock &&) = delete;
-  virtual ~Clock() = default;
-
-  /// Milliseconds on a clock that only moves forward.
-  [[nodiscard]] virtual std::int64_t NowMs() = 0;
-};
-
 }  // namespace solibre::files
 
 #endif  // SOLIBRE_FILES_CORE_FILES_PORTS_H_

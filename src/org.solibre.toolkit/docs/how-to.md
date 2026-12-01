@@ -20,6 +20,26 @@ The scene worker says which rows it wants; the list calls the builder for
 each and drops the rows that scroll away. Make `grow` 1 (`SetGrow(1)`) so the
 list takes the rest of the window.
 
+## Tell a double click from a click
+
+Give `OnClicked` a handler that takes the click count. The display worker
+counts clicks from the times of the input events, so a busy app still sees a
+fast double click as two clicks:
+
+```cpp
+button.OnClicked([&](std::uint32_t count) {
+  if (count == 1) {
+    Select();
+  } else if (count == 2) {
+    Open();
+  }
+});
+```
+
+The first click arrives at once, as a count of 1, and the second as a 2
+(counts go up to 255). A click is counted with the one before it when it is
+on the same button and pressed within 500 ms of that one's press.
+
 ## Animate something
 
 `Animate` runs a property from one value to another in the scene worker, so it

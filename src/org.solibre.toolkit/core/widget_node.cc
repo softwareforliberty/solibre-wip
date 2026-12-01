@@ -1,5 +1,6 @@
 #include "widget_node.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -15,6 +16,16 @@ WidgetNode::WidgetNode(Kind kind, Properties properties)
     : state_(kind, std::move(properties), this) {}
 
 void WidgetNode::OnClicked(std::function<void()> handler) {
+  if (!handler) {
+    on_clicked_ = nullptr;
+    return;
+  }
+  on_clicked_ = [handler = std::move(handler)](std::uint32_t /*count*/) {
+    handler();
+  };
+}
+
+void WidgetNode::OnClicked(std::function<void(std::uint32_t)> handler) {
   on_clicked_ = std::move(handler);
 }
 
@@ -33,12 +44,13 @@ void WidgetNode::OnRowsWanted(std::function<void(const RowsChange &)> handler) {
 
 // Each handler is copied before it runs, so one that removes its own widget
 // does not destroy the function that is running.
-void WidgetNode::Region(display::protocol::app::RegionKind event) {
+void WidgetNode::Region(display::protocol::app::RegionKind event,
+                        std::uint32_t count) {
   if (event != display::protocol::app::RegionKind::kClicked || !on_clicked_) {
     return;
   }
   const auto handler = on_clicked_;
-  handler();
+  handler(count);
 }
 
 std::optional<std::string> WidgetNode::Edited(const std::string &text) {

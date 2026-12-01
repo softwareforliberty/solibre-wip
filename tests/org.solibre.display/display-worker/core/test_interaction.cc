@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
-// scene-workers R29, R38, R39, R41, R72, R73, R74, R75
+// scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R55
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -167,12 +167,13 @@ class Fixture {
 constexpr int kPointsPerUnit = 256;
 
 worker::Pointer At(worker::PointerKind kind, int x, int y,
-                   worker::Button button = worker::Button::kLeft) {
-  return {1, kind, button, x * kPointsPerUnit, y * kPointsPerUnit};
+                   worker::Button button = worker::Button::kLeft,
+                   std::uint64_t time = 0) {
+  return {1, kind, button, x * kPointsPerUnit, y * kPointsPerUnit, time};
 }
 
 worker::Pointer AtPoints(worker::PointerKind kind, int x, int y) {
-  return {1, kind, worker::Button::kLeft, x, y};
+  return {1, kind, worker::Button::kLeft, x, y, 0};
 }
 
 using Wanted = std::vector<std::pair<std::uint32_t, RegionKind>>;
@@ -322,6 +323,94 @@ void TestAButtonSendsPressedThenReleasedAndClickedWhileStillOverIt() {
   Expect(Pairs(interaction.OnPointer(At(worker::PointerKind::kRelease, 190, 90),
                                      frame)) ==
          Wanted{{9, RegionKind::kReleased}});
+}
+
+// Desktop R55: a click is counted by the input times of the presses, never by
+// when the worker handles them.
+constexpr std::uint64_t kMs = 1000;
+
+// A left click at (x, y) pressed at `time` (microseconds) and released later;
+// the `clicked` event's region and count, or none.
+std::optional<std::pair<std::uint32_t, int>> Click(Interaction &interaction,
+                                                   const ResolvedFrame &frame,
+                                                   int x, int y,
+                                                   std::uint64_t time) {
+  (void)interaction.OnPointer(
+      At(worker::PointerKind::kPress, x, y, worker::Button::kLeft, time),
+      frame);
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, x, y,
+                               worker::Button::kLeft, time + 30 * kMs),
+                            frame);
+  for (const app::Region &event : up.events) {
+    if (event.kind == RegionKind::kClicked) {
+      return std::pair{event.region, static_cast<int>(event.count)};
+    }
+  }
+  return std::nullopt;
+}
+
+void TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects down = interaction.OnPointer(
+      At(worker::PointerKind::kPress, 20, 20, worker::Button::kLeft, 5000),
+      frame);
+  Expect(down.events.at(0).count == 0);
+  const Effects up = interaction.OnPointer(
+      At(worker::PointerKind::kRelease, 20, 20, worker::Button::kLeft, 6000),
+      frame);
+  Expect(up.events.at(0).kind == RegionKind::kReleased);
+  Expect(up.events.at(0).count == 0);
+  Expect(up.events.at(1).kind == RegionKind::kClicked);
+  Expect(up.events.at(1).count == 1);
+}
+
+void TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  Expect(Click(interaction, frame, 20, 20, 1000 * kMs) == Counted({5, 1}));
+  Expect(Click(interaction, frame, 20, 20, 1400 * kMs) == Counted({5, 2}));
+  // The time is that of the previous click's press, so a third 300 ms after
+  // the second is a third.
+  Expect(Click(interaction, frame, 20, 20, 1700 * kMs) == Counted({5, 3}));
+}
+
+void TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  Interaction exact(1);
+  (void)Click(exact, frame, 20, 20, 1000 * kMs);
+  Expect(Click(exact, frame, 20, 20, 1500 * kMs) == Counted({5, 2}));
+  Interaction late(1);
+  (void)Click(late, frame, 20, 20, 1000 * kMs);
+  Expect(Click(late, frame, 20, 20, 1500 * kMs + 1) == Counted({5, 1}));
+}
+
+void TestAClickOnAnotherNodeStartsAgainAtOne() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  Expect(Click(interaction, frame, 20, 20, 1000 * kMs) == Counted({5, 1}));
+  // Button 9, then region 5 again: the click before it was on another node.
+  Expect(Click(interaction, frame, 110, 70, 1100 * kMs) == Counted({9, 1}));
+  Expect(Click(interaction, frame, 20, 20, 1200 * kMs) == Counted({5, 1}));
+}
+
+void TestAPressHandledLateStillCountsByItsInputTime() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  // The same presses, as a worker busy with other work would handle them, a
+  // second apart on its own clock: only the input times count.
+  Expect(Click(interaction, frame, 20, 20, 7000 * kMs) == Counted({5, 1}));
+  Expect(Click(interaction, frame, 20, 20, 7017 * kMs) == Counted({5, 2}));
 }
 
 void TestADisabledButtonSendsNothing() {
@@ -947,6 +1036,26 @@ void TestShiftTabAndIsoLeftTabMoveTheFocusBackAndWrap() {
   Expect(interaction.Focused() == 9);
 }
 
+void TestAKeyClickCountsOneAndStartsAgain() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  Expect(Click(interaction, frame, 110, 70, 1000 * kMs) == Counted({9, 1}));
+  (void)interaction.OnFocus(true, frame);
+  // Tab from the first field to the button 9, then Space: a click with no
+  // input time.
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 9);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.events.size() == 2);
+  Expect(up.events.at(1).kind == RegionKind::kClicked);
+  Expect(up.events.at(1).count == 1);
+  Expect(Click(interaction, frame, 110, 70, 1100 * kMs) == Counted({9, 1}));
+}
+
 void TestEitherShiftKeyAndOnlyWhileHeldMakesTabGoBack() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
@@ -1341,6 +1450,12 @@ void TestAPressOnAButtonOrARegionMakesNoEdit() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
+  TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
+  TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();
+  TestAClickOnAnotherNodeStartsAgainAtOne();
+  TestAPressHandledLateStillCountsByItsInputTime();
+  TestAKeyClickCountsOneAndStartsAgain();
   TestTheBandTakesTheHoverFromTheNodesUnderIt();
   TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds();
   TestALeftPressOnTheThumbDragsItWhereverThePointerGoes();

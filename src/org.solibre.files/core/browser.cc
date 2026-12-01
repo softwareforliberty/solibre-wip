@@ -25,8 +25,9 @@ constexpr std::array<std::string_view, kPlaces> kFolders{
 constexpr std::array<std::string_view, kPlaces> kNames{
     "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"};
 
-// A second click on a row within this many milliseconds opens it (R55).
-constexpr std::int64_t kDoubleClickMs = 500;
+// The count of the click that opens a row (R55, R73): the second of a double
+// click.
+constexpr std::uint32_t kOpeningClick = 2;
 
 // The path of the folder called `name` in the folder `folder`.
 std::string Joined(const std::string &folder, std::string_view name) {
@@ -69,7 +70,6 @@ std::optional<std::size_t> Browser::Place() const {
 void Browser::Load() {
   message_.clear();
   selected_.reset();
-  last_clicked_.reset();
   auto read = source_->Read(Path());
   if (!read) {
     listing_ = std::make_shared<const Listing>();
@@ -97,16 +97,12 @@ std::size_t Browser::Selectable() const {
   return !rows.empty() && rows.back().more ? rows.size() - 1 : rows.size();
 }
 
-bool Browser::Click(std::size_t row, std::int64_t now_ms) {
+bool Browser::Click(std::size_t row, std::uint32_t count) {
   if (row >= Selectable()) {
     return false;
   }
-  const bool again =
-      last_clicked_ == row && now_ms - last_click_ms_ <= kDoubleClickMs;
   selected_ = row;
-  last_clicked_ = row;
-  last_click_ms_ = now_ms;
-  return again && Enter();
+  return count == kOpeningClick && Enter();
 }
 
 bool Browser::Enter() {

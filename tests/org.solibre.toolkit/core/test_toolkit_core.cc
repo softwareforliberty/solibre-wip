@@ -384,7 +384,7 @@ class QuietEvents : public solibre::toolkit::detail::NodeEvents {
 class PongWatcher final : public QuietEvents {
  public:
   explicit PongWatcher(const FakePlatform &platform) : platform_(&platform) {}
-  void Region(app::RegionKind /*event*/) override {
+  void Region(app::RegionKind /*event*/, std::uint32_t /*count*/) override {
     pongs_before.push_back(platform_->Count<app::Pong>());
   }
   // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -409,9 +409,9 @@ void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
   // pongs of the pings before it, so the last pong waits for the last
   // callback to return.
   const auto status = loop.core.Turn(Messages(
-      {app::Region{window, node, app::RegionKind::kPressed}, app::Ping{1},
-       app::Region{window, node, app::RegionKind::kReleased}, app::Ping{2},
-       app::Region{window, node, app::RegionKind::kClicked}, app::Ping{3}}));
+      {app::Region{window, node, app::RegionKind::kPressed, 0}, app::Ping{1},
+       app::Region{window, node, app::RegionKind::kReleased, 0}, app::Ping{2},
+       app::Region{window, node, app::RegionKind::kClicked, 1}, app::Ping{3}}));
 
   Expect(!status.has_value());
   Expect((watcher.pongs_before == std::vector<std::size_t>{0, 1, 2}));
@@ -435,7 +435,7 @@ void TestAPongDoesNotWaitForTheTurnsTransaction() {
 class LogEvents final : public QuietEvents {
  public:
   explicit LogEvents(std::vector<std::string> &log) : log_(&log) {}
-  void Region(app::RegionKind /*event*/) override {
+  void Region(app::RegionKind /*event*/, std::uint32_t /*count*/) override {
     log_->emplace_back("message");
   }
 

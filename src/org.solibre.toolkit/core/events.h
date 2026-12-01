@@ -26,8 +26,11 @@ class NodeEvents {
   NodeEvents &operator=(NodeEvents &&) = delete;
   virtual ~NodeEvents() = default;
 
-  /// A press, a release or a click on the node, a region or a button.
-  virtual void Region(display::protocol::app::RegionKind event) = 0;
+  /// A press, a release or a click on the node, a region or a button. A
+  /// click's `count` is the number of clicks in a row (desktop R73); a press
+  /// and a release give 0.
+  virtual void Region(display::protocol::app::RegionKind event,
+                      std::uint32_t count) = 0;
 
   /// A field was edited: its whole text now. The amended text, when the app
   /// changes the edit, which the field is then set to.

@@ -72,19 +72,22 @@ struct Fixture {
 void TestARegionReachesTheNodeItNames() {
   Fixture fixture(Kind::kRegion);
   fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kPressed});
+      app::Region{1, fixture.node->Id(), app::RegionKind::kPressed, 0});
   fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked});
+      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 2});
 
   Expect(fixture.events.regions.size() == 2);
   Expect(fixture.events.regions.at(0) == app::RegionKind::kPressed);
   Expect(fixture.events.regions.at(1) == app::RegionKind::kClicked);
+  // Covers: desktop R73: the node is given the click's count.
+  Expect(fixture.events.counts.at(0) == 0);
+  Expect(fixture.events.counts.at(1) == 2);
 }
 
 void TestAButtonsClickReachesItThroughARegion() {
   Fixture fixture(Kind::kButton);
   fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked});
+      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 1});
 
   Expect(fixture.events.regions.size() == 1);
 }
@@ -92,8 +95,8 @@ void TestAButtonsClickReachesItThroughARegion() {
 void TestAMessageForAnUnknownWindowOrNodeIsIgnored() {
   Fixture fixture;
   fixture.dispatch.Handle(
-      app::Region{9, fixture.node->Id(), app::RegionKind::kClicked});
-  fixture.dispatch.Handle(app::Region{1, 77, app::RegionKind::kClicked});
+      app::Region{9, fixture.node->Id(), app::RegionKind::kClicked, 1});
+  fixture.dispatch.Handle(app::Region{1, 77, app::RegionKind::kClicked, 1});
   fixture.dispatch.Handle(app::Edited{9, fixture.node->Id(), 1, "x"});
   fixture.dispatch.Handle(app::Submitted{1, 77});
   fixture.dispatch.Handle(app::RowsWanted{9, 1, 0, 3});
@@ -115,7 +118,7 @@ void TestANodeWithNoEventsIsIgnored() {
 
   fixture.dispatch.Handle(app::Edited{1, bare->Id(), 1, "x"});
   fixture.dispatch.Handle(
-      app::Region{1, bare->Id(), app::RegionKind::kClicked});
+      app::Region{1, bare->Id(), app::RegionKind::kClicked, 1});
 
   Expect(bare->Props().text.empty());
 }

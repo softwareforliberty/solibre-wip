@@ -201,6 +201,7 @@ interface "app" version=3 max-size=16384 {
     field "window" "u32" min=1 max=2147483647
     field "region" "u32" min=0 max=2147483647
     field "kind" "enum" of="region-kind"
+    field "count" "u8" min=0 max=255
   }
   message "key" id=13 from="worker" {
     field "window" "u32" min=1 max=2147483647

@@ -412,8 +412,8 @@ struct Worker {
         worker::ThemeOut{{fds->Next(), 40000}, ThemeVariant::kDark, 512, 2}));
     all.push_back(Make(0, worker::FontOut{fds->Next()}));
     all.push_back(Make(0, worker::Variant{ThemeVariant::kLight}));
-    all.push_back(Make(
-        0, worker::Pointer{1, PointerKind::kPress, Button::kLeft, -256, 512}));
+    all.push_back(Make(0, worker::Pointer{1, PointerKind::kPress, Button::kLeft,
+                                          -256, 512, 0x1122334455667788ULL}));
     all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, false}));
     all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, true}));
     all.push_back(Make(0, worker::Scroll{2, worker::ScrollSource::kFinger,
@@ -516,8 +516,8 @@ void TestWorkerThemeLimits() {
 // Window and buffer ids run from 1 to 2^31 - 1.
 void TestWorkerIdLimits() {
   Descriptors fds;
-  const worker::Pointer pointer{1, worker::PointerKind::kMotion,
-                                worker::Button::kNone, 0, 0};
+  const worker::Pointer pointer{
+      1, worker::PointerKind::kMotion, worker::Button::kNone, 0, 0, 0};
   worker::Pointer low = pointer;
   low.window = 0;
   worker::Pointer high = pointer;
@@ -782,7 +782,7 @@ struct App {
     all.push_back(Make(1, app::Hello{3, 3}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
-        Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked}));
+        Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
     all.push_back(Make(1, app::Key{2, 0x1000061, "a", true}));
     all.push_back(Make(1, app::Focus{2, false}));
     all.push_back(Make(1, app::Environment{256, 1920, 1080, true,
@@ -1075,7 +1075,7 @@ void TestAppWindowLimits() {
   window.anchor = -1;
   EXPECT(Allowed<App>(window));
   EXPECT(!Allowed<App>(app::DestroyWindow{0}));
-  EXPECT(!Allowed<App>(app::Region{0, 0, app::RegionKind::kPressed}));
+  EXPECT(!Allowed<App>(app::Region{0, 0, app::RegionKind::kPressed, 0}));
 }
 
 void TestAppNodeIdLimits() {

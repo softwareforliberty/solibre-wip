@@ -144,8 +144,10 @@ std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
     }
     case LIBINPUT_EVENT_POINTER_MOTION: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
-      return InputEvent(PointerMotion{libinput_event_pointer_get_dx(pointer),
-                                      libinput_event_pointer_get_dy(pointer)});
+      return InputEvent(
+          PointerMotion{libinput_event_pointer_get_dx(pointer),
+                        libinput_event_pointer_get_dy(pointer),
+                        libinput_event_pointer_get_time_usec(pointer)});
     }
     case LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
@@ -156,14 +158,16 @@ std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
                               range,
                           libinput_event_pointer_get_absolute_y_transformed(
                               pointer, kAbsoluteRange) /
-                              range});
+                              range,
+                          libinput_event_pointer_get_time_usec(pointer)});
     }
     case LIBINPUT_EVENT_POINTER_BUTTON: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
       return InputEvent(
           PointerButton{ButtonOf(libinput_event_pointer_get_button(pointer)),
                         libinput_event_pointer_get_button_state(pointer) ==
-                            LIBINPUT_BUTTON_STATE_PRESSED});
+                            LIBINPUT_BUTTON_STATE_PRESSED,
+                        libinput_event_pointer_get_time_usec(pointer)});
     }
     case LIBINPUT_EVENT_POINTER_SCROLL_WHEEL:
       return ScrollOf(event, ScrollSource::kWheel);

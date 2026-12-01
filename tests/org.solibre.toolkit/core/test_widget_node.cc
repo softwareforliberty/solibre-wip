@@ -5,6 +5,7 @@
 // answer, and a node whose handler is not set does nothing.
 #include "core/widget_node.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,20 +30,55 @@ void TestOnlyAClickRunsTheClickHandler() {
   WidgetNode node(Kind::kButton, Properties{});
   int clicks = 0;
   node.OnClicked([&] { ++clicks; });
-  node.Region(app::RegionKind::kPressed);
-  node.Region(app::RegionKind::kReleased);
+  node.Region(app::RegionKind::kPressed, 0);
+  node.Region(app::RegionKind::kReleased, 0);
   Expect(clicks == 0);
-  node.Region(app::RegionKind::kClicked);
+  node.Region(app::RegionKind::kClicked, 1);
   Expect(clicks == 1);
-  node.Region(app::RegionKind::kClicked);
+  node.Region(app::RegionKind::kClicked, 1);
   Expect(clicks == 2);
+}
+
+// Covers: desktop R73
+void TestAHandlerThatTakesTheCountIsGivenEachClicksAndNoPressOrRelease() {
+  WidgetNode node(Kind::kButton, Properties{});
+  std::vector<std::uint32_t> counts;
+  node.OnClicked([&counts](std::uint32_t count) { counts.push_back(count); });
+  node.Region(app::RegionKind::kPressed, 0);
+  node.Region(app::RegionKind::kReleased, 0);
+  Expect(counts.empty());
+  node.Region(app::RegionKind::kClicked, 1);
+  node.Region(app::RegionKind::kClicked, 2);
+  Expect(counts == (std::vector<std::uint32_t>{1, 2}));
+}
+
+void TestThePlainHandlerRunsOncePerClickWhateverItsCount() {
+  WidgetNode node(Kind::kButton, Properties{});
+  int clicks = 0;
+  node.OnClicked([&] { ++clicks; });
+  node.Region(app::RegionKind::kClicked, 1);
+  node.Region(app::RegionKind::kClicked, 2);
+  Expect(clicks == 2);
+}
+
+void TestEitherFormOfHandlerReplacesTheOther() {
+  WidgetNode node(Kind::kButton, Properties{});
+  int plain = 0;
+  int counted = 0;
+  node.OnClicked([&] { ++plain; });
+  node.OnClicked([&](std::uint32_t /*count*/) { ++counted; });
+  node.Region(app::RegionKind::kClicked, 1);
+  Expect(plain == 0 && counted == 1);
+  node.OnClicked([&] { ++plain; });
+  node.Region(app::RegionKind::kClicked, 1);
+  Expect(plain == 1 && counted == 1);
 }
 
 void TestANodeWithNoClickHandlerIgnoresEveryRegionEvent() {
   WidgetNode node(Kind::kButton, Properties{});
-  node.Region(app::RegionKind::kPressed);
-  node.Region(app::RegionKind::kReleased);
-  node.Region(app::RegionKind::kClicked);
+  node.Region(app::RegionKind::kPressed, 0);
+  node.Region(app::RegionKind::kReleased, 0);
+  node.Region(app::RegionKind::kClicked, 1);
   Expect(node.State().NodeKind() == Kind::kButton);
 }
 
@@ -54,10 +90,10 @@ void TestAHandlerThatSetsItselfAnotherWhileItRunsRunsToItsEnd() {
     node.OnClicked([&] { ++second; });
     ++first;
   });
-  node.Region(app::RegionKind::kClicked);
+  node.Region(app::RegionKind::kClicked, 1);
   Expect(first == 1);
   Expect(second == 0);
-  node.Region(app::RegionKind::kClicked);
+  node.Region(app::RegionKind::kClicked, 1);
   Expect(second == 1);
 }
 
@@ -107,6 +143,9 @@ void TestTheRowsTheWorkerWantsAreGivenToTheRowsHandlerIfThereIsOne() {
 
 int main() {
   TestOnlyAClickRunsTheClickHandler();
+  TestAHandlerThatTakesTheCountIsGivenEachClicksAndNoPressOrRelease();
+  TestThePlainHandlerRunsOncePerClickWhateverItsCount();
+  TestEitherFormOfHandlerReplacesTheOther();
   TestANodeWithNoClickHandlerIgnoresEveryRegionEvent();
   TestAHandlerThatSetsItselfAnotherWhileItRunsRunsToItsEnd();
   TestAnEditGivesTheHandlersAnswerOrNothing();

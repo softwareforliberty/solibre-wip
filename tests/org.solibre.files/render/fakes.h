@@ -1,5 +1,4 @@
-// What Files' render tests share: a folder source over a map, and a clock a
-// test sets.
+// What Files' render tests share: a folder source over a map.
 #ifndef TESTS_ORG_SOLIBRE_FILES_RENDER_FAKES_H_
 #define TESTS_ORG_SOLIBRE_FILES_RENDER_FAKES_H_
 
@@ -44,14 +43,6 @@ class FakeFolders final : public FolderSource {
 
  private:
   std::map<std::string, Result> folders_;
-};
-
-/// A clock that only moves when the test says.
-class FakeClock final : public Clock {
- public:
-  [[nodiscard]] std::int64_t NowMs() override { return now; }
-
-  std::int64_t now = 0;
 };
 
 /// A folder entry that is a folder, and one that is a document of `size`.

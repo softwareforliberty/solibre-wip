@@ -142,7 +142,10 @@ class FakeWindowEvents final : public detail::WindowEvents {
 /// A node's events that record what they heard, and answer as told.
 class FakeNodeEvents final : public detail::NodeEvents {
  public:
-  void Region(app::RegionKind kind) override { regions.push_back(kind); }
+  void Region(app::RegionKind kind, std::uint32_t count) override {
+    regions.push_back(kind);
+    counts.push_back(count);
+  }
   std::optional<std::string> Edited(const std::string &text) override {
     edits.push_back(text);
     if (during_edit) {
@@ -162,6 +165,8 @@ class FakeNodeEvents final : public detail::NodeEvents {
   /// its own field.
   std::function<void()> during_edit;
   std::vector<app::RegionKind> regions;
+  /// The count each region event came with, in the same order.
+  std::vector<std::uint32_t> counts;
   std::vector<std::string> edits;
   int submits = 0;
   std::vector<detail::RowsChange> wanted;

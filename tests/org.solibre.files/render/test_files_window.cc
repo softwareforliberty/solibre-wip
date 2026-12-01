@@ -1,9 +1,9 @@
-// Covers: desktop R52, R53, R54, R55, R56, R69
+// Covers: desktop R52, R53, R54, R55, R56, R69, R73
 //
 // Files' window over the whole scene worker: the toolkit's sends go to a
 // `Worker` over the real Unicode edge and the shipped fonts. The sidebar, the
 // toolbar, the header row and the list or the message are what the spec says,
-// a selection restyles two rows in place, a second click within 500 ms opens
+// a selection restyles two rows in place, a click of count 2 opens
 // a folder, and the home, empty and error cases match their references, each
 // drawn after the window has shown another folder and come back.
 #include "files_window.h"
@@ -59,7 +59,6 @@ using solibre::display::testing::MatchesReference;
 using solibre::files::Entry;
 using solibre::files::FilesWindow;
 using solibre::files::testing::Document;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
@@ -124,8 +123,7 @@ struct Rig {
     folders.Set(kHome + "/music", {Folder("albums"), Document("song.ogg", 5)});
     folders.Set(kHome + "/music/albums", {Document("one.ogg", 7)});
     window = std::make_unique<FilesWindow>(
-        joined.application, folders, clock, kHome,
-        [this](FilesWindow &) { ++closed; },
+        joined.application, folders, kHome, [this](FilesWindow &) { ++closed; },
         [this](FilesWindow &) { ++focused; });
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
     Expect(window->Open());
@@ -143,7 +141,6 @@ struct Rig {
 
   Joined joined;
   FakeFolders folders;
-  FakeClock clock;
   std::unique_ptr<FilesWindow> window;
   int closed = 0;
   int focused = 0;
@@ -259,17 +256,19 @@ solibre::display::RectF Placed(Rig &rig, const Layout &layout, NodeId node) {
   return box;
 }
 
-void ClickNode(Rig &rig, NodeId node) {
+// A click on a node whose press the input made at `time_ms`.
+void ClickNode(Rig &rig, NodeId node, std::uint64_t time_ms = 0) {
   Expect(node != 0);
-  Click(rig.Worker(), Placed(rig, rig.LaidOut(), node), kWindow);
+  Click(rig.Worker(), Placed(rig, rig.LaidOut(), node), kWindow,
+        time_ms * 1000);
 }
 
 void ClickPlace(Rig &rig, const std::string &place) {
   ClickNode(rig, ButtonHolding(rig.Scene(), place));
 }
 
-void ClickRow(Rig &rig, std::uint32_t row) {
-  ClickNode(rig, RowButton(rig.Scene(), row));
+void ClickRow(Rig &rig, std::uint32_t row, std::uint64_t time_ms = 0) {
+  ClickNode(rig, RowButton(rig.Scene(), row), time_ms);
 }
 
 void Press(Rig &rig, std::uint32_t keysym) {
@@ -497,28 +496,25 @@ void TestAClickThenDownRestyleExactlyTheOldAndNewRowsInPlace() {
   Expect(rig.Loop().Rejected().empty());
 }
 
-// Covers: desktop R55, Design changes to prove: a second click within 500 ms
-// lands on the same row, which was not rebuilt, and opens a folder; one
-// after 500 ms only selects.
+// Covers: desktop R55, R73, Design changes to prove: a second click within
+// 500 ms (of input time) lands on the same row, which was not rebuilt, and
+// opens a folder; one after 500 ms only selects.
 void TestASecondClickWithin500msLandsOnTheRowAndOpensItsFolder() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
-    rig.clock.now = 1000;
-    ClickRow(rig, 3);
+    ClickRow(rig, 3, 1000);
   });
   NodeId button = 0;
   rig.Loop().Then([&rig, &button] {
     button = RowButton(rig.Scene(), 3);
-    rig.clock.now = 1600;
-    ClickRow(rig, 3);
+    ClickRow(rig, 3, 1600);
   });
   rig.Loop().Then([&rig, &button] {
     Expect(RowButton(rig.Scene(), 3) == button);
     Expect(FillOfRow(rig, 3) == "list.row.fill.selected");
     Expect(ToolbarShows(rig, "Home"));
-    rig.clock.now = 1900;
-    ClickRow(rig, 3);
+    ClickRow(rig, 3, 1900);
   });
   rig.Loop().Then([&rig] {
     Expect(ToolbarShows(rig, "Music"));
@@ -747,16 +743,35 @@ void TestAKeyAfterTheCloseOpensNothing() {
   Expect(rig.Loop().Rejected().empty());
 }
 
-// Covers: desktop R55: two clicks on a folder's row that reach Files in one
-// turn, before the first's restyle is committed, open the folder.
+// Covers: desktop R55, R73: two clicks on a folder's row that reach Files in
+// one turn, before the first's restyle is committed, open the folder.
 void TestTwoClicksInOneTurnOpenTheFolder() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
-    rig.clock.now = 1000;
-    ClickRow(rig, 3);
-    rig.clock.now = 1017;
-    ClickRow(rig, 3);
+    ClickRow(rig, 3, 1000);
+    ClickRow(rig, 3, 1017);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(ToolbarShows(rig, "Music"));
+    Expect(rig.folders.reads.back() == kHome + "/music");
+  });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
+// Covers: desktop R55, R73: a second click whose press came 17 ms after the
+// first's is a double click and opens the folder, though Files handles it a
+// turn later, as it does when it is busy with the first's restyle.
+void TestASecondClickHandledLateButPressedInTimeOpensTheFolder() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, 3, 1000);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(ToolbarShows(rig, "Home"));
+    ClickRow(rig, 3, 1017);
   });
   rig.Loop().Then([&rig] {
     Expect(ToolbarShows(rig, "Music"));
@@ -785,5 +800,6 @@ int main() {
   TestAWindowClosedTwiceTellsItsOwnerOnce();
   TestAKeyAfterTheCloseOpensNothing();
   TestTwoClicksInOneTurnOpenTheFolder();
+  TestASecondClickHandledLateButPressedInTimeOpensTheFolder();
   return check_status();
 }

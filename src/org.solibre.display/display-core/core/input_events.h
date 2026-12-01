@@ -31,16 +31,19 @@ struct KeyRelease {
   std::uint32_t keycode = 0;
 };
 
-/// Relative motion by libinput's accelerated delta, in pixels.
+/// Relative motion by libinput's accelerated delta, in pixels. `time_us` is
+/// the input event's own time in microseconds (desktop R55); 0 for none.
 struct PointerMotion {
   double dx = 0;
   double dy = 0;
+  std::uint64_t time_us = 0;
 };
 
 /// Absolute motion, each coordinate from 0 to 1 over the device's range.
 struct PointerAbsolute {
   double x = 0;
   double y = 0;
+  std::uint64_t time_us = 0;
 };
 
 /// The buttons the core tells apart; any other is `kOther` (R38 ignores it).
@@ -49,6 +52,7 @@ enum class Button { kLeft, kRight, kMiddle, kOther };
 struct PointerButton {
   Button button = Button::kOther;
   bool pressed = false;
+  std::uint64_t time_us = 0;
 };
 
 /// Where a scroll event came from (R37).
@@ -66,6 +70,21 @@ struct Scroll {
 
 using InputEvent = std::variant<KeyPress, KeyRelease, PointerMotion,
                                 PointerAbsolute, PointerButton, Scroll>;
+
+/// The time of a pointer event as the input library gave it, in
+/// microseconds; 0 for any other event (desktop R55).
+[[nodiscard]] inline std::uint64_t InputTime(const InputEvent &event) {
+  if (const auto *motion = std::get_if<PointerMotion>(&event)) {
+    return motion->time_us;
+  }
+  if (const auto *absolute = std::get_if<PointerAbsolute>(&event)) {
+    return absolute->time_us;
+  }
+  if (const auto *button = std::get_if<PointerButton>(&event)) {
+    return button->time_us;
+  }
+  return 0;
+}
 
 }  // namespace solibre::display
 
