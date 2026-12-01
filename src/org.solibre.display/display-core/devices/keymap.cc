@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,7 +55,8 @@ std::uint32_t LevelSym(xkb_keymap *keymap, xkb_keycode_t code,
   const xkb_keysym_t *syms = nullptr;
   const int count =
       xkb_keymap_key_get_syms_by_level(keymap, code, layout, level, &syms);
-  return count > 0 ? syms[0] : 0;
+  return count > 0 ? std::span(syms, static_cast<std::size_t>(count)).front()
+                   : 0;
 }
 
 Levels LevelsIn(xkb_keymap *keymap, xkb_keycode_t code,
