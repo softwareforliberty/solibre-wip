@@ -53,10 +53,11 @@ print(len(ckdl.parse(open(sys.argv[1]).read(), version=2).nodes))
   done
 }
 
-# Covers: toolkit-demo R4; desktop R57
-# jscpd:ignore-start (each case sets itself up, so that it reads alone)
-@test "the demo's manifest is one app node naming its id, its name, its program and its icon" {
-  run "${PYTHON}" -I -c '
+# Parses a manifest as KDL v2, requires it to be one `app` node with no
+# arguments, and prints its properties as sorted JSON.
+app_properties() {
+  "${PYTHON}" -I -c '
+import json
 import sys
 import ckdl
 
@@ -65,28 +66,24 @@ assert len(nodes) == 1, nodes
 node = nodes[0]
 assert node.name == "app" and not node.args
 props = {key: value.value if hasattr(value, "value") else value for key, value in node.properties.items()}
-assert props == {"id": "org.solibre.demo", "name": "Toolkit Demo", "entry": "demo", "icon": "demo"}, props
-# jscpd:ignore-end
-' "${DEMO_MANIFEST}"
+print(json.dumps(props, sort_keys=True))
+' "$1"
+}
+
+# Covers: toolkit-demo R4; desktop R57
+@test "the demo's manifest is one app node naming its id, its name, its program and its icon" {
+  run app_properties "${DEMO_MANIFEST}"
 
   [[ "${status}" -eq 0 ]]
+  [[ "${output}" == '{"entry": "demo", "icon": "demo", "id": "org.solibre.demo", "name": "Toolkit Demo"}' ]]
 }
 
 # Covers: desktop R52
 @test "Files' manifest is one app node naming its id, its name, its program and its icon" {
-  run "${PYTHON}" -I -c '
-import sys
-import ckdl
-
-nodes = ckdl.parse(open(sys.argv[1]).read(), version=2).nodes
-assert len(nodes) == 1, nodes
-node = nodes[0]
-assert node.name == "app" and not node.args
-props = {key: value.value if hasattr(value, "value") else value for key, value in node.properties.items()}
-assert props == {"id": "org.solibre.files", "name": "Files", "entry": "files", "icon": "files"}, props
-' "${FILES_MANIFEST}"
+  run app_properties "${FILES_MANIFEST}"
 
   [[ "${status}" -eq 0 ]]
+  [[ "${output}" == '{"entry": "files", "icon": "files", "id": "org.solibre.files", "name": "Files"}' ]]
 }
 
 @test "a manifest that is not KDL v2 fails the check" {

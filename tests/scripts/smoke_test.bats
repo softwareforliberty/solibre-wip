@@ -954,6 +954,19 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
   process_gone "${fake}/uefi.pid"
 }
 
+# Expects the labels, which are the arguments, each to have passed in $output,
+# in the order given.
+expect_passes_in_order() {
+  local previous=-1 position label
+
+  for label in "$@"; do
+    [[ "${output}" == *"  PASS  ${label}"* ]]
+    position="$(grep -n "  PASS  ${label}\$" <<<"${output}" | head -n 1 | cut -d: -f1)"
+    ((position > previous))
+    previous="${position}"
+  done
+}
+
 # Covers: console-shell R37
 @test "every step of the session passes, in the order of the spec's table" {
   run scripts/smoke-test.sh
@@ -970,15 +983,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
     "display falls back" "config server" "config fresh defaults"
     "config survives restart" "config heals" "config hand edit"
     "config migrates" "root listing after display" "powers off")
-  # jscpd:ignore-start: the order check that the helper rows case repeats with its own labels
-  local previous=-1 position label
-  for label in "${labels[@]}"; do
-    [[ "${output}" == *"  PASS  ${label}"* ]]
-    position="$(grep -n "  PASS  ${label}\$" <<<"${output}" | head -n 1 | cut -d: -f1)"
-    ((position > previous))
-    previous="${position}"
-  done
-  # jscpd:ignore-end
+  expect_passes_in_order "${labels[@]}"
 }
 
 # Covers: console-shell R37
@@ -2514,14 +2519,8 @@ abs_at() {
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
-  local labels=("windows return" "device helper killed" "process helper killed"
-    "window close") previous=-1 position label
-  for label in "${labels[@]}"; do
-    [[ "${output}" == *"  PASS  ${label}"* ]]
-    position="$(grep -n "  PASS  ${label}\$" <<<"${output}" | head -n 1 | cut -d: -f1)"
-    ((position > previous))
-    previous="${position}"
-  done
+  expect_passes_in_order "windows return" "device helper killed" \
+    "process helper killed" "window close"
 }
 
 # Covers: seat-helper-split R17, R34

@@ -913,6 +913,17 @@ SETPRIV
   [[ "${status}" -eq 0 ]]
 }
 
+# Expects the container run line $1 to have no network and no other user, and
+# the checkout and the gate's build mounted read-only.
+expect_a_networkless_container_over_the_gate_build() {
+  local line="$1"
+
+  [[ "${line}" == *"--network none "* ]]
+  [[ "${line}" != *"--user"* ]]
+  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
+  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
+}
+
 # Covers: seat-helper-split R2, R30
 @test "the device-helper-folder programs run as root in a container with only CAP_CHOWN, from the gate's build" {
   export LISTING=$'core/test_a src/a.c\ndevice-helper-folder/test_f src/f.cc\ndevice-helper-sys/test_q src/q.cc'
@@ -925,14 +936,9 @@ SETPRIV
   line="${lines[0]}"
   [[ "${line}" == *"--cap-drop ALL "* ]]
   [[ "${line}" == *"--cap-add CHOWN "* ]]
-  # jscpd:ignore-start: the same checks of a run line as the process helper case below
   [[ "${line}" != *"--cap-add "*"--cap-add "* ]]
-  [[ "${line}" == *"--network none "* ]]
-  [[ "${line}" != *"--user"* ]]
-  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
-  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
+  expect_a_networkless_container_over_the_gate_build "${line}"
   [[ "${line}" == *" /os/build/obj/tests/gate device-helper-folder/test_f"* ]]
-  # jscpd:ignore-end
   [[ "${line}" != *"device-helper-sys/test_q"* ]]
 }
 
@@ -1005,10 +1011,7 @@ device_folder_script() {
   [[ "${line}" == *"--cap-add SETUID "* ]]
   [[ "${line}" == *"--cap-add SETGID "* ]]
   [[ "${line}" == *"--cap-add SETPCAP "* ]]
-  [[ "${line}" == *"--network none "* ]]
-  [[ "${line}" != *"--user"* ]]
-  [[ "${line}" == *"-v ${work}/repo:/os:ro "* ]]
-  [[ "${line}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj:ro "* ]]
+  expect_a_networkless_container_over_the_gate_build "${line}"
   [[ "${line}" == *" /os/build/obj/tests/gate process-helper-process/test_p "* ]]
   [[ "${line}" != *"process-helper-sys/test_q"* ]]
 }
