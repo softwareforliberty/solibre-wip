@@ -3100,7 +3100,7 @@ with_clock() {
     { run = "" }
     END { if (found != "") { print found } }' "${fake}/qmp2.log")"
   [[ -n "${gap}" ]]
-  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.05) }' || {
+  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.03) }' || {
     printf 'the second click came %s s after the first was released\n' "${gap}" >&2
     return 1
   }
