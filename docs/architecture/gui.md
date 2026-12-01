@@ -246,7 +246,7 @@ no protocol change.
   serial shell stays. If the core can't start or keeps crashing, init
   falls back to the `tty1` text shell. There's no virtual terminal
   switching yet.
-- **Windows:** floating, moved and resized like macOS. The server draws
+- **Windows:** floating, moved and resized by the pointer. The server draws
   the decorations, so they're always themed and a hung app can always be
   closed. Snapping and tiling come later.
 - **App lifecycle:** apps are bundles under `/applications` (and the
@@ -257,7 +257,7 @@ no protocol change.
 
 ## Desktop
 
-- **Application-centric, like macOS:** an app is one process with one
+- **App-centric:** an app is one process with one
   event loop for all its windows. The toolkit isn't thread-safe, though an
   app may run threads for background work.
 - **Apps outlive their windows:** quitting an app closes all its windows.
@@ -344,7 +344,7 @@ before 5 merged.
 | 3 | `display-core` | large | The seat helper's device side (opening the screen and input devices and passing them to the core, hotplug included) and the runtime folder; DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; the core keeping DRM master through a passed descriptor; screendump and input injection |
 | 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
 | 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
-| 6 | `desktop` | large | The application-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple Finder-like browser; the demo as its own dock app | — |
+| 6 | `desktop` | large | The app-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple file browser; the demo as its own dock app | — |
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
 | 8 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 

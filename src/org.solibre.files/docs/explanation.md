@@ -3,7 +3,7 @@
 ## What Files is for
 
 Solibre has one built-in user with no login, and a home folder with seven folders
-in it. Files is how you see it. It is deliberately simple: a Finder-like list of a
+in it. Files is how you see it. It is deliberately simple: a plain list of a
 folder, a sidebar of places and a history. It is also the first real app on the
 desktop, so it exercises what the desktop gives an app: a manifest and an icon in
 its bundle, a `File` menu declared through the toolkit, Super shortcuts,
@@ -11,7 +11,7 @@ its bundle, a `File` menu declared through the toolkit, Super shortcuts,
 
 ## One process, many windows
 
-Files is application-centric like every app here: one process, and each window is a
+Files is app-centric like every app here: one process, and each window is a
 view onto its own folder with its own history. Closing the last window leaves Files
 running in the dock; `reopen`, which the dock's tile sends, opens a new window on the
 home folder. Files sets no limit of its own on windows. The display allows an app

@@ -323,6 +323,10 @@ Unattended decisions, each with what wasn't chosen:
     (a leave, then an enter), which the worker sends as input events under
     scene-workers R6, as `clicked` is, not through the kept messages.
   - `app_outbox`: the kept messages of Approach.
+  - `interaction` (R73): counts each click from the input time of its press,
+    one more than the last click when it was on the same node at most 500 ms
+    before, up to 255; a click made by a key is 1 and forgets the last click;
+    `clicked` carries the count, and `pressed` and `released` carry 0.
   - `app_role` and `app_outbox` start a new focused set at each
     `focused-app`.
   - `worker`: sends `menus-begin`, the `menu`s and `menus-end` after a
@@ -494,11 +498,16 @@ Unattended decisions, each with what wasn't chosen:
     inside `DisplayModel`, with no seam to fake.
 - **Entry points:** each header in `<C>/core/`, which `<C>/sys/`,
   `display.cc` and the tests include by `core/<name>.h`.
+- **Interface (R73):** `input_events`' `PointerMotion`, `PointerAbsolute` and
+  `PointerButton` carry `time_us`, the input event's own time, and
+  `InputTime` reads it; `InputRouter::Route` stamps it as `time` on each
+  `pointer` message it emits.
 
 ### Display core edges: `<C>/sys/`, `display.cc`
 
-- **Job:** R6's reads, R7's pairs, R21's file, R33's kill.
-- **Interface:** `app_folders` (new): `ListBundles(root) ->
+- **Job:** R6's reads, R7's pairs, R21's file, R33's kill, R73's input time.
+- **Interface:** `devices/input` reads libinput's `time_usec` of each pointer
+  event into `time_us` (R73). `app_folders` (new): `ListBundles(root) ->
   std::vector<BundleEntry>`, entries as read, each manifest opened with
   `O_NOFOLLOW | O_NONBLOCK`, `fstat` refusing anything but a regular file
   (`not a regular file`), and read up to 4 KiB + 1. `worker_channels`: `Send` gives false for a worker with no channel,
@@ -538,7 +547,9 @@ Unattended decisions, each with what wasn't chosen:
     `OnReopen`, `OnSettings`, `AddMenu`, `Scale`, `ScreenSize`,
     `BundleFolder`, `OnEnvironment`; `menu.h` (`Menu`, `MenuItem`, owned by
     the `Application`, as windows are, each `Menu` held by a stable pointer
-    so `Menu::Remove` destroys that one alone); `Button::SetContent`,
+    so `Menu::Remove` destroys that one alone); `Button::OnClicked`'s form
+    with a click count (R73), carried by `NodeEvents::Region(kind, count)`;
+    `Button::SetContent`,
     `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`;
     `List::OnRowDropped`, called before every builder widget the list
     destroys other than in `~List`: from `List::Drop`, for each built row

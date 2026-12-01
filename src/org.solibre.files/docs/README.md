@@ -1,7 +1,7 @@
 # Files
 
-For its users. Files is a simple browser for your home folder, like a small
-Finder. It shows a folder's folders and documents in a list, a sidebar of your
+For its users. Files is a simple browser for your home folder: a list of
+a folder's folders and documents, a sidebar of your
 places, and Back and Forward buttons. It starts from its tile in the dock and
 shows your home folder.
 

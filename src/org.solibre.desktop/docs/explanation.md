@@ -2,7 +2,7 @@
 
 ## An app is a process, not a window
 
-The desktop is application-centric, like macOS. An app is one process with one
+The desktop is app-centric: an app is one process with one
 event loop for all its windows. It runs once, keeps running when its last window
 closes, and quits as a whole. That is why the dock has one tile for an app, why
 closing a window leaves the tile green, and why a click on the tile of a
