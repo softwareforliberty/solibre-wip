@@ -812,11 +812,13 @@ void TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing() {
     reads = rig.folders.reads.size();
     ClickRow(rig, 3, 1000);
     ClickRow(rig, 3, 1017);
-    ClickRow(rig, 3, 1034);
+    ClickRow(rig, 1, 1034);
   });
   rig.Loop().Then([&rig, &reads] {
     Expect(ToolbarShows(rig, "Music"));
     Expect(rig.folders.reads.size() == reads + 1);
+    Expect(FillOfRow(rig, 0) == "list.row.fill");
+    Expect(FillOfRow(rig, 1) == "list.row.fill");
   });
   Expect(rig.Run() == 1);
   Expect(rig.Loop().Rejected().empty());
