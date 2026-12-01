@@ -233,21 +233,32 @@ void TestAConnectionToNothingIsNotConnected() {
   Expect(!there.has_value() && there.error() == Error::kNotConnected);
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
+// The app socket in a scratch folder, listened at; it has to work.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct AppSocket {
+  explicit AppSocket(const std::string &scratch)
+      : tree(scratch),
+        path(tree.Root() + "/app-socket"),
+        listener(solibre::display::ListenAt(path, 0077, 1)) {
+    Expect(listener.has_value());
+  }
+
+  solibre::testing::ScratchTree tree;
+  std::string path;
+  decltype(solibre::display::ListenAt(path, 0077, 1)) listener;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 void TestAConnectionToASocketThatIsThereMakesAPlatform(
     const std::string &scratch) {
-  const solibre::testing::ScratchTree tree(scratch);
-  const std::string path = tree.Root() + "/app-socket";
-  const auto listener = solibre::display::ListenAt(path, 0077, 1);
-  Expect(listener.has_value());
-  if (!listener) {
+  const AppSocket socket(scratch);
+  if (!socket.listener) {
     return;
   }
-  // jscpd:ignore-end
 
-  auto platform = ConnectPlatformAt(path);
+  auto platform = ConnectPlatformAt(socket.path);
   Expect(platform.has_value());
-  auto peer = solibre::display::AcceptPeer(listener->Get());
+  auto peer = solibre::display::AcceptPeer(socket.listener->Get());
   Expect(peer.has_value());
   if (!platform || !peer) {
     return;
@@ -446,14 +457,11 @@ void TestTheProcessIsNotDumpableOnceItHasConnected() {
 
 // Covers: desktop R7: a connection to the app socket closes on `exec` too.
 void TestAConnectionToTheAppSocketClosesOnExec(const std::string &scratch) {
-  const solibre::testing::ScratchTree tree(scratch);
-  const std::string path = tree.Root() + "/app-socket";
-  const auto listener = solibre::display::ListenAt(path, 0077, 1);
-  Expect(listener.has_value());
-  if (!listener) {
+  const AppSocket socket(scratch);
+  if (!socket.listener) {
     return;
   }
-  const int status = solibre::testing::RunInChild([&path] {
+  const int status = solibre::testing::RunInChild([&path = socket.path] {
     constexpr int kNotMade = 41;
     constexpr int kInheritable = 42;
     constexpr int kNoDescriptor = 43;

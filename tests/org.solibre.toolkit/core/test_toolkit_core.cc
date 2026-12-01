@@ -564,25 +564,33 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   Expect(loop.platform.Sent().empty());
 }
 
-// Covers: toolkit-demo R54, R56: a replay of more than a transaction may hold
-// is sent as several, each ending in a `commit` and none over the limit.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
-void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
-  Loop loop;
-  std::vector<std::unique_ptr<Win>> windows;
-  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> nodes;
-  (void)loop.Connect();
-  for (int window = 0; window < 3; ++window) {
-    // jscpd:ignore-end
-    windows.push_back(std::make_unique<Win>(loop.core));
-    // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-    for (int index = 0; index < 1000; ++index) {
-      nodes.push_back(MakeNode(Kind::kBox));
-      Expect(windows.back()->model.Root().Adopt(*nodes.back()).has_value());
+// Windows each of a number of boxes, which the loop holds and sends again in a
+// replay.
+class BoxWindows {
+ public:
+  void Add(Loop &loop, int boxes) {
+    windows_.push_back(std::make_unique<Win>(loop.core));
+    for (int index = 0; index < boxes; ++index) {
+      nodes_.push_back(MakeNode(Kind::kBox));
+      Expect(windows_.back()->model.Root().Adopt(*nodes_.back()).has_value());
     }
     Expect(!loop.core.Turn(Messages({})).has_value());
   }
-  // jscpd:ignore-end
+
+ private:
+  std::vector<std::unique_ptr<Win>> windows_;
+  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> nodes_;
+};
+
+// Covers: toolkit-demo R54, R56: a replay of more than a transaction may hold
+// is sent as several, each ending in a `commit` and none over the limit.
+void TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral() {
+  Loop loop;
+  BoxWindows held;
+  (void)loop.Connect();
+  for (int window = 0; window < 3; ++window) {
+    held.Add(loop, 1000);
+  }
   loop.platform.ClearSent();
 
   ReconnectAsSession1(loop);
@@ -893,16 +901,10 @@ void TestANewSessionIsSentTheMenusInTheReplay() {
 // windows' messages before they are split, so no transaction passes the limit.
 void TestAReplayOfWindowsAndMenusIsSplitWithinTheLimit() {
   Loop loop;
-  std::vector<std::unique_ptr<Win>> windows;
-  std::vector<std::unique_ptr<solibre::toolkit::detail::NodeState>> nodes;
+  BoxWindows held;
   (void)loop.Connect();
   for (const int boxes : {1500, 600}) {
-    windows.push_back(std::make_unique<Win>(loop.core));
-    for (int index = 0; index < boxes; ++index) {
-      nodes.push_back(MakeNode(Kind::kBox));
-      Expect(windows.back()->model.Root().Adopt(*nodes.back()).has_value());
-    }
-    Expect(!loop.core.Turn(Messages({})).has_value());
+    held.Add(loop, boxes);
   }
   for (std::uint32_t menu = 0; menu < 8; ++menu) {
     loop.app.replayed_menus.push_back(

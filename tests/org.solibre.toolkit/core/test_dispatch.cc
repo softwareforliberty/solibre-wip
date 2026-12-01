@@ -67,6 +67,16 @@ struct Fixture {
     pending.Reset();
   }
 };
+
+// One window with no events, which the dispatch addresses.
+struct Bare {
+  PendingChanges pending;
+  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
+                    nullptr, pending};
+  std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
+  std::set<std::uint32_t> closing;
+  Dispatch dispatch{windows, closing};
+};
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 void TestARegionReachesTheNodeItNames() {
@@ -294,21 +304,13 @@ void TestACloseTheWindowRefusesKeepsTheWindow() {
   Expect(fixture.closing.empty());
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
-  PendingChanges pending;
-  WindowModel model(1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
-                    nullptr, pending);
-  const std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
-  std::set<std::uint32_t> closing;
-  Dispatch dispatch(windows, closing);
+  Bare bare;
+  bare.dispatch.Handle(app::Resized{1, 500, 400});
+  bare.dispatch.Handle(app::Close{1});
 
-  dispatch.Handle(app::Resized{1, 500, 400});
-  // jscpd:ignore-end
-  dispatch.Handle(app::Close{1});
-
-  Expect(model.CurrentSize() == (Size{500, 400}));
-  Expect(closing.contains(1));
+  Expect(bare.model.CurrentSize() == (Size{500, 400}));
+  Expect(bare.closing.contains(1));
 }
 
 // Covers: desktop R26, R67: the pointer coming onto a button and leaving it
@@ -340,17 +342,11 @@ void TestAKeyAndAFocusReachTheWindowTheyName() {
 }
 
 void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
-  PendingChanges pending;
-  WindowModel model(1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
-                    nullptr, pending);
-  const std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
-  std::set<std::uint32_t> closing;
-  Dispatch dispatch(windows, closing);
+  Bare bare;
+  bare.dispatch.Handle(app::Key{1, 65, "a", true, false});
+  bare.dispatch.Handle(app::Focus{1, true});
 
-  dispatch.Handle(app::Key{1, 65, "a", true, false});
-  dispatch.Handle(app::Focus{1, true});
-
-  Expect(closing.empty());
+  Expect(bare.closing.empty());
 }
 
 void TestTheSessionsOwnMessagesAreLeftAlone() {

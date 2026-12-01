@@ -340,16 +340,20 @@ void TestTheEnvironmentIsUnitUntilOneComes() {
   Expect(harness.App().BundleFolder().empty());
 }
 
-// Covers: desktop R51: `Connect` returns once the first `environment` came,
-// and fails when the connection ends first.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
-void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
-  Application application;
+// A fake worker that answers the hello with a session.
+std::unique_ptr<FakePlatform> WorkerAfterTheHello() {
   auto fake = std::make_unique<FakePlatform>();
   fake->script.push_back(Messages(
       {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+  return fake;
+}
+
+// Covers: desktop R51: `Connect` returns once the first `environment` came,
+// and fails when the connection ends first.
+void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
+  Application application;
+  auto fake = WorkerAfterTheHello();
   fake->script.push_back(Messages({FirstEnvironment()}));
-  // jscpd:ignore-end
 
   Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application,
                                                               std::move(fake))
@@ -361,9 +365,7 @@ void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
 
 void TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment() {
   Application application;
-  auto fake = std::make_unique<FakePlatform>();
-  fake->script.push_back(Messages(
-      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+  auto fake = WorkerAfterTheHello();
 
   Expect(Is(solibre::toolkit::detail::Connector::ConnectAwaiting(
                 application, std::move(fake)),

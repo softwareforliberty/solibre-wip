@@ -43,6 +43,12 @@ MenuItem &AddItem(Menu &menu, const std::string &title,
   return item->get();
 }
 
+// Runs two turns, and gives the menus sent.
+std::vector<app::SetMenu> RunTwoTurns(Harness &harness) {
+  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  return SentOf<app::SetMenu>(harness.Platform());
+}
+
 // Covers: desktop R49: the menus are sent at the next transaction, whole,
 // each once.
 void TestMenusAreSentInTheNextTransactionWithTheirItems() {
@@ -52,14 +58,10 @@ void TestMenusAreSentInTheNextTransactionWithTheirItems() {
   Expect(file.AddSeparator().has_value());
   Expect(open.SetEnabled(false).has_value());
   Menu &edit = AddMenu(harness, "Edit");
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(edit.SetTitle("Change").has_value());
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
-
-  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  const auto sets = RunTwoTurns(harness);
   Expect(sets.size() == 2);
-  // jscpd:ignore-end
   Expect(sets.at(0).menu == 0 && sets.at(0).title == "File");
   Expect(sets.at(0).items.size() == 2);
   Expect(sets.at(0).items.at(0).title == "Open");
@@ -90,14 +92,10 @@ void TestACallThatBreaksARuleGivesItsErrorAndSendsNothing() {
   for (int each = 0; each < 31; ++each) {
     Expect(menu.AddItem("Item").has_value());
   }
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(Is(menu.AddItem("Last"), Error::kTooManyMenuItems));
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
-
-  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  const auto sets = RunTwoTurns(harness);
   Expect(sets.size() == 8);
-  // jscpd:ignore-end
   Expect(sets.at(0).items.size() == 32);
   Expect(sets.at(0).items.at(0).title == "Item");
   Expect(sets.at(0).items.at(0).shortcut == "Super+K");
@@ -121,9 +119,7 @@ void TestRemovingAMenuLeavesTheLaterMenusAndTheirObjectsValid() {
     });
   });
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
-
-  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  const auto sets = RunTwoTurns(harness);
   Expect(sets.size() == 5);
   const auto removes = SentOf<app::RemoveMenu>(harness.Platform());
   Expect(removes.size() == 1 && removes.at(0).menu == 1);
