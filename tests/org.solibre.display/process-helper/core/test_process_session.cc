@@ -202,19 +202,23 @@ void TestAPidListedTwiceEndsTheConnection() {
   CHECK(fixture.ops.Sweeps() == 1);
 }
 
-void TestAStartWorkerGivesItsPidAndLeavesTheGateShut() {
-  Fixture fixture;
-  static_cast<void>(Claim(fixture));
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  const ProcessStep step = fixture.session.Receive(WorkerRequest());
+// Expects the step to be one reply of `status` and `value`.
+void ExpectReply(const ProcessStep &step, processes::ReplyStatus status,
+                 std::uint32_t value) {
   const auto *reply = Only<processes::Reply>(step);
   CHECK(reply != nullptr);
   if (reply != nullptr) {
-    CHECK(reply->status == processes::ReplyStatus::kOk);
-    CHECK(reply->value == 100);
+    CHECK(reply->status == status);
+    CHECK(reply->value == value);
   }
+}
+
+void TestAStartWorkerGivesItsPidAndLeavesTheGateShut() {
+  Fixture fixture;
+  static_cast<void>(Claim(fixture));
+  const ProcessStep step = fixture.session.Receive(WorkerRequest());
+  ExpectReply(step, processes::ReplyStatus::kOk, 100);
   CHECK(fixture.ops.Released().empty());
-  // jscpd:ignore-end
   CHECK(fixture.ops.Abandoned().empty());
 }
 
@@ -240,17 +244,10 @@ void TestAReplyThatWasNotSentClosesTheGateUnwritten() {
 }
 
 void TestAStartBundleGivesItsPidAndOpensTheGateOnlyOnceTheReplyIsSent() {
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Fixture fixture;
   static_cast<void>(Claim(fixture));
   const ProcessStep step = fixture.session.Receive(BundleRequest());
-  const auto *reply = Only<processes::Reply>(step);
-  CHECK(reply != nullptr);
-  if (reply != nullptr) {
-    CHECK(reply->status == processes::ReplyStatus::kOk);
-    // jscpd:ignore-end
-    CHECK(reply->value == 100);
-  }
+  ExpectReply(step, processes::ReplyStatus::kOk, 100);
   CHECK(fixture.ops.Released().empty());
   fixture.session.Delivered(true);
   CHECK(fixture.ops.Released() == std::vector<std::int32_t>{100});
@@ -261,12 +258,8 @@ void TestAStartBundleThatCannotBeOpenedRepliesItsErrnoAndLeavesNoGate() {
   fixture.ops.FailOpensWith(ELOOP);
   static_cast<void>(Claim(fixture));
   const ProcessStep step = fixture.session.Receive(BundleRequest());
-  const auto *reply = Only<processes::Reply>(step);
-  CHECK(reply != nullptr);
-  if (reply != nullptr) {
-    CHECK(reply->status == processes::ReplyStatus::kError);
-    CHECK(reply->value == static_cast<std::uint32_t>(ELOOP));
-  }
+  ExpectReply(step, processes::ReplyStatus::kError,
+              static_cast<std::uint32_t>(ELOOP));
   fixture.session.Delivered(true);
   CHECK(fixture.ops.Released().empty());
   CHECK(!step.end);
