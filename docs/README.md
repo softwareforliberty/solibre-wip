@@ -50,6 +50,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 
 - [0001 App connections are made by the core](adr/0001-app-connections-made-by-the-core.md)
 - [0002 Icons are build-time PAM rasters](adr/0002-icons-are-build-time-pam-rasters.md)
+- [0003 Names are our own and plain](adr/0003-names-are-our-own-and-plain.md)
 
 ## Specs
 
