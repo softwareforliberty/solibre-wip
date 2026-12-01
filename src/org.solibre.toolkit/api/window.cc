@@ -1,12 +1,12 @@
 #include <solibre/toolkit/window.h>
-
+// jscpd:ignore-start (each file names the headers it uses)
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <string>
 #include <utility>
-
+// jscpd:ignore-end
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
