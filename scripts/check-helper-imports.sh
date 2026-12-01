@@ -8,7 +8,8 @@
 # The process helper adds the calls that start and sweep processes and give a
 # child its identity (`fork`, `_exit`, `waitid`, `setsid`, `setgroups`,
 # `setresuid`, `setresgid`, `chdir`, `dup2`, `pipe2`, `kill`, `geteuid`,
-# `getdents`, `sigtimedwait` and `wmemchr`, which libc++'s `std::find` over
+# `getdents`, `sigtimedwait`, `socketpair` and `send`, which make and write
+# the start gate (desktop Q6), and `wmemchr`, which libc++'s `std::find` over
 # the 32-bit pids calls). It has no `ioctl` and makes and changes no
 # folder: no `mkdirat`, `fchmod`, `fchmodat`, `fchown`, `fchownat` or
 # `readlinkat`.
@@ -43,14 +44,15 @@ readonly COMMON_NAMES=(__cxa_finalize __errno_location __libc_start_main
   read recvmsg sendmsg shutdown sigaddset sigemptyset signalfd socket
   strerror strlen syscall umask unlink unlinkat write)
 readonly PROCESS_NAMES=(_exit chdir dup2 fork geteuid getdents kill pipe2
-  setgroups setresgid setresuid setsid sigtimedwait waitid wmemchr)
+  send setgroups setresgid setresuid setsid sigtimedwait socketpair waitid
+  wmemchr)
 readonly DEVICE_NAMES=(__stack_chk_fail fchmod fchmodat fchown fchownat ioctl
   mkdirat readlinkat)
 
 # libc++ (`std::__1`), the allocation operators (new, new[], delete, delete[],
 # the sized deletes, the non-throwing new) and `std::nothrow`.
 # shellcheck disable=SC2034 # The sourced check reads the two patterns.
-readonly CXX_ALLOWED='^_ZNSt3__1|^_Zn[wa]m(RKSt9nothrow_t)?$|^_Zd[la]Pv(m)?$|^_ZSt7nothrow$'
+readonly CXX_ALLOWED='^_ZNK?St3__1|^_Zn[wa]m(RKSt9nothrow_t)?$|^_Zd[la]Pv(m)?$|^_ZSt7nothrow$'
 # What the C++ names of libc++ must not reach: the streams, which write, the
 # file and string streams among them. libc++'s std::filesystem is allowed: the
 # process helper reads the process names through its std::error_code

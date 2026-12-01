@@ -171,12 +171,27 @@ check() {
     _ZNSt3__14__fs10filesystem18directory_iteratorC1ERKNS1_4pathERNS_10error_codeENS1_17directory_optionsE \
     _ZNSt3__14__fs10filesystem18directory_iterator11__incrementEPNS_10error_codeE \
     _ZNSt3__14__fs10filesystem4path9__filenameEv \
+    _ZNKSt3__14__fs10filesystem18directory_iterator13__dereferenceEv \
+    _ZNKSt3__14__fs10filesystem4path10__filenameEv \
     >"${program}"
   local kind
   for kind in device process; do
     run check "${kind}"
     [[ "${status}" -eq 0 ]]
     [[ -z "${output}" ]]
+  done
+}
+
+# Covers: desktop R10, Q6
+@test "send and socketpair, the process helper's start gate, pass its list and fail the device's" {
+  local name
+  for name in send socketpair; do
+    printf '%s\n' "${name}" >"${program}"
+    run check process
+    [[ "${status}" -eq 0 ]]
+    run check device
+    [[ "${status}" -eq 1 ]]
+    [[ "${output}" == "${program}: imports ${name}" ]]
   done
 }
 
