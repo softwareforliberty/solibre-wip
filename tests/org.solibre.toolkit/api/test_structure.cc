@@ -1,14 +1,11 @@
-// Covers: toolkit-demo R27, R42, R44, R51, R54, R56
+// Covers: toolkit-demo R27, R42, R44, R56
 //
-// The scroll view, the list, the progress bar and the image through the public
-// API: the one content a scroll view holds, the rows a list builds and drops
-// only as the worker's wanted range says, the progress bar's boxes and
-// animation, and the image's sealed pixels, which a replay sends again.
+// The scroll view, the list and the progress bar through the public API: the
+// one content a scroll view holds, the rows a list builds and drops only as
+// the worker's wanted range says, and the progress bar's boxes and animation.
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -23,7 +20,6 @@
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
-#include "solibre/toolkit/image.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/list.h"
 #include "solibre/toolkit/progress_bar.h"
@@ -39,7 +35,6 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
-using solibre::toolkit::Image;
 using solibre::toolkit::Label;
 using solibre::toolkit::List;
 using solibre::toolkit::ProgressBar;
@@ -128,6 +123,23 @@ struct Rows {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-avoid-const-or-ref-data-members)
 
+// Runs a range of rows that moves from 0 to 4 on to 3 to 7, and stays there.
+void RunARangeThatMoves(Harness &harness) {
+  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}),
+                      Messages({app::RowsWanted{1, 1, 3, 7}}),
+                      Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
+}
+
+// A list of ten rows whose builder breaks a rule.
+List &ListOfRowsThatBreakARule(Harness &harness) {
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(10).has_value());
+  list.SetRowBuilder([](std::uint32_t /*row*/) -> std::unique_ptr<Widget> {
+    return std::make_unique<Label>(std::string(4097, 'a'));
+  });
+  return list;
+}
+
 void TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
@@ -154,17 +166,13 @@ void TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox() {
          box.container.padding_right == "8");
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}),
-                      Messages({app::RowsWanted{1, 1, 3, 7}}),
-                      Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
+  RunARangeThatMoves(harness);
 
   Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 6, 7}));
-  // jscpd:ignore-end
   // Rows 0, 1 and 2 went, with their boxes: one remove for each box.
   Expect(harness.Platform().Count<app::NodeRemove>() == 3);
 }
@@ -296,9 +304,7 @@ void TestARowTheWorkerStopsWantingIsToldToTheApp() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}),
-                      Messages({app::RowsWanted{1, 1, 3, 7}}),
-                      Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
+  RunARangeThatMoves(harness);
 
   Expect(rows.dropped == (std::vector<std::uint32_t>{0, 1, 2}));
 }
@@ -321,19 +327,13 @@ void TestARowCountThatDropsRowsTellsTheAppOfEach() {
 // Covers: desktop R68: a widget the list cannot place is told as dropped.
 void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
   Harness harness;
-  List &list = ContentOf<List>(harness);
-  Expect(list.SetRowCount(10).has_value());
+  List &list = ListOfRowsThatBreakARule(harness);
   std::vector<std::uint32_t> dropped;
   list.OnRowDropped([&dropped](std::uint32_t row) { dropped.push_back(row); });
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  list.SetRowBuilder([](std::uint32_t /*row*/) -> std::unique_ptr<Widget> {
-    return std::make_unique<Label>(std::string(4097, 'a'));
-  });
 
   Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
 
   Expect(dropped == (std::vector<std::uint32_t>{0, 1}));
-  // jscpd:ignore-end
 }
 
 // Covers: desktop R68: destroying the list tells the app of no row.
@@ -366,11 +366,7 @@ void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
 
 void TestABuilderThatBreaksARuleBuildsNoRow() {
   Harness harness;
-  List &list = ContentOf<List>(harness);
-  Expect(list.SetRowCount(10).has_value());
-  list.SetRowBuilder([](std::uint32_t) -> std::unique_ptr<Widget> {
-    return std::make_unique<Label>(std::string(4097, 'a'));
-  });
+  (void)ListOfRowsThatBreakARule(harness);
 
   Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
 
@@ -406,40 +402,6 @@ void TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated() {
   ExpectOffsetSweep(animates.at(0), 0);
 }
 
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
-void TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay() {
-  Harness harness;
-  harness.Platform().SealPixels(true);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
-  const std::array<std::uint32_t, 6> pixels{1, 2, 3, 4, 5, 6};
-  // jscpd:ignore-end
-  Expect(image.SetPixels(pixels, 3, 2).has_value());
-
-  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
-
-  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
-  Expect(surfaces.size() == 2);
-  Expect(surfaces.at(0).pixel_width == 3 && surfaces.at(0).pixel_height == 2);
-  Expect(surfaces.at(0).item.role == "image");
-  Expect(harness.Platform().SentWithPixels() == 2);
-}
-
-void TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused() {
-  Harness harness;
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
-  const std::array<std::uint32_t, 6> pixels{};
-
-  // The fake platform's sealer is told to refuse.
-  Expect(Is(image.SetPixels(pixels, 3, 2), Error::kOutOfRange));
-
-  solibre::toolkit::Application unconnected;
-  Image lonely(unconnected);
-  Expect(Is(lonely.SetPixels(pixels, 3, 2), Error::kNotConnected));
-
-  Expect(harness.Run() == 1);
-  Expect(harness.Platform().Count<app::SetSurfaceOut>() == 0);
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
@@ -460,7 +422,5 @@ int main() {
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();
-  TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay();
-  TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused();
   return check_status();
 }

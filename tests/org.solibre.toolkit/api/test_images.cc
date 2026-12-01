@@ -1,4 +1,4 @@
-// Covers: desktop R37, R41, R42, R51
+// Covers: desktop R37, R41, R42, R51, toolkit-demo R51, R54
 //
 // An image with pixels of an alpha mode, and an image of an icon of the app's
 // bundle, shown from the raster the scale needs and again at each change of
@@ -44,19 +44,28 @@ app::Environment At(std::uint32_t scale) {
   return app::Environment{scale, 1280, 720, false, ""};
 }
 
+// An image of the harness's app, whose pixels the platform can seal.
+Image &PixelImage(Harness &harness) {
+  harness.Platform().SealPixels(true);
+  return ContentOf<Image>(harness, std::ref(harness.App()));
+}
+
+// The same, with the icon "app" of "/b.app" 16 units across to show.
+Image &IconImage(Harness &harness) {
+  harness.Platform().icons.AddIcon("/b.app", "app", 16);
+  return PixelImage(harness);
+}
+
 constexpr std::uint32_t kStraightPixel = 0x80FF0000U;
 constexpr std::uint32_t kPremultipliedPixel = 0x80800000U;
 
 // Covers: desktop R41, R51: opaque pixels go with `alpha` false as they are.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestOpaquePixelsAreSentWithAlphaFalse() {
   Harness harness;
-  harness.Platform().SealPixels(true);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  Image &image = PixelImage(harness);
   const std::array<std::uint32_t, 1> pixels{kStraightPixel};
 
   Expect(image.SetPixels(pixels, 1, 1).has_value());
-  // jscpd:ignore-end
   Expect(harness.Run() == 1);
 
   const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
@@ -64,74 +73,96 @@ void TestOpaquePixelsAreSentWithAlphaFalse() {
   Expect(harness.Platform().Sealed().at(0).at(0) == kStraightPixel);
 }
 
+// Sets one pixel in `mode`, runs a turn, and expects one surface sent with
+// `alpha` true, whose pixel sealed is `sealed`.
+void ExpectAnAlphaPixelSealedAs(Alpha mode, std::uint32_t pixel,
+                                std::uint32_t sealed) {
+  Harness harness;
+  Image &image = PixelImage(harness);
+  const std::array<std::uint32_t, 1> pixels{pixel};
+
+  Expect(image.SetPixels(pixels, 1, 1, mode).has_value());
+  Expect(harness.Run() == 1);
+
+  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
+  Expect(surfaces.size() == 1 && surfaces.at(0).alpha);
+  Expect(harness.Platform().Sealed().at(0).at(0) == sealed);
+}
+
 // Covers: desktop R41, R51: straight pixels are premultiplied before they are
 // sealed, and sent with `alpha` true.
 void TestStraightPixelsAreSentPremultipliedWithAlphaTrue() {
-  Harness harness;
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  harness.Platform().SealPixels(true);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
-  const std::array<std::uint32_t, 1> pixels{kStraightPixel};
-
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  Expect(image.SetPixels(pixels, 1, 1, Alpha::kStraight).has_value());
-  Expect(harness.Run() == 1);
-
-  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
-  Expect(surfaces.size() == 1 && surfaces.at(0).alpha);
-  Expect(harness.Platform().Sealed().at(0).at(0) == kPremultipliedPixel);
+  ExpectAnAlphaPixelSealedAs(Alpha::kStraight, kStraightPixel,
+                             kPremultipliedPixel);
 }
-// jscpd:ignore-end
 
 // Covers: desktop R41, R51: premultiplied pixels are sent as they are, with
 // `alpha` true.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestPremultipliedPixelsAreSentAsTheyAreWithAlphaTrue() {
-  // jscpd:ignore-end
-  Harness harness;
-  harness.Platform().SealPixels(true);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
-  const std::array<std::uint32_t, 1> pixels{kPremultipliedPixel};
-  // jscpd:ignore-end
+  ExpectAnAlphaPixelSealedAs(Alpha::kPremultiplied, kPremultipliedPixel,
+                             kPremultipliedPixel);
+}
 
-  Expect(image.SetPixels(pixels, 1, 1, Alpha::kPremultiplied).has_value());
-  Expect(harness.Run() == 1);
-
-  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
-  Expect(surfaces.size() == 1 && surfaces.at(0).alpha);
-  Expect(harness.Platform().Sealed().at(0).at(0) == kPremultipliedPixel);
+// Runs a turn and a replay, and gives the surfaces sent.
+std::vector<app::SetSurfaceOut> RunWithAReplay(Harness &harness) {
+  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
+  return SentOf<app::SetSurfaceOut>(harness.Platform());
 }
 
 // Covers: desktop R41, toolkit-demo R54: a replay sends the same alpha again.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAReplayKeepsTheAlpha() {
   Harness harness;
-  harness.Platform().SealPixels(true);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  Image &image = PixelImage(harness);
   const std::array<std::uint32_t, 1> pixels{kStraightPixel};
-  // jscpd:ignore-end
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   Expect(image.SetPixels(pixels, 1, 1, Alpha::kStraight).has_value());
 
-  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
+  const auto surfaces = RunWithAReplay(harness);
 
-  const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
   Expect(surfaces.size() == 2 && surfaces.at(1).alpha);
-  // jscpd:ignore-end
+}
+
+// Covers: toolkit-demo R51, R54: an image is sealed, sent with its pixels and
+// sent again by a replay.
+void TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay() {
+  Harness harness;
+  Image &image = PixelImage(harness);
+  const std::array<std::uint32_t, 6> pixels{1, 2, 3, 4, 5, 6};
+  Expect(image.SetPixels(pixels, 3, 2).has_value());
+
+  const auto surfaces = RunWithAReplay(harness);
+
+  Expect(surfaces.size() == 2);
+  Expect(surfaces.at(0).pixel_width == 3 && surfaces.at(0).pixel_height == 2);
+  Expect(surfaces.at(0).item.role == "image");
+  Expect(harness.Platform().SentWithPixels() == 2);
+}
+
+// Covers: toolkit-demo R51: an image whose pixels cannot be sealed, or whose
+// app is not connected, is refused.
+void TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused() {
+  Harness harness;
+  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  const std::array<std::uint32_t, 6> pixels{};
+
+  // The fake platform's sealer is told to refuse.
+  Expect(Is(image.SetPixels(pixels, 3, 2), Error::kOutOfRange));
+
+  solibre::toolkit::Application unconnected;
+  Image lonely(unconnected);
+  Expect(Is(lonely.SetPixels(pixels, 3, 2), Error::kNotConnected));
+
+  Expect(harness.Run() == 1);
+  Expect(harness.Platform().Count<app::SetSurfaceOut>() == 0);
 }
 
 // Covers: desktop R37, R42: an icon shows its raster for the scale, `size`
 // units across.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAnIconShowsTheRasterForTheScaleAtItsSize() {
   Harness harness;
-  harness.Platform().SealPixels(true);
-  harness.Platform().icons.AddIcon("/b.app", "app", 16);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  Image &image = IconImage(harness);
 
   Expect(image.SetIcon("/b.app", "app", 16).has_value());
   Expect(harness.Run() == 1);
-  // jscpd:ignore-end
 
   const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
   Expect(surfaces.size() == 1);
@@ -144,17 +175,13 @@ void TestAnIconShowsTheRasterForTheScaleAtItsSize() {
 
 // Covers: desktop R42, R51: the icon is shown again at each `environment`, from
 // the 1x raster up to a scale of 1 and the 2x one above it.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAnIconIsShownAgainAtEachChangeOfScale() {
   Harness harness;
-  harness.Platform().SealPixels(true);
-  harness.Platform().icons.AddIcon("/b.app", "app", 16);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  Image &image = IconImage(harness);
   Expect(image.SetIcon("/b.app", "app", 16).has_value());
 
   Expect(harness.Run({Messages({At(384)}), Messages({At(512)}),
                       Messages({At(256)})}) == 1);
-  // jscpd:ignore-end
 
   // The 2x raster at 1.5 and again at 2 is shown once.
   const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
@@ -167,14 +194,10 @@ void TestAnIconIsShownAgainAtEachChangeOfScale() {
 }
 
 // Covers: desktop R37: an icon of a scale already known is shown at the call.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAnIconIsShownFromTheScaleTheApplicationAlreadyHas() {
   Harness harness;
-  harness.Platform().SealPixels(true);
-  harness.Platform().icons.AddIcon("/b.app", "app", 16);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  Image &image = IconImage(harness);
   Expect(harness.Run({Messages({At(512)})}) == 1);
-  // jscpd:ignore-end
   harness.Platform().ClearSent();
   Expect(harness.App().Scale() == 2.0);
 
@@ -185,14 +208,10 @@ void TestAnIconIsShownFromTheScaleTheApplicationAlreadyHas() {
 
 // Covers: desktop R37: an icon that cannot be read changes nothing: the image
 // keeps what it showed.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAnIconThatCannotBeReadChangesNothing() {
   Harness harness;
-  harness.Platform().SealPixels(true);
-  harness.Platform().icons.AddIcon("/b.app", "app", 16);
-  Image &image = ContentOf<Image>(harness, std::ref(harness.App()));
+  Image &image = IconImage(harness);
   Expect(image.SetIcon("/b.app", "app", 16).has_value());
-  // jscpd:ignore-end
   const std::size_t sealed = harness.Platform().Sealed().size();
 
   Expect(Is(image.SetIcon("/b.app", "missing", 16), Error::kIconUnreadable));
@@ -270,6 +289,8 @@ void TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestAnImageIsSealedSentWithItsPixelsAndSentAgainByAReplay();
+  TestAnImageThatCannotBeSealedOrIsNotConnectedIsRefused();
   TestOpaquePixelsAreSentWithAlphaFalse();
   TestStraightPixelsAreSentPremultipliedWithAlphaTrue();
   TestPremultipliedPixelsAreSentAsTheyAreWithAlphaTrue();
