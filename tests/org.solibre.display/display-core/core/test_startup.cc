@@ -6,11 +6,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "../startup_clients.h"
 
 // The times are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -19,22 +19,10 @@ namespace {
 using solibre::display::ReadStartupFile;
 using solibre::display::StartupEntry;
 using solibre::display::StartupQueue;
+using solibre::display::testing::Clients;
 using solibre::testing::Expect;
 
 using Kind = StartupEntry::Kind;
-
-StartupEntry Client(std::string title) {
-  return StartupEntry{Kind::kTestClient, std::move(title)};
-}
-
-std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
-  std::vector<StartupEntry> entries;
-  entries.reserve(titles.size());
-  for (std::string &title : titles) {
-    entries.push_back(Client(std::move(title)));
-  }
-  return entries;
-}
 
 std::string Problem(std::string_view text) {
   const auto read = ReadStartupFile(text);

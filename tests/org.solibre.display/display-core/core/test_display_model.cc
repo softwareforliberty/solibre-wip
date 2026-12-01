@@ -30,6 +30,7 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "../startup_clients.h"
 #include "core/input_events.h"
 #include "core/messages.h"
 #include "core/pixels.h"
@@ -86,6 +87,7 @@ using solibre::display::WindowKey;
 using solibre::display::WindowKind;
 using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
+using solibre::display::testing::Clients;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
@@ -571,19 +573,6 @@ void TestTheThemeCarriesTheVariantTheCardIsIn() {
 
 using Started = std::vector<std::pair<std::size_t, std::string>>;
 
-// The test clients of these titles, as a startup file names them.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
-std::vector<StartupEntry> Clients(std::vector<std::string> titles) {
-  std::vector<StartupEntry> entries;
-  entries.reserve(titles.size());
-  for (std::string &title : titles) {
-    entries.push_back(
-        StartupEntry{StartupEntry::Kind::kTestClient, std::move(title)});
-    // jscpd:ignore-end
-  }
-  return entries;
-}
-
 // The startup's one test client is started and the process helper answers with
 // `status` and `pid`.
 void StartOneTestClient(Rig &rig, processes::ReplyStatus status,
@@ -621,18 +610,21 @@ void StartTheApp(Rig &rig, std::size_t found, std::string id) {
   rig.model.OnTime(0);
 }
 
-// Covers: desktop R7, R10, R42
-void TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom() {
-  Rig rig;
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
-  StartTheApp(rig, 2, "org.a.1");
+// The process helper answers that the first worker started.
+void AnswerTheFirstWorkerStart(Rig &rig) {
   const WorkerId id = rig.output.starts.at(0).second;
   rig.model.OnProcessReply(
       StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+}
+
+// Covers: desktop R7, R10, R42
+void TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom() {
+  Rig rig;
+  StartTheApp(rig, 2, "org.a.1");
+  AnswerTheFirstWorkerStart(rig);
   const auto starts = rig.output.Of<worker::Start>();
   CHECK(starts.size() == 1);
   CHECK(!starts.at(0).desktop);
-  // jscpd:ignore-end
   CHECK(starts.at(0).bundle == "/applications/a1.app");
 }
 
@@ -649,14 +641,10 @@ void TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot() {
   app.root = BundleRoot::kEdition;
   apps.push_back(app);
   rig.model.SetApps(FoundApps(std::move(apps)));
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.e.0")},
                        "/startup.kdl");
   rig.model.OnTime(0);
-  const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnProcessReply(
-      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
-  // jscpd:ignore-end
+  AnswerTheFirstWorkerStart(rig);
   CHECK(rig.output.Of<worker::Start>().at(0).bundle ==
         "/system/current/applications/e0.app");
 }
@@ -666,9 +654,7 @@ void TestTheDesktopsWorkerIsToldItIsTheDesktopAndItsServiceBundle() {
   Rig rig;
   rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
   rig.model.OnTime(0);
-  const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnProcessReply(
-      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+  AnswerTheFirstWorkerStart(rig);
   const auto starts = rig.output.Of<worker::Start>();
   CHECK(starts.size() == 1);
   CHECK(starts.at(0).desktop);
@@ -1094,20 +1080,23 @@ void OpenDesktopWindow(Rig &rig, WorkerId id, std::uint32_t window,
   rig.Settle(id);
 }
 
+// The desktop's bar as window 1 and dock as window 2.
+void OpenBarAndDock(Rig &rig, WorkerId desktop) {
+  OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
+                    PixelRect{0, 0, 1280, 28});
+  OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
+                    PixelRect{440, 740, 400, 52});
+}
+
 // Covers: desktop R35
 void TestADesktopWindowIsPlacedWhereItSaysAboveTheNormalOnesAndNotFocused() {
   Rig rig;
   const WorkerId desktop = ConnectDesktop(rig);
   const WorkerId app = rig.Connect(5);
   rig.Open(app, 1);
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   const WindowKey normal{2, 1};
-  OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
-  OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
-                    PixelRect{440, 740, 400, 52});
+  OpenBarAndDock(rig, desktop);
   const auto *bar = Shown(rig, WindowKey{1, 1});
-  // jscpd:ignore-end
   const auto *dock = Shown(rig, WindowKey{1, 2});
   CHECK(bar->kind == solibre::display::WindowKind::kBar);
   CHECK(dock->kind == solibre::display::WindowKind::kDock);
@@ -1125,10 +1114,7 @@ void TestABarAndADockTakeNoKeyboardFocus() {
   const WorkerId desktop = ConnectDesktop(rig);
   const WorkerId app = rig.Connect(5);
   rig.Open(app, 1);
-  OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
-  OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
-                    PixelRect{440, 740, 400, 52});
+  OpenBarAndDock(rig, desktop);
   CHECK(rig.model.Windows().Focused() == (WindowKey{2, 1}));
   CHECK(rig.output.To<worker::Focus>(desktop).empty());
 }
@@ -2990,16 +2976,30 @@ KeyPress LetterPress(char letter, std::uint32_t code) {
   return KeyPress{std::string(1, letter), level, code, true, level, level};
 }
 
+// Super held and `letter` pressed, as the keyboard would at `time`.
+void PressSuperAnd(Rig &rig, char letter, std::uint32_t code,
+                   std::int64_t time) {
+  rig.model.OnInput(SuperPress(), time);
+  rig.model.OnInput(LetterPress(letter, code), time);
+}
+
+// Whether the model asked to kill the app of process 501 with signal 9.
+bool KilledTheAppOfPid501(const Rig &rig) {
+  const auto signal =
+      std::ranges::find_if(rig.output.requests, [](const Requested &request) {
+        return std::holds_alternative<SignalsApp>(request.purpose);
+      });
+  return signal != rig.output.requests.end() && signal->signal.pid == 501 &&
+         signal->signal.signal == 9;
+}
+
 // Covers: desktop R29, R72: Super+W sends `close` to the focused window and
 // goes no further, and the window's going moves focus once
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestSuperWClosesTheFocusedWindowAndItsGoingMovesFocusOnce() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   const Connected &top = two.world.apps.at(1);
-  rig.model.OnInput(SuperPress(), 100);
-  rig.model.OnInput(LetterPress('w', 17), 100);
-  // jscpd:ignore-end
+  PressSuperAnd(rig, 'w', 17, 100);
   const auto closes = rig.output.To<worker::Close>(top.worker);
   CHECK(closes.size() == 1);
   const bool closes_the_window = closes.size() == 1 && closes.at(0).window == 1;
@@ -3036,19 +3036,10 @@ void TestAForceQuitSignalsRemovesTheWindowsAndMovesFocusOnce() {
   rig.model.OnWorker(top.worker, worker::NotResponding{}, 0);
   rig.model.OnInput(SuperPress(), 100);
   const auto before = rig.model.FocusCalls();
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
   rig.model.OnInput(LetterPress('q', 16), 100);
-  const auto signal =
-      std::ranges::find_if(rig.output.requests, [](const Requested &request) {
-        return std::holds_alternative<SignalsApp>(request.purpose);
-      });
-  const bool kills_the_app = signal != rig.output.requests.end() &&
-                             signal->signal.pid == 501 &&
-                             signal->signal.signal == 9;
-  CHECK(kills_the_app);
+  CHECK(KilledTheAppOfPid501(rig));
   CHECK(!rig.model.Windows().Find(two.second));
   CHECK(!rig.model.Windows().Focused().has_value());
-  // jscpd:ignore-end
   CHECK(rig.model.FocusCalls().told == before.told + 1);
   CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(1));
   rig.model.OnEnded(processes::Ended{501, processes::EndedHow::kKilled, 9},
@@ -3139,24 +3130,35 @@ void TestAnotherWorkersMessageGivesTheFocusBackBeforeItIsHandled() {
   CHECK(rig.model.Windows().Focused() == std::optional(two.second));
 }
 
+// Two apps with a menu of the desktop open over them, and the focus messages
+// the top app had had by then.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct MenuOverTwoApps {
+  explicit MenuOverTwoApps(Rig &rig)
+      : two(OpenTwoApps(rig)),
+        old_menu(OpenMenu(rig, two.world, 2)),
+        focus_messages(FocusMessages(rig, two.world.apps.at(1))) {}
+
+  TwoApps two;
+  WindowKey old_menu;
+  std::size_t focus_messages;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 // Covers: desktop R26: a menu removed and a menu shown in one batch of the
 // desktop's messages gives no focus to the window under them in between
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
   Rig rig;
-  const TwoApps two = OpenTwoApps(rig);
-  const WindowKey old_menu = OpenMenu(rig, two.world, 2);
-  const std::size_t focus_messages = FocusMessages(rig, two.world.apps.at(1));
+  const MenuOverTwoApps over(rig);
   const auto before = rig.model.FocusCalls();
-  // jscpd:ignore-end
-  GoneOf(rig, two.world.desktop, old_menu.id);
-  OpenDesktopWindow(rig, two.world.desktop.worker, 3, worker::WindowKind::kMenu,
-                    PixelRect{300, 28, 200, 90});
-  rig.model.OnBatchEnd(two.world.desktop.worker);
-  const WindowKey new_menu{two.world.desktop.app, 3};
+  GoneOf(rig, over.two.world.desktop, over.old_menu.id);
+  OpenDesktopWindow(rig, over.two.world.desktop.worker, 3,
+                    worker::WindowKind::kMenu, PixelRect{300, 28, 200, 90});
+  rig.model.OnBatchEnd(over.two.world.desktop.worker);
+  const WindowKey new_menu{over.two.world.desktop.app, 3};
   CHECK(rig.model.Windows().Focused() == std::optional(new_menu));
-  CHECK(rig.model.Windows().ReturnWindow() == std::optional(two.second));
-  CHECK(FocusMessages(rig, two.world.apps.at(1)) == focus_messages);
+  CHECK(rig.model.Windows().ReturnWindow() == std::optional(over.two.second));
+  CHECK(FocusMessages(rig, over.two.world.apps.at(1)) == over.focus_messages);
   CHECK(rig.model.FocusCalls().told == before.told + 1);
   CHECK(rig.model.FocusCalls().asked == before.asked);
 }
@@ -3164,17 +3166,15 @@ void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
 // Covers: desktop R26: a menu shown first and then the old one removed
 void TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow() {
   Rig rig;
-  const TwoApps two = OpenTwoApps(rig);
-  const WindowKey old_menu = OpenMenu(rig, two.world, 2);
-  const std::size_t focus_messages = FocusMessages(rig, two.world.apps.at(1));
-  OpenDesktopWindow(rig, two.world.desktop.worker, 3, worker::WindowKind::kMenu,
-                    PixelRect{300, 28, 200, 90});
-  GoneOf(rig, two.world.desktop, old_menu.id);
-  rig.model.OnBatchEnd(two.world.desktop.worker);
+  const MenuOverTwoApps over(rig);
+  OpenDesktopWindow(rig, over.two.world.desktop.worker, 3,
+                    worker::WindowKind::kMenu, PixelRect{300, 28, 200, 90});
+  GoneOf(rig, over.two.world.desktop, over.old_menu.id);
+  rig.model.OnBatchEnd(over.two.world.desktop.worker);
   CHECK(rig.model.Windows().Focused() ==
-        std::optional(WindowKey{two.world.desktop.app, 3}));
-  CHECK(rig.model.Windows().ReturnWindow() == std::optional(two.second));
-  CHECK(FocusMessages(rig, two.world.apps.at(1)) == focus_messages);
+        std::optional(WindowKey{over.two.world.desktop.app, 3}));
+  CHECK(rig.model.Windows().ReturnWindow() == std::optional(over.two.second));
+  CHECK(FocusMessages(rig, over.two.world.apps.at(1)) == over.focus_messages);
 }
 
 // Covers: desktop R26: a menu removed and a normal window another worker
@@ -3244,36 +3244,44 @@ void TestAMenuClosedWhenItsReturnWindowIsGoneFocusesTheAppsTopmost() {
   CHECK(rig.model.Windows().Focused() == std::optional(two.second));
 }
 
+// The startup file names `org.a.0` again at 20000; gives the focus calls made
+// before that.
+auto ActivateTheFirstAppAgain(Rig &rig) {
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},
+                       "/startup.kdl");
+  auto before = rig.model.FocusCalls();
+  rig.model.OnTime(20000);
+  return before;
+}
+
+// Expects the first app to be the focused one, and the worker told once since
+// `before`.
+template <typename Calls>
+void ExpectTheFirstAppFocusedAndToldOnce(const Rig &rig, const Calls &before) {
+  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
+  CHECK(rig.model.FocusCalls().told == before.told + 1);
+}
+
 // Covers: desktop R17: activating an app that shows no window leaves no
 // window focused and makes it the focused app, past OnFocused(none)
 void TestReopeningAnAppLeavesNoWindowFocusedAndTheAppFocused() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   GoneOf(rig, two.world.apps.at(0), 1);
-  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},
-                       "/startup.kdl");
-  const auto before = rig.model.FocusCalls();
-  rig.model.OnTime(20000);
-  // jscpd:ignore-start (each case sets itself up, so that it reads alone)
+  const auto before = ActivateTheFirstAppAgain(rig);
   CHECK(!rig.model.Windows().Focused().has_value());
-  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
-  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  ExpectTheFirstAppFocusedAndToldOnce(rig, before);
 }
 
 // Covers: desktop R17: activating an app with windows raises them and
 // focuses the topmost, once
 void TestActivatingAnAppWithWindowsRaisesThemAndFocusesTheTopmost() {
-  // jscpd:ignore-end
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
-  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},
-                       "/startup.kdl");
-  const auto before = rig.model.FocusCalls();
-  rig.model.OnTime(20000);
+  const auto before = ActivateTheFirstAppAgain(rig);
   CHECK(rig.model.Windows().BottomToTop().back().key == two.first);
   CHECK(rig.model.Windows().Focused() == std::optional(two.first));
-  CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
-  CHECK(rig.model.FocusCalls().told == before.told + 1);
+  ExpectTheFirstAppFocusedAndToldOnce(rig, before);
 }
 
 // Covers: desktop R34: a request of the desktop's from an app that is not the
@@ -3453,14 +3461,7 @@ void TestTheDesktopsQuitAppAsksOrSignalsTheApp() {
   CHECK(rig.output.To<worker::Quit>(first.worker).size() == 1);
   rig.model.OnWorker(top.worker, worker::NotResponding{}, 0);
   rig.model.OnWorker(two.world.desktop.worker, worker::QuitApp{1}, 100);
-  const auto signal =
-      std::ranges::find_if(rig.output.requests, [](const Requested &request) {
-        return std::holds_alternative<SignalsApp>(request.purpose);
-      });
-  const bool kills_the_app = signal != rig.output.requests.end() &&
-                             signal->signal.pid == 501 &&
-                             signal->signal.signal == 9;
-  CHECK(kills_the_app);
+  CHECK(KilledTheAppOfPid501(rig));
   CHECK(!rig.model.Windows().Find(two.second));
   CHECK(rig.output.To<worker::Quit>(top.worker).empty());
 }
