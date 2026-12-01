@@ -3100,7 +3100,10 @@ with_clock() {
     { run = "" }
     END { if (found != "") { print found } }' "${fake}/qmp2.log")"
   [[ -n "${gap}" ]]
-  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.03) }' || {
+  # The script sleeps 25 ms. The fake stamps each line as it reads it, so the
+  # stamps can differ from the sends by a few ms either way: 20 ms allows for
+  # that and still fails without the sleep.
+  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.02) }' || {
     printf 'the second click came %s s after the first was released\n' "${gap}" >&2
     return 1
   }
