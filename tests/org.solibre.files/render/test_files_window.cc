@@ -781,6 +781,47 @@ void TestASecondClickHandledLateButPressedInTimeOpensTheFolder() {
   Expect(rig.Loop().Rejected().empty());
 }
 
+// Covers: desktop R52, R55: a click that reaches a window after its close
+// does nothing: no folder is read and the owner hears of the close once.
+void TestAClickAfterTheCloseOpensNothing() {
+  Rig rig;
+  rig.Loop().Then([&rig] { GiveFocus(rig); });
+  std::size_t reads = 0;
+  rig.Loop().Then([&rig, &reads] {
+    reads = rig.folders.reads.size();
+    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
+    ClickRow(rig, 3, 1000);
+    ClickRow(rig, 3, 1017);
+  });
+  rig.Loop().Then([&rig, &reads] {
+    Expect(rig.closed == 1);
+    Expect(rig.folders.reads.size() == reads);
+  });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
+// Covers: desktop R55, R73: a third click on the old list, in the turn of the
+// double click that opened the folder, reads nothing more and leaves the new
+// folder shown.
+void TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing() {
+  Rig rig;
+  std::size_t reads = 0;
+  rig.Loop().Then([&rig, &reads] {
+    GiveFocus(rig);
+    reads = rig.folders.reads.size();
+    ClickRow(rig, 3, 1000);
+    ClickRow(rig, 3, 1017);
+    ClickRow(rig, 3, 1034);
+  });
+  rig.Loop().Then([&rig, &reads] {
+    Expect(ToolbarShows(rig, "Music"));
+    Expect(rig.folders.reads.size() == reads + 1);
+  });
+  Expect(rig.Run() == 1);
+  Expect(rig.Loop().Rejected().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -801,5 +842,7 @@ int main() {
   TestAKeyAfterTheCloseOpensNothing();
   TestTwoClicksInOneTurnOpenTheFolder();
   TestASecondClickHandledLateButPressedInTimeOpensTheFolder();
+  TestAClickAfterTheCloseOpensNothing();
+  TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing();
   return check_status();
 }

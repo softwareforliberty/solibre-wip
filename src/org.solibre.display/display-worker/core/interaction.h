@@ -106,7 +106,7 @@ class Interaction {
   /// or enabled button that holds the point (the last in tree order, each box
   /// as drawn with its clips) gives `pressed`; the left release after it gives
   /// `released` to the same node and then `clicked`, with its count (desktop
-  /// R55), when the pointer is over it, and nothing when the node is gone or
+  /// R73), when the pointer is over it, and nothing when the node is gone or
   /// disabled by then. A press on an enabled field focuses it (R22); one on a
   /// button or on nothing leaves the focus. A disabled control takes no press
   /// and no focus. Motion, enter and leave move the hover.
@@ -185,7 +185,7 @@ class Interaction {
   Effects ReleaseBar(NodeId node, double y);
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
-  /// How many clicks the click on `node` makes (desktop R55): one more than
+  /// How many clicks the click on `node` makes (desktop R73): one more than
   /// the last click when it was on the same node and its press came at most
   /// 500 ms of input time before this one's, else one. Remembers the click.
   std::uint8_t CountClick(NodeId node);

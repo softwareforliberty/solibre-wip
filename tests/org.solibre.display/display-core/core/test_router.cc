@@ -1,5 +1,5 @@
 // Covers: scene-workers R36, R38, R39, R40; toolkit-demo R37, R47, R50;
-// desktop R55
+// desktop R73
 //
 // Where each input event goes: to the card, to a worker, or to a move, with
 // the grab, the content box the pointer is in and the close button's hover.
@@ -267,7 +267,7 @@ void TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp() {
   Expect(Cards(rig.Move(901, 700)) == 1);
 }
 
-// Desktop R55: each pointer message carries the time of the input event that
+// Desktop R73: each pointer message carries the time of the input event that
 // made it, so a worker never times a click by when it handles it.
 void TestEachPointerMessageCarriesTheTimeOfItsInputEvent() {
   Rig rig;

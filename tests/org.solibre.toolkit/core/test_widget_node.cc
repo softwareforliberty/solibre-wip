@@ -6,6 +6,7 @@
 #include "core/widget_node.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,6 +73,16 @@ void TestEitherFormOfHandlerReplacesTheOther() {
   node.OnClicked([&] { ++plain; });
   node.Region(app::RegionKind::kClicked, 1);
   Expect(plain == 1 && counted == 1);
+}
+
+// Covers: desktop R73
+void TestAnEmptyPlainHandlerClearsTheClickHandler() {
+  WidgetNode node(Kind::kButton, Properties{});
+  int clicks = 0;
+  node.OnClicked([&] { ++clicks; });
+  node.OnClicked(std::function<void()>{});
+  node.Region(app::RegionKind::kClicked, 1);
+  Expect(clicks == 0);
 }
 
 void TestANodeWithNoClickHandlerIgnoresEveryRegionEvent() {
@@ -146,6 +157,7 @@ int main() {
   TestAHandlerThatTakesTheCountIsGivenEachClicksAndNoPressOrRelease();
   TestThePlainHandlerRunsOncePerClickWhateverItsCount();
   TestEitherFormOfHandlerReplacesTheOther();
+  TestAnEmptyPlainHandlerClearsTheClickHandler();
   TestANodeWithNoClickHandlerIgnoresEveryRegionEvent();
   TestAHandlerThatSetsItselfAnotherWhileItRunsRunsToItsEnd();
   TestAnEditGivesTheHandlersAnswerOrNothing();

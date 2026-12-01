@@ -615,6 +615,11 @@ void Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
     bar_press_.reset();
     bar_drag_ = false;
   }
+  // The toolkit reuses a removed node's id, which must not count as a second
+  // click on the node that took it (R73).
+  if (last_click_ && state(last_click_->node) == NodeState::kGone) {
+    last_click_.reset();
+  }
   if (pressed_ && unusable(*pressed_)) {
     pressed_.reset();
     pressed_over_ = false;

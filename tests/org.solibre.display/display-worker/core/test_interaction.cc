@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
-// scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R55
+// scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R73
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -325,7 +325,7 @@ void TestAButtonSendsPressedThenReleasedAndClickedWhileStillOverIt() {
          Wanted{{9, RegionKind::kReleased}});
 }
 
-// Desktop R55: a click is counted by the input times of the presses, never by
+// Desktop R73: a click is counted by the input times of the presses, never by
 // when the worker handles them.
 constexpr std::uint64_t kMs = 1000;
 
@@ -402,15 +402,41 @@ void TestAClickOnAnotherNodeStartsAgainAtOne() {
   Expect(Click(interaction, frame, 20, 20, 1200 * kMs) == Counted({5, 1}));
 }
 
-void TestAPressHandledLateStillCountsByItsInputTime() {
+void TestPressesSeventeenMsApartCountTwo() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   using Counted = std::optional<std::pair<std::uint32_t, int>>;
-  // The same presses, as a worker busy with other work would handle them, a
-  // second apart on its own clock: only the input times count.
+  // Interaction has no clock: only the input times count, however late the
+  // worker handles the presses (Files' own late case is
+  // TestASecondClickHandledLateButPressedInTimeOpensTheFolder).
   Expect(Click(interaction, frame, 20, 20, 7000 * kMs) == Counted({5, 1}));
   Expect(Click(interaction, frame, 20, 20, 7017 * kMs) == Counted({5, 2}));
+}
+
+void TestTheCountStopsAt255() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  Counted last;
+  for (std::uint64_t at = 0; at < 256; ++at) {
+    last = Click(interaction, frame, 20, 20, (1000 + at * 100) * kMs);
+  }
+  Expect(last == Counted({5, 255}));
+  // One more is still 255, never 0.
+  Expect(Click(interaction, frame, 20, 20, (1000 + 256 * 100) * kMs) ==
+         Counted({5, 255}));
+}
+
+void TestAPressTimedBeforeTheLastClickCountsOne() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  (void)Click(interaction, frame, 20, 20, 2000 * kMs);
+  // A press stamped earlier than the last one is not within 500 ms after it.
+  Expect(Click(interaction, frame, 20, 20, 1900 * kMs) == Counted({5, 1}));
 }
 
 void TestADisabledButtonSendsNothing() {
@@ -610,6 +636,19 @@ void TestRetainKeepsWhatIsStillThere() {
   (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame);
   interaction.Retain(Says(5, NodeState::kGone));
   Expect(interaction.States(9).pressed);
+}
+
+// Desktop R73: the toolkit reuses a removed node's id, so the click that a
+// removed node made is forgotten, and the next click on that id is a first.
+void TestAClickedNodeThatIsRemovedDoesNotCountForOneThatTakesItsId() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  using Counted = std::optional<std::pair<std::uint32_t, int>>;
+  Expect(Click(interaction, frame, 20, 20, 1000 * kMs) == Counted({5, 1}));
+  interaction.Retain(Says(5, NodeState::kGone));
+  interaction.Retain(Says(5, NodeState::kEnabled));
+  Expect(Click(interaction, frame, 20, 20, 1100 * kMs) == Counted({5, 1}));
 }
 
 void TestAPressOnAnEnabledFieldFocusesItAndOneOnAButtonDoesNot() {
@@ -1454,7 +1493,9 @@ int main() {
   TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
   TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();
   TestAClickOnAnotherNodeStartsAgainAtOne();
-  TestAPressHandledLateStillCountsByItsInputTime();
+  TestPressesSeventeenMsApartCountTwo();
+  TestTheCountStopsAt255();
+  TestAPressTimedBeforeTheLastClickCountsOne();
   TestAKeyClickCountsOneAndStartsAgain();
   TestTheBandTakesTheHoverFromTheNodesUnderIt();
   TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds();
@@ -1495,6 +1536,7 @@ int main() {
   TestADisabledButtonIsHoveredButTakesNoPress();
   TestRetainDropsAPressWhoseControlIsRemovedOrDisabled();
   TestRetainKeepsWhatIsStillThere();
+  TestAClickedNodeThatIsRemovedDoesNotCountForOneThatTakesItsId();
   TestAPressOnAnEnabledFieldFocusesItAndOneOnAButtonDoesNot();
   TestAPressOnADisabledFieldTakesNoFocus();
   TestTheFocusStateNeedsKeyboardFocusInTheWindow();

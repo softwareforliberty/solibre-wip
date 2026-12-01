@@ -32,7 +32,7 @@ struct KeyRelease {
 };
 
 /// Relative motion by libinput's accelerated delta, in pixels. `time_us` is
-/// the input event's own time in microseconds (desktop R55); 0 for none.
+/// the input event's own time in microseconds (desktop R73); 0 for none.
 struct PointerMotion {
   double dx = 0;
   double dy = 0;
@@ -72,7 +72,7 @@ using InputEvent = std::variant<KeyPress, KeyRelease, PointerMotion,
                                 PointerAbsolute, PointerButton, Scroll>;
 
 /// The time of a pointer event as the input library gave it, in
-/// microseconds; 0 for any other event (desktop R55).
+/// microseconds; 0 for any other event (desktop R73).
 [[nodiscard]] inline std::uint64_t InputTime(const InputEvent &event) {
   if (const auto *motion = std::get_if<PointerMotion>(&event)) {
     return motion->time_us;

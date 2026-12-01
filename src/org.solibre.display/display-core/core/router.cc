@@ -140,7 +140,7 @@ bool TakesPressWithMenu(const Window *over) {
 }
 
 // Gives each pointer message the time of the input event that made it
-// (desktop R55).
+// (desktop R73).
 void StampTime(std::vector<Routed> &out, std::uint64_t time) {
   for (Routed &item : out) {
     if (auto *to = std::get_if<ToWorker>(&item)) {
