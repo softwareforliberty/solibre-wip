@@ -20,6 +20,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each file names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::AppRunState;
@@ -29,6 +30,7 @@ using solibre::toolkit::FoundAppInfo;
 using solibre::toolkit::MenuInfo;
 using solibre::toolkit::MenuItemInfo;
 using solibre::toolkit::detail::DesktopEvents;
+// jscpd:ignore-end
 
 app::FoundApp Found(std::uint32_t place, const std::string &name) {
   return app::FoundApp{place,         3, "org." + name, name, "/bundle/" + name,

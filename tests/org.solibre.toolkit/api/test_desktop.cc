@@ -26,16 +26,15 @@
 #include "solibre/toolkit/window.h"
 
 // The numbers are places in dock order, sizes and ids.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each file names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::AppRunState;
 using solibre::toolkit::AppStateInfo;
 using solibre::toolkit::Button;
-// jscpd:ignore-end
 using solibre::toolkit::Desktop;
 using solibre::toolkit::DesktopWindowKind;
 using solibre::toolkit::Error;
@@ -49,6 +48,7 @@ using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 using Batches = std::vector<solibre::toolkit::detail::Received>;
+// jscpd:ignore-end
 
 // Runs `act` in the first turn, after the handshake and its `environment`.
 int RunAfterHandshake(Harness &harness, std::function<void()> act,

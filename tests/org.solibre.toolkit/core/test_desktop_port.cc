@@ -20,20 +20,20 @@
 #include "solibre/toolkit/error.h"
 
 // The numbers are places in dock order, item ids and window ids.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each file names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::detail::DesktopPort;
-// jscpd:ignore-end
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::PendingChanges;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::Is;
+// jscpd:ignore-end
 
 // Whether `result` is a failure with `error`.
 bool Gives(const std::expected<void, Error> &result, Error error) {

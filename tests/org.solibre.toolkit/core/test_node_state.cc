@@ -26,6 +26,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each file names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
@@ -41,6 +42,7 @@ using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::FakeWindowEvents;
 using Kind = scene::Kind;
 using Node = std::unique_ptr<NodeState>;
+// jscpd:ignore-end
 
 bool Refused(const std::expected<void, Error> &result, Error error) {
   return !result.has_value() && result.error() == error;
