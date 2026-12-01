@@ -3079,3 +3079,29 @@ with_clock() {
   [[ "${output}" == *"smoke test: near the 420 s limit"$'\n'"--- UEFI serial output ---"* ]]
   [[ "${output}" == *"SMOKE TEST FAILED" ]]
 }
+
+# Covers: desktop R55, R70
+@test "files browse waits between the two clicks of its double click, since a press within 25 ms of a release is a bounce to the input library" {
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  # The double click is the last run of four left button commands with nothing
+  # between them (a press, a release, a press, a release): the seconds between
+  # its first release and its second press, from the fake's time stamps.
+  local gap
+  gap="$(awk '
+    /"type":"btn".*"button":"left"/ {
+      run = run (/"down":true/ ? "D" : "U")
+      at[length(run)] = $1
+      if (run == "DUDU") { found = at[3] - at[2] }
+      if (length(run) == 4) { run = "" }
+      next
+    }
+    { run = "" }
+    END { if (found != "") { print found } }' "${fake}/qmp2.log")"
+  [[ -n "${gap}" ]]
+  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.05) }' || {
+    printf 'the second click came %s s after the first was released\n' "${gap}" >&2
+    return 1
+  }
+}

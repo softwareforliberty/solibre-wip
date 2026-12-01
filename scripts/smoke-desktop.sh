@@ -49,6 +49,10 @@ readonly DESKTOP_MENU_REGION="${DESKTOP_MENU_REGION:-0,0,800,280}"
 # that it hits the app's title and its first menu's items whatever their
 # width: Files' boxes are the demo's from their left edge.
 readonly DESKTOP_CLICK_INSET=24
+# The seconds between the release of a double click's first click and the press
+# of its second: libinput takes a press within 25 ms of a release for a switch
+# bounce and drops it, so the gap is a hand's (R55).
+readonly DOUBLE_CLICK_GAP="${DOUBLE_CLICK_GAP:-0.1}"
 # The place of Files' window, which `files browse` reads once.
 FILES_X=0
 FILES_Y=0
@@ -305,7 +309,10 @@ smoke::click_files() {
   smoke::point_at "${x}" "${y}" || return 1
   sleep "${MOVE_SETTLE}"
   qmp::button true && qmp::button false || return 1
-  [[ "${2:-}" != double ]] || { qmp::button true && qmp::button false; }
+  [[ "${2:-}" != double ]] || {
+    sleep "${DOUBLE_CLICK_GAP}"
+    qmp::button true && qmp::button false
+  }
 }
 
 # R54, R55, R70: a double click on the `documents` row; a click on `‹`; a click
