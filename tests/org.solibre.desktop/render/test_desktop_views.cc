@@ -299,6 +299,12 @@ void FocusDemo(Rig &rig, bool settings = true) {
   TellFocus(rig.Worker(), 1, settings);
 }
 
+// Focuses the demo app in one turn, and presses the bar's title in the next.
+void FocusDemoThenClickTitle(Rig &rig, const std::string &title) {
+  rig.Loop().Then([&rig] { FocusDemo(rig); });
+  rig.Loop().Then([&rig, title] { ClickTitle(rig, title); });
+}
+
 // Covers: desktop R36: the bar is a window at the screen's top, as wide as
 // the screen and 28 high, and the dock, centred 4 above the bottom, waits for
 // every found app.
@@ -339,14 +345,11 @@ void TestTheTitlesAreTheSystemsThenTheFocusedAppsAndItsMenus() {
 
 // Covers: desktop R26: a press on a title opens its menu below it, and a
 // press on the open menu's title closes it.
-// jscpd:ignore-start (each case sets itself up, so that it reads alone)
 void TestAPressOnATitleOpensItsMenuBelowItAndAnotherPressClosesIt() {
   Rig rig;
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
+  FocusDemoThenClickTitle(rig, "Demo");
   rig.Loop().Then([&rig] {
     const Announced menu = Need(rig.Output(), "menu");
-    // jscpd:ignore-end
     Expect(menu.y == 28);
     Expect(menu.x > 8);
     Expect(menu.width >= 160);
@@ -365,8 +368,7 @@ void TestAPressOnATitleOpensItsMenuBelowItAndAnotherPressClosesIt() {
 // closes the first.
 void TestThePointerOntoAnotherTitleSwitchesTheMenu() {
   Rig rig;
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
+  FocusDemoThenClickTitle(rig, "Demo");
   rig.Loop().Then([&rig] { MoveOntoTitle(rig, "Solibre"); });
   Expect(rig.Run() == 1);
   const Announced second = Need(rig.Output(), "menu");
@@ -396,8 +398,7 @@ void TestThePointerOntoATitleWithNoMenuOpenOpensNothing() {
 // menu, and Escape closes it too.
 void TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu() {
   Rig rig;
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
+  FocusDemoThenClickTitle(rig, "Demo");
   rig.Loop().Then([&rig] {
     Click(rig.Worker(), solibre::display::RectF{1000, 0, 100, 27}, 1);
   });
@@ -468,8 +469,7 @@ void TestAPressOnATileActivatesItsAppUnlessAMenuIsOpen() {
 // closes it and opens its own; its close button closes it.
 void TestOnlyOneAboutIsOpenAndItsCloseButtonClosesIt() {
   Rig rig;
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Solibre"); });
+  FocusDemoThenClickTitle(rig, "Solibre");
   rig.Loop().Then([&rig] { ClickItem(rig, "About Solibre"); });
   rig.Loop().Then([&rig] {
     const Announced about = Need(rig.Output(), "About Solibre");
@@ -532,8 +532,7 @@ void TestANewScreenSizeMakesTheBarAndTheDockAgain() {
 // reads `Force Quit` once the app is not responding.
 void TestTheOpenAppMenuFollowsItsAppsState() {
   Rig rig;
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
+  FocusDemoThenClickTitle(rig, "Demo");
   rig.Loop().Then([&rig] {
     TellState(rig.Worker(), 1, worker_if::RunState::kNotResponding);
   });
@@ -580,8 +579,7 @@ Image BarAndMenu(Rig &rig, Variant variant, double scale) {
 // its app menu open, in both variants.
 void TestTheMenuBarCaseMatchesItsReference() {
   Rig rig;
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
+  FocusDemoThenClickTitle(rig, "Demo");
   std::optional<Image> light;
   std::optional<Image> dark;
   rig.Loop().Then([&rig, &light, &dark] {
@@ -651,8 +649,7 @@ void TestTheDockCaseMatchesItsReferenceAtBothScales() {
 void TestTheAboutCaseMatchesItsReference() {
   Rig rig;
   Image canvas = Canvas(640, 220);
-  rig.Loop().Then([&rig] { FocusDemo(rig); });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "Solibre"); });
+  FocusDemoThenClickTitle(rig, "Solibre");
   rig.Loop().Then([&rig] { ClickItem(rig, "About Solibre"); });
   rig.Loop().Then([&rig, &canvas] {
     Place(canvas,
