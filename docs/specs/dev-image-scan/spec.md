@@ -15,8 +15,9 @@ depends on the code.
 
 ## Scope
 
-**In scope:** `scripts/audit`, a new `scripts/scan-dev-image`, their tests
-in `tests/scripts/`, the README, and `docs/README.md`'s Specs list.
+**In scope:** `scripts/audit`, new `scripts/scan-dev-image` and
+`scripts/apt-pin-versions`, their tests in `tests/scripts/`, the README,
+and `docs/README.md`'s Specs list.
 
 **Out of scope:** what the scans find and fixing it (the pin updates, and
 the librsvg2-bin finding, which vibe 6 decides); scanning what ships (the
@@ -45,6 +46,20 @@ one, which the README describes.
   change, and that its findings are fixed by bumping the pins; the
   audit's header comment no longer lists the image scans.
 - **R4:** `docs/README.md` lists this spec.
+- **R5:** `scripts/apt-pin-versions` prints, for each apt package the
+  Dockerfile pins (`<name>=<version>` outside `ENV`, `ARG` and comment
+  lines, and not a 64-digit checksum), one line `<name> <pinned>
+  <current>`, where `<current>` is the version the base image's archive
+  offers now, as `apt-cache policy` gives it, in a container of the base
+  image `FROM ubuntu:24.04@…` names, with the network; `-` when this
+  architecture's archive has no such package. Lines are sorted by name, a
+  package pinned twice is printed once, and the run fails only when the
+  container or apt does.
+  - Accept: with a stand-in docker, a pin whose archive version moved
+    prints both versions, one that didn't prints the same twice, and one
+    the archive lacks prints `-`.
+- **R6:** The README says how to bump the pins with it: run it, change each
+  pin whose versions differ, rebuild, and run the gate.
 
 ## Interfaces
 
@@ -64,3 +79,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-02 | R5, R6, Scope | `scripts/apt-pin-versions` and the README's pin bump. | The scans' findings are fixed by bumping the pins (part D of the vulnerability scans note); the archive's current versions were looked up by hand. |

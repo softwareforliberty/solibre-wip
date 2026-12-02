@@ -159,6 +159,13 @@ no change to the code, so it isn't part of the audit: run it on a
 schedule, weekly, from CI or a local job, and fix what it finds by bumping
 the image's pins.
 
+To bump the pins, run `scripts/apt-pin-versions`. It prints each apt
+package the Dockerfile pins with its pinned version and the version the
+base image's archive offers now, in a few seconds, with the network.
+Change each pin whose two versions differ, rebuild, and commit through the
+gate. A `-` means this architecture's archive has no such package, as for
+the other architecture's cross compilers.
+
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't
 emulated on Apple Silicon.

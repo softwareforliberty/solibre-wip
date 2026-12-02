@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+#
+# Print each apt package the Dockerfile pins with the version the base
+# image's archive offers now, so bumping the pins needs no lookups by hand
+# (dev-image-scan R5):
+#
+#   curl 8.5.0-2ubuntu10.16 8.5.0-2ubuntu10.17
+#
+# name, pinned, current; current is "-" when this architecture's archive has
+# no such package, as for the other architecture's cross compilers. It reads
+# the archive once, in a container of the base image the Dockerfile's
+# "FROM ubuntu:" line names, with the network.
+#
+# Usage: scripts/apt-pin-versions [<Dockerfile>]
+#
+# Guides: languages/BASH
+# Test: tests/scripts/apt_pin_versions.bats
+
+set -euo pipefail
+
+die() {
+  printf 'apt-pin-versions: %s\n' "$1" >&2
+  exit 1
+}
+
+# Prints "<name> <version>" for each pin in the Dockerfile given, sorted by
+# name, once each: a lowercase name, "=", and a version starting with a digit,
+# outside ENV, ARG and comment lines, and not a 64-digit checksum.
+pins() {
+  grep -vE '^[[:space:]]*(ENV|ARG|#)' -- "$1" \
+    | grep -oE '(^|[[:space:]"])[a-z0-9][a-z0-9.+-]*=[0-9][^[:space:]"\\]*' \
+    | sed -E 's/^[[:space:]"]//' \
+    | grep -vE '=[0-9a-f]{64}$' \
+    | tr '=' ' ' | LC_ALL=C sort -u -k1,1
+}
+
+# Prints the base image the Dockerfile's first "FROM ubuntu:" line names.
+base_image() {
+  # No "--": BSD sed, the host's on macOS, takes it for a file.
+  sed -nE 's/^FROM (ubuntu:[^[:space:]]+).*/\1/p' "$1" | head -n 1
+}
+
+# Prints "<name> <candidate>" for each package the archive offers, from
+# apt-cache policy in a container of the image given, after apt-get update.
+candidates() {
+  local image="$1" policy
+  shift
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  policy="$(docker run --rm "${image}" sh -c \
+    'apt-get update -qq >/dev/null && LC_ALL=C apt-cache policy "$@"' sh "$@")" \
+    || die 'cannot read the archive'
+  awk '/^[^ ].*:$/ { name = substr($0, 1, length($0) - 1) }
+    /^  Candidate: / && $2 != "(none)" { print name, $2 }' <<<"${policy}"
+}
+
+main() {
+  local dockerfile="${1:-Dockerfile}" image name pinned offered
+  local -A current=()
+  [[ -f "${dockerfile}" ]] || die "no file ${dockerfile}"
+  image="$(base_image "${dockerfile}")"
+  [[ -n "${image}" ]] || die "no FROM ubuntu: line in ${dockerfile}"
+  local -a names=()
+  mapfile -t names < <(pins "${dockerfile}" | cut -d ' ' -f 1)
+  # Taken whole first: a failure in a process substitution wouldn't stop
+  # the run.
+  offered="$(candidates "${image}" "${names[@]}")"
+  while read -r name pinned; do
+    [[ -z "${name}" ]] || current[${name}]="${pinned}"
+  done <<<"${offered}"
+  while read -r name pinned; do
+    printf '%s %s %s\n' "${name}" "${pinned}" "${current[${name}]:--}"
+  done < <(pins "${dockerfile}")
+}
+
+main "$@"
