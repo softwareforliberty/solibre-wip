@@ -104,6 +104,8 @@ run_python() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
+  disk_floor || exit
+  cleanup_init "${OWN_SUFFIX-}"
   build_image
   if (($# == 0)); then
     list_programs

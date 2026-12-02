@@ -604,6 +604,14 @@ gate_container_state() {
     "${GATE_CONTAINER}" 2>/dev/null || true
 }
 
+# Refuses to go on when the host disk or Docker's is under the floor, before
+# anything starts a container (shared-store R1).
+# Globals:
+#   IMAGE, SCRIPTS_DIR
+disk_floor() {
+  sh "${SCRIPTS_DIR}/disk-floor.sh" "${IMAGE}"
+}
+
 # Runs a command in the build image, offline, with the repository at /os: in
 # the gate container, with a scratch TMPDIR of its own, removed after it, so
 # nothing one command leaves behind reaches the next (R8).
@@ -611,12 +619,10 @@ dev() {
   gate_container || return
   # shellcheck disable=SC2016 # The container's shell expands these.
   docker exec -w /os "${GATE_CONTAINER}" sh -c \
-    'TMPDIR="$(mktemp -d)" || exit 125
+    '. /os/scripts/cleanup.sh && cleanup_init || exit 125
+    TMPDIR="${CLEANUP_DIR}"
     export TMPDIR
-    "$@"
-    status=$?
-    rm -rf -- "${TMPDIR}"
-    exit "${status}"' sh "$@"
+    "$@"' sh "$@"
 }
 
 # Prints the docker arguments that mount every vendor volume read-only, as the
@@ -1036,6 +1042,9 @@ main() {
   read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
+  disk_floor || exit
+  # Now the run's containers go with it too (shared-store R4).
+  cleanup_init "${OWN_SUFFIX-}"
   take_checkout_times
   # Every run lints every C++ host source, so its clean keys are its
   # checkout's whole list (shared-tidy-cache R2).

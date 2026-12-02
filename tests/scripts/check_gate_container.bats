@@ -110,7 +110,7 @@ started() {
 @test "dev runs its command by exec in the gate container, with its own TMPDIR" {
   GATE_READY=1
   run dev shellcheck a.sh
-  grep -q '^exec -w /os gate sh -c .*mktemp -d.*rm -rf .* sh shellcheck a.sh *$' \
+  grep -q '^exec -w /os gate sh -c .*cleanup.sh.*cleanup_init.* sh shellcheck a.sh *$' \
     <<<"$(tr '\n' ' ' <"${fake}/calls" | sed 's/  */ /g')"
 }
 

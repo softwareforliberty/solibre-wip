@@ -87,7 +87,7 @@ step::run() {
   local name="$1" kept started="${SECONDS}" status=1
   shift
   step::start "${name}"
-  kept="$(mktemp)" || return 1
+  kept="$(mktemp "${CLEANUP_DIR:-${TMPDIR:-/tmp}}/step.XXXXXX")" || return 1
   # The command runs in a subshell, as in a command substitution, and leaves
   # its status in a file, as a pipeline's first part can't set a variable.
   {
