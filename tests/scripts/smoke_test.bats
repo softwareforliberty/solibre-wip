@@ -923,6 +923,7 @@ init: mount /virtual/kernel/firmware/efi/efivars efivarfs rw|' \
 }
 
 @test "the direct boot fails when QEMU does not exit on its own" {
+  export SMOKE_UNTIL=direct
   FAKE_DIRECT_HANGS=1 TIMEOUT=2 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1001,7 +1002,8 @@ expect_passes_in_order() {
 wrong_reply_fails_only_after() {
   local label="$1" bad="$2" later="$3" first_fail
 
-  FAKE_BAD="${bad}" run scripts/smoke-test.sh
+  # The first boot alone: the whole of its session (smoke-until R7).
+  FAKE_BAD="${bad}" SMOKE_UNTIL=uefi run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
   first_fail="$(grep -m 1 '  FAIL  ' <<<"${output}")"
@@ -1089,6 +1091,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step passes on the device lines, the twelve cases and the shaped lines" {
+  export SMOKE_UNTIL='uefi:gui'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  gui"* ]]
@@ -1096,6 +1099,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step types the spec's line in a new folder and counts hidden files" {
+  export SMOKE_UNTIL='uefi:gui'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  gui"* ]]
@@ -1105,6 +1109,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails without the keyboard's device line" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_NO_KEYBOARD=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1113,6 +1118,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails without a pointer line" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_NO_POINTER=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1121,6 +1127,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails when the pointer line comes before the keyboard's" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_POINTER_FIRST=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1129,6 +1136,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R30, R41
 @test "the gui step fails when the glyph of an invalid byte is missing" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_BAD_EMPTY=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1137,6 +1145,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R30, R41
 @test "the gui step fails when a missing font file is not reported" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_MISSING_OK=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1145,6 +1154,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R32, R41
 @test "the gui step fails when the usage line is wrong" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_WRONG_USAGE=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1153,6 +1163,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R32, R41
 @test "the gui step fails when an unknown command does not exit with status 2" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_USAGE_STATUS=0 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1161,6 +1172,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R39, R41
 @test "the root listing is checked again after the gui step and fails when gui-check left a folder" {
+  export SMOKE_UNTIL='uefi:root listing after gui'
   FAKE_ROOT_LEFT_BY_GUI=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1171,6 +1183,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails when two case lines are out of order" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_SWAP=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1179,6 +1192,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails when a case failed" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_FAILED="harfbuzz kerns" run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1187,6 +1201,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails when the full run's status is not 0" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_STATUS=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1195,6 +1210,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails when the run left a file" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_FILES=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1203,6 +1219,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step waits GUI_TIMEOUT, longer than the other steps' STEP_TIMEOUT" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_DELAY=2 STEP_TIMEOUT=1 GUI_TIMEOUT=10 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
@@ -1211,6 +1228,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: gui-toolchain R41
 @test "the gui step fails when its prompt is later than GUI_TIMEOUT" {
+  export SMOKE_UNTIL='uefi:gui'
   FAKE_GUI_DELAY=3 GUI_TIMEOUT=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1219,6 +1237,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: process-identities R19
 @test "the sandbox step fails when its lines are out of order" {
+  export SMOKE_UNTIL='uefi:sandbox'
   FAKE_SANDBOX_SWAP=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1227,6 +1246,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: seat-helper-split R37
 @test "the sandbox step fails when the seventh case's line is missing" {
+  export SMOKE_UNTIL='uefi:sandbox'
   FAKE_SANDBOX_SIX=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1235,6 +1255,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: seat-helper-split R37
 @test "the sandbox step passes on seven ok lines, the last the path rules'" {
+  export SMOKE_UNTIL='uefi:sandbox'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  sandbox"* ]]
@@ -1242,6 +1263,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: process-identities R19
 @test "the sandbox step fails when sandbox-check exits non-zero" {
+  export SMOKE_UNTIL='uefi:sandbox'
   FAKE_SANDBOX_STATUS=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1250,6 +1272,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: process-identities R19
 @test "the sandbox step fails when the run left a file" {
+  export SMOKE_UNTIL='uefi:sandbox'
   FAKE_SANDBOX_FILES=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1258,6 +1281,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: process-identities R19
 @test "the sandbox step types the spec's line in a new folder and counts hidden files" {
+  export SMOKE_UNTIL='uefi:sandbox'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  sandbox"* ]]
@@ -1267,6 +1291,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: console-shell R37
 @test "a wrong reply to the history step fails it" {
+  export SMOKE_UNTIL='uefi:terminal description'
   FAKE_BAD=$'\033[A' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1277,6 +1302,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: console-shell R37
 @test "a prompt later than QUICK_TIMEOUT after Ctrl-C fails the job control step" {
+  export SMOKE_UNTIL='uefi:job control'
   QUICK_TIMEOUT=1 FAKE_INTERRUPT_DELAY=3 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1286,6 +1312,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: console-shell R37, Q2
 @test "a shell that restarts later than QUICK_TIMEOUT fails the restart step" {
+  export SMOKE_UNTIL='uefi:root listing'
   QUICK_TIMEOUT=1 FAKE_RESTART_DELAY=3 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1346,6 +1373,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: console-shell R37
 @test "the direct boot fails when a prompt appears in its log" {
+  export SMOKE_UNTIL=direct
   printf 'bash-5.3# \n' >>"${fake}/direct.log"
 
   run scripts/smoke-test.sh
@@ -1432,6 +1460,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R43
 @test "display at scale 1 writes both settings files and restarts the core" {
+  export SMOKE_UNTIL='uefi:display at scale 1'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display at scale 1"* ]]
@@ -1442,6 +1471,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R43
 @test "display at scale 1 fails when no new core appears" {
+  export SMOKE_UNTIL='uefi:scene shown'
   FAKE_NEW_CORE='' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1451,6 +1481,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R43, R44
 @test "scene shown fails when no screendump matches scene-light and keeps the last" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_NO_MATCH=scene-light STEP_TIMEOUT=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1462,6 +1493,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R1, R8, R13
 @test "display identities passes on the two helpers' and the core's status and the folder, the entries they make included" {
+  export SMOKE_UNTIL='uefi:display identities'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display identities"* ]]
@@ -1469,6 +1501,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R8
 @test "display identities fails when the helper keeps a capability" {
+  export SMOKE_UNTIL='uefi:machine keys off'
   FAKE_HELPER_CAPS=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1478,6 +1511,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: scene-workers R15
 @test "display identities fails when the helper has lost CAP_SETUID and CAP_SETGID" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_HELPER_LOST=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1486,6 +1520,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R8
 @test "display identities fails when the helper may gain privileges" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_NO_NEW_PRIVS=0 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display identities"* ]]
@@ -1493,6 +1528,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R13
 @test "display identities fails when the core is not uid 100 or has a group" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_CORE_UID=0 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  display identities"* ]]
 
@@ -1502,6 +1538,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R2
 @test "display identities fails when the seat folder has another mode" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_SEAT_MODE=drwxr-xr-x run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display identities"* ]]
@@ -1509,6 +1546,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: seat-helper-split R5
 @test "display identities fails when the device helper has no seccomp filter" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_DEVICE_SECCOMP=0 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display identities"* ]]
@@ -1516,6 +1554,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: seat-helper-split R14
 @test "display identities fails when the process helper has a seccomp filter" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_PROCESS_SECCOMP=2 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display identities"* ]]
@@ -1523,6 +1562,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: seat-helper-split R2, R34
 @test "display identities fails when the apps or the workers folder has another mode" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_APPS_MODE=drwxr-xr-x run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  display identities"* ]]
 
@@ -1532,6 +1572,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R14
 @test "display identities fails without the core's keymap message" {
+  export SMOKE_UNTIL='uefi:display identities'
   FAKE_NO_KEYMAP_LOG=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display identities"* ]]
@@ -1539,6 +1580,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R59
 @test "machine keys off passes on keys 0 0 and types the spec's line" {
+  export SMOKE_UNTIL='uefi:machine keys off'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  machine keys off"* ]]
@@ -1547,6 +1589,7 @@ wrong_reply_fails_only_after() {
 
 # Covers: display-core R59
 @test "machine keys off fails when either key is on" {
+  export SMOKE_UNTIL='uefi:machine keys off'
   FAKE_KEYS="1 0" run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  machine keys off"* ]]
 
@@ -1576,6 +1619,7 @@ qmp_with() {
 
 # Covers: display-core R15, R16
 @test "cursor follows moves the tablet to (320, 200) and matches cursor-moved in two regions" {
+  export SMOKE_UNTIL='uefi:cursor follows'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  cursor follows"* ]]
@@ -1598,6 +1642,7 @@ qmp_with() {
 
 # Covers: display-core R21
 @test "button hover moves to the middle of the button's box and compares that box" {
+  export SMOKE_UNTIL='uefi:button hover'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  button hover"* ]]
@@ -1608,6 +1653,7 @@ qmp_with() {
 
 # Covers: display-core R22
 @test "button click presses then releases the left button and matches scene-dark" {
+  export SMOKE_UNTIL='uefi:button click'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  button click"* ]]
@@ -1641,6 +1687,7 @@ qmp_with() {
 
 # Covers: display-core R23
 @test "typing sends the keys of Hi, there! then BackSpace and compares the field's box" {
+  export SMOKE_UNTIL='uefi:typing'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  typing"* ]]
@@ -1713,6 +1760,7 @@ hotplug_trace() {
 
 # Covers: display-core R12
 @test "keyboard hotplug fails when a core descriptor names a device that is gone" {
+  export SMOKE_UNTIL='uefi:keyboard hotplug'
   HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 FAKE_STALE=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1722,6 +1770,7 @@ hotplug_trace() {
 
 # Covers: display-core R12
 @test "keyboard hotplug fails when the second keyboard's text is not on screen" {
+  export SMOKE_UNTIL='uefi:keyboard hotplug'
   HOTPLUG_SETTLE=0.1 HOTPLUG_ORDER_WAIT=0.1 FAKE_NO_MATCH=typed-hotplug STEP_TIMEOUT=1 \
     run scripts/smoke-test.sh
 
@@ -1730,6 +1779,7 @@ hotplug_trace() {
 
 # Covers: display-core R29
 @test "idle core passes when the core's cpu times are equal before and after" {
+  export SMOKE_UNTIL='uefi:idle core'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  idle core"* ]]
@@ -1737,6 +1787,7 @@ hotplug_trace() {
 
 # Covers: display-core R29
 @test "idle core fails when the core used cpu time in between" {
+  export SMOKE_UNTIL='uefi:idle core'
   FAKE_CPU=7 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1745,6 +1796,7 @@ hotplug_trace() {
 
 # Covers: desktop Q8, Smoke test
 @test "idle core also holds for the desktop and its worker, the display-worker no window names" {
+  export SMOKE_UNTIL='uefi:idle core'
   run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  idle core"* ]]
   grep -qF 'for p in $(pidof_ display-worker)' "${fake}/typed"
@@ -1759,6 +1811,7 @@ hotplug_trace() {
 
 # Covers: desktop R4, R11, R70, Smoke test
 @test "desktop identity passes for uid and gid 105, no groups, no capabilities and no new privileges" {
+  export SMOKE_UNTIL='uefi:desktop identity'
   run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  desktop identity"* ]]
 
@@ -1774,6 +1827,7 @@ hotplug_trace() {
 
 # Covers: desktop R3, Smoke test
 @test "user folders passes when all seven are owned by app with mode 0700" {
+  export SMOKE_UNTIL='uefi:user folders'
   run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  user folders"* ]]
 
@@ -1798,6 +1852,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config server fails when the server holds a capability" {
+  export SMOKE_UNTIL='uefi:config server'
   FAKE_CFG_CAPS=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1806,6 +1861,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config server fails when its cpu time grew while it was idle" {
+  export SMOKE_UNTIL='uefi:config server'
   FAKE_CFG_CPU=5 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1814,6 +1870,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config fresh defaults fails when the file's mode is not 644" {
+  export SMOKE_UNTIL='uefi:config fresh defaults'
   FAKE_CFG_MODE=600 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1822,6 +1879,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config fresh defaults fails when the probe took 3 seconds" {
+  export SMOKE_UNTIL='uefi:config fresh defaults'
   FAKE_CFG_MS=3000 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1830,6 +1888,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config survives restart fails when the server's pid did not change" {
+  export SMOKE_UNTIL='uefi:config survives restart'
   FAKE_CFG_PIDS='' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1838,6 +1897,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config heals fails when the probe showed an eighth value line" {
+  export SMOKE_UNTIL='uefi:config heals'
   FAKE_CFG_EXTRA=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1846,6 +1906,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config heals fails when the kernel log has no line for the invalid value" {
+  export SMOKE_UNTIL='uefi:config heals'
   FAKE_CFG_NO_LOG=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1854,6 +1915,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config heals fails when the probe printed a line besides the seven" {
+  export SMOKE_UNTIL='uefi:config heals'
   FAKE_CFG_STRAY=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1862,6 +1924,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config migrates fails when the second sum is missing" {
+  export SMOKE_UNTIL='uefi:config migrates'
   FAKE_CFG_NO_SUM_AFTER=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1870,6 +1933,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config hand edit fails when no change event came" {
+  export SMOKE_UNTIL='uefi:config hand edit'
   FAKE_CFG_NO_EVENT=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1878,6 +1942,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config hand edit fails when the event took 3 seconds" {
+  export SMOKE_UNTIL='uefi:config hand edit'
   FAKE_CFG_MS_EDIT=3000 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1886,6 +1951,7 @@ hotplug_trace() {
 
 # Covers: config-server R61
 @test "config migrates fails when version 1's file changed" {
+  export SMOKE_UNTIL='uefi:config migrates'
   FAKE_CFG_SUM_AFTER=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -1989,6 +2055,7 @@ hotplug_trace() {
 
 # Covers: desktop R70, Smoke test
 @test "demo killed fails when the demo stays in the apps record, and files quit when Files prints a failure line" {
+  export SMOKE_UNTIL='scale2:files quit'
   export DESKTOP_ROW_SECONDS=1 DEMO_SECONDS=1 STEP_TIMEOUT=2
   FAKE_APPS_EXTRA='org.solibre.demo 83 running 1 1' run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  demo killed"* ]]
@@ -2047,6 +2114,7 @@ hotplug_trace() {
 
 # Covers: display-core Q3, R43
 @test "frame time passes within the scale 1 limits and prints what it read" {
+  export SMOKE_UNTIL='uefi:frame time'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  frame time"$'\n'* ]]
@@ -2055,6 +2123,7 @@ hotplug_trace() {
 
 # Covers: display-core Q3
 @test "frame time at scale 1 allows a partial p95 of 16.0 ms and fails 16.1" {
+  export SMOKE_UNTIL='uefi:frame time'
   FAKE_PARTIAL_1="150 8.0 16.0 20.0" run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  frame time"$'\n'* ]]
 
@@ -2064,6 +2133,7 @@ hotplug_trace() {
 
 # Covers: display-core Q3
 @test "frame time at scale 1 allows a full p95 of 100.0 ms and fails 100.1" {
+  export SMOKE_UNTIL='uefi:frame time'
   FAKE_FULL_1="15 8.0 100.0 120.0" run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  frame time"$'\n'* ]]
 
@@ -2073,6 +2143,7 @@ hotplug_trace() {
 
 # Covers: display-core Q3, R43
 @test "frame time at scale 2 allows a partial p95 of 33.0 ms and fails 33.1" {
+  export SMOKE_UNTIL='scale2:frame time at scale 2'
   FAKE_PARTIAL_2="150 8.0 33.0 40.0" run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
   [[ "${output}" == *"frame times at scale 2: partial 150 frames p95 33.0 ms"* ]]
@@ -2092,6 +2163,7 @@ hotplug_trace() {
 
 # Covers: display-core Q3, R43
 @test "frame time at scale 2 allows a full p95 of 150.0 ms and fails 150.1" {
+  export SMOKE_UNTIL='scale2:frame time at scale 2'
   FAKE_FULL_2="15 8.0 150.0 160.0" run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  frame time at scale 2"* ]]
 
@@ -2158,6 +2230,7 @@ hotplug_trace() {
 
 # Covers: display-core R33
 @test "display restarts kills the core with SIGKILL and matches scene-light again" {
+  export SMOKE_UNTIL='uefi:display restarts'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display restarts"* ]]
@@ -2168,6 +2241,7 @@ hotplug_trace() {
 
 # Covers: display-core R33
 @test "display restarts fails when no new core appears within the wait" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   FAKE_RESTART_NEW='' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -2178,6 +2252,7 @@ hotplug_trace() {
 
 # Covers: display-core R33
 @test "display restarts fails when the scene doesn't come back" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   # Scene shown and relative move compare scene-light first, and still match.
   FAKE_NO_MATCH=scene-light FAKE_MATCH_FIRST=2 STEP_TIMEOUT=1 \
     run scripts/smoke-test.sh
@@ -2189,6 +2264,7 @@ hotplug_trace() {
 
 # Covers: display-core R9, R33
 @test "seat restarts sends SIGTERM to the device helper and finds a new helper, a new core and the log line" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  seat restarts"* ]]
@@ -2197,6 +2273,7 @@ hotplug_trace() {
 
 # Covers: display-core R9, R33
 @test "seat restarts fails when the helper doesn't come back" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   FAKE_SEAT_NEW='' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -2206,6 +2283,7 @@ hotplug_trace() {
 
 # Covers: display-core R7, R9
 @test "seat restarts fails without the core's lost the device helper line in the kernel log" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   FAKE_NO_LOST_LOG=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  seat restarts"* ]]
@@ -2213,6 +2291,7 @@ hotplug_trace() {
 
 # Covers: display-core R35, R36
 @test "display falls back stops at R35's line and checks tty1's shell and that no helper or core is left" {
+  export SMOKE_UNTIL='uefi:display falls back'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display falls back"* ]]
@@ -2221,6 +2300,7 @@ hotplug_trace() {
 
 # Covers: display-core R35
 @test "display falls back passes when the line appears at the fourth kill" {
+  export SMOKE_UNTIL='uefi:display falls back'
   FAKE_FALLBACK_AFTER=4 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  display falls back"* ]]
@@ -2229,6 +2309,7 @@ hotplug_trace() {
 
 # Covers: display-core R35
 @test "display falls back fails, after four kills at most, when the line never appears" {
+  export SMOKE_UNTIL='uefi:display falls back'
   FAKE_FALLBACK_AFTER=never run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -2238,6 +2319,7 @@ hotplug_trace() {
 
 # Covers: display-core R35
 @test "display falls back fails when no bash has tty1 as its terminal" {
+  export SMOKE_UNTIL='uefi:display falls back'
   FAKE_BASH_TTY=1088 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display falls back"* ]]
@@ -2245,6 +2327,7 @@ hotplug_trace() {
 
 # Covers: display-core R35
 @test "display falls back fails when a core or a helper is still running" {
+  export SMOKE_UNTIL='uefi:display falls back'
   FAKE_CORE_LEFT=99 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  display falls back"* ]]
 
@@ -2254,6 +2337,7 @@ hotplug_trace() {
 
 # Covers: display-core R49
 @test "the root listing is checked once more after the display steps" {
+  export SMOKE_UNTIL='uefi:root listing after display'
   run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  root listing after display"* ]]
   [[ "$(wc -l <"${fake}/listings" | tr -d ' ')" -eq 3 ]]
@@ -2298,6 +2382,7 @@ abs_at() {
 
 # Covers: scene-workers R66
 @test "the five steps that end the core or a helper fail when the display has not rested" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   FAKE_NO_REST='' run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -2310,6 +2395,7 @@ abs_at() {
 
 # Covers: scene-workers R66
 @test "windows shown passes with One then Two, Two focused, and fails with Two not focused" {
+  export SMOKE_UNTIL='uefi:windows shown'
   run scripts/smoke-test.sh
   [[ "${output}" == *"  PASS  windows shown"* ]]
 
@@ -2319,6 +2405,7 @@ abs_at() {
 
 # Covers: scene-workers R15, R21, R22, R55
 @test "worker identities passes on the workers, the test clients and the runtime folder's new entries" {
+  export SMOKE_UNTIL='uefi:worker identities'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  worker identities"* ]]
@@ -2326,6 +2413,7 @@ abs_at() {
 
 # Covers: scene-workers R15, R21, R22, R55
 @test "worker identities fails for another uid, a group, a capability, no seccomp, a stray descriptor or another mode" {
+  export SMOKE_UNTIL='uefi:worker identities'
   FAKE_WORKER_UID=102 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker identities"* ]]
   FAKE_WORKER_GROUPS=5 run scripts/smoke-test.sh
@@ -2351,6 +2439,7 @@ abs_at() {
 
 # Covers: scene-workers R38
 @test "window click moves to the middle of Two's button and clicks, and matches window-click" {
+  export SMOKE_UNTIL='uefi:window click'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  window click"* ]]
@@ -2361,6 +2450,7 @@ abs_at() {
 
 # Covers: scene-workers R38
 @test "window click fails when the screen never shows the count" {
+  export SMOKE_UNTIL='uefi:window click'
   FAKE_NO_MATCH=window-click run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  window click"* ]]
@@ -2369,6 +2459,7 @@ abs_at() {
 
 # Covers: scene-workers R39
 @test "key routing sends o then k and matches key-routing" {
+  export SMOKE_UNTIL='uefi:key routing'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  key routing"* ]]
@@ -2379,6 +2470,7 @@ abs_at() {
 
 # Covers: scene-workers R39
 @test "focus by click presses at (8, 100) of One's content box, then sends x, and matches focus-click" {
+  export SMOKE_UNTIL='uefi:focus by click'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  focus by click"* ]]
@@ -2389,6 +2481,7 @@ abs_at() {
 
 # Covers: scene-workers R40
 @test "window move presses on One's title bar, moves 300 pixels down in ten steps and releases" {
+  export SMOKE_UNTIL='uefi:window move'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  window move"* ]]
@@ -2399,6 +2492,7 @@ abs_at() {
 
 # Covers: scene-workers R40
 @test "window move fails when the record does not show One 300 pixels lower" {
+  export SMOKE_UNTIL='uefi:window move'
   FAKE_MOVED=200 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  window move"* ]]
@@ -2406,6 +2500,7 @@ abs_at() {
 
 # Covers: scene-workers R45, R47
 @test "worker killed sends SIGKILL to One's worker, clicks Two, and finds the core's log line within 2 seconds of the kill" {
+  export SMOKE_UNTIL='uefi:worker killed'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  worker killed"* ]]
@@ -2417,6 +2512,7 @@ abs_at() {
 
 # Covers: scene-workers R45, R47
 @test "worker killed fails without the log line, with it more than 2 seconds after the kill, or with the same worker or another core" {
+  export SMOKE_UNTIL='uefi:worker killed'
   FAKE_NO_KILL_LOG='' run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker killed"* ]]
   FAKE_LOGGED=5201 run scripts/smoke-test.sh
@@ -2431,6 +2527,7 @@ abs_at() {
 
 # Covers: scene-workers R44, R45
 @test "worker stuck stops Two's worker, clicks both buttons, and finds Two unresponsive, then back with a new worker and the old one gone" {
+  export SMOKE_UNTIL='uefi:worker stuck'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  worker stuck"* ]]
@@ -2441,6 +2538,7 @@ abs_at() {
 
 # Covers: scene-workers R44, R45
 @test "worker stuck fails when Two is never marked, comes back with the same worker or the core changes" {
+  export SMOKE_UNTIL='uefi:worker stuck'
   FAKE_NO_STUCK_MARK=1 STUCK_MARK_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker stuck"* ]]
   FAKE_STUCK_SAME_PID=82 WORKER_BACK_SECONDS=1 run scripts/smoke-test.sh
@@ -2451,6 +2549,7 @@ abs_at() {
 
 # Covers: scene-workers R28
 @test "theme to a stopped app stops Two's test client, clicks the card's button and matches stopped-light" {
+  export SMOKE_UNTIL='uefi:theme to a stopped app'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  theme to a stopped app"* ]]
@@ -2460,6 +2559,7 @@ abs_at() {
 
 # Covers: scene-workers R31, R42
 @test "app killed kills One's test client and closes its window with the close button once it is unresponsive" {
+  export SMOKE_UNTIL='uefi:app killed'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  app killed"* ]]
@@ -2470,6 +2570,7 @@ abs_at() {
 
 # Covers: scene-workers R31, R42
 @test "app killed fails when One is never marked, is never removed, or its worker stays" {
+  export SMOKE_UNTIL='uefi:app killed'
   FAKE_NO_APP_MARK=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  app killed"* ]]
   FAKE_NOT_GONE=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
@@ -2480,6 +2581,7 @@ abs_at() {
 
 # Covers: scene-workers R41
 @test "forced close clicks Two's close button with its app stopped, then continues the app and finds it ended" {
+  export SMOKE_UNTIL='uefi:forced close'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  forced close"* ]]
@@ -2489,6 +2591,7 @@ abs_at() {
 
 # Covers: scene-workers R41
 @test "forced close fails when Two stays, or its worker or its test client stays" {
+  export SMOKE_UNTIL='uefi:forced close'
   FAKE_NOT_GONE=1 FORCED_CLOSE_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  forced close"* ]]
   FAKE_PROCESS=alive run scripts/smoke-test.sh
@@ -2497,6 +2600,7 @@ abs_at() {
 
 # Covers: scene-workers R13, R48
 @test "windows return kills the core and finds a new one, no old worker or test client, and scene-light again" {
+  export SMOKE_UNTIL=uefi
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  windows return"* ]]
@@ -2507,6 +2611,7 @@ abs_at() {
 
 # Covers: scene-workers R13, R48
 @test "windows return, display restarts and seat restarts fail when an old worker or test client remains" {
+  export SMOKE_UNTIL='uefi:seat restarts'
   FAKE_LEFT=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  windows return"* ]]
@@ -2525,6 +2630,7 @@ abs_at() {
 
 # Covers: seat-helper-split R17, R34
 @test "device helper killed kills the device helper, moves and clicks, then kills Two's worker, comparing Two's frame alone" {
+  export SMOKE_UNTIL='uefi:device helper killed'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  device helper killed"* ]]
@@ -2538,6 +2644,7 @@ abs_at() {
 
 # Covers: seat-helper-split R18, R34
 @test "process helper killed kills the process helper, moves and clicks, then kills Two's worker, comparing Two's frame alone" {
+  export SMOKE_UNTIL='uefi:process helper killed'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  process helper killed"* ]]
@@ -2557,6 +2664,7 @@ abs_at() {
 
 # Covers: seat-helper-split R17, R34
 @test "the helper rows fail when no new helper comes" {
+  export SMOKE_UNTIL='uefi:process helper killed'
   FAKE_NEW_HELPER='' run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
@@ -2565,6 +2673,7 @@ abs_at() {
 
 # Covers: seat-helper-split R17, R18, R34
 @test "the helper rows fail when the core's pid changes, or when the other helper's does" {
+  export SMOKE_UNTIL='uefi:process helper killed'
   FAKE_CORE_MOVES=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
   [[ "${output}" == *"  FAIL  process helper killed"* ]]
@@ -2578,6 +2687,7 @@ abs_at() {
 
 # Covers: seat-helper-split R22, R34
 @test "the helper rows fail without init's ended by signal 9 line" {
+  export SMOKE_UNTIL='uefi:process helper killed'
   FAKE_NO_SIGNAL_LINE='' run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
@@ -2586,6 +2696,7 @@ abs_at() {
 
 # Covers: seat-helper-split R17, R34
 @test "the helper rows fail when the core logs that it lost a helper" {
+  export SMOKE_UNTIL='uefi:process helper killed'
   FAKE_LOST_LINE=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
@@ -2594,6 +2705,7 @@ abs_at() {
 
 # Covers: seat-helper-split R17, R34
 @test "device helper killed fails when the new helper's event devices are not the core's" {
+  export SMOKE_UNTIL='uefi:device helper killed'
   FAKE_HELPER_EVENTS=/x/event1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
 
@@ -2603,6 +2715,7 @@ abs_at() {
 
 # Covers: seat-helper-split R17, R18, R34
 @test "the helper rows fail when Two's worker is not restarted, or its frame is not the reference" {
+  export SMOKE_UNTIL='uefi:process helper killed'
   FAKE_TWO_SAME=1 WORKER_BACK_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  device helper killed"* ]]
 
@@ -2613,6 +2726,7 @@ abs_at() {
 
 # Covers: scene-workers R40, R41
 @test "window close clicks One's close button and finds One gone, its worker and test client ended and no failed exit in the log" {
+  export SMOKE_UNTIL='uefi:window close'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  window close"* ]]
@@ -2621,6 +2735,7 @@ abs_at() {
 
 # Covers: scene-workers R40, R41
 @test "window close fails when One stays, its test client stays or the client reported a failed exit" {
+  export SMOKE_UNTIL='uefi:window close'
   FAKE_NOT_GONE=1 CLOSE_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  window close"* ]]
   FAKE_CLIENT_FAILED=1 run scripts/smoke-test.sh
@@ -2629,6 +2744,7 @@ abs_at() {
 
 # Covers: scene-workers R35
 @test "display falls back also fails when a process still runs as the core, a worker or an app" {
+  export SMOKE_UNTIL='uefi:display falls back'
   FAKE_STRAY=101 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  display falls back"* ]]
@@ -2636,6 +2752,7 @@ abs_at() {
 
 # Covers: desktop R70, Smoke test
 @test "display falls back also fails when a process still runs as the desktop, uid 105" {
+  export SMOKE_UNTIL='uefi:display falls back'
   run scripts/smoke-test.sh
   grep -qF '100|101|102|105)' "${fake}/typed"
 
@@ -2645,6 +2762,7 @@ abs_at() {
 
 # Covers: desktop R70, Smoke test
 @test "display falls back, display restarts and seat restarts check the desktop's processes" {
+  export SMOKE_UNTIL='uefi:display falls back'
   run scripts/smoke-test.sh
   [[ "${status}" -eq 0 ]]
   # The restarts record the desktop with the workers and the test clients.
@@ -2712,6 +2830,7 @@ demo_references() {
 
 # Covers: toolkit-demo R71
 @test "demo shown fails when the screen never matches within its seconds" {
+  export SMOKE_UNTIL='scale2:demo hover'
   FAKE_NO_MATCH=demo-shown DEMO_SHOWN_SECONDS=1 run scripts/smoke-test.sh
 
   [[ "${status}" -eq 1 ]]
@@ -2798,6 +2917,7 @@ demo_references() {
 
 # Covers: toolkit-demo R71
 @test "demo resize fails when the record's size does not shrink by 400 by 200" {
+  export SMOKE_UNTIL='scale2:demo resize'
   FAKE_NO_RESIZE=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  demo resize"* ]]
@@ -2805,6 +2925,7 @@ demo_references() {
 
 # Covers: toolkit-demo R71
 @test "demo animates takes three dumps, passes when the progress box moves and nothing else does" {
+  export SMOKE_UNTIL='scale2:demo animates'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  demo animates"* ]]
@@ -2815,6 +2936,7 @@ demo_references() {
 
 # Covers: toolkit-demo R71
 @test "demo animates fails when the progress box stays still, or when something outside it and the digits field moves" {
+  export SMOKE_UNTIL='scale2:demo animates'
   FAKE_PROGRESS_STILL=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  demo animates"* ]]
 
@@ -2824,6 +2946,7 @@ demo_references() {
 
 # Covers: toolkit-demo Q4
 @test "worker frame times passes with 100 partial frames at a p95 of 33.0 ms and 5 full frames at 150.0 ms" {
+  export SMOKE_UNTIL='scale2:worker frame times'
   FAKE_WORKER_PARTIAL_2="100 9.0 33.0 40.0" FAKE_WORKER_FULL_2="5 60.0 150.0 160.0" \
     run scripts/smoke-test.sh
 
@@ -2833,6 +2956,7 @@ demo_references() {
 
 # Covers: toolkit-demo Q4
 @test "worker frame times fails with 99 partial or 4 full frames, naming the count" {
+  export SMOKE_UNTIL='scale2:worker frame times'
   FAKE_WORKER_PARTIAL_2="99 9.0 21.5 40.0" run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker frame times"* ]]
   [[ "${output}" == *"worker frame times: partial 99 frames"* ]]
@@ -2844,6 +2968,7 @@ demo_references() {
 
 # Covers: toolkit-demo Q4
 @test "worker frame times fails past a partial p95 of 33.0 ms or a full p95 of 150.0 ms" {
+  export SMOKE_UNTIL='scale2:worker frame times'
   FAKE_WORKER_PARTIAL_2="120 9.0 33.1 40.0" run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker frame times"* ]]
 
@@ -2853,12 +2978,14 @@ demo_references() {
 
 # Covers: toolkit-demo Q4
 @test "worker frame times fails when the record has no readable worker lines" {
+  export SMOKE_UNTIL='scale2:worker frame times'
   FAKE_WORKER_PARTIAL_2="none" FAKE_WORKER_FULL_2="none" run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  worker frame times"* ]]
 }
 
 # Covers: toolkit-demo R48, R49, R71
 @test "demo frozen stops the demo, holds a press on Count until the record marks it, releases, clicks 4 pixels in from the field's edge, types abc and turns the wheel ten notches" {
+  export SMOKE_UNTIL=scale2
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  demo frozen"* ]]
@@ -2886,6 +3013,7 @@ demo_references() {
 
 # Covers: toolkit-demo R48, R71
 @test "demo frozen fails when the record never marks the demo within its seconds" {
+  export SMOKE_UNTIL='scale2:demo frozen'
   FAKE_NEVER_MARKED=1 DEMO_MARK_SECONDS=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  demo frozen"* ]]
@@ -2893,6 +3021,7 @@ demo_references() {
 
 # Covers: toolkit-demo R71
 @test "demo frozen fails when a screen does not match" {
+  export SMOKE_UNTIL='scale2:demo frozen'
   FAKE_NO_MATCH=frozen-scrolled DEMO_SECONDS=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  demo frozen"* ]]
@@ -2900,6 +3029,7 @@ demo_references() {
 
 # Covers: toolkit-demo R49, R71
 @test "demo resumes continues the demo, then waits for ok and the resumed window" {
+  export SMOKE_UNTIL='scale2:demo resumes'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  demo resumes"* ]]
@@ -2909,6 +3039,7 @@ demo_references() {
 
 # Covers: toolkit-demo R49, R71
 @test "demo resumes fails when the record stays not responding" {
+  export SMOKE_UNTIL='scale2:demo resumes'
   FAKE_NO_RESUME=1 DEMO_SECONDS=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  demo resumes"* ]]
@@ -2916,6 +3047,7 @@ demo_references() {
 
 # Covers: toolkit-demo R48, R53, R71
 @test "demo freeze button clicks freeze's middle and nothing more, and sees not-responding and then ok" {
+  export SMOKE_UNTIL='scale2:demo freeze button'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  demo freeze button"* ]]
@@ -2928,6 +3060,7 @@ demo_references() {
 
 # Covers: toolkit-demo R48, R71
 @test "demo freeze button fails when the demo is never marked, and when it never recovers" {
+  export SMOKE_UNTIL='scale2:demo freeze button'
   FAKE_NO_FREEZE_MARK=1 DEMO_FREEZE_MARK_SECONDS=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  demo freeze button"* ]]
 
@@ -2937,6 +3070,7 @@ demo_references() {
 
 # Covers: toolkit-demo R49, R71
 @test "demo killed kills the demo, moves over Count and clicks the close button of the unresponsive window, which goes with its worker" {
+  export SMOKE_UNTIL='scale2:demo killed'
   run scripts/smoke-test.sh
 
   [[ "${output}" == *"  PASS  demo killed"* ]]
@@ -2950,6 +3084,7 @@ demo_references() {
 
 # Covers: toolkit-demo R49, R71
 @test "demo killed fails when the window is not gone within its seconds" {
+  export SMOKE_UNTIL='scale2:demo killed'
   FAKE_NOT_GONE=1 DEMO_SECONDS=1 run scripts/smoke-test.sh
 
   [[ "${output}" == *"  FAIL  demo killed"* ]]
@@ -3107,4 +3242,87 @@ with_clock() {
     printf 'the second click came %s s after the first was released\n' "${gap}" >&2
     return 1
   }
+}
+
+# Covers: smoke-until R1
+@test "an empty stop point runs all three boots" {
+  SMOKE_UNTIL='' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(wc -l <"${fake}/invocations" | tr -d ' ')" -eq 3 ]]
+}
+
+# Covers: smoke-until R2
+@test "a stop point naming a boot runs that boot alone" {
+  SMOKE_UNTIL=direct run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cut -d ' ' -f 1 "${fake}/invocations")" == direct ]]
+  [[ "${output}" == *"=== smoke test: direct boot ==="* ]]
+  [[ "${output}" != *"UEFI boot"* ]]
+  [[ "${output}" == *"  PASS  QEMU exits on its own"* ]]
+  [[ "${output}" == *"all checks passed" ]]
+}
+
+# Covers: smoke-until R3
+@test "a stop point at a UEFI row runs up to that row, then the log checks" {
+  SMOKE_UNTIL='uefi:runs as uid 0' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(wc -l <"${fake}/invocations" | tr -d ' ')" -eq 1 ]]
+  [[ "${output}" == *"  PASS  bash 5.3 unpatched"* ]]
+  [[ "${output}" == *"  PASS  runs as uid 0"* ]]
+  [[ "${output}" != *"environment"* ]]
+  [[ "${output}" != *"powers off"* ]]
+  [[ "${output}" == *"  PASS  kernel booted"* ]]
+  [[ "${output}" == *"all checks passed" ]]
+}
+
+# Covers: smoke-until R3
+@test "a stop point at a scale-2 row runs only the scale-2 boot, up to that row" {
+  SMOKE_UNTIL='scale2:desktop shown' run scripts/smoke-test.sh
+
+  [[ "$(wc -l <"${fake}/invocations" | tr -d ' ')" -eq 1 ]]
+  grep -q 'xres=2560' "${fake}/invocations"
+  [[ "${output}" == *"  PASS  desktop shown"* ]]
+  [[ "${output}" != *"dock launch"* ]]
+  [[ "${output}" != *"bash 5.3 unpatched"* ]]
+}
+
+# Covers: smoke-until R4
+@test "a stop point at a direct row reports the rows up to it and no more" {
+  SMOKE_UNTIL='direct:library listing' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"  PASS  no boot loader entry"* ]]
+  [[ "${output}" == *"  PASS  library listing"* ]]
+  [[ "${output}" != *"banner"* ]]
+  [[ "${output}" != *"no shell"* ]]
+  [[ "${output}" != *"QEMU exits on its own"* ]]
+}
+
+# Covers: smoke-until R5
+@test "a part run that fails prints the logs of the boots that ran only" {
+  grep -v 'mount /system/boot' "${fake}/uefi.log" >"${fake}/uefi.new"
+  mv "${fake}/uefi.new" "${fake}/uefi.log"
+
+  SMOKE_UNTIL='uefi:runs as uid 0' run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"--- UEFI serial output ---"* ]]
+  [[ "${output}" != *"--- scale 2 serial output ---"* ]]
+  [[ "${output}" != *"--- direct serial output ---"* ]]
+  [[ "${output}" == *"SMOKE TEST FAILED" ]]
+}
+
+# Covers: smoke-until R6
+@test "a stop point that names no boot or no row of its boot fails at once" {
+  local point
+  for point in nothing 'uefi:no such row' 'direct:worker identities' \
+    'scale2:runs as uid 0'; do
+    SMOKE_UNTIL="${point}" run scripts/smoke-test.sh
+    [[ "${status}" -eq 2 ]]
+    [[ "${output}" == *"SMOKE_UNTIL"*"${point#*:}"* ]]
+  done
+  [[ ! -e "${fake}/invocations" ]]
 }

@@ -244,6 +244,63 @@ failed=0
 run_start=0
 boot_start=0
 row_start=0
+# The stop point (smoke-until R2 to R4), from SMOKE_UNTIL: the boot to run
+# alone, and the row to stop after; empty to run everything.
+until_boot=""
+until_row=""
+
+#######################################
+# Read the stop point from SMOKE_UNTIL, <boot> or <boot>:<row>, and exit with
+# status 2 when it names no boot, or no row of its boot (smoke-until R6).
+# Globals:
+#   SMOKE_UNTIL
+#   until_boot (set)
+#   until_row (set)
+#######################################
+read_stop_point() {
+  local point="${SMOKE_UNTIL:-}" rows=() row
+  [[ -n "${point}" ]] || return 0
+  until_boot="${point%%:*}"
+  [[ "${point}" != *:* ]] || until_row="${point#*:}"
+  case "${until_boot}" in
+    uefi) rows=("shell prompt|" "${SESSION_STEPS[@]}") ;;
+    scale2) rows=("shell prompt|" "${SCALE2_STEPS[@]}") ;;
+    direct) rows=("${DIRECT_CHECKS[@]}") ;;
+    *)
+      printf 'smoke test: SMOKE_UNTIL names no boot: %s\n' "${point}" >&2
+      exit 2
+      ;;
+  esac
+  [[ -n "${until_row}" ]] || return 0
+  for row in "${rows[@]}"; do
+    [[ "${row%%|*}" != "${until_row}" ]] || return 0
+  done
+  printf 'smoke test: SMOKE_UNTIL names no %s row: %s\n' "${until_boot}" \
+    "${until_row}" >&2
+  exit 2
+}
+
+#######################################
+# Succeed when the run includes the boot named.
+# Globals:
+#   until_boot
+# Arguments:
+#   The boot: uefi, scale2 or direct.
+#######################################
+runs_boot() {
+  [[ -z "${until_boot}" || "${until_boot}" == "$1" ]]
+}
+
+#######################################
+# Succeed when the run stops after the row named.
+# Globals:
+#   until_row
+# Arguments:
+#   The row's label.
+#######################################
+stops_after() {
+  [[ -n "${until_row}" && "$1" == "${until_row}" ]]
+}
 
 #######################################
 # The clock the smoke test's times read, in whole seconds. A test replaces it.
@@ -376,6 +433,10 @@ run_checks() {
   tr -d '\r' <"${log}" >"${log}.text"
   for check in "$@"; do
     run_check "${check%%|*}" "${check#*|}" "${log}.text"
+    # The direct boot's checks are its rows (smoke-until R4).
+    if [[ "${until_boot}" == direct ]] && stops_after "${check%%|*}"; then
+      return 0
+    fi
   done
   if grep -qF 'init: error:' "${log}.text"; then
     printf '  FAIL  no init error  (expected: no line with init: error:)\n'
@@ -746,6 +807,7 @@ run_session() {
     report_step "shell prompt" 1
     status=1
   fi
+  ! stops_after "shell prompt" || return 0
   for entry in "$@"; do
     rest="${entry#*|}"
     step="${rest%%|*}"
@@ -755,6 +817,7 @@ run_session() {
       "${step}" || status=1
     fi
     report_step "${entry%%|*}" "${status}" "${kind}"
+    ! stops_after "${entry%%|*}" || return 0
   done
 }
 
@@ -809,7 +872,56 @@ uefi_boot() {
   end_boot "${name}"
 }
 
+#######################################
+# The direct boot: start QEMU on the kernel and initramfs of the build, with
+# a fresh copy of the disk, check its log, and check it shows no shell and
+# exits on its own, unless the run stops at one of its checks.
+# Globals:
+#   BUILD_DIR
+#   CMDLINE_FILE
+#   DIRECT_CHECKS
+#   DIRECT_STOP
+#   exited_on_own
+#   failed
+#   until_row
+#######################################
+direct_boot() {
+  copy_image "${scratch}/direct.img"
+  start_boot
+  boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/direct.img" \
+    --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
+    --cmdline-file "${CMDLINE_FILE}" --append poweroff
+  run_checks "${scratch}/direct.log" "${DIRECT_CHECKS[@]}"
+  if [[ -z "${until_row}" ]]; then
+    if grep -qF -- "${SESSION_PROMPT}" "${scratch}/direct.log"; then
+      echo "  FAIL  no shell  (expected: no prompt in the log)"
+      failed=1
+    else
+      echo "  PASS  no shell"
+    fi
+    if ((exited_on_own == 1)); then
+      echo "  PASS  QEMU exits on its own"
+    else
+      echo "  FAIL  QEMU exits on its own  (expected: exit before TIMEOUT)"
+      failed=1
+    fi
+  fi
+  end_boot direct
+}
+
+#######################################
+# Print a boot's serial log under its heading, when the boot ran.
+# Arguments:
+#   The heading's name, and the log.
+#######################################
+print_log() {
+  [[ -e "$2" ]] || return 0
+  printf -- '--- %s serial output ---\n' "$1"
+  cat -- "$2"
+}
+
 main() {
+  read_stop_point
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1
   trap cleanup EXIT
@@ -817,42 +929,26 @@ main() {
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
   run_start="$(smoke_now)"
 
-  echo "=== smoke test: UEFI boot ==="
-  uefi_boot uefi 1 "${SESSION_STEPS[@]}"
-
-  echo "=== smoke test: UEFI boot at scale 2 ==="
-  uefi_boot scale2 2 "${SCALE2_STEPS[@]}"
-
-  copy_image "${scratch}/direct.img"
-
-  echo "=== smoke test: direct boot ==="
-  start_boot
-  boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/direct.img" \
-    --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
-    --cmdline-file "${CMDLINE_FILE}" --append poweroff
-  run_checks "${scratch}/direct.log" "${DIRECT_CHECKS[@]}"
-  if grep -qF -- "${SESSION_PROMPT}" "${scratch}/direct.log"; then
-    echo "  FAIL  no shell  (expected: no prompt in the log)"
-    failed=1
-  else
-    echo "  PASS  no shell"
+  if runs_boot uefi; then
+    echo "=== smoke test: UEFI boot ==="
+    uefi_boot uefi 1 "${SESSION_STEPS[@]}"
   fi
-  if ((exited_on_own == 1)); then
-    echo "  PASS  QEMU exits on its own"
-  else
-    echo "  FAIL  QEMU exits on its own  (expected: exit before TIMEOUT)"
-    failed=1
+
+  if runs_boot scale2; then
+    echo "=== smoke test: UEFI boot at scale 2 ==="
+    uefi_boot scale2 2 "${SCALE2_STEPS[@]}"
   fi
-  end_boot direct
+
+  if runs_boot direct; then
+    echo "=== smoke test: direct boot ==="
+    direct_boot
+  fi
   print_totals
 
   if ((failed != 0)); then
-    echo "--- UEFI serial output ---"
-    cat -- "${scratch}/uefi.log"
-    echo "--- scale 2 serial output ---"
-    cat -- "${scratch}/scale2.log"
-    echo "--- direct serial output ---"
-    cat -- "${scratch}/direct.log"
+    print_log UEFI "${scratch}/uefi.log"
+    print_log 'scale 2' "${scratch}/scale2.log"
+    print_log direct "${scratch}/direct.log"
     echo "SMOKE TEST FAILED"
     exit 1
   fi

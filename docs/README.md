@@ -69,5 +69,6 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [process-identities](specs/process-identities/)
 - [scene-workers](specs/scene-workers/)
 - [seat-helper-split](specs/seat-helper-split/)
+- [smoke-until](specs/smoke-until/)
 - [test-scaffolding](specs/test-scaffolding/)
 - [toolkit-demo](specs/toolkit-demo/)
