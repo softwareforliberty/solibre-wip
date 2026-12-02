@@ -214,6 +214,7 @@ snapshot() {
   [[ "$(cat "${work}/err")" == "error: thing 1: cannot download ${missing}" ]]
 }
 
+# Covers: shared-store R13
 @test "an interrupted extraction leaves no stamp and the next run fetches (R4)" {
   fake tar <<'EOF'
 #!/bin/sh
