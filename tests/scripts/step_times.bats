@@ -61,7 +61,7 @@ failing_step() {
 @test "the slowest steps print slowest first, ten at most, after the run's seconds" {
   local count
   for count in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    # shellcheck disable=SC2034 # step::print_slowest reads it.
+    # shellcheck disable=SC2034,SC2030 # step::print_slowest reads it.
     step_seconds["step ${count}"]="${count}"
   done
   SECONDS=100
@@ -73,4 +73,21 @@ failing_step() {
   [[ "${lines[2]}" == 'took: 11 s step 11' ]]
   [[ "${lines[10]}" == 'took: 3 s step 3' ]]
   [[ "${#lines[@]}" -eq 11 ]]
+}
+
+@test "a step run with its output kept prints its start, then its end and output, and gives its status" {
+  run step::run 'a step' sh -c 'echo why; exit 3'
+
+  [[ "${status}" -eq 3 ]]
+  [[ "${lines[0]}" =~ ^${stamp}\ start:\ a\ step$ ]]
+  [[ "${lines[1]}" =~ ^${stamp}\ ==\>\ a\ step\ failed\ \([0-9]+\ s\):$ ]]
+  [[ "${lines[2]}" == why ]]
+}
+
+@test "a passing step run hides its output and keeps its seconds for the slowest steps" {
+  step::run 'a step' echo hidden >"${BATS_TEST_TMPDIR}/out"
+
+  [[ "$(<"${BATS_TEST_TMPDIR}/out")" != *hidden* ]]
+  # shellcheck disable=SC2031 # This test's own steps.
+  [[ "${step_seconds["a step"]}" == 0 ]]
 }

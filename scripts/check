@@ -420,14 +420,8 @@ trap 'rm -rf -- "${BACKGROUND_DIR}"' EXIT
 # keeps its seconds in step_seconds. The containers it starts are named after
 # it (R15), through CHECK_NAME.
 check() {
-  local name="$1" output started="${SECONDS}" status=0
   local CHECK_NAME="$1"
-  shift
-  step::start "${name}"
-  output="$("$@" 2>&1)" || status=$?
-  step::report "${name}" "${status}" "${started}" "${output}"
-  step_seconds["${name}"]=$((SECONDS - started))
-  ((status == 0)) || failed+=("${name}")
+  step::run "$@" || failed+=("$1")
 }
 
 # The names and process ids of the background checks, in the order started.

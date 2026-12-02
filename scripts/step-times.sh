@@ -72,6 +72,27 @@ step::timed() {
 }
 
 #######################################
+# Run a step with its output kept back: print its start line, then its end
+# line, the time lines of the steps inside it when it passed, and its output
+# when it failed, and keep its seconds in step_seconds.
+# Globals:
+#   step_seconds
+# Arguments:
+#   The step's name, then the command.
+# Returns:
+#   The command's status.
+#######################################
+step::run() {
+  local name="$1" output started="${SECONDS}" status=0
+  shift
+  step::start "${name}"
+  output="$("$@" 2>&1)" || status=$?
+  step::report "${name}" "${status}" "${started}" "${output}"
+  step_seconds["${name}"]=$((SECONDS - started))
+  return "${status}"
+}
+
+#######################################
 # Print the end line of a step run with its output captured: when it passed,
 # then the time lines of the steps inside it; when it failed, then its
 # output.

@@ -197,15 +197,9 @@ failed=()
 # lines (the lines it appended to RESULTS), indented, either way. It keeps its
 # seconds in step_seconds.
 check() {
-  local name="$1" output started="${SECONDS}" status=0
   local CHECK_NAME="$1"
-  shift
   : >"${RESULTS}"
-  step::start "${name}"
-  output="$("$@" 2>&1)" || status=$?
-  step::report "${name}" "${status}" "${started}" "${output}"
-  step_seconds["${name}"]=$((SECONDS - started))
-  ((status == 0)) || failed+=("${name}")
+  step::run "$@" || failed+=("$1")
   sed -e 's/^/  /' "${RESULTS}"
 }
 
