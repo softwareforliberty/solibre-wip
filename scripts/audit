@@ -243,6 +243,34 @@ set_names() {
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
 }
 
+# Refuses to go on when the host disk or Docker's is under the floor, before
+# anything starts a container (shared-store R1).
+# Globals:
+#   IMAGE, SCRIPTS_DIR
+disk_floor() {
+  sh "${SCRIPTS_DIR}/disk-floor.sh" "${IMAGE}"
+}
+
+# Starts a run of the audit or of scan-dev-image: the names, the floor, then
+# the run's cleanup, which gives back what only the audit makes: the file the
+# disk manifest check changes, and the folders of the shell coverage run and
+# the mutation tests (shared-store R4, R9). The checks run in subshells, so
+# these are registered here, not where they are made. It makes the file the
+# checks append their result lines to.
+# Globals:
+#   CLEANUP_DIR, COVERAGE_PARTS, PATHS_BACKUP, RESULTS (set)
+start_run() {
+  set_names
+  disk_floor || exit
+  cleanup_init "${CHECKOUT_SUFFIX}"
+  RESULTS="${CLEANUP_DIR}/results"
+  : >"${RESULTS}"
+  PATHS_BACKUP="${CLEANUP_DIR}/paths.kdl"
+  cleanup_call restore_paths
+  cleanup_path "${PWD}/${COVERAGE_PARTS}"
+  cleanup_path "${PWD}/mutants"
+}
+
 # Prints the name of a container the audit starts (gate-speed R15): after
 # the check running, if any, and the detail given, or CONTAINER_DETAIL,
 # such as the program a mutation run is for, with the audit's pid and the
@@ -404,7 +432,7 @@ vendor_pristine() {
 # toybox, the kernel headers or the image. Prints the log when it fails.
 no_change_build() {
   local log status=0
-  log="$(mktemp)"
+  log="$(mktemp "${CLEANUP_DIR}/build.XXXXXX")"
   make build >"${log}" 2>&1 || status=$?
   if ((status == 0)); then
     scripts/check-lines.sh build-steps "${log}" || status=$?
@@ -493,11 +521,18 @@ mutation_tests() {
       | sed -e 's|/__init__\.py$||' -e 's|\.py$||' -e 's|/|.|g' -e 's|$|.*|'
   )
   ((${#modules[@]} > 0)) || return 0
+  local status=0
   dev rm -rf mutants
-  dev "${VENV}/mutmut" run "${modules[@]}" >/dev/null
-  dev "${VENV}/mutmut" results
-  dev "${VENV}/mutmut" export-cicd-stats
-  dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
+  {
+    dev "${VENV}/mutmut" run "${modules[@]}" >/dev/null \
+      && dev "${VENV}/mutmut" results \
+      && dev "${VENV}/mutmut" export-cicd-stats \
+      && dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
+  } || status=$?
+  # The mutants have been scored, or the run failed: the copies go either way
+  # (R9).
+  dev rm -rf mutants
+  return "${status}"
 }
 
 # Prints each coverage container's shard, report folder, bats file and name
@@ -550,6 +585,8 @@ shell_coverage() {
       "$1" env TEST_SHELL=bash kcov --include-path=/os/scripts "$4" bats "$5"' \
     "${PWD}" "${IMAGE}" "${STEP_TIMES_LIB}" || return 1
   dev_offline kcov --merge "${COVERAGE_DIR}" "${parts[@]}" || return 1
+  # The parts have been merged: they are no use now (R9).
+  rm -rf -- "${COVERAGE_PARTS}"
   dev_offline --read-only "${VENV}/python" /os/scripts/coverage_summary.py \
     "${COVERAGE_DIR}" >>"${RESULTS}"
 }
@@ -691,7 +728,7 @@ c_mutation_tests() {
   # MULL_JOBS programs at once, each writing its result lines to a file of
   # its own, which are added to RESULTS in the programs' order at the end.
   local parts
-  parts="$(mktemp -d)" || return 1
+  parts="$(mktemp -d "${CLEANUP_DIR}/parts.XXXXXX")" || return 1
   for index in "${!programs[@]}"; do
     while (($(jobs -rp | wc -l) >= MULL_JOBS)); do
       wait -n || true
@@ -758,11 +795,7 @@ gate_step() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
-  set_names
-  RESULTS="${CLEANUP_DIR}/results"
-  : >"${RESULTS}"
-  PATHS_BACKUP="${CLEANUP_DIR}/paths.kdl"
-  cleanup_call restore_paths
+  start_run
 
   gate_step
   check 'build' make build

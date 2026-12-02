@@ -44,6 +44,7 @@ case "$*" in
     esac ;;
   *"mull_score.py score"*)
     printf 'result for %s\n' "$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')" ;;
+  *"mutmut run"*) [ -z "${MUTMUT_FAILS:-}" ] || exit 1 ;;
   *kcov*) [ -z "${KCOV_FAILS:-}" ] || exit 1 ;;
   *_udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || exit 1 ;;
   *_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || exit 1 ;;
@@ -1383,4 +1384,81 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
 @test "the audit ends with its slowest steps" {
   run grep -A1 '^  check .process helper tests' "${audit}"
   [[ "${lines[1]}" == '  step::print_slowest' ]]
+}
+
+# Covers: shared-store R9
+@test "the shell coverage run removes its parts once it has merged them" {
+  audit_function shell_coverage
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${work}/repo/build/coverage/shell-parts" ]]
+  run grep -c 'kcov --merge' "${DOCKER_LOG}"
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: shared-store R9
+@test "the mutation tests remove their copies once they have scored them, or failed" {
+  audit_function mutation_tests
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c 'rm -rf mutants' "${DOCKER_LOG}")" -eq 2 ]]
+  [[ "$(tail -n 1 "${DOCKER_LOG}")" == *"rm -rf mutants" ]]
+
+  : >"${DOCKER_LOG}"
+  export MUTMUT_FAILS=1
+  audit_function mutation_tests
+  [[ "${status}" -ne 0 ]]
+  [[ "$(tail -n 1 "${DOCKER_LOG}")" == *"rm -rf mutants" ]]
+}
+
+# Runs a script that sources the audit, starts a run, makes what only the
+# audit makes, changes the file the disk manifest check changes, and ends as
+# the argument says.
+run_started() {
+  mkdir -p "${work}/repo/config"
+  printf 'original\n' >"${work}/repo/config/paths.kdl"
+  cat >"${work}/started.bash" <<SCRIPT
+cd "${work}/repo" && PATH="${work}/bin:\$PATH" && source "${audit}"
+start_run
+printf '%s' "\${CLEANUP_DIR}" >"${work}/dir"
+mkdir -p mutants build/coverage/shell-parts
+: >"\${CLEANUP_DIR}/a-temporary-file"
+cp config/paths.kdl "\${PATHS_BACKUP}"
+printf 'changed\n' >config/paths.kdl
+$1
+SCRIPT
+  SOLIBRE_DISK_FLOOR_GB=0 run bash "${work}/started.bash"
+}
+
+# Covers: shared-store R4, R5, R6, R9
+@test "a run of the audit leaves nothing and restores the paths file, after a success or a failure" {
+  local ending
+  for ending in 0 3; do
+    run_started "exit ${ending}"
+    [[ "${status}" -eq "${ending}" ]]
+    [[ ! -e "$(cat "${work}/dir")" ]]
+    [[ ! -e "${work}/repo/mutants" && ! -e "${work}/repo/build/coverage/shell-parts" ]]
+    [[ "$(cat "${work}/repo/config/paths.kdl")" == original ]]
+  done
+}
+
+# Covers: shared-store R4, R5, R6, R9
+@test "INT and TERM end a run of the audit with 130 and 143, leaving nothing and the paths file restored" {
+  local signal
+  for signal in INT:130 TERM:143; do
+    run_started "kill -${signal%:*} \$\$; sleep 5"
+    [[ "${status}" -eq "${signal#*:}" ]]
+    [[ ! -e "$(cat "${work}/dir")" ]]
+    [[ ! -e "${work}/repo/mutants" && ! -e "${work}/repo/build/coverage/shell-parts" ]]
+    [[ "$(cat "${work}/repo/config/paths.kdl")" == original ]]
+  done
+}
+
+# Covers: shared-store R1
+@test "a run of the audit or of scan-dev-image starts with the floor, then its cleanup" {
+  run sed -n '/^start_run() {/,/^}/p' "${audit}"
+  [[ "${lines[1]}" == '  set_names' ]]
+  [[ "${lines[2]}" == '  disk_floor || exit' ]]
+  # shellcheck disable=SC2016 # The line is the audit's own text.
+  [[ "${lines[3]}" == '  cleanup_init "${CHECKOUT_SUFFIX}"' ]]
+  run grep -c '^  start_run$' "${audit}" "${BATS_TEST_DIRNAME}/../../scripts/scan-dev-image"
+  [[ "${lines[0]}" == *:1 && "${lines[1]}" == *:1 ]]
 }

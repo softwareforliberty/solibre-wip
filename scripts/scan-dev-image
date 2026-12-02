@@ -50,9 +50,7 @@ kernel_series() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
-  set_names
-  RESULTS="${CLEANUP_DIR}/results"
-  : >"${RESULTS}"
+  start_run
 
   check 'image vulnerabilities' image_vulnerabilities
   check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \
