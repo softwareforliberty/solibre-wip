@@ -48,10 +48,12 @@ review, though it may read the same list later.
   one is a choice, not an omission. A test checks every code package has
   one or the other.
 - **R3:** The scan of the SBOM runs with `scripts/scan-dev-image`'s, on
-  its schedule, and fails on a finding that has a fixed version, listing
-  the rest.
-- **R4:** The audit scans the SBOM only when the commits it checks change
-  a `get.sh`, and fails on a finding against a changed package.
+  its schedule, with Grype, and fails on every finding not listed in
+  `.grype.yaml`'s ignore rules, each with its reason and the date to look
+  again. Matched by CPE against NVD, a finding carries no fixed version,
+  so "fixed versions only" would never fail.
+- **R4:** The audit scans, the same way, the SBOM of only the packages
+  whose `get.sh` the commits it checks change, and only when there is one.
 - **R5:** The kernel is left out of the CVE scan (its `get.sh` says why,
   under R2) and reported instead by its stable series: the scan fails when
   the pinned release isn't the latest of its series on kernel.org, naming
@@ -80,4 +82,5 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-02 | Q1, R1, R2, R3 | Answered: Grype scans the CycloneDX SBOM, matching each component by the CPE 2.3 its `cpe` field declares (NVD's part, vendor and product, the pinned version, the rest `*`). A code package with no NVD CPE (libunibreak, SheenBidi, mtdev, libevdev, xkeyboard-config) says so in its `get.sh`; libc++ takes `llvm:llvm`. | `research/scanners.md`: Trivy skips `pkg:generic` components; OSV-Scanner needs an OSV ecosystem; cve-bin-tool's last release is from 2024. |
+| 2026-12-02 | R3, R4 | Fail on every finding not in `.grype.yaml`'s dated ignore rules; the audit scans only the changed packages. | A Grype run on 2026-12-02 matched musl 1.2.6 (CVE-2026-40200, CVE-2026-6042) and libinput 1.32.0 (CVE-2026-35094) by CPE, each with no fix state: NVD gives none. |
 | 2026-12-02 | R5 | The kernel by its stable series only, no longer pending research. | The user's choice: NVD lists 19,952 CVEs against the kernel by version and no scanner filters them by config. |

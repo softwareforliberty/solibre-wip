@@ -56,6 +56,8 @@ DOCKER
 case "$*" in
   'rev-parse HEAD^{tree}') printf '%s\n' "${HEAD_TREE:-the-tree}" ;;
   'status --porcelain') printf '%s' "${PORCELAIN:-}" ;;
+  'diff --name-only master...HEAD -- vendor/*/*/get.sh')
+    printf '%s' "${CHANGED_GETS:-}" ;;
   *) printf '%s\n' "${BATS_FILES:-tests/scripts/a.bats}" ;;
 esac
 GIT
@@ -135,7 +137,7 @@ RUN
 }
 
 # Covers: gate-speed R13
-@test "the coverage jobs start with the slow files, in the order given, the smoke test in three shards" {
+@test "the coverage jobs start with the slow files, in the order given, the smoke test in four shards" {
   audit_fields coverage_jobs tests/scripts/a.bats \
     tests/scripts/make_noop_build.bats tests/scripts/smoke_test.bats
   [[ "${status}" -eq 0 ]]
@@ -1336,11 +1338,34 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
     <<<"${output}"
 }
 
+# Covers: vendor-sbom R4
+@test "a branch that changes a get.sh scans the parts list of those packages only" {
+  export CHANGED_GETS=$'vendor/libraries/org.freetype/get.sh\nvendor/libraries/org.libc.musl/get.sh\n'
+
+  audit_function changed_shipped_vulnerabilities
+
+  [[ "${status}" -eq 0 ]]
+  grep -q ' -m tools.sbom /os build/sbom.cdx.json vendor/libraries/org.freetype vendor/libraries/org.libc.musl$' \
+    "${DOCKER_LOG}"
+  grep -q ' grype --config .grype.yaml sbom:build/sbom.cdx.json$' "${DOCKER_LOG}"
+}
+
+# Covers: vendor-sbom R4
+@test "a branch that changes no get.sh scans nothing" {
+  export CHANGED_GETS=''
+
+  audit_function changed_shipped_vulnerabilities
+
+  [[ "${status}" -eq 0 ]]
+  run ! grep -q 'grype\|tools.sbom' "${DOCKER_LOG}"
+}
+
 # Covers: dev-image-scan R1
 @test "the audit leaves the image scans to scripts/scan-dev-image" {
   run sed -n '/^main() {/,/^}/p' "${audit}"
   [[ "${output}" == *"check 'gate"* || "${output}" == *"gate_step"* ]]
-  [[ "${output}" != *"vulnerabilities"* ]]
+  [[ "${output}" != *"image vulnerabilities"* ]]
+  [[ "${output}" != *"python vulnerabilities"* ]]
 }
 
 @test "the audit ends with its slowest steps" {

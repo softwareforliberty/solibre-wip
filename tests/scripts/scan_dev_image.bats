@@ -52,3 +52,36 @@ setup() {
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *'==> python vulnerabilities failed ('* ]]
 }
+
+# Covers: vendor-sbom R3
+@test "it scans the shipped packages' parts list with Grype and its ignore rules" {
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  grep -q '^dev /opt/solibre-python/bin/python -m tools.sbom /os build/sbom.cdx.json$' \
+    "${calls}"
+  grep -q '^dev env GRYPE_DB_CACHE_DIR=/os/build/grype-db grype --config .grype.yaml sbom:build/sbom.cdx.json$' \
+    "${calls}"
+  [[ "${output}" =~ ${stamp}\ ok:\ shipped\ vulnerabilities\ \([0-9]+\ s\) ]]
+}
+
+# Covers: vendor-sbom R3
+@test "a finding in the shipped packages fails the run" {
+  FAILING='grype' run main
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'==> shipped vulnerabilities failed ('* ]]
+}
+
+# Covers: vendor-sbom R5
+@test "it checks the pinned kernel is the latest of its series on kernel.org" {
+  FAILING='tools.sbom kernel' run main
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'==> kernel series failed ('* ]]
+  # shellcheck disable=SC2016 # The container's shell expands it.
+  grep -q 'curl -fsS https://www.kernel.org/releases.json -o "${releases}"' \
+    "${calls}"
+  # The kernel's pinned version, from its get.sh, ends the call.
+  grep -qE ' /opt/solibre-python/bin/python [0-9]+\.[0-9]+\.[0-9]+$' "${calls}"
+}

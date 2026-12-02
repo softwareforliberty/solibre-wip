@@ -278,6 +278,9 @@ COPY --from=gotools /out/dockerfmt /usr/local/bin/dockerfmt
 COPY --from=gotools /out/checkmake /usr/local/bin/checkmake
 COPY --from=aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
     /usr/local/bin/trivy /usr/local/bin/trivy
+# Grype scans the parts list of what ships (vendor-sbom R3).
+COPY --from=anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
+    /grype /usr/local/bin/grype
 COPY --from=gotools /out/gitleaks /usr/local/bin/gitleaks
 COPY --from=jscpd /usr/local/bin/node /usr/local/bin/node
 COPY --from=jscpd \

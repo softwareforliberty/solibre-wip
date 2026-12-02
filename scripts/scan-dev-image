@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 #
-# Scan the development image, the compilers, linters and tools the build
-# runs in, for known vulnerabilities that have a fixed version: its file
-# system with Trivy (trivy.yaml, .trivyignore) and its Python tools with
-# pip-audit. Nothing here ships in solibre.img, and the verdict changes
-# whenever a fix is published, without any change to the code, so this
-# runs on a schedule, weekly, rather than in the audit; its findings are
-# fixed by bumping the image's pins. It needs the network, for the
+# Scan for known vulnerabilities whose verdict changes whenever one is
+# published, without any change to the code, so this runs on a schedule,
+# weekly, rather than in the audit. It needs the network, for the
 # scanners' databases.
+#
+# - The development image, the compilers, linters and tools the build runs
+#   in, none of which ships in solibre.img: its file system with Trivy
+#   (trivy.yaml, .trivyignore) and its Python tools with pip-audit, for
+#   vulnerabilities that have a fixed version. They're fixed by bumping
+#   the image's pins (scripts/apt-pin-versions).
+# - What ships: the parts list of the vendored packages, from their pins,
+#   with Grype (.grype.yaml), and the kernel, which must be the latest
+#   release of its series (vendor-sbom). They're fixed by bumping a get.sh.
 #
 # Usage: scripts/scan-dev-image
 #
@@ -19,6 +24,19 @@ set -euo pipefail
 # shellcheck source=/dev/null # The audit's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/audit"
 
+# Fails unless the pinned kernel is the latest release of its series on
+# kernel.org, as the kernel is checked by its series, not its CVEs
+# (vendor-sbom R5).
+kernel_series() {
+  local version
+  version="$(sed -n 's/^VERSION=//p' vendor/kernel/org.kernel.linux/get.sh)"
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev sh -c 'releases="$(mktemp)" \
+    && curl -fsS https://www.kernel.org/releases.json -o "${releases}" \
+    && "$0" -m tools.sbom kernel "$1" "${releases}"' \
+    "${VENV}/python" "${version}"
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
@@ -28,6 +46,8 @@ main() {
   check 'image vulnerabilities' image_vulnerabilities
   check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \
     --skip-editable
+  check 'shipped vulnerabilities' shipped_vulnerabilities
+  check 'kernel series' kernel_series
   step::print_slowest
 
   # shellcheck disable=SC2154 # The audit's check appends to it.

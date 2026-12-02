@@ -166,6 +166,20 @@ Change each pin whose two versions differ, rebuild, and commit through the
 gate. A `-` means this architecture's archive has no such package, as for
 the other architecture's cross compilers.
 
+`scripts/scan-dev-image` also scans what ships. `python -m tools.sbom`
+writes a parts list of the image, `build/sbom.cdx.json` in CycloneDX,
+from each `vendor/*/*/get.sh`'s pin and the CPE name its `CPE` line gives
+(a package NVD has no CPE for says so on a `# No CPE:` line instead).
+Grype matches it against NVD and fails on every finding, as NVD gives no
+fixed version to tell them apart. Fix a finding by bumping the package's
+`get.sh` to a release that fixes it, or, when it can't affect the image,
+add a rule to `.grype.yaml`'s `ignore` with the reason and a date to look
+again. The kernel isn't matched by CVE, as NVD lists thousands against
+any version, mostly for code the config leaves out: the scan fails
+instead when the pinned release isn't the latest of its series on
+kernel.org. The audit runs the same scan on the packages whose `get.sh` a
+branch changes.
+
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't
 emulated on Apple Silicon.
