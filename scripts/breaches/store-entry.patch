@@ -1,0 +1,11 @@
+Rule: only the store package is its entry point
+Fails with: ==> only the store package is its entry point failed (
+diff --git a/scripts/breach-store-entry.sh b/scripts/breach-store-entry.sh
+new file mode 100644
+index 00000000..e0c3a50c
+--- /dev/null
++++ b/scripts/breach-store-entry.sh
+@@ -0,0 +1,3 @@
++#!/bin/sh
++# A breach: a script that reaches into one of the store's modules.
++python -m tools.store.entries

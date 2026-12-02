@@ -1,0 +1,11 @@
+Rule: only tools/store writes the store
+Fails with: ==> only tools/store writes the store failed (
+diff --git a/scripts/breach-store-write.sh b/scripts/breach-store-write.sh
+new file mode 100644
+index 00000000..daf0978d
+--- /dev/null
++++ b/scripts/breach-store-write.sh
+@@ -0,0 +1,3 @@
++#!/bin/sh
++# A breach: a script that writes the store itself.
++rm -rf /store/objects

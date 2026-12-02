@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry [<file>...]'
 }
 
 teardown() {
@@ -1853,5 +1853,81 @@ check_line_at() {
   [[ "${output}" -eq 1 ]]
   # shellcheck disable=SC2016 # The pattern names the gate's variable.
   run grep -c 'scripts/check-lines.sh image-build-tag "${cleanup_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: shared-store R16
+@test "store-writes finds a line that spells the store's path, or writes to it" {
+  local line
+  # shellcheck disable=SC2016 # The lines are text to scan, not to expand.
+  for line in 'ls /store/objects' 'cp x "/store/y"' 'STORE_DIR=/store/x' \
+    'rm -rf $(STORE)/stage' '	mv a $(STORE)/b' 'touch ${STORE}/c' \
+    'mkdir -p $(STORE)/d' 'ln -s a $(STORE)/e' 'install -D a $(STORE)/f' \
+    'cp a b && cp a $(STORE)/x' 'echo hi > $(STORE)/g' 'echo >>${STORE}/h'; do
+    check_line store-writes "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: shared-store R16
+@test "store-writes passes the variables' definitions, the mounts, comments and other paths" {
+  local line
+  # shellcheck disable=SC2016 # The lines are text to scan, not to expand.
+  for line in 'STORE := /store' 'STORE ?= /store' '    STORE = /store' \
+    'readonly STORE=/store' 'export STORE=/store' \
+    '-v myfoss-os-store:/store' 'docker run -v myfoss-os-store:/store img' \
+    '# the store is mounted at /store' 'tests/store' 'tools/store/key.py' \
+    'ls $(STORE)/x' 'cat ${STORE}/y | wc -l' 'x -> $(STORE)' \
+    'echo hi > $(OBJ)/z' 'python -m tools.store --store $(STORE) lock a -- b'; do
+    check_line store-writes "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: shared-store R16
+@test "store-writes lets the store's own folder do anything" {
+  mkdir -p "${work}/tools/store"
+  printf 'rm -rf /store/x\n' >"${work}/tools/store/entries.py"
+  run scripts/check-lines.sh store-writes "${work}/tools/store/entries.py"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: shared-store R16
+@test "store-entry finds a use of one of the store's modules" {
+  local line
+  for line in 'from tools.store.key import object_key' 'import tools.store.cli' \
+    'python -m tools.store.cli lock x' 'sh tools/store/entries.py' \
+    'PYTHONPATH=. python -m tools.store.__main__'; do
+    check_line store-entry "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: shared-store R16
+@test "store-entry passes the package, its command line and other names" {
+  local line
+  for line in 'from tools.store import main' 'python -m tools.store lock a -- b' \
+    '# tools.store.key is private' 'tests/store' 'tools.storefront.x' \
+    'import tools.vendortree.record'; do
+    check_line store-entry "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: shared-store R16
+@test "store-entry lets the store's own folder use its modules" {
+  mkdir -p "${work}/tools/store"
+  printf 'from tools.store.key import x\n' >"${work}/tools/store/cli.py"
+  run scripts/check-lines.sh store-entry "${work}/tools/store/cli.py"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: shared-store R16
+@test "the gate runs store-writes and store-entry over the Makefile, the scripts and the tools" {
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'scripts/check-lines.sh store-writes "${cleanup_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'scripts/check-lines.sh store-entry "${cleanup_files\[@\]}"' scripts/check
   [[ "${output}" -eq 1 ]]
 }

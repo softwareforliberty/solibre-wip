@@ -1240,7 +1240,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _test: _c-tests
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
-		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/imagecmp \
+		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/store tests/imagecmp \
 		tests/icongen tests/sbom
 	$(PYBIN)/coverage report
 

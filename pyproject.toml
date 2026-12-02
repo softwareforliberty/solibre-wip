@@ -65,6 +65,7 @@ source = [
   "tools/identgen",
   "tools/kdlnodes",
   "tools/vendortree",
+  "tools/store",
   "tools/imagecmp",
   "tools/icongen",
   "tools/sbom",

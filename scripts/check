@@ -1271,6 +1271,10 @@ main() {
     scripts/check-lines.sh cleanup-trap "${cleanup_files[@]}"
   check 'only build-image.sh builds an image with a tag' \
     scripts/check-lines.sh image-build-tag "${cleanup_files[@]}"
+  check 'only tools/store writes the store' \
+    scripts/check-lines.sh store-writes "${cleanup_files[@]}"
+  check 'only the store package is its entry point' \
+    scripts/check-lines.sh store-entry "${cleanup_files[@]}"
   check 'get.sh only names a release' scripts/check-lines.sh fetch \
     "${get_files[@]}"
   check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \
