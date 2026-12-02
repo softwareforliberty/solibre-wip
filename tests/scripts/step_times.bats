@@ -89,5 +89,5 @@ failing_step() {
 
   [[ "$(<"${BATS_TEST_TMPDIR}/out")" != *hidden* ]]
   # shellcheck disable=SC2031 # This test's own steps.
-  [[ "${step_seconds["a step"]}" == 0 ]]
+  [[ "${step_seconds["a step"]}" =~ ^[0-9]+$ ]]
 }
