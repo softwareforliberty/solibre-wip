@@ -30,16 +30,27 @@ IMAGE   := myfoss-os-dev$(CHECKOUT_SUFFIX)
 
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # Docker volume (case-sensitive ext4, and much faster than the host bind mount),
-# as is build/obj/ for intermediate build trees. Only final artifacts land in
-# build/ on the host, where QEMU picks them up. Only the vendor target mounts
-# the sources writable (R5).
+# one per pin, shared by every checkout (shared-store R10), as is build/obj/ for
+# intermediate build trees. Only final artifacts land in build/ on the host,
+# where QEMU picks them up. Only scripts/fill-vendor.sh mounts a vendor volume
+# writable (R11).
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
-# The name of a package's vendor volume, given the package and a suffix: the
-# main checkout's volume with an empty one. The one place that forms the name.
-vendor_volume = $(VOLPFX)-$(subst /,-,$(1))$(2)
-# Deferred (=) because it is called with an argument, $(1), that picks the
-# mount mode; a simple (:=) variable could not take it.
-VENDOR_VOLUMES = $(foreach p,$(VENDOR_PKGS),-v $(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)):/os/$(p)/src$(1))
+# The packages' volumes as "<package dir> <volume>" words, which
+# scripts/vendor-volumes.sh alone forms, read once. A goal that starts with _
+# runs in the container, which has no Docker to name volumes for. Make 3.81 has
+# no .SHELLSTATUS, so a failed helper shows as a "!".
+ifeq ($(filter _%,$(MAKECMDGOALS)),)
+    VENDOR_PAIRS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-volumes.sh $(VENDOR_PKGS) || echo !))
+    ifneq ($(findstring !,$(VENDOR_PAIRS)),)
+        $(error scripts/vendor-volumes.sh failed)
+    endif
+else
+    VENDOR_PAIRS :=
+endif
+# The read-only mount of each volume of the pairs in $(1). Deferred (=) because
+# it recurses on the rest of its argument.
+vendor_mounts = $(if $(1),-v $(word 2,$(1)):/os/$(word 1,$(1))/src:ro $(call vendor_mounts,$(wordlist 3,$(words $(1)),$(1))))
+VENDOR_VOLUMES := $(call vendor_mounts,$(VENDOR_PAIRS))
 OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
 # The gate's long-lived container for its quick checks (gate-speed R8).
 GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
@@ -50,11 +61,9 @@ OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
 # the DOCKER variables are deferred (=) so each recipe names its own target.
 container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
 DOCKER    = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
-    -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
-DOCKER_RW = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --name $(container_name) \
-    -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
+    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(IMAGE)
 DOCKER_IT = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm -it --name $(container_name) \
-    -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
+    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(IMAGE)
 
 # The job count of the build: `make build JOBS=4`, or JOBS=4 in the
 # environment. Empty means a job for each processor of the container.
@@ -120,13 +129,12 @@ all: build
 build: docker-image vendor
 	$(DOCKER) sh -c 'exec make -C /os -j$(or $(JOBS),"$$(nproc)") _compile'
 
-# Fetch every vendor package (each get.sh is a no-op when already current). A
-# linked worktree first copies the packages that the main checkout has fetched
-# at the pinned version, so they aren't downloaded again.
+# Fetch the vendor packages whose volume isn't sealed yet; with every volume
+# sealed, as when another checkout has fetched the same pins, nothing is
+# downloaded or written.
 .PHONY: vendor
 vendor: docker-image
-	sh scripts/seed-vendor.sh $(IMAGE) $(foreach p,$(VENDOR_PKGS),$(p) $(call vendor_volume,$(p),) $(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)))
-	$(DOCKER_RW) make -C /os _vendor
+	sh scripts/fill-vendor.sh $(IMAGE) $(VENDOR_PAIRS)
 
 # Boot headless and check that init comes up.
 .PHONY: smoke-test
@@ -197,10 +205,10 @@ endif
 prune-checkouts:
 	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
 
-# Also drop the fetched vendor sources.
+# What clean removes. A vendor volume is shared with every checkout that pins
+# the same sources, so only prune-checkouts removes one, once none does.
 .PHONY: distclean
 distclean: clean
-	-docker volume rm $(foreach p,$(VENDOR_PKGS),$(call vendor_volume,$(p),$(CHECKOUT_SUFFIX)))
 
 # ── Internal — only called from inside the container ──────────────────────────
 # Make 3.81 on the host can't parse the grouped targets below, so the host
@@ -757,10 +765,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(call list_mode,$(f)) "$(BUNDLES)/$(2)/$(call list_file,$(f))" \
         "$(1)/$(call list_file,$(f))" &&) true
 
+    # Fetches each package of VENDOR_FILL, "<package dir>=<volume>" words, under
+    # the store's lock for its volume, so that a second run filling the same
+    # volume waits, then finds it current (shared-store R12).
+    STORE ?= /store
     .PHONY: _vendor
     _vendor:
 	@export PYTHON=$(PYBIN)/python; \
-	for s in $(addsuffix /get.sh,$(VENDOR_PKGS)); do sh $$s || exit 1; done
+	for f in $(VENDOR_FILL); do \
+		$$PYTHON -m tools.store --store $(STORE) lock "vendor-$${f#*=}" \
+			-- sh "$${f%%=*}/get.sh" || exit 1; \
+	done
 
     # ── Paths ─────────────────────────────────────────────────────────────────
     # Precious, so .DELETE_ON_ERROR keeps the last good outputs when the generator

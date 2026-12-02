@@ -15,8 +15,8 @@ setup() {
     "${work}/main/vendor/kernel/org.a"
   cp "${repo}/Makefile" "${work}/main/"
   cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/cleanup.sh" \
-    "${work}/main/scripts/"
-  touch "${work}/main/vendor/kernel/org.a/get.sh"
+    "${repo}/scripts/vendor-volumes.sh" "${work}/main/scripts/"
+  printf 'VERSION=1\n' >"${work}/main/vendor/kernel/org.a/get.sh"
   printf '#!/bin/sh\necho "$0 $*" >>"${FLOOR_LOG}"\nexit 1\n' \
     >"${work}/main/scripts/disk-floor.sh"
   printf '#!/bin/sh\necho "$*" >>"${DOCKER_LOG}"\n' >"${work}/bin/docker"
@@ -67,7 +67,7 @@ teardown() {
 
 @test "every container a recipe starts is started by a shell that cleans up" {
   local target
-  for target in build vendor shell docs; do
+  for target in build shell docs; do
     run make -n "${target}"
     [[ "${status}" -eq 0 ]]
     grep -q "^\. scripts/cleanup.sh && cleanup_init '' && docker run " \

@@ -1,4 +1,4 @@
-# Covers: parallel-checkouts R5, R7, R8; gate-speed R15
+# Covers: parallel-checkouts R5, R7, R8; gate-speed R15; shared-store R10, R11, R14
 #
 # The Makefile's host half in a fake checkout, with `make -n`: a linked
 # worktree (a .git file) and a main checkout (a .git folder), each holding the
@@ -24,8 +24,17 @@ teardown() {
 make_tree() {
   mkdir -p "$1/scripts" "$1/vendor/kernel/org.a" "$1/vendor/libs/org.b"
   cp "${repo}/Makefile" "$1/"
-  cp "${repo}/scripts/checkout-suffix.sh" "$1/scripts/"
-  touch "$1/vendor/kernel/org.a/get.sh" "$1/vendor/libs/org.b/get.sh"
+  cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/vendor-volumes.sh" \
+    "$1/scripts/"
+  printf 'VERSION=1\n' | tee "$1/vendor/kernel/org.a/get.sh" \
+    >"$1/vendor/libs/org.b/get.sh"
+}
+
+# Prints the vendor volume of a package, given its folder below vendor/: the
+# same in every fake checkout, whose get.sh files are alike.
+volume_of() {
+  printf 'myfoss-os-vendor-%s-1-%s' "$(printf '%s' "$1" | tr / -)" \
+    "$(printf 'VERSION=1\n' | sha256sum | cut -c1-12)"
 }
 
 # Runs make -n with the given arguments in the named fake checkout.
@@ -45,8 +54,8 @@ make_in() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"sh scripts/build-image.sh myfoss-os-dev${suffix} --quiet"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj "* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro "* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro "* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro "* ]]
+  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro "* ]]
   [[ "${output}" == *" myfoss-os-dev${suffix} sh -c "* ]]
 }
 
@@ -56,8 +65,6 @@ make_in() {
   local pid='-p$$'
   make_in linked build
   [[ "${output}" == *"docker run --rm --network none --name myfoss-os-make-build${pid}${suffix} -v "* ]]
-  make_in linked vendor
-  [[ "${output}" == *"docker run --rm --name myfoss-os-make-vendor${pid}${suffix} -v "* ]]
   make_in linked shell
   [[ "${output}" == *"docker run --rm -it --name myfoss-os-make-shell${pid}${suffix} -v "* ]]
   make_in main docs
@@ -71,24 +78,25 @@ make_in() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"sh scripts/build-image.sh myfoss-os-dev --quiet"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro "* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro "* ]]
   [[ "${output}" == *" myfoss-os-dev sh -c "* ]]
 }
 
-# Covers: parallel-checkouts R5, R7
-@test "the vendor target's writable container names the suffixed volumes" {
-  make_in linked vendor
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src "* ]]
-  [[ "${output}" == *" myfoss-os-dev${suffix} make -C /os _vendor"* ]]
+# Covers: shared-store R11
+@test "the build's container mounts every vendor volume read-only, whatever the checkout" {
+  local tree
+  for tree in linked main; do
+    make_in "${tree}" build
+    [[ "${output}" != *"/os/vendor/kernel/org.a/src "* ]]
+    [[ "${output}" != *"/os/vendor/libs/org.b/src "* ]]
+  done
 }
 
 # Covers: parallel-checkouts R5, R7
 @test "the shell target's volumes carry the suffix too" {
   make_in linked shell
 
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
   [[ "${output}" == *" myfoss-os-dev${suffix} /bin/bash"* ]]
 }
@@ -121,23 +129,24 @@ make_in() {
   [[ "${output}" == *"scripts/checkout-suffix.sh"* ]]
 }
 
-# Covers: parallel-checkouts R8
-@test "the vendor target seeds each package from its main volume before fetching" {
+# Covers: shared-store R10, R11
+@test "the vendor target fills the volumes, naming each package's volume once" {
   make_in linked vendor
 
   [[ "${status}" -eq 0 ]]
-  seed="sh scripts/seed-vendor.sh myfoss-os-dev${suffix}"
-  seed+=" vendor/kernel/org.a myfoss-os-vendor-kernel-org.a myfoss-os-vendor-kernel-org.a${suffix}"
-  seed+=" vendor/libs/org.b myfoss-os-vendor-libs-org.b myfoss-os-vendor-libs-org.b${suffix}"
-  [[ "${lines[*]}" == *"${seed}"* ]]
-  [[ "${output}" == *"${seed}"*" _vendor"* ]]
+  fill="sh scripts/fill-vendor.sh myfoss-os-dev${suffix}"
+  fill+=" vendor/kernel/org.a $(volume_of kernel/org.a)"
+  fill+=" vendor/libs/org.b $(volume_of libs/org.b)"
+  [[ "${lines[*]}" == *"${fill}"* ]]
+  [[ "${output}" != *"seed-vendor"* ]]
 }
 
-# Covers: parallel-checkouts R8
-@test "a main checkout's seeding names each package's volume twice, the same" {
+# Covers: shared-store R10
+@test "a main checkout and a linked one with the same get.sh name the same volumes" {
+  make_in linked vendor
+  linked_fill="${output#*fill-vendor.sh myfoss-os-dev"${suffix}" }"
   make_in main vendor
-
-  [[ "${output}" == *"sh scripts/seed-vendor.sh myfoss-os-dev vendor/kernel/org.a myfoss-os-vendor-kernel-org.a myfoss-os-vendor-kernel-org.a vendor/libs/org.b "* ]]
+  [[ "${output}" == *"fill-vendor.sh myfoss-os-dev ${linked_fill}" ]]
 }
 
 # Covers: parallel-checkouts R15
@@ -176,14 +185,16 @@ make_in() {
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: parallel-checkouts R16
-@test "distclean in a linked worktree also removes each package's suffixed volume, and no main one" {
-  make_in linked distclean
-
-  [[ "${output}" == *"docker volume rm myfoss-os-vendor-kernel-org.a${suffix} myfoss-os-vendor-libs-org.b${suffix}"* ]]
-  [[ "${output}" == *"docker volume rm myfoss-os-build-obj${suffix}"* ]]
-  [[ "${output}" != *"myfoss-os-vendor-kernel-org.a "* ]]
-  [[ "${output}" != *"myfoss-os-build-obj "* ]]
+# Covers: shared-store R14
+@test "distclean removes what clean removes and no vendor volume" {
+  local tree
+  for tree in linked main; do
+    make_in "${tree}" distclean
+    [[ "${status}" -eq 0 ]]
+    [[ "${output}" == *"docker volume rm myfoss-os-build-obj"* ]]
+    [[ "${output}" != *"myfoss-os-vendor"* ]]
+    [[ "$(grep -c 'docker volume rm' <<<"${output}")" -eq 1 ]]
+  done
 }
 
 # Covers: parallel-checkouts R17
@@ -207,11 +218,17 @@ make_in() {
   [[ "${lines[1]}" == *"-prune-checkouts:" ]]
 }
 
-# Covers: parallel-checkouts R16
-@test "distclean in a main checkout removes the main vendor volumes" {
-  make_in main distclean
+# Covers: shared-store R10
+@test "a goal that starts with an underscore never runs the vendor volumes helper" {
+  printf '#!/bin/sh\ntouch "%s/named"\nexit 1\n' "${work}" \
+    >"${work}/linked/scripts/vendor-volumes.sh"
 
-  [[ "${output}" == *"docker volume rm myfoss-os-vendor-kernel-org.a myfoss-os-vendor-libs-org.b"* ]]
+  make_in linked _vendor
+  [[ ! -e "${work}/named" ]]
+
+  make_in linked build
+  [[ "${status}" -ne 0 ]]
+  [[ -e "${work}/named" ]]
 }
 
 # Covers: parallel-checkouts R20, R22
@@ -379,4 +396,14 @@ qemu_command_line() {
   run grep -n -A1 '^\.PHONY: stop$' Makefile
 
   [[ "${lines[1]}" == *"-stop:" ]]
+}
+
+# Covers: shared-store R10
+@test "a checkout with no vendor package runs no vendor volumes helper and mounts none" {
+  rm -rf "${work}/linked/vendor" "${work}/linked/scripts/vendor-volumes.sh"
+
+  make_in linked build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"/src:ro"* ]]
 }
