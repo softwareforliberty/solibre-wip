@@ -91,3 +91,21 @@ failing_step() {
   # shellcheck disable=SC2031 # This test's own steps.
   [[ "${step_seconds["a step"]}" =~ ^[0-9]+$ ]]
 }
+
+@test "a step run prints the time lines inside it as they happen, before its end" {
+  out="${BATS_TEST_TMPDIR}/out"
+  export out
+  # The inner step passes only once its own time line is in the outer log.
+  # shellcheck disable=SC2016 # The inner shell expands it.
+  step::run outer bash -c '
+    echo "[2026-12-02 10:00:00] start: inner"
+    for _ in {1..50}; do
+      grep -q "start: inner" "${out}" && exit 0
+      sleep 0.1
+    done
+    exit 1' >"${out}"
+
+  mapfile -t lines <"${out}"
+  [[ "${lines[1]}" == '  [2026-12-02 10:00:00] start: inner' ]]
+  [[ "${lines[2]}" =~ ^${stamp}\ ok:\ outer\ \([0-9]+\ s\)$ ]]
+}

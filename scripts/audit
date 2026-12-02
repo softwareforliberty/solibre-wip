@@ -206,9 +206,9 @@ RESULTS=""
 failed=()
 
 # Runs one check between its start and end lines, printing its output only
-# when it fails, and the time lines of the steps inside it and its result
-# lines (the lines it appended to RESULTS), indented, either way. It keeps its
-# seconds in step_seconds.
+# when it fails, the time lines of the steps inside it as they happen, and,
+# after its end line, its result lines (the lines it appended to RESULTS),
+# indented. It keeps its seconds in step_seconds.
 check() {
   local CHECK_NAME="$1"
   : >"${RESULTS}"

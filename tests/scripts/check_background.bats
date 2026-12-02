@@ -72,11 +72,11 @@ teardown() {
   [[ " ${failed[*]} " == *" broken "* ]]
 }
 
-@test "a passing check prints the time lines of the steps inside it" {
+@test "a passing check prints the time lines of the steps inside it before its end" {
   check outer step::timed inner true >"${BATS_TEST_TMPDIR}/out"
 
   mapfile -t lines <"${BATS_TEST_TMPDIR}/out"
-  [[ "${lines[1]}" =~ ^${STAMP}\ ok:\ outer\ \([0-9]+\ s\)$ ]]
-  [[ "${lines[2]}" =~ ^\ \ ${STAMP}\ start:\ inner$ ]]
-  [[ "${lines[3]}" =~ ^\ \ ${STAMP}\ ok:\ inner\ \([0-9]+\ s\)$ ]]
+  [[ "${lines[1]}" =~ ^\ \ ${STAMP}\ start:\ inner$ ]]
+  [[ "${lines[2]}" =~ ^\ \ ${STAMP}\ ok:\ inner\ \([0-9]+\ s\)$ ]]
+  [[ "${lines[3]}" =~ ^${STAMP}\ ok:\ outer\ \([0-9]+\ s\)$ ]]
 }

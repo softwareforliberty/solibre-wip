@@ -72,24 +72,50 @@ step::timed() {
 }
 
 #######################################
-# Run a step with its output kept back: print its start line, then its end
-# line, the time lines of the steps inside it when it passed, and its output
-# when it failed, and keep its seconds in step_seconds.
+# Run a step with its output kept back: print its start line, the time lines
+# of the steps inside it as they happen, indented, so a long step's log shows
+# it working, then its end line, and its output when it failed; and keep its
+# seconds in step_seconds.
 # Globals:
 #   step_seconds
 # Arguments:
 #   The step's name, then the command.
 # Returns:
-#   The command's status.
+#   The command's status, or 1 when it left none, as when it was killed.
 #######################################
 step::run() {
-  local name="$1" output started="${SECONDS}" status=0
+  local name="$1" kept started="${SECONDS}" status=1
   shift
   step::start "${name}"
-  output="$("$@" 2>&1)" || status=$?
-  step::report "${name}" "${status}" "${started}" "${output}"
+  kept="$(mktemp)" || return 1
+  # The command runs in a subshell, as in a command substitution, and leaves
+  # its status in a file, as a pipeline's first part can't set a variable.
+  {
+    "$@" 2>&1
+    printf '%d\n' "$?" >"${kept}.status"
+  } \
+    | tee -- "${kept}" | step::live
+  [[ ! -s "${kept}.status" ]] || status="$(<"${kept}.status")"
+  if ((status == 0)); then
+    step::end "${name}" 0 "${started}"
+  else
+    step::report "${name}" "${status}" "${started}" "$(<"${kept}")"
+  fi
+  rm -f -- "${kept}" "${kept}.status"
   step_seconds["${name}"]=$((SECONDS - started))
   return "${status}"
+}
+
+#######################################
+# Print each time line read, indented, as it comes, and nothing else: the
+# lines of the steps inside a running step.
+#######################################
+step::live() {
+  local line
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    [[ ! "${line}" =~ ^\ *\[[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}\]\  ]] \
+      || printf '  %s\n' "${line}"
+  done
 }
 
 #######################################
