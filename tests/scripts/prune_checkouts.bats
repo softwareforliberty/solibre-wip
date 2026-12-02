@@ -73,6 +73,21 @@ teardown() {
   rm -rf "${work}"
 }
 
+# Prints the stderr given without the run's start and end lines, which say
+# only when it ran (run_times.bats tests them).
+untimed() {
+  grep -vE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}\] ' <<<"$1" || true
+}
+
+@test "the run prints its start and end with the date and time on stderr" {
+  export VOLUMES="" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${stderr_lines[0]}" =~ ^\[[0-9-]{10}\ [0-9:]{8}\]\ start:\ prune-checkouts$ ]]
+  [[ "${stderr_lines[-1]}" =~ ^\[[0-9-]{10}\ [0-9:]{8}\]\ ok:\ prune-checkouts\ \([0-9]+\ s\)$ ]]
+}
+
 # Covers: parallel-checkouts R17
 @test "a gone worktree's volume and image are printed and removed, volumes first, each sorted" {
   export VOLUMES="myfoss-os-vendor-b${gone}
@@ -121,7 +136,7 @@ image rm myfoss-os-dev${gone}" ]]
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -ne 0 ]]
-  [[ "${stderr}" == "prune-checkouts: cannot list the Docker names" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -208,7 +223,7 @@ image myfoss-os-dev${gone}" ]]
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" && -z "${stderr}" ]]
+  [[ -z "${output}" && -z "$(untimed "${stderr}")" ]]
 }
 
 # Covers: parallel-checkouts R17
@@ -229,7 +244,7 @@ image myfoss-os-dev${gone}" ]]
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
-  [[ "${stderr}" == "prune-checkouts: cannot list the worktrees" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the worktrees" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -241,7 +256,7 @@ image myfoss-os-dev${gone}" ]]
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
-  [[ "${stderr}" == "prune-checkouts: cannot list the Docker names" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -253,7 +268,7 @@ image myfoss-os-dev${gone}" ]]
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
-  [[ "${stderr}" == "prune-checkouts: cannot list the Docker names" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -273,7 +288,7 @@ image myfoss-os-dev${gone}" ]]
   [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}
 volume rm myfoss-os-vendor-b${gone}
 image rm myfoss-os-dev${gone}" ]]
-  [[ "${stderr}" == *"cannot remove myfoss-os-build-obj${gone}"* ]]
+  [[ "$(untimed "${stderr}")" == *"cannot remove myfoss-os-build-obj${gone}"* ]]
 }
 
 # Covers: parallel-checkouts R17
@@ -293,7 +308,7 @@ myfoss-os-build-obj${gone}"
 # Covers: parallel-checkouts R17, R18
 @test "a helper failure for a folder that exists says so and removes nothing" {
   mkdir -p "${work}/copy/scripts"
-  cp "${script}" "${work}/copy/scripts/"
+  cp "${script}" "${script%/*}/run-times.sh" "${work}/copy/scripts/"
   printf '#!/bin/sh\nexit 1\n' >"${work}/copy/scripts/checkout-suffix.sh"
   export VOLUMES="myfoss-os-build-obj${live}
 myfoss-os-build-obj${gone}" IMAGES=""
@@ -302,7 +317,7 @@ myfoss-os-build-obj${gone}" IMAGES=""
 
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
-  [[ "${stderr}" == *"prune-checkouts: cannot list the worktrees" ]]
+  [[ "$(untimed "${stderr}")" == *"prune-checkouts: cannot list the worktrees" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -319,7 +334,7 @@ other-volume" IMAGES=""
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
-  [[ "${stderr}" == "prune-checkouts: unknown volume myfoss-os-obj${live}
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown volume myfoss-os-obj${live}
 prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
@@ -338,7 +353,7 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
   # The checkout the test runs in isn't among the stub's worktrees, so its
   # image is an orphan here too.
   [[ "${output}" == *$'\ntidy-cache owner gone-abc123' ]]
-  [[ -z "${stderr}" ]]
+  [[ -z "$(untimed "${stderr}")" ]]
   [[ "$(grep '^run ' "${DOCKER_LOG}")" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-tidy-cache:/tidy-cache -v "*":/os:ro -w /os ${image} env DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live#-}" ]]
 }
 
@@ -360,7 +375,7 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${stderr}" == "prune-checkouts: no image myfoss-os-dev"*", so the shared clang-tidy cache is left as it is" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: no image myfoss-os-dev"*", so the shared clang-tidy cache is left as it is" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 

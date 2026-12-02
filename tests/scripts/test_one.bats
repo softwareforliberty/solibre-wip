@@ -120,3 +120,18 @@ setup() {
   [[ "${status}" -eq 1 ]]
   grep -q pytest "${calls}"
 }
+
+@test "a run prints its start and its end with its seconds, failed or not" {
+  local stamp='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
+
+  run main tests/scripts/check_mode.bats
+
+  [[ "${lines[0]}" =~ ^${stamp}\ start:\ scripts/test-one$ ]]
+  [[ "${lines[-1]}" =~ ^${stamp}\ ok:\ scripts/test-one\ \([0-9]+\ s\)$ ]]
+
+  # shellcheck disable=SC2329 # The script's functions call this.
+  docker() { [[ "$1" != run ]]; }
+  run main tests/scripts/check_mode.bats
+
+  [[ "${lines[-1]}" =~ ^${stamp}\ ==\>\ scripts/test-one\ failed\ \([0-9]+\ s\)$ ]]
+}

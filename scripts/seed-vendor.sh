@@ -28,6 +28,8 @@ readonly HERE="${0%/*}"
 
 # shellcheck source=scripts/container-name.sh
 . "${HERE}/container-name.sh"
+# shellcheck source=scripts/run-times.sh
+. "${HERE}/run-times.sh"
 
 readonly SEED_ROOT="${SEED_ROOT:-/seed}"
 readonly PYTHON="${PYTHON:-/opt/solibre-python/bin/python}"
@@ -172,7 +174,9 @@ main() {
     shift
     copy_all "$@"
   else
-    host "$@"
+    # The whole seeding, between its start and end lines on stderr; the
+    # container's copies are inside it.
+    run_timed seed-vendor host "$@"
   fi
 }
 

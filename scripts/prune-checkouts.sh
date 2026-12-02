@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2329 # run_timed runs main, which ShellCheck can't see.
 #
 # Remove the Docker containers, images and volumes of linked worktrees that no
 # longer exist. A suffixed name is one that starts "myfoss-os-" and ends in "-" and six
@@ -25,6 +26,9 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 readonly SUFFIXED='^myfoss-os-.*-[0-9a-f]{6}$'
+
+# shellcheck source=scripts/run-times.sh
+. "${HERE}/run-times.sh"
 
 die() {
   printf 'prune-checkouts: %s\n' "$1" >&2
@@ -160,4 +164,4 @@ main() {
   [ ! -e "${failed}" ] || exit 1
 }
 
-main "$@"
+run_timed prune-checkouts main "$@"

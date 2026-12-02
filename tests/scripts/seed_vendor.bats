@@ -68,10 +68,20 @@ teardown() {
   rm -rf "${work}"
 }
 
-# Runs the host half in the scratch repository.
+# Runs the host half in the scratch repository, leaving out of stderr the
+# start and end lines of its run (run_times.bats tests them), which it keeps
+# in run_lines.
 host() {
   cd "${work}/repo" || return
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}" "$@"
+  run_lines="$(grep -E '^\[[0-9-]{10} [0-9:]{8}\] ' <<<"${stderr}" || true)"
+  stderr="$(grep -vE '^\[[0-9-]{10} [0-9:]{8}\] ' <<<"${stderr}" || true)"
+}
+
+@test "the host's run prints its start and end with the date and time" {
+  host img
+
+  [[ "${run_lines}" =~ ^\[[0-9-]{10}\ [0-9:]{8}\]\ start:\ seed-vendor$'\n'\[[0-9-]{10}\ [0-9:]{8}\]\ ok:\ seed-vendor\ \([0-9]+\ s\)$ ]]
 }
 
 # Makes a package in the scratch repository, pinned at the given version, with

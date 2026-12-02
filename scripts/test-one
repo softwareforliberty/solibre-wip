@@ -143,11 +143,13 @@ main() {
         ;;
     esac
   done
-  local status=0 program unique=()
+  local status=0 program unique=() started="${SECONDS}"
   for program in "${programs[@]}"; do
     [[ -n "${wanted[${program}]+set}" ]] || unique+=("${program}")
     wanted[${program}]=1
   done
+  # The run between its start and end lines, as the gate's steps print them.
+  step::start scripts/test-one >&2
   if ((${#bats[@]} > 0)); then
     run_bats "${bats[@]}" || status=1
   fi
@@ -162,6 +164,7 @@ main() {
   if ((${#unique[@]} > 0)); then
     run_programs "${unique[@]}" || status=1
   fi
+  step::end scripts/test-one "${status}" "${started}" >&2
   return "${status}"
 }
 
