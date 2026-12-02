@@ -102,3 +102,39 @@ login.
 **Home folder:**
 The built-in user's folder, `/users/user/`, shown in Files as `Home`.
 _Avoid:_ home directory
+
+### Build
+
+**Store:**
+The Docker volume `myfoss-os-store`, shared by every checkout, holding
+each built thing once under its key: objects and programs, native and
+target builds, and test records. An entry is written once and never
+changed; trimming removes the least recently used when the store is over
+its cap.
+_Avoid:_ cache, object cache, ccache
+
+**Target build:**
+One vendor package built for Solibre, such as the kernel, musl or libc++,
+kept whole as one store entry: its outputs, never its build tree.
+_Avoid:_ package build, vendor build
+
+**Key:**
+The SHA-256 of everything that makes one store entry differ from another,
+such as an object's preprocessed source, flags and compiler.
+_Avoid:_ hash (for the key itself), id
+
+**Work volume:**
+A checkout's own Docker volume of build trees, `myfoss-os-build-obj$S`.
+_Avoid:_ build volume, objects volume
+
+**Vendor volume:**
+The Docker volume holding one vendor package's sources at one pin, shared
+by every checkout that pins it, read-only once filled.
+
+**Run volume:**
+A Docker volume one run of a script makes for itself and removes when it
+ends, however it ends.
+_Avoid:_ scratch volume, temp volume
+
+**Disk floor:**
+The free space, 60 GB unless set, under which a build refuses to start.

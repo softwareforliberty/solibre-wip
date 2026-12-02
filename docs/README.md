@@ -51,6 +51,8 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0001 App connections are made by the core](adr/0001-app-connections-made-by-the-core.md)
 - [0002 Icons are build-time PAM rasters](adr/0002-icons-are-build-time-pam-rasters.md)
 - [0003 Names are our own and plain](adr/0003-names-are-our-own-and-plain.md)
+- [0004 Built things are shared by key, never copied per checkout](adr/0004-built-things-are-shared-by-key.md)
+- [0005 A gate copy overlays its checkout's work volume](adr/0005-a-gate-copy-overlays-its-checkouts-work-volume.md)
 
 ## Specs
 
@@ -71,6 +73,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [process-identities](specs/process-identities/)
 - [scene-workers](specs/scene-workers/)
 - [seat-helper-split](specs/seat-helper-split/)
+- [shared-store](specs/shared-store/)
 - [shared-tidy-cache](specs/shared-tidy-cache/)
 - [smoke-until](specs/smoke-until/)
 - [test-scaffolding](specs/test-scaffolding/)
