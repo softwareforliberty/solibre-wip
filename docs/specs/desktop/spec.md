@@ -952,8 +952,18 @@ then K, which needs no grab (source: research/command-key.md).
   `librsvg2-bin`, the one package the branch adds, depends on: `libcairo2`,
   `libcairo-gobject2`, `libgdk-pixbuf-2.0-0`, `libgdk-pixbuf2.0-common`,
   `libglib2.0-0t64`, `libharfbuzz0b`, `libjpeg-turbo8` and
-  `libpixman-1-0`. A later task decides on them and bumps the base image.
-  Every other audit step must still pass, and no floor or limit is lowered.
+  `libpixman-1-0`. Every other audit step must still pass, and no floor
+  or limit is lowered.
+  Unattended decision: the exclusion also covers `librsvg2-bin`'s
+  dependencies. They live only in the development container, never in the
+  OS image: icons are converted at build time from the project's own
+  trusted SVGs, and the OS has its own FreeType and HarfBuzz from
+  `vendor/`. Updating the dev image's pins belongs to its pin-update
+  routine, `scripts/apt-pin-versions`, not to this task. Option not
+  chosen: pin or upgrade the eight packages on this branch. Since master
+  commit 0126fed4 the dev-image scan is no longer a step of
+  `scripts/audit` but the scheduled `scripts/scan-dev-image`, so the audit
+  does not run it.
 - **Q2:** The audit's harnesses cover version 3 of `app`, `worker` and
   `processes`, by seat-helper-split Q2's rules; one more takes any bytes
   of at most 4 KiB as a manifest (R5), and another any bytes of at most
@@ -1166,3 +1176,4 @@ None.
 | 2026-12-01 | Smoke test | `files browse`'s double click waits 25 ms between the first click's release and the second's press. Sent with no gap, the first full boot-2 run lost the second click: libinput drops a press that follows a release within 25 ms as a switch bounce, so Files was given one click of count 1 (found by title: only `r1c1` reached Files). A hand never clicks that fast, so the product is unchanged and R55 and R73 stand | rebuild-2 audit run on 941a854e (`FAIL files browse`) |
 | 2026-12-01 | Smoke test | `files browse`'s double click waits 30 ms, not 25: a gap of exactly libinput 1.32.0's 25 ms bounce timeout left no margin. User decision | The user, 2026-12-01 (rebuild-3 spec-reviewer, smoke gap) |
 | 2026-12-02 | Q1 | The audit's `image vulnerabilities` step is left out of Q1 for this task: its findings come from the base image's Ubuntu packages and are mostly on master (branch, after the pins were bumped to the archive's current versions: 1009 findings in 72 packages; master's dev image: 1263 in 74). Eight packages are vulnerable on the branch and not on master, all dependencies of `librsvg2-bin`, the one package the branch adds. A later task decides on them. Every other step must pass and no floor is lowered. User decision | The user, 2026-12-01 (rebuild-3 spec-reviewer, Q1; evidence in `.vibes/desktop/image-vulns-evidence.md`, re-run on 2026-12-02) |
+| 2026-12-02 | Q1 | Unattended decision: the exclusion of the `image vulnerabilities` step also covers the eight `librsvg2-bin` dependencies. They are only in the development container, never in the OS image, and the fix belongs to the dev image's pin-update routine (`scripts/apt-pin-versions`). Not chosen: pin or upgrade the eight packages on this branch. Master's 0126fed4 moved that scan out of `scripts/audit` into the scheduled `scripts/scan-dev-image`. Replaces "a later task decides on them" | Unattended decision, fix-q1-librsvg; evidence in `.vibes/desktop/image-vulns-evidence.md` |
