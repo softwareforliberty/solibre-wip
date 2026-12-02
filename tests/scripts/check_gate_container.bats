@@ -136,3 +136,36 @@ started() {
   [[ "${scratch}" == "${fake}"/* ]]
   [[ ! -e "${scratch}" ]]
 }
+
+# The shell file list comes from shfmt in the gate container, which needs the
+# checkout's image: it is taken after the image is built, and a failure to
+# take it is reported, never read as an empty list.
+
+@test "a failing shfmt -f stops the shell file list with its message" {
+  # shellcheck disable=SC2329 # The function under test calls this.
+  dev() {
+    echo 'no such image' >&2
+    return 1
+  }
+  local shell_files=()
+  run shell_files_listed a.sh
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *'no such image'* ]]
+  [[ "${output}" == *'could not list the shell files'* ]]
+}
+
+@test "a good shfmt -f fills the shell file list, with the Bash profile" {
+  # shellcheck disable=SC2329 # The function under test calls this.
+  dev() { printf '%s\n' a.sh b.bats; }
+  local shell_files=()
+  shell_files_listed a.sh
+  [[ "${shell_files[*]}" == 'a.sh b.bats src/org.gnu.bash/profile' ]]
+}
+
+@test "the shell files are listed after the image is built" {
+  local build listed
+  build="$(grep -n "check 'build image'" scripts/check | cut -d: -f1)"
+  listed="$(grep -n '  if shell_files_listed ' scripts/check | cut -d: -f1)"
+  [[ -n "${build}" && -n "${listed}" ]]
+  ((listed > build))
+}

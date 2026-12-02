@@ -373,8 +373,20 @@ shell_lint_files() {
 # shfmt finds by extension or #! line, every .bats file included, then the
 # Bash bundle's profile, which has neither (gate-speed-2 R5).
 gate_shell_files() {
-  dev shfmt -f "$@"
+  dev shfmt -f "$@" || return
   printf '%s\n' src/org.gnu.bash/profile
+}
+
+# Fills the caller's shell_files with the shell files among the given files.
+# Needs the gate container, so it runs after the image is built; a failure to
+# list them says so and fails, rather than leaving a list that checks nothing.
+shell_files_listed() {
+  local listing
+  if ! listing="$(gate_shell_files "$@" 2>&1)"; then
+    printf '%s\ncould not list the shell files\n' "${listing}" >&2
+    return 1
+  fi
+  mapfile -t shell_files <<<"${listing}"
 }
 
 # Lints the given shell files with ShellCheck; none passes.
@@ -1043,7 +1055,6 @@ main() {
   mapfile -t all_files < <(files)
   mapfile -t docs_files < <(api_docs_files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
-  mapfile -t shell_files < <(gate_shell_files "${all_files[@]}")
   mapfile -t c_files < <(c_sources '*.c')
   mapfile -t c_format_files < <(c_format_sources)
   mapfile -t cxx_files < <(cxx_sources)
@@ -1194,9 +1205,14 @@ main() {
   check 'dockerfile lint' dev hadolint "${dockerfiles[@]}"
   check 'dockerfile security' \
     dev trivy config --quiet --skip-check-update .
-  check 'shell format' dev shfmt -d "${shell_files[@]}"
-  mapfile -t lint_files < <(shell_lint_files "${shell_files[@]}")
-  check 'shell lint' shell_lint "${lint_files[@]}"
+  # shfmt with no files reads standard input, so a failed listing skips both.
+  if shell_files_listed "${all_files[@]}"; then
+    check 'shell format' dev shfmt -d "${shell_files[@]}"
+    mapfile -t lint_files < <(shell_lint_files "${shell_files[@]}")
+    check 'shell lint' shell_lint "${lint_files[@]}"
+  else
+    failed+=('shell files')
+  fi
   check 'make lint' dev checkmake Makefile
   check 'make warnings' make_warnings
   check 'c format' dev clang-format --dry-run --Werror \
