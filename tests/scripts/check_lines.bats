@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-volume-name [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-volume-name|store-key-pure [<file>...]'
 }
 
 teardown() {
@@ -1970,4 +1970,36 @@ check_line_at() {
   [[ "$(wc -l <<<"${make_mounts}")" -gt 20 ]]
   [[ "${gate_mounts}" == "${make_mounts}" ]]
   [[ "${audit_mounts}" == "${make_mounts}" ]]
+}
+
+# Covers: shared-store R17
+@test "store-key-pure finds an import of anything but the pure standard modules" {
+  local line
+  for line in 'import os' 'import subprocess' 'from pathlib import Path' \
+    'from tools.store import entries' '    import json' 'import hashlib, os' \
+    'from os import path'; do
+    check_line store-key-pure "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: shared-store R17
+@test "store-key-pure passes the four pure modules, the future and other lines" {
+  local line
+  for line in 'import hashlib' 'from collections.abc import Sequence' \
+    'from dataclasses import dataclass' 'from typing import Final' \
+    'from __future__ import annotations' '# import os' 'x = "import os"' \
+    'important = 1'; do
+    check_line store-key-pure "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: shared-store R17
+@test "the gate runs store-key-pure over the key module" {
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'scripts/check-lines.sh store-key-pure "${key_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  run grep -c "files 'tools/\*/key.py'" scripts/check
+  [[ "${output}" -eq 1 ]]
 }

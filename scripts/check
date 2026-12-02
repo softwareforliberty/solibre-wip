@@ -1279,6 +1279,11 @@ main() {
     scripts/check-lines.sh store-entry "${cleanup_files[@]}"
   check 'only vendor-volumes.sh names a vendor volume' \
     scripts/check-lines.sh vendor-volume-name "${cleanup_files[@]}"
+  # The glob, not the path: store-entry lets no other line spell the store's
+  # folder.
+  mapfile -t key_files < <(files 'tools/*/key.py')
+  check 'the key module imports only pure modules' \
+    scripts/check-lines.sh store-key-pure "${key_files[@]}"
   check 'get.sh only names a release' scripts/check-lines.sh fetch \
     "${get_files[@]}"
   check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \

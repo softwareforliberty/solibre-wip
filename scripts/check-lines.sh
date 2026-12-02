@@ -18,7 +18,7 @@
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
-#            vendor-volume-name [<file>...]
+#            vendor-volume-name|store-key-pure [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -42,7 +42,7 @@ USAGE+=$'config-server-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
-USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-volume-name'
+USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-volume-name|store-key-pure'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -276,6 +276,9 @@ rule_regex() {
     # Only scripts/vendor-volumes.sh forms a vendor volume's name (shared-store
     # R10), so a name has one meaning in every script.
     vendor-volume-name) printf 'myfoss-os-vendor-' ;;
+    # tools/store/key.py is pure (shared-store R17): it imports only what
+    # hashes and describes types, so a key can't depend on the machine.
+    store-key-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
     *) return 1 ;;
   esac
 }
@@ -429,6 +432,12 @@ rule_allowed() {
         */vendor-volumes.sh) printf '.' ;;
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
       esac
+      ;;
+    # The standard modules a key may use, and the future statement.
+    store-key-pure)
+      printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(hashlib|dataclasses|typing)'
+      printf '[[:space:]]*$|from[[:space:]]+(__future__|hashlib|collections\\.abc|dataclasses|typing)'
+      printf '[[:space:]]+import[[:space:]])'
       ;;
     *) ;;
   esac

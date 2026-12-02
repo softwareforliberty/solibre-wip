@@ -1,0 +1,14 @@
+Rule: the store's key module imports only pure modules
+Fails with: ==> the key module imports only pure modules failed (
+diff --git a/tools/store/key.py b/tools/store/key.py
+index b2591744..52db462a 100644
+--- a/tools/store/key.py
++++ b/tools/store/key.py
+@@ -8,6 +8,7 @@ format line, so a change of the layout never reads an entry of an old one.
+ from __future__ import annotations
+
+ import hashlib
++import os
+ from collections.abc import Iterable, Sequence
+
+ _FORMAT = "solibre-store 1"
