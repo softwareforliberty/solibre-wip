@@ -343,13 +343,16 @@ dev_offline() {
 }
 
 # Prints the docker arguments that mount every vendor volume read-only, as the
-# Makefile does: the volume prefix is the Makefile's VOLPFX, checked by a test.
+# Makefile does: the volumes are named by scripts/vendor-volumes.sh, which both
+# call, so their names are the same.
 vendor_volumes() {
-  local get pkg
+  local get dirs=() dir volume
   for get in vendor/*/*/get.sh; do
-    pkg="${get%/get.sh}"
-    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}${CHECKOUT_SUFFIX}:/os/${pkg}/src:ro"
+    dirs+=("${get%/get.sh}")
   done
+  while read -r dir volume; do
+    printf -- '-v\n%s:/os/%s/src:ro\n' "${volume}" "${dir}"
+  done < <(sh scripts/vendor-volumes.sh "${dirs[@]}")
 }
 
 # Runs the build-output tests in the container, with the volume holding the

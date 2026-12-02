@@ -412,10 +412,10 @@ docker_lines() {
   export LISTING=$'udev-core/test_a src/a.cc'
   audit_function c_mutation_tests
   docker_lines ' sh udev-core/test_a '
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro "* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro "* ]]
   # Covers: gate-speed R15
   [[ "${output}" =~ --name\ myfoss-os-audit-udev-core-test_a-p[0-9]+${suffix}\  ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro "* ]]
+  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro "* ]]
   docker_lines '_print-test-programs|check-list'
   [[ "${output}" != *"myfoss-os-vendor"* ]]
 }
@@ -712,8 +712,16 @@ src/a.c:1:1: cxx_add_to_sub" ]]
 # Makes two vendor packages in the scratch repository.
 vendor_packages() {
   mkdir -p "${work}/repo/vendor/kernel/org.a" "${work}/repo/vendor/libs/org.b"
-  touch "${work}/repo/vendor/kernel/org.a/get.sh" \
-    "${work}/repo/vendor/libs/org.b/get.sh"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/vendor-volumes.sh" "${work}/repo/scripts/"
+  printf 'VERSION=1\n' | tee "${work}/repo/vendor/kernel/org.a/get.sh" \
+    >"${work}/repo/vendor/libs/org.b/get.sh"
+}
+
+# Prints the vendor volume of a package of the scratch repository, given its
+# folder below vendor/.
+volume_of() {
+  printf 'myfoss-os-vendor-%s-1-%s' "$(printf '%s' "$1" | tr / -)" \
+    "$(printf 'VERSION=1\n' | sha256sum | cut -c1-12)"
 }
 
 # Covers: console-shell R8
@@ -721,7 +729,7 @@ vendor_packages() {
   vendor_packages
   audit_function vendor_volumes
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "-v"$'\n'"myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro" ]]
+  [[ "${output}" == "-v"$'\n'"$(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"$(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro" ]]
 }
 
 # Covers: console-shell R8
@@ -730,8 +738,8 @@ vendor_packages() {
   audit_function build_outputs
   [[ "${status}" -eq 0 ]]
   run grep 'bats tests/build' "${DOCKER_LOG}"
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
 }
 
@@ -758,7 +766,7 @@ vendor_packages() {
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _udev-imports" ]]
 }
 
@@ -791,7 +799,7 @@ vendor_packages() {
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _lint-gui-check _lint-display" ]]
 }
 
@@ -1136,8 +1144,8 @@ device_folder_script() {
   [[ "${status}" -eq 0 ]]
   run grep vendortree "${DOCKER_LOG}"
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro"* ]]
   [[ "${output}" == *"-w /os "* ]]
   [[ "${output}" != *PYTHONPATH* ]]
   [[ "${output}" == *"/opt/solibre-python/bin/python -m tools.vendortree check vendor/kernel/org.a/src vendor/libs/org.b/src" ]]
@@ -1221,7 +1229,7 @@ MAKE
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _fuzz" ]]
 }
 
@@ -1254,7 +1262,7 @@ MAKE
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
   [[ "${output}" == *" make -s _device-helper-imports _process-helper-imports" ]]
 }
 
@@ -1300,7 +1308,7 @@ MAKE
   vendor_packages
 
   audit_function vendor_volumes
-  [[ "${output}" == "-v"$'\n'"myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"myfoss-os-vendor-libs-org.b:/os/vendor/libs/org.b/src:ro" ]]
+  [[ "${output}" == "-v"$'\n'"$(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"$(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro" ]]
 
   audit_function build_amd64_image
   run grep -- '--platform linux/amd64' "${DOCKER_LOG}"

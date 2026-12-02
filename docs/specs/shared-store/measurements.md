@@ -49,3 +49,13 @@ What the commit gate itself recorded at the base, in
 
 The three warm full runs, whose median Q3 needs, are left to the main
 agent (a gate copy of `7eeeb30f`, run by vibes, not by a builder).
+
+## Vendor volumes by pin (entry 14)
+
+`make vendor` in this checkout, on 2026-12-02, with none of the new
+volumes yet: 3 min 19 s, one fill container. It downloaded all 23
+packages' sources (the 22 of the survey and `dev.kdl.spec`) into 23 new
+volumes `myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>`, about 4.3 GB
+in all (the kernel 1.65 GB, LLVM 1.60 GB, toybox 214 MB). A second
+`make vendor` right after took 1.7 s: no fill container, nothing
+downloaded, nothing written (R11).

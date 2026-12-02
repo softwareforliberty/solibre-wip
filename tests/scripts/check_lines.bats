@@ -842,7 +842,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 # Covers: parallel-checkouts R6
 @test "no file but the helper works out the suffix" {
   local file
-  for file in "${names_files[@]}" scripts/seed-vendor.sh scripts/prune-checkouts.sh; do
+  for file in "${names_files[@]}" scripts/prune-checkouts.sh; do
     run grep -nw cksum "${file}"
     [[ "${status}" -eq 1 ]]
   done
@@ -911,12 +911,6 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
     /docker (volume|image) rm|docker rmi/ { print target }' Makefile
   [[ "${status}" -eq 0 ]]
   [[ "$(sort -u <<<"${output}")" == 'clean:' ]]
-}
-
-# Covers: parallel-checkouts R10, Q3
-@test "the seeder never creates a volume" {
-  run grep -n 'volume create' scripts/seed-vendor.sh
-  [[ "${status}" -eq 1 ]]
 }
 
 # Covers: console-shell Q5
@@ -1965,4 +1959,15 @@ check_line_at() {
   # shellcheck disable=SC2016 # The pattern names the gate's variable.
   run grep -c 'scripts/check-lines.sh vendor-volume-name "${cleanup_files\[@\]}"' scripts/check
   [[ "${output}" -eq 1 ]]
+}
+
+# Covers: shared-store R10, R15
+@test "the gate's, the audit's and the Makefile's mounts of the vendor volumes are the same" {
+  local make_mounts gate_mounts audit_mounts
+  make_mounts="$(make -n build | grep -oE -- '-v myfoss-os-vendor-[^ ]+' | sort)"
+  gate_mounts="$(bash -c 'source scripts/check; vendor_volumes' | paste -d ' ' - - | sort)"
+  audit_mounts="$(bash -c 'source scripts/audit; vendor_volumes' | paste -d ' ' - - | sort)"
+  [[ "$(wc -l <<<"${make_mounts}")" -gt 20 ]]
+  [[ "${gate_mounts}" == "${make_mounts}" ]]
+  [[ "${audit_mounts}" == "${make_mounts}" ]]
 }

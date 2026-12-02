@@ -202,7 +202,7 @@ its names are the ones it always had:
 | The gate's container | `myfoss-os-gate$S` |
 | Compiler cache, one for every checkout | `myfoss-os-ccache` |
 | clang-tidy's cache, one for every checkout | `myfoss-os-tidy-cache` |
-| Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
+| Vendor sources volume, one per package and pin, for every checkout | `myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>` |
 
 Every other container is short-lived, and its name says why it exists:
 `myfoss-os-<tool>-<purpose>-<detail>-p<pid>$S`, where the pid is the
@@ -217,16 +217,17 @@ process that started it, so two runs at once never clash.
 | `scripts/tidy-one` | `myfoss-os-tidy-one-p<pid>$S` |
 | The audit, for one of its checks | `myfoss-os-audit-<check>-p<pid>$S`, such as `myfoss-os-audit-shell-coverage-smoke_test-2of3-p…` |
 | The audit's mutation testing, for one program | `myfoss-os-audit-c-mutation-tests-<program>-p<pid>$S` |
-| `make vendor`'s seeding | `myfoss-os-seed-vendor-p<pid>$S` |
+| `make vendor`'s fill | `myfoss-os-fill-vendor-<list or fill>-p<pid>$S` |
 | The smoke test's screen comparisons | `myfoss-os-smoke-display-p<pid>$S` |
 
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
 every checkout.
 
-- **Seeding.** `make vendor` in a worktree first seeds each package that the
-  main checkout has already fetched at the pinned version, copying it from the
-  main checkout's volume so a new worktree doesn't download it again. It only reads the main volumes (read-only, offline)
-  and checks the copy before using it; anything else is fetched as usual.
+- **Vendor sources.** Each package has one volume per pin, shared by every
+  checkout whose `get.sh` is the same, so a new worktree downloads nothing
+  another checkout has already fetched. `make vendor` fills only the volumes
+  that aren't sealed (whose `.get-version` isn't the pin) and mounts only
+  those writable.
 - **`make run` and `make run-direct`** title the window `QEMU Solibre -
   <folder>`, and **`make stop`** ends only the QEMU that this checkout booted.
 - **`make clean` and `make distclean`** remove only this checkout's names.
@@ -237,7 +238,7 @@ every checkout.
 - **Measuring in a worktree.** A worktree made to time something, such as a
   spike's baseline, keeps its own image and volumes, so the checkout's
   builds never skew its timings. Warm it before the first timing: run
-  `make vendor`, which seeds from the main checkout, then each command to be
+  `make vendor`, which fills only what no checkout has, then each command to be
   timed once, untimed. Compiles come from the shared `myfoss-os-ccache`, and
   clang-tidy's results from the shared `myfoss-os-tidy-cache`, though a
   source not clean in any checkout yet is linted. Run `make distclean` in

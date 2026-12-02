@@ -512,7 +512,7 @@ make_tree() {
   [[ "${output}" != *gui-check/core* && "${output}" != *gui-check/sys* ]]
 }
 
-# Covers: parallel-checkouts R5, R6, R7
+# Covers: parallel-checkouts R5, R6, R7; shared-store R10
 @test "the gate's offline objects container mounts each vendor volume read-only" {
   cd "${repo}"
   eval "${real_dev_obj}"
@@ -524,10 +524,13 @@ make_tree() {
   run dev_obj true
 
   [[ "${status}" -eq 0 ]]
+  local dirs=() dir volume
   for get in vendor/*/*/get.sh; do
-    pkg="${get%/get.sh}"
-    grep -qx "myfoss-os-${pkg//\//-}${suffix}:/os/${pkg}/src:ro" <<<"${output}"
+    dirs+=("${get%/get.sh}")
   done
+  while read -r dir volume; do
+    grep -qx "${volume}:/os/${dir}/src:ro" <<<"${output}"
+  done < <(sh scripts/vendor-volumes.sh "${dirs[@]}")
   grep -qx "myfoss-os-build-obj${suffix}:/os/build/obj" <<<"${output}"
   grep -qx "myfoss-os-ccache:/ccache" <<<"${output}"
   grep -qx "CCACHE_DIR=/ccache" <<<"${output}"

@@ -269,9 +269,8 @@ runs_unit_tests() {
 
 # Succeeds when this run fetches the vendor sources first: a full run, which
 # may be in a new worktree, whose vendor volumes start empty, as the audit's
-# and vibes' check-all's are. make vendor seeds them from the main checkout's
-# and downloads only what's missing. The gate's runs leave it out: in its
-# copy, make would name the volumes after the copy, not the checkout.
+# and vibes' check-all's are. make vendor fills only the volumes no checkout
+# has filled at the same pin. The gate's runs leave it out.
 fetches_vendor() {
   [[ "${GATE_MODE}" == all ]]
 }
@@ -626,13 +625,16 @@ dev() {
 }
 
 # Prints the docker arguments that mount every vendor volume read-only, as the
-# Makefile does, so the native C++ runtime can build from its source.
+# Makefile does: the volumes are named by scripts/vendor-volumes.sh, which both
+# call, so their names are the same.
 vendor_volumes() {
-  local get pkg
+  local get dirs=() dir volume
   for get in vendor/*/*/get.sh; do
-    pkg="${get%/get.sh}"
-    printf -- '-v\n%s\n' "${VOLPFX}-${pkg//\//-}${CHECKOUT_SUFFIX}:/os/${pkg}/src:ro"
+    dirs+=("${get%/get.sh}")
   done
+  while read -r dir volume; do
+    printf -- '-v\n%s:/os/%s/src:ro\n' "${volume}" "${dir}"
+  done < <(sh scripts/vendor-volumes.sh "${dirs[@]}")
 }
 
 # Runs a command in the build image, like dev, with the volume that holds the
