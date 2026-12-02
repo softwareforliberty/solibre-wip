@@ -62,6 +62,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [desktop](specs/desktop/)
 - [dev-image-scan](specs/dev-image-scan/)
 - [display-core](specs/display-core/)
+- [fewer-audit-containers](specs/fewer-audit-containers/) (deferred)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [gate-speed](specs/gate-speed/)
 - [gate-speed-2](specs/gate-speed-2/)
