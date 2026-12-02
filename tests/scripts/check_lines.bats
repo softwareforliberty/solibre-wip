@@ -1307,6 +1307,14 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
   [[ "${output}" -eq 1 ]]
 }
 
+# Succeeds when clang-tidy reports the headers of the bundle named, by
+# .clang-tidy's header filter, which it matches as grep -E does.
+tidy_reports() {
+  local filter
+  filter="$(sed -n 's/^HeaderFilterRegex: //p' .clang-tidy)"
+  printf '/os/src/%s/core/a.h\n' "$1" | LC_ALL=C grep -qE -- "${filter}"
+}
+
 # Covers: config-server Q1, Q6
 @test "the gate formats and lints the config and kit bundles and the coverage floor counts them" {
   local folder
@@ -1316,7 +1324,8 @@ ${work}/f:3:#include \"sys/b.h\"" ]]
     [[ "${output}" -ge 1 ]]
     [[ -L "${folder}/.clang-format" ]]
   done
-  grep -q 'org\\.solibre\\.(.*config.*service-kit.*)' .clang-tidy
+  tidy_reports org.solibre.config
+  tidy_reports org.solibre.service-kit
   grep -qx 'filter = src/org.solibre.config/' gcovr.cfg
   grep -qx 'filter = src/org.solibre.service-kit/' gcovr.cfg
   grep -qx 'filter = src/org.solibre.kdl/' gcovr.cfg
@@ -1714,7 +1723,8 @@ check_line_at() {
     [[ -L "${folder}/.clang-format" ]]
     [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
   done
-  grep -q 'org\\.solibre\\.(.*toolkit.*demo.*)' .clang-tidy
+  tidy_reports org.solibre.toolkit
+  tidy_reports org.solibre.demo
   grep -qx 'filter = src/org.solibre.toolkit/' gcovr.cfg
   grep -qx 'filter = src/org.solibre.demo/' gcovr.cfg
 }
@@ -1728,7 +1738,7 @@ check_line_at() {
     [[ -L "${folder}/.clang-format" ]]
     [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
   done
-  grep -q 'org\\.solibre\\.(.*demo|desktop[|)]' .clang-tidy
+  tidy_reports org.solibre.desktop
   grep -qx 'filter = src/org.solibre.desktop/' gcovr.cfg
   grep -qx '    CXX_LAYERS_desktop-core   := core' Makefile
   # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
@@ -1746,7 +1756,7 @@ check_line_at() {
     [[ -L "${folder}/.clang-format" ]]
     [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
   done
-  grep -q 'org\\.solibre\\.(.*desktop|files)' .clang-tidy
+  tidy_reports org.solibre.files
   grep -qx 'filter = src/org.solibre.files/' gcovr.cfg
   grep -qx '    CXX_LAYERS_files-core     := core' Makefile
   grep -qx '    CXX_LAYERS_files-sys      := core sys' Makefile
