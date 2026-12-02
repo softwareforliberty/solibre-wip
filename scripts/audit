@@ -59,10 +59,13 @@ readonly EQUIVALENT_MUTANTS="/os/tests/org.solibre.init/equivalent-mutants.txt"
 readonly MULL_TIMEOUT_MS=30000
 
 # How many programs are mutated at once, each in its own --limited container
-# of at most 4 processors: 2 use 8 of the engine's 10. One at a time, the
-# step took over 3 hours on 2026-12-02, with 6 processors idle; a program's
-# container used about 37 MiB. MULL_JOBS in the environment overrides it.
-readonly MULL_JOBS="${MULL_JOBS:-2}"
+# of at most 4 processors. One at a time, the step took 14,391 s on
+# 2026-12-02 (231 programs; the slowest, process-helper-process/
+# test_process_ops, 1,355 s; 103 under 30 s), with each program's container
+# using about 1 to 2 of its 4 processors and about 37 MiB: 3 at once fit the
+# engine's 10 processors, for about 80 minutes. MULL_JOBS in the environment
+# overrides it.
+readonly MULL_JOBS="${MULL_JOBS:-3}"
 
 # The bats files the gate runs; the coverage run uses the same ones.
 readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
