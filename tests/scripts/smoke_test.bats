@@ -3099,10 +3099,11 @@ with_clock() {
     { run = "" }
     END { if (found != "") { print found } }' "${fake}/qmp2.log")"
   [[ -n "${gap}" ]]
-  # The script sleeps 25 ms. The fake stamps each line as it reads it, so the
-  # stamps can differ from the sends by a few ms either way: 20 ms allows for
-  # that and still fails without the sleep.
-  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.02) }' || {
+  # The script sleeps 30 ms. The fake stamps each line as it reads it, so the
+  # stamps can differ from the sends by a few ms either way. Without the sleep
+  # the gap is about 14 ms and with it over 40 ms, so 30 ms, over libinput's
+  # 25 ms bounce timeout, fails without the sleep and does not flake.
+  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.03) }' || {
     printf 'the second click came %s s after the first was released\n' "${gap}" >&2
     return 1
   }
