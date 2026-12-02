@@ -73,9 +73,12 @@ readonly COVERAGE_JOBS=6
 
 # The bats files the coverage run starts first, as they take longest under
 # kcov, each with the number of shards it is split into (gate-speed R11,
-# R13). smoke_test.bats alone took 20 minutes, make_noop_build.bats 7.
+# R13). smoke_test.bats alone took 20 minutes, make_noop_build.bats 7. On
+# 2026-12-02 the smoke file's 3 shards took 1450 to 1703 s, bounding the
+# step; with SMOKE_UNTIL, 4 shards of about 11 min bring the bound down to
+# make_noop_build's 12 min (task 10 of the gate work).
 declare -grA COVERAGE_SLOW=(
-  ['tests/scripts/smoke_test.bats']=3
+  ['tests/scripts/smoke_test.bats']=4
   ['tests/scripts/make_noop_build.bats']=1
   ['tests/scripts/make_test_cache.bats']=1
 )

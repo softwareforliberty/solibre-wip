@@ -144,12 +144,14 @@ RUN
   [[ "${output}" == $(printf '%s|' \
     1/1 build/coverage/shell-parts/make_noop_build-1 \
     tests/scripts/make_noop_build.bats "${name}-make_noop_build-1of1${pid}" \
-    1/3 build/coverage/shell-parts/smoke_test-1 tests/scripts/smoke_test.bats \
-    "${name}-smoke_test-1of3${pid}" \
-    2/3 build/coverage/shell-parts/smoke_test-2 tests/scripts/smoke_test.bats \
-    "${name}-smoke_test-2of3${pid}" \
-    3/3 build/coverage/shell-parts/smoke_test-3 tests/scripts/smoke_test.bats \
-    "${name}-smoke_test-3of3${pid}" \
+    1/4 build/coverage/shell-parts/smoke_test-1 tests/scripts/smoke_test.bats \
+    "${name}-smoke_test-1of4${pid}" \
+    2/4 build/coverage/shell-parts/smoke_test-2 tests/scripts/smoke_test.bats \
+    "${name}-smoke_test-2of4${pid}" \
+    3/4 build/coverage/shell-parts/smoke_test-3 tests/scripts/smoke_test.bats \
+    "${name}-smoke_test-3of4${pid}" \
+    4/4 build/coverage/shell-parts/smoke_test-4 tests/scripts/smoke_test.bats \
+    "${name}-smoke_test-4of4${pid}" \
     1/1 build/coverage/shell-parts/a-1 tests/scripts/a.bats \
     "${name}-a-1of1${pid}") ]]
 }
@@ -160,7 +162,7 @@ RUN
   audit_function shell_coverage
   [[ "${status}" -eq 0 ]]
   run grep -n -e 'kcov --merge' -e 'coverage_summary' "${DOCKER_LOG}"
-  [[ "${lines[0]}" == *" kcov --merge build/coverage/shell build/coverage/shell-parts/smoke_test-1 build/coverage/shell-parts/smoke_test-2 build/coverage/shell-parts/smoke_test-3 build/coverage/shell-parts/a-1" ]]
+  [[ "${lines[0]}" == *" kcov --merge build/coverage/shell build/coverage/shell-parts/smoke_test-1 build/coverage/shell-parts/smoke_test-2 build/coverage/shell-parts/smoke_test-3 build/coverage/shell-parts/smoke_test-4 build/coverage/shell-parts/a-1" ]]
   [[ "${lines[1]}" == *"coverage_summary.py build/coverage/shell" ]]
 }
 
