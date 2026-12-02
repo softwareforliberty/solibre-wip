@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+#
+# Scan the development image, the compilers, linters and tools the build
+# runs in, for known vulnerabilities that have a fixed version: its file
+# system with Trivy (trivy.yaml, .trivyignore) and its Python tools with
+# pip-audit. Nothing here ships in solibre.img, and the verdict changes
+# whenever a fix is published, without any change to the code, so this
+# runs on a schedule, weekly, rather than in the audit; its findings are
+# fixed by bumping the image's pins. It needs the network, for the
+# scanners' databases.
+#
+# Usage: scripts/scan-dev-image
+#
+# Guides: languages/BASH
+# Test: tests/scripts/scan_dev_image.bats
+
+set -euo pipefail
+
+# shellcheck source=/dev/null # The audit's functions, checked with it.
+source "$(dirname -- "${BASH_SOURCE[0]}")/audit"
+
+main() {
+  cd -- "$(git rev-parse --show-toplevel)"
+  set_names
+  RESULTS="$(mktemp)"
+  trap 'rm -f -- "${RESULTS}"' EXIT
+
+  check 'image vulnerabilities' image_vulnerabilities
+  check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \
+    --skip-editable
+  step::print_slowest
+
+  # shellcheck disable=SC2154 # The audit's check appends to it.
+  if ((${#failed[@]} > 0)); then
+    printf 'Failed: %s\n' "${failed[*]}" >&2
+    exit 1
+  fi
+}
+
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

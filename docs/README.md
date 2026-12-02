@@ -60,6 +60,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [config-server](specs/config-server/)
 - [console-shell](specs/console-shell/)
 - [desktop](specs/desktop/)
+- [dev-image-scan](specs/dev-image-scan/)
 - [display-core](specs/display-core/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [gate-speed](specs/gate-speed/)

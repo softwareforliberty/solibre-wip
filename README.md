@@ -144,6 +144,15 @@ unit test and no other bats file. The static bats files, `STATIC_BATS` in
 `manifests.bats`. A changed file is one that differs from `HEAD`: staged,
 unstaged, or new and not ignored.
 
+`scripts/scan-dev-image` scans the development image, the tools the build
+runs in, for known vulnerabilities that have a fixed version: its file
+system with Trivy (`trivy.yaml`, `.trivyignore`) and its Python tools with
+pip-audit. It needs the network. None of these tools ships in
+`solibre.img`, and the verdict changes whenever a fix is published, with
+no change to the code, so it isn't part of the audit: run it on a
+schedule, weekly, from CI or a local job, and fix what it finds by bumping
+the image's pins.
+
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't
 emulated on Apple Silicon.

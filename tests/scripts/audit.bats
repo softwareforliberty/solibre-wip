@@ -1336,6 +1336,13 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
     <<<"${output}"
 }
 
+# Covers: dev-image-scan R1
+@test "the audit leaves the image scans to scripts/scan-dev-image" {
+  run sed -n '/^main() {/,/^}/p' "${audit}"
+  [[ "${output}" == *"check 'gate"* || "${output}" == *"gate_step"* ]]
+  [[ "${output}" != *"vulnerabilities"* ]]
+}
+
 @test "the audit ends with its slowest steps" {
   run grep -A1 '^  check .process helper tests' "${audit}"
   [[ "${lines[1]}" == '  step::print_slowest' ]]
