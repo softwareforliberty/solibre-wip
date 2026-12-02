@@ -144,8 +144,8 @@ CODE
       env)
         printf '%s\n' "$2" >"${BATS_TEST_TMPDIR}/sources"
         printf '%s\n' "$3" "$4" >"${BATS_TEST_TMPDIR}/cache"
-        printf '%s\n' "$7" >"${BATS_TEST_TMPDIR}/shell"
-        shift 8
+        printf '%s\n' "$8" >"${BATS_TEST_TMPDIR}/shell"
+        shift 9
         tidy "$@"
         ;;
       *) "$@" ;;
@@ -176,11 +176,41 @@ CODE
   [[ "$(gate_test_folder)" == "build/obj/tests/gate-$(sh scripts/checkout-id.sh)" ]]
 }
 
-# Covers: gate-speed R2
-@test "the gate's clang-tidy cache is in the objects volume" {
+# Covers: shared-tidy-cache R1
+@test "the gate's clang-tidy cache is the shared volume's" {
   # shellcheck disable=SC2016 # The inner shell expands these.
   run env -u TIDY_CACHE bash -c 'source "$1" && echo "${TIDY_CACHE}"' bash "${repo}/scripts/check"
-  [[ "${output}" == /os/build/obj/tidy-cache ]]
+  [[ "${output}" == /tidy-cache ]]
+}
+
+# Covers: shared-tidy-cache R2
+@test "a checkout is its cache's owner by its suffix, or main" {
+  CHECKOUT_SUFFIX=''
+  [[ "$(tidy_owner)" == main ]]
+  # shellcheck disable=SC2034 # tidy_owner reads it.
+  CHECKOUT_SUFFIX='-gate-work-1a0345'
+  [[ "$(tidy_owner)" == gate-work-1a0345 ]]
+}
+
+# Covers: shared-tidy-cache R2
+@test "a full lint lists its owner's clean keys, and a lint with no owner lists none" {
+  write_good
+  cp "${repo}/scripts/tidy-cache-owners.sh" scripts/
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() { "$@"; }
+
+  TIDY_OWNER=me run cxx_lint "${good}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(wc -l <"${TIDY_CACHE}/owners/me")" -eq 1 ]]
+  [[ -e "${TIDY_CACHE}/$(<"${TIDY_CACHE}/owners/me")" ]]
+  [[ ! -e "${TIDY_CACHE}/owners/me.run" ]]
+
+  rm -rf "${TIDY_CACHE}/owners"
+  TIDY_OWNER='' run cxx_lint "${good}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${TIDY_CACHE}/owners" ]]
 }
 
 # Covers: gate-speed R2

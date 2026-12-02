@@ -40,6 +40,12 @@ setup() {
   [[ "${output}" == *" --name myfoss-os-check-p$$-abc123 "* ]]
 }
 
+# Covers: shared-tidy-cache R1
+@test "a build container mounts the clang-tidy cache every checkout shares" {
+  run dev_obj true
+  [[ "${output}" == *" -v myfoss-os-tidy-cache:/tidy-cache "* ]]
+}
+
 @test "each bats job's container is named after the check, its file and its shard" {
   # shellcheck disable=SC2034 # bats_file_jobs reads it.
   local CHECK_NAME='shell tests'

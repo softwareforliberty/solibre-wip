@@ -79,7 +79,15 @@ remember() {
   {
     printf '%s\n' "${key}"
     files_of "${preprocessed}"
-  } >"${record}.new" && mv -- "${record}.new" "${record}"
+  } >"${record}.new.$$" && mv -- "${record}.new.$$" "${record}"
+}
+
+# Adds the clean key given to the running list of a full lint, TIDY_USED,
+# when there is one, so the key is kept while its owner uses it
+# (shared-tidy-cache R2). A short line appended is written whole, so the
+# lint's parallel runs can share the list.
+used() {
+  [ -z "${TIDY_USED:-}" ] || printf '%s\n' "$1" >>"${TIDY_USED}"
 }
 
 main() {
@@ -94,6 +102,7 @@ main() {
     settings="$(settings_of "${source_file}" "$@" | sha256sum | cut -d ' ' -f 1)"
     record="${TIDY_CACHE}/files/${settings}"
     if [ "${TIDY_READ:-1}" != 0 ] && still_clean "${record}"; then
+      used "$(head -n 1 -- "${record}")"
       return 0
     fi
     preprocessed="$(mktemp)"
@@ -105,6 +114,7 @@ main() {
     } | sha256sum | cut -d ' ' -f 1)"
     if [ "${TIDY_READ:-1}" != 0 ] && [ -e "${TIDY_CACHE}/${key}" ]; then
       remember
+      used "${key}"
       return 0
     fi
   fi
@@ -117,6 +127,7 @@ main() {
     mkdir -p -- "${TIDY_CACHE}"
     : >"${TIDY_CACHE}/${key}"
     remember
+    used "${key}"
   fi
   return "${status}"
 }

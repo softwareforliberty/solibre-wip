@@ -157,6 +157,46 @@ analyses() {
   [[ "$(analyses)" -eq 2 ]]
 }
 
+# Prints the one key the cache holds, a file at its top.
+the_key() {
+  find "${TIDY_CACHE}" -maxdepth 1 -type f -exec basename {} \;
+}
+
+# Covers: shared-tidy-cache R2
+@test "with a running list, each clean source adds its key, however it was found clean" {
+  # shellcheck disable=SC2030 # This test's own list.
+  export TIDY_USED="${work}/used"
+
+  tidy
+  [[ "$(<"${TIDY_USED}")" == "$(the_key)" ]]
+  # From its record, without preprocessing.
+  tidy
+  # From its key, preprocessed again.
+  touch "${work}/header.h"
+  tidy
+
+  [[ "$(sort -u "${TIDY_USED}")" == "$(the_key)" ]]
+  [[ "$(wc -l <"${TIDY_USED}")" -eq 3 ]]
+}
+
+# Covers: shared-tidy-cache R2
+@test "a source with a finding adds no key to the running list" {
+  # shellcheck disable=SC2031 # This test's own list.
+  export TIDY_USED="${work}/used"
+  echo 'FINDING' >"${work}/a.cc"
+
+  run tidy
+
+  [[ ! -s "${TIDY_USED}" ]]
+}
+
+# Covers: shared-tidy-cache R3
+@test "a clean source's key and record are written whole, by a rename" {
+  tidy
+
+  [[ -z "$(find "${TIDY_CACHE}" -name '*.new*')" ]]
+}
+
 @test "no source is a usage error" {
   run sh "${repo}/scripts/tidy-cached.sh"
   [[ "${status}" -eq 2 ]]

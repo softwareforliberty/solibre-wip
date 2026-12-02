@@ -1,0 +1,131 @@
+#!/bin/sh
+#
+# Keep the shared clang-tidy cache (shared-tidy-cache) from growing without
+# end as checkouts come and go. Each checkout, its owner, lists the keys its
+# last full lint used in owners/<owner>; while a full lint runs, it adds them
+# to owners/<owner>.run.
+#
+# Usage: tidy-cache-owners.sh record <owner>
+#        tidy-cache-owners.sh drop <owner>...
+#        tidy-cache-owners.sh keep <owner>...
+#
+# record ends a full lint: its running list becomes the owner's list. drop
+# removes the lists of the owners named, and keep those of every owner not
+# named, printing "tidy-cache owner <owner>" for each; either then deletes
+# every key that no list, running or not, holds, and every record of a clean
+# source whose key is gone. A key deleted is only a cache miss: the source is
+# linted again. With DRY_RUN set to anything not empty, drop and keep only
+# print. TIDY_CACHE names the cache (default /tidy-cache).
+#
+# Guides: languages/SH
+# Test: tests/scripts/tidy_cache_owners.bats
+
+set -eu
+
+readonly USAGE='usage: tidy-cache-owners.sh record <owner> | drop <owner>... | keep <owner>...'
+readonly CACHE="${TIDY_CACHE:-/tidy-cache}"
+
+usage() {
+  printf '%s\n' "${USAGE}" >&2
+  exit 2
+}
+
+# Makes the running list of the owner given its list, sorted, once each, by
+# a rename, so a reader never sees half of it.
+record() {
+  mkdir -p -- "${CACHE}/owners"
+  _record_run="${CACHE}/owners/$1.run"
+  _record_new="${CACHE}/owners/$1.new.$$"
+  if [ -f "${_record_run}" ]; then
+    LC_ALL=C sort -u -- "${_record_run}" >"${_record_new}"
+  else
+    : >"${_record_new}"
+  fi
+  mv -- "${_record_new}" "${CACHE}/owners/$1"
+  rm -f -- "${_record_run}"
+}
+
+# Prints and, unless DRY_RUN is set, removes the list of the owner given.
+# Fails when it has none.
+drop_one() {
+  [ -f "${CACHE}/owners/$1" ] || return 1
+  printf 'tidy-cache owner %s\n' "$1"
+  [ -n "${DRY_RUN:-}" ] || rm -f -- "${CACHE}/owners/$1"
+}
+
+# Deletes every key no list holds, running lists included, and every record
+# whose key is gone. The keys are the cache's files; its folders, owners/
+# and files/, hold the lists and the records.
+collect() {
+  [ -z "${DRY_RUN:-}" ] || return 0
+  _collect_held=$(mktemp)
+  for _collect_list in "${CACHE}"/owners/*; do
+    [ ! -f "${_collect_list}" ] || cat -- "${_collect_list}"
+  done | LC_ALL=C sort -u >"${_collect_held}"
+  for _collect_key in "${CACHE}"/*; do
+    [ -f "${_collect_key}" ] || continue
+    grep -qxF -- "${_collect_key##*/}" "${_collect_held}" \
+      || rm -f -- "${_collect_key}"
+  done
+  for _collect_record in "${CACHE}"/files/*; do
+    [ -f "${_collect_record}" ] || continue
+    [ -f "${CACHE}/$(head -n 1 -- "${_collect_record}")" ] \
+      || rm -f -- "${_collect_record}"
+  done
+  rm -f -- "${_collect_held}"
+}
+
+# Drops the lists of the owners given, then collects if any had one.
+drop() {
+  _drop_any=false
+  for _drop_owner; do
+    if drop_one "${_drop_owner}"; then
+      _drop_any=true
+    fi
+  done
+  [ "${_drop_any}" = false ] || collect
+}
+
+# Drops the list of every owner not given, running lists aside.
+keep() {
+  _keep_names=" $* "
+  for _keep_list in "${CACHE}"/owners/*; do
+    [ -f "${_keep_list}" ] || continue
+    _keep_owner=${_keep_list##*/}
+    case "${_keep_owner}" in
+      *.run | *.new.*) continue ;;
+      *) ;;
+    esac
+    case "${_keep_names}" in
+      *" ${_keep_owner} "*) ;;
+      *) printf '%s\n' "${_keep_owner}" ;;
+    esac
+  done | LC_ALL=C sort | {
+    _keep_dropped=''
+    while IFS= read -r _keep_owner; do
+      _keep_dropped="${_keep_dropped} ${_keep_owner}"
+    done
+    # shellcheck disable=SC2086 # Owner names hold no space.
+    [ -z "${_keep_dropped}" ] || drop ${_keep_dropped}
+  }
+}
+
+main() {
+  [ "$#" -ge 1 ] || usage
+  _main_command=$1
+  shift
+  case "${_main_command}" in
+    record)
+      [ "$#" -eq 1 ] || usage
+      record "$1"
+      ;;
+    drop)
+      [ "$#" -ge 1 ] || usage
+      drop "$@"
+      ;;
+    keep) keep "$@" ;;
+    *) usage ;;
+  esac
+}
+
+main "$@"

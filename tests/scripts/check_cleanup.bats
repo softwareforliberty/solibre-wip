@@ -49,12 +49,35 @@ setup() {
   cd "${copy}"
   run main
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c -e "${own}" "${calls}")" -eq 3 ]]
+  [[ "$(grep -c -e " rm .*${own}" "${calls}")" -eq 3 ]]
   grep -q "^container rm -f myfoss-os-gate${own} myfoss-os-check-x-p1${own} myfoss-os-build-obj${own} myfoss-os-dev${own}$" \
     "${calls}"
   grep -q "^volume rm myfoss-os-gate${own} " "${calls}"
   grep -q "^image rm myfoss-os-gate${own} " "${calls}"
   run ! grep -q -e 'myfoss-os-gate \|myfoss-os-dev$\|-123456\|^other' "${calls}"
+}
+
+# Covers: shared-tidy-cache R4
+@test "a copy's list in the shared clang-tidy cache is dropped, with its image, before the image goes" {
+  printf '%s\n' "myfoss-os-dev${own}" >"${names}"
+  cd "${copy}"
+
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  mapfile -t lines <"${calls}"
+  [[ "${lines[0]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} -v myfoss-os-tidy-cache:/tidy-cache -v ${copy}:/os:ro -w /os myfoss-os-dev${own} sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
+  [[ "${lines[-1]}" == "image rm myfoss-os-dev${own}" ]]
+}
+
+# Covers: shared-tidy-cache R4
+@test "a gate copy, which lints for its checkout, drops no list" {
+  printf '%s\n' "myfoss-os-dev${own}" >"${names}"
+  cd "${copy}"
+
+  VIBES_GATE_CHECKOUT="${main_checkout}" run main
+
+  run ! grep -q 'tidy-cache-owners' "${calls}"
 }
 
 @test "in a gate copy, the copy's own names are still the ones removed" {

@@ -75,8 +75,14 @@ could affect, so a typical commit's run takes minutes:
   inputs: the source after preprocessing, comments included, so every header
   it includes counts; its flags; clang-tidy's version and its configuration.
   While none of the files a clean source came from has changed size or time,
-  it isn't even preprocessed. The record of clean sources is in the build
-  objects volume.
+  it isn't even preprocessed. The record of clean sources is in one volume,
+  `myfoss-os-tidy-cache`, that every checkout shares, as a record holds in
+  any checkout, so a new worktree's first run doesn't lint everything
+  again. Each checkout lists the records its last full lint used, and
+  `scripts/check-cleanup`, run as a worktree is removed, or
+  `make prune-checkouts`, for a worktree already gone, drops its list and
+  every record no other list holds, so the volume doesn't grow as worktrees
+  come and go.
 - **cppcheck** keeps what it found in each file in `build/cppcheck/`, so it
   analyses again only the files that changed, and its whole-program checks
   still see every file. GCC's analyzer compiles the C files several at once.
@@ -172,6 +178,7 @@ its names are the ones it always had:
 | Build objects volume | `myfoss-os-build-obj$S` |
 | The gate's container | `myfoss-os-gate$S` |
 | Compiler cache, one for every checkout | `myfoss-os-ccache` |
+| clang-tidy's cache, one for every checkout | `myfoss-os-tidy-cache` |
 | Vendor sources volume, one per package | `myfoss-os-vendor-<group>-<pkg>$S` |
 
 Every other container is short-lived, and its name says why it exists:
@@ -208,9 +215,10 @@ every checkout.
   spike's baseline, keeps its own image and volumes, so the checkout's
   builds never skew its timings. Warm it before the first timing: run
   `make vendor`, which seeds from the main checkout, then each command to be
-  timed once, untimed. Compiles come from the shared `myfoss-os-ccache`, but
-  clang-tidy's cache starts empty, so the first `scripts/check --static`
-  takes up to an hour. Run `make distclean` in it before
+  timed once, untimed. Compiles come from the shared `myfoss-os-ccache`, and
+  clang-tidy's results from the shared `myfoss-os-tidy-cache`, though a
+  source not clean in any checkout yet is linted. Run `make distclean` in
+  it before
   `git worktree remove`, or `make prune-checkouts` after.
 - **Jobs.** `make build JOBS=4` (also `JOBS=4 scripts/check`) sets the job
   count; give each checkout a lower one, such as `JOBS=2`, when several build at

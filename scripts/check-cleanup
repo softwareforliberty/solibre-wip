@@ -41,6 +41,17 @@ remove_named() {
   esac
 }
 
+# Drops the copy's list from the clang-tidy cache every checkout shares, and
+# the keys only it held (shared-tidy-cache R4), with the copy's own image,
+# which must still be there. A copy without its image linted nothing.
+drop_tidy_owner() {
+  local suffix="$1" image="myfoss-os-dev$1"
+  named_with image "${suffix}" | grep -qx -e "${image}" || return 0
+  docker run --rm --network none --name "myfoss-os-check-cleanup-p$$${suffix}" \
+    -v myfoss-os-tidy-cache:/tidy-cache -v "${PWD}:/os:ro" -w /os "${image}" \
+    sh scripts/tidy-cache-owners.sh drop "${suffix#-}" >/dev/null
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   local own checkout=''
@@ -50,6 +61,8 @@ main() {
     checkout="$(sh scripts/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
   fi
   [[ "${own}" != "${checkout}" ]] || return 0
+  # A gate's copy lints for its checkout, so it has no list of its own.
+  [[ -n "${VIBES_GATE_CHECKOUT:-}" ]] || drop_tidy_owner "${own}"
   # Containers first: a volume or image a container uses can't be removed.
   remove_named container "${own}"
   remove_named volume "${own}"

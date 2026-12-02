@@ -63,6 +63,65 @@ orphans() {
   done | LC_ALL=C sort -u
 }
 
+# Prints, one a line, the name of each volume the Makefile and the gate give
+# in a main checkout: the build objects', ccache's, and each vendor
+# package's, which is myfoss-os- and its folder with "-" for "/". A
+# checkout's suffix follows them in a worktree.
+known_volumes() {
+  printf '%s\n' myfoss-os-build-obj myfoss-os-ccache myfoss-os-tidy-cache
+  for _known_get in "${HERE}"/../vendor/*/*/get.sh; do
+    [ -f "${_known_get}" ] || continue
+    _known_pkg=${_known_get%/get.sh}
+    _known_pkg=${_known_pkg#"${HERE}/../"}
+    printf 'myfoss-os-%s\n' "$(printf '%s' "${_known_pkg}" | tr / -)"
+  done
+}
+
+# Drops, from the clang-tidy cache every checkout shares, the list of every
+# owner that is neither main nor a live worktree, and the keys only those
+# held (shared-tidy-cache R5), through this checkout's image, printing
+# "tidy-cache owner <owner>" for each; with DRY_RUN, it only prints. Nothing
+# to do without the cache's volume; without the image, it says so.
+prune_tidy_cache() {
+  _tidy_live=$1
+  printf '%s\n' "${volumes}" | grep -qx 'myfoss-os-tidy-cache' || return 0
+  _tidy_root=$(CDPATH='' cd -- "${HERE}/.." && pwd)
+  _tidy_own=$(sh "${HERE}/checkout-suffix.sh" "${_tidy_root}") || return 1
+  _tidy_image="myfoss-os-dev${_tidy_own}"
+  if ! printf '%s\n' "${images}" | grep -qxF -- "${_tidy_image}"; then
+    printf 'prune-checkouts: no image %s, so the shared clang-tidy cache is left as it is\n' \
+      "${_tidy_image}" >&2
+    return 0
+  fi
+  _tidy_owners=main
+  for _tidy_suffix in ${_tidy_live}; do
+    _tidy_owners="${_tidy_owners} ${_tidy_suffix#-}"
+  done
+  # shellcheck disable=SC2086 # Owner names hold no space.
+  docker run --rm --network none \
+    --name "myfoss-os-prune-checkouts-p$$${_tidy_own}" \
+    -v myfoss-os-tidy-cache:/tidy-cache -v "${_tidy_root}:/os:ro" -w /os \
+    "${_tidy_image}" env DRY_RUN="${DRY_RUN:-}" \
+    sh scripts/tidy-cache-owners.sh keep ${_tidy_owners}
+}
+
+# Prints "prune-checkouts: unknown volume <name>" on stderr for each name read
+# from stdin that starts "myfoss-os-" but is no known volume, with or
+# without a suffix, such as a misnamed one, sorted. Nothing is removed: a
+# naming bug then shows when anyone prunes, rather than as disk use.
+report_unknown() {
+  # Through the environment: some awks refuse a newline in -v's value.
+  KNOWN_VOLUMES=$(known_volumes) awk '
+    BEGIN { n = split(ENVIRON["KNOWN_VOLUMES"], base, "\n") }
+    /^myfoss-os-/ {
+      for (i = 1; i <= n; i++) {
+        if ($0 == base[i]) next
+        if (index($0, base[i] "-") == 1 && $0 ~ /-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/) next
+      }
+      print "prune-checkouts: unknown volume " $0
+    }' | LC_ALL=C sort -u >&2
+}
+
 # Prints "<kind> <name>" for each name read from stdin, and removes it with
 # "docker <kind> rm", given the options after the kind, unless DRY_RUN is set.
 # A failure is remembered in "${failed}", a file, because the loop runs in a
@@ -96,6 +155,8 @@ main() {
     | remove_all container --force
   printf '%s\n' "${volumes}" | orphans "${suffixes}" | remove_all volume
   printf '%s\n' "${images}" | orphans "${suffixes}" | remove_all image
+  prune_tidy_cache "${suffixes}" || touch "${failed}"
+  printf '%s\n' "${volumes}" | report_unknown
   [ ! -e "${failed}" ] || exit 1
 }
 

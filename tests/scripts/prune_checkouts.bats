@@ -31,6 +31,9 @@ case "$1 $2" in
   "image ls")
     [ -z "${IMAGE_LS_FAILS:-}" ] || exit 1
     printf '%s\n' "${IMAGES:-}" ;;
+  "run --rm")
+    printf '%s\n' "$*" >>"${DOCKER_LOG}"
+    printf '%s' "${RUN_PRINTS:-}" ;;
   *)
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
     for name; do :; done
@@ -300,6 +303,64 @@ myfoss-os-build-obj${gone}" IMAGES=""
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
   [[ "${stderr}" == *"prune-checkouts: cannot list the worktrees" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+@test "a volume no name the Makefile gives matches is reported and kept" {
+  export VOLUMES="myfoss-os-vendor-vendor-kernel-org.kernel.linux
+myfoss-os-obj${live}
+myfoss-os-vendor-kernel-org.kernel.linux
+myfoss-os-vendor-kernel-org.kernel.linux${live}
+myfoss-os-build-obj${live}
+myfoss-os-ccache
+other-volume" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "prune-checkouts: unknown volume myfoss-os-obj${live}
+prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: shared-tidy-cache R5, R7
+@test "the shared clang-tidy cache keeps the lists of main and the live worktrees only" {
+  local own image
+  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
+  image="myfoss-os-dev${own}"
+  export VOLUMES="myfoss-os-tidy-cache" IMAGES="${image}"
+  export RUN_PRINTS=$'tidy-cache owner gone-abc123\n'
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  # The checkout the test runs in isn't among the stub's worktrees, so its
+  # image is an orphan here too.
+  [[ "${output}" == *$'\ntidy-cache owner gone-abc123' ]]
+  [[ -z "${stderr}" ]]
+  [[ "$(grep '^run ' "${DOCKER_LOG}")" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-tidy-cache:/tidy-cache -v "*":/os:ro -w /os ${image} env DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live#-}" ]]
+}
+
+# Covers: shared-tidy-cache R5
+@test "a dry run asks the shared clang-tidy cache only to print" {
+  local own
+  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
+  export VOLUMES="myfoss-os-tidy-cache" IMAGES="myfoss-os-dev${own}"
+
+  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
+
+  grep -q ' env DRY_RUN=1 sh scripts/tidy-cache-owners.sh keep ' "${DOCKER_LOG}"
+}
+
+# Covers: shared-tidy-cache R5
+@test "without this checkout's image the shared clang-tidy cache is left, and that's said" {
+  export VOLUMES="myfoss-os-tidy-cache" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" == "prune-checkouts: no image myfoss-os-dev"*", so the shared clang-tidy cache is left as it is" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 

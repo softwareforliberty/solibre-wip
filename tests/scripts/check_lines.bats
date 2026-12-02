@@ -831,9 +831,9 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
     run grep -E '^[^#]*(myfoss-os-(dev|build-obj)|VOLPFX[})]-)' "${file}"
     [[ "${status}" -eq 0 ]]
     # The Makefile's vendor_volume takes the suffix as its second argument,
-    # and the compiler cache is the one volume every checkout shares (R10 of
-    # gate-speed).
-    run grep -viE 'suffix|[$][(]2[)]|CCACHE_VOLUME="[$][{]VOLPFX[}]-ccache"$' \
+    # and the compiler cache and clang-tidy's are the volumes every checkout
+    # shares (R10 of gate-speed, shared-tidy-cache R1).
+    run grep -viE 'suffix|[$][(]2[)]|CCACHE_VOLUME="[$][{]VOLPFX[}]-ccache"$|TIDY_VOLUME="[$][{]VOLPFX[}]-tidy-cache"$' \
       <<<"${output}"
     [[ "${status}" -eq 1 ]]
   done

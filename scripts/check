@@ -221,9 +221,17 @@ declare -grA BATS_DOCKER_OPTIONS=(
   ['tests/scripts/make_noop_build.bats']='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
 )
 
-# The folder, in the build objects volume, of the C++ sources clang-tidy found
-# clean, by the hash of their inputs (R2). The tests name their own.
-readonly TIDY_CACHE="${TIDY_CACHE:-/os/build/obj/tidy-cache}"
+# The C++ sources clang-tidy found clean, by the hash of their inputs (R2), in
+# one volume every checkout shares, as a key holds in any checkout
+# (shared-tidy-cache R1). Each checkout, its owner, lists the keys its last
+# full lint used, so scripts/check-cleanup and scripts/prune-checkouts.sh can
+# remove a gone worktree's part. The tests name their own folder.
+readonly TIDY_VOLUME="${VOLPFX}-tidy-cache"
+readonly TIDY_CACHE="${TIDY_CACHE:-/tidy-cache}"
+
+# The owner whose list a full lint replaces, which main sets; empty for a
+# lint of some sources only, such as scripts/tidy-one's, which lists nothing.
+TIDY_OWNER=''
 
 # Where cppcheck keeps what it found in each file, in the ignored build/
 # folder (R2). The tests name their own.
@@ -618,8 +626,16 @@ dev_obj() {
   name="$(run_name)" || return
   docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
     --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -v "${TIDY_VOLUME}:/tidy-cache" \
     -v "${CCACHE_VOLUME}:/ccache" -e CCACHE_DIR=/ccache -w /os "${IMAGE}" "$@"
+}
+
+# Prints the name of this checkout as an owner of the shared clang-tidy
+# cache: its suffix without the leading "-", or main for a main checkout.
+# Globals:
+#   CHECKOUT_SUFFIX
+tidy_owner() {
+  printf '%s\n' "${CHECKOUT_SUFFIX:+${CHECKOUT_SUFFIX#-}}" | sed 's/^$/main/'
 }
 
 # Prints the folder, in the build objects volume, of the gate's test
@@ -867,6 +883,15 @@ cxx_lint() {
   text_line="$(dev_obj make -s _harfbuzz-native _unicode-native \
     _print-text-includes | tail -n 1)" || return 1
   read -ra text_flags <<<"${text_line}"
+  # A full lint's running list of the clean keys, which cxx_lint_group
+  # passes on, and which becomes TIDY_OWNER's list at the end.
+  local tidy_used=''
+  if [[ -n "${TIDY_OWNER}" ]]; then
+    tidy_used="${TIDY_CACHE}/owners/${TIDY_OWNER}.run"
+    # shellcheck disable=SC2016 # The container's shell expands these.
+    dev_obj sh -c 'mkdir -p -- "${1%/*}" && : >"$1"' sh "${tidy_used}" \
+      || return 1
+  fi
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
@@ -908,6 +933,10 @@ cxx_lint() {
         || status=1
     fi
   done
+  if [[ -n "${TIDY_OWNER}" ]]; then
+    dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/tidy-cache-owners.sh \
+      record "${TIDY_OWNER}" || status=1
+  fi
   return "${status}"
 }
 
@@ -931,8 +960,9 @@ cxx_lint_group() {
     xargs -P "$(nproc)" -I{} sh scripts/tidy-cached.sh {} "$@"'
   local read=1
   [[ "${GATE_MODE}" != all ]] || read=0
+  # tidy_used is cxx_lint's: the full lint's running list, or empty.
   dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
-    TIDY_READ="${read}" sh -c "${tidy_all}" sh \
+    TIDY_READ="${read}" TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
     --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
 }
 
@@ -993,6 +1023,9 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
   take_checkout_times
+  # Every run lints every C++ host source, so its clean keys are its
+  # checkout's whole list (shared-tidy-cache R2).
+  TIDY_OWNER="$(tidy_owner)"
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local cxx_files cxx_host_files
