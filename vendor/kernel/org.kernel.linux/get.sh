@@ -12,6 +12,7 @@ set -eu
 VERSION=7.3.3
 SHA256=79c66dde66cd96877fcde8f7d36aec946b1f423d2b97b5a7b1751b75c764f3d1
 URL="https://cdn.kernel.org/pub/linux/kernel/v${VERSION%%.*}.x/linux-${VERSION}.tar.xz"
+# No CPE: the scan checks the kernel by its stable series instead (vendor-sbom R5).
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 exec sh "${HERE}/../../../scripts/fetch-release.sh" "${HERE}" linux "${VERSION}" \

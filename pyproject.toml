@@ -8,6 +8,7 @@ testpaths = [
   "tests/vendortree",
   "tests/imagecmp",
   "tests/icongen",
+  "tests/sbom",
 ]
 addopts = ["--import-mode=importlib"]
 markers = [
@@ -66,6 +67,7 @@ source = [
   "tools/vendortree",
   "tools/imagecmp",
   "tools/icongen",
+  "tools/sbom",
 ]
 
 [tool.coverage.report]

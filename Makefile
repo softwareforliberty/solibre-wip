@@ -1235,7 +1235,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	mkdir -p $(TESTDIR)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
 		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/imagecmp \
-		tests/icongen
+		tests/icongen tests/sbom
 	$(PYBIN)/coverage report
 
     # The compile flags the gate's C checks share with the build.

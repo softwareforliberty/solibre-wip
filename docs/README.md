@@ -74,3 +74,4 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [smoke-until](specs/smoke-until/)
 - [test-scaffolding](specs/test-scaffolding/)
 - [toolkit-demo](specs/toolkit-demo/)
+- [vendor-sbom](specs/vendor-sbom/)
