@@ -33,6 +33,12 @@ case "$1 $2" in
     printf '%s\n' "${IMAGES:-}" ;;
   "run --rm")
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
+    if [ -n "${RUN_HANGS:-}" ]; then
+      printf '%s' "$$" >"${RUN_HANGS}"
+      sleep 30 >/dev/null 2>&1 &
+      trap 'kill $!; exit 143' TERM INT
+      wait $!
+    fi
     printf '%s' "${RUN_PRINTS:-}" ;;
   *)
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
@@ -136,7 +142,9 @@ image rm myfoss-os-dev${gone}" ]]
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -ne 0 ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names" ]]
+  # The cleanup's own list of containers fails too, and says so (R6).
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names
+cleanup: could not remove the containers of p"* ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -389,4 +397,43 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
 
   [[ "${status}" -eq 1 ]]
   [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+# Covers: shared-store R4, R5
+@test "a run that succeeds leaves nothing in TMPDIR" {
+  export VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
+  mkdir "${work}/tmp"
+
+  run --separate-stderr env TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+}
+
+# Covers: shared-store R4, R5, R6
+@test "INT ends a run with 130 and TERM with 143, leaving nothing in TMPDIR" {
+  local own signal
+  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
+  export VOLUMES="myfoss-os-tidy-cache" IMAGES="myfoss-os-dev${own}"
+  mkdir "${work}/tmp"
+  for signal in INT:130 TERM:143; do
+    rm -f "${work}/docker.pid"
+    RUN_HANGS="${work}/docker.pid" TMPDIR="${work}/tmp" python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.setsid()
+os.execvp(sys.argv[1], sys.argv[1:])' "${TEST_SHELL:-sh}" "${script}" >/dev/null 2>&1 &
+    pid=$!
+    while [[ ! -s "${work}/docker.pid" ]]; do sleep 0.1; done
+    kill -"${signal%:*}" -- "-${pid}"
+    status=0
+    wait "${pid}" || status=$?
+    [[ "${status}" -eq "${signal#*:}" ]]
+    [[ -z "$(ls -A "${work}/tmp")" ]]
+  done
+}
+
+# Covers: shared-store R3
+@test "the pruner never runs the disk floor, so space can always be freed" {
+  run grep -c 'disk-floor' "${script}"
+  [[ "${output}" -eq 0 ]]
 }

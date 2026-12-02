@@ -944,6 +944,8 @@ print_log() {
 }
 
 main() {
+  # The host disk alone: the smoke test starts no container (shared-store R1).
+  sh "${HERE}/disk-floor.sh" || exit
   read_stop_point
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1

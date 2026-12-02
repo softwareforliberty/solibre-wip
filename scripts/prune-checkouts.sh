@@ -152,9 +152,7 @@ main() {
   images=$(docker image ls --format '{{.Repository}}') \
     || die 'cannot list the Docker names'
 
-  # The scratch folder holds the failure flag, and goes on every exit.
-  # shellcheck disable=SC2119 # No suffix: no containers here yet.
-  cleanup_init
+  # The scratch folder, made below, holds the failure flag.
   failed="${CLEANUP_DIR}/failed"
   printf '%s\n' "${containers}" | orphans "${suffixes}" \
     | remove_all container --force
@@ -165,4 +163,9 @@ main() {
   [ ! -e "${failed}" ] || exit 1
 }
 
+# The cleanup is this shell's, not the subshell of run_timed's, so an end of
+# the script by a signal removes the scratch folder and the container the
+# subshell started, by this shell's pid and the checkout's suffix. A helper
+# that fails leaves the suffix empty; main reports the failure itself.
+cleanup_init "$(sh "${HERE}/checkout-suffix.sh" "${HERE}/.." 2>/dev/null || true)"
 run_timed prune-checkouts main "$@"

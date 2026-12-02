@@ -764,6 +764,8 @@ DOCKER
   chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64" "${work}/bin/docker"
   PATH="${work}/bin:${PATH}"
   export FAKE_DIR="${fake}" TMPDIR="${work}/tmp" BUILD_DIR="${work}/build"
+  # The disk floor is the test of its own, below.
+  export SOLIBRE_DISK_FLOOR_GB=0
   # The fake guest answers at once, so the session need not look slowly.
   export SESSION_POLL=0.02 JOB_SETTLE=0.05
   # The fake monitor answers at once, so frame time need not pace its input.
@@ -852,6 +854,58 @@ LOG
 
   [[ -z "$(ls -A "${work}/tmp")" ]]
   process_gone "${fake}/uefi.pid"
+}
+
+# Starts the smoke test in the background, as a job whose INT is not ignored,
+# and waits until the fake QEMU of the direct boot has started and hangs.
+start_hanging_smoke_test() {
+  export FAKE_DIRECT_HANGS=1
+  python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' scripts/smoke-test.sh >"${work}/out" 2>&1 &
+  smoke_pid=$!
+  while [[ ! -s "${fake}/direct.pid" ]]; do sleep 0.2; done
+}
+
+# Covers: shared-store R4, R5, R6
+@test "a failed run leaves nothing in TMPDIR and no QEMU running" {
+  grep -v 'mount /system/boot' "${fake}/uefi.log" >"${fake}/uefi.new"
+  mv "${fake}/uefi.new" "${fake}/uefi.log"
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ -z "$(ls -A "${work}/tmp")" ]]
+  process_gone "${fake}/direct.pid"
+}
+
+# Covers: shared-store R4, R5, R6
+@test "INT ends the run with 130 and TERM with 143, leaving nothing and no QEMU running" {
+  local signal
+  for signal in INT:130 TERM:143; do
+    rm -f "${fake}/direct.pid"
+    start_hanging_smoke_test
+    kill -"${signal%:*}" "${smoke_pid}"
+    status=0
+    wait "${smoke_pid}" || status=$?
+    [[ "${status}" -eq "${signal#*:}" ]]
+    [[ -z "$(ls -A "${work}/tmp")" ]]
+    process_gone "${fake}/direct.pid"
+  done
+}
+
+# Covers: shared-store R1
+@test "the smoke test gives the Refusal first, for the host disk alone, and starts nothing" {
+  printf '#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/x 9 1 1048576 1%% /\\n"\n' \
+    >"${work}/bin/df"
+  chmod +x "${work}/bin/df"
+  unset SOLIBRE_DISK_FLOOR_GB
+
+  run scripts/smoke-test.sh
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"disk floor: 1 GB free on the host disk, under the floor of 60 GB;"* ]]
+  [[ ! -e "${fake}/invocations" ]]
 }
 
 @test "a missing line fails with its label, the log and the verdict" {
