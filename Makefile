@@ -49,11 +49,11 @@ OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
 # recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It and
 # the DOCKER variables are deferred (=) so each recipe names its own target.
 container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
-DOCKER    = docker run --rm --network none --name $(container_name) \
+DOCKER    = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
     -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
-DOCKER_RW = docker run --rm --name $(container_name) \
+DOCKER_RW = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --name $(container_name) \
     -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,) $(OBJ_VOLUME) $(IMAGE)
-DOCKER_IT = docker run --rm -it --name $(container_name) \
+DOCKER_IT = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm -it --name $(container_name) \
     -v "$(CURDIR):/os" $(call VENDOR_VOLUMES,:ro) $(OBJ_VOLUME) $(IMAGE)
 
 # The job count of the build: `make build JOBS=4`, or JOBS=4 in the
@@ -164,10 +164,12 @@ check: smoke-test
 # is warm. Every target that runs the container depends on it.
 .PHONY: docker-image
 docker-image:
+	sh scripts/disk-floor.sh $(IMAGE)
 	sh scripts/build-image.sh $(IMAGE) --quiet >/dev/null
 
 .PHONY: docker-build
 docker-build:
+	sh scripts/disk-floor.sh $(IMAGE)
 	sh scripts/build-image.sh $(IMAGE)
 
 # Interactive shell inside the build container, with the vendor volumes mounted
@@ -1166,6 +1168,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # of each case and the smoke test's scene boxes into a folder of its own,
     # whose images are encoded into the committed PNGs (R42). Its objects are
     # the same as the tests the gate builds, in a folder of their own.
+    # The sub-make of a recipe that runs in one shell with its cleanup. It is
+    # named by a variable, so make -n prints that line and does not run it.
+    RECURSE         = $(MAKE)
     REFERENCES_NEW  := $(OBJ)/references-new
     REFERENCES_TEST := $(OBJ)/tests/references
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
@@ -1175,10 +1180,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
-	rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references
-	$(MAKE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD=
-	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done
-	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done
+	. scripts/cleanup.sh && cleanup_init && cleanup_path $(REFERENCES_NEW) && rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references && \
+	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD= && \
+	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done && \
+	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done && \
 	for box in scene-boxes demo-boxes desktop-boxes files-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
@@ -1191,10 +1196,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _update-fuzz-seeds
     _update-fuzz-seeds: _libcxx-native
-	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR)
-	$(MAKE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD=
-	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR)
-	ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path
+	. scripts/cleanup.sh && cleanup_init && cleanup_path $(SEEDS_NEW) && \
+	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR) && \
+	$(RECURSE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD= && \
+	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR) && \
+	{ ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path; }
 
     .PHONY: _c-tests
     _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references $(TEST_OBJ)/test-data.sum

@@ -120,3 +120,34 @@ teardown() {
   [[ "$(cat "${work}"/tests/org.solibre.display/fuzz/corpus/fuzz_manifest/*)" == "${before}" ]]
   [[ "$(cat "${work}"/tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/* | wc -c)" -eq "${icons}" ]]
 }
+
+# Covers: shared-store R9
+@test "update-fuzz-seeds removes its new folder when it succeeds" {
+  mkdir -p "${work}/t"
+  cp scripts/cleanup.sh "${work}/scripts/"
+  printf '#!/bin/sh\nmkdir -p "${WRITE_SEEDS}/fuzz_app_from_app" && : >"${WRITE_SEEDS}/fuzz_app_from_app/seed"\n' \
+    >"${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
+  chmod +x "${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
+
+  run make -C "${work}" _update-fuzz-seeds -o _libcxx-native MAKE=true \
+    TESTDIR="${work}/t"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${work}/tests/org.solibre.display/fuzz/corpus/fuzz_app_from_app/seed" ]]
+  [[ ! -e "${work}/build/obj/fuzz-seeds-new" ]]
+}
+
+# Covers: shared-store R9
+@test "update-fuzz-seeds removes its new folder when the test writes no seeds" {
+  mkdir -p "${work}/t"
+  cp scripts/cleanup.sh "${work}/scripts/"
+  printf '#!/bin/sh\nexit 0\n' \
+    >"${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
+  chmod +x "${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
+
+  run make -C "${work}" _update-fuzz-seeds -o _libcxx-native MAKE=true \
+    TESTDIR="${work}/t"
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${work}/build/obj/fuzz-seeds-new" ]]
+}

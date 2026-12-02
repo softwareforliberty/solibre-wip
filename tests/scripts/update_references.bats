@@ -136,3 +136,41 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *'.png || exit 1; done'* ]]
 }
+
+# Covers: shared-store R9
+@test "update-references removes its new folder when it succeeds" {
+  local program
+  mkdir -p "${work}/py" "${work}/t"
+  printf '#!/bin/sh\n: >"$5"\n' >"${work}/py/python"
+  chmod +x "${work}/py/python"
+  cp scripts/cleanup.sh "${work}/scripts/"
+  for program in display-render/test_cpu_renderer worker-render/test_worker_render \
+    worker-text/test_worker_references demo-render/test_demo_worker \
+    desktop-render/test_desktop_views files-render/test_files_window; do
+    printf '#!/bin/sh\n: >"${WRITE_REFERENCES}/a.ppm"\nfor b in scene demo desktop files; do : >"${WRITE_REFERENCES}/${b}-boxes.txt"; done\n' \
+      >"${work}/build/obj/tests/references/${program}"
+    chmod +x "${work}/build/obj/tests/references/${program}"
+  done
+
+  run make -C "${work}" _update-references -o _libcxx-native -o _harfbuzz-native \
+    MAKE=true PYBIN="${work}/py" TESTDIR="${work}/t"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${work}/tests/org.solibre.display/references/a.png" ]]
+  [[ ! -e "${work}/build/obj/references-new" ]]
+}
+
+# Covers: shared-store R9
+@test "update-references removes its new folder when a program fails" {
+  mkdir -p "${work}/t"
+  cp scripts/cleanup.sh "${work}/scripts/"
+  printf '#!/bin/sh\n: >"${WRITE_REFERENCES}/a.ppm"\nexit 1\n' \
+    >"${work}/build/obj/tests/references/display-render/test_cpu_renderer"
+  chmod +x "${work}/build/obj/tests/references/display-render/test_cpu_renderer"
+
+  run make -C "${work}" _update-references -o _libcxx-native -o _harfbuzz-native \
+    MAKE=true TESTDIR="${work}/t"
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${work}/build/obj/references-new" ]]
+}
