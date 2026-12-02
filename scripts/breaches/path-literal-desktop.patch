@@ -1,5 +1,5 @@
 Rule: no source of the desktop writes a path that begins with a slash
-Fails with: ==> opengrep failed:
+Fails with: ==> opengrep failed (
 diff --git a/src/org.solibre.desktop/sys/breach.cc b/src/org.solibre.desktop/sys/breach.cc
 new file mode 100644
 index 0000000..8558643

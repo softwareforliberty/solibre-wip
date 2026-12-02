@@ -1,5 +1,5 @@
 Rule: the desktop names no protocol header
-Fails with: ==> each program names only its own interfaces failed:
+Fails with: ==> each program names only its own interfaces failed (
 diff --git a/src/org.solibre.desktop/breach.h b/src/org.solibre.desktop/breach.h
 new file mode 100644
 index 0000000..02bfa7c

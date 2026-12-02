@@ -40,6 +40,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/container-name.sh
 source "${BASH_SOURCE[0]%/*}/container-name.sh"
+# shellcheck source=scripts/step-times.sh
+source "${BASH_SOURCE[0]%/*}/step-times.sh"
 
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
@@ -396,46 +398,48 @@ BACKGROUND_DIR="$(mktemp -d)"
 readonly BACKGROUND_DIR
 trap 'rm -rf -- "${BACKGROUND_DIR}"' EXIT
 
-# Runs one check, printing its output only when it fails. The containers it
-# starts are named after it (R15), through CHECK_NAME.
+# Runs one check between its start and end lines, printing its output only
+# when it fails, and the time lines of the steps inside it either way. It
+# keeps its seconds in step_seconds. The containers it starts are named after
+# it (R15), through CHECK_NAME.
 check() {
-  local name="$1" output
+  local name="$1" output started="${SECONDS}" status=0
   local CHECK_NAME="$1"
   shift
-  if output="$("$@" 2>&1)"; then
-    printf 'ok: %s\n' "${name}"
-  else
-    printf '==> %s failed:\n%s\n' "${name}" "${output}"
-    failed+=("${name}")
-  fi
+  step::start "${name}"
+  output="$("$@" 2>&1)" || status=$?
+  step::report "${name}" "${status}" "${started}" "${output}"
+  step_seconds["${name}"]=$((SECONDS - started))
+  ((status == 0)) || failed+=("${name}")
 }
 
 # The names and process ids of the background checks, in the order started.
 background_names=()
 background_pids=()
 
-# Starts one check in the background, like check, and leaves its outcome in
-# the background directory for finish_background to print. The slow checks
-# that don't depend on the others run this way, alongside the rest.
+# Starts one check in the background, like check, printing its start line
+# now, and leaves its end line, its seconds and whether it failed in the
+# background directory for finish_background. The slow checks that don't
+# depend on the others run this way, alongside the rest.
 background() {
-  local name="$1" output
+  local name="$1" output started="${SECONDS}" status=0
   local CHECK_NAME="$1"
   shift
+  step::start "${name}"
   (
-    if output="$("$@" 2>&1)"; then
-      printf 'ok: %s\n' "${name}"
-    else
-      printf '==> %s failed:\n%s\n' "${name}" "${output}"
-      touch "${BACKGROUND_DIR}/${name}.failed"
-    fi >"${BACKGROUND_DIR}/${name}.out"
+    output="$("$@" 2>&1)" || status=$?
+    step::report "${name}" "${status}" "${started}" "${output}" \
+      >"${BACKGROUND_DIR}/${name}.out"
+    printf '%d\n' $((SECONDS - started)) >"${BACKGROUND_DIR}/${name}.seconds"
+    ((status == 0)) || touch "${BACKGROUND_DIR}/${name}.failed"
   ) &
   background_names+=("${name}")
   background_pids+=("$!")
 }
 
-# Waits for each background check and prints its outcome. A check fails when
-# it said so, or when its process ended with a non-zero status, as when it was
-# killed before it could say anything.
+# Waits for each background check and prints its outcome, keeping its seconds
+# in step_seconds. A check fails when it said so, or when its process ended
+# with a non-zero status, as when it was killed before it could say anything.
 finish_background() {
   local i name status out="${BACKGROUND_DIR}"
   for i in "${!background_pids[@]}"; do
@@ -443,6 +447,8 @@ finish_background() {
     status=0
     wait "${background_pids[i]}" || status=$?
     cat -- "${out}/${name}.out" 2>/dev/null || true
+    step_seconds["${name}"]="$(cat -- "${out}/${name}.seconds" 2>/dev/null \
+      || echo '?')"
     if [[ -e "${out}/${name}.failed" ]]; then
       failed+=("${name}")
     elif ((status != 0)); then
@@ -521,13 +527,15 @@ bats_file_jobs() {
 }
 
 # Runs the bats files at the same time, each job of bats_jobs in its own
-# container. A job's options are split into words, never expanded as globs.
+# container, between start and end lines naming its file and shard. A job's
+# options are split into words, never expanded as globs.
 bats_in_parallel() {
   # shellcheck disable=SC2016 # The job's shell expands these.
-  bats_jobs "$@" | xargs -0 -n2 -P "${BATS_JOBS}" sh -c \
-    'set -f; exec docker run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 \
-      $2 -v "$0:/os" -w /os "$1" bats "$3"' \
-    "${PWD}" "${IMAGE}"
+  bats_jobs "$@" | xargs -0 -n2 -P "${BATS_JOBS}" bash -c \
+    'set -f; source "$2"; [[ "$3" =~ BATS_SHARD=([^ ]+) ]]
+    step::timed "$4 ${BASH_REMATCH[1]}" docker run --rm --network none \
+      -e PYTHONDONTWRITEBYTECODE=1 $3 -v "$0:/os" -w /os "$1" bats "$4"' \
+    "${PWD}" "${IMAGE}" "${STEP_TIMES_LIB}"
 }
 
 # Set once the gate container is known to run the current image, and emptied
@@ -1267,6 +1275,7 @@ main() {
     check 'tests' unit_tests
   fi
   finish_background
+  step::print_slowest
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

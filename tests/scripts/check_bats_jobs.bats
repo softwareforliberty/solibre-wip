@@ -35,9 +35,29 @@ setup() {
   local start='run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 --name myfoss-os-check'
   local tree='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
   run bats_in_parallel "${noop}" tests/scripts/quick.bats
-  [[ "$(sort <<<"${output}")" == "${start}-make_noop_build-1of2-p$$ -e BATS_SHARD=1/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
+  [[ "$(grep '^run ' <<<"${output}" | sort)" == "${start}-make_noop_build-1of2-p$$ -e BATS_SHARD=1/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
 ${start}-make_noop_build-2of2-p$$ -e BATS_SHARD=2/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
 ${start}-quick-1of1-p$$ -e BATS_SHARD=1/1 -v ${PWD}:/os -w /os the-image bats tests/scripts/quick.bats" ]]
+}
+
+@test "each job prints its start and end with its file and shard, and fails as its container does" {
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  # The second shard's container fails.
+  printf '#!/bin/sh\ncase "$*" in *2/2*) exit 1 ;; esac\n' \
+    >"${BATS_TEST_TMPDIR}/bin/docker"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
+  # shellcheck disable=SC2030,SC2031 # This test's own PATH.
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+  # shellcheck disable=SC2034 # bats_in_parallel reads it.
+  IMAGE=the-image
+  local stamp='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
+
+  run bats_in_parallel "${noop}"
+
+  [[ "${status}" -ne 0 ]]
+  grep -Eq "^${stamp} start: ${noop} 1/2$" <<<"${output}"
+  grep -Eq "^${stamp} ok: ${noop} 1/2 \([0-9]+ s\)$" <<<"${output}"
+  grep -Eq "^${stamp} ==> ${noop} 2/2 failed \([0-9]+ s\)$" <<<"${output}"
 }
 
 @test "a job's options are never expanded as globs" {

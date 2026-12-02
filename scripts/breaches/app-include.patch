@@ -1,5 +1,5 @@
 Rule: the apps use only the public toolkit API
-Fails with: ==> the apps use only the public toolkit API failed:
+Fails with: ==> the apps use only the public toolkit API failed (
 diff --git a/src/org.solibre.desktop/core/breach.h b/src/org.solibre.desktop/core/breach.h
 new file mode 100644
 index 0000000..48762e3

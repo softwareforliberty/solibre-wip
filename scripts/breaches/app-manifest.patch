@@ -1,5 +1,5 @@
 Rule: an app bundle's manifest holds the properties the Manifest rules ask for
-Fails with: ==> app manifests failed:
+Fails with: ==> app manifests failed (
 diff --git a/src/org.solibre.breach/manifest.kdl b/src/org.solibre.breach/manifest.kdl
 new file mode 100644
 index 00000000..382c6e22

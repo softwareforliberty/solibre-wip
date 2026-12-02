@@ -1,5 +1,5 @@
 Rule: no bundle that draws for itself names a Wayland, X11 or xcb header
-Fails with: ==> the toolkit and the apps include no Wayland, X11 or xcb header failed:
+Fails with: ==> the toolkit and the apps include no Wayland, X11 or xcb header failed (
 diff --git a/src/org.solibre.files/breach.h b/src/org.solibre.files/breach.h
 new file mode 100644
 index 0000000..1b8e178

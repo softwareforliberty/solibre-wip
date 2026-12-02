@@ -28,7 +28,7 @@ setup() {
 @test "a check's container is named after the check, the gate's pid and the suffix" {
   run check 'config compile-fail cases' dev_obj true
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "ok: config compile-fail cases" ]]
+  [[ "${output}" =~ \]\ ok:\ config\ compile-fail\ cases\ \([0-9]+\ s\)$ ]]
   # check prints a command's output only when it fails.
   failing() { dev_obj true && return 1; }
   run check 'C++ lint' failing

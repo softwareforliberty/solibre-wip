@@ -1263,3 +1263,50 @@ MAKE
   run grep '^make build' "${DOCKER_LOG}"
   [[ "${output}" == "make build JOBS=4" ]]
 }
+
+# A line's date and time, as `date '+%F %T'` prints them.
+readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
+
+@test "an audit check prints its start, then ok with its seconds, then its results" {
+  # shellcheck disable=SC2016 # The check's shell expands it.
+  audit_function check 'C complexity' sh -c 'echo "a result" >>"$0"' \
+    "${results}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" =~ ^${STAMP}\ start:\ C\ complexity$ ]]
+  [[ "${lines[1]}" =~ ^${STAMP}\ ok:\ C\ complexity\ \([0-9]+\ s\)$ ]]
+  [[ "${lines[2]}" == '  a result' ]]
+}
+
+@test "a failed audit check ends with its seconds, then its output" {
+  audit_function check 'C complexity' sh -c 'echo why; exit 1'
+
+  [[ "${lines[1]}" =~ ^${STAMP}\ ==\>\ C\ complexity\ failed\ \([0-9]+\ s\):$ ]]
+  [[ "${lines[2]}" == why ]]
+}
+
+@test "each program's mutation run prints its start and its end" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export FAILING_PROGRAM=core/test_a
+  audit_function c_mutation_tests
+
+  [[ "${status}" -eq 1 ]]
+  grep -Eq "^${STAMP} start: mutating core/test_a$" <<<"${output}"
+  grep -Eq "^${STAMP} ==> mutating core/test_a failed \([0-9]+ s\)$" \
+    <<<"${output}"
+  grep -Eq "^${STAMP} ok: mutating core/test_b \([0-9]+ s\)$" <<<"${output}"
+}
+
+@test "each coverage job prints its start and end with its file and shard" {
+  audit_function shell_coverage
+
+  [[ "${status}" -eq 0 ]]
+  grep -Eq "^${STAMP} start: tests/scripts/a.bats 1/1$" <<<"${output}"
+  grep -Eq "^${STAMP} ok: tests/scripts/a.bats 1/1 \([0-9]+ s\)$" \
+    <<<"${output}"
+}
+
+@test "the audit ends with its slowest steps" {
+  run grep -A1 '^  check .process helper tests' "${audit}"
+  [[ "${lines[1]}" == '  step::print_slowest' ]]
+}

@@ -23,6 +23,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/container-name.sh
 source "${BASH_SOURCE[0]%/*}/container-name.sh"
+# shellcheck source=scripts/step-times.sh
+source "${BASH_SOURCE[0]%/*}/step-times.sh"
 
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
@@ -190,19 +192,20 @@ RESULTS=""
 
 failed=()
 
-# Runs one check, printing its output only when it fails, and its result lines
-# (the lines it appended to RESULTS) indented either way.
+# Runs one check between its start and end lines, printing its output only
+# when it fails, and the time lines of the steps inside it and its result
+# lines (the lines it appended to RESULTS), indented, either way. It keeps its
+# seconds in step_seconds.
 check() {
-  local name="$1" output
+  local name="$1" output started="${SECONDS}" status=0
   local CHECK_NAME="$1"
   shift
   : >"${RESULTS}"
-  if output="$("$@" 2>&1)"; then
-    printf 'ok: %s\n' "${name}"
-  else
-    printf '==> %s failed:\n%s\n' "${name}" "${output}"
-    failed+=("${name}")
-  fi
+  step::start "${name}"
+  output="$("$@" 2>&1)" || status=$?
+  step::report "${name}" "${status}" "${started}" "${output}"
+  step_seconds["${name}"]=$((SECONDS - started))
+  ((status == 0)) || failed+=("${name}")
   sed -e 's/^/  /' "${RESULTS}"
 }
 
@@ -520,11 +523,12 @@ shell_coverage() {
   # kcov makes a report's folder, not the folders above it.
   mkdir -p -- "${COVERAGE_PARTS}" || return 1
   # shellcheck disable=SC2016 # The job's shell expands these.
-  printf '%s\0' "${jobs[@]}" | xargs -0 -n4 -P "${COVERAGE_JOBS}" sh -c \
-    'exec docker run --rm --name "$5" --network none -e PYTHONDONTWRITEBYTECODE=1 \
-      -e "BATS_SHARD=$2" -v "$0:/os" -w /os "$1" env TEST_SHELL=bash \
-      kcov --include-path=/os/scripts "$3" bats "$4"' \
-    "${PWD}" "${IMAGE}" || return 1
+  printf '%s\0' "${jobs[@]}" | xargs -0 -n4 -P "${COVERAGE_JOBS}" bash -c \
+    'source "$2"
+    step::timed "$5 $3" docker run --rm --name "$6" --network none \
+      -e PYTHONDONTWRITEBYTECODE=1 -e "BATS_SHARD=$3" -v "$0:/os" -w /os \
+      "$1" env TEST_SHELL=bash kcov --include-path=/os/scripts "$4" bats "$5"' \
+    "${PWD}" "${IMAGE}" "${STEP_TIMES_LIB}" || return 1
   dev_offline kcov --merge "${COVERAGE_DIR}" "${parts[@]}" || return 1
   dev_offline --read-only "${VENV}/python" /os/scripts/coverage_summary.py \
     "${COVERAGE_DIR}" >>"${RESULTS}"
@@ -646,7 +650,7 @@ udev_tests_as_display() {
 # before any program is mutated.
 c_mutation_tests() {
   local index listing program source programs=() sources=() kept status=0
-  local compiler scorer out
+  local scope scorer
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
@@ -665,32 +669,36 @@ c_mutation_tests() {
   scope="$(sh scripts/checkout-id.sh)" || return 1
   scorer="$(git hash-object scripts/mull_score.py)" || return 1
   for index in "${!programs[@]}"; do
-    printf 'mutating %s\n' "${programs[index]}" >&2
-    compiler="${MULL_CC}"
-    [[ "${sources[index]}" != *.cc ]] || compiler="${MULL_CXX}"
-    out="$(CONTAINER_DETAIL="${programs[index]}" dev_offline --read-only \
-      --limited --obj-volume env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
-      "${programs[index]}" "${sources[index]}" "${compiler}" \
-      "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" "${scope}" \
-      "${scorer}")" || {
-      status=1
-      continue
-    }
-    if [[ "${out}" == unchanged$'\n'* ]]; then
-      # The same result lines as when it passed (R29).
-      printf 'not mutating %s: unchanged since it passed\n' \
-        "${programs[index]}" >&2
-      printf '%s\n' "${out#unchanged$'\n'}" >>"${RESULTS}"
-      continue
-    fi
-    CONTAINER_DETAIL="${programs[index]}" dev_offline --read-only \
-      --obj-volume env VENV="${VENV}" \
-      sh -c "${MULL_SCORE}" sh "${programs[index]}" "${EQUIVALENT_MUTANTS}" \
-      "${MUTATION_MIN}" "${sources[index]}" "${scope}" "${out#key }" \
-      >>"${RESULTS}" || status=1
+    step::timed "mutating ${programs[index]}" mutate_program \
+      "${programs[index]}" "${sources[index]}" "${scope}" "${scorer}" \
+      || status=1
   done
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
   return "${status}"
+}
+
+# Mutation-tests one C test program in its own read-only container and scores
+# it, appending its result lines to RESULTS; a program unchanged since it
+# passed keeps the result lines it had then, unscored.
+# Arguments:
+#   The program, its source, the checkout's scope and the scorer's hash.
+mutate_program() {
+  local program="$1" source="$2" compiler="${MULL_CC}" out
+  [[ "${source}" != *.cc ]] || compiler="${MULL_CXX}"
+  out="$(CONTAINER_DETAIL="${program}" dev_offline --read-only \
+    --limited --obj-volume env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
+    "${program}" "${source}" "${compiler}" "${MULL_TIMEOUT_MS}" \
+    "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" "$3" "$4")" || return 1
+  if [[ "${out}" == unchanged$'\n'* ]]; then
+    # The same result lines as when it passed (R29).
+    printf 'not mutating %s: unchanged since it passed\n' "${program}" >&2
+    printf '%s\n' "${out#unchanged$'\n'}" >>"${RESULTS}"
+    return 0
+  fi
+  CONTAINER_DETAIL="${program}" dev_offline --read-only \
+    --obj-volume env VENV="${VENV}" \
+    sh -c "${MULL_SCORE}" sh "${program}" "${EQUIVALENT_MUTANTS}" \
+    "${MUTATION_MIN}" "${source}" "$3" "${out#key }" >>"${RESULTS}"
 }
 
 main() {
@@ -727,6 +735,7 @@ main() {
   check 'udev tests as display' udev_tests_as_display
   check 'device folder tests' device_folder_tests
   check 'process helper tests' process_helper_tests
+  step::print_slowest
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
