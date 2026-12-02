@@ -308,7 +308,8 @@ myfoss-os-build-obj${gone}"
 # Covers: parallel-checkouts R17, R18
 @test "a helper failure for a folder that exists says so and removes nothing" {
   mkdir -p "${work}/copy/scripts"
-  cp "${script}" "${script%/*}/run-times.sh" "${work}/copy/scripts/"
+  cp "${script}" "${script%/*}/run-times.sh" "${script%/*}/cleanup.sh" \
+    "${work}/copy/scripts/"
   printf '#!/bin/sh\nexit 1\n' >"${work}/copy/scripts/checkout-suffix.sh"
   export VOLUMES="myfoss-os-build-obj${live}
 myfoss-os-build-obj${gone}" IMAGES=""

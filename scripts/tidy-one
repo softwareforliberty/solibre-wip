@@ -30,7 +30,7 @@ die() {
 
 # Builds the image the gate's lint runs in, a no-op when the cache is warm.
 build_image() {
-  docker build --quiet --tag "${IMAGE}" . >/dev/null
+  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet >/dev/null
 }
 
 main() {

@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag [<file>...]'
 }
 
 teardown() {
@@ -1778,4 +1778,80 @@ check_line_at() {
   [[ "${output}" -eq 1 ]]
   grep -qx '        - src/org.solibre.\*/' .opengrep/solibre.yaml
   [[ "$(grep -c 'src/org.solibre.\*/' .opengrep/solibre.yaml)" -eq 1 ]]
+}
+
+# Covers: shared-store R4
+@test "cleanup-trap finds a trap command, at the start of a line or after a list" {
+  local line
+  for line in "trap 'rm -f x' EXIT" "  trap - EXIT" "  trap cleanup EXIT" \
+    "cmd; trap '' INT" "make && trap 'exit 1' HUP" "if x; then trap y EXIT; fi" \
+    "	trap 'exit 1' HUP INT TERM"; do
+    check_line cleanup-trap "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: shared-store R4
+@test "cleanup-trap passes comments, other words and calls of the library" {
+  local line
+  # shellcheck disable=SC2016 # The lines are text to scan, not to expand.
+  for line in '# the trap runs at exit' '  # trap x EXIT' 'cleanup_init' \
+    'exit_trap="$(true)"' 'strapped=1' 'printf "a trap\n"'; do
+    check_line cleanup-trap "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: shared-store R4
+@test "cleanup-trap lets only the cleanup library and tidy-cached set a trap" {
+  local name
+  for name in cleanup.sh tidy-cached.sh; do
+    mkdir -p "${work}/scripts"
+    printf 'trap x EXIT\n' >"${work}/scripts/${name}"
+    run scripts/check-lines.sh cleanup-trap "${work}/scripts/${name}"
+    [[ "${status}" -eq 0 ]]
+  done
+  printf 'trap x EXIT\n' >"${work}/scripts/other.sh"
+  run scripts/check-lines.sh cleanup-trap "${work}/scripts/other.sh"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: shared-store R7
+@test "image-build-tag finds a docker build with a tag" {
+  local line
+  # shellcheck disable=SC2016 # The lines are text to scan, not to expand.
+  for line in 'docker build --tag x .' 'docker build -t x .' \
+    '  docker build --quiet --tag "${IMAGE}" .' 'check x docker build -t y .' \
+    '	docker build --platform linux/amd64 --tag z .'; do
+    check_line image-build-tag "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: shared-store R7
+@test "image-build-tag passes a build with no tag and other lines" {
+  local line
+  for line in 'docker build --quiet --check .' 'docker run --rm -t x' \
+    '# docker build --tag x' 'sh scripts/build-image.sh x --quiet'; do
+    check_line image-build-tag "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: shared-store R7
+@test "image-build-tag lets only the image builder build with a tag" {
+  mkdir -p "${work}/scripts"
+  printf 'docker build --tag x .\n' >"${work}/scripts/build-image.sh"
+  run scripts/check-lines.sh image-build-tag "${work}/scripts/build-image.sh"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: shared-store R4, R7
+@test "the gate runs cleanup-trap and image-build-tag over the Makefile, the scripts and the tools" {
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'scripts/check-lines.sh cleanup-trap "${cleanup_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'scripts/check-lines.sh image-build-tag "${cleanup_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
 }

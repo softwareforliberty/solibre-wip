@@ -1,0 +1,11 @@
+Rule: only the cleanup library sets a trap
+Fails with: ==> only cleanup.sh sets a trap failed (
+diff --git a/scripts/breach-trap.sh b/scripts/breach-trap.sh
+new file mode 100644
+index 00000000..31149749
+--- /dev/null
++++ b/scripts/breach-trap.sh
+@@ -0,0 +1,3 @@
++#!/bin/sh
++# A breach: a script that sets its own trap.
++trap 'rm -rf x' EXIT

@@ -51,8 +51,8 @@ kernel_series() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
-  RESULTS="$(mktemp)"
-  trap 'rm -f -- "${RESULTS}"' EXIT
+  RESULTS="${CLEANUP_DIR}/results"
+  : >"${RESULTS}"
 
   check 'image vulnerabilities' image_vulnerabilities
   check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \

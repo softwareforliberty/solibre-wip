@@ -8,7 +8,7 @@
 setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/scripts"
-  cp scripts/install-if-changed.sh "${work}/scripts/"
+  cp scripts/install-if-changed.sh scripts/cleanup.sh "${work}/scripts/"
   cp -R Makefile tools config src tests "${work}/"
   tests="${work}/build/obj/tests/gate"
   program=core/test_path

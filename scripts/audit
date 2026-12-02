@@ -26,6 +26,17 @@ set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/container-name.sh"
 # shellcheck source=scripts/step-times.sh
 source "${BASH_SOURCE[0]%/*}/step-times.sh"
+# shellcheck source=scripts/cleanup.sh
+source "${BASH_SOURCE[0]%/*}/cleanup.sh"
+
+# The folder of these scripts, absolute, for the helpers this file runs.
+SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
+readonly SCRIPTS_DIR
+
+# The run's scratch folder and the traps that remove it; main gives them the
+# checkout's suffix once it knows it (shared-store R4).
+# shellcheck disable=SC2119 # No suffix yet.
+cleanup_init
 
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
@@ -407,7 +418,7 @@ no_change_build() {
 # Builds the image for linux/amd64, whatever the host's architecture, so the
 # x86_64 tools are checked on both architectures (R10).
 build_amd64_image() {
-  docker build --quiet --platform linux/amd64 --tag "${IMAGE_AMD64}" .
+  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE_AMD64}" --quiet --platform linux/amd64
 }
 
 # Runs the R10 tool checks, sandbox-check's usage tests on the program the
@@ -420,10 +431,20 @@ amd64_tools() {
     tests/build/toolchain.bats
 }
 
+# Puts config/paths.kdl back from the copy disk_manifest made, when it made
+# one and the file differs from it; the run's cleanup calls it on every exit.
+# Globals:
+#   PATHS_BACKUP
+restore_paths() {
+  [[ -f "${PATHS_BACKUP}" ]] || return 0
+  cmp -s -- "${PATHS_BACKUP}" config/paths.kdl \
+    || cp -- "${PATHS_BACKUP}" config/paths.kdl
+}
+
 # Checks R20: touching every input leaves the disk image byte-for-byte
 # unchanged, and changing the content of an input replaces it.
 disk_manifest() {
-  local before backup
+  local before
   before="$(sha256sum build/solibre.img)"
   touch build/bzImage build/initramfs.cpio config/paths.kdl \
     config/boot.cmdline scripts/mkdisk.sh
@@ -432,21 +453,13 @@ disk_manifest() {
     echo "build/solibre.img changed after touching its inputs"
     return 1
   fi
-  backup="$(mktemp)"
-  cp config/paths.kdl "${backup}" || {
-    rm -f -- "${backup}"
-    return 1
-  }
-  # Every exit, including an interrupt, restores the file and removes the
-  # copy. The trap expands the name now, as `backup` is local.
-  # shellcheck disable=SC2064
-  trap "cp ${backup@Q} config/paths.kdl; rm -f -- ${backup@Q}" EXIT
-  trap 'exit 1' HUP INT TERM
+  # The run's cleanup restores the file from this copy on every exit,
+  # including an interrupt (main registers restore_paths); the copy goes with
+  # CLEANUP_DIR.
+  cp config/paths.kdl "${PATHS_BACKUP}" || return 1
   printf '// audit\n' >>config/paths.kdl
   make build >/dev/null || true
-  cp "${backup}" config/paths.kdl
-  rm -f -- "${backup}"
-  trap - EXIT
+  restore_paths
   if [[ "$(sha256sum build/solibre.img)" == "${before}" ]]; then
     echo "build/solibre.img was not replaced after an input changed"
     return 1
@@ -746,8 +759,10 @@ gate_step() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
-  RESULTS="$(mktemp)"
-  trap 'rm -f -- "${RESULTS}"' EXIT
+  RESULTS="${CLEANUP_DIR}/results"
+  : >"${RESULTS}"
+  PATHS_BACKUP="${CLEANUP_DIR}/paths.kdl"
+  cleanup_call restore_paths
 
   gate_step
   check 'build' make build

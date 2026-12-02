@@ -17,7 +17,7 @@
 #            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
-#            no-foreign-display [<file>...]
+#            no-foreign-display|cleanup-trap|image-build-tag [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -41,7 +41,7 @@ USAGE+=$'config-server-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
-USAGE+=$'\n\tno-foreign-display [<file>...]'
+USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag [<file>...]'
 readonly USAGE
 
 # The hierarchy paths that the Makefile must not spell out (R9 of the old
@@ -248,6 +248,18 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
       printf '([Ww]ayland|X11|xcb)'
       ;;
+    # Only scripts/cleanup.sh sets a trap (shared-store R4): a command that
+    # starts a line or follows a list operator, a then or a do.
+    cleanup-trap)
+      printf '(^|[;&|({]|[[:space:]](then|do))[[:space:]]*'
+      printf 'trap[[:space:]]'
+      ;;
+    # Only scripts/build-image.sh builds an image with a tag (shared-store
+    # R7), so every replaced image is removed.
+    image-build-tag)
+      printf '(^|[;&|({[:space:]])docker[[:space:]]+build[[:space:]]'
+      printf '(.*[[:space:]])?(--tag|-t)([[:space:]=]|$)'
+      ;;
     *) return 1 ;;
   esac
 }
@@ -360,6 +372,21 @@ rule_allowed() {
       printf 'include[[:space:]]+"(core|file|server/core|server/sys|kit)/[^"/]*"'
       ;;
     kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
+    # Every line of the cleanup library and of tidy-cached.sh, which gate-speed
+    # R5 keeps from sourcing anything.
+    cleanup-trap)
+      case "$2" in
+        */cleanup.sh | */tidy-cached.sh) printf '.' ;;
+        *) ;;
+      esac
+      ;;
+    # Every line of the image builder, and a comment anywhere else.
+    image-build-tag)
+      case "$2" in
+        */build-image.sh) printf '.' ;;
+        *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
+      esac
+      ;;
     *) ;;
   esac
 }

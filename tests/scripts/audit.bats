@@ -1280,7 +1280,7 @@ MAKE
   audit_function build_amd64_image
   [[ "${status}" -eq 0 ]]
   run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
-  [[ "${output}" == *"--tag myfoss-os-dev-amd64${suffix} ."* ]]
+  [[ "${output}" == *"--tag myfoss-os-dev-amd64${suffix} "* ]]
 
   audit_function amd64_tools
   run grep -- 'run --rm --name [^ ]* --platform linux/amd64' "${DOCKER_LOG}"
@@ -1303,7 +1303,7 @@ MAKE
 
   audit_function build_amd64_image
   run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
-  [[ "${output}" == *"--tag myfoss-os-dev-amd64 ."* ]]
+  [[ "${output}" == *"--tag myfoss-os-dev-amd64 "* ]]
 }
 
 # Covers: parallel-checkouts R6

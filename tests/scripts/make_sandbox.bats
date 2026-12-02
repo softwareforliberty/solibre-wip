@@ -6,7 +6,7 @@
 setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/scripts"
-  cp scripts/install-if-changed.sh scripts/check-sandbox-imports.sh \
+  cp scripts/install-if-changed.sh scripts/cleanup.sh scripts/check-sandbox-imports.sh \
     scripts/check-step-imports.sh scripts/checkout-suffix.sh "${work}/scripts/"
   cp -R Makefile tools config src tests "${work}/"
   mkdir -p "${work}/src/org.solibre.sandbox/core"

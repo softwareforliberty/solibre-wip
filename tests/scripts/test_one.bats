@@ -23,6 +23,8 @@ setup() {
   # shellcheck disable=SC2329
   docker() { printf 'docker %s\n' "$*" >>"${calls}"; }
   # shellcheck disable=SC2329
+  build_image() { printf 'build image %s\n' "${IMAGE}" >>"${calls}"; }
+  # shellcheck disable=SC2329
   dev_obj() {
     printf 'dev_obj %s\n' "$*" >>"${calls}"
     case "$*" in

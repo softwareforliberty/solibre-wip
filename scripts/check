@@ -42,6 +42,12 @@ set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/container-name.sh"
 # shellcheck source=scripts/step-times.sh
 source "${BASH_SOURCE[0]%/*}/step-times.sh"
+# shellcheck source=scripts/cleanup.sh
+source "${BASH_SOURCE[0]%/*}/cleanup.sh"
+
+# The folder of these scripts, absolute, for the helpers this file runs.
+SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
+readonly SCRIPTS_DIR
 
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
@@ -135,7 +141,7 @@ declare -grA SLOW_BATS=(
     scripts/qmp-session.sh scripts/checkout-suffix.sh config/ tools/imagecmp/
     tests/smoke/ tests/scripts/shard.bash'
   ['tests/scripts/make_noop_build.bats']='Makefile tools/ config/ src/
-    scripts/install-if-changed.sh scripts/mkdisk.sh
+    scripts/install-if-changed.sh scripts/mkdisk.sh scripts/cleanup.sh
     scripts/check-udev-imports.sh scripts/imports-lib.sh
     scripts/check-lines.sh tests/scripts/shard.bash
     :(exclude)src/org.solibre.udev/core
@@ -183,7 +189,7 @@ declare -grA SLOW_BATS=(
     :(exclude,glob)src/org.solibre.gui-check/*.cc
     :(exclude,glob)src/org.solibre.gui-check/*.h'
   ['tests/scripts/make_test_cache.bats']='Makefile tools/ config/ gcovr.cfg
-    scripts/install-if-changed.sh src/org.solibre.init/
+    scripts/install-if-changed.sh scripts/cleanup.sh src/org.solibre.init/
     src/org.solibre.sandbox/ src/org.solibre.udev/ tests/org.solibre.init/
     tests/org.solibre.sandbox/ tests/org.solibre.udev/ tests/support/
     tests/org.solibre.display/references/'
@@ -423,9 +429,11 @@ select_bats() {
 }
 
 failed=()
-BACKGROUND_DIR="$(mktemp -d)"
-readonly BACKGROUND_DIR
-trap 'rm -rf -- "${BACKGROUND_DIR}"' EXIT
+# The run's scratch folder and the traps that remove it; main gives them the
+# checkout's suffix once it knows it (shared-store R4).
+# shellcheck disable=SC2119 # No suffix yet.
+cleanup_init
+readonly BACKGROUND_DIR="${CLEANUP_DIR}"
 
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
@@ -1051,7 +1059,7 @@ main() {
   local docs_files scene_files unicode_files toolkit_public_files
   local toolkit_layer_files toolkit_files app_files foreign_files
   local demo_files desktop_files files_app_files
-  local lint_files
+  local lint_files cleanup_files
   mapfile -t all_files < <(files)
   mapfile -t docs_files < <(api_docs_files)
   mapfile -t dockerfiles < <(files '*Dockerfile')
@@ -1187,7 +1195,7 @@ main() {
     'src/org.solibre.init/sys/events.c' \
     'src/org.solibre.init/sys/console.c')
 
-  check 'build image' docker build --quiet --tag "${IMAGE}" .
+  check 'build image' sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet
   if fetches_vendor; then
     check 'vendor sources' make -s vendor
   fi
@@ -1248,6 +1256,12 @@ main() {
   check 'class/block only in blockdev.c' \
     scripts/check-lines.sh class-block "${block_files[@]}"
   check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
+  mapfile -t cleanup_files < <(files Makefile 'scripts/*' 'tools/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
+  check 'only cleanup.sh sets a trap' \
+    scripts/check-lines.sh cleanup-trap "${cleanup_files[@]}"
+  check 'only build-image.sh builds an image with a tag' \
+    scripts/check-lines.sh image-build-tag "${cleanup_files[@]}"
   check 'get.sh only names a release' scripts/check-lines.sh fetch \
     "${get_files[@]}"
   check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \

@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   mkdir "${work}/scripts"
-  cp scripts/install-if-changed.sh "${work}/scripts/"
+  cp scripts/install-if-changed.sh scripts/cleanup.sh "${work}/scripts/"
   cp -R Makefile tools config src "${work}/"
   header=build/obj/include/solibre/identities.h
 }

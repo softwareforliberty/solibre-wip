@@ -29,6 +29,8 @@ readonly SUFFIXED='^myfoss-os-.*-[0-9a-f]{6}$'
 
 # shellcheck source=scripts/run-times.sh
 . "${HERE}/run-times.sh"
+# shellcheck source=scripts/cleanup.sh
+. "${HERE}/cleanup.sh"
 
 die() {
   printf 'prune-checkouts: %s\n' "$1" >&2
@@ -151,10 +153,9 @@ main() {
     || die 'cannot list the Docker names'
 
   # The scratch folder holds the failure flag, and goes on every exit.
-  scratch=$(mktemp -d)
-  trap 'rm -rf -- "${scratch}"' EXIT
-  trap 'exit 1' HUP INT TERM
-  failed="${scratch}/failed"
+  # shellcheck disable=SC2119 # No suffix: no containers here yet.
+  cleanup_init
+  failed="${CLEANUP_DIR}/failed"
   printf '%s\n' "${containers}" | orphans "${suffixes}" \
     | remove_all container --force
   printf '%s\n' "${volumes}" | orphans "${suffixes}" | remove_all volume

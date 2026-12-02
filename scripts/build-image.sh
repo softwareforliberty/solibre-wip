@@ -28,8 +28,8 @@ image_id() {
 # Succeeds when the image of the given id may go: it has no tag and no
 # container uses it.
 is_unused() {
-  _unused_tags=$(docker image inspect --format '{{len .RepoTags}}' "$1") \
-    || return 1
+  _unused_tags=$(docker image inspect --format '{{len .RepoTags}}' "$1" \
+    2>/dev/null) || return 1
   [ "${_unused_tags}" -eq 0 ] || return 1
   _unused_users=$(docker container ls --all --quiet --filter "ancestor=$1") \
     || return 1

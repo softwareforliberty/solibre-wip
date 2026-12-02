@@ -16,6 +16,12 @@
 
 set -eu
 
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+readonly HERE
+
+# shellcheck source=scripts/cleanup.sh
+. "${HERE}/cleanup.sh"
+
 # The layout of the disk (see the spec's Disk image section). The ids are
 # fixed, so the layout alone decides them.
 readonly MIB=1048576
@@ -32,24 +38,6 @@ readonly BOOT_ID=5011B1B0-0000-4000-8000-000000000002
 readonly MAIN_ID=5011B1B0-0000-4000-8000-000000000003
 readonly BOOT_FAT_ID=50B1B000
 readonly MAIN_FS_ID=5011B1B0-0000-4000-8000-000000000004
-
-out=""
-tmp=""
-
-#######################################
-# Remove the scratch folder and the half-written disk.
-# Globals:
-#   out
-#   tmp
-#######################################
-cleanup() {
-  if [ -n "${tmp}" ]; then
-    rm -rf -- "${tmp}"
-  fi
-  if [ -n "${out}" ]; then
-    rm -f -- "${out}.tmp"
-  fi
-}
 
 #######################################
 # Write the boot partition's file system.
@@ -131,9 +119,11 @@ main() {
   edition_dest="$7"
   shift 7
   umask 022
-  trap cleanup EXIT
-  trap 'exit 1' HUP INT TERM
-  tmp="$(mktemp -d)"
+  # The scratch folder and the half-written disk go on every exit.
+  # shellcheck disable=SC2119 # No suffix: no containers here.
+  cleanup_init
+  cleanup_path "${out}.tmp"
+  tmp="${CLEANUP_DIR}"
 
   make_esp "${tmp}/boot.img" "${map}"
   make_btrfs "${tmp}/main.img" "${main_map}" "${edition_image}" \

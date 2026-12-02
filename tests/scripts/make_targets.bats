@@ -43,7 +43,7 @@ make_in() {
   make_in linked build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"docker build --quiet --tag myfoss-os-dev${suffix} ."* ]]
+  [[ "${output}" == *"sh scripts/build-image.sh myfoss-os-dev${suffix} --quiet"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj "* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a${suffix}:/os/vendor/kernel/org.a/src:ro "* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-libs-org.b${suffix}:/os/vendor/libs/org.b/src:ro "* ]]
@@ -69,7 +69,7 @@ make_in() {
   make_in main build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"docker build --quiet --tag myfoss-os-dev ."* ]]
+  [[ "${output}" == *"sh scripts/build-image.sh myfoss-os-dev --quiet"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
   [[ "${output}" == *"-v myfoss-os-vendor-kernel-org.a:/os/vendor/kernel/org.a/src:ro "* ]]
   [[ "${output}" == *" myfoss-os-dev sh -c "* ]]

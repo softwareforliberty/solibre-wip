@@ -27,6 +27,9 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 
+# shellcheck source=scripts/cleanup.sh
+. "${HERE}/cleanup.sh"
+
 die() {
   printf 'error: %s\n' "$*" >&2
   exit 1
@@ -166,8 +169,9 @@ main_release() {
     printf '%s %s already present\n' "${name}" "${version}"
     return 0
   fi
-  work=$(mktemp -d)
-  trap 'rm -rf "${work}"' EXIT
+  # shellcheck disable=SC2119 # No suffix: no containers here.
+  cleanup_init
+  work=${CLEANUP_DIR}
   archive="${work}/${url##*/}"
   printf 'fetching %s %s\n' "${name}" "${version}"
   curl -fsL --retry 3 -o "${archive}" "${url}" \
@@ -201,8 +205,9 @@ main_files() {
     printf '%s %s already present\n' "${name}" "${version}"
     return 0
   fi
-  work=$(mktemp -d)
-  trap 'rm -rf "${work}"' EXIT
+  # shellcheck disable=SC2119 # No suffix: no containers here.
+  cleanup_init
+  work=${CLEANUP_DIR}
   mkdir "${work}/new"
   printf 'fetching %s %s\n' "${name}" "${version}"
   download_files "$@"

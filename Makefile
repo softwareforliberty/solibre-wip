@@ -164,11 +164,11 @@ check: smoke-test
 # is warm. Every target that runs the container depends on it.
 .PHONY: docker-image
 docker-image:
-	docker build --quiet --tag $(IMAGE) . >/dev/null
+	sh scripts/build-image.sh $(IMAGE) --quiet >/dev/null
 
 .PHONY: docker-build
 docker-build:
-	docker build --tag $(IMAGE) .
+	sh scripts/build-image.sh $(IMAGE)
 
 # Interactive shell inside the build container, with the vendor volumes mounted
 # read-only.

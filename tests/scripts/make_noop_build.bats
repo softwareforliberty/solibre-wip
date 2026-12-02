@@ -23,7 +23,7 @@ setup_file() {
   rm -rf "${TREE}"
   mkdir -p "${TREE}/scripts"
   template="${TREE}"
-  cp scripts/install-if-changed.sh scripts/mkdisk.sh scripts/check-udev-imports.sh \
+  cp scripts/install-if-changed.sh scripts/mkdisk.sh scripts/cleanup.sh scripts/check-udev-imports.sh \
     scripts/imports-lib.sh "${template}/scripts/"
   cp -R Makefile tools config src "${template}/"
   kernel="${template}/build/obj/kernel"

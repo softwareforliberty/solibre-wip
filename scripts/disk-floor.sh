@@ -25,6 +25,8 @@ readonly KB_PER_GB=1048576
 
 # shellcheck source=scripts/container-name.sh
 . "${HERE}/container-name.sh"
+# shellcheck source=scripts/cleanup.sh
+. "${HERE}/cleanup.sh"
 
 # Prints the floor in whole GB, or prints R2's message on stderr and fails.
 floor_gb() {
@@ -52,8 +54,7 @@ host_free_gb() {
 
 # Prints the free GB of Docker's disk: the root of a container of the image.
 docker_free_gb() {
-  _docker_suffix=$(sh "${HERE}/checkout-suffix.sh" "${HERE}/..") || return 1
-  _docker_name=$(container_name disk-floor '' '' "$$" "${_docker_suffix}")
+  _docker_name=$(container_name disk-floor '' '' "$$" "${suffix}")
   docker run --rm --network none --name "${_docker_name}" "$1" df -Pk / \
     | free_gb
 }
@@ -74,6 +75,9 @@ main() {
   [ "${free}" -ge "${floor}" ] || refuse 'the host disk' "${free}" "${floor}"
   [ "$#" -gt 0 ] || return 0
   docker image inspect "$1" >/dev/null 2>&1 || return 0
+  suffix=$(sh "${HERE}/checkout-suffix.sh" "${HERE}/..") || exit 1
+  # The container the measure starts goes on every exit.
+  cleanup_init "${suffix}"
   if ! free=$(docker_free_gb "$1"); then
     printf "disk floor: could not measure Docker's disk\n" >&2
     exit 1

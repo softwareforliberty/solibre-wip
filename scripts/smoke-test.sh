@@ -24,6 +24,8 @@ readonly TIMEOUT="${TIMEOUT:-120}"
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
 readonly QEMU_SH="${HERE}/qemu.sh"
+# shellcheck source=cleanup.sh disable=SC1091
+source "${HERE}/cleanup.sh"
 # shellcheck source=serial-session.sh disable=SC1091
 source "${HERE}/serial-session.sh"
 # shellcheck source=qmp-session.sh disable=SC1091
@@ -314,7 +316,8 @@ smoke_now() {
 }
 
 #######################################
-# Stop QEMU if it is running, end the session, and remove the scratch files.
+# Stop QEMU if it is running and end the session; the run's cleanup removes the
+# scratch files, and calls this first.
 # Globals:
 #   qemu_pid
 #   scratch
@@ -324,9 +327,6 @@ cleanup() {
   smoke::stop_container
   session::close
   stop_qemu
-  if [[ -n "${scratch}" ]]; then
-    rm -rf -- "${scratch}"
-  fi
 }
 
 #######################################
@@ -947,9 +947,11 @@ main() {
   read_stop_point
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1
-  trap cleanup EXIT
-  trap 'exit 1' HUP INT TERM
+  # shellcheck disable=SC2119 # No suffix: no containers of the shared kind.
+  cleanup_init
+  cleanup_call cleanup
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
+  cleanup_path "${scratch}"
   run_start="$(smoke_now)"
 
   if runs_boot uefi; then
