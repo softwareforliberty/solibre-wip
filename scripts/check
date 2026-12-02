@@ -253,6 +253,15 @@ runs_unit_tests() {
   [[ "${GATE_MODE}" != static ]]
 }
 
+# Succeeds when this run fetches the vendor sources first: a full run, which
+# may be in a new worktree, whose vendor volumes start empty, as the audit's
+# and vibes' check-all's are. make vendor seeds them from the main checkout's
+# and downloads only what's missing. The gate's runs leave it out: in its
+# copy, make would name the volumes after the copy, not the checkout.
+fetches_vendor() {
+  [[ "${GATE_MODE}" == all ]]
+}
+
 # Succeeds when a file matching one of the given pathspecs differs from HEAD:
 # staged, unstaged, or untracked and not ignored.
 changed() {
@@ -1120,6 +1129,9 @@ main() {
     'src/org.solibre.init/sys/console.c')
 
   check 'build image' docker build --quiet --tag "${IMAGE}" .
+  if fetches_vendor; then
+    check 'vendor sources' make -s vendor
+  fi
   # Here, not in a check's subshell, so the checks after it know it is ready;
   # one that fails is retried, and reported, by each check that needs it.
   GATE_READY=''

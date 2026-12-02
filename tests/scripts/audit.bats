@@ -53,7 +53,11 @@ esac
 DOCKER
   cat >"${work}/bin/git" <<'GIT'
 #!/bin/sh
-printf '%s\n' "${BATS_FILES:-tests/scripts/a.bats}"
+case "$*" in
+  'rev-parse HEAD^{tree}') printf '%s\n' "${HEAD_TREE:-the-tree}" ;;
+  'status --porcelain') printf '%s' "${PORCELAIN:-}" ;;
+  *) printf '%s\n' "${BATS_FILES:-tests/scripts/a.bats}" ;;
+esac
 GIT
   cat >"${work}/bin/make" <<'MAKE'
 #!/bin/sh
@@ -170,8 +174,34 @@ RUN
 
 # Covers: gate-speed R14
 @test "the audit runs the gate in full" {
-  run grep -E "^  check 'gate'" "${audit}"
-  [[ "${output}" == "  check 'gate' scripts/check --all" ]]
+  run grep -E "^ +check 'gate'" "${audit}"
+  [[ "${output}" == "    check 'gate' scripts/check --all" ]]
+}
+
+@test "the gate step runs the gate when check-all passed nothing" {
+  unset VIBES_CHECK_ALL_PASSED
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+@test "the gate step runs the gate when check-all passed another tree" {
+  export VIBES_CHECK_ALL_PASSED=another-tree
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+@test "the gate step runs the gate when a file changed since check-all passed" {
+  export VIBES_CHECK_ALL_PASSED=the-tree PORCELAIN=' M scripts/audit'
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+@test "the gate step is skipped when check-all passed this tree and nothing changed" {
+  export VIBES_CHECK_ALL_PASSED=the-tree
+  audit_function gate_step
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" =~ ^${STAMP}\ ok:\ gate\ \(already\ passed\ on\ this\ tree\)$ ]]
 }
 
 @test "the coverage summary line is appended to the results" {

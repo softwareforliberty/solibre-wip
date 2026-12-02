@@ -26,6 +26,17 @@ setup() {
   runs_unit_tests
 }
 
+@test "only --all fetches the vendor sources first" {
+  read_mode --all
+  fetches_vendor
+  read_mode
+  run fetches_vendor
+  [[ "${status}" -ne 0 ]]
+  read_mode --static
+  run fetches_vendor
+  [[ "${status}" -ne 0 ]]
+}
+
 @test "--static runs no unit tests" {
   read_mode --static
   [[ "${GATE_MODE}" == static ]]
