@@ -240,6 +240,8 @@ scratch=""
 qemu_pid=""
 exited_on_own=0
 failed=0
+# The run's failures before the boot running, which start_boot sets aside.
+failed_before=0
 # When the run, the boot and the row began, in the clock's seconds.
 run_start=0
 boot_start=0
@@ -724,25 +726,46 @@ step_poweroff() {
 }
 
 #######################################
-# Note the clock at the start of a boot, which starts its first row.
+# Note the clock at the start of a boot, which starts its first row, and
+# print the date and time it starts. The run's failures so far are kept in
+# failed_before, so end_boot can tell whether this boot failed.
 # Globals:
 #   boot_start
+#   failed
+#   failed_before
 #   row_start
+# Arguments:
+#   The boot's name.
 #######################################
 start_boot() {
   boot_start="$(smoke_now)"
   row_start="${boot_start}"
+  # The run's failures so far, kept apart so end_boot can tell this boot's.
+  failed_before="${failed}"
+  failed=0
+  printf '[%s] start: boot %s\n' "$(date '+%F %T')" "$1"
 }
 
 #######################################
-# Print how long the boot took.
+# Print the date and time the boot ended, ok or failed, with its seconds,
+# then how long it took, and add the run's earlier failures back.
 # Globals:
 #   boot_start
+#   failed
+#   failed_before
 # Arguments:
 #   The boot's name.
 #######################################
 end_boot() {
-  printf 'boot %s: %d s\n' "$1" $(($(smoke_now) - boot_start))
+  local seconds=$(($(smoke_now) - boot_start))
+  if ((failed == 0)); then
+    printf '[%s] ok: boot %s (%d s)\n' "$(date '+%F %T')" "$1" "${seconds}"
+  else
+    printf '[%s] ==> boot %s failed (%d s)\n' "$(date '+%F %T')" "$1" \
+      "${seconds}"
+  fi
+  printf 'boot %s: %d s\n' "$1" "${seconds}"
+  failed=$((failed | failed_before))
 }
 
 #######################################
@@ -848,7 +871,7 @@ uefi_boot() {
   local name="$1" factor="$2" base="${scratch}/serial" qmp="${scratch}/qmp"
   local log="${scratch}/$1.log"
   shift 2
-  start_boot
+  start_boot "${name}"
   smoke::screen "${factor}"
   mkfifo "${base}.in" "${base}.out" "${qmp}.in" "${qmp}.out"
   copy_image "${scratch}/${name}.img"
@@ -887,7 +910,7 @@ uefi_boot() {
 #######################################
 direct_boot() {
   copy_image "${scratch}/direct.img"
-  start_boot
+  start_boot direct
   boot "${scratch}/direct.log" "${DIRECT_STOP}" direct "${scratch}/direct.img" \
     --kernel "${BUILD_DIR}/bzImage" --initrd "${BUILD_DIR}/initramfs.cpio" \
     --cmdline-file "${CMDLINE_FILE}" --append poweroff

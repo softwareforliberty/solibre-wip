@@ -3116,9 +3116,35 @@ with_clock() {
   # it the sourced script would think it is the one that was run.
   local script="${BATS_TEST_TMPDIR}/with-clock.sh"
   printf '%s\n' 'source scripts/smoke-test.sh' \
-    'smoke_now() { echo "${NOW}"; }' 'failed=0' 'NOW=100' 'start_boot' \
-    "$1" 'echo "failed=${failed}"' >"${script}"
+    'smoke_now() { echo "${NOW}"; }' 'failed=0' 'NOW=100' \
+    'start_boot clock >/dev/null' "$1" 'echo "failed=${failed}"' >"${script}"
   run bash "${script}"
+}
+
+# A line's date and time, as `date '+%F %T'` prints them.
+readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
+
+@test "a boot starts with the date and time" {
+  with_clock 'start_boot direct'
+
+  [[ "${lines[0]}" =~ ^${STAMP}\ start:\ boot\ direct$ ]]
+}
+
+@test "a boot ends with the date and time, ok and its seconds, then its seconds line" {
+  with_clock 'NOW=107; end_boot uefi'
+
+  [[ "${lines[0]}" =~ ^${STAMP}\ ok:\ boot\ uefi\ \(7\ s\)$ ]]
+  [[ "${lines[1]}" == "boot uefi: 7 s" ]]
+  [[ "${lines[2]}" == "failed=0" ]]
+}
+
+@test "a boot with a failed row ends failed, and the run stays failed after a later boot passes" {
+  with_clock 'NOW=105; report_step "one" 1 >/dev/null; end_boot uefi
+    start_boot scale2 >/dev/null; NOW=106; end_boot scale2'
+
+  [[ "${lines[0]}" =~ ^${STAMP}\ ==\>\ boot\ uefi\ failed\ \(5\ s\)$ ]]
+  [[ "${lines[2]}" =~ ^${STAMP}\ ok:\ boot\ scale2\ \(1\ s\)$ ]]
+  [[ "${lines[4]}" == "failed=1" ]]
 }
 
 # Covers: desktop Q5, R70
