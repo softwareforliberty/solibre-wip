@@ -17,8 +17,8 @@
 #            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
-#            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry
-#            [<file>...]
+#            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
+#            vendor-volume-name [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -42,7 +42,7 @@ USAGE+=$'config-server-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
-USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry'
+USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-volume-name'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -273,6 +273,9 @@ rule_regex() {
     # Only the package itself is the store's entry point (shared-store R16):
     # nothing else names one of its modules or files.
     store-entry) printf 'tools[./]store[./][A-Za-z_]' ;;
+    # Only scripts/vendor-volumes.sh forms a vendor volume's name (shared-store
+    # R10), so a name has one meaning in every script.
+    vendor-volume-name) printf 'myfoss-os-vendor-' ;;
     *) return 1 ;;
   esac
 }
@@ -417,6 +420,13 @@ rule_allowed() {
     store-entry)
       case "$2" in
         tools/store/* | */tools/store/*) printf '.' ;;
+        *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
+      esac
+      ;;
+    # Every line of the vendor volumes script, and a comment anywhere else.
+    vendor-volume-name)
+      case "$2" in
+        */vendor-volumes.sh) printf '.' ;;
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
       esac
       ;;

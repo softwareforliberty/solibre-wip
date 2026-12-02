@@ -1,0 +1,11 @@
+Rule: only vendor-volumes.sh names a vendor volume
+Fails with: ==> only vendor-volumes.sh names a vendor volume failed (
+diff --git a/scripts/breach-vendor-name.sh b/scripts/breach-vendor-name.sh
+new file mode 100644
+index 00000000..8b01f103
+--- /dev/null
++++ b/scripts/breach-vendor-name.sh
+@@ -0,0 +1,3 @@
++#!/bin/sh
++# A breach: a script that names a vendor volume itself.
++docker volume inspect myfoss-os-vendor-libs-org.a
