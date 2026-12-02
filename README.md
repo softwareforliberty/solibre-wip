@@ -116,6 +116,13 @@ vibes hook runs it on each file an agent writes. What needs the whole
 project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
 and the tests, is left to `scripts/check`.
 
+`scripts/tidy-one <file.cc>...` runs clang-tidy on the C++ sources you name
+as the gate's `c++ lint` does: with each source's program's flags, skipping
+one that was clean before with the same inputs. Run it on the sources you
+changed before committing, so a finding shows in about 25 seconds rather
+than at the end of a gate run. It took 8 s on `button.cc` when the cache
+had it, and 23 s when it didn't (2026-12-02), too slow for `check-file`.
+
 The vibes gate runs `scripts/check` in a throwaway copy of what's staged
 (its `# Gate: copy` line), so you can keep working while a commit's checks
 run; only staging something refuses the commit. The copy builds with the
@@ -168,6 +175,7 @@ process that started it, so two runs at once never clash.
 | The gate, for one of its checks | `myfoss-os-check-<check>-p<pid>$S`, such as `myfoss-os-check-config-compile-fail-cases-p…` |
 | The gate, for a bats file | `myfoss-os-check-shell-tests-<file>-<shard>of<shards>-p<pid>$S` |
 | `scripts/test-one` | `myfoss-os-test-one-p<pid>$S` |
+| `scripts/tidy-one` | `myfoss-os-tidy-one-p<pid>$S` |
 | The audit, for one of its checks | `myfoss-os-audit-<check>-p<pid>$S`, such as `myfoss-os-audit-shell-coverage-smoke_test-2of3-p…` |
 | The audit's mutation testing, for one program | `myfoss-os-audit-c-mutation-tests-<program>-p<pid>$S` |
 | `make vendor`'s seeding | `myfoss-os-seed-vendor-p<pid>$S` |

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+#
+# Run clang-tidy on the C++ sources named, as the gate's `c++ lint` runs it:
+# each with its program's flags, in the build objects volume, skipping a
+# source that was clean before with the same inputs. Run it on the sources a
+# change touched before committing, so a finding shows in seconds rather
+# than at the end of a gate run. The gate still lints every source.
+#
+# Usage: scripts/tidy-one <file.cc>...
+#
+# Guides: languages/BASH
+# Test: tests/scripts/tidy_one.bats
+
+set -euo pipefail
+
+# shellcheck source=/dev/null # The gate's functions, checked with it.
+source "$(dirname -- "${BASH_SOURCE[0]}")/check"
+
+# The tool in the name of each container this script starts (gate-speed
+# R15), which the gate's run_name reads.
+# shellcheck disable=SC2034
+CONTAINER_TOOL='tidy-one'
+
+readonly TIDY_ONE_USAGE='usage: scripts/tidy-one <file.cc>...'
+
+die() {
+  printf 'tidy-one: %s\n' "$1" >&2
+  exit 2
+}
+
+# Builds the image the gate's lint runs in, a no-op when the cache is warm.
+build_image() {
+  docker build --quiet --tag "${IMAGE}" . >/dev/null
+}
+
+main() {
+  if (($# == 0)); then
+    printf '%s\n' "${TIDY_ONE_USAGE}" >&2
+    exit 2
+  fi
+  local file
+  for file; do
+    [[ "${file}" == *.cc ]] || die "not a C++ source: ${file}"
+    [[ -f "${file}" ]] || die "no file ${file}"
+  done
+  set_names
+  build_image
+  cxx_lint "$@"
+}
+
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  cd -- "$(git rev-parse --show-toplevel)"
+  main "$@"
+fi
