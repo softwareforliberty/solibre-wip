@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# Scan for known vulnerabilities whose verdict changes whenever one is
-# published, without any change to the code, so this runs on a schedule,
-# weekly, rather than in the audit. It needs the network, for the
-# scanners' databases.
+# Scan for known vulnerabilities (CVEs), whose verdict changes whenever one
+# is published, without any change to the code. While Solibre is in early
+# development, no CVE check runs in the gate or the audit: run this when a
+# package is imported into the project, or when a check across the project
+# is asked for. It needs the network, for the scanners' databases.
 #
 # - The development image, the compilers, linters and tools the build runs
 #   in, none of which ships in solibre.img: its file system with Trivy
@@ -23,6 +24,16 @@ set -euo pipefail
 
 # shellcheck source=/dev/null # The audit's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/audit"
+
+# Scans the parts list of what ships, made from the vendor pins, with Grype,
+# which matches each package by its CPE against NVD, and fails on every
+# finding that .grype.yaml doesn't ignore (vendor-sbom R3). Grype's database
+# stays in build/ between runs.
+shipped_vulnerabilities() {
+  dev "${VENV}/python" -m tools.sbom /os build/sbom.cdx.json \
+    && dev env GRYPE_DB_CACHE_DIR=/os/build/grype-db grype --config .grype.yaml \
+      sbom:build/sbom.cdx.json
+}
 
 # Fails unless the pinned kernel is the latest release of its series on
 # kernel.org, as the kernel is checked by its series, not its CVEs

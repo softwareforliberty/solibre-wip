@@ -3,8 +3,9 @@
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
 # the git history, duplication, complexity, dead Python code, shell script
 # coverage and mutation testing of the changed Python modules and of the C
-# test programs. The development image's vulnerability scans, whose verdict
-# changes without any change to the code, are scripts/scan-dev-image's.
+# test programs. It runs no vulnerability (CVE) check: their verdict changes
+# without any change to the code, so scripts/scan-dev-image runs them on
+# request, as when a package is imported.
 #
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
@@ -450,28 +451,6 @@ make_targets() {
   done
 }
 
-# Scans the parts list of what ships, made from the vendor pins, with Grype,
-# which matches each package by its CPE against NVD, and fails on every
-# finding that .grype.yaml doesn't ignore (vendor-sbom R3). Grype's database
-# stays in build/ between runs. Given packages, it lists only those.
-# scripts/scan-dev-image runs it whole, on a schedule.
-shipped_vulnerabilities() {
-  dev "${VENV}/python" -m tools.sbom /os build/sbom.cdx.json "$@" \
-    && dev env GRYPE_DB_CACHE_DIR=/os/build/grype-db grype --config .grype.yaml \
-      sbom:build/sbom.cdx.json
-}
-
-# Scans the parts list of the packages whose get.sh the branch changes, so a
-# version bump fixes what it says it fixes and adds nothing new; nothing
-# when it changes none (vendor-sbom R4).
-changed_shipped_vulnerabilities() {
-  local packages
-  mapfile -t packages < <(git diff --name-only "${BASE_BRANCH}...HEAD" -- \
-    'vendor/*/*/get.sh' | sed -e 's|/get\.sh$||')
-  ((${#packages[@]} > 0)) || return 0
-  shipped_vulnerabilities "${packages[@]}"
-}
-
 # Scans the build image's own file system for vulnerabilities that have a
 # fixed version.
 image_vulnerabilities() {
@@ -756,7 +735,6 @@ main() {
   check 'amd64 image' build_amd64_image
   check 'amd64 tools' amd64_tools
   check 'make targets' make_targets
-  check 'changed packages vulnerabilities' changed_shipped_vulnerabilities
   check 'secrets in history' dev gitleaks git --redact --no-banner .
   check 'duplication' dev jscpd .
   check 'c complexity' dev lizard -l cpp -C 10 -L 60 -w src

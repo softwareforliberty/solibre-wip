@@ -150,14 +150,17 @@ unit test and no other bats file. The static bats files, `STATIC_BATS` in
 `manifests.bats`. A changed file is one that differs from `HEAD`: staged,
 unstaged, or new and not ignored.
 
-`scripts/scan-dev-image` scans the development image, the tools the build
-runs in, for known vulnerabilities that have a fixed version: its file
-system with Trivy (`trivy.yaml`, `.trivyignore`) and its Python tools with
-pip-audit. It needs the network. None of these tools ships in
-`solibre.img`, and the verdict changes whenever a fix is published, with
-no change to the code, so it isn't part of the audit: run it on a
-schedule, weekly, from CI or a local job, and fix what it finds by bumping
-the image's pins.
+While Solibre is in early development, no vulnerability (CVE) check runs
+in the commit gate or the audit: their verdict changes whenever a CVE is
+published, with no change to the code. Run `scripts/scan-dev-image` when
+you import a package into the project, or to check the whole project. It
+needs the network.
+
+It scans the development image, the tools the build runs in, for known
+vulnerabilities that have a fixed version: its file system with Trivy
+(`trivy.yaml`, `.trivyignore`) and its Python tools with pip-audit. None of
+these tools ships in `solibre.img`; fix what it finds by bumping the
+image's pins.
 
 To bump the pins, run `scripts/apt-pin-versions`. It prints each apt
 package the Dockerfile pins with its pinned version and the version the
@@ -177,8 +180,7 @@ add a rule to `.grype.yaml`'s `ignore` with the reason and a date to look
 again. The kernel isn't matched by CVE, as NVD lists thousands against
 any version, mostly for code the config leaves out: the scan fails
 instead when the pinned release isn't the latest of its series on
-kernel.org. The audit runs the same scan on the packages whose `get.sh` a
-branch changes.
+kernel.org.
 
 The target is x86_64. The build container runs at the host's native
 architecture and uses the `x86_64-linux-gnu` toolchain, so builds aren't

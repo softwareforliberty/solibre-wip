@@ -9,9 +9,9 @@ time Ubuntu publishes a fix for a pinned package, the same commit that
 passed fails, and a vibe can't finish. `python vulnerabilities`
 (`pip-audit` over the image's Python tools) has the same problem on a
 smaller scale. This task moves both out of the audit into
-`scripts/scan-dev-image`, run on a schedule rather than per change, whose
-findings feed the pin updates. The audit keeps only checks whose verdict
-depends on the code.
+`scripts/scan-dev-image`, run on request (when a package is imported, or
+a check is asked for) rather than per change, whose findings feed the pin
+updates. The audit keeps only checks whose verdict depends on the code.
 
 ## Scope
 
@@ -21,8 +21,7 @@ and `docs/README.md`'s Specs list.
 
 **Out of scope:** what the scans find and fixing it (the pin updates, and
 the librsvg2-bin finding, which vibe 6 decides); scanning what ships (the
-vendored sources); setting up the schedule itself, a CI job or a local
-one, which the README describes.
+vendored sources).
 
 ## Definitions
 
@@ -42,8 +41,9 @@ one, which the README describes.
   - Accept: with stand-in tools, a failing `trivy` fails the script after
     `pip-audit` has run too, and both passing passes it.
 - **R3:** The README says what `scripts/scan-dev-image` checks, that it
-  needs the network, that it runs on a schedule (weekly) rather than per
-  change, and that its findings are fixed by bumping the pins; the
+  needs the network, that no CVE check runs in the gate or the audit, that
+  it runs when a package is imported or a check is asked for, and that its
+  findings are fixed by bumping the pins; the
   audit's header comment no longer lists the image scans.
 - **R4:** `docs/README.md` lists this spec.
 - **R5:** `scripts/apt-pin-versions` prints, for each apt package the
@@ -79,4 +79,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-02 | Summary, Scope, R3 | On request (a package imported, or a check asked for), not on a schedule. | The user's decision: in early development, with no one using Solibre, CVE checks wasted time and failed gates and audits. |
 | 2026-12-02 | R5, R6, Scope | `scripts/apt-pin-versions` and the README's pin bump. | The scans' findings are fixed by bumping the pins (part D of the vulnerability scans note); the archive's current versions were looked up by hand. |

@@ -8,19 +8,18 @@ FreeType, HarfBuzz, libinput and the rest. They are not installed
 packages, so no scan of a file system sees them, and nothing compares
 their versions with known vulnerabilities. This task generates a parts
 list (SBOM) of the image from the pins, so it can't drift from them, with
-the identifiers a scanner matches by, and scans it on the development
-image's schedule (dev-image-scan), and in the audit when a commit changes
-a `get.sh`, so a version bump fixes what it says it fixes and adds
-nothing new. The kernel gets a rule of its own, as its CNA publishes a
-CVE for most fixes.
+the identifiers a scanner matches by, and scans it with the development
+image's scans (dev-image-scan), on request: when a package is imported, or
+when a check across the project is asked for. While Solibre is in early
+development no CVE check runs in the gate or the audit. The kernel gets a
+rule of its own, as its CNA publishes a CVE for most fixes.
 
 ## Scope
 
 **In scope:** a generator of the SBOM from the `get.sh` pins, each
-package's identifier beside its `VERSION` in its `get.sh`, the scan and
-its schedule, the audit's scan of a changed `get.sh`, their tests, the
-README, `docs/README.md`'s Specs list, and the research notes in
-`research/`.
+package's identifier beside its `VERSION` in its `get.sh`, the scan, their
+tests, the README, `docs/README.md`'s Specs list, and the research notes
+in `research/`.
 
 **Out of scope:** the development image's own packages (dev-image-scan);
 fixing what the scan finds, which is a pin bump of its own; the licence
@@ -48,12 +47,11 @@ review, though it may read the same list later.
   one is a choice, not an omission. A test checks every code package has
   one or the other.
 - **R3:** The scan of the SBOM runs with `scripts/scan-dev-image`'s, on
-  its schedule, with Grype, and fails on every finding not listed in
+  request, with Grype, and fails on every finding not listed in
   `.grype.yaml`'s ignore rules, each with its reason and the date to look
   again. Matched by CPE against NVD, a finding carries no fixed version,
   so "fixed versions only" would never fail.
-- **R4:** The audit scans, the same way, the SBOM of only the packages
-  whose `get.sh` the commits it checks change, and only when there is one.
+- **R4:** Withdrawn (see the change log): no CVE check runs in the audit.
 - **R5:** The kernel is left out of the CVE scan (its `get.sh` says why,
   under R2) and reported instead by its stable series: the scan fails when
   the pinned release isn't the latest of its series on kernel.org, naming
@@ -83,4 +81,5 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-02 | Q1, R1, R2, R3 | Answered: Grype scans the CycloneDX SBOM, matching each component by the CPE 2.3 its `cpe` field declares (NVD's part, vendor and product, the pinned version, the rest `*`). A code package with no NVD CPE (libunibreak, SheenBidi, mtdev, libevdev, xkeyboard-config) says so in its `get.sh`; libc++ takes `llvm:llvm`. | `research/scanners.md`: Trivy skips `pkg:generic` components; OSV-Scanner needs an OSV ecosystem; cve-bin-tool's last release is from 2024. |
 | 2026-12-02 | R3, R4 | Fail on every finding not in `.grype.yaml`'s dated ignore rules; the audit scans only the changed packages. | A Grype run on 2026-12-02 matched musl 1.2.6 (CVE-2026-40200, CVE-2026-6042) and libinput 1.32.0 (CVE-2026-35094) by CPE, each with no fix state: NVD gives none. |
+| 2026-12-02 | R3, R4 | R4 withdrawn; the scan runs on request, when a package is imported or a check is asked for, not on a schedule. | The user's decision: in early development, with no one using Solibre, CVE checks wasted time and failed gates and audits. |
 | 2026-12-02 | R5 | The kernel by its stable series only, no longer pending research. | The user's choice: NVD lists 19,952 CVEs against the kernel by version and no scanner filters them by config. |
