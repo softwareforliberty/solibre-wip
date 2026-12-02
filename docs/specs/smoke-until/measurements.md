@@ -7,9 +7,10 @@
 | 2026-11-24 | 174 | none | 16.5 min | run alone |
 | 2026-11-30 | 221 | none | 47 and 70 min | run alone, two runs (from the vibe 6 timing notes) |
 | 2026-12-02 | 229 | 149 tests | 31.5 min | `time scripts/test-one tests/scripts/smoke_test.bats`, with a commit gate running alongside |
+| 2026-12-02 | 232 | 149 tests | 26 min (1,554 s) | `scripts/test-one tests/scripts/smoke_test.bats`, warm and alone, all passed |
 
-The 2026-12-02 run isn't warm and alone, as Q1 asks: a gate ran at the
-same time. It is an upper bound until a quiet run replaces it.
+The first 2026-12-02 run isn't warm and alone, as Q1 asks: a gate ran at
+the same time. The second is, and replaces it as the file's time.
 
 ## Which tests have a stop point (R7)
 
