@@ -49,29 +49,29 @@ read-only by the first entry of the rebuild plan and written here.
 | `tests/gate` (main: `gate-<id>`) | the gate | per-program objects, programs, markers, counters | 20 GB | speed | key files, links and header lists only (R25) |
 | `tests/gate-cov` | the gate | the C++ programs built with `--coverage` | 17 GB | another flag set | as `tests/gate` (R25) |
 | `tests/one-<id>` | test-one | the gate's programs again | 17 GB | isolation from the gate's markers and counters | gone: test-one builds in the gate folder; counters go to the run's folder (R23, R25) |
-| `tests/mull-<id>`, `mull-passed-<id>` | the audit | Mull builds and their pass records | not measured | another flag set; clones sharing a volume | `tests/mull` of links; pass records in the store (R25, R28) |
-| `mull-report-<id>` | the audit | the last Mull report | not measured | passing a report between two containers | the audit's run volume (R4) |
-| `tests/references`, `tests/fuzz-seeds` | `make update-references`, `update-fuzz-seeds` | the gate's programs again | not measured | isolation from pruning | gone: the gate folder (R25) |
-| `references-new`, `fuzz-seeds-new` | the same | the run's output | not measured | scratch | removed at the end (R9) |
-| Native build folders (`libcxx-native`, `freetype-native`, `harfbuzz-native`, `libunibreak-native`, `sheenbidi-native`, `sandbox-native`) | the gate, test-one | build trees and prefixes | not measured | speed | store entries; build trees removed (R16, R19) |
-| Target builds of vendor packages (`kernel`, `kernel-headers`, `musl`, `toolchain`, `libcxx`, `bash`, `toybox`, the libraries, fonts, …) | `make build`, the audit | each package built from its pin | not measured | speed | store entries, one per package and key, holding its outputs; build trees removed; a link and a key file per package (R42 to R45) |
-| Builds of our bundles (`init`, `sandbox*`, `udev`, `kdl`, `display*`, `toolkit`, `desktop`, `files`, …) and the fuzz harnesses (`fuzz`) | `make build`, the audit | the checkout's own sources built | not measured | isolation: the sources differ | objects and programs are store entries; key files and links only (R46) |
-| What our bundles assemble (`bundles`, `edition`, `boot`, `include`, `protogen`, `settings`, `digests`, `stamps`, flags files) | `make build` | installed copies, staging and generated files | not measured | results | kept per work volume |
+| `tests/mull-<id>`, `mull-passed-<id>` | the audit | Mull builds and their pass records | none on this Docker (0 B) | another flag set; clones sharing a volume | `tests/mull` of links; pass records in the store (R25, R28) |
+| `mull-report-<id>` | the audit | the last Mull report | none on this Docker (0 B) | passing a report between two containers | the audit's run volume (R4) |
+| `tests/references`, `tests/fuzz-seeds` | `make update-references`, `update-fuzz-seeds` | the gate's programs again | 1.4 GB and 82 MB | isolation from pruning | gone: the gate folder (R25) |
+| `references-new`, `fuzz-seeds-new` | the same | the run's output | 37 MB and 0.5 MB (left by an earlier run) | scratch | removed at the end (R9) |
+| Native build folders (`libcxx-native`, `freetype-native`, `harfbuzz-native`, `libunibreak-native`, `sheenbidi-native`, `sandbox-native`) | the gate, test-one | build trees and prefixes | 41 MB (libc++ 27 MB) | speed | store entries; build trees removed (R16, R19) |
+| Target builds of vendor packages (`kernel`, `kernel-headers`, `musl`, `toolchain`, `libcxx`, `bash`, `toybox`, the libraries, fonts, …) | `make build`, the audit | each package built from its pin | 1.2 GB (the kernel 1.1 GB) | speed | store entries, one per package and key, holding its outputs; build trees removed; a link and a key file per package (R42 to R45) |
+| Builds of our bundles (`init`, `sandbox*`, `udev`, `kdl`, `display*`, `toolkit`, `desktop`, `files`, …) and the fuzz harnesses (`fuzz`) | `make build`, the audit | the checkout's own sources built | 28 MB (the fuzz harnesses 13 MB) | isolation: the sources differ | objects and programs are store entries; key files and links only (R46) |
+| What our bundles assemble (`bundles`, `edition`, `boot`, `include`, `protogen`, `settings`, `digests`, `stamps`, flags files) | `make build` | installed copies, staging and generated files | 92 MB | results | kept per work volume |
 | Vendor volumes `myfoss-os-vendor-<group>-<pkg>$S`, 22 | `make vendor`, `seed-vendor.sh` | sources at the pin | about 4.3 GB a checkout | isolation | one vendor volume per pin, shared (R10) |
-| Volume `myfoss-os-ccache` | check, test-one | compiled test objects | not measured | speed | retired: the store replaces it (R24) |
-| Volume `myfoss-os-tidy-cache` | check | clean clang-tidy keys | not measured | speed | kept, shared |
+| Volume `myfoss-os-ccache` | check, test-one | compiled test objects | 5.3 GB | speed | retired: the store replaces it (R24) |
+| Volume `myfoss-os-tidy-cache` | check | clean clang-tidy keys | 33 MB | speed | kept, shared |
 | Images `myfoss-os-dev$S`, `myfoss-os-dev-amd64$S` | make, check, audit, test-one | tags of shared layers | layers only; a replaced image stays, untagged | isolation (each checkout's Dockerfile) | tags kept; a replaced image removed (R7) |
 | Container `myfoss-os-gate$S` | check | the gate's long-lived container | its writable layer | speed (gate-speed R8) | kept; each command's scratch removed (R4) |
 | Containers `myfoss-os-<tool>-…-p<pid>$S` | every script and make target | one run's work | none after `--rm` | isolation | removed by their starter on every exit (R4) |
 | Host temporary files (check's background folder, audit's results, log, backup and parts, step-times' output, scan-dev-image's results, prune's scratch, the smoke test's scratch and disk clones) | those scripts | scratch | small; disk clones are APFS clones | scratch | removed on every exit (R4) |
 | Container temporary folders (`TESTDIR`, `mktemp` in recipes, fetch-release's download, mkdisk's staging, tidy-cached's text) | recipes and scripts in containers | scratch | inside the container | scratch | removed with the container (R4) |
-| `build/coverage/shell-parts`, `mutants/` | the audit | kcov's parts, mutmut's copies | not measured | scratch | removed after use (R9) |
-| `build/` results (`bzImage`, `initramfs.cpio`, `solibre.img`, `edk2-vars.fd`, `docs/`, `coverage/shell`, `sbom.cdx.json`), `build/cppcheck`, `build/grype-db`, `build/gate-copy-sources` | make, check, audit, scan-dev-image | results and small caches | not measured | results; speed | kept |
+| `build/coverage/shell-parts`, `mutants/` | the audit | kcov's parts, mutmut's copies | none now (0 B) | scratch | removed after use (R9) |
+| `build/` results (`bzImage`, `initramfs.cpio`, `solibre.img`, `edk2-vars.fd`, `docs/`, `coverage/shell`, `sbom.cdx.json`), `build/cppcheck`, `build/grype-db`, `build/gate-copy-sources` | make, check, audit, scan-dev-image | results and small caches | 683 MB (`solibre.img` 640 MB) | results; speed | kept |
 | vibes' gate copy `$TMPDIR/vibes-gate-*` | vibes' gate | a worktree of what's staged | the repository's files | isolation | vibes removes it; it builds on its checkout's work volume through a tree volume (R30) |
 | rules-bite copies `$TMPDIR/rules-bite-*` | vibes' rules-bite | a worktree, its own image tag and work volume | a cold work volume | isolation | as before, now without vendor or test-object copies (R32) |
 | check-all and audit worktrees | vibes | a worktree with its own image tag, work volume and seeded vendor volumes | a full work volume | isolation | shared vendor volumes and store; check-cleanup removes the rest (R8) |
 | Our own sources | git | the checkout's files | the repository | the checkout itself | nothing to share: git already shares the history between worktrees |
-| Docker's build cache | `docker build` | layers | not measured | speed | kept, never pruned |
+| Docker's build cache | `docker build` | layers | 44 GB, 19 GB reclaimable | speed | kept, never pruned |
 
 ## Definitions
 
