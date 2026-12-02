@@ -58,6 +58,12 @@ readonly EQUIVALENT_MUTANTS="/os/tests/org.solibre.init/equivalent-mutants.txt"
 # a timeout never decides a mutant (R29).
 readonly MULL_TIMEOUT_MS=30000
 
+# How many programs are mutated at once, each in its own --limited container
+# of at most 4 processors: 2 use 8 of the engine's 10. One at a time, the
+# step took over 3 hours on 2026-12-02, with 6 processors idle; a program's
+# container used about 37 MiB. MULL_JOBS in the environment overrides it.
+readonly MULL_JOBS="${MULL_JOBS:-2}"
+
 # The bats files the gate runs; the coverage run uses the same ones.
 readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
 
@@ -666,11 +672,27 @@ c_mutation_tests() {
   mkdir -p -- build/obj || return 1
   scope="$(sh scripts/checkout-id.sh)" || return 1
   scorer="$(git hash-object scripts/mull_score.py)" || return 1
+  # MULL_JOBS programs at once, each writing its result lines to a file of
+  # its own, which are added to RESULTS in the programs' order at the end.
+  local parts
+  parts="$(mktemp -d)" || return 1
   for index in "${!programs[@]}"; do
-    step::timed "mutating ${programs[index]}" mutate_program \
-      "${programs[index]}" "${sources[index]}" "${scope}" "${scorer}" \
-      || status=1
+    while (($(jobs -rp | wc -l) >= MULL_JOBS)); do
+      wait -n || true
+    done
+    (
+      : >"${parts}/${index}"
+      RESULTS="${parts}/${index}" step::timed "mutating ${programs[index]}" \
+        mutate_program "${programs[index]}" "${sources[index]}" "${scope}" \
+        "${scorer}" || touch "${parts}/${index}.failed"
+    ) &
   done
+  wait
+  for index in "${!programs[@]}"; do
+    cat -- "${parts}/${index}" >>"${RESULTS}" 2>/dev/null || status=1
+    [[ ! -e "${parts}/${index}.failed" ]] || status=1
+  done
+  rm -rf -- "${parts}"
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
   return "${status}"
 }

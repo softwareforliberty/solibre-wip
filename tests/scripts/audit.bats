@@ -30,6 +30,11 @@ case "$*" in
     [ -z "${CHECK_FAILS:-}" ] || exit 1
     printf '%s' "${CHECK_OUT:-}" ;;
   *mull-runner*)
+    # Records when each program's run starts and ends, around a pause.
+    program="$(echo "$*" | tr '\n' ' ' | sed 's/.* sh \([^ ]*\) .*/\1/')"
+    echo "start ${program}" >>"${MULL_RUNS:-/dev/null}"
+    [ -z "${MULL_PAUSE:-}" ] || sleep "${MULL_PAUSE}"
+    echo "end ${program}" >>"${MULL_RUNS:-/dev/null}"
     case "$*" in *" ${FAILING_PROGRAM:-no-program} "*) exit 1 ;; esac
     case "$*" in
       *" ${UNCHANGED_PROGRAM:-no-program} "*)
@@ -266,6 +271,33 @@ RUN
   [[ "$(<"${results}")" == "result for core/test_b" ]]
 }
 
+@test "two programs are mutated at once, and their results keep the programs' order" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
+  export MULL_JOBS=2 MULL_PAUSE=0.5 MULL_RUNS="${work}/runs"
+
+  audit_function c_mutation_tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+result for core/test_b
+result for core/test_c" ]]
+  # The second program starts before the first ends, and the third waits.
+  mapfile -t runs <"${MULL_RUNS}"
+  [[ "${runs[0]}" == start* && "${runs[1]}" == start* ]]
+  [[ "${runs[2]}" == end* ]]
+}
+
+@test "a program that fails among others run at once still fails the step" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
+  export MULL_JOBS=2 FAILING_PROGRAM=core/test_b
+
+  audit_function c_mutation_tests
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+result for core/test_c" ]]
+}
+
 @test "every program's lines come first, then the unused exclusions" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
@@ -332,8 +364,9 @@ docker_lines() {
     # The fake git's answer stands for the scorer's hash.
     [[ "${line}" =~ equivalent-mutants\.txt\ [0-9]+\ tests/scripts/a\.bats\ $ ]]
   done
-  [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 "* ]]
-  [[ "${lines[1]}" == *" sh core/test_b src/b.c clang-18 "* ]]
+  # Programs run at once (MULL_JOBS), so either may start first.
+  [[ "${lines[*]}" == *" sh core/test_a src/a.c clang-18 "* ]]
+  [[ "${lines[*]}" == *" sh core/test_b src/b.c clang-18 "* ]]
 }
 
 @test "the listing and the list check run read-only, with every source" {
@@ -367,8 +400,9 @@ docker_lines() {
   [[ "${status}" -eq 0 ]]
   docker_lines ' sh (core|udev-core)/test_[ab] src/'
   [[ "${#lines[@]}" -eq 2 ]]
-  [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
-  [[ "${lines[1]}" == *" sh udev-core/test_b src/b.cc clang++-18 -fpass-plugin="* ]]
+  # Programs run at once (MULL_JOBS), so either may start first.
+  [[ "${lines[*]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
+  [[ "${lines[*]}" == *" sh udev-core/test_b src/b.cc clang++-18 -fpass-plugin="* ]]
 }
 
 # Covers: gui-toolchain Q1, R46
