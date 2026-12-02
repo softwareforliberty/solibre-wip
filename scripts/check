@@ -632,22 +632,43 @@ gate_test_folder() {
 }
 
 # In the vibes gate's copy, gives each tracked file the time it has in the
-# checkout, unless it has changed there since it was staged. The copy's files
-# are all new, so make would rebuild every object in the checkout's volume;
-# this way it rebuilds only what differs from the checkout's last build.
+# checkout, unless it has changed there since it was staged, or its content
+# differs from what the last copy's run built from. The copy's files are all
+# new, so make would rebuild every object in the checkout's volume; this way
+# it rebuilds only what differs from the checkout's last build. The last
+# copy's content counts as well as the checkout's time because a copy builds
+# while the checkout goes on changing: an object it builds from the old
+# content can be newer than the checkout's next edit of the source, and make
+# would then keep it. Each run records its files' content hashes in the
+# checkout's build/gate-copy-sources for the next.
 # Globals:
 #   VIBES_GATE_CHECKOUT (optional)
 take_checkout_times() {
-  local checkout="${VIBES_GATE_CHECKOUT:-}" path
+  local checkout="${VIBES_GATE_CHECKOUT:-}" path hash entry
   [[ -n "${checkout}" ]] || return 0
-  local -A changed=()
+  local record="${checkout}/build/gate-copy-sources"
+  local -A changed=() built=()
   while IFS= read -r -d '' path; do
     changed[${path}]=1
   done < <(git -C "${checkout}" diff -z --name-only --no-renames)
-  while IFS= read -r -d '' path; do
+  if [[ -f "${record}" ]]; then
+    while IFS=' ' read -r -d '' hash path; do
+      built[${path}]="${hash}"
+    done <"${record}"
+  fi
+  mkdir -p -- "${checkout}/build" || return 1
+  : >"${record}.new" || return 1
+  # Each entry is "<mode> <hash> <stage>\t<path>".
+  while IFS= read -r -d '' entry; do
+    path="${entry#*$'\t'}"
+    hash="${entry#* }"
+    hash="${hash%% *}"
+    printf '%s %s\0' "${hash}" "${path}" >>"${record}.new"
     [[ -z "${changed[${path}]+set}" && -f "${checkout}/${path}" ]] || continue
+    [[ "${built[${path}]:-${hash}}" == "${hash}" ]] || continue
     touch -r "${checkout}/${path}" -- "${path}"
-  done < <(git ls-files -z)
+  done < <(git ls-files -s -z)
+  mv -- "${record}.new" "${record}"
 }
 
 # Builds and runs the unit tests in the offline objects container. The job

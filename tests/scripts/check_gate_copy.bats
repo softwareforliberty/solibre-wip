@@ -67,6 +67,30 @@ setup() {
   [[ b.c -nt "${checkout}/b.c" ]]
 }
 
+# Stages the content given for a.c in the checkout and the copy, as when a
+# commit's file was edited while an earlier commit's gate built the old one.
+stage_a() {
+  printf '%s\n' "$1" >"${checkout}/a.c"
+  git -C "${checkout}" add a.c
+  printf '%s\n' "$1" >"${copy}/a.c"
+  git -C "${copy}" add a.c
+  touch -t 202001010000 "${checkout}/a.c"
+}
+
+@test "a file whose content changed since the last copy's run keeps the copy's time, so it is rebuilt" {
+  cd "${copy}"
+  VIBES_GATE_CHECKOUT="${checkout}" take_checkout_times
+
+  stage_a 'int a2;'
+  VIBES_GATE_CHECKOUT="${checkout}" take_checkout_times
+  [[ a.c -nt "${checkout}/a.c" ]]
+
+  stage_a 'int a2;'
+  touch b.c
+  VIBES_GATE_CHECKOUT="${checkout}" take_checkout_times
+  [[ ! a.c -nt "${checkout}/a.c" && ! a.c -ot "${checkout}/a.c" ]]
+}
+
 @test "outside the gate's copy, no file's time changes" {
   touch -t 202001010000 "${checkout}/a.c"
   cd "${copy}"
