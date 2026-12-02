@@ -1,0 +1,126 @@
+# Covers: shared-store R1, R2
+#
+# The disk floor against a stand-in `df`, which prints HOST_FREE_KB as the
+# host disk's free space, and a stand-in `docker`, which says whether the
+# image exists (IMAGE_MISSING), prints DOCKER_FREE_KB as the free space of
+# Docker's disk for `docker run`, and logs every call.
+
+# Each case exports its variables for the script and the stand-ins.
+# shellcheck disable=SC2030,SC2031
+bats_require_minimum_version 1.5.0
+
+readonly GB_KB=1048576
+
+setup() {
+  work="$(mktemp -d)"
+  script="${BATS_TEST_DIRNAME}/../../scripts/disk-floor.sh"
+  mkdir -p "${work}/bin"
+  cat >"${work}/bin/df" <<'DF'
+#!/bin/sh
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+printf '/dev/stand-in 999999999 1 %s 1%% /\n' "${HOST_FREE_KB}"
+DF
+  cat >"${work}/bin/docker" <<'DOCKER'
+#!/bin/sh
+printf '%s\n' "$*" >>"${DOCKER_LOG}"
+case "$1 $2" in
+  "image inspect") [ -z "${IMAGE_MISSING:-}" ] ;;
+  "run --rm")
+    printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+    printf 'overlay 999999999 1 %s 1%% /\n' "${DOCKER_FREE_KB}" ;;
+  *) exit 1 ;;
+esac
+DOCKER
+  chmod +x "${work}/bin/df" "${work}/bin/docker"
+  PATH="${work}/bin:${PATH}"
+  export DOCKER_LOG="${work}/docker.log"
+  : >"${DOCKER_LOG}"
+  export HOST_FREE_KB=$((100 * GB_KB))
+  export DOCKER_FREE_KB=$((100 * GB_KB))
+  unset SOLIBRE_DISK_FLOOR_GB
+}
+
+teardown() {
+  rm -rf "${work}"
+}
+
+# Prints the lines the stand-in docker logged that start a container.
+containers_started() {
+  grep '^run ' "${DOCKER_LOG}" || true
+}
+
+@test "plenty of space on both disks passes quietly" {
+  run --separate-stderr sh "${script}" some-image
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ -z "${stderr}" ]]
+}
+
+@test "a host disk under the floor gets the Refusal, rounded down, and starts no container" {
+  HOST_FREE_KB=$((60 * GB_KB - 1))
+  run --separate-stderr sh "${script}" some-image
+  [[ "${status}" -eq 1 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "disk floor: 59 GB free on the host disk, under the floor of 60 GB; free some with make prune-checkouts or make trim-store, or set SOLIBRE_DISK_FLOOR_GB" ]]
+  [[ -z "$(containers_started)" ]]
+}
+
+@test "a Docker disk under the floor gets the Refusal naming Docker's disk" {
+  DOCKER_FREE_KB=$((12 * GB_KB))
+  run --separate-stderr sh "${script}" some-image
+  [[ "${status}" -eq 1 ]]
+  [[ "${stderr}" == "disk floor: 12 GB free on Docker's disk, under the floor of 60 GB; free some with make prune-checkouts or make trim-store, or set SOLIBRE_DISK_FLOOR_GB" ]]
+}
+
+@test "a Docker disk is measured in a container of the image, offline, that is removed with it" {
+  run sh "${script}" some-image
+  [[ "${status}" -eq 0 ]]
+  [[ "$(containers_started)" == run\ --rm\ --network\ none\ --name\ myfoss-os-disk-floor-p*\ some-image\ df\ -Pk\ / ]]
+}
+
+@test "the image missing leaves Docker's disk unmeasured" {
+  IMAGE_MISSING=1
+  DOCKER_FREE_KB=1
+  export IMAGE_MISSING DOCKER_FREE_KB
+  run sh "${script}" some-image
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(containers_started)" ]]
+}
+
+@test "with no image Docker's disk is not measured" {
+  DOCKER_FREE_KB=1
+  run sh "${script}"
+  [[ "${status}" -eq 0 ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+@test "SOLIBRE_DISK_FLOOR_GB sets the floor" {
+  export SOLIBRE_DISK_FLOOR_GB=200
+  run --separate-stderr sh "${script}"
+  [[ "${status}" -eq 1 ]]
+  [[ "${stderr}" == "disk floor: 100 GB free on the host disk, under the floor of 200 GB;"* ]]
+  export SOLIBRE_DISK_FLOOR_GB=100
+  run sh "${script}"
+  [[ "${status}" -eq 0 ]]
+}
+
+@test "a floor of 0 turns the check off, measuring nothing" {
+  export SOLIBRE_DISK_FLOOR_GB=0
+  HOST_FREE_KB=0
+  export HOST_FREE_KB
+  run sh "${script}" some-image
+  [[ "${status}" -eq 0 ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+@test "any other value of the floor is refused with status 2, starting no container" {
+  local value
+  for value in abc '' -1 1.5 '60 GB' 0x10 ' 5'; do
+    export SOLIBRE_DISK_FLOOR_GB="${value}"
+    run --separate-stderr sh "${script}" some-image
+    [[ "${status}" -eq 2 ]]
+    [[ -z "${output}" ]]
+    [[ "${stderr}" == "disk floor: SOLIBRE_DISK_FLOOR_GB must be a whole number of GB, not '${value}'" ]]
+  done
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
