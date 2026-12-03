@@ -188,3 +188,25 @@ def _replace_link(path: Path, target: Path) -> None:
     partial.unlink(missing_ok=True)
     partial.symlink_to(target)
     partial.replace(path)
+
+
+def link_notes(store: Path, program: Path, folder: Path) -> None:
+    """Link each object's coverage notes into a folder, beside its counters.
+
+    Args:
+        store: The store's folder.
+        program: The program's key file.
+        folder: Where the links go, made if it is missing.
+
+    Raises:
+        StoreError: If the key file names no program in the store.
+    """
+    key = _key_of(program)
+    found = entries.find(store, PROGRAMS, key)
+    if found is None:
+        raise StoreError(f"{program} names no program in the store")
+    folder.mkdir(parents=True, exist_ok=True)
+    for object_key in (found / OBJECTS_FILE).read_text(encoding="utf-8").split():
+        notes = entries.entry_path(store, OBJECTS, object_key) / f"{object_key}.gcno"
+        if notes.exists():
+            _replace_link(folder / notes.name, notes)

@@ -180,6 +180,12 @@ that needs it (rebuild plan), which stops for a decision if it fails:
     build folder), then publishes `$DESTDIR$STORE_PREFIX`; either way it marks
     use, replaces `<link>` by a link to the entry, and writes the key file
     and its fragment.
+  - `notes --program <key file> --into <folder>`: links the coverage notes
+    (`<key>.gcno`) of each of the program's objects into the folder a run's
+    counters go to, so gcov reads each `<key>.gcda` beside its notes (R23).
+    `compile` and `link` also take `--key-text <text>`, any number: text the
+    key covers besides what their arguments say, such as what decides how a
+    compiler plugin instruments (the audit's Mull key).
   - `records todo --data <sum file> --image <id> <program key file>...`
     prints the programs with no pass record, and marks the rest used;
     `records pass <program key file> --data … --image … [--file <f>]...`;
@@ -526,3 +532,4 @@ Makefile, `scripts/` and `tools/`, with its breach in `scripts/breaches/`:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-03 | Store | `notes` command and `--key-text` option added to the interface | The gate's coverage needs counters in the run's folder from the first unit built in the store (batch 3), and the audit's plugin key must reach the object's key |
