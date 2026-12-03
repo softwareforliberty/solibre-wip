@@ -361,6 +361,12 @@ check_line_in() {
   done
 }
 
+# Covers: shared-store R44
+@test "build-steps finds a build through the store, whatever its prefix" {
+  check_line build-steps 'python -m tools.store --store /store build --name kernel --prefix /os/p'
+  [[ "${status}" -eq 1 ]]
+}
+
 # Covers: console-shell R13
 @test "build-steps finds the work folders of the shell components" {
   local dir

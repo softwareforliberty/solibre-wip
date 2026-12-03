@@ -231,9 +231,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     KSRC := vendor/kernel/org.kernel.linux/src
     KOBJ := build/obj/kernel
-    # The build counter and timestamp are fixed, so relinking the kernel from the
-    # same inputs gives the same bzImage and the disk image is left alone (R20).
-    KMAKE := $(MAKE) -C $(KSRC) O=$(CURDIR)/$(KOBJ) ARCH=$(ARCH) \
+    # The kernel's build tree is in the store's stage, never in a work volume
+    # (R42), so what the work volume holds of it is the link to the entry,
+    # which holds bzImage, gen_init_cpio and config. The build counter and
+    # timestamp are fixed, so relinking the kernel from the same inputs gives
+    # the same bzImage and the disk image is left alone (R20).
+    KERNEL_PREFIX = $(CURDIR)/$(KOBJ)/prefix
+    KMAKE := $(MAKE) -C $(KSRC) ARCH=$(ARCH) \
              CROSS_COMPILE=$(CROSS_COMPILE) \
              KBUILD_BUILD_TIMESTAMP='Thu Jan  1 00:00:00 UTC 1970' \
              KBUILD_BUILD_USER=solibre KBUILD_BUILD_HOST=solibre \
@@ -973,6 +977,31 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     STORE ?= /store
     STORE_TOOL = $(PYBIN)/python -m tools.store --store $(STORE)
 
+    # ── Our bundles in the store (R46) ───────────────────────────────────────
+    # The objects, programs, libraries and archives of our bundles are made as
+    # the tests' are (R17, R18, R21, R22): a source is a unit, compiled once
+    # into the store, whose key file and header list are in the work folder; a
+    # program is linked from key files, and its place in the work folder is a
+    # link to its entry. A rule that builds from one depends on its key file,
+    # never on the link (design Approach 2). The compile and link commands
+    # follow these words, and $@ is the key file.
+    unit_compile = $(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) --
+    program_link = $(STORE_TOOL) link --program $(1) --exe $(2) $(3) --
+
+    # The key text of a link that finds libraries the arguments don't name: the
+    # files whose bytes stand for them, such as their digests (R18).
+    digest_text = --key-text "$$(cat $(1))"
+
+    # The rule of a folder's units: $(call bundle_unit_rule,<unit folder>,
+    # <source folder>,<source suffix>,<compile command>,<prerequisites>,
+    # <order-only prerequisites>). The compile command is a variable's
+    # reference, $$(NAME), which a recipe expands: it may hold commas.
+    define bundle_unit_rule
+    $(1)/%.key: $(2)/%.$(3) $(5) | $(6)
+	$$(unit_compile) $(4) -c -o $$(@:.key=.o) $$<
+
+    endef
+
     # The kinds of program, and a program's units: a unit is a source compiled
     # for a kind, named <kind>.objs/<source without .c or .cc>.key after the
     # key file the store's compile writes there.
@@ -1326,58 +1355,50 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(info $(INIT_CPPFLAGS))
 	@:
 
-    # ── Kernel ────────────────────────────────────────────────────────────────
-    # Upstream defconfig plus our fragment, merged from inside the output folder
-    # so the merge's temporary files land there and not in the read-only tree
-    # (R5, R13). Editing the fragment regenerates it, and the check fails the
-    # build when a setting did not take.
-    MERGE_CONFIG := cd $(KOBJ) && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
-        $(CURDIR)/$(KSRC)/scripts/kconfig/merge_config.sh -m -O . \
-        .config $(CURDIR)/config/kernel.config
-
-    $(KOBJ)/.config: config/kernel.config
-	$(KMAKE) x86_64_defconfig kvm_guest.config
-	$(MERGE_CONFIG)
-	$(KMAKE) olddefconfig
-	sh scripts/check-kconfig.sh config/kernel.config $@
-
-    # The kernel's own make tracks what is out of date, so always defer to it. It
-    # builds gen_init_cpio too.
-    $(KOBJ)/arch/x86/boot/bzImage $(KOBJ)/usr/gen_init_cpio &: $(KOBJ)/.config FORCE
-	$(KMAKE) bzImage
-
-    # Copied only when its content changed, so relinking the kernel from the same
-    # inputs leaves everything built from it alone (R20).
-    build/bzImage: $(KOBJ)/arch/x86/boot/bzImage
-	mkdir -p build
-	sh scripts/install-if-changed.sh $< $@
-
     # ── Init programs ─────────────────────────────────────────────────────────
     # Each source compiles once, with its header dependencies, into two static
     # x86_64 programs: the early-boot stage and the edition init.
     BUILD_INIT   := $(OBJ)/init
-    BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.o, \
+    BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.key, \
         $(wildcard $(INIT_SRC_DIR)/*/*.c))
     BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
-    BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.o
+    BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.key
 
-    $(BUILD_INIT)/%.o: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H) $(IDENTITIES_H)
-	mkdir -p $(dir $@)
-	$(INIT_CC) -MMD -MP -c -o $@ $<
+    $(BUILD_INIT)/%.key: $(INIT_SRC_DIR)/%.c $(INIT_FLAGS_FILE) | $(PATHS_H) $(IDENTITIES_H)
+	$(unit_compile) $(INIT_CC) -c -o $(@:.key=.o) $<
 
-    EARLY_BOOT_OBJS := $(BUILD_INIT)/early-boot.o \
-        $(BUILD_INIT)/steps/early-boot-steps.o $(BUILD_STEPS) $(BUILD_LIB)
-    EDITION_INIT_OBJS := $(BUILD_INIT)/edition-init.o \
-        $(BUILD_INIT)/steps/edition-init-steps.o \
-        $(BUILD_INIT)/steps/console-shells.o $(BUILD_INIT)/steps/services.o \
-        $(BUILD_INIT)/steps/user.o \
+    EARLY_BOOT_OBJS := $(BUILD_INIT)/early-boot.key \
+        $(BUILD_INIT)/steps/early-boot-steps.key $(BUILD_STEPS) $(BUILD_LIB)
+    EDITION_INIT_OBJS := $(BUILD_INIT)/edition-init.key \
+        $(BUILD_INIT)/steps/edition-init-steps.key \
+        $(BUILD_INIT)/steps/console-shells.key $(BUILD_INIT)/steps/services.key \
+        $(BUILD_INIT)/steps/user.key \
         $(BUILD_STEPS) $(BUILD_LIB)
 
-    $(BUILD_INIT)/early-boot: $(EARLY_BOOT_OBJS)
-	$(CC) -static -o $@ $^
+    # Each program is linked into the store, and installed only when its bytes
+    # changed, as a bundle's files are (R20, R45).
+    EARLY_BOOT_KEY := $(OBJ)/stamps/init-early-boot.key
+    EDITION_INIT_KEY := $(OBJ)/stamps/init-edition.key
 
-    $(BUILD_INIT)/init: $(EDITION_INIT_OBJS)
-	$(CC) -static -o $@ $^
+    $(EARLY_BOOT_KEY): $(EARLY_BOOT_OBJS) $(if $(wildcard $(BUILD_INIT)/programs/early-boot),,FORCE)
+	$(call program_link,$@,$(BUILD_INIT)/programs/early-boot) $(CC) -static $(EARLY_BOOT_OBJS)
+
+    $(EDITION_INIT_KEY): $(EDITION_INIT_OBJS) $(if $(wildcard $(BUILD_INIT)/programs/init),,FORCE)
+	$(call program_link,$@,$(BUILD_INIT)/programs/init) $(CC) -static $(EDITION_INIT_OBJS)
+
+    $(BUILD_INIT)/early-boot: $(OBJ)/stamps/init-early-boot
+	$(NO_COMMAND)
+
+    $(OBJ)/stamps/init-early-boot: $(EARLY_BOOT_KEY) $(if $(wildcard $(BUILD_INIT)/early-boot),,FORCE)
+	cp -L $(BUILD_INIT)/programs/early-boot $(BUILD_INIT)/early-boot.new
+	$(call INSTALL_TO,$(BUILD_INIT)/early-boot) && touch $@
+
+    $(BUILD_INIT)/init: $(OBJ)/stamps/init-edition
+	$(NO_COMMAND)
+
+    $(OBJ)/stamps/init-edition: $(EDITION_INIT_KEY) $(if $(wildcard $(BUILD_INIT)/init),,FORCE)
+	cp -L $(BUILD_INIT)/programs/init $(BUILD_INIT)/init.new
+	$(call INSTALL_TO,$(BUILD_INIT)/init) && touch $@
 
     -include $(wildcard $(BUILD_INIT)/*.d $(BUILD_INIT)/*/*.d)
 
@@ -1391,7 +1412,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _step-imports
     _step-imports: $(BUILD_OBJS)
 	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
-		$(STEP_OBJS) -- $(BUILD_LIB)
+		$$($(STORE_TOOL) objects $(STEP_OBJS)) -- $$($(STORE_TOOL) objects $(BUILD_LIB))
 
     # ── Initramfs ─────────────────────────────────────────────────────────────
     # gen_init_cpio writes the archive from a file list, so no root is needed.
@@ -1419,6 +1440,34 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     stamped = $(OBJ)/stamps/$(subst /,-,$(1))
     missing = $(if $(wildcard $(1)),,FORCE)
+
+    # ── Kernel ────────────────────────────────────────────────────────────────
+    # Upstream defconfig plus our fragment, merged from inside the output folder
+    # so the merge's temporary files land there and not in the read-only tree
+    # (R5, R13); the check fails the build when a setting did not take. All of
+    # it is one build of the store's, in a stage of an empty build tree, so a
+    # change of the fragment builds the whole kernel once, whoever asks (R44).
+    # The arguments are the kernel's make command, which the script runs with
+    # the build tree and each target.
+    define KERNEL_SCRIPT
+here=$$(pwd); out="$$DESTDIR$$STORE_PREFIX"; "$$@" O="$$STORE_BUILD" x86_64_defconfig kvm_guest.config && (cd "$$STORE_BUILD" && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) "$$here/$(KSRC)/scripts/kconfig/merge_config.sh" -m -O . .config "$$here/config/kernel.config") && "$$@" O="$$STORE_BUILD" olddefconfig && sh scripts/check-kconfig.sh config/kernel.config "$$STORE_BUILD/.config" && "$$@" O="$$STORE_BUILD" bzImage && mkdir -p "$$out" && cp "$$STORE_BUILD/arch/x86/boot/bzImage" "$$STORE_BUILD/usr/gen_init_cpio" "$$out/" && cp "$$STORE_BUILD/.config" "$$out/config"
+    endef
+
+    $(call stamped,kernel): $(KSRC)/.get-version config/kernel.config \
+        scripts/check-kconfig.sh $(call missing,$(KERNEL_PREFIX)/bzImage)
+	mkdir -p $(KOBJ) $(dir $@)
+	$(call target_build,kernel,$(call pin_of,$(KSRC)) config/kernel.config \
+		scripts/check-kconfig.sh,$(CC) $(CROSS_COMPILE)ld gcc make flex bison bc \
+		perl,,$(KERNEL_PREFIX)) sh -c '$(KERNEL_SCRIPT)' sh $(KMAKE)
+
+    # Copied only when its content changed, so relinking the kernel from the same
+    # inputs leaves everything built from it alone (R20, R45).
+    build/bzImage: $(call stamped,kernel)
+	mkdir -p build
+	sh scripts/install-if-changed.sh $(KERNEL_PREFIX)/bzImage $@
+
+    .PHONY: _kernel
+    _kernel: build/bzImage
 
     # ── Identities ────────────────────────────────────────────────────────────
     # The header is installed only when its bytes change, so the objects that
@@ -1471,24 +1520,23 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SANDBOX_CPPFLAGS := -D_DEFAULT_SOURCE
     SANDBOX_CC       = $(CC) $(CFLAGS) -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE)
 
-    $(BUILD_SANDBOX)/%.o: $(SANDBOX_SRC_DIR)/%.c
-	mkdir -p $(dir $@)
-	$(SANDBOX_CC) -MMD -MP -c -o $@ $<
+    $(BUILD_SANDBOX)/%.key: $(SANDBOX_SRC_DIR)/%.c
+	$(unit_compile) $(SANDBOX_CC) -c -o $(@:.key=.o) $<
 
     # sandbox-check names the hierarchy's folders from the generated header.
-    $(BUILD_SANDBOX)/sandbox-check.o: $(SANDBOX_SRC_DIR)/sandbox-check.c | $(PATHS_H)
-	mkdir -p $(dir $@)
-	$(SANDBOX_CC) -I$(OBJ)/include -MMD -MP -c -o $@ $<
+    $(BUILD_SANDBOX)/sandbox-check.key: $(SANDBOX_SRC_DIR)/sandbox-check.c | $(PATHS_H)
+	$(unit_compile) $(SANDBOX_CC) -I$(OBJ)/include -c -o $(@:.key=.o) $<
 
     # Only the core and the edge are archived. `ar rcsD` writes no times or
     # owners, so the library's bytes change only with the objects'.
-    SANDBOX_CORE_OBJ := $(BUILD_SANDBOX)/core/filter.o $(BUILD_SANDBOX)/core/paths.o
-    SANDBOX_EDGE_OBJ := $(BUILD_SANDBOX)/sys/sandbox.o $(BUILD_SANDBOX)/sys/paths.o
+    SANDBOX_CORE_OBJ := $(BUILD_SANDBOX)/core/filter.key $(BUILD_SANDBOX)/core/paths.key
+    SANDBOX_EDGE_OBJ := $(BUILD_SANDBOX)/sys/sandbox.key $(BUILD_SANDBOX)/sys/paths.key
     SANDBOX_OBJS     := $(SANDBOX_CORE_OBJ) $(SANDBOX_EDGE_OBJ)
 
-    $(SANDBOX_LIB): $(SANDBOX_OBJS)
-	rm -f $@
-	$(CROSS_COMPILE)ar rcsD $@ $^
+    SANDBOX_LIB_KEY := $(BUILD_SANDBOX)/libsandbox.key
+
+    $(SANDBOX_LIB_KEY): $(SANDBOX_OBJS) $(call missing,$(SANDBOX_LIB))
+	$(call program_link,$@,$(SANDBOX_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(SANDBOX_OBJS)
 
     -include $(wildcard $(BUILD_SANDBOX)/*.d $(BUILD_SANDBOX)/*/*.d)
 
@@ -1505,7 +1553,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SANDBOX_NATIVE_PREFIX  := $(CURDIR)/$(SANDBOX_NATIVE_WORK)/prefix
     SANDBOX_NATIVE_LIB     := $(SANDBOX_NATIVE_PREFIX)/lib/libsandbox.a
     SANDBOX_NATIVE_STAMP   := $(call stamped,sandbox-native)
-    SANDBOX_NATIVE_SOURCES := $(patsubst $(BUILD_SANDBOX)/%.o,$(SANDBOX_SRC_DIR)/%.c,$(SANDBOX_OBJS))
+    SANDBOX_NATIVE_SOURCES := $(patsubst $(BUILD_SANDBOX)/%.key,$(SANDBOX_SRC_DIR)/%.c,$(SANDBOX_OBJS))
 
     # The compiler and the sources are its arguments; each object is named
     # for its source's path, as two sources share a file name.
@@ -1527,25 +1575,31 @@ cc=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; 
     # The helper may call only these libc functions, and name only its own
     # symbols (R15), checked on the objects the build made.
     .PHONY: _sandbox-imports
-    _sandbox-imports: $(SANDBOX_LIB)
+    _sandbox-imports: $(SANDBOX_LIB_KEY)
 	scripts/check-sandbox-imports.sh $(CROSS_COMPILE)nm \
-		$(subst $(space),$(comma),$(SANDBOX_CORE_OBJ)) \
-		$(subst $(space),$(comma),$(SANDBOX_EDGE_OBJ)) $<
+		$$($(STORE_TOOL) objects $(SANDBOX_CORE_OBJ) | paste -sd, -) \
+		$$($(STORE_TOOL) objects $(SANDBOX_EDGE_OBJ) | paste -sd, -) $(SANDBOX_LIB)
 
     # sandbox-check proves the helper in the booted system. It is installed
     # only when its bytes changed, so the image rebuilds only for new bytes
     # (R20). The case runner links into it alone, not into the library.
     SANDBOX_CHECK_FILE := $(BUNDLES)/$(SANDBOX_BUNDLE)/$(SANDBOX_CHECK_COMMAND)
-    SANDBOX_CHECK_OBJS := $(BUILD_SANDBOX)/sandbox-check.o $(BUILD_SANDBOX)/sys/check.o
+    SANDBOX_CHECK_OBJS := $(BUILD_SANDBOX)/sandbox-check.key $(BUILD_SANDBOX)/sys/check.key
 
     $(SANDBOX_CHECK_FILE): $(call stamped,sandbox-check)
 	$(NO_COMMAND)
 
-    $(call stamped,sandbox-check): $(SANDBOX_CHECK_OBJS) $(SANDBOX_LIB) \
+    SANDBOX_CHECK_KEY := $(call stamped,sandbox-check).key
+
+    $(call stamped,sandbox-check).key: $(SANDBOX_CHECK_OBJS) $(SANDBOX_LIB_KEY) \
+        $(call missing,$(BUILD_SANDBOX)/sandbox-check)
+	$(call program_link,$@,$(BUILD_SANDBOX)/sandbox-check) $(CC) -static \
+		$(SANDBOX_CHECK_OBJS) $(SANDBOX_LIB) -pthread
+
+    $(call stamped,sandbox-check): $(SANDBOX_CHECK_KEY) \
         $(call missing,$(SANDBOX_CHECK_FILE))
 	mkdir -p $(dir $(SANDBOX_CHECK_FILE)) $(dir $@)
-	$(CC) -static -o $(SANDBOX_CHECK_FILE).new $(SANDBOX_CHECK_OBJS) \
-		$(SANDBOX_LIB) -pthread
+	cp -L $(BUILD_SANDBOX)/sandbox-check $(SANDBOX_CHECK_FILE).new
 	$(call INSTALL_TO,$(SANDBOX_CHECK_FILE)) && touch $@
 
     define INITRAMFS_LIST :=
@@ -1566,10 +1620,10 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
 	$(NO_COMMAND)
 
     $(call stamped,build/initramfs.cpio): $(OBJ)/initramfs.list \
-        $(BUILD_INIT)/early-boot $(KOBJ)/usr/gen_init_cpio \
+        $(BUILD_INIT)/early-boot $(call stamped,kernel) \
         $(call missing,build/initramfs.cpio)
 	mkdir -p build $(dir $@)
-	$(KOBJ)/usr/gen_init_cpio -t 0 $< >build/initramfs.cpio.new \
+	$(KERNEL_PREFIX)/gen_init_cpio -t 0 $< >build/initramfs.cpio.new \
 		|| { rm -f build/initramfs.cpio.new; exit 1; }
 	$(call INSTALL_TO,build/initramfs.cpio) && touch $@
 
@@ -1606,20 +1660,24 @@ $(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
 	$(file >$@.new,$(SETTINGS_MUSL))
 	$(INSTALL_NEW)
 
-    # Configured and built out of tree. Its install goes into the prefix, and
-    # the loader link, which it would put at the syslibdir, into the prefix too.
+    # Configured and built out of tree in the store's stage, which its install
+    # goes under, with the loader link, which it would put at the syslibdir,
+    # in the prefix too (R42, R43). The entry is the prefix; the bundle's files
+    # are installed from it.
+    define MUSL_SCRIPT
+here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) >/dev/null && $(MAKE) install DESTDIR="$$DESTDIR" syslibdir="$$STORE_PREFIX/syslib" >/dev/null
+    endef
+
     $(call stamped,musl): $(MUSL_SRC)/.get-version src/$(MUSL_BUNDLE)/build.mk \
         $(SETTINGS)/musl $(foreach f,$(MUSL_OUTPUTS),$(call missing,$(f)))
-	rm -rf $(MUSL_WORK)
 	mkdir -p $(MUSL_WORK) $(BUNDLES)/$(MUSL_BUNDLE) $(dir $@)
-	cd $(MUSL_WORK) && $(CURDIR)/$(MUSL_SRC)/configure $(MUSL_CONFIGURE_ARGS) >/dev/null
-	+$(MAKE) -C $(MUSL_WORK) >/dev/null
-	+$(MAKE) -C $(MUSL_WORK) install syslibdir=$(MUSL_PREFIX)/syslib >/dev/null
-	cp $(MUSL_WORK)/lib/libc.so $(BUNDLES)/$(MUSL_BUNDLE)/libc.so.new
+	$(call target_build,musl,$(call pin_of,$(MUSL_SRC)) \
+		src/$(MUSL_BUNDLE)/build.mk $(SETTINGS)/musl,$(CC) make) \
+		sh -c '$(MUSL_SCRIPT)' sh $(MUSL_SRC) $(MUSL_CONFIGURE_ARGS)
+	cp $(MUSL_PREFIX)/lib/libc.so $(BUNDLES)/$(MUSL_BUNDLE)/libc.so.new
 	cp $(MUSL_SRC)/COPYRIGHT $(BUNDLES)/$(MUSL_BUNDLE)/COPYRIGHT.new
 	$(call INSTALL_TO,$(BUNDLES)/$(MUSL_BUNDLE)/libc.so)
 	$(call INSTALL_TO,$(BUNDLES)/$(MUSL_BUNDLE)/COPYRIGHT)
-	touch $@
 
     $(MUSL_OUTPUTS): $(call stamped,musl)
 	$(NO_COMMAND)
@@ -1635,6 +1693,7 @@ $(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
     # bundle and the toybox bundle, which the build gives Bash as its defaults.
     BASH_SRC         := vendor/commands/org.gnu.bash/src
     BASH_WORK        := $(OBJ)/bash
+    BASH_PREFIX       = $(CURDIR)/$(BASH_WORK)/prefix
     BASH_BUNDLE_PATH  = $(call command_bundle,$(BASH_BUNDLE))
     SHELL_PATH       := $(subst $(space),:,$(foreach b,\
         $(SHELL_PATH_BUNDLES),$(call command_bundle,$(b))))
@@ -1657,21 +1716,26 @@ $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $
 	$(INSTALL_NEW)
 
     # In a fresh tree every time, so Bash's build counter stays at 1 and
-    # BASH_VERSION is the same (R10).
+    # BASH_VERSION is the same (R10): the store's stage is empty for each
+    # build. The shell is the entry's one file.
+    define BASH_SCRIPT
+here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) >/dev/null && mkdir -p "$$DESTDIR$$STORE_PREFIX" && cp bash "$$DESTDIR$$STORE_PREFIX/bash"
+    endef
+
     $(call stamped,bash): $(BASH_SRC)/.get-version src/$(BASH_BUNDLE)/build.mk \
         $(SETTINGS)/bash $(call stamped,musl) \
         $(foreach f,$(BASH_OUTPUTS),$(call missing,$(f)))
-	rm -rf $(BASH_WORK)
 	mkdir -p $(BASH_WORK) $(BUNDLES)/$(BASH_BUNDLE) $(dir $@)
-	cd $(BASH_WORK) && $(CURDIR)/$(BASH_SRC)/configure $(BASH_CONFIGURE_ARGS) \
-		CC=$(MUSL_GCC) CFLAGS="$(BASH_CFLAGS)" LDFLAGS="$(BASH_LDFLAGS)" \
-		CPPFLAGS="$(BASH_CPPFLAGS)" $(BASH_CONFIGURE_CACHE) >/dev/null
-	+$(MAKE) -C $(BASH_WORK) >/dev/null
-	cp $(BASH_WORK)/bash $(BUNDLES)/$(BASH_BUNDLE)/$(BASH_COMMAND).new
+	$(call target_build,bash,$(call pin_of,$(BASH_SRC)) \
+		src/$(BASH_BUNDLE)/build.mk $(SETTINGS)/bash,make,\
+		$(call stamped,musl)) sh -c '$(BASH_SCRIPT)' sh $(BASH_SRC) \
+		$(BASH_CONFIGURE_ARGS) CC=$(MUSL_GCC) CFLAGS="$(BASH_CFLAGS)" \
+		LDFLAGS="$(BASH_LDFLAGS)" CPPFLAGS="$(BASH_CPPFLAGS)" \
+		$(BASH_CONFIGURE_CACHE)
+	cp $(BASH_PREFIX)/bash $(BUNDLES)/$(BASH_BUNDLE)/$(BASH_COMMAND).new
 	cp $(BASH_SRC)/COPYING $(BUNDLES)/$(BASH_BUNDLE)/COPYING.new
 	$(call INSTALL_TO,$(BUNDLES)/$(BASH_BUNDLE)/$(BASH_COMMAND))
 	$(call INSTALL_TO,$(BUNDLES)/$(BASH_BUNDLE)/COPYING)
-	touch $@
 
     $(BASH_OUTPUTS): $(call stamped,bash)
 	$(NO_COMMAND)
@@ -1685,15 +1749,17 @@ $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $
     # toybox builds against the vendored kernel's UAPI headers, installed here
     # with their own kbuild tree, so they share no folder with the kernel's
     # rule when both build at once. headers_install needs no .config.
-    KHEADERS := $(OBJ)/kernel-headers
+    KHEADERS := $(OBJ)/kernel-headers/prefix
+
+    define KHEADERS_SCRIPT
+src=$$1 arch=$$2; $(MAKE) -C "$$src" O="$$STORE_BUILD" ARCH="$$arch" headers_install INSTALL_HDR_PATH="$$DESTDIR$$STORE_PREFIX" >/dev/null
+    endef
 
     $(call stamped,kernel-headers): $(KSRC)/.get-version \
         $(call missing,$(KHEADERS)/include)
-	rm -rf $(KHEADERS)
-	mkdir -p $(KHEADERS) $(dir $@)
-	+$(MAKE) -C $(KSRC) O=$(CURDIR)/$(KHEADERS)/obj ARCH=$(ARCH) \
-		headers_install INSTALL_HDR_PATH=$(CURDIR)/$(KHEADERS) >/dev/null
-	touch $@
+	mkdir -p $(OBJ)/kernel-headers $(dir $@)
+	$(call target_build,kernel-headers,$(call pin_of,$(KSRC)),$(CC) gcc make) \
+		sh -c '$(KHEADERS_SCRIPT)' sh $(KSRC) $(ARCH)
 
     # toybox builds in its source folder, so it builds a copy, stamp and
     # record included, to which only our config is added (R8). Its
@@ -1702,6 +1768,7 @@ $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $
     # cross strip, as the container's is not for x86_64.
     TOYBOX_SRC     := vendor/commands/net.landley.toybox/src
     TOYBOX_WORK    := $(OBJ)/toybox
+    TOYBOX_PREFIX   = $(CURDIR)/$(TOYBOX_WORK)/prefix
     TOYBOX_CONFIG  := src/$(TOYBOX_BUNDLE)/config
     TOYBOX_APPLETS := $(OBJ)/toybox-applets
     TOYBOX_ARGS     = CC=$(MUSL_GCC) HOSTCC=gcc STRIP=$(CROSS_COMPILE)strip \
@@ -1721,24 +1788,27 @@ $(subst $(CURDIR)/,,$(TOYBOX_ARGS))
 	$(file >$@.new,$(SETTINGS_TOYBOX))
 	$(INSTALL_NEW)
 
+    # Built in a copy of the sources in the store's stage, which gets our
+    # config only (R8); the entry holds the program, its licence and the list
+    # of its applets.
+    define TOYBOX_SCRIPT
+src=$$1 config=$$2; shift 2; here=$$(pwd); cp -a "$$src/." "$$STORE_BUILD/" && cd "$$STORE_BUILD" && $(MAKE) allnoconfig KCONFIG_ALLCONFIG="$$here/$$config" >/dev/null && $(MAKE) "$$@" >/dev/null && $(MAKE) install_flat PREFIX="$$STORE_BUILD/links" >/dev/null && mkdir -p "$$DESTDIR$$STORE_PREFIX" && cp toybox LICENSE "$$DESTDIR$$STORE_PREFIX/" && ls links | grep -vx toybox >"$$DESTDIR$$STORE_PREFIX/applets"
+    endef
+
     $(call stamped,toybox): $(TOYBOX_SRC)/.get-version $(TOYBOX_CONFIG) \
         $(SETTINGS)/toybox $(call stamped,musl) $(call stamped,kernel-headers) \
         $(foreach f,$(TOYBOX_OUTPUTS),$(call missing,$(f)))
-	rm -rf $(TOYBOX_WORK)
-	mkdir -p $(BUNDLES)/$(TOYBOX_BUNDLE) $(dir $@)
-	cp -a $(TOYBOX_SRC) $(TOYBOX_WORK)
-	+$(MAKE) -C $(TOYBOX_WORK) allnoconfig \
-		KCONFIG_ALLCONFIG=$(CURDIR)/$(TOYBOX_CONFIG) >/dev/null
-	+$(MAKE) -C $(TOYBOX_WORK) $(TOYBOX_ARGS) >/dev/null
-	+$(MAKE) -C $(TOYBOX_WORK) install_flat \
-		PREFIX=$(CURDIR)/$(TOYBOX_WORK)/links >/dev/null
-	cp $(TOYBOX_WORK)/toybox $(BUNDLES)/$(TOYBOX_BUNDLE)/toybox.new
-	cp $(TOYBOX_SRC)/LICENSE $(BUNDLES)/$(TOYBOX_BUNDLE)/LICENSE.new
-	ls $(TOYBOX_WORK)/links | grep -vx toybox >$(TOYBOX_APPLETS).new
+	mkdir -p $(TOYBOX_WORK) $(BUNDLES)/$(TOYBOX_BUNDLE) $(dir $@)
+	$(call target_build,toybox,$(call pin_of,$(TOYBOX_SRC)) $(TOYBOX_CONFIG) \
+		$(SETTINGS)/toybox,gcc $(CROSS_COMPILE)strip make,\
+		$(call stamped,musl) $(call stamped,kernel-headers)) \
+		sh -c '$(TOYBOX_SCRIPT)' sh $(TOYBOX_SRC) $(TOYBOX_CONFIG) $(TOYBOX_ARGS)
+	cp $(TOYBOX_PREFIX)/toybox $(BUNDLES)/$(TOYBOX_BUNDLE)/toybox.new
+	cp $(TOYBOX_PREFIX)/LICENSE $(BUNDLES)/$(TOYBOX_BUNDLE)/LICENSE.new
+	cp $(TOYBOX_PREFIX)/applets $(TOYBOX_APPLETS).new
 	$(call INSTALL_TO,$(BUNDLES)/$(TOYBOX_BUNDLE)/toybox)
 	$(call INSTALL_TO,$(BUNDLES)/$(TOYBOX_BUNDLE)/LICENSE)
 	$(call INSTALL_TO,$(TOYBOX_APPLETS))
-	touch $@
 
     $(TOYBOX_OUTPUTS): $(call stamped,toybox)
 	$(NO_COMMAND)
@@ -1899,19 +1969,27 @@ cpp_link_args = ['-stdlib=libc++']
     $(DIGESTS)/toolchain: $(call stamped,toolchain)
 	$(NO_COMMAND)
 
+    # The sysroot is an entry of the store, assembled in the stage: musl's
+    # headers and libraries, the kernel's headers and the GCC files, which its
+    # inputs are, with the digest computed after from the entry and the three
+    # settings files (R42, R43).
+    define SYSROOT_SCRIPT
+musl=$$1 headers=$$2 gccdir=$$3 gccsub=$$4; shift 4; sys="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$sys/usr/include" "$$sys/usr/lib" "$$sys/$$gccsub" && cp -a "$$musl/include/." "$$sys/usr/include/" && cp -a "$$headers/include/." "$$sys/usr/include/" && cp -a "$$musl/lib/." "$$sys/usr/lib/" && rm -f "$$sys/usr/lib/musl-gcc.specs" && cd "$$gccdir" && cp "$$@" "$$sys/$$gccsub/"
+    endef
+
     $(call stamped,toolchain): $(call stamped,musl) $(call stamped,kernel-headers) \
         $(SETTINGS)/toolchain $(TOOLCHAIN_CFGS) $(call missing,$(DIGESTS)/toolchain)
-	rm -rf $(TOOLCHAIN)/sysroot
-	mkdir -p $(SYSROOT)/usr/include $(SYSROOT)/usr/lib $(SYSROOT_GCC) $(DIGESTS) $(dir $@)
-	cp -a $(MUSL_PREFIX)/include/. $(SYSROOT)/usr/include/
-	cp -a $(KHEADERS)/include/. $(SYSROOT)/usr/include/
-	cp -a $(MUSL_PREFIX)/lib/. $(SYSROOT)/usr/lib/
-	rm -f $(SYSROOT)/usr/lib/musl-gcc.specs
-	cd $(GCC_RUNTIME_DIR) && cp $(GCC_RUNTIME_FILES) $(SYSROOT_GCC)/
-	{ cd $(TOOLCHAIN) && find sysroot -type f | LC_ALL=C sort | xargs sha256sum \
+	mkdir -p $(TOOLCHAIN) $(DIGESTS) $(dir $@)
+	$(call target_build,toolchain,$(addprefix $(GCC_RUNTIME_DIR)/,\
+		$(GCC_RUNTIME_FILES)),$(CC),$(call stamped,musl) \
+		$(call stamped,kernel-headers),$(SYSROOT)) sh -c '$(SYSROOT_SCRIPT)' sh \
+		$(MUSL_PREFIX) $(CURDIR)/$(KHEADERS) $(GCC_RUNTIME_DIR) \
+		usr/lib/gcc/$(TOOLCHAIN_TRIPLE)/$(notdir $(GCC_RUNTIME_DIR)) \
+		$(GCC_RUNTIME_FILES)
+	{ cd $(TOOLCHAIN) && find -H sysroot -type f | LC_ALL=C sort | xargs sha256sum \
 		&& cd $(CURDIR)/$(SETTINGS) && sha256sum target-c.cfg target-cxx.cfg meson-cross.ini \
 		&& printf '%s\n' '$(TARGET_LDFLAGS)'; } | sha256sum >$(DIGESTS)/toolchain.new
-	$(call INSTALL_TO,$(DIGESTS)/toolchain) && touch $@
+	$(call INSTALL_TO,$(DIGESTS)/toolchain)
 
     # ── Shared rules for the libraries (R14, R34) ─────────────────────────────
     # A digest of the files under the given folders of a tree: the hash of
@@ -1983,19 +2061,28 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     $(LIBCXX_DIGEST): $(call stamped,libcxx)
 	$(NO_COMMAND)
 
+    # CMake in the store's stage, with the target's compilers and flags, which
+    # installs under the stage's prefix: its `include` and `lib` are what the
+    # digest covers and the library is what the bundle holds (R42, R43). The
+    # toolchain's digest is an input, as the sysroot and the config files it
+    # covers decide what the build sees.
+    define LIBCXX_SCRIPT
+src=$$1; shift; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_BUILD" -DCMAKE_INSTALL_PREFIX="$$STORE_PREFIX" "$$@" >/dev/null && ninja -C "$$STORE_BUILD" install-cxx install-cxx-headers >/dev/null
+    endef
+
     $(call stamped,libcxx): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
         $(SETTINGS)/libcxx $(DIGESTS)/toolchain \
         $(foreach f,$(LIBCXX_OUTPUTS),$(call missing,$(f))) $(call missing,$(LIBCXX_DIGEST))
-	rm -rf $(LIBCXX_WORK)
 	mkdir -p $(LIBCXX_WORK) $(BUNDLES)/$(LIBCXX_BUNDLE) $(DIGESTS) $(dir $@)
-	cmake -G Ninja -S $(LIBCXX_SRC)/runtimes -B $(LIBCXX_WORK) \
-		-DCMAKE_INSTALL_PREFIX=$(LIBCXX_PREFIX) $(LIBCXX_TARGET_FLAGS) \
-		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) >/dev/null
-	ninja -C $(LIBCXX_WORK) install-cxx install-cxx-headers >/dev/null
+	$(call target_build,libcxx,$(call pin_of,$(LIBCXX_SRC)) \
+		src/$(LIBCXX_BUNDLE)/build.mk $(SETTINGS)/libcxx $(DIGESTS)/toolchain,\
+		$(CLANG) $(CLANGXX) cmake ninja $(CROSS_COMPILE)ld) \
+		sh -c '$(LIBCXX_SCRIPT)' sh $(LIBCXX_SRC) $(LIBCXX_TARGET_FLAGS) \
+		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS)
 	cp $(LIBCXX_PREFIX)/lib/$(LIBCXX_LIB) $(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB).new
 	$(call INSTALL_TO,$(BUNDLES)/$(LIBCXX_BUNDLE)/$(LIBCXX_LIB))
 	$(call tree_digest,$(LIBCXX_PREFIX),include lib) >$(LIBCXX_DIGEST).new
-	$(call INSTALL_TO,$(LIBCXX_DIGEST)) && touch $@
+	$(call INSTALL_TO,$(LIBCXX_DIGEST))
 
     $(LIBCXX_OUTPUTS): $(call stamped,libcxx)
 	$(NO_COMMAND)
@@ -2018,6 +2105,24 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # The folder of a vendor package, from its sources' folder, holds its get.sh,
     # the pin the key covers.
     pin_of = $(patsubst %/src,%,$(1))/get.sh
+
+    # The `build` command of a target build's stamp rule (R42 to R45):
+    # $(call target_build,<name>,<files its key covers>,<tools it runs>,<stamps
+    # of the builds it builds on>,<prefix link>), which the recipe follows with
+    # the command's own words. The prefix is $(OBJ)/<name>/prefix unless given.
+    # The line is a recursive one, so a sub-make of the command shares make's
+    # jobs (R44), except in a dry run, which would run it: make's flags, in
+    # their first word when they are letters, say whether it is one.
+    # Deferred (=) because $@ is the stamp's.
+    target_prefix = $(CURDIR)/$(OBJ)/$(1)/prefix
+    dry_run = $(findstring n,$(filter-out -%,$(firstword $(MAKEFLAGS))))
+    target_build = $(if $(dry_run),,+)$(STORE_BUILD) --name $(1) \
+        --prefix $(or $(5),$(call target_prefix,$(1))) --stamp $@ \
+        $(foreach f,$(2),--input $(f)) $(foreach t,$(3),--tool $(t)) \
+        $(foreach s,$(4),--after $(s)) --
+
+    # A trimmed entry makes the stamp that names it out of date (R44).
+    -include $(wildcard $(OBJ)/stamps/*.entry.d)
 
     # The CMake run and the install of the native runtime, for the store: its
     # arguments are the sources' folder, the two compilers and the options.
@@ -2068,7 +2173,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $(UDEV_BUNDLE)_FILES     := $(UDEV_FILES)
 
     UDEV_SOURCES := $(wildcard $(UDEV_SRC_DIR)/*/*.cc)
-    UDEV_OBJECTS := $(patsubst $(UDEV_SRC_DIR)/%.cc,$(UDEV_WORK)/%.o,$(UDEV_SOURCES))
+    UDEV_OBJECTS := $(patsubst $(UDEV_SRC_DIR)/%.cc,$(UDEV_WORK)/%.key,$(UDEV_SOURCES))
     CXX_TARGET_DRIVER = $(CLANGXX) --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg
     CXX_TARGET        = $(CXX_TARGET_DRIVER) $(CXX_LANGUAGE) $(CXX_WARNINGS) -O2
     UDEV_CXXFLAGS := -fPIC -fvisibility=hidden -I$(UDEV_SRC_DIR) -I$(OBJ)/include
@@ -2084,9 +2189,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     UDEV_OBJECT_DEPS := $(UDEV_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(UDEV_WORK)/%.o: $(UDEV_SRC_DIR)/%.cc $(UDEV_OBJECT_DEPS) | $(PATHS_H)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(UDEV_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(UDEV_WORK)/%.key: $(UDEV_SRC_DIR)/%.cc $(UDEV_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(UDEV_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(UDEV_WORK)/*/*.d)
 
@@ -2096,16 +2200,22 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $(UDEV_FILE): $(call stamped,udev)
 	$(NO_COMMAND)
 
-    $(call stamped,udev): $(UDEV_OBJECTS) $(UDEV_SRC_DIR)/libudev.map \
-        $(UDEV_SRC_DIR)/libudev.h $(UDEV_SRC_DIR)/build.mk \
-        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
-        $(call missing,$(UDEV_FILE)) $(call missing,$(DIGESTS)/udev)
+    UDEV_KEY := $(call stamped,udev).key
+
+    $(call stamped,udev).key: $(UDEV_OBJECTS) $(UDEV_SRC_DIR)/libudev.map \
+        $(UDEV_SRC_DIR)/build.mk \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(call missing,$(UDEV_WORK)/libudev)
+	$(call program_link,$@,$(UDEV_WORK)/libudev,$(call digest_text,\
+		$(UDEV_SRC_DIR)/libudev.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST))) \
+		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(UDEV_LIB) \
+		-Wl,--version-script=$(UDEV_SRC_DIR)/libudev.map $(TARGET_LDFLAGS) \
+		$(call runpath_flags,$(UDEV_LINKS)) $(UDEV_OBJECTS) $(UDEV_LINK_LIBS)
+
+    $(call stamped,udev): $(UDEV_KEY) $(UDEV_SRC_DIR)/libudev.h \
+        $(UDEV_SRC_DIR)/build.mk $(call missing,$(UDEV_FILE)) $(call missing,$(DIGESTS)/udev)
 	mkdir -p $(BUNDLES)/$(UDEV_BUNDLE) $(UDEV_PREFIX)/include \
 		$(UDEV_PREFIX)/lib/pkgconfig $(DIGESTS) $(dir $@)
-	$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(UDEV_LIB) \
-		-Wl,--version-script=$(UDEV_SRC_DIR)/libudev.map $(TARGET_LDFLAGS) \
-		$(call runpath_flags,$(UDEV_LINKS)) \
-		-o $(UDEV_FILE).new $(UDEV_OBJECTS) $(UDEV_LINK_LIBS)
+	cp -L $(UDEV_WORK)/libudev $(UDEV_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(UDEV_FILE).new
 	$(call INSTALL_TO,$(UDEV_FILE))
 	cp $(UDEV_FILE) $(UDEV_PREFIX)/lib/$(UDEV_LIB)
@@ -2147,13 +2257,26 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
     # harness>,<headers it follows>
     define fuzz_program
-    $(FUZZ_OBJ)/$(1): $(2) $(5) $(NATIVE_CXX_DEPS)
-	mkdir -p $(FUZZ_OBJ)
-	$(TEST_CXX) $(FUZZ_FLAGS) $(3) $(2) -fsanitize=address,undefined \
-		$(TEST_CXX_LINK) $(FUZZ_RUNTIME) $(FUZZ_STDCXX) -o $$@
+    # The sources are units of the harness's own folder, whose include folders
+    # they take; the archives among them are linked as they are.
+    $(1)_UNITS := $$(patsubst %.cc,$(FUZZ_OBJ)/$(1).objs/%.key,$$(filter %.cc,$(2)))
+    $(1)_ARCHIVES := $$(filter-out %.cc,$(2))
+
+    $(FUZZ_OBJ)/$(1).objs/%.key: %.cc $(5) $(NATIVE_CXX_DEPS)
+	$$(unit_compile) $(TEST_CXX) $(FUZZ_FLAGS) $(3) -c -o $$(@:.key=.o) $$<
+
+    -include $$(wildcard $(FUZZ_OBJ)/$(1).objs/*.d $(FUZZ_OBJ)/$(1).objs/*/*.d \
+        $(FUZZ_OBJ)/$(1).objs/*/*/*.d $(FUZZ_OBJ)/$(1).objs/*/*/*/*.d \
+        $(FUZZ_OBJ)/$(1).objs/*/*/*/*/*.d)
+
+    $$(call stamped,fuzz-$(1)).key: $$($(1)_UNITS) $$($(1)_ARCHIVES) \
+        $$(call missing,$(FUZZ_OBJ)/$(1))
+	$$(call program_link,$$@,$(FUZZ_OBJ)/$(1)) $(TEST_CXX) $(FUZZ_FLAGS) $$($(1)_UNITS) \
+		$$($(1)_ARCHIVES) -fsanitize=address,undefined $(TEST_CXX_LINK) \
+		$(FUZZ_RUNTIME) $(FUZZ_STDCXX)
 
     .PHONY: _fuzz-$(1)
-    _fuzz-$(1): $(FUZZ_OBJ)/$(1)
+    _fuzz-$(1): $$(call stamped,fuzz-$(1)).key
 	rm -rf $(FUZZ_OBJ)/corpus-$(1)
 	mkdir -p $(FUZZ_OBJ)/corpus-$(1)
 	cp tests/$(strip $(4))/fuzz/corpus/$(1)/* $(FUZZ_OBJ)/corpus-$(1)/
@@ -2264,7 +2387,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     KDL_WORK       := $(OBJ)/kdl
     KDL_LIB        := $(KDL_WORK)/libkdl.a
     KDL_SOURCES    := $(wildcard $(KDL_SRC_DIR)/core/*.cc)
-    KDL_OBJECTS    := $(patsubst $(KDL_SRC_DIR)/%.cc,$(KDL_WORK)/%.o,$(KDL_SOURCES))
+    KDL_OBJECTS    := $(patsubst $(KDL_SRC_DIR)/%.cc,$(KDL_WORK)/%.key,$(KDL_SOURCES))
     KDL_CXXFLAGS   := -I$(KDL_SRC_DIR)
     KDL_FLAGS_FILE := $(OBJ)/kdl-flags
 
@@ -2275,23 +2398,18 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     KDL_OBJECT_DEPS := $(KDL_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(KDL_WORK)/%.o: $(KDL_SRC_DIR)/%.cc $(KDL_OBJECT_DEPS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(KDL_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(KDL_WORK)/%.key: $(KDL_SRC_DIR)/%.cc $(KDL_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(KDL_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(KDL_WORK)/*/*.d)
 
-    $(KDL_LIB): $(call stamped,kdl)
-	$(NO_COMMAND)
+    KDL_KEY := $(KDL_WORK)/libkdl.key
 
-    $(call stamped,kdl): $(KDL_OBJECTS) $(call missing,$(KDL_LIB))
-	mkdir -p $(dir $@) $(KDL_WORK)
-	rm -f $(KDL_LIB).new
-	$(CROSS_COMPILE)ar rcsD $(KDL_LIB).new $(KDL_OBJECTS)
-	$(call INSTALL_TO,$(KDL_LIB)) && touch $@
+    $(KDL_KEY): $(KDL_OBJECTS) $(call missing,$(KDL_LIB))
+	$(call program_link,$@,$(KDL_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(KDL_OBJECTS)
 
     .PHONY: _kdl
-    _kdl: $(KDL_LIB)
+    _kdl: $(KDL_KEY)
 
     # ── The service kit (config-server R42, R45, R46, R52, R53) ───────────────
     # The edges the display core and the config server share,
@@ -2303,7 +2421,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     KIT_WORK       := $(OBJ)/service-kit
     KIT_LIB        := $(KIT_WORK)/libservicekit.a
     KIT_SOURCES    := $(wildcard $(KIT_SRC_DIR)/kit/*.cc)
-    KIT_OBJECTS    := $(patsubst $(KIT_SRC_DIR)/%.cc,$(KIT_WORK)/%.o,$(KIT_SOURCES))
+    KIT_OBJECTS    := $(patsubst $(KIT_SRC_DIR)/%.cc,$(KIT_WORK)/%.key,$(KIT_SOURCES))
     KIT_CXXFLAGS   := -I$(KIT_SRC_DIR)
     KIT_FLAGS_FILE := $(OBJ)/service-kit-flags
 
@@ -2314,23 +2432,18 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     KIT_OBJECT_DEPS := $(KIT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(KIT_WORK)/%.o: $(KIT_SRC_DIR)/%.cc $(KIT_OBJECT_DEPS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(KIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(KIT_WORK)/%.key: $(KIT_SRC_DIR)/%.cc $(KIT_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(KIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(KIT_WORK)/*/*.d)
 
-    $(KIT_LIB): $(call stamped,service-kit)
-	$(NO_COMMAND)
+    KIT_KEY := $(KIT_WORK)/libservicekit.key
 
-    $(call stamped,service-kit): $(KIT_OBJECTS) $(call missing,$(KIT_LIB))
-	mkdir -p $(dir $@) $(KIT_WORK)
-	rm -f $(KIT_LIB).new
-	$(CROSS_COMPILE)ar rcsD $(KIT_LIB).new $(KIT_OBJECTS)
-	$(call INSTALL_TO,$(KIT_LIB)) && touch $@
+    $(KIT_KEY): $(KIT_OBJECTS) $(call missing,$(KIT_LIB))
+	$(call program_link,$@,$(KIT_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(KIT_OBJECTS)
 
     .PHONY: _service-kit
-    _service-kit: $(KIT_LIB)
+    _service-kit: $(KIT_KEY)
 
     # ── The config library (config-server R59) ────────────────────────────────
     # libconfig.a, the client side of the config bundle: its core and sys
@@ -2345,7 +2458,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     CONFIG_LINKS      := $(LIBCXX_BUNDLE)
     CONFIG_LIB        := $(CONFIG_WORK)/libconfig.a
     CONFIG_SOURCES    := $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
-    CONFIG_OBJECTS    := $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.o,$(CONFIG_SOURCES))
+    CONFIG_OBJECTS    := $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.key,$(CONFIG_SOURCES))
     CONFIG_CXXFLAGS   := -I$(CONFIG_SRC_DIR) -I$(KDL_SRC_DIR) -I$(KIT_SRC_DIR) \
         -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
@@ -2361,30 +2474,30 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     CONFIG_OBJECT_DEPS := $(CONFIG_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(CONFIG_WORK)/%.o: $(CONFIG_SRC_DIR)/%.cc $(CONFIG_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(CONFIG_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(CONFIG_WORK)/%.key: $(CONFIG_SRC_DIR)/%.cc $(CONFIG_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H)
+	$(unit_compile) $(CXX_TARGET) $(CONFIG_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(CONFIG_WORK)/*/*.d $(CONFIG_WORK)/*/*/*.d)
 
-    $(CONFIG_LIB): $(call stamped,config-lib)
-	$(NO_COMMAND)
+    CONFIG_KEY := $(CONFIG_WORK)/libconfig.key
 
-    $(call stamped,config-lib): $(CONFIG_OBJECTS) $(call missing,$(CONFIG_LIB))
-	mkdir -p $(dir $@) $(CONFIG_WORK)
-	rm -f $(CONFIG_LIB).new
-	$(CROSS_COMPILE)ar rcsD $(CONFIG_LIB).new $(CONFIG_OBJECTS)
-	$(call INSTALL_TO,$(CONFIG_LIB)) && touch $@
+    $(CONFIG_KEY): $(CONFIG_OBJECTS) $(call missing,$(CONFIG_LIB))
+	$(call program_link,$@,$(CONFIG_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(CONFIG_OBJECTS)
 
     CONFIG_APP_SRC  := tests/$(CONFIG_BUNDLE)/link/app.cc
-    CONFIG_APP_OBJ  := $(CONFIG_WORK)/link-app.o
+    CONFIG_APP_OBJ  := $(CONFIG_WORK)/link-app.key
     CONFIG_APP_FILE := $(CONFIG_WORK)/link-app
 
     $(CONFIG_APP_OBJ): $(CONFIG_APP_SRC) $(CONFIG_OBJECT_DEPS) | $(PATHS_H)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(CONFIG_CXXFLAGS) -c -o $@ $<
+	$(unit_compile) $(CXX_TARGET) $(CONFIG_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    CONFIG_APP_INPUTS = $(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(call link_digests,$(CONFIG_LINKS))
+    CONFIG_APP_KEY := $(CONFIG_WORK)/link-app-program.key
+    CONFIG_APP_INPUTS = $(CONFIG_APP_OBJ) $(CONFIG_KEY) $(KIT_KEY) $(call link_digests,$(CONFIG_LINKS))
+
+    $(CONFIG_APP_KEY): $(CONFIG_APP_INPUTS) $(call missing,$(CONFIG_APP_FILE))
+	$(call program_link,$@,$(CONFIG_APP_FILE),$(call digest_text,$(call link_digests,$(CONFIG_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
+		$(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(CONFIG_LINK_LIBS)
 
     $(CONFIG_APP_FILE): $(CONFIG_APP_INPUTS)
 	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) -o $@ \
@@ -2395,7 +2508,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # the sandbox, and libc++ alone. The probe links the library and the kit as
     # an app does, with the file layer its commands need and the KDL parser
     # that layer reads with.
-    config_objects = $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.o,$(1))
+    config_objects = $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.key,$(1))
     CONFIG_CORE_OBJECTS   := $(call config_objects,$(wildcard $(CONFIG_SRC_DIR)/core/*.cc))
     CONFIG_FILE_OBJECTS   := $(call config_objects,$(wildcard $(CONFIG_SRC_DIR)/file/*.cc))
     CONFIG_SERVER_OBJECTS := $(call config_objects,$(CONFIG_SRC_DIR)/server/main.cc \
@@ -2407,39 +2520,51 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
         $(CONFIG_SRC_DIR)/probe/sys/*.cc))
     CONFIG_SERVER_FILE    := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_SERVER_COMMAND)
     CONFIG_PROBE_FILE     := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_PROBE_COMMAND)
+    BUILD_CONFIG_SERVER   := $(CONFIG_WORK)/server/config-server
+    BUILD_CONFIG_PROBE    := $(CONFIG_WORK)/probe/config-probe
 
     $(CONFIG_SERVER_FILE): $(call stamped,config-server)
 	$(NO_COMMAND)
 
-    $(call stamped,config-server): $(CONFIG_SERVER_OBJECTS) $(CONFIG_CORE_OBJECTS) \
-        $(CONFIG_FILE_OBJECTS) $(KDL_LIB) $(KIT_LIB) $(SANDBOX_LIB) \
-        $(call link_digests,$(CONFIG_LINKS)) $(call missing,$(CONFIG_SERVER_FILE))
+    CONFIG_SERVER_KEY := $(call stamped,config-server).key
+
+    $(call stamped,config-server).key: $(CONFIG_SERVER_OBJECTS) $(CONFIG_CORE_OBJECTS) \
+        $(CONFIG_FILE_OBJECTS) $(KDL_KEY) $(KIT_KEY) $(SANDBOX_LIB_KEY) \
+        $(call link_digests,$(CONFIG_LINKS)) $(call missing,$(BUILD_CONFIG_SERVER))
+	$(call program_link,$@,$(BUILD_CONFIG_SERVER),$(call digest_text,$(call link_digests,$(CONFIG_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
+		$(CONFIG_SERVER_OBJECTS) $(CONFIG_CORE_OBJECTS) $(CONFIG_FILE_OBJECTS) \
+		$(KDL_LIB) $(KIT_LIB) $(SANDBOX_LIB) $(CONFIG_LINK_LIBS)
+
+    $(call stamped,config-server): $(CONFIG_SERVER_KEY) $(call missing,$(CONFIG_SERVER_FILE))
 	mkdir -p $(dir $(CONFIG_SERVER_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
-		-o $(CONFIG_SERVER_FILE).new $(CONFIG_SERVER_OBJECTS) \
-		$(CONFIG_CORE_OBJECTS) $(CONFIG_FILE_OBJECTS) $(KDL_LIB) $(KIT_LIB) \
-		$(SANDBOX_LIB) $(CONFIG_LINK_LIBS)
+	cp -L $(BUILD_CONFIG_SERVER) $(CONFIG_SERVER_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_SERVER_FILE).new
 	$(call INSTALL_TO,$(CONFIG_SERVER_FILE)) && touch $@
 
     $(CONFIG_PROBE_FILE): $(call stamped,config-probe)
 	$(NO_COMMAND)
 
-    $(call stamped,config-probe): $(CONFIG_PROBE_OBJECTS) $(CONFIG_FILE_OBJECTS) \
-        $(CONFIG_LIB) $(KDL_LIB) $(KIT_LIB) $(call link_digests,$(CONFIG_LINKS)) \
-        $(call missing,$(CONFIG_PROBE_FILE))
+    CONFIG_PROBE_KEY := $(call stamped,config-probe).key
+
+    $(call stamped,config-probe).key: $(CONFIG_PROBE_OBJECTS) $(CONFIG_FILE_OBJECTS) \
+        $(CONFIG_KEY) $(KDL_KEY) $(KIT_KEY) $(call link_digests,$(CONFIG_LINKS)) \
+        $(call missing,$(BUILD_CONFIG_PROBE))
+	$(call program_link,$@,$(BUILD_CONFIG_PROBE),$(call digest_text,$(call link_digests,$(CONFIG_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
+		$(CONFIG_PROBE_OBJECTS) $(CONFIG_FILE_OBJECTS) $(CONFIG_LIB) $(KDL_LIB) \
+		$(KIT_LIB) $(CONFIG_LINK_LIBS)
+
+    $(call stamped,config-probe): $(CONFIG_PROBE_KEY) $(call missing,$(CONFIG_PROBE_FILE))
 	mkdir -p $(dir $(CONFIG_PROBE_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
-		-o $(CONFIG_PROBE_FILE).new $(CONFIG_PROBE_OBJECTS) \
-		$(CONFIG_FILE_OBJECTS) $(CONFIG_LIB) $(KDL_LIB) $(KIT_LIB) \
-		$(CONFIG_LINK_LIBS)
+	cp -L $(BUILD_CONFIG_PROBE) $(CONFIG_PROBE_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_PROBE_FILE).new
 	$(call INSTALL_TO,$(CONFIG_PROBE_FILE)) && touch $@
 
     CONFIG_FILES := $(CONFIG_SERVER_COMMAND):0755 $(CONFIG_PROBE_COMMAND):0755 manifest.kdl:0644
 
     .PHONY: _config
-    _config: $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) $(CONFIG_APP_FILE)
+    _config: $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) $(CONFIG_APP_KEY)
 
     # ── The sandbox helper for musl (scene-workers R56) ───────────────────────
     # The same sources as the init's archive, compiled with the target
@@ -2458,18 +2583,19 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 	$(file >$@.new,$(SANDBOX_MUSL_CC))
 	$(INSTALL_NEW)
 
-    $(SANDBOX_MUSL_WORK)/%.o: $(SANDBOX_SRC_DIR)/%.c $(SANDBOX_MUSL_FLAGS) $(DIGESTS)/toolchain
-	mkdir -p $(dir $@)
-	$(SANDBOX_MUSL_CC) -MMD -MP -c -o $@ $<
+    $(SANDBOX_MUSL_WORK)/%.key: $(SANDBOX_SRC_DIR)/%.c $(SANDBOX_MUSL_FLAGS) $(DIGESTS)/toolchain
+	$(unit_compile) $(SANDBOX_MUSL_CC) -c -o $(@:.key=.o) $<
 
-    $(SANDBOX_MUSL_LIB): $(SANDBOX_MUSL_OBJS)
-	rm -f $@
-	$(CROSS_COMPILE)ar rcsD $@ $^
+    SANDBOX_MUSL_KEY := $(SANDBOX_MUSL_WORK)/libsandbox.key
+
+    $(SANDBOX_MUSL_KEY): $(SANDBOX_MUSL_OBJS) $(call missing,$(SANDBOX_MUSL_LIB))
+	$(call program_link,$@,$(SANDBOX_MUSL_LIB),--archive) $(CROSS_COMPILE)ar rcsD \
+		$(SANDBOX_MUSL_OBJS)
 
     -include $(wildcard $(SANDBOX_MUSL_WORK)/*.d $(SANDBOX_MUSL_WORK)/*/*.d)
 
     .PHONY: _sandbox-musl
-    _sandbox-musl: $(SANDBOX_MUSL_LIB)
+    _sandbox-musl: $(SANDBOX_MUSL_KEY)
 
     # The facts the helpers and the core share, compiled into each of them.
     SHARED_SRC_DIR    := src/$(DISPLAY_BUNDLE)/shared
@@ -2486,7 +2612,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # helper's folder and stamp, $(2) its variable prefix, $(3) the variable
     # that names its command, $(4) its interface, $(5) the archives it links,
     # $(6) the include folders it adds, $(7) its name for the imports check and
-    # $(8) the shared units it compiles.
+    # $(8) the shared units it compiles and $(9) the key files of the archives.
     HELPER_COMMON_DIR := src/$(DISPLAY_BUNDLE)/helper-common
     define helper_program
     $(2)_SRC_DIR      := src/$$(DISPLAY_BUNDLE)/$(1)
@@ -2499,10 +2625,10 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # maps no memfds, so never the sealed memory, and the process helper has
     # no use for the device facts.
     $(2)_SHARED       := $$(addprefix $$(SHARED_SRC_DIR)/,$$(addsuffix .cc,$(8)))
-    $(2)_OBJECTS      := $$(patsubst $$($(2)_SRC_DIR)/%.cc,$$($(2)_WORK)/%.o,$$($(2)_SOURCES)) \
-        $$(patsubst $$(HELPER_COMMON_DIR)/%.cc,$$($(2)_WORK)/helper-common/%.o,$$($(2)_COMMON)) \
-        $$(patsubst $$(SHARED_SRC_DIR)/%.cc,$$($(2)_WORK)/shared/%.o,$$($(2)_SHARED)) \
-        $$(addprefix $$($(2)_WORK)/protocol/,$$(addsuffix .o,$$(filter $(4),$$(PROTOCOLS))))
+    $(2)_OBJECTS      := $$(patsubst $$($(2)_SRC_DIR)/%.cc,$$($(2)_WORK)/%.key,$$($(2)_SOURCES)) \
+        $$(patsubst $$(HELPER_COMMON_DIR)/%.cc,$$($(2)_WORK)/helper-common/%.key,$$($(2)_COMMON)) \
+        $$(patsubst $$(SHARED_SRC_DIR)/%.cc,$$($(2)_WORK)/shared/%.key,$$($(2)_SHARED)) \
+        $$(addprefix $$($(2)_WORK)/protocol/,$$(addsuffix .key,$$(filter $(4),$$(PROTOCOLS))))
     $(2)_LINKS        := $$(LIBCXX_BUNDLE)
     # Each function has a section of its own and the link drops those nothing
     # reaches, so that a helper imports nothing of the shared transport that it
@@ -2520,32 +2646,35 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     $(2)_OBJECT_DEPS := $$($(2)_FLAGS_FILE) $$(DIGESTS)/toolchain $$(LIBCXX_DIGEST)
 
-    $$($(2)_WORK)/%.o: $$($(2)_SRC_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
-	mkdir -p $$(dir $$@)
-	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+    $$($(2)_WORK)/%.key: $$($(2)_SRC_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	$$(unit_compile) $$(CXX_TARGET) $$($(2)_CXXFLAGS) -c -o $$(@:.key=.o) $$<
 
-    $$($(2)_WORK)/helper-common/%.o: $$(HELPER_COMMON_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
-	mkdir -p $$(dir $$@)
-	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+    $$($(2)_WORK)/helper-common/%.key: $$(HELPER_COMMON_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	$$(unit_compile) $$(CXX_TARGET) $$($(2)_CXXFLAGS) -c -o $$(@:.key=.o) $$<
 
-    $$($(2)_WORK)/shared/%.o: $$(SHARED_SRC_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
-	mkdir -p $$(dir $$@)
-	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+    $$($(2)_WORK)/shared/%.key: $$(SHARED_SRC_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	$$(unit_compile) $$(CXX_TARGET) $$($(2)_CXXFLAGS) -c -o $$(@:.key=.o) $$<
 
-    $$($(2)_WORK)/protocol/%.o: $$(PROTOGEN_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
-	mkdir -p $$(dir $$@)
-	$$(CXX_TARGET) $$($(2)_CXXFLAGS) -MMD -MP -c -o $$@ $$<
+    $$($(2)_WORK)/protocol/%.key: $$(PROTOGEN_DIR)/%.cc $$($(2)_OBJECT_DEPS) | $$(PATHS_H) $$(IDENTITIES_H) $$(PROTOGEN_HEADERS)
+	$$(unit_compile) $$(CXX_TARGET) $$($(2)_CXXFLAGS) -c -o $$(@:.key=.o) $$<
 
     -include $$(wildcard $$($(2)_WORK)/*.d $$($(2)_WORK)/*/*.d $$($(2)_WORK)/*/*/*.d)
 
     $$($(2)_FILE): $$(call stamped,$(1))
 	$$(NO_COMMAND)
 
-    $$(call stamped,$(1)): $$($(2)_OBJECTS) $(5) $$(call link_digests,$$($(2)_LINKS)) \
-        $$(call missing,$$($(2)_FILE))
+    $(2)_KEY := $$(call stamped,$(1)).key
+    $(2)_PROGRAM := $$($(2)_WORK)/$(1)
+
+    $$(call stamped,$(1)).key: $$($(2)_OBJECTS) $(9) $$(call link_digests,$$($(2)_LINKS)) \
+        $$(call missing,$$($(2)_PROGRAM))
+	$$(call program_link,$$@,$$($(2)_PROGRAM),$$(call digest_text,$$(call link_digests,$$($(2)_LINKS)))) \
+		$$(CXX_TARGET_DRIVER) $$(call library_ldflags,$$($(2)_LINKS)) -Wl,--gc-sections \
+		$$($(2)_OBJECTS) $(5) $$($(2)_LINK_LIBS)
+
+    $$(call stamped,$(1)): $$($(2)_KEY) $$(call missing,$$($(2)_FILE))
 	mkdir -p $$(dir $$($(2)_FILE)) $$(dir $$@)
-	$$(CXX_TARGET_DRIVER) $$(call library_ldflags,$$($(2)_LINKS)) -Wl,--gc-sections \
-		-o $$($(2)_FILE).new $$($(2)_OBJECTS) $(5) $$($(2)_LINK_LIBS)
+	cp -L $$($(2)_PROGRAM) $$($(2)_FILE).new
 	$$(CROSS_COMPILE)strip --strip-unneeded $$($(2)_FILE).new
 	$$(call INSTALL_TO,$$($(2)_FILE)) && touch $$@
 
@@ -2561,11 +2690,11 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     # The device helper links the sandbox's archive for musl, which it enters
     # before it listens (R6). It is built here and shipped from the switch on.
-    $(eval $(call helper_program,device-helper,DEVICE,DEVICE_HELPER_COMMAND,devices,$$(SANDBOX_MUSL_LIB),-I$$(SANDBOX_SRC_DIR),device,devices runtime_layout transport))
+    $(eval $(call helper_program,device-helper,DEVICE,DEVICE_HELPER_COMMAND,devices,$$(SANDBOX_MUSL_LIB),-I$$(SANDBOX_SRC_DIR),device,devices runtime_layout transport,$$(SANDBOX_MUSL_KEY)))
 
     # The process helper links libc++ alone, with the shared facts it uses and
     # no sandbox archive (R14). It is built here and shipped from the switch on.
-    $(eval $(call helper_program,process-helper,PROCESS,PROCESS_HELPER_COMMAND,processes,,,process,runtime_layout transport))
+    $(eval $(call helper_program,process-helper,PROCESS,PROCESS_HELPER_COMMAND,processes,,,process,runtime_layout transport,))
 
     # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
     # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by
@@ -2601,11 +2730,11 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $(1)_WORK   := $$(OBJ)/$$($(1)_NAME)
     $(1)_PREFIX := $$(CURDIR)/$$($(1)_WORK)/prefix
     $(1)_FILE   := $$(BUNDLES)/$$($(1)_BUNDLE)/$$($(1)_LIB)
-    $(1)_STAGE  := $$(CURDIR)/$$($(1)_WORK)/stage
     # Where the built library is read from: its prefix's lib, or, for a
-    # library whose folder lies outside the prefix (<ID>_LIBDIR), the staged
-    # tree. The same variable gives Meson its --libdir.
-    $(1)_LIBROOT := $$(if $$($(1)_LIBDIR),$$($(1)_STAGE)$$($(1)_LIBDIR),$$($(1)_PREFIX)/lib)
+    # library whose folder lies outside the prefix (<ID>_LIBDIR), the libdir
+    # folder the build moves into the entry. The same variable gives Meson
+    # its --libdir.
+    $(1)_LIBROOT := $$($(1)_PREFIX)/$$(if $$($(1)_LIBDIR),libdir,lib)
     $(1)_BUILT  := $$($(1)_LIBROOT)/$$($(1)_LIB)
     $(1)_LIBFLAG := $$(if $$($(1)_LIBDIR),--libdir=$$($(1)_LIBDIR))
     $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
@@ -2637,7 +2766,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # What a library's stamp installs once its prefix is built: the library
     # under its soname in the bundle folder, and its digest: the hash of the
     # prefix's headers and libraries and of the library file itself, which lies
-    # outside the prefix when the library's folder (<ID>_LIBDIR) does.
+    # outside the prefix in the build, as the folder (<ID>_LIBDIR) does.
     # $(call install_library,<ID>)
     define install_library
 	cp -L $($(1)_BUILT) $($(1)_FILE).new
@@ -2645,6 +2774,16 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 	{ $(call tree_digest,$($(1)_PREFIX),include lib); sha256sum <$($(1)_FILE); } \
 		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/$($(1)_NAME).new
 	$(call INSTALL_TO,$(DIGESTS)/$($(1)_NAME))
+    endef
+
+    # The Meson run of a library, in the store's stage (R42): its arguments are
+    # the sources' folder, the cross file, PKG_CONFIG_LIBDIR with the prefixes of
+    # its Links, Meson, the folder the library installs to when that is outside
+    # the prefix (or an empty word) and the options. The install goes under the
+    # DESTDIR the store gives, and a folder outside the prefix is moved into it,
+    # as `libdir`.
+    define MESON_CROSS_SCRIPT
+src=$$1 cross=$$2 pc=$$3 meson=$$4 libdir=$$5; shift 5; env "$$pc" "$$meson" setup "$$STORE_BUILD/build" "$$src" --cross-file "$$cross" --buildtype=release --prefix="$$STORE_PREFIX" --default-library=shared "$$@" >/dev/null && "$$meson" compile -C "$$STORE_BUILD/build" >/dev/null && "$$meson" install -C "$$STORE_BUILD/build" --strip --quiet --destdir "$$DESTDIR" && { test -z "$$libdir" || mv "$$DESTDIR$$libdir" "$$DESTDIR$$STORE_PREFIX/libdir"; }
     endef
 
     # $(call meson_library,<ID>)
@@ -2655,19 +2794,19 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $$(eval $$(call library_common,$(1)))
 
     $$(call stamped,$$($(1)_NAME)): $$(call library_inputs,$(1))
-	rm -rf $$($(1)_WORK)
 	mkdir -p $$($(1)_WORK) $$(BUNDLES)/$$($(1)_BUNDLE) $$(DIGESTS) $$(dir $$@)
-	PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) setup \
-		$$($(1)_WORK)/build $$($(1)_SRC) --cross-file $$(SETTINGS)/meson-cross.ini \
-		--buildtype=release --prefix=$$($(1)_PREFIX) --default-library=shared \
-		$$($(1)_LIBFLAG) \
+	$$(call target_build,$$($(1)_NAME),$$(call pin_of,$$($(1)_SRC)) \
+		src/$$($(1)_BUNDLE)/build.mk $$(SETTINGS)/$$($(1)_NAME) \
+		$$(SETTINGS)/meson-cross.ini $$(DIGESTS)/toolchain $$(LIBCXX_DIGEST) \
+		$$(call link_digests,$$($(1)_LINKS)),$$(CLANG) $$(CLANGXX) $$(MESON) \
+		ninja pkg-config) sh -c '$$(MESON_CROSS_SCRIPT)' sh $$($(1)_SRC) \
+		$$(SETTINGS)/meson-cross.ini \
+		PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) \
+		'$$($(1)_LIBDIR)' $$($(1)_LIBFLAG) \
 		-Dc_link_args="$$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY))" \
 		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY)) $$($(1)_CPP_LDFLAGS)" \
-		$$($(1)_OPTIONS) >/dev/null
-	$$(MESON) compile -C $$($(1)_WORK)/build >/dev/null
-	$$(MESON) install -C $$($(1)_WORK)/build --strip --quiet --destdir $$($(1)_STAGE)
-	mv $$($(1)_STAGE)$$($(1)_PREFIX) $$($(1)_PREFIX)
-	$$(call install_library,$(1)) && touch $$@
+		$$($(1)_OPTIONS)
+	$$(call install_library,$(1))
     endef
 
     # The Meson libraries, in the order their Links need, and mtdev, which has
@@ -2738,15 +2877,21 @@ src=$$1 native=$$2 pc=$$3 meson=$$4; shift 4; env "$$pc" "$$meson" setup "$$STOR
     MTDEV_SETTINGS = $(MTDEV_CONFIGURE_ARGS) $(call library_ldflags,$(MTDEV_LINKS))
     $(eval $(call library_common,MTDEV))
 
+    define CONFIGURE_SCRIPT
+here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) install-strip DESTDIR="$$DESTDIR" >/dev/null
+    endef
+
     $(call stamped,mtdev): $(call library_inputs,MTDEV)
-	rm -rf $(MTDEV_WORK)
 	mkdir -p $(MTDEV_WORK) $(BUNDLES)/$(MTDEV_BUNDLE) $(DIGESTS) $(dir $@)
-	cd $(MTDEV_WORK) && $(CURDIR)/$(MTDEV_SRC)/configure $(MTDEV_CONFIGURE_ARGS) \
-		--prefix=$(MTDEV_PREFIX) STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
+	$(call target_build,mtdev,$(call pin_of,$(MTDEV_SRC)) \
+		src/$(MTDEV_BUNDLE)/build.mk $(SETTINGS)/mtdev $(DIGESTS)/toolchain \
+		$(call link_digests,$(MTDEV_LINKS)),$(CLANG) $(CROSS_COMPILE)strip \
+		$(CROSS_COMPILE)ld make) sh -c '$(CONFIGURE_SCRIPT)' sh $(MTDEV_SRC) \
+		$(MTDEV_CONFIGURE_ARGS) --prefix=$(MTDEV_PREFIX) \
+		STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
 		CC="$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg -Qunused-arguments \
-		$(call library_ldflags,$(MTDEV_LINKS))" >/dev/null
-	+$(MAKE) -C $(MTDEV_WORK) install-strip >/dev/null
-	$(call install_library,MTDEV) && touch $@
+		$(call library_ldflags,$(MTDEV_LINKS))"
+	$(call install_library,MTDEV)
 
     # ── libunibreak (toolkit-demo R7) ─────────────────────────────────────────
     # Configured and built as mtdev is: the target compiler, out of tree.
@@ -2754,14 +2899,17 @@ src=$$1 native=$$2 pc=$$3 meson=$$4; shift 4; env "$$pc" "$$meson" setup "$$STOR
     $(eval $(call library_common,LIBUNIBREAK))
 
     $(call stamped,libunibreak): $(call library_inputs,LIBUNIBREAK)
-	rm -rf $(LIBUNIBREAK_WORK)
 	mkdir -p $(LIBUNIBREAK_WORK) $(BUNDLES)/$(LIBUNIBREAK_BUNDLE) $(DIGESTS) $(dir $@)
-	cd $(LIBUNIBREAK_WORK) && $(CURDIR)/$(LIBUNIBREAK_SRC)/configure $(LIBUNIBREAK_CONFIGURE_ARGS) \
-		--prefix=$(LIBUNIBREAK_PREFIX) STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
+	$(call target_build,libunibreak,$(call pin_of,$(LIBUNIBREAK_SRC)) \
+		src/$(LIBUNIBREAK_BUNDLE)/build.mk $(SETTINGS)/libunibreak \
+		$(DIGESTS)/toolchain $(call link_digests,$(LIBUNIBREAK_LINKS)),$(CLANG) \
+		$(CROSS_COMPILE)strip $(CROSS_COMPILE)ld make) \
+		sh -c '$(CONFIGURE_SCRIPT)' sh $(LIBUNIBREAK_SRC) \
+		$(LIBUNIBREAK_CONFIGURE_ARGS) --prefix=$(LIBUNIBREAK_PREFIX) \
+		STRIP=$(CROSS_COMPILE)strip LD=$(BINUTILS_LD) \
 		CC="$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg -Qunused-arguments \
-		$(call library_ldflags,$(LIBUNIBREAK_LINKS))" >/dev/null
-	+$(MAKE) -C $(LIBUNIBREAK_WORK) install-strip >/dev/null
-	$(call install_library,LIBUNIBREAK) && touch $@
+		$(call library_ldflags,$(LIBUNIBREAK_LINKS))"
+	$(call install_library,LIBUNIBREAK)
 
     # ── SheenBidi (toolkit-demo R7) ───────────────────────────────────────────
     # Its unity source compiled with the toolchain into the one shared library;
@@ -2770,17 +2918,23 @@ src=$$1 native=$$2 pc=$$3 meson=$$4; shift 4; env "$$pc" "$$meson" setup "$$STOR
     SHEENBIDI_SETTINGS = $(SHEENBIDI_CFLAGS) $(call library_ldflags,$(SHEENBIDI_LINKS))
     $(eval $(call library_common,SHEENBIDI))
 
+    # Compiled into the entry's prefix: the library, stripped, and the headers.
+    define SHEENBIDI_SCRIPT
+src=$$1 strip=$$2 lib=$$3; shift 3; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/lib" "$$p/include" && "$$@" -o "$$p/lib/$$lib" "$$src/Source/SheenBidi.c" && "$$strip" --strip-unneeded "$$p/lib/$$lib" && cp -R "$$src/Headers/SheenBidi" "$$p/include/"
+    endef
+
     $(call stamped,sheenbidi): $(call library_inputs,SHEENBIDI)
-	rm -rf $(SHEENBIDI_WORK)
-	mkdir -p $(SHEENBIDI_PREFIX)/lib $(SHEENBIDI_PREFIX)/include $(BUNDLES)/$(SHEENBIDI_BUNDLE) $(DIGESTS) $(dir $@)
-	$(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg $(SHEENBIDI_CFLAGS) \
+	mkdir -p $(SHEENBIDI_WORK) $(BUNDLES)/$(SHEENBIDI_BUNDLE) $(DIGESTS) $(dir $@)
+	$(call target_build,sheenbidi,$(call pin_of,$(SHEENBIDI_SRC)) \
+		src/$(SHEENBIDI_BUNDLE)/build.mk $(SETTINGS)/sheenbidi $(DIGESTS)/toolchain \
+		$(call link_digests,$(SHEENBIDI_LINKS)),$(CLANG) $(CROSS_COMPILE)strip \
+		$(CROSS_COMPILE)ld) sh -c '$(SHEENBIDI_SCRIPT)' sh $(SHEENBIDI_SRC) \
+		$(CROSS_COMPILE)strip $(SHEENBIDI_LIB) $(CLANG) \
+		--config=$(CURDIR)/$(SETTINGS)/target-c.cfg $(SHEENBIDI_CFLAGS) \
 		-I$(SHEENBIDI_SRC)/Headers -I$(SHEENBIDI_SRC)/Source -shared \
 		$(call library_ldflags,$(SHEENBIDI_LINKS)) -Wl,-soname,$(SHEENBIDI_LIB) \
-		-o $(SHEENBIDI_PREFIX)/lib/$(SHEENBIDI_LIB) $(SHEENBIDI_SRC)/Source/SheenBidi.c \
 		$(SHEENBIDI_LINK_LIBS)
-	$(CROSS_COMPILE)strip --strip-unneeded $(SHEENBIDI_PREFIX)/lib/$(SHEENBIDI_LIB)
-	cp -R $(SHEENBIDI_SRC)/Headers/SheenBidi $(SHEENBIDI_PREFIX)/include/
-	$(call install_library,SHEENBIDI) && touch $@
+	$(call install_library,SHEENBIDI)
 
     # ── Native libunibreak and SheenBidi (toolkit-demo R7) ────────────────────
     # The same sources, compiled by the build image's Clang into a static
@@ -2861,19 +3015,23 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(DIGESTS)/xkb-data: $(call stamped,xkeyboard-config)
 	$(NO_COMMAND)
 
+    define XKBDATA_SCRIPT
+src=$$1 meson=$$2; shift 2; "$$meson" setup "$$STORE_BUILD/build" "$$src" --buildtype=release --prefix="$$STORE_PREFIX" "$$@" >/dev/null && "$$meson" install -C "$$STORE_BUILD/build" --quiet --destdir "$$DESTDIR"
+    endef
+
     $(call stamped,xkeyboard-config): $(XKBDATA_SRC)/.get-version \
         src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config \
         $(call missing,$(DIGESTS)/xkb-data)
-	rm -rf $(XKBDATA_WORK)
 	mkdir -p $(XKBDATA_WORK) $(XKBDATA_TREE) $(DIGESTS) $(dir $@)
-	$(MESON) setup $(XKBDATA_WORK)/build $(XKBDATA_SRC) --buildtype=release \
-		--prefix=$(XKBDATA_PREFIX) $(XKBDATA_OPTIONS) >/dev/null
-	$(MESON) install -C $(XKBDATA_WORK)/build --quiet
+	$(call target_build,xkeyboard-config,$(call pin_of,$(XKBDATA_SRC)) \
+		src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config,\
+		$(MESON) ninja) sh -c '$(XKBDATA_SCRIPT)' sh $(XKBDATA_SRC) $(MESON) \
+		$(XKBDATA_OPTIONS)
 	rsync -rL --checksum --delete $(XKBDATA_PREFIX)/$(XKBDATA_BASE)/ $(XKBDATA_TREE)/
 	cp $(XKBDATA_SRC)/COPYING $(XKBDATA_TREE)/COPYING
 	(cd $(XKBDATA_TREE) && find . -type f | LC_ALL=C sort | xargs sha256sum) \
 		>$(DIGESTS)/xkb-data.new
-	$(call INSTALL_TO,$(DIGESTS)/xkb-data) && touch $@
+	$(call INSTALL_TO,$(DIGESTS)/xkb-data)
 
     .PHONY: _libraries
     _libraries: $(DIGESTS)/xkb-data $(LIBINPUT_QUIRK_FILES) $(foreach id,$(LIBRARIES),\
@@ -2903,16 +3061,27 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     font_name    = $(word 3,$(subst :, ,$(1)))
     font_pins    = $(foreach p,$(sort $(foreach w,$($(1)_FONT_FILES),\
         $(call font_package,$(w)))),$(VENDOR_FONTS)/$(p)/src/.get-version)
+    font_pin_files = $(foreach p,$(sort $(foreach w,$($(1)_FONT_FILES),\
+        $(call font_package,$(w)))),$(VENDOR_FONTS)/$(p)/get.sh)
     font_quoted  = $(foreach w,$($(1)_FONT_FILES),"$(call font_name,$(w))")
     font_folder  = $(BUNDLES)/$($(1)_FONT_BUNDLE)
+    font_prefix  = $(CURDIR)/$(FONTS_WORK)/$($(1)_FONT_BUNDLE)/prefix
+    font_pairs   = $(foreach w,$($(1)_FONT_FILES),\
+        "$(VENDOR_FONTS)/$(call font_package,$(w))/src/$(call font_path,$(w))" \
+        "$(call font_name,$(w))")
     font_copies  = $(foreach w,$($(1)_FONT_FILES),\
-        cp "$(VENDOR_FONTS)/$(call font_package,$(w))/src/$(call font_path,$(w))" \
+        cp "$(call font_prefix,$(1))/$(call font_name,$(w))" \
         "$(call font_folder,$(1))/$(call font_name,$(w)).new" && \
         $(call INSTALL_TO,"$(call font_folder,$(1))/$(call font_name,$(w))") &&) true
     font_prune   = cd $(call font_folder,$(1)) && for f in *; do \
         case "$$f" in $(foreach w,$($(1)_FONT_FILES),\
         "$(call font_name,$(w))"|)manifest.kdl|manifest.kdl.new) ;; \
         *) rm -rf -- "$$f" ;; esac; done
+
+    # Each listed file is the entry's, under its name in the bundle (R42).
+    define FONT_SCRIPT
+dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "$$1" "$$dest/$$2" || exit 1; shift 2; done
+    endef
 
     define font_bundle_rule
     $$(DIGESTS)/font-$$($(1)_FONT_BUNDLE): $$(call stamped,font-$$($(1)_FONT_BUNDLE))
@@ -2921,16 +3090,18 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $$(call stamped,font-$$($(1)_FONT_BUNDLE)): src/$$($(1)_FONT_BUNDLE)/build.mk \
         $$(call font_pins,$(1)) $$(call missing,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE)) \
         | $$(BUNDLES)/$$($(1)_FONT_BUNDLE)/manifest.kdl
-	rm -rf $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)
 	mkdir -p $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE) $$(call font_folder,$(1)) \
 		$$(DIGESTS) $$(dir $$@)
+	$$(call target_build,font-$$($(1)_FONT_BUNDLE),\
+		$$(call font_pin_files,$(1)) src/$$($(1)_FONT_BUNDLE)/build.mk,,,\
+		$$(call font_prefix,$(1))) sh -c '$$(FONT_SCRIPT)' sh $$(call font_pairs,$(1))
 	$$(call font_copies,$(1))
 	$$(call font_prune,$(1))
 	cd $$(call font_folder,$(1)) && sha256sum -- $$(call font_quoted,$(1)) \
 		>$$(CURDIR)/$$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)/digest
 	cp $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE)/digest \
 		$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE).new
-	$$(call INSTALL_TO,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE)) && touch $$@
+	$$(call INSTALL_TO,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE))
     endef
 
     $(foreach f,$(FONT_BUNDLES),$(eval $(call font_bundle_rule,$(f))))
@@ -2941,6 +3112,36 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     .PHONY: _fonts
     _fonts: $(FONT_DIGESTS) $(FONT_MANIFESTS)
+
+    # A target build's folder holds only its prefix link now (a font bundle's
+    # also its digest): what the base's layout kept there, its build tree and
+    # outputs, goes (R29). The sysroot's folder holds the sysroot link alone.
+    TARGET_WORKS = $(MUSL_WORK) $(BASH_WORK) $(TOYBOX_WORK) $(KOBJ) \
+        $(OBJ)/kernel-headers $(LIBCXX_WORK) $(foreach id,$(LIBRARIES),$($(id)_WORK)) \
+        $(XKBDATA_WORK) $(foreach f,$(FONT_BUNDLES),$(FONTS_WORK)/$($(f)_FONT_BUNDLE))
+    PRUNE_OLD_TARGETS = for d in $(TARGET_WORKS); do test ! -d $$d || find $$d \
+        -mindepth 1 -maxdepth 1 ! -name prefix ! -name digest -exec rm -rf {} +; \
+        done; test ! -d $(TOOLCHAIN) || find $(TOOLCHAIN) -mindepth 1 -maxdepth 1 \
+        ! -name sysroot -exec rm -rf {} +
+
+    # The folders of our bundles held an object for each source, and the archives
+    # and programs as files; now they hold key files, header lists and links
+    # (R29, R46).
+    BUNDLE_WORKS = $(BUILD_INIT) $(BUILD_SANDBOX) $(SANDBOX_MUSL_WORK) $(UDEV_WORK) \
+        $(KDL_WORK) $(KIT_WORK) $(CONFIG_WORK) $(GUICHECK_WORK) $(DISPLAY_WORK) \
+        $(GRAPHICS_WORK) $(WORKER_WORK) $(CLIENT_WORK) $(TOOLKIT_WORK) $(DEMO_WORK) \
+        $(DESKTOP_WORK) $(FILES_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
+        $(FUZZ_OBJ)
+    PRUNE_OLD_BUNDLES = for d in $(BUNDLE_WORKS); do test ! -d $$d || find $$d \
+        \( -name '*.o' -o -name '*.new' \) -exec rm -f {} +; done
+
+    .PHONY: _prune-bundles
+    _prune-bundles:
+	@$(PRUNE_OLD_BUNDLES)
+
+    .PHONY: _prune-targets
+    _prune-targets:
+	@$(PRUNE_OLD_TARGETS)
 
     # ── gui-check (R29 to R32, R35, R36, R40) ─────────────────────────────────
     # Compiled object by object with the target's C++ flags and a macro for the
@@ -2966,7 +3167,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     GUICHECK_LINK_LIBS ?= -nostdlib++ -lc++
     GUICHECK_SOURCES  := $(wildcard $(GUICHECK_SRC_DIR)/*.cc $(GUICHECK_SRC_DIR)/*/*.cc)
-    GUICHECK_OBJECTS  := $(GUICHECK_SOURCES:$(GUICHECK_SRC_DIR)/%.cc=$(GUICHECK_WORK)/%.o)
+    GUICHECK_OBJECTS  := $(GUICHECK_SOURCES:$(GUICHECK_SRC_DIR)/%.cc=$(GUICHECK_WORK)/%.key)
 
     # The bundle and the file of each font a case reads, from the fonts'
     # fragments: SOLIBRE_GUI_FONT_<font>_BUNDLE and _FILE.
@@ -3008,21 +3209,26 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     GUICHECK_OBJECT_DEPS = $(GUICHECK_FLAGS_FILE) $(GUICHECK_DIGESTS)
 
     GUICHECK_ORDER := $(PATHS_H) $(IDENTITIES_H)
-    $(GUICHECK_WORK)/%.o: $(GUICHECK_SRC_DIR)/%.cc $(GUICHECK_OBJECT_DEPS) | $(GUICHECK_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(GUICHECK_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(GUICHECK_WORK)/%.key: $(GUICHECK_SRC_DIR)/%.cc $(GUICHECK_OBJECT_DEPS) | $(GUICHECK_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(GUICHECK_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(GUICHECK_WORK)/*.d $(GUICHECK_WORK)/*/*.d)
 
     $(GUICHECK_FILE): $(call stamped,gui-check)
 	$(NO_COMMAND)
 
-    $(call stamped,gui-check): $(GUICHECK_OBJECTS) $(GUICHECK_DIGESTS) \
-        $(call missing,$(GUICHECK_FILE))
+    GUICHECK_KEY := $(call stamped,gui-check).key
+    GUICHECK_PROGRAM := $(GUICHECK_WORK)/gui-check
+
+    $(call stamped,gui-check).key: $(GUICHECK_OBJECTS) $(GUICHECK_DIGESTS) \
+        $(call missing,$(GUICHECK_PROGRAM))
+	$(call program_link,$@,$(GUICHECK_PROGRAM),$(call digest_text,$(GUICHECK_DIGESTS))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(GUICHECK_LINKS),$(GUICHECK_LINK_ONLY)) \
+		$(GUICHECK_OBJECTS) $(GUICHECK_LIBRARIES) $(GUICHECK_LINK_LIBS)
+
+    $(call stamped,gui-check): $(GUICHECK_KEY) $(call missing,$(GUICHECK_FILE))
 	mkdir -p $(BUNDLES)/$(GUI_CHECK_BUNDLE) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(GUICHECK_LINKS),$(GUICHECK_LINK_ONLY)) \
-		-o $(GUICHECK_FILE).new $(GUICHECK_OBJECTS) $(GUICHECK_LIBRARIES) \
-		$(GUICHECK_LINK_LIBS)
+	cp -L $(GUICHECK_PROGRAM) $(GUICHECK_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(GUICHECK_FILE).new
 	$(call INSTALL_TO,$(GUICHECK_FILE)) && touch $@
 
@@ -3057,10 +3263,10 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
     # The generated codecs of the interfaces it speaks, for those that have a schema.
     DISPLAY_CODECS    := $(filter worker devices processes,$(PROTOCOLS))
-    DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.o,$(DISPLAY_SOURCES)) \
-        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.o,$(DISPLAY_SHARED)) \
-        $(DISPLAY_WORK)/scene/menus.o $(DISPLAY_WORK)/scene/kept_messages.o \
-        $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .o,$(DISPLAY_CODECS)))
+    DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.key,$(DISPLAY_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.key,$(DISPLAY_SHARED)) \
+        $(DISPLAY_WORK)/scene/menus.key $(DISPLAY_WORK)/scene/kept_messages.key \
+        $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .key,$(DISPLAY_CODECS)))
     # The prefixes' include folders of the libraries whose headers it reads.
     DISPLAY_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
         $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
@@ -3106,9 +3312,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # dependency files.
     DISPLAY_ORDER := $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS) \
         $(call link_digests,$(DISPLAY_LINKS))
-    $(DISPLAY_WORK)/%.o: $(DISPLAY_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DISPLAY_WORK)/%.key: $(DISPLAY_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     # The drawing, render and text layers are built once, into an archive that
     # each program links (scene-workers R26, R36), with the flags they need alone:
@@ -3122,7 +3327,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     GRAPHICS_LIB     := $(GRAPHICS_WORK)/libdisplay-graphics.a
     GRAPHICS_SOURCES := $(wildcard $(addprefix $(GRAPHICS_SRC_DIR)/,\
         $(addsuffix /*.cc,drawing render text)))
-    GRAPHICS_OBJECTS := $(patsubst $(GRAPHICS_SRC_DIR)/%.cc,$(GRAPHICS_WORK)/%.o,\
+    GRAPHICS_OBJECTS := $(patsubst $(GRAPHICS_SRC_DIR)/%.cc,$(GRAPHICS_WORK)/%.key,\
         $(GRAPHICS_SOURCES))
     GRAPHICS_CXXFLAGS = -I$(GRAPHICS_SRC_DIR) -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
         $(addprefix -isystem ,$(FREETYPE_PREFIX)/include/freetype2 \
@@ -3136,51 +3341,49 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 	$(file >$@.new,$(CXX_TARGET) $(GRAPHICS_CXXFLAGS))
 	$(INSTALL_NEW)
 
-    $(GRAPHICS_WORK)/%.o: $(GRAPHICS_SRC_DIR)/%.cc $(GRAPHICS_FLAGS_FILE) $(DIGESTS)/toolchain | $(GRAPHICS_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(GRAPHICS_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(GRAPHICS_WORK)/%.key: $(GRAPHICS_SRC_DIR)/%.cc $(GRAPHICS_FLAGS_FILE) $(DIGESTS)/toolchain | $(GRAPHICS_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(GRAPHICS_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(GRAPHICS_WORK)/*/*.d)
 
-    $(GRAPHICS_LIB): $(call stamped,display-graphics)
-	$(NO_COMMAND)
+    GRAPHICS_KEY := $(GRAPHICS_WORK)/libdisplay-graphics.key
 
-    $(call stamped,display-graphics): $(GRAPHICS_OBJECTS) $(call missing,$(GRAPHICS_LIB))
-	mkdir -p $(dir $@) $(GRAPHICS_WORK)
-	rm -f $(GRAPHICS_LIB).new
-	$(CROSS_COMPILE)ar rcsD $(GRAPHICS_LIB).new $(GRAPHICS_OBJECTS)
-	$(call INSTALL_TO,$(GRAPHICS_LIB)) && touch $@
+    $(GRAPHICS_KEY): $(GRAPHICS_OBJECTS) $(call missing,$(GRAPHICS_LIB))
+	$(call program_link,$@,$(GRAPHICS_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(GRAPHICS_OBJECTS)
 
     .PHONY: _display-graphics
-    _display-graphics: $(GRAPHICS_LIB)
+    _display-graphics: $(GRAPHICS_KEY)
 
-    $(DISPLAY_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DISPLAY_WORK)/shared/%.key: $(SHARED_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(DISPLAY_WORK)/scene/menus.o: src/$(DISPLAY_BUNDLE)/scene/menus.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DISPLAY_WORK)/scene/menus.key: src/$(DISPLAY_BUNDLE)/scene/menus.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(DISPLAY_WORK)/scene/kept_messages.o: src/$(DISPLAY_BUNDLE)/scene/kept_messages.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DISPLAY_WORK)/scene/kept_messages.key: src/$(DISPLAY_BUNDLE)/scene/kept_messages.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(DISPLAY_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DISPLAY_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DISPLAY_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(DISPLAY_WORK)/*.d $(DISPLAY_WORK)/*/*.d)
 
     $(DISPLAY_FILE): $(call stamped,display-core)
 	$(NO_COMMAND)
 
-    $(call stamped,display-core): $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(KIT_LIB) $(DISPLAY_DIGESTS) \
-        $(call missing,$(DISPLAY_FILE))
-	mkdir -p $(dir $(DISPLAY_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DISPLAY_LINKS),$(DISPLAY_LINK_ONLY)) \
-		-o $(DISPLAY_FILE).new $(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(KIT_LIB) $(DISPLAY_LIBRARIES) \
+    DISPLAY_KEY := $(call stamped,display-core).key
+    DISPLAY_PROGRAM := $(DISPLAY_WORK)/display-core
+
+    $(call stamped,display-core).key: $(DISPLAY_OBJECTS) $(GRAPHICS_KEY) $(KDL_KEY) $(KIT_KEY) \
+        $(DISPLAY_DIGESTS) $(call missing,$(DISPLAY_PROGRAM))
+	$(call program_link,$@,$(DISPLAY_PROGRAM),$(call digest_text,$(DISPLAY_DIGESTS))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DISPLAY_LINKS),$(DISPLAY_LINK_ONLY)) \
+		$(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(KIT_LIB) $(DISPLAY_LIBRARIES) \
 		$(DISPLAY_LINK_LIBS)
+
+    $(call stamped,display-core): $(DISPLAY_KEY) $(call missing,$(DISPLAY_FILE))
+	mkdir -p $(dir $(DISPLAY_FILE)) $(dir $@)
+	cp -L $(DISPLAY_PROGRAM) $(DISPLAY_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(DISPLAY_FILE).new
 	$(call INSTALL_TO,$(DISPLAY_FILE)) && touch $@
 
@@ -3204,10 +3407,10 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     WORKER_SOURCES    := $(WORKER_SRC_DIR)/main.cc $(wildcard $(WORKER_SRC_DIR)/core/*.cc \
         $(WORKER_SRC_DIR)/sys/*.cc)
     WORKER_CODECS     := $(filter worker app,$(PROTOCOLS))
-    WORKER_OBJECTS    := $(patsubst $(WORKER_SRC_DIR)/%.cc,$(WORKER_WORK)/%.o,$(WORKER_SOURCES)) \
-        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(WORKER_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
-        $(patsubst $(SCENE_SRC_DIR)/%.cc,$(WORKER_WORK)/scene/%.o,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
-        $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .o,$(WORKER_CODECS)))
+    WORKER_OBJECTS    := $(patsubst $(WORKER_SRC_DIR)/%.cc,$(WORKER_WORK)/%.key,$(WORKER_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(WORKER_WORK)/shared/%.key,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
+        $(patsubst $(SCENE_SRC_DIR)/%.cc,$(WORKER_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
+        $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .key,$(WORKER_CODECS)))
     WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
         -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
@@ -3222,33 +3425,36 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     WORKER_OBJECT_DEPS := $(WORKER_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
         $(call link_digests,$(LIBUNIBREAK_BUNDLE) $(SHEENBIDI_BUNDLE))
 
-    $(WORKER_WORK)/%.o: $(WORKER_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(WORKER_WORK)/%.key: $(WORKER_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(WORKER_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(WORKER_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(WORKER_WORK)/shared/%.key: $(SHARED_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(WORKER_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(WORKER_WORK)/scene/%.o: $(SCENE_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(WORKER_WORK)/scene/%.key: $(SCENE_SRC_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(WORKER_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(WORKER_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(WORKER_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(WORKER_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(WORKER_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(WORKER_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(WORKER_WORK)/*.d $(WORKER_WORK)/*/*.d)
 
     $(WORKER_FILE): $(call stamped,display-worker)
 	$(NO_COMMAND)
 
-    $(call stamped,display-worker): $(WORKER_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(SANDBOX_MUSL_LIB) \
-        $(call link_digests,$(WORKER_LINKS)) $(call missing,$(WORKER_FILE))
-	mkdir -p $(dir $(WORKER_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(WORKER_LINKS)) \
-		-o $(WORKER_FILE).new $(WORKER_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) \
+    WORKER_KEY := $(call stamped,display-worker).key
+    WORKER_PROGRAM := $(WORKER_WORK)/display-worker
+
+    $(call stamped,display-worker).key: $(WORKER_OBJECTS) $(GRAPHICS_KEY) $(KDL_KEY) $(SANDBOX_MUSL_KEY) \
+        $(call link_digests,$(WORKER_LINKS)) $(call missing,$(WORKER_PROGRAM))
+	$(call program_link,$@,$(WORKER_PROGRAM),$(call digest_text,$(call link_digests,$(WORKER_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(WORKER_LINKS)) \
+		$(WORKER_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) \
 		$(SANDBOX_MUSL_LIB) $(WORKER_LIBRARIES) $(WORKER_LINK_LIBS)
+
+    $(call stamped,display-worker): $(WORKER_KEY) $(call missing,$(WORKER_FILE))
+	mkdir -p $(dir $(WORKER_FILE)) $(dir $@)
+	cp -L $(WORKER_PROGRAM) $(WORKER_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(WORKER_FILE).new
 	$(call INSTALL_TO,$(WORKER_FILE)) && touch $@
 
@@ -3268,9 +3474,9 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     CLIENT_SOURCES    := $(CLIENT_SRC_DIR)/main.cc $(wildcard $(CLIENT_SRC_DIR)/core/*.cc \
         $(CLIENT_SRC_DIR)/sys/*.cc)
     CLIENT_CODECS     := $(filter app,$(PROTOCOLS))
-    CLIENT_OBJECTS    := $(patsubst $(CLIENT_SRC_DIR)/%.cc,$(CLIENT_WORK)/%.o,$(CLIENT_SOURCES)) \
-        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(CLIENT_WORK)/shared/%.o,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
-        $(addprefix $(CLIENT_WORK)/protocol/,$(addsuffix .o,$(CLIENT_CODECS)))
+    CLIENT_OBJECTS    := $(patsubst $(CLIENT_SRC_DIR)/%.cc,$(CLIENT_WORK)/%.key,$(CLIENT_SOURCES)) \
+        $(patsubst $(SHARED_SRC_DIR)/%.cc,$(CLIENT_WORK)/shared/%.key,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
+        $(addprefix $(CLIENT_WORK)/protocol/,$(addsuffix .key,$(CLIENT_CODECS)))
     CLIENT_CXXFLAGS   := -I$(CLIENT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE) \
         -I$(OBJ)/include -I$(PROTOGEN_OUT)
@@ -3283,28 +3489,32 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     CLIENT_OBJECT_DEPS := $(CLIENT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(CLIENT_WORK)/%.o: $(CLIENT_SRC_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(CLIENT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(CLIENT_WORK)/%.key: $(CLIENT_SRC_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(CLIENT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(CLIENT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(CLIENT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(CLIENT_WORK)/shared/%.key: $(SHARED_SRC_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(CLIENT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(CLIENT_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(CLIENT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(CLIENT_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(CLIENT_OBJECT_DEPS) | $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(CLIENT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(CLIENT_WORK)/*.d $(CLIENT_WORK)/*/*.d)
 
     $(CLIENT_FILE): $(call stamped,test-client)
 	$(NO_COMMAND)
 
-    $(call stamped,test-client): $(CLIENT_OBJECTS) \
-        $(call link_digests,$(CLIENT_LINKS)) $(call missing,$(CLIENT_FILE))
+    CLIENT_KEY := $(call stamped,test-client).key
+    CLIENT_PROGRAM := $(CLIENT_WORK)/test-client
+
+    $(call stamped,test-client).key: $(CLIENT_OBJECTS) $(call link_digests,$(CLIENT_LINKS)) \
+        $(call missing,$(CLIENT_PROGRAM))
+	$(call program_link,$@,$(CLIENT_PROGRAM),$(call digest_text,$(call link_digests,$(CLIENT_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CLIENT_LINKS)) \
+		$(CLIENT_OBJECTS) $(CLIENT_LINK_LIBS)
+
+    $(call stamped,test-client): $(CLIENT_KEY) $(call missing,$(CLIENT_FILE))
 	mkdir -p $(dir $(CLIENT_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CLIENT_LINKS)) \
-		-o $(CLIENT_FILE).new $(CLIENT_OBJECTS)  $(CLIENT_LINK_LIBS)
+	cp -L $(CLIENT_PROGRAM) $(CLIENT_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(CLIENT_FILE).new
 	$(call INSTALL_TO,$(CLIENT_FILE)) && touch $@
 
@@ -3336,10 +3546,10 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     TOOLKIT_SHARED   := runtime_layout sealed transport
     TOOLKIT_SOURCES  := $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
         $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc)
-    TOOLKIT_OBJECTS  := $(patsubst $(TOOLKIT_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/%.o,$(TOOLKIT_SOURCES)) \
-        $(addprefix $(TOOLKIT_WORK)/shared/,$(addsuffix .o,$(TOOLKIT_SHARED))) \
-        $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.o,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
-        $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .o,$(filter app,$(PROTOCOLS))))
+    TOOLKIT_OBJECTS  := $(patsubst $(TOOLKIT_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/%.key,$(TOOLKIT_SOURCES)) \
+        $(addprefix $(TOOLKIT_WORK)/shared/,$(addsuffix .key,$(TOOLKIT_SHARED))) \
+        $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
+        $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .key,$(filter app,$(PROTOCOLS))))
     TOOLKIT_CXXFLAGS := -fPIC -fvisibility=hidden -I$(TOOLKIT_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE) -I$(OBJ)/include -I$(PROTOGEN_OUT)
@@ -3353,21 +3563,17 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     TOOLKIT_OBJECT_DEPS := $(TOOLKIT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(TOOLKIT_WORK)/%.o: $(TOOLKIT_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(TOOLKIT_WORK)/%.key: $(TOOLKIT_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(TOOLKIT_WORK)/shared/%.o: $(SHARED_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(TOOLKIT_WORK)/shared/%.key: $(SHARED_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(TOOLKIT_WORK)/scene/%.o: $(SCENE_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(TOOLKIT_WORK)/scene/%.key: $(SCENE_SRC_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(TOOLKIT_WORK)/protocol/%.o: $(PROTOGEN_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(TOOLKIT_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(TOOLKIT_WORK)/*.d $(TOOLKIT_WORK)/*/*.d)
 
@@ -3377,14 +3583,21 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(TOOLKIT_FILE): $(call stamped,toolkit)
 	$(NO_COMMAND)
 
-    $(call stamped,toolkit): $(TOOLKIT_OBJECTS) $(TOOLKIT_SRC_DIR)/toolkit.map \
-        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
-        $(call missing,$(TOOLKIT_FILE)) $(call missing,$(DIGESTS)/toolkit)
-	mkdir -p $(BUNDLES)/$(TOOLKIT_BUNDLE) $(DIGESTS) $(dir $@)
-	$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(TOOLKIT_LIB) \
+    TOOLKIT_KEY := $(call stamped,toolkit).key
+    TOOLKIT_PROGRAM := $(TOOLKIT_WORK)/libsolibre-toolkit
+
+    $(call stamped,toolkit).key: $(TOOLKIT_OBJECTS) $(TOOLKIT_SRC_DIR)/toolkit.map \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(call missing,$(TOOLKIT_PROGRAM))
+	$(call program_link,$@,$(TOOLKIT_PROGRAM),$(call digest_text,\
+		$(TOOLKIT_SRC_DIR)/toolkit.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST))) \
+		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(TOOLKIT_LIB) \
 		-Wl,--version-script=$(TOOLKIT_SRC_DIR)/toolkit.map $(TARGET_LDFLAGS) \
-		$(call runpath_flags,$(TOOLKIT_LINKS)) \
-		-o $(TOOLKIT_FILE).new $(TOOLKIT_OBJECTS) $(TOOLKIT_LINK_LIBS)
+		$(call runpath_flags,$(TOOLKIT_LINKS)) $(TOOLKIT_OBJECTS) $(TOOLKIT_LINK_LIBS)
+
+    $(call stamped,toolkit): $(TOOLKIT_KEY) $(call missing,$(TOOLKIT_FILE)) \
+        $(call missing,$(DIGESTS)/toolkit)
+	mkdir -p $(BUNDLES)/$(TOOLKIT_BUNDLE) $(DIGESTS) $(dir $@)
+	cp -L $(TOOLKIT_PROGRAM) $(TOOLKIT_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(TOOLKIT_FILE).new
 	$(call INSTALL_TO,$(TOOLKIT_FILE))
 	{ sha256sum <$(TOOLKIT_FILE); $(call tree_digest,$(TOOLKIT_SRC_DIR),include); } \
@@ -3447,7 +3660,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DEMO_ICONS))
     DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc)
-    DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.o,$(DEMO_SOURCES))
+    DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.key,$(DEMO_SOURCES))
     DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
         -I$(OBJ)/include
     DEMO_FLAGS_FILE  := $(OBJ)/demo-flags
@@ -3460,20 +3673,27 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     DEMO_OBJECT_DEPS := $(DEMO_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(DEMO_WORK)/%.o: $(DEMO_SRC_DIR)/%.cc $(DEMO_OBJECT_DEPS) | $(PATHS_H)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DEMO_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DEMO_WORK)/%.key: $(DEMO_SRC_DIR)/%.cc $(DEMO_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(DEMO_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(DEMO_WORK)/*.d $(DEMO_WORK)/*/*.d)
 
     $(DEMO_FILE): $(call stamped,demo)
 	$(NO_COMMAND)
 
-    $(call stamped,demo): $(DEMO_OBJECTS) $(DIGESTS)/toolkit \
-        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DEMO_FILE))
+    DEMO_KEY := $(call stamped,demo).key
+    DEMO_PROGRAM := $(DEMO_WORK)/demo
+
+    $(call stamped,demo).key: $(DEMO_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DEMO_PROGRAM))
+	$(call program_link,$@,$(DEMO_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(DEMO_LINKS)) $(DEMO_OBJECTS) $(TOOLKIT_FILE) \
+		$(DEMO_LINK_LIBS)
+
+    $(call stamped,demo): $(DEMO_KEY) $(call missing,$(DEMO_FILE))
 	mkdir -p $(dir $(DEMO_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DEMO_LINKS)) \
-		-o $(DEMO_FILE).new $(DEMO_OBJECTS) $(TOOLKIT_FILE) $(DEMO_LINK_LIBS)
+	cp -L $(DEMO_PROGRAM) $(DEMO_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(DEMO_FILE).new
 	$(call INSTALL_TO,$(DEMO_FILE)) && touch $@
 
@@ -3493,7 +3713,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     DESKTOP_FILES       := $(DESKTOP_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DESKTOP_ICONS))
     DESKTOP_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     DESKTOP_SOURCES     := $(wildcard $(DESKTOP_SRC_DIR)/*.cc $(DESKTOP_SRC_DIR)/core/*.cc $(DESKTOP_SRC_DIR)/sys/*.cc)
-    DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.o,$(DESKTOP_SOURCES))
+    DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.key,$(DESKTOP_SOURCES))
     DESKTOP_CXXFLAGS    := -I$(DESKTOP_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
         -I$(OBJ)/include
     DESKTOP_FLAGS_FILE  := $(OBJ)/desktop-flags
@@ -3506,20 +3726,27 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     DESKTOP_OBJECT_DEPS := $(DESKTOP_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(DESKTOP_WORK)/%.o: $(DESKTOP_SRC_DIR)/%.cc $(DESKTOP_OBJECT_DEPS) | $(PATHS_H)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(DESKTOP_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(DESKTOP_WORK)/%.key: $(DESKTOP_SRC_DIR)/%.cc $(DESKTOP_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(DESKTOP_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(DESKTOP_WORK)/*.d $(DESKTOP_WORK)/*/*.d)
 
     $(DESKTOP_FILE): $(call stamped,desktop)
 	$(NO_COMMAND)
 
-    $(call stamped,desktop): $(DESKTOP_OBJECTS) $(DIGESTS)/toolkit \
-        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DESKTOP_FILE))
+    DESKTOP_KEY := $(call stamped,desktop).key
+    DESKTOP_PROGRAM := $(DESKTOP_WORK)/desktop
+
+    $(call stamped,desktop).key: $(DESKTOP_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DESKTOP_PROGRAM))
+	$(call program_link,$@,$(DESKTOP_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(DESKTOP_LINKS)) $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) \
+		$(DESKTOP_LINK_LIBS)
+
+    $(call stamped,desktop): $(DESKTOP_KEY) $(call missing,$(DESKTOP_FILE))
 	mkdir -p $(dir $(DESKTOP_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DESKTOP_LINKS)) \
-		-o $(DESKTOP_FILE).new $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) $(DESKTOP_LINK_LIBS)
+	cp -L $(DESKTOP_PROGRAM) $(DESKTOP_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(DESKTOP_FILE).new
 	$(call INSTALL_TO,$(DESKTOP_FILE)) && touch $@
 
@@ -3537,7 +3764,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc $(FILES_SRC_DIR)/sys/*.cc)
-    FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.o,$(FILES_SOURCES))
+    FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
     FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
         -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     FILES_FLAGS_FILE  := $(OBJ)/files-flags
@@ -3550,20 +3777,27 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     FILES_OBJECT_DEPS := $(FILES_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(FILES_WORK)/%.o: $(FILES_SRC_DIR)/%.cc $(FILES_OBJECT_DEPS) | $(PATHS_H)
-	mkdir -p $(dir $@)
-	$(CXX_TARGET) $(FILES_CXXFLAGS) -MMD -MP -c -o $@ $<
+    $(FILES_WORK)/%.key: $(FILES_SRC_DIR)/%.cc $(FILES_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(FILES_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(FILES_WORK)/*.d $(FILES_WORK)/*/*.d)
 
     $(FILES_FILE): $(call stamped,files)
 	$(NO_COMMAND)
 
-    $(call stamped,files): $(FILES_OBJECTS) $(DIGESTS)/toolkit \
-        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_FILE))
+    FILES_KEY := $(call stamped,files).key
+    FILES_PROGRAM := $(FILES_WORK)/files
+
+    $(call stamped,files).key: $(FILES_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
+	$(call program_link,$@,$(FILES_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(TOOLKIT_FILE) \
+		$(FILES_LINK_LIBS)
+
+    $(call stamped,files): $(FILES_KEY) $(call missing,$(FILES_FILE))
 	mkdir -p $(dir $(FILES_FILE)) $(dir $@)
-	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(FILES_LINKS)) \
-		-o $(FILES_FILE).new $(FILES_OBJECTS) $(TOOLKIT_FILE) $(FILES_LINK_LIBS)
+	cp -L $(FILES_PROGRAM) $(FILES_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(FILES_FILE).new
 	$(call INSTALL_TO,$(FILES_FILE)) && touch $@
 
@@ -3852,7 +4086,8 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
-        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check _display _config
+        $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check _display _config \
+        _prune-targets _prune-bundles
 
     .PHONY: FORCE
     FORCE:

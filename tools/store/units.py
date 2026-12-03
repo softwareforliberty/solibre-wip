@@ -100,6 +100,32 @@ def _compile_into_stage(
         return done.returncode
 
 
+def object_files(store: Path, units: Sequence[Path]) -> list[Path]:
+    """Return the object file each unit's key file stands for.
+
+    Args:
+        store: The store's folder.
+        units: The units' key files.
+
+    Returns:
+        The object files in the store, in the order of the key files.
+
+    Raises:
+        StoreError: If a key file cannot be read or names no object.
+    """
+    files: list[Path] = []
+    for unit in units:
+        try:
+            key = unit.read_text(encoding="utf-8").strip()
+        except OSError as err:
+            raise StoreError(f"cannot read {unit}") from err
+        found = entries.find(store, OBJECTS, key)
+        if found is None:
+            raise StoreError(f"{unit} names no object in the store")
+        files.append(found / f"{key}.o")
+    return files
+
+
 def compile_unit(
     store: Path,
     unit: Path,

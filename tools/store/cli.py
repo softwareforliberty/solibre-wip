@@ -19,7 +19,7 @@ from tools.store.records import (
     text_key,
     todo,
 )
-from tools.store.units import compile_unit
+from tools.store.units import compile_unit, object_files
 from tools.store.vendor import fill, missing, prune
 
 _USAGE = "usage: --store <dir> <command>"
@@ -49,6 +49,7 @@ _BUILD_USAGE = (
     " [--after <file>]... -- <command>"
 )
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
+_OBJECTS_USAGE = "usage: objects <unit>.key..."
 _COMPILE_USAGE = (
     "usage: compile --unit <file>.key --deps <file> [--key-text <text>]... -- <command>"
 )
@@ -151,6 +152,14 @@ def _build(store: Path, args: Sequence[str]) -> int:
         command=parsed.command,
     )
     return _passing_not_found(lambda: build_entry(store, build))
+
+
+def _objects(store: Path, args: Sequence[str]) -> int:
+    if not args:
+        raise StoreError(_OBJECTS_USAGE)
+    for found in object_files(store, [Path(name) for name in args]):
+        print(found)
+    return 0
 
 
 def _notes(store: Path, args: Sequence[str]) -> int:
@@ -302,6 +311,8 @@ def _run(store: Path, command: str, args: Sequence[str]) -> int:
         return _build(store, args)
     if command == "notes":
         return _notes(store, args)
+    if command == "objects":
+        return _objects(store, args)
     if command == "records":
         return _records(store, args)
     if command == "vendor":

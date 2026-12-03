@@ -82,8 +82,10 @@ def _make_in_stage(store: Path, key: str, build: Build) -> int:
             "STORE_BUILD": str(folder),
         }
         try:
+            # The descriptors stay open: make's jobserver is in two of them,
+            # which a sub-make of the command reads (R44).
             done = subprocess.run(  # noqa: S603 - the command is the caller's
-                build.command, check=False, env=env
+                build.command, check=False, env=env, close_fds=False
             )
         except FileNotFoundError as err:
             raise CommandNotFoundError(f"cannot run {build.command[0]}") from err

@@ -30,8 +30,8 @@ setup_file() {
   cp scripts/install-if-changed.sh scripts/mkdisk.sh scripts/cleanup.sh scripts/check-udev-imports.sh \
     scripts/imports-lib.sh "${template}/scripts/"
   cp -R Makefile tools config src "${template}/"
-  kernel="${template}/build/obj/kernel"
-  mkdir -p "${kernel}/arch/x86/boot" "${kernel}/usr"
+  kernel="${template}/build/obj/kernel/prefix"
+  mkdir -p "${kernel}"
   # Just enough of a kernel image for ukify to read its version from.
   {
     head -c 514 /dev/zero
@@ -41,13 +41,13 @@ setup_file() {
     head -c 240 /dev/zero
     printf '1.0.0 (solibre@test) #1\000'
     head -c 100000 /dev/zero
-  } >"${kernel}/arch/x86/boot/bzImage"
+  } >"${kernel}/bzImage"
   # The stand-in for gen_init_cpio puts the file list and /init in its output.
   # shellcheck disable=SC2016 # The stand-in's shell expands $3.
   printf '#!/bin/sh\ncat "$3" build/obj/init/early-boot\n' \
-    >"${kernel}/usr/gen_init_cpio"
-  chmod +x "${kernel}/usr/gen_init_cpio"
-  touch "${kernel}/.config"
+    >"${kernel}/gen_init_cpio"
+  chmod +x "${kernel}/gen_init_cpio"
+  touch "${kernel}/config"
   stand_in_musl "${template}"
   stand_in_bash "${template}"
   stand_in_kernel_headers "${template}"
@@ -100,11 +100,12 @@ for argument; do
   case "${argument}" in --prefix=*) prefix="${argument#--prefix=}" ;; esac
 done
 printf 'all:\n\tmkdir -p lib && printf libc >lib/libc.so\n' >Makefile
-printf 'install:\n\tmkdir -p %s/bin %s/include %s/lib\n' \
+printf 'install:\n\tmkdir -p $(DESTDIR)%s/bin $(DESTDIR)%s/include $(DESTDIR)%s/lib\n' \
   "${prefix}" "${prefix}" "${prefix}" >>Makefile
-printf '\ttouch %s/bin/musl-gcc %s/include/musl.h %s/lib/libc.so %s/lib/musl-gcc.specs\n' \
-  "${prefix}" "${prefix}" "${prefix}" "${prefix}" >>Makefile
-printf '\tsh stand-in-headers.sh %s\n' "${prefix}" >>Makefile
+printf '\ttouch $(DESTDIR)%s/bin/musl-gcc $(DESTDIR)%s/include/musl.h $(DESTDIR)%s/lib/musl-gcc.specs\n' \
+  "${prefix}" "${prefix}" "${prefix}" >>Makefile
+printf '\tcp lib/libc.so $(DESTDIR)%s/lib/libc.so\n' "${prefix}" >>Makefile
+printf '\tsh stand-in-headers.sh $(DESTDIR)%s\n' "${prefix}" >>Makefile
 # The few libc headers that the sandbox's C sources read, in place of musl's.
 cat >stand-in-headers.sh <<'HEADERS'
 mkdir -p "$1/include/sys"
@@ -575,11 +576,12 @@ for argument; do
     CC=*) compiler="\${argument#CC=}" ;;
   esac
 done
-holds="printf $6 >%s/lib/$4"
-[ "$6" != elf ] || holds="\${compiler} -shared -nostdlib -x c /dev/null -o %s/lib/$4"
-printf 'install-strip:\\n\\tmkdir -p %s/lib %s/include\\n' "\${prefix}" "\${prefix}" >Makefile
-printf "\\t\${holds}\\n\\ttouch %s/include/$5\\n" \\
+holds="printf $6 >\\\$(DESTDIR)%s/lib/$4"
+[ "$6" != elf ] || holds="\${compiler} -shared -nostdlib -x c /dev/null -o \\\$(DESTDIR)%s/lib/$4"
+printf 'install-strip:\\n\\tmkdir -p \$(DESTDIR)%s/lib \$(DESTDIR)%s/include\\n' "\${prefix}" "\${prefix}" >Makefile
+printf "\\t\${holds}\\n\\ttouch \\\$(DESTDIR)%s/include/$5\\n" \\
   "\${prefix}" "\${prefix}" >>Makefile
+printf "\\tcp configure.args \\\$(DESTDIR)%s/\\n" "\${prefix}" >>Makefile
 CONFIGURE
   chmod +x "${source}/configure"
 }
@@ -675,13 +677,18 @@ teardown() {
   rm -rf "${work}"
 }
 
+# Moves a vendor package to a new pin, as an update does: a build's key covers
+# the pin (get.sh), which a touch of the version stamp alone leaves as it was.
+repin() {
+  printf 'VERSION=%s\n' "${RANDOM}${RANDOM}" >"$1/get.sh"
+  touch "$1/src/.get-version"
+}
+
 # The kernel's build is a stand-in: its outputs are treated as up to date.
 # Our libudev and gui-check link no libc++ or C library here, as the stand-ins
 # have none to link, and gui-check starts at main.
 build() {
-  local kernel=build/obj/kernel
-  make _compile -o "${kernel}/.config" \
-    -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
+  make _compile -o build/obj/stamps/kernel \
     UDEV_LINK_LIBS=-nostdlib "GUICHECK_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DEVICE_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "PROCESS_LINK_LIBS=-nostdlib -Wl,-e,main" \
@@ -769,7 +776,7 @@ no_steps() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/init/core/words.o "* ]]
   [[ "$(grep -c 'gen_init_cpio -t' <<<"${output}")" -eq 1 ]]
   [[ "$(grep -c 'ukify build' <<<"${output}")" -eq 1 ]]
@@ -892,7 +899,7 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/musl"* ]]
+  [[ "${output}" == *"build --name musl "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 }
@@ -915,7 +922,7 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/bash"* && "${output}" != *"rm -rf build/obj/musl"* ]]
+  [[ "${output}" == *"build --name bash "* && "${output}" != *"build --name musl "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 }
@@ -927,7 +934,7 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
 
   run build
 
-  [[ "${output}" == *"rm -rf build/obj/musl"* && "${output}" == *"rm -rf build/obj/bash"* ]]
+  [[ "${output}" == *"build --name musl "* && "${output}" == *"build --name bash "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 }
@@ -952,7 +959,7 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
   run build
 
   [[ "${output}" == *mkfs.erofs* ]]
-  run grep -cE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers)$' <<<"${output}"
+  run grep -cE 'build --name (musl|bash|toybox|kernel-headers) ' <<<"${output}"
   [[ "${output}" -eq 0 ]]
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 }
@@ -965,8 +972,8 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/toybox"* ]]
-  [[ "${output}" != *"rm -rf build/obj/musl"* && "${output}" != *"rm -rf build/obj/bash"* ]]
+  [[ "${output}" == *"build --name toybox "* ]]
+  [[ "${output}" != *"build --name musl "* && "${output}" != *"build --name bash "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 }
@@ -978,8 +985,8 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/kernel-headers"* && "${output}" == *"rm -rf build/obj/toybox"* ]]
-  [[ "${output}" != *"rm -rf build/obj/musl"* && "${output}" != *"rm -rf build/obj/bash"* ]]
+  [[ "${output}" == *"build --name kernel-headers "* && "${output}" == *"build --name toybox "* ]]
+  [[ "${output}" != *"build --name musl "* && "${output}" != *"build --name bash "* ]]
 }
 
 # Covers: console-shell R13
@@ -989,7 +996,7 @@ src/org.solibre.display/startup.kdl library/settings/machine/org.solibre.display
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/toybox"* ]]
+  [[ "${output}" == *"build --name toybox "* ]]
   [[ -s build/obj/toybox-applets ]]
 }
 
@@ -1040,7 +1047,7 @@ backdate_identities_stamp() {
   # The probe's object, the services step, which names the display's ids, the
   # user step, which names the app's, and the sweep, which names the
   # sweeper's.
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 4 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 4 ]]
   [[ "${output}" == *"-c -o build/obj/init/core/words.o "* ]]
   [[ "${output}" == *"-c -o build/obj/init/steps/services.o "* ]]
   [[ "${output}" == *"-c -o build/obj/init/steps/user.o "* ]]
@@ -1077,7 +1084,7 @@ backdate_identities_stamp() {
 
   [[ "${status}" -eq 0 ]]
   # The init's archive and the worker's, for musl, each compile the file.
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 2 ]]
   [[ "${output}" == *"-c -o build/obj/sandbox/core/filter.o "* ]]
   [[ "${output}" == *"-c -o build/obj/sandbox-musl/core/filter.o "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
@@ -1132,9 +1139,9 @@ backdate_identities_stamp() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/fonts/me.rsms.inter"* ]]
-  [[ "${output}" != *"rm -rf build/obj/fonts/com.jetbrains.mono"* ]]
-  [[ "${output}" != *"rm -rf build/obj/musl"* ]]
+  [[ "${output}" == *"build --name font-me.rsms.inter "* ]]
+  [[ "${output}" != *"build --name font-com.jetbrains.mono "* ]]
+  [[ "${output}" != *"build --name musl "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(stat -c %Y build/obj/digests/font-me.rsms.inter)" == "${digest}" ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
@@ -1147,7 +1154,7 @@ backdate_identities_stamp() {
   inter="$(sha256sum build/obj/digests/font-me.rsms.inter)"
   mono="$(sha256sum build/obj/digests/font-com.jetbrains.mono)"
   printf 'new design\n' >vendor/fonts/me.rsms.inter/src/InterVariable.ttf
-  touch vendor/fonts/me.rsms.inter/src/.get-version
+  repin vendor/fonts/me.rsms.inter
 
   run build
 
@@ -1183,12 +1190,12 @@ backdate_identities_stamp() {
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 
   printf 'new design\n' >vendor/fonts/me.rsms.inter/src/InterVariable.ttf
-  touch vendor/fonts/me.rsms.inter/src/.get-version
+  repin vendor/fonts/me.rsms.inter
   run build
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *mkfs.erofs* ]]
-  [[ "${output}" != *"rm -rf build/obj/freetype"* && "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" != *"build --name freetype "* && "${output}" != *"build --name libinput "* ]]
   [[ "$(cat build/obj/edition/fonts/me.rsms.inter/InterVariable.ttf)" == "new design" ]]
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 }
@@ -1210,13 +1217,13 @@ backdate_identities_stamp() {
 @test "keymap data that changes rebuilds the image and no library" {
   disk="$(sha256sum build/solibre.img)"
   printf 'more' >>vendor/libraries/org.freedesktop.xkeyboard-config/src/symbols/us
-  touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
+  repin vendor/libraries/org.freedesktop.xkeyboard-config
 
   run build
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *mkfs.erofs* ]]
-  [[ "${output}" != *"rm -rf build/obj/xkbcommon"* ]]
+  [[ "${output}" != *"build --name xkbcommon "* ]]
   [[ "$(cat build/obj/edition/libraries/org.xkbcommon/0/xkb/symbols/us)" == usmore ]]
   [[ "$(sha256sum build/solibre.img)" != "${disk}" ]]
 }
@@ -1287,7 +1294,7 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/toolchain/sysroot"* ]]
+  [[ "${output}" == *"build --name toolchain "* ]]
   [[ "$(sha256sum build/obj/digests/toolchain)" == "${digest}" ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 }
@@ -1313,7 +1320,7 @@ sysroot=build/obj/toolchain/sysroot
   [[ "$(sha256sum build/obj/digests/toolchain)" == "${digest}" ]]
   printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/another.h\n' \
     >>vendor/kernel/org.kernel.linux/src/Makefile
-  touch vendor/kernel/org.kernel.linux/src/.get-version
+  repin vendor/kernel/org.kernel.linux
 
   run build
 
@@ -1338,44 +1345,44 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/toolchain/sysroot"* ]]
-  [[ "${output}" != *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" == *"build --name toolchain "* ]]
+  [[ "${output}" != *"build --name libcxx "* ]]
   [[ "$(sha256sum build/obj/digests/libcxx)" == "${digest}" ]]
 }
 
 # Covers: gui-toolchain R14
 @test "a musl that changes a header remakes the toolchain, and libc++ after it" {
   digest="$(sha256sum build/obj/digests/libcxx)"
-  printf 'printf '"'"'\\ttouch %%s/include/more.h\\n'"'"' "${prefix}" >>Makefile\n' \
+  printf 'printf '"'"'\\ttouch $(DESTDIR)%%s/include/more.h\\n'"'"' "${prefix}" >>Makefile\n' \
     >>vendor/libraries/org.libc.musl/src/configure
-  touch vendor/libraries/org.libc.musl/src/.get-version
+  repin vendor/libraries/org.libc.musl
 
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/toolchain/sysroot"* ]]
-  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" == *"build --name toolchain "* ]]
+  [[ "${output}" == *"build --name libcxx "* ]]
   [[ -f build/obj/toolchain/sysroot/usr/include/more.h ]]
 }
 
 # Covers: gui-toolchain R14
 @test "a link-flag edit, a header of the kernel and libc++'s own pin and settings each remake libc++" {
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" == *"build --name libcxx "* ]]
 
   printf '\ttouch $(INSTALL_HDR_PATH)/include/linux/another.h\n' \
     >>vendor/kernel/org.kernel.linux/src/Makefile
-  touch vendor/kernel/org.kernel.linux/src/.get-version
+  repin vendor/kernel/org.kernel.linux
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" == *"build --name libcxx "* ]]
 
-  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  repin vendor/libraries/org.llvm.libcxx
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" == *"build --name libcxx "* ]]
 
   touch src/org.llvm.libcxx/build.mk
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
+  [[ "${output}" == *"build --name libcxx "* ]]
 }
 
 # Covers: gui-toolchain R14
@@ -1387,8 +1394,8 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/libcxx"* ]]
-  [[ "${output}" != *"rm -rf build/obj/toolchain"* ]]
+  [[ "${output}" == *"build --name libcxx "* ]]
+  [[ "${output}" != *"build --name toolchain "* ]]
   [[ "${output}" != *mkfs.erofs* ]]
   [[ "$(sha256sum build/obj/digests/libcxx)" == "${digest}" ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
@@ -1408,7 +1415,7 @@ sysroot=build/obj/toolchain/sysroot
 
   sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
     vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
-  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  repin vendor/libraries/org.llvm.libcxx
   run build
   [[ "$(sha256sum build/obj/digests/libcxx)" != "${digest}" ]]
 }
@@ -1481,7 +1488,7 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/freetype"* ]]
+  [[ "${output}" == *"build --name freetype "* ]]
   [[ "$(sha256sum build/obj/digests/freetype)" == "${digest}" ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 
@@ -1512,7 +1519,7 @@ sysroot=build/obj/toolchain/sysroot
   [[ "${output}" != *mkfs.erofs* ]]
 
   printf 'int more(void) { return 2; }\n' >>vendor/libraries/org.freetype/src/stand_in.c
-  touch vendor/libraries/org.freetype/src/.get-version
+  repin vendor/libraries/org.freetype
   run build
 
   [[ "${status}" -eq 0 ]]
@@ -1526,10 +1533,10 @@ sysroot=build/obj/toolchain/sysroot
 @test "a library follows the toolchain's and libc++'s digests, not their remakes to the same bytes" {
   touch vendor/libraries/org.llvm.libcxx/src/.get-version
   run build
-  [[ "${output}" != *"rm -rf build/obj/freetype"* ]]
+  [[ "${output}" != *"build --name freetype "* ]]
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/freetype"* ]]
+  [[ "${output}" == *"build --name freetype "* ]]
 }
 
 # Covers: gui-toolchain R14
@@ -1549,11 +1556,11 @@ sysroot=build/obj/toolchain/sysroot
 @test "a libc++ header that changes remakes FreeType" {
   sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
     vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
-  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  repin vendor/libraries/org.llvm.libcxx
 
   run build
 
-  [[ "${output}" == *"rm -rf build/obj/freetype"* ]]
+  [[ "${output}" == *"build --name freetype "* ]]
 }
 
 # Covers: gui-toolchain R6, R14
@@ -1573,14 +1580,14 @@ sysroot=build/obj/toolchain/sysroot
 @test "a FreeType that changes remakes HarfBuzz, and one remade to the same bytes does not" {
   touch vendor/libraries/org.freetype/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/freetype"* ]]
-  [[ "${output}" != *"rm -rf build/obj/harfbuzz"* ]]
+  [[ "${output}" == *"build --name freetype "* ]]
+  [[ "${output}" != *"build --name harfbuzz "* ]]
 
   printf 'int more(void) { return 2; }\n' \
     >>vendor/libraries/org.freetype/src/stand_in.c
-  touch vendor/libraries/org.freetype/src/.get-version
+  repin vendor/libraries/org.freetype
   run build
-  [[ "${output}" == *"rm -rf build/obj/harfbuzz"* ]]
+  [[ "${output}" == *"build --name harfbuzz "* ]]
 
   run build
   no_steps
@@ -1590,11 +1597,11 @@ sysroot=build/obj/toolchain/sysroot
 @test "a libc++ header that changes remakes HarfBuzz" {
   sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
     vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
-  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  repin vendor/libraries/org.llvm.libcxx
 
   run build
 
-  [[ "${output}" == *"rm -rf build/obj/harfbuzz"* ]]
+  [[ "${output}" == *"build --name harfbuzz "* ]]
 }
 
 # Covers: gui-toolchain R6
@@ -1614,8 +1621,8 @@ sysroot=build/obj/toolchain/sysroot
 
 # Covers: gui-toolchain R6, R11
 @test "mtdev is configured out of tree for the GNU triple with the target compiler" {
-  args=build/obj/mtdev/configure.args
-  [[ "$(head -n 1 "${args}")" == "${PWD}/build/obj/mtdev" ]]
+  args=build/obj/mtdev/prefix/configure.args
+  [[ "$(head -n 1 "${args}")" == "${STORE}/stage/"*"/build" ]]
   grep -qxF -- '--host=x86_64-linux-gnu' "${args}"
   grep -qxF -- '--disable-static' "${args}"
   grep -qxF -- "--prefix=${PWD}/build/obj/mtdev/prefix" "${args}"
@@ -1637,11 +1644,11 @@ sysroot=build/obj/toolchain/sysroot
   digest="$(sha256sum build/obj/digests/mtdev)"
   touch vendor/libraries/org.bitmath.mtdev/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
+  [[ "${output}" == *"build --name mtdev "* ]]
   [[ "$(sha256sum build/obj/digests/mtdev)" == "${digest}" ]]
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/mtdev"* ]]
+  [[ "${output}" == *"build --name mtdev "* ]]
 }
 
 # Covers: desktop R43, R61
@@ -1696,8 +1703,8 @@ sysroot=build/obj/toolchain/sysroot
 
 # Covers: toolkit-demo R7
 @test "libunibreak is configured out of tree for the GNU triple with the target compiler" {
-  args=build/obj/libunibreak/configure.args
-  [[ "$(head -n 1 "${args}")" == "${PWD}/build/obj/libunibreak" ]]
+  args=build/obj/libunibreak/prefix/configure.args
+  [[ "$(head -n 1 "${args}")" == "${STORE}/stage/"*"/build" ]]
   grep -qxF -- '--host=x86_64-linux-gnu' "${args}"
   grep -qxF -- '--disable-static' "${args}"
   grep -qxF -- "--prefix=${PWD}/build/obj/libunibreak/prefix" "${args}"
@@ -1732,13 +1739,13 @@ sysroot=build/obj/toolchain/sysroot
   touch vendor/libraries/io.github.adah1972.libunibreak/src/.get-version \
     vendor/libraries/io.github.tehreer.sheenbidi/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/libunibreak"* ]]
-  [[ "${output}" == *"rm -rf build/obj/sheenbidi"* ]]
+  [[ "${output}" == *"build --name libunibreak "* ]]
+  [[ "${output}" == *"build --name sheenbidi "* ]]
   [[ "$(sha256sum build/obj/digests/libunibreak build/obj/digests/sheenbidi)" == "${digests}" ]]
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "${output}" == *"rm -rf build/obj/libunibreak"* ]]
-  [[ "${output}" == *"rm -rf build/obj/sheenbidi"* ]]
+  [[ "${output}" == *"build --name libunibreak "* ]]
+  [[ "${output}" == *"build --name sheenbidi "* ]]
 }
 
 # Covers: toolkit-demo R7, R62
@@ -1802,12 +1809,12 @@ sysroot=build/obj/toolchain/sysroot
 
   run build
 
-  [[ "${output}" == *"rm -rf build/obj/xkeyboard-config"* ]]
+  [[ "${output}" == *"build --name xkeyboard-config "* ]]
   [[ ! -e build/obj/bundles/org.xkbcommon/xkb/stale ]]
   [[ "$(sha256sum build/obj/digests/xkb-data)" == "${digest}" ]]
 
   printf 'more' >>vendor/libraries/org.freedesktop.xkeyboard-config/src/symbols/us
-  touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
+  repin vendor/libraries/org.freedesktop.xkeyboard-config
   run build
   [[ "$(sha256sum build/obj/digests/xkb-data)" != "${digest}" ]]
 }
@@ -1817,13 +1824,13 @@ sysroot=build/obj/toolchain/sysroot
   library="$(sha256sum build/obj/bundles/org.xkbcommon/libxkbcommon.so.0)"
   touch vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/xkeyboard-config"* ]]
-  [[ "${output}" != *"rm -rf build/obj/xkbcommon"* ]]
+  [[ "${output}" == *"build --name xkeyboard-config "* ]]
+  [[ "${output}" != *"build --name xkbcommon "* ]]
 
   touch vendor/libraries/org.xkbcommon/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/xkbcommon"* ]]
-  [[ "${output}" != *"rm -rf build/obj/xkeyboard-config"* ]]
+  [[ "${output}" == *"build --name xkbcommon "* ]]
+  [[ "${output}" != *"build --name xkeyboard-config "* ]]
   [[ "$(sha256sum build/obj/bundles/org.xkbcommon/libxkbcommon.so.0)" == "${library}" ]]
 }
 
@@ -1874,7 +1881,7 @@ sysroot=build/obj/toolchain/sysroot
     -Wall -Werror -O2 -Isrc/org.solibre.udev -Ibuild/obj/include; do
     [[ " ${flags} " == *" ${flag} "* ]]
   done
-  [[ -f build/obj/udev/core/stand_in.o && -f build/obj/udev/core/stand_in.d ]]
+  [[ -f build/obj/udev/core/stand_in.key && -f build/obj/udev/core/stand_in.d ]]
 }
 
 # Covers: gui-toolchain R14
@@ -1887,7 +1894,7 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/udev/core/stand_in.o "* ]]
   [[ "${output}" == *"-Wl,--version-script=src/org.solibre.udev/libudev.map"* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.udev/libudev.so.1)" == "${library}" ]]
@@ -1906,12 +1913,12 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/udev/')" -eq 0 ]]
   [[ "${output}" == *"-Wl,--version-script="* ]]
 
   printf '/* edited */\n' >>src/org.solibre.udev/libudev.h
   run build
-  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/udev/')" -eq 0 ]]
   grep -qF '/* edited */' build/obj/udev/prefix/include/libudev.h
   [[ "$(sha256sum build/obj/digests/udev)" != "${digest}" ]]
 }
@@ -1923,7 +1930,7 @@ sysroot=build/obj/toolchain/sysroot
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/udev/')" -eq 0 ]]
   [[ "${output}" == *"-Wl,--version-script="* ]]
 
   run build
@@ -1934,21 +1941,21 @@ sysroot=build/obj/toolchain/sysroot
 @test "our libudev follows the toolchain's and libc++'s digests, not their remakes to the same bytes" {
   touch vendor/libraries/org.llvm.libcxx/src/.get-version
   run build
-  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/udev/')" -eq 0 ]]
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/udev/')" -eq 2 ]]
 }
 
 # Covers: gui-toolchain R14
 @test "a libc++ header that changes recompiles and relinks our libudev" {
   sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
     vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
-  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  repin vendor/libraries/org.llvm.libcxx
 
   run build
 
-  [[ "$(grep -c ' -c -o .*build/obj/udev/' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/udev/')" -eq 2 ]]
   [[ "${output}" == *"--version-script=src/org.solibre.udev/libudev.map"* ]]
 }
 
@@ -1980,9 +1987,7 @@ sysroot=build/obj/toolchain/sysroot
 
 # Runs the check of libudev's imports, with the build's own options.
 udev_imports() {
-  local kernel=build/obj/kernel
-  make _udev-imports -o "${kernel}/.config" \
-    -o "${kernel}/arch/x86/boot/bzImage" -o "${kernel}/usr/gen_init_cpio" \
+  make _udev-imports -o build/obj/stamps/kernel \
     UDEV_LINK_LIBS=-nostdlib 2>&1
 }
 
@@ -2005,7 +2010,7 @@ udev_imports() {
   bundle=build/obj/bundles/org.freedesktop.libinput
   folder=system/current/libraries/org.freedesktop.libinput/10
   [[ -f "${bundle}/libinput.so.10" ]]
-  cmp "${bundle}/libinput.so.10" "build/obj/libinput/stage/${folder}/libinput.so.10"
+  cmp "${bundle}/libinput.so.10" build/obj/libinput/prefix/libdir/libinput.so.10
   [[ "$(cat "${bundle}/COPYING")" == COPYING ]]
   cmp src/org.freedesktop.libinput/manifest.kdl "${bundle}/manifest.kdl"
   [[ -s build/obj/digests/libinput ]]
@@ -2036,7 +2041,8 @@ udev_imports() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  line="$(grep '^PKG_CONFIG_LIBDIR=' <<<"${output}" | grep libinput)"
+  line="$(grep 'PKG_CONFIG_LIBDIR=' <<<"${output}" | grep libinput)"
+  line="PKG_CONFIG_LIBDIR=${line#*PKG_CONFIG_LIBDIR=}"
   [[ "${line}" == "PKG_CONFIG_LIBDIR=${TREE}/build/obj/udev/prefix/lib/pkgconfig:${TREE}/build/obj/libevdev/prefix/lib/pkgconfig:${TREE}/build/obj/mtdev/prefix/lib/pkgconfig "* ]]
   [[ "${line}" == *"--libdir=/system/current/libraries/org.freedesktop.libinput/10"* ]]
   [[ "${line}" == *"-Wl,-rpath-link,${TREE}/build/obj/bundles/org.llvm.libcxx"* ]]
@@ -2052,12 +2058,12 @@ udev_imports() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" != *"build --name libinput "* ]]
 
   printf 'changed' >vendor/libraries/org.freedesktop.libinput/src/quirks/10-generic-keyboard.quirks
   run build
 
-  [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" != *"build --name libinput "* ]]
   [[ "$(cat "${quirk}")" == changed ]]
   [[ "$(sha256sum build/obj/bundles/org.freedesktop.libinput/libinput.so.10)" == "${library}" ]]
   [[ "$(cat build/obj/edition/libraries/org.freedesktop.libinput/10/libinput/10-generic-keyboard.quirks)" == changed ]]
@@ -2084,7 +2090,7 @@ udev_imports() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"--version-script="* ]]
-  [[ "${output}" != *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" != *"build --name libinput "* ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 
   run build
@@ -2099,22 +2105,22 @@ udev_imports() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" == *"build --name libinput "* ]]
 }
 
 # Covers: gui-toolchain R14
 @test "libevdev's and mtdev's digests each remake libinput, and libinput's remake neither" {
   printf 'int more(void) { return 2; }\n' \
     >>vendor/libraries/org.freedesktop.libevdev/src/stand_in.c
-  touch vendor/libraries/org.freedesktop.libevdev/src/.get-version
+  repin vendor/libraries/org.freedesktop.libevdev
   run build
-  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
+  [[ "${output}" == *"build --name libinput "* ]]
 
   touch vendor/libraries/org.freedesktop.libinput/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
-  [[ "${output}" != *"rm -rf build/obj/libevdev"* ]]
-  [[ "${output}" != *"rm -rf build/obj/mtdev"* ]]
+  [[ "${output}" == *"build --name libinput "* ]]
+  [[ "${output}" != *"build --name libevdev "* ]]
+  [[ "${output}" != *"build --name mtdev "* ]]
 }
 
 # Covers: gui-toolchain R14
@@ -2139,7 +2145,7 @@ udev_imports() {
   tree="$(cd build/obj/libinput/prefix && find include -type f | LC_ALL=C sort | xargs sha256sum)"
   printf 'int more(void) { return 2; }\n' \
     >>vendor/libraries/org.freedesktop.libinput/src/stand_in.c
-  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  repin vendor/libraries/org.freedesktop.libinput
 
   run build
 
@@ -2153,7 +2159,7 @@ udev_imports() {
   digest="$(sha256sum build/obj/digests/freetype)"
   printf 'int more(void) { return 2; }\n' \
     >>vendor/libraries/org.freetype/src/stand_in.c
-  touch vendor/libraries/org.freetype/src/.get-version
+  repin vendor/libraries/org.freetype
 
   run build
 
@@ -2194,8 +2200,8 @@ udev_imports() {
     [[ "${flags}" == *"-DSOLIBRE_GUI_FONT_${prefix}_BUNDLE='\"${entry#*:}\"'"* ]]
     [[ "${flags}" == *"-DSOLIBRE_GUI_FONT_${prefix}_FILE='\"${file}\"'"* ]]
   done
-  [[ -f build/obj/gui-check/main.o && -f build/obj/gui-check/main.d ]]
-  [[ -f build/obj/gui-check/sys/other.o ]]
+  [[ -f build/obj/gui-check/main.key && -f build/obj/gui-check/main.d ]]
+  [[ -f build/obj/gui-check/sys/other.key ]]
 }
 
 # Covers: gui-toolchain R14
@@ -2207,9 +2213,9 @@ udev_imports() {
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/gui-check/sys/other.o "* ]]
-  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/gui-check.key"* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.gui-check/gui-check)" == "${program}" ]]
   [[ "$(sha256sum build/solibre.img)" == "${disk}" ]]
 
@@ -2221,18 +2227,18 @@ udev_imports() {
 @test "gui-check follows its libraries' digests: new bytes in libinput relink it and rebuild the image, the same bytes do not" {
   touch vendor/libraries/org.freedesktop.libinput/src/.get-version
   run build
-  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
-  [[ "${output}" != *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
-  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 0 ]]
+  [[ "${output}" == *"build --name libinput "* ]]
+  [[ "${output}" != *"link --program build/obj/stamps/gui-check.key"* ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/gui-check/')" -eq 0 ]]
 
   printf 'int input_more(void) { return 2; }\n' \
     >>vendor/libraries/org.freedesktop.libinput/src/stand_in.c
-  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  repin vendor/libraries/org.freedesktop.libinput
   run build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
-  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" == *"link --program build/obj/stamps/gui-check.key"* ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/gui-check/')" -eq 2 ]]
   [[ "${output}" == *mkfs.erofs* ]]
 
   run build
@@ -2243,23 +2249,23 @@ udev_imports() {
 @test "gui-check follows the digests of the toolchain, libc++ and the libraries it links, not their remakes to the same bytes" {
   touch vendor/libraries/org.llvm.libcxx/src/.get-version
   run build
-  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 0 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/gui-check/')" -eq 0 ]]
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
-  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 2 ]]
-  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/gui-check/')" -eq 2 ]]
+  [[ "${output}" == *"link --program build/obj/stamps/gui-check.key"* ]]
 }
 
 # Covers: gui-toolchain R14
 @test "a libc++ header that changes recompiles and relinks gui-check" {
   sed -i 's|include/c++/v1/vector|include/c++/v1/vector ${prefix}/include/c++/v1/array|' \
     vendor/libraries/org.llvm.libcxx/src/runtimes/CMakeLists.txt
-  touch vendor/libraries/org.llvm.libcxx/src/.get-version
+  repin vendor/libraries/org.llvm.libcxx
 
   run build
 
-  [[ "$(grep -c ' -c -o .*build/obj/gui-check/' <<<"${output}")" -eq 2 ]]
-  [[ "${output}" == *"-o build/obj/bundles/org.solibre.gui-check/gui-check.new"* ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/gui-check/')" -eq 2 ]]
+  [[ "${output}" == *"link --program build/obj/stamps/gui-check.key"* ]]
 }
 
 # Covers: gui-toolchain R14
@@ -2302,11 +2308,11 @@ udev_imports() {
   for flag in -std=c++23 -fno-exceptions -fno-rtti -Isrc/org.solibre.kdl; do
     [[ "${flags}" == *"${flag}"* ]]
   done
-  [[ -f build/obj/kdl/core/parser.o && -f build/obj/kdl/core/parser.d ]]
-  [[ -f build/obj/kdl/core/other.o ]]
+  [[ -f build/obj/kdl/core/parser.key && -f build/obj/kdl/core/parser.d ]]
+  [[ -f build/obj/kdl/core/other.key ]]
   run ar t build/obj/kdl/libkdl.a
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *parser.o* && "${output}" == *other.o* ]]
+  [[ "$(wc -l <<<"${output}")" -ge 2 ]]
 }
 
 # Covers: display-core R55
@@ -2325,9 +2331,9 @@ udev_imports() {
   run make _kdl 2>&1
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/kdl/core/other.o "* ]]
-  [[ "${output}" == *"build/obj/kdl/libkdl.a.new"* ]]
+  [[ "${output}" == *"link --program build/obj/kdl/libkdl.key"* ]]
   [[ "$(sha256sum build/obj/kdl/libkdl.a)" == "${archive}" ]]
 
   run make _kdl 2>&1
@@ -2356,11 +2362,11 @@ udev_imports() {
   for flag in -std=c++23 -fno-exceptions -fno-rtti -Isrc/org.solibre.service-kit; do
     [[ "${flags}" == *"${flag}"* ]]
   done
-  [[ -f build/obj/service-kit/kit/seqpacket.o && -f build/obj/service-kit/kit/seqpacket.d ]]
-  [[ -f build/obj/service-kit/kit/other.o ]]
+  [[ -f build/obj/service-kit/kit/seqpacket.key && -f build/obj/service-kit/kit/seqpacket.d ]]
+  [[ -f build/obj/service-kit/kit/other.key ]]
   run ar t build/obj/service-kit/libservicekit.a
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *seqpacket.o* && "${output}" == *other.o* ]]
+  [[ "$(wc -l <<<"${output}")" -ge 2 ]]
 }
 
 # Covers: config-server R59
@@ -2379,9 +2385,9 @@ udev_imports() {
   run make _service-kit 2>&1
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/service-kit/kit/other.o "* ]]
-  [[ "${output}" == *"build/obj/service-kit/libservicekit.a.new"* ]]
+  [[ "${output}" == *"link --program build/obj/service-kit/libservicekit.key"* ]]
   [[ "$(sha256sum build/obj/service-kit/libservicekit.a)" == "${archive}" ]]
 
   run make _service-kit 2>&1
@@ -2414,7 +2420,7 @@ udev_imports() {
   run display_core
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"-c -o build/obj/service-kit/kit/seqpacket.o "* ]]
-  [[ "${output}" == *"display-core.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/display-core.key"* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" != "${core}" ]]
 }
 
@@ -2429,12 +2435,12 @@ udev_imports() {
     [[ "${flags}" == *"${flag}"* ]]
   done
   for object in core/client core/other sys/engine; do
-    [[ -f "build/obj/config/${object}.o" && -f "build/obj/config/${object}.d" ]]
+    [[ -f "build/obj/config/${object}.key" && -f "build/obj/config/${object}.d" ]]
   done
   run ar t build/obj/config/libconfig.a
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *client.o* && "${output}" == *other.o* ]]
-  [[ "${output}" == *engine.o* ]]
+  [[ "$(wc -l <<<"${output}")" -ge 2 ]]
+  [[ "$(wc -l <<<"${output}")" -ge 3 ]]
   [[ -x build/obj/config/link-app ]]
   run make -n -W tests/org.solibre.config/link/app.cc _config
   [[ "${output}" == *"build/obj/config/libconfig.a build/obj/service-kit/libservicekit.a -nostdlib++ -lc++"* ]]
@@ -2459,9 +2465,9 @@ udev_imports() {
   run config_app
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/config/sys/engine.o "* ]]
-  [[ "${output}" == *"build/obj/config/libconfig.a.new"* ]]
+  [[ "${output}" == *"link --program build/obj/config/libconfig.key"* ]]
   [[ "$(sha256sum build/obj/config/libconfig.a)" == "${archive}" ]]
 
   run config_app
@@ -2509,12 +2515,12 @@ udev_imports() {
     [[ "${flags}" == *"${flag}"* ]]
   done
   for object in drawing/shape render/paint text/face; do
-    [[ -f "build/obj/display-graphics/${object}.o" ]]
+    [[ -f "build/obj/display-graphics/${object}.key" ]]
     [[ -f "build/obj/display-graphics/${object}.d" ]]
   done
   run ar t build/obj/display-graphics/libdisplay-graphics.a
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *shape.o* && "${output}" == *paint.o* && "${output}" == *face.o* ]]
+  [[ "$(wc -l <<<"${output}")" -ge 3 ]]
   run make -n -W src/org.solibre.display/display-core/main.cc _display-core
   [[ "${output}" == *"build/obj/display-graphics/libdisplay-graphics.a"* ]]
 }
@@ -2535,9 +2541,9 @@ udev_imports() {
   run display_core
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/display-graphics/render/paint.o "* ]]
-  [[ "${output}" == *"libdisplay-graphics.a.new"* ]]
+  [[ "${output}" == *"link --program build/obj/display-graphics/libdisplay-graphics.key"* ]]
   [[ "$(sha256sum build/obj/display-graphics/libdisplay-graphics.a)" == "${archive}" ]]
 
   run display_core
@@ -2554,7 +2560,7 @@ udev_imports() {
 
   [[ "${status}" -eq 0 ]]
   [[ "$(sha256sum build/obj/display-graphics/libdisplay-graphics.a)" != "${archive}" ]]
-  [[ "${output}" == *"display-core.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/display-core.key"* ]]
 
   rm build/obj/display-graphics/libdisplay-graphics.a
   run make _display-graphics 2>&1
@@ -2575,7 +2581,7 @@ udev_imports() {
   for object in main core/policy sys/other helper-common/core/lines \
     helper-common/sys/serve shared/devices shared/runtime_layout \
     shared/transport; do
-    [[ -f "build/obj/device-helper/${object}.o" ]]
+    [[ -f "build/obj/device-helper/${object}.key" ]]
     [[ -f "build/obj/device-helper/${object}.d" ]]
   done
   [[ -x build/obj/bundles/org.solibre.display/device-helper ]]
@@ -2605,18 +2611,18 @@ udev_imports() {
   touch src/org.solibre.display/device-helper/sys/other.cc
   run device_helper
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/device-helper/sys/other.o "* ]]
-  [[ "${output}" == *"device-helper.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/device-helper.key"* ]]
 
   touch src/org.solibre.display/helper-common/sys/serve.cc
   run device_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/device-helper/helper-common/sys/serve.o "* ]]
 
   touch src/org.solibre.display/shared/transport.cc
   run device_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/device-helper/shared/transport.o "* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/device-helper)" == "${program}" ]]
 
@@ -2634,7 +2640,7 @@ udev_imports() {
   run display_core
   no_steps
   run device_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 2 ]]
 
   touch src/org.solibre.display/process-helper/sys/other.cc
   run device_helper
@@ -2671,10 +2677,10 @@ udev_imports() {
   done
   for object in main core/processes sys/other helper-common/core/lines \
     helper-common/sys/serve shared/runtime_layout shared/transport; do
-    [[ -f "build/obj/process-helper/${object}.o" ]]
+    [[ -f "build/obj/process-helper/${object}.key" ]]
     [[ -f "build/obj/process-helper/${object}.d" ]]
   done
-  [[ ! -e build/obj/process-helper/shared/devices.o ]]
+  [[ ! -e build/obj/process-helper/shared/devices.key ]]
   [[ -x build/obj/bundles/org.solibre.display/process-helper ]]
   run make -n -W src/org.solibre.display/process-helper/main.cc _process-helper
   [[ "${output}" == *" -nostdlib++ -lc++"* ]]
@@ -2702,18 +2708,18 @@ udev_imports() {
   touch src/org.solibre.display/process-helper/sys/other.cc
   run process_helper
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/process-helper/sys/other.o "* ]]
-  [[ "${output}" == *"process-helper.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/process-helper.key"* ]]
 
   touch src/org.solibre.display/helper-common/sys/serve.cc
   run process_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/process-helper/helper-common/sys/serve.o "* ]]
 
   touch src/org.solibre.display/shared/transport.cc
   run process_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/process-helper/shared/transport.o "* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/process-helper)" == "${program}" ]]
 
@@ -2730,7 +2736,7 @@ udev_imports() {
   run device_helper
   no_steps
   run process_helper
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
 
   touch src/org.solibre.display/device-helper/sys/other.cc
   run process_helper
@@ -2764,7 +2770,7 @@ udev_imports() {
     [[ "${flags}" == *"${flag}"* ]]
   done
   for object in main core/scene sys/other shared/devices; do
-    [[ -f "build/obj/display-worker/${object}.o" ]]
+    [[ -f "build/obj/display-worker/${object}.key" ]]
   done
   [[ -f build/obj/sandbox-musl/libsandbox.a ]]
   [[ -x build/obj/bundles/org.solibre.display/display-worker ]]
@@ -2783,7 +2789,7 @@ udev_imports() {
   touch src/org.solibre.display/display-worker/sys/other.cc
   run display_worker
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/display-worker/sys/other.o "* ]]
 }
 
@@ -2796,7 +2802,7 @@ udev_imports() {
     [[ "${flags}" == *"${flag}"* ]]
   done
   for object in main core/other shared/devices; do
-    [[ -f "build/obj/test-client/${object}.o" ]]
+    [[ -f "build/obj/test-client/${object}.key" ]]
   done
   [[ -x build/obj/bundles/org.solibre.display/test-client ]]
   run make -n -W src/org.solibre.display/test-client/main.cc _test-client
@@ -2813,7 +2819,7 @@ udev_imports() {
   touch src/org.solibre.display/test-client/core/other.cc
   run test_client
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/test-client/core/other.o "* ]]
 }
 
@@ -2823,7 +2829,7 @@ udev_imports() {
   run display_worker
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"-c -o build/obj/sandbox-musl/core/filter.o "* ]]
-  [[ "${output}" == *"display-worker.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/display-worker.key"* ]]
 }
 
 # Covers: display-core R9, R10, R12, R17, R47
@@ -2835,7 +2841,7 @@ udev_imports() {
     [[ " ${flags} " == *" ${flag} "* ]]
   done
   for object in main core/stats sys/other shared/devices; do
-    [[ -f "build/obj/display/${object}.o" ]]
+    [[ -f "build/obj/display/${object}.key" ]]
     [[ -f "build/obj/display/${object}.d" ]]
   done
   [[ -x build/obj/bundles/org.solibre.display/display-core ]]
@@ -2861,19 +2867,19 @@ udev_imports() {
   touch src/org.solibre.display/display-core/sys/other.cc
   run display_core
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/display/sys/other.o "* ]]
-  [[ "${output}" == *"display-core.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/display-core.key"* ]]
 
   touch src/org.solibre.display/shared/devices.cc
   run display_core
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/display/shared/devices.o "* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" == "${program}" ]]
 
   touch src/org.solibre.kdl/core/other.cc
   run display_core
-  [[ "$(grep -c ' -c -o ' <<<"${output}")" -eq 1 ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o ')" -eq 1 ]]
   [[ "${output}" == *"-c -o build/obj/kdl/core/other.o "* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" == "${program}" ]]
 
@@ -2890,7 +2896,7 @@ udev_imports() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"-c -o build/obj/kdl/core/parser.o "* ]]
-  [[ "${output}" == *"display-core.new"* ]]
+  [[ "${output}" == *"link --program build/obj/stamps/display-core.key"* ]]
   [[ "$(sha256sum build/obj/bundles/org.solibre.display/display-core)" != "${program}" ]]
 }
 
@@ -2915,17 +2921,17 @@ udev_imports() {
 @test "the display core's link follows the libraries' digests, not their remakes to the same bytes, and no object follows them" {
   touch vendor/libraries/org.freedesktop.libinput/src/.get-version
   run display_core
-  [[ "${output}" == *"rm -rf build/obj/libinput"* ]]
-  [[ "$(grep -c ' -c -o .*build/obj/display/' <<<"${output}")" -eq 0 ]]
-  [[ "${output}" != *"display-core.new"* ]]
+  [[ "${output}" == *"build --name libinput "* ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/display/')" -eq 0 ]]
+  [[ "${output}" != *"link --program build/obj/stamps/display-core.key"* ]]
 
   printf 'int input_more(void) { return 2; }\n' \
     >>vendor/libraries/org.freedesktop.libinput/src/stand_in.c
-  touch vendor/libraries/org.freedesktop.libinput/src/.get-version
+  repin vendor/libraries/org.freedesktop.libinput
   run display_core
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c ' -c -o .*build/obj/display/' <<<"${output}")" -eq 0 ]]
-  [[ "${output}" == *"display-core.new"* ]]
+  [[ "$(grep tools.store <<<"${output}" | grep -c ' -c -o .*build/obj/display/')" -eq 0 ]]
+  [[ "${output}" == *"link --program build/obj/stamps/display-core.key"* ]]
 }
 
 # Covers: display-core R47

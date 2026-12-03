@@ -225,6 +225,58 @@ def test_a_failed_compile_publishes_nothing_and_passes_the_status_on(
     assert list((unit.store / "stage").iterdir()) == []
 
 
+def test_objects_prints_the_object_file_of_each_unit(
+    unit: Unit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unit.compile()
+    capsys.readouterr()
+    other = unit.work / "other.key"
+    unit.source.write_text("int other;\n", encoding="utf-8")
+    unit.key_file = other
+    unit.deps = unit.work / "other.d"
+    unit.compile()
+    capsys.readouterr()
+
+    status = main(
+        [
+            "--store",
+            str(unit.store),
+            "objects",
+            str(unit.work / "worker.key"),
+            str(other),
+        ]
+    )
+
+    first = entries.entry_path(
+        unit.store, "objects", (unit.work / "worker.key").read_text().strip()
+    )
+    second = entries.entry_path(unit.store, "objects", unit.key())
+    assert status == 0
+    assert capsys.readouterr().out.splitlines() == [
+        str(first / f"{(unit.work / 'worker.key').read_text().strip()}.o"),
+        str(second / f"{unit.key()}.o"),
+    ]
+
+
+def test_objects_of_a_key_with_no_entry_is_a_usage_error(
+    unit: Unit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    unit.key_file.write_text("0" * 64 + "\n", encoding="utf-8")
+
+    status = main(["--store", str(unit.store), "objects", str(unit.key_file)])
+
+    assert status == 2
+    assert "names no object in the store" in capsys.readouterr().err
+
+
+def test_objects_with_no_unit_is_a_usage_error(
+    unit: Unit, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--store", str(unit.store), "objects"]) == 2
+
+    assert capsys.readouterr().err.startswith("store: usage: objects")
+
+
 def test_a_compiler_that_cannot_run_fails_with_127(
     unit: Unit, capsys: pytest.CaptureFixture[str]
 ) -> None:

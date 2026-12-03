@@ -65,12 +65,12 @@ break_paths_file() {
 
   run make -C "${work}" --dry-run --print-data-base _paths
 
-  grep -qE '^build/obj/init/%\.o: .*build/obj/init-flags' <<<"${output}"
+  grep -qE '^build/obj/init/%\.key: .*build/obj/init-flags' <<<"${output}"
 }
 
 # Covers: filesystem-hierarchy R6
 @test "the init object rule writes a phony target for each header" {
-  run grep -c -e 'INIT_CC) -MMD -MP' Makefile
+  run grep -c -e '"-MMD", "-MP", "-MF"' tools/store/units.py
   [[ "${output}" -eq 1 ]]
 }
 

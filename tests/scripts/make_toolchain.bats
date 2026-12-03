@@ -62,7 +62,7 @@ teardown() {
 }
 
 # Covers: gui-toolchain R14, R35
-@test "a library with a folder outside its prefix is read from the staged tree, the others from their prefix" {
+@test "a library with a folder outside its prefix is read from its entry's libdir, the others from their prefix" {
   printf '_built:\n\t@echo $(FREETYPE_BUILT)\n\t@echo $(LIBINPUT_BUILT)\n\t@echo $(LIBINPUT_LIBDIR)\n' \
     >"${work}/probe.mk"
 
@@ -70,7 +70,7 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${lines[0]}" == "${work}/build/obj/freetype/prefix/lib/libfreetype.so.6" ]]
-  [[ "${lines[1]}" == "${work}/build/obj/libinput/stage/system/current/libraries/org.freedesktop.libinput/10/libinput.so.10" ]]
+  [[ "${lines[1]}" == "${work}/build/obj/libinput/prefix/libdir/libinput.so.10" ]]
   [[ "${lines[2]}" == /system/current/libraries/org.freedesktop.libinput/10 ]]
 }
 

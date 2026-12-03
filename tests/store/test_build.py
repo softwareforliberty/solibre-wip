@@ -1,6 +1,6 @@
 """The store's build command: a native or target build, made once by its key."""
 
-# Covers: shared-store R19, R20
+# Covers: shared-store R19, R20, R43, R44
 from __future__ import annotations
 
 import os
@@ -289,6 +289,24 @@ def test_a_failed_build_after_a_good_one_leaves_the_good_entry_and_link(
 
     assert entries.find(build.store, "builds", first) is not None
     assert build.key() == first
+
+
+def test_the_command_keeps_the_descriptors_it_was_started_with(
+    build: Build, tmp_path: Path
+) -> None:
+    # make passes its jobserver on in two descriptors; a sub-make in the
+    # command must find them, or it builds one job at a time.
+    reader, writer = os.pipe()
+    os.set_inheritable(reader, True)
+    seen = tmp_path / "seen"
+    script = f'[ -e /proc/self/fd/{reader} ] && echo open >"{seen}"\n' + SCRIPT
+    try:
+        assert build.run(script=script) == 0
+    finally:
+        os.close(reader)
+        os.close(writer)
+
+    assert seen.read_text(encoding="utf-8").strip() == "open"
 
 
 @pytest.mark.subprocess

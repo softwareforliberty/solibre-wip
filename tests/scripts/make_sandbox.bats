@@ -12,7 +12,8 @@ setup() {
   mkdir -p "${work}/src/org.solibre.sandbox/core"
   printf '#include "../sandbox.h"\nint sandbox_probe(void) { return SANDBOX_MAX_RULES; }\n' \
     >"${work}/src/org.solibre.sandbox/core/probe.c"
-  object=build/obj/sandbox/core/probe.o
+  object=build/obj/sandbox/core/probe.key
+  object_file=build/obj/sandbox/core/probe.o
 }
 
 teardown() {
@@ -29,8 +30,9 @@ teardown() {
 
 @test "the object is for x86-64" {
   make -C "${work}" _headers "${object}"
+  stored="$(cd "${work}" && /opt/solibre-python/bin/python -m tools.store --store /store objects "${object}")"
 
-  run x86_64-linux-gnu-objdump -f "${work}/${object}"
+  run x86_64-linux-gnu-objdump -f "${stored}"
 
   [[ "${output}" == *"elf64-x86-64"* ]]
 }
@@ -43,7 +45,7 @@ teardown() {
 
   touch -d 2030-01-01 "${work}/src/org.solibre.sandbox/sandbox.h"
   run make -C "${work}" _headers "${object}"
-  [[ "${output}" == *" -c -o ${object} "* ]]
+  [[ "${output}" == *" -c -o ${object_file} "* ]]
 }
 
 # Covers: process-identities R15
@@ -52,7 +54,7 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   run ar t "${work}/build/obj/sandbox/libsandbox.a"
-  [[ "${output}" == $'filter.o\npaths.o\nsandbox.o\npaths.o' ]]
+  [[ "$(wc -l <<<"${output}")" -eq 4 ]]
 }
 
 # Covers: process-identities R15

@@ -265,6 +265,55 @@ def test_an_archive_and_a_program_of_alike_inputs_are_two_entries(
     assert program.key() != first
 
 
+def test_an_archive_made_by_another_archiver_is_another_entry(
+    program: Program,
+) -> None:
+    program.link(archive=True)
+    first = program.key()
+    with program.archiver.open("a", encoding="utf-8") as handle:
+        handle.write("# a new build of the archiver\n")
+
+    program.link(archive=True)
+
+    assert program.key() != first
+    assert program.links() == 2
+
+
+def test_a_shared_library_is_a_program_linked_with_shared(program: Program) -> None:
+    program.link()
+    first = program.key()
+
+    assert program.link("-shared", "-Wl,-soname,libx.so.1") == 0
+
+    assert program.key() != first
+    assert program.entry().is_dir()
+
+
+def test_a_program_linked_with_another_linker_is_another_entry(
+    program: Program,
+) -> None:
+    linker = program.tmp_path / "bin" / "stubld"
+    linker.write_text("#!/bin/sh\necho ld one\n", encoding="utf-8")
+    linker.chmod(0o755)
+    program.link(f"--ld-path={linker}")
+    first = program.key()
+    linker.write_text("#!/bin/sh\necho ld two\n", encoding="utf-8")
+
+    program.link(f"--ld-path={linker}")
+
+    assert program.key() != first
+    assert program.links() == 2
+
+
+def test_a_linker_that_cannot_run_is_a_failed_link(
+    program: Program, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = program.tmp_path / "nowhere" / "ld"
+
+    assert program.link(f"--ld-path={missing}") == 127
+    assert "cannot run" in capsys.readouterr().err
+
+
 def test_a_failed_link_publishes_nothing_and_passes_the_status_on(
     program: Program, monkeypatch: pytest.MonkeyPatch
 ) -> None:

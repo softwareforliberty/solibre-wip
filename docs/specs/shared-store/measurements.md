@@ -78,3 +78,12 @@ Run by hand with a scratch volume `myfoss-os-run-f3-p<pid>$S` (removed after), i
 - **Size of `vendor/` in the store:** 4,463,172 KB (4.26 GB) for the 23 folders, once for every checkout (the base kept about 4.3 GB a checkout).
 - **Pristine and read-only:** one container with the 23 folders mounted by `vendor-folders.sh --mounts`: `python -m tools.vendortree check vendor/*/*/src` exit 0, and `touch vendor/kernel/org.kernel.linux/src/x` fails with `Read-only file system`.
 - **Tidy cache:** one container copied each file of `myfoss-os-tidy-cache` (read-only) that `tidy-cache/` lacked into it: 983 files, 33 MB on both sides, none missing after. The old volume stays for `scripts/migrate-store`.
+
+## Target builds and our bundles (entries 33 to 39), 2026-12-03
+
+By hand, `make build` in this worktree's work volume, against the store the gate had warmed:
+
+- **First `make build` with every target build and every bundle object keyed:** 20 `store build` runs (kernel, kernel-headers, musl, toolchain, libc++, bash, toybox, FreeType, HarfBuzz, libevdev, xkbcommon, mtdev, libinput, libunibreak, SheenBidi, xkeyboard-config, four font bundles), about 8 minutes in all; `build/bzImage` kept its time, as its bytes were the same (R45).
+- **Second `make build`, nothing changed:** 3.2 s, no `store` command run, no file under `build/` rewritten (`build/solibre.img` kept its time).
+- **One line added to `config/kernel.config`:** `make build` ran `store build --name kernel` and no other: 4 min 12 s (the whole kernel from an empty build tree, R44).
+- **That line removed again:** 4.2 s, the first entry hit (`store build --name kernel` ran, built nothing).
