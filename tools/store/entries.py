@@ -145,6 +145,8 @@ def staged(store: Path, name: str) -> Iterator[Path]:
     folder = store / STAGE
     folder.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=folder))
+    # mkdtemp makes it private; a program in an entry runs as other users.
+    stage.chmod(0o755)
     previous = signal.signal(signal.SIGTERM, _terminate)
     try:
         yield stage

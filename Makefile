@@ -55,15 +55,18 @@ OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
 # The gate's long-lived container for its quick checks (gate-speed R8).
 GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
 OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
+# The store of what the builds make once, one for every checkout (shared-store
+# R16), mounted in every container.
+STORE_VOLUME := -v myfoss-os-store:/store
 # The name of a target's container, which says why it exists (gate-speed
 # R15), as scripts/container-name.sh forms it: after the target, with the
 # recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It and
 # the DOCKER variables are deferred (=) so each recipe names its own target.
 container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
 DOCKER    = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
-    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(IMAGE)
+    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
 DOCKER_IT = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm -it --name $(container_name) \
-    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(IMAGE)
+    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
 
 # The job count of the build: `make build JOBS=4`, or JOBS=4 in the
 # environment. Empty means a job for each processor of the container.
@@ -933,12 +936,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .SECONDEXPANSION:
 
-    # Every test program is built the same way, one compile per source into an
-    # object under TEST_OBJ, then linked, so a run recompiles only the objects
-    # whose source, header or flags changed. The gate builds them with GCC; the
-    # audit builds one at a time with Clang and Mull's plugin (TEST_CC), which
-    # needs one compile per source. TEST_PROGRAMS picks some. A program is
-    # named <kind>/test_<name>, so it also names its place under TEST_OBJ.
+    # Every test program is built the same way: each source compiles once for
+    # a kind of program, into the store, and the kind's programs are linked
+    # there, so a run builds only what the store lacks or what changed, whoever
+    # built the rest (shared-store R16, R21, R22). The gate builds them with
+    # GCC; the audit builds one at a time with Clang and Mull's plugin
+    # (TEST_CC), which needs one compile per source. TEST_PROGRAMS picks some.
+    # A program is named <kind>/test_<name>, so it also names its place under
+    # TEST_OBJ.
     TEST_CC ?= gcc
     ALL_TEST_PROGRAMS := $(addprefix core/test_,$(CORE_TESTS)) \
         $(addprefix sys/test_,$(SYS_TESTS)) \
@@ -948,78 +953,81 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # What else decides how the Mull plugin instruments a program (its config,
     # its version), set by the audit; empty for the gate.
     TEST_CC_KEY ?=
-    # What the compiler says about itself, so a new build of it recompiles
-    # what the old one compiled even when its command stays the same.
+    # What the compiler says about itself, so a new build of it compiles
+    # again what the old one compiled even when its command stays the same.
     TEST_CC_ID := $(shell $(firstword $(TEST_CC)) --version 2>&1)
     TEST_CXX_ID := $(shell $(firstword $(TEST_CXX)) --version 2>&1)
 
-    # The compiler, its flags and the key in a file per program, so that
-    # changing any of them recompiles that program's objects, and one compiler
+    # The store's command, which every compile, link and counter folder goes
+    # through. Only it writes the store.
+    STORE ?= /store
+    STORE_TOOL = $(PYBIN)/python -m tools.store --store $(STORE)
+
+    # The kinds of program, and a program's units: a unit is a source compiled
+    # for a kind, named <kind>.objs/<source without .c or .cc>.key after the
+    # key file the store's compile writes there.
+    test_kinds = $(sort $(foreach p,$(ALL_TEST_PROGRAMS),$(call test_kind,$(p))))
+    unit_key = $(TEST_OBJ)/$(1).objs/$(patsubst %.cc,%,$(patsubst %.c,%,$(2))).key
+    test_units = $(foreach s,$(call test_sources,$(1)), \
+        $(call unit_key,$(call test_kind,$(1)),$(s)))
+    ALL_UNITS := $(sort $(foreach p,$(ALL_TEST_PROGRAMS),$(call test_units,$(p))))
+
+    # The compiler, its flags and the key in a file per kind, so that
+    # changing any of them builds that kind's units again, and one compiler
     # never links another's objects. Make writes the file while expanding the
     # recipe, so its folder comes first.
-    $(addprefix $(TEST_OBJ)/,core sys steps sandbox-core sandbox-sys \
-        $(CXX_TEST_KINDS)):
-	mkdir -p $@
-
-    # The pruning comes before any compile (every object waits for its
-    # program's flags file), so a parallel build never has it delete what a
-    # compile is writing. The audit builds one program at a time in a folder
-    # of its own and prunes none (PRUNE_BEFORE_BUILD is empty there).
+    # The pruning comes before any compile (every unit waits for its kind's
+    # flags file), so a parallel build never has it delete what a compile is
+    # writing. The audit builds one program at a time in a folder of its own
+    # and prunes none (PRUNE_BEFORE_BUILD is empty there).
     PRUNE_BEFORE_BUILD ?= _prune-tests
-    TEST_CC_FILES := $(addsuffix .cc,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
-
-    test_flags = $(call test_compile,$(1)) $(call test_dep_flags,$(1)) \
+    test_flags = $(call test_compile,$(1)) $(call test_cppflags,$(1)) \
         $(TEST_CC_KEY) $(call test_compiler_id,$(1))
-    test_kind_dir = $(TEST_OBJ)/$(call test_kind,$*)
-    $(TEST_CC_FILES): $(TEST_OBJ)/%.cc: FORCE | $(PRUNE_BEFORE_BUILD) $$(test_kind_dir)
+    KIND_FLAGS := $(addprefix $(TEST_OBJ)/,$(addsuffix .flags,$(test_kinds)))
+    $(KIND_FLAGS): $(TEST_OBJ)/%.flags: FORCE | $(PRUNE_BEFORE_BUILD) $(TEST_OBJ)
 	$(file >$@.new,$(call test_flags,$*))
 	$(INSTALL_NEW)
 
     # What a program is linked from, in a file per program, installed only when
-    # it changed: a program whose objects or libraries change relinks, and so
+    # it changed: a program whose units or libraries change links again, and so
     # does one that drops a prerequisite, which no newer file would show.
+    test_link_command = $(call test_compile,$(1)) \
+        $(if $(call is_cxx,$(1)),$(TEST_CXX_LINK))
     TEST_LINK_FILES := $(addsuffix .link,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
+    test_kind_dir = $(TEST_OBJ)/$(call test_kind,$*)
+    $(addprefix $(TEST_OBJ)/,$(test_kinds)):
+	mkdir -p $@
+
     $(TEST_LINK_FILES): $(TEST_OBJ)/%.link: FORCE | $(PRUNE_BEFORE_BUILD) $$(test_kind_dir)
-	$(file >$@.new,$(call test_objs,$*) $(CXX_LIBS_$(call test_kind,$*)))
+	$(file >$@.new,$(call test_link_command,$*) $(call test_units,$*) $(CXX_LIBS_$(call test_kind,$*)))
 	$(INSTALL_NEW)
 
-    # An object is named <program>.objs/<source without .c or .cc>.o.
-    objs_program = $(word 1,$(subst .objs/, ,$(1)))
-    objs_source = $(addsuffix \
-        $(if $(call is_cxx,$(call objs_program,$(1))),.cc,.c), \
+    # What a unit depends on, expanded in its rule (secondary expansion): its
+    # source, its kind's headers and flags file. The headers its last build
+    # read come from its .d file, and its entry in the store from its
+    # .entry.d file, whose empty rule below makes a unit whose entry was
+    # trimmed away a unit to build again (R22).
+    unit_kind = $(word 1,$(subst .objs/, ,$(1)))
+    unit_source = $(addsuffix $(if $(call is_cxx,$(call unit_kind,$(1))),.cc,.c), \
         $(word 2,$(subst .objs/, ,$(1))))
-    test_objs = $(patsubst %.cc,$(TEST_OBJ)/$(1).objs/%.o, \
-        $(patsubst %.c,$(TEST_OBJ)/$(1).objs/%.o,$(call test_sources,$(1))))
+    unit_deps = $(call unit_source,$*) $(call test_deps,$(call unit_kind,$*)) \
+        $(TEST_OBJ)/$(call unit_kind,$*).flags
+    unit_command = $(call test_compile,$(call unit_kind,$*)) \
+        $(call test_cppflags,$(call unit_kind,$*)) -c -o $(@:.key=.o) $<
+    $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(unit_deps) | $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
+	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') -- $(unit_command)
 
-    # What an object depends on, expanded in its rule (secondary expansion):
-    # its source, the headers of its program and the program's flags file.
-    object_deps = $(call objs_source,$*) \
-        $(call test_deps,$(call objs_program,$*)) \
-        $(TEST_OBJ)/$(call objs_program,$*).cc
+    PROGRAM_KEYS := $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
+    $(PROGRAM_KEYS): $(TEST_OBJ)/%.key: $$(call test_units,$$*) $(TEST_OBJ)/%.link
+	@$(STORE_TOOL) link --program $@ --exe $(TEST_OBJ)/$* -- $(call test_link_command,$*) -o $(TEST_OBJ)/$* $(call test_units,$*) $(CXX_LIBS_$(call test_kind,$*))
 
-    # The core is portable C with no I/O, so its tests take no flags. An edge
-    # is tested only where it can run safely in a temporary directory.
-    object_program = $(call objs_program,$*)
-    test_object_flags = $(call test_cppflags,$(1)) $(call test_dep_flags,$(1))
-
-    # With CCACHE_DIR set, as the gate's and scripts/test-one's containers set
-    # it to the compiler cache every checkout shares, each test object is
-    # compiled through ccache, so one another checkout already compiled comes
-    # from the cache (gate-speed R10). The compiler's identity, read above,
-    # stays the compiler's own.
-    TEST_LAUNCHER ?= $(if $(CCACHE_DIR),ccache)
-    $(TEST_OBJ)/%.o: $$(object_deps) | $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
-	mkdir -p $(dir $@)
-	$(TEST_LAUNCHER) $(call test_compile,$(object_program)) $(call test_object_flags,$(object_program)) -c -o $@ $<
-
-    -include $(foreach p,$(ALL_TEST_PROGRAMS), \
-        $(patsubst %.o,%.d,$(call test_objs,$(p))))
-
-    $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)): $(TEST_OBJ)/%: $$(call test_objs,$$*) $(TEST_OBJ)/%.link
-	$(call test_compile,$*) $(if $(call is_cxx,$*),$(TEST_CXX_LINK)) -o $@ $(filter %.o,$^) $(CXX_LIBS_$(call test_kind,$*))
+    -include $(patsubst %.key,%.d,$(ALL_UNITS)) \
+        $(patsubst %.key,%.entry.d,$(ALL_UNITS) $(PROGRAM_KEYS))
+    $(STORE)/%:
+	@:
 
     .PHONY: _c-test-programs
-    _c-test-programs: $(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS))
+    _c-test-programs: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS)))
 
     # Drops what the programs left behind: the coverage counters, which add up
     # from run to run, and whatever belongs to a program that no longer exists.
@@ -1027,66 +1035,55 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # kind of program, and for the folders of no kind, so that no line
     # outgrows the kernel's limit on an argument however many programs there
     # are (the blank line ends the definition).
-    test_kinds = $(sort $(foreach p,$(ALL_TEST_PROGRAMS),$(call test_kind,$(p))))
     define prune_kind
     test ! -d $(TEST_OBJ)/$(1) || find $(TEST_OBJ)/$(1) -mindepth 1 \
-        -maxdepth 1 $(foreach p,$(filter $(1)/%,$(ALL_TEST_PROGRAMS)), \
-        ! -path $(TEST_OBJ)/$(p) ! -path '$(TEST_OBJ)/$(p).*') -exec rm -rf {} +
+        -maxdepth 1 \( -name '*.objs' -o \( $(foreach p,$(filter $(1)/%,$(ALL_TEST_PROGRAMS)), \
+        ! -path $(TEST_OBJ)/$(p) ! -path '$(TEST_OBJ)/$(p).*') \) \) -exec rm -rf {} +
 
     endef
-    # In a kept program's objects folder, only the objects it compiles now and
-    # their notes (*.gcno), counters (*.gcda) and header lists (*.d) stay, so a
-    # source it dropped leaves nothing for gcovr to read.
-    # Recipe lines for each program: one for any other file, one for each
-    # folder it compiles in, which keeps the names of that folder's objects
-    # alone, and one for the files of every other folder, which names the
-    # folders it keeps. Run in the folder so that the paths are short, no line
-    # outgrows the kernel's limit on an argument however many sources a
-    # program compiles (the blank line ends the definition).
-    prune_kept = $(patsubst $(TEST_OBJ)/$(1).objs/%,./%,$(call test_objs,$(1)))
-    prune_folders = $(sort $(dir $(call prune_kept,$(1))))
-    prune_names = $(foreach o,$(filter $(2)%,$(call prune_kept,$(1))), \
-        $(if $(findstring /,$(patsubst $(2)%,%,$(o))),,$(notdir $(o))))
-    prune_notes = -name '*.o' -o -name '*.gcno' -o -name '*.gcda' -o -name '*.d'
-    define prune_folder
-    test ! -d $(TEST_OBJ)/$(1).objs/$(2) || { cd $(TEST_OBJ)/$(1).objs/$(2) \
-        && find . -maxdepth 1 -type f \( $(prune_notes) \) \
-        $(foreach n,$(call prune_names,$(1),$(2)),! -name $(n) \
-        ! -name $(n:.o=.gcda) ! -name $(n:.o=.gcno) ! -name $(n:.o=.d)) \
-        -delete; }
+    # The units' files of every kind, one a line, which nothing in a kind's
+    # objects folder may be outside of: a source that was dropped leaves no
+    # key, header list or entry file behind. Written by make while it expands
+    # the recipe, so no command line holds them.
+    define newline
+
 
     endef
-    define prune_objs
-    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -type f ! -name '*.o' ! -name '*.gcno' ! -name '*.gcda' \
-        ! -name '*.d' -delete; }
-    $(foreach f,$(call prune_folders,$(1)),$(call prune_folder,$(1),$(f)))
-    test ! -d $(TEST_OBJ)/$(1).objs || { cd $(TEST_OBJ)/$(1).objs \
-        && find . -type f \( $(prune_notes) \) \
-        $(foreach f,$(call prune_folders,$(1)),! -regex '$(f)[^/]*') -delete; }
-
-    endef
+    KEEP_UNITS = $(subst $(space),$(newline),$(strip $(ALL_UNITS) \
+        $(patsubst %.key,%.d,$(ALL_UNITS)) \
+        $(patsubst %.key,%.entry.d,$(ALL_UNITS))))
+    PRUNE_UNITS = $(file >$(TEST_OBJ)/.keep,$(KEEP_UNITS))find $(TEST_OBJ) \
+        -path '$(TEST_OBJ)/*.objs/*' -type f | grep -vxFf $(TEST_OBJ)/.keep \
+        | xargs -r rm -f
 
     # TEST_OBJ must be a folder directly under the tests folder, with no `..`.
     PRUNE_GUARD = case "$(TEST_OBJ)" in *..*|*/|*/.) exit 1;; \
         $(OBJ)/tests/*/*) exit 1;; $(OBJ)/tests/?*) ;; *) exit 1;; esac
 
-    # The folders of no kind, then each kind's, then each program's objects.
+    # The folders of no kind, then each kind's (and the folders an earlier
+    # layout kept inside a kind's), then the units' files.
     PRUNE_FOLDERS = test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -mindepth 2 \
-        -maxdepth 2 $(foreach k,$(test_kinds),! -path $(TEST_OBJ)/$(k)/'*') \
+        -maxdepth 2 -regextype posix-extended \
+        ! -regex '$(TEST_OBJ)/($(subst $(space),|,$(test_kinds)))(\.objs)?/[^/]*' \
         -exec rm -rf {} +
-    PRUNE_ALL = $(foreach k,$(test_kinds),$(call prune_kind,$(k))) \
-        $(foreach p,$(ALL_TEST_PROGRAMS),$(call prune_objs,$(p)))
+    PRUNE_ALL = $(foreach k,$(test_kinds),$(call prune_kind,$(k)))
+    PRUNE_COUNTERS = $(if $(TEST_ALL),find $(TEST_OBJ) -name '*.counters' \
+        -type d -prune -exec rm -rf {} +)
 
     # The counters of a program that doesn't run again stay, so the coverage
     # of a run that skips it still counts it (gate-speed R4); TEST_ALL zeroes
     # them all.
-    .PHONY: _prune-tests
-    _prune-tests:
+    $(TEST_OBJ):
 	$(PRUNE_GUARD)
-	$(if $(TEST_ALL),test ! -d $(TEST_OBJ) || find $(TEST_OBJ) -name '*.gcda' -delete)
+	mkdir -p $@
+
+    .PHONY: _prune-tests
+    _prune-tests: | $(TEST_OBJ)
+	$(PRUNE_GUARD)
+	$(PRUNE_COUNTERS)
 	$(PRUNE_FOLDERS)
 	$(PRUNE_ALL)
+	$(PRUNE_UNITS) || true
 
     # Every file a test program may read besides itself, hashed into one file
     # that is installed only when its content changes, so that a change to any
@@ -1132,21 +1129,27 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # Runs each test program given, $(1), unless TEST_ALL is empty and the
     # program passed since it and the test data last changed: its marker,
-    # <program>.passed, is newer than both. A program that runs starts with no
-    # counters of its own, and gets its marker only when it passes. Given
-    # gcovr's options, $(2), a program that passes also writes its coverage,
-    # <program>.cov.json, for the report to merge, and one without that file
-    # runs again.
+    # <program>.passed, is newer than both its key file, which a new link
+    # rewrites, and the test data. A program that runs starts with no counters
+    # of its own, written in a folder of its own and read from there, and gets
+    # its marker only when it passes. Given gcovr's options, $(2), a program
+    # that passes also writes its coverage, <program>.cov.json, for the report
+    # to merge, and one without that file runs again. The counters' names are
+    # those of the stage the object was compiled in, so the run strips the
+    # stage's folders from them (GCOV_PREFIX_STRIP), and never writes the store
+    # (shared-store R23).
+    COUNTERS_STRIP = $(words $(subst /, ,$(STORE)/stage/x))
     define run_tests
 	for t in $(1); do \
-	  if [ -z "$(TEST_ALL)" ] && [ "$$t.passed" -nt "$$t" ] \
+	  if [ -z "$(TEST_ALL)" ] && [ "$$t.passed" -nt "$$t.key" ] \
 	    && [ "$$t.passed" -nt $(TEST_DATA_SUM) ] \
 	    $(if $(2),&& [ -f "$$t.cov.json" ]); then continue; fi; \
-	  rm -f "$$t.passed" "$$t.cov.json"; \
-	  ! test -d "$$t.objs" || find "$$t.objs" -name '*.gcda' -delete; \
-	  $$t $(TESTDIR) || exit 1; \
+	  rm -rf "$$t.passed" "$$t.cov.json" "$$t.counters"; \
+	  $(STORE_TOOL) notes --program "$$t.key" --into "$$t.counters" || exit 1; \
+	  GCOV_PREFIX="$$t.counters" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) \
+	    $$t $(TESTDIR) || exit 1; \
 	  $(if $(2),gcovr $(2) --fail-under-branch 0 --json "$$t.cov.json" \
-	    "$$t.objs" >/dev/null 2>"$$t.cov.err" \
+	    "$$t.counters" >/dev/null 2>"$$t.cov.err" \
 	    || { cat "$$t.cov.err"; exit 1; }; rm -f "$$t.cov.err";) \
 	  touch "$$t.passed"; \
 	done
@@ -1218,7 +1221,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	{ ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path; }
 
     .PHONY: _c-tests
-    _c-tests: $(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)) | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _c-tests: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS))) | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),--root .)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
 	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
@@ -1228,9 +1231,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The C++ programs built with --coverage, run, and read by gcovr against the
     # same floor as the C ones. Made by _c-tests, with another TEST_OBJ.
     .PHONY: _cxx-coverage
-    _cxx-coverage: $(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)) | _prune-tests _references $(TEST_OBJ)/test-data.sum
-	$(call run_tests,$^,--root . --gcov-executable 'llvm-cov-18 gcov')
-	$(call coverage,$^,cxx)
+    _cxx-coverage: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN))) | _prune-tests _references $(TEST_OBJ)/test-data.sum
+	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),--root . --gcov-executable 'llvm-cov-18 gcov')
+	$(call coverage,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),cxx)
 
     .PHONY: _print-test-programs
     _print-test-programs:
@@ -1249,7 +1252,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _test-one
     _test-one: | _references
 	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
-	for t in $(T); do $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
+	. scripts/cleanup.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
 
     .PHONY: _test
     _test: _c-tests

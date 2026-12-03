@@ -26,7 +26,7 @@ setup() {
   build_image() { printf 'build image %s\n' "${IMAGE}" >>"${calls}"; }
   # shellcheck disable=SC2329
   disk_floor() { :; }
-  # shellcheck disable=SC2329
+  # shellcheck disable=SC2329,SC2016 # A pattern names the container's command.
   dev_obj() {
     printf 'dev_obj %s\n' "$*" >>"${calls}"
     case "$*" in
@@ -35,6 +35,12 @@ setup() {
         ;;
       'make -s _print-test-programs-of SRC=src/org.solibre.init/core/path.c')
         printf 'core/test_path\ncore/test_words\n'
+        ;;
+      'sh -c test ! -d "$1"'*' sh build/obj/tests/gate-'*' src/org.solibre.init/core/words.h')
+        printf 'src/org.solibre.init/core/path.c src/org.solibre.init/core/path.cc '
+        ;;
+      'make -s _print-test-programs-of SRC=src/org.solibre.init/core/path.c src/org.solibre.init/core/path.cc ')
+        printf 'core/test_path\n'
         ;;
       *) ;;
     esac
@@ -52,6 +58,13 @@ setup() {
   run main src/org.solibre.init/core/path.c core/test_path
   [[ "${status}" -eq 0 ]]
   grep -q ' sh core/test_path core/test_words build/obj/tests/one-' "${calls}"
+}
+
+# Covers: shared-store R25
+@test "a header runs the programs that compile the sources its units' header lists name" {
+  run main src/org.solibre.init/core/words.h
+  [[ "${status}" -eq 0 ]]
+  grep -q ' sh core/test_path build/obj/tests/one-' "${calls}"
 }
 
 @test "a bats file runs in the gate's bats container" {

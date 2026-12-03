@@ -1,8 +1,9 @@
-# Covers: test-scaffolding R30, R31
+# Covers: test-scaffolding R30, R31; shared-store R16, R21, R22
 
-# The C test programs are built into a folder that persists between runs. Each
-# case copies what the Makefile reads into a scratch tree, so editing a source
-# there never touches the repository.
+# The C test programs are built into a folder that persists between runs, from
+# units that the store holds. Each case copies what the Makefile reads into a
+# scratch tree, with a store of its own, so editing a source there never
+# touches the repository nor the real store.
 
 # shellcheck disable=SC2016 # The stand-in compilers are scripts, whose shell expands these.
 setup() {
@@ -10,6 +11,7 @@ setup() {
   mkdir -p "${work}/scripts"
   cp scripts/install-if-changed.sh scripts/cleanup.sh "${work}/scripts/"
   cp -R Makefile tools config src tests "${work}/"
+  export STORE="${work}/store"
   tests="${work}/build/obj/tests/gate"
   program=core/test_path
   build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
@@ -25,6 +27,28 @@ compiles() {
   grep -c ' -c -o ' <<<"${output}" || true
 }
 
+# Counts the links in the output of the last run: the store prints a link as
+# the compiler's command with -o and the program's name.
+links() {
+  grep -c " -o ${tests#"${work}/"}/${program} " <<<"${output}" || true
+}
+
+# Counts the units the last build made, by their key files, in a kind's folder.
+units() {
+  find "${tests}/${1:-core}.objs" -name '*.key' | wc -l
+}
+
+# Counts the units whose last build read the header, as their .d files say.
+including() {
+  grep -rlF -- "$1" "${tests}/${2:-core}.objs" --include='*.d' | wc -l
+}
+
+# Appends a declaration to a file of the scratch tree, so that the text of
+# whatever includes it changes, which a touch would not.
+edit() {
+  printf '\n%s\n' "$2" >>"${work}/$1"
+}
+
 @test "a second build with nothing changed compiles and links nothing" {
   "${build[@]}"
 
@@ -35,35 +59,52 @@ compiles() {
   [[ "${output}" != *"-fsanitize"* ]]
 }
 
+# Covers: shared-store R22
 @test "an edited source recompiles only its own object and relinks" {
+  "${build[@]}"
+  edit src/org.solibre.init/core/words.c "int added_for_test;"
+
+  run "${build[@]}"
+
+  [[ "$(compiles)" -eq 1 ]]
+  local words="${tests#"${work}/"}/core.objs/src/org.solibre.init/core/words.o"
+  [[ "${output}" == *"-c -o ${words}"* ]]
+  [[ "$(links)" -eq 1 ]]
+}
+
+# Covers: shared-store R22
+@test "a source touched without a change compiles and links nothing" {
   "${build[@]}"
   touch "${work}/src/org.solibre.init/core/words.c"
 
   run "${build[@]}"
 
-  [[ "$(compiles)" -eq 1 ]]
-  local words="${tests#"${work}/"}/${program}.objs/src/org.solibre.init/core/words.o"
-  [[ "${output}" == *"-c -o ${words}"* ]]
-  [[ "${output}" == *"-o build/obj/tests/gate/${program} "* ]]
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "$(links)" -eq 0 ]]
 }
 
-@test "an edited header recompiles every object of the program" {
+# Covers: shared-store R22
+@test "an edited header recompiles the objects that include it, and no others" {
   "${build[@]}"
-  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+  includes="$(including words.h)"
+  [[ "${includes}" -gt 0 ]]
+  [[ "${includes}" -lt "$(units)" ]]
 
-  run "${build[@]}" -W src/org.solibre.init/core/words.h
+  edit src/org.solibre.init/core/words.h "typedef int added_for_test_t;"
+  run "${build[@]}"
 
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "$(compiles)" -eq "${includes}" ]]
 }
 
 # Covers: process-identities Q2
 @test "an edited shared test-support header recompiles the test program" {
   "${build[@]}"
 
-  run "${build[@]}" -W tests/support/check.h
+  edit tests/support/check.h "typedef int added_for_test_t;"
+  run "${build[@]}"
 
   [[ "$(compiles)" -ge 1 ]]
-  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/"*"test_path.o"* ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/core.objs/"*"test_path.o"* ]]
 }
 
 # A sandbox test program is built from the sandbox bundle alone. The case adds
@@ -80,13 +121,14 @@ sandbox_probe() {
 @test "an edited sandbox header recompiles a sandbox test but not an init one" {
   sandbox_probe
   "${build[@]}"
+  includes="$(including sandbox.h sandbox-core)"
+  [[ "${includes}" -gt 0 ]]
 
-  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+  edit src/org.solibre.sandbox/sandbox.h "typedef int added_for_test_t;"
+  run "${build[@]}"
 
-  run "${build[@]}" -W src/org.solibre.sandbox/sandbox.h
-
-  [[ "$(compiles)" -eq "${objects}" ]]
-  [[ "${output}" == *"sandbox-core/test_probe.objs/"*"test_probe.o"* ]]
+  [[ "$(compiles)" -eq "${includes}" ]]
+  [[ "${output}" == *"sandbox-core.objs/"*"test_probe.o"* ]]
   [[ "${output}" != *"-DSOLIBRE_INIT_BUNDLE"* ]]
 }
 
@@ -102,21 +144,31 @@ sandbox_probe() {
 @test "an edited shared test-support header recompiles a sandbox test" {
   sandbox_probe
   "${build[@]}"
+  includes="$(including check.h sandbox-core)"
+  [[ "${includes}" -gt 0 ]]
 
-  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
+  edit tests/support/check.h "typedef int added_for_test_t;"
+  run "${build[@]}"
 
-  run "${build[@]}" -W tests/support/check.h
-
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "$(compiles)" -eq "${includes}" ]]
 }
 
-@test "a changed compiler or flag recompiles every object of the program" {
+# Covers: shared-store R17
+@test "a changed compiler flag recompiles every object of the program" {
   "${build[@]}"
-  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
 
-  run "${build[@]}" TEST_CC="gcc -DCHANGED"
+  run "${build[@]}" TEST_CC="gcc -fno-inline"
 
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "$(compiles)" -eq "$(units)" ]]
+}
+
+# Covers: shared-store R17
+@test "a macro or include folder that changes no preprocessed text recompiles nothing" {
+  "${build[@]}"
+
+  run "${build[@]}" TEST_CC="gcc -DUNUSED_MACRO=1 -I/usr/include/x86_64-linux-gnu"
+
+  [[ "$(compiles)" -eq 0 ]]
 }
 
 # Covers: test-scaffolding R30
@@ -129,53 +181,106 @@ sandbox_probe() {
   chmod +x "${work}/bin/gcc"
   export PATH="${work}/bin:${PATH}"
   VERSION=1 "${build[@]}"
-  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
 
   VERSION=1 run "${build[@]}"
   [[ "$(compiles)" -eq 0 ]]
 
   VERSION=2 run "${build[@]}"
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "$(compiles)" -eq "$(units)" ]]
 }
 
 @test "a changed Mull key recompiles every object of the program" {
   "${build[@]}"
-  objects="$(find "${tests}/${program}.objs" -name '*.o' | wc -l)"
 
   run "${build[@]}" TEST_CC_KEY=other
 
-  [[ "$(compiles)" -eq "${objects}" ]]
+  [[ "$(compiles)" -eq "$(units)" ]]
 }
 
-# The objects folder of the program with one object it compiles, path.o, and
-# one it no longer does, gone.o, each with its notes and counters, and a
-# program that no longer exists.
+# Covers: shared-store R21
+@test "a second work volume on the same tree compiles and links nothing" {
+  "${build[@]}"
+  rm -rf "${work}/build/obj"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "$(links)" -eq 0 ]]
+  [[ -x "${tests}/${program}" ]]
+}
+
+# Covers: shared-store R22
+@test "an object deleted from the store compiles again, and nothing else does" {
+  "${build[@]}"
+  key="$(cat "${tests}/core.objs/src/org.solibre.init/core/words.key")"
+  rm -r "${STORE}/objects/${key:0:2}/${key}"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -eq 1 ]]
+  [[ "${output}" == *"core.objs/src/org.solibre.init/core/words.o"* ]]
+}
+
+# Covers: shared-store R22
+@test "a program deleted from the store links again, and compiles nothing" {
+  "${build[@]}"
+  key="$(cat "${tests}/${program}.key")"
+  rm -r "${STORE}/programs/${key:0:2}/${key}"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "$(links)" -eq 1 ]]
+  [[ -x "${tests}/${program}" ]]
+}
+
+# Covers: shared-store R16
+@test "the work volume holds no object, only links and key files" {
+  "${build[@]}"
+
+  [[ -z "$(find "${work}/build/obj" -name '*.o' -o -name '*.gcno')" ]]
+  [[ -L "${tests}/${program}" ]]
+}
+
+# The units' files of the kind with one source it compiles, path, and one it no
+# longer does, gone, the program's files and counters, and a program that no
+# longer exists.
 prune_tree() {
   keep=src/org.solibre.init/core
-  mkdir -p "${tests}/${program}.objs/${keep}" "${tests}/core/test_gone.objs"
-  touch "${tests}/${program}" "${tests}/${program}.cc" "${tests}/${program}.passed" \
-    "${tests}/${program}.objs/${keep}/path.o" "${tests}/${program}.objs/${keep}/path.gcno" \
-    "${tests}/${program}.objs/${keep}/path.gcda" "${tests}/${program}.objs/${keep}/gone.gcno" \
-    "${tests}/${program}.objs/${keep}/gone.gcda" "${tests}/core/test_gone" \
-    "${tests}/core/test_gone.objs/gone.o"
+  mkdir -p "${tests}/core.objs/${keep}" "${tests}/core/${program##*/}.counters" \
+    "${tests}/core/test_gone.counters"
+  touch "${tests}/${program}" "${tests}/${program}.key" "${tests}/${program}.link" \
+    "${tests}/${program}.entry.d" "${tests}/${program}.passed" \
+    "${tests}/core.objs/${keep}/path.key" "${tests}/core.objs/${keep}/path.d" \
+    "${tests}/core.objs/${keep}/path.entry.d" "${tests}/core.objs/${keep}/gone.key" \
+    "${tests}/core.objs/${keep}/gone.d" "${tests}/core/test_gone" \
+    "${tests}/core/test_gone.key" "${tests}/core/test_gone.counters/x.gcda" \
+    "${tests}/core/${program##*/}.counters/x.gcda" "${tests}/core.flags"
 }
 
-# Covers: test-scaffolding R30; gate-speed R4
+# Covers: test-scaffolding R30; gate-speed R4; shared-store R29
 @test "pruning keeps the counters and marker of a kept program, and drops what no program owns" {
   prune_tree
 
   run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
 
   [[ "${status}" -eq 0 ]]
-  [[ -e "${tests}/${program}.objs/${keep}/path.o" ]]
-  [[ -e "${tests}/${program}.objs/${keep}/path.gcno" ]]
-  [[ -e "${tests}/${program}.objs/${keep}/path.gcda" ]]
-  [[ -e "${tests}/${program}.cc" ]]
+  [[ -e "${tests}/core.objs/${keep}/path.key" ]]
+  [[ -e "${tests}/core.objs/${keep}/path.d" ]]
+  [[ -e "${tests}/core.objs/${keep}/path.entry.d" ]]
+  [[ -e "${tests}/core.flags" ]]
+  [[ -e "${tests}/${program}.key" ]]
+  [[ -e "${tests}/${program}.link" ]]
   [[ -e "${tests}/${program}.passed" ]]
-  [[ ! -e "${tests}/${program}.objs/${keep}/gone.gcno" ]]
-  [[ ! -e "${tests}/${program}.objs/${keep}/gone.gcda" ]]
+  [[ -e "${tests}/core/${program##*/}.counters/x.gcda" ]]
+  [[ ! -e "${tests}/core.objs/${keep}/gone.key" ]]
+  [[ ! -e "${tests}/core.objs/${keep}/gone.d" ]]
   [[ ! -e "${tests}/core/test_gone" ]]
-  [[ ! -e "${tests}/core/test_gone.objs" ]]
+  [[ ! -e "${tests}/core/test_gone.key" ]]
+  [[ ! -e "${tests}/core/test_gone.counters" ]]
 }
 
 # Covers: test-scaffolding R30; gate-speed R4
@@ -185,8 +290,21 @@ prune_tree() {
   run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}" TEST_ALL=1
 
   [[ "${status}" -eq 0 ]]
-  [[ -e "${tests}/${program}.objs/${keep}/path.gcno" ]]
-  [[ ! -e "${tests}/${program}.objs/${keep}/path.gcda" ]]
+  [[ -e "${tests}/core.objs/${keep}/path.key" ]]
+  [[ ! -e "${tests}/core/${program##*/}.counters" ]]
+}
+
+# Covers: shared-store R29
+@test "pruning drops the folders an earlier layout kept inside a kind's" {
+  mkdir -p "${tests}/core/${program##*/}.objs/src" "${tests}/core/test_gone.objs"
+  touch "${tests}/${program}"
+
+  run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${tests}/core/${program##*/}.objs" ]]
+  [[ ! -e "${tests}/core/test_gone.objs" ]]
+  [[ -e "${tests}/${program}" ]]
 }
 
 @test "pruning refuses a folder outside the build folder" {
@@ -196,42 +314,39 @@ prune_tree() {
 }
 
 # Covers: test-scaffolding R31
-@test "pruning drops the objects and notes of a source the program no longer compiles" {
+@test "pruning drops the files of a source the kind no longer compiles" {
   "${build[@]}"
-  objs="${tests}/${program}.objs"
-  mkdir -p "${objs}/src/org.solibre.init/core"
-  touch "${objs}/src/org.solibre.init/core/gone.o" \
-    "${objs}/src/org.solibre.init/core/gone.gcno"
-  kept="$(find "${objs}" -name 'path.o')"
+  objs="${tests}/core.objs/src/org.solibre.init/core"
+  touch "${objs}/gone.key" "${objs}/gone.d" "${objs}/gone.entry.d"
+  kept="${objs}/path.key"
 
   run make -C "${work}" _prune-tests
 
   [[ "${status}" -eq 0 ]]
-  [[ ! -e "${objs}/src/org.solibre.init/core/gone.o" ]]
-  [[ ! -e "${objs}/src/org.solibre.init/core/gone.gcno" ]]
+  [[ ! -e "${objs}/gone.key" ]]
+  [[ ! -e "${objs}/gone.d" ]]
+  [[ ! -e "${objs}/gone.entry.d" ]]
   [[ -e "${kept}" ]]
-  [[ -e "${kept%.o}.gcno" ]]
+  [[ -e "${kept%.key}.d" ]]
+  [[ -e "${kept%.key}.entry.d" ]]
 }
 
 # Covers: test-scaffolding R31
-@test "pruning drops the objects of a folder the program no longer compiles in, and of one below a folder it does" {
+@test "pruning drops the files of a folder the kind no longer compiles in, and of one below a folder it does" {
   "${build[@]}"
-  objs="${tests}/${program}.objs"
-  mkdir -p "${objs}/src/org.solibre.init/gone" \
-    "${objs}/src/org.solibre.init/core/below"
-  touch "${objs}/src/org.solibre.init/gone/old.o" \
-    "${objs}/src/org.solibre.init/gone/old.gcda" \
-    "${objs}/src/org.solibre.init/core/below/old.o" \
-    "${objs}/src/org.solibre.init/core/below/old.gcno"
-  kept="$(find "${objs}" -name 'path.o')"
+  objs="${tests}/core.objs/src/org.solibre.init"
+  mkdir -p "${objs}/gone" "${objs}/core/below"
+  touch "${objs}/gone/old.key" "${objs}/gone/old.d" "${objs}/core/below/old.key" \
+    "${objs}/core/below/old.entry.d"
+  kept="${objs}/core/path.key"
 
   run make -C "${work}" _prune-tests
 
   [[ "${status}" -eq 0 ]]
-  [[ ! -e "${objs}/src/org.solibre.init/gone/old.o" ]]
-  [[ ! -e "${objs}/src/org.solibre.init/gone/old.gcda" ]]
-  [[ ! -e "${objs}/src/org.solibre.init/core/below/old.o" ]]
-  [[ ! -e "${objs}/src/org.solibre.init/core/below/old.gcno" ]]
+  [[ ! -e "${objs}/gone/old.key" ]]
+  [[ ! -e "${objs}/gone/old.d" ]]
+  [[ ! -e "${objs}/core/below/old.key" ]]
+  [[ ! -e "${objs}/core/below/old.entry.d" ]]
   [[ -e "${kept}" ]]
 }
 
@@ -247,6 +362,7 @@ prune_tree() {
 
 # Covers: test-scaffolding R31
 @test "pruning's recipe lines stay short however many programs there are" {
+  mkdir -p "${tests}"
   run make -C "${work}" -n _prune-tests
   [[ "${status}" -eq 0 ]]
   longest="$(awk '{ if (length($0) > m) m = length($0) } END { print m }' \
@@ -346,10 +462,12 @@ marked() {
 # Covers: gate-speed R4
 @test "a program that fails loses its marker, and runs again the next time" {
   one_program_run >/dev/null
+  rm "${tests}/${program}"
   printf '#!/bin/sh\nexit 1\n' >"${tests}/${program}"
-  touch "${tests}/${program}"
+  chmod +x "${tests}/${program}"
+  touch "${tests}/${program}.key"
 
-  run make -C "${work}" -o "${tests}/${program}" _c-tests TESTDIR="${work}/t" \
+  run make -C "${work}" -o "${tests}/${program}.key" _c-tests TESTDIR="${work}/t" \
     ALL_TEST_PROGRAMS="${program}"
 
   [[ "${status}" -ne 0 ]]
@@ -447,17 +565,14 @@ marked() {
   [[ "${output}" != *"passed: ${program}"* ]]
 }
 
-# Covers: gate-speed R10
-@test "test objects compile through ccache when a cache is given, and not otherwise" {
+# Covers: shared-store R24
+@test "test objects compile through the store, never through ccache" {
   mkdir -p "${tests}/core"
 
   run make -C "${work}" -n _c-test-programs TESTDIR="${work}/t" \
     TEST_PROGRAMS="${program}" CCACHE_DIR=/ccache
-  [[ "$(grep -c '^ccache  *gcc .* -c -o ' <<<"${output}")" -gt 0 ]]
-  [[ "$(grep ' -c -o ' <<<"${output}" | grep -vc '^ccache ')" -eq 0 ]]
 
-  run env -u CCACHE_DIR make -C "${work}" -n _c-test-programs \
-    TESTDIR="${work}/t" TEST_PROGRAMS="${program}"
+  [[ "$(grep -c -- '-m tools.store --store .* compile ' <<<"${output}")" -gt 0 ]]
   [[ "${output}" != *ccache* ]]
 }
 
@@ -472,29 +587,21 @@ marked() {
   [[ "$(compiles)" -eq 0 ]]
 }
 
-# What a stand-in compiler writes beside an object it is asked to make with
-# -MMD: the header list of a real one, from the quoted includes of the source,
-# found beside the source or in an -I folder.
-DEPS_SCRIPT='deps=""
-incs=""
-src=""
-for argument; do
-  case "${argument}" in
-    -MMD) deps=1 ;;
-    -I*) incs="${incs} ${argument#-I}" ;;
-    *.cc) src="${argument}" ;;
-  esac
-done
-if [ -n "${deps}" ] && [ -n "${src}" ]; then
-  {
-    printf "%s: %s" "${out}" "${src}"
-    for header in $(sed -n "s/^#include \"\(.*\)\"/\1/p" "${src}"); do
-      for folder in "$(dirname "${src}")" ${incs}; do
-        [ ! -f "${folder}/${header}" ] || { printf " %s/%s" "${folder}" "${header}"; break; }
-      done
+# What a stand-in compiler does when the store preprocesses with it: it
+# prints the source and the headers its quoted includes name, found beside the
+# source or in an -I folder, so a changed header changes the text, and writes
+# their list where -MF says, as a real one does.
+PRE_SCRIPT='if [ -n "${pre}" ]; then
+  headers=""
+  for header in $(sed -n "s/^#include \"\(.*\)\"/\1/p" "${src}"); do
+    for folder in "$(dirname "${src}")" ${incs}; do
+      [ ! -f "${folder}/${header}" ] || { headers="${headers} ${folder}/${header}"; break; }
     done
-    echo
-  } >"${out%.o}.d"
+  done
+  [ -z "${mf}" ] || printf "%s: %s%s\n" "${mt}" "${src}" "${headers}" >"${mf}"
+  cat "${src}"
+  for header in ${headers}; do cat "${header}"; done
+  exit 0
 fi'
 
 # A C++ test program is built from one bundle's layers. The case adds a probe
@@ -503,11 +610,12 @@ fi'
 # vendor volumes, which are not here (R46).
 stand_in() {
   {
-    printf '#!/bin/sh\nout=""\nprevious=""\nfor argument; do\n'
-    printf '  [ "${previous}" != -o ] || out="${argument}"\n'
+    printf '#!/bin/sh\nout=""\nmf=""\nmt=""\npre=""\nsrc=""\nincs=""\nprevious=""\nfor argument; do\n'
+    printf '  case "${previous}" in -o) out="${argument}" ;; -MF) mf="${argument}" ;; -MT) mt="${argument}" ;; *) ;; esac\n'
+    printf '  case "${argument}" in -E) pre=1 ;; -I?*) incs="${incs} ${argument#-I}" ;; *.cc) src="${argument}" ;; *) ;; esac\n'
     printf '  previous="${argument}"\ndone\n'
     printf '[ "$1" != --version ] || { echo "%s"; exit 0; }\n' "$2"
-    printf '%s\n%s\n' "${DEPS_SCRIPT}" "$3"
+    printf '%s\n%s\n' "${PRE_SCRIPT}" "$3"
   } >"$1"
   chmod +x "$1"
 }
@@ -528,7 +636,7 @@ cxx_probe() {
   build=(make -C "${work}" _c-test-programs TESTDIR="${work}/t"
     TEST_PROGRAMS="${program}" TEST_CXX="${work}/bin/stand-in-cxx"
     TEST_CXXFLAGS=-DSTAND_IN NATIVE_CXX_DEPS=)
-  cxx_objects="${tests}/${program}.objs"
+  cxx_objects="${tests}/udev-core.objs"
 }
 
 # Covers: gui-toolchain Q1, R46
@@ -539,8 +647,8 @@ cxx_probe() {
 
   [[ "${status}" -eq 0 ]]
   [[ "$(compiles)" -ge 2 ]]
-  [[ "${output}" == *"stand-in-cxx -DSTAND_IN"*"-c -o ${tests#"${work}/"}/${program}.objs/src/org.solibre.udev/core/probe.o "* ]]
-  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/tests/org.solibre.udev/core/test_probe.o "* ]]
+  [[ "${output}" == *"stand-in-cxx -DSTAND_IN"*"-c -o ${tests#"${work}/"}/udev-core.objs/src/org.solibre.udev/core/probe.o "* ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/udev-core.objs/tests/org.solibre.udev/core/test_probe.o "* ]]
   [[ "${output}" == *"-o build/obj/tests/gate/${program} "* ]]
   [[ -e "${tests}/${program}" ]]
 }
@@ -579,9 +687,10 @@ cxx_probe() {
 @test "an edited C++ header recompiles only the objects that include it" {
   cxx_probe
   "${build[@]}"
-  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+  objects="$(find "${cxx_objects}" -name '*.key' | wc -l)"
 
-  run "${build[@]}" -W src/org.solibre.udev/core/probe.h
+  edit src/org.solibre.udev/core/probe.h "int Declared();"
+  run "${build[@]}"
 
   [[ "${objects}" -gt 2 ]]
   [[ "$(compiles)" -eq 2 ]]
@@ -603,12 +712,12 @@ cxx_probe() {
   cxx_probe
   "${build[@]}"
 
-  touch "${work}/tests/support/check.h"
+  edit tests/support/check.h "typedef int added_for_test_t;"
 
   run "${build[@]}"
 
   [[ "$(compiles)" -eq 1 ]]
-  [[ "${output}" == *"-c -o ${tests#"${work}/"}/${program}.objs/tests/org.solibre.udev/core/test_probe.o "* ]]
+  [[ "${output}" == *"-c -o ${tests#"${work}/"}/udev-core.objs/tests/org.solibre.udev/core/test_probe.o "* ]]
 }
 
 # Covers: gui-toolchain Q1
@@ -618,7 +727,7 @@ cxx_probe() {
   objs="${cxx_objects}/src/org.solibre.udev/core"
   touch "${objs}/gone.d"
 
-  run make -C "${work}" _prune-tests
+  run make -C "${work}" _prune-tests TEST_CXX="${work}/bin/stand-in-cxx"
 
   [[ "${status}" -eq 0 ]]
   [[ -e "${objs}/probe.d" ]]
@@ -666,9 +775,9 @@ cxx_probe() {
 @test "a changed C++ compiler or flag recompiles every object of the C++ program" {
   cxx_probe
   "${build[@]}"
-  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+  objects="$(find "${cxx_objects}" -name '*.key' | wc -l)"
 
-  run "${build[@]}" TEST_CXXFLAGS=-DCHANGED
+  run "${build[@]}" TEST_CXXFLAGS="-DSTAND_IN -fchanged"
 
   [[ "$(compiles)" -eq "${objects}" ]]
 }
@@ -677,7 +786,7 @@ cxx_probe() {
 @test "a different C++ compiler build recompiles every object of the C++ program" {
   cxx_probe
   VERSION=1 "${build[@]}"
-  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+  objects="$(find "${cxx_objects}" -name '*.key' | wc -l)"
 
   VERSION=1 run "${build[@]}"
   [[ "$(compiles)" -eq 0 ]]
@@ -690,7 +799,7 @@ cxx_probe() {
 @test "a changed Mull key recompiles every object of the C++ program" {
   cxx_probe
   "${build[@]}"
-  objects="$(find "${cxx_objects}" -name '*.o' | wc -l)"
+  objects="$(find "${cxx_objects}" -name '*.key' | wc -l)"
 
   run "${build[@]}" TEST_CC_KEY=other
 
@@ -828,6 +937,8 @@ quiet_cxx() {
 
 # The run itself may fail (nothing was measured), so only its compiles count.
 cxx_full_run() {
+  mkdir -p "${work}/build/obj/settings"
+  : >"${work}/build/obj/settings/native-cxx.cfg"
   make -C "${work}" _c-tests TESTDIR="${work}/t" NATIVE_CXX_DEPS= \
     TEST_CXX="${work}/bin/quiet-cxx" ALL_TEST_PROGRAMS="${program}" \
     || true
@@ -843,10 +954,10 @@ cxx_full_run() {
   run cxx_full_run
   [[ "$(compiles)" -eq 0 ]]
 
-  touch "${work}/src/org.solibre.udev/core/probe.h"
+  edit src/org.solibre.udev/core/probe.h "int Declared();"
   run cxx_full_run
-  objects="$(find "${tests}/${program}.objs" "${tests}-cov/${program}.objs" \
-    -name '*.o' | wc -l)"
+  objects="$(find "${tests}/udev-core.objs" "${tests}-cov/udev-core.objs" \
+    -name '*.key' | wc -l)"
   [[ "${objects}" -gt 4 ]]
   [[ "$(compiles)" -eq 4 ]]
 }

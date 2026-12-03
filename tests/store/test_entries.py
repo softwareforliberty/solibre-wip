@@ -76,6 +76,13 @@ def test_a_stage_is_removed_when_its_block_ends(tmp_path: Path) -> None:
     assert not stage.exists()
 
 
+def test_a_stage_is_open_to_every_user_so_a_program_in_it_runs_as_any(
+    tmp_path: Path,
+) -> None:
+    with entries.staged(tmp_path, "unit") as stage:
+        assert stage.stat().st_mode & 0o777 == 0o755
+
+
 def test_a_stage_is_removed_when_its_block_raises(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError), entries.staged(tmp_path, "unit") as stage:
         (stage / "partial").write_text("x", encoding="utf-8")

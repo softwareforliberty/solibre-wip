@@ -62,12 +62,17 @@ list_programs() {
 # Prints the test programs a C or C++ file stands for: those that compile a
 # source, or whose objects include a header in the gate's last build.
 programs_of() {
+  local sources
   case "$1" in
     *.h)
+      # The units' header lists name each source, without its extension, that
+      # reads the header: the source may be C or C++, so both are given.
       # shellcheck disable=SC2016 # The container's shell expands these.
-      dev_obj sh -c 'test ! -d "$1" || find "$1" -name "*.d" \
-        -exec grep -l -F -- "$2" {} + | sed -n "s|^$1/\(.*\)\.objs/.*|\1|p" \
-        | sort -u' sh "$(gate_test_folder)" "$1"
+      sources="$(dev_obj sh -c 'test ! -d "$1" || find "$1" -name "*.d" \
+        -exec grep -l -F -- "$2" {} + | sed -n "s|^$1/[^/]*\.objs/\(.*\)\.d$|\1.c \1.cc|p" \
+        | tr "\n" " "' sh "$(gate_test_folder)" "$1")" || return
+      [[ -z "${sources// /}" ]] \
+        || dev_obj make -s _print-test-programs-of SRC="${sources}"
       ;;
     *) dev_obj make -s _print-test-programs-of SRC="$1" ;;
   esac

@@ -648,7 +648,8 @@ dev_obj() {
   name="$(run_name)" || return
   docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
     --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -v "${TIDY_VOLUME}:/tidy-cache" \
+    -v "${OBJ_VOLUME}:/os/build/obj" -v myfoss-os-store:/store \
+    -v "${TIDY_VOLUME}:/tidy-cache" \
     -v "${CCACHE_VOLUME}:/ccache" -e CCACHE_DIR=/ccache -w /os "${IMAGE}" "$@"
 }
 
