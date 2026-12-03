@@ -3,29 +3,91 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from tools.store import entries
 from tools.store.errors import CommandNotFoundError, StoreError
+from tools.store.units import compile_unit
 
 _USAGE = "usage: --store <dir> <command>"
 _LOCK_USAGE = "usage: lock <name> -- <command>"
+_COMPILE_USAGE = (
+    "usage: compile --unit <file>.key --deps <file> [--key-text <text>]... -- <command>"
+)
 
 
-def _lock(store: Path, args: Sequence[str]) -> int:
-    if len(args) < 3 or args[1] != "--":
-        raise StoreError(_LOCK_USAGE)
+@dataclass(frozen=True)
+class Parsed:
+    """A command's options, switches and the command after ``--``."""
+
+    options: dict[str, list[str]]
+    switches: frozenset[str]
+    command: list[str]
+
+    def one(self, name: str, usage: str) -> Path:
+        """Return the single value of a required option as a path."""
+        values = self.options.get(name, [])
+        if len(values) != 1 or not self.command:
+            raise StoreError(usage)
+        return Path(values[0])
+
+    def all(self, name: str) -> list[str]:
+        """Return every value of an option that may repeat."""
+        return self.options.get(name, [])
+
+
+def _parse(args: Sequence[str], switches: frozenset[str] = frozenset()) -> Parsed:
+    """Split ``--name value`` options and switches from the command."""
+    if "--" not in args:
+        raise StoreError("missing -- before the command")
+    index = list(args).index("--")
+    options: dict[str, list[str]] = {}
+    found: set[str] = set()
+    words = iter(args[:index])
+    for word in words:
+        if word in switches:
+            found.add(word)
+            continue
+        value = next(words, None)
+        if value is None:
+            raise StoreError(f"option {word} has no value")
+        options.setdefault(word, []).append(value)
+    return Parsed(options, frozenset(found), list(args[index + 1 :]))
+
+
+def _passing_not_found(work: Callable[[], int]) -> int:
+    """Run a command, turning a missing compiler into status 127."""
     try:
-        return entries.lock(store, args[0], args[2:])
+        return work()
     except CommandNotFoundError as err:
         print(f"store: {err}", file=sys.stderr)
         return entries.COMMAND_NOT_FOUND
 
 
+def _lock(store: Path, args: Sequence[str]) -> int:
+    if len(args) < 3 or args[1] != "--":
+        raise StoreError(_LOCK_USAGE)
+    return _passing_not_found(lambda: entries.lock(store, args[0], args[2:]))
+
+
+def _compile(store: Path, args: Sequence[str]) -> int:
+    parsed = _parse(args)
+    unit = parsed.one("--unit", _COMPILE_USAGE)
+    deps = parsed.one("--deps", _COMPILE_USAGE)
+    return _passing_not_found(
+        lambda: compile_unit(
+            store, unit, deps, parsed.command, key_text=parsed.all("--key-text")
+        )
+    )
+
+
 def _run(store: Path, command: str, args: Sequence[str]) -> int:
     if command == "lock":
         return _lock(store, args)
+    if command == "compile":
+        return _compile(store, args)
     raise StoreError(f"unknown command '{command}'")
 
 
