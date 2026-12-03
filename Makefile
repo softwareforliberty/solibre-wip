@@ -62,6 +62,8 @@ OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
 # The store of what the builds make once, one for every checkout (shared-store
 # R16), mounted in every container.
 STORE_VOLUME := -v myfoss-os-store:/store
+# Where the store is mounted in every container.
+STORE ?= /store
 # The name of a target's container, which says why it exists (gate-speed
 # R15), as scripts/container-name.sh forms it: after the target, with the
 # recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It and
@@ -212,6 +214,17 @@ endif
 .PHONY: prune-checkouts
 prune-checkouts:
 	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
+
+# Trims the store to its cap now (R33, R34) and prints its size. It runs one
+# container that mounts the checkout read-only and the store alone, and needs
+# neither the vendor folders nor a fresh image, never the floor (R3), so space
+# can always be freed. SOLIBRE_STORE_CAP_GB, in the environment or as a make
+# variable, sets the cap in whole GB.
+.PHONY: trim-store
+trim-store:
+	. scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
+	    -v "$(CURDIR):/os:ro" $(STORE_VOLUME) $(if $(filter undefined,$(origin SOLIBRE_STORE_CAP_GB)),,-e SOLIBRE_STORE_CAP_GB='$(SOLIBRE_STORE_CAP_GB)') \
+	    -w /os $(IMAGE) sh -c '/opt/solibre-python/bin/python -m tools.store --store $(STORE) trim && /opt/solibre-python/bin/python -m tools.store --store $(STORE) size'
 
 # What clean removes. The store, with its vendor folders, is shared with every
 # checkout, so distclean never removes it; prune-checkouts removes a vendor

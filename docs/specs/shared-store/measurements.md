@@ -87,3 +87,12 @@ By hand, `make build` in this worktree's work volume, against the store the gate
 - **Second `make build`, nothing changed:** 3.2 s, no `store` command run, no file under `build/` rewritten (`build/solibre.img` kept its time).
 - **One line added to `config/kernel.config`:** `make build` ran `store build --name kernel` and no other: 4 min 12 s (the whole kernel from an empty build tree, R44).
 - **That line removed again:** 4.2 s, the first entry hit (`store build --name kernel` ran, built nothing).
+
+## F1: an overlay volume (entry 41), 2026-12-03, Docker Desktop
+
+By hand, with scratch volumes `myfoss-os-build-obj-f1lower-p<pid>$S` (the lower), `myfoss-os-run-f1-p<pid>$S` (the run volume) and `myfoss-os-tree-f1-p<pid>$S` (the tree volume), image `myfoss-os-dev$S`, all removed after. F1 holds.
+
+- The lower held `a` ("old"); the run volume got `upper/` and `work/` from one container.
+- `docker volume create --driver local --opt type=overlay --opt device=overlay --opt o=lowerdir=<lower Mountpoint>,upperdir=<run Mountpoint>/upper,workdir=<run Mountpoint>/work <tree>`, the Mountpoints from `docker volume inspect -f '{{.Mountpoint}}'` (`/var/lib/docker/volumes/<name>/_data`).
+- A plain container (no added capability) mounting the tree volume read `a` as `old`, wrote `b` and changed `a`, and listed `a b`.
+- Afterwards the lower still held only `a` = `old`; the run volume's `upper/` held `a` = `changed` and `b` = `new`.

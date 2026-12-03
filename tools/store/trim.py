@@ -1,0 +1,189 @@
+"""The store's size and trimming: the cap, the order and the grace."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from tools.store import entries
+from tools.store.errors import StoreError
+
+CAP_VARIABLE = "SOLIBRE_STORE_CAP_GB"
+DEFAULT_CAP_GB = 50
+BYTES_PER_GB = 1024**3
+KINDS = ("objects", "programs", "builds", "records")
+GRACE_SECONDS = 3600
+STALE_SECONDS = 24 * 3600
+TARGET_PERCENT = 90
+TRIM_LOCK = "trim"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One entry of the store, with what trimming needs to know of it."""
+
+    path: Path
+    key: str
+    size: int
+    last_use: float
+
+
+@dataclass(frozen=True)
+class Trimmed:
+    """What one trim did: entries removed, bytes freed, bytes left."""
+
+    removed: int
+    freed: int
+    size: int
+    cap_gb: int
+
+    @property
+    def over(self) -> bool:
+        """Whether the entries still exceed the cap."""
+        return self.size > self.cap_gb * BYTES_PER_GB
+
+
+def parse_cap(value: str | None) -> int:
+    """Return the cap in whole GB from a setting's text.
+
+    Args:
+        value: The text of ``SOLIBRE_STORE_CAP_GB``, or ``None`` for the
+            default.
+
+    Returns:
+        The cap in GB.
+
+    Raises:
+        StoreError: If the text is not a whole number of GB.
+    """
+    if value is None:
+        return DEFAULT_CAP_GB
+    if not (value.isascii() and value.isdigit()):
+        raise StoreError(f"{CAP_VARIABLE} must be a whole number of GB, not '{value}'")
+    return int(value)
+
+
+def format_gb(size: int) -> str:
+    """Return a size in bytes as GB with one decimal."""
+    return f"{size / BYTES_PER_GB:.1f}"
+
+
+def _folder_size(path: Path) -> int:
+    total = 0
+    for folder, _names, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(Path(folder, name)).st_size
+            except FileNotFoundError:
+                continue
+    return total
+
+
+def _entry_folders(store: Path) -> Iterator[Path]:
+    for kind in KINDS:
+        for prefix in sorted((store / kind).glob("??")):
+            yield from sorted(path for path in prefix.iterdir() if path.is_dir())
+
+
+def _last_use(store: Path, folder: Path) -> float:
+    try:
+        return (store / entries.USED / folder.name).stat().st_mtime
+    except FileNotFoundError:
+        return folder.stat().st_mtime
+
+
+def _scan(store: Path) -> list[Entry]:
+    found = []
+    for folder in _entry_folders(store):
+        try:
+            found.append(
+                Entry(
+                    path=folder,
+                    key=folder.name,
+                    size=_folder_size(folder),
+                    last_use=_last_use(store, folder),
+                )
+            )
+        except FileNotFoundError:
+            continue
+    return found
+
+
+def size(store: Path) -> int:
+    """Return the bytes the store's entries hold, vendor folders left out.
+
+    Args:
+        store: The store's folder.
+
+    Returns:
+        The sum of the sizes of every entry's files.
+    """
+    return sum(entry.size for entry in _scan(store))
+
+
+def _remove_old(folder: Path, now: float) -> None:
+    """Remove the folders of a kind of scratch that a day has passed."""
+    if not folder.is_dir():
+        return
+    for path in folder.iterdir():
+        try:
+            if now - path.stat().st_mtime > STALE_SECONDS:
+                shutil.rmtree(path, ignore_errors=True)
+        except FileNotFoundError:
+            continue
+
+
+def _remove_entries(
+    store: Path, found: list[Entry], target: int, now: float
+) -> Trimmed:
+    """Discard the oldest used entries until the entries fit the target."""
+    total = sum(entry.size for entry in found)
+    removed = freed = 0
+    for entry in sorted(found, key=lambda each: (each.last_use, each.key)):
+        if total <= target:
+            break
+        if now - entry.last_use < GRACE_SECONDS:
+            continue
+        if entries.discard(store, entry.path):
+            (store / entries.USED / entry.key).unlink(missing_ok=True)
+            total -= entry.size
+            freed += entry.size
+            removed += 1
+    return Trimmed(removed=removed, freed=freed, size=total, cap_gb=0)
+
+
+def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
+    """Remove the entries used longest ago while the store is over its cap.
+
+    Entries go oldest use first until the store holds at most 90% of the
+    cap, and never one used in the last hour. Stages and trash folders a
+    day old go too, a killed run's. A trim that finds another running does
+    nothing.
+
+    Args:
+        store: The store's folder.
+        cap_gb: The cap, in whole GB.
+        now: The time to measure ages from; the current time by default.
+
+    Returns:
+        What it removed, and the entries' size afterwards.
+    """
+    moment = time.time() if now is None else now
+    with entries.try_locked(store, TRIM_LOCK) as acquired:
+        if not acquired:
+            return Trimmed(removed=0, freed=0, size=size(store), cap_gb=cap_gb)
+        _remove_old(store / entries.STAGE, moment)
+        _remove_old(store / entries.TRASH, moment)
+        found = _scan(store)
+        total = sum(entry.size for entry in found)
+        if total <= cap_gb * BYTES_PER_GB:
+            return Trimmed(removed=0, freed=0, size=total, cap_gb=cap_gb)
+        target = cap_gb * BYTES_PER_GB * TARGET_PERCENT // 100
+        done = _remove_entries(store, found, target, moment)
+        return Trimmed(
+            removed=done.removed, freed=done.freed, size=done.size, cap_gb=cap_gb
+        )

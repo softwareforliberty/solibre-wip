@@ -1550,3 +1550,47 @@ SCRIPT
   run grep -c '^  start_run$' "${audit}" "${BATS_TEST_DIRNAME}/../../scripts/scan-dev-image"
   [[ "${lines[0]}" == *:1 && "${lines[1]}" == *:1 ]]
 }
+
+# Covers: shared-store R34
+@test "the C mutation tests end by trimming the store, which the container may write" {
+  export LISTING='core/test_a src/a.c'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  docker_lines 'tools.store --store /store trim'
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${lines[0]}" == *" -v myfoss-os-store:/store "* ]]
+  [[ "${lines[0]}" != *":/os "* || "${lines[0]}" == *":/os:ro "* ]]
+  [[ "${lines[0]}" == *"--network none"* ]]
+  [[ "$(grep -n 'mull-runner' "${DOCKER_LOG}" | tail -n1 | cut -d: -f1)" -lt "$(grep -n 'tools.store' "${DOCKER_LOG}" | tail -n1 | cut -d: -f1)" ]]
+}
+
+# Covers: shared-store R34
+@test "the C mutation tests trim the store when they fail, and still fail" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c' FAILING_PROGRAM=core/test_a
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  docker_lines 'tools.store --store /store trim'
+  [[ "${#lines[@]}" -eq 1 ]]
+}
+
+# Covers: shared-store R34
+@test "the C mutation tests trim the store even when the listing fails" {
+  export LIST_FAILS=1
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  docker_lines 'tools.store --store /store trim'
+  [[ "${#lines[@]}" -eq 1 ]]
+}
+
+# Covers: shared-store R33
+@test "the audit's trim passes SOLIBRE_STORE_CAP_GB on only when it is set" {
+  export LISTING='core/test_a src/a.c'
+  audit_function c_mutation_tests
+  docker_lines 'tools.store --store /store trim'
+  [[ "${lines[0]}" != *SOLIBRE_STORE_CAP_GB* ]]
+  : >"${DOCKER_LOG}"
+  export SOLIBRE_STORE_CAP_GB=7
+  audit_function c_mutation_tests
+  docker_lines 'tools.store --store /store trim'
+  [[ "${lines[0]}" == *" -e SOLIBRE_STORE_CAP_GB "* ]]
+}

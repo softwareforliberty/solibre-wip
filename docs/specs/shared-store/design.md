@@ -280,7 +280,11 @@ that needs it (rebuild plan), which stops for a decision if it fails:
   its prerequisites and adds its fragment; its recipe is one `store
   build`, with `--input` for `get.sh`, `build.mk`, the settings file and
   each config file and script, `--tool` for what it runs, and `--after`
-  for the stamps it waited on; then it installs its bundle files and
+  for the stamps Bash, toybox and the sysroot waited on; a library's key
+  instead covers the digests of the Links it builds on, and the
+  toolchain's and libc++'s, as `--input` files, since those are what make
+  already waits on, and a dynamic link's key covers the digests it needs
+  through `--key-text`; then it installs its bundle files and
   digest from the link with `INSTALL_TO`, as before. The kernel's rule
   loses `FORCE`; `build/bzImage` and `build/initramfs.cpio` depend on the
   kernel's stamp, not on files through its link. Our bundles' objects are units of a kind per bundle
@@ -645,3 +649,5 @@ Makefile, `scripts/` and `tools/`, with its breach in `scripts/breaches/`:
 | 2026-12-03 | Gate, Audit, Flows, Build host half | `vendor_ready`, called by `dev_obj` as `image_ready` is, fills once a run, and `scripts/tidy-one` gets it; `trim-store` mounts only the store and needs no `vendor` | architecture-reviewer 4; spec-reviewer 1 and 4 |
 | 2026-12-03 | Testing, Traceability | R11's test and row name `store-writes` | architecture-reviewer 5 |
 | 2026-12-03 | Vendor folders, Migration, Boundary rules | `--old-prefix` goes, `myfoss-os-vendor-` lives in `migrate-store` alone; `--tidy-cache` prints `tidy-cache/`'s mount, so `vendor-folders.sh` alone spells `volume-subpath=`; Migration copies the old tidy cache in | architecture-reviewer 6 and 7; spec-reviewer 6 |
+| 2026-12-03 | Build, target half | A library's key covers the digests of its Links and the toolchain's and libc++'s as inputs, not `--after` stamps, and a dynamic link's key covers the digests it needs through `--key-text`; only Bash, toybox and the sysroot use `--after` | Batch 6 and 7 built it so, as those digests are the files make already waits on; the design text said otherwise |
+| 2026-12-03 | Store, Build host half, Gate, Test one, Audit, Prune | `store size` prints `store <y> GB of <cap> GB` (one decimal), `store trim` prints R33's lines only when it removed entries or is still over, and `make trim-store` runs both; the gate and test-one trim through `dev_obj`, which passes `SOLIBRE_STORE_CAP_GB` when set, and the audit through a container of its own; Prune's vendor container runs `vendor prune`, or `init` when the pins or the running mounts can't be read, then the tidy step, and ends with `size` | Details the batch 8 and 9 entries needed that the design left open |

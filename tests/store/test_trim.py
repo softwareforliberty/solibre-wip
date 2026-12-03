@@ -1,0 +1,317 @@
+"""The store's size and trimming: the cap, the order, the grace and the lock."""
+
+# Covers: shared-store R33, R34, R35
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from tools.store import entries, main, trim
+from tools.store.errors import StoreError
+
+GB = 1024**3
+HOUR = 3600
+DAY = 24 * HOUR
+
+
+def make_entry(
+    store: Path, key: str, gigabytes: int, *, used_ago: float | None = 2 * HOUR
+) -> Path:
+    """Make an object entry of a sparse file, used ``used_ago`` seconds ago."""
+    folder = entries.entry_path(store, "objects", key)
+    folder.mkdir(parents=True)
+    with (folder / f"{key}.o").open("wb") as handle:
+        handle.truncate(gigabytes * GB)
+    if used_ago is not None:
+        entries.use(store, key)
+        stamp = store / "used" / key
+        when = time.time() - used_ago
+        os.utime(stamp, (when, when))
+    return folder
+
+
+def key_of(number: int) -> str:
+    return f"{number:02x}" + "0" * 62
+
+
+def run_store(store: Path, *args: str) -> int:
+    return main(["--store", str(store), *args])
+
+
+def test_the_size_counts_the_entries_of_every_kind(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 2)
+    build = entries.entry_path(tmp_path, "builds", key_of(2))
+    build.mkdir(parents=True)
+    (build / "prefix").write_bytes(b"x" * 10)
+
+    assert trim.size(tmp_path) == 2 * GB + 10
+
+
+def test_vendor_folders_tidy_cache_and_stamps_are_not_counted(
+    tmp_path: Path,
+) -> None:
+    make_entry(tmp_path, key_of(1), 1)
+    for folder in ("vendor/pkg@1-0123456789ab", "tidy-cache", "stage/x", "trash/y"):
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / "big").write_bytes(b"x" * 1000)
+
+    assert trim.size(tmp_path) == GB
+
+
+def test_a_store_under_its_cap_is_left_as_it_is(tmp_path: Path) -> None:
+    folder = make_entry(tmp_path, key_of(1), 2)
+
+    result = trim.trim(tmp_path, cap_gb=2)
+
+    assert result.removed == 0
+    assert folder.is_dir()
+
+
+def test_a_store_over_its_cap_loses_the_oldest_used_first_down_to_ninety_percent(
+    tmp_path: Path,
+) -> None:
+    oldest = make_entry(tmp_path, key_of(1), 3, used_ago=5 * HOUR)
+    middle = make_entry(tmp_path, key_of(2), 3, used_ago=4 * HOUR)
+    newest = make_entry(tmp_path, key_of(3), 3, used_ago=3 * HOUR)
+    other = make_entry(tmp_path, key_of(4), 3, used_ago=2 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    # 12 GB is over 10; 9 GB (after one) is at most 90% of 10, so one goes.
+    assert result.removed == 1
+    assert result.freed == 3 * GB
+    assert result.size == 9 * GB
+    assert not oldest.exists()
+    assert middle.is_dir()
+    assert newest.is_dir()
+    assert other.is_dir()
+
+
+def test_trimming_goes_on_until_the_store_is_at_most_ninety_percent(
+    tmp_path: Path,
+) -> None:
+    folders = [
+        make_entry(tmp_path, key_of(number), 2, used_ago=(9 - number) * HOUR)
+        for number in range(1, 8)
+    ]
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    # 14 GB: 2 GB entries go until 9 GB or less is left, which takes three.
+    assert result.removed == 3
+    assert result.size == 8 * GB
+    assert [folder.exists() for folder in folders] == [False] * 3 + [True] * 4
+
+
+def test_an_entry_used_in_the_last_hour_is_never_removed(tmp_path: Path) -> None:
+    fresh = make_entry(tmp_path, key_of(1), 6, used_ago=60)
+    old = make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 1
+    assert fresh.is_dir()
+    assert not old.exists()
+    assert result.size == 6 * GB
+
+
+def test_a_store_still_over_its_cap_says_so_on_stderr_and_succeeds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_entry(tmp_path, key_of(1), 6, used_ago=60)
+    make_entry(tmp_path, key_of(2), 6, used_ago=60)
+
+    status = run_store(tmp_path, "trim", "--cap-gb", "10")
+
+    captured = capsys.readouterr()
+    assert status == 0
+    assert captured.out == ""
+    assert captured.err == (
+        "store: 12.0 GB is over the cap of 10 GB in entries used in the last"
+        " hour; raise SOLIBRE_STORE_CAP_GB\n"
+    )
+
+
+def test_a_trim_prints_what_it_removed_and_what_is_left(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_entry(tmp_path, key_of(1), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+
+    status = run_store(tmp_path, "trim", "--cap-gb", "10")
+
+    captured = capsys.readouterr()
+    assert status == 0
+    assert captured.out == "store: trimmed 1 entries, 6.0 GB; 6.0 GB of 10 GB\n"
+    assert captured.err == ""
+
+
+def test_a_store_under_its_cap_prints_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_entry(tmp_path, key_of(1), 1)
+
+    assert run_store(tmp_path, "trim", "--cap-gb", "10") == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+
+
+def test_a_removed_entry_leaves_no_stamp_and_no_trash(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert not (tmp_path / "used" / key_of(1)).exists()
+    assert (tmp_path / "used" / key_of(2)).exists()
+    assert list((tmp_path / "trash").iterdir()) == []
+
+
+def test_an_entry_without_a_stamp_counts_as_used_when_it_was_made(
+    tmp_path: Path,
+) -> None:
+    unstamped = make_entry(tmp_path, key_of(1), 6, used_ago=None)
+    old = time.time() - 3 * HOUR
+    os.utime(unstamped, (old, old))
+    stamped = make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert not unstamped.exists()
+    assert stamped.is_dir()
+
+
+def test_vendor_folders_and_the_tidy_cache_are_never_trimmed(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+    vendor = tmp_path / "vendor" / "pkg@1-0123456789ab"
+    vendor.mkdir(parents=True)
+    (vendor / "src").write_text("sources", encoding="utf-8")
+    (tmp_path / "tidy-cache").mkdir()
+    (tmp_path / "tidy-cache" / "record").write_text("clean", encoding="utf-8")
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert (vendor / "src").is_file()
+    assert (tmp_path / "tidy-cache" / "record").is_file()
+
+
+def test_a_day_old_stage_and_trash_folder_go_and_newer_ones_stay(
+    tmp_path: Path,
+) -> None:
+    old_stage = tmp_path / "stage" / "old"
+    new_stage = tmp_path / "stage" / "new"
+    old_trash = tmp_path / "trash" / "old"
+    new_trash = tmp_path / "trash" / "new"
+    for folder in (old_stage, new_stage, old_trash, new_trash):
+        folder.mkdir(parents=True)
+        (folder / "file").write_text("x", encoding="utf-8")
+    long_ago = time.time() - DAY - 60
+    for folder in (old_stage, old_trash):
+        os.utime(folder, (long_ago, long_ago))
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert not old_stage.exists()
+    assert not old_trash.exists()
+    assert new_stage.is_dir()
+    assert new_trash.is_dir()
+
+
+def test_a_trim_that_finds_another_running_does_nothing(tmp_path: Path) -> None:
+    folder = make_entry(tmp_path, key_of(1), 12, used_ago=3 * HOUR)
+
+    with entries.locked(tmp_path, "trim"):
+        result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 0
+    assert folder.is_dir()
+
+
+def test_trimming_does_not_wait_for_the_lock(tmp_path: Path) -> None:
+    started = time.monotonic()
+
+    with entries.locked(tmp_path, "trim"):
+        trim.trim(tmp_path, cap_gb=10)
+
+    assert time.monotonic() - started < 5
+
+
+def test_the_cap_is_fifty_gigabytes_by_default() -> None:
+    assert trim.parse_cap(None) == 50
+
+
+@pytest.mark.parametrize("value", ["abc", "", "-1", "1.5", "60 GB", "0x10", " 5"])
+def test_a_cap_that_is_not_a_whole_number_is_refused(value: str) -> None:
+    with pytest.raises(StoreError) as caught:
+        trim.parse_cap(value)
+
+    assert str(caught.value) == (
+        f"SOLIBRE_STORE_CAP_GB must be a whole number of GB, not '{value}'"
+    )
+
+
+def test_the_environment_sets_the_cap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    make_entry(tmp_path, key_of(1), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+    monkeypatch.setenv("SOLIBRE_STORE_CAP_GB", "10")
+
+    assert run_store(tmp_path, "trim") == 0
+
+    out = capsys.readouterr().out
+    assert out == "store: trimmed 1 entries, 6.0 GB; 6.0 GB of 10 GB\n"
+
+
+def test_a_bad_cap_in_the_environment_is_a_usage_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("SOLIBRE_STORE_CAP_GB", "lots")
+
+    assert run_store(tmp_path, "trim") == 2
+    assert capsys.readouterr().err == (
+        "store: SOLIBRE_STORE_CAP_GB must be a whole number of GB, not 'lots'\n"
+    )
+
+
+def test_the_option_beats_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = make_entry(tmp_path, key_of(1), 12, used_ago=3 * HOUR)
+    monkeypatch.setenv("SOLIBRE_STORE_CAP_GB", "100")
+
+    assert run_store(tmp_path, "trim", "--cap-gb", "10") == 0
+
+    assert not folder.exists()
+
+
+def test_size_prints_the_entries_size_against_the_cap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    make_entry(tmp_path, key_of(1), 3)
+    monkeypatch.delenv("SOLIBRE_STORE_CAP_GB", raising=False)
+
+    assert run_store(tmp_path, "size") == 0
+
+    assert capsys.readouterr().out == "store 3.0 GB of 50 GB\n"
+
+
+def test_trim_and_size_refuse_other_arguments(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_store(tmp_path, "trim", "--cap-gb") == 2
+    assert run_store(tmp_path, "trim", "extra") == 2
+    assert run_store(tmp_path, "size", "extra") == 2
+    assert capsys.readouterr().err.count("usage:") == 3

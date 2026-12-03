@@ -77,7 +77,8 @@ programs_of() {
 # writing no record (R27).
 run_programs() {
   # shellcheck disable=SC2016 # The container's shell expands these.
-  dev_obj sh -c 'make -s _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
+  trimmed_after dev_obj sh -c \
+    'make -s _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
     sh "$*" "$(gate_test_folder)"
 }
 

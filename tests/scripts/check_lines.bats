@@ -906,9 +906,9 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 }
 
 # Covers: parallel-checkouts R16, Q3; shared-store R4, R7
-@test "only the pruner, the cleanup library and the image builder run a command that removes an image or a volume, but the Makefile's clean" {
+@test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, but the Makefile's clean" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
-    --exclude=prune-checkouts.sh --exclude=cleanup.sh \
+    --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
     --exclude=build-image.sh
   [[ "${status}" -eq 1 ]]
 

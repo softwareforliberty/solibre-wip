@@ -52,6 +52,33 @@ def locked(store: Path, name: str) -> Iterator[None]:
         yield
 
 
+@contextmanager
+def try_locked(store: Path, name: str) -> Iterator[bool]:
+    """Hold the store's lock of that name if it is free, without waiting.
+
+    Args:
+        store: The store's folder.
+        name: The lock's name, one path component.
+
+    Yields:
+        ``True`` with the lock held, or ``False`` when another process has
+        it.
+
+    Raises:
+        StoreError: If the name is not one path component.
+    """
+    _check_lock_name(name)
+    folder = store / LOCKS
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / name).open("a", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
 def lock(store: Path, name: str, command: Sequence[str]) -> int:
     """Run a command while holding the store's lock of that name.
 

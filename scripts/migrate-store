@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#
+# List, and with --remove remove, the Docker volumes that the layout before the
+# store left (shared-store R40): the vendor volumes of this checkout and of
+# other checkouts, the vendor volumes by pin that an earlier version of the
+# store made, ccache's volume and the old clang-tidy cache's volume.
+#
+# Usage: scripts/migrate-store [--remove [--other-checkouts]]
+#
+# With no option it prints "volume <name> <size>" for each, sorted, with the
+# size Docker gives, then "total <size>", and removes nothing. --remove removes
+# this checkout's and the volumes by pin; --remove --other-checkouts also
+# removes the rest, other checkouts' vendor volumes, ccache's volume and the
+# old clang-tidy cache's. Each removal prints "removed volume <name>". Before
+# the old clang-tidy cache is removed, each of its files that the store's
+# tidy-cache/ lacks is copied there, by one container of this checkout's
+# image; a copy that fails keeps the volume and fails the run. A volume that
+# can't be removed doesn't stop the others, and the exit status is 1 at the
+# end. It never runs the disk floor, so space can always be freed.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/migrate_store.bats
+
+set -euo pipefail
+
+HERE="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+readonly HERE
+readonly USAGE='usage: scripts/migrate-store [--remove [--other-checkouts]]'
+# The start of every vendor volume's name before the store; spelled here alone.
+readonly OLD_PREFIX='myfoss-os-vendor-'
+readonly CCACHE='myfoss-os-ccache'
+readonly TIDY_CACHE='myfoss-os-tidy-cache'
+readonly PYTHON='/opt/solibre-python/bin/python'
+# Where every container mounts the store.
+readonly STORE='/store'
+# The part of the copy's shell that copies each file the store lacks, in the
+# volume mounted at /old, which is the working folder; the container's shell
+# expands it.
+# shellcheck disable=SC2016
+readonly COPY_SCRIPT='find . -type f | while IFS= read -r file; do
+  [ -e "/tidy-cache/${file}" ] && continue
+  mkdir -p "/tidy-cache/$(dirname -- "${file}")"
+  cp -p -- "${file}" "/tidy-cache/${file}"
+done'
+
+# shellcheck source=scripts/container-name.sh
+source "${HERE}/container-name.sh"
+# shellcheck source=scripts/cleanup.sh
+source "${HERE}/cleanup.sh"
+
+# Prints a message on stderr.
+err() {
+  printf 'migrate-store: %s\n' "$*" >&2
+}
+
+#######################################
+# Print which group a volume's name falls in: pin (a vendor volume by pin,
+# which ends in 12 hex digits), own (this checkout's vendor volume), other
+# (another checkout's, or ccache's or the old tidy cache's), or none.
+# Arguments:
+#   The volume's name; this checkout's suffix, empty for a main checkout.
+# Outputs:
+#   Writes the group's name to stdout.
+#######################################
+group_of() {
+  local name="$1" suffix="$2"
+  case "${name}" in
+    "${CCACHE}" | "${TIDY_CACHE}") echo other ;;
+    "${OLD_PREFIX}"*)
+      if [[ "${name}" =~ -[0-9a-f]{12}$ ]]; then
+        echo pin
+      elif [[ -n "${suffix}" && "${name}" == *"${suffix}" ]]; then
+        echo own
+      elif [[ -z "${suffix}" && ! "${name}" =~ -[0-9a-f]{6}$ ]]; then
+        echo own
+      else
+        echo other
+      fi
+      ;;
+    *) echo none ;;
+  esac
+}
+
+#######################################
+# Print "<name> <size>" for each volume in the output of `docker system df -v`
+# read from stdin, the size as Docker wrote it.
+#######################################
+volume_sizes() {
+  awk '
+    /^VOLUME NAME/ { in_volumes = 1; next }
+    in_volumes && NF == 0 { in_volumes = 0 }
+    in_volumes { print $1, $NF }'
+}
+
+#######################################
+# Print the sum of the sizes in Docker's notation, one a line on stdin, in
+# the same notation.
+#######################################
+total_size() {
+  awk '
+    function bytes(text,   number, unit) {
+      number = text + 0
+      unit = text
+      sub(/^[0-9.]+/, "", unit)
+      if (unit == "kB") return number * 1000
+      if (unit == "MB") return number * 1000000
+      if (unit == "GB") return number * 1000000000
+      if (unit == "TB") return number * 1000000000000
+      return number
+    }
+    { sum += bytes($1) }
+    END {
+      if (sum >= 1000000000000) printf "%.2fTB\n", sum / 1000000000000
+      else if (sum >= 1000000000) printf "%.2fGB\n", sum / 1000000000
+      else if (sum >= 1000000) printf "%.1fMB\n", sum / 1000000
+      else if (sum >= 1000) printf "%.1fkB\n", sum / 1000
+      else printf "%dB\n", sum
+    }'
+}
+
+#######################################
+# Copy each file of the old clang-tidy cache that the store's tidy-cache/ lacks
+# into it, through one container of this checkout's image, after another that
+# makes the store's folders. Prints why on stderr and fails when it can't.
+# Globals:
+#   ROOT, SUFFIX
+#######################################
+copy_tidy_cache() {
+  local image="myfoss-os-dev${SUFFIX}" mount
+  if ! docker image ls --format '{{.Repository}}' | grep -qxF -- "${image}"; then
+    err "no image ${image}, so ${TIDY_CACHE} is kept"
+    return 1
+  fi
+  docker run --rm --network none \
+    --name "$(container_name migrate-store init '' "$$" "${SUFFIX}")" \
+    -v myfoss-os-store:/store -v "${ROOT}:/os:ro" -w /os "${image}" \
+    "${PYTHON}" -m tools.store --store "${STORE}" init >/dev/null || return 1
+  mapfile -t mount < <(sh "${HERE}/vendor-folders.sh" --tidy-cache)
+  docker run --rm --network none \
+    --name "$(container_name migrate-store copy '' "$$" "${SUFFIX}")" \
+    -v "${TIDY_CACHE}:/old:ro" "${mount[@]}" -w /old "${image}" \
+    sh -c "${COPY_SCRIPT}" || {
+    err "could not copy ${TIDY_CACHE} into the store, so it is kept"
+    return 1
+  }
+}
+
+#######################################
+# Remove one volume, and say so. The old clang-tidy cache's files are copied
+# into the store first. Fails when it could not be removed.
+#######################################
+remove_volume() {
+  local name="$1"
+  if [[ "${name}" == "${TIDY_CACHE}" ]]; then
+    copy_tidy_cache || return 1
+  fi
+  docker volume rm "${name}" >/dev/null || return 1
+  printf 'removed volume %s\n' "${name}"
+}
+
+main() {
+  local remove=false others=false
+  case "$*" in
+    '') ;;
+    '--remove') remove=true ;;
+    '--remove --other-checkouts') remove=true others=true ;;
+    *)
+      printf '%s\n' "${USAGE}" >&2
+      exit 2
+      ;;
+  esac
+  ROOT="$(CDPATH='' cd -- "${HERE}/.." && pwd)"
+  SUFFIX="$(sh "${HERE}/checkout-suffix.sh" "${ROOT}")"
+  # Containers this run starts go on every exit path.
+  cleanup_init "${SUFFIX}"
+
+  local volumes sizes name size group failed=false
+  local -A size_of=() group_of_name=()
+  volumes="$(docker volume ls --format '{{.Name}}')"
+  sizes="$(docker system df -v | volume_sizes)"
+  while read -r name size; do
+    [[ -z "${name}" ]] || size_of["${name}"]="${size}"
+  done <<<"${sizes}"
+  local -a listed=()
+  while IFS= read -r name; do
+    [[ -n "${name}" ]] || continue
+    group="$(group_of "${name}" "${SUFFIX}")"
+    [[ "${group}" != none ]] || continue
+    group_of_name["${name}"]="${group}"
+    listed+=("${name}")
+  done < <(printf '%s\n' "${volumes}" | LC_ALL=C sort -u)
+
+  for name in "${listed[@]}"; do
+    printf 'volume %s %s\n' "${name}" "${size_of[${name}]:--}"
+  done
+  for name in "${listed[@]}"; do
+    printf '%s\n' "${size_of[${name}]:-0B}"
+  done | total_size | sed 's/^/total /'
+
+  [[ "${remove}" == true ]] || return 0
+  for name in "${listed[@]}"; do
+    [[ "${group_of_name[${name}]}" != other || "${others}" == true ]] || continue
+    remove_volume "${name}" || {
+      err "cannot remove ${name}"
+      failed=true
+    }
+  done
+  [[ "${failed}" == false ]]
+}
+
+main "$@"

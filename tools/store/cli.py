@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from tools.store import entries
+from tools.store import entries, trim
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.programs import link_notes, link_program
@@ -48,6 +49,8 @@ _BUILD_USAGE = (
     " [--input <file>]... [--text <text>]... [--tool <command>]..."
     " [--after <file>]... -- <command>"
 )
+_TRIM_USAGE = "usage: trim [--cap-gb <n>]"
+_SIZE_USAGE = "usage: size"
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
 _COMPILE_USAGE = (
@@ -300,6 +303,39 @@ def _vendor(store: Path, args: Sequence[str]) -> int:
     raise StoreError(_VENDOR_USAGE)
 
 
+def _cap_gb(args: Sequence[str], usage: str) -> int:
+    """Return the cap from ``--cap-gb`` or the environment, or the default."""
+    if args and (len(args) != 2 or args[0] != "--cap-gb"):
+        raise StoreError(usage)
+    value = args[1] if args else os.environ.get(trim.CAP_VARIABLE)
+    return trim.parse_cap(value)
+
+
+def _trim(store: Path, args: Sequence[str]) -> int:
+    cap = _cap_gb(args, _TRIM_USAGE)
+    done = trim.trim(store, cap_gb=cap)
+    if done.removed:
+        print(
+            f"store: trimmed {done.removed} entries, {trim.format_gb(done.freed)} GB;"
+            f" {trim.format_gb(done.size)} GB of {cap} GB"
+        )
+    if done.over:
+        print(
+            f"store: {trim.format_gb(done.size)} GB is over the cap of {cap} GB in"
+            f" entries used in the last hour; raise {trim.CAP_VARIABLE}",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def _size(store: Path, args: Sequence[str]) -> int:
+    if args:
+        raise StoreError(_SIZE_USAGE)
+    cap = trim.parse_cap(os.environ.get(trim.CAP_VARIABLE))
+    print(f"store {trim.format_gb(trim.size(store))} GB of {cap} GB")
+    return 0
+
+
 def _run(store: Path, command: str, args: Sequence[str]) -> int:
     if command == "lock":
         return _lock(store, args)
@@ -317,6 +353,10 @@ def _run(store: Path, command: str, args: Sequence[str]) -> int:
         return _records(store, args)
     if command == "vendor":
         return _vendor(store, args)
+    if command == "trim":
+        return _trim(store, args)
+    if command == "size":
+        return _size(store, args)
     if command == "init":
         if args:
             raise StoreError("usage: init")

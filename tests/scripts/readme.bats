@@ -30,7 +30,7 @@
 
 @test "the targets table lists every public target" {
   for target in run run-direct build smoke-test update-references update-fuzz-seeds docs vendor shell \
-    docker-build clean distclean; do
+    docker-build clean distclean trim-store; do
     grep -q "^| \`make ${target}\` |" README.md
   done
 }
@@ -302,7 +302,6 @@
   [[ "${section}" == *"make prune-checkouts DRY_RUN=1"* ]]
   [[ "${section}" == *"another clone"*"orphaned"* ]]
   [[ "${section}" == *"JOBS=2"* ]]
-  [[ "${section}" == *"3.8 GB"*"4.8 GB"* ]]
   [[ "${section}" == *"2 GB"*"memory"* ]]
 }
 
@@ -456,4 +455,46 @@ spec_part() {
   for id in R16 R42 R43 "Theme file" "The scene" Damage "Frame times" "Smoke test"; do
     spec_part docs/specs/display-core/spec.md "${id}" | tr '\n' ' ' | grep -qE 'Now:.*toolkit-demo'
   done
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: shared-store R41
+@test "the several-checkouts section names the run and tree volumes, the store, the floor, the cap, make trim-store and scripts/migrate-store, and drops ccache and seeding" {
+  local section
+  section="$(sed -n '/^## Several checkouts at once/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${section}" == *'myfoss-os-run-<tool>-p<pid>$S'* ]]
+  [[ "${section}" == *'myfoss-os-tree-<tool>-p<pid>$S'* ]]
+  [[ "${section}" == *'myfoss-os-store'* ]]
+  [[ "${section}" == *'vendor/<pkg>@<VERSION>-<hash>/'*'tidy-cache/'* ]]
+  [[ "${section}" == *'60 GB'* && "${section}" == *'SOLIBRE_DISK_FLOOR_GB'* ]]
+  [[ "${section}" == *'50 GB'* && "${section}" == *'SOLIBRE_STORE_CAP_GB'* ]]
+  [[ "${section}" == *'make trim-store'* ]]
+  [[ "${section}" == *'scripts/migrate-store'* ]]
+  [[ "${section}" != *ccache* ]]
+  [[ "${section}" != *seed* ]]
+  [[ "${section}" != *'3.8 GB'* ]]
+  [[ "${section}" != *'4.8 GB'* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: shared-store R41
+@test "the commit gate says the test objects are in the store, and ccache is gone" {
+  local section
+  section="$(sed -n '/^## The commit gate/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${section}" == *"tidy-cache/"* ]]
+  [[ "${section}" == *"test objects"*"store"* ]]
+  [[ "${section}" != *ccache* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: shared-store R41
+@test "building and running says where the test programs' objects are, and distclean never removes the store" {
+  local section
+  section="$(sed -n '/^## Building and running/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${section}" == *"test programs' objects"*"in the store"* ]]
+  grep -q '^| `make distclean` |.*never the store' README.md
+  grep -q '^| `make trim-store` |' README.md
 }

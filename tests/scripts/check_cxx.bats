@@ -678,6 +678,8 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
+  trim_store() { :; }
+  # shellcheck disable=SC2329 # The gate's function calls this.
   docker() {
     [[ "$1" != image ]] || {
       echo sha256:fake-image
@@ -707,6 +709,8 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
+  trim_store() { :; }
+  # shellcheck disable=SC2329 # The gate's function calls this.
   docker() {
     [[ "$1" != image ]] || {
       echo sha256:fake-image
@@ -734,6 +738,8 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
+  trim_store() { :; }
+  # shellcheck disable=SC2329 # The gate's function calls this.
   docker() {
     [[ "$1" != image ]] || {
       echo sha256:fake-image
@@ -756,6 +762,8 @@ make_tree() {
   cd "${repo}"
   eval "${real_dev_obj}"
   set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  trim_store() { :; }
   # shellcheck disable=SC2329 # The gate's function calls this.
   docker() {
     [[ "$1" != image ]] || {
@@ -928,4 +936,86 @@ helper_lines() {
   [[ "$(grep -c -x -e "-I${display}/process-helper" "${BATS_TEST_TMPDIR}/args")" -eq 1 ]]
   [[ "$(grep -c -x -e "-I${display}/helper-common" "${BATS_TEST_TMPDIR}/args")" -eq 0 ]]
   [[ "$(grep -c -x -e "-I${display}" "${BATS_TEST_TMPDIR}/args")" -eq 3 ]]
+}
+
+# Stands in for Docker in the trim tests: it logs each container's command
+# line, fails the tests' container (names `_test`) with TESTS_STATUS and the
+# trim's with TRIM_STATUS.
+stand_in_docker_for_trim() {
+  # shellcheck disable=SC2329 # The gate's functions call it.
+  docker() {
+    [[ "$1" != image ]] || {
+      echo sha256:fake-image
+      return
+    }
+    printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/docker.log"
+    case "$*" in
+      *" trim"*) return "${TRIM_STATUS:-0}" ;;
+      *_test*) return "${TESTS_STATUS:-0}" ;;
+      *) ;;
+    esac
+  }
+}
+
+# Covers: shared-store R34
+@test "the gate's tests end by trimming the store, with the store writable" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  stand_in_docker_for_trim
+
+  run unit_tests
+
+  [[ "${status}" -eq 0 ]]
+  # The tests' own script spans lines, so the calls are the lines that start one.
+  [[ "$(grep -c '^run ' "${BATS_TEST_TMPDIR}/docker.log")" -eq 2 ]]
+  mapfile -t calls < <(grep '^run ' "${BATS_TEST_TMPDIR}/docker.log")
+  [[ "${calls[0]}" == *" -v myfoss-os-store:/store "* ]]
+  [[ "${calls[1]}" == *" -v myfoss-os-store:/store "* ]]
+  [[ "${calls[1]}" != *myfoss-os-store:/store:ro* ]]
+  [[ "${calls[1]}" == *" /opt/solibre-python/bin/python -m tools.store --store /store trim" ]]
+  [[ "$(grep -n '_test' "${BATS_TEST_TMPDIR}/docker.log" | head -n1 | cut -d: -f1)" -lt "$(grep -n ' trim$' "${BATS_TEST_TMPDIR}/docker.log" | cut -d: -f1)" ]]
+}
+
+# Covers: shared-store R34
+@test "the gate's tests trim the store when they fail, and keep their own status" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  stand_in_docker_for_trim
+  TESTS_STATUS=3
+
+  run unit_tests
+
+  [[ "${status}" -eq 3 ]]
+  [[ "$(grep -c ' trim$' "${BATS_TEST_TMPDIR}/docker.log")" -eq 1 ]]
+}
+
+# Covers: shared-store R33, R34
+@test "a trim that fails fails the gate's tests that passed, with the trim's status" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  stand_in_docker_for_trim
+  TRIM_STATUS=2
+
+  run unit_tests
+
+  [[ "${status}" -eq 2 ]]
+}
+
+# Covers: shared-store R33
+@test "SOLIBRE_STORE_CAP_GB reaches the container, only when it is set" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  stand_in_docker_for_trim
+
+  unset SOLIBRE_STORE_CAP_GB
+  run unit_tests
+  [[ "$(cat "${BATS_TEST_TMPDIR}/docker.log")" != *SOLIBRE_STORE_CAP_GB* ]]
+
+  : >"${BATS_TEST_TMPDIR}/docker.log"
+  SOLIBRE_STORE_CAP_GB=7 run unit_tests
+  [[ "$(grep -c ' -e SOLIBRE_STORE_CAP_GB ' "${BATS_TEST_TMPDIR}/docker.log")" -eq 2 ]]
 }

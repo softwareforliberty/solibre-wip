@@ -41,6 +41,8 @@ cleanup_init
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
 readonly VENV="/opt/solibre-python/bin"
+# Where every container mounts the store.
+readonly STORE='/store'
 readonly BASE_BRANCH="master"
 
 # The Linux capabilities the read-only containers keep, as docker flags: the
@@ -758,11 +760,34 @@ udev_tests_as_display() {
     sh -c "${DISPLAY_TESTS}" sh "$(gate_folder)" "${programs[@]}"
 }
 
+# Trims the store to its cap (shared-store R33, R34), in a container that
+# mounts the checkout read-only and the store; SOLIBRE_STORE_CAP_GB goes in
+# when it is set.
+trim_store() {
+  local cap=()
+  [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] || cap=(-e SOLIBRE_STORE_CAP_GB)
+  docker run --rm --name "$(run_name)" --network none \
+    -e PYTHONDONTWRITEBYTECODE=1 "${cap[@]}" -v "${PWD}:/os:ro" \
+    -v myfoss-os-store:/store -w /os "${IMAGE}" \
+    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim
+}
+
+# Mutation-tests the C test programs, then trims the store, whatever the
+# result (shared-store R34), and ends with the result, or the trim's when the
+# tests passed.
+c_mutation_tests() {
+  local status=0 trim=0
+  mutate_c_programs || status=$?
+  trim_store || trim=$?
+  ((status != 0)) || status="${trim}"
+  return "${status}"
+}
+
 # Mutation-tests each C test program against its own source, in its own
 # read-only container, and fails when any score is under MUTATION_MIN percent.
 # The equivalent-mutant list is checked first, once, so a malformed line fails
 # before any program is mutated.
-c_mutation_tests() {
+mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
   local scorer
   listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1

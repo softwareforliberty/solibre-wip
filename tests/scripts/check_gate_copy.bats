@@ -8,6 +8,8 @@
 # rebuilds only what differs. Each test works in a scratch repository and
 # its linked worktree.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   repo="${PWD}"
   # The gate sets its own options and exit trap, which would hide a failure.
@@ -96,4 +98,90 @@ stage_a() {
   cd "${copy}"
   take_checkout_times
   [[ a.c -nt "${checkout}/a.c" ]]
+}
+
+# Covers: shared-store R30
+@test "in the gate's copy, the run volume and the tree volume are named for the copy's run" {
+  cd "${copy}"
+  VIBES_GATE_CHECKOUT="${checkout}" set_names
+  [[ "${RUN_VOLUME}" == "myfoss-os-run-check-p$$${own}" ]]
+  [[ "${TREE_VOLUME}" == "myfoss-os-tree-check-p$$${own}" ]]
+}
+
+# Covers: shared-store R32
+@test "outside the gate's copy, there is no run volume and no tree volume" {
+  cd "${copy}"
+  set_names
+  [[ -z "${RUN_VOLUME}" ]]
+  [[ -z "${TREE_VOLUME}" ]]
+}
+
+# Stands in for the Docker calls of the tree volume: tree_volume logs its
+# arguments, and the stand-in docker prints each command line.
+use_stand_ins() {
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' >"${BATS_TEST_TMPDIR}/bin/docker"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
+  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
+  # shellcheck disable=SC2329 # The gate's functions call them.
+  image_ready() { :; }
+  # shellcheck disable=SC2329 # make_tree_volume calls it.
+  tree_volume() { printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/tree-volume.log"; }
+  vendor_mounts() { :; }
+  vendor_ready() { :; }
+}
+
+# Covers: shared-store R30
+@test "in the gate's copy, a build container mounts the tree volume where the work volume was" {
+  use_stand_ins
+  cd "${copy}"
+  VIBES_GATE_CHECKOUT="${checkout}" set_names
+  run dev_obj true
+  [[ "${output}" == *" -v ${TREE_VOLUME}:/os/build/obj "* ]]
+  [[ "${output}" != *" -v ${OBJ_VOLUME}:/os/build/obj "* ]]
+}
+
+# Covers: shared-store R32
+@test "outside the gate's copy, a build container mounts the checkout's own work volume" {
+  use_stand_ins
+  cd "${copy}"
+  set_names
+  run dev_obj true
+  [[ "${output}" == *" -v ${OBJ_VOLUME}:/os/build/obj "* ]]
+}
+
+# Covers: shared-store R30
+@test "the gate's copy makes its tree volume over the checkout's work volume, registering both for removal" {
+  use_stand_ins
+  cd "${copy}"
+  VIBES_GATE_CHECKOUT="${checkout}" set_names
+  make_tree_volume
+  [[ "$(cat "${BATS_TEST_TMPDIR}/tree-volume.log")" == "${IMAGE} ${OBJ_VOLUME} ${RUN_VOLUME} ${TREE_VOLUME}" ]]
+  # The last registered is removed first, so the tree volume goes before the
+  # run volume it lies over.
+  [[ "${_CLEANUP_VOLUMES}" == "${TREE_VOLUME}"$'\n'"${RUN_VOLUME}"$'\n' ]]
+}
+
+# Covers: shared-store R32
+@test "outside the gate's copy, no tree volume is made and nothing is registered" {
+  use_stand_ins
+  cd "${copy}"
+  set_names
+  make_tree_volume
+  [[ ! -e "${BATS_TEST_TMPDIR}/tree-volume.log" ]]
+  [[ -z "${_CLEANUP_VOLUMES-}" ]]
+}
+
+# Covers: shared-store R30
+@test "a tree volume that cannot be made fails the run with Docker's message" {
+  use_stand_ins
+  tree_volume() {
+    printf 'Error response from daemon: no overlay\n' >&2
+    return 1
+  }
+  cd "${copy}"
+  VIBES_GATE_CHECKOUT="${checkout}" set_names
+  run --separate-stderr make_tree_volume
+  [[ "${status}" -eq 1 ]]
+  [[ "${stderr}" == "could not make the copy's tree volume: Error response from daemon: no overlay" ]]
 }

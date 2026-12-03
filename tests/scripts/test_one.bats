@@ -184,3 +184,37 @@ setup() {
 
   [[ "${lines[-1]}" =~ ^${stamp}\ ==\>\ scripts/test-one\ failed\ \([0-9]+\ s\)$ ]]
 }
+
+# Covers: shared-store R34
+@test "test programs end by trimming the store, after they ran" {
+  run main udev-core/test_match
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -n '_test-one' "${calls}" | head -n1 | cut -d: -f1)" -lt "$(grep -n 'tools.store --store /store trim$' "${calls}" | head -n1 | cut -d: -f1)" ]]
+  [[ "$(grep -c 'tools.store --store /store trim$' "${calls}")" -eq 1 ]]
+  grep -qx 'dev_obj /opt/solibre-python/bin/python -m tools.store --store /store trim' "${calls}"
+}
+
+# Covers: shared-store R34
+@test "test programs that fail still end by trimming, and the run fails" {
+  # shellcheck disable=SC2329 # The script's functions call this.
+  dev_obj() {
+    printf 'dev_obj %s\n' "$*" >>"${calls}"
+    case "$*" in
+      'make -s _print-test-programs') printf 'udev-core/test_match -\n' ;;
+      *_test-one*) return 1 ;;
+      *) ;;
+    esac
+  }
+
+  run main udev-core/test_match
+
+  [[ "${status}" -eq 1 ]]
+  grep -qx 'dev_obj /opt/solibre-python/bin/python -m tools.store --store /store trim' "${calls}"
+}
+
+# Covers: shared-store R34
+@test "a run of bats files and Python tests starts no trim" {
+  run main tests/scripts/check_mode.bats tests/pathgen
+  [[ "${status}" -eq 0 ]]
+  run ! grep -q 'tools.store' "${calls}"
+}

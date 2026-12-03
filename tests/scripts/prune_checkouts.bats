@@ -31,6 +31,9 @@ case "$1 $2" in
   "image ls")
     [ -z "${IMAGE_LS_FAILS:-}" ] || exit 1
     printf '%s\n' "${IMAGES:-}" ;;
+  "container inspect")
+    # The folders running containers mount, one a line.
+    printf '%s\n' "${MOUNTED:-}" ;;
   "run --rm")
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
     if [ -n "${RUN_HANGS:-}" ]; then
@@ -39,7 +42,11 @@ case "$1 $2" in
       trap 'kill $!; exit 143' TERM INT
       wait $!
     fi
-    printf '%s' "${RUN_PRINTS:-}" ;;
+    case "$*" in
+      *"store --store /store size") printf '%s' "${SIZE_PRINTS:-}" ;;
+      *"store --store /store vendor prune"*) printf '%s' "${VENDOR_PRINTS:-}" ;;
+      *) printf '%s' "${RUN_PRINTS:-}" ;;
+    esac ;;
   *)
     printf '%s\n' "$*" >>"${DOCKER_LOG}"
     for name; do :; done
@@ -330,12 +337,13 @@ myfoss-os-build-obj${gone}" IMAGES=""
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
-@test "a volume no name the Makefile gives matches is reported and kept" {
+@test "a volume none of Interfaces' names matches is reported and kept" {
   export VOLUMES="myfoss-os-vendor-vendor-kernel-org.kernel.linux
 myfoss-os-obj${live}
 myfoss-os-vendor-kernel-org.kernel.linux
 myfoss-os-vendor-kernel-org.kernel.linux${live}
 myfoss-os-build-obj${live}
+myfoss-os-build-obj
 myfoss-os-ccache
 other-volume" IMAGES=""
 
@@ -343,7 +351,10 @@ other-volume" IMAGES=""
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown volume myfoss-os-obj${live}
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown volume myfoss-os-ccache
+prune-checkouts: unknown volume myfoss-os-obj${live}
+prune-checkouts: unknown volume myfoss-os-vendor-kernel-org.kernel.linux
+prune-checkouts: unknown volume myfoss-os-vendor-kernel-org.kernel.linux${live}
 prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
@@ -364,8 +375,8 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
   [[ "${output}" == *$'\ntidy-cache owner gone-abc123' ]]
   [[ -z "$(untimed "${stderr}")" ]]
   mapfile -t runs < <(grep '^run ' "${DOCKER_LOG}")
-  [[ "${#runs[@]}" -eq 2 ]]
-  [[ "${runs[0]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-store:/store -v "*":/os:ro -w /os ${image} /opt/solibre-python/bin/python -m tools.store --store /store init" ]]
+  [[ "${#runs[@]}" -eq 3 ]]
+  [[ "${runs[0]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-store:/store -v "*":/os:ro -w /os ${image} /opt/solibre-python/bin/python -m tools.store --store /store vendor prune"* ]]
   [[ "${runs[1]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache -v "*":/os:ro -w /os ${image} env DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live#-}" ]]
 }
 
@@ -467,4 +478,264 @@ os.execvp(sys.argv[1], sys.argv[1:])' "${TEST_SHELL:-sh}" "${script}" >/dev/null
 @test "the pruner never runs the disk floor, so space can always be freed" {
   run grep -c 'disk-floor' "${script}"
   [[ "${output}" -eq 0 ]]
+}
+
+# Makes a package dir of a worktree whose get.sh pins a version.
+pin() {
+  mkdir -p "$1/vendor/kernel/$2"
+  printf 'VERSION=%s\n' "$3" >"$1/vendor/kernel/$2/get.sh"
+}
+
+# Prints the vendor folder a package dir gives.
+folder_of() {
+  "${TEST_SHELL:-sh}" "${helper%/*}/vendor-folders.sh" "$1" | awk '{ print $NF }'
+}
+
+# Sets own and image to this checkout's suffix and image, and the store and
+# the image to exist.
+with_store() {
+  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
+  image="myfoss-os-dev${own}"
+  export VOLUMES="${VOLUMES:-myfoss-os-store}" IMAGES="${image}"
+}
+
+# Covers: shared-store R36
+@test "vendor folders no live checkout pins are removed by one container that mounts the store whole" {
+  local own image kept_main kept_live vendor
+  with_store
+  pin "${work}/main" org.a 1
+  pin "${work}/live one" org.b 2
+  kept_main="$(folder_of "${work}/main/vendor/kernel/org.a")"
+  kept_live="$(folder_of "${work}/live one/vendor/kernel/org.b")"
+  export VENDOR_PRINTS=$'vendor org.old@1-0123456789ab\n'
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *'vendor org.old@1-0123456789ab'* ]]
+  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
+  [[ "${vendor}" == *" -v myfoss-os-store:/store "* ]]
+  [[ "${vendor}" == *"-w /os ${image} /opt/solibre-python/bin/python -m tools.store --store /store vendor prune --keep "* ]]
+  [[ "${vendor}" != *--dry-run* ]]
+  [[ " ${vendor} " == *" ${kept_main} "* ]]
+  [[ " ${vendor} " == *" ${kept_live} "* ]]
+  [[ " ${vendor} " != *" org.old@1-0123456789ab "* ]]
+}
+
+# Covers: shared-store R36
+@test "a gone worktree's pins are not kept" {
+  local own image gone_folder vendor
+  with_store
+  pin "${work}/main" org.a 1
+  mkdir -p "${work}/gone"
+  pin "${work}/gone" org.z 9
+  gone_folder="$(folder_of "${work}/gone/vendor/kernel/org.z")"
+  rm -rf "${work}/gone"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
+  [[ " ${vendor} " != *" ${gone_folder} "* ]]
+}
+
+# Covers: shared-store R36
+@test "a folder a running container mounts is kept" {
+  local own image vendor
+  with_store
+  pin "${work}/main" org.a 1
+  export CONTAINERS="myfoss-os-check-p5${live}" MOUNTED=$'vendor/org.running@3-abcdefabcdef\n'
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
+  [[ " ${vendor} " == *" org.running@3-abcdefabcdef "* ]]
+}
+
+# Covers: shared-store R36
+@test "DRY_RUN asks the vendor prune to print only" {
+  local own image vendor
+  with_store
+  pin "${work}/main" org.a 1
+
+  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
+
+  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
+  [[ "${vendor}" == *"store --store /store vendor prune --dry-run --keep "* ]]
+}
+
+# Covers: shared-store R36
+@test "unreadable pins in a live worktree remove no vendor folder, say so, do the rest and exit 1" {
+  local own image
+  with_store
+  VOLUMES="myfoss-os-store
+myfoss-os-build-obj${gone}"
+  export VOLUMES
+  pin "${work}/main" org.a 1
+  mkdir -p "${work}/live one/vendor/kernel/org.bad"
+  printf 'no version here\n' >"${work}/live one/vendor/kernel/org.bad/get.sh"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"volume myfoss-os-build-obj${gone}"* ]]
+  [[ "$(untimed "${stderr}")" == *"prune-checkouts: cannot read the pins of ${work}/live one, so no vendor folder is removed"* ]]
+  run ! grep -q 'vendor prune' "${DOCKER_LOG}"
+  # The store's folders are still made for the tidy step, which still runs.
+  grep -q 'tools.store --store /store init$' "${DOCKER_LOG}"
+  grep -q 'tidy-cache-owners.sh keep' "${DOCKER_LOG}"
+}
+
+# Covers: shared-store R36
+@test "a run volume and a tree volume whose process is gone are removed, the tree volume first" {
+  local dead
+  sh -c 'exit 0' &
+  dead=$!
+  wait "${dead}"
+  export VOLUMES="myfoss-os-run-check-p${dead}${live}
+myfoss-os-tree-check-p${dead}${live}
+myfoss-os-run-check-p$$${live}
+myfoss-os-tree-check-p$$${live}
+myfoss-os-run-check-p${dead}${gone}"
+  export IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "volume myfoss-os-run-check-p${dead}${gone}
+volume myfoss-os-tree-check-p${dead}${live}
+volume myfoss-os-run-check-p${dead}${live}" ]]
+  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-run-check-p${dead}${gone}
+volume rm myfoss-os-tree-check-p${dead}${live}
+volume rm myfoss-os-run-check-p${dead}${live}" ]]
+  [[ -z "$(untimed "${stderr}")" ]]
+}
+
+# Covers: shared-store R36
+@test "DRY_RUN prints the run and tree volumes of gone processes and removes none" {
+  local dead
+  sh -c 'exit 0' &
+  dead=$!
+  wait "${dead}"
+  export VOLUMES="myfoss-os-run-check-p${dead}${live}" IMAGES=""
+
+  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${output}" == "volume myfoss-os-run-check-p${dead}${live}" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: shared-store R36
+@test "with no store volume no vendor folder is asked for and no container runs" {
+  local own image
+  with_store
+  VOLUMES="myfoss-os-build-obj${live}"
+  export VOLUMES
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "$(grep -c '^run ' "${DOCKER_LOG}")" -eq 0 ]]
+}
+
+# Covers: shared-store R37
+@test "an image or a container none of Interfaces' names matches is reported and kept" {
+  export VOLUMES="" CONTAINERS="myfoss-os-gate
+myfoss-os-gate${live}
+myfoss-os-check-config-p123${live}
+myfoss-os-make-build-p5
+myfoss-os-stray
+other-container"
+  export IMAGES="myfoss-os-dev
+myfoss-os-dev-amd64${live}
+myfoss-os-builder
+ubuntu"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown container myfoss-os-stray
+prune-checkouts: unknown image myfoss-os-builder" ]]
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: shared-store R37
+@test "the names of Interfaces, with or without a suffix, are not unknown, and the store has none" {
+  export VOLUMES="myfoss-os-store
+myfoss-os-store${live}
+myfoss-os-build-obj
+myfoss-os-run-test-one-p9${live}
+myfoss-os-tree-check-p9
+myfoss-os-tidy-cache
+myfoss-os-vendor-kernel-org.kernel.linux-6.1.2-0123456789ab" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "$(untimed "${stderr}" | grep unknown)" == "prune-checkouts: unknown volume myfoss-os-store${live}
+prune-checkouts: unknown volume myfoss-os-tidy-cache
+prune-checkouts: unknown volume myfoss-os-vendor-kernel-org.kernel.linux-6.1.2-0123456789ab" ]]
+}
+
+# Covers: shared-store R38
+@test "a live throwaway worktree is reported, and kept" {
+  mkdir -p "${work}/vibes-gate-abc" "${work}/rules-bite-x" "${work}/other"
+  printf 'gitdir: elsewhere\n' | tee "${work}/vibes-gate-abc/.git" "${work}/rules-bite-x/.git" "${work}/other/.git" >/dev/null
+  export WORKTREES="${WORKTREES}
+worktree ${work}/vibes-gate-abc
+HEAD 4444
+
+worktree ${work}/rules-bite-x
+HEAD 5555
+
+worktree ${work}/other
+HEAD 6666
+
+worktree ${work}/vibes-gate-gone
+HEAD 7777
+"
+  export VOLUMES="" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: throwaway worktree left: ${work}/rules-bite-x
+prune-checkouts: throwaway worktree left: ${work}/vibes-gate-abc" ]]
+  [[ -d "${work}/vibes-gate-abc" ]]
+}
+
+# Covers: shared-store R39
+@test "the run ends with the store's size against its cap, after everything else" {
+  local own image
+  with_store
+  export SIZE_PRINTS=$'store 1.2 GB of 50 GB\n' RUN_PRINTS=$'tidy-cache owner gone-abc123\n'
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[-1]}" == 'store 1.2 GB of 50 GB' ]]
+  [[ "${lines[-2]}" == 'tidy-cache owner gone-abc123' ]]
+  run grep -c 'tools.store --store /store size$' "${DOCKER_LOG}"
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: shared-store R39
+@test "the size line is printed under DRY_RUN too, and with the cap that is set" {
+  local own image
+  with_store
+  export SIZE_PRINTS=$'store 1.2 GB of 7 GB\n'
+
+  run --separate-stderr env DRY_RUN=1 SOLIBRE_STORE_CAP_GB=7 "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${lines[-1]}" == 'store 1.2 GB of 7 GB' ]]
+  grep -q ' -e SOLIBRE_STORE_CAP_GB .*tools.store --store /store size$' "${DOCKER_LOG}"
+}
+
+# Covers: shared-store R39
+@test "with no store volume there is no size line" {
+  export VOLUMES="myfoss-os-build-obj" IMAGES=""
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ -z "${output}" ]]
 }

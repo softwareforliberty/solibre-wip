@@ -138,3 +138,31 @@ setup() {
   [[ "${status}" -eq 0 ]]
   [[ ! -e "${calls}" ]]
 }
+
+# Covers: shared-store R8
+@test "a gate copy's run volume and tree volume, named with the copy's suffix, are removed; the store and the checkout's work volume are kept" {
+  printf '%s\n' "myfoss-os-run-check-p5${own}" "myfoss-os-tree-check-p5${own}" \
+    "myfoss-os-run-check-p6-other-123456" "myfoss-os-tree-check-p6-other-123456" \
+    myfoss-os-store myfoss-os-build-obj >"${names}"
+  cd "${copy}"
+
+  VIBES_GATE_CHECKOUT="${main_checkout}" run main
+
+  [[ "${status}" -eq 0 ]]
+  grep -qx "volume rm myfoss-os-run-check-p5${own} myfoss-os-tree-check-p5${own}" "${calls}"
+  [[ "$(grep -c '^volume rm' "${calls}")" -eq 1 ]]
+  run ! grep -q -e 'myfoss-os-store' -e 'myfoss-os-build-obj' -e '-other-123456' "${calls}"
+}
+
+# Covers: shared-store R8
+@test "a rules-bite copy's run, tree and work volumes go with it, the store stays" {
+  printf '%s\n' "myfoss-os-build-obj${own}" "myfoss-os-run-audit-p5${own}" \
+    "myfoss-os-tree-audit-p5${own}" myfoss-os-store >"${names}"
+  cd "${copy}"
+
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  grep -qx "volume rm myfoss-os-build-obj${own} myfoss-os-run-audit-p5${own} myfoss-os-tree-audit-p5${own}" "${calls}"
+  run ! grep -q 'volume rm .*myfoss-os-store' "${calls}"
+}

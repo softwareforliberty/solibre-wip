@@ -54,6 +54,9 @@ readonly SCRIPTS_DIR
 # The Makefile's VOLPFX: the prefix of every volume it makes.
 readonly VOLPFX="myfoss-os"
 
+# Where every container mounts the store.
+readonly STORE='/store'
+
 # The tool in the name of each container this run starts (R15).
 # scripts/test-one, which sources the gate, sets its own.
 CONTAINER_TOOL=check
@@ -561,19 +564,56 @@ finish_background() {
 # warm. The containers, which mount the copy, are the copy's own, so the
 # checkout's gate container keeps serving scripts/check-file and
 # scripts/test-one, and scripts/check-cleanup removes the copy's.
+#
+# The gate's copy also names a run volume and a tree volume, after this run's
+# pid and the copy's own suffix (shared-store R30); any other run leaves them
+# empty and builds in its checkout's work volume (R32).
 # Globals:
-#   CHECKOUT_ROOT, CHECKOUT_SUFFIX, IMAGE, OBJ_VOLUME, OWN_SUFFIX (set,
-#   read-only); VIBES_GATE_CHECKOUT (optional)
+#   CHECKOUT_ROOT, CHECKOUT_SUFFIX, IMAGE, OBJ_VOLUME, OWN_SUFFIX, RUN_VOLUME,
+#   TREE_VOLUME (set, read-only); VIBES_GATE_CHECKOUT (optional)
 set_names() {
-  local own_suffix suffix root="${VIBES_GATE_CHECKOUT:-${PWD}}"
+  local own_suffix suffix run='' tree='' root="${VIBES_GATE_CHECKOUT:-${PWD}}"
   own_suffix="$(sh scripts/checkout-suffix.sh)" || return
   suffix="$(sh scripts/checkout-suffix.sh "${root}")" || return
+  if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
+    run="$(container_name run "${CONTAINER_TOOL}" '' "$$" "${own_suffix}")"
+    tree="$(container_name tree "${CONTAINER_TOOL}" '' "$$" "${own_suffix}")"
+  fi
+  declare -gr RUN_VOLUME="${run}"
+  declare -gr TREE_VOLUME="${tree}"
   declare -gr CHECKOUT_ROOT="${root}"
   declare -gr CHECKOUT_SUFFIX="${suffix}"
   declare -gr OWN_SUFFIX="${own_suffix}"
   declare -gr IMAGE="myfoss-os-dev${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
   declare -gr GATE_CONTAINER="${VOLPFX}-gate${own_suffix}"
+}
+
+# Runs scripts/tree-volume.sh, the one thing that makes a tree volume; a seam
+# for the tests.
+tree_volume() {
+  sh "${SCRIPTS_DIR}/tree-volume.sh" "$@"
+}
+
+# In the gate's copy, makes the tree volume the run's builds go through: the
+# checkout's work volume read through, the copy's writes kept in its run
+# volume (shared-store R30). Both volumes are registered with Cleanup first,
+# the run volume and then the tree volume, so the tree volume goes first. A
+# failure fails the run, with Docker's message, so a broken overlay never hides
+# behind a build in the wrong volume. Any other run makes nothing.
+# Globals:
+#   IMAGE, OBJ_VOLUME, RUN_VOLUME, TREE_VOLUME
+make_tree_volume() {
+  [[ -n "${TREE_VOLUME}" ]] || return 0
+  local message
+  image_ready || return
+  cleanup_volume "${RUN_VOLUME}"
+  cleanup_volume "${TREE_VOLUME}"
+  if ! message="$(tree_volume "${IMAGE}" "${OBJ_VOLUME}" "${RUN_VOLUME}" \
+    "${TREE_VOLUME}" 2>&1)"; then
+    printf "could not make the copy's tree volume: %s\n" "${message}" >&2
+    return 1
+  fi
 }
 
 # Prints the name of a container this run starts (R15): after the tool, the
@@ -732,18 +772,37 @@ vendor_ready() {
 # intermediate build files, so the init objects and the test programs compile
 # only when their sources or flags changed, and the vendor folders, read-only,
 # for the native C++ runtime. The container may send to a netlink socket
-# (CAP_NET_ADMIN, in its own network namespace), as the uevent test does.
+# (CAP_NET_ADMIN, in its own network namespace), as the uevent test does. The
+# store's cap (SOLIBRE_STORE_CAP_GB) goes into the container when it is set.
 dev_obj() {
-  local volumes tidy name
+  local volumes tidy name cap=()
   image_ready || return
   vendor_ready || return
   mapfile -t volumes < <(vendor_mounts)
   mapfile -t tidy < <(sh scripts/vendor-folders.sh --tidy-cache)
   name="$(run_name)" || return
+  [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] || cap=(-e SOLIBRE_STORE_CAP_GB)
   docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" "${tidy[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -v myfoss-os-store:/store \
+    "${cap[@]}" --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" "${tidy[@]}" \
+    -v "${TREE_VOLUME:-${OBJ_VOLUME}}:/os/build/obj" -v myfoss-os-store:/store \
     -w /os "${IMAGE}" "$@"
+}
+
+# Trims the store to its cap (shared-store R33, R34), in the build container.
+trim_store() {
+  dev_obj /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim
+}
+
+# Runs a command, then trims the store whatever the command's status was, and
+# ends with the command's status, or the trim's when the command passed.
+# Arguments:
+#   The command and its arguments.
+trimmed_after() {
+  local status=0 trim=0
+  "$@" || status=$?
+  trim_store || trim=$?
+  ((status != 0)) || status="${trim}"
+  return "${status}"
 }
 
 # Prints the name of this checkout as an owner of the shared clang-tidy
@@ -816,7 +875,7 @@ unit_tests() {
   image_ready || return
   image_id="$(docker image inspect --format '{{.Id}}' "${IMAGE}")" || return
   # shellcheck disable=SC2016 # The container's shell expands these.
-  dev_obj sh -c \
+  trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       TEST_ALL="$3" SOLIBRE_IMAGE_ID="$4"' \
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${all}" "${image_id}"
@@ -1143,6 +1202,7 @@ main() {
   disk_floor || exit
   # Now the run's containers go with it too (shared-store R4).
   cleanup_init "${OWN_SUFFIX-}"
+  make_tree_volume || exit
   take_checkout_times
   # Every run lints every C++ host source, so its clean keys are its
   # checkout's whole list (shared-tidy-cache R2).

@@ -51,20 +51,23 @@ needs a matching `scale` in that file.
 | `make update-references` | Rewrite the display's offline reference images and the smoke test's boxes (the scene's, the demo's, the desktop's and Files') from the renderer as it is now |
 | `make update-fuzz-seeds` | Rewrite the fuzzers' seed corpora for the generated decoders from the codecs' test, one real message per id |
 | `make docs` | Build the API pages of each bundle that has a `docs/Doxyfile` into `build/docs/<bundle-id>/html/`; it fails on a public declaration with no doc comment |
-| `make vendor` | Fetch vendor sources (each `get.sh` is a no-op when current) |
+| `make vendor` | Fetch the vendor sources the store lacks, one folder per pin (nothing is fetched when another checkout already has them) |
 | `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the Docker image |
 | `make stop` | End this checkout's QEMU (the one booted from its `build/solibre.img`), and no other checkout's |
-| `make prune-checkouts` | Remove the Docker containers, images and volumes of worktrees that no longer exist; `DRY_RUN=1` only lists them |
+| `make prune-checkouts` | Remove the Docker containers, images and volumes of worktrees that no longer exist, the run and tree volumes of processes that ended and the vendor folders no checkout pins, and report what it doesn't know, the throwaway worktrees left and the store's size; `DRY_RUN=1` only lists |
+| `make trim-store` | Trim the store to its cap now, oldest use first, and print its size; `SOLIBRE_STORE_CAP_GB` sets the cap |
 | `make clean` | Remove `build/`, the intermediate build volume and the gate's container, and in a linked worktree its Docker image too |
-| `make distclean` | `clean`, plus delete the fetched vendor sources |
+| `make distclean` | What `clean` removes, and never the store, which every checkout shares |
 
 Builds are incremental. A `make build` with nothing changed runs only the
 kernel's own up-to-date check and compares a few small generated files; an
 edit recompiles the objects that depend on it, and the initramfs, the UKI and
-the disk image are rebuilt only if their content changes. The commit gate and
-the audit keep their test programs' objects in the same build volume, so they
-recompile only what changed too.
+the disk image are rebuilt only if their content changes. The commit gate, the
+audit and `scripts/test-one` keep the test programs' objects in the store, each
+compiled once for every checkout, as the kernel and the libraries are, so they
+recompile only what no checkout has compiled; a checkout's own build volume
+holds small key files and links to the store's entries.
 
 ## The commit gate
 
@@ -96,11 +99,12 @@ could affect, so a typical commit's run takes minutes:
   its own when it runs, and the coverage report merges them, so the floors
   still count the programs that didn't run, and only the ones that did are
   read again.
-- **The test objects** compile through `ccache`, with one cache,
-  `myfoss-os-ccache`, shared by every checkout, so a new worktree compiles
-  in minutes what another already compiled. A linked worktree's gate tests
-  are built in `build/obj/tests/gate`, named the same in each, so even the
-  coverage objects, which name their folder, come from the cache.
+- **The test objects** are entries of the store, keyed by their source, the
+  headers it includes, the flags and the compiler, so a new worktree compiles
+  nothing that another checkout compiled. A linked worktree's gate tests are
+  built in `build/obj/tests/gate`, named the same in each, so even the
+  coverage objects, which name their folder, are the same entries. The gate
+  ends by trimming the store to its cap.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
   changed shell files with every shell file a `source` line joins to them.
 - **The quick checks** (the formatters and linters) run in one container per
@@ -200,7 +204,8 @@ its names are the ones it always had:
 | Audit's amd64 image | `myfoss-os-dev-amd64$S` |
 | Build objects volume | `myfoss-os-build-obj$S` |
 | The gate's container | `myfoss-os-gate$S` |
-| Compiler cache, one for every checkout | `myfoss-os-ccache` |
+| A run volume, which holds one run's writes and goes with the run | `myfoss-os-run-<tool>-p<pid>$S` |
+| A tree volume, a gate copy's view of its checkout's build objects volume, with the copy's writes in its run volume | `myfoss-os-tree-<tool>-p<pid>$S` |
 | The store, one for every checkout: its entries, the vendor sources in `vendor/<pkg>@<VERSION>-<hash>/`, one folder per package and pin, and clang-tidy's cache in `tidy-cache/` | `myfoss-os-store` |
 
 Every other container is short-lived, and its name says why it exists:
@@ -238,7 +243,7 @@ every checkout.
   spike's baseline, keeps its own image and volumes, so the checkout's
   builds never skew its timings. Warm it before the first timing: run
   `make vendor`, which fills only what no checkout has, then each command to be
-  timed once, untimed. Compiles come from the shared `myfoss-os-ccache`, and
+  timed once, untimed. Compiles come from the store's entries, and
   clang-tidy's results from the store's `tidy-cache/`, though a
   source not clean in any checkout yet is linted. Run `make distclean` in
   it before
@@ -246,8 +251,28 @@ every checkout.
 - **Jobs.** `make build JOBS=4` (also `JOBS=4 scripts/check`) sets the job
   count; give each checkout a lower one, such as `JOBS=2`, when several build at
   once.
-- **Disk.** Each worktree needs about 3.8 GB for its vendor sources and 4.8 GB
-  for its build objects.
+- **Disk.** The store holds what every checkout builds, once: its entries,
+  and the vendor sources, about 4.3 GB for all of them. A worktree's own build
+  volume holds only small key files, links and what `make build` assembles, so
+  it needs far less than it did. Every script that starts a build first checks
+  the free space of the host disk and of Docker's, and refuses, with `disk
+  floor: <n> GB free on <place>, under the floor of <m> GB`, below a floor of
+  60 GB; `SOLIBRE_DISK_FLOOR_GB` sets it in whole GB and `0` turns it off.
+  `make clean`, `make prune-checkouts`, `make trim-store` and
+  `scripts/migrate-store` never check it, so space can always be freed.
+- **The store's cap.** The store's entries are capped at 50 GB, set in whole GB
+  by `SOLIBRE_STORE_CAP_GB`. The gate's tests, `scripts/test-one`'s programs,
+  the audit's mutation tests and `make trim-store` trim an over-full store to
+  90% of its cap, oldest use first, never an entry used in the last hour. The
+  vendor folders and `tidy-cache/` are neither counted nor trimmed; `make
+  prune-checkouts` removes a vendor folder once no checkout pins it.
+- **Leftovers of the old layout.** `scripts/migrate-store` lists the volumes
+  that the layout before the store left on this Docker, with their sizes, and
+  removes nothing; `scripts/migrate-store --remove` removes this checkout's
+  vendor volumes and the volumes by pin, and `--remove --other-checkouts` also
+  other checkouts' vendor volumes, the old compiler cache's volume and the
+  old clang-tidy cache's, whose files it copies into the store's `tidy-cache/`
+  first.
 - **Memory.** Several kernel builds, or several QEMU guests of 2 GB each, at
   once can exhaust the memory of Docker Desktop's VM.
 
