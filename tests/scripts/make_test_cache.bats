@@ -262,7 +262,7 @@ prune_tree() {
 }
 
 # Covers: test-scaffolding R30; gate-speed R4; shared-store R29
-@test "pruning keeps the counters and marker of a kept program, and drops what no program owns" {
+@test "pruning keeps the marker of a kept program, and drops what no program owns and every old counters folder" {
   prune_tree
 
   run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
@@ -275,7 +275,7 @@ prune_tree() {
   [[ -e "${tests}/${program}.key" ]]
   [[ -e "${tests}/${program}.link" ]]
   [[ -e "${tests}/${program}.passed" ]]
-  [[ -e "${tests}/core/${program##*/}.counters/x.gcda" ]]
+  [[ ! -e "${tests}/core/${program##*/}.counters" ]]
   [[ ! -e "${tests}/core.objs/${keep}/gone.key" ]]
   [[ ! -e "${tests}/core.objs/${keep}/gone.d" ]]
   [[ ! -e "${tests}/core/test_gone" ]]
@@ -284,7 +284,7 @@ prune_tree() {
 }
 
 # Covers: test-scaffolding R30; gate-speed R4
-@test "pruning with TEST_ALL zeroes every coverage counter" {
+@test "pruning with TEST_ALL keeps the units and drops every old counters folder" {
   prune_tree
 
   run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}" TEST_ALL=1
@@ -390,6 +390,38 @@ one_program_run() {
   run one_program_run
 
   [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"branches: "* ]]
+}
+
+# Covers: shared-store R23
+@test "a program's counters are written in the run's counters folder and nowhere else" {
+  mkdir -p "${work}/counters"
+
+  COUNTERS="${work}/counters" run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(find "${work}/counters" -name '*.gcda')" ]]
+  [[ -z "$(find "${work}/build" "${STORE}" \( -name '*.gcda' -o -name '*.counters' \))" ]]
+}
+
+# Covers: shared-store R23
+@test "the counters go to the run's scratch folder when no folder is named" {
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(find "${work}/t/counters" -name '*.gcda')" ]]
+  [[ -z "$(find "${work}/build" "${STORE}" -name '*.gcda')" ]]
+}
+
+# Covers: shared-store R23
+@test "a program that passed and isn't run again writes no counters, and its report is still made" {
+  one_program_run >/dev/null
+  rm -rf "${work}/t/counters"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${work}/t/counters" ]]
   [[ "${output}" == *"branches: "* ]]
 }
 

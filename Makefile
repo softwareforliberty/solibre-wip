@@ -243,6 +243,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     IDENTGEN_SRC := $(wildcard tools/identgen/*.py) $(KDLNODES_SRC)
     # Where the tests keep their scratch files; the gate passes a fresh one.
     TESTDIR     ?= /tmp/solibre-test
+    # Where the test programs write their coverage counters, a folder of the
+    # run's own (shared-store R23): never the store nor a work volume.
+    COUNTERS    ?= $(TESTDIR)/counters
     # Where the test programs are built. It persists between runs, so only
     # what changed recompiles; the gate and the audit's Mull builds each pass
     # their own, as they differ in compiler.
@@ -1067,12 +1070,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         ! -regex '$(TEST_OBJ)/($(subst $(space),|,$(test_kinds)))(\.objs)?/[^/]*' \
         -exec rm -rf {} +
     PRUNE_ALL = $(foreach k,$(test_kinds),$(call prune_kind,$(k)))
-    PRUNE_COUNTERS = $(if $(TEST_ALL),find $(TEST_OBJ) -name '*.counters' \
-        -type d -prune -exec rm -rf {} +)
+    PRUNE_COUNTERS = find $(TEST_OBJ) -name '*.counters' -type d -prune \
+        -exec rm -rf {} +
 
-    # The counters of a program that doesn't run again stay, so the coverage
-    # of a run that skips it still counts it (gate-speed R4); TEST_ALL zeroes
-    # them all.
+    # A program that doesn't run again keeps the coverage file it wrote, which
+    # its report reads (gate-speed R4); the counters themselves are the run's
+    # (R23), and the folders an earlier layout kept beside a program go.
     $(TEST_OBJ):
 	$(PRUNE_GUARD)
 	mkdir -p $@
@@ -1131,7 +1134,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # program passed since it and the test data last changed: its marker,
     # <program>.passed, is newer than both its key file, which a new link
     # rewrites, and the test data. A program that runs starts with no counters
-    # of its own, written in a folder of its own and read from there, and gets
+    # of its own, written in a folder of the run's (COUNTERS) and read from there, and gets
     # its marker only when it passes. Given gcovr's options, $(2), a program
     # that passes also writes its coverage, <program>.cov.json, for the report
     # to merge, and one without that file runs again. The counters' names are
@@ -1144,12 +1147,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	  if [ -z "$(TEST_ALL)" ] && [ "$$t.passed" -nt "$$t.key" ] \
 	    && [ "$$t.passed" -nt $(TEST_DATA_SUM) ] \
 	    $(if $(2),&& [ -f "$$t.cov.json" ]); then continue; fi; \
-	  rm -rf "$$t.passed" "$$t.cov.json" "$$t.counters"; \
-	  $(STORE_TOOL) notes --program "$$t.key" --into "$$t.counters" || exit 1; \
-	  GCOV_PREFIX="$$t.counters" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) \
+	  rm -rf "$$t.passed" "$$t.cov.json"; \
+	  c="$(COUNTERS)/$(notdir $(TEST_OBJ))/$${t#$(TEST_OBJ)/}"; \
+	  rm -rf "$$c"; \
+	  $(STORE_TOOL) notes --program "$$t.key" --into "$$c" || exit 1; \
+	  GCOV_PREFIX="$$c" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) \
 	    $$t $(TESTDIR) || exit 1; \
 	  $(if $(2),gcovr $(2) --fail-under-branch 0 --json "$$t.cov.json" \
-	    "$$t.counters" >/dev/null 2>"$$t.cov.err" \
+	    "$$c" >/dev/null 2>"$$t.cov.err" \
 	    || { cat "$$t.cov.err"; exit 1; }; rm -f "$$t.cov.err";) \
 	  touch "$$t.passed"; \
 	done
