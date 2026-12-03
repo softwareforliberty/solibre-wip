@@ -1001,6 +1001,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     unit_compile = $(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) --
     program_link = $(STORE_TOOL) link --program $(1) --exe $(2) $(3) --
 
+    # A run uses every entry its goals depend on, even when make rebuilds
+    # nothing and so runs no store command (R35): at its end one command marks
+    # the entries the stamps and key files of the work folder name. A test run
+    # reads the stamps of the native builds; the others are marked as the
+    # records are read. A build reads every folder but the tests'.
+    mark_stamps = $(STORE_TOOL) use $(OBJ)/stamps
+    mark_stamps_used = @$(mark_stamps)
+    mark_build_used = @$(STORE_TOOL) use --skip tests $(OBJ)
+
     # The key text of a link that finds libraries the arguments don't name: the
     # files whose bytes stand for them, such as their digests (R18).
     digest_text = --key-text "$$(cat $(1))"
@@ -1080,6 +1089,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS)))
+	$(mark_stamps_used)
 
     # Drops what the programs left behind: the coverage counters, which add up
     # from run to run, and whatever belongs to a program that no longer exists.
@@ -1356,7 +1366,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _test
     _test: _c-tests
-	mkdir -p $(TESTDIR)
+	mkdir -p $(TESTDIR) && $(mark_stamps)
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
 		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/store tests/imagecmp \
 		tests/icongen tests/sbom
@@ -4101,6 +4111,7 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \
         $(DIGESTS)/toolchain _libcxx _libraries _udev _gui-check _display _config \
         _prune-targets _prune-bundles
+	$(mark_build_used)
 
     .PHONY: FORCE
     FORCE:

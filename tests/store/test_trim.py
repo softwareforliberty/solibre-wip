@@ -233,6 +233,18 @@ def test_a_trim_that_finds_another_running_does_nothing(tmp_path: Path) -> None:
     assert folder.is_dir()
 
 
+def test_the_command_of_a_trim_that_finds_another_running_prints_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_entry(tmp_path, key_of(1), 12, used_ago=3 * HOUR)
+
+    with entries.locked(tmp_path, "trim"):
+        status = run_store(tmp_path, "trim", "--cap-gb", "10")
+
+    captured = capsys.readouterr()
+    assert (status, captured.out, captured.err) == (0, "", "")
+
+
 def test_trimming_does_not_wait_for_the_lock(tmp_path: Path) -> None:
     started = time.monotonic()
 

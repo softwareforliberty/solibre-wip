@@ -11,6 +11,7 @@ from pathlib import Path
 from tools.store import entries, trim
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, StoreError
+from tools.store.marks import mark_used
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
     pass_key,
@@ -51,6 +52,7 @@ _BUILD_USAGE = (
 )
 _TRIM_USAGE = "usage: trim [--cap-gb <n>]"
 _SIZE_USAGE = "usage: size"
+_USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
 _COMPILE_USAGE = (
@@ -328,6 +330,24 @@ def _trim(store: Path, args: Sequence[str]) -> int:
     return 0
 
 
+def _use(store: Path, args: Sequence[str]) -> int:
+    skip: set[str] = set()
+    roots: list[Path] = []
+    words = iter(args)
+    for word in words:
+        if word == "--skip":
+            name = next(words, None)
+            if name is None:
+                raise StoreError(_USE_USAGE)
+            skip.add(name)
+        else:
+            roots.append(Path(word))
+    if not roots:
+        raise StoreError(_USE_USAGE)
+    mark_used(store, roots, frozenset(skip))
+    return 0
+
+
 def _size(store: Path, args: Sequence[str]) -> int:
     if args:
         raise StoreError(_SIZE_USAGE)
@@ -355,6 +375,8 @@ def _run(store: Path, command: str, args: Sequence[str]) -> int:
         return _vendor(store, args)
     if command == "trim":
         return _trim(store, args)
+    if command == "use":
+        return _use(store, args)
     if command == "size":
         return _size(store, args)
     if command == "init":

@@ -244,7 +244,12 @@ that needs it (rebuild plan), which stops for a decision if it fails:
   `key_args`, which drops the output and preprocessor arguments of R17),
   `entries` (the file system: layout, `staged()`, `publish`, `find`,
   `use`, `lock`, `discard`, `trim`, `size`), `vendor` (the vendor
-  folders, through `entries`' layout, stage, lock and `discard`), and
+  folders, through `entries`' layout, stage, lock and `discard`),
+  `units` (compile a unit into an entry), `programs` (link a program from
+  object entries), `builds` (native and target builds), `records` (the
+  tests' pass records), `trim` (the cap and the order of removal), `marks`
+  (`use`: one pass that marks the entries a work folder's stamps and key
+  files name), `identity` (a tool's identity for a key), `errors`, and
   `cli`. `discard(path)` is the one way anything leaves the store: it
   renames `path` into a fresh `trash/<unique>/` and deletes only that
   folder.

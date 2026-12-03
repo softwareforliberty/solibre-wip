@@ -1,4 +1,4 @@
-# Covers: shared-store R42, R43, R44, R45
+# Covers: shared-store R35, R42, R43, R44, R45
 #
 # A target build through the store, with the real Makefile and the real store
 # tool and two stand-in packages: B is built on A, each has a pin (get.sh), a
@@ -44,6 +44,7 @@ $(call stamped,standin-b): vendor/libraries/standin-b/src/.get-version \
 
 .PHONY: _standin
 _standin: $(call stamped,standin-b)
+	$(mark_build_used)
 MK
 }
 
@@ -269,4 +270,24 @@ kernel_dry_run() {
   [[ "${output}" != *"build --name kernel"* ]]
   [[ "${output}" != *"install-if-changed"* ]]
   [[ "${output}" != *"bzImage"* ]]
+}
+
+@test "a run that builds nothing still marks the use of its target builds" {
+  build_standin
+  key="$(cat "${work}/build/obj/stamps/standin-a")"
+  touch -t 202001010000 "${store}/used/${key}"
+  : >"${LOG}"
+
+  build_standin
+
+  [[ ! -s "${LOG}" ]]
+  [[ -n "$(find "${store}/used/${key}" -newermt '1 hour ago')" ]]
+}
+
+@test "the build and the test goals end by marking use, in one command each" {
+  run make -C "${work}" -pn _compile _test "STORE=${store}"
+
+  [[ "$(grep -c '^.\$(mark_build_used)$' <<<"${output}")" -ge 1 ]]
+  [[ "$(grep -c 'mark_stamps)$' <<<"${output}")" -ge 1 ]]
+  [[ "$(grep -c '^.\$(mark_stamps_used)$' <<<"${output}")" -ge 1 ]]
 }

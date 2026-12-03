@@ -40,11 +40,12 @@ class Trimmed:
     freed: int
     size: int
     cap_gb: int
+    skipped: bool = False
 
     @property
     def over(self) -> bool:
-        """Whether the entries still exceed the cap."""
-        return self.size > self.cap_gb * BYTES_PER_GB
+        """Whether the entries still exceed the cap; never for a skipped trim."""
+        return not self.skipped and self.size > self.cap_gb * BYTES_PER_GB
 
 
 def parse_cap(value: str | None) -> int:
@@ -162,7 +163,7 @@ def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
     Entries go oldest use first until the store holds at most 90% of the
     cap, and never one used in the last hour. Stages and trash folders a
     day old go too, a killed run's. A trim that finds another running does
-    nothing.
+    nothing and is ``skipped``.
 
     Args:
         store: The store's folder.
@@ -175,7 +176,7 @@ def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
     moment = time.time() if now is None else now
     with entries.try_locked(store, TRIM_LOCK) as acquired:
         if not acquired:
-            return Trimmed(removed=0, freed=0, size=size(store), cap_gb=cap_gb)
+            return Trimmed(removed=0, freed=0, size=0, cap_gb=cap_gb, skipped=True)
         _remove_old(store / entries.STAGE, moment)
         _remove_old(store / entries.TRASH, moment)
         found = _scan(store)

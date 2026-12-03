@@ -146,7 +146,9 @@ read-only by the first entry of the rebuild plan and written here.
   folder on every exit path.
 - **R5:** Each script R4 names has bats tests that run it to success, to
   failure, and interrupted by INT and by TERM, and find nothing left of the
-  throwaway things it made.
+  throwaway things it made. A script that starts its run with another's
+  function, as `scripts/scan-dev-image` does with the audit's, is covered
+  by the tests of that function and of the script's use of it.
 - **R6:** A script ends with its own status after cleaning up: its result,
   or 130 after INT, 143 after TERM, 129 after HUP. A removal that fails
   prints `cleanup: could not remove <what>` on stderr and changes no
@@ -324,13 +326,15 @@ read-only by the first entry of the rebuild plan and written here.
 ### Store cap
 
 - **R33:** The store's cap is 50 GB, and `SOLIBRE_STORE_CAP_GB` sets it
-  in whole GB (other values as R2, naming `SOLIBRE_STORE_CAP_GB`).
+  in whole GB (any other value prints `store: SOLIBRE_STORE_CAP_GB must be a whole
+  number of GB, not '<value>'` on stderr and exits 2).
   Trimming a store over its cap removes entries in order of last use,
   oldest first, until the store is at most 90% of the cap, never an entry
   used in the last hour, and prints `store: trimmed <n> entries, <x> GB;
   <y> GB of <cap> GB`. A store still over its cap after that prints
   `store: <y> GB is over the cap of <cap> GB in entries used in the last
   hour; raise SOLIBRE_STORE_CAP_GB` on stderr; neither fails the run.
+  A trim that finds another running prints neither line.
   The cap, the sizes these lines and R39's print, and trimming count only
   entries, never the vendor folders or `tidy-cache/`.
 - **R34:** Trimming runs at the end of the gate's `tests` check, of
@@ -338,7 +342,13 @@ read-only by the first entry of the rebuild plan and written here.
   and when `make trim-store` runs it. A trim started while another runs
   does nothing. A run whose tree names an entry that was trimmed builds
   that entry again rather than failing.
-- **R35:** Every run marks each entry it uses as used then.
+- **R35:** Every run marks each entry it uses as used then, and a run
+  uses every entry its goals depend on, even when it builds nothing: a
+  build's target builds, native builds and bundle objects, and a test
+  run's native builds, as well as the programs and objects it runs or
+  skips. A run in which `make` finds everything up to date marks them by
+  one store command over the stamps and key files of its work folder,
+  which marks no key that no entry has.
 
 ### Prune
 
@@ -352,14 +362,23 @@ read-only by the first entry of the rebuild plan and written here.
   checkout's pins can't be read, such as from a `get.sh` with no
   `VERSION=` line, it removes no vendor folder, prints `prune-checkouts:
   cannot read the pins of <path>, so no vendor folder is removed` on
-  stderr, does the rest, and exits 1 at the end.
+  stderr, does the rest, and exits 1 at the end. The same when the
+  running containers' mounts can't be listed, with `prune-checkouts:
+  cannot list the running containers' mounts, so no vendor folder is
+  removed`. When this checkout has no image `myfoss-os-dev<suffix>` it
+  prints `prune-checkouts: no image myfoss-os-dev<suffix>, so no vendor
+  folder is removed` and `prune-checkouts: no image myfoss-os-dev<suffix>,
+  so the shared clang-tidy cache is left as it is` on stderr, removes
+  neither, and exits 0.
 - **R37:** It prints `prune-checkouts: unknown <kind> <name>` on stderr for
   each volume, image or container named `myfoss-os-…` that is none of the
   names in Interfaces, sorted, and removes none of them.
 - **R38:** It prints `prune-checkouts: throwaway worktree left: <path>` on
   stderr for each live worktree whose folder name starts `vibes-gate-` or
   `rules-bite-`, and removes none.
-- **R39:** It ends with `store <y> GB of <cap> GB`.
+- **R39:** It ends with `store <y> GB of <cap> GB`, unless the store
+  volume doesn't exist or this checkout has no image (R36), when it
+  prints no such line.
 
 ### Migration and documents
 
@@ -479,3 +498,4 @@ None.
 | 2026-12-03 | R40, Assumptions | migrate-store copies `myfoss-os-tidy-cache`'s files into `tidy-cache/` before removing it; the assumption that `tidy-cache/` starts empty goes | spec-reviewer 6: the user said the volume moves in |
 | 2026-12-03 | R41 | The README's commit-gate paragraph, "Building and running" and the `distclean` row; `docs/README.md` lists ADR 0006 and marks 0004 superseded | project-docs-reviewer 2 and 3 |
 | 2026-12-03 | Constraints | Cites Docker's documentation and design F3 for `volume-subpath` | spec-reviewer 5 |
+| 2026-12-03 | R5, R33, R35, R36, R39 | R5 counts a script that starts with another's function as covered by that function's tests; R33 spells out the cap's refusal line and says a skipped trim prints nothing; R35 says a run marks every entry its goals depend on, even when it builds nothing, by one command over the work folder; R36 and R39 describe the cases of no image and unlistable mounts | spec-reviewer (round rebuild-1) 3, 4, 5, 6, 7 |
