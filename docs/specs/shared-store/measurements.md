@@ -147,7 +147,7 @@ Made by `.vibes/shared-store/q3-measure.sh`, which copies the vibes gate's copy 
 | Fixed head `547fb549` | 224 s, 221 s, 213 s | 221 s | 227 s | met |
 
 - **First head:** the build image's id changed on every build, from BuildKit's provenance attestation, so no pass record matched and every run did the tests again. The diagnosis is in `.vibes/shared-store/debug-q3-tests/diagnosis.md`. `3b07d3eb` and `547fb549` fixed it.
-- **Fixed head:** the tests step took 14 s per run, against about 850 s before. Run 1 failed on a flake in `tests/scripts/audit.bats` (the fake docker's log lines interleaved; fixed in `06d306d0`); runs 2 and 3 passed.
+- **Fixed head:** the tests step took 14 s per run, against about 850 s before. Run 1 failed on a flake in `tests/scripts/audit.bats` (the fake docker's log lines interleaved; fixed in `06d306d0`); runs 2 and 3 passed. The median holds without the failed run: the two passing runs, 221 s and 213 s, are both within the limit of 227 s.
 - **Margin:** 221 s against 227 s, 2.7%. The time over the base is mainly shell tests and C++ lint, from the checks this task added.
 - Logs: `.vibes/shared-store/q3-base.log*` and `q3-head2.log*`.
 

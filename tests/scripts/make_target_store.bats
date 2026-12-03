@@ -289,5 +289,5 @@ kernel_dry_run() {
 
   [[ "$(grep -c '^.\$(mark_build_used)$' <<<"${output}")" -ge 1 ]]
   [[ "$(grep -c 'mark_stamps)$' <<<"${output}")" -ge 1 ]]
-  [[ "$(grep -c '^.\$(mark_stamps_used)$' <<<"${output}")" -ge 1 ]]
+  [[ "$(grep -c '^.\$(mark_stamps_used) \$^$' <<<"${output}")" -ge 1 ]]
 }

@@ -1089,7 +1089,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS)))
-	$(mark_stamps_used)
+	$(mark_stamps_used) $^
 
     # Drops what the programs left behind: the coverage counters, which add up
     # from run to run, and whatever belongs to a program that no longer exists.

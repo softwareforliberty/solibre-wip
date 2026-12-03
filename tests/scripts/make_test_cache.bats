@@ -237,6 +237,18 @@ sandbox_probe() {
   [[ -x "${tests}/${program}" ]]
 }
 
+# Covers: shared-store R35
+@test "a run that builds nothing marks the use of the programs it finds" {
+  "${build[@]}"
+  key="$(cat "${tests}/${program}.key")"
+  touch -t 202001010000 "${STORE}/used/${key}"
+
+  run "${build[@]}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(find "${STORE}/used/${key}" -newermt '1 hour ago')" ]]
+}
+
 # Covers: shared-store R16
 @test "the work volume holds no object, only links and key files" {
   "${build[@]}"
