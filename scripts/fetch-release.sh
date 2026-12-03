@@ -1,9 +1,10 @@
 #!/bin/sh
 #
-# Fetch one pinned release into <package dir>/src: download it, check upstream's
-# signature where there is one, check the pinned SHA-256, then replace the
-# contents of src/ and write the release record and the version stamp, in that
-# order.
+# Fetch one pinned release into <package dir>/src, or into $VENDOR_SRC when
+# that is set (the stage `store vendor fill` gives, shared-store R11):
+# download it, check upstream's signature where there is one, check the pinned
+# SHA-256, then replace the contents of src/ and write the release record and
+# the version stamp, in that order.
 #
 # Usage: fetch-release.sh <package dir> <name> <version> <url> <sha256>
 #            [<signature url> <fingerprint>]
@@ -161,7 +162,7 @@ download_files() (
 main_release() {
   [ $# -eq 5 ] || [ $# -eq 7 ] || die "usage: fetch-release.sh <package dir> <name> <version> <url> <sha256> [<signature url> <fingerprint>]"
   pkg=$1 name=$2 version=$3 url=$4 sha256=$5 sigurl=${6:-} fingerprint=${7:-}
-  src="${pkg}/src"
+  src="${VENDOR_SRC:-${pkg}/src}"
   stamp="${src}/.get-version"
 
   prepare
@@ -197,7 +198,7 @@ main_files() {
     || die "usage: fetch-release.sh --files <package dir> <name> <version> <url> <sha256> [<url> <sha256>...]"
   pkg=$1 name=$2 version=$3
   shift 3
-  src="${pkg}/src"
+  src="${VENDOR_SRC:-${pkg}/src}"
   stamp="${src}/.get-version"
 
   prepare

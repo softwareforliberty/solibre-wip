@@ -1,4 +1,4 @@
-# Covers: console-shell R2, R3, R4, R5; gui-toolchain R8
+# Covers: console-shell R2, R3, R4, R5; gui-toolchain R8; shared-store R11
 #
 # The fetch helper against local archives, with a fake curl that copies the
 # archive named by the URL from a folder and logs every call, and a fake
@@ -96,6 +96,19 @@ snapshot() {
   [[ "$(cat "${src}/.get-version")" == 1 ]]
   [[ "$(cat "${src}/sub/b.txt")" == two ]]
   [[ "$(cut -d' ' -f1,4 "${src}/.get-release")" == $'f a.txt\nd sub\nf sub/b.txt' ]]
+}
+
+@test "with VENDOR_SRC set it writes there and nothing in the package dir's src (shared-store R11)" {
+  mkdir "${work}/stage"
+  export VENDOR_SRC="${work}/stage"
+
+  run fetch
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[1]}" == "thing 1 extracted to ${work}/stage" ]]
+  [[ "$(cat "${work}/stage/.get-version")" == 1 ]]
+  [[ "$(cat "${work}/stage/sub/b.txt")" == two ]]
+  [[ -z "$(ls -A "${src}")" ]]
 }
 
 @test "the helper creates src when it is missing (R2)" {

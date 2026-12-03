@@ -1,10 +1,11 @@
-# Covers: shared-store R4, R5, R11, R13
+# Covers: shared-store R4, R5, R11, R12, R13, R47
 #
-# Filling the vendor volumes against a stand-in `docker`, which logs every
+# Filling the vendor folders against a stand-in `docker`, which logs every
 # call; for a container started with no network (the listing) prints the
-# package dirs whose volumes aren't in SEALED, one a line, and for any other
-# container (the fill) hangs when DOCKER_RUN_HANGS is set and fails when
-# DOCKER_RUN_FAILS is set. A container exists, as a file, while its run lasts.
+# folders after `vendor missing` that aren't in SEALED, one a line, and for
+# any other container (the fill) hangs when DOCKER_RUN_HANGS is set and
+# fails when DOCKER_RUN_FAILS is set. A container exists, as a file, while
+# its run lasts.
 
 # Each case exports its variables for the script and the stand-ins.
 # shellcheck disable=SC2030,SC2031
@@ -32,19 +33,15 @@ done
 : >"${CONTAINERS_DIR}/${name}"
 case " $* " in
   *" --network none "*)
+    listing=
     for arg; do
-      case "${arg}" in
-        *:/os/*/src:ro)
-          volume=${arg%%:*}
-          dir=${arg#*:/os/}
-          dir=${dir%/src:ro}
-          case " ${SEALED:-} " in
-            *" ${volume} "*) ;;
-            *) printf '%s\n' "${dir}" ;;
-          esac
-          ;;
-        *) ;;
-      esac
+      if [ -n "${listing}" ]; then
+        case " ${SEALED:-} " in
+          *" ${arg} "*) ;;
+          *) printf '%s\n' "${arg}" ;;
+        esac
+      fi
+      [ "${arg}" != missing ] || listing=1
     done
     ;;
   *)
@@ -85,66 +82,58 @@ leftovers() {
   ls -A "${TMPDIR}"
 }
 
-# Covers: shared-store R11
-@test "the listing container has no network and mounts every volume read-only" {
-  run sh "${script}" img vendor/a vol-a vendor/b vol-b
+# Covers: shared-store R11, R47
+@test "the listing container has no network and mounts the store, asking which folders are missing" {
+  run sh "${script}" img vendor/a a@1-aaa vendor/b b@2-bbb
   [[ "${status}" -eq 0 ]]
   listing="$(containers_started | head -n 1)"
   [[ "${listing}" == "run --rm --network none --name myfoss-os-fill-vendor-list-p"* ]]
-  [[ "${listing}" == *" -v vol-a:/os/vendor/a/src:ro "* ]]
-  [[ "${listing}" == *" -v vol-b:/os/vendor/b/src:ro "* ]]
-  [[ "${listing}" == *" img sh scripts/fill-vendor.sh --unsealed vendor/a vendor/b" ]]
+  [[ "${listing}" == *" -v myfoss-os-store:/store "* ]]
+  [[ "${listing}" != *"volume-subpath"* ]]
+  [[ "${listing}" == *" img /opt/solibre-python/bin/python -m tools.store --store /store vendor missing a@1-aaa b@2-bbb" ]]
 }
 
 # Covers: shared-store R11
-@test "the fill mounts only the unsealed volumes writable, with the store" {
-  SEALED="vol-a"
+@test "the fill mounts the checkout and the store, and no vendor folder, for the missing ones only" {
+  SEALED="a@1-aaa"
   export SEALED
-  run sh "${script}" img vendor/a vol-a vendor/b vol-b
+  run sh "${script}" img vendor/a a@1-aaa vendor/b b@2-bbb
   [[ "${status}" -eq 0 ]]
   [[ "$(containers_started | wc -l)" -eq 2 ]]
   fill="$(containers_started | tail -n 1)"
   [[ "${fill}" == "run --rm --name myfoss-os-fill-vendor-fill-p"* ]]
-  [[ "${fill}" == *" -v vol-b:/os/vendor/b/src "* ]]
-  [[ "${fill}" != *"vol-a"* ]]
   [[ "${fill}" == *" -v myfoss-os-store:/store "* ]]
-  [[ "${fill}" == *" img make -C /os _vendor VENDOR_FILL=vendor/b=vol-b" ]]
+  [[ "${fill}" != *"volume-subpath"* ]]
+  [[ "${fill}" != *"/src"* ]]
+  [[ "${fill}" == *" img make -C /os _vendor VENDOR_FILL=vendor/b=b@2-bbb" ]]
 }
 
-# Covers: shared-store R11
-@test "with every volume sealed no second container starts" {
-  SEALED="vol-a vol-b"
+# Covers: shared-store R11, R47
+@test "with every folder in the store no second container starts" {
+  SEALED="a@1-aaa b@2-bbb"
   export SEALED
-  run sh "${script}" img vendor/a vol-a vendor/b vol-b
+  run sh "${script}" img vendor/a a@1-aaa vendor/b b@2-bbb
   [[ "${status}" -eq 0 ]]
   [[ "$(containers_started | wc -l)" -eq 1 ]]
   [[ -z "${output}" ]]
 }
 
 # Covers: shared-store R11
-@test "the container's half lists the packages whose stamp isn't their pin" {
-  mkdir -p "${work}/vendor/same/src" "${work}/vendor/other/src" \
-    "${work}/vendor/none/src"
-  for name in same other none; do
-    printf '#!/bin/sh\nVERSION=1.2\n' >"${work}/vendor/${name}/get.sh"
-  done
-  printf '1.2\n' >"${work}/vendor/same/src/.get-version"
-  printf '1.1\n' >"${work}/vendor/other/src/.get-version"
-  cd "${work}" || return
-  run sh "${script}" --unsealed vendor/same vendor/other vendor/none
+@test "the fill is online: it names no network option" {
+  run sh "${script}" img vendor/a a@1-aaa
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == $'vendor/other\nvendor/none' ]]
+  [[ "$(containers_started | tail -n 1)" != *"--network"* ]]
 }
 
-@test "an odd number of volume arguments is a usage error" {
+@test "an odd number of folder arguments is a usage error" {
   run --separate-stderr sh "${script}" img vendor/a
   [[ "${status}" -eq 2 ]]
-  [[ "${stderr}" == "usage: fill-vendor.sh <image> [<package dir> <volume>]..." ]]
+  [[ "${stderr}" == "usage: fill-vendor.sh <image> [<package dir> <folder>]..." ]]
 }
 
 # Covers: shared-store R4, R5
 @test "a run that passes leaves no container and no file" {
-  run sh "${script}" img vendor/a vol-a
+  run sh "${script}" img vendor/a a@1-aaa
   [[ "${status}" -eq 0 ]]
   [[ -z "$(leftovers)" ]]
 }
@@ -152,7 +141,7 @@ leftovers() {
 # Covers: shared-store R4, R5
 @test "a run whose fill fails ends with 1 and leaves no container and no file" {
   export DOCKER_RUN_FAILS=1
-  run sh "${script}" img vendor/a vol-a
+  run sh "${script}" img vendor/a a@1-aaa
   [[ "${status}" -eq 1 ]]
   [[ -z "$(leftovers)" ]]
 }
@@ -168,7 +157,7 @@ leftovers() {
     # launcher restores it before it starts the script.
     python3 -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
-os.execvp(sys.argv[1], sys.argv[1:])' sh "${script}" img vendor/a vol-a &
+os.execvp(sys.argv[1], sys.argv[1:])' sh "${script}" img vendor/a a@1-aaa &
     pid=$!
     while [[ ! -s "${work}/docker.pid" ]]; do sleep 0.1; done
     kill -"${signal%:*}" "${pid}" "$(cat "${work}/docker.pid")"

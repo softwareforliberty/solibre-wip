@@ -110,7 +110,8 @@ The Docker volume `myfoss-os-store`, shared by every checkout, holding
 each built thing once under its key: objects and programs, native and
 target builds, and test records. An entry is written once and never
 changed; trimming removes the least recently used when the store is over
-its cap.
+its cap. It also holds every other thing checkouts share, which are not
+entries: the vendor folders and clang-tidy's cache, `tidy-cache/`.
 _Avoid:_ cache, object cache, ccache
 
 **Target build:**
@@ -127,9 +128,12 @@ _Avoid:_ hash (for the key itself), id
 A checkout's own Docker volume of build trees, `myfoss-os-build-obj$S`.
 _Avoid:_ build volume, objects volume
 
-**Vendor volume:**
-The Docker volume holding one vendor package's sources at one pin, shared
-by every checkout that pins it, read-only once filled.
+**Vendor folder:**
+The folder of the store, `vendor/<pkg>@<VERSION>-<hash>/`, holding one
+vendor package's sources at one pin, shared by every checkout that pins
+it, filled once and mounted read-only.
+_Avoid:_ vendor volume (but for the old Docker volumes
+`scripts/migrate-store` removes)
 
 **Run volume:**
 A Docker volume one run of a script makes for itself and removes when it

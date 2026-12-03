@@ -3,6 +3,7 @@
 # rather than at the end of a gate run. The gate's lint is replaced by one
 # that records its files.
 
+# Covers: shared-store R47
 bats_require_minimum_version 1.5.0
 
 setup() {
@@ -20,6 +21,17 @@ setup() {
   build_image() { :; }
   # shellcheck disable=SC2329
   cxx_lint() { printf 'linted %s\n' "$*"; }
+  # shellcheck disable=SC2329 # The gate's dev_obj, which lint runs through, calls it.
+  vendor_ready() { echo filled >>"${BATS_TEST_TMPDIR}/fills"; }
+}
+
+# Covers: shared-store R47
+@test "a run that fails before its lint starts no container, so fills nothing" {
+  run main
+  run main README.md
+  run main src/nothing.cc
+
+  [[ ! -e "${BATS_TEST_TMPDIR}/fills" ]]
 }
 
 @test "with no file it prints its usage and fails" {

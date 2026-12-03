@@ -31,7 +31,8 @@ setup() {
   main_checkout="${BATS_TEST_TMPDIR}/main"
   git init -q "${main_checkout}"
   mkdir "${main_checkout}/scripts"
-  cp "${repo}/scripts/checkout-suffix.sh" "${main_checkout}/scripts/"
+  cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/vendor-folders.sh" \
+    "${main_checkout}/scripts/"
   git -C "${main_checkout}" add scripts
   git -C "${main_checkout}" -c user.name=t -c user.email=t@t.invalid \
     -c commit.gpgsign=false commit -q -m scripts
@@ -57,17 +58,43 @@ setup() {
   run ! grep -q -e 'myfoss-os-gate \|myfoss-os-dev$\|-123456\|^other' "${calls}"
 }
 
-# Covers: shared-tidy-cache R4
-@test "a copy's list in the shared clang-tidy cache is dropped, with its image, before the image goes" {
-  printf '%s\n' "myfoss-os-dev${own}" >"${names}"
+# Covers: shared-tidy-cache R4; shared-store R48
+@test "a copy's list in the store's tidy-cache is dropped, with its image, before the image goes, after the store's folders are made" {
+  printf '%s\n' "myfoss-os-dev${own}" myfoss-os-store >"${names}"
   cd "${copy}"
 
   run main
 
   [[ "${status}" -eq 0 ]]
   mapfile -t lines <"${calls}"
-  [[ "${lines[0]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} -v myfoss-os-tidy-cache:/tidy-cache -v ${copy}:/os:ro -w /os myfoss-os-dev${own} sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
+  [[ "${lines[0]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} -v myfoss-os-store:/store -v ${copy}:/os:ro -w /os myfoss-os-dev${own} /opt/solibre-python/bin/python -m tools.store --store /store init" ]]
+  [[ "${lines[1]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache -v ${copy}:/os:ro -w /os myfoss-os-dev${own} sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
   [[ "${lines[-1]}" == "image rm myfoss-os-dev${own}" ]]
+  [[ "${output}" != *myfoss-os-tidy-cache* ]]
+}
+
+# Covers: shared-store R48
+@test "with no store volume the tidy step is skipped, and nothing is said about it" {
+  printf '%s\n' "myfoss-os-dev${own}" >"${names}"
+  cd "${copy}"
+
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  run ! grep -q -e 'tidy-cache' -e 'tools.store' "${calls}"
+  grep -q "^image rm myfoss-os-dev${own}$" "${calls}"
+}
+
+# Covers: shared-store R8, R48
+@test "the store is never removed, and a store with nothing of the copy's leaves only the store's own steps" {
+  printf '%s\n' myfoss-os-store >"${names}"
+  cd "${copy}"
+
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${calls}" ]]
 }
 
 # Covers: shared-tidy-cache R4

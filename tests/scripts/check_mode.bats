@@ -27,15 +27,12 @@ setup() {
   runs_unit_tests
 }
 
-@test "only --all fetches the vendor sources first" {
-  read_mode --all
-  fetches_vendor
-  read_mode
-  run fetches_vendor
+# Covers: shared-store R47
+@test "no mode fetches the vendor sources up front: the first container that mounts them does" {
+  run declare -F fetches_vendor
   [[ "${status}" -ne 0 ]]
-  read_mode --static
-  run fetches_vendor
-  [[ "${status}" -ne 0 ]]
+  run grep -c "make -s vendor" scripts/check
+  [[ "${output}" -eq 0 ]]
 }
 
 @test "--static runs no unit tests" {

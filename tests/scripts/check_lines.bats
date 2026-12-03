@@ -3,7 +3,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-volume-name|store-key-pure [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure [<file>...]'
 }
 
 teardown() {
@@ -1927,46 +1927,62 @@ check_line_at() {
 }
 
 # Covers: shared-store R10
-@test "vendor-volume-name finds a line that spells the start of a vendor volume's name" {
+@test "vendor-folder-name finds a line that spells a Subpath mount or an old vendor volume" {
   local line
-  for line in 'docker volume rm myfoss-os-vendor-libs-org.a' \
+  for line in 'docker run --mount type=volume,src=s,dst=/x,volume-subpath=vendor/a' \
+    'v=volume-subpath=' 'docker volume rm myfoss-os-vendor-libs-org.a' \
     'v=myfoss-os-vendor-' '	-v "myfoss-os-vendor-x-1-abc:/os/x/src"'; do
-    check_line vendor-volume-name "${line}"
+    check_line vendor-folder-name "${line}"
     [[ "${status}" -eq 1 ]]
   done
 }
 
 # Covers: shared-store R10
-@test "vendor-volume-name passes other names and comments" {
+@test "vendor-folder-name passes other names and comments" {
   local line
-  for line in 'myfoss-os-build-obj' 'vendor-volumes.sh --prefix' \
-    '# myfoss-os-vendor- is the start' 'myfoss-os-vendors'; do
-    check_line vendor-volume-name "${line}"
+  for line in 'myfoss-os-build-obj' 'vendor-folders.sh --mounts' \
+    '# volume-subpath= is the key' '# myfoss-os-vendor- is the start' \
+    'myfoss-os-vendors' 'volume-subpaths'; do
+    check_line vendor-folder-name "${line}"
     [[ "${status}" -eq 0 ]]
   done
 }
 
 # Covers: shared-store R10
-@test "vendor-volume-name lets only the vendor volumes script spell the name" {
+@test "vendor-folder-name lets only vendor-folders.sh spell a Subpath mount" {
   mkdir -p "${work}/scripts"
-  printf "PREFIX='myfoss-os-vendor-'\n" >"${work}/scripts/vendor-volumes.sh"
-  run scripts/check-lines.sh vendor-volume-name "${work}/scripts/vendor-volumes.sh"
+  printf 'x=type=volume,volume-subpath=vendor/y\n' >"${work}/scripts/vendor-folders.sh"
+  run scripts/check-lines.sh vendor-folder-name "${work}/scripts/vendor-folders.sh"
   [[ "${status}" -eq 0 ]]
+  printf 'x=type=volume,volume-subpath=vendor/y\n' >"${work}/scripts/other"
+  run scripts/check-lines.sh vendor-folder-name "${work}/scripts/other"
+  [[ "${status}" -eq 1 ]]
 }
 
 # Covers: shared-store R10
-@test "the gate runs vendor-volume-name over the Makefile, the scripts and the tools" {
+@test "vendor-folder-name lets only migrate-store spell the old vendor volumes' names" {
+  mkdir -p "${work}/scripts"
+  printf "PREFIX='myfoss-os-vendor-'\n" >"${work}/scripts/migrate-store"
+  run scripts/check-lines.sh vendor-folder-name "${work}/scripts/migrate-store"
+  [[ "${status}" -eq 0 ]]
+  printf "PREFIX='myfoss-os-vendor-'\n" >"${work}/scripts/vendor-folders.sh"
+  run scripts/check-lines.sh vendor-folder-name "${work}/scripts/vendor-folders.sh"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: shared-store R10
+@test "the gate runs vendor-folder-name over the Makefile, the scripts and the tools" {
   # shellcheck disable=SC2016 # The pattern names the gate's variable.
-  run grep -c 'scripts/check-lines.sh vendor-volume-name "${cleanup_files\[@\]}"' scripts/check
+  run grep -c 'scripts/check-lines.sh vendor-folder-name "${cleanup_files\[@\]}"' scripts/check
   [[ "${output}" -eq 1 ]]
 }
 
 # Covers: shared-store R10, R15
-@test "the gate's, the audit's and the Makefile's mounts of the vendor volumes are the same" {
+@test "the gate's, the audit's and the Makefile's mounts of the vendor folders are the same" {
   local make_mounts gate_mounts audit_mounts
-  make_mounts="$(make -n build | grep -oE -- '-v myfoss-os-vendor-[^ ]+' | sort)"
-  gate_mounts="$(bash -c 'source scripts/check; vendor_volumes' | paste -d ' ' - - | sort)"
-  audit_mounts="$(bash -c 'source scripts/audit; vendor_volumes' | paste -d ' ' - - | sort)"
+  make_mounts="$(make -n build | grep -oE -- 'type=volume,src=myfoss-os-store,dst=/os/vendor/[^ ]+' | sort)"
+  gate_mounts="$(bash -c 'source scripts/check; vendor_mounts' | grep '^type=' | sort)"
+  audit_mounts="$(bash -c 'source scripts/audit; vendor_mounts' | grep '^type=' | sort)"
   [[ "$(wc -l <<<"${make_mounts}")" -gt 20 ]]
   [[ "${gate_mounts}" == "${make_mounts}" ]]
   [[ "${audit_mounts}" == "${make_mounts}" ]]

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -174,20 +173,11 @@ def link_program(
     for used in (key, *inputs.objects):
         entries.use(store, used)
     entry = entries.entry_path(store, PROGRAMS, key)
-    _replace_link(exe, entry / PROGRAM_FILE)
+    entries.replace_link(exe, entry / PROGRAM_FILE)
     entries.write_file(program, f"{key}\n")
     fragment = program.with_name(program.name.removesuffix(KEY_SUFFIX) + ".entry.d")
     entries.write_file(fragment, f"{program}: {entry}\n")
     return 0
-
-
-def _replace_link(path: Path, target: Path) -> None:
-    """Make ``path`` a link to ``target``, replacing what is there by rename."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f".{path.name}.{os.getpid()}")
-    partial.unlink(missing_ok=True)
-    partial.symlink_to(target)
-    partial.replace(path)
 
 
 def link_notes(store: Path, program: Path, folder: Path) -> None:
@@ -209,4 +199,4 @@ def link_notes(store: Path, program: Path, folder: Path) -> None:
     for object_key in (found / OBJECTS_FILE).read_text(encoding="utf-8").split():
         notes = entries.entry_path(store, OBJECTS, object_key) / f"{object_key}.gcno"
         if notes.exists():
-            _replace_link(folder / notes.name, notes)
+            entries.replace_link(folder / notes.name, notes)

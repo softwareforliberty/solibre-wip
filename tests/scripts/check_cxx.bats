@@ -51,6 +51,9 @@ make() {
 # The tools are in this container, so a "container" runs its command here.
 use_local_tools() {
   real_dev_obj="$(declare -f dev_obj)"
+  real_vendor_ready="$(declare -f vendor_ready)"
+  # shellcheck disable=SC2329 # The gate's functions call this.
+  vendor_ready() { :; }
   # shellcheck disable=SC2329 # The gate's functions call these.
   dev() { "$@"; }
   # shellcheck disable=SC2329 # The gate's functions call this.
@@ -513,7 +516,7 @@ make_tree() {
 }
 
 # Covers: parallel-checkouts R5, R6, R7; shared-store R10, R16, R24
-@test "the gate's offline objects container mounts each vendor volume read-only" {
+@test "the gate's offline objects container mounts each vendor folder read-only" {
   cd "${repo}"
   eval "${real_dev_obj}"
   set_names
@@ -524,17 +527,119 @@ make_tree() {
   run dev_obj true
 
   [[ "${status}" -eq 0 ]]
-  local dirs=() dir volume
+  local dirs=()
   for get in vendor/*/*/get.sh; do
     dirs+=("${get%/get.sh}")
   done
-  while read -r dir volume; do
-    grep -qx "${volume}:/os/${dir}/src:ro" <<<"${output}"
-  done < <(sh scripts/vendor-volumes.sh "${dirs[@]}")
+  while read -r mount; do
+    grep -qxF -- "${mount}" <<<"${output}"
+  done < <(sh scripts/vendor-folders.sh --mounts "${dirs[@]}")
+  [[ "$(grep -c 'readonly$' <<<"${output}")" -eq "${#dirs[@]}" ]]
+  [[ "${output}" != *myfoss-os-vendor* ]]
   grep -qx "myfoss-os-build-obj${suffix}:/os/build/obj" <<<"${output}"
   grep -qx "myfoss-os-store:/store" <<<"${output}"
   [[ "${output}" != *ccache* ]]
   grep -qx "myfoss-os-dev${suffix}" <<<"${output}"
+}
+
+# Covers: shared-store R47
+@test "dev_obj makes the vendor folders ready first, as it makes the image ready" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() { printf '%s\n' "$@"; }
+  # shellcheck disable=SC2329 # dev_obj calls it.
+  vendor_ready() { echo ready >>"${BATS_TEST_TMPDIR}/order"; }
+  # shellcheck disable=SC2329 # dev_obj calls it.
+  image_ready() { echo image >>"${BATS_TEST_TMPDIR}/order"; }
+
+  run dev_obj true
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(tr '\n' ' ' <"${BATS_TEST_TMPDIR}/order")" == "image ready " ]]
+}
+
+# Covers: shared-store R47
+@test "a failed fill stops dev_obj before its container" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() { printf 'docker %s\n' "$*" >>"${BATS_TEST_TMPDIR}/docker"; }
+  # shellcheck disable=SC2329 # dev_obj calls it.
+  vendor_ready() { return 1; }
+
+  run dev_obj true
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${BATS_TEST_TMPDIR}/docker" ]]
+}
+
+# Covers: shared-store R47
+@test "vendor_ready fills the checkout's pins once a run, whatever the mode, however often it is called" {
+  cd "${repo}"
+  eval "${real_vendor_ready}"
+  set_names
+  CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
+  mkdir "${CLEANUP_DIR}"
+  # shellcheck disable=SC2329 # The gate's functions call these.
+  image_ready() { :; }
+  # shellcheck disable=SC2329 # The gate's functions call this.
+  fill_vendor() { printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/fills"; }
+  local mode
+  for mode in commit all static; do
+    rm -f "${CLEANUP_DIR}/vendor-ready" "${BATS_TEST_TMPDIR}/fills"
+    GATE_MODE="${mode}"
+
+    vendor_ready
+    vendor_ready
+    (vendor_ready)
+
+    [[ "$(wc -l <"${BATS_TEST_TMPDIR}/fills")" -eq 1 ]]
+    [[ "$(cat "${BATS_TEST_TMPDIR}/fills")" == "${IMAGE} vendor/"* ]]
+  done
+}
+
+# Covers: shared-store R47
+@test "vendor_ready passes fill-vendor the image and each package dir with its folder" {
+  cd "${repo}"
+  eval "${real_vendor_ready}"
+  set_names
+  CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
+  mkdir "${CLEANUP_DIR}"
+  # shellcheck disable=SC2329 # The gate's functions call these.
+  image_ready() { :; }
+  # shellcheck disable=SC2329 # The gate's functions call this.
+  fill_vendor() { printf '%s\n' "$*" >"${BATS_TEST_TMPDIR}/fills"; }
+  local dirs=()
+  for get in vendor/*/*/get.sh; do
+    dirs+=("${get%/get.sh}")
+  done
+
+  vendor_ready
+
+  expected="${IMAGE} $(sh scripts/vendor-folders.sh "${dirs[@]}" | tr '
+' ' ')"
+  [[ "$(cat "${BATS_TEST_TMPDIR}/fills")" == "${expected% }" ]]
+}
+
+# Covers: shared-store R47
+@test "a fill that fails fails vendor_ready, and the next call tries again" {
+  cd "${repo}"
+  eval "${real_vendor_ready}"
+  set_names
+  CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
+  mkdir "${CLEANUP_DIR}"
+  # shellcheck disable=SC2329 # The gate's functions call these.
+  image_ready() { :; }
+  # shellcheck disable=SC2329 # The gate's functions call this.
+  fill_vendor() { return 1; }
+
+  run vendor_ready
+
+  [[ "${status}" -ne 0 ]]
+  [[ ! -e "${CLEANUP_DIR}/vendor-ready" ]]
 }
 
 # Covers: parallel-checkouts R7

@@ -17,6 +17,9 @@
 
 set -euo pipefail
 
+# Where every container mounts the store.
+readonly STORE='/store'
+
 # Prints the names of the given kind of Docker object (container, volume or
 # image) of this project that end in the suffix given.
 named_with() {
@@ -41,14 +44,23 @@ remove_named() {
   esac
 }
 
-# Drops the copy's list from the clang-tidy cache every checkout shares, and
-# the keys only it held (shared-tidy-cache R4), with the copy's own image,
-# which must still be there. A copy without its image linted nothing.
+# Drops the copy's list from the clang-tidy cache every checkout shares, the
+# store's tidy-cache/ folder, and the keys only it held (shared-tidy-cache R4,
+# shared-store R48), with the copy's own image, which must still be there. A
+# copy without its image linted nothing, and with no store there is no cache
+# to drop from, which is not said. A store that lacks the folder gets it from
+# a container running `store init` first, as a Subpath mount of a missing
+# folder stops a container.
 drop_tidy_owner() {
-  local suffix="$1" image="myfoss-os-dev$1"
+  local suffix="$1" image="myfoss-os-dev$1" tidy
   named_with image "${suffix}" | grep -qx -e "${image}" || return 0
+  docker volume ls --format '{{.Name}}' | grep -qx 'myfoss-os-store' || return 0
   docker run --rm --network none --name "myfoss-os-check-cleanup-p$$${suffix}" \
-    -v myfoss-os-tidy-cache:/tidy-cache -v "${PWD}:/os:ro" -w /os "${image}" \
+    -v myfoss-os-store:/store -v "${PWD}:/os:ro" -w /os "${image}" \
+    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" init >/dev/null
+  mapfile -t tidy < <(sh scripts/vendor-folders.sh --tidy-cache)
+  docker run --rm --network none --name "myfoss-os-check-cleanup-p$$${suffix}" \
+    "${tidy[@]}" -v "${PWD}:/os:ro" -w /os "${image}" \
     sh scripts/tidy-cache-owners.sh drop "${suffix#-}" >/dev/null
 }
 

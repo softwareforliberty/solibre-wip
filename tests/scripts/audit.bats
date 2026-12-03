@@ -100,7 +100,9 @@ audit_fields() {
 
 write_runner() {
   cat >"${work}/run.sh" <<'RUN'
-cd "$1" && PATH="$2/bin:$PATH" && source "$4" && set_names && RESULTS="$3" && "${@:5}"
+cd "$1" && PATH="$2/bin:$PATH" && source "$4" && set_names && RESULTS="$3" \
+  && CLEANUP_DIR="$2/cleanup" && mkdir -p "${CLEANUP_DIR}" \
+  && fill_vendor() { [ -z "${FILL_FAILS:-}" ] || return 1; echo "fill-vendor $*" >>"${DOCKER_LOG}"; } && "${@:5}"
 RUN
 }
 
@@ -406,15 +408,15 @@ docker_lines() {
 }
 
 # Covers: gui-toolchain Q1, R46
-@test "only each program's container gets the vendor volumes, read-only" {
+@test "only each program's container gets the vendor folders, read-only" {
   vendor_packages
   export LISTING=$'udev-core/test_a src/a.cc'
   audit_function c_mutation_tests
   docker_lines ' sh udev-core/test_a '
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro "* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a) "* ]]
   # Covers: gate-speed R15
   [[ "${output}" =~ --name\ myfoss-os-audit-udev-core-test_a-p[0-9]+${suffix}\  ]]
-  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro "* ]]
+  [[ "${output}" == *"$(mount_of libs/org.b) "* ]]
   docker_lines '_print-test-programs|check-list'
   [[ "${output}" != *"myfoss-os-vendor"* ]]
 }
@@ -731,34 +733,80 @@ src/a.c:1:1: cxx_add_to_sub" ]]
 # Makes two vendor packages in the scratch repository.
 vendor_packages() {
   mkdir -p "${work}/repo/vendor/kernel/org.a" "${work}/repo/vendor/libs/org.b"
-  cp "${BATS_TEST_DIRNAME}/../../scripts/vendor-volumes.sh" "${work}/repo/scripts/"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/vendor-folders.sh" "${work}/repo/scripts/"
   printf 'VERSION=1\n' | tee "${work}/repo/vendor/kernel/org.a/get.sh" \
     >"${work}/repo/vendor/libs/org.b/get.sh"
 }
 
-# Prints the vendor volume of a package of the scratch repository, given its
+# Prints the vendor folder of a package of the scratch repository, given its
 # folder below vendor/.
-volume_of() {
-  printf 'myfoss-os-vendor-%s-1-%s' "$(printf '%s' "$1" | tr / -)" \
-    "$(printf 'VERSION=1\n' | sha256sum | cut -c1-12)"
+folder_of() {
+  printf '%s@1-%s' "${1##*/}" "$(printf 'VERSION=1\n' | sha256sum | cut -c1-12)"
+}
+
+# Prints the read-only Subpath mount of that folder, as the audit passes it.
+mount_of() {
+  printf 'type=volume,src=myfoss-os-store,dst=/os/vendor/%s/src,volume-subpath=vendor/%s,readonly' \
+    "$1" "$(folder_of "$1")"
 }
 
 # Covers: console-shell R8
-@test "vendor_volumes prints a read-only mount for each get.sh" {
+@test "vendor_mounts prints a read-only mount for each get.sh" {
   vendor_packages
-  audit_function vendor_volumes
+  audit_function vendor_mounts
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "-v"$'\n'"$(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"$(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro" ]]
+  [[ "${output}" == "--mount"$'\n'"$(mount_of kernel/org.a)"$'\n--mount\n'"$(mount_of libs/org.b)" ]]
+}
+
+# Covers: shared-store R47
+@test "the audit fills the vendor folders once, before its first container that mounts them" {
+  vendor_packages
+  audit_function build_outputs
+  [[ "${status}" -eq 0 ]]
+  grep -qx "fill-vendor myfoss-os-dev${suffix} vendor/kernel/org.a $(folder_of kernel/org.a) vendor/libs/org.b $(folder_of libs/org.b)" "${DOCKER_LOG}"
+  [[ "$(grep -c '^fill-vendor' "${DOCKER_LOG}")" -eq 1 ]]
+  [[ "$(grep -n '^fill-vendor' "${DOCKER_LOG}" | cut -d: -f1)" -lt "$(grep -n 'bats tests/build' "${DOCKER_LOG}" | cut -d: -f1)" ]]
+}
+
+# Covers: shared-store R47
+@test "the audit's offline container with the build volume fills the folders too" {
+  vendor_packages
+  audit_function dev_offline --obj-volume true
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -c '^fill-vendor' "${DOCKER_LOG}")" -eq 1 ]]
+  run grep 'myfoss-os-dev' "${DOCKER_LOG}"
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
+}
+
+# Covers: shared-store R47
+@test "an audit step that mounts no vendor folder fills nothing" {
+  vendor_packages
+  audit_function dev true
+  [[ "${status}" -eq 0 ]]
+  audit_function dev_offline true
+  [[ "${status}" -eq 0 ]]
+  run grep -c '^fill-vendor' "${DOCKER_LOG}"
+  [[ "${output}" -eq 0 ]]
+}
+
+# Covers: shared-store R47
+@test "a fill that fails stops the step before its container" {
+  vendor_packages
+  export FILL_FAILS=1
+  audit_function build_outputs
+  [[ "${status}" -ne 0 ]]
+  run grep -c 'bats tests/build' "${DOCKER_LOG}"
+  [[ "${output}" -eq 0 ]]
 }
 
 # Covers: console-shell R8
-@test "the build-output tests get the vendor volumes" {
+@test "the build-output tests get the vendor folders" {
   vendor_packages
   audit_function build_outputs
   [[ "${status}" -eq 0 ]]
   run grep 'bats tests/build' "${DOCKER_LOG}"
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
+  [[ "${output}" == *"$(mount_of libs/org.b)"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
 }
 
@@ -775,7 +823,7 @@ volume_of() {
 }
 
 # Covers: gui-toolchain R17
-@test "udev imports checks the library the build made, offline with the build and vendor volumes" {
+@test "udev imports checks the library the build made, offline with the build and vendor folders" {
   vendor_packages
 
   audit_function udev_imports
@@ -785,7 +833,7 @@ volume_of() {
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
   [[ "${output}" == *" make -s _udev-imports" ]]
 }
 
@@ -808,7 +856,7 @@ volume_of() {
 }
 
 # Covers: gui-toolchain Q1, Q2; display-core Q1, Q6
-@test "c++ edges runs the Makefile's lint of the target-library files of gui-check and the display core, offline with the build and vendor volumes" {
+@test "c++ edges runs the Makefile's lint of the target-library files of gui-check and the display core, offline with the build and vendor folders" {
   vendor_packages
 
   audit_function cxx_edges
@@ -818,7 +866,7 @@ volume_of() {
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
   [[ "${output}" == *" make -s _lint-gui-check _lint-display" ]]
 }
 
@@ -1163,8 +1211,8 @@ device_folder_script() {
   [[ "${status}" -eq 0 ]]
   run grep vendortree "${DOCKER_LOG}"
   [[ "${output}" == *"--network none"* ]]
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
-  [[ "${output}" == *"-v $(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro"* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
+  [[ "${output}" == *"$(mount_of libs/org.b)"* ]]
   [[ "${output}" == *"-w /os "* ]]
   [[ "${output}" != *PYTHONPATH* ]]
   [[ "${output}" == *"/opt/solibre-python/bin/python -m tools.vendortree check vendor/kernel/org.a/src vendor/libs/org.b/src" ]]
@@ -1238,7 +1286,7 @@ MAKE
 }
 
 # Covers: display-core Q2
-@test "fuzz runs the Makefile's _fuzz offline with the build and vendor volumes" {
+@test "fuzz runs the Makefile's _fuzz offline with the build and vendor folders" {
   vendor_packages
 
   audit_function fuzz
@@ -1248,7 +1296,7 @@ MAKE
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
   [[ "${output}" == *" make -s _fuzz" ]]
 }
 
@@ -1271,7 +1319,7 @@ MAKE
 }
 
 # Covers: seat-helper-split R5, R6
-@test "helper imports checks each helper the build made, offline with the build and vendor volumes" {
+@test "helper imports checks each helper the build made, offline with the build and vendor folders" {
   vendor_packages
 
   audit_function helper_imports
@@ -1281,7 +1329,7 @@ MAKE
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${output}" == *"--network none"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *"-v $(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"* ]]
+  [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
   [[ "${output}" == *" make -s _device-helper-imports _process-helper-imports" ]]
 }
 
@@ -1326,8 +1374,8 @@ MAKE
   mkdir "${work}/repo/.git"
   vendor_packages
 
-  audit_function vendor_volumes
-  [[ "${output}" == "-v"$'\n'"$(volume_of kernel/org.a):/os/vendor/kernel/org.a/src:ro"$'\n-v\n'"$(volume_of libs/org.b):/os/vendor/libs/org.b/src:ro" ]]
+  audit_function vendor_mounts
+  [[ "${output}" == "--mount"$'\n'"$(mount_of kernel/org.a)"$'\n--mount\n'"$(mount_of libs/org.b)" ]]
 
   audit_function build_amd64_image
   run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
@@ -1338,7 +1386,7 @@ MAKE
 @test "a suffix helper that fails stops the audit's naming" {
   printf '#!/bin/sh\nexit 1\n' >"${work}/repo/scripts/checkout-suffix.sh"
 
-  audit_function vendor_volumes
+  audit_function vendor_mounts
 
   [[ "${status}" -ne 0 ]]
 }

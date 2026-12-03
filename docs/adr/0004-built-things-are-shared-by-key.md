@@ -1,5 +1,7 @@
 # 4. Built things are shared by key, never copied per checkout
 
+Status: superseded by 0006
+
 Each checkout kept its own copies of the same compiled objects, test
 programs and vendor sources, and filled a 926 GB disk. So every built thing
 whose inputs can be named lives once in one store all checkouts share,

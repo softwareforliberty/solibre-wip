@@ -11,7 +11,7 @@ setup() {
 }
 
 # The goal's dry run, with the native C++ runtime and the native Unicode
-# libraries taken as built: their sources are in the vendor volumes, which this
+# libraries taken as built: their sources are in the vendor folders, which this
 # test has not.
 dry_run_fuzz() {
   make -n -C "${work}" -o build/obj/stamps/libcxx-native \

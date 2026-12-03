@@ -15,26 +15,28 @@ pin; isolates a run only where its writes must not reach anyone else;
 refuses to start a build when the disk is nearly full; caps the store; and
 makes every script remove what it made, on every way it can end. The
 developers, the commit gate, the audit and vibes' throwaway worktrees use
-the result.
+the result. Everything shared lives in one Docker volume, the store: its
+entries, the vendor sources and clang-tidy's cache.
 
 ## Scope
 
 **In scope:** the Makefile; `scripts/check`, `scripts/audit`,
-`scripts/test-one`, `scripts/smoke-test.sh`, `scripts/prune-checkouts.sh`,
+`scripts/test-one`, `scripts/tidy-one`, `scripts/smoke-test.sh`,
+`scripts/prune-checkouts.sh`,
 `scripts/check-cleanup`, `scripts/scan-dev-image`, `scripts/step-times.sh`,
 `scripts/fetch-release.sh`, `scripts/mkdisk.sh`,
 `scripts/install-if-changed.sh`, `scripts/check-lines.sh`,
 `scripts/gate-folder.sh`;
 retiring `scripts/seed-vendor.sh`; new scripts and a new Python tool for the
-store, the floor, the cleanup, the vendor volumes, the image builds and the
-migration; the target builds of vendor packages and the objects and
+store, the floor, the cleanup, the vendor folders, the image builds and the
+migration; where clang-tidy's cache lives (R48); the target builds of vendor packages and the objects and
 programs of our bundles, which `make build` and the audit make (R42 to
 R46); their tests; `README.md`, `docs/README.md`, `GLOSSARY.md`.
 
 **Out of scope:** what our bundles assemble from those builds (the
 bundle folders, the edition, the disk image's staging), which stays in
-each work volume; the clang-tidy cache
-(shared-tidy-cache); what any test checks; vibes' own scripts (its gate,
+each work volume; what the clang-tidy cache holds and how its owners keep
+it (shared-tidy-cache); what any test checks; vibes' own scripts (its gate,
 rules-bite, check-all and worktree removal), whose gaps the Notes of the
 designer's report list for the user.
 
@@ -57,9 +59,9 @@ read-only by the first entry of the rebuild plan and written here.
 | Target builds of vendor packages (`kernel`, `kernel-headers`, `musl`, `toolchain`, `libcxx`, `bash`, `toybox`, the libraries, fonts, …) | `make build`, the audit | each package built from its pin | 1.2 GB (the kernel 1.1 GB) | speed | store entries, one per package and key, holding its outputs; build trees removed; a link and a key file per package (R42 to R45) |
 | Builds of our bundles (`init`, `sandbox*`, `udev`, `kdl`, `display*`, `toolkit`, `desktop`, `files`, …) and the fuzz harnesses (`fuzz`) | `make build`, the audit | the checkout's own sources built | 28 MB (the fuzz harnesses 13 MB) | isolation: the sources differ | objects and programs are store entries; key files and links only (R46) |
 | What our bundles assemble (`bundles`, `edition`, `boot`, `include`, `protogen`, `settings`, `digests`, `stamps`, flags files) | `make build` | installed copies, staging and generated files | 92 MB | results | kept per work volume |
-| Vendor volumes `myfoss-os-vendor-<group>-<pkg>$S`, 22 | `make vendor`, `seed-vendor.sh` | sources at the pin | about 4.3 GB a checkout | isolation | one vendor volume per pin, shared (R10) |
+| Vendor volumes `myfoss-os-vendor-<group>-<pkg>$S`, 22 | `make vendor`, `seed-vendor.sh` | sources at the pin | about 4.3 GB a checkout | isolation | one vendor folder per pin in the store, shared (R10) |
 | Volume `myfoss-os-ccache` | check, test-one | compiled test objects | 5.3 GB | speed | retired: the store replaces it (R24) |
-| Volume `myfoss-os-tidy-cache` | check | clean clang-tidy keys | 33 MB | speed | kept, shared |
+| Volume `myfoss-os-tidy-cache` | check | clean clang-tidy keys | 33 MB | speed | the store's `tidy-cache/` (R48) |
 | Images `myfoss-os-dev$S`, `myfoss-os-dev-amd64$S` | make, check, audit, test-one | tags of shared layers | layers only; a replaced image stays, untagged | isolation (each checkout's Dockerfile) | tags kept; a replaced image removed (R7) |
 | Container `myfoss-os-gate$S` | check | the gate's long-lived container | its writable layer | speed (gate-speed R8) | kept; each command's scratch removed (R4) |
 | Containers `myfoss-os-<tool>-…-p<pid>$S` | every script and make target | one run's work | none after `--rm` | isolation | removed by their starter on every exit (R4) |
@@ -69,7 +71,7 @@ read-only by the first entry of the rebuild plan and written here.
 | `build/` results (`bzImage`, `initramfs.cpio`, `solibre.img`, `edk2-vars.fd`, `docs/`, `coverage/shell`, `sbom.cdx.json`), `build/cppcheck`, `build/grype-db`, `build/gate-copy-sources` | make, check, audit, scan-dev-image | results and small caches | 683 MB (`solibre.img` 640 MB) | results; speed | kept |
 | vibes' gate copy `$TMPDIR/vibes-gate-*` | vibes' gate | a worktree of what's staged | the repository's files | isolation | vibes removes it; it builds on its checkout's work volume through a tree volume (R30) |
 | rules-bite copies `$TMPDIR/rules-bite-*` | vibes' rules-bite | a worktree, its own image tag and work volume | a cold work volume | isolation | as before, now without vendor or test-object copies (R32) |
-| check-all and audit worktrees | vibes | a worktree with its own image tag, work volume and seeded vendor volumes | a full work volume | isolation | shared vendor volumes and store; check-cleanup removes the rest (R8) |
+| check-all and audit worktrees | vibes | a worktree with its own image tag, work volume and seeded vendor volumes | a full work volume | isolation | the shared store; check-cleanup removes the rest (R8) |
 | Our own sources | git | the checkout's files | the repository | the checkout itself | nothing to share: git already shares the history between worktrees |
 | Docker's build cache | `docker build` | layers | 44 GB, 19 GB reclaimable | speed | kept, never pruned |
 
@@ -79,6 +81,8 @@ read-only by the first entry of the rebuild plan and written here.
   throwaway copy shares (see the glossary). It holds **entries**:
   objects, programs, native builds, target builds and records, each under
   its **key**, a SHA-256 of everything that makes it differ from another.
+  It also holds the vendor folders (R10) and `tidy-cache/` (R48), which
+  are not entries.
 - **Compiler identity:** the compiler's `--version` output and the SHA-256
   of the executable it resolves to.
 - **Unit:** one source compiled for one kind of test program (such as
@@ -93,7 +97,11 @@ read-only by the first entry of the rebuild plan and written here.
 - **Tool identity:** the Compiler identity of any tool, such as `make`,
   CMake, Meson or a linker.
 - **Work volume:** a checkout's `myfoss-os-build-obj$S`, as before.
-- **Vendor volume:** one vendor package's sources at one pin.
+- **Vendor folder:** see the glossary.
+- **Subpath mount:** the docker argument `--mount
+  type=volume,src=myfoss-os-store,dst=<path>,volume-subpath=<folder>`,
+  with `,readonly` when read-only, which mounts one folder of the store at
+  `<path>`.
 - **Run volume:** a Docker volume one run of a script makes for itself.
 - **Tree volume:** a gate copy's view of its checkout's work volume, which
   reads through to it and keeps the copy's writes in the copy's run volume.
@@ -148,35 +156,62 @@ read-only by the first entry of the rebuild plan and written here.
   never pruned.
 - **R8:** `scripts/check-cleanup` in a throwaway copy removes the copy's
   containers, run volumes, tree volumes, work volume and image, by its
-  suffix, as before, and never a vendor volume, the store, or another
-  checkout's names.
+  suffix, as before, and never the store or another checkout's names.
 - **R9:** `make update-references` and `make update-fuzz-seeds` remove
   `references-new` and `fuzz-seeds-new` when they end, on every exit
   path. The audit removes `build/coverage/shell-parts` once it has merged
   them and `mutants/` once it has scored them.
 
-### Vendor sources by version
+### Vendor sources by version, and the tidy cache
 
-- **R10:** Each vendor package's sources are in one vendor volume per pin,
-  `myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>`, where `<VERSION>` is
-  the `VERSION=` line of its `get.sh` and `<hash>` the first 12 hex digits
-  of the SHA-256 of that `get.sh`. Every checkout whose `get.sh` is the same
-  uses the same volume, mounted where the sources are mounted today.
-- **R11:** A vendor volume is **sealed** once its `.get-version` equals its
-  pin. `make vendor` mounts only unsealed vendor volumes writable, and
-  fills each; every other container mounts vendor volumes read-only. In a
-  checkout whose vendor volumes are all sealed, `make vendor` downloads and
-  writes nothing.
-- **R12:** Two `make vendor` runs filling the same vendor volume at once
-  both succeed: one fills it while the other waits, then finds it sealed.
-  The volume then passes `tools.vendortree check`.
-- **R13:** A fill that stops before the end leaves its volume unsealed, and
-  the next `make vendor` fills it again from empty.
-- **R14:** `make distclean` removes what `make clean` removes and no vendor
-  volume; `make prune-checkouts` removes a vendor volume once no live
+- **R10:** Each vendor package's sources at one pin are one vendor folder,
+  `vendor/<pkg>@<VERSION>-<hash>/` in the store, where `<pkg>` is the last
+  part of the package's folder (such as `org.kernel.linux`), `<VERSION>`
+  the `VERSION=` line of its `get.sh`, and `<hash>` the first 12 hex
+  digits of the SHA-256 of that `get.sh`. Every checkout whose `get.sh` is
+  the same uses the same folder, mounted read-only by a Subpath mount at
+  `/os/<package dir>/src`, where the sources are mounted today.
+- **R11:** A vendor folder is filled once: `make vendor` fills each folder
+  of the checkout's pins that the store lacks, in a stage, and puts it in
+  place by one rename, as R20 says for entries; nothing writes in it after.
+  A container mounts a vendor folder at its sources' path only read-only,
+  and nothing but the store's own tool writes under the store's `vendor/`.
+  In a checkout whose vendor
+  folders are all in the store, `make vendor` downloads and writes nothing
+  and starts no container with a network.
+- **R12:** Two `make vendor` runs filling the same vendor folder at once
+  both succeed: one fills it while the other waits, then finds it in the
+  store. The folder then passes `tools.vendortree check`.
+- **R13:** A fill that stops before the end leaves no vendor folder, and
+  the next `make vendor` fills it from empty.
+- **R14:** `make distclean` removes what `make clean` removes and never the
+  store; `make prune-checkouts` removes a vendor folder once no live
   checkout pins it (R36).
 - **R15:** `scripts/seed-vendor.sh` and its test are removed, as no
-  checkout has vendor volumes of its own to seed.
+  checkout has vendor sources of its own to seed.
+- **R47:** A container that mounts vendor folders starts only after the
+  run has filled the checkout's pins as `make vendor` does: every make
+  target that runs one depends on `vendor`, and the gate (in any mode),
+  `scripts/test-one`, `scripts/tidy-one` and the audit fill once, before
+  their first such container, and not at all in a run that starts none.
+  With every folder in the store, this starts one container, with no
+  network. The containers of `make trim-store`, `make prune-checkouts`,
+  `scripts/check-cleanup` and `scripts/migrate-store` mount no vendor
+  folder, and these never fill or depend on `vendor`.
+- **R48:** clang-tidy's cache is the store's folder `tidy-cache/`, mounted
+  writable by a Subpath mount at `/tidy-cache` wherever the gate,
+  `scripts/tidy-one`, `scripts/check-cleanup` and `make prune-checkouts`
+  mounted `myfoss-os-tidy-cache`, which nothing mounts any more. This
+  replaces these parts of shared-tidy-cache, whose other requirements hold
+  unchanged:
+  - its Shared cache is `tidy-cache/`, and its R1's mount the one above;
+  - its R4 and R5: with no store volume, `scripts/check-cleanup` and `make
+    prune-checkouts` leave the cache alone, printing nothing about it;
+    with a store that lacks `tidy-cache/`, they make it and go on;
+  - its R7: `myfoss-os-tidy-cache` is a name of the base's layout, which
+    prune reports as unknown (R37) until `scripts/migrate-store` removes
+    it (R40);
+  - its R8: the README as R41 says.
 
 ### The store
 
@@ -296,6 +331,8 @@ read-only by the first entry of the rebuild plan and written here.
   <y> GB of <cap> GB`. A store still over its cap after that prints
   `store: <y> GB is over the cap of <cap> GB in entries used in the last
   hour; raise SOLIBRE_STORE_CAP_GB` on stderr; neither fails the run.
+  The cap, the sizes these lines and R39's print, and trimming count only
+  entries, never the vendor folders or `tidy-cache/`.
 - **R34:** Trimming runs at the end of the gate's `tests` check, of
   `scripts/test-one`'s programs, and of the audit's `c mutation tests`,
   and when `make trim-store` runs it. A trim started while another runs
@@ -306,9 +343,16 @@ read-only by the first entry of the rebuild plan and written here.
 ### Prune
 
 - **R36:** `make prune-checkouts`, as well as what it removes today, removes
-  each vendor volume no live checkout pins, and each run volume and tree
-  volume whose process isn't running, printing `volume <name>` for each;
-  `DRY_RUN` works as before.
+  each vendor folder that no live checkout pins and no running container
+  mounts, printing `vendor <folder>` (such as `vendor
+  org.kernel.linux@6.1.2-0123456789ab`), and each run volume and tree
+  volume whose process isn't running, printing `volume <name>`; `DRY_RUN`
+  works as before. A vendor folder is removed under the same lock a fill
+  of it takes (R12), so a fill and its removal never overlap. When a live
+  checkout's pins can't be read, such as from a `get.sh` with no
+  `VERSION=` line, it removes no vendor folder, prints `prune-checkouts:
+  cannot read the pins of <path>, so no vendor folder is removed` on
+  stderr, does the rest, and exits 1 at the end.
 - **R37:** It prints `prune-checkouts: unknown <kind> <name>` on stderr for
   each volume, image or container named `myfoss-os-…` that is none of the
   names in Interfaces, sorted, and removes none of them.
@@ -321,14 +365,23 @@ read-only by the first entry of the rebuild plan and written here.
 
 - **R40:** `scripts/migrate-store` prints `<kind> <name> <size>` for each
   name of the base's layout on this Docker, then `total <size>`: this
-  checkout's vendor volumes, other checkouts' vendor volumes, and
-  `myfoss-os-ccache`. With no option it removes nothing; `--remove`
-  removes this checkout's; `--remove --other-checkouts` also removes the
-  rest. Each removal prints `removed <kind> <name>`.
+  checkout's vendor volumes, other checkouts' vendor volumes,
+  `myfoss-os-ccache` and `myfoss-os-tidy-cache`, and the vendor volumes by
+  pin this task made before R10 moved them into the store
+  (`myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>`, with no suffix).
+  With no option it removes nothing; `--remove` removes this checkout's
+  and the vendor volumes by pin; `--remove --other-checkouts` also removes
+  the rest. Each removal prints `removed <kind> <name>`. Before it removes
+  `myfoss-os-tidy-cache`, it copies each of its files that `tidy-cache/`
+  lacks into `tidy-cache/`.
 - **R41:** The README's "Several checkouts at once" says the new names,
-  the store, the floor, the cap and how to trim and migrate, and drops
-  seeding and ccache; `docs/README.md` lists this spec; the glossary has
-  the store's terms.
+  the store with its vendor folders and `tidy-cache/`, the floor, the cap
+  and how to trim and migrate, and drops
+  seeding and ccache; its "The commit gate" says clang-tidy's records are
+  in the store's `tidy-cache/`; its "Building and running" says the test
+  programs' objects are in the store, and its `make distclean` row says
+  what R14 says; `docs/README.md` lists this spec and ADR 0006, with 0004
+  marked superseded by 0006; the glossary has the store's terms.
 
 ## Interfaces
 
@@ -336,9 +389,7 @@ read-only by the first entry of the rebuild plan and written here.
 
 | Name | What |
 | --- | --- |
-| `myfoss-os-store` | the store |
-| `myfoss-os-tidy-cache` | clang-tidy's cache, as before |
-| `myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>` | a vendor volume (R10) |
+| `myfoss-os-store` | the store: its entries, `vendor/<pkg>@<VERSION>-<hash>/` (R10) and `tidy-cache/` (R48) |
 | `myfoss-os-build-obj$S` | a work volume |
 | `myfoss-os-run-<tool>-p<pid>$S` | a run volume |
 | `myfoss-os-tree-<tool>-p<pid>$S` | a tree volume |
@@ -353,8 +404,8 @@ line. `scripts/migrate-store [--remove [--other-checkouts]]` (R40); any
 other argument prints `usage: scripts/migrate-store [--remove
 [--other-checkouts]]` and exits 2.
 
-**Messages:** the Refusal; R2's, R6's, R33's, R37's, R38's, R39's and
-R40's lines. Every other script keeps its output as it is where a test
+**Messages:** the Refusal; R2's, R6's, R33's, R36's, R37's, R38's, R39's
+and R40's lines. Every other script keeps its output as it is where a test
 matches it.
 
 ## Quality requirements
@@ -379,7 +430,10 @@ matches it.
   config and shims in `src/`.
 - Docker's build cache is never pruned.
 - The commit gate passes at every commit of this task.
-- Docker Desktop on macOS; GNU Make 3.81 on the host and 4.3 in the image.
+- Docker Desktop on macOS, with Docker 29.9.3 here, whose `volume-subpath`
+  makes the Subpath mount and refuses to start a container whose folder is
+  missing (Docker's `--mount` documentation; proven by hand as design F3);
+  GNU Make 3.81 on the host and 4.3 in the image.
 - POSIX sh for scripts that run in containers or are sourced by sh scripts;
   Bash for `check`, `audit`, `test-one`, `check-cleanup`, `scan-dev-image`
   and `migrate-store`; Python 3, as `tools/` is checked, for the store's
@@ -413,3 +467,15 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-03 | Summary, Scope, Survey, Definitions | The store also holds the vendor folders and `tidy-cache/`; Vendor volume becomes Vendor folder; Subpath mount defined; where the tidy cache lives comes into scope | The user's change (05:07): one volume, `myfoss-os-store`, holds everything shared |
+| 2026-12-03 | R10, R11, R12, R13, R14, R15 | Vendor sources move from one volume per pin to a folder per pin in the store, filled in a stage and put in place by a rename, mounted read-only by a Subpath mount; sealed now means present in the store | The user's change; reworks what batch 2 built |
+| 2026-12-03 | R47 | Added: a run fills the checkout's pins before any container mounts vendor folders | Docker won't start a container whose subpath folder is missing (ADR 0006) |
+| 2026-12-03 | R48 | Added: clang-tidy's cache moves from `myfoss-os-tidy-cache` to the store's `tidy-cache/` | The user's change; overrides only where shared-tidy-cache R1 put the cache |
+| 2026-12-03 | R8, R33, R36, R39, R40, R41, Interfaces, Constraints, Assumptions | check-cleanup keeps the store whole; the cap counts and trims only entries; prune removes vendor folders under their lock, printing `vendor <folder>`; migrate-store lists `myfoss-os-tidy-cache` and the vendor volumes by pin; the names table loses both kinds of volume; Docker 29.9.3's `volume-subpath`; the tidy cache starts empty | Follow from R10 and R48; the user said the cap trims only entries and `tools/store` removes old vendor folders under its lock |
+| 2026-12-03 | Scope, R47, R48 | `scripts/tidy-one` fills and mounts `tidy-cache/` like the gate; a run fills only when it starts a container that mounts vendor folders; trim-store, prune, check-cleanup and migrate-store mount no vendor folder and never fill | spec-reviewer 1 and 4 (round spec-4b-1): tidy-one mounts both through the gate's `dev_obj`, and Docker refuses a missing Subpath folder (design F3) |
+| 2026-12-03 | R48 | Names the parts of shared-tidy-cache it replaces: the Shared cache and R1's mount, R4 and R5 with no store or no `tidy-cache/`, R7 (the old volume reported as unknown until migrated), R8 | spec-reviewer 2, project-docs-reviewer 1 |
+| 2026-12-03 | R36 | A vendor folder a running container mounts is kept; an example of `vendor <folder>`; unreadable pins remove no folder, with a line and exit 1 | spec-reviewer 3 and 7, architecture-reviewer 3 |
+| 2026-12-03 | R11 | Says vendor folders are mounted only read-only at their sources' path and written only by the store's tool, as the store's mount at `/store` exposes them | architecture-reviewer 5 (round design-4b-1) |
+| 2026-12-03 | R40, Assumptions | migrate-store copies `myfoss-os-tidy-cache`'s files into `tidy-cache/` before removing it; the assumption that `tidy-cache/` starts empty goes | spec-reviewer 6: the user said the volume moves in |
+| 2026-12-03 | R41 | The README's commit-gate paragraph, "Building and running" and the `distclean` row; `docs/README.md` lists ADR 0006 and marks 0004 superseded | project-docs-reviewer 2 and 3 |
+| 2026-12-03 | Constraints | Cites Docker's documentation and design F3 for `volume-subpath` | spec-reviewer 5 |

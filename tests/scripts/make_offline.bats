@@ -15,10 +15,14 @@ compile_line() {
   [[ "${output}" == *'docker run --rm --network none '* ]]
 }
 
-@test "the compile step mounts every vendor source read-only" {
+@test "the compile step mounts every vendor folder read-only" {
   run compile_line
 
-  [[ "${output}" == *'/src:ro'* ]]
+  [[ "${output}" == *'dst=/os/vendor/'*'/src,volume-subpath=vendor/'*',readonly '* ]]
   [[ "${output}" != *'/src '* ]]
-  [[ "${output}" != *'/src:rw'* ]]
+  [[ "${output}" != *'/src,volume-subpath=vendor/'*'/src:rw'* ]]
+  # Each source mount's option list ends in readonly.
+  mounts="$(grep -oE 'dst=/os/vendor/[^ ]*' <<<"${output}")"
+  [[ "$(wc -l <<<"${mounts}")" -gt 20 ]]
+  [[ "$(grep -vc ',readonly$' <<<"${mounts}")" -eq 0 ]]
 }

@@ -16,6 +16,7 @@ setup() {
   set -e
   eval "${exit_trap}"
   calls="${BATS_TEST_TMPDIR}/calls"
+  real_dev_obj="$(declare -f dev_obj)"
   # shellcheck disable=SC2329,SC2034 # The script's functions call it, and read IMAGE.
   set_names() { IMAGE=image; }
   # shellcheck disable=SC2329
@@ -45,6 +46,37 @@ setup() {
       *) ;;
     esac
   }
+}
+
+# Covers: shared-store R47
+@test "a run fills the vendor folders before its first container that mounts them, once" {
+  eval "${real_dev_obj}"
+  # shellcheck disable=SC2329 # dev_obj calls these.
+  image_ready() { :; }
+  # shellcheck disable=SC2329
+  vendor_ready() { echo "fill" >>"${calls}"; }
+  # shellcheck disable=SC2329
+  vendor_mounts() { :; }
+  # shellcheck disable=SC2329
+  run_name() { echo name; }
+
+  run main udev-core/test_match
+
+  grep -qx fill "${calls}"
+  [[ "$(grep -n '^fill$' "${calls}" | head -n1 | cut -d: -f1)" -lt "$(grep -n '^docker run' "${calls}" | head -n1 | cut -d: -f1)" ]]
+}
+
+# Covers: shared-store R47
+@test "a run that dies on its arguments before any container fills nothing" {
+  # shellcheck disable=SC2329
+  vendor_ready() { echo "fill" >>"${calls}"; }
+  # shellcheck disable=SC2329
+  dev_obj() { return 0; }
+
+  run main not-a-test
+
+  [[ "${status}" -eq 2 ]]
+  run ! grep -qx fill "${calls}"
 }
 
 @test "a test program is built and run in the gate folder" {

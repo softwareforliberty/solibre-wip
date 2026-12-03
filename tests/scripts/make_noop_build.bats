@@ -14,13 +14,17 @@
 # remake what they feed.
 readonly TREE=/tmp/solibre-noop-tree
 
+# The store the native builds go through (shared-store R19), beside the tree
+# so that every test finds what an earlier one made.
+export STORE=/tmp/solibre-noop-tree.store
+
 # Link flags other than the build's, for the test that edits them: the cross
 # linker is kept, as the libraries the stand-in sources build link with it.
 OTHER_LDFLAGS="--ld-path=$(command -v x86_64-linux-gnu-ld) -Wl,-z,relro"
 readonly OTHER_LDFLAGS
 
 setup_file() {
-  rm -rf "${TREE}"
+  rm -rf "${TREE}" "${STORE}"
   mkdir -p "${TREE}/scripts"
   template="${TREE}"
   cp scripts/install-if-changed.sh scripts/mkdisk.sh scripts/cleanup.sh scripts/check-udev-imports.sh \
@@ -70,6 +74,11 @@ setup_file() {
   stand_in_demo "${template}"
   stand_in_desktop "${template}"
   stand_in_files "${template}"
+  # The pin each stand-in package's key reads.
+  local package
+  for package in "${template}"/vendor/*/*; do
+    [[ -f "${package}/get.sh" ]] || printf 'VERSION=1\n' >"${package}/get.sh"
+  done
   (cd "${template}" && build) >/dev/null 2>&1
   template="$(mktemp -d)"
   cp -a "${TREE}/." "${template}/"
@@ -467,7 +476,7 @@ stand_in_llvm() {
   cat >"${source}/runtimes/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.20)
 project(stand_in NONE)
-set(prefix ${CMAKE_INSTALL_PREFIX})
+set(prefix $ENV{DESTDIR}${CMAKE_INSTALL_PREFIX})
 add_custom_target(install-cxx
   COMMAND ${CMAKE_COMMAND} -E make_directory ${prefix}/lib
   COMMAND ${CMAKE_COMMAND} -E touch ${prefix}/lib/libc++.so.1)
@@ -647,7 +656,7 @@ stand_in_fonts() {
 }
 
 teardown_file() {
-  rm -rf "${template}"
+  rm -rf "${template}" "${STORE}"
 }
 
 load shard
@@ -1418,7 +1427,7 @@ sysroot=build/obj/toolchain/sysroot
 
   run make _libcxx-native
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" != *"rm -rf build/obj/libcxx-native"* ]]
+  [[ "${output}" != *"--name libcxx-native"* ]]
 }
 
 # Covers: gui-toolchain R14, R46
@@ -1428,15 +1437,15 @@ sysroot=build/obj/toolchain/sysroot
 
   touch vendor/libraries/org.llvm.libcxx/src/.get-version
   run make _libcxx-native
-  [[ "${output}" == *"rm -rf build/obj/libcxx-native"* ]]
+  [[ "${output}" == *"--name libcxx-native"* ]]
 
   touch src/org.llvm.libcxx/build.mk
   run make _libcxx-native
-  [[ "${output}" == *"rm -rf build/obj/libcxx-native"* ]]
+  [[ "${output}" == *"--name libcxx-native"* ]]
 
   run build "TARGET_LDFLAGS=${OTHER_LDFLAGS}"
   run make _libcxx-native
-  [[ "${output}" != *"rm -rf build/obj/libcxx-native"* ]]
+  [[ "${output}" != *"--name libcxx-native"* ]]
 }
 
 # Covers: gui-toolchain R46
@@ -1739,13 +1748,13 @@ sysroot=build/obj/toolchain/sysroot
   run make -s _unicode-native
 
   [[ "${status}" -eq 0 ]]
-  [[ -f build/obj/libunibreak-native/libunibreak.a ]]
-  [[ -f build/obj/sheenbidi-native/libSheenBidi.a ]]
+  [[ -f build/obj/libunibreak-native/prefix/lib/libunibreak.a ]]
+  [[ -f build/obj/sheenbidi-native/prefix/lib/libSheenBidi.a ]]
 
   run make _unicode-native
 
-  [[ "${output}" != *"rm -rf build/obj/libunibreak-native"* ]]
-  [[ "${output}" != *"rm -rf build/obj/sheenbidi-native"* ]]
+  [[ "${output}" != *"--name libunibreak-native"* ]]
+  [[ "${output}" != *"--name sheenbidi-native"* ]]
 }
 
 # Covers: gui-toolchain R11, R12, R14

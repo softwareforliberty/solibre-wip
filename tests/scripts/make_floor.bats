@@ -15,7 +15,7 @@ setup() {
     "${work}/main/vendor/kernel/org.a"
   cp "${repo}/Makefile" "${work}/main/"
   cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/cleanup.sh" \
-    "${repo}/scripts/vendor-volumes.sh" "${work}/main/scripts/"
+    "${repo}/scripts/vendor-folders.sh" "${work}/main/scripts/"
   printf 'VERSION=1\n' >"${work}/main/vendor/kernel/org.a/get.sh"
   printf '#!/bin/sh\necho "$0 $*" >>"${FLOOR_LOG}"\nexit 1\n' \
     >"${work}/main/scripts/disk-floor.sh"

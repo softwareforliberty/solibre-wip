@@ -230,11 +230,11 @@ declare -grA BATS_DOCKER_OPTIONS=(
 )
 
 # The C++ sources clang-tidy found clean, by the hash of their inputs (R2), in
-# one volume every checkout shares, as a key holds in any checkout
-# (shared-tidy-cache R1). Each checkout, its owner, lists the keys its last
-# full lint used, so scripts/check-cleanup and scripts/prune-checkouts.sh can
-# remove a gone worktree's part. The tests name their own folder.
-readonly TIDY_VOLUME="${VOLPFX}-tidy-cache"
+# the store's tidy-cache/ folder, which every checkout shares, as a key holds
+# in any checkout (shared-tidy-cache R1, shared-store R48). Each checkout, its
+# owner, lists the keys its last full lint used, so scripts/check-cleanup and
+# scripts/prune-checkouts.sh can remove a gone worktree's part. The tests name
+# their own folder.
 readonly TIDY_CACHE="${TIDY_CACHE:-/tidy-cache}"
 
 # The owner whose list a full lint replaces, which main sets; empty for a
@@ -332,14 +332,6 @@ image_ready() {
 # --static one, which runs only the static bats files (gate-speed-2 R2).
 runs_unit_tests() {
   [[ "${GATE_MODE}" != static ]]
-}
-
-# Succeeds when this run fetches the vendor sources first: a full run, which
-# may be in a new worktree, whose vendor volumes start empty, as the audit's
-# and vibes' check-all's are. make vendor fills only the volumes no checkout
-# has filled at the same pin. The gate's runs leave it out.
-fetches_vendor() {
-  [[ "${GATE_MODE}" == all ]]
 }
 
 # Succeeds when a file matching one of the given pathspecs differs from HEAD:
@@ -692,33 +684,66 @@ dev() {
     "$@"' sh "$@"
 }
 
-# Prints the docker arguments that mount every vendor volume read-only, as the
-# Makefile does: the volumes are named by scripts/vendor-volumes.sh, which both
-# call, so their names are the same.
-vendor_volumes() {
-  local get dirs=() dir volume
+# Prints the vendor package dirs, one a line.
+vendor_dirs() {
+  local get
   for get in vendor/*/*/get.sh; do
-    dirs+=("${get%/get.sh}")
+    [[ -e "${get}" ]] || continue
+    printf '%s\n' "${get%/get.sh}"
   done
-  while read -r dir volume; do
-    printf -- '-v\n%s:/os/%s/src:ro\n' "${volume}" "${dir}"
-  done < <(sh scripts/vendor-volumes.sh "${dirs[@]}")
+}
+
+# Prints the docker arguments that mount every vendor folder read-only, as the
+# Makefile does: the mounts are formed by scripts/vendor-folders.sh, which both
+# call, so they are the same.
+vendor_mounts() {
+  local dirs
+  mapfile -t dirs < <(vendor_dirs)
+  ((${#dirs[@]} > 0)) || return 0
+  sh scripts/vendor-folders.sh --mounts "${dirs[@]}"
+}
+
+# Runs scripts/fill-vendor.sh, the one thing that fills the store's vendor
+# folders; a seam for the tests.
+fill_vendor() {
+  sh "${SCRIPTS_DIR}/fill-vendor.sh" "$@"
+}
+
+# Fills the vendor folders the store lacks, once a run, before the first
+# container that mounts them (shared-store R47): a run that starts none fills
+# nothing, and one that starts several, in subshells too, fills once, which
+# a marker in the run's own folder says. With every folder in the store this
+# starts one offline container and nothing else.
+# Globals:
+#   CLEANUP_DIR, IMAGE
+vendor_ready() {
+  local marker="${CLEANUP_DIR:?}/vendor-ready" dirs pairs words
+  [[ ! -e "${marker}" ]] || return 0
+  image_ready || return
+  mapfile -t dirs < <(vendor_dirs)
+  ((${#dirs[@]} > 0)) || return 0
+  pairs="$(sh scripts/vendor-folders.sh "${dirs[@]}")" || return
+  read -ra words <<<"${pairs//$'\n'/ }"
+  fill_vendor "${IMAGE}" "${words[@]}" || return
+  : >"${marker}"
 }
 
 # Runs a command in the build image, like dev, with the volume that holds the
 # intermediate build files, so the init objects and the test programs compile
-# only when their sources or flags changed, and the vendor volumes, read-only,
+# only when their sources or flags changed, and the vendor folders, read-only,
 # for the native C++ runtime. The container may send to a netlink socket
 # (CAP_NET_ADMIN, in its own network namespace), as the uevent test does.
 dev_obj() {
-  local volumes name
+  local volumes tidy name
   image_ready || return
-  mapfile -t volumes < <(vendor_volumes)
+  vendor_ready || return
+  mapfile -t volumes < <(vendor_mounts)
+  mapfile -t tidy < <(sh scripts/vendor-folders.sh --tidy-cache)
   name="$(run_name)" || return
   docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
+    --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" "${tidy[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -v myfoss-os-store:/store \
-    -v "${TIDY_VOLUME}:/tidy-cache" -w /os "${IMAGE}" "$@"
+    -w /os "${IMAGE}" "$@"
 }
 
 # Prints the name of this checkout as an owner of the shared clang-tidy
@@ -1278,9 +1303,6 @@ main() {
     'src/org.solibre.init/sys/console.c')
 
   check 'build image' build_image
-  if fetches_vendor; then
-    check 'vendor sources' make -s vendor
-  fi
   # Here, not in a check's subshell, so the checks after it know it is ready;
   # one that fails is retried, and reported, by each check that needs it.
   GATE_READY=''
@@ -1349,8 +1371,8 @@ main() {
     scripts/check-lines.sh store-writes "${cleanup_files[@]}"
   check 'only the store package is its entry point' \
     scripts/check-lines.sh store-entry "${cleanup_files[@]}"
-  check 'only vendor-volumes.sh names a vendor volume' \
-    scripts/check-lines.sh vendor-volume-name "${cleanup_files[@]}"
+  check 'only vendor-folders.sh spells a vendor folder mount' \
+    scripts/check-lines.sh vendor-folder-name "${cleanup_files[@]}"
   # The glob, not the path: store-entry lets no other line spell the store's
   # folder.
   mapfile -t key_files < <(files 'tools/*/key.py')

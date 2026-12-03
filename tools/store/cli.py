@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools.store import entries
+from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
@@ -19,6 +20,7 @@ from tools.store.records import (
     todo,
 )
 from tools.store.units import compile_unit
+from tools.store.vendor import fill, missing, prune
 
 _USAGE = "usage: --store <dir> <command>"
 _LOCK_USAGE = "usage: lock <name> -- <command>"
@@ -34,6 +36,17 @@ _RECORDS_USAGE = (
     "  show --data <file> --image <id> --name <file name> <program>.key...\n"
     "  file <key> <name>\n"
     "  key [--text <text>]... [--file <file>]..."
+)
+_VENDOR_USAGE = (
+    "usage: vendor missing|fill|prune ...\n"
+    "  missing <folder>...\n"
+    "  fill <folder> -- <command>\n"
+    "  prune [--dry-run] --keep <folder>..."
+)
+_BUILD_USAGE = (
+    "usage: build --name <name> --prefix <link> --stamp <file>"
+    " [--input <file>]... [--text <text>]... [--tool <command>]..."
+    " [--after <file>]... -- <command>"
 )
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _COMPILE_USAGE = (
@@ -120,6 +133,24 @@ def _link(store: Path, args: Sequence[str]) -> int:
             key_text=parsed.all("--key-text"),
         )
     )
+
+
+def _build(store: Path, args: Sequence[str]) -> int:
+    parsed = _parse(args)
+    names = parsed.all("--name")
+    if len(names) != 1 or "/" in names[0] or not parsed.command:
+        raise StoreError(_BUILD_USAGE)
+    build = Build(
+        name=names[0],
+        prefix=parsed.one("--prefix", _BUILD_USAGE),
+        stamp=parsed.one("--stamp", _BUILD_USAGE),
+        inputs=[Path(name) for name in parsed.all("--input")],
+        texts=parsed.all("--text"),
+        tools=parsed.all("--tool"),
+        afters=[Path(name) for name in parsed.all("--after")],
+        command=parsed.command,
+    )
+    return _passing_not_found(lambda: build_entry(store, build))
 
 
 def _notes(store: Path, args: Sequence[str]) -> int:
@@ -225,6 +256,41 @@ def _records(store: Path, args: Sequence[str]) -> int:
     raise StoreError(_RECORDS_USAGE)
 
 
+def _vendor_prune(store: Path, args: Sequence[str]) -> int:
+    dry_run = "--dry-run" in args
+    rest = [word for word in args if word != "--dry-run"]
+    if "--keep" not in rest:
+        if rest:
+            raise StoreError(_VENDOR_USAGE)
+        keep: list[str] = []
+    else:
+        if rest.index("--keep") != 0:
+            raise StoreError(_VENDOR_USAGE)
+        keep = rest[1:]
+        if not keep:
+            raise StoreError(_VENDOR_USAGE)
+    for name in prune(store, keep, dry_run=dry_run):
+        print(f"vendor {name}")
+    return 0
+
+
+def _vendor(store: Path, args: Sequence[str]) -> int:
+    if not args:
+        raise StoreError(_VENDOR_USAGE)
+    command, rest = args[0], args[1:]
+    if command == "missing":
+        for name in missing(store, rest):
+            print(name)
+        return 0
+    if command == "fill":
+        if len(rest) < 3 or rest[1] != "--":
+            raise StoreError(_VENDOR_USAGE)
+        return _passing_not_found(lambda: fill(store, rest[0], rest[2:]))
+    if command == "prune":
+        return _vendor_prune(store, rest)
+    raise StoreError(_VENDOR_USAGE)
+
+
 def _run(store: Path, command: str, args: Sequence[str]) -> int:
     if command == "lock":
         return _lock(store, args)
@@ -232,10 +298,18 @@ def _run(store: Path, command: str, args: Sequence[str]) -> int:
         return _compile(store, args)
     if command == "link":
         return _link(store, args)
+    if command == "build":
+        return _build(store, args)
     if command == "notes":
         return _notes(store, args)
     if command == "records":
         return _records(store, args)
+    if command == "vendor":
+        return _vendor(store, args)
+    if command == "init":
+        if args:
+            raise StoreError("usage: init")
+        return 0
     raise StoreError(f"unknown command '{command}'")
 
 
@@ -249,7 +323,9 @@ def main(argv: Sequence[str]) -> int:
     try:
         if len(argv) < 3 or argv[0] != "--store":
             raise StoreError(_USAGE)
-        return _run(Path(argv[1]), argv[2], argv[3:])
+        store = Path(argv[1])
+        entries.make_top_folders(store)
+        return _run(store, argv[2], argv[3:])
     except StoreError as err:
         print(f"store: {err}", file=sys.stderr)
         return 2

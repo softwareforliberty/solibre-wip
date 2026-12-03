@@ -348,12 +348,12 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
-# Covers: shared-tidy-cache R5, R7
-@test "the shared clang-tidy cache keeps the lists of main and the live worktrees only" {
+# Covers: shared-tidy-cache R5, R7; shared-store R48
+@test "the store's tidy-cache keeps the lists of main and the live worktrees only, after a container that makes the store's folders" {
   local own image
   own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
   image="myfoss-os-dev${own}"
-  export VOLUMES="myfoss-os-tidy-cache" IMAGES="${image}"
+  export VOLUMES="myfoss-os-store" IMAGES="${image}"
   export RUN_PRINTS=$'tidy-cache owner gone-abc123\n'
 
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
@@ -363,29 +363,60 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
   # image is an orphan here too.
   [[ "${output}" == *$'\ntidy-cache owner gone-abc123' ]]
   [[ -z "$(untimed "${stderr}")" ]]
-  [[ "$(grep '^run ' "${DOCKER_LOG}")" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-tidy-cache:/tidy-cache -v "*":/os:ro -w /os ${image} env DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live#-}" ]]
+  mapfile -t runs < <(grep '^run ' "${DOCKER_LOG}")
+  [[ "${#runs[@]}" -eq 2 ]]
+  [[ "${runs[0]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-store:/store -v "*":/os:ro -w /os ${image} /opt/solibre-python/bin/python -m tools.store --store /store init" ]]
+  [[ "${runs[1]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache -v "*":/os:ro -w /os ${image} env DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live#-}" ]]
 }
 
-# Covers: shared-tidy-cache R5
-@test "a dry run asks the shared clang-tidy cache only to print" {
+# Covers: shared-tidy-cache R5; shared-store R48
+@test "a dry run asks the store's tidy-cache only to print" {
   local own
   own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  export VOLUMES="myfoss-os-tidy-cache" IMAGES="myfoss-os-dev${own}"
+  export VOLUMES="myfoss-os-store" IMAGES="myfoss-os-dev${own}"
 
   run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
 
   grep -q ' env DRY_RUN=1 sh scripts/tidy-cache-owners.sh keep ' "${DOCKER_LOG}"
 }
 
-# Covers: shared-tidy-cache R5
-@test "without this checkout's image the shared clang-tidy cache is left, and that's said" {
-  export VOLUMES="myfoss-os-tidy-cache" IMAGES=""
+# Covers: shared-tidy-cache R5; shared-store R48
+@test "without this checkout's image the store's tidy-cache is left, and that's said" {
+  export VOLUMES="myfoss-os-store" IMAGES=""
 
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ "$(untimed "${stderr}")" == "prune-checkouts: no image myfoss-os-dev"*", so the shared clang-tidy cache is left as it is" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: shared-store R48
+@test "with no store volume the tidy step is skipped, and nothing is said about it" {
+  local own
+  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
+  export VOLUMES="myfoss-os-build-obj${live}" IMAGES="myfoss-os-dev${own}"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(untimed "${stderr}")" != *tidy* ]]
+  [[ "${output}" != *tidy* ]]
+  [[ "$(grep -c '^run ' "${DOCKER_LOG}")" -eq 0 ]]
+}
+
+# Covers: shared-tidy-cache R7; shared-store R37, R48
+@test "the old tidy cache volume is a name of the base's layout: reported as unknown, kept, and never mounted" {
+  local own
+  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
+  export VOLUMES="myfoss-os-tidy-cache" IMAGES="myfoss-os-dev${own}"
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(untimed "${stderr}")" == *"prune-checkouts: unknown volume myfoss-os-tidy-cache"* ]]
+  [[ "$(grep -c '^run ' "${DOCKER_LOG}")" -eq 0 ]]
+  run ! grep -q 'volume rm' "${DOCKER_LOG}"
 }
 
 # Covers: parallel-checkouts R19
@@ -414,7 +445,7 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
 @test "INT ends a run with 130 and TERM with 143, leaving nothing in TMPDIR" {
   local own signal
   own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  export VOLUMES="myfoss-os-tidy-cache" IMAGES="myfoss-os-dev${own}"
+  export VOLUMES="myfoss-os-store" IMAGES="myfoss-os-dev${own}"
   mkdir "${work}/tmp"
   for signal in INT:130 TERM:143; do
     rm -f "${work}/docker.pid"

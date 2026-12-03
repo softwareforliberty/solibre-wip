@@ -78,16 +78,16 @@ teardown() {
   [[ "$(sha256sum "${work}/build/obj/sandbox/libsandbox.a")" == "${before}" ]]
 }
 
-# Covers: scene-workers R56
-@test "the sandbox's native objects are built with their own compiler, not the test programs'" {
-  run make -n -C "${work}" _headers build/obj/sandbox-native/libsandbox.a \
-    TEST_CC=clang TEST_CXX=clang++
+# Covers: scene-workers R56; shared-store R19
+@test "the sandbox's native archive is built with its own compiler, not the test programs'" {
+  run make -n -C "${work}" _headers _sandbox-native TEST_CC=clang TEST_CXX=clang++ \
+    STORE=/store
 
   [[ "${status}" -eq 0 ]]
-  local compiles
-  compiles="$(grep -F -- '-c -o build/obj/sandbox-native/' <<<"${output}")"
-  [[ -n "${compiles}" ]]
-  # Every one of them starts with gcc, and none is Clang's.
-  [[ "$(grep -vc '^gcc ' <<<"${compiles}" || true)" -eq 0 ]]
-  [[ "${compiles}" != *clang* ]]
+  local recipe
+  recipe="--name sandbox-native${output#*--name sandbox-native}"
+  # It is made by gcc, and none of it is Clang's.
+  [[ "${recipe}" == *"gcc src/org.solibre.sandbox/"* ]]
+  [[ "${recipe}" == *"--tool gcc"* ]]
+  [[ "${recipe}" != *clang* ]]
 }

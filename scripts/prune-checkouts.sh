@@ -26,6 +26,8 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 readonly SUFFIXED='^myfoss-os-.*-[0-9a-f]{6}$'
+# Where every container mounts the store.
+readonly STORE='/store'
 
 # shellcheck source=scripts/run-times.sh
 . "${HERE}/run-times.sh"
@@ -70,11 +72,13 @@ orphans() {
 }
 
 # Prints, one a line, the name of each volume the Makefile and the gate give
-# in a main checkout: the build objects', ccache's, and each vendor
-# package's, which is myfoss-os- and its folder with "-" for "/". A
-# checkout's suffix follows them in a worktree.
+# in a main checkout: the build objects', the store's, ccache's, and each
+# vendor package's, which is myfoss-os- and its folder with "-" for "/". A
+# checkout's suffix follows them in a worktree. The old clang-tidy cache
+# volume is no longer one, so it is reported as unknown until the migration
+# removes it (shared-store R48).
 known_volumes() {
-  printf '%s\n' myfoss-os-build-obj myfoss-os-ccache myfoss-os-tidy-cache
+  printf '%s\n' myfoss-os-build-obj myfoss-os-store myfoss-os-ccache
   for _known_get in "${HERE}"/../vendor/*/*/get.sh; do
     [ -f "${_known_get}" ] || continue
     _known_pkg=${_known_get%/get.sh}
@@ -83,14 +87,16 @@ known_volumes() {
   done
 }
 
-# Drops, from the clang-tidy cache every checkout shares, the list of every
-# owner that is neither main nor a live worktree, and the keys only those
-# held (shared-tidy-cache R5), through this checkout's image, printing
-# "tidy-cache owner <owner>" for each; with DRY_RUN, it only prints. Nothing
-# to do without the cache's volume; without the image, it says so.
+# Drops, from the clang-tidy cache every checkout shares, the store's
+# tidy-cache/ folder, the list of every owner that is neither main nor a live
+# worktree, and the keys only those held (shared-tidy-cache R5, shared-store
+# R48), through this checkout's image, printing "tidy-cache owner <owner>" for
+# each; with DRY_RUN, it only prints. Nothing to do without the store's
+# volume, which is not said; without the image, it says so. A container that
+# runs `store init` goes first, so the folder is there to mount.
 prune_tidy_cache() {
   _tidy_live=$1
-  printf '%s\n' "${volumes}" | grep -qx 'myfoss-os-tidy-cache' || return 0
+  printf '%s\n' "${volumes}" | grep -qx 'myfoss-os-store' || return 0
   _tidy_root=$(CDPATH='' cd -- "${HERE}/.." && pwd)
   _tidy_own=$(sh "${HERE}/checkout-suffix.sh" "${_tidy_root}") || return 1
   _tidy_image="myfoss-os-dev${_tidy_own}"
@@ -103,10 +109,17 @@ prune_tidy_cache() {
   for _tidy_suffix in ${_tidy_live}; do
     _tidy_owners="${_tidy_owners} ${_tidy_suffix#-}"
   done
-  # shellcheck disable=SC2086 # Owner names hold no space.
   docker run --rm --network none \
     --name "myfoss-os-prune-checkouts-p$$${_tidy_own}" \
-    -v myfoss-os-tidy-cache:/tidy-cache -v "${_tidy_root}:/os:ro" -w /os \
+    -v myfoss-os-store:/store -v "${_tidy_root}:/os:ro" -w /os \
+    "${_tidy_image}" /opt/solibre-python/bin/python -m tools.store \
+    --store "${STORE}" init >/dev/null
+  _tidy_mount=$(sh "${HERE}/vendor-folders.sh" --tidy-cache)
+  # The mount's words and the owner names hold no space.
+  # shellcheck disable=SC2086
+  docker run --rm --network none \
+    --name "myfoss-os-prune-checkouts-p$$${_tidy_own}" \
+    ${_tidy_mount} -v "${_tidy_root}:/os:ro" -w /os \
     "${_tidy_image}" env DRY_RUN="${DRY_RUN:-}" \
     sh scripts/tidy-cache-owners.sh keep ${_tidy_owners}
 }

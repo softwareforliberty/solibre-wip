@@ -59,3 +59,22 @@ volumes `myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>`, about 4.3 GB
 in all (the kernel 1.65 GB, LLVM 1.60 GB, toybox 214 MB). A second
 `make vendor` right after took 1.7 s: no fill container, nothing
 downloaded, nothing written (R11).
+
+
+## F3: Subpath mounts (entry 52), 2026-12-03, Docker 29.9.3
+
+Run by hand with a scratch volume `myfoss-os-run-f3-p<pid>$S` (removed after), image `alpine:3`. All of F3 holds.
+
+- (a) `--mount type=volume,src=V,dst=/m,volume-subpath=vendor/org.kernel.linux@6.1.2-0123456789ab,readonly`: `cat /m/f` printed `hello`; `echo w > /m/g` failed with `can't create /m/g: Read-only file system`.
+- (b) A writable mount of `tidy-cache`: a write of `/t/r` was read back from the volume (`rec`).
+- (c) 24 read-only mounts (23 `pkg<i>@1-0123456789ab` plus the kernel folder) started: all 24 present (`ls -d /m*` printed 26: it also counts /media and /mnt). Timed twice each: one mount 0 s and 0 s, 24 mounts 0 s and 1 s (whole seconds).
+- (d) A missing folder: `docker: Error response from daemon: cannot access path /var/lib/docker/volumes/<volume>/_data/vendor/nope: lstat ...: no such file or directory`, exit 127.
+- (e) `docker inspect` of a running container with the 24 mounts: `{{len .HostConfig.Mounts}}` is 24, and each has `.Source` the volume's name and `.VolumeOptions.Subpath` the folder (`vendor/pkg1@1-0123456789ab`, ...), `.ReadOnly` true.
+
+## One volume: vendor folders and the tidy cache (entries 56 and 57), 2026-12-03
+
+- **`make vendor`, first fill into the store.** The first real run of `scripts/fill-vendor.sh` (started by the gate's `vendor_ready` through `scripts/test-one`) filled the 23 folders from empty: from 08:01:31 (first folder renamed in) to 08:04:25 (last) is 2 min 54 s of downloads and extraction, against 3 min 19 s for the 23 volumes by pin of batch 2.
+- **`make vendor` second run:** 1.46 s in all (`time make vendor`: the floor, the image builder's no-op and one offline container; no second container, nothing downloaded or written, R11 and R47).
+- **Size of `vendor/` in the store:** 4,463,172 KB (4.26 GB) for the 23 folders, once for every checkout (the base kept about 4.3 GB a checkout).
+- **Pristine and read-only:** one container with the 23 folders mounted by `vendor-folders.sh --mounts`: `python -m tools.vendortree check vendor/*/*/src` exit 0, and `touch vendor/kernel/org.kernel.linux/src/x` fails with `Read-only file system`.
+- **Tidy cache:** one container copied each file of `myfoss-os-tidy-cache` (read-only) that `tidy-cache/` lacked into it: 983 files, 33 MB on both sides, none missing after. The old volume stays for `scripts/migrate-store`.

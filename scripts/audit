@@ -317,9 +317,9 @@ mull_cpus() {
 # the container a process limit and at most four processors, and --obj-volume
 # adds the volume of intermediate build files at /os/build/obj, the only place
 # such a container may write in the repository's tree, the store, the run's
-# report volume and the vendor volumes.
+# report volume and the vendor folders.
 dev_offline() {
-  local mount="" volume=() limits=()
+  local mount="" volume=() limits=() volumes
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --read-only)
@@ -338,8 +338,10 @@ dev_offline() {
         ;;
       --obj-volume)
         # The C++ programs build the native runtime from its source, so this
-        # container mounts the vendor volumes too, read-only.
-        mapfile -t volume < <(vendor_volumes)
+        # container mounts the vendor folders too, read-only, once they are
+        # in the store (R47).
+        load_vendor_mounts || return
+        volume=("${volumes[@]}")
         volume+=(-v "${OBJ_VOLUME}:/os/build/obj" -v myfoss-os-store:/store)
         # The Mull reports go in the run's own volume, when it has one.
         [[ -z "${REPORT_VOLUME:-}" ]] || volume+=(-v "${REPORT_VOLUME}:/report")
@@ -353,21 +355,59 @@ dev_offline() {
     -v "${PWD}:/os${mount}" ${volume[@]+"${volume[@]}"} -w /os "${IMAGE}" "$@"
 }
 
-# Prints the docker arguments that mount every vendor volume read-only, as the
-# Makefile does: the volumes are named by scripts/vendor-volumes.sh, which both
-# call, so their names are the same.
-vendor_volumes() {
-  local get dirs=() dir volume
+# Prints the vendor package dirs, one a line.
+vendor_dirs() {
+  local get
   for get in vendor/*/*/get.sh; do
-    dirs+=("${get%/get.sh}")
+    [[ -e "${get}" ]] || continue
+    printf '%s\n' "${get%/get.sh}"
   done
-  while read -r dir volume; do
-    printf -- '-v\n%s:/os/%s/src:ro\n' "${volume}" "${dir}"
-  done < <(sh scripts/vendor-volumes.sh "${dirs[@]}")
+}
+
+# Prints the docker arguments that mount every vendor folder read-only, as the
+# Makefile does: the mounts are formed by scripts/vendor-folders.sh, which both
+# call, so they are the same.
+vendor_mounts() {
+  local dirs
+  mapfile -t dirs < <(vendor_dirs)
+  ((${#dirs[@]} > 0)) || return 0
+  sh scripts/vendor-folders.sh --mounts "${dirs[@]}"
+}
+
+# Runs scripts/fill-vendor.sh, the one thing that fills the store's vendor
+# folders; a seam for the tests.
+fill_vendor() {
+  sh "${SCRIPTS_DIR}/fill-vendor.sh" "$@"
+}
+
+# Fills the vendor folders the store lacks, once a run, before the first
+# container that mounts them (shared-store R47): a step that starts none fills
+# nothing, and a run of several, in subshells too, fills once, which a marker
+# in the run's own folder says.
+# Globals:
+#   CLEANUP_DIR, IMAGE
+vendor_ready() {
+  local marker="${CLEANUP_DIR:?}/vendor-ready" dirs pairs words
+  [[ ! -e "${marker}" ]] || return 0
+  mapfile -t dirs < <(vendor_dirs)
+  ((${#dirs[@]} > 0)) || return 0
+  pairs="$(sh scripts/vendor-folders.sh "${dirs[@]}")" || return
+  read -ra words <<<"${pairs//$'\n'/ }"
+  fill_vendor "${IMAGE}" "${words[@]}" || return
+  : >"${marker}"
+}
+
+# Fills the vendor folders, then sets the array "volumes" of the calling
+# function to their read-only mounts.
+# Globals:
+#   volumes (set, the caller's)
+load_vendor_mounts() {
+  vendor_ready || return
+  mapfile -t volumes < <(vendor_mounts)
 }
 
 # Runs the build-output tests in the container, with the volume holding the
-# intermediate build files and the vendor volumes mounted, after `make build`
+# intermediate build files and the vendor folders mounted, after `make build`
 # (R14 to R19). They probe what a build would remake with each digest taking
 # its stamp's time, so a stamp left newer than the objects built on it, by a
 # library relinked to the same bytes (the disk manifest check does it to
@@ -376,7 +416,7 @@ vendor_volumes() {
 # follows its stamps.
 build_outputs() {
   local volumes
-  mapfile -t volumes < <(vendor_volumes)
+  load_vendor_mounts || return
   docker run --rm --name "$(run_name)" -v "${OBJ_VOLUME}:/os/build/obj" "${IMAGE}" \
     sh -c 'touch /os/build/obj/digests/*' || return 1
   make build >/dev/null || return 1
@@ -389,17 +429,17 @@ build_outputs() {
 # volumes its stamps read.
 udev_imports() {
   local volumes
-  mapfile -t volumes < <(vendor_volumes)
+  load_vendor_mounts || return
   docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _udev-imports
 }
 
 # R5, R6: each helper imports only what its job needs, checked on the programs
 # the build made, in the container with the volume of intermediate files and
-# the vendor volumes its stamps read.
+# the vendor folders its stamps read.
 helper_imports() {
   local volumes
-  mapfile -t volumes < <(vendor_volumes)
+  load_vendor_mounts || return
   docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" \
     make -s _device-helper-imports _process-helper-imports
@@ -408,11 +448,11 @@ helper_imports() {
 # Lints the files of gui-check and of the display core that need the target's
 # libraries (Q1): the Makefile's goals run the C++ linter with the flags `make
 # build` compiles them with and Cppcheck with its include folders, in a
-# container with the build volume and the vendor volumes, which hold the
+# container with the build volume and the vendor folders, which hold the
 # libraries' headers. The gate can't compile these files.
 cxx_edges() {
   local volumes
-  mapfile -t volumes < <(vendor_volumes)
+  load_vendor_mounts || return
   docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check \
     _lint-display
@@ -422,10 +462,10 @@ cxx_edges() {
 # path check and the KDL parser (Q2), 60 seconds each: the Makefile's
 # private goal builds them with the fuzzer's instrumentation and runs each from
 # a fresh copy of its corpus, in a container with the build volume and the
-# vendor volumes the native C++ runtime's stamps read.
+# vendor folders the native C++ runtime's stamps read.
 fuzz() {
   local volumes
-  mapfile -t volumes < <(vendor_volumes)
+  load_vendor_mounts || return
   docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _fuzz
 }
@@ -433,7 +473,7 @@ fuzz() {
 # R7: every vendor source is still the pinned release, after a full build.
 vendor_pristine() {
   local volumes sources=() get
-  mapfile -t volumes < <(vendor_volumes)
+  load_vendor_mounts || return
   for get in vendor/*/*/get.sh; do
     sources+=("${get%/get.sh}/src")
   done

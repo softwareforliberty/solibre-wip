@@ -19,6 +19,8 @@ from tools.store.errors import CommandNotFoundError, StoreError
 LOCKS = "locks"
 STAGE = "stage"
 USED = "used"
+TRASH = "trash"
+TOP_FOLDERS = ("vendor", "tidy-cache")
 COMMAND_NOT_FOUND = 127
 SIGTERM_STATUS = 143
 
@@ -153,6 +155,66 @@ def staged(store: Path, name: str) -> Iterator[Path]:
     finally:
         signal.signal(signal.SIGTERM, previous)
         shutil.rmtree(stage, ignore_errors=True)
+
+
+def discard(store: Path, path: Path) -> bool:
+    """Remove a folder of the store, the one way anything leaves it.
+
+    The folder is renamed into a trash folder of this call's own, which is
+    then deleted, so two discards at once never delete the same tree and a
+    reader sees the folder whole or gone.
+
+    Args:
+        store: The store's folder.
+        path: The folder to remove, on the store's file system.
+
+    Returns:
+        ``True`` when this call removed the folder, ``False`` when it was
+        already gone.
+    """
+    trash = store / TRASH
+    trash.mkdir(parents=True, exist_ok=True)
+    own = Path(tempfile.mkdtemp(prefix="trash-", dir=trash))
+    try:
+        try:
+            path.rename(own / path.name)
+        except FileNotFoundError:
+            return False
+        return True
+    finally:
+        shutil.rmtree(own, ignore_errors=True)
+
+
+def make_top_folders(store: Path) -> None:
+    """Make the store's top folders that are missing.
+
+    A Subpath mount of ``vendor/`` or ``tidy-cache/`` fails to start a
+    container when the folder is missing, so every command makes them.
+
+    Args:
+        store: The store's folder.
+    """
+    for name in TOP_FOLDERS:
+        (store / name).mkdir(parents=True, exist_ok=True)
+
+
+def replace_link(path: Path, target: Path) -> None:
+    """Make ``path`` a link to ``target``, replacing what is there by rename.
+
+    A reader finds the old link or the new one, never none. A folder of an
+    older layout at ``path`` is removed first, as a rename cannot replace it.
+
+    Args:
+        path: The link to make, whose folder is made if it is missing.
+        target: What it points at.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    partial = path.with_name(f".{path.name}.{os.getpid()}")
+    partial.unlink(missing_ok=True)
+    partial.symlink_to(target)
+    partial.replace(path)
 
 
 def use(store: Path, key: str) -> None:

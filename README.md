@@ -75,8 +75,8 @@ could affect, so a typical commit's run takes minutes:
   inputs: the source after preprocessing, comments included, so every header
   it includes counts; its flags; clang-tidy's version and its configuration.
   While none of the files a clean source came from has changed size or time,
-  it isn't even preprocessed. The record of clean sources is in one volume,
-  `myfoss-os-tidy-cache`, that every checkout shares, as a record holds in
+  it isn't even preprocessed. The record of clean sources is in the store's
+  `tidy-cache/` folder, which every checkout shares, as a record holds in
   any checkout, so a new worktree's first run doesn't lint everything
   again. Each checkout lists the records its last full lint used, and
   `scripts/check-cleanup`, run as a worktree is removed, or
@@ -201,8 +201,7 @@ its names are the ones it always had:
 | Build objects volume | `myfoss-os-build-obj$S` |
 | The gate's container | `myfoss-os-gate$S` |
 | Compiler cache, one for every checkout | `myfoss-os-ccache` |
-| clang-tidy's cache, one for every checkout | `myfoss-os-tidy-cache` |
-| Vendor sources volume, one per package and pin, for every checkout | `myfoss-os-vendor-<group>-<pkg>-<VERSION>-<hash>` |
+| The store, one for every checkout: its entries, the vendor sources in `vendor/<pkg>@<VERSION>-<hash>/`, one folder per package and pin, and clang-tidy's cache in `tidy-cache/` | `myfoss-os-store` |
 
 Every other container is short-lived, and its name says why it exists:
 `myfoss-os-<tool>-<purpose>-<detail>-p<pid>$S`, where the pid is the
@@ -223,11 +222,11 @@ process that started it, so two runs at once never clash.
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
 every checkout.
 
-- **Vendor sources.** Each package has one volume per pin, shared by every
-  checkout whose `get.sh` is the same, so a new worktree downloads nothing
-  another checkout has already fetched. `make vendor` fills only the volumes
-  that aren't sealed (whose `.get-version` isn't the pin) and mounts only
-  those writable.
+- **Vendor sources.** Each package has one folder per pin in the store,
+  shared by every checkout whose `get.sh` is the same, so a new worktree
+  downloads nothing another checkout has already fetched. `make vendor` fills
+  only the folders the store lacks, in a stage it renames into place, and
+  every container mounts them read-only.
 - **`make run` and `make run-direct`** title the window `QEMU Solibre -
   <folder>`, and **`make stop`** ends only the QEMU that this checkout booted.
 - **`make clean` and `make distclean`** remove only this checkout's names.
@@ -240,7 +239,7 @@ every checkout.
   builds never skew its timings. Warm it before the first timing: run
   `make vendor`, which fills only what no checkout has, then each command to be
   timed once, untimed. Compiles come from the shared `myfoss-os-ccache`, and
-  clang-tidy's results from the shared `myfoss-os-tidy-cache`, though a
+  clang-tidy's results from the store's `tidy-cache/`, though a
   source not clean in any checkout yet is linted. Run `make distclean` in
   it before
   `git worktree remove`, or `make prune-checkouts` after.

@@ -22,7 +22,9 @@ setup() {
   # shellcheck disable=SC2034 # The gate's functions read these.
   IMAGE=the-image CHECKOUT_SUFFIX=-abc123 OBJ_VOLUME=obj CCACHE_VOLUME=cc
   # shellcheck disable=SC2329 # dev_obj calls it.
-  vendor_volumes() { :; }
+  vendor_mounts() { :; }
+  # shellcheck disable=SC2329 # dev_obj calls it.
+  vendor_ready() { :; }
 }
 
 @test "a check's container is named after the check, the gate's pid and the suffix" {
@@ -40,10 +42,11 @@ setup() {
   [[ "${output}" == *" --name myfoss-os-check-p$$-abc123 "* ]]
 }
 
-# Covers: shared-tidy-cache R1
-@test "a build container mounts the clang-tidy cache every checkout shares" {
+# Covers: shared-tidy-cache R1; shared-store R48
+@test "a build container mounts the store's tidy-cache folder, writable, at /tidy-cache" {
   run dev_obj true
-  [[ "${output}" == *" -v myfoss-os-tidy-cache:/tidy-cache "* ]]
+  [[ "${output}" == *" --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache "* ]]
+  [[ "${output}" != *myfoss-os-tidy-cache* ]]
 }
 
 @test "each bats job's container is named after the check, its file and its shard" {

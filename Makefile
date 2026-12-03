@@ -33,28 +33,28 @@ endif
 IMAGE   := myfoss-os-dev$(CHECKOUT_SUFFIX)
 
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
-# Docker volume (case-sensitive ext4, and much faster than the host bind mount),
-# one per pin, shared by every checkout (shared-store R10), as is build/obj/ for
+# folder of the store's volume (case-sensitive ext4, and much faster than the
+# host bind mount), one per pin, shared by every checkout (shared-store R10)
+# and mounted read-only by a Subpath mount (R11), as build/obj/ is a volume for
 # intermediate build trees. Only final artifacts land in build/ on the host,
-# where QEMU picks them up. Only scripts/fill-vendor.sh mounts a vendor volume
-# writable (R11).
+# where QEMU picks them up. Only the store's tool writes a vendor folder, in a
+# stage it renames into place.
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
-# The packages' volumes as "<package dir> <volume>" words, which
-# scripts/vendor-volumes.sh alone forms, read once. A goal that starts with _
-# runs in the container, which has no Docker to name volumes for. Make 3.81 has
-# no .SHELLSTATUS, so a failed helper shows as a "!".
+# The packages' folders as "<package dir> <folder>" words and their mounts as
+# "--mount <mount>" words, which scripts/vendor-folders.sh alone forms, read
+# once. A goal that starts with _ runs in the container, which has no Docker
+# to name mounts for. Make 3.81 has no .SHELLSTATUS, so a failed helper shows
+# as a "!".
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
-    VENDOR_PAIRS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-volumes.sh $(VENDOR_PKGS) || echo !))
-    ifneq ($(findstring !,$(VENDOR_PAIRS)),)
-        $(error scripts/vendor-volumes.sh failed)
+    VENDOR_PAIRS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-folders.sh $(VENDOR_PKGS) || echo !))
+    VENDOR_MOUNTS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-folders.sh --mounts $(VENDOR_PKGS) || echo !))
+    ifneq ($(findstring !,$(VENDOR_PAIRS)$(VENDOR_MOUNTS)),)
+        $(error scripts/vendor-folders.sh failed)
     endif
 else
     VENDOR_PAIRS :=
+    VENDOR_MOUNTS :=
 endif
-# The read-only mount of each volume of the pairs in $(1). Deferred (=) because
-# it recurses on the rest of its argument.
-vendor_mounts = $(if $(1),-v $(word 2,$(1)):/os/$(word 1,$(1))/src:ro $(call vendor_mounts,$(wordlist 3,$(words $(1)),$(1))))
-VENDOR_VOLUMES := $(call vendor_mounts,$(VENDOR_PAIRS))
 OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
 # The gate's long-lived container for its quick checks (gate-speed R8).
 GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
@@ -68,9 +68,9 @@ STORE_VOLUME := -v myfoss-os-store:/store
 # the DOCKER variables are deferred (=) so each recipe names its own target.
 container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
 DOCKER    = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
-    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
+    -v "$(CURDIR):/os" $(VENDOR_MOUNTS) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
 DOCKER_IT = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm -it --name $(container_name) \
-    -v "$(CURDIR):/os" $(VENDOR_VOLUMES) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
+    -v "$(CURDIR):/os" $(VENDOR_MOUNTS) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
 
 # The job count of the build: `make build JOBS=4`, or JOBS=4 in the
 # environment. Empty means a job for each processor of the container.
@@ -136,9 +136,10 @@ all: build
 build: docker-image vendor
 	$(DOCKER) sh -c 'exec make -C /os -j$(or $(JOBS),"$$(nproc)") _compile'
 
-# Fetch the vendor packages whose volume isn't sealed yet; with every volume
-# sealed, as when another checkout has fetched the same pins, nothing is
-# downloaded or written.
+# Fetch the vendor packages whose folder the store lacks; with every folder in
+# the store, as when another checkout has fetched the same pins, nothing is
+# downloaded or written (R11). Every target whose container mounts the folders
+# depends on it (R47).
 .PHONY: vendor
 vendor: docker-image
 	sh scripts/fill-vendor.sh $(IMAGE) $(VENDOR_PAIRS)
@@ -168,7 +169,7 @@ update-fuzz-seeds: build
 # into build/docs/<bundle-id>/html/. It fails on a public declaration that has
 # no doc comment (config-server R77).
 .PHONY: docs
-docs: docker-image
+docs: docker-image vendor
 	$(DOCKER) sh -c 'cd /os && exec sh scripts/docs.sh'
 
 # The project's tests: for now, the headless boot.
@@ -187,10 +188,10 @@ docker-build:
 	sh scripts/disk-floor.sh $(IMAGE)
 	sh scripts/build-image.sh $(IMAGE)
 
-# Interactive shell inside the build container, with the vendor volumes mounted
+# Interactive shell inside the build container, with the vendor folders mounted
 # read-only.
 .PHONY: shell
-shell: docker-image
+shell: docker-image vendor
 	$(DOCKER_IT) /bin/bash
 
 # Removes build/ and this checkout's build volume, and a linked worktree's image
@@ -212,8 +213,9 @@ endif
 prune-checkouts:
 	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
 
-# What clean removes. A vendor volume is shared with every checkout that pins
-# the same sources, so only prune-checkouts removes one, once none does.
+# What clean removes. The store, with its vendor folders, is shared with every
+# checkout, so distclean never removes it; prune-checkouts removes a vendor
+# folder once no live checkout pins it (R14).
 .PHONY: distclean
 distclean: clean
 
@@ -642,9 +644,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The sandboxed session binds every symbol at the start, so that nothing is
     # resolved after the sandbox is entered.
     CXX_LIBS_device-helper-sandboxed = $(SANDBOX_NATIVE_LIB) -Wl,-z,now
-    CXX_DEPS_device-helper-sys  = $(SANDBOX_NATIVE_LIB)
-    CXX_DEPS_device-helper-folder = $(SANDBOX_NATIVE_LIB)
-    CXX_DEPS_device-helper-sandboxed = $(SANDBOX_NATIVE_LIB)
+    CXX_DEPS_device-helper-sys  = $(SANDBOX_NATIVE_STAMP)
+    CXX_DEPS_device-helper-folder = $(SANDBOX_NATIVE_STAMP)
+    CXX_DEPS_device-helper-sandboxed = $(SANDBOX_NATIVE_STAMP)
     CXX_ALSO_process-helper-core = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_process-helper-sys  = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_process-helper-process = $(PROTOGEN_DIR)/processes.cc
@@ -709,7 +711,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
     # Its tests link the sandbox's C sources as the native archive built below.
     CXX_LIBS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
-    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_LIB) $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
+    CXX_DEPS_worker-sys       = $(SANDBOX_NATIVE_STAMP) $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
     CXX_INCLUDES_worker-text  = $(CXX_INCLUDES_worker-sys)
     CXX_LIBS_worker-text      = $(CXX_LIBS_worker-sys)
     CXX_DEPS_worker-text      = $(CXX_DEPS_worker-sys)
@@ -775,15 +777,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(call list_mode,$(f)) "$(BUNDLES)/$(2)/$(call list_file,$(f))" \
         "$(1)/$(call list_file,$(f))" &&) true
 
-    # Fetches each package of VENDOR_FILL, "<package dir>=<volume>" words, under
-    # the store's lock for its volume, so that a second run filling the same
-    # volume waits, then finds it current (shared-store R12).
+    # Fills each package of VENDOR_FILL, "<package dir>=<folder>" words, into
+    # the store's vendor folder: in a stage, under the store's lock for the
+    # folder, so that a second run filling the same folder waits, then finds it
+    # in place (shared-store R11, R12).
     STORE ?= /store
     .PHONY: _vendor
     _vendor:
 	@export PYTHON=$(PYBIN)/python; \
 	for f in $(VENDOR_FILL); do \
-		$$PYTHON -m tools.store --store $(STORE) lock "vendor-$${f#*=}" \
+		$$PYTHON -m tools.store --store $(STORE) vendor fill "$${f#*=}" \
 			-- sh "$${f%%=*}/get.sh" || exit 1; \
 	done
 
@@ -1091,7 +1094,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         ! -name '*.flags' ! -name test-data.sum ! -name .keep -exec rm -f {} + \
         && find $(TEST_OBJ) -mindepth 2 -maxdepth 2 -type f \( -name '*.passed' \
         -o -name '*.cov.json' -o -name '*.cov.err' \) -exec rm -f {} +
-    PRUNE_OUTSIDE = $(PRUNE_SIBLINGS) && $(PRUNE_OLD_FOLDERS)
+    # A native build's folder holds only its prefix link now: what the base's
+    # layout kept there, its build tree and its objects, goes.
+    NATIVE_WORKS = $(LIBCXX_NATIVE_WORK) $(FREETYPE_NATIVE_WORK) \
+        $(HARFBUZZ_NATIVE_WORK) $(LIBUNIBREAK_NATIVE_WORK) \
+        $(SHEENBIDI_NATIVE_WORK) $(SANDBOX_NATIVE_WORK)
+    PRUNE_OLD_NATIVE = for d in $(NATIVE_WORKS); do test ! -d $$d || find $$d \
+        -mindepth 1 -maxdepth 1 ! -name prefix -exec rm -rf {} +; done
+    PRUNE_OUTSIDE = $(PRUNE_SIBLINGS) && $(PRUNE_OLD_FOLDERS) && $(PRUNE_OLD_NATIVE)
     PRUNE_INSIDE = $(PRUNE_COUNTERS) && $(PRUNE_FILES) && $(PRUNE_FOLDERS)
     PRUNE_COUNTERS = find $(TEST_OBJ) -name '*.counters' -type d -prune \
         -exec rm -rf {} +
@@ -1487,18 +1497,32 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # It is built with GCC whatever TEST_CC is: the audit sets that to Clang with
     # Mull's plugin for one test program, which would compile these sources as
     # C++ and plant the plugin in them.
+    # It is an entry of the store keyed by its sources, headers and flags
+    # (shared-store R19), made in a stage; the stamp stands for it, as the
+    # entry's files are not what make compares.
     NATIVE_CC ?= gcc
-    SANDBOX_NATIVE_WORK := $(OBJ)/sandbox-native
-    SANDBOX_NATIVE_LIB  := $(SANDBOX_NATIVE_WORK)/libsandbox.a
-    SANDBOX_NATIVE_OBJS := $(patsubst $(BUILD_SANDBOX)/%,$(SANDBOX_NATIVE_WORK)/%,$(SANDBOX_OBJS))
+    SANDBOX_NATIVE_WORK    := $(OBJ)/sandbox-native
+    SANDBOX_NATIVE_PREFIX  := $(CURDIR)/$(SANDBOX_NATIVE_WORK)/prefix
+    SANDBOX_NATIVE_LIB     := $(SANDBOX_NATIVE_PREFIX)/lib/libsandbox.a
+    SANDBOX_NATIVE_STAMP   := $(call stamped,sandbox-native)
+    SANDBOX_NATIVE_SOURCES := $(patsubst $(BUILD_SANDBOX)/%.o,$(SANDBOX_SRC_DIR)/%.c,$(SANDBOX_OBJS))
 
-    $(SANDBOX_NATIVE_WORK)/%.o: $(SANDBOX_SRC_DIR)/%.c $(SANDBOX_HEADERS)
+    # The compiler and the sources are its arguments; each object is named
+    # for its source's path, as two sources share a file name.
+    define SANDBOX_NATIVE_SCRIPT
+cc=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cc" -Wall -Wextra -Werror -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE) -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libsandbox.a" $$objs
+    endef
+
+    $(call stamped,sandbox-native): $(SANDBOX_NATIVE_SOURCES) $(SANDBOX_HEADERS) \
+        $(call missing,$(SANDBOX_NATIVE_LIB))
 	mkdir -p $(dir $@)
-	$(NATIVE_CC) -Wall -Wextra -Werror -O2 $(SANDBOX_CPPFLAGS) $(SANDBOX_INCLUDE) -c -o $@ $<
+	$(STORE_BUILD) --name sandbox-native --prefix $(SANDBOX_NATIVE_PREFIX) --stamp $@ \
+		$(foreach f,$(SANDBOX_NATIVE_SOURCES) $(SANDBOX_HEADERS),--input $(f)) \
+		--tool $(NATIVE_CC) --tool ar -- sh -c '$(SANDBOX_NATIVE_SCRIPT)' sh \
+		$(NATIVE_CC) $(SANDBOX_NATIVE_SOURCES)
 
-    $(SANDBOX_NATIVE_LIB): $(SANDBOX_NATIVE_OBJS)
-	rm -f $@
-	ar rcsD $@ $^
+    .PHONY: _sandbox-native
+    _sandbox-native: $(SANDBOX_NATIVE_STAMP)
 
     # The helper may call only these libc functions, and name only its own
     # symbols (R15), checked on the objects the build made.
@@ -1984,16 +2008,31 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 	$(file >$@.new,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_NATIVE_OPTIONS))
 	$(INSTALL_NEW)
 
+    # One build through the store (shared-store R19, R20), as `$(STORE_BUILD)
+    # --name <name> --prefix <link> --stamp <stamp> <what its key covers> --
+    # <command>`: a miss runs the command once in a stage, with STORE_PREFIX,
+    # DESTDIR and STORE_BUILD in its environment, and publishes what it
+    # installs; every run, the prefix becomes a link to the entry and the
+    # stamp holds its key. Deferred (=) because STORE is set below.
+    STORE_BUILD = $(PYBIN)/python -m tools.store --store $(STORE) build
+    # The folder of a vendor package, from its sources' folder, holds its get.sh,
+    # the pin the key covers.
+    pin_of = $(patsubst %/src,%,$(1))/get.sh
+
+    # The CMake run and the install of the native runtime, for the store: its
+    # arguments are the sources' folder, the two compilers and the options.
+    define LIBCXX_NATIVE_SCRIPT
+src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_BUILD" -DCMAKE_INSTALL_PREFIX="$$STORE_PREFIX" -DCMAKE_C_COMPILER="$$cc" -DCMAKE_CXX_COMPILER="$$cxx" "$$@" >/dev/null && ninja -C "$$STORE_BUILD" install-cxx install-cxx-headers >/dev/null
+    endef
+
     $(call stamped,libcxx-native): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
         $(SETTINGS)/libcxx-native $(call missing,$(LIBCXX_NATIVE_PREFIX)/lib/$(LIBCXX_LIB))
-	rm -rf $(LIBCXX_NATIVE_WORK)
-	mkdir -p $(LIBCXX_NATIVE_WORK) $(dir $@)
-	cmake -G Ninja -S $(LIBCXX_SRC)/runtimes -B $(LIBCXX_NATIVE_WORK) \
-		-DCMAKE_INSTALL_PREFIX=$(LIBCXX_NATIVE_PREFIX) \
-		-DCMAKE_C_COMPILER=$(CLANG) -DCMAKE_CXX_COMPILER=$(CLANGXX) \
-		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_NATIVE_OPTIONS) >/dev/null
-	ninja -C $(LIBCXX_NATIVE_WORK) install-cxx install-cxx-headers >/dev/null
-	touch $@
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name libcxx-native --prefix $(LIBCXX_NATIVE_PREFIX) --stamp $@ \
+		--input $(call pin_of,$(LIBCXX_SRC)) --input src/$(LIBCXX_BUNDLE)/build.mk \
+		--input $(SETTINGS)/libcxx-native --tool $(CLANG) --tool $(CLANGXX) \
+		--tool cmake --tool ninja -- sh -c '$(LIBCXX_NATIVE_SCRIPT)' sh \
+		$(LIBCXX_SRC) $(CLANG) $(CLANGXX) $(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_NATIVE_OPTIONS)
 
     .PHONY: _libcxx-native
     _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
@@ -2648,6 +2687,14 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # the fragment, their settings file, the native file and libcxx-native's
     # stamp, and for the native libraries they link. Nothing in _compile
     # depends on them, only the test programs do (R46).
+    # The Meson run of a native library, for the store (shared-store R19): its
+    # arguments are the sources' folder, the native file, PKG_CONFIG_LIBDIR with
+    # the native libraries it links, Meson and the options. The install goes
+    # under the DESTDIR the store gives.
+    define MESON_NATIVE_SCRIPT
+src=$$1 native=$$2 pc=$$3 meson=$$4; shift 4; env "$$pc" "$$meson" setup "$$STORE_BUILD/build" "$$src" --native-file "$$native" --buildtype=release --prefix="$$STORE_PREFIX" --default-library=shared "$$@" >/dev/null && "$$meson" compile -C "$$STORE_BUILD/build" >/dev/null && "$$meson" install -C "$$STORE_BUILD/build" --destdir "$$DESTDIR" --quiet
+    endef
+
     # $(call meson_native_library,<ID>,<IDs of the native libraries it links>)
     define meson_native_library
     $(1)_NATIVE_NAME   := $$($(1)_NAME)-native
@@ -2664,16 +2711,16 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
         $$(SETTINGS)/meson-native.ini $$(call stamped,libcxx-native) \
         $$(foreach d,$(2),$$(call stamped,$$($$(d)_NATIVE_NAME))) \
         $$(call missing,$$($(1)_NATIVE_PREFIX)/lib/$$($(1)_LIB))
-	rm -rf $$($(1)_NATIVE_WORK)
-	mkdir -p $$($(1)_NATIVE_WORK) $$(dir $$@)
-	PKG_CONFIG_LIBDIR=$$(subst $$(space),:,$$(foreach d,$(2),$$($$(d)_NATIVE_PREFIX)/lib/pkgconfig)) \
-		$$(MESON) setup $$($(1)_NATIVE_WORK)/build $$($(1)_SRC) \
-		--native-file $$(SETTINGS)/meson-native.ini --buildtype=release \
-		--prefix=$$($(1)_NATIVE_PREFIX) --default-library=shared \
-		$$($(1)_NATIVE_OPTIONS) >/dev/null
-	$$(MESON) compile -C $$($(1)_NATIVE_WORK)/build >/dev/null
-	$$(MESON) install -C $$($(1)_NATIVE_WORK)/build --quiet
-	touch $$@
+	mkdir -p $$(dir $$@)
+	$$(STORE_BUILD) --name $$($(1)_NATIVE_NAME) --prefix $$($(1)_NATIVE_PREFIX) --stamp $$@ \
+		--input $$(call pin_of,$$($(1)_SRC)) --input src/$$($(1)_BUNDLE)/build.mk \
+		--input $$(SETTINGS)/$$($(1)_NATIVE_NAME) --input $$(SETTINGS)/meson-native.ini \
+		--after $$(call stamped,libcxx-native) \
+		$$(foreach d,$(2),--after $$(call stamped,$$($$(d)_NATIVE_NAME))) \
+		--tool $$(CLANG) --tool $$(CLANGXX) --tool $$(MESON) --tool ninja \
+		-- sh -c '$$(MESON_NATIVE_SCRIPT)' sh $$($(1)_SRC) $$(SETTINGS)/meson-native.ini \
+		PKG_CONFIG_LIBDIR=$$(subst $$(space),:,$$(foreach d,$(2),$$($$(d)_NATIVE_PREFIX)/lib/pkgconfig)) \
+		$$(MESON) $$($(1)_NATIVE_OPTIONS)
     endef
 
     $(eval $(call meson_native_library,FREETYPE))
@@ -2740,29 +2787,39 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
     # archive each, for the native test programs that segment and order text.
     # Like the native FreeType, each waits for its pin and fragment and is made
     # by its own goal only: nothing in _compile depends on them.
-    LIBUNIBREAK_NATIVE_WORK := $(OBJ)/libunibreak-native
-    LIBUNIBREAK_NATIVE_LIB  := $(LIBUNIBREAK_NATIVE_WORK)/libunibreak.a
-    SHEENBIDI_NATIVE_WORK   := $(OBJ)/sheenbidi-native
-    SHEENBIDI_NATIVE_LIB    := $(SHEENBIDI_NATIVE_WORK)/libSheenBidi.a
+    LIBUNIBREAK_NATIVE_WORK   := $(OBJ)/libunibreak-native
+    LIBUNIBREAK_NATIVE_PREFIX := $(CURDIR)/$(LIBUNIBREAK_NATIVE_WORK)/prefix
+    LIBUNIBREAK_NATIVE_LIB    := $(LIBUNIBREAK_NATIVE_PREFIX)/lib/libunibreak.a
+    SHEENBIDI_NATIVE_WORK     := $(OBJ)/sheenbidi-native
+    SHEENBIDI_NATIVE_PREFIX   := $(CURDIR)/$(SHEENBIDI_NATIVE_WORK)/prefix
+    SHEENBIDI_NATIVE_LIB      := $(SHEENBIDI_NATIVE_PREFIX)/lib/libSheenBidi.a
+
+    # Each archive is made in the store's stage and installed under its
+    # DESTDIR (shared-store R19). The arguments are the C compiler, the
+    # sources' folder and, for SheenBidi, its flags.
+    define LIBUNIBREAK_NATIVE_SCRIPT
+cc=$$1 src=$$2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && for f in "$$src"/src/*.c; do case "$$f" in */tests.c) continue ;; esac; "$$cc" -O2 -fPIC -c "$$f" -o "$$STORE_BUILD/$$(basename "$$f" .c).o" || exit 1; done && ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libunibreak.a" "$$STORE_BUILD"/*.o
+    endef
+
+    define SHEENBIDI_NATIVE_SCRIPT
+cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && "$$cc" "$$@" -I"$$src/Headers" -I"$$src/Source" -c -o "$$STORE_BUILD/SheenBidi.o" "$$src/Source/SheenBidi.c" && ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libSheenBidi.a" "$$STORE_BUILD/SheenBidi.o"
+    endef
 
     $(call stamped,libunibreak-native): $(LIBUNIBREAK_SRC)/.get-version \
         src/$(LIBUNIBREAK_BUNDLE)/build.mk $(call missing,$(LIBUNIBREAK_NATIVE_LIB))
-	rm -rf $(LIBUNIBREAK_NATIVE_WORK)
-	mkdir -p $(LIBUNIBREAK_NATIVE_WORK) $(dir $@)
-	cd $(LIBUNIBREAK_NATIVE_WORK) && for f in $(addprefix $(CURDIR)/,$(filter-out %/tests.c,\
-		$(wildcard $(LIBUNIBREAK_SRC)/src/*.c))); do \
-		$(CLANG) -O2 -fPIC -c $$f -o $$(basename $$f .c).o || exit 1; done
-	ar rcsD $(LIBUNIBREAK_NATIVE_LIB) $(LIBUNIBREAK_NATIVE_WORK)/*.o
-	touch $@
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name libunibreak-native --prefix $(LIBUNIBREAK_NATIVE_PREFIX) --stamp $@ \
+		--input $(call pin_of,$(LIBUNIBREAK_SRC)) --input src/$(LIBUNIBREAK_BUNDLE)/build.mk \
+		--tool $(CLANG) --tool ar -- sh -c '$(LIBUNIBREAK_NATIVE_SCRIPT)' sh \
+		$(CLANG) $(LIBUNIBREAK_SRC)
 
     $(call stamped,sheenbidi-native): $(SHEENBIDI_SRC)/.get-version \
         src/$(SHEENBIDI_BUNDLE)/build.mk $(call missing,$(SHEENBIDI_NATIVE_LIB))
-	rm -rf $(SHEENBIDI_NATIVE_WORK)
-	mkdir -p $(SHEENBIDI_NATIVE_WORK) $(dir $@)
-	$(CLANG) $(SHEENBIDI_CFLAGS) -I$(SHEENBIDI_SRC)/Headers -I$(SHEENBIDI_SRC)/Source -c \
-		-o $(SHEENBIDI_NATIVE_WORK)/SheenBidi.o $(SHEENBIDI_SRC)/Source/SheenBidi.c
-	ar rcsD $(SHEENBIDI_NATIVE_LIB) $(SHEENBIDI_NATIVE_WORK)/SheenBidi.o
-	touch $@
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name sheenbidi-native --prefix $(SHEENBIDI_NATIVE_PREFIX) --stamp $@ \
+		--input $(call pin_of,$(SHEENBIDI_SRC)) --input src/$(SHEENBIDI_BUNDLE)/build.mk \
+		--tool $(CLANG) --tool ar -- sh -c '$(SHEENBIDI_NATIVE_SCRIPT)' sh \
+		$(CLANG) $(SHEENBIDI_SRC) $(SHEENBIDI_CFLAGS)
 
     .PHONY: _libunibreak-native _sheenbidi-native _unicode-native
     _libunibreak-native: $(call stamped,libunibreak-native)
