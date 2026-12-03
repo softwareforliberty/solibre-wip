@@ -512,9 +512,6 @@ set_names() {
   declare -gr IMAGE="myfoss-os-dev${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
   declare -gr GATE_CONTAINER="${VOLPFX}-gate${own_suffix}"
-  # One compiler cache for every checkout, so a new worktree compiles what
-  # another already did in seconds (R10).
-  declare -gr CCACHE_VOLUME="${VOLPFX}-ccache"
 }
 
 # Prints the name of a container this run starts (R15): after the tool, the
@@ -649,8 +646,7 @@ dev_obj() {
   docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
     --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" \
     -v "${OBJ_VOLUME}:/os/build/obj" -v myfoss-os-store:/store \
-    -v "${TIDY_VOLUME}:/tidy-cache" \
-    -v "${CCACHE_VOLUME}:/ccache" -e CCACHE_DIR=/ccache -w /os "${IMAGE}" "$@"
+    -v "${TIDY_VOLUME}:/tidy-cache" -w /os "${IMAGE}" "$@"
 }
 
 # Prints the name of this checkout as an owner of the shared clang-tidy
