@@ -9,10 +9,15 @@ from pathlib import Path
 
 from tools.store import entries
 from tools.store.errors import CommandNotFoundError, StoreError
+from tools.store.programs import link_program
 from tools.store.units import compile_unit
 
 _USAGE = "usage: --store <dir> <command>"
 _LOCK_USAGE = "usage: lock <name> -- <command>"
+_LINK_USAGE = (
+    "usage: link --program <file>.key --exe <file> [--archive]"
+    " [--key-text <text>]... -- <command>"
+)
 _COMPILE_USAGE = (
     "usage: compile --unit <file>.key --deps <file> [--key-text <text>]... -- <command>"
 )
@@ -83,11 +88,29 @@ def _compile(store: Path, args: Sequence[str]) -> int:
     )
 
 
+def _link(store: Path, args: Sequence[str]) -> int:
+    parsed = _parse(args, frozenset({"--archive"}))
+    program = parsed.one("--program", _LINK_USAGE)
+    exe = parsed.one("--exe", _LINK_USAGE)
+    return _passing_not_found(
+        lambda: link_program(
+            store,
+            program,
+            exe,
+            parsed.command,
+            archive="--archive" in parsed.switches,
+            key_text=parsed.all("--key-text"),
+        )
+    )
+
+
 def _run(store: Path, command: str, args: Sequence[str]) -> int:
     if command == "lock":
         return _lock(store, args)
     if command == "compile":
         return _compile(store, args)
+    if command == "link":
+        return _link(store, args)
     raise StoreError(f"unknown command '{command}'")
 
 

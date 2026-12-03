@@ -1,0 +1,322 @@
+"""The store's link command, with a stand-in compiler and archiver."""
+
+# Covers: shared-store R18, R20
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tools.store import entries, main
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Program:
+    """Two units compiled into the store, and a program linked from them."""
+
+    def __init__(self, tmp_path: Path, compiler: Path) -> None:
+        self.tmp_path = tmp_path
+        self.store = tmp_path / "store"
+        self.work = tmp_path / "work"
+        self.work.mkdir()
+        self.compiler = compiler
+        self.archiver = compiler.with_name("stubar")
+        self.log = tmp_path / "compiles.log"
+        self.units = [
+            self.compile_unit("a", "int a;\n"),
+            self.compile_unit("b", "int b;\n"),
+        ]
+        self.key_file = self.work / "prog.key"
+        self.exe = self.work / "prog"
+
+    def compile_unit(self, name: str, text: str) -> Path:
+        """Compile one source into the store, and return its key file."""
+        source = self.tmp_path / f"{name}.cc"
+        source.write_text(text, encoding="utf-8")
+        unit = self.work / f"{name}.key"
+        command = ["--store", str(self.store), "compile", "--unit", str(unit)]
+        command += ["--deps", str(self.work / f"{name}.d"), "--"]
+        status = main([*command, str(self.compiler), "-c", str(source)])
+        assert status == 0
+        return unit
+
+    def link(
+        self, *inputs: str | Path, archive: bool = False, key_text: str | None = None
+    ) -> int:
+        """Run `link` on the units, then on any other inputs."""
+        names = [str(unit) for unit in self.units]
+        tool = self.archiver if archive else self.compiler
+        command = ["--store", str(self.store), "link", "--program", str(self.key_file)]
+        command += ["--exe", str(self.exe)]
+        command += ["--archive"] if archive else []
+        command += [] if key_text is None else ["--key-text", key_text]
+        command += ["--", str(tool)]
+        command += ["rcs"] if archive else []
+        return main([*command, *names, *map(str, inputs)])
+
+    def links(self) -> int:
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        return len([line for line in lines if not line.endswith(".o")])
+
+    def key(self) -> str:
+        return self.key_file.read_text(encoding="utf-8").strip()
+
+    def entry(self) -> Path:
+        found = entries.find(self.store, "programs", self.key())
+        assert found is not None
+        return found
+
+
+@pytest.fixture
+def program(tmp_path: Path, stub_compiler: Path) -> Program:
+    return Program(tmp_path, stub_compiler)
+
+
+def test_a_miss_links_once_and_publishes_the_program(program: Program) -> None:
+    assert program.link() == 0
+
+    assert (program.entry() / "program").read_text(encoding="utf-8") == (
+        "int a;\nint b;\n"
+    )
+    assert program.links() == 1
+
+
+def test_the_entry_names_its_objects_in_link_order(program: Program) -> None:
+    program.link()
+
+    keys = [unit.read_text(encoding="utf-8").strip() for unit in program.units]
+    objects = (program.entry() / "objects").read_text(encoding="utf-8")
+    assert objects.split() == keys
+
+
+def test_the_program_is_a_link_to_the_entrys_file(program: Program) -> None:
+    program.link()
+
+    assert program.exe.is_symlink()
+    assert program.exe.resolve() == (program.entry() / "program").resolve()
+
+
+def test_a_miss_prints_the_link_command(
+    program: Program, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capsys.readouterr()
+
+    program.link()
+
+    printed = capsys.readouterr().out.splitlines()
+    assert len(printed) == 1
+    assert printed[0].startswith(f"{program.compiler} {program.units[0]} ")
+
+
+def test_a_hit_links_nothing_and_prints_nothing(
+    program: Program, capsys: pytest.CaptureFixture[str]
+) -> None:
+    program.link()
+    capsys.readouterr()
+
+    assert program.link() == 0
+
+    assert program.links() == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_the_output_the_command_names_is_no_input_of_its_key(
+    program: Program,
+) -> None:
+    program.link("-o", program.exe)
+    first = program.key()
+
+    program.link("-o", program.exe)
+
+    assert program.key() == first
+    assert program.links() == 1
+
+
+def test_a_hit_replaces_the_programs_link_by_a_new_one(program: Program) -> None:
+    program.link()
+    program.exe.unlink()
+    program.exe.write_text("a stale copy\n", encoding="utf-8")
+
+    program.link()
+
+    assert program.exe.is_symlink()
+    assert program.exe.read_text(encoding="utf-8") == "int a;\nint b;\n"
+
+
+def test_the_key_file_and_its_fragment_name_the_entry(program: Program) -> None:
+    program.link()
+
+    fragment = program.work / "prog.entry.d"
+    assert fragment.read_text(encoding="utf-8") == (
+        f"{program.key_file}: {program.entry()}\n"
+    )
+
+
+def test_a_link_marks_the_program_and_its_objects_used(program: Program) -> None:
+    program.link()
+
+    used = {path.name for path in (program.store / "used").iterdir()}
+    objects = (program.entry() / "objects").read_text(encoding="utf-8").split()
+    assert {program.key(), *objects} <= used
+
+
+def test_a_changed_object_misses(program: Program) -> None:
+    program.link()
+    first = program.key()
+    program.units[1] = program.compile_unit("b", "int changed;\n")
+
+    program.link()
+
+    assert program.key() != first
+    assert program.links() == 2
+
+
+def test_a_key_text_that_changed_misses(program: Program) -> None:
+    program.link(key_text="one")
+    first = program.key()
+
+    program.link(key_text="two")
+
+    assert program.key() != first
+
+
+def test_the_order_of_the_objects_changes_the_program(program: Program) -> None:
+    program.link()
+    first = program.key()
+    program.units.reverse()
+
+    program.link()
+
+    assert program.key() != first
+
+
+def test_a_library_that_changed_misses(program: Program) -> None:
+    library = program.tmp_path / "libx.a"
+    library.write_text("one\n", encoding="utf-8")
+    program.link(library)
+    first = program.key()
+
+    library.write_text("two\n", encoding="utf-8")
+    program.link(library)
+
+    assert program.key() != first
+    assert (program.entry() / "program").read_text(encoding="utf-8").endswith("two\n")
+
+
+def test_a_library_named_with_l_is_found_in_the_l_folders_and_its_content_counts(
+    program: Program,
+) -> None:
+    folder = program.tmp_path / "libs"
+    folder.mkdir()
+    (folder / "libx.so").write_text("one\n", encoding="utf-8")
+    program.link(f"-L{folder}", "-lx")
+    first = program.key()
+
+    (folder / "libx.so").write_text("two\n", encoding="utf-8")
+    program.link(f"-L{folder}", "-lx")
+
+    assert program.key() != first
+    assert program.links() == 2
+
+
+def test_a_library_that_no_l_folder_holds_is_left_to_the_linker(
+    program: Program,
+) -> None:
+    assert program.link("-lnowhere") == 0
+
+
+def test_a_program_library_named_by_its_key_file_is_linked_in(
+    program: Program,
+) -> None:
+    program.key_file = program.work / "libz.key"
+    program.exe = program.work / "libz.a"
+    program.link(archive=True)
+    library = program.key_file
+    program.key_file = program.work / "prog.key"
+    program.exe = program.work / "prog"
+
+    assert program.link(library) == 0
+
+    assert (program.entry() / "program").read_text(encoding="utf-8") == (
+        "int a;\nint b;\nint a;\nint b;\n"
+    )
+
+
+def test_an_archive_is_made_by_the_archiver(program: Program) -> None:
+    assert program.link(archive=True) == 0
+
+    assert (program.entry() / "program").read_text(encoding="utf-8") == (
+        "int a;\nint b;\n"
+    )
+    assert program.links() == 1
+
+
+def test_an_archive_and_a_program_of_alike_inputs_are_two_entries(
+    program: Program,
+) -> None:
+    program.link()
+    first = program.key()
+
+    program.link(archive=True)
+
+    assert program.key() != first
+
+
+def test_a_failed_link_publishes_nothing_and_passes_the_status_on(
+    program: Program, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STUB_FAIL", "4")
+
+    assert program.link() == 4
+
+    assert not program.key_file.exists()
+    assert not (program.store / "programs").exists()
+    assert list((program.store / "stage").iterdir()) == []
+
+
+def test_an_object_key_with_no_entry_is_a_usage_error(
+    program: Program, capsys: pytest.CaptureFixture[str]
+) -> None:
+    program.units.append(program.work / "missing.key")
+
+    assert program.link() == 2
+
+    assert capsys.readouterr().err.startswith("store: ")
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["link", "--exe", "e", "--", "cc"],
+        ["link", "--program", "p.key", "--", "cc"],
+        ["link", "--program", "p.key", "--exe", "e"],
+        ["link", "--program", "p.key", "--exe", "e", "--"],
+        ["link", "--program", "p", "--exe", "e", "--", "cc"],
+    ],
+)
+def test_a_link_missing_a_part_is_a_usage_error(
+    tmp_path: Path, arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--store", str(tmp_path), *arguments]) == 2
+
+    assert capsys.readouterr().err.startswith("store: ")
+
+
+@pytest.mark.subprocess
+def test_two_links_of_one_key_at_once_link_it_once(
+    program: Program, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("STUB_SLEEP", "1")
+    command = [sys.executable, "-m", "tools.store", "--store", str(program.store)]
+    command += ["link", "--program", str(program.key_file), "--exe", str(program.exe)]
+    command += ["--", str(program.compiler), *map(str, program.units)]
+
+    first = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
+    second = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
+    assert (first.wait(), second.wait()) == (0, 0)
+
+    assert program.links() == 1
+    assert len(list((program.store / "programs").glob("*/*"))) == 1
