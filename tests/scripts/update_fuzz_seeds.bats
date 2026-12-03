@@ -10,11 +10,11 @@ setup() {
   work="$(mktemp -d)"
   cp -R Makefile tools config src tests "${work}/"
   mkdir "${work}/scripts"
-  cp scripts/checkout-suffix.sh "${work}/scripts/"
+  cp scripts/checkout-suffix.sh scripts/checkout-id.sh scripts/gate-folder.sh "${work}/scripts/"
   # Folders that make writes its flag files in while it reads the Makefile,
   # which a dry run doesn't make.
   mkdir -p "${work}/build/obj/settings" \
-    "${work}/build/obj/tests/fuzz-seeds/display-protocol"
+    "${work}/build/obj/tests/gate/display-protocol"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -126,8 +126,8 @@ teardown() {
   mkdir -p "${work}/t"
   cp scripts/cleanup.sh "${work}/scripts/"
   printf '#!/bin/sh\nmkdir -p "${WRITE_SEEDS}/fuzz_app_from_app" && : >"${WRITE_SEEDS}/fuzz_app_from_app/seed"\n' \
-    >"${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
-  chmod +x "${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
+    >"${work}/build/obj/tests/gate/display-protocol/test_codecs"
+  chmod +x "${work}/build/obj/tests/gate/display-protocol/test_codecs"
 
   run make -C "${work}" _update-fuzz-seeds -o _libcxx-native MAKE=true \
     TESTDIR="${work}/t"
@@ -142,12 +142,30 @@ teardown() {
   mkdir -p "${work}/t"
   cp scripts/cleanup.sh "${work}/scripts/"
   printf '#!/bin/sh\nexit 0\n' \
-    >"${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
-  chmod +x "${work}/build/obj/tests/fuzz-seeds/display-protocol/test_codecs"
+    >"${work}/build/obj/tests/gate/display-protocol/test_codecs"
+  chmod +x "${work}/build/obj/tests/gate/display-protocol/test_codecs"
 
   run make -C "${work}" _update-fuzz-seeds -o _libcxx-native MAKE=true \
     TESTDIR="${work}/t"
 
   [[ "${status}" -ne 0 ]]
   [[ ! -e "${work}/build/obj/fuzz-seeds-new" ]]
+}
+
+# Covers: shared-store R25
+@test "update-fuzz-seeds builds in the test folder it is given, with no tree of its own" {
+  run make -n -C "${work}" _update-fuzz-seeds
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"tests/references"* ]]
+  [[ "${output}" != *"tests/fuzz-seeds"* ]]
+  [[ "${output}" != *"TEST_OBJ="* ]]
+}
+
+# Covers: shared-store R25
+@test "the host's update-fuzz-seeds names the gate folder as the test folder" {
+  run make -n -C "${work}" update-fuzz-seeds
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"_update-fuzz-seeds TEST_OBJ=build/obj/tests/gate"* ]]
 }

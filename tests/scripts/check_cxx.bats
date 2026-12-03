@@ -573,7 +573,13 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@" END; }
+  docker() {
+    [[ "$1" != image ]] || {
+      echo sha256:fake-image
+      return
+    }
+    printf '%s\n' "$@" END
+  }
 
   JOBS=4 run unit_tests
 
@@ -584,10 +590,10 @@ make_tree() {
   [[ "${script}" != *4* ]]
   mapfile -t args <<<"${output}"
   count="${#args[@]}"
-  [[ "${args[count - 5]}" == sh ]]
-  [[ "${args[count - 4]}" == -j4 ]]
-  [[ "${args[count - 3]}" == "$(gate_test_folder)" ]]
-  [[ -z "${args[count - 2]}" ]]
+  [[ "${args[count - 6]}" == sh ]]
+  [[ "${args[count - 5]}" == -j4 ]]
+  [[ "${args[count - 4]}" == "$(gate_test_folder)" ]]
+  [[ -z "${args[count - 3]}" ]]
 }
 
 # Covers: gate-speed R4
@@ -596,11 +602,17 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@" END; }
+  docker() {
+    [[ "$1" != image ]] || {
+      echo sha256:fake-image
+      return
+    }
+    printf '%s\n' "$@" END
+  }
 
   run unit_tests
   mapfile -t args <<<"${output}"
-  [[ -z "${args[${#args[@]} - 2]}" ]]
+  [[ -z "${args[${#args[@]} - 3]}" ]]
   # shellcheck disable=SC2016 # The text is the container's script, as it is.
   grep -qF 'TEST_ALL="$3"' <<<"${output}"
 
@@ -608,7 +620,30 @@ make_tree() {
   GATE_MODE=all
   run unit_tests
   mapfile -t args <<<"${output}"
-  [[ "${args[${#args[@]} - 2]}" == 1 ]]
+  [[ "${args[${#args[@]} - 3]}" == 1 ]]
+}
+
+# Covers: shared-store R26
+@test "the gate's tests name the build image's id, which a record names" {
+  cd "${repo}"
+  eval "${real_dev_obj}"
+  set_names
+  # shellcheck disable=SC2329 # The gate's function calls this.
+  docker() {
+    [[ "$1" != image ]] || {
+      echo sha256:fake-image
+      return
+    }
+    printf '%s\n' "$@" END
+  }
+
+  run unit_tests
+
+  [[ "${status}" -eq 0 ]]
+  mapfile -t args <<<"${output}"
+  [[ "${args[${#args[@]} - 2]}" == sha256:fake-image ]]
+  # shellcheck disable=SC2016 # The text is the container's script, as it is.
+  grep -qF 'SOLIBRE_IMAGE_ID="$4"' <<<"${output}"
 }
 
 # Covers: parallel-checkouts R25
@@ -617,7 +652,13 @@ make_tree() {
   eval "${real_dev_obj}"
   set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@" END; }
+  docker() {
+    [[ "$1" != image ]] || {
+      echo sha256:fake-image
+      return
+    }
+    printf '%s\n' "$@" END
+  }
 
   JOBS='' run unit_tests
 
@@ -626,9 +667,9 @@ make_tree() {
   # The empty job count stays an argument, so the folder is not taken for it.
   mapfile -t args <<<"${output}"
   count="${#args[@]}"
-  [[ "${args[count - 5]}" == sh ]]
-  [[ -z "${args[count - 4]}" ]]
-  [[ "${args[count - 3]}" == "$(gate_test_folder)" ]]
+  [[ "${args[count - 6]}" == sh ]]
+  [[ -z "${args[count - 5]}" ]]
+  [[ "${args[count - 4]}" == "$(gate_test_folder)" ]]
   # shellcheck disable=SC2016 # The text is the container's script, as it is.
   grep -qF 'make "${1:--j$(nproc)}" _test ' <<<"${output}"
 }

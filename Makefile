@@ -22,6 +22,10 @@ ifeq ($(filter _%,$(MAKECMDGOALS)),)
     ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)
         $(error scripts/checkout-suffix.sh failed)
     endif
+    # The folder of the checkout's test programs, which the gate, test-one and
+    # the goals that rewrite references and seeds all build in (shared-store
+    # R25). Only the host needs it: the container is told.
+    GATE_FOLDER = $(shell sh scripts/gate-folder.sh '$(CHECKOUT_SUFFIX)')
 else
     CHECKOUT_SUFFIX :=
 endif
@@ -150,7 +154,7 @@ smoke-test: build
 # committing them. Neither the gate nor the audit runs it.
 .PHONY: update-references
 update-references: build
-	$(DOCKER) sh -c 'exec make -C /os _update-references'
+	$(DOCKER) sh -c 'exec make -C /os _update-references TEST_OBJ=$(GATE_FOLDER)'
 
 # Rewrite the fuzzers' seed corpora from the codecs' tests: one real message
 # for each id of each generated decoder (scene-workers Q2). Run it when a schema
@@ -158,7 +162,7 @@ update-references: build
 # nor the audit runs it.
 .PHONY: update-fuzz-seeds
 update-fuzz-seeds: build
-	$(DOCKER) sh -c 'exec make -C /os _update-fuzz-seeds'
+	$(DOCKER) sh -c 'exec make -C /os _update-fuzz-seeds TEST_OBJ=$(GATE_FOLDER)'
 
 # Builds the API pages of every bundle that has a docs/Doxyfile, with Doxygen,
 # into build/docs/<bundle-id>/html/. It fails on a public declaration that has
@@ -1070,6 +1074,25 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         ! -regex '$(TEST_OBJ)/($(subst $(space),|,$(test_kinds)))(\.objs)?/[^/]*' \
         -exec rm -rf {} +
     PRUNE_ALL = $(foreach k,$(test_kinds),$(call prune_kind,$(k)))
+
+    # R25 names three folders under tests/: the gate folder (TEST_OBJ, or the
+    # one TEST_OBJ is the coverage build of), its coverage build, and the
+    # audit's Mull folder; and R29 the folders and files of the base's layout:
+    # the old trees, the pass records and reports of Mull, the scratch of the
+    # goals that rewrite references and seeds, and what a gate folder held
+    # besides key files, links and header lists.
+    TEST_BASE = $(patsubst %-cov,%,$(TEST_OBJ))
+    PRUNE_SIBLINGS = test ! -d $(OBJ)/tests || find $(OBJ)/tests -mindepth 1 \
+        -maxdepth 1 ! -path $(TEST_BASE) ! -path $(TEST_BASE)-cov \
+        ! -path $(OBJ)/tests/mull -exec rm -rf {} +
+    PRUNE_OLD_FOLDERS = rm -rf $(OBJ)/mull-passed-* $(OBJ)/mull-report-* \
+        $(OBJ)/references-new $(OBJ)/fuzz-seeds-new
+    PRUNE_FILES = find $(TEST_OBJ) -mindepth 1 -maxdepth 1 -type f \
+        ! -name '*.flags' ! -name test-data.sum ! -name .keep -exec rm -f {} + \
+        && find $(TEST_OBJ) -mindepth 2 -maxdepth 2 -type f \( -name '*.passed' \
+        -o -name '*.cov.json' -o -name '*.cov.err' \) -exec rm -f {} +
+    PRUNE_OUTSIDE = $(PRUNE_SIBLINGS) && $(PRUNE_OLD_FOLDERS)
+    PRUNE_INSIDE = $(PRUNE_COUNTERS) && $(PRUNE_FILES) && $(PRUNE_FOLDERS)
     PRUNE_COUNTERS = find $(TEST_OBJ) -name '*.counters' -type d -prune \
         -exec rm -rf {} +
 
@@ -1083,8 +1106,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _prune-tests
     _prune-tests: | $(TEST_OBJ)
 	$(PRUNE_GUARD)
-	$(PRUNE_COUNTERS)
-	$(PRUNE_FOLDERS)
+	$(PRUNE_OUTSIDE)
+	$(PRUNE_INSIDE)
 	$(PRUNE_ALL)
 	$(PRUNE_UNITS) || true
 
@@ -1107,56 +1130,78 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
 	$(INSTALL_NEW)
 
-    # Merges the coverage files of the test programs given, $(1), one
-    # <program>.cov.json each, into one report against gcovr.cfg's floors,
-    # unless TEST_ALL is empty and it passed before on the same files: its key
-    # is the path and time of each, gcovr.cfg and gcovr's version. The report
-    # of the run that passed is kept, in coverage-$(2).txt, and printed again
-    # instead (gate-speed R4). Each program writes its own file when it runs,
-    # so a run reads again only the counters of the programs that ran.
+    # What a run keeps of a program that passed is a record in the store
+    # (shared-store R26), keyed by the program's entry, the test data's sum and
+    # the build image's id (SOLIBRE_IMAGE_ID, which the gate passes). With no
+    # image id nothing is recorded and every program runs. Each run's counters
+    # and coverage files are in its own folder, COUNTERS (R23).
+    RECORDS = $(STORE_TOOL) records
+    RECORD_ARGS = --data $(TEST_DATA_SUM) --image '$(SOLIBRE_IMAGE_ID)'
+    RUN_FOLDER = $(COUNTERS)/$(notdir $(TEST_OBJ))
+
+    # Merges the coverage files of the test programs given, $(1), each in the
+    # record of its pass (or, for a program that ran now, in the run's folder),
+    # into one report against gcovr.cfg's floors. $(2) names the report. Its
+    # key is the programs' record keys, gcovr.cfg and gcovr's version: a
+    # report that passed before on the same is printed again instead of made
+    # again, unless TEST_ALL is set (gate-speed R4). A report that passes is
+    # kept as a record; one under the floor never is.
     define coverage
-	key="$$( { for f in $(addsuffix .cov.json,$(1)); do \
-	    printf '%s ' "$$f"; stat -c %y "$$f" || echo missing; done; \
-	    cat gcovr.cfg; gcovr --version; } | sha256sum)"; \
-	report=$(TEST_OBJ)/coverage-$(2); \
-	if [ -z "$(TEST_ALL)" ] && [ -f "$$report.txt" ] \
-	  && [ "$$key" = "$$(cat "$$report.key" 2>/dev/null)" ]; then \
-	  cat "$$report.txt"; exit 0; fi; \
-	rm -f "$$report.key" "$$report.txt"; \
-	gcovr --root . $(foreach p,$(1),--add-tracefile $(p).cov.json) \
-	  >"$$report.new" 2>&1; status=$$?; \
-	cat "$$report.new"; \
-	[ "$$status" -eq 0 ] || { rm -f "$$report.new"; exit "$$status"; }; \
-	mv "$$report.new" "$$report.txt" && echo "$$key" >"$$report.key"
+	programs="$(1)"; tracefiles=; texts=; \
+	shown="$$($(RECORDS) show $(RECORD_ARGS) --name cov.json $(addsuffix .key,$(1)))" \
+	  || exit 1; \
+	set -- $$shown; \
+	while [ "$$#" -gt 0 ]; do \
+	  t="$${1%.key}"; k="$$2"; f="$$3"; shift 3; \
+	  c="$(RUN_FOLDER)/$${t#$(TEST_OBJ)/}.cov/cov.json"; \
+	  if [ -f "$$c" ]; then f="$$c"; fi; \
+	  [ -f "$$f" ] || { echo "no coverage file for $$t" >&2; exit 1; }; \
+	  tracefiles="$$tracefiles --add-tracefile $$f"; texts="$$texts --text $$k"; \
+	done; \
+	report="$(COUNTERS)/coverage-$(2).txt"; \
+	$(if $(SOLIBRE_IMAGE_ID),rk="$$($(RECORDS) key --file gcovr.cfg \
+	  --text "$$(gcovr --version)" $$texts)" || exit 1; \
+	if [ -z "$(TEST_ALL)" ]; then \
+	  kept="$$($(RECORDS) file "$$rk" "$${report##*/}")" || exit 1; \
+	  if [ -n "$$kept" ]; then cat "$$kept"; exit 0; fi; fi;) \
+	mkdir -p "$(COUNTERS)"; \
+	gcovr --root . $$tracefiles >"$$report" 2>&1; status=$$?; \
+	cat "$$report"; \
+	[ "$$status" -eq 0 ] || exit "$$status"; \
+	$(if $(SOLIBRE_IMAGE_ID),$(RECORDS) pass --key "$$rk" --file "$$report")
     endef
 
-    # Runs each test program given, $(1), unless TEST_ALL is empty and the
-    # program passed since it and the test data last changed: its marker,
-    # <program>.passed, is newer than both its key file, which a new link
-    # rewrites, and the test data. A program that runs starts with no counters
-    # of its own, written in a folder of the run's (COUNTERS) and read from there, and gets
-    # its marker only when it passes. Given gcovr's options, $(2), a program
-    # that passes also writes its coverage, <program>.cov.json, for the report
-    # to merge, and one without that file runs again. The counters' names are
-    # those of the stage the object was compiled in, so the run strips the
-    # stage's folders from them (GCOV_PREFIX_STRIP), and never writes the store
-    # (shared-store R23).
+    # The key files of the programs given, $(1), that must run: all of them
+    # with TEST_ALL or no image id; otherwise those with no pass record, which
+    # for a run that writes coverage, $(2), holds the coverage file.
+    define to_run
+	$(if $(or $(TEST_ALL),$(if $(SOLIBRE_IMAGE_ID),,1)),printf '%s\n' $(addsuffix .key,$(1)), \
+	$(if $(2),$(RECORDS) show $(RECORD_ARGS) --name cov.json $(addsuffix .key,$(1)) \
+	  | awk '$$3 == "-" { print $$1 }', \
+	$(RECORDS) todo $(RECORD_ARGS) $(addsuffix .key,$(1))))
+    endef
+
+    # Runs each test program given, $(1), that has no pass record: it gets
+    # counters of its own, in the run's folder, read from there, and a record
+    # only when it passes. Given gcovr's options, $(2), a program also writes
+    # its coverage, cov.json, which goes into its record for the report to
+    # merge. The counters' names are those of the stage the object was compiled
+    # in, so the run strips the stage's folders from them (GCOV_PREFIX_STRIP),
+    # and never writes the store but for the record (shared-store R23).
     COUNTERS_STRIP = $(words $(subst /, ,$(STORE)/stage/x))
     define run_tests
-	for t in $(1); do \
-	  if [ -z "$(TEST_ALL)" ] && [ "$$t.passed" -nt "$$t.key" ] \
-	    && [ "$$t.passed" -nt $(TEST_DATA_SUM) ] \
-	    $(if $(2),&& [ -f "$$t.cov.json" ]); then continue; fi; \
-	  rm -rf "$$t.passed" "$$t.cov.json"; \
-	  c="$(COUNTERS)/$(notdir $(TEST_OBJ))/$${t#$(TEST_OBJ)/}"; \
-	  rm -rf "$$c"; \
-	  $(STORE_TOOL) notes --program "$$t.key" --into "$$c" || exit 1; \
+	todo="$$($(call to_run,$(1),$(2)))" || exit 1; \
+	for k in $$todo; do \
+	  t="$${k%.key}"; c="$(RUN_FOLDER)/$${t#$(TEST_OBJ)/}"; \
+	  rm -rf "$$c" "$$c.cov"; \
+	  $(STORE_TOOL) notes --program "$$k" --into "$$c" || exit 1; \
 	  GCOV_PREFIX="$$c" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) \
 	    $$t $(TESTDIR) || exit 1; \
-	  $(if $(2),gcovr $(2) --fail-under-branch 0 --json "$$t.cov.json" \
-	    "$$c" >/dev/null 2>"$$t.cov.err" \
-	    || { cat "$$t.cov.err"; exit 1; }; rm -f "$$t.cov.err";) \
-	  touch "$$t.passed"; \
+	  $(if $(2),mkdir -p "$$c.cov" && gcovr $(2) --fail-under-branch 0 \
+	    --json "$$c.cov/cov.json" "$$c" >/dev/null 2>"$$c.cov/err" \
+	    || { cat "$$c.cov/err"; exit 1; };) \
+	  $(if $(SOLIBRE_IMAGE_ID),$(RECORDS) pass "$$k" $(RECORD_ARGS) \
+	    $(if $(2),--file "$$c.cov/cov.json") || exit 1;) \
 	done
     endef
 
@@ -1195,7 +1240,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # named by a variable, so make -n prints that line and does not run it.
     RECURSE         = $(MAKE)
     REFERENCES_NEW  := $(OBJ)/references-new
-    REFERENCES_TEST := $(OBJ)/tests/references
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
         worker-render/test_worker_render worker-text/test_worker_references \
         demo-render/test_demo_worker desktop-render/test_desktop_views \
@@ -1204,8 +1248,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
 	. scripts/cleanup.sh && cleanup_init && cleanup_path $(REFERENCES_NEW) && rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references && \
-	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' TEST_OBJ=$(REFERENCES_TEST) PRUNE_BEFORE_BUILD= && \
-	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(REFERENCES_TEST)/$$p $(TESTDIR) || exit 1; done && \
+	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' PRUNE_BEFORE_BUILD= && \
+	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(TEST_OBJ)/$$p $(TESTDIR) || exit 1; done && \
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done && \
 	for box in scene-boxes demo-boxes desktop-boxes files-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
@@ -1213,7 +1257,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # generated decoder's harness; each replaces the committed corpus of the same
     # name (scene-workers Q2). The other harnesses' corpora stay as they are.
     SEEDS_NEW     := $(OBJ)/fuzz-seeds-new
-    SEEDS_TEST    := $(OBJ)/tests/fuzz-seeds
     SEEDS_PROGRAM := display-protocol/test_codecs
     SEEDS_CORPORA := tests/$(DISPLAY_BUNDLE)/fuzz/corpus
 
@@ -1221,8 +1264,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _update-fuzz-seeds: _libcxx-native
 	. scripts/cleanup.sh && cleanup_init && cleanup_path $(SEEDS_NEW) && \
 	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR) && \
-	$(RECURSE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) TEST_OBJ=$(SEEDS_TEST) PRUNE_BEFORE_BUILD= && \
-	WRITE_SEEDS=$(SEEDS_NEW) $(SEEDS_TEST)/$(SEEDS_PROGRAM) $(TESTDIR) && \
+	$(RECURSE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) PRUNE_BEFORE_BUILD= && \
+	WRITE_SEEDS=$(SEEDS_NEW) $(TEST_OBJ)/$(SEEDS_PROGRAM) $(TESTDIR) && \
 	{ ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path; }
 
     .PHONY: _c-tests

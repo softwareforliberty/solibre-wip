@@ -262,7 +262,7 @@ prune_tree() {
 }
 
 # Covers: test-scaffolding R30; gate-speed R4; shared-store R29
-@test "pruning keeps the marker of a kept program, and drops what no program owns and every old counters folder" {
+@test "pruning keeps the files of a kept program, and drops what no program owns, and every old marker and counters folder" {
   prune_tree
 
   run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
@@ -274,7 +274,7 @@ prune_tree() {
   [[ -e "${tests}/core.flags" ]]
   [[ -e "${tests}/${program}.key" ]]
   [[ -e "${tests}/${program}.link" ]]
-  [[ -e "${tests}/${program}.passed" ]]
+  [[ ! -e "${tests}/${program}.passed" ]]
   [[ ! -e "${tests}/core/${program##*/}.counters" ]]
   [[ ! -e "${tests}/core.objs/${keep}/gone.key" ]]
   [[ ! -e "${tests}/core.objs/${keep}/gone.d" ]]
@@ -305,6 +305,51 @@ prune_tree() {
   [[ ! -e "${tests}/core/${program##*/}.objs" ]]
   [[ ! -e "${tests}/core/test_gone.objs" ]]
   [[ -e "${tests}/${program}" ]]
+}
+
+# Covers: shared-store R25, R29
+@test "pruning removes every folder under tests/ the layout doesn't name, and the base's other folders" {
+  local obj="${work}/build/obj"
+  mkdir -p "${tests}/core" "${tests}-cov/core" "${obj}/tests/mull/core" \
+    "${obj}/tests/references/core" "${obj}/tests/fuzz-seeds" "${obj}/tests/one-abc123" \
+    "${obj}/tests/mull-abc123" "${obj}/mull-passed-abc123/core" \
+    "${obj}/mull-report-abc123" "${obj}/references-new" "${obj}/fuzz-seeds-new"
+  touch "${tests}/core.flags" "${obj}/tests/mull/core.flags"
+
+  run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -e "${tests}/core.flags" && -d "${tests}-cov" && -e "${obj}/tests/mull/core.flags" ]]
+  [[ "$(find "${obj}/tests" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')" == "gate gate-cov mull " ]]
+  [[ ! -e "${obj}/mull-passed-abc123" && ! -e "${obj}/mull-report-abc123" ]]
+  [[ ! -e "${obj}/references-new" && ! -e "${obj}/fuzz-seeds-new" ]]
+}
+
+# Covers: shared-store R25, R29
+@test "pruning the coverage build's folder keeps the gate folder, and the other way round" {
+  mkdir -p "${tests}/core" "${tests}-cov/core"
+
+  run make -C "${work}" _prune-tests TEST_OBJ=build/obj/tests/gate-cov TEST_PROGRAMS="${program}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -d "${tests}" && -d "${tests}-cov" ]]
+}
+
+# Covers: shared-store R25, R29
+@test "pruning drops the pass markers, coverage files and reports of the base's layout" {
+  mkdir -p "${tests}/core"
+  touch "${tests}/${program}.key" "${tests}/${program}.link" "${tests}/${program}.entry.d" \
+    "${tests}/${program}.passed" "${tests}/${program}.cov.json" "${tests}/coverage-c.txt" \
+    "${tests}/coverage-c.key" "${tests}/test-data.sum" "${tests}/core.flags"
+
+  run make -C "${work}" _prune-tests TEST_PROGRAMS="${program}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${tests}/${program}.passed" && ! -e "${tests}/${program}.cov.json" ]]
+  [[ ! -e "${tests}/coverage-c.txt" && ! -e "${tests}/coverage-c.key" ]]
+  [[ -e "${tests}/${program}.key" && -e "${tests}/${program}.link" ]]
+  [[ -e "${tests}/${program}.entry.d" && -e "${tests}/test-data.sum" ]]
+  [[ -e "${tests}/core.flags" ]]
 }
 
 @test "pruning refuses a folder outside the build folder" {
@@ -377,10 +422,28 @@ prune_tree() {
 }
 
 # One program only, so the run is short, which can't meet the branch floor.
+# Each run has a scratch folder of its own, and the image id a record names.
 one_program_run() {
   grep -v '^fail-under' gcovr.cfg >"${work}/gcovr.cfg"
+  rm -rf "${work}/t"
   mkdir -p "${work}/t"
-  make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}"
+  make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}" \
+    SOLIBRE_IMAGE_ID="${image_id:-image-one}"
+}
+
+# Whether the last run ran the program: its counters are in the run's folder.
+ran() {
+  [[ -n "$(find "${work}/t/counters" -name '*.gcda' 2>/dev/null)" ]]
+}
+
+# The opposite, as a function, since a bare `! ran` never fails a test.
+not_ran() {
+  ! ran
+}
+
+# The kept record files of a name, in the store.
+records_named() {
+  find "${STORE}/records" -name "$1" 2>/dev/null
 }
 
 @test "the coverage report ignores counters beside the test folder" {
@@ -425,46 +488,74 @@ one_program_run() {
   [[ "${output}" == *"branches: "* ]]
 }
 
-# The modification time of the program's pass marker, to the nanosecond.
-marked() {
-  stat -c %y "${tests}/${program}.passed"
-}
-
-# Covers: gate-speed R4
+# Covers: gate-speed R4; shared-store R26
 @test "a program that passed isn't run again while nothing it reads changed" {
   one_program_run >/dev/null
-  before="$(marked)"
+  ran
 
   run one_program_run
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(marked)" == "${before}" ]]
+  not_ran
   [[ "${output}" == *"branches: "* ]]
 }
 
-# Covers: gate-speed R4
+# Covers: gate-speed R4; shared-store R26
 @test "a program runs again when it is rebuilt" {
   one_program_run >/dev/null
-  before="$(marked)"
-  touch "${work}/src/org.solibre.init/core/path.c"
+  edit src/org.solibre.init/core/path.c "int added_for_test;"
 
   run one_program_run
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(marked)" != "${before}" ]]
+  ran
 }
 
-# Covers: gate-speed R4
+# Covers: gate-speed R4; shared-store R26
 @test "every program runs again when the test data changes" {
   one_program_run >/dev/null
-  before="$(marked)"
   mkdir -p "${work}/tests/org.solibre.udev/fixtures"
   printf 'new\n' >"${work}/tests/org.solibre.udev/fixtures/new.txt"
 
   run one_program_run
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(marked)" != "${before}" ]]
+  ran
+}
+
+# Covers: shared-store R26
+@test "every program runs again in a new image" {
+  one_program_run >/dev/null
+
+  image_id=image-two run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  ran
+}
+
+# Covers: shared-store R26
+@test "a program that passed in another work volume isn't run here" {
+  one_program_run >/dev/null
+  rm -rf "${work}/build"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  not_ran
+  [[ "$(compiles)" -eq 0 ]]
+  [[ "${output}" == *"branches: "* ]]
+}
+
+# Covers: shared-store R26
+@test "a program whose record left the store runs again" {
+  one_program_run >/dev/null
+  rm -rf "${STORE}/records"
+
+  run one_program_run
+
+  [[ "${status}" -eq 0 ]]
+  ran
+  [[ -n "$(records_named cov.json)" ]]
 }
 
 # Covers: gate-speed R4
@@ -480,49 +571,34 @@ marked() {
   [[ "$(cat "${tests}/test-data.sum")" == "${sum}" ]]
 }
 
-# Covers: gate-speed R4
+# Covers: gate-speed R4; shared-store R26
 @test "with TEST_ALL every program runs again" {
   one_program_run >/dev/null
-  before="$(marked)"
 
   TEST_ALL=1 run one_program_run
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(marked)" != "${before}" ]]
+  ran
 }
 
-# Covers: gate-speed R4
-@test "a program that fails loses its marker, and runs again the next time" {
-  one_program_run >/dev/null
-  rm "${tests}/${program}"
-  printf '#!/bin/sh\nexit 1\n' >"${tests}/${program}"
-  chmod +x "${tests}/${program}"
-  touch "${tests}/${program}.key"
-
-  run make -C "${work}" -o "${tests}/${program}.key" _c-tests TESTDIR="${work}/t" \
-    ALL_TEST_PROGRAMS="${program}"
-
-  [[ "${status}" -ne 0 ]]
-  [[ ! -e "${tests}/${program}.passed" ]]
-}
-
-# Covers: gate-speed R4
-@test "a program that passed but has no coverage file runs again" {
-  one_program_run >/dev/null
-  before="$(marked)"
-  rm "${tests}/${program}.cov.json"
+# Covers: gate-speed R4; shared-store R26
+@test "a program that fails leaves no record, and runs again the next time" {
+  printf '#include "../../support/check.h"\nint main(void) { CHECK(0); return check_status(); }\n' \
+    >"${work}/tests/org.solibre.init/core/test_path.c"
 
   run one_program_run
+  [[ "${status}" -ne 0 ]]
+  [[ -z "$(find "${STORE}/records" -type f 2>/dev/null)" ]]
 
-  [[ "${status}" -eq 0 ]]
-  [[ "$(marked)" != "${before}" ]]
-  [[ -f "${tests}/${program}.cov.json" ]]
+  run one_program_run
+  [[ "${status}" -ne 0 ]]
+  ran
 }
 
-# Covers: gate-speed R4
-@test "a coverage report on the same counters is printed again, not made again" {
+# Covers: gate-speed R4; shared-store R26
+@test "a coverage report on the same programs is printed again, not made again" {
   one_program_run >/dev/null
-  printf 'kept report\n' >>"${tests}/coverage-c.txt"
+  printf 'kept report\n' >>"$(records_named coverage-c.txt)"
 
   run one_program_run
   [[ "${status}" -eq 0 ]]
@@ -533,11 +609,11 @@ marked() {
   [[ "${output}" == *"branches: "* ]]
 }
 
-# Covers: gate-speed R4
-@test "a coverage report is made again when a program ran again" {
+# Covers: gate-speed R4; shared-store R26
+@test "a coverage report is made again when a program changed" {
   one_program_run >/dev/null
-  printf 'kept report\n' >>"${tests}/coverage-c.txt"
-  touch "${work}/src/org.solibre.init/core/path.c"
+  printf 'kept report\n' >>"$(records_named coverage-c.txt)"
+  edit src/org.solibre.init/core/path.c "int added_for_test;"
 
   run one_program_run
 
@@ -546,16 +622,41 @@ marked() {
   [[ "${output}" == *"branches: "* ]]
 }
 
-# Covers: gate-speed R4
+# Covers: gate-speed R4; shared-store R26
 @test "a coverage report under the floor fails, and is never kept" {
   printf 'fail-under-branch = 100\n' >"${work}/gcovr.cfg"
   mkdir -p "${work}/t"
-  run make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}"
+  run make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}" \
+    SOLIBRE_IMAGE_ID=image-one
   [[ "${status}" -ne 0 ]]
-  [[ ! -e "${tests}/coverage-c.key" ]]
+  [[ -z "$(records_named coverage-c.txt)" ]]
+
+  run make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}" \
+    SOLIBRE_IMAGE_ID=image-one
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: shared-store R26
+@test "with no image id every program runs and nothing is recorded" {
+  grep -v '^fail-under' gcovr.cfg >"${work}/gcovr.cfg"
+  mkdir -p "${work}/t"
+  make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}" >/dev/null
+  ran
+  rm -rf "${work}/t"
+  mkdir -p "${work}/t"
 
   run make -C "${work}" _c-tests TESTDIR="${work}/t" ALL_TEST_PROGRAMS="${program}"
-  [[ "${status}" -ne 0 ]]
+
+  [[ "${status}" -eq 0 ]]
+  ran
+  [[ ! -e "${STORE}/records" ]]
+}
+
+# Covers: shared-store R26
+@test "the gate folder holds no pass marker, coverage file or report" {
+  one_program_run >/dev/null
+
+  [[ -z "$(find "${tests}" -name '*.passed' -o -name '*.cov.json' -o -name 'coverage-*')" ]]
 }
 
 # Covers: gate-speed R9
@@ -569,19 +670,32 @@ marked() {
   [[ "$(wc -l <<<"${output}")" -gt 1 ]]
 }
 
-# Covers: gate-speed R9
-@test "test-one builds and runs a program in its own folder, with no marker" {
+# Covers: gate-speed R9; shared-store R25, R27
+@test "test-one builds and runs a program in the gate folder, reading and writing no record" {
   mkdir -p "${work}/t"
-  one="${work}/build/obj/tests/one"
 
   run make -C "${work}" _test-one T="${program}" TESTDIR="${work}/t" \
-    TEST_OBJ=build/obj/tests/one
+    TEST_OBJ=build/obj/tests/gate SOLIBRE_IMAGE_ID=image-one
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"passed: ${program}"* ]]
-  [[ -x "${one}/${program}" ]]
-  [[ ! -e "${one}/${program}.passed" ]]
-  [[ ! -e "${tests}/${program}" ]]
+  [[ -L "${tests}/${program}" ]]
+  [[ ! -e "${tests}/${program}.passed" ]]
+  [[ ! -e "${STORE}/records" ]]
+  [[ ! -e "${work}/build/obj/tests/one" ]]
+}
+
+# Covers: shared-store R27
+@test "test-one runs a program that has a pass record" {
+  one_program_run >/dev/null
+  records="$(find "${STORE}/records" -type f | wc -l)"
+
+  run make -C "${work}" _test-one T="${program}" TESTDIR="${work}/t" \
+    TEST_OBJ=build/obj/tests/gate SOLIBRE_IMAGE_ID=image-one
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"passed: ${program}"* ]]
+  [[ "$(find "${STORE}/records" -type f | wc -l)" -eq "${records}" ]]
 }
 
 # Covers: gate-speed R9
@@ -915,12 +1029,13 @@ cxx_dry_run() {
   [[ "$(grep -c llvm-cov <<<"${writes}")" -eq 1 ]]
   [[ "$(grep -vc llvm-cov <<<"${writes}")" -eq 1 ]]
   [[ "${writes}" == *"--gcov-executable 'llvm-cov-18 gcov'"* ]]
-  merges="$(grep -o 'gcovr --root \. --add-tracefile [^>]*' <<<"${output}")"
+  # Each report merges the coverage files of its own programs.
+  merges="$(grep -o 'programs="[^"]*"' <<<"${output}")"
   gcc_merge="$(grep -v gate-cov <<<"${merges}")"
   llvm_merge="$(grep gate-cov <<<"${merges}")"
-  [[ "${gcc_merge}" == *"build/obj/tests/gate/core/test_path.cov.json"* ]]
+  [[ "${gcc_merge}" == *"build/obj/tests/gate/core/test_path"* ]]
   [[ "${gcc_merge}" != *"udev-core"* ]]
-  [[ "${llvm_merge}" == *"build/obj/tests/gate-cov/udev-core/test_probe.cov.json"* ]]
+  [[ "${llvm_merge}" == *"build/obj/tests/gate-cov/udev-core/test_probe"* ]]
   [[ "${llvm_merge}" != *"gate/udev-core"* ]]
   [[ "${llvm_merge}" != *"gate/core"* ]]
 }
@@ -931,7 +1046,7 @@ cxx_dry_run() {
 
   [[ "${status}" -eq 0 ]]
   # One program's coverage isn't held to the floor; the merged report is.
-  merges="$(grep -o 'gcovr --root \. --add-tracefile [^>]*' <<<"${output}")"
+  merges="$(grep -o 'gcovr --root \. \$tracefiles[^>]*' <<<"${output}")"
   [[ "$(wc -l <<<"${merges}")" -eq 2 ]]
   [[ "${merges}" != *"--fail-under"* ]]
   [[ "$(grep -o 'gcovr --root [^>]*--json' <<<"${output}")" == *"--fail-under-branch 0"* ]]
@@ -1002,6 +1117,6 @@ cxx_full_run() {
     ALL_TEST_PROGRAMS=core/test_path
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -o 'gcovr --root \. --add-tracefile [^>]*' <<<"${output}" | wc -l)" -eq 1 ]]
+  [[ "$(grep -o 'gcovr --root \. \$tracefiles' <<<"${output}" | wc -l)" -eq 1 ]]
   [[ "${output}" != *llvm-cov* ]]
 }

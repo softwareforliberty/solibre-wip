@@ -47,24 +47,24 @@ setup() {
   }
 }
 
-@test "a test program is built and run in test-one's own folder" {
+@test "a test program is built and run in the gate folder" {
   run main udev-core/test_match
   [[ "${status}" -eq 0 ]]
-  grep -q '^dev_obj sh -c make -s _test-one .* sh udev-core/test_match build/obj/tests/one-' \
+  grep -q '^dev_obj sh -c make -s _test-one .* sh udev-core/test_match build/obj/tests/gate' \
     "${calls}"
 }
 
 @test "a source runs every test program that compiles it, each once" {
   run main src/org.solibre.init/core/path.c core/test_path
   [[ "${status}" -eq 0 ]]
-  grep -q ' sh core/test_path core/test_words build/obj/tests/one-' "${calls}"
+  grep -q ' sh core/test_path core/test_words build/obj/tests/gate' "${calls}"
 }
 
 # Covers: shared-store R25
 @test "a header runs the programs that compile the sources its units' header lists name" {
   run main src/org.solibre.init/core/words.h
   [[ "${status}" -eq 0 ]]
-  grep -q ' sh core/test_path build/obj/tests/one-' "${calls}"
+  grep -q ' sh core/test_path build/obj/tests/gate' "${calls}"
 }
 
 @test "a bats file runs in the gate's bats container" {

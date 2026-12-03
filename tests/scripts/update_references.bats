@@ -10,18 +10,18 @@ setup() {
   work="$(mktemp -d)"
   cp -R Makefile tools config src tests "${work}/"
   mkdir "${work}/scripts"
-  cp scripts/checkout-suffix.sh "${work}/scripts/"
+  cp scripts/checkout-suffix.sh scripts/checkout-id.sh scripts/gate-folder.sh "${work}/scripts/"
   # The pinned versions the native libraries wait for, and nothing else of
   # the vendor volumes, which a dry run doesn't read.
   # Folders that make writes its flag files in while it reads the Makefile,
   # which a dry run doesn't make.
   mkdir -p "${work}/build/obj/settings" \
-    "${work}/build/obj/tests/references/display-render" \
-    "${work}/build/obj/tests/references/worker-render" \
-    "${work}/build/obj/tests/references/worker-text" \
-    "${work}/build/obj/tests/references/demo-render" \
-    "${work}/build/obj/tests/references/desktop-render" \
-    "${work}/build/obj/tests/references/files-render"
+    "${work}/build/obj/tests/gate/display-render" \
+    "${work}/build/obj/tests/gate/worker-render" \
+    "${work}/build/obj/tests/gate/worker-text" \
+    "${work}/build/obj/tests/gate/demo-render" \
+    "${work}/build/obj/tests/gate/desktop-render" \
+    "${work}/build/obj/tests/gate/files-render"
   local pin
   for pin in vendor/*/*/; do
     mkdir -p "${work}/${pin}src"
@@ -148,8 +148,8 @@ teardown() {
     worker-text/test_worker_references demo-render/test_demo_worker \
     desktop-render/test_desktop_views files-render/test_files_window; do
     printf '#!/bin/sh\n: >"${WRITE_REFERENCES}/a.ppm"\nfor b in scene demo desktop files; do : >"${WRITE_REFERENCES}/${b}-boxes.txt"; done\n' \
-      >"${work}/build/obj/tests/references/${program}"
-    chmod +x "${work}/build/obj/tests/references/${program}"
+      >"${work}/build/obj/tests/gate/${program}"
+    chmod +x "${work}/build/obj/tests/gate/${program}"
   done
 
   run make -C "${work}" _update-references -o _libcxx-native -o _harfbuzz-native \
@@ -165,12 +165,30 @@ teardown() {
   mkdir -p "${work}/t"
   cp scripts/cleanup.sh "${work}/scripts/"
   printf '#!/bin/sh\n: >"${WRITE_REFERENCES}/a.ppm"\nexit 1\n' \
-    >"${work}/build/obj/tests/references/display-render/test_cpu_renderer"
-  chmod +x "${work}/build/obj/tests/references/display-render/test_cpu_renderer"
+    >"${work}/build/obj/tests/gate/display-render/test_cpu_renderer"
+  chmod +x "${work}/build/obj/tests/gate/display-render/test_cpu_renderer"
 
   run make -C "${work}" _update-references -o _libcxx-native -o _harfbuzz-native \
     MAKE=true TESTDIR="${work}/t"
 
   [[ "${status}" -ne 0 ]]
   [[ ! -e "${work}/build/obj/references-new" ]]
+}
+
+# Covers: shared-store R25
+@test "update-references builds in the test folder it is given, with no tree of its own" {
+  run make -n -C "${work}" _update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"tests/references"* ]]
+  [[ "${output}" != *"tests/fuzz-seeds"* ]]
+  [[ "${output}" != *"TEST_OBJ="* ]]
+}
+
+# Covers: shared-store R25
+@test "the host's update-references names the gate folder as the test folder" {
+  run make -n -C "${work}" update-references
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"_update-references TEST_OBJ=build/obj/tests/gate"* ]]
 }

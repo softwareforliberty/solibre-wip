@@ -79,8 +79,7 @@ MAKE
 }
 
 teardown() {
-  rm -rf -- "${work}" /os/build/obj/tests/mull-scope7 \
-    /os/build/obj/mull-passed-scope7 /os/build/obj/mull-report-scope7
+  rm -rf -- "${work}" /os/build/obj/tests/mull
 }
 
 # Runs an audit function in a scratch repository with the fakes first on PATH.
@@ -352,7 +351,7 @@ docker_lines() {
   run bash -c "$(declare -f docker_commands); docker_commands | grep -E '$1'"
 }
 
-@test "each program's container gets eight arguments and a read-only checkout" {
+@test "each program's container gets seven arguments and a read-only checkout" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
@@ -363,7 +362,7 @@ docker_lines() {
     [[ "${line}" == *":/os:ro "* ]]
     [[ "${line}" == *" 30000 80 /os/tests/org.solibre.init/"* ]]
     # The fake git's answer stands for the scorer's hash.
-    [[ "${line}" =~ equivalent-mutants\.txt\ [0-9]+\ tests/scripts/a\.bats\ $ ]]
+    [[ "${line}" =~ equivalent-mutants\.txt\ tests/scripts/a\.bats\ $ ]]
   done
   # Programs run at once (MULL_JOBS), so either may start first.
   [[ "${lines[*]}" == *" sh core/test_a src/a.c clang-18 "* ]]
@@ -486,6 +485,24 @@ docker_lines() {
   [[ "${output}" != *"myfoss-os-build-obj"* ]]
 }
 
+# Covers: shared-store R28
+@test "a mutation container mounts the store and the run's report volume" {
+  export LISTING=$'core/test_a src/a.c'
+  audit_function c_mutation_tests
+  docker_lines ' sh core/test_a '
+  [[ "${output}" == *"-v myfoss-os-store:/store "* ]]
+  [[ "${output}" != *"myfoss-os-store:/store:ro"* ]]
+}
+
+# Covers: shared-store R25, R28
+@test "the containers that run the gate's programs mount the store read-only" {
+  display_repo
+  export LISTING=$'udev-core/test_x src/a.c'
+  audit_function udev_tests_as_display
+  docker_lines '[-]-user'
+  [[ "${output}" == *"-v myfoss-os-store:/store:ro "* ]]
+}
+
 @test "the volume's mount point is made in the checkout before a program runs" {
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
@@ -501,20 +518,21 @@ docker_lines() {
 # fake scorer prints a score's line and the mutants that survived, and fails
 # when $SCORE_FAILS is set.
 mull_program() {
-  local obj=/os/build/obj/tests/mull-scope7 out
+  local obj=/os/build/obj/tests/mull out
   mkdir -p "${work}/venv" "$(dirname "${obj}/$1")"
+  export FAKE_STORE="${work}/store"
   printf '%s' "${PROGRAM:-program}" >"${obj}/$1"
   printf '%s' "${DATA:-data}" >"${obj}/test-data.sum"
   printf '%s' "${LIST:-}" >"${work}/repo/list.txt"
   printf '%s\n' "${MULL_YML:-excludePaths: [tests]}" >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
     # shellcheck disable=SC2016 # The fake's shell expands these.
-    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n[ "$1" != -C ] || find /os/build/obj/tests/mull-scope7 -name "*.gcda" >>"${CALLS}" 2>/dev/null || true\n[ "$1" != -C ] || sed "s/^/config: /" "${MULL_CONFIG}" >>"${CALLS}"\n' \
+    printf '#!/bin/sh\necho "%s $*" >>"${CALLS}"\n[ "$1" != diff ] || echo "${DIFF:-}"\n[ "$1" != --version ] || echo "${RUNNER_VERSION:-}"\n[ "$1" != -C ] || find /os/build/obj/tests/mull -name "*.gcda" >>"${CALLS}" 2>/dev/null || true\n[ "$1" != -C ] || sed "s/^/config: /" "${MULL_CONFIG}" >>"${CALLS}"\n' \
       "${tool}" >"${work}/bin/${tool}"
     chmod +x "${work}/bin/${tool}"
   done
   # shellcheck disable=SC2016 # The fake's shell expands these.
-  printf '#!/bin/sh\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
+  printf '#!/bin/sh\ncase "$*" in\n  *"records file"*) f="${FAKE_STORE}/$7/$8"; [ ! -f "${f}" ] || echo "${f}"; exit 0 ;;\n  *"records pass"*) mkdir -p "${FAKE_STORE}/$8"; cp "${10}" "${FAKE_STORE}/$8/"; exit 0 ;;\nesac\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
     "$1" >"${work}/venv/python"
   chmod +x "${work}/venv/python"
   # shellcheck disable=SC1090
@@ -522,11 +540,11 @@ mull_program() {
     cd "${work}/repo" && source "${audit}" \
       && out="$(env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
         sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 \
-        list.txt scope7 "${SCORER:-scorer}")" \
+        list.txt "${SCORER:-scorer}")" \
       && printf '%s\n' "${out}" \
       && if [[ "${out}" != unchanged$'\n'* ]]; then
         env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
-          sh -c "${MULL_SCORE}" sh "$1" list.txt 80 "${3:-src/a.c}" scope7 \
+          sh -c "${MULL_SCORE}" sh "$1" list.txt 80 "${3:-src/a.c}" \
           "${out#key }"
       fi
   )
@@ -536,13 +554,13 @@ mull_program() {
   run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
   make_call="$(grep '^make ' "${CALLS}")"
-  [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull-scope7 "* ]]
+  [[ "${make_call}" == *"TEST_OBJ=/os/build/obj/tests/mull "* ]]
   [[ "${make_call}" == *"TEST_PROGRAMS=core/test_a "* ]]
   [[ "${make_call}" == *" PRUNE_BEFORE_BUILD= "* ]]
   [[ "${make_call}" != *" OBJ="* ]]
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
-  [[ "${runner}" == *" /os/build/obj/tests/mull-scope7/core/test_a "* ]]
-  [[ "${runner}" == *"--report-dir /os/build/obj/mull-report-scope7 "* ]]
+  [[ "${runner}" == *" /os/build/obj/tests/mull/core/test_a "* ]]
+  [[ "${runner}" == *"--report-dir /report/core_test_a "* ]]
 }
 
 # Covers: scene-workers Q1
@@ -592,7 +610,7 @@ mull_program() {
 
 # Covers: process-identities Q1
 @test "stale counter files are pruned before the build, other objects kept" {
-  local obj=/os/build/obj/tests/mull-scope7
+  local obj=/os/build/obj/tests/mull
   mkdir -p "${obj}/core"
   touch "${obj}/core/stale.gcda" "${obj}/core/keep.o"
 
@@ -657,7 +675,7 @@ mull_program() {
   run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
   [[ "${lines[0]}" =~ ^key\ [0-9a-f]{64}$ ]]
-  [[ "$(head -n 1 /os/build/obj/mull-passed-scope7/core/test_a)" == "${lines[0]#key }" ]]
+  [[ "$(cat "${work}/store/${lines[0]#key }/lines")" == *"core/test_a: 90.0% of 10 mutants"* ]]
   : >"${CALLS}"
   run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
@@ -696,15 +714,16 @@ src/a.c:1:1: cxx_add_to_sub" ]]
 }
 
 # Covers: gate-speed R12
-@test "a program that fails is mutated again, and its record is removed" {
+@test "a program that fails is mutated again, and leaves no record" {
   run mull_program core/test_a
-  [[ -e /os/build/obj/mull-passed-scope7/core/test_a ]]
+  records="$(find "${work}/store" -type f | wc -l)"
+  [[ "${records}" -eq 1 ]]
   PROGRAM=other SCORE_FAILS=1 run mull_program core/test_a
   [[ "${status}" -ne 0 ]]
   [[ "${output}" == *"core/test_a: 90.0% of 10 mutants"* ]]
-  [[ ! -e /os/build/obj/mull-passed-scope7/core/test_a ]]
+  [[ "$(find "${work}/store" -type f | wc -l)" -eq "${records}" ]]
   : >"${CALLS}"
-  SCORE_FAILS=1 run mull_program core/test_a
+  PROGRAM=other SCORE_FAILS=1 run mull_program core/test_a
   [[ "${output}" == key* ]]
   grep -q '^mull-runner --workers' "${CALLS}"
 }
@@ -1445,6 +1464,19 @@ SCRIPT
     [[ ! -e "$(cat "${work}/dir")" ]]
     [[ ! -e "${work}/repo/mutants" && ! -e "${work}/repo/build/coverage/shell-parts" ]]
     [[ "$(cat "${work}/repo/config/paths.kdl")" == original ]]
+  done
+}
+
+# Covers: shared-store R4, R28
+@test "a run makes the volume of its Mull reports, and gives it back at the end" {
+  local ending volume
+  for ending in 0 3; do
+    : >"${DOCKER_LOG}"
+    run_started "exit ${ending}"
+    [[ "${status}" -eq "${ending}" ]]
+    volume="$(sed -n 's/^volume create //p' "${DOCKER_LOG}")"
+    [[ "${volume}" == "myfoss-os-run-audit-p"*"${suffix}" ]]
+    [[ "$(grep -c "^volume rm ${volume}\$" "${DOCKER_LOG}")" -eq 1 ]]
   done
 }
 
