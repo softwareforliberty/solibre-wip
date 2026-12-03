@@ -636,6 +636,29 @@ records_named() {
   [[ "${status}" -ne 0 ]]
 }
 
+# The sum of the test data is written while the run's prune deletes what a run
+# leaves, so the two must be ordered. Here the prune's finds start late and the
+# hashing is slow, so that without the order they meet.
+# Covers: shared-store R26
+@test "hashing the test data waits for the prune, even when every program has a record" {
+  mkdir -p "${work}/bin" "${work}/t"
+  cp gcovr.cfg "${work}/gcovr.cfg"
+  for tool in find sha256sum; do
+    delay=1
+    [[ "${tool}" == sha256sum ]] && delay=4
+    printf '#!/bin/sh\nsleep %s\nexec %s "$@"\n' "${delay}" "$(command -v "${tool}")" \
+      >"${work}/bin/${tool}"
+    chmod +x "${work}/bin/${tool}"
+  done
+
+  run env "PATH=${work}/bin:$(printenv PATH)" make -j4 -C "${work}" _cxx-coverage \
+    TEST_OBJ=build/obj/tests/gate-cov CXX_PROGRAMS_RUN= TESTDIR="${work}/t" \
+    SOLIBRE_IMAGE_ID=image-one
+
+  [[ "${output}" != *"cannot stat"* ]]
+  [[ -s "${work}/build/obj/tests/gate-cov/test-data.sum" ]]
+}
+
 # Covers: shared-store R26
 @test "with no image id every program runs and nothing is recorded" {
   grep -v '^fail-under' gcovr.cfg >"${work}/gcovr.cfg"

@@ -1187,7 +1187,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         ! -name '*.sh' ! -name '*.md' -print0; \
         printf '%s\0' $(REFERENCE_PPMS) $(wildcard vendor/*/*/get.sh \
         vendor/*/*/src/.get-version $(OBJ)/stamps/*); } | LC_ALL=C sort -z
-    $(TEST_OBJ)/test-data.sum: FORCE | _references
+    $(TEST_OBJ)/test-data.sum: FORCE | _references $(PRUNE_BEFORE_BUILD)
 	mkdir -p $(dir $@)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
 	$(INSTALL_NEW)
