@@ -96,3 +96,46 @@ By hand, with scratch volumes `myfoss-os-build-obj-f1lower-p<pid>$S` (the lower)
 - `docker volume create --driver local --opt type=overlay --opt device=overlay --opt o=lowerdir=<lower Mountpoint>,upperdir=<run Mountpoint>/upper,workdir=<run Mountpoint>/work <tree>`, the Mountpoints from `docker volume inspect -f '{{.Mountpoint}}'` (`/var/lib/docker/volumes/<name>/_data`).
 - A plain container (no added capability) mounting the tree volume read `a` as `old`, wrote `b` and changed `a`, and listed `a b`.
 - Afterwards the lower still held only `a` = `old`; the run volume's `upper/` held `a` = `changed` and `b` = `new`.
+
+## Gate copies on a tree volume (entry 43), 2026-12-03
+
+By hand, during the commit's own gate (a real copy):
+
+- The checkout's work volume `myfoss-os-build-obj-desktop-environment-307b33` was unchanged across 21,758 paths, comparing names, sizes and mtimes (not contents), before and after the gate.
+- The copy's run volume peaked at 1,316 KB (12 samples, one every 20 s), against Q5's 50 MB limit.
+- The run and tree volumes were gone after the gate.
+
+## A new worktree on a warm store (entries 32 and 40, Q2, Q4, Q8), 2026-12-03
+
+A scratch worktree `.vibes/shared-store/check-all` of `13a286a8` (suffix `-check-all-43d796`, its own empty work volume), with the store `myfoss-os-store` warm from this checkout's earlier gate runs and `make build`. Entries counted by a read-only container: the folders `objects`, `builds` and `programs`, two levels down.
+
+| Store, at | `objects` | `builds` | `programs` | `records` | Size |
+| --- | --- | --- | --- | --- | --- |
+| Before the worktree's first run | 1,399 | 27 | 566 | 4,801 | 24.66 GB |
+| After its `scripts/check --all` | 1,399 | 27 | 566 | 5,290 | 24.93 GB |
+| After its `make build` | 1,399 | 27 | 566 | 5,290 | 24.93 GB |
+
+- **`check-all --tree` (its first run in the worktree, which is also the run's final check-all):** `scripts/check --all` took 3,560 s (13:17 to 14:16) and ended `PASSED 9c52bceb9d105dc38791d8d40c59500aab940208`. The store gained no object, build or program entry: every compile and native build was a hit (Q2 holds). The 489 new `records` are the tests' pass records of this tree's own key, not objects.
+- **Q4:** the store's 1,399 object entries are no more than the 1,568 distinct unit keys of that run (3,394 key files under `build/obj/tests/`), and this second checkout's `scripts/check --all` added no entry. Q4 holds.
+- **Entry 40, `make build` in the worktree (Q8):** 31 s, `exit 0`. It ran 20 `store build` commands (the same 20 as the first build) and several `store compile` and `store link` commands; each hit, and the store's counts did not change. No target build was built and no object compiled. Q8 holds.
+- The work volume after both runs, read-only: 189,652 KB in 12,467 files.
+- `scripts/check-cleanup` ran in `remove-worktree` (2 s); the worktree is gone.
+
+## Q1: the test objects in the work volume (entry 51), 2026-12-03
+
+After the `scripts/check --all` above, `build/obj/tests/` in the new worktree's work volume (`du -sk`): 50,908 KB (49.7 MB), against Q1's 100 MB. Q1 holds. (`gate` and `gate-cov` hold key files, dependency files and links; the objects are in the store.)
+
+## Q3: the gate's time (entry 51)
+
+Not measured as the spec words it. Three warm runs with nothing changed, in a gate copy, need a builder to run `scripts/check` bare, which the vibes hook refuses, and the base, `7eeeb30f`, has been left behind by the branch. What `.vibes/commit-gate/runs.log` recorded, which are full copy runs with changes in them, not a warm run of nothing:
+
+| Where | Passed copy-full runs | Time |
+| --- | --- | --- |
+| Base, `vibe/desktop`, 2026-12-02 15:10 | 1 | 2,496 s |
+| `shared-store`, 2026-12-03 07:26 to 12:50 | 4 (batches 4, 4b+5, 6+7, 8+9) | 1,220 s, 1,253 s, 1,558 s, 1,487 s (median 1,370 s) |
+
+Each run of the branch took less than the base's one run, but the evidence is indirect: Q3's median of three warm runs is still open for the main agent.
+
+## The migrate-store listing (entry 51)
+
+`scripts/migrate-store` with no option (the listing only, nothing removed): 90 volumes, 20.79 GB, in `.vibes/shared-store/migrate-list.txt`.
