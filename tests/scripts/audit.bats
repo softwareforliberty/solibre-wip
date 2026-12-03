@@ -20,7 +20,11 @@ setup() {
   suffix="$(sh "${work}/repo/scripts/checkout-suffix.sh" "${work}/repo")"
   cat >"${work}/bin/docker" <<'DOCKER'
 #!/bin/sh
+# A call's lines go to the log together: programs run at once, and a long
+# argument is written in several pieces.
+until mkdir "${DOCKER_LOG}.lock" 2>/dev/null; do :; done
 echo "$*" >>"${DOCKER_LOG}"
+rmdir "${DOCKER_LOG}.lock"
 case "$*" in
   info*) printf '%s\n' "${NCPU:-8}" ;;
   *_print-test-programs*)
