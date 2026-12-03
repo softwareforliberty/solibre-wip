@@ -136,6 +136,21 @@ Not measured as the spec words it. Three warm runs with nothing changed, in a ga
 
 Each run of the branch took less than the base's one run, but the evidence is indirect: Q3's median of three warm runs is still open for the main agent.
 
+### Q3: three warm gate copy runs with nothing changed
+
+Made by `.vibes/shared-store/q3-measure.sh`, which copies the vibes gate's copy mode.
+
+| Commit | Runs | Median | Limit (+10% of base) | Result |
+| --- | --- | --- | --- | --- |
+| Base `7eeeb30f` | 212 s, 206 s, 204 s | 206 s | 227 s | the base |
+| First head `5261e1b3` | 1,036 s, 1,053 s, 1,083 s | 1,053 s | 227 s | failed |
+| Fixed head `547fb549` | 224 s, 221 s, 213 s | 221 s | 227 s | met |
+
+- **First head:** the build image's id changed on every build, from BuildKit's provenance attestation, so no pass record matched and every run did the tests again. The diagnosis is in `.vibes/shared-store/debug-q3-tests/diagnosis.md`. `3b07d3eb` and `547fb549` fixed it.
+- **Fixed head:** the tests step took 14 s per run, against about 850 s before. Run 1 failed on a flake in `tests/scripts/audit.bats` (the fake docker's log lines interleaved; fixed in `06d306d0`); runs 2 and 3 passed.
+- **Margin:** 221 s against 227 s, 2.7%. The time over the base is mainly shell tests and C++ lint, from the checks this task added.
+- Logs: `.vibes/shared-store/q3-base.log*` and `q3-head2.log*`.
+
 ## The migrate-store listing (entry 51)
 
 `scripts/migrate-store` with no option (the listing only, nothing removed): 90 volumes, 20.79 GB, in `.vibes/shared-store/migrate-list.txt`.
