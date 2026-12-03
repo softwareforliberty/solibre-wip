@@ -264,7 +264,8 @@ read-only by the first entry of the rebuild plan and written here.
 - **R26:** A program that passes leaves a record keyed by its entry's key,
   the test data's sum and the build image's id, with its coverage file,
   and a run skips a program with such a record, unless `TEST_ALL` is set,
-  in any checkout (gate-speed R4 otherwise as before). A coverage report
+  in any checkout; building the same image content again gives the same id,
+  so the image is built without a provenance attestation (gate-speed R4 otherwise as before). A coverage report
   that passes is kept under the key of its programs' coverage records,
   `gcovr.cfg` and gcovr's version, and printed again instead of made again.
 - **R27:** `scripts/test-one` reads and writes no records, and runs every
@@ -499,3 +500,4 @@ None.
 | 2026-12-03 | R41 | The README's commit-gate paragraph, "Building and running" and the `distclean` row; `docs/README.md` lists ADR 0006 and marks 0004 superseded | project-docs-reviewer 2 and 3 |
 | 2026-12-03 | Constraints | Cites Docker's documentation and design F3 for `volume-subpath` | spec-reviewer 5 |
 | 2026-12-03 | R5, R33, R35, R36, R39 | R5 counts a script that starts with another's function as covered by that function's tests; R33 spells out the cap's refusal line and says a skipped trim prints nothing; R35 says a run marks every entry its goals depend on, even when it builds nothing, by one command over the work folder; R36 and R39 describe the cases of no image and unlistable mounts | spec-reviewer (round rebuild-1) 3, 4, 5, 6, 7 |
+| 2026-12-03 | R26 | The build image is built with `--provenance=false`, so the same content gives the same id | spec-reviewer Q3: each build's new id missed every record |

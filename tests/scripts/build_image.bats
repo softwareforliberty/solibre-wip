@@ -102,10 +102,11 @@ removals() {
   [[ -z "$(removals)" ]]
 }
 
+# Covers: shared-store R26
 @test "the options go to docker build with the tag and the checkout as the context" {
   run sh "${script}" the-tag --quiet --platform linux/amd64
   [[ "${status}" -eq 0 ]]
-  grep -qE '^build --tag the-tag --quiet --platform linux/amd64 /.*$' "${DOCKER_LOG}"
+  grep -qE '^build --provenance=false --tag the-tag --quiet --platform linux/amd64 /.*$' "${DOCKER_LOG}"
 }
 
 @test "a replaced image that can't be removed is reported and fails nothing" {

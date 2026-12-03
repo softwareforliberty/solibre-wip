@@ -44,7 +44,9 @@ main() {
   tag=$1
   shift
   old=$(image_id "${tag}")
-  docker build --tag "${tag}" "$@" "${HERE}/.."
+  # No provenance record: BuildKit's gives each build a new image id, which
+  # keys the test pass records (shared-store R26).
+  docker build --provenance=false --tag "${tag}" "$@" "${HERE}/.."
   new=$(image_id "${tag}")
   [ -n "${old}" ] && [ "${old}" != "${new}" ] || return 0
   if is_unused "${old}"; then

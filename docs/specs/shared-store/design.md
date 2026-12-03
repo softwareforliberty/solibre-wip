@@ -144,7 +144,10 @@ that needs it (rebuild plan), which stops for a decision if it fails:
 - **Job:** R7: build a tag, then remove the image it named before if that
   image is left untagged and no container uses it.
 - **Interface:** `build-image.sh <tag> [<docker build option>...]`,
-  printing what `docker build` prints with the options given.
+  printing what `docker build` prints with the options given. It always
+  passes `--provenance=false`: BuildKit's provenance attestation gives
+  every build a new image id, which keys R26's records, so the same
+  content must give the same id.
 - **Entry points:** the script, run by the Makefile's `docker-image` and
   `docker-build`, `check`, `audit` (both images) and `test-one`.
 
