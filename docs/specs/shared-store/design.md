@@ -188,8 +188,15 @@ that needs it (rebuild plan), which stops for a decision if it fails:
     compiler plugin instruments (the audit's Mull key).
   - `records todo --data <sum file> --image <id> <program key file>...`
     prints the programs with no pass record, and marks the rest used;
-    `records pass <program key file> --data … --image … [--file <f>]...`;
-    `records file <key> <name>` prints a record's file, if any;
+    `records pass <program key file> --data … --image … [--file <f>]...`,
+    or `records pass --key <key> [--file <f>]...` for a record under a key
+    the caller formed, such as a coverage report's; a record is never
+    changed, so a second pass under a key keeps the first;
+    `records show --data … --image … --name <file name> <program key
+    file>...` prints, for each program, its record's key and that record's
+    file of the name, or `-`, in one call;
+    `records file <key> <name>` prints a record's file, nothing if it has
+    none;
     `records key [--text <s>]... [--file <f>]...` prints a key.
   - `lock <name> -- <command>`; `trim [--cap-gb <n>]`; `size`.
   Exit 0; the compiler's status when it fails; 2 for usage, with
@@ -533,3 +540,4 @@ Makefile, `scripts/` and `tools/`, with its breach in `scripts/breaches/`:
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-03 | Store | `notes` command and `--key-text` option added to the interface | The gate's coverage needs counters in the run's folder from the first unit built in the store (batch 3), and the audit's plugin key must reach the object's key |
+| 2026-12-03 | Store | `records pass --key` and `records show` added to the interface | A coverage report is kept as a record under a key the Makefile forms, and one `show` call gives the gate each program's record and coverage file, so a run with nothing changed starts no process for each program (Q3) |

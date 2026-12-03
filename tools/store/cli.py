@@ -10,6 +10,14 @@ from pathlib import Path
 from tools.store import entries
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.programs import link_notes, link_program
+from tools.store.records import (
+    pass_key,
+    record_file,
+    record_pass,
+    show,
+    text_key,
+    todo,
+)
 from tools.store.units import compile_unit
 
 _USAGE = "usage: --store <dir> <command>"
@@ -17,6 +25,15 @@ _LOCK_USAGE = "usage: lock <name> -- <command>"
 _LINK_USAGE = (
     "usage: link --program <file>.key --exe <file> [--archive]"
     " [--key-text <text>]... -- <command>"
+)
+_RECORDS_USAGE = (
+    "usage: records todo|pass|file|key ...\n"
+    "  todo --data <file> --image <id> <program>.key...\n"
+    "  pass <program>.key --data <file> --image <id> [--file <file>]...\n"
+    "  pass --key <key> [--file <file>]...\n"
+    "  show --data <file> --image <id> --name <file name> <program>.key...\n"
+    "  file <key> <name>\n"
+    "  key [--text <text>]... [--file <file>]..."
 )
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _COMPILE_USAGE = (
@@ -113,6 +130,101 @@ def _notes(store: Path, args: Sequence[str]) -> int:
     return 0
 
 
+def _split(
+    args: Sequence[str], names: frozenset[str]
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Split ``--name value`` options, which must be known, from the rest."""
+    options: dict[str, list[str]] = {}
+    rest: list[str] = []
+    words = iter(args)
+    for word in words:
+        if not word.startswith("--"):
+            rest.append(word)
+            continue
+        value = next(words, None)
+        if word not in names or value is None:
+            raise StoreError(_RECORDS_USAGE)
+        options.setdefault(word, []).append(value)
+    return options, rest
+
+
+def _one(options: dict[str, list[str]], name: str) -> str:
+    values = options.get(name, [])
+    if len(values) != 1:
+        raise StoreError(_RECORDS_USAGE)
+    return values[0]
+
+
+def _records_todo(store: Path, args: Sequence[str]) -> int:
+    options, rest = _split(args, frozenset({"--data", "--image"}))
+    data, image = Path(_one(options, "--data")), _one(options, "--image")
+    for program in todo(store, [Path(name) for name in rest], data, image):
+        print(program)
+    return 0
+
+
+def _records_pass(store: Path, args: Sequence[str]) -> int:
+    names = frozenset({"--data", "--image", "--file", "--key"})
+    options, rest = _split(args, names)
+    files = [Path(name) for name in options.get("--file", [])]
+    if "--key" in options:
+        if rest or len(options["--key"]) != 1 or "--data" in options:
+            raise StoreError(_RECORDS_USAGE)
+        record_pass(store, options["--key"][0], files)
+        return 0
+    if len(rest) != 1:
+        raise StoreError(_RECORDS_USAGE)
+    data, image = Path(_one(options, "--data")), _one(options, "--image")
+    record_pass(store, pass_key(Path(rest[0]), data, image), files)
+    return 0
+
+
+def _records_show(store: Path, args: Sequence[str]) -> int:
+    options, rest = _split(args, frozenset({"--data", "--image", "--name"}))
+    data, image = Path(_one(options, "--data")), _one(options, "--image")
+    name = _one(options, "--name")
+    for program, key, found in show(
+        store, [Path(path) for path in rest], data, image, name
+    ):
+        print(program, key, found if found is not None else "-")
+    return 0
+
+
+def _records_file(store: Path, args: Sequence[str]) -> int:
+    if len(args) != 2:
+        raise StoreError(_RECORDS_USAGE)
+    found = record_file(store, args[0], args[1])
+    if found is not None:
+        print(found)
+    return 0
+
+
+def _records_key(args: Sequence[str]) -> int:
+    options, rest = _split(args, frozenset({"--text", "--file"}))
+    if rest:
+        raise StoreError(_RECORDS_USAGE)
+    files = [Path(name) for name in options.get("--file", [])]
+    print(text_key(options.get("--text", []), files))
+    return 0
+
+
+def _records(store: Path, args: Sequence[str]) -> int:
+    if not args:
+        raise StoreError(_RECORDS_USAGE)
+    command, rest = args[0], args[1:]
+    if command == "todo":
+        return _records_todo(store, rest)
+    if command == "pass":
+        return _records_pass(store, rest)
+    if command == "show":
+        return _records_show(store, rest)
+    if command == "file":
+        return _records_file(store, rest)
+    if command == "key":
+        return _records_key(rest)
+    raise StoreError(_RECORDS_USAGE)
+
+
 def _run(store: Path, command: str, args: Sequence[str]) -> int:
     if command == "lock":
         return _lock(store, args)
@@ -122,6 +234,8 @@ def _run(store: Path, command: str, args: Sequence[str]) -> int:
         return _link(store, args)
     if command == "notes":
         return _notes(store, args)
+    if command == "records":
+        return _records(store, args)
     raise StoreError(f"unknown command '{command}'")
 
 
