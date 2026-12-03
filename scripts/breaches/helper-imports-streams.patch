@@ -1,5 +1,6 @@
 Rule: the process helper imports no file stream
 Fails with: the file streams fail as the other streams do
+Test: tests/scripts/check_helper_imports.bats::the file streams fail as the other streams do
 diff --git a/scripts/check-helper-imports.sh b/scripts/check-helper-imports.sh
 index d6394f1..6880e88 100755
 --- a/scripts/check-helper-imports.sh

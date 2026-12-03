@@ -10,14 +10,16 @@
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
 #
-# Usage: scripts/check [--all | --static]
+# Usage: scripts/check [--all | --static | --only <name>]
 #
 # With no argument, the commit gate's run, the checks take only what the
 # change could affect; --all runs every check on every file, as vibes does at
 # the end of each batch; --static, as the gate runs for a commit of documents
 # only (gate-speed R1), runs the checks and the static bats files of
 # STATIC_BATS, the quick ones that most often failed a commit, but no unit
-# test (gate-speed-2 R2).
+# test (gate-speed-2 R2); --only <name> runs only the check of that name, as
+# vibes' rules-bite proves a boundary rule with, and builds the image only
+# when that check needs it. It exits 2 when no check has the name.
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
@@ -245,20 +247,85 @@ readonly CPPCHECK_DIR="${CPPCHECK_DIR:-build/cppcheck}"
 
 # What this run checks: commit (the default), all or static (R1).
 GATE_MODE=commit
+# With --only, the one check to run, and whether it ran.
+ONLY_CHECK=''
+ONLY_RAN=''
+# Whether the image is built. Only --only leaves it to the first check that
+# needs it, so a check of the host's files builds none.
+IMAGE_READY=1
 
-# Sets GATE_MODE from the arguments, or prints the usage and fails.
+# Sets the run's mode from the arguments, or prints the usage and fails.
+# --only runs as --all, so that any check, the slow tests too, can be the one
+# named.
 # Globals:
-#   GATE_MODE (set)
+#   GATE_MODE, IMAGE_READY, ONLY_CHECK, ONLY_RAN (set)
 read_mode() {
-  case "$*" in
-    '') GATE_MODE=commit ;;
-    --all) GATE_MODE=all ;;
-    --static) GATE_MODE=static ;;
+  ONLY_CHECK=''
+  ONLY_RAN=''
+  IMAGE_READY=1
+  case "$#:${1:-}" in
+    0:) GATE_MODE=commit ;;
+    1:--all) GATE_MODE=all ;;
+    1:--static) GATE_MODE=static ;;
+    2:--only)
+      if [[ -z "$2" ]]; then
+        read_mode_usage
+        return
+      fi
+      GATE_MODE=all
+      ONLY_CHECK="$2"
+      IMAGE_READY=''
+      ;;
     *)
-      printf 'usage: scripts/check [--all | --static]\n' >&2
-      return 2
+      read_mode_usage
+      return
       ;;
   esac
+}
+
+# Prints the usage and fails with status 2.
+read_mode_usage() {
+  printf 'usage: scripts/check [--all | --static | --only <name>]\n' >&2
+  return 2
+}
+
+# Succeeds when this run runs the check named: every check does, or with
+# --only the one named, which is then recorded as run.
+# Globals:
+#   ONLY_CHECK, ONLY_RAN (set)
+runs_check() {
+  [[ -n "${ONLY_CHECK}" ]] || return 0
+  [[ "$1" == "${ONLY_CHECK}" ]] || return 1
+  ONLY_RAN=1
+}
+
+# With --only, fails with status 2 when no check had the name, which tells
+# vibes' rules-bite to run every check instead.
+# Globals:
+#   ONLY_CHECK, ONLY_RAN
+only_check_ran() {
+  if [[ -n "${ONLY_CHECK}" && -z "${ONLY_RAN}" ]]; then
+    printf 'no check named %s\n' "${ONLY_CHECK}" >&2
+    return 2
+  fi
+}
+
+# Builds the checkout's image from its Dockerfile, a no-op when the cache is
+# warm.
+# Globals:
+#   IMAGE, SCRIPTS_DIR
+build_image() {
+  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet
+}
+
+# Builds the image unless this run already has, as with --only the first
+# check that needs it does.
+# Globals:
+#   IMAGE_READY (set)
+image_ready() {
+  [[ -z "${IMAGE_READY}" ]] || return 0
+  build_image >/dev/null || return
+  IMAGE_READY=1
 }
 
 # Succeeds when this run runs the unit test programs: every run but a
@@ -437,9 +504,10 @@ readonly BACKGROUND_DIR="${CLEANUP_DIR}"
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
 # keeps its seconds in step_seconds. The containers it starts are named after
-# it (R15), through CHECK_NAME.
+# it (R15), through CHECK_NAME. With --only, it runs only the check named.
 check() {
   local CHECK_NAME="$1"
+  runs_check "$1" || return 0
   step::run "$@" || failed+=("$1")
 }
 
@@ -450,10 +518,12 @@ background_pids=()
 # Starts one check in the background, like check, printing its start line
 # now, and leaves its end line, its seconds and whether it failed in the
 # background directory for finish_background. The slow checks that don't
-# depend on the others run this way, alongside the rest.
+# depend on the others run this way, alongside the rest. With --only, it
+# starts only the check named.
 background() {
   local name="$1" output started="${SECONDS}" status=0
   local CHECK_NAME="$1"
+  runs_check "${name}" || return 0
   shift
   step::start "${name}"
   (
@@ -578,6 +648,7 @@ GATE_READY=''
 gate_container() {
   [[ -z "${GATE_READY}" ]] || return 0
   local image wanted
+  image_ready || return
   image="$(docker image inspect --format '{{.Id}}' "${IMAGE}")" || return
   wanted="true ${image} ${PWD}"
   if [[ "$(gate_container_state)" != "${wanted}" ]]; then
@@ -641,6 +712,7 @@ vendor_volumes() {
 # (CAP_NET_ADMIN, in its own network namespace), as the uevent test does.
 dev_obj() {
   local volumes name
+  image_ready || return
   mapfile -t volumes < <(vendor_volumes)
   name="$(run_name)" || return
   docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
@@ -1203,14 +1275,15 @@ main() {
     'src/org.solibre.init/sys/events.c' \
     'src/org.solibre.init/sys/console.c')
 
-  check 'build image' sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet
+  check 'build image' build_image
   if fetches_vendor; then
     check 'vendor sources' make -s vendor
   fi
   # Here, not in a check's subshell, so the checks after it know it is ready;
   # one that fails is retried, and reported, by each check that needs it.
   GATE_READY=''
-  gate_container || true
+  # With --only, the one check that needs it starts it.
+  [[ -n "${ONLY_CHECK}" ]] || gate_container || true
   background 'secrets' secrets_scan
   # bats fails when it finds no tests, so this runs from the first one on.
   if ((${#bats_files[@]} > 0)); then
@@ -1385,6 +1458,7 @@ main() {
   fi
   finish_background
   step::print_slowest
+  only_check_ran || exit
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

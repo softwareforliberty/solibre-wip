@@ -42,6 +42,17 @@ started() {
     "${fake}/calls"
 }
 
+@test "with --only, the image is built before the container starts" {
+  read_mode --only wanted
+  # shellcheck disable=SC2329 # The gate's functions call this.
+  build_image() {
+    echo build >>"${fake}/calls"
+  }
+  gate_container
+  [[ "$(head -1 "${fake}/calls")" == build ]]
+  [[ "$(started)" -eq 1 ]]
+}
+
 @test "a running container on the image and folder is kept" {
   printf 'true sha256:new %s\n' "${PWD}" >"${fake}/state"
   gate_container
