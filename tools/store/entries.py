@@ -142,7 +142,20 @@ def publish(store: Path, kind: str, key: str, source: Path) -> bool:
         ``True`` when the folder became the entry, ``False`` when the key
         already had one.
     """
-    target = entry_path(store, kind, key)
+    return publish_at(entry_path(store, kind, key), source)
+
+
+def publish_at(target: Path, source: Path) -> bool:
+    """Put a folder at a path by one rename, unless something is there.
+
+    Args:
+        target: Where the folder is to be, whose parent is made.
+        source: The finished folder, on the same file system.
+
+    Returns:
+        ``True`` when the folder is now at ``target``, ``False`` when
+        ``target`` already had a folder, which stays as it was.
+    """
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         source.rename(target)
@@ -182,6 +195,30 @@ def staged(store: Path, name: str) -> Iterator[Path]:
     finally:
         signal.signal(signal.SIGTERM, previous)
         shutil.rmtree(stage, ignore_errors=True)
+
+
+@contextmanager
+def staged_at(stage: Path) -> Iterator[Path]:
+    """Guard a stage folder at a path, removing it if its block does not end.
+
+    The folder is removed when the block raises or the process is sent
+    SIGTERM, so a killed run leaves no half-made stage. A block that ends
+    leaves the folder to its caller: to rename into place, or to remove.
+
+    Args:
+        stage: The stage's path, which the block makes.
+
+    Yields:
+        The same path.
+    """
+    previous = signal.signal(signal.SIGTERM, _terminate)
+    try:
+        yield stage
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def discard(store: Path, path: Path) -> bool:

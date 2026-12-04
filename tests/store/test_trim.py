@@ -1,6 +1,7 @@
 """The store's size and trimming: the cap, the order, the grace and the lock."""
 
 # Covers: shared-store R33, R34, R35
+# Covers: two-instances R9, R38
 from __future__ import annotations
 
 import os
@@ -59,6 +60,22 @@ def test_vendor_folders_tidy_cache_and_stamps_are_not_counted(
         (tmp_path / folder / "big").write_bytes(b"x" * 1000)
 
     assert trim.size(tmp_path) == GB
+
+
+def test_seed_trees_and_root_file_systems_are_not_entries(tmp_path: Path) -> None:
+    folder = make_entry(tmp_path, key_of(1), 3, used_ago=5 * HOUR)
+    kept = [tmp_path / "seed" / ("a" * 40), tmp_path / "amd64" / ("b" * 64)]
+    for path in kept:
+        path.mkdir(parents=True)
+        (path / "big").write_bytes(b"x" * 1000)
+        os.utime(path, (0, 0))
+
+    assert trim.size(tmp_path) == 3 * GB
+    result = trim.trim(tmp_path, cap_gb=1)
+
+    assert result.removed == 1
+    assert not folder.exists()
+    assert all(path.is_dir() for path in kept)
 
 
 def test_a_store_under_its_cap_is_left_as_it_is(tmp_path: Path) -> None:

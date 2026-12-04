@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from tools.store import entries, trim
+from tools.store import entries, seeds, trim
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.marks import mark_used
@@ -50,6 +50,14 @@ _BUILD_USAGE = (
     " [--input <file>]... [--text <text>]... [--tool <command>]..."
     " [--after <file>]... -- <command>"
 )
+_SEED_USAGE = (
+    "usage: seed prepare <commit>\n"
+    "       seed publish <commit>\n"
+    "       seed abandon\n"
+    "       seed prune [--keep <commit>]...\n"
+    "       seed list"
+)
+_ROOTFS_USAGE = "usage: rootfs has|stage|commit|abandon|drop <name>"
 _TRIM_USAGE = "usage: trim [--cap-gb <n>]"
 _SIZE_USAGE = "usage: size"
 _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
@@ -305,6 +313,47 @@ def _vendor(store: Path, args: Sequence[str]) -> int:
     raise StoreError(_VENDOR_USAGE)
 
 
+def _seed(store: Path, args: Sequence[str]) -> int:
+    command, rest = (args[0], args[1:]) if args else ("", [])
+    if command == "list" and not rest:
+        for commit in seeds.seed_list(store):
+            print(commit)
+        return 0
+    if command == "prune" and len(rest) % 2 == 0 and set(rest[::2]) <= {"--keep"}:
+        for commit in seeds.seed_prune(store, rest[1::2]):
+            print(f"seed {commit}")
+        return 0
+    if command == "prepare" and len(rest) == 1:
+        seeds.seed_prepare(store, rest[0], sys.stdin.buffer)
+        return 0
+    if command == "publish" and len(rest) == 1:
+        seeds.seed_publish(store, rest[0])
+        return 0
+    if command == "abandon" and not rest:
+        seeds.seed_abandon(store)
+        return 0
+    raise StoreError(_SEED_USAGE)
+
+
+def _rootfs(store: Path, args: Sequence[str]) -> int:
+    if len(args) != 2:
+        raise StoreError(_ROOTFS_USAGE)
+    command, name = args
+    if command == "has":
+        return 0 if seeds.rootfs_has(store, name) else 1
+    if command == "stage":
+        seeds.rootfs_stage(store, name, sys.stdin.buffer)
+    elif command == "commit":
+        seeds.rootfs_commit(store, name)
+    elif command == "abandon":
+        seeds.rootfs_abandon(store, name)
+    elif command == "drop":
+        seeds.rootfs_drop(store, name)
+    else:
+        raise StoreError(_ROOTFS_USAGE)
+    return 0
+
+
 def _cap_gb(args: Sequence[str], usage: str) -> int:
     """Return the cap from ``--cap-gb`` or the environment, or the default."""
     if args and (len(args) != 2 or args[0] != "--cap-gb"):
@@ -373,6 +422,10 @@ def _run(store: Path, command: str, args: Sequence[str]) -> int:
         return _records(store, args)
     if command == "vendor":
         return _vendor(store, args)
+    if command == "seed":
+        return _seed(store, args)
+    if command == "rootfs":
+        return _rootfs(store, args)
     if command == "trim":
         return _trim(store, args)
     if command == "use":
