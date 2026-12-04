@@ -132,8 +132,9 @@ selected() {
   for file in "${STATIC_BATS[@]}"; do
     if [[ ! -f "${root}/${file}" ]]; then
       bad+=("${file}: no such file")
-    # BATS_PATHSPEC: every .bats file but those under tests/build/.
-    elif [[ "${BATS_PATHSPEC[*]}" != "*.bats :!tests/build/*" ||
+    # BATS_PATHSPEC: every .bats file but those under tests/build/, the host
+    # tests and the sandbox's own tests.
+    elif [[ "${BATS_PATHSPEC[*]}" != "*.bats :!tests/build/* :!tests/host/* :!docker/step-sandbox/tests/*" ||
       "${file}" != *.bats || "${file}" == tests/build/* ]]; then
       bad+=("${file}: not among the gate's bats files")
     elif [[ -n "${SLOW_BATS[${file}]+set}" ]]; then

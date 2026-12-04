@@ -24,6 +24,7 @@
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
+# No guide: docker/instance/capabilities
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
 # No guide: libudev.map src/org.solibre.toolkit/toolkit.map *.quirks
 # No guide: .clang-tidy .clang-format
@@ -130,7 +131,9 @@ readonly VENV="/opt/solibre-python/bin"
 readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+(<(assert|ctype|errno|inttypes|limits|stdarg|stdbool|stddef|stdint|stdio|stdlib|string)\.h>|"[a-z_-]+\.h")'
 
 # The bats files the gate runs; the audit's coverage run uses the same ones.
-readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
+readonly BATS_PATHSPEC=(
+  '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
+)
 
 # The slow bats files, each with the pathspecs of the files it reads: in a run
 # other than a full one, each runs only when a changed file matches one of

@@ -13,6 +13,7 @@
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
+# No guide: docker/instance/capabilities
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
 # No guide: libudev.map *.quirks .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
@@ -81,7 +82,9 @@ readonly MULL_TIMEOUT_MS=30000
 readonly MULL_JOBS="${MULL_JOBS:-3}"
 
 # The bats files the gate runs; the coverage run uses the same ones.
-readonly BATS_PATHSPEC=('*.bats' ':!tests/build/*')
+readonly BATS_PATHSPEC=(
+  '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
+)
 
 # Where kcov writes its report, relative to the repository.
 readonly COVERAGE_DIR="build/coverage/shell"

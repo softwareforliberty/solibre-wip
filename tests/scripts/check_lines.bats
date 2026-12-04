@@ -45,10 +45,24 @@ write() {
 
 # Covers: test-scaffolding R14
 @test "the gate and the audit list the same bats files" {
-  gate="$(grep '^readonly BATS_PATHSPEC=' scripts/check)"
-  audit="$(grep '^readonly BATS_PATHSPEC=' scripts/audit)"
+  gate="$(sed -n '/^readonly BATS_PATHSPEC=(/,/^)/p' scripts/check)"
+  audit="$(sed -n '/^readonly BATS_PATHSPEC=(/,/^)/p' scripts/audit)"
   [[ -n "${gate}" ]]
   [[ "${gate}" == "${audit}" ]]
+}
+
+# Covers: gate-speed R3, R13; two-instances R25, R43
+@test "neither the gate's bats files nor shell coverage include the host tests or the sandbox's tests" {
+  run grep -c -e ":!tests/host/\*" -e ":!docker/step-sandbox/tests/\*" scripts/check scripts/audit
+  [[ "${lines[0]}" == "scripts/check:1" ]]
+  [[ "${lines[1]}" == "scripts/audit:1" ]]
+}
+
+# Covers: two-instances R43
+@test "the gate and the audit list the same files with no guide" {
+  [[ "$(grep '^# No guide:.*docker/instance/capabilities' scripts/check)" == "$(grep '^# No guide:.*docker/instance/capabilities' scripts/audit)" ]]
+  run grep -c '^# No guide: docker/instance/capabilities$' scripts/check
+  [[ "${output}" -eq 1 ]]
 }
 
 # Covers: test-scaffolding R6
