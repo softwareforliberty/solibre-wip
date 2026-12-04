@@ -65,7 +65,7 @@ apt-get install -y --no-install-recommends \
     libdw-dev=0.190-1.1ubuntu0.2 \
     libelf-dev=0.190-1.1ubuntu0.2 \
     libiberty-dev=20240117-1build1 \
-    libssl-dev=3.0.13-0ubuntu3.17 \
+    libssl-dev=3.0.13-0ubuntu3.18 \
     pkg-config=1.8.1-2build1 \
     python3=3.12.3-0ubuntu2.1 \
     zlib1g-dev=1:1.3.dfsg-3.1ubuntu2.3
@@ -125,7 +125,7 @@ apt-get install -y --no-install-recommends \
     libpcre2-8-0=10.42-4ubuntu2.2 \
     kmod=31+20240202-2ubuntu7.2 \
     libelf-dev=0.190-1.1ubuntu0.2 \
-    libssl-dev=3.0.13-0ubuntu3.17 \
+    libssl-dev=3.0.13-0ubuntu3.18 \
     llvm-18=1:18.1.3-1ubuntu1 \
     ninja-build=1.11.1-2 \
     pkgconf=1.8.1-2build1 \
@@ -230,7 +230,7 @@ apt-get install -y --no-install-recommends \
     btrfs-progs=6.6.3-1.1build2 \
     dosfstools=4.2-1.1build1 \
     erofs-utils=1.7.1-1build2 \
-    fdisk=2.39.3-9ubuntu6.6 \
+    fdisk=2.39.3-9ubuntu6.7 \
     mtools=4.0.43-1build1 \
     python3-pefile=2023.2.7-3 \
     systemd-ukify=255.4-1ubuntu8.19
