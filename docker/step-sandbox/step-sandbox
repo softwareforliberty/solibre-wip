@@ -615,7 +615,8 @@ cmd_empty() {
   mkdir -p "$1"
 }
 
-# Ends every process of a run, and drops its state and scratch folders.
+# Ends every process of a run, and drops its state and scratch folders, the
+# shared instance's included (/var/tmp/solibre/<run>).
 # Arguments: the run id.
 cmd_end_run() {
   check_name "$1"
@@ -635,7 +636,7 @@ cmd_end_run() {
     done
   fi
   rm -rf "${RUN_DIR:?}/runs/$1" "${WORK}/scratch/steps/$1" \
-    "${WORK}/scratch/own/$1"
+    "${WORK}/scratch/own/$1" "/var/tmp/solibre/$1"
 }
 
 # Prints the vendor folders the running steps see, one a line, each once: the

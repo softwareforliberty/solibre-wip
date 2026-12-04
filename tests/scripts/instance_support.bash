@@ -172,6 +172,7 @@ case "$1" in
   image)
     case "$2" in
       inspect) shift 2; inspect i "$@" ;;
+      save) printf 'saved %s\n' "$3" ;;
       *) exit 2 ;;
     esac
     ;;

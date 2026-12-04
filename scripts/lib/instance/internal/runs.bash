@@ -138,14 +138,7 @@ _instance::open_folders() {
 #   INSTANCE_TREE_DIR
 #######################################
 _instance::tracked_tar() {
-  local -a flags=()
-  if tar --version 2>/dev/null | grep -q bsdtar; then
-    flags=(--no-mac-metadata --no-xattrs)
-  fi
-  (
-    cd -- "${INSTANCE_TREE_DIR}" \
-      && git ls-files -z | COPYFILE_DISABLE=1 tar "${flags[@]}" --null -T - -cf -
-  )
+  git -C "${INSTANCE_TREE_DIR}" ls-files -z | _instance::tar_files
 }
 
 #######################################
@@ -289,8 +282,14 @@ _instance::step() {
 #   INSTANCE_CONTAINER, INSTANCE_RUN, _INSTANCE_OWNS_RUN
 #######################################
 _instance::end_run() {
-  [[ -n "${_INSTANCE_OWNS_RUN}" && -n "${INSTANCE_CONTAINER}" ]] || return 0
-  _instance::setup end-run "${INSTANCE_RUN}" >/dev/null 2>&1 || true
+  if [[ -n "${_INSTANCE_OWNS_RUN}" && -n "${INSTANCE_CONTAINER}" ]]; then
+    _instance::setup end-run "${INSTANCE_RUN}" >/dev/null 2>&1 || true
+  fi
+  [[ -n "${_INSTANCE_SHARED_USED}" ]] || return 0
+  # What this shell ran in the shared container is its own cgroup's, and its
+  # shared scratch folders go with it.
+  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" end-run "${INSTANCE_HOLD_ID}" >/dev/null 2>&1 || true
+  _INSTANCE_SHARED_USED=''
 }
 
 # Prints the id of the context's dev image, which keys the unit tests' pass

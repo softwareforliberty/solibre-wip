@@ -33,6 +33,8 @@ source "${_INSTANCE_LIB}/internal/holds.bash"
 source "${_INSTANCE_LIB}/internal/shared.bash"
 # shellcheck source=scripts/lib/instance/internal/runs.bash
 source "${_INSTANCE_LIB}/internal/runs.bash"
+# shellcheck source=scripts/lib/instance/internal/calls.bash
+source "${_INSTANCE_LIB}/internal/calls.bash"
 
 # What open sets, for the steps that follow: the context (the checkout's root,
 # name and container, the kind of tree and its folder), the image, the seed,
@@ -49,6 +51,8 @@ INSTANCE_HOLD_ID=''
 # and whether it has registered close.
 _INSTANCE_OWNS_RUN=''
 _INSTANCE_REGISTERED=''
+# Whether this shell has found its run: made one or joined one.
+_INSTANCE_OPENED=''
 
 #######################################
 # Prints a message on stderr, prefixed with the script's name.
@@ -171,10 +175,15 @@ instance::open() {
     cleanup_call instance::close
     _INSTANCE_REGISTERED=1
   fi
-  if [[ -n "${SOLIBRE_RUN:-}" ]]; then
+  if [[ -n "${SOLIBRE_RUN:-}" && -z "${_INSTANCE_OPENED}" ]]; then
+    _INSTANCE_OPENED=1
     _instance::join
     [[ "${mode}" == shared ]] || return 0
-  else
+  elif [[ -n "${SOLIBRE_RUN:-}" ]]; then
+    # This shell opened a run already: a second open adds only the shared one.
+    [[ "${mode}" == shared ]] || return 0
+  elif [[ -z "${_INSTANCE_OPENED}" ]]; then
+    _INSTANCE_OPENED=1
     _instance::start || return 1
   fi
   if [[ "${mode}" == shared ]]; then

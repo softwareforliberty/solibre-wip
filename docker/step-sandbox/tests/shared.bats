@@ -90,6 +90,15 @@ seed_step() {
   [[ "${ended}" -eq 137 ]]
 }
 
+# Covers: two-instances R1, R34
+@test "end-run removes the run's shared scratch folders" {
+  "${SANDBOX}" drop --run "${RUN}" -- mkdir -p "/var/tmp/solibre/${RUN}/1"
+  "${SANDBOX}" drop --run "${RUN}" -- touch "/var/tmp/solibre/${RUN}/1/x"
+  [[ -e "/var/tmp/solibre/${RUN}/1/x" ]]
+  "${SANDBOX}" end-run "${RUN}"
+  [[ ! -e "/var/tmp/solibre/${RUN}" ]]
+}
+
 # Covers: two-instances R17
 @test "drop is refused with no command, and in a checkout's container" {
   run "${SANDBOX}" drop --run "${RUN}"
