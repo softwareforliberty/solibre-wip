@@ -18,7 +18,10 @@
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
-#            vendor-folder-name|store-key-pure [<file>...]
+#            vendor-folder-name|store-key-pure|docker-create|docker-call|
+#            docker-exec|shared-drop|instance-entry|host-tests|
+#            rootfs-export|sandbox-privilege|docker-name|old-names
+#            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
@@ -43,12 +46,25 @@ USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
+USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
+USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
 # The hierarchy paths that the Makefile must not spell out (R9 of the old
 # spec). The first and last slash of a path belong to the pattern.
 readonly R9_PATHS='(applications|components|library|system|users|virtual|volumes)'
+
+# A line that is a comment, in the `<file>:<line>:<text>` form grep prints.
+readonly COMMENT_LINE='^[^:]*:[0-9]+:[[:space:]]*#'
+
+# A line that runs docker with a subcommand (the design's docker-call).
+readonly DOCKER_CALL='(^|[^[:alnum:]_./-])docker[[:space:]]+(run|create|start|stop|restart|kill|rm|rmi|ps|exec|volume|inspect|image|images|network|container|build|buildx|load|save|pull|push|tag|cp|logs|info|version|system|wait|events|commit|diff|export|import|history|login|top|stats|rename|update|pause|unpause|port|attach|manifest|context|compose|builder|plugin)([^[:alnum:]_-]|$)'
+
+# A line of the Step sandbox that runs a program by a path under the folders
+# it mounts, and one that sources a file.
+readonly SANDBOX_RUN='(^|[;&|({]|[[:space:]](then|do|exec))[[:space:]]*(\.|source|exec)?[[:space:]]*"?/(checkout|work|store|os)/'
+readonly SANDBOX_SOURCE='(^|[;&|({]|[[:space:]](then|do))[[:space:]]*(\.|source)[[:space:]]'
 
 # Prints the extended regex of r12: a recipe line (one that starts with a tab,
 # so comments don't count) that needs privilege. The tab is literal because
@@ -71,7 +87,29 @@ config_path_io_regex() {
   printf '|^[[:space:]]*#[[:space:]]*include[[:space:]]+<(filesystem|fstream)>'
 }
 
-# Prints the extended regex of a rule, or fails for an unknown rule.
+# True for the Step sandbox's files, which may spell SYS_ADMIN but run and
+# source nothing under the checkout, the work folder, the store or the tree.
+is_sandbox_file() {
+  case "$1" in
+    docker/step-sandbox/* | */docker/step-sandbox/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Prints the regex sandbox-privilege holds a file to: a program run by a path
+# under the folders the sandbox mounts, and any sourcing, for the sandbox;
+# SYS_ADMIN for any other file.
+sandbox_privilege_regex() {
+  if is_sandbox_file "$1"; then
+    printf '%s|%s' "${SANDBOX_RUN}" "${SANDBOX_SOURCE}"
+  else
+    printf 'SYS_ADMIN'
+  fi
+}
+
+# Prints the extended regex of a rule, or fails for an unknown rule. The
+# second argument, the file, matters only to the rule whose pattern depends
+# on it.
 rule_regex() {
   case "$1" in
     r9)
@@ -281,6 +319,40 @@ rule_regex() {
     # tools/store/key.py is pure (shared-store R17): it imports only what
     # hashes and describes types, so a key can't depend on the machine.
     store-key-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
+    # Only Instance's lifecycle file creates or starts a container or a
+    # volume (two-instances R5).
+    docker-create)
+      printf '(^|[^[:alnum:]_./-])docker[[:space:]]+'
+      printf '(run|create|start|volume[[:space:]]+create)([^[:alnum:]_-]|$)'
+      ;;
+    # Docker with any subcommand is Instance's or the image builder's.
+    docker-call) printf '%s' "${DOCKER_CALL}" ;;
+    # Docker exec and the Step sandbox's name are Instance's.
+    docker-exec)
+      printf '(^|[^[:alnum:]_./-])docker[[:space:]]+exec([^[:alnum:]_-]|$)'
+      printf '|step-sandbox'
+      ;;
+    # A docker exec into the shared container runs the sandbox.
+    shared-drop)
+      printf '(^|[^[:alnum:]_./-])docker[[:space:]]+exec[^#]*'
+      printf '[Ss][Hh][Aa][Rr][Ee][Dd]'
+      ;;
+    # Instance's folder is entered by its one file and its one script.
+    instance-entry)
+      printf 'instance/internal/|internal/[[:alnum:]_.-]+\\.bash'
+      printf '|(^|[^[:alnum:]_])_instance::'
+      ;;
+    # Every line, for host_tests_lines to judge.
+    host-tests) printf '.' ;;
+    # A root filesystem is exported by the image builder alone.
+    rootfs-export)
+      printf '(^|[^[:alnum:]_./-])docker[[:space:]]+(buildx[[:space:]]+)?build'
+      printf '[[:space:]].*--output|^[[:space:]]*--output([[:space:]=]|$)'
+      ;;
+    sandbox-privilege) sandbox_privilege_regex "${2:-}" ;;
+    # One owner of the project's name, and none of the old name.
+    docker-name) printf 'softwareforliberty-solibre-os' ;;
+    old-names) printf 'myfoss-os' ;;
     *) return 1 ;;
   esac
 }
@@ -408,11 +480,13 @@ rule_allowed() {
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
       esac
       ;;
-    # Every line of the store's own folder; elsewhere the definitions of the
-    # STORE variables, the store's mount and comments.
+    # Every line of the store's own folder and of the Step sandbox, which
+    # spells /store in its binds; elsewhere the definitions of the STORE
+    # variables, the store's mount and comments.
     store-writes)
       case "$2" in
-        tools/store/* | */tools/store/*) printf '.' ;;
+        tools/store/* | */tools/store/* | docker/step-sandbox/* | \
+          */docker/step-sandbox/*) printf '.' ;;
         *)
           printf '^[^:]*:[0-9]+:[[:space:]]*#'
           printf '|^[^:]*:[0-9]+:[[:space:]]*(readonly[[:space:]]+|export[[:space:]]+)*'
@@ -428,13 +502,71 @@ rule_allowed() {
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
       esac
       ;;
-    # The Subpath mounts of the vendor folders script, the old volumes' names
-    # in the migration script, and a comment anywhere else.
+    # The old volumes' names in the migration script, and a comment anywhere
+    # else: no file spells a Subpath mount.
     vendor-folder-name)
       case "$2" in
-        */vendor-folders.sh) printf '^[^:]*:[0-9]+:.*volume-subpath=' ;;
         */migrate-store) printf '^[^:]*:[0-9]+:.*myfoss-os-vendor-' ;;
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
+      esac
+      ;;
+    # Instance's lifecycle file, and a comment anywhere else.
+    docker-create)
+      case "$2" in
+        scripts/lib/instance/internal/lifecycle.bash | \
+          */scripts/lib/instance/internal/lifecycle.bash) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # Instance's private files and the image builder, and a comment elsewhere.
+    docker-call)
+      case "$2" in
+        scripts/lib/instance/internal/* | */scripts/lib/instance/internal/* | \
+          scripts/build-image.sh | */scripts/build-image.sh) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # Instance's private files, and a comment elsewhere.
+    docker-exec)
+      case "$2" in
+        scripts/lib/instance/internal/* | */scripts/lib/instance/internal/*)
+          printf '.'
+          ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # A line that runs the sandbox as its command, and a comment.
+    shared-drop)
+      printf '_INSTANCE_SANDBOX|step-sandbox|%s' "${COMMENT_LINE}"
+      ;;
+    # A comment.
+    instance-entry) printf '%s' "${COMMENT_LINE}" ;;
+    # The image builder's lines, and a comment elsewhere.
+    rootfs-export)
+      case "$2" in
+        scripts/build-image.sh | */scripts/build-image.sh) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The capabilities file, the sandbox and its tests, and a comment
+    # elsewhere.
+    sandbox-privilege)
+      case "$2" in
+        docker/instance/capabilities | */docker/instance/capabilities)
+          printf '.'
+          ;;
+        *) is_sandbox_file "$2" || printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The name's owner, and the Dockerfile's title label.
+    docker-name)
+      case "$2" in
+        scripts/instance-name.sh | */scripts/instance-name.sh) printf '.' ;;
+        Dockerfile | */Dockerfile)
+          printf '^[^:]*:[0-9]+:[[:space:]]*(LABEL[[:space:]]+)?'
+          printf 'org\\.opencontainers\\.image\\.title='
+          ;;
+        *) ;;
       esac
       ;;
     # The standard modules a key may use, and the future statement.
@@ -567,25 +699,94 @@ filter_lines() {
   printf '%s\n' "${kept}"
 }
 
+# Prints the lines of one file that break a rule, with the status of
+# match_lines: 0 when a line does, 1 when none does, 2 when the file can't be
+# read.
+scan_file() {
+  local rule="$1" file="$2" regex allowed denied
+  [[ -f "${file}" ]] || return 2
+  if [[ "${rule}" == host-tests ]]; then
+    host_tests_lines "${file}"
+    return
+  fi
+  regex="$(rule_regex "${rule}" "${file}")"
+  allowed="$(rule_allowed "${rule}" "${file}")"
+  denied="$(rule_denied "${rule}" "${file}")"
+  match_lines "${regex}" "${allowed}" "${denied}" "${file}"
+}
+
+# Prints the names of the functions a file defines, separated and surrounded
+# by spaces.
+defined_functions() {
+  local names
+  names="$(grep -oE \
+    '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' \
+    -- "$1" | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' \
+    | tr '\n' ' ' || true)"
+  printf ' %s ' "${names}"
+}
+
+# Succeeds when a line of a host test writes a path outside BATS_TEST_TMPDIR,
+# or runs a command that is not docker, one of bats' own (run, load, skip), a
+# Bash builtin or keyword, or a function the file defines (the second
+# argument, as defined_functions prints them). Quoted strings that hold no
+# command substitution are blanked first, so what they say is not a command.
+host_line_breaches() {
+  local line="$1" defined="$2" rest segment word
+  local blank_re='^[[:space:]]*(#|$|@test[[:space:]])'
+  local write_re='[0-9&]?>>?[[:space:]]*[^&[:space:]]'
+  local word_re='^[A-Za-z_][A-Za-z0-9_.-]*$'
+  if [[ "${line}" =~ ${blank_re} ]]; then
+    return 1
+  fi
+  rest="$(sed -E "s/[0-9]?>>?[[:space:]]*\"?[\$]\{?BATS_TEST_TMPDIR\}?//g;
+    s/[0-9]?>&[0-9-]//g; s/'[^']*'/''/g; s/\"[^\"\$\`]*\"/\"\"/g" <<<"${line}")"
+  if [[ "${rest}" =~ ${write_re} ]]; then
+    return 0
+  fi
+  while IFS= read -r segment; do
+    segment="${segment#"${segment%%[![:space:]]*}"}"
+    segment="${segment#! }"
+    word="${segment%%[[:space:]]*}"
+    [[ "${word}" =~ ${word_re} ]] || continue
+    [[ "${defined}" != *" ${word} "* ]] || continue
+    case "${word}" in
+      docker | run | load | skip) continue ;;
+      *) ;;
+    esac
+    [[ "$(type -t -- "${word}")" =~ ^(builtin|keyword)$ ]] || return 0
+  done < <(sed -E 's/\|\||&&|[|;&(]|[$][(]/\n/g' <<<"${rest}")
+  return 1
+}
+
+# Prints each line of a host test that host_line_breaches fails, as
+# <file>:<line>:<text>, with match_lines's statuses.
+host_tests_lines() {
+  local file="$1" defined line number=0 found=1
+  [[ -r "${file}" ]] || return 2
+  defined="$(defined_functions "${file}")"
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    number=$((number + 1))
+    if host_line_breaches "${line}" "${defined}"; then
+      printf '%s:%d:%s\n' "${file}" "${number}" "${line}"
+      found=0
+    fi
+  done <"${file}"
+  return "${found}"
+}
+
 main() {
-  local regex
-  if (($# < 1)) || ! regex="$(rule_regex "$1")"; then
+  if (($# < 1)) || ! rule_regex "$1" >/dev/null; then
     printf '%s\n' "${USAGE}" >&2
     return 2
   fi
   local rule="$1"
   shift
 
-  local file allowed denied matched=0 failed=0 status
+  local file matched=0 failed=0 status
   for file in "$@"; do
     status=0
-    if [[ -f "${file}" ]]; then
-      allowed="$(rule_allowed "${rule}" "${file}")"
-      denied="$(rule_denied "${rule}" "${file}")"
-      match_lines "${regex}" "${allowed}" "${denied}" "${file}" || status=$?
-    else
-      status=2
-    fi
+    scan_file "${rule}" "${file}" || status=$?
     case "${status}" in
       0) matched=1 ;;
       1) ;;

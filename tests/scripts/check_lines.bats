@@ -1,9 +1,10 @@
 # Covers: test-scaffolding Q3
+# shellcheck disable=SC2016,SC1003 # The lines to scan are in single quotes.
 
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names [<file>...]'
 }
 
 teardown() {
@@ -923,7 +924,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 @test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, but the Makefile's clean" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
     --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
-    --exclude=build-image.sh
+    --exclude=build-image.sh --exclude-dir=breaches
   [[ "${status}" -eq 1 ]]
 
   # The target of each Makefile line that removes one.
@@ -1968,15 +1969,15 @@ check_line_at() {
   done
 }
 
-# Covers: shared-store R10
-@test "vendor-folder-name lets only vendor-folders.sh spell a Subpath mount" {
+# Covers: shared-store R10; two-instances R11
+@test "vendor-folder-name lets no file spell a Subpath mount, vendor-folders.sh included" {
   mkdir -p "${work}/scripts"
-  printf 'x=type=volume,volume-subpath=vendor/y\n' >"${work}/scripts/vendor-folders.sh"
-  run scripts/check-lines.sh vendor-folder-name "${work}/scripts/vendor-folders.sh"
-  [[ "${status}" -eq 0 ]]
-  printf 'x=type=volume,volume-subpath=vendor/y\n' >"${work}/scripts/other"
-  run scripts/check-lines.sh vendor-folder-name "${work}/scripts/other"
-  [[ "${status}" -eq 1 ]]
+  local name
+  for name in vendor-folders.sh other; do
+    printf 'x=type=volume,volume-subpath=vendor/y\n' >"${work}/scripts/${name}"
+    run scripts/check-lines.sh vendor-folder-name "${work}/scripts/${name}"
+    [[ "${status}" -eq 1 ]]
+  done
 }
 
 # Covers: shared-store R10
@@ -1993,7 +1994,7 @@ check_line_at() {
 # Covers: shared-store R10
 @test "the gate runs vendor-folder-name over the Makefile, the scripts and the tools" {
   # shellcheck disable=SC2016 # The pattern names the gate's variable.
-  run grep -c 'scripts/check-lines.sh vendor-folder-name "${cleanup_files\[@\]}"' scripts/check
+  run grep -c 'scripts/check-lines.sh vendor-folder-name "${vendor_name_files\[@\]}"' scripts/check
   [[ "${output}" -eq 1 ]]
 }
 
@@ -2038,4 +2039,359 @@ check_line_at() {
   [[ "${output}" -eq 1 ]]
   run grep -c "files 'tools/\*/key.py'" scripts/check
   [[ "${output}" -eq 1 ]]
+}
+
+# Runs the rule over each line in turn as a file of the given name, and
+# fails unless every one gives the given status.
+each_line_gives() {
+  local rule="$1" file="$2" expected="$3" line status
+  shift 3
+  mkdir -p "$(dirname "${work}/${file}")"
+  for line in "$@"; do
+    printf '%s\n' "${line}" >"${work}/${file}"
+    status=0
+    scripts/check-lines.sh "${rule}" "${work}/${file}" >/dev/null || status=$?
+    if [[ "${status}" -ne "${expected}" ]]; then
+      printf 'status %s for: %s\n' "${status}" "${line}" >&2
+      return 1
+    fi
+  done
+}
+
+# Prints the files an array of the gate's list names, without their
+# exclusion marks.
+until_files() {
+  bash -c 'source scripts/check; printf "%s\n" "${'"$1"'[@]}"' | sed 's/^:!//'
+}
+
+# Covers: two-instances R5
+@test "docker-create finds a line that runs, creates or starts a container or creates a volume" {
+  each_line_gives docker-create scripts/x 1 \
+    'docker run --rm x' 'docker create x' '  docker start x' \
+    'docker volume create v' 'x=$(docker run -d y)' 'check n docker run y' \
+    '	docker  run x'
+}
+
+# Covers: two-instances R5
+@test "docker-create passes other docker commands, other names and comments" {
+  each_line_gives docker-create scripts/x 0 \
+    'docker volume ls' 'docker exec x y' 'docker rm x' '# docker run x' \
+    'docker-run x' 'mydocker run x' 'docker running' "echo 'no docker'"
+}
+
+# Covers: two-instances R5
+@test "docker-create lets only Instance's lifecycle file do anything" {
+  each_line_gives docker-create scripts/lib/instance/internal/lifecycle.bash 0 \
+    'docker run --detach x' 'docker volume create v'
+  each_line_gives docker-create scripts/lib/instance/internal/kinds.bash 1 \
+    'docker run --detach x'
+  each_line_gives docker-create scripts/lib/instance/instance.bash 1 \
+    'docker volume create v'
+}
+
+# Covers: two-instances R33
+@test "docker-call finds docker with any subcommand" {
+  each_line_gives docker-call scripts/x 1 \
+    'docker rm x' 'docker volume rm v' 'docker rmi i' 'docker ps' \
+    'docker volume ls' 'docker inspect x' 'docker exec x y' \
+    'docker image prune' 'x=$(docker container ls)' 'docker build .' \
+    'docker run x'
+}
+
+# Covers: two-instances R33
+@test "docker-call passes docker's folder, other names, prose and comments" {
+  each_line_gives docker-call scripts/x 0 \
+    '# docker rm x' 'docker/step-sandbox/step-sandbox' 'docker-compose x' \
+    'cp docker/requirements.txt x' 'the docker daemon is down' 'docker'
+}
+
+# Covers: two-instances R33
+@test "docker-call lets only Instance's private files and the image builder call docker" {
+  each_line_gives docker-call scripts/lib/instance/internal/lifecycle.bash 0 \
+    'docker rm x'
+  each_line_gives docker-call scripts/lib/instance/internal/kinds.bash 0 \
+    'docker volume rm x'
+  each_line_gives docker-call scripts/build-image.sh 0 'docker build .'
+  each_line_gives docker-call scripts/lib/instance/instance.bash 1 'docker ps'
+  each_line_gives docker-call scripts/gate-folder.sh 1 'docker volume rm v'
+  each_line_gives docker-call tests/host/x.bats 1 'docker ps'
+}
+
+# Covers: two-instances R5
+@test "docker-exec finds a docker exec and the sandbox's name" {
+  each_line_gives docker-exec scripts/x 1 \
+    'docker exec c ls' '  docker  exec -i c ls' 'x=$(docker exec c ls)' \
+    'run step-sandbox run' '/usr/local/libexec/solibre/step-sandbox init'
+}
+
+# Covers: two-instances R5
+@test "docker-exec passes other docker commands and comments" {
+  each_line_gives docker-exec scripts/x 0 \
+    'docker ps' 'docker execute' '# docker exec c ls' '# step-sandbox'
+}
+
+# Covers: two-instances R5
+@test "docker-exec lets only Instance's private files spell docker exec" {
+  each_line_gives docker-exec scripts/lib/instance/internal/lifecycle.bash 0 \
+    'docker exec c step-sandbox run'
+  each_line_gives docker-exec scripts/lib/instance/instance.bash 1 \
+    'docker exec c ls'
+  each_line_gives docker-exec scripts/smoke-display.sh 1 'docker exec c ls'
+}
+
+# Covers: two-instances R17
+@test "shared-drop finds a docker exec into the shared container that runs no sandbox" {
+  each_line_gives shared-drop scripts/lib/instance/internal/lifecycle.bash 1 \
+    'docker exec "${SHARED_CONTAINER}" ls' 'docker exec shared sh' \
+    'docker exec -i "${_INSTANCE_SHARED}" tar x' \
+    '  docker exec --user 0 "${shared}" cat x'
+}
+
+# Covers: two-instances R17
+@test "shared-drop passes a docker exec that runs the sandbox, another container's and comments" {
+  each_line_gives shared-drop scripts/lib/instance/internal/lifecycle.bash 0 \
+    'docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" init --shared' \
+    'docker exec shared /usr/local/libexec/solibre/step-sandbox drop x' \
+    'docker exec "${name}" ls' '# docker exec shared ls' 'docker ps shared'
+}
+
+# Covers: two-instances R17
+@test "instance-entry finds a source of internal/ and a call of an _instance:: function" {
+  each_line_gives instance-entry scripts/x 1 \
+    'source "${here}/internal/lifecycle.bash"' \
+    'source scripts/lib/instance/internal/kinds.bash' \
+    '_instance::open_run' 'x="$(_instance::name)"' ' . internal/kinds.bash' \
+    'run _instance::x'
+}
+
+# Covers: two-instances R17
+@test "instance-entry passes the public file, its script, other names and comments" {
+  each_line_gives instance-entry scripts/x 0 \
+    'source scripts/lib/instance/instance.bash' 'instance::open run' \
+    '# _instance:: functions are private' 'my_instance::x' \
+    'scripts/instance remove' 'internal/readme.md'
+}
+
+# Covers: two-instances R25
+@test "host-tests finds a command that is not docker, bats' own or a builtin" {
+  each_line_gives host-tests tests/host/x.bats 1 \
+    '  mktemp' '  grep x y' '  run docker ps | grep a' '  diff a b' \
+    '  project_resources | sort' 'x="$(cat file)"' '  sleep 1' \
+    '  cd "${d}" && ls' 'bash -c x' '! git status'
+}
+
+# Covers: two-instances R25
+@test "host-tests passes docker, run, load, skip, builtins, keywords and the file's functions" {
+  write h.bats '
+setup() {
+  root="$(cd "${BATS_TEST_DIRNAME}/.." && pwd -P)"
+  local container
+  container="$(docker container ls --quiet)"
+  [[ -n "${container}" ]] || skip "no instance"
+}
+
+helper() {
+  docker volume ls --format "{{.Name}}"
+}
+
+load "helper"
+
+AT_test "a name; with, a ls command (and mktemp)" {
+  local before
+  helper | helper >"${BATS_TEST_TMPDIR}/before" 2>&1
+  printf -v since "%(%s)T" -1
+  run docker exec "${container}" sandbox-tests
+  [ "${status}" -eq 0 ]
+  if [[ -z "${output}" ]]; then
+    echo hi
+  fi
+  for x in a b; do
+    echo "${x}" >>"${BATS_TEST_TMPDIR}/${x}"
+  done
+}
+'
+  # The test's keyword is spelled apart so bats does not read it as its own.
+  sed 's/^AT_/@/' "${work}/h.bats" >"${work}/h2.bats"
+  run scripts/check-lines.sh host-tests "${work}/h2.bats"
+  [[ "${status}" -eq 0 ]]
+}
+
+# Covers: two-instances R25
+@test "host-tests finds a write outside BATS_TEST_TMPDIR" {
+  each_line_gives host-tests tests/host/x.bats 1 \
+    '  echo x >/tmp/x' '  echo x > "${out}"' '  echo x >>log' \
+    '  printf x >"${HOME}/x"' '  echo x 1>file' '  echo x >"${TMPDIR}/x"'
+}
+
+# Covers: two-instances R25
+@test "host-tests passes a write under BATS_TEST_TMPDIR and a redirect of a stream" {
+  each_line_gives host-tests tests/host/x.bats 0 \
+    '  echo x >"${BATS_TEST_TMPDIR}/x"' '  echo x >>"${BATS_TEST_TMPDIR}/x"' \
+    '  echo x >"$BATS_TEST_TMPDIR/x"' '  echo x >&2' '  echo x 2>&1' \
+    '  # mktemp > /tmp/x'
+}
+
+# Covers: two-instances R25
+@test "host-tests reads a missing file as an error" {
+  run scripts/check-lines.sh host-tests "${work}/none.bats"
+  [[ "${status}" -eq 2 ]]
+}
+
+# Covers: two-instances R38
+@test "rootfs-export finds a docker build with --output" {
+  each_line_gives rootfs-export scripts/x 1 \
+    'docker build --output type=local,dest=x .' \
+    'docker buildx build --output=type=tar .' '  --output type=tar \' \
+    'docker build --quiet --target rootfs --output "${dest}" .'
+}
+
+# Covers: two-instances R38
+@test "rootfs-export passes a build with no output, other lines and comments" {
+  each_line_gives rootfs-export scripts/x 0 \
+    'docker build --quiet --tag x .' '# docker build --output x .' \
+    'docker run --output x' '  --outputs x' 'echo --output'
+}
+
+# Covers: two-instances R38
+@test "rootfs-export lets only the image builder export a root filesystem" {
+  each_line_gives rootfs-export scripts/build-image.sh 0 \
+    'docker build --output type=tar,dest=x .'
+  each_line_gives rootfs-export scripts/other.sh 1 \
+    'docker build --output type=tar,dest=x .'
+}
+
+# Covers: two-instances R17
+@test "sandbox-privilege finds SYS_ADMIN outside the capabilities, the sandbox and its tests" {
+  each_line_gives sandbox-privilege scripts/x 1 \
+    'docker run --cap-add SYS_ADMIN x' 'SYS_ADMIN' '  - SYS_ADMIN'
+  each_line_gives sandbox-privilege Dockerfile 1 'RUN echo SYS_ADMIN'
+  each_line_gives sandbox-privilege docker/instance/seccomp.json 1 '"SYS_ADMIN"'
+}
+
+# Covers: two-instances R17
+@test "sandbox-privilege lets the capabilities, the sandbox and its tests spell SYS_ADMIN" {
+  each_line_gives sandbox-privilege docker/instance/capabilities 0 'SYS_ADMIN'
+  each_line_gives sandbox-privilege docker/step-sandbox/step-sandbox 0 \
+    'capsh --has-p=cap_sys_admin # SYS_ADMIN' 'echo SYS_ADMIN'
+  each_line_gives sandbox-privilege docker/step-sandbox/tests/sandbox.bats 0 \
+    'SYS_ADMIN'
+  each_line_gives sandbox-privilege scripts/x 0 '# SYS_ADMIN is needed'
+}
+
+# Covers: two-instances R17
+@test "sandbox-privilege finds a program the sandbox runs by a path under the checkout, the work folder, the store or the tree" {
+  each_line_gives sandbox-privilege docker/step-sandbox/step-sandbox 1 \
+    '/checkout/bin/tool' '  exec /work/x arg' '  . /store/x' \
+    '  "/os/build/x" arg' 'x && /checkout/y' 'if [ a ]; then /os/x; fi' \
+    '  source ./lib' '  . "${dir}/lib"' '(/work/x)'
+}
+
+# Covers: two-instances R17
+@test "sandbox-privilege passes a sandbox that names those folders only as arguments" {
+  each_line_gives sandbox-privilege docker/step-sandbox/step-sandbox 0 \
+    'mount --bind /checkout "${root}/os"' 'cd /work' 'echo "/store"' \
+    'readonly CHECKOUT=/checkout' 'test -d /os/build' '# . /checkout/x' \
+    'sourced=1' 'resource x'
+}
+
+# Covers: two-instances R17
+@test "sandbox-privilege lets a file outside the sandbox run programs under those folders" {
+  each_line_gives sandbox-privilege scripts/x 0 '/checkout/bin/tool' '. /os/x'
+}
+
+# Covers: two-instances R42
+@test "docker-name finds the project's name" {
+  each_line_gives docker-name scripts/x 1 \
+    'NAME=softwareforliberty-solibre-os-main' \
+    '# softwareforliberty-solibre-os' \
+    'docker ps --filter name=softwareforliberty-solibre-os-'
+  each_line_gives docker-name tests/scripts/x.bats 1 \
+    'softwareforliberty-solibre-os-dev'
+}
+
+# Covers: two-instances R42
+@test "docker-name passes other names" {
+  each_line_gives docker-name scripts/x 0 \
+    'myfoss-os-dev' 'solibre-os' 'softwareforliberty' 'x=instance-name.sh'
+}
+
+# Covers: two-instances R42
+@test "docker-name lets only instance-name.sh and the Dockerfile's title label spell it" {
+  each_line_gives docker-name scripts/instance-name.sh 0 \
+    'readonly PREFIX=softwareforliberty-solibre-os'
+  each_line_gives docker-name Dockerfile 0 \
+    'LABEL org.opencontainers.image.title="softwareforliberty-solibre-os-dev" \' \
+    'org.opencontainers.image.title="softwareforliberty-solibre-os-dev" \'
+  each_line_gives docker-name Dockerfile 1 \
+    'LABEL org.opencontainers.image.vendor="softwareforliberty-solibre-os" \' \
+    'RUN echo softwareforliberty-solibre-os'
+}
+
+# Covers: two-instances R35
+@test "old-names finds the old name anywhere, comments included" {
+  each_line_gives old-names scripts/x 1 \
+    'VOLPFX=myfoss-os' 'docker volume rm myfoss-os-store' \
+    '# myfoss-os-build-obj' 'x=myfoss-os'
+  each_line_gives old-names tests/scripts/x.bats 1 'myfoss-os-dev'
+  each_line_gives old-names Makefile 1 'VOLPFX := myfoss-os'
+}
+
+# Covers: two-instances R35
+@test "old-names passes the new name and other names" {
+  each_line_gives old-names scripts/x 0 \
+    'softwareforliberty-solibre-os-dev' 'myfoss' 'my-foss-os' 'solibre-os'
+}
+
+# Covers: two-instances R11
+@test "store-writes lets the Step sandbox spell /store in its binds" {
+  each_line_gives store-writes docker/step-sandbox/step-sandbox 0 \
+    'mount --bind /store/seed "${root}/seed"' 'mkdir -p /store/x'
+  each_line_gives store-writes scripts/x 1 'mount --bind /store/seed /seed'
+}
+
+# Covers: two-instances R5, R17, R25, R33, R35, R38, R42
+@test "the gate runs each boundary rule of two-instances over the files it governs" {
+  local rule list
+  while read -r rule list; do
+    # shellcheck disable=SC2016 # The pattern names the gate's variable.
+    run grep -c "scripts/check-lines.sh ${rule} \"\${${list}\[@\]}\"" scripts/check
+    [[ "${output}" -eq 1 ]]
+  done <<'RULES'
+docker-create docker_files
+docker-call docker_files
+docker-exec exec_files
+shared-drop shared_files
+instance-entry entry_files
+host-tests host_files
+rootfs-export image_files
+sandbox-privilege image_files
+docker-name name_files
+old-names name_files
+RULES
+}
+
+# Covers: two-instances R5, R33, R35
+@test "each file the gate leaves out of a rule until converted exists and still breaches" {
+  local list rule file
+  while read -r list rule; do
+    while read -r file; do
+      [[ -f "${file}" ]]
+      run scripts/check-lines.sh "${rule}" "${file}"
+      if [[ "${status}" -ne 1 ]]; then
+        printf '%s no longer breaches %s: remove its exclusion\n' "${file}" "${rule}" >&2
+        return 1
+      fi
+    done < <(until_files "${list}")
+  done <<'LISTS'
+DOCKER_UNTIL docker-call
+DOCKER_EXEC_UNTIL docker-exec
+VENDOR_NAME_UNTIL vendor-folder-name
+OLD_NAMES_UNTIL old-names
+LISTS
+}
+
+# Covers: two-instances R5
+@test "every exclusion in the gate's until-converted lists carries the mark" {
+  run bash -c "sed -n '/^readonly [A-Z_]*_UNTIL=(/,/^)/p' scripts/check | grep \"^  ':!\" | grep -vc 'two-instances: until converted'"
+  [[ "${output}" -eq 0 ]]
 }

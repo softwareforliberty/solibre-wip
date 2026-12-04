@@ -667,6 +667,10 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
   exec` or `step-sandbox`, but `tests/host/` and the sandbox tests in
   `docker/step-sandbox/`. Breached today by `scripts/check`'s `dev` and
   `smoke-display.sh`.
+- **`shared-drop`:** in `scripts/lib/instance/internal/`, a line spelling
+  `docker exec` into the shared container runs the Step sandbox
+  (`${_INSTANCE_SANDBOX}` or its path) as its command, so every shared
+  command is a sandbox subcommand or runs under `drop` (R17).
 - **`host-tests`:** in `tests/host/`, each command a line runs is
   `docker`, one of bats' own (`run`, `load`, `skip`) or a Bash builtin, and
   each path it writes is under `$BATS_TEST_TMPDIR` (R25).
@@ -694,3 +698,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-04 | Boundary rules | Rule `shared-drop`: every `docker exec` into the shared container runs the Step sandbox as its command | spec-reviewer 3, security-reviewer 3 and 4, resource-leak-reviewer 1 and 2, spike round 2 |

@@ -1,0 +1,12 @@
+Rule: only the capabilities and the sandbox grant the mount capability
+Fails with: ==> only the capabilities and the sandbox grant the mount capability failed (
+Reads: scripts/check-lines.sh
+diff --git a/docker/step-sandbox/breach-runs b/docker/step-sandbox/breach-runs
+new file mode 100644
+index 00000000..b7f8dbc0
+--- /dev/null
++++ b/docker/step-sandbox/breach-runs
+@@ -0,0 +1,3 @@
++#!/bin/sh
++# A breach: a sandbox that runs a program from the checkout.
++exec /checkout/build/tool

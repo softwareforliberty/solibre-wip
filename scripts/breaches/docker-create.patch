@@ -1,0 +1,12 @@
+Rule: only Instance creates or starts a container or volume
+Fails with: ==> only Instance creates or starts a container or volume failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/gate-folder.sh b/scripts/gate-folder.sh
+index 2dc67ec1..2527a1a7 100755
+--- a/scripts/gate-folder.sh
++++ b/scripts/gate-folder.sh
+@@ -30,3 +30,4 @@ main() {
+ }
+ 
+ main "$@"
++docker run --rm alpine true

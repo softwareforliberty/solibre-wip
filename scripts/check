@@ -135,6 +135,68 @@ readonly BATS_PATHSPEC=(
   '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
 )
 
+# The files the boundary rules of two-instances find breaching today, each left
+# out of its rules' file lists until the batch that converts it removes its
+# line. A breach never patches one of them.
+readonly DOCKER_UNTIL=(
+  ':!Makefile'                   # two-instances: until converted
+  ':!scripts/apt-pin-versions'   # two-instances: until converted
+  ':!scripts/audit'              # two-instances: until converted
+  ':!scripts/check'              # two-instances: until converted
+  ':!scripts/check-cleanup'      # two-instances: until converted
+  ':!scripts/check-file'         # two-instances: until converted
+  ':!scripts/cleanup.sh'         # two-instances: until converted
+  ':!scripts/disk-floor.sh'      # two-instances: until converted
+  ':!scripts/fill-vendor.sh'     # two-instances: until converted
+  ':!scripts/migrate-store'      # two-instances: until converted
+  ':!scripts/prune-checkouts.sh' # two-instances: until converted
+  ':!scripts/smoke-display.sh'   # two-instances: until converted
+  ':!scripts/test-one'           # two-instances: until converted
+  ':!scripts/tree-volume.sh'     # two-instances: until converted
+)
+readonly DOCKER_EXEC_UNTIL=(
+  ':!scripts/audit'            # two-instances: until converted
+  ':!scripts/check'            # two-instances: until converted
+  ':!scripts/smoke-display.sh' # two-instances: until converted
+)
+readonly VENDOR_NAME_UNTIL=(
+  ':!scripts/vendor-folders.sh' # two-instances: until converted
+)
+readonly OLD_NAMES_UNTIL=(
+  ':!Dockerfile'                               # two-instances: until converted
+  ':!Makefile'                                 # two-instances: until converted
+  ':!scripts/audit'                            # two-instances: until converted
+  ':!scripts/check'                            # two-instances: until converted
+  ':!scripts/check-cleanup'                    # two-instances: until converted
+  ':!scripts/cleanup.sh'                       # two-instances: until converted
+  ':!scripts/container-name.sh'                # two-instances: until converted
+  ':!scripts/fill-vendor.sh'                   # two-instances: until converted
+  ':!scripts/migrate-store'                    # two-instances: until converted
+  ':!scripts/prune-checkouts.sh'               # two-instances: until converted
+  ':!scripts/smoke-display.sh'                 # two-instances: until converted
+  ':!scripts/vendor-folders.sh'                # two-instances: until converted
+  ':!tests/scripts/audit.bats'                 # two-instances: until converted
+  ':!tests/scripts/build_image.bats'           # two-instances: until converted
+  ':!tests/scripts/check_bats_jobs.bats'       # two-instances: until converted
+  ':!tests/scripts/check_cleanup.bats'         # two-instances: until converted
+  ':!tests/scripts/check_container_names.bats' # two-instances: until converted
+  ':!tests/scripts/check_copy_tree.bats'       # two-instances: until converted
+  ':!tests/scripts/check_cxx.bats'             # two-instances: until converted
+  ':!tests/scripts/check_gate_copy.bats'       # two-instances: until converted
+  ':!tests/scripts/cleanup.bats'               # two-instances: until converted
+  ':!tests/scripts/container_name.bats'        # two-instances: until converted
+  ':!tests/scripts/disk_floor.bats'            # two-instances: until converted
+  ':!tests/scripts/fill_vendor.bats'           # two-instances: until converted
+  ':!tests/scripts/make_floor.bats'            # two-instances: until converted
+  ':!tests/scripts/make_targets.bats'          # two-instances: until converted
+  ':!tests/scripts/migrate_store.bats'         # two-instances: until converted
+  ':!tests/scripts/prune_checkouts.bats'       # two-instances: until converted
+  ':!tests/scripts/readme.bats'                # two-instances: until converted
+  ':!tests/scripts/smoke_display.bats'         # two-instances: until converted
+  ':!tests/scripts/test_one.bats'              # two-instances: until converted
+  ':!tests/scripts/vendor_folders.bats'        # two-instances: until converted
+)
+
 # The slow bats files, each with the pathspecs of the files it reads: in a run
 # other than a full one, each runs only when a changed file matches one of
 # them, BATS_IMAGE_PATHS or the bats file itself (R3). Every other bats file
@@ -1198,6 +1260,56 @@ docs_pages() {
   done
 }
 
+# The boundary rules of two-instances (its design's Boundary rules), each a
+# check-lines.sh rule over the files it governs. The files each rule finds
+# breaching today are in the *_UNTIL lists.
+boundary_rules() {
+  local docker_files exec_files shared_files host_files
+  local entry_files image_files name_files
+  mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    "${DOCKER_UNTIL[@]}")
+  check 'only Instance creates or starts a container or volume' \
+    scripts/check-lines.sh docker-create "${docker_files[@]}"
+  check 'only Instance and the image builder call docker' \
+    scripts/check-lines.sh docker-call "${docker_files[@]}"
+  mapfile -t exec_files < <(files Makefile 'scripts/*' 'docker/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!docker/step-sandbox/*' "${DOCKER_EXEC_UNTIL[@]}")
+  check 'only Instance execs into a container' \
+    scripts/check-lines.sh docker-exec "${exec_files[@]}"
+  mapfile -t shared_files < <(files 'scripts/lib/instance/internal/*')
+  check 'a shared exec runs the sandbox' \
+    scripts/check-lines.sh shared-drop "${shared_files[@]}"
+  mapfile -t entry_files < <(files Makefile 'scripts/*' 'docker/*' 'tests/*' \
+    ':!scripts/lib/instance/*' ':!scripts/breaches/*' \
+    ':!scripts/check-lines.sh' ':!tests/scripts/check_lines.bats' \
+    ':!scripts/check') # The gate's rules name Instance's folders.
+  check 'only instance.bash and scripts/instance enter Instance' \
+    scripts/check-lines.sh instance-entry "${entry_files[@]}"
+  mapfile -t host_files < <(files 'tests/host/*.bats')
+  check 'host tests run only docker, bats and builtins' \
+    scripts/check-lines.sh host-tests "${host_files[@]}"
+  mapfile -t image_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
+  check 'only the image builder exports a root filesystem' \
+    scripts/check-lines.sh rootfs-export "${image_files[@]}"
+  check 'only the capabilities and the sandbox grant the mount capability' \
+    scripts/check-lines.sh sandbox-privilege "${image_files[@]}"
+  mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
+    'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
+    ':!tests/scripts/check_lines.bats')
+  check 'only instance-name.sh spells the project name' \
+    scripts/check-lines.sh docker-name "${name_files[@]}"
+  mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
+    'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
+    ':!tests/scripts/check_lines.bats' "${OLD_NAMES_UNTIL[@]}")
+  check 'no file spells the old names' \
+    scripts/check-lines.sh old-names "${name_files[@]}"
+}
+
 main() {
   read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
@@ -1434,8 +1546,12 @@ main() {
     scripts/check-lines.sh store-writes "${cleanup_files[@]}"
   check 'only the store package is its entry point' \
     scripts/check-lines.sh store-entry "${cleanup_files[@]}"
-  check 'only vendor-folders.sh spells a vendor folder mount' \
-    scripts/check-lines.sh vendor-folder-name "${cleanup_files[@]}"
+  mapfile -t vendor_name_files < <(files Makefile 'scripts/*' 'tools/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    "${VENDOR_NAME_UNTIL[@]}")
+  check 'no file spells a vendor folder mount' \
+    scripts/check-lines.sh vendor-folder-name "${vendor_name_files[@]}"
+  boundary_rules
   # The glob, not the path: store-entry lets no other line spell the store's
   # folder.
   mapfile -t key_files < <(files 'tools/*/key.py')

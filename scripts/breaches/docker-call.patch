@@ -1,0 +1,12 @@
+Rule: only Instance and the image builder call docker
+Fails with: ==> only Instance and the image builder call docker failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/gate-folder.sh b/scripts/gate-folder.sh
+index 2dc67ec1..785935ac 100755
+--- a/scripts/gate-folder.sh
++++ b/scripts/gate-folder.sh
+@@ -30,3 +30,4 @@ main() {
+ }
+ 
+ main "$@"
++docker volume rm some-volume

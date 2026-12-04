@@ -1,0 +1,13 @@
+Rule: host tests run only docker, bats and builtins
+Fails with: ==> host tests run only docker, bats and builtins failed (
+Reads: scripts/check-lines.sh
+diff --git a/tests/host/breach.bats b/tests/host/breach.bats
+new file mode 100644
+index 00000000..9bcbeef0
+--- /dev/null
++++ b/tests/host/breach.bats
+@@ -0,0 +1,4 @@
++# A breach: a host test that runs a program other than docker.
++@test "a breach" {
++  mktemp
++}
