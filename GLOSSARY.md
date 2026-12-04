@@ -106,12 +106,14 @@ _Avoid:_ home directory
 ### Build
 
 **Store:**
-The Docker volume `myfoss-os-store`, shared by every checkout, holding
+The Docker volume `softwareforliberty-solibre-os-store`, shared by every checkout, holding
 each built thing once under its key: objects and programs, native and
 target builds, and test records. An entry is written once and never
 changed; trimming removes the least recently used when the store is over
 its cap. It also holds every other thing checkouts share, which are not
-entries: the vendor folders and clang-tidy's cache, `tidy-cache/`.
+entries: the vendor folders, the seed trees, the amd64 root filesystems
+`amd64/<h>/` and clang-tidy's cache, `tidy-cache/`. It is the shared
+instance's volume.
 _Avoid:_ cache, object cache, ccache
 
 **Target build:**
@@ -124,21 +126,57 @@ The SHA-256 of everything that makes one store entry differ from another,
 such as an object's preprocessed source, flags and compiler.
 _Avoid:_ hash (for the key itself), id
 
+**Instance:**
+One long-lived container and one volume, which every step reaches by
+`docker exec`; nothing starts or stops a container per step or per run.
+_Avoid:_ environment, sandbox (for the whole instance)
+
+**Shared instance:**
+The one instance every checkout shares: the container
+`softwareforliberty-solibre-os-shared`, the only instance with a network, and
+the store. It fetches the vendor sources and builds the seed trees.
+
+**Checkout instance:**
+A checkout's own instance, offline: the container and work volume
+`softwareforliberty-solibre-os-main` for the main checkout,
+`softwareforliberty-solibre-os-<suffix>` for a linked worktree, with its
+suffix's leading `-` dropped.
+
 **Work volume:**
-A checkout's own Docker volume of build trees, `myfoss-os-build-obj$S`.
+A checkout instance's volume, named as its container, holding the upper
+layer of its build tree, and fixed folders that each gate or audit run
+empties and reuses.
 _Avoid:_ build volume, objects volume
+
+**Seed tree:**
+A build tree in the store, `seed/<commit>/`, of one commit of `master`,
+built once by the shared instance, published by `tools/store` and never
+changed, that is the read-only lower layer of each checkout's build tree.
+It is not an entry, and the cap doesn't count it.
+
+**Step:**
+One command a script or make target runs in an instance, inside its own
+sandbox in a checkout instance.
+
+**Sandbox:**
+What gives one step its isolation inside an instance's container: its own
+processes, `/tmp`, read-only paths, capabilities, user and limits.
+
+**Gate copy:**
+vibes' throwaway worktree of what's staged, or rules-bite's, with
+`VIBES_GATE_CHECKOUT` naming its checkout; it runs in that checkout's
+instance.
+
+**Child worktree:**
+An audit or slow-test worktree vibes makes in a checkout,
+`.vibes/<name>/audit` or `.vibes/<name>/check-all`, which runs in that
+checkout's instance, its **parent checkout**'s, and has none of its own.
 
 **Vendor folder:**
 The folder of the store, `vendor/<pkg>@<VERSION>-<hash>/`, holding one
 vendor package's sources at one pin, shared by every checkout that pins
-it, filled once and mounted read-only.
-_Avoid:_ vendor volume (but for the old Docker volumes
-`scripts/migrate-store` removes)
-
-**Run volume:**
-A Docker volume one run of a script makes for itself and removes when it
-ends, however it ends.
-_Avoid:_ scratch volume, temp volume
+it, filled once and seen read-only.
+_Avoid:_ vendor volume
 
 **Disk floor:**
 The free space, 60 GB unless set, under which a build refuses to start.
