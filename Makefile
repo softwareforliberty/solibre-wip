@@ -2226,146 +2226,6 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     _udev-imports: $(UDEV_FILE)
 	scripts/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
 
-    # ── Fuzzers (display-core Q2) ──────────────────────────────────────────────
-    # Each harness is compiled with Clang's fuzzer instrumentation and the
-    # sanitizers, linked with the driver's libFuzzer archive, and run for
-    # FUZZ_TIME seconds from a fresh copy of its committed corpus. The archive
-    # is built against libstdc++, so the GNU C++ library comes after it: with
-    # -fsanitize=fuzzer alone the link against libc++ fails with undefined
-    # std::__cxx11 symbols. Only the audit runs it (the private goal _fuzz).
-    FUZZ_TIME    ?= 60
-    FUZZ_OBJ     := $(OBJ)/fuzz
-    FUZZ_ARCH    := $(shell uname -m)
-    FUZZ_RUNTIME  = $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
-    FUZZ_STDCXX_ABI := 6
-    FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
-    FUZZ_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
-        $(CXX_WARNINGS) -g -fsanitize=fuzzer-no-link,address,undefined \
-        -fno-sanitize-recover=undefined -Isrc/$(SERVICE_KIT_BUNDLE)
-
-    # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
-    # harness>,<headers it follows>
-    define fuzz_program
-    # The sources are units of the harness's own folder, whose include folders
-    # they take; the archives among them are linked as they are.
-    $(1)_UNITS := $$(patsubst %.cc,$(FUZZ_OBJ)/$(1).objs/%.key,$$(filter %.cc,$(2)))
-    $(1)_ARCHIVES := $$(filter-out %.cc,$(2))
-
-    $(FUZZ_OBJ)/$(1).objs/%.key: %.cc $(5) $(NATIVE_CXX_DEPS)
-	$$(unit_compile) $(TEST_CXX) $(FUZZ_FLAGS) $(3) -c -o $$(@:.key=.o) $$<
-
-    -include $$(wildcard $(FUZZ_OBJ)/$(1).objs/*.d $(FUZZ_OBJ)/$(1).objs/*/*.d \
-        $(FUZZ_OBJ)/$(1).objs/*/*/*.d $(FUZZ_OBJ)/$(1).objs/*/*/*/*.d \
-        $(FUZZ_OBJ)/$(1).objs/*/*/*/*/*.d)
-
-    $$(call stamped,fuzz-$(1)).key: $$($(1)_UNITS) $$($(1)_ARCHIVES) \
-        $$(call missing,$(FUZZ_OBJ)/$(1))
-	$$(call program_link,$$@,$(FUZZ_OBJ)/$(1)) $(TEST_CXX) $(FUZZ_FLAGS) $$($(1)_UNITS) \
-		$$($(1)_ARCHIVES) -fsanitize=address,undefined $(TEST_CXX_LINK) \
-		$(FUZZ_RUNTIME) $(FUZZ_STDCXX)
-
-    .PHONY: _fuzz-$(1)
-    _fuzz-$(1): $$(call stamped,fuzz-$(1)).key
-	rm -rf $(FUZZ_OBJ)/corpus-$(1)
-	mkdir -p $(FUZZ_OBJ)/corpus-$(1)
-	cp tests/$(strip $(4))/fuzz/corpus/$(1)/* $(FUZZ_OBJ)/corpus-$(1)/
-	cd $(FUZZ_OBJ) && ./$(1) -max_total_time=$(FUZZ_TIME) -timeout=10 corpus-$(1)
-
-    endef
-    # One harness for each generated decoder (scene-workers Q2): the harness, the
-    # shared transport and the interface's generated codec.
-    define codec_fuzzer
-    $(eval $(call fuzz_program,fuzz_$(1)_from_$(2),\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_$(1)_from_$(2).cc \
-        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/$(1).cc,\
-        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
-        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
-        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
-    endef
-    CODEC_FUZZERS := devices_from_core devices_from_helper processes_from_core \
-        processes_from_helper \
-        worker_from_core worker_from_worker app_from_app app_from_worker
-    $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
-    $(eval $(call fuzz_program,fuzz_parse,\
-        tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
-        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
-        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
-        src/$(KDL_BUNDLE)/core/*.h)))
-
-    $(eval $(call fuzz_program,fuzz_kdl_round_trip,\
-        tests/$(KDL_BUNDLE)/fuzz/fuzz_kdl_round_trip.cc \
-        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
-        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
-        src/$(KDL_BUNDLE)/core/*.h tests/$(KDL_BUNDLE)/equal.h)))
-
-    $(eval $(call fuzz_program,fuzz_client_message,\
-        tests/$(CONFIG_BUNDLE)/fuzz/fuzz_client_message.cc \
-        $(wildcard src/$(CONFIG_BUNDLE)/core/*.cc),-Isrc/$(CONFIG_BUNDLE),\
-        $(CONFIG_BUNDLE),$(wildcard src/$(CONFIG_BUNDLE)/core/*.h)))
-
-    # The device helper's check of an `open` path, over what the devices decoder
-    # accepts (scene-workers Q2, R15). It starts from the seeds of
-    # fuzz_devices_from_core, which hold an `open`.
-    $(eval $(call fuzz_program,fuzz_devices_open_path,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_devices_open_path.cc \
-        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
-        src/$(DISPLAY_BUNDLE)/shared/devices.cc \
-        src/$(DISPLAY_BUNDLE)/device-helper/core/policy.cc,\
-        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
-        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
-        src/$(DISPLAY_BUNDLE)/device-helper/core/*.h \
-        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
-
-    # The scene's value parsers (toolkit-demo Q2): every number they give is
-    # finite and in range, over any input of 64 bytes or fewer.
-    $(eval $(call fuzz_program,fuzz_property_values,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_property_values.cc \
-        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.cc),\
-        -Isrc/$(DISPLAY_BUNDLE),$(DISPLAY_BUNDLE),\
-        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h)))
-
-    # The text layouter over the real libunibreak and SheenBidi (toolkit-demo
-    # Q2): any UTF-8 of at most 4,096 bytes through R16 to R19.
-    $(eval $(call fuzz_program,fuzz_text_layout,\
-        tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_layout.cc \
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/text_*.cc) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
-        $$(NATIVE_UNICODE_LIBS),\
-        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
-        $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode)))
-
-    # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
-    # core's reader, over our KDL parser. Its seeds are kept by hand.
-    $(eval $(call fuzz_program,fuzz_manifest,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_manifest.cc \
-        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.cc \
-        src/$(DISPLAY_BUNDLE)/scene/menus.cc \
-        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),\
-        -Isrc/$(KDL_BUNDLE) -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(DISPLAY_BUNDLE)/display-core,$(DISPLAY_BUNDLE),\
-        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.h \
-        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h src/$(KDL_BUNDLE)/*.h \
-        src/$(KDL_BUNDLE)/core/*.h)))
-
-    # An icon file (desktop Q2): any bytes of at most 40 KiB through the
-    # toolkit's PAM decoder. Its seeds are kept by hand.
-    $(eval $(call fuzz_program,fuzz_icon,\
-        tests/$(TOOLKIT_BUNDLE)/fuzz/fuzz_icon.cc \
-        src/$(TOOLKIT_BUNDLE)/core/icons.cc,\
-        -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE)/include \
-        -Isrc/$(DISPLAY_BUNDLE) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
-        src/$(TOOLKIT_BUNDLE)/core/icons.h src/$(TOOLKIT_BUNDLE)/core/ports.h \
-        $(PROTOGEN_DIR)/app.h))
-
-    .PHONY: _fuzz
-    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
-        _fuzz-fuzz_property_values _fuzz-fuzz_text_layout \
-        _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
-        _fuzz-fuzz_client_message _fuzz-fuzz_manifest _fuzz-fuzz_icon
-
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived
     # into libkdl.a, which the display core links. Its objects follow the
@@ -2968,6 +2828,151 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _libunibreak-native: $(call stamped,libunibreak-native)
     _sheenbidi-native: $(call stamped,sheenbidi-native)
     _unicode-native: _libunibreak-native _sheenbidi-native
+
+    # ── Fuzzers (display-core Q2) ──────────────────────────────────────────────
+    # Placed after the native libraries it links: a harness reads its archives
+    # when it is defined, so the native Unicode ones must be defined first.
+    # Each harness is compiled with Clang's fuzzer instrumentation and the
+    # sanitizers, linked with the driver's libFuzzer archive, and run for
+    # FUZZ_TIME seconds from a fresh copy of its committed corpus. The archive
+    # is built against libstdc++, so the GNU C++ library comes after it: with
+    # -fsanitize=fuzzer alone the link against libc++ fails with undefined
+    # std::__cxx11 symbols. Only the audit runs it (the private goal _fuzz).
+    FUZZ_TIME    ?= 60
+    FUZZ_OBJ     := $(OBJ)/fuzz
+    FUZZ_ARCH    := $(shell uname -m)
+    FUZZ_RUNTIME  = $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
+    FUZZ_STDCXX_ABI := 6
+    FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
+    FUZZ_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
+        $(CXX_WARNINGS) -g -fsanitize=fuzzer-no-link,address,undefined \
+        -fno-sanitize-recover=undefined -Isrc/$(SERVICE_KIT_BUNDLE)
+
+    # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
+    # harness>,<headers it follows>
+    define fuzz_program
+    # The sources are units of the harness's own folder, whose include folders
+    # they take; the archives among them are linked as they are.
+    $(1)_UNITS := $$(patsubst %.cc,$(FUZZ_OBJ)/$(1).objs/%.key,$$(filter %.cc,$(2)))
+    $(1)_ARCHIVES := $$(filter-out %.cc,$(2))
+
+    $(FUZZ_OBJ)/$(1).objs/%.key: %.cc $(5) $(NATIVE_CXX_DEPS)
+	$$(unit_compile) $(TEST_CXX) $(FUZZ_FLAGS) $(3) -c -o $$(@:.key=.o) $$<
+
+    -include $$(wildcard $(FUZZ_OBJ)/$(1).objs/*.d $(FUZZ_OBJ)/$(1).objs/*/*.d \
+        $(FUZZ_OBJ)/$(1).objs/*/*/*.d $(FUZZ_OBJ)/$(1).objs/*/*/*/*.d \
+        $(FUZZ_OBJ)/$(1).objs/*/*/*/*/*.d)
+
+    # An archive is no prerequisite: the native ones have no rule of their own,
+    # their stamps are among the headers each unit follows ($(5)), and the
+    # link's key covers the archive's bytes.
+    $$(call stamped,fuzz-$(1)).key: $$($(1)_UNITS) \
+        $$(call missing,$(FUZZ_OBJ)/$(1))
+	$$(call program_link,$$@,$(FUZZ_OBJ)/$(1)) $(TEST_CXX) $(FUZZ_FLAGS) $$($(1)_UNITS) \
+		$$($(1)_ARCHIVES) -fsanitize=address,undefined $(TEST_CXX_LINK) \
+		$(FUZZ_RUNTIME) $(FUZZ_STDCXX)
+
+    .PHONY: _fuzz-$(1)
+    _fuzz-$(1): $$(call stamped,fuzz-$(1)).key
+	rm -rf $(FUZZ_OBJ)/corpus-$(1)
+	mkdir -p $(FUZZ_OBJ)/corpus-$(1)
+	cp tests/$(strip $(4))/fuzz/corpus/$(1)/* $(FUZZ_OBJ)/corpus-$(1)/
+	cd $(FUZZ_OBJ) && ./$(1) -max_total_time=$(FUZZ_TIME) -timeout=10 corpus-$(1)
+
+    endef
+    # One harness for each generated decoder (scene-workers Q2): the harness, the
+    # shared transport and the interface's generated codec.
+    define codec_fuzzer
+    $(eval $(call fuzz_program,fuzz_$(1)_from_$(2),\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_$(1)_from_$(2).cc \
+        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/$(1).cc,\
+        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
+        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
+    endef
+    CODEC_FUZZERS := devices_from_core devices_from_helper processes_from_core \
+        processes_from_helper \
+        worker_from_core worker_from_worker app_from_app app_from_worker
+    $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
+    $(eval $(call fuzz_program,fuzz_parse,\
+        tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
+        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
+        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
+        src/$(KDL_BUNDLE)/core/*.h)))
+
+    $(eval $(call fuzz_program,fuzz_kdl_round_trip,\
+        tests/$(KDL_BUNDLE)/fuzz/fuzz_kdl_round_trip.cc \
+        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
+        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
+        src/$(KDL_BUNDLE)/core/*.h tests/$(KDL_BUNDLE)/equal.h)))
+
+    $(eval $(call fuzz_program,fuzz_client_message,\
+        tests/$(CONFIG_BUNDLE)/fuzz/fuzz_client_message.cc \
+        $(wildcard src/$(CONFIG_BUNDLE)/core/*.cc),-Isrc/$(CONFIG_BUNDLE),\
+        $(CONFIG_BUNDLE),$(wildcard src/$(CONFIG_BUNDLE)/core/*.h)))
+
+    # The device helper's check of an `open` path, over what the devices decoder
+    # accepts (scene-workers Q2, R15). It starts from the seeds of
+    # fuzz_devices_from_core, which hold an `open`.
+    $(eval $(call fuzz_program,fuzz_devices_open_path,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_devices_open_path.cc \
+        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
+        src/$(DISPLAY_BUNDLE)/shared/devices.cc \
+        src/$(DISPLAY_BUNDLE)/device-helper/core/policy.cc,\
+        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
+        src/$(DISPLAY_BUNDLE)/device-helper/core/*.h \
+        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
+
+    # The scene's value parsers (toolkit-demo Q2): every number they give is
+    # finite and in range, over any input of 64 bytes or fewer.
+    $(eval $(call fuzz_program,fuzz_property_values,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_property_values.cc \
+        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.cc),\
+        -Isrc/$(DISPLAY_BUNDLE),$(DISPLAY_BUNDLE),\
+        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h)))
+
+    # The text layouter over the real libunibreak and SheenBidi (toolkit-demo
+    # Q2): any UTF-8 of at most 4,096 bytes through R16 to R19.
+    $(eval $(call fuzz_program,fuzz_text_layout,\
+        tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_layout.cc \
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/text_*.cc) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
+        $$(NATIVE_UNICODE_LIBS),\
+        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode)))
+
+    # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
+    # core's reader, over our KDL parser. Its seeds are kept by hand.
+    $(eval $(call fuzz_program,fuzz_manifest,\
+        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_manifest.cc \
+        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.cc \
+        src/$(DISPLAY_BUNDLE)/scene/menus.cc \
+        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),\
+        -Isrc/$(KDL_BUNDLE) -Isrc/$(DISPLAY_BUNDLE) \
+        -Isrc/$(DISPLAY_BUNDLE)/display-core,$(DISPLAY_BUNDLE),\
+        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.h \
+        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h src/$(KDL_BUNDLE)/*.h \
+        src/$(KDL_BUNDLE)/core/*.h)))
+
+    # An icon file (desktop Q2): any bytes of at most 40 KiB through the
+    # toolkit's PAM decoder. Its seeds are kept by hand.
+    $(eval $(call fuzz_program,fuzz_icon,\
+        tests/$(TOOLKIT_BUNDLE)/fuzz/fuzz_icon.cc \
+        src/$(TOOLKIT_BUNDLE)/core/icons.cc,\
+        -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE)/include \
+        -Isrc/$(DISPLAY_BUNDLE) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
+        src/$(TOOLKIT_BUNDLE)/core/icons.h src/$(TOOLKIT_BUNDLE)/core/ports.h \
+        $(PROTOGEN_DIR)/app.h))
+
+    .PHONY: _fuzz
+    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
+        _fuzz-fuzz_property_values _fuzz-fuzz_text_layout \
+        _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
+        _fuzz-fuzz_client_message _fuzz-fuzz_manifest _fuzz-fuzz_icon
 
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson

@@ -168,6 +168,14 @@ teardown() {
   [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_text_layout)" ]]
 }
 
+# Covers: toolkit-demo Q2
+@test "the text layouter's harness links the native libunibreak and SheenBidi" {
+  run dry_run_fuzz _fuzz-fuzz_text_layout
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"-fsanitize=address,undefined "*"libunibreak-native/prefix/lib/libunibreak.a"*"libSheenBidi.a"* ]]
+}
+
 # Covers: desktop Q2
 @test "_fuzz builds a harness over the manifest parser, from a committed corpus" {
   run dry_run_fuzz
