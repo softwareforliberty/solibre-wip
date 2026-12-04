@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+#
+# The command line of Instance, for make recipes and scripts that are not Bash:
+# each verb is one instance::open and one function of
+# scripts/lib/instance/instance.bash, but for those that need no instance to
+# run, which open nothing: remove, empty-view, vendor-in-use, floor-df,
+# project-names and remove-checkout. Listing and removing create none.
+#
+# Usage: scripts/instance step <kind> [--tty] [--stdin] [--env <k>=<v>]...
+#          [--tmp <bytes>[,exec]] -- <command>...
+#        scripts/instance ensure
+#        scripts/instance remove
+#        scripts/instance empty-view
+#        scripts/instance vendor-in-use [<checkout name>]
+#        scripts/instance floor-df
+#        scripts/instance sandbox-tests [<option>...]
+#        scripts/instance project-names
+#        scripts/instance remove-checkout <checkout name>
+#
+# The exit status of step is the command's; floor-df's is 3 when no instance
+# runs.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/instance_cli.bats
+
+set -euo pipefail
+
+SCRIPTS_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+readonly SCRIPTS_DIR
+# shellcheck source=scripts/lib/instance/instance.bash
+source "${SCRIPTS_DIR}/lib/instance/instance.bash"
+
+# Prints the usage on stderr.
+usage() {
+  printf 'usage: instance %s\n' \
+    'step|ensure|remove|empty-view|vendor-in-use|floor-df|sandbox-tests|project-names|remove-checkout' \
+    >&2
+}
+
+main() {
+  local verb="${1:-}"
+  shift || true
+  case "${verb}" in
+    step)
+      instance::open command
+      instance::step "$@"
+      ;;
+    ensure) instance::open command ;;
+    remove) instance::remove ;;
+    empty-view) instance::empty_view ;;
+    vendor-in-use) instance::vendor_in_use "$@" ;;
+    floor-df) instance::floor_df ;;
+    sandbox-tests)
+      instance::open command
+      instance::sandbox_tests "$@"
+      ;;
+    project-names) instance::project_names ;;
+    remove-checkout)
+      if (($# != 1)); then
+        usage
+        return 2
+      fi
+      instance::remove_checkout "$1"
+      ;;
+    *)
+      usage
+      return 2
+      ;;
+  esac
+}
+
+main "$@"

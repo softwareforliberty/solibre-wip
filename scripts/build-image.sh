@@ -1,16 +1,33 @@
 #!/bin/sh
 #
-# Build an image tag from the checkout's Dockerfile, then remove the image the
-# tag named before when nothing uses it any more (shared-store R7): when it has
-# no other tag and no container, running or not, was made from it. Without
-# this, every Dockerfile change leaves the old image behind, untagged.
-# Docker's build cache is never pruned.
+# Build the dev image (two-instances R6, R38): the one place that runs
+# `docker build --tag`, and the only `docker build --output`. The image is
+# tagged as instance-name.sh names the dev image, with <h> the first 12 hex
+# digits of the SHA-256 of the Dockerfile and docker/, so checkouts whose
+# inputs match share one image, and a build that finds the tag already there
+# does nothing.
 #
-# Prints what docker build prints, with the options given, and ends with its
-# status. A replaced image that can't be removed is reported on stderr and
-# fails nothing.
+# The inputs are the tracked files only, with their working-tree content,
+# copied into a scratch folder that is the build's context, so an untracked
+# file neither changes <h> nor reaches the image. With --master the scratch
+# folder holds what `git archive master` has of them instead, never the
+# checkout's files (R1). The image carries the labels org.solibre.capabilities
+# and org.solibre.seccomp, the content of docker/instance/capabilities and of
+# docker/instance/seccomp.json from the same inputs, so what a container is
+# created with comes from its image; an image of inputs without those files
+# has none.
 #
-# Usage: build-image.sh <tag> [<docker build option>...]
+# Prints the tag last on stdout, and docker's own output on stderr (--quiet
+# silences it). With --amd64 the amd64 image of the same <h> is built too.
+# With --amd64-rootfs nothing is tagged: the amd64 image's root file system is
+# written to stdout as one tar, which the build cache answers. With
+# --print-tag nothing is built: it prints the tag the inputs would have, which
+# Instance needs to know whether a container runs the image before it builds
+# one under its image hold.
+#
+# Usage: build-image.sh [--master] [--amd64] [--quiet]
+#        build-image.sh [--master] --amd64-rootfs
+#        build-image.sh [--master] --print-tag
 #
 # Guides: languages/SH
 # Test: tests/scripts/build_image.bats
@@ -19,41 +36,129 @@ set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
+readonly ROOT="${HERE}/.."
+readonly USAGE='usage: build-image.sh [--master] [--amd64] [--quiet] | [--master] --amd64-rootfs | [--master] --print-tag'
+# The files the image is built from, as git names them.
+readonly INPUTS='Dockerfile docker'
+INSTANCE_SCRIPTS="${HERE}"
+# shellcheck source=scripts/instance-name.sh
+. "${HERE}/instance-name.sh"
+# shellcheck source=scripts/cleanup.sh
+. "${HERE}/cleanup.sh"
 
-# Prints the id of the image a tag names, or nothing when it names none.
-image_id() {
-  docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true
+# Prints the SHA-256 of the file on stdin, as 64 hex digits.
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | cut -d' ' -f1
+  else
+    shasum -a 256 | cut -d' ' -f1
+  fi
 }
 
-# Succeeds when the image of the given id may go: it has no tag and no
-# container uses it.
-is_unused() {
-  _unused_tags=$(docker image inspect --format '{{len .RepoTags}}' "$1" \
-    2>/dev/null) || return 1
-  [ "${_unused_tags}" -eq 0 ] || return 1
-  _unused_users=$(docker container ls --all --quiet --filter "ancestor=$1") \
-    || return 1
-  [ -z "${_unused_users}" ]
+# Fills the context folder with the inputs: the tracked files with their
+# working-tree content, or with master those of master's head. Arguments:
+# the folder, then master or nothing.
+fill_context() {
+  if [ "${2:-}" = master ]; then
+    git -C "${ROOT}" rev-parse --verify --quiet master >/dev/null || {
+      printf 'build-image: no master branch\n' >&2
+      return 1
+    }
+    # shellcheck disable=SC2086 # INPUTS holds the paths.
+    git -C "${ROOT}" archive master -- ${INPUTS} | tar -x -C "$1"
+    return
+  fi
+  # shellcheck disable=SC2086 # INPUTS holds the paths.
+  git -C "${ROOT}" ls-files -z -- ${INPUTS} \
+    | (cd -- "${ROOT}" && COPYFILE_DISABLE=1 tar -cf - --null -T -) \
+    | tar -x -C "$1"
+}
+
+# Prints the first 12 hex digits of the hash of a context's files: each
+# file's path, whether it is executable and the SHA-256 of its content,
+# sorted by path. Arguments: the context folder.
+inputs_hash() {
+  (
+    cd -- "$1"
+    find . -type f | LC_ALL=C sort | while IFS= read -r _hash_file; do
+      _hash_mode=-
+      [ ! -x "${_hash_file}" ] || _hash_mode=x
+      printf '%s %s %s\n' "${_hash_file}" "${_hash_mode}" \
+        "$(sha256_of <"${_hash_file}")"
+    done | sha256_of | cut -c1-12
+  )
+}
+
+# Succeeds when an image of the tag exists. Arguments: the tag.
+has_image() {
+  docker image inspect "$1" >/dev/null 2>&1
+}
+
+# Builds the dev image of a context. The labels come from the context's own
+# docker/instance/ files, and a context without them gets none. Arguments:
+# the context, the tag, then the docker build flags.
+build_dev() {
+  _dev_context=$1
+  _dev_tag=$2
+  shift 2
+  _dev_caps="${_dev_context}/docker/instance/capabilities"
+  _dev_seccomp="${_dev_context}/docker/instance/seccomp.json"
+  if [ -f "${_dev_caps}" ] && [ -f "${_dev_seccomp}" ]; then
+    _dev_caps_value=$(tr '\n' ',' <"${_dev_caps}" | sed 's/,$//')
+    _dev_seccomp_value=$(sed 's/^[[:space:]]*//' "${_dev_seccomp}" \
+      | tr -d '\n')
+    docker build "$@" \
+      --label "org.solibre.capabilities=${_dev_caps_value}" \
+      --label "org.solibre.seccomp=${_dev_seccomp_value}" \
+      --tag "${_dev_tag}" "${_dev_context}" >&2
+  else
+    docker build "$@" --tag "${_dev_tag}" "${_dev_context}" >&2
+  fi
 }
 
 main() {
-  [ "$#" -gt 0 ] || {
-    printf 'usage: build-image.sh <tag> [<docker build option>...]\n' >&2
-    exit 2
-  }
-  tag=$1
-  shift
-  old=$(image_id "${tag}")
+  master='' amd64='' quiet='' rootfs='' print_tag=''
+  for arg in "$@"; do
+    case "${arg}" in
+      --master) master=master ;;
+      --amd64) amd64=1 ;;
+      --quiet) quiet=1 ;;
+      --amd64-rootfs) rootfs=1 ;;
+      --print-tag) print_tag=1 ;;
+      *)
+        printf '%s\n' "${USAGE}" >&2
+        exit 2
+        ;;
+    esac
+  done
+  # shellcheck disable=SC2119 # No suffix: no containers here.
+  cleanup_init
+  context=$(mktemp -d "${CLEANUP_DIR}/context.XXXXXX")
+  fill_context "${context}" "${master}"
+  hash=$(inputs_hash "${context}")
+  if [ -n "${print_tag}" ]; then
+    dev_image "${hash}"
+    return
+  fi
   # No provenance record: BuildKit's gives each build a new image id, which
   # keys the test pass records (shared-store R26).
-  docker build --provenance=false --tag "${tag}" "$@" "${HERE}/.."
-  new=$(image_id "${tag}")
-  [ -n "${old}" ] && [ "${old}" != "${new}" ] || return 0
-  if is_unused "${old}"; then
-    docker image rm "${old}" >/dev/null 2>&1 \
-      || printf 'build-image: could not remove the replaced image %s\n' \
-        "${old}" >&2
+  flags='--provenance=false'
+  [ -z "${quiet}" ] || flags="${flags} --quiet"
+  if [ -n "${rootfs}" ]; then
+    docker build --platform linux/amd64 --provenance=false \
+      --output type=tar,dest=- "${context}"
+    return
   fi
+  tag=$(dev_image "${hash}")
+  # shellcheck disable=SC2086 # The flags are words.
+  has_image "${tag}" || build_dev "${context}" "${tag}" ${flags}
+  amd64_tag=$(amd64_image "${hash}")
+  if [ -n "${amd64}" ] && ! has_image "${amd64_tag}"; then
+    # shellcheck disable=SC2086 # The flags are words.
+    docker build ${flags} --platform linux/amd64 --tag "${amd64_tag}" \
+      "${context}" >&2
+  fi
+  printf '%s\n' "${tag}"
 }
 
 main "$@"

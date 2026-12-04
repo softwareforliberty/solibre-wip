@@ -20,9 +20,13 @@ setup() {
   eval "${exit_trap}"
   calls="${BATS_TEST_TMPDIR}/calls"
   # shellcheck disable=SC2329,SC2034 # The script's functions call it, and read IMAGE.
-  set_names() { IMAGE=image; }
+  set_names() { GATE_CONTAINER=gate; }
   # shellcheck disable=SC2329 # The script's functions call this.
-  docker() { printf 'docker %s\n' "$*" >>"${calls}"; }
+  docker() {
+    printf 'docker %s\n' "$*" >>"${calls}"
+    # The gate container runs the image.
+    [[ "$1 $2" != 'container inspect' ]] || printf 'true running-tag\n'
+  }
   # shellcheck disable=SC2329 # The script's functions call this.
   dev() {
     printf 'dev %s\n' "$*" >>"${calls}"
@@ -142,15 +146,25 @@ unquoted_script() {
   run ! grep -q 'shfmt -f' "${calls}"
 }
 
-@test "before the build image is built, every file passes untouched" {
+@test "with no gate container running, every file passes untouched, and no image is built" {
   # shellcheck disable=SC2329 # The script's functions call this.
   docker() {
     printf 'docker %s\n' "$*" >>"${calls}"
-    [[ "$1 $2" != 'image inspect' ]]
+    [[ "$1 $2" != 'container inspect' ]]
   }
   unquoted_script scripts/bad.sh
   run main scripts/bad.sh
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
   run ! grep -q '^dev ' "${calls}"
+}
+
+@test "the files are checked in the image the running gate container runs" {
+  printf '#!/usr/bin/env bash\necho hi\n' >scripts/tidy.sh
+
+  main scripts/tidy.sh
+
+  [[ "${IMAGE}" == running-tag ]]
+  grep -q 'docker container inspect --format {{.State.Running}} {{.Config.Image}} gate' "${calls}"
+  run ! grep -q 'docker build\|build-image' "${calls}"
 }

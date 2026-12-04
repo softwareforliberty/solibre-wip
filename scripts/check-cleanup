@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
 # Remove what scripts/check started for a throwaway copy of the checkout:
-# every container, volume and image named with the copy's own suffix
+# every container and volume named with the copy's own suffix
 # (scripts/checkout-suffix.sh). vibes runs it in its gate's copy and in
 # rules-bite's, just before removing the copy. A gate copy uses its
-# checkout's image and volumes, which are named with the checkout's suffix,
-# so they stay.
+# checkout's volumes, which are named with the checkout's suffix, so they
+# stay. Images are named by their inputs and shared (two-instances R6), so
+# none is removed here.
 #
 # Usage: scripts/check-cleanup
 #
@@ -20,14 +21,13 @@ set -euo pipefail
 # Where every container mounts the store.
 readonly STORE='/store'
 
-# Prints the names of the given kind of Docker object (container, volume or
-# image) of this project that end in the suffix given.
+# Prints the names of the given kind of Docker object (container or volume)
+# of this project that end in the suffix given.
 named_with() {
   local kind="$1" suffix="$2"
   case "${kind}" in
     container) docker container ls --all --format '{{.Names}}' ;;
     volume) docker volume ls --format '{{.Name}}' ;;
-    image) docker image ls --format '{{.Repository}}' ;;
     *) return 2 ;;
   esac | grep -x -E "myfoss-os-.*${suffix}" | awk '!seen[$0]++' || true
 }
@@ -44,16 +44,22 @@ remove_named() {
   esac
 }
 
+# Runs scripts/build-image.sh, the one thing that names or builds an image; a
+# seam for the tests.
+image_builder() {
+  sh scripts/build-image.sh "$@"
+}
+
 # Drops the copy's list from the clang-tidy cache every checkout shares, the
 # store's tidy-cache/ folder, and the keys only it held (shared-tidy-cache R4,
-# shared-store R48), with the copy's own image, which must still be there. A
-# copy without its image linted nothing, and with no store there is no cache
-# to drop from, which is not said. A store that lacks the folder gets it from
-# a container running `store init` first, as a Subpath mount of a missing
-# folder stops a container.
+# shared-store R48), in the image of the copy's own inputs (two-instances R6),
+# which the copy has built to lint with, so the builder only names it. With no
+# store there is no cache to drop from, which is not said. A store that lacks
+# the folder gets it from a container running `store init` first, as a
+# Subpath mount of a missing folder stops a container.
 drop_tidy_owner() {
-  local suffix="$1" image="myfoss-os-dev$1" tidy
-  named_with image "${suffix}" | grep -qx -e "${image}" || return 0
+  local suffix="$1" image tidy
+  image="$(image_builder --quiet)" || return 0
   docker volume ls --format '{{.Name}}' | grep -qx 'myfoss-os-store' || return 0
   docker run --rm --network none --name "myfoss-os-check-cleanup-p$$${suffix}" \
     -v myfoss-os-store:/store -v "${PWD}:/os:ro" -w /os "${image}" \
@@ -78,7 +84,6 @@ main() {
   # Containers first: a volume or image a container uses can't be removed.
   remove_named container "${own}"
   remove_named volume "${own}"
-  remove_named image "${own}"
 }
 
 # Runs only when executed, so the tests can source the functions.

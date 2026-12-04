@@ -57,7 +57,14 @@ case "$1 $2" in
     printf '%s\n' "${name}" ;;
 esac
 DOCKER
-  chmod +x "${work}/bin/git" "${work}/bin/docker"
+  # The image builder, which names this checkout's image (NO_IMAGE: it can't).
+  cat >"${work}/bin/image-builder" <<'BUILDER'
+#!/bin/sh
+[ -z "${NO_IMAGE:-}" ] || exit 1
+printf 'the-store-image\n'
+BUILDER
+  chmod +x "${work}/bin/git" "${work}/bin/docker" "${work}/bin/image-builder"
+  export IMAGE_BUILDER="${work}/bin/image-builder"
   PATH="${work}/bin:${PATH}"
   export DOCKER_LOG="${work}/docker.log"
   : >"${DOCKER_LOG}"
@@ -363,16 +370,14 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
 @test "the store's tidy-cache keeps the lists of main and the live worktrees only, after a container that makes the store's folders" {
   local own image
   own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  image="myfoss-os-dev${own}"
+  image=the-store-image
   export VOLUMES="myfoss-os-store" IMAGES="${image}"
   export RUN_PRINTS=$'tidy-cache owner gone-abc123\n'
 
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
-  # The checkout the test runs in isn't among the stub's worktrees, so its
-  # image is an orphan here too.
-  [[ "${output}" == *$'\ntidy-cache owner gone-abc123' ]]
+  [[ "${output}" == 'tidy-cache owner gone-abc123' ]]
   [[ -z "$(untimed "${stderr}")" ]]
   mapfile -t runs < <(grep '^run ' "${DOCKER_LOG}")
   [[ "${#runs[@]}" -eq 3 ]]
@@ -393,12 +398,12 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
 
 # Covers: shared-tidy-cache R5; shared-store R48
 @test "without this checkout's image the store's tidy-cache is left, and that's said" {
-  export VOLUMES="myfoss-os-store" IMAGES=""
+  export VOLUMES="myfoss-os-store" IMAGES="" NO_IMAGE=1
 
   run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: no image myfoss-os-dev"*", so the shared clang-tidy cache is left as it is" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: no image of this checkout, so no vendor folder is removed"$'\n'"prune-checkouts: no image of this checkout, so the shared clang-tidy cache is left as it is" ]]
   [[ ! -s "${DOCKER_LOG}" ]]
 }
 
@@ -495,7 +500,7 @@ folder_of() {
 # the image to exist.
 with_store() {
   own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  image="myfoss-os-dev${own}"
+  image=the-store-image
   export VOLUMES="${VOLUMES:-myfoss-os-store}" IMAGES="${image}"
 }
 

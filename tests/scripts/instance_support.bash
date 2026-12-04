@@ -1,0 +1,279 @@
+# shellcheck shell=bash
+#
+# What the Instance tests share: a fake `docker` that keeps containers,
+# volumes and images as folders and logs every call, an image builder that
+# stands in for scripts/build-image.sh, a repository to be an instance's
+# checkout, and a runner for scripts that source scripts/lib/instance.
+#
+# Guides: languages/BASH
+
+# Makes the fakes and a checkout in the test's own folder, and the variables the
+# runner passes on. Call it from setup.
+instance_setup() {
+  scripts="${BATS_TEST_DIRNAME}/../../scripts"
+  INSTANCE_SCRIPTS="${scripts}"
+  # shellcheck source=scripts/instance-name.sh
+  source "${scripts}/instance-name.sh"
+  work="$(cd "${BATS_TEST_TMPDIR}" && pwd -P)"
+  fake="${work}/fake"
+  mkdir -p "${fake}/c" "${fake}/v" "${fake}/i" "${fake}/bin" "${work}/home" \
+    "${work}/state"
+  printf '1\n' >"${fake}/next"
+  : >"${fake}/log"
+  write_fake_docker
+  write_fake_builder
+  checkout="${work}/checkout"
+  git init -q -b main "${checkout}"
+  git -C "${checkout}" -c user.name=t -c user.email=t@example.com commit -q \
+    --allow-empty -m first
+  # The tag the tree's image has, and master's.
+  export FAKE_TAG="${NAME_PREFIX}-dev:aaaaaaaaaaaa"
+  export FAKE_MASTER_TAG="${NAME_PREFIX}-dev:bbbbbbbbbbbb"
+  export FAKE_DOCKER="${fake}" NAME_PREFIX
+  export INSTANCE_BUILD_IMAGE="${fake}/build-image"
+  export HOME="${work}/home" XDG_STATE_HOME="${work}/state"
+  export SOLIBRE_HOLD_POLL=0.1
+  export PATH="${fake}/bin:${PATH}"
+  unset VIBES_GATE_CHECKOUT SOLIBRE_RUN
+}
+
+# Writes the fake docker. It keeps what exists under ${FAKE_DOCKER}: c/<name>/
+# (run, image, id, label.<key>), v/<name>/ (label.<key>), i/<tag>/ (label.<key>).
+# FAKE_CREATE_RACES makes a create find the container made by another creator;
+# FAKE_EXEC_FAILS names a word that fails any exec holding it.
+write_fake_docker() {
+  cat >"${fake}/bin/docker" <<'DOCKER'
+#!/bin/bash
+state="${FAKE_DOCKER}"
+printf '%s\n' "$*" >>"${state}/log"
+
+# Prints the next id.
+next_id() {
+  local n
+  n="$(cat "${state}/next")"
+  printf '%s\n' "$((n + 1))" >"${state}/next"
+  printf 'id-%s\n' "${n}"
+}
+
+# Prints what a --format asks of a folder of labels, or its other fields.
+answer() {
+  local folder="$1" format="$2" key
+  case "${format}" in
+    '{{.State.Running}} {{.Config.Image}}')
+      printf '%s %s\n' "$(cat "${folder}/run")" "$(cat "${folder}/image")"
+      ;;
+    '{{.Id}}') cat "${folder}/id" ;;
+    *'.Labels "'*)
+      key="${format#*\"}"
+      key="${key%\"*}"
+      if [[ -e "${folder}/label.${key}" ]]; then cat "${folder}/label.${key}"; else printf '\n'; fi
+      ;;
+    *) ;;
+  esac
+}
+
+# Reads --format and the name that follows an inspect's options.
+inspect() {
+  local kind="$1" format='' folder
+  shift
+  [[ "$1" != --format ]] || { format="$2"; shift 2; }
+  folder="${state}/${kind}/$1"
+  [[ -d "${folder}" ]] || exit 1
+  answer "${folder}" "${format}"
+}
+
+# Records the labels an argument list gives, in a folder.
+labels() {
+  local folder="$1" arg
+  shift
+  while (($# > 0)); do
+    if [[ "$1" == --label ]]; then
+      printf '%s\n' "${2#*=}" >"${folder}/label.${2%%=*}"
+      shift
+    fi
+    shift
+  done
+}
+
+# Makes a container from the options of a create.
+create() {
+  local name='' arg image=''
+  local -a all=("$@")
+  while (($# > 0)); do
+    [[ "$1" != --name ]] || name="$2"
+    shift
+  done
+  if [[ -d "${state}/c/${name}" ]]; then
+    echo "docker: Conflict. The container name ${name} is already in use" >&2
+    exit 1
+  fi
+  mkdir -p "${state}/c/${name}"
+  image="${all[$((${#all[@]} - 3))]}"
+  printf '%s\n' "${image}" >"${state}/c/${name}/image"
+  printf 'false\n' >"${state}/c/${name}/run"
+  next_id >"${state}/c/${name}/id"
+  labels "${state}/c/${name}" "${all[@]}"
+  printf '%s\n' "${all[*]}" >"${state}/c/${name}/create"
+  for arg in "${all[@]}"; do
+    [[ "${arg}" != seccomp=* ]] || cp -- "${arg#seccomp=}" "${state}/c/${name}/seccomp"
+  done
+  if [[ -n "${FAKE_CREATE_RACES:-}" ]]; then
+    rm -rf "${state}/c/${name}"
+    mkdir -p "${state}/c/${name}"
+    printf 'false\n' >"${state}/c/${name}/run"
+    printf '%s\n' "${image}" >"${state}/c/${name}/image"
+    next_id >"${state}/c/${name}/id"
+    echo "docker: Conflict. The container name ${name} is already in use" >&2
+    exit 1
+  fi
+  printf '%s\n' "${name}"
+}
+
+case "$1" in
+  container)
+    case "$2" in
+      inspect) shift 2; inspect c "$@" ;;
+      rm)
+        shift 2
+        [[ "$1" != -f ]] || shift
+        [[ -d "${state}/c/$1" ]] || exit 1
+        rm -rf "${state}/c/$1"
+        ;;
+      ls)
+        for folder in "${state}"/c/*; do
+          [[ -d "${folder}" ]] || continue
+          printf 'container %s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.root" 2>/dev/null)"
+        done
+        ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  volume)
+    case "$2" in
+      inspect) shift 2; inspect v "$@" ;;
+      create)
+        shift 2
+        args=("$@")
+        name="${args[$((${#args[@]} - 1))]}"
+        mkdir -p "${state}/v/${name}"
+        labels "${state}/v/${name}" "$@"
+        printf '%s\n' "${name}"
+        ;;
+      rm) rm -rf "${state}/v/$3" ;;
+      ls)
+        for folder in "${state}"/v/*; do
+          [[ -d "${folder}" ]] || continue
+          printf 'volume %s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.root" 2>/dev/null)"
+        done
+        ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  image)
+    case "$2" in
+      inspect) shift 2; inspect i "$@" ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  create) shift && create "$@" ;;
+  start)
+    [[ -d "${state}/c/$2" ]] || exit 1
+    printf 'true\n' >"${state}/c/$2/run"
+    printf '%s\n' "$2"
+    ;;
+  exec)
+    case " $* " in *" ${FAKE_EXEC_FAILS:-no such words} "*) exit 1 ;; esac
+    # What a step reads on its input is kept, as the stdin of the call.
+    if [[ " $* " == *" -i "* ]]; then
+      cat >"${state}/stdin.$(next_id)"
+    fi
+    [[ " $* " != *" vendor-in-use "* ]] || printf '%s' "${FAKE_VENDOR_IN_USE:-}"
+    # A step's own command is read from the log by the tests, not run.
+    if [[ -n "${FAKE_EXEC_STATUS:-}" && " $* " == *" run "* ]]; then exit "${FAKE_EXEC_STATUS}"; fi
+    ;;
+  *) exit 2 ;;
+esac
+DOCKER
+  chmod +x "${fake}/bin/docker"
+}
+
+# Writes the image builder the tests give Instance in place of
+# scripts/build-image.sh: --print-tag prints FAKE_TAG, or FAKE_MASTER_TAG with
+# --master; a build makes the image with the sandbox labels, unless
+# FAKE_MASTER_BUILD_FAILS says master's does not build, and is logged.
+write_fake_builder() {
+  cat >"${fake}/build-image" <<'BUILDER'
+#!/bin/sh
+master=''
+for arg; do [ "${arg}" != --master ] || master=1; done
+tag="${FAKE_TAG}"
+[ -z "${master}" ] || tag="${FAKE_MASTER_TAG}"
+case " $* " in
+  *" --print-tag "*) printf '%s\n' "${tag}"; exit 0 ;;
+esac
+printf 'build-image %s\n' "$*" >>"${FAKE_DOCKER}/log"
+if [ -n "${master}" ] && [ -n "${FAKE_MASTER_BUILD_FAILS:-}" ]; then
+  echo 'build failed' >&2
+  exit 1
+fi
+mkdir -p "${FAKE_DOCKER}/i/${tag}"
+printf 'SYS_ADMIN,NET_ADMIN\n' >"${FAKE_DOCKER}/i/${tag}/label.org.solibre.capabilities"
+printf '{"defaultAction":"SCMP_ACT_ERRNO"}\n' >"${FAKE_DOCKER}/i/${tag}/label.org.solibre.seccomp"
+printf '%s\n' "${tag}"
+BUILDER
+  chmod +x "${fake}/build-image"
+}
+
+# Runs a script of Bash in the checkout, after sourcing Instance, with the
+# fakes, as a process of its own, so the traps of the cleanup library end it
+# and not the test. The script's own output and status are the test's.
+# Arguments:
+#   The script's text.
+inst() {
+  (cd "${checkout}" && bash -c "set -uo pipefail
+source '${scripts}/lib/instance/instance.bash'
+$1")
+}
+
+# Runs a script as inst does, as a bats run, with stdout and stderr apart.
+run_inst() {
+  run --separate-stderr inst "$1"
+}
+
+# Prints the lines the fake docker logged that start with the words given.
+logged() {
+  grep -E "^$1" "${fake}/log" || true
+}
+
+# Makes an image of the tree's tag, as a build would have.
+have_image() {
+  local tag="${1:-${FAKE_TAG}}"
+  mkdir -p "${fake}/i/${tag}"
+  printf 'SYS_ADMIN,NET_ADMIN\n' >"${fake}/i/${tag}/label.org.solibre.capabilities"
+  printf '{"defaultAction":"SCMP_ACT_ERRNO"}\n' >"${fake}/i/${tag}/label.org.solibre.seccomp"
+}
+
+# Makes a container, running or not, of an image, with labels.
+have_container() {
+  local name="$1" running="$2" image="$3" root="${4:-}"
+  mkdir -p "${fake}/c/${name}"
+  printf '%s\n' "${running}" >"${fake}/c/${name}/run"
+  printf '%s\n' "${image}" >"${fake}/c/${name}/image"
+  printf 'id-%s\n' "${name}" >"${fake}/c/${name}/id"
+  [[ -z "${root}" ]] || printf '%s\n' "${root}" >"${fake}/c/${name}/label.org.solibre.root"
+}
+
+# Makes a work volume with labels.
+have_volume() {
+  local name="$1" root="${2:-}" seed="${3:-none}"
+  mkdir -p "${fake}/v/${name}"
+  [[ -z "${root}" ]] || printf '%s\n' "${root}" >"${fake}/v/${name}/label.org.solibre.root"
+  printf '%s\n' "${seed}" >"${fake}/v/${name}/label.org.solibre.seed"
+}
+
+# Makes the shared instance's container and the store, running the image.
+have_shared() {
+  have_image "${1:-${FAKE_TAG}}"
+  have_container "${SHARED_CONTAINER}" true "${1:-${FAKE_TAG}}"
+  have_volume "${STORE_VOLUME}"
+}

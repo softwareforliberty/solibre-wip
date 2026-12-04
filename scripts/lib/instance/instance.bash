@@ -1,0 +1,289 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # The globals are read by internal/ and by callers.
+#
+# Instance (two-instances design): the host side of the shared instance and of
+# each checkout's instance. Every script and make recipe reaches Docker
+# through it: it ensures the containers, holds the fixed folders of a run, and
+# turns each step into one `docker exec` of the image's step sandbox.
+#
+# Source it from Bash 4.4 or later. A caller opens an instance, runs steps, and
+# the close it registered with cleanup_call ends the run on every exit path.
+# Nothing outside this folder reads internal/: the callers and their tests use
+# this file and scripts/instance alone.
+#
+# Guides: languages/BASH
+# Test: tests/scripts/instance_ensure.bats, instance_shared.bats,
+#   instance_runs.bats (holds and runs), instance_steps.bats,
+#   instance_views.bats, instance_cli.bats
+
+_INSTANCE_LIB="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
+INSTANCE_SCRIPTS="$(cd -- "${_INSTANCE_LIB}/../.." && pwd)"
+readonly _INSTANCE_LIB INSTANCE_SCRIPTS
+# shellcheck source=scripts/instance-name.sh
+source "${INSTANCE_SCRIPTS}/instance-name.sh"
+# shellcheck source=scripts/cleanup.sh
+source "${INSTANCE_SCRIPTS}/cleanup.sh"
+# shellcheck source=scripts/lib/instance/internal/kinds.bash
+source "${_INSTANCE_LIB}/internal/kinds.bash"
+# shellcheck source=scripts/lib/instance/internal/lifecycle.bash
+source "${_INSTANCE_LIB}/internal/lifecycle.bash"
+# shellcheck source=scripts/lib/instance/internal/holds.bash
+source "${_INSTANCE_LIB}/internal/holds.bash"
+# shellcheck source=scripts/lib/instance/internal/shared.bash
+source "${_INSTANCE_LIB}/internal/shared.bash"
+# shellcheck source=scripts/lib/instance/internal/runs.bash
+source "${_INSTANCE_LIB}/internal/runs.bash"
+
+# What open sets, for the steps that follow: the context (the checkout's root,
+# name and container, the kind of tree and its folder), the image, the seed,
+# the run's id, and what the steps see (the view, the tree argument, the vendor
+# folders as <package dir>=<folder>).
+INSTANCE_ROOT='' INSTANCE_NAME='' INSTANCE_KIND='' INSTANCE_TREE=''
+INSTANCE_TREE_DIR='' INSTANCE_CONTAINER='' INSTANCE_TAG='' INSTANCE_H=''
+INSTANCE_SEED='' INSTANCE_RUN='' INSTANCE_VIEW=''
+INSTANCE_TREE_ARG=checkout
+declare -a INSTANCE_VENDOR=()
+# The id this shell's holds are keyed by: its pid and the time it opened.
+INSTANCE_HOLD_ID=''
+# Whether this shell started the run its steps are in, which close then ends,
+# and whether it has registered close.
+_INSTANCE_OWNS_RUN=''
+_INSTANCE_REGISTERED=''
+
+#######################################
+# Prints a message on stderr, prefixed with the script's name.
+# Arguments:
+#   The message.
+#######################################
+instance::err() {
+  printf '%s: %s\n' "${0##*/}" "$*" >&2
+}
+
+# Sets this shell as the owner of a run and finds the context of the folder it
+# is in; it also reaps the holders of this checkout and of the machine whose
+# process is gone, so a killed run's steps, folders and records go at the next
+# command (R16).
+_instance::start() {
+  # One id for all this shell's holds, however many times it opens.
+  [[ "${INSTANCE_HOLD_ID%%.*}" == "$$" ]] || INSTANCE_HOLD_ID="$$.$(date +%s)"
+  INSTANCE_RUN="${INSTANCE_HOLD_ID}"
+  _instance::set_context || return 1
+  _instance::reap_dead
+}
+
+# Fills what the steps need once the checkout's instance runs: the image its
+# container runs, its seed, its vendor folders.
+_instance::fill_from_container() {
+  local state
+  # Its steps are its run's, which close ends.
+  _INSTANCE_OWNS_RUN=1
+  state="$(_instance::container_state "${INSTANCE_CONTAINER}")"
+  INSTANCE_TAG="${state#* }"
+  INSTANCE_H="${INSTANCE_TAG##*:}"
+  INSTANCE_SEED="$(_instance::volume_label "${INSTANCE_CONTAINER}" \
+    "${_INSTANCE_SEED_LABEL}")"
+  _instance::set_vendor
+}
+
+# Opens a command (flow 3): ensures the checkout's instance and makes a folder
+# of its own for the command, with, in a gate copy, its files, and holds its
+# view shared. With --if-running it ensures nothing: it returns 3 unless the
+# checkout's own container already runs, whatever image it has.
+# Arguments:
+#   --if-running, or nothing.
+_instance::open_command() {
+  if [[ "${1:-}" == --if-running ]]; then
+    _instance::open_if_running
+    return
+  fi
+  _instance::ensure_checkout || return 1
+  _instance::fill_from_container
+  case "${INSTANCE_KIND}" in
+    checkout) _instance::empty_folder "scratch/own/${INSTANCE_HOLD_ID}" ;;
+    gate)
+      _instance::empty_folder "scratch/own/${INSTANCE_HOLD_ID}" || return 1
+      _instance::open_view_for_command
+      ;;
+    *) _instance::open_view_for_command ;;
+  esac
+}
+
+# Opens the checkout's instance without making anything: its container is
+# already running or the status is 3 (R5's write hook never builds an image or
+# creates an instance). A copy or child worktree is never one of these.
+_instance::open_if_running() {
+  local state
+  [[ "${INSTANCE_KIND}" == checkout ]] || return 3
+  state="$(_instance::container_state "${INSTANCE_CONTAINER}")"
+  [[ "${state%% *}" == true ]] || return 3
+  _instance::hold container shared "${INSTANCE_CONTAINER}" || return 1
+  _instance::fill_from_container
+}
+
+# Opens a run (flow 3): ensures the checkout's instance, holds and empties the
+# folders the run uses (R26), mounts its view when it is a gate copy's or a
+# child worktree's, and streams a gate copy's files in.
+# Arguments:
+#   --audit, or nothing.
+_instance::open_run() {
+  local audit=''
+  [[ "${1:-}" != --audit ]] || audit=audit
+  _instance::ensure_checkout || return 1
+  _instance::fill_from_container
+  _instance::open_folders "${audit}" || return 1
+  [[ "${INSTANCE_KIND}" != gate ]] || _instance::receive scratch/gate/os
+}
+
+#######################################
+# Opens an instance for this shell, in the folder it is in: finds the context,
+# ensures the instance, registers the shell as a user of its container, and
+# registers close with the cleanup library, which the caller's exit runs. A
+# command started under a run joins it from the Run handle in its environment:
+# it takes no hold and ensures nothing.
+#
+#   run [--audit]       a run of the gate or the audit, which holds and empties
+#                       its folders (--audit: the audit's too).
+#   command [--if-running]
+#                       any other command: make targets, scripts/test-one, ...
+#   shared              the shared instance alone.
+#
+# Opening a run or command in a shell that already opened the shared
+# instance fails: the order of holds is the checkout's first.
+# Globals:
+#   The INSTANCE_ variables (set), SOLIBRE_RUN (set, exported)
+# Returns:
+#   0 once open; 3 for command --if-running when nothing runs; 1 when it
+#   fails; 2 for a usage error.
+#######################################
+instance::open() {
+  local mode="${1:-}"
+  shift || true
+  case "${mode}" in
+    run | command | shared) ;;
+    *)
+      instance::err 'usage: instance::open run [--audit]|command [--if-running]|shared'
+      return 2
+      ;;
+  esac
+  # shellcheck disable=SC2119 # No suffix: no containers here.
+  cleanup_init || return 1
+  if [[ -z "${_INSTANCE_REGISTERED}" ]]; then
+    cleanup_call instance::close
+    _INSTANCE_REGISTERED=1
+  fi
+  if [[ -n "${SOLIBRE_RUN:-}" ]]; then
+    _instance::join
+    [[ "${mode}" == shared ]] || return 0
+  else
+    _instance::start || return 1
+  fi
+  if [[ "${mode}" == shared ]]; then
+    _instance::ensure_shared
+    return
+  fi
+  _instance::check_order container || return 1
+  "_instance::open_${mode}" "$@" || return
+  _instance::export_handle
+}
+
+#######################################
+# Ends what this shell opened, on every exit path: every process of its
+# steps, which the setup ends with the run's records and folders, and every
+# hold it took. Safe to call twice.
+#######################################
+instance::close() {
+  _instance::end_run
+  _INSTANCE_OWNS_RUN=''
+  _instance::release_holds
+}
+
+#######################################
+# Runs one step: one `docker exec` of the step sandbox, with the kind's mounts,
+# capabilities, user and limits. Its exit status is the command's.
+# Arguments:
+#   The kind, [--tty] [--stdin] [--env <k>=<v>]... [--tmp <bytes>[,exec]], --,
+#   then the command.
+#######################################
+instance::step() {
+  _instance::step "$@"
+}
+
+# Removes the checkout's instance, or in a child worktree empties its folder in
+# its parent's work volume (R30). Opens nothing: it needs no instance to run.
+instance::remove() {
+  _instance::start || return 1
+  _instance::remove
+}
+
+# Empties a child worktree's folder in its parent's work volume (R30), and
+# does nothing in any other tree. Opens nothing.
+instance::empty_view() {
+  _instance::start || return 1
+  _instance::empty_view
+}
+
+# Prints `df -Pk /` of the checkout instance, or the shared one's, as the disk
+# floor measures Docker's disk (R37). Opens nothing and creates nothing.
+# Returns:
+#   The command's status; 3 when no instance runs.
+instance::floor_df() {
+  _instance::start || return 1
+  _instance::floor_df
+}
+
+# Empties a folder of the work volume that this run holds (R26).
+# Arguments:
+#   mutants, coverage or reports.
+instance::empty() {
+  case "${1:-}" in
+    mutants | coverage | reports) _instance::empty_folder "$1" ;;
+    *)
+      instance::err 'empty: mutants, coverage or reports'
+      return 2
+      ;;
+  esac
+}
+
+# Prints the vendor folders the steps running in a checkout's container see.
+# It opens and creates nothing.
+# Arguments:
+#   The checkout name, or nothing for the folder's own.
+instance::vendor_in_use() {
+  local name="${1:-}"
+  if [[ -z "${name}" ]]; then
+    _instance::set_context || return 1
+    name="${INSTANCE_NAME}"
+  fi
+  _instance::vendor_in_use "$(instance_container "${name}")"
+}
+
+# Prints the id of the context's dev image, for the unit tests' pass records.
+instance::image_id() {
+  _instance::image_id
+}
+
+# Prints each container and volume of the project: its kind, name and the
+# folder its label names (for prune).
+instance::project_names() {
+  _instance::project_names
+}
+
+# Removes a checkout instance's container and volume (for prune and
+# check-cleanup), never the shared instance's or a name this project does not
+# form.
+# Arguments:
+#   The checkout name.
+instance::remove_checkout() {
+  _instance::remove_checkout "$1"
+}
+
+# Runs the sandbox tests in the checkout's container, or with --shared in the
+# shared one. Arguments: --shared, or nothing, then the tests' options.
+instance::sandbox_tests() {
+  local container="${INSTANCE_CONTAINER}"
+  if [[ "${1:-}" == --shared ]]; then
+    container="${SHARED_CONTAINER}"
+    shift
+  fi
+  _instance::sandbox_tests "${container}" "$@"
+}

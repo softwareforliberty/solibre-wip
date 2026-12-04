@@ -33,13 +33,13 @@ teardown() {
   rm -rf "${work}"
 }
 
-@test "the image targets run the floor with the image, then the image builder" {
+@test "the image targets run the floor, which measures the host's disk, then the image builder" {
   local target
   for target in docker-image docker-build; do
     run make -n "${target}"
     [[ "${status}" -eq 0 ]]
-    [[ "${lines[0]}" == "sh scripts/disk-floor.sh myfoss-os-dev" ]]
-    [[ "${lines[1]}" == "sh scripts/build-image.sh myfoss-os-dev"* ]]
+    [[ "${lines[0]}" == "sh scripts/disk-floor.sh" ]]
+    [[ "${lines[1]}" == "sh scripts/build-image.sh"* ]]
   done
 }
 
@@ -86,12 +86,13 @@ teardown() {
 }
 
 # Covers: shared-store R3, R34
-@test "trim-store never reaches the floor, the image builder or the vendor fill" {
+@test "trim-store never reaches the floor or the vendor fill, and asks the image builder only for the tag" {
   run make -n trim-store
   [[ "${status}" -eq 0 ]]
   [[ "${output}" != *disk-floor* ]]
-  [[ "${output}" != *build-image* ]]
   [[ "${output}" != *fill-vendor* ]]
+  [[ "${output}" != *docker-image* ]]
+  [[ "${output}" == *'"$(sh scripts/build-image.sh --quiet)"'* ]]
   run make trim-store
   [[ ! -s "${FLOOR_LOG}" ]]
 }

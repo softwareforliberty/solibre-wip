@@ -14,6 +14,10 @@ setup() {
   printf 'gitdir: elsewhere\n' >"${work}/linked/.git"
   mkdir "${work}/main/.git"
   suffix="$(sh "${repo}/scripts/checkout-suffix.sh" "${work}/linked")"
+  # What the recipes pass docker as the image: the recipe shell's own
+  # question to the image builder, which make -n prints and does not ask.
+  # shellcheck disable=SC2016 # The recipe's shell expands it, never this one.
+  image='"$(sh scripts/build-image.sh --quiet)"'
 }
 
 teardown() {
@@ -58,11 +62,11 @@ make_in() {
   make_in linked build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"sh scripts/build-image.sh myfoss-os-dev${suffix} --quiet"* ]]
+  [[ "${output}" == *"sh scripts/build-image.sh --quiet"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj "* ]]
   [[ "${output}" == *"$(mount_of kernel/org.a) "* ]]
   [[ "${output}" == *"$(mount_of libs/org.b) "* ]]
-  [[ "${output}" == *" myfoss-os-dev${suffix} sh -c "* ]]
+  [[ "${output}" == *" ${image} sh -c "* ]]
 }
 
 # Covers: gate-speed R15
@@ -82,10 +86,10 @@ make_in() {
   make_in main build
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"sh scripts/build-image.sh myfoss-os-dev --quiet"* ]]
+  [[ "${output}" == *"sh scripts/build-image.sh --quiet"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
   [[ "${output}" == *"$(mount_of kernel/org.a) "* ]]
-  [[ "${output}" == *" myfoss-os-dev sh -c "* ]]
+  [[ "${output}" == *" ${image} sh -c "* ]]
 }
 
 # Covers: shared-store R11
@@ -107,7 +111,7 @@ make_in() {
 
   [[ "${output}" == *"$(mount_of libs/org.b)"* ]]
   [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *" myfoss-os-dev${suffix} /bin/bash"* ]]
+  [[ "${output}" == *" ${image} /bin/bash"* ]]
 }
 
 # Covers: parallel-checkouts R6
@@ -143,7 +147,7 @@ make_in() {
   make_in linked vendor
 
   [[ "${status}" -eq 0 ]]
-  fill="sh scripts/fill-vendor.sh myfoss-os-dev${suffix}"
+  fill="sh scripts/fill-vendor.sh ${image}"
   fill+=" vendor/kernel/org.a $(folder_of kernel/org.a)"
   fill+=" vendor/libs/org.b $(folder_of libs/org.b)"
   [[ "${lines[*]}" == *"${fill}"* ]]
@@ -153,30 +157,30 @@ make_in() {
 # Covers: shared-store R10
 @test "a main checkout and a linked one with the same get.sh name the same folders" {
   make_in linked vendor
-  linked_fill="${output#*fill-vendor.sh myfoss-os-dev"${suffix}" }"
+  linked_fill="${output#*fill-vendor.sh "${image}" }"
   make_in main vendor
-  [[ "${output}" == *"fill-vendor.sh myfoss-os-dev ${linked_fill}" ]]
+  [[ "${output}" == *"fill-vendor.sh ${image} ${linked_fill}" ]]
 }
 
 # Covers: parallel-checkouts R15
-@test "clean in a linked worktree removes build, its build volume and its image" {
+@test "clean in a linked worktree removes build and its build volume, and no image" {
   make_in linked clean
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"rm -rf build"* ]]
   [[ "${output}" == *"docker volume rm myfoss-os-build-obj${suffix}"* ]]
-  [[ "${output}" == *"docker image rm myfoss-os-dev${suffix}"* ]]
+  [[ "${output}" != *"image rm"* ]]
 }
 
 # Covers: gate-speed R8
-@test "clean removes the gate container, before the image it runs" {
+@test "clean removes the gate container" {
   make_in linked clean
-  [[ "${output}" == *"docker container rm -f myfoss-os-gate${suffix}"*"docker image rm myfoss-os-dev${suffix}"* ]]
+  [[ "${output}" == *"docker container rm -f myfoss-os-gate${suffix}"* ]]
   make_in main clean
   [[ "${output}" == *"docker container rm -f myfoss-os-gate"* ]]
 }
 
-# Covers: parallel-checkouts R15
+# Covers: two-instances R6
 @test "clean in a main checkout removes the build volume and no image" {
   make_in main clean
 

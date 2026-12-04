@@ -53,11 +53,18 @@ migrated.
 - What any test checks, and what the store, its keys and its cap do
   (shared-store), except where this spec says.
 - Vibe 6's work on `vibe/desktop`.
+- A time limit on a step: none, as today, so a hung step blocks its run
+  as a hung container does now. Today's containers have none, and a
+  limit long enough for the slowest check (the audit's mutation tests)
+  would catch little else.
 
 ## Definitions
 
-- **Checkout name:** `main` for the main checkout; for a linked worktree, its
-  suffix (`scripts/checkout-suffix.sh`) without the leading `-`, such as
+- **Checkout name:** for the main checkout, `main-<hash6>`, `<hash6>`
+  hashing its folder's resolved path as `scripts/checkout-suffix.sh` does a
+  linked worktree's, such as `main-1a2b3c`, so each clone's main checkout
+  has its own; for a linked worktree, its suffix
+  (`scripts/checkout-suffix.sh`) without the leading `-`, such as
   `better-infra-1a2b3c`.
 - **Instance, shared instance, checkout instance, seed tree, step, sandbox,
   gate copy, child worktree, parent checkout, work volume:** see the
@@ -97,21 +104,42 @@ migrated.
   running another image replaces it (R4). With no `master`, it runs the
   image of the checkout that creates it, and a later run that finds a
   `master` replaces it only when `master`'s `<h>` differs from the image's.
+  When `master`'s image fails to build and a shared container exists, the
+  run keeps that container on the image it runs, printing `shared
+  instance: master's image does not build; keeping <tag>` once, and goes
+  on; with no shared container it fails. No setting points `master` at
+  another commit. The one exception: when `master` head's `docker/instance/`
+  lacks `capabilities` or `seccomp.json`, the inputs of the sandbox labels
+  `org.solibre.capabilities` and `org.solibre.seccomp` (R6), which happens
+  only while `master` predates this task, `master`'s image is not built
+  and the shared instance runs the image of the run's tree instead (R4's:
+  a child worktree's or gate copy's own), printing `shared
+  instance: master's image predates instances; using <tag>` once, and the
+  seed tree starts empty (R9).
 - **R2:** A checkout's instance is the container
   `softwareforliberty-solibre-os-<checkout name>` and the volume of the
   same name, its work volume. Its container runs with `--network none`, and
   mounts the checkout's folder, its work volume and the store, and nothing
   of another checkout. A step's `/os` is the checkout's folder, a child
   worktree's (R14) or a gate copy's (R12); a gate copy's files reach the
-  instance without replacing its container.
+  instance without replacing its container. Its container and work volume
+  each name, in a label set when they are created, the checkout's folder
+  they belong to, as its resolved path (the path the checkout name
+  hashes). A script or make target that finds its checkout name's
+  container or work volume labelled with another folder, such as a
+  checkout's whose path hashes the same, neither uses, replaces nor removes it: it prints
+  `instance: <name> belongs to <folder>; make prune-checkouts removes it
+  once that folder is gone` and exits 1, having run no step and changed
+  nothing of the checkout's own (`make clean` keeps its `build/`).
 - **R3:** A script or make target that needs an instance whose container is
   missing creates it, and the shared instance first when that's missing;
   one whose container is stopped, such as after Docker Desktop restarts, is
   started again with its volume as it was. Two runs that need a missing
   instance at once both go on, with one container.
 - **R4:** A container is replaced only when the image it runs is not the
-  image its checkout's Dockerfile builds now (R6), or for the shared
-  instance `master`'s (R1, R6), and a replacement keeps
+  image the Dockerfile of the run's tree builds now (R6): the checkout's,
+  or a child worktree's or gate copy's own (R15), or for the shared
+  instance the image R1 names (R6), and a replacement keeps
   its volume. Nothing else creates, replaces or removes an instance's
   container or volume but R30 to R32.
 - **R5:** No script, make target or step creates any container or volume
@@ -128,8 +156,8 @@ migrated.
   `softwareforliberty-solibre-os-dev:<h>`, where `<h>` is the first 12 hex
   digits of the SHA-256 of those inputs. Checkouts whose inputs match share
   one image; a checkout that changes them builds its own. When a run needs
-  the shared instance and no image of `master`'s `<h>` exists,
-  `scripts/build-image.sh` builds it first, the same way, from `master`
+  the shared instance and no image of `master`'s `<h>` exists, outside
+  R1's exception, `scripts/build-image.sh` builds it first, the same way, from `master`
   head's Dockerfile and `docker/` (`git archive`), never the checkout's
   files. A dev image no
   instance's container runs any more is removed when the next image is
@@ -150,14 +178,16 @@ migrated.
   measured size.
 - **R9:** When a checkout instance is created and the store has no seed
   tree of `master`'s head commit, the shared instance builds one from that
-  commit, with the image it runs (R1), before the new instance's first step
+  commit, with the image it runs (R1) and by that commit's own recipe, its
+  Makefile's `_seed` target, before the new instance's first step
   runs; a run needing the same seed tree meanwhile waits as R16 says.
   The build is offline: one step in a sandbox (R17) with no network,
   which sees the commit's files at `/os`, the vendor folders of its pins
   read-only and the store as a `make build` step of a checkout does
   (R20); a build that needs the network fails, as in a checkout. Vendor
   fetches for it run before it, as R7 says. When
-  there is no `master`, or its seed tree's build fails, the instance starts
+  there is no `master`, its head has no `_seed` target, R1's exception
+  applies, or its seed tree's build fails, the instance starts
   on an empty lower layer, printing `no seed tree of master: <reason>;
   starting empty` once, and its first build takes what it can from the
   store; R10 then doesn't apply, and no seed tree is published. A seed tree
@@ -170,7 +200,9 @@ migrated.
 - **R10:** A new checkout instance downloads nothing and builds nothing the
   store has. Acceptance: on the seed tree's commit, its first `make build`
   compiles no object and builds no target build, and its first
-  `scripts/check --all` compiles no test object.
+  `scripts/check --all`, and the first `scripts/check` of a gate copy of
+  that commit, build nothing: no object, test object, library or generated
+  header.
 - **R11:** A step sees each vendor folder of its checkout's pins read-only
   at `/os/<package dir>/src`, and `tidy-cache/` writable at `/tidy-cache`,
   where shared-store R10 and R48 mount them. A change of the checkout's
@@ -199,14 +231,19 @@ migrated.
   then sees of a changing file is undefined, but nothing crashes.
 - **R15:** A child worktree's run creates no container, volume or image
   when its parent's instance runs and its Dockerfile builds the image that
-  instance runs. Otherwise it creates or replaces only its parent's (R3,
-  R4).
+  instance runs, and the shared instance runs the image R1 names for it.
+  Otherwise it creates or replaces only its parent's instance and the
+  shared instance's container (creating the shared instance's volume too
+  when it is missing, R3), and builds only its own tree's image and
+  `master`'s (R1, R3, R4, R6).
 - **R16:** When a run needs a fixed folder another run is using, or needs
   its instance's container replaced while another command's steps (any
   step, `make shell` included) run in it,
-  or needs a seed tree being built (R9), it prints `waiting for <what>: in
-  use by <script> (pid <n>)` once, where `<what>` is the folder, container
-  or seed tree and `<script>` and `<n>` are the other run's, and goes on
+  or needs a seed tree being built (R9), or an image another run is
+  building or a container another run is creating, it prints `waiting for
+  <what>: in use by <script> (pid <n>)` once, where `<what>` is the
+  folder's path, the container's name, `seed tree <commit>`, `the seed
+  trees` (while one is pruned) or `the dev images`, and `<script>` and `<n>` are the other run's, and goes on
   once that run lets it go. A holder whose process is no longer running,
   such as after `kill -9`, a closed terminal or a Docker Desktop restart,
   has let it go, and the folder is emptied as R26 says. Acceptance: a run
@@ -329,16 +366,19 @@ migrated.
 ### Fixed folders
 
 - **R26:** A work volume holds only the folders `obj/`, `scratch/`,
-  `mutants/`, `coverage/`, `reports/`, `gate/`, `audit/` and `check-all/`,
-  and the sandbox's own files. A run here is a `scripts/check` or
+  `mutants/`, `coverage/`, `reports/`, `gate/`, `audit/`, `check-all/` and
+  `cppcheck/`, and the sandbox's own files. A run here is a `scripts/check` or
   `scripts/audit` run. Each kind of run uses its own folders:
   a run in the checkout itself `obj/` and `scratch/checkout/`; a gate copy
-  `gate/` and `scratch/gate/`; a check-all worktree `check-all/` and
+  `gate/`, `scratch/gate/` and `cppcheck/`, which its steps see as
+  `/os/build/cppcheck`, cppcheck's cache (gate-speed R2); a check-all worktree `check-all/` and
   `scratch/check-all/`; an audit worktree `audit/` and `scratch/audit/`;
   and an audit, wherever it runs, also `mutants/`, `coverage/` and
-  `reports/`. A run empties each folder it uses but `obj/` when it starts,
-  and holds it (R16) until it ends; `obj/` is the checkout's build tree,
-  never emptied or held, and gone only with the volume (R30). So a gate run never waits for
+  `reports/`. A run empties each folder it uses but `obj/` and `cppcheck/`
+  when it starts, and holds it (R16) until it ends; `obj/` is the
+  checkout's build tree, never emptied or held, and gone only with the
+  volume (R30), and `cppcheck/`, held with `gate/`, is kept until the
+  volume goes. So a gate run never waits for
   an audit or check-all run, nor they for it. Every other command (make
   targets, `make shell`, `scripts/test-one`, `scripts/tidy-one`) holds no
   fixed folder: it uses `obj/` as today, and a scratch folder of its own
@@ -366,8 +406,11 @@ migrated.
   its `build/`, empty its folder in the parent's work volume, and remove
   nothing on Docker.
 - **R31:** `make prune-checkouts` removes the container and volume of each
-  checkout instance whose checkout name is no live worktree's of this
-  repository, each seed tree no instance uses, and vendor folders as
+  checkout instance whose labelled folder (R2) is no live checkout's, of
+  any clone: the folder is gone, or is no longer the top of a git
+  worktree whose checkout name is the instance's; one with no such label
+  goes when its checkout name is no live worktree's of this repository.
+  It also removes each seed tree no instance uses, and vendor folders as
   shared-store R36 says but that a vendor folder in use is one a running
   step sees or one in the pins of a live checkout, printing
   `container <name>`, `volume <name>` and `seed <commit>` for each. When
@@ -551,28 +594,34 @@ migrated.
 | --- | --- |
 | `softwareforliberty-solibre-os-shared` | the shared instance's container |
 | `softwareforliberty-solibre-os-store` | the shared instance's volume, the store, with its seed trees at `seed/<commit>/` and root filesystems at `amd64/<h>/` |
-| `softwareforliberty-solibre-os-<checkout name>` | a checkout instance's container and its work volume, such as `softwareforliberty-solibre-os-main` |
+| `softwareforliberty-solibre-os-<checkout name>` | a checkout instance's container and its work volume, such as `softwareforliberty-solibre-os-main-1a2b3c` |
 | `softwareforliberty-solibre-os-dev:<h>` | the dev image (R6) |
 | `softwareforliberty-solibre-os-dev-amd64:<h>` | the amd64 image (R38) |
 
 **Work volume folders:** `obj/` (the build tree's upper layer), `scratch/`
 (steps' disk scratch, a folder per kind of run, and `own/` for other
 commands), `mutants/`, `coverage/`,
-`reports/`, `gate/`, `audit/`, `check-all/` (R26).
+`reports/`, `gate/`, `audit/`, `check-all/`, `cppcheck/` (R26).
 
 **Settings:** `MULL_JOBS` is gone. Every other setting and command keeps
-its form; `scripts/migrate-store` is gone.
+its form, and none is added; `scripts/migrate-store` is gone. The
+Makefile gains `_seed` (R9), an internal target the seed build runs, not
+for developers.
 
-**Messages:** R31's lines; R16's line; R9's `no seed tree of master` line;
+**Messages:** R31's lines; R16's line; R2's `belongs to` line; R9's `no
+seed tree of master` line;
+R1's `shared instance: master's image does not build` and `shared
+instance: master's image predates instances` lines;
 R45's release line; every other script keeps its output
 where a test matches it.
 
 ## Quality requirements
 
-- **Q1:** With the shared instance up and one checkout's instance created,
-  `scripts/check --all` and then `scripts/audit` leave exactly 3 containers
-  and 3 volumes of the project, and `docker events` over both runs shows no
-  creation event.
+- **Q1:** With the shared instance up, one checkout's instance created and
+  no other instance, `scripts/check --all` and then `scripts/audit`, run
+  from that checkout through vibes' check-all and audit worktrees (R13),
+  leave exactly 2 containers and 2 volumes of the project, and `docker
+  events` over both runs shows no creation event.
 - **Q2:** Creating a second checkout's instance writes at most 50 MB to
   Docker's disk, and its first `make build` on the seed tree's commit at
   most 500 MB to its work volume; both are measured and reported, with
@@ -590,8 +639,21 @@ where a test matches it.
   Linux VM; GNU Make 3.81 on the host and 4.3 in the image.
 - POSIX sh and Bash as the scripts use today; `bwrap` and `setpriv` from
   Ubuntu 24.04's packages, pinned as the Dockerfile pins the rest.
-- The Dockerfile's bumped `libssl-dev` and `fdisk` pins are committed
-  first, on their own.
+- The Dockerfile's bumped `libssl-dev` and `fdisk` pins are on `master`
+  since `8da068cb`, so `master`'s image builds; for a `master` whose image
+  doesn't build, R1's fallback is the rule.
+- `master` has neither `_seed` nor `docker/instance/` until this task is
+  on it, so in this repository the shared instance runs under R1's
+  exception and checkouts start empty; the gate, the audit, Q1, Q3, Q4
+  and R25 run here as usual. R9's seed build, R10 and Q2 are verified, as
+  the task's last measurement, in two linked worktrees of a scratch clone
+  of this repository whose `master` is the task's head: the first worktree's instance builds and
+  publishes the seed tree, Q2 is measured on the second's, created after,
+  and R10 on either. The user's `master` is never moved for it. Both
+  worktrees' instances are removed by `make clean` after, their seed tree
+  by the next prune (R31), and the scratch clone is deleted; the user's
+  next run in this repository puts the shared instance back on the image
+  R1 names (R4).
 - Check `df -h /System/Volumes/Data` before heavy runs; run check-all and
   the audit one at a time.
 - The gate, the audit and `make run` pass at the end; the gate at every
@@ -606,10 +668,11 @@ where a test matches it.
 - `bin/rules-bite` sets `VIBES_GATE_CHECKOUT` (commit-gate skill, "Checking
   a copy"), so its copies are gate copies (R12).
 - `make run` and `make run-direct` keep running QEMU on the host.
-- The shared container needs nothing of a checkout's own image (R1): it
-  fetches with `get.sh`'s tools, and R45 and R46 run `master`'s apt and
-  scanners, with R45's release check catching a base the checkout
-  changed.
+- Once this task is on `master`, the shared container needs nothing of a
+  checkout's own image (R1): it fetches with `get.sh`'s tools, and R45
+  and R46 run `master`'s apt and scanners, with R45's release check
+  catching a base the checkout changed. Before then it runs the run's
+  tree's image under R1's exception.
 
 ## Open questions
 
@@ -634,7 +697,29 @@ None.
 | 2026-12-04 | Definitions, R45, R46 | New term Shared scratch folder (the shared container's own file system, never the store, removed on every exit path); R45's apt state and R46's saved image archive live in one | spec-reviewer 1, spec round 6 |
 | 2026-12-04 | R46, Assumptions | The scanners are those of the image the shared instance runs, `master`'s; the Assumption on the shared container's image covers R45 and R46 | spec-reviewer 2, spec round 6 |
 | 2026-12-04 | R43 | The dev-image-scan entry names R5's `<current>`, `-` and failure rule that R45 changes; the parallel-checkouts entry names its out-of-scope `checkout-id.sh` line, overtaken by R44 | project-docs-reviewer 1 and 2, design round 2 |
-| 2026-12-04 | R17 | The shared container's sandbox tests join the processes that hold `CAP_SYS_ADMIN`, running only image code | spec-reviewer 1, spec round 7: they start `seed` steps, so run the setup |
-| 2026-12-04 | R9, R17, R25 | The seed tree is built offline, as a sandboxed step of the shared instance with no network; the shared container gains the checkout containers' capabilities and seccomp profile, and its other steps hold only Docker's default set; sandbox tests for both | The user's answer to spike open question 2 (security-reviewer 2, spike round 1): no build runs with the network |
+| 2026-12-04 | R1, Interfaces, Constraints | When `master`'s image fails to build, a running shared container is kept on its image with a new line, and a run with none fails; no setting redirects `master`; R1 and R9 hold only once the pin bump is on `master` | spec-reviewer 12 and architecture-reviewer 3, spike round 1 (the spike's `SOLIBRE_MASTER_REF`) |
+| 2026-12-04 | R4 | The image a container must run is the Dockerfile's of the run's tree, a child worktree's or gate copy's own, matching R15 | architecture-reviewer 2, spike round 1 |
+| 2026-12-04 | R9 | The seed tree is built by the commit's own `_seed` recipe; a `master` without one starts checkouts empty | architecture-reviewer 1, spike round 1: a caller's recipe made a seed tree depend on who built it |
+| 2026-12-04 | R10 | The acceptance also covers a gate copy's first `scripts/check`, and libraries and generated headers | performance-reviewer 3, spike round 1 |
 | 2026-12-04 | R19, R25 | A step's `/tmp` allows device nodes, with a sandbox test | spec-reviewer 14, spike round 1: bwrap's own `/tmp` is `nodev` |
 | 2026-12-04 | R20, R25 | A step with a writable store sees `seed/` and `amd64/` read-only, with a sandbox test | security-reviewer 1, spike round 1 |
+| 2026-12-04 | R26, Interfaces | New work volume folder `cppcheck/`, a gate copy's cppcheck cache, kept between runs | performance-reviewer 2, spike round 1 |
+| 2026-12-04 | Q1 | 2 containers and 2 volumes, the check-all and audit worktrees using the checkout's instance | spec-reviewer 13, spike round 1: 3 contradicted R13 |
+| 2026-12-04 | Scope | No time limit on a step, as today, now out of scope | The user's answer to spike open question 1 (spec-reviewer 17, architecture-reviewer 4, spike round 1) |
+| 2026-12-04 | R9, R17, R25 | The seed tree is built offline, as a sandboxed step of the shared instance with no network; the shared container gains the checkout containers' capabilities and seccomp profile, and its other steps hold only Docker's default set; sandbox tests for both | The user's answer to spike open question 2 (security-reviewer 2, spike round 1): no build runs with the network |
+| 2026-12-04 | R17 | The shared container's sandbox tests join the processes that hold `CAP_SYS_ADMIN`, running only image code | spec-reviewer 1, spec round 7: they start `seed` steps, so run the setup |
+| 2026-12-04 | Constraints | R9's seed build, R10 and Q2 are verified before merge in a linked worktree of a scratch clone whose `master` is the task's head | spec-reviewer 2, spec round 7: `master` has no `_seed` until the task is on it |
+| 2026-12-04 | Constraints | The pin bump is on `master` since `8da068cb`; R1's fallback covers a `master` whose image doesn't build | spec-reviewer 3, spec round 7 |
+| 2026-12-04 | Interfaces | Names `_seed` as an internal make target this task adds | spec-reviewer 4, spec round 7 |
+| 2026-12-04 | R1, R4, R9, Interfaces | Bootstrap exception: a `master` image without the sandbox labels gives way to the run's tree's image, with a new line, and the seed tree starts empty; R4 names R1's image | spec-reviewer 1, spec round 8 (`master` predates the sandbox): the user's answer to Q22, option A |
+| 2026-12-04 | Constraints, Assumptions | The gate, audit, Q1, Q3, Q4 and R25 run in this repository under R1's exception; only R9's seed build, R10 and Q2 move to the scratch clone; the Assumption on the shared container's image holds once the task is on `master` | spec-reviewer 1, spec round 8; the user's answer to Q21 |
+| 2026-12-04 | Constraints | Two linked worktrees, Q2 on the instance created after the seed tree is published | spec-reviewer 2, spec round 8 |
+| 2026-12-04 | Constraints | The scratch clone is deleted after, and the next run here puts the shared instance back on R1's image | spec-reviewer 3, spec round 8 |
+| 2026-12-04 | R1, R15 | Under R1's exception a child worktree's or gate copy's run gives the shared container its own tree's image; R15 lets a child's run replace the shared instance's container and build its own tree's image and `master`'s | spec-reviewer 1, spec round 9: R15 contradicted R1, R4 and R6 |
+| 2026-12-04 | R1, R6, R9, Constraints | R1's exception is read from `master` head's `docker/instance/capabilities` and `seccomp.json`, the labels' inputs, so `master`'s image is not built under it; R6 and R9 refer to the exception | spec-reviewer 2, spec round 9: `master`'s image was built only to read its labels, then collected |
+| 2026-12-04 | R15 | A child's run may also create the shared instance's volume when it is missing, as R3 says | spec-reviewer 1, spec round 10 |
+| 2026-12-04 | R2, Interfaces, Open questions | A checkout instance's container and work volume are labelled with their checkout's folder, and an instance labelled with another folder is neither used, replaced nor removed, with a new `belongs to` line; Q23 asks whether a main checkout's name carries a hash of its path | spec-reviewer 5 and architecture-reviewer 1, spike round 2 (the spike's scratch clone took the main checkout's `-main` names) |
+| 2026-12-04 | R31 | Prune judges a checkout instance by its labelled folder, so a prune in one clone never removes another clone's live checkout's instance (R33) | spec-reviewer 5 and architecture-reviewer 1, spike round 2: names alone are this repository's worktrees only |
+| 2026-12-04 | R16 | `<what>` is a folder's path, a container's name, `seed tree <commit>`, `the seed trees` or `the dev images`, covering the machine's holds | spec-reviewer 10, spike round 2 |
+| 2026-12-04 | Definitions, R2, Interfaces, Constraints, Open questions | A main checkout's name is `main-<hash6>`, hashing its folder's path as `checkout-suffix.sh` does a linked worktree's, so each clone's main checkout has its own instance; R2's label check stays as a guard against a hash collision; Q23 removed | The user's answer to Q23, spike round 2 |
+| 2026-12-04 | R2 | The `org.solibre.root` label holds the folder's resolved path, as the checkout name hashes; a refusal changes nothing of the checkout's own, so `make clean` keeps `build/` | spec-reviewer 1 and 2, spec round 11 |

@@ -1,0 +1,349 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # The globals are read by instance.bash.
+#
+# The lifecycle of the instances' containers and volumes (R1 to R6): the one
+# place that creates, starts, replaces, removes and lists them, and that reads
+# what labels they carry.
+#
+# Guides: languages/BASH
+
+# Where the setup is in every container.
+readonly _INSTANCE_SANDBOX=/usr/local/libexec/solibre/step-sandbox
+
+# The label of a container and a work volume that names the folder of the
+# checkout they belong to, and the work volume's that names its seed.
+readonly _INSTANCE_ROOT_LABEL=org.solibre.root
+readonly _INSTANCE_SEED_LABEL=org.solibre.seed
+
+#######################################
+# Runs the image builder of the context's tree, which names the image of that
+# tree's Dockerfile and docker/ and builds it. INSTANCE_BUILD_IMAGE names
+# another builder, for the tests.
+# Globals:
+#   INSTANCE_BUILD_IMAGE, INSTANCE_TREE_DIR
+# Arguments:
+#   The builder's options.
+#######################################
+_instance::build_image() {
+  sh "${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}" "$@"
+}
+
+# Prints "<running> <image>" of a container, or nothing when there is none.
+# Arguments:
+#   The container's name.
+_instance::container_state() {
+  docker container inspect --format '{{.State.Running}} {{.Config.Image}}' \
+    "$1" 2>/dev/null || true
+}
+
+# Prints the id of a container, or nothing when there is none.
+# Arguments:
+#   The container's name.
+_instance::container_id() {
+  docker container inspect --format '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+# Prints a label of a container, or nothing. Arguments: the name, the label.
+_instance::container_label() {
+  docker container inspect --format "{{index .Config.Labels \"$2\"}}" "$1" \
+    2>/dev/null || true
+}
+
+# Succeeds when a volume exists. Arguments: the name.
+_instance::volume_exists() {
+  docker volume inspect "$1" >/dev/null 2>&1
+}
+
+# Prints a label of a volume, or nothing. Arguments: the name, the label.
+_instance::volume_label() {
+  docker volume inspect --format "{{index .Labels \"$2\"}}" "$1" \
+    2>/dev/null || true
+}
+
+# Succeeds when an image of the tag exists. Arguments: the tag.
+_instance::image_exists() {
+  docker image inspect "$1" >/dev/null 2>&1
+}
+
+#######################################
+# Prints the options that give a container its capabilities and seccomp
+# profile, one a line, from its image's labels alone (R17, record 0007): the
+# host reads no file of docker/instance/. The profile is written to the file
+# given, which lies in the run's cleanup folder.
+# Arguments:
+#   The image's tag, the file for the profile.
+# Returns:
+#   1 when the image has no such labels.
+#######################################
+_instance::label_options() {
+  local caps cap
+  caps="$(docker image inspect --format \
+    '{{index .Config.Labels "org.solibre.capabilities"}}' "$1")" || return 1
+  [[ -n "${caps}" ]] || return 1
+  docker image inspect --format \
+    '{{index .Config.Labels "org.solibre.seccomp"}}' "$1" >"$2" || return 1
+  [[ -s "$2" ]] || return 1
+  IFS=, read -ra caps <<<"${caps}"
+  for cap in "${caps[@]}"; do
+    printf '%s\n%s\n' --cap-add "${cap}"
+  done
+  printf '%s\n%s\n' --security-opt "seccomp=$2"
+  printf '%s\n%s\n' --security-opt no-new-privileges
+}
+
+# Creates a volume, the one place that does. Another creator's volume of the
+# name is not a failure: it is theirs and ours.
+# Arguments:
+#   The volume's name, then the options of docker volume create, its labels.
+_instance::create_volume() {
+  local name="$1"
+  shift
+  docker volume create "$@" "${name}" >/dev/null 2>&1 \
+    || _instance::volume_exists "${name}"
+}
+
+#######################################
+# Creates the container when it is missing, from the image of the tag with the
+# image's labelled capabilities and profile, and starts it when it does not
+# run. A name conflict, which another creator's container makes, is not a
+# failure: the container is then theirs and ours.
+# Globals:
+#   CLEANUP_DIR
+# Arguments:
+#   The tag, the name, its state ("<running> <image>" or nothing), then the
+#   options of docker create that are the kind's own.
+#######################################
+_instance::create_start() {
+  local tag="$1" name="$2" state="$3" profile labelled
+  local -a options
+  shift 3
+  if [[ -z "${state}" ]]; then
+    profile="$(mktemp "${CLEANUP_DIR:?}/seccomp.XXXXXX")" || return 1
+    if ! labelled="$(_instance::label_options "${tag}" "${profile}")"; then
+      instance::err "image ${tag} has no sandbox labels"
+      return 1
+    fi
+    mapfile -t options <<<"${labelled}"
+    docker create --init --name "${name}" "${options[@]}" \
+      -e PYTHONDONTWRITEBYTECODE=1 "$@" "${tag}" sleep infinity \
+      >/dev/null 2>&1 || [[ -n "$(_instance::container_state "${name}")" ]] \
+      || return 1
+    rm -f -- "${profile}"
+    state="$(_instance::container_state "${name}")"
+  fi
+  [[ "${state%% *}" == true ]] || docker start "${name}" >/dev/null || return 1
+}
+
+#######################################
+# Builds the image of a tag when it is missing, then creates, starts or
+# replaces the container, all under the machine's image hold, so no run
+# removes an image another is about to make a container from. The profile's
+# functions say what is the kind's own: its prepare (the volume), its build
+# of the image and its first setup.
+# Arguments:
+#   The profile, the container's name, the tag, then the options of docker
+#   create.
+#######################################
+_instance::make_container() {
+  local profile="$1" name="$2" tag="$3" state status=0
+  shift 3
+  _instance::hold image exclusive 'the dev images' || return 1
+  # The image first: a container that runs another one is removed only once
+  # this one is there, so one whose replacement does not build is kept.
+  "${profile}_prepare" \
+    && { _instance::image_exists "${tag}" || "${profile}_build" >/dev/null; } \
+    && {
+      state="$(_instance::container_state "${name}")"
+      if [[ -n "${state}" && "${state#* }" != "${tag}" ]]; then
+        docker container rm -f "${name}" >/dev/null 2>&1 || true
+        state=''
+      fi
+      _instance::create_start "${tag}" "${name}" "${state}" "$@"
+    } \
+    && "${profile}_init" || status=$?
+  _instance::unhold image exclusive
+  return "${status}"
+}
+
+#######################################
+# Replaces a container that runs another image than the tag's: takes its hold
+# exclusively, which waits for every other user (R16), makes it run the image,
+# then takes it shared and drops the exclusive hold (flow 1).
+# Arguments:
+#   The profile, the hold's name, what R16 calls it, the container's name, the
+#   tag, then the options of docker create.
+#######################################
+_instance::replace_container() {
+  local profile="$1" hold="$2" what="$3" name="$4" tag="$5"
+  shift 5
+  local status=0
+  _instance::hold "${hold}" exclusive "${what}" || return 1
+  # The machine's holds go before the container's shared one is taken: the
+  # order of holds is the container's first (State).
+  "${profile}_before_make" \
+    && _instance::make_container "${profile}" "${name}" "${tag}" "$@" \
+    || status=1
+  "${profile}_after_make"
+  ((status != 0)) || _instance::hold "${hold}" shared "${what}" || status=1
+  _instance::unhold "${hold}" exclusive
+  return "${status}"
+}
+
+#######################################
+# Makes a container run the image of a tag: creates it when missing, starts it
+# when stopped, and replaces it, keeping its volume, only when it runs another
+# image (R3, R4). A run whose container runs the image takes the container's
+# hold shared at once and checks its id after, going back to look when it
+# changed; one whose image differs replaces it, holding no shared hold of it
+# itself. A shell that holds the container already uses it as it runs, and
+# never replaces it. It ends holding the container shared.
+# Arguments:
+#   The profile, the hold's name, what R16 calls it, the container's name, the
+#   tag, whether it may be replaced (yes or no), then the options of docker
+#   create.
+#######################################
+_instance::ensure_container() {
+  local profile="$1" hold="$2" what="$3" name="$4" tag="$5" replace="$6"
+  local state id
+  shift 6
+  [[ "${replace}" == yes ]] && ! _instance::holding "${hold}" || replace=no
+  while :; do
+    state="$(_instance::container_state "${name}")"
+    id="$(_instance::container_id "${name}")"
+    if [[ "${replace}" == yes && -n "${state}" && "${state#* }" != "${tag}" ]]; then
+      _instance::replace_container "${profile}" "${hold}" "${what}" "${name}" \
+        "${tag}" "$@"
+      return
+    fi
+    _instance::hold "${hold}" shared "${what}" || return 1
+    if [[ "${id}" != "$(_instance::container_id "${name}")" ]]; then
+      _instance::unhold "${hold}" shared
+      continue
+    fi
+    # Missing, or stopped: made to run, a stopped one as the image it has.
+    if [[ "${state%% *}" != true ]]; then
+      [[ -z "${state}" ]] || tag="${state#* }"
+      "${profile}_before_make" || return 1
+      _instance::make_container "${profile}" "${name}" "${tag}" "$@" \
+        || return 1
+      "${profile}_after_make"
+    fi
+    return 0
+  done
+}
+
+#######################################
+# Prints the checkout's own options of docker create: no network, the label
+# naming its folder, and its folder, work volume and the store as mounts.
+# Globals:
+#   INSTANCE_CONTAINER, INSTANCE_ROOT
+#######################################
+_instance::checkout_create_options() {
+  printf '%s\n' --network none --label "${_INSTANCE_ROOT_LABEL}=${INSTANCE_ROOT}" \
+    -v "${INSTANCE_ROOT}:/checkout" -v "${INSTANCE_CONTAINER}:/work" \
+    -v "${STORE_VOLUME}:/store"
+}
+
+# The checkout profile's functions, which _instance::make_container calls.
+
+# Makes the work volume when it is missing, labelled with the checkout's folder
+# and its seed, none until the seeds exist (R9).
+_instance::checkout_prepare() {
+  _instance::volume_exists "${INSTANCE_CONTAINER}" && return 0
+  _instance::create_volume "${INSTANCE_CONTAINER}" \
+    --label "${_INSTANCE_ROOT_LABEL}=${INSTANCE_ROOT}" \
+    --label "${_INSTANCE_SEED_LABEL}=none"
+}
+
+# Builds the image of the tree's inputs, which the checkout runs.
+_instance::checkout_build() {
+  _instance::build_image --quiet
+}
+
+# Opens the shared instance before the checkout's container is made, as flow 1
+# says, when the container is to be created, started or replaced: a checkout
+# instance made first makes the shared one (R3). The ensure drops it again.
+_instance::checkout_before_make() {
+  _instance::holding shared || _INSTANCE_SHARED_FOR_ENSURE=1
+  _instance::ensure_shared
+}
+
+# Drops the shared instance's hold again, if before_make took it.
+_instance::checkout_after_make() {
+  [[ -z "${_INSTANCE_SHARED_FOR_ENSURE}" ]] && return 0
+  _instance::unhold shared shared
+  _INSTANCE_SHARED_FOR_ENSURE=''
+}
+
+# Runs the container's first setup with the volume's label for its seed.
+_instance::checkout_init() {
+  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" init --seed \
+    "$(_instance::volume_label "${INSTANCE_CONTAINER}" "${_INSTANCE_SEED_LABEL}")"
+}
+
+#######################################
+# Refuses an instance whose container or work volume names another folder than
+# the checkout's (R2): a checkout whose path hashes the same, say. Nothing is
+# used, created or removed, and no hold is taken.
+# Globals:
+#   INSTANCE_CONTAINER, INSTANCE_ROOT
+# Returns:
+#   1 with R2's line, when one does.
+#######################################
+_instance::check_belongs() {
+  local label
+  for label in "$(_instance::container_label "${INSTANCE_CONTAINER}" \
+    "${_INSTANCE_ROOT_LABEL}")" "$(_instance::volume_label \
+      "${INSTANCE_CONTAINER}" "${_INSTANCE_ROOT_LABEL}")"; do
+    if [[ -n "${label}" && "${label}" != "${INSTANCE_ROOT}" ]]; then
+      printf 'instance: %s belongs to %s; make prune-checkouts removes it %s\n' \
+        "${INSTANCE_CONTAINER}" "${label}" 'once that folder is gone' >&2
+      return 1
+    fi
+  done
+}
+
+#######################################
+# Ensures the checkout's instance (flow 1, without the shared instance and the
+# seeds): its container runs the image of the tree's inputs, created, started
+# or replaced as R3 and R4 say, and its first setup has run. The checkout's
+# container hold stays held, shared, for the caller's run.
+# Globals:
+#   INSTANCE_CONTAINER
+#######################################
+_instance::ensure_checkout() {
+  local tag status=0
+  local -a options
+  _instance::check_belongs || return 1
+  tag="$(_instance::build_image --print-tag)" || return 1
+  mapfile -t options < <(_instance::checkout_create_options)
+  _INSTANCE_SHARED_FOR_ENSURE=''
+  _instance::ensure_container _instance::checkout container \
+    "${INSTANCE_CONTAINER}" "${INSTANCE_CONTAINER}" "${tag}" yes \
+    "${options[@]}" || status=$?
+  _instance::checkout_after_make
+  return "${status}"
+}
+
+# Removes a checkout instance's container and volume, refusing the shared
+# instance's names and any name Docker names does not form.
+# Arguments:
+#   The checkout name.
+_instance::remove_checkout() {
+  local name
+  name="$(instance_container "$1")"
+  [[ "${name}" != "${SHARED_CONTAINER}" && "${name}" != "${STORE_VOLUME}" ]] \
+    || return 1
+  [[ "${name}" =~ ^${NAME_PREFIX}-[a-z0-9][a-z0-9-]*$ ]] || return 1
+  docker container rm -f "${name}" >/dev/null 2>&1 || true
+  docker volume rm "${name}" >/dev/null 2>&1 || true
+}
+
+# Prints each container and volume of the project: its kind, its name and the
+# folder its label names (R2), for prune, the only listing of Docker there is.
+_instance::project_names() {
+  docker container ls --all --filter "name=^${NAME_PREFIX}-" \
+    --format "container {{.Names}} {{.Label \"${_INSTANCE_ROOT_LABEL}\"}}"
+  docker volume ls --filter "name=^${NAME_PREFIX}-" \
+    --format "volume {{.Name}} {{.Label \"${_INSTANCE_ROOT_LABEL}\"}}"
+}

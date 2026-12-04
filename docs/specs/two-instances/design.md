@@ -19,13 +19,16 @@ of instance, holds the fixed folders, and turns each step into one
 `docker exec` of the image's **Step sandbox**. Isolation moves from
 per-container flags to that sandbox (record 0007). A checkout's build tree
 is an overlay of a seed tree over the work volume's `obj/`, and a gate copy
-or child worktree overlays that again with its own fixed folder, all
-mounted inside the container by the sandbox's setup (record 0008, which
-supersedes 0005). Seed trees and amd64 root filesystems are store things
+or child worktree sees one overlay of its own fixed folder over those same
+two layers, all mounted inside the container by the sandbox's setup
+(record 0008, which supersedes 0005). Seed trees and amd64 root filesystems are store things
 `tools/store` alone writes (record 0009, extending 0006). Everything that
 needs a network or writes the store as a whole runs in the shared
 instance, which mounts no checkout: the host streams it the tracked files
-a command needs.
+a command needs. The shared container is created like a checkout's, with
+the same capabilities and seccomp profile, but keeps its network: its
+seed build is a sandboxed step with no network, and its other steps drop
+to Docker's default set before any command runs (record 0007).
 
 A **step kind** names one of today's containers: its mounts, capabilities,
 user and limits, in one table on the host (Kinds, below). The sandbox
@@ -45,18 +48,19 @@ Alternatives considered:
 - **Privileges in the image's profiles:** the host chooses the kind either
   way, so a second table only duplicates it; the image enforces only the
   invariants.
-- **Seed builds in a checkout instance:** R9 gives them to the shared
-  instance; they run there unsandboxed, as R17 allows.
+- **Seed builds in a checkout instance:** offline already, but R9 gives
+  them to the shared instance, so a seed tree is built with `master`'s
+  image whichever checkout asks; there the build is a sandboxed step with
+  no network instead (R9, R17).
 - **A seed build straight into the store:** `/os` and each compile's folder
   must be real folders, not links, or every object key changes (source:
-  research/seed-symlinks.md), and the shared container has no
-  `CAP_SYS_ADMIN` to mount one. A volume-subpath mount of the store at
-  `/os` needs its subfolder to exist before the container is created,
-  which the first shared container can't arrange without another
-  container (R5). A link from `/os/build/obj` to a stage would leave the
-  stage's path in what CMake and Kbuild resolve and keep in the tree, gone
-  after the rename. So the seed builds in the container's own `/os` and is
-  copied once into a stage, writing it twice per seed tree.
+  research/seed-symlinks.md). A link from `/os/build/obj` to a stage would
+  leave the stage's path in what CMake and Kbuild resolve and keep in the
+  tree, gone after the rename. The setup could bind a stage at
+  `/os/build/obj`, but the stage would lie under the `seed/` every other
+  step sees read-only (R20), writable to a step for its whole build. So
+  the seed builds in the shared container's own `/os` and is copied once
+  into a stage, writing it twice per seed tree.
 - **Unpacking `docker image save` for `amd64/<h>/`:** its blobs come
   before its manifests, so the whole save is held before a layer can be
   applied; layers may be zstd, which Python's `tarfile` can't read;
@@ -72,14 +76,20 @@ Alternatives considered:
 
 - **Job:** the one place that forms or matches a Docker name of the
   project (R42), and that maps a folder to its instance (R13).
-- **Depends on:** `scripts/checkout-suffix.sh`, git.
+- **Depends on:** `scripts/checkout-suffix.sh` (its suffix, and a new
+  `--hash` option that prints `<hash6>` for any folder, main or linked,
+  so the hashing rule keeps one owner), git.
 - **Interface:** `instance_context <folder>` prints Context's four fields
   (Boundary types): the checkout root, the checkout name, the tree kind
   (`checkout`, `gate`, `audit`, `check-all`) and the tree path: `gate`
   when `VIBES_GATE_CHECKOUT` is set, with that folder as root and the copy
   as tree path; `audit` or `check-all` for a child worktree, with its
   parent as root and its path under the root as tree path; `checkout`
-  otherwise, with the root as tree path. `instance_container <checkout name>`,
+  otherwise, with the root as tree path. The checkout name is the root's
+  `checkout-suffix.sh` suffix without its `-`, or, where that prints
+  nothing (the main checkout), `main-` and what `checkout-suffix.sh --hash`
+  prints for the root (R2). The root is always the resolved path
+  (`pwd -P`), the same the hash and the `org.solibre.root` label use. `instance_container <checkout name>`,
   `instance_volume <checkout name>`, `SHARED_CONTAINER`, `STORE_VOLUME`,
   `dev_image <h>`, `amd64_image <h>`, and the patterns of every known name
   for prune. It runs no `docker` command.
@@ -89,9 +99,16 @@ Alternatives considered:
 ### Image builder
 
 - **Job:** compute `<h>` of a folder's `Dockerfile` and `docker/`, and
-  build the dev image and, asked, the amd64 image of it (R6, R38). With
-  `--master` it builds from `git archive master` of those inputs in a
-  scratch folder, never the checkout's files (R1).
+  build the dev image and, asked, the amd64 image of it (R6, R38). The
+  inputs are the tracked files only (`git ls-files`), with their
+  working-tree content, copied into a scratch folder that is the build's
+  context, so an untracked file neither changes `<h>` nor reaches the
+  image. With `--master` the scratch folder is filled from `git archive
+  master` of those inputs instead, never the checkout's files (R1). Each
+  image carries the labels `org.solibre.capabilities` and
+  `org.solibre.seccomp`, the content of `docker/instance/capabilities` and
+  of `docker/instance/seccomp.json` (compacted) from the same inputs, so
+  what a container is created with comes from its image (record 0007).
 - **Depends on:** Docker names.
 - **Interface:** `build-image.sh [--master] [--amd64] [--quiet]` prints
   the tag it built. `build-image.sh --amd64-rootfs` writes to stdout the
@@ -114,12 +131,14 @@ Alternatives considered:
   (by `docker exec` only), `tools/store` (inside the shared instance
   only).
 - **Interface,** for Bash scripts:
-  - `instance::open run|command` in the calling shell: finds the context,
-    ensures the instance, registers the caller as a user of its container,
-    and for a run holds and empties its folders (R26); registers
-    `instance::close` with `cleanup_call`. A command started under a run
-    (`SOLIBRE_RUN` in its environment) joins that run: it takes no hold,
-    and never replaces the container. `instance::open command
+  - `instance::open run [--audit]|command` in the calling shell: finds the
+    context, ensures the instance, registers the caller as a user of its
+    container, and for a run holds and empties its folders (R26), with
+    `--audit` also `mutants/`, `coverage/` and `reports/`; registers
+    `instance::close` with `cleanup_call`. It exports the Run handle
+    (Boundary types). A command started under a run (the Run handle in its
+    environment) joins that run from the handle alone: it takes no hold,
+    ensures nothing and never replaces the container. `instance::open command
     --if-running` ensures nothing: it returns 3, creating, starting and
     building nothing, unless the context's container is already running,
     whatever image it runs.
@@ -129,26 +148,39 @@ Alternatives considered:
     hold in the machine's lock dir; registers `instance::close`. Each
     shared-instance function below opens `shared` first when the calling
     shell hasn't, so a run or command that fills vendor folders needs no
-    second call. A second open of either kind in one shell adds the other
-    hold, and `instance::close` drops every hold the shell took.
+    second call. `open shared` after `open run|command` in one shell adds
+    the `shared` hold; the other way round fails (State's hold order); and
+    `instance::close` drops every hold the shell took.
   - `instance::step <kind> [--tty] [--env <k>=<v>]... [--tmp <bytes>[,exec]]
     -- <command>...`: one step, its exit status the command's.
-  - `instance::shared [--with <file>]... <path>... -- <command>...`:
-    streams the tree's tracked files under the paths, and each untracked
+  - `instance::shared [--commit <commit>] [--with <file>]... <path>... --
+    <command>...`: streams the context's tree's tracked files under the
+    paths (the gate copy's or child worktree's folder when there is one,
+    never the root's in its place), or with `--commit` `git archive
+    <commit>` of the paths instead (flow 8's vendor fill), and each untracked
     file given with `--with` (such as `build/sbom.cdx.json`), into a
-    shared scratch folder (spec Definitions), `/var/tmp/solibre/<run id>/`
-    in the shared container's own file system, never under `/store`, runs
-    the command there, and removes the folder in `instance::close`, so on
-    every exit path; the next `instance::open shared` also removes any such
-    folder whose run id's holder is gone (R16).
+    shared scratch folder (spec Definitions) of its own per call,
+    `/var/tmp/solibre/<run id>/<n>/` in the shared container's own file
+    system, never under `/store`, runs the command there under
+    `step-sandbox drop --run <run id>`, so it holds only Docker's default
+    set and is in the run's cgroup, and removes the call's folder when the
+    call ends; `instance::close` removes the run's folder, so on every exit
+    path, and reaping (State) removes a dead run's. Instance keeps the
+    folder's path in a global the call sets, never in the output of a
+    subshell. Every command Instance runs in the shared container, the
+    folder's making, unpacking and removal and the disk floor's `df`
+    included, is a Step sandbox subcommand or runs under `drop` (rule
+    `shared-drop`).
   - `instance::scan_image <tag> [<path>...] -- <command>...`: as
     `instance::shared`, with `docker image save <tag>` also streamed into
     `image.tar` in that scratch folder, its path in `SOLIBRE_IMAGE_ARCHIVE`
     (R46).
   - `instance::publish_rootfs <h>`: unless `tools.store rootfs has <h>`
     in the shared instance says `amd64/<h>/` is there, streams
-    `build-image.sh --amd64-rootfs` into `tools.store rootfs publish <h>`
-    there by `docker exec -i` (flow 9).
+    `build-image.sh --amd64-rootfs` into `tools.store rootfs stage <h>`
+    there by `docker exec -i`, then, only when both ends of the pipe
+    succeeded, runs `rootfs commit <h>`, and otherwise `rootfs abandon
+    <h>` (flow 9).
   - `instance::project_names`: prints each container and volume whose name
     matches one of Docker names' patterns, with its kind and labels; the
     only listing of Docker for prune.
@@ -158,7 +190,9 @@ Alternatives considered:
     `check-cleanup`.
   - `instance::image_id`: the id of the context's dev image, for the
     unit tests' pass records.
-  - `instance::remove`, `instance::empty_view`.
+  - `instance::remove`, `instance::empty_view`, and `instance::empty
+    mutants|coverage|reports` for a run that holds them (flow 10). Holds
+    themselves are internal: no caller takes one by name.
   - `instance::vendor_in_use [<checkout name>]`: the vendor folders the
     steps running in that checkout's container hold (the caller's own
     checkout when none is named), by `docker exec` only when that
@@ -255,32 +289,39 @@ Alternatives considered:
 - **Job:** as shared-store says, plus seed trees and amd64 root
   filesystems (record 0009).
 - **Depends on:** what it does today.
-- **Interface:** new commands `seed build <commit> --by <holder> --keep
-  <commit>... -- <command>...`, `seed prune --keep <commit>...`, `seed
-  list`, `rootfs has <h>`, `rootfs publish <h>`, `rootfs drop <h>`. `trim`
-  and `size` skip `seed/` and `amd64/`.
-  - `seed build` reads `git archive` of the commit on stdin. Under the
-    store's seed lock, printing R16's line while another holds it, it
-    empties `/os`, unpacks the archive into it, links the vendor folders
-    at `/os/<package dir>/src`, and runs the command with its working
-    folder `/os`. `/os` is the image's `WORKDIR`, a real folder of the
-    shared container's own file system, and `/os/build/obj` a real folder
-    under it, never links (source: research/seed-symlinks.md). It then
-    copies `/os/build/obj` with `cp -a` into a stage under `seed/`,
-    publishes `seed/<commit>/` by rename, empties `/os`, and removes the
-    other seed trees not kept.
-  - Why the Store runs the build, not Instance: the seed lock must span
-    the build and the publish, and it is a store file; the vendor links
-    point into the store; and `store-writes` lets only `tools/store` spell
-    either. What to build stays Instance's: the command is the caller's
-    (flow 8), and the Store adds only the lock, the links and the
-    publish. It writes nothing but `/os` of the shared container and the
-    store.
-  - `rootfs publish` reads a root filesystem tar on stdin and unpacks it
-    into a stage with GNU `tar -x --numeric-owner --same-owner
-    --same-permissions --xattrs --xattrs-include='*'`, as root, then
-    renames the stage to `amd64/<h>/`; a failed or short stream publishes
-    nothing.
+- **Interface:** new commands `seed prepare <commit>`, `seed publish
+  <commit>`, `seed abandon`, `seed prune --keep <commit>...`, `seed
+  list`, `rootfs has <h>`, `rootfs stage <h>`, `rootfs commit <h>`,
+  `rootfs abandon <h>`, `rootfs drop <h>`. `trim` and `size` skip `seed/`
+  and `amd64/`.
+  - `seed prepare` reads `git archive` of the commit on stdin, which the
+    host has written whole to a file of its cleanup folder first and sends
+    only when `git archive` succeeded, so a cut stream never reaches it.
+    It empties `/os`, removes any stage a killed build left, and unpacks
+    the archive into `/os`, the image's `WORKDIR`, a real folder of the
+    shared container's own file system. It only unpacks: whether the
+    commit has a `_seed` target is Instance's check (flow 8), and the
+    build is a `seed` step (Kinds, flow 8).
+  - Stages of seed trees and root filesystems are `seed/.stage-<commit>`
+    and `amd64/.stage-<h>`, inside the folders steps see read-only (R20),
+    never under the store's `stage/`, which store-writing steps see
+    writable; `seed list`, `seed prune` and `rootfs has` skip dot-names.
+  - `seed publish` copies `/os/build/obj` with `cp -a` into its stage,
+    publishes `seed/<commit>/` by rename, and empties `/os`;
+    `seed abandon` empties `/os` and removes the stage. Neither removes
+    another seed tree: Instance runs `seed prune` after (flow 8).
+  - Why the Store keeps the prepare and publish: the stage and the rename
+    are store writes, and `store-writes` lets only `tools/store` spell
+    them. The build itself runs outside it, sandboxed, because it is the
+    commit's own code (`_seed`), so a seed tree is a function of its
+    commit alone. It writes nothing but `/os` of the shared container and
+    the store.
+  - `rootfs stage` reads a root filesystem tar on stdin and unpacks it
+    into its stage with GNU `tar -x --numeric-owner --same-owner
+    --same-permissions --xattrs --xattrs-include='*'`, as root; `rootfs
+    commit` renames that stage to `amd64/<h>/`, and `rootfs abandon`
+    removes it. A stage left by a killed publish is removed by the next
+    `stage` of any `<h>`.
 - **Entry points:** `python -m tools.store` (rule `store-entry`).
 
 ### Users of the instances (edges)
@@ -322,10 +363,19 @@ Alternatives considered:
     `scripts/instance sandbox-tests` starts it by one `docker exec` in the
     checkout's container, beside the setup, as R17 allows. Each test
     starts its steps with `step-sandbox run` under a run of its own, two
-    at once where it needs them, and ends that run with `end-run`.
-  - **On the host:** `tests/host/instances.bats` under bats-core. It finds
-    the checkout's container by its `org.solibre.root` label, runs `docker
-    exec <container> /usr/local/libexec/solibre/sandbox-tests`, and checks
+    at once where it needs them, and ends that run with `end-run`. R25's
+    three shared tests (a `seed` step reaches no network and can't write
+    `/store/seed`; a `drop` command holds no `CAP_SYS_ADMIN`) run the same
+    way by a second `docker exec`, in the shared container.
+  - **On the host:** `tests/host/instances.bats` under bats-core. The
+    `sandbox` check, already inside its run's open instance, passes the
+    container's name in `SOLIBRE_INSTANCE_CONTAINER` (from
+    `instance_context`, so a child worktree's is its parent's); a test
+    with it unset, or with that container not running, fails, never
+    skips. The check also passes the shared container's name in
+    `SOLIBRE_SHARED_CONTAINER`, the same way. It runs `docker
+    exec <container> /usr/local/libexec/solibre/sandbox-tests`, and the
+    same in the shared container for its three tests, and checks
     that `docker events --since --until` over it, the times from Bash's
     `printf '%(%s)T'`, shows no creation event, and that `docker ps -a`
     and `docker volume ls` list the same names of the project after as
@@ -381,6 +431,14 @@ step.
 - **Run id:** `<host pid>.<start time>`, so a reused pid is a new id. It
   names the run's holds, its cgroup `/sys/fs/cgroup/runs/<id>/` and its
   `scratch/own/<id>/`.
+- **Run handle:** `SOLIBRE_RUN`, one environment value that `instance::open
+  run|command` exports and a command started under it reads instead of
+  ensuring anything: the run id, the Context, the container, the image
+  tag, the seed, the view, the tree argument, the vendor pairs, and the
+  run's host folder (its cleanup folder), which holds the run's markers,
+  such as that the vendor fill is done (R7), so subshells and child
+  processes see them. `instance::open shared` exports none. A joined
+  command's holds are keyed by its own pid and start time.
 - **Hold record:** a file per holder, `<lock dir>/<name>/<run id>`,
   holding `<script> <pid> <start time>`. Lock dirs:
   `<git dir of the checkout>/solibre-instance/` for a checkout instance's
@@ -388,8 +446,15 @@ step.
   `${XDG_STATE_HOME:-$HOME/.local/state}/softwareforliberty-solibre-os/`
   for the shared container and image builds, which are the machine's, as
   Docker's names are, so every clone's runs see the same holds. Names: `container`, `gate`, `audit`,
-  `check-all`, `scratch-<kind>`, `mutants`, `coverage`, `reports`; `obj/`
-  is never held.
+  `check-all`, `scratch-<kind>`, `mutants`, `coverage`, `reports`, and in
+  the machine's dir `shared` (the shared container's users), `seed-build`,
+  `seeds` and `image`; `obj/` is never held, and
+  `cppcheck/` goes with `gate`.
+- **Image labels:** an image's `org.solibre.capabilities` and
+  `org.solibre.seccomp` (Image builder), which Instance reads with `docker
+  image inspect` and passes to `docker create` (the profile through a file
+  of its cleanup folder), for the shared container as for a checkout's;
+  nothing reads `docker/instance/` from a folder on the host.
 - **Step request** (Instance → Step sandbox): argv only. `--tree` is
   `checkout`, `child:<relative path>` (under `/checkout`), or
   `copy:<scratch folder>` (under `/work/scratch`); the view is the tree
@@ -397,49 +462,115 @@ step.
   as `<package dir>=<folder>` pairs from `vendor-folders.sh`.
 - **Labels:** a work volume's `org.solibre.seed=<commit>|none`, set at
   creation to the seed actually used and never changed, the one source of
-  which seed a checkout is on; a container's `org.solibre.root=<checkout
-  root>`. Instance passes the label's value to `init --seed`, which keeps
+  which seed a checkout is on; a checkout instance's container's and work
+  volume's `org.solibre.root=<checkout root>` (R2), the root's resolved
+  path, set at creation.
+  Instance reads both before it takes a checkout's holds, uses, replaces
+  or removes anything, and again after a create (a name conflict may give
+  another creator's), and refuses one naming another folder with R2's
+  line; prune reads them to judge liveness (flow 11). Instance passes the
+  seed label's value to `init --seed`, which keeps
   it in the work volume's `.step-sandbox/seed`, a cache of the label that
   the setup reads.
 - **Inside the container:** the checkout's folder at `/checkout`, the work
   volume at `/work`, the store at `/store`; mounts the setup makes under
   `/run/solibre/` (views, cgroup set-up marker, its lock).
-- **Shared step stream:** a tar of the tree's tracked files under the
-  paths given (`git ls-files`), or `git archive master` for a seed tree;
+- **Shared step stream:** a tar of the context's tree's tracked files
+  under the paths given (`git ls-files`, without macOS metadata), or `git
+  archive <commit>` of the paths for `instance::shared --commit <commit>`
+  (a seed's vendor fill) and of the whole commit for a seed tree, the
+  `<commit>` flow 1 settled in both;
   `build-image.sh --amd64-rootfs`'s tar for a root filesystem; `docker
   image save`'s archive for a scan (flow 15).
 
 ## Flows
 
-1. **Ensure a checkout instance** (R3, R4, R6, R9, R10, R15): the image of
-   the tree's `<h>` is built, under the image lock. Volume missing: the
-   seed is settled first: the shared instance is ensured, `master`'s head
-   commit read, and the seed tree built if the store lacks it (flow 8),
-   giving `<commit>`; with no `master` or a failed build it is `none`, with
-   R9's line. Only then is the volume created, labelled with that seed. A
-   `<commit>` that `seed list` no longer shows once the volume exists (a
-   newer seed's publish removed it in between) has the seed tree built
-   again before the first step. The container's first setup runs `init
-   --seed` with the label's value. Container missing: created (`--init`, `sleep
-   infinity`, `--network none`, the capabilities of
-   `docker/instance/capabilities`, `--security-opt
-   seccomp=docker/instance/seccomp.json`, `no-new-privileges`, the three
-   mounts); a name conflict re-inspects, so two creators share one
-   container. Stopped: started. Image differs: wait for the `container`
-   hold's users (R16), then replaced with the same volume. After a build,
-   each dev image no container uses is removed, with its amd64 image and
-   `amd64/<h>/` (R6, R38).
-2. **Ensure the shared instance** (R1, R3, R4): the same with
-   `build-image.sh --master`, the default network, the store mounted, and
-   Docker's default set and seccomp profile.
+1. **Ensure a checkout instance** (R2, R3, R4, R6, R9, R10, R15), taking
+   its holds in State's order, in five parts, after the container's and
+   volume's `org.solibre.root` labels are checked against the context's
+   root (Boundary types), and both are created with that label:
+   - **The `container` hold, first.** A run whose container runs the
+     tree's image takes it shared at once and re-checks the container's
+     id after; a changed id sends it back to the check. A run whose image
+     differs takes it exclusively, holding no shared hold of it itself,
+     printing R16's line while others' shared holds remain, and keeps it
+     through the parts below. A missing or stopped container takes it
+     shared.
+   - **The shared instance,** when the volume is missing, the container
+     is to be created, started or replaced, or an image is to be built (its
+     collection may run `rootfs drop`): opened (flow 2) after the `container` hold, and
+     dropped when the ensure ends.
+   - **The seed, when the volume is missing,** settled holding neither
+     `seeds` nor `image`: `master`'s head commit read once, as
+     `<commit>`, flow 8's only input; with no `master`, the shared
+     instance under R1's exception (flow 2), or no line starting `_seed:`
+     in `git show <commit>:Makefile` on the host, it is `none`, with R9's
+     line; otherwise, when `seed list` lacks it, flow 8 builds it, a
+     failed build giving `none` with R9's line.
+     Then the volume is created labelled with `<commit>` while holding
+     `seeds` shared: when this run built the seed, flow 8 returns holding
+     it, taken right after the publish, so no prune can remove the new
+     tree before a volume names it; otherwise it is taken now and `seed
+     list` re-checked, a `<commit>` gone by then dropping the hold and
+     being built, so at most once. `seeds` is dropped once the volume is
+     created. The label is read back
+     after the create, so a second creator that chose another commit
+     uses the first's. When this run built a seed, prune seeds (State)
+     runs once its `seeds` hold is dropped.
+   - **The seed, when the volume exists** and its container is to be
+     created, started or replaced (so its first setup is to run): holding
+     the `container` hold and `shared`, nothing later, Instance runs `seed
+     list` in the shared instance; when the volume's label is a commit the
+     list lacks, flow 8 builds that commit again, taking `seed-build` after
+     `shared` and never `image`, before the `image` part; the `seeds`
+     hold flow 8 returns with is dropped as soon as it returns, since the
+     volume's label already keeps the tree from prune seeds. Under
+     R1's exception (flow 2) it builds nothing, since the shared container
+     runs another image than that commit's (record 0007), and the run fails
+     as a failed rebuild does. A failed rebuild
+     fails the run with status 1 and `instance: seed tree <commit> could
+     not be rebuilt; make clean recreates the instance`.
+   - **The `image` hold, last and short:** the image of the tree's `<h>`
+     built when missing, the container re-checked and created, started or
+     replaced from it with the same volume, and the image collection run,
+     so no run removes an image another is about to create a container
+     from. Created: `--init`, `sleep infinity`, `--network none`, the
+     image's labelled capabilities and seccomp profile (Boundary types),
+     `no-new-privileges`, the three mounts; a name conflict re-inspects,
+     so two creators share one container. The first setup runs `init
+     --seed` with the label's value. A replacing run then takes its shared
+     `container` hold and drops the exclusive one. After a build, each dev
+     image no container uses is removed, with its amd64 image and, by
+     `rootfs drop` in the shared instance, `amd64/<h>/` (R6, R38). A
+     failed removal prints shared-store R6's `cleanup: could not remove
+     <what>` and changes no status.
+2. **Ensure the shared instance** (R1, R3, R4, R17): the same with
+   `build-image.sh --master`, the machine's `shared` hold in the
+   `container` hold's place (exclusive for a replacement, taken before
+   `image`), no seed, the default network, the store as its only
+   mount, and the image's labelled capabilities and seccomp profile; its
+   first setup runs `init --shared`. When `master`'s image fails
+   to build and a shared container exists, it is kept on its image with
+   R1's line; with none, the run fails. A child worktree or gate copy
+   ensures it the same way, so may replace it (R15). With no `master`, an existing
+   shared container is never replaced. **R1's exception:** when
+   `master` head lacks `docker/instance/capabilities` or
+   `docker/instance/seccomp.json` (`git cat-file -e` on the host, before
+   any build), the inputs of the labels `org.solibre.capabilities` and
+   `org.solibre.seccomp`, `master`'s image is not built, and the image of
+   the run's tree (a child's or gate copy's own) is built and used instead
+   (`build-image.sh` without `--master`),
+   with R1's `predates instances` line once, and R4 compares the shared
+   container with that image; flow 1 then settles every new volume's seed
+   as `none`.
 3. **A run** (R16, R26, R34): `instance::open run` reaps holders whose
-   process is gone (`step-sandbox end-run`, removes their `scratch/own/`),
-   takes its holds, printing R16's line once while it waits, has the setup
+   process is gone (State), takes its holds, printing R16's line once while it waits, has the setup
    empty each folder it holds, and in a gate copy or child mount its view
    afresh. Each step
    then joins the run's cgroup. On every exit path `instance::close` ends
-   the run's cgroup (`cgroup.kill`) and drops its holds, so no step
-   outlives it.
+   the run's cgroup (`cgroup.kill`), in the shared container too when the
+   run opened the shared instance (its seed step and its `drop`
+   commands), and drops its holds, so no step outlives it.
 4. **A step** (R5, R11, R17 to R24): `docker exec [-i] [-t]` of the
    setup, which under its lock mounts the checkout's overlay at
    `/run/solibre/obj` and sets up the cgroups once per container start;
@@ -488,35 +619,66 @@ step.
    waits for.
 7. **Vendor folders** (R7, R11): a `store` step lists the missing folders;
    when any is missing, `instance::shared scripts tools vendor -- …
-   tools.store vendor fill` fills them in the shared instance, once a run.
+   tools.store vendor fill` fills them in the shared instance, once a run
+   (the Run handle's marker), from the files of the tree whose pins name
+   them: a gate copy's or child worktree's own `get.sh` and pins, never
+   the root's.
    Steps then bind them read-only from `/store/vendor/`.
-8. **Seed tree** (R9, R10): `git archive master` streams into
-   `tools.store seed build <commit> --keep <every work volume's seed
-   label>`, run unsandboxed in the shared instance, which fills
-   `master`'s vendor folders, builds in `/os` (Store) what `make build`
-   and `scripts/check --all` build, without running a test, its tests in
-   `build/obj/tests/gate`, every checkout's (R44), and publishes.
+8. **Seed tree** (R9, R10, R17), built for the `<commit>` flow 1 passes,
+   its only input, whichever ref has moved since (`master` is never read
+   again): `<commit>`'s vendor folders are filled
+   (flow 7 by `instance::shared --commit <commit>`, from `<commit>`'s pins
+   and `get.sh`, with the network). Then, under the machine's `seed-build`
+   hold, taken exclusively with R16's line while another holds it, with
+   no `seeds` or `image` hold, and re-checking `seed list` once taken,
+   `git archive <commit>` streams into `tools.store seed prepare <commit>`
+   in the shared instance; `make _seed` runs as one `seed` step there,
+   by `docker exec` of the setup under the requester's run id, with no
+   network, `/os` bound read-write, the vendor folders of `<commit>`'s pins
+   bound read-only at `/os/<package dir>/src` as in a checkout, and the
+   store as a `make` step sees it; and `seed publish <commit>` follows
+   when it succeeds, `seed abandon` otherwise (R9's line). After a
+   publish, still holding `seed-build`, it takes `seeds` shared (later in
+   State's order), then drops `seed-build` and returns to flow 1 holding
+   `seeds`, so the new tree is never unheld before a volume names it.
+   The spike's one exclusive `seeds` hold from settling to labelling is
+   not used: it would make every volume creation on the machine wait for
+   a whole seed build. This task adds
+   `_seed` to the Makefile: everything `make
+   build` and `scripts/check --all` build before they run a test,
+   the gate's prerequisites included (the native libraries, headers and
+   generated sources `c++ lint`, `_compile-fail` and `_step-imports`
+   make), its tests in `build/obj/tests/gate`, every checkout's (R44), so
+   a gate copy's no-change run builds nothing in its view (R10). The
+   build prunes nothing: flow 1 runs prune seeds (State) once the new
+   volume is labelled.
 9. **amd64** (R38): `amd64 image` builds with `build-image.sh --amd64`,
-   then calls `instance::publish_rootfs <h>`, which publishes
-   `amd64/<h>/` unless it is there. `amd64 tools` is an `amd64` step.
+   then calls `instance::publish_rootfs <h>`, under the machine's `image`
+   hold, taken after `shared` (State), which stages, then commits only on a whole stream, `amd64/<h>/`
+   unless it is there. `amd64 tools` is an `amd64` step.
 10. **Mutation and coverage** (R23, R27 to R29): C programs one at a time,
     `mutants/` emptied before each, `mull-runner --workers` the step's
     processors; mutmut's copies in `mutants/`, emptied before it; kcov
     shards as `coverage` steps, six at once, and the merge to
     `build/coverage/shell` on the host's tree.
 11. **Removal** (R30 to R33): `make clean` and `distclean` call `instance
-    remove`, or in a child `empty-view`; `check-cleanup` takes the run's
+    remove`, or in a child `empty-view`, before removing `build/`, so R2's
+    refusal leaves `build/` as it is; `check-cleanup` takes the run's
     folders only if free and empties them, removes a linked worktree's
     instance (`remove-checkout`), and drops the `tidy-cache/` list of the
     folder it runs in, a linked worktree's or a child worktree's own,
     and collects, through the shared instance, which removes nothing on
     Docker (shared-tidy-cache R4); a gate copy lints as its checkout's
     owner, so it drops none. Prune lists the project's names only by
-    `project-names`, keeps live worktrees' names, `master`'s pins and
+    `project-names` (with their labels), keeps each checkout instance
+    whose `org.solibre.root` folder is a live checkout's of any clone (it
+    exists, and `instance_context` of it gives the instance's checkout
+    name) and, for one with no such label, live worktrees' names (R31);
+    it keeps `master`'s pins and
     every running step's vendor folders (`vendor-in-use <checkout name>` for each
     checkout container already running, opening nothing), removes each other checkout instance by
-    `remove-checkout`, and runs `tools.store vendor prune`, `seed prune`
-    and the tidy-cache step in the shared instance; it spells no `docker`
+    `remove-checkout`, runs prune seeds (State), and runs `tools.store
+    vendor prune` and the tidy-cache step in the shared instance; it spells no `docker`
     command itself.
 12. **Smoke runs** (R36): QEMU on the host; the scratch folder moves under
     the tree's `build/smoke/scratch`, and each comparison is a `compare`
@@ -528,8 +690,8 @@ step.
     store work in the shared instance, so they create no checkout instance
     and build no seed tree; prune's listing and removals open nothing.
 15. **Pins and scans** (R45, R46): `apt-pin-versions` opens only
-    `instance::open shared`; `scan-dev-image` opens `shared` and `command`,
-    as its parts list is a `plain` step. `apt-pin-versions` parses the pins and the `FROM ubuntu:`
+    `instance::open shared`; `scan-dev-image` opens `command`, then
+    `shared` (State's order), as its parts list is a `plain` step. `apt-pin-versions` parses the pins and the `FROM ubuntu:`
     version on the host as today, then runs `instance::shared scripts --
     sh scripts/apt-archive-versions.sh <version> <name>...`, a new POSIX
     sh helper that checks `/etc/os-release`'s `VERSION_ID` against
@@ -557,18 +719,57 @@ step.
 
 - **Holds** belong to Instance, as files in the lock dirs: exclusive for a
   run's folders and for a replacement, shared for a container's users and
-  for other commands' use of a view. Taking one is an atomic `mkdir` of
-  the holder's file under a lock folder; a holder whose pid and start time
-  no longer match a process has let go (R16), and its taker reaps it.
+  for other commands' use of a view. A holder whose pid and start time
+  no longer match a process has let go (R16), and is reaped: `step-sandbox
+  end-run` for its run id (in the shared container too, ending its `drop`
+  commands), its `scratch/own/` and shared scratch folders removed, then
+  its record. Every check of the records, the writing or removal of one,
+  and every reap runs while holding the lock dir's mutex: a kernel file
+  lock (`flock(2)`) on `<lock dir>/<name>.lock`, taken by a short-lived
+  helper process that runs the check and write and then ends, so the
+  kernel drops the lock when its holder dies, nothing is left to reap,
+  and two takers never both act on one dead holder. The helper is a tool
+  present both on macOS and in the image, where the gate's hold tests
+  run, such as Perl's `flock`. Waiting for a hold releases the mutex
+  between checks. Every `instance::open` (`run`, `command` and `shared`)
+  first reaps each dead holder of every name in its context's lock dir
+  and the machine's, so a killed run's steps, records, cgroups and folders
+  go at the next command, not only when another run contends for its
+  names. A replacement's exclusive hold is taken by a run holding no
+  shared hold of that container (flow 1), so two runs wanting it never
+  wait on each other; a shell that already holds `shared` uses the shared
+  container as it runs and never replaces it, so a later shared function
+  of a run (`publish_rootfs` after `master` moved) can't wait on another
+  run doing the same.
   Shared-instance holds are in the machine's lock dir, so they cover
-  every clone's checkouts, as the seed lock does.
+  every clone's checkouts.
+- **Hold order:** the checkout's `container`, then its run's folders and
+  views, then the machine's `shared`, `seed-build`, `seeds` and `image`.
+  A run (with the commands joined to it) takes a hold only while it holds
+  none later in that order, so no two runs wait on each other in a
+  cycle; `instance::open run|command` in a shell that already holds
+  `shared` fails with Instance's status 1. Flow 1 drops its machine holds
+  before the run takes its folders. `seeds` is held shared only for a
+  `seed list` check and a volume create, or from a seed's publish to its
+  volume's create (flow 8), and `image` only for a build,
+  create or replace, and collection; neither is ever held across a seed
+  build, a wait for a `container` hold, or a step.
+- **Prune seeds,** `_instance::prune_seeds`, the one place that decides
+  which seed trees are in use: takes `seeds` exclusively, reads every
+  work volume's seed label, and runs `seed prune --keep <labels>` in the
+  shared instance. Flow 1 (after a seed build) and flow 11 call it.
 - **Mounts and cgroups** in a container belong to the Step sandbox, made
-  under `flock` on `/run/solibre.lock`, beside the `/run/solibre/` tmpfs
-  the setup mounts, which would hide a lock inside it, and lost with the
-  container's mount namespace on a restart; the next setup makes them again.
-- **The seed lock** belongs to `tools/store`, a lock file in the store
-  holding its holder's text, so seed builds are one at a time across
-  checkouts and clones. A seed build outlives a requester that is killed.
+  under `flock` on `/run/solibre/lock`, and lost with the container's
+  mount namespace on a restart, `/run/solibre/` being a tmpfs; the next
+  setup makes them again. A step's cgroup is removed by its setup when it
+  ends, and a run's by `end-run`.
+- **Seed builds** are one at a time across checkouts and clones under
+  the machine's `seed-build` hold (flow 8), which spans prepare, build and
+  publish. A requester killed mid-build has let it go; its taker reaps it
+  as any hold, `end-run` of the dead run id in the shared container ending
+  the build, then `seed abandon`, before preparing again. Which seeds are
+  in use is settled only by prune seeds, never from a list read before a
+  build.
 - **Seed choice:** the volume label, written once at creation after the
   seed is settled (flow 1), is its one source; `.step-sandbox/seed` is
   the setup's cache of it, written once by `init`.
@@ -589,11 +790,14 @@ step.
 ## Errors
 
 - **Step sandbox:** 125 and `step-sandbox: <reason>` on stderr for a
-  refused option or a failed mount; otherwise the step's own status, 137
-  for a step killed by `end-run`.
+  refused option or a failed mount; otherwise the step's own status, 128
+  plus the signal's number for a command a signal ended, 137 for a step
+  killed by `end-run`.
 - **Instance:** Docker's message, prefixed with the script's name, and
-  status 1; R16's and R9's lines on stderr; 125 from the setup passed on.
-- **Store:** its own message and status, as today; R16's seed line.
+  status 1; R16's and R9's lines on stderr; R2's `belongs to` line and
+  status 1, with nothing used, created or removed; 125 from the setup
+  passed on.
+- **Store:** its own message and status, as today.
 - **Users:** each script turns these into its usage, failure lines and
   exit statuses as today (shared-store R6); prune prints R31's lines.
 
@@ -608,6 +812,9 @@ step.
 - bats-core 1.14.0 on the host, for the host tests only (R25); the
   README's host prerequisites gain it (R39). The sandbox tests use the
   image's bats 1.10.0.
+- For the holds' mutex (State), a `flock(2)` tool on both sides: macOS's
+  `/usr/bin/perl` (`Fcntl`) or `/usr/bin/lockf` on the host, Perl or
+  util-linux `flock` in the image; no new host prerequisite.
 - GNU `tar` in the image, for `rootfs publish`; BuildKit's `tar` exporter
   in Docker 29.9.3 on the host.
 
@@ -616,7 +823,17 @@ step.
 - **Docker names, Image builder, Instance and the users** are tested as
   today: bats files run in the gate, with the fake `docker` that logs each
   call, and real processes and folders for holds (a `kill -9`'d holder,
-  R16's line once, a nested run joining). `apt-pin-versions` and
+  a live holder that blocks, a taker killed while holding the mutex that
+  blocks no one, two takers reaping one dead holder, R16's line once, a
+  nested run joining, a dead run reaped by the next open of another
+  name). Two runs whose replacement and later shared function
+  (`publish_rootfs`) cross, and a run holding its container shared while
+  another replaces it, both end. A container or volume labelled with
+  another root gets R2's line and no `docker` call that changes it, and
+  `make clean` then keeps `build/`. A main checkout's checkout name is
+  `main-` and what `checkout-suffix.sh --hash` prints, the hash that
+  script gives the same path made a linked worktree; a checkout reached
+  through a symlink gets the same name and label. `apt-pin-versions` and
   `scan-dev-image` keep their tests with the fake `docker` standing in
   for the shared instance's steps; `apt-archive-versions.sh` is tested
   with a stand-in `apt-get`, `apt-cache` and `/etc/os-release`, for the
@@ -627,8 +844,19 @@ step.
   the sandbox tests (R25), which need a running checkout instance.
 - **Store:** pytest for `seed` and `rootfs`, the latter on a small tar
   holding a setuid file owned by root, a setgid file of group 42, a hard
-  link and an xattr, which must all survive, and on a short stream, which
-  must publish nothing.
+  link and an xattr, which must all survive, and on a short or empty
+  stream, after which `abandon` leaves no `amd64/<h>/`; and `seed
+  abandon`, which leaves no stage and no `seed/<commit>/`. Instance's
+  `_seed` check is a bats test: a `master` whose Makefile lacks it gets
+  R9's line and the label `none`, and no `seed prepare` runs; a `master`
+  without `docker/instance/` gets R1's `predates instances` line,
+  the tree's image for the shared container, no image of `master`'s `<h>`
+  built, and the label `none`; an existing volume labelled with a commit
+  `seed list` lacks, under R1's exception, fails with flow 1's named line
+  and no seed build; a replaced container's first setup gets the same
+  seed check as a stopped one's; and a
+  seed build archives and fills from the `<commit>` flow 1 read, with
+  `master` moved after the read.
 - **Proven once, by the spike, and reported:** one C++ unit that includes
   libunibreak or SheenBidi has the same `.key` in the seed build as in a
   checkout's build on that commit (source: research/seed-symlinks.md, Not
@@ -638,46 +866,51 @@ step.
 - **Q1 to Q4** are measured, not tested: `docker events` and `docker ps -a
   ; docker volume ls` around `scripts/check --all` and `scripts/audit`,
   the bytes a second checkout's creation and first build write, three warm
-  gate runs in a copy, and the audit's wall time.
+  gate runs in a copy, and the audit's wall time. Q3 is reported per
+  check as well as in total: `step::print_slowest` of the baseline at
+  `11ca0ae3` and of the rebuild side by side, with the background `shell
+  tests` job timed apart, and `c static analysis`, `c++ static analysis`
+  and `c++ lint` named, so a check over its share shows where the time
+  goes.
 
 ## Traceability
 
 | Id | Components |
 | --- | --- |
-| R1 | Instance (flows 2, 15), Image builder (`--master`), Docker names |
-| R2 | Instance (flows 1, 5), Step sandbox |
+| R1 | Instance (flows 2, 15, kept image on a failed build, R1's exception), Image builder (`--master`), Docker names |
+| R2 | Instance (flows 1, 5, `org.solibre.root` labels and their check), Step sandbox |
 | R3 | Instance (flows 1, 2) |
 | R4 | Instance (flows 1, 2), holds |
 | R5 | Instance, users, rules `docker-create`, `docker-exec`, `docker-call` |
 | R6 | Image builder, Instance (image GC) |
 | R7 | Instance (flow 7), `fill-vendor.sh`, Store |
 | R8 | Step sandbox (checkout overlay), Store (seed tree) |
-| R9 | Instance (flows 1, 8), Store (`seed`) |
-| R10 | Store (`seed build`), Step sandbox |
+| R9 | Instance (flows 1, 8, `seeds` and `seed-build` holds), Step sandbox (`seed` kind, `init --shared`), Store (`seed`), Makefile (`_seed`) |
+| R10 | Store (`seed prepare`, `seed publish`), Makefile (`_seed`), Step sandbox |
 | R11 | Instance (vendor pairs), Step sandbox |
 | R12 | Instance (flow 5), `scripts/check`, Step sandbox (views) |
 | R13 | Docker names (`instance_context`) |
 | R14 | Instance (flow 6), Step sandbox (views) |
 | R15 | Instance (flows 1, 6) |
-| R16 | Instance (holds), Store (seed lock) |
-| R17 | Step sandbox, Instance (container options), `docker/instance/`, Sandbox tests (in the image) |
-| R18 | Step sandbox (`--unshare-pid --as-pid-1 --die-with-parent`) |
-| R19 | Step sandbox, Kinds (`--tmp`) |
-| R20 | Kinds, Step sandbox (private root, read-only `/proc/sys`) |
+| R16 | Instance (holds, the kernel-locked mutex, reaping at every open, hold order, `seed-build`) |
+| R17 | Step sandbox (`seed` kind, `drop`), Instance (container options, both kinds; flow 2), `docker/instance/`, Sandbox tests (in the image, both containers, both run by the `sandbox` check), rule `shared-drop` |
+| R18 | Step sandbox (`--unshare-pid --die-with-parent`, `bwrap`'s init) |
+| R19 | Step sandbox (its own `/tmp` mount, `--dev-bind`), Kinds (`--tmp`) |
+| R20 | Kinds, Step sandbox (private root, read-only `/proc/sys`, `/store/seed` and `/store/amd64`, also under `drop`), Store (stages inside `seed/` and `amd64/`) |
 | R21 | Kinds, Step sandbox (`setpriv`) |
 | R22 | Kinds, Step sandbox |
 | R23 | Kinds (`mutation`), Step sandbox (cgroups) |
 | R24 | Step sandbox (`--unshare-net`), Instance (`--network none`) |
 | R25 | Sandbox tests (in the image and on the host), Instance (`sandbox-tests`), `scripts/check --all` (`sandbox` check), rule `host-tests` |
-| R26 | Instance (runs, holds), Step sandbox (`end-run`, scratch) |
+| R26 | Instance (runs, holds, `open run --audit`), Step sandbox (`end-run`, scratch), Kinds (`cppcheck/` in a gate copy) |
 | R27 | `scripts/audit`, Kinds (`mutation`, `scorer`) |
 | R28 | `scripts/audit`, Kinds (`mutmut`) |
 | R29 | `scripts/audit`, Kinds (`coverage`) |
 | R30 | Makefile, Instance (`remove`, `empty-view`) |
-| R31 | `prune-checkouts.sh`, Docker names, Instance (`project-names`, `remove-checkout`), Store |
+| R31 | `prune-checkouts.sh`, Docker names (`instance_context`), Instance (`project-names` with labels, `remove-checkout`), Store |
 | R32 | `check-cleanup`, Instance (`remove-checkout`) |
 | R33 | Docker names, rules `docker-name`, `docker-call`, Instance |
-| R34 | Instance (`close`), Step sandbox (`end-run`) |
+| R34 | Instance (`close`, ending the run in the shared container too), Step sandbox (`end-run`, `drop --run`) |
 | R35 | removals, rule `old-names` |
 | R36 | `smoke-display.sh`, `smoke-test.sh`, Kinds (`compare`) |
 | R37 | Instance, `disk-floor.sh`, `fill-vendor.sh`, Store |
@@ -692,7 +925,7 @@ step.
 | R46 | `scripts/scan-dev-image`, Instance (`open shared`, `scan_image`, `shared --with`, shared scratch folder), Image builder (`--quiet`), Kinds (`plain`), flow 15 |
 | Q1 | Instance, Step sandbox, measured |
 | Q2 | Step sandbox (overlay), Store (seed), measured |
-| Q3 | Instance (flow 5), measured |
+| Q3 | Instance (flow 5), Step sandbox (single-overlay views), Makefile (`_seed`), Kinds (`cppcheck/`), measured per check |
 | Q4 | `scripts/audit`, measured |
 
 ## Boundary rules
@@ -751,11 +984,36 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
-| 2026-12-04 | Boundary rules | Rule `shared-drop`: every `docker exec` into the shared container runs the Step sandbox as its command | spec-reviewer 3, security-reviewer 3 and 4, resource-leak-reviewer 1 and 2, spike round 2 |
+| 2026-12-04 | Instance, Store, Makefile | Flow 8 runs the commit's own `make _seed`, which also builds the gate's prerequisites; `seed build` prunes nothing, and the host prunes under a machine `seeds` hold that flow 1 holds shared until the volume is labelled; the archive is sent whole | architecture-reviewer 1 and 7, bug-reviewer 3, performance-reviewer 3, spike round 1 |
+| 2026-12-04 | Instance (flows 1, 2), holds | Order of a replacement's exclusive hold and re-checks; image build, create and collection under the `image` hold; shared ensured whenever a checkout's container or volume is missing; a failed `master` image keeps the running shared container; the hold mutex is reapable; reaping ends the dead run | architecture-reviewer 2 and 3, spec-reviewer 7 and 8, bug-reviewer 4, 5 and 6, resource-leak-reviewer 3 |
+| 2026-12-04 | Image builder, Instance | `<h>` and the build context are the tracked inputs only; capabilities and seccomp profile come from the image's labels | bug-reviewer 19, project-docs-reviewer 5, spike round 1 |
+| 2026-12-04 | Instance | `open run --audit` and `instance::empty` replace public holds; the Run handle is a named boundary type carrying the vendor-fill marker; shared streams and vendor fills come from the context's tree | architecture-reviewer 5 and 6, bug-reviewer 8, spike round 1 |
 | 2026-12-04 | Step sandbox (flow 4) | The step runs in the foreground; no `--as-pid-1`; the setup mounts `/tmp` itself, with device nodes; the setup stays out of the step's cgroup and keeps its state per run on a `/run/solibre` tmpfs | bug-reviewer 1 and 10, spec-reviewer 14 and 15, architecture-reviewer 8, resource-leak-reviewer 4, project-docs-reviewer 4 |
 | 2026-12-04 | Step sandbox | `run` takes no seed; capability allow-list; bind sources resolved and kept under their roots; `/store/seed` and `/store/amd64` read-only to steps; checks guard host bugs only | security-reviewer 1, 3 and 4, spike round 1 |
 | 2026-12-04 | Step sandbox, record 0008 | A view is one overlay with `obj/` and the seed as lower layers, depth 1, not stacked on the checkout's overlay | performance-reviewer 4, spike round 1 |
 | 2026-12-04 | Kinds | A gate copy's steps see `cppcheck/` at `/os/build/cppcheck` | performance-reviewer 2, spike round 1 |
+| 2026-12-04 | Store | `rootfs stage`, `commit`, `abandon` replace `rootfs publish` | bug-reviewer 11, spike round 1 |
+| 2026-12-04 | Sandbox tests | The host tests take the container's name from the `sandbox` check and fail, never skip, without it | spec-reviewer 5, bug-reviewer 13, spike round 1 |
+| 2026-12-04 | Testing | Q3 reported per check against the baseline | performance-reviewer 1, spike round 1 |
+| 2026-12-04 | Instance (flows 1, 8, State) | `seeds` is held shared only around the `seed list` re-check and the volume create, never across a seed build; one prune seeds function, run after the volume is labelled, called by flows 1 and 11 | architecture-reviewer 1 and 3, design round 4 |
+| 2026-12-04 | Instance (`open shared`, flows 1, 2, 9, 15, State, Boundary types) | A hold order (`container`, folders, `shared`, `seed-build`, `seeds`, `image`); `container` taken exclusively before `image`; `image` held only for build, create or replace and collection; the shared container's hold named `shared`; `scan-dev-image` opens `command` before `shared` | architecture-reviewer 2, design round 4 |
+| 2026-12-04 | Instance (flow 1, Testing), Store (`seed prepare`) | Instance checks `master`'s Makefile for `_seed` on the host; `seed prepare` only unpacks | architecture-reviewer 4, design round 4 |
+| 2026-12-04 | Instance (`shared --master`, Boundary types, flow 8) | `instance::shared --master` streams `git archive master` of the paths, for `master`'s vendor fill | architecture-reviewer 5, design round 4 |
+| 2026-12-04 | Instance (`shared --commit`, flows 1, 8, Boundary types, Testing) | Flow 1's `<commit>` is flow 8's only input: `instance::shared --commit <commit>` replaces `--master`, and the tree and vendor folders come from `git archive <commit>` and its pins | architecture-reviewer 1, design round 5 |
+| 2026-12-04 | Instance (flow 1) | An existing volume's seed is checked in its own part, when its container is missing or stopped, holding `container` and `shared`, rebuilt under `seed-build` before the `image` part; a failed rebuild fails the run | architecture-reviewer 2, design round 5 |
+| 2026-12-04 | Instance (flows 1, 2, Testing) | R1's exception: a `master` image without the sandbox labels gives way to the run's tree's image, with R1's line, and new volumes' seed is `none` | spec-reviewer 1, spec round 8: the user's answer to Q22 |
+| 2026-12-04 | Instance (flow 2, Testing) | R1's exception is read from `master` head's `docker/instance/` files by `git cat-file -e`, so `master`'s image is not built under it; a child worktree or gate copy ensures the shared instance with its own tree's image and may replace it (R15) | spec-reviewer 1 and 2, spec round 9 |
+| 2026-12-04 | Instance (flow 1, Testing) | The shared-instance part and the existing volume's seed check run whenever the container is to be created, started or replaced, a replacement included | architecture-reviewer 1, design round 6 |
+| 2026-12-04 | Instance (flow 1, Testing) | Under R1's exception an existing volume's missing labelled seed is not rebuilt on the run's tree's image: the run fails with the named line | architecture-reviewer 2, design round 6: record 0007 |
 | 2026-12-04 | Instance (flows 2, 8, `seed-build` hold, `shared`), Step sandbox (`seed` kind, `init --shared`, `drop`), Store (`seed prepare`, `publish`, `abandon` replace `seed build` and its lock), Kinds, Sandbox tests, record 0007 | The seed build is a sandboxed `seed` step of the shared instance with no network; the shared container takes the image's capabilities and seccomp profile; its other steps run under `drop`, holding Docker's default set | The user's answer to spike open question 2 (security-reviewer 2, spike round 1) |
+| 2026-12-04 | Instance (flows 1, 11, Boundary types, Errors, Testing) | Container and work volume carry `org.solibre.root`; Instance refuses one labelled with another root with R2's line; prune judges liveness by that label | spec-reviewer 5, architecture-reviewer 1, spike round 2 (two clones' main checkouts shared `-main`) |
+| 2026-12-04 | Instance (flows 1, 8, State) | Flow 8 takes `seeds` shared right after the publish, under `seed-build`, and holds it until flow 1 has created the labelled volume; the spike's one exclusive `seeds` hold is rejected and `seed-build` stays | architecture-reviewer 2, spike round 2 (the spike's report of a self-deadlock read an earlier flow 1) |
+| 2026-12-04 | Instance (State, Testing) | The holds' mutex is a kernel file lock taken by a short-lived helper, so nothing is reaped and two takers never act on one dead holder; every open reaps every dead holder of both lock dirs; a shell holding `shared` never replaces the shared container | bug-reviewer 1 and 3, resource-leak-reviewer 3 and 7, spike round 2 |
+| 2026-12-04 | Instance (`shared`, flow 3), Step sandbox (`drop`), rule `shared-drop` | Each shared call has its own scratch folder, kept in a global; every command in the shared container is a sandbox subcommand or runs under `drop`; `drop --run` joins the run's cgroup, which close ends; `drop` without `--store-writer` sees `seed/` and `amd64/` read-only | spec-reviewer 3, security-reviewer 3 and 4, resource-leak-reviewer 1 and 2, spike round 2 |
+| 2026-12-04 | Store | Seed and root filesystem stages live in `seed/.stage-*` and `amd64/.stage-*`, read-only to steps, and listings skip them | security-reviewer 1, spike round 2 |
 | 2026-12-04 | Step sandbox | `init --seed` refuses a seed cache that differs from the label | spec-reviewer 6, spike round 2 |
-| 2026-12-04 | State and concurrency | The setup's lock is `/run/solibre.lock`, beside the tmpfs, not `/run/solibre/lock` in it, which the mount hides | The rebuild, batch 2: a lock file inside the tmpfs the setup mounts does not exclude a second setup |
+| 2026-12-04 | Sandbox tests | The `sandbox` check also runs the shared container's sandbox tests, its name in `SOLIBRE_SHARED_CONTAINER` | spec-reviewer 7, spike round 2 |
+| 2026-12-04 | Docker names (`instance_context`), Testing | A main checkout's checkout name is `main-` and `checkout-suffix.sh`'s hash of its root's path | The user's answer to spec Q23, spike round 2 |
+| 2026-12-04 | Instance (flow 1) | The existing-volume part drops the `seeds` hold flow 8 returns with as soon as it returns | architecture-reviewer 1, design round 7 |
+| 2026-12-04 | Docker names | `instance_context` takes a main checkout's `<hash6>` from a new `checkout-suffix.sh --hash`, so the rule has one owner | architecture-reviewer 2, design round 7 |
+| 2026-12-04 | Docker names, Boundary types, flow 11 | The root and its label are the resolved path; `make clean` calls `instance remove` before removing `build/` | spec-reviewer 1 and 2, spec round 11 |

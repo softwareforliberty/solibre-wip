@@ -28,11 +28,6 @@ die() {
   exit 2
 }
 
-# Builds the image the gate's lint runs in, a no-op when the cache is warm.
-build_image() {
-  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet >/dev/null
-}
-
 main() {
   if (($# == 0)); then
     printf '%s\n' "${TIDY_ONE_USAGE}" >&2

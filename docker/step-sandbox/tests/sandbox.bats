@@ -168,6 +168,24 @@ wait_for_step() {
 }
 
 # Covers: two-instances R14
+@test "open-view --keep leaves a mounted view as it is, and mounts one that isn't" {
+  run fresh '
+    step-sandbox init --seed none
+    step-sandbox open-view --keep audit
+    echo kept >/run/solibre/audit/in-view
+    step-sandbox open-view --keep audit
+    ls /work/audit
+    step-sandbox open-view audit
+    ls /work/audit | wc -l'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == in-view ]]
+  [[ "${lines[1]}" -eq 0 ]]
+  run fresh 'step-sandbox init --seed none; step-sandbox open-view --keep'
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == 'step-sandbox: no view ' ]]
+}
+
+# Covers: two-instances R14
 @test "a view is refused when it is none of the three, and in the shared instance" {
   run fresh 'step-sandbox init --seed none; step-sandbox open-view bogus'
   [[ "${status}" -eq 125 ]]
@@ -204,6 +222,33 @@ wait_for_step() {
   [[ "${output}" -eq 0 ]]
   run fresh 'step-sandbox end-run ../etc'
   [[ "${status}" -eq 125 ]]
+}
+
+# Covers: two-instances R26
+@test "end-run also drops the scratch folder of a command's own" {
+  run fresh '
+    step-sandbox init --seed none
+    mkdir -p /work/scratch/own/r1/os /work/scratch/own/r2
+    step-sandbox end-run r1
+    ls /work/scratch/own'
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == r2 ]]
+}
+
+# Covers: two-instances R11
+@test "vendor-in-use prints the vendor folders of the steps that run, each once, and nothing after they end" {
+  run instance '
+    mkdir -p /store/vendor/pins-1 /store/vendor/pins-2
+    s --vendor src/a=pins-1 --vendor src/b=pins-2 -- sleep 5 &
+    s --vendor src/c=pins-1 -- sleep 5 &
+    until [ "$(step-sandbox vendor-in-use | wc -l)" -ge 2 ]; do sleep 0.1; done
+    step-sandbox vendor-in-use
+    step-sandbox end-run r
+    wait
+    step-sandbox vendor-in-use | wc -l'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == pins-1 && "${lines[1]}" == pins-2 ]]
+  [[ "${lines[2]}" -eq 0 ]]
 }
 
 # Covers: two-instances R18

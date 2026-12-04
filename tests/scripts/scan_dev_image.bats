@@ -18,6 +18,8 @@ setup() {
   # shellcheck disable=SC2329 # main calls these.
   set_names() { :; }
   # shellcheck disable=SC2329
+  set_images() { :; }
+  # shellcheck disable=SC2329
   dev() {
     printf 'dev %s\n' "$*" >>"${calls}"
     [[ "$*" != *"${FAILING:-no such words}"* ]]

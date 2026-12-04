@@ -138,9 +138,10 @@ the store. It fetches the vendor sources and builds the seed trees.
 
 **Checkout instance:**
 A checkout's own instance, offline: the container and work volume
-`softwareforliberty-solibre-os-main` for the main checkout,
-`softwareforliberty-solibre-os-<suffix>` for a linked worktree, with its
-suffix's leading `-` dropped.
+`softwareforliberty-solibre-os-main-<hash6>` for the main checkout, the
+hash of its folder's path as `scripts/checkout-suffix.sh` makes a linked
+worktree's, and `softwareforliberty-solibre-os-<suffix>` for a linked
+worktree, with its suffix's leading `-` dropped.
 
 **Work volume:**
 A checkout instance's volume, named as its container, holding the upper
@@ -156,7 +157,8 @@ It is not an entry, and the cap doesn't count it.
 
 **Step:**
 One command a script or make target runs in an instance, inside its own
-sandbox in a checkout instance.
+sandbox in a checkout instance, and for the seed build in the shared
+instance.
 
 **Sandbox:**
 What gives one step its isolation inside an instance's container: its own

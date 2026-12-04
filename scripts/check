@@ -172,10 +172,8 @@ readonly OLD_NAMES_UNTIL=(
   ':!scripts/fill-vendor.sh'                   # two-instances: until converted
   ':!scripts/migrate-store'                    # two-instances: until converted
   ':!scripts/prune-checkouts.sh'               # two-instances: until converted
-  ':!scripts/smoke-display.sh'                 # two-instances: until converted
   ':!scripts/vendor-folders.sh'                # two-instances: until converted
   ':!tests/scripts/audit.bats'                 # two-instances: until converted
-  ':!tests/scripts/build_image.bats'           # two-instances: until converted
   ':!tests/scripts/check_bats_jobs.bats'       # two-instances: until converted
   ':!tests/scripts/check_cleanup.bats'         # two-instances: until converted
   ':!tests/scripts/check_container_names.bats' # two-instances: until converted
@@ -317,8 +315,11 @@ GATE_MODE=commit
 # With --only, the one check to run, and whether it ran.
 ONLY_CHECK=''
 ONLY_RAN=''
-# Whether the image is built. Only --only leaves it to the first check that
-# needs it, so a check of the host's files builds none.
+# The tag of the image this run uses, which build_image sets from what
+# build-image.sh prints (two-instances R6), and whether it is built. Only
+# --only leaves it to the first check that needs it, so a check of the host's
+# files builds none.
+IMAGE=''
 IMAGE_READY=1
 
 # Sets the run's mode from the arguments, or prints the usage and fails.
@@ -377,12 +378,13 @@ only_check_ran() {
   fi
 }
 
-# Builds the checkout's image from its Dockerfile, a no-op when the cache is
-# warm.
+# Builds the image of the tree's Dockerfile and docker/, a no-op when it is
+# there, and sets IMAGE to its tag, which build-image.sh prints (two-instances
+# R6): the one place this run learns the tag.
 # Globals:
-#   IMAGE, SCRIPTS_DIR
+#   IMAGE (set), SCRIPTS_DIR
 build_image() {
-  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet
+  IMAGE="$(sh "${SCRIPTS_DIR}/build-image.sh" --quiet)"
 }
 
 # Builds the image unless this run already has, as with --only the first
@@ -633,7 +635,7 @@ finish_background() {
 # pid and the copy's own suffix (shared-store R30); any other run leaves them
 # empty and builds in its checkout's work volume (R32).
 # Globals:
-#   CHECKOUT_ROOT, CHECKOUT_SUFFIX, IMAGE, OBJ_VOLUME, OWN_SUFFIX, RUN_VOLUME,
+#   CHECKOUT_ROOT, CHECKOUT_SUFFIX, OBJ_VOLUME, OWN_SUFFIX, RUN_VOLUME,
 #   TREE_VOLUME (set, read-only); VIBES_GATE_CHECKOUT (optional)
 set_names() {
   local own_suffix suffix run='' tree='' root="${VIBES_GATE_CHECKOUT:-${PWD}}"
@@ -648,7 +650,6 @@ set_names() {
   declare -gr CHECKOUT_ROOT="${root}"
   declare -gr CHECKOUT_SUFFIX="${suffix}"
   declare -gr OWN_SUFFIX="${own_suffix}"
-  declare -gr IMAGE="myfoss-os-dev${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
   declare -gr GATE_CONTAINER="${VOLPFX}-gate${own_suffix}"
 }
@@ -767,12 +768,13 @@ gate_container_state() {
     "${GATE_CONTAINER}" 2>/dev/null || true
 }
 
-# Refuses to go on when the host disk or Docker's is under the floor, before
-# anything starts a container (shared-store R1).
+# Refuses to go on when the host disk is under the floor, before anything
+# starts a container (shared-store R1). Docker's disk is measured in a running
+# instance (two-instances R37), so this run measures the host's alone.
 # Globals:
-#   IMAGE, SCRIPTS_DIR
+#   SCRIPTS_DIR
 disk_floor() {
-  sh "${SCRIPTS_DIR}/disk-floor.sh" "${IMAGE}"
+  sh "${SCRIPTS_DIR}/disk-floor.sh"
 }
 
 # Runs a command in the build image, offline, with the repository at /os: in
@@ -1314,6 +1316,9 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
   disk_floor || exit
+  # The image of the tree's inputs, built here unless --only leaves it to the
+  # first check that needs it.
+  [[ -n "${ONLY_CHECK}" ]] || build_image || exit
   # Now the run's containers go with it too (shared-store R4).
   cleanup_init "${OWN_SUFFIX-}"
   make_tree_volume || exit

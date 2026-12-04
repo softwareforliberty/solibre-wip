@@ -30,7 +30,10 @@ else
     CHECKOUT_SUFFIX :=
 endif
 
-IMAGE   := myfoss-os-dev$(CHECKOUT_SUFFIX)
+# The tag of the dev image of this tree's Dockerfile and docker/, which
+# scripts/build-image.sh prints and builds when it is missing (two-instances
+# R6): the recipe's shell asks, so no recipe names it.
+IMAGE   := "$$(sh scripts/build-image.sh --quiet)"
 
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # folder of the store's volume (case-sensitive ext4, and much faster than the
@@ -182,13 +185,13 @@ check: smoke-test
 # is warm. Every target that runs the container depends on it.
 .PHONY: docker-image
 docker-image:
-	sh scripts/disk-floor.sh $(IMAGE)
-	sh scripts/build-image.sh $(IMAGE) --quiet >/dev/null
+	sh scripts/disk-floor.sh
+	sh scripts/build-image.sh --quiet >/dev/null
 
 .PHONY: docker-build
 docker-build:
-	sh scripts/disk-floor.sh $(IMAGE)
-	sh scripts/build-image.sh $(IMAGE)
+	sh scripts/disk-floor.sh
+	sh scripts/build-image.sh >/dev/null
 
 # Interactive shell inside the build container, with the vendor folders mounted
 # read-only.
@@ -196,16 +199,13 @@ docker-build:
 shell: docker-image vendor
 	$(DOCKER_IT) /bin/bash
 
-# Removes build/ and this checkout's build volume, and a linked worktree's image
-# too: the main checkout keeps its image, which the next build wants warm.
+# Removes build/ and this checkout's build volume. Images are named by their
+# inputs and shared (two-instances R6), so no checkout removes one.
 .PHONY: clean
 clean:
 	rm -rf build
 	-docker volume rm $(OBJ_VOLUME_NAME)
 	-docker container rm -f $(GATE_CONTAINER)
-ifneq ($(CHECKOUT_SUFFIX),)
-	-docker image rm $(IMAGE)
-endif
 
 # Removes the images and volumes of worktrees that no longer exist, listing
 # each first. `make prune-checkouts DRY_RUN=1` only lists them. It knows only

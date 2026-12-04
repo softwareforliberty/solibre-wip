@@ -75,6 +75,21 @@ directive_sources() {
     "$@")
 }
 
+# Prints the image the checkout's gate container runs, whichever it is, and
+# fails when that container does not run: a write hook never builds an image
+# or starts a container, so until a gate has run every file passes
+# (two-instances design, the edges).
+# Globals:
+#   GATE_CONTAINER
+running_image() {
+  local state
+  state="$(docker container inspect \
+    --format '{{.State.Running}} {{.Config.Image}}' \
+    "${GATE_CONTAINER}" 2>/dev/null)" || return 1
+  [[ "${state%% *}" == true ]] || return 1
+  printf '%s\n' "${state#* }"
+}
+
 # Succeeds when a path is in one of the C++ folders.
 in_cxx_folder() {
   local folder
@@ -123,7 +138,8 @@ main() {
     esac
   done
   ((any)) || return 0
-  docker image inspect "${IMAGE}" >/dev/null 2>&1 || return 0
+  # shellcheck disable=SC2034 # The gate's functions, sourced, read IMAGE.
+  IMAGE="$(running_image)" || return 0
 
   # shfmt finds the shell files, by extension or #! line, as the gate does.
   if ((${#other_files[@]} > 0)); then

@@ -35,6 +35,8 @@ set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
+# The image builder, which names this checkout's image; a seam for the tests.
+readonly IMAGE_BUILDER="${IMAGE_BUILDER:-${HERE}/build-image.sh}"
 readonly SUFFIXED='^myfoss-os-.*-[0-9a-f]{6}$'
 # A checkout's suffix, which a main checkout lacks, as an extended regex.
 readonly OPTIONAL_SUFFIX='(-.+-[0-9a-f]{6})?'
@@ -224,14 +226,14 @@ prune_store() {
   printf '%s\n' "${volumes}" | grep -qx 'myfoss-os-store' || return 0
   store_root=$(CDPATH='' cd -- "${HERE}/.." && pwd)
   store_own=$(sh "${HERE}/checkout-suffix.sh" "${store_root}") || return 1
-  if ! printf '%s\n' "${images}" | grep -qxF -- "myfoss-os-dev${store_own}"; then
-    printf 'prune-checkouts: no image myfoss-os-dev%s, so no vendor folder is removed\n' \
-      "${store_own}" >&2
-    printf 'prune-checkouts: no image myfoss-os-dev%s, so the shared clang-tidy cache is left as it is\n' \
-      "${store_own}" >&2
+  # The image of this checkout's inputs, which the image builder names and
+  # builds when it is missing (two-instances R6).
+  if ! store_image=$(sh "${IMAGE_BUILDER}" --quiet); then
+    store_image=
+    printf 'prune-checkouts: no image of this checkout, so no vendor folder is removed\n' >&2
+    printf 'prune-checkouts: no image of this checkout, so the shared clang-tidy cache is left as it is\n' >&2
     return 0
   fi
-  store_image="myfoss-os-dev${store_own}"
   _store_status=0
   prune_vendor "${_store_paths}" || _store_status=1
   prune_tidy_cache "${_store_live}" || _store_status=1

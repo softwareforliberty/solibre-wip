@@ -834,7 +834,7 @@ fragment_rules() {
 
 # The files that name Docker images and volumes, each of which gets the
 # checkout's suffix from scripts/checkout-suffix.sh.
-names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
+names_files=(Makefile scripts/check scripts/audit)
 
 # Covers: parallel-checkouts R6
 @test "each file that names Docker images and volumes gets the suffix from the helper" {
@@ -870,17 +870,14 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 }
 
 # Covers: console-shell R8; parallel-checkouts R6
-@test "the gate's, the audit's and the smoke test's volume prefixes are the Makefile's VOLPFX" {
+@test "the gate's, the audit's and the pruner's volume prefixes are the Makefile's VOLPFX" {
   make_prefix="$(sed -n 's/^VOLPFX  *:= *//p' Makefile)"
   gate_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/check)"
   audit_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/audit)"
-  # shellcheck disable=SC2016 # The pattern holds the script's own ${...}.
-  smoke_image="$(sed -n 's/^readonly SMOKE_IMAGE="${SMOKE_IMAGE:-\(.*\)-dev${smoke_suffix}}"$/\1/p' scripts/smoke-display.sh)"
   prune_prefix="$(sed -n "s/^readonly SUFFIXED='^\(.*\)-\.\*-\[0-9a-f\]{6}\$'\$/\1/p" scripts/prune-checkouts.sh)"
   [[ -n "${make_prefix}" ]]
   [[ "${gate_prefix}" == "${make_prefix}" ]]
   [[ "${audit_prefix}" == "${make_prefix}" ]]
-  [[ "${smoke_image}" == "${make_prefix}" ]]
   [[ "${prune_prefix}" == "${make_prefix}" ]]
 }
 
@@ -924,7 +921,7 @@ names_files=(Makefile scripts/check scripts/audit scripts/smoke-display.sh)
 @test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, but the Makefile's clean" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
     --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
-    --exclude=build-image.sh --exclude-dir=breaches
+    --exclude=build-image.sh --exclude=lifecycle.bash --exclude-dir=breaches
   [[ "${status}" -eq 1 ]]
 
   # The target of each Makefile line that removes one.
@@ -1891,6 +1888,7 @@ check_line_at() {
   for line in 'STORE := /store' 'STORE ?= /store' '    STORE = /store' \
     'readonly STORE=/store' 'export STORE=/store' \
     '-v myfoss-os-store:/store' 'docker run -v myfoss-os-store:/store img' \
+    '    -v "${STORE_VOLUME}:/store"' \
     '# the store is mounted at /store' 'tests/store' 'tools/store/key.py' \
     'ls $(STORE)/x' 'cat ${STORE}/y | wc -l' 'x -> $(STORE)' \
     'echo hi > $(OBJ)/z' 'python -m tools.store --store $(STORE) lock a -- b'; do

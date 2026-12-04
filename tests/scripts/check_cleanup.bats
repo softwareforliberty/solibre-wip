@@ -24,10 +24,13 @@ setup() {
   # shellcheck disable=SC2329 # The script's functions call this.
   docker() {
     case "$1 $2" in
-      'container ls' | 'volume ls' | 'image ls') cat "${names}" ;;
+      'container ls' | 'volume ls') cat "${names}" ;;
       *) printf '%s\n' "$*" >>"${calls}" ;;
     esac
   }
+  # The image of the copy's inputs, which the image builder names.
+  # shellcheck disable=SC2329 # The script's functions call this.
+  image_builder() { printf 'the-copys-image\n'; }
   main_checkout="${BATS_TEST_TMPDIR}/main"
   git init -q "${main_checkout}"
   mkdir "${main_checkout}/scripts"
@@ -42,48 +45,59 @@ setup() {
   own="$(sh scripts/checkout-suffix.sh "${copy}")"
 }
 
-@test "a copy's own containers, volumes and image are removed, and nothing else" {
+@test "a copy's own containers and volumes are removed, no image, and nothing else" {
   printf '%s\n' "myfoss-os-gate${own}" "myfoss-os-check-x-p1${own}" \
-    "myfoss-os-build-obj${own}" "myfoss-os-dev${own}" \
+    "myfoss-os-build-obj${own}" \
     myfoss-os-gate myfoss-os-dev myfoss-os-gate-other-123456 \
     "other${own}" >"${names}"
   cd "${copy}"
   run main
   [[ "${status}" -eq 0 ]]
-  [[ "$(grep -c -e " rm .*${own}" "${calls}")" -eq 3 ]]
-  grep -q "^container rm -f myfoss-os-gate${own} myfoss-os-check-x-p1${own} myfoss-os-build-obj${own} myfoss-os-dev${own}$" \
+  [[ "$(grep -c -e " rm .*${own}" "${calls}")" -eq 2 ]]
+  grep -q "^container rm -f myfoss-os-gate${own} myfoss-os-check-x-p1${own} myfoss-os-build-obj${own}$" \
     "${calls}"
   grep -q "^volume rm myfoss-os-gate${own} " "${calls}"
-  grep -q "^image rm myfoss-os-gate${own} " "${calls}"
-  run ! grep -q -e 'myfoss-os-gate \|myfoss-os-dev$\|-123456\|^other' "${calls}"
+  run ! grep -q -e '^image rm\|myfoss-os-gate \|-123456\|^other' "${calls}"
 }
 
 # Covers: shared-tidy-cache R4; shared-store R48
-@test "a copy's list in the store's tidy-cache is dropped, with its image, before the image goes, after the store's folders are made" {
-  printf '%s\n' "myfoss-os-dev${own}" myfoss-os-store >"${names}"
+@test "a copy's list in the store's tidy-cache is dropped in the image of its inputs, after the store's folders are made" {
+  printf '%s\n' myfoss-os-store >"${names}"
   cd "${copy}"
 
   run main
 
   [[ "${status}" -eq 0 ]]
   mapfile -t lines <"${calls}"
-  [[ "${lines[0]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} -v myfoss-os-store:/store -v ${copy}:/os:ro -w /os myfoss-os-dev${own} /opt/solibre-python/bin/python -m tools.store --store /store init" ]]
-  [[ "${lines[1]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache -v ${copy}:/os:ro -w /os myfoss-os-dev${own} sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
-  [[ "${lines[-1]}" == "image rm myfoss-os-dev${own}" ]]
+  [[ "${lines[0]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} -v myfoss-os-store:/store -v ${copy}:/os:ro -w /os the-copys-image /opt/solibre-python/bin/python -m tools.store --store /store init" ]]
+  [[ "${lines[1]}" == "run --rm --network none --name myfoss-os-check-cleanup-p"*"${own} --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache -v ${copy}:/os:ro -w /os the-copys-image sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
+  [[ "${#lines[@]}" -eq 2 ]]
   [[ "${output}" != *myfoss-os-tidy-cache* ]]
 }
 
 # Covers: shared-store R48
 @test "with no store volume the tidy step is skipped, and nothing is said about it" {
-  printf '%s\n' "myfoss-os-dev${own}" >"${names}"
+  : >"${names}"
   cd "${copy}"
 
   run main
 
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
-  run ! grep -q -e 'tidy-cache' -e 'tools.store' "${calls}"
-  grep -q "^image rm myfoss-os-dev${own}$" "${calls}"
+  [[ ! -e "${calls}" ]]
+}
+
+# Covers: shared-tidy-cache R4, two-instances R6
+@test "an image the builder cannot name drops no list" {
+  printf '%s\n' myfoss-os-store >"${names}"
+  # shellcheck disable=SC2329 # The script's functions call this.
+  image_builder() { return 1; }
+  cd "${copy}"
+
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${calls}" ]]
 }
 
 # Covers: shared-store R8, R48
@@ -94,7 +108,7 @@ setup() {
   run main
 
   [[ "${status}" -eq 0 ]]
-  [[ ! -e "${calls}" ]]
+  run ! grep -v '^run ' "${calls}"
 }
 
 # Covers: shared-tidy-cache R4

@@ -10,15 +10,32 @@
 # <hash6> is the CRC that cksum prints for the resolved path and a newline,
 # modulo 2^24, as six hex digits.
 #
-# Usage: checkout-suffix.sh [path]
+# With --hash it prints <hash6> alone, for any folder, the main checkout's
+# included, so the rule that hashes a path has this one owner (two-instances
+# R2: the main checkout's Docker name is main-<hash6>).
+#
+# Usage: checkout-suffix.sh [--hash] [path]
 
 set -eu
 
-readonly USAGE='usage: checkout-suffix.sh [path]'
+readonly USAGE='usage: checkout-suffix.sh [--hash] [path]'
 readonly NAME_LENGTH=20
 readonly HASH_MODULUS=16777216
 
+# Prints the six hex digits of the CRC of a resolved path.
+# Arguments:
+#   The resolved path.
+hash6() {
+  _hash_crc=$(printf '%s\n' "$1" | cksum | cut -d' ' -f1)
+  printf '%06x' "$((_hash_crc % HASH_MODULUS))"
+}
+
 main() {
+  only_hash=''
+  if [ "${1:-}" = --hash ]; then
+    only_hash=1
+    shift
+  fi
   if [ "$#" -gt 1 ]; then
     printf '%s\n' "${USAGE}" >&2
     exit 2
@@ -26,13 +43,16 @@ main() {
 
   # A plain assignment, so that a path that can't be resolved stops the script.
   folder=$(cd -- "${1:-.}" && pwd -P)
+  if [ -n "${only_hash}" ]; then
+    printf '%s\n' "$(hash6 "${folder}")"
+    return 0
+  fi
   [ -f "${folder}/.git" ] || return 0
 
   export LC_ALL=C
   name=$(printf '%s' "${folder##*/}" | tr '[:upper:]' '[:lower:]' \
     | tr -cs 'a-z0-9' '-' | cut -c "1-${NAME_LENGTH}")
-  crc=$(printf '%s\n' "${folder}" | cksum | cut -d' ' -f1)
-  printf -- '-%s-%06x\n' "${name}" "$((crc % HASH_MODULUS))"
+  printf -- '-%s-%s\n' "${name}" "$(hash6 "${folder}")"
 }
 
 main "$@"

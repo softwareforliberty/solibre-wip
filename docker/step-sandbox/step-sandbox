@@ -575,15 +575,22 @@ cmd_init() {
 # obj/ and then the checkout's seed tree, the same two layers the checkout's
 # overlay joins, and whose upper is the view's own folder, emptied first (R12,
 # R14). obj/ is the upper of the mounted checkout overlay, which the kernel
-# warns about and allows.
-# Arguments: the view, gate, audit or check-all.
+# warns about and allows. With --keep a view that is mounted stays as it is,
+# for a command that is not a run, which only needs one to look through.
+# Arguments: --keep or nothing, then the view, gate, audit or check-all.
 cmd_open_view() {
   [ "$(mode)" = checkout ] || die 'no views in the shared instance'
-  case "$1" in
+  _ov_keep=''
+  if [ "${1:-}" = --keep ]; then
+    _ov_keep=1
+    shift
+  fi
+  case "${1:-}" in
     gate | audit | check-all) ;;
-    *) die "no view $1" ;;
+    *) die "no view ${1:-}" ;;
   esac
   if mountpoint -q "${RUN_DIR}/$1"; then
+    [ -z "${_ov_keep}" ] || return 0
     umount -l "${RUN_DIR}/$1"
   fi
   rm -rf "${WORK:?}/$1" "${STATE}/$1-work"
@@ -627,7 +634,28 @@ cmd_end_run() {
       sleep 0.1
     done
   fi
-  rm -rf "${RUN_DIR:?}/runs/$1" "${WORK}/scratch/steps/$1"
+  rm -rf "${RUN_DIR:?}/runs/$1" "${WORK}/scratch/steps/$1" \
+    "${WORK}/scratch/own/$1"
+}
+
+# Prints the vendor folders the running steps see, one a line, each once: the
+# records of the steps hold them, and a prune keeps what a step sees.
+cmd_vendor_in_use() {
+  for _use_file in "${RUN_DIR}"/runs/*/steps/*; do
+    [ ! -e "${_use_file}" ] || cat "${_use_file}"
+  done | LC_ALL=C sort -u
+}
+
+# Prints the vendor folders of the step, one a line, for its record.
+step_vendor_folders() {
+  _svf_ifs="${IFS}"
+  IFS="${NL}"
+  set -f
+  for _svf_vendor in ${vendors}; do
+    printf '%s\n' "${_svf_vendor#*=}"
+  done
+  set +f
+  IFS="${_svf_ifs}"
 }
 
 # Runs one step. The options are checked first, all of them, so a step the
@@ -781,7 +809,7 @@ start_step() {
   _start_bwrap="$(bwrap_options "${_start_os}")" || exit "$?"
   mkdir -p "${step_dir}/steps" "${step_tmp}" "${step_merged}" "${step_scratch}"
   make_cgroup "${run}" "${step}" "${pids}" "${cpus}"
-  printf '%s\n' "${step}" >"${step_record}"
+  step_vendor_folders >"${step_record}"
   STEP_TMP_OPTS="$(tmp_options)"
   STEP_MEMORY=''
   [ "${root}" != memory ] || STEP_MEMORY=1
@@ -826,6 +854,7 @@ main() {
     open-view) cmd_open_view "$@" ;;
     empty) cmd_empty "$@" ;;
     end-run) cmd_end_run "$@" ;;
+    vendor-in-use) cmd_vendor_in_use ;;
     drop) cmd_drop "$@" ;;
     run) cmd_run "$@" ;;
     *) die "no command ${_main_cmd}" ;;

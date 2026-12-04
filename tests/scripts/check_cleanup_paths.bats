@@ -65,9 +65,9 @@ SCRIPT
   [[ "$(cat "${work}/tmp-listing")" == "$(basename "$(cat "${work}/dir")")" ]]
 }
 
-@test "the gate and test-one run the floor with the image before anything else" {
+@test "the gate and test-one run the floor, which names no image, before anything else" {
   local floor build
-  run grep -c 'sh "${SCRIPTS_DIR}/disk-floor.sh" "${IMAGE}"' scripts/check
+  run grep -c 'sh "${SCRIPTS_DIR}/disk-floor.sh"$' scripts/check
   [[ "${output}" -eq 1 ]]
   floor="$(grep -n '^  disk_floor || exit$' scripts/check | head -n 1 | cut -d: -f1)"
   build="$(grep -n "check 'build image'" scripts/check | head -n 1 | cut -d: -f1)"

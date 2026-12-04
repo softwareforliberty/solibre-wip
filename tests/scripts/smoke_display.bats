@@ -39,8 +39,30 @@ DOCKER
   BUILD_DIR="${work}/build"
   SMOKE_REFERENCES="${work}/references"
   dump_count=0
+  export SMOKE_IMAGE=the-smoke-image
   # shellcheck source=scripts/smoke-display.sh
   source scripts/smoke-display.sh
+}
+
+# Makes a scripts folder of its own, whose image builder prints the tag given
+# or fails, so the framework's default image is the builder's.
+# Arguments:
+#   The builder's body.
+scripts_with_builder() {
+  mkdir -p "${work}/own/scripts"
+  cp scripts/smoke-display.sh scripts/container-name.sh "${work}/own/scripts/"
+  printf '%s\n' "$1" >"${work}/own/scripts/build-image.sh"
+}
+
+# Starts the comparison container from the folder scripts_with_builder made,
+# with SMOKE_IMAGE as the argument says (unset when empty), and the fake docker.
+# Arguments:
+#   The value of SMOKE_IMAGE, or nothing.
+start_from_own() {
+  run env -u SMOKE_IMAGE ${1:+SMOKE_IMAGE="$1"} FAKE_DIR="${work}" \
+    FAKE_SCRATCH="${work}/scratch" PATH="${PATH}" bash -c \
+    "source '${work}/own/scripts/smoke-display.sh'; scratch='${work}/scratch'
+    smoke::start_container"
 }
 
 teardown() {
@@ -62,7 +84,7 @@ qmp::screendump() {
 
   [[ "$(grep -c '^run ' "${work}/docker.log")" -eq 1 ]]
   grep -q '^run .*--network none' "${work}/docker.log"
-  grep -q "^run .* myfoss-os-dev${suffix} sleep" "${work}/docker.log"
+  grep -q "^run .* the-smoke-image sleep" "${work}/docker.log"
   # Covers: gate-speed R15
   grep -q "^run .* --name myfoss-os-smoke-display-p$$${suffix} " \
     "${work}/docker.log"
@@ -70,60 +92,45 @@ qmp::screendump() {
   grep -q 'compare /scratch/dump.ppm /os/'"${SMOKE_REFERENCES}"'/scene-light.png' "${work}/compares"
 }
 
-# Covers: parallel-checkouts R5, R6
-@test "the image is the dev image of this checkout, with its suffix" {
-  [[ "${SMOKE_IMAGE}" == "myfoss-os-dev${suffix}" ]]
-}
+# Covers: two-instances R6
+@test "the comparison container runs the tag the image builder prints for this tree" {
+  scripts_with_builder "echo built-image-tag"
 
-# Covers: parallel-checkouts R5, R6
-@test "in a linked worktree the image carries that folder's suffix" {
-  local linked_suffix
-  mkdir -p "${work}/linked/scripts"
-  printf 'gitdir: elsewhere\n' >"${work}/linked/.git"
-  cp scripts/checkout-suffix.sh "${work}/linked/scripts/"
-  linked_suffix="$(sh scripts/checkout-suffix.sh "${work}/linked")"
+  start_from_own
 
-  run env -u SMOKE_IMAGE bash -c "cd '${work}/linked' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
-
-  [[ -n "${linked_suffix}" ]]
-  [[ "${output}" == "myfoss-os-dev${linked_suffix}" ]]
+  [[ "${status}" -eq 0 ]]
+  grep -q '^run .* built-image-tag sleep' "${work}/docker.log"
 }
 
 # Covers: parallel-checkouts R6
-@test "SMOKE_IMAGE in the environment is the image" {
-  run env SMOKE_IMAGE=custom-image bash -c "cd '${work}' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
+@test "SMOKE_IMAGE in the environment is the image, and the builder is not asked" {
+  scripts_with_builder "touch '${work}/asked'; echo built-image-tag"
+
+  start_from_own custom-image
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == custom-image ]]
+  grep -q '^run .* custom-image sleep' "${work}/docker.log"
+  [[ ! -e "${work}/asked" ]]
 }
 
 # Covers: parallel-checkouts R6
 @test "an empty SMOKE_IMAGE counts as unset" {
-  run env SMOKE_IMAGE= bash -c "source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
+  scripts_with_builder "echo built-image-tag"
+
+  start_from_own ''
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "myfoss-os-dev$(sh scripts/checkout-suffix.sh)" ]]
-}
-
-# Covers: parallel-checkouts R5
-@test "in a main checkout the image has no suffix" {
-  mkdir -p "${work}/main/scripts" "${work}/main/.git"
-  cp scripts/checkout-suffix.sh "${work}/main/scripts/"
-
-  run env -u SMOKE_IMAGE bash -c "cd '${work}/main' && source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh' && echo \"\${SMOKE_IMAGE}\""
-
-  [[ "${output}" == myfoss-os-dev ]]
+  grep -q '^run .* built-image-tag sleep' "${work}/docker.log"
 }
 
 # Covers: parallel-checkouts R6
-@test "a helper that fails stops the framework from loading" {
-  mkdir -p "${work}/broken/scripts"
-  printf '#!/bin/sh\nexit 1\n' >"${work}/broken/scripts/checkout-suffix.sh"
+@test "an image builder that fails starts no container" {
+  scripts_with_builder "exit 1"
 
-  run env -u SMOKE_IMAGE bash -c "set -e; cd '${work}/broken'; source '${BATS_TEST_DIRNAME}/../../scripts/smoke-display.sh'; echo loaded"
+  start_from_own
 
   [[ "${status}" -ne 0 ]]
-  [[ "${output}" != *loaded* ]]
+  [[ ! -s "${work}/docker.log" ]]
 }
 
 @test "the comparison options go to the image tool as given" {

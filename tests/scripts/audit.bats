@@ -105,6 +105,8 @@ audit_fields() {
 write_runner() {
   cat >"${work}/run.sh" <<'RUN'
 cd "$1" && PATH="$2/bin:$PATH" && source "$4" && set_names && RESULTS="$3" \
+  && IMAGE=the-dev-image && IMAGE_AMD64=the-amd64-image \
+  && image_builder() { echo "build-image $*" >>"${DOCKER_LOG}"; } \
   && CLEANUP_DIR="$2/cleanup" && mkdir -p "${CLEANUP_DIR}" \
   && fill_vendor() { [ -z "${FILL_FAILS:-}" ] || return 1; echo "fill-vendor $*" >>"${DOCKER_LOG}"; } && "${@:5}"
 RUN
@@ -767,7 +769,7 @@ mount_of() {
   vendor_packages
   audit_function build_outputs
   [[ "${status}" -eq 0 ]]
-  grep -qx "fill-vendor myfoss-os-dev${suffix} vendor/kernel/org.a $(folder_of kernel/org.a) vendor/libs/org.b $(folder_of libs/org.b)" "${DOCKER_LOG}"
+  grep -qx "fill-vendor the-dev-image vendor/kernel/org.a $(folder_of kernel/org.a) vendor/libs/org.b $(folder_of libs/org.b)" "${DOCKER_LOG}"
   [[ "$(grep -c '^fill-vendor' "${DOCKER_LOG}")" -eq 1 ]]
   [[ "$(grep -n '^fill-vendor' "${DOCKER_LOG}" | cut -d: -f1)" -lt "$(grep -n 'bats tests/build' "${DOCKER_LOG}" | cut -d: -f1)" ]]
 }
@@ -778,7 +780,7 @@ mount_of() {
   audit_function dev_offline --obj-volume true
   [[ "${status}" -eq 0 ]]
   [[ "$(grep -c '^fill-vendor' "${DOCKER_LOG}")" -eq 1 ]]
-  run grep 'myfoss-os-dev' "${DOCKER_LOG}"
+  run grep 'the-dev-image' "${DOCKER_LOG}"
   [[ "${output}" == *"$(mount_of kernel/org.a)"* ]]
 }
 
@@ -1356,20 +1358,30 @@ MAKE
 }
 
 # Covers: parallel-checkouts R5, R6, R7
-@test "the images and the build volume carry the suffix of a linked worktree" {
+@test "the images are those the image builder names, and the build volume carries the suffix of a linked worktree" {
   audit_function build_amd64_image
   [[ "${status}" -eq 0 ]]
-  run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
-  [[ "${output}" == *"--tag myfoss-os-dev-amd64${suffix} "* ]]
+  run grep '^build-image' "${DOCKER_LOG}"
+  [[ "${output}" == 'build-image --amd64 --quiet' ]]
 
   audit_function amd64_tools
   run grep -- 'run --rm --name [^ ]* --platform linux/amd64' "${DOCKER_LOG}"
-  [[ "${output}" == *" myfoss-os-dev-amd64${suffix} bats "* ]]
+  [[ "${output}" == *" the-amd64-image bats "* ]]
 
   export LISTING=$'core/test_a src/a.c'
   audit_function c_mutation_tests
   docker_lines ' sh core/test_a '
-  [[ "${output}" == *" myfoss-os-dev${suffix} "* ]]
+  [[ "${output}" == *" the-dev-image "* ]]
+  [[ "${output}" == *"myfoss-os-build-obj${suffix}:"* ]]
+}
+
+# Covers: two-instances R6, R38
+@test "start_run takes the dev image's tag from the image builder, and the amd64 image's from its hash" {
+  run sed -n '/^set_images() {/,/^}/p' "${audit}"
+  # shellcheck disable=SC2016 # The audit's own text.
+  [[ "${output}" == *'IMAGE="$(image_builder --quiet)"'* ]]
+  # shellcheck disable=SC2016 # The audit's own text.
+  [[ "${output}" == *'IMAGE_AMD64="$(amd64_image "${IMAGE##*:}")"'* ]]
 }
 
 # Covers: parallel-checkouts R7
@@ -1382,8 +1394,8 @@ MAKE
   [[ "${output}" == "--mount"$'\n'"$(mount_of kernel/org.a)"$'\n--mount\n'"$(mount_of libs/org.b)" ]]
 
   audit_function build_amd64_image
-  run grep -- '--platform linux/amd64' "${DOCKER_LOG}"
-  [[ "${output}" == *"--tag myfoss-os-dev-amd64 "* ]]
+  run grep '^build-image' "${DOCKER_LOG}"
+  [[ "${output}" == 'build-image --amd64 --quiet' ]]
 }
 
 # Covers: parallel-checkouts R6
@@ -1549,8 +1561,9 @@ SCRIPT
   run sed -n '/^start_run() {/,/^}/p' "${audit}"
   [[ "${lines[1]}" == '  set_names' ]]
   [[ "${lines[2]}" == '  disk_floor || exit' ]]
+  [[ "${lines[3]}" == '  set_images || exit' ]]
   # shellcheck disable=SC2016 # The line is the audit's own text.
-  [[ "${lines[3]}" == '  cleanup_init "${CHECKOUT_SUFFIX}"' ]]
+  [[ "${lines[4]}" == '  cleanup_init "${CHECKOUT_SUFFIX}"' ]]
   run grep -c '^  start_run$' "${audit}" "${BATS_TEST_DIRNAME}/../../scripts/scan-dev-image"
   [[ "${lines[0]}" == *:1 && "${lines[1]}" == *:1 ]]
 }

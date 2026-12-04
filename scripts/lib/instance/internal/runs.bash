@@ -1,0 +1,374 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # The globals are read by instance.bash.
+#
+# Runs (two-instances design, flows 3, 5 and 6): what a script that opens an
+# instance holds and has made for it: the context it runs in, the folders of
+# the work volume a run holds and empties (R26), the view a gate copy or a
+# child worktree sees the build tree through, a gate copy's files, and the Run
+# handle a command it starts joins.
+#
+# Guides: languages/BASH
+
+# The separators of the Run handle's fields and of its vendor pairs: ASCII's
+# unit and record separators, which no name holds.
+readonly _INSTANCE_FIELD=$'\x1f'
+readonly _INSTANCE_ITEM=$'\x1e'
+
+#######################################
+# Sets the context of the current folder (Docker names' instance_context): the
+# checkout's root, name and container, the kind of tree and its folder, and
+# the view and the tree argument its steps get. A gate copy's files reach
+# the container by _instance::receive, so its tree argument is set by whoever
+# makes the folder they land in.
+# Globals:
+#   INSTANCE_ROOT, INSTANCE_NAME, INSTANCE_KIND, INSTANCE_TREE,
+#   INSTANCE_TREE_DIR, INSTANCE_CONTAINER, INSTANCE_VIEW, INSTANCE_TREE_ARG
+#   (set)
+# Returns:
+#   1 when the folder has no context.
+#######################################
+_instance::set_context() {
+  local -a ctx
+  mapfile -t ctx < <(instance_context "${PWD}")
+  if ((${#ctx[@]} != 4)); then
+    instance::err "no instance for ${PWD}"
+    return 1
+  fi
+  INSTANCE_ROOT="${ctx[0]}" INSTANCE_NAME="${ctx[1]}"
+  INSTANCE_KIND="${ctx[2]}" INSTANCE_TREE="${ctx[3]}"
+  INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
+  INSTANCE_VIEW='' INSTANCE_TREE_ARG=checkout
+  INSTANCE_TREE_DIR="${INSTANCE_TREE}"
+  case "${INSTANCE_KIND}" in
+    gate) INSTANCE_VIEW=gate ;;
+    audit | check-all)
+      INSTANCE_VIEW="${INSTANCE_KIND}"
+      INSTANCE_TREE_ARG="child:${INSTANCE_TREE}"
+      INSTANCE_TREE_DIR="${INSTANCE_ROOT}/${INSTANCE_TREE}"
+      ;;
+    *) ;;
+  esac
+}
+
+#######################################
+# Sets INSTANCE_VENDOR to the vendor folders of the tree's pins, each as
+# `<package dir>=<folder>`, as scripts/vendor-folders.sh names them. A gate
+# copy's or child worktree's own pins are its own (R11).
+# Globals:
+#   INSTANCE_SCRIPTS, INSTANCE_TREE_DIR, INSTANCE_VENDOR (set)
+#######################################
+_instance::set_vendor() {
+  local -a dirs=()
+  local get package folder
+  INSTANCE_VENDOR=()
+  for get in "${INSTANCE_TREE_DIR}"/vendor/*/*/get.sh; do
+    [[ -e "${get}" ]] || continue
+    get="${get#"${INSTANCE_TREE_DIR}"/}"
+    dirs+=("${get%/get.sh}")
+  done
+  ((${#dirs[@]} > 0)) || return 0
+  while read -r package folder; do
+    INSTANCE_VENDOR+=("${package}=${folder}")
+  done < <(cd -- "${INSTANCE_TREE_DIR}" \
+    && sh "${INSTANCE_SCRIPTS}/vendor-folders.sh" "${dirs[@]}")
+}
+
+# Prints the work volume folder a hold's name stands for. Arguments: the name.
+_instance::hold_folder() {
+  case "$1" in
+    scratch-*) printf 'scratch/%s\n' "${1#scratch-}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# Prints, one a line, the holds a run of this context takes (R26), exclusively:
+# its own folders and its kind's scratch folder, and with --audit also the
+# audit's mutants/, coverage/ and reports/. A gate copy's cppcheck/ goes with
+# its gate/.
+# Arguments:
+#   audit, to hold the audit's folders too, or nothing.
+_instance::run_holds() {
+  case "${INSTANCE_KIND}" in
+    checkout) printf '%s\n' scratch-checkout ;;
+    *) printf '%s\n' "${INSTANCE_KIND}" "scratch-${INSTANCE_KIND}" ;;
+  esac
+  [[ "${1:-}" != audit ]] || printf '%s\n' mutants coverage reports
+}
+
+# Runs a command of the sandbox's setup in the checkout's container. Arguments:
+# its command and options.
+_instance::setup() {
+  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" "$@"
+}
+
+# Empties a folder of the work volume, which the setup makes if it is missing
+# (R26). Arguments: the folder, relative to the volume.
+_instance::empty_folder() {
+  _instance::setup empty "/work/$1"
+}
+
+#######################################
+# Takes the holds of a run, exclusively, and empties each folder it uses, but
+# for the build tree, which is never emptied or held, and cppcheck/, which is
+# kept (R26). In a gate copy or child worktree the view is mounted afresh,
+# with its folder emptied by it.
+# Arguments:
+#   audit, for the audit's folders too, or nothing.
+#######################################
+_instance::open_folders() {
+  local name
+  while read -r name; do
+    _instance::hold "${name}" exclusive "/work/$(_instance::hold_folder "${name}")" \
+      || return 1
+  done < <(_instance::run_holds "$@")
+  while read -r name; do
+    case "${name}" in
+      gate | audit | check-all) ;;
+      *) _instance::empty_folder "$(_instance::hold_folder "${name}")" || return 1 ;;
+    esac
+  done < <(_instance::run_holds "$@")
+  [[ -z "${INSTANCE_VIEW}" ]] || _instance::setup open-view "${INSTANCE_VIEW}"
+}
+
+#######################################
+# Prints, NUL separated, the tracked files of the tree as one tar, with the
+# times they have, for a gate copy's files to reach the instance (flow 5). The
+# host's tar leaves its own metadata out.
+# Globals:
+#   INSTANCE_TREE_DIR
+#######################################
+_instance::tracked_tar() {
+  local -a flags=()
+  if tar --version 2>/dev/null | grep -q bsdtar; then
+    flags=(--no-mac-metadata --no-xattrs)
+  fi
+  (
+    cd -- "${INSTANCE_TREE_DIR}" \
+      && git ls-files -z | COPYFILE_DISABLE=1 tar "${flags[@]}" --null -T - -cf -
+  )
+}
+
+#######################################
+# Streams the tree's tracked files into a folder of the work volume's scratch,
+# emptied first, by a `receive` step, which is every step's /os after it (flow
+# 5). The folder is the tree argument of the steps that follow.
+# Arguments:
+#   The folder, relative to the volume, under scratch/.
+#######################################
+_instance::receive() {
+  _instance::empty_folder "$1" || return 1
+  INSTANCE_TREE_ARG="copy:/work/$1"
+  _instance::tracked_tar | instance::step receive --stdin -- tar -x -f - -C /os
+}
+
+#######################################
+# Gives the context of a gate copy or child worktree the tree a command sees:
+# the copy's files, streamed into a scratch folder of the command's own, and
+# the view, held shared and mounted when no run has. A child sees its own
+# folder through the tree argument already set.
+# Globals:
+#   INSTANCE_HOLD_ID, INSTANCE_KIND, INSTANCE_VIEW
+#######################################
+_instance::open_view_for_command() {
+  [[ -n "${INSTANCE_VIEW}" ]] || return 0
+  _instance::hold "${INSTANCE_VIEW}" shared "/work/${INSTANCE_VIEW}" || return 1
+  _instance::setup open-view --keep "${INSTANCE_VIEW}" || return 1
+  [[ "${INSTANCE_KIND}" == gate ]] \
+    && _instance::receive "scratch/own/${INSTANCE_HOLD_ID}/os"
+}
+
+#######################################
+# Exports the Run handle, SOLIBRE_RUN: one environment value that carries the
+# run's id, its context, its container, its image, its seed, its view and
+# tree argument, its vendor folders and the run's host folder, so a command
+# started under it joins the run and ensures nothing (flow 3).
+#######################################
+_instance::export_handle() {
+  local vendor
+  vendor="$(printf '%s'"${_INSTANCE_ITEM}" ${INSTANCE_VENDOR[@]+"${INSTANCE_VENDOR[@]}"})"
+  SOLIBRE_RUN="${INSTANCE_RUN}${_INSTANCE_FIELD}${INSTANCE_ROOT}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_NAME}${_INSTANCE_FIELD}${INSTANCE_KIND}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE}${_INSTANCE_FIELD}${INSTANCE_TAG}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_SEED}${_INSTANCE_FIELD}${INSTANCE_VIEW}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE_ARG}${_INSTANCE_FIELD}${CLEANUP_DIR:-}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${vendor}"
+  export SOLIBRE_RUN
+}
+
+#######################################
+# Takes the state a run exported, for a command started under it: it takes no
+# hold and ensures nothing, and its steps are the run's. Its own holds, such
+# as the shared instance's, are keyed by its own pid and start time.
+# Globals:
+#   SOLIBRE_RUN
+#######################################
+_instance::join() {
+  local vendor item
+  IFS="${_INSTANCE_FIELD}" read -r INSTANCE_RUN INSTANCE_ROOT INSTANCE_NAME \
+    INSTANCE_KIND INSTANCE_TREE INSTANCE_TAG INSTANCE_SEED INSTANCE_VIEW \
+    INSTANCE_TREE_ARG _ vendor <<<"${SOLIBRE_RUN}"
+  INSTANCE_H="${INSTANCE_TAG##*:}"
+  INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
+  INSTANCE_TREE_DIR="${INSTANCE_TREE}"
+  [[ "${INSTANCE_KIND}" != audit && "${INSTANCE_KIND}" != check-all ]] \
+    || INSTANCE_TREE_DIR="${INSTANCE_ROOT}/${INSTANCE_TREE}"
+  INSTANCE_VENDOR=()
+  while IFS= read -r -d "${_INSTANCE_ITEM}" item; do
+    INSTANCE_VENDOR+=("${item}")
+  done <<<"${vendor}"
+  [[ "${INSTANCE_HOLD_ID%%.*}" == "$$" ]] || INSTANCE_HOLD_ID="$$.$(date +%s)"
+  _INSTANCE_OWNS_RUN=''
+}
+
+#######################################
+# Runs one step (flow 4): one `docker exec` of the setup, whose options are
+# those of the kind (kinds.bash), the vendor folders of the kinds that see
+# them, the run's view and tree, and, in a gate copy, cppcheck/ at
+# /os/build/cppcheck (R26). The exit status is the command's, 128 plus the
+# number of the signal that ended it, or 125 for a refusal of the sandbox.
+# Arguments:
+#   The kind, its options (--tty, --stdin, --env <k>=<v>, --tmp
+#   <bytes>[,exec]), --, then the command.
+#######################################
+_instance::step() {
+  local kind="$1" kind_options pair
+  local -a exec_flags=() env=() options=() words=()
+  shift
+  while (($# > 0)); do
+    case "$1" in
+      --tty) exec_flags+=(-i -t) ;;
+      --stdin) exec_flags+=(-i) ;;
+      --env)
+        env+=(-e "$2")
+        shift
+        ;;
+      --tmp)
+        options+=(--tmp "$2")
+        shift
+        ;;
+      --)
+        shift
+        break
+        ;;
+      *)
+        instance::err "step: unknown option $1"
+        return 2
+        ;;
+    esac
+    shift
+  done
+  if (($# == 0)); then
+    instance::err 'step: no command'
+    return 2
+  fi
+  kind_options="$(_instance::kind_options "${kind}")" || {
+    instance::err "step: no step kind ${kind}"
+    return 2
+  }
+  mapfile -t words <<<"${kind_options}"
+  if _instance::kind_has_vendor "${kind}"; then
+    for pair in ${INSTANCE_VENDOR[@]+"${INSTANCE_VENDOR[@]}"}; do
+      words+=(--vendor "${pair}")
+    done
+  fi
+  [[ -z "${INSTANCE_VIEW}" ]] || words+=(--view "${INSTANCE_VIEW}")
+  if [[ "${INSTANCE_KIND}" == gate && "${kind}" != receive ]]; then
+    words+=(--work-bind cppcheck=/os/build/cppcheck)
+  fi
+  docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
+    "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
+    --run "${INSTANCE_RUN}" --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
+    "${words[@]}" ${options[@]+"${options[@]}"} -- "$@"
+}
+
+#######################################
+# Ends the run this shell started: every process of its steps, with the
+# records, cgroups and folders the setup keeps for it, and its scratch folder
+# of its own.
+# Globals:
+#   INSTANCE_CONTAINER, INSTANCE_RUN, _INSTANCE_OWNS_RUN
+#######################################
+_instance::end_run() {
+  [[ -n "${_INSTANCE_OWNS_RUN}" && -n "${INSTANCE_CONTAINER}" ]] || return 0
+  _instance::setup end-run "${INSTANCE_RUN}" >/dev/null 2>&1 || true
+}
+
+# Prints the id of the context's dev image, which keys the unit tests' pass
+# records.
+_instance::image_id() {
+  docker image inspect --format '{{.Id}}' "${INSTANCE_TAG:?}"
+}
+
+#######################################
+# Removes the checkout's instance, or, in a child worktree, empties its folder
+# of its parent's work volume and removes nothing on Docker (R30). A container
+# or volume of another folder is left, with R2's line, and nothing changes.
+# Globals:
+#   INSTANCE_CONTAINER, INSTANCE_KIND, INSTANCE_NAME, INSTANCE_VIEW
+# Returns:
+#   1 when R2 refuses.
+#######################################
+_instance::remove() {
+  case "${INSTANCE_KIND}" in
+    checkout)
+      _instance::check_belongs || return 1
+      _instance::remove_checkout "${INSTANCE_NAME}"
+      ;;
+    audit | check-all) _instance::empty_view ;;
+    *) ;;
+  esac
+}
+
+# Empties the child worktree's folder in its parent's work volume, which is
+# the view's, when the parent's container runs. Arguments: none.
+_instance::empty_view() {
+  [[ -n "${INSTANCE_VIEW}" ]] || return 0
+  [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
+    || return 0
+  _instance::empty_folder "${INSTANCE_VIEW}"
+}
+
+# Prints the vendor folders the steps running in a checkout's container see,
+# one a line, and nothing when the container is not running. It opens and
+# creates nothing.
+# Arguments:
+#   The checkout's container.
+_instance::vendor_in_use() {
+  [[ "$(_instance::container_state "$1")" == true* ]] || return 0
+  docker exec "$1" "${_INSTANCE_SANDBOX}" vendor-in-use
+}
+
+# Runs the image's sandbox tests in a container, beside the setup, which R17
+# allows. Arguments: the container, then the tests' options.
+_instance::sandbox_tests() {
+  local container="$1"
+  shift
+  docker exec "${container}" /usr/local/libexec/solibre/sandbox-tests "$@"
+}
+
+#######################################
+# Prints `df -Pk /` of the context's checkout instance as a plain step when
+# its container runs, else of the shared instance's, through the sandbox's
+# drop, and ends the run it made for it (R37). It creates nothing.
+# Globals:
+#   INSTANCE_CONTAINER, INSTANCE_RUN, SHARED_CONTAINER
+# Returns:
+#   The command's status; 3 when no instance runs.
+#######################################
+_instance::floor_df() {
+  local status=0
+  if [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]]; then
+    _instance::fill_from_container
+    INSTANCE_VIEW='' INSTANCE_TREE_ARG=checkout
+    _instance::step plain -- df -Pk / || status=$?
+    _instance::end_run
+    return "${status}"
+  fi
+  [[ "$(_instance::container_state "${SHARED_CONTAINER}")" == true* ]] \
+    || return 3
+  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" drop \
+    --run "${INSTANCE_RUN}" -- df -Pk / || status=$?
+  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" end-run \
+    "${INSTANCE_RUN}" >/dev/null 2>&1 || true
+  return "${status}"
+}

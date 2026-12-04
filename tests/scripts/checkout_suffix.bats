@@ -131,7 +131,7 @@ linked_folder() {
 
   [[ "${status}" -eq 2 ]]
   [[ -z "${output}" ]]
-  [[ "${stderr}" == 'usage: checkout-suffix.sh [path]' ]]
+  [[ "${stderr}" == 'usage: checkout-suffix.sh [--hash] [path]' ]]
 }
 
 # Covers: parallel-checkouts R1, R4
@@ -148,6 +148,58 @@ linked_folder() {
 
   run --separate-stderr "${TEST_SHELL:-sh}" "${helper}" "${base}/afile"
 
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${output}" ]]
+}
+
+# Covers: two-instances R2
+@test "--hash prints the six hex digits of a folder's hash, as the suffix has them" {
+  linked_folder one
+
+  run "${TEST_SHELL:-sh}" "${helper}" --hash "${base}/one"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "${known_one}" ]]
+}
+
+# Covers: two-instances R2
+@test "--hash prints a hash for a main checkout, which has no suffix" {
+  mkdir -p "${base}/main/.git"
+
+  run "${TEST_SHELL:-sh}" "${helper}" --hash "${base}/main"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" =~ ^[0-9a-f]{6}$ ]]
+  [[ -z "$("${TEST_SHELL:-sh}" "${helper}" "${base}/main")" ]]
+}
+
+# Covers: two-instances R2
+@test "--hash gives a path the hash its suffix ends in" {
+  linked_folder main
+
+  hash="$("${TEST_SHELL:-sh}" "${helper}" --hash "${base}/main")"
+  suffix="$("${TEST_SHELL:-sh}" "${helper}" "${base}/main")"
+
+  [[ "${suffix}" == "-main-${hash}" ]]
+}
+
+# Covers: two-instances R2
+@test "--hash resolves a link, so a symlinked folder has the folder's hash" {
+  mkdir -p "${base}/main/.git"
+  ln -s "${base}/main" "${base}/link"
+
+  [[ "$("${TEST_SHELL:-sh}" "${helper}" --hash "${base}/link")" == "$("${TEST_SHELL:-sh}" "${helper}" --hash "${base}/main")" ]]
+}
+
+# Covers: two-instances R2
+@test "--hash defaults to the current folder and fails for one that is missing" {
+  mkdir -p "${base}/main"
+  cd "${base}/main"
+
+  run "${TEST_SHELL:-sh}" "${helper}" --hash
+  [[ "${output}" == "$("${TEST_SHELL:-sh}" "${helper}" --hash "${base}/main")" ]]
+
+  run --separate-stderr "${TEST_SHELL:-sh}" "${helper}" --hash "${base}/missing"
   [[ "${status}" -ne 0 ]]
   [[ -z "${output}" ]]
 }

@@ -20,14 +20,8 @@
 source "${BASH_SOURCE[0]%/*}/container-name.sh"
 
 readonly SMOKE_REFERENCES="${SMOKE_REFERENCES:-tests/smoke/references}"
-# The image of the comparison container: the environment's, or this checkout's
-# dev image, named with the suffix of the current folder, which is the top of
-# the checkout when smoke-test.sh runs. A failed helper stops the caller's set -e.
-smoke_suffix=""
-if [[ -z "${SMOKE_IMAGE:-}" ]]; then
-  smoke_suffix="$(sh scripts/checkout-suffix.sh)"
-fi
-readonly SMOKE_IMAGE="${SMOKE_IMAGE:-myfoss-os-dev${smoke_suffix}}"
+# The folder of these scripts, which holds the image builder.
+readonly SMOKE_SCRIPTS="${BASH_SOURCE[0]%/*}"
 readonly SMOKE_PYTHON="/opt/solibre-python/bin/python"
 # The seconds between two screendumps of a poll, and between the two of a
 # steady screen (a test may make them shorter).
@@ -140,11 +134,16 @@ smoke::screen() {
 #######################################
 smoke::start_container() {
   [[ -z "${smoke_container}" ]] || return 0
-  local suffix
+  local suffix image="${SMOKE_IMAGE:-}"
+  # The comparison container's image: the environment's, or the dev image of
+  # this tree's inputs, whose tag build-image.sh prints, building the image
+  # when it is missing.
+  [[ -n "${image}" ]] \
+    || image="$(sh "${SMOKE_SCRIPTS}/build-image.sh" --quiet)" || return
   suffix="$(sh scripts/checkout-suffix.sh)" || return
   smoke_container="$(container_name smoke-display '' '' "$$" "${suffix}")"
   docker run -d --rm --network none --name "${smoke_container}" \
-    -v "${PWD}:/os:ro" -v "${scratch}:/scratch" -w /os "${SMOKE_IMAGE}" \
+    -v "${PWD}:/os:ro" -v "${scratch}:/scratch" -w /os "${image}" \
     sleep 3600 >/dev/null
 }
 

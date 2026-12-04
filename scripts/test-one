@@ -44,11 +44,6 @@ die() {
   exit 2
 }
 
-# Builds the image the tests run in, a no-op when the cache is warm.
-build_image() {
-  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE}" --quiet >/dev/null
-}
-
 # Prints each test program, and what it tests, one a line.
 list_programs() {
   dev_obj make -s _print-test-programs

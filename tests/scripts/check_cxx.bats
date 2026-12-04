@@ -520,6 +520,7 @@ make_tree() {
   cd "${repo}"
   eval "${real_dev_obj}"
   set_names
+  IMAGE=the-image-tag
   suffix="$(sh scripts/checkout-suffix.sh)"
   # shellcheck disable=SC2329 # The gate's function calls this.
   docker() { printf '%s\n' "$@"; }
@@ -539,7 +540,7 @@ make_tree() {
   grep -qx "myfoss-os-build-obj${suffix}:/os/build/obj" <<<"${output}"
   grep -qx "myfoss-os-store:/store" <<<"${output}"
   [[ "${output}" != *ccache* ]]
-  grep -qx "myfoss-os-dev${suffix}" <<<"${output}"
+  grep -qx "${IMAGE}" <<<"${output}"
 }
 
 # Covers: shared-store R47
@@ -581,6 +582,7 @@ make_tree() {
   cd "${repo}"
   eval "${real_vendor_ready}"
   set_names
+  IMAGE=the-image-tag
   CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
   mkdir "${CLEANUP_DIR}"
   # shellcheck disable=SC2329 # The gate's functions call these.
@@ -606,6 +608,7 @@ make_tree() {
   cd "${repo}"
   eval "${real_vendor_ready}"
   set_names
+  IMAGE=the-image-tag
   CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
   mkdir "${CLEANUP_DIR}"
   # shellcheck disable=SC2329 # The gate's functions call these.
@@ -652,12 +655,12 @@ make_tree() {
   mkdir "${BATS_TEST_TMPDIR}/main/.git"
   suffix="$(sh "${repo}/scripts/checkout-suffix.sh" "${BATS_TEST_TMPDIR}/linked")"
 
-  main_names="$(cd "${BATS_TEST_TMPDIR}/main" && set_names && echo "${IMAGE} ${OBJ_VOLUME}")"
-  linked_names="$(cd "${BATS_TEST_TMPDIR}/linked" && set_names && echo "${IMAGE} ${OBJ_VOLUME}")"
+  main_names="$(cd "${BATS_TEST_TMPDIR}/main" && set_names && echo "${OBJ_VOLUME}")"
+  linked_names="$(cd "${BATS_TEST_TMPDIR}/linked" && set_names && echo "${OBJ_VOLUME}")"
 
   [[ "${suffix}" == -linked-* ]]
-  [[ "${main_names}" == "myfoss-os-dev myfoss-os-build-obj" ]]
-  [[ "${linked_names}" == "myfoss-os-dev${suffix} myfoss-os-build-obj${suffix}" ]]
+  [[ "${main_names}" == "myfoss-os-build-obj" ]]
+  [[ "${linked_names}" == "myfoss-os-build-obj${suffix}" ]]
 }
 
 # Covers: parallel-checkouts R6

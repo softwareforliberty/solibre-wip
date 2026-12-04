@@ -35,10 +35,9 @@ setup() {
   own="$(sh scripts/checkout-suffix.sh "${copy}")"
 }
 
-@test "in the gate's copy, the image and volumes are the checkout's, the containers the copy's" {
+@test "in the gate's copy, the volumes are the checkout's, the containers the copy's" {
   cd "${copy}"
   VIBES_GATE_CHECKOUT="${checkout}" set_names
-  [[ "${IMAGE}" == myfoss-os-dev ]]
   [[ "${OBJ_VOLUME}" == myfoss-os-build-obj ]]
   [[ -z "${CHECKOUT_SUFFIX}" ]]
   [[ "${GATE_CONTAINER}" == "myfoss-os-gate${own}" ]]
@@ -48,7 +47,6 @@ setup() {
 @test "outside the gate's copy, every name has the checkout's own suffix" {
   cd "${copy}"
   set_names
-  [[ "${IMAGE}" == "myfoss-os-dev${own}" ]]
   [[ "${OBJ_VOLUME}" == "myfoss-os-build-obj${own}" ]]
   [[ "${GATE_CONTAINER}" == "myfoss-os-gate${own}" ]]
   [[ "$(run_name)" == "myfoss-os-check-p$$${own}" ]]

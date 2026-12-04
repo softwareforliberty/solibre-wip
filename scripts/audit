@@ -33,6 +33,14 @@ source "${BASH_SOURCE[0]%/*}/cleanup.sh"
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 readonly SCRIPTS_DIR
+INSTANCE_SCRIPTS="${SCRIPTS_DIR}"
+# shellcheck source=scripts/instance-name.sh
+source "${SCRIPTS_DIR}/instance-name.sh"
+
+# The tags of the dev image and its amd64 image, which start_run takes from
+# build-image.sh (two-instances R6, R38).
+IMAGE=''
+IMAGE_AMD64=''
 
 # The run's scratch folder and the traps that remove it; main gives them the
 # checkout's suffix once it knows it (shared-store R4).
@@ -236,28 +244,43 @@ check() {
   sed -e 's/^/  /' "${RESULTS}"
 }
 
-# Sets the names of this checkout's images and build objects volume, from the
-# suffix that scripts/checkout-suffix.sh prints: empty for the main checkout,
-# so a worktree never shares a name with another checkout. It fails, and sets
-# no name, when the helper fails, before any docker command. Run it in
-# the top of the checkout.
+# Sets the names of this checkout's build objects volume, from the suffix that
+# scripts/checkout-suffix.sh prints: empty for the main checkout, so a
+# worktree never shares a name with another checkout. It fails, and sets no
+# name, when the helper fails, before any docker command. Run it in the top of
+# the checkout.
 # Globals:
-#   CHECKOUT_SUFFIX, IMAGE, IMAGE_AMD64, OBJ_VOLUME (set, read-only)
+#   CHECKOUT_SUFFIX, OBJ_VOLUME (set, read-only)
 set_names() {
   local suffix
   suffix="$(sh scripts/checkout-suffix.sh)" || return
   declare -gr CHECKOUT_SUFFIX="${suffix}"
-  declare -gr IMAGE="myfoss-os-dev${suffix}"
-  declare -gr IMAGE_AMD64="myfoss-os-dev-amd64${suffix}"
   declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
 }
 
-# Refuses to go on when the host disk or Docker's is under the floor, before
-# anything starts a container (shared-store R1).
+# Runs scripts/build-image.sh, the one thing that builds an image; a seam for
+# the tests.
+image_builder() {
+  sh "${SCRIPTS_DIR}/build-image.sh" "$@"
+}
+
+# Sets IMAGE to the tag of the image of the tree's inputs, which
+# build-image.sh prints, building it when it is missing, and IMAGE_AMD64 to
+# its amd64 image's tag, which names the same inputs.
 # Globals:
-#   IMAGE, SCRIPTS_DIR
+#   IMAGE, IMAGE_AMD64 (set)
+set_images() {
+  IMAGE="$(image_builder --quiet)" || return
+  IMAGE_AMD64="$(amd64_image "${IMAGE##*:}")"
+}
+
+# Refuses to go on when the host disk is under the floor, before anything
+# starts a container (shared-store R1). Docker's disk is measured in a running
+# instance (two-instances R37), so the audit measures the host's alone.
+# Globals:
+#   SCRIPTS_DIR
 disk_floor() {
-  sh "${SCRIPTS_DIR}/disk-floor.sh" "${IMAGE}"
+  sh "${SCRIPTS_DIR}/disk-floor.sh"
 }
 
 # Starts a run of the audit or of scan-dev-image: the names, the floor, then
@@ -271,6 +294,7 @@ disk_floor() {
 start_run() {
   set_names
   disk_floor || exit
+  set_images || exit
   cleanup_init "${CHECKOUT_SUFFIX}"
   RESULTS="${CLEANUP_DIR}/results"
   : >"${RESULTS}"
@@ -503,9 +527,9 @@ no_change_build() {
 }
 
 # Builds the image for linux/amd64, whatever the host's architecture, so the
-# x86_64 tools are checked on both architectures (R10).
+# x86_64 tools are checked on both architectures (R10, two-instances R38).
 build_amd64_image() {
-  sh "${SCRIPTS_DIR}/build-image.sh" "${IMAGE_AMD64}" --quiet --platform linux/amd64
+  image_builder --amd64 --quiet >/dev/null
 }
 
 # Runs the R10 tool checks, sandbox-check's usage tests on the program the
