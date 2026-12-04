@@ -1,5 +1,7 @@
 # 5. A gate copy overlays its checkout's work volume
 
+Status: superseded by 0008
+
 vibes' gate checks what's staged in a throwaway copy while the checkout
 goes on changing. The copy used to build in its checkout's work volume,
 writing files built from the staged content, with fresh times, into the

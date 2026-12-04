@@ -26,7 +26,9 @@ migrated.
   `scripts/disk-floor.sh`, `scripts/check-cleanup`,
   `scripts/prune-checkouts.sh`, `scripts/cleanup.sh`,
   `scripts/container-name.sh`, `scripts/build-image.sh`,
-  `scripts/smoke-display.sh`, `scripts/vendor-folders.sh`, and their bats
+  `scripts/smoke-display.sh`, `scripts/vendor-folders.sh`,
+  `scripts/gate-folder.sh`, `scripts/checkout-id.sh`,
+  `scripts/apt-pin-versions`, `scripts/scan-dev-image`, and their bats
   tests.
 - Every place a Docker name is formed or matched, for R42: the Makefile's
   `VOLPFX`, `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`,
@@ -36,14 +38,16 @@ migrated.
   checkout instances' seccomp profile (R17).
 - `README.md`, `docs/README.md`, `GLOSSARY.md`, new decision records
   superseding 0005 and extending 0006, and change log rows in the
-  gate-speed, parallel-checkouts and test-scaffolding specs (R43).
+  gate-speed, gate-speed-2, filesystem-hierarchy, parallel-checkouts,
+  test-scaffolding and dev-image-scan specs (R43).
 
 **Out of scope:**
 
 - Other projects' Docker resources (spindly, backend, trakkie, libreos, the
   b5 to b7 caches).
-- CVE scanning: `scripts/scan-dev-image` must keep working, and may keep
-  its own containers.
+- What `scripts/scan-dev-image` checks, and that no CVE check runs in the
+  gate or the audit, only on request (dev-image-scan R1, R3), but where
+  R46 says.
 - Removing the shared instance: no command does it (by hand, as the store
   is today).
 - What any test checks, and what the store, its keys and its cap do
@@ -54,10 +58,7 @@ migrated.
 
 - **Checkout name:** `main` for the main checkout; for a linked worktree, its
   suffix (`scripts/checkout-suffix.sh`) without the leading `-`, such as
-  `better-infra-1a2b3c`. It is not the checkout's id
-  (`scripts/checkout-id.sh`, different for each path), which keeps naming
-  the gate's test folder `build/obj/tests/gate-<id>` after the folder the
-  run is in, a child worktree's own included.
+  `better-infra-1a2b3c`.
 - **Instance, shared instance, checkout instance, seed tree, step, sandbox,
   gate copy, child worktree, parent checkout, work volume:** see the
   glossary.
@@ -78,6 +79,9 @@ migrated.
 - **Creation event:** a Docker event of type `container` or `volume` with
   action `create` or `destroy`.
 - **Every exit path:** as shared-store defines it.
+- **Shared scratch folder:** a folder of a step of the shared instance in
+  the shared container's own file system, never in the store, removed on
+  every exit path of the script that made it.
 
 ## Requirements
 
@@ -87,7 +91,7 @@ migrated.
   `softwareforliberty-solibre-os-shared` and the volume
   `softwareforliberty-solibre-os-store`. Its container has Docker's default network and
   mounts the store read-write. It is the only container of the project with
-  a network, but for `scripts/scan-dev-image`'s scanners (Out of scope).
+  a network.
   It runs the dev image of `master` head's Dockerfile and `docker/` (R6's
   `<h>` of those inputs); a run that needs the shared instance and finds it
   running another image replaces it (R4). With no `master`, it runs the
@@ -111,14 +115,14 @@ migrated.
   its volume. Nothing else creates, replaces or removes an instance's
   container or volume but R30 to R32.
 - **R5:** No script, make target or step creates any container or volume
-  other than the instances', but `scripts/scan-dev-image` (Out of scope).
-  Everything that runs in a container today runs as a step, by
-  `docker exec` into an instance: the gate's checks and bats files
-  (`gate_container`, `dev`, `dev_obj`, `bats_in_parallel`), every audit
-  check, `scripts/test-one`, `scripts/tidy-one`, every make recipe step
-  (`make shell` by `docker exec -it`), `fill-vendor`, `disk-floor`,
-  `check-cleanup`, `prune-checkouts`, `trim-store` and smoke-display's
-  comparisons, with no exception.
+  other than the instances'. Everything that runs in a container today
+  runs as a step, by `docker exec` into an instance: the gate's checks and
+  bats files (`gate_container`, `dev`, `dev_obj`, `bats_in_parallel`),
+  every audit check, `scripts/test-one`, `scripts/tidy-one`, every make
+  recipe step (`make shell` by `docker exec -it`), `fill-vendor`,
+  `disk-floor`, `check-cleanup`, `prune-checkouts`, `trim-store`,
+  smoke-display's comparisons, `scripts/apt-pin-versions` (R45) and
+  `scripts/scan-dev-image` (R46), with no exception.
 - **R6:** The dev image is built on the host by `scripts/build-image.sh`,
   from the checkout's Dockerfile and `docker/`, and tagged
   `softwareforliberty-solibre-os-dev:<h>`, where `<h>` is the first 12 hex
@@ -213,9 +217,10 @@ migrated.
   research/bwrap-in-docker.md). The sandbox is `bwrap` 0.9.0, which has no
   overlay option, so the setup mounts a step's overlays before starting it
   (same source). No step holds `CAP_SYS_ADMIN`. Every process in the
-  container runs in a step's sandbox but its idle first process and each
+  container runs in a step's sandbox but its idle first process, each
   step's sandbox setup, which mounts the step's overlays and starts its
-  sandbox, and runs only the image's sandbox wrapper, no project code: the
+  sandbox, and the sandbox tests (R25); these run only the image's sandbox
+  wrapper and its tests, no code of a checkout: the
   VM's cgroup2 mount has no `nsdelegate`, so a process holding
   `CAP_SYS_ADMIN` there could lift the container's own limits (source:
   research/per-step-pids.md). The
@@ -283,7 +288,22 @@ migrated.
   `CAP_SYS_ADMIN`; `/tmp` and `/var/tmp` aren't shared; `kill -9 -1` stays
   in its step; a leftover process ends with its step; a step can't write
   `/proc/sys` or raise its `pids.max`; no checkout instance's step reaches
-  the network.
+  the network. These sandbox tests live under `docker/`, so they are part
+  of the image, and run inside a checkout instance's container, started by
+  one `docker exec`, which starts their steps, two at once where a test
+  needs it. Two host tests, in `tests/host/`, run on the host under
+  bats-core: no creation event while the sandbox tests run, and the
+  project's containers and volumes the same after them as before. A host
+  test runs only `docker` commands, bats and shell builtins, and writes
+  only under bats' own temporary folder (`BATS_TEST_TMPDIR`), which bats
+  creates and removes. A full run (`scripts/check --all`) runs the host
+  tests as its check `sandbox`, and the host tests start the sandbox
+  tests; the check has a result line like the run's other checks, so check-all and the audit, which runs the full run, run
+  them too; the per-commit run (`scripts/check`) doesn't, and the gate's
+  bats files and the audit's shell coverage leave out `tests/host/` and
+  the sandbox tests' folder (R43). When `bats` isn't on the host's `PATH`,
+  the `sandbox` check fails, printing `bats-core not found: brew install
+  bats-core`, and the run's other checks run as usual.
 
 ### Fixed folders
 
@@ -380,13 +400,36 @@ migrated.
     build objects volume, and its gate container, by R2 and R5; R13's
     container per bats file by R29; R15's container names by R2, R5 and
     R35; R9's "container and build objects volume" read as the checkout
-    instance and its build tree.
+    instance and its build tree; R3's "every other bats file" and R13's
+    bats files without `tests/host/` and the sandbox tests' folder, which
+    R25's `sandbox` check runs in the full run only; R11's container of its
+    own for each `make_noop_build` shard by R5 and R19, each shard a step
+    with its own `/tmp`.
+  - gate-speed-2 R2's container for each static bats job by R5 and R19,
+    each job a step as a commit run's are.
+  - filesystem-hierarchy R12's container without added capabilities, as
+    the checkout instance's container holds `CAP_SYS_ADMIN` and
+    `CAP_NET_ADMIN` (R17): read "the container" as each make step, which
+    holds Docker's default set (R21), and the build still creates no loop
+    device and mounts nothing, the overlays being the sandbox setup's.
   - parallel-checkouts R5's suffix-free names in the main checkout and
     R6's names with S by R2 and R42; R15 and R16 by R30; R17's orphaned
-    volumes and images by R31.
+    volumes and images by R31; its out-of-scope line keeping
+    `scripts/checkout-id.sh` and its test folders unchanged by R44 (its
+    Assumption's `<hash6>` still hashes the path as `checkout-suffix.sh`
+    does).
   - test-scaffolding R20's read-only `--network none` containers with
     their caps by R17 to R22; R30's `myfoss-os-build-obj$S` volume by R8,
-    with its `gate-<id>` folder kept (Definitions, Checkout name).
+    and its `gate-<id>` folder and checkout id by R44; the
+    "Gate's bats files" definition, and so R14's shell coverage, without
+    `tests/host/` and the sandbox tests' folder (R25).
+  - dev-image-scan R5's container of the base image by R45, and with it
+    R5's `<current>` (now the newer of the arm64 and amd64 archives'), its
+    `-` (now when neither archive has the package) and its failing only
+    when the container or apt does (now also on a release mismatch); R2's scans in
+    the audit's networked containers by R46, Trivy scanning the dev image's
+    saved archive instead of its running file system and pip-audit the
+    pinned requirements instead of the installed environment.
 
 ### The amd64 checks
 
@@ -406,13 +449,56 @@ migrated.
   container (source: research/amd64-binfmt.md, research/bwrap-in-docker.md).
   No networked container is given the Docker socket.
 
+### The gate's test folder
+
+- **R44:** Every checkout's gate test folder is `build/obj/tests/gate`,
+  the main checkout's included, so `scripts/gate-folder.sh` prints it for
+  every suffix; a gate copy and a child worktree have it in their own view
+  (R12, R14). `scripts/checkout-id.sh`, which named the main checkout's
+  `gate-<id>`, is removed with its tests. The README's commit gate says
+  every checkout builds its gate tests there.
+
+### Pins and scans
+
+- **R45:** `scripts/apt-pin-versions` prints what dev-image-scan R5 says,
+  in the same form, with `<current>` the newest version (by `dpkg
+  --compare-versions`) the Ubuntu archive offers for arm64
+  (`ports.ubuntu.com/ubuntu-ports`) or amd64 (`archive.ubuntu.com/ubuntu`
+  and `security.ubuntu.com/ubuntu`), in the suites `<codename>`,
+  `<codename>-updates` and `<codename>-security`, all four components, and
+  `-` when neither architecture's archive has the package. It asks as a
+  step of the shared instance, with apt state, cache, source lists and
+  configuration of its own in that step's shared scratch folder, so nothing the dev image installed, pinned or configured changes
+  the answer. `<codename>` is the shared instance's (`/etc/os-release`);
+  when that release's `VERSION_ID` is not the one the Dockerfile's `FROM
+  ubuntu:` line names, it prints `apt-pin-versions: the base is
+  ubuntu:<v>, the shared instance runs Ubuntu <w>` and exits 1. Otherwise
+  the run fails only when the step or apt does.
+- **R46:** `scripts/scan-dev-image` keeps its four checks, their result
+  lines and its exit status (dev-image-scan R2); each needing the network
+  runs as a step of the shared instance. `image vulnerabilities`: the host
+  saves the checkout's dev image (R6, built first when missing) with
+  `docker image save` and streams it into a shared scratch folder, where
+  Trivy scans the archive (`trivy image --input`) with `trivy.yaml` and
+  `.trivyignore`.
+  `python vulnerabilities`: pip-audit `--strict` checks the checkout's
+  `docker/requirements.txt`, the hashed pins the dev image's Python
+  environment is installed from, without installing them. `shipped
+  vulnerabilities`: the parts list is written to `build/sbom.cdx.json` by a
+  step of the checkout instance, as today, and Grype reads it in the shared
+  instance. `kernel series` reads kernel.org there. Trivy, Grype and
+  pip-audit are those of the image the shared instance runs, `master`'s
+  (R1), pinned as today, so a checkout's scanner bump takes effect once it
+  is on `master`; no scanner runs in a container of its own.
+
 ### Documents
 
 - **R39:** The README's "Several checkouts at once", and every developer
   doc that describes the Docker layout, give the instances' names, the work
   volume's folders, child worktrees and gate copies, and how clean and
   prune remove an instance, and drop the run, tree and short-lived
-  container names and migrate-store's paragraph.
+  container names and migrate-store's paragraph. The README's host
+  prerequisites list bats-core (R25).
 - **R40:** A new decision record says why steps share one container with
   `CAP_SYS_ADMIN`, sandboxed per step, and that the threat is runaway
   mutants and test bugs, not hostile code. A new record supersedes 0005,
@@ -456,7 +542,8 @@ commands), `mutants/`, `coverage/`,
 **Settings:** `MULL_JOBS` is gone. Every other setting and command keeps
 its form; `scripts/migrate-store` is gone.
 
-**Messages:** R31's lines; R16's line; R9's `no seed tree of master` line; every other script keeps its output
+**Messages:** R31's lines; R16's line; R9's `no seed tree of master` line;
+R45's release line; every other script keeps its output
 where a test matches it.
 
 ## Quality requirements
@@ -498,8 +585,10 @@ where a test matches it.
 - `bin/rules-bite` sets `VIBES_GATE_CHECKOUT` (commit-gate skill, "Checking
   a copy"), so its copies are gate copies (R12).
 - `make run` and `make run-direct` keep running QEMU on the host.
-- The shared container fetches with `get.sh`'s tools only, so a
-  checkout's own image isn't needed there (R1).
+- The shared container needs nothing of a checkout's own image (R1): it
+  fetches with `get.sh`'s tools, and R45 and R46 run `master`'s apt and
+  scanners, with R45's release check catching a base the checkout
+  changed.
 
 ## Open questions
 
@@ -509,3 +598,18 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-04 | R25 | The sandbox tests run inside a checkout instance's container, started by one `docker exec`; only the creation-event and container and volume checks run on the host, under bats-core, running only `docker` commands and writing only under a temporary folder | The user's decision, design open question 4 |
+| 2026-12-04 | R17 | The sandbox tests join the processes that run outside a step's sandbox | R25's change: they start steps, so they run beside the setup, as image code |
+| 2026-12-04 | R39 | The README lists bats-core as a host prerequisite | R25's host tests need it |
+| 2026-12-04 | R25 | The sandbox tests live under `docker/`, the host tests in `tests/host/`; the audit runs both as its check `sandbox`, the gate neither; a missing `bats` fails that check with `bats-core not found: brew install bats-core` | spec-reviewer 1 and project-docs-reviewer 1, round 4 |
+| 2026-12-04 | R43 | gate-speed R3 and R13 and test-scaffolding's "Gate's bats files" (with R14) leave out `tests/host/` and the sandbox tests' folder | project-docs-reviewer 1, round 4 |
+| 2026-12-04 | R25 | A host test writes only under `BATS_TEST_TMPDIR`, which bats creates and removes | spec-reviewer 2, round 4: making a folder needs a tool that isn't a builtin |
+| 2026-12-04 | R25, R43 | The `sandbox` check runs in `scripts/check --all` (so in check-all and the audit), not in the per-commit `scripts/check`; a missing `bats` fails only that check | The user's answer to open question 1, round 4 |
+| 2026-12-04 | R25 | Says the full run runs the host tests as its check `sandbox`, and the host tests start the sandbox tests | spec-reviewer 1, round 5: "runs both, by the host tests" read as side by side |
+| 2026-12-04 | Definitions, R44, R43, Scope | Every checkout, the main one included, builds its gate tests in `build/obj/tests/gate`; `scripts/checkout-id.sh` goes; R43 replaces test-scaffolding R30's `gate-<id>` | The user's answer to design open question 2 (project-docs-reviewer 3, design round 1) |
+| 2026-12-04 | R1, R5, R45, R43, Scope | `scripts/apt-pin-versions` runs in the shared instance with a private apt state over both architectures' archives, and is no exception to R1 and R5; R43 replaces dev-image-scan R5 | The user's answer to design open question 1 (project-docs-reviewer 1, design round 1): no container but the instances', ever |
+| 2026-12-04 | R1, R5, R46, R43, Scope | `scripts/scan-dev-image` loses its exception: Trivy scans the dev image's saved archive in the shared instance, the other checks run there or in the checkout instance; R43 replaces dev-image-scan R2's containers | The user's decision, design round 1 |
+| 2026-12-04 | R43, Scope | R43 also replaces filesystem-hierarchy R12's container without added capabilities (each make step holds Docker's default set; the build still mounts nothing), gate-speed R11's container per `make_noop_build` shard and gate-speed-2 R2's container per static bats job (each a step, R5, R19); Scope names gate-speed-2 and filesystem-hierarchy among the specs given rows | project-docs-reviewer 2 and 7, design round 1 |
+| 2026-12-04 | Definitions, R45, R46 | New term Shared scratch folder (the shared container's own file system, never the store, removed on every exit path); R45's apt state and R46's saved image archive live in one | spec-reviewer 1, spec round 6 |
+| 2026-12-04 | R46, Assumptions | The scanners are those of the image the shared instance runs, `master`'s; the Assumption on the shared container's image covers R45 and R46 | spec-reviewer 2, spec round 6 |
+| 2026-12-04 | R43 | The dev-image-scan entry names R5's `<current>`, `-` and failure rule that R45 changes; the parallel-checkouts entry names its out-of-scope `checkout-id.sh` line, overtaken by R44 | project-docs-reviewer 1 and 2, design round 2 |
