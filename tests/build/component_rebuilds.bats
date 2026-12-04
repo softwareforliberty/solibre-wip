@@ -1,8 +1,8 @@
 # Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48, toolkit-demo R7, R62, desktop R43, R61
 #
 # Needs `make build` first, the vendor volumes and the volume of intermediate
-# files. `make -n` names the work folders a build would remake, each by its
-# `rm -rf build/obj/<component>` line. The files make always rebuilds (they are
+# files. `make -n` names the components a build would remake, each by the line that
+# builds it in the store. The files make always rebuilds (they are
 # checked by content) are given with -o, so they don't look newer. A digest
 # follows its component's stamp with an empty recipe and keeps its old time
 # when its bytes are the same, so `make -n` would take it for out of date
@@ -65,14 +65,12 @@ xkbdata_pin=vendor/libraries/org.freedesktop.xkeyboard-config/src/.get-version
 chain=(udev freetype libevdev mtdev xkbcommon harfbuzz libinput)
 
 identities=build/obj/include/solibre/identities.h
-# The KDL parser's, the service kit's, the config library's and the display's
-# graphics archives follow their stamps with an empty recipe, as a digest does, so each takes its stamp's time
-# for the probe too: "archive stamp" pairs.
-archives=(
-  "build/obj/kdl/libkdl.a build/obj/stamps/kdl"
-  "build/obj/service-kit/libservicekit.a build/obj/stamps/service-kit"
-  "build/obj/config/libconfig.a build/obj/stamps/config-lib"
-  "build/obj/display-graphics/libdisplay-graphics.a build/obj/stamps/display-graphics"
+# The init programs' installed copies follow their stamps with an empty
+# recipe, as a digest does, so each takes its stamp's time for the probe too:
+# "installed stamp" pairs.
+installed=(
+  "build/obj/init/early-boot build/obj/stamps/init-early-boot"
+  "build/obj/init/init build/obj/stamps/init-edition"
 )
 
 # Prints what `make -n` would run for the goal in `goal`, which is `_compile`,
@@ -94,7 +92,7 @@ archives=(
 # reader that stops early cannot keep them from it.
 plan() {
   local args=() file name newest="" digests=() stamps=() times=() i header_time
-  local codecs=() codec_times=() stamp pair archive_times=()
+  local codecs=() codec_times=() stamp pair installed_times=()
   for file in "${forced[@]}"; do
     args+=(-o "${file}")
   done
@@ -128,9 +126,9 @@ plan() {
   done
   header_time="$(stat -c %y "${identities}")"
   touch -r build/obj/stamps/identities "${identities}"
-  for pair in "${archives[@]}"; do
+  for pair in "${installed[@]}"; do
     read -r file stamp <<<"${pair}"
-    archive_times+=("$(stat -c %y "${file}")")
+    installed_times+=("$(stat -c %y "${file}")")
     touch -r "${stamp}" "${file}"
   done
   make -n "${args[@]}" "$@" "${goal:-_compile}" 2>&1 || true
@@ -144,20 +142,24 @@ plan() {
     touch -d "${codec_times[i]}" "${codecs[i]}"
   done
   touch -d "${header_time}" "${identities}"
-  for i in "${!archives[@]}"; do
-    read -r file _ <<<"${archives[i]}"
-    touch -d "${archive_times[i]}" "${file}"
+  for i in "${!installed[@]}"; do
+    read -r file _ <<<"${installed[i]}"
+    touch -d "${installed_times[i]}" "${file}"
   done
 }
 
 # Prints the components a build would remake, one per line, sorted, as one
-# line. The toolchain's work folder is its sysroot, which sits beside the
-# settings files its stamp depends on.
+# line. A build of the store (`tools.store build --name <x>`) names the
+# libraries, the toolchain and the commands, a font bundle by `font-<bundle>`;
+# a link of the store (`tools.store link --program <stamp>.key`) names the
+# programs and libudev and the toolkit, whose keys are the stamps' own.
 remade() {
-  local steps
+  local steps built linked
+  built='musl|bash|toybox|kernel-headers|toolchain|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|libunibreak|libunibreak-native|sheenbidi|sheenbidi-native|xkbcommon|xkeyboard-config|font-[a-z0-9.-]+'
+  linked='udev|toolkit|demo|desktop|files|gui-check|device-helper|display-core|process-helper|display-worker|test-client|config-server|config-probe'
   steps="$(plan "$@")"
-  grep -oE '^rm -rf build/obj/(musl|bash|toybox|kernel-headers|toolchain/sysroot|libcxx|libcxx-native|freetype|freetype-native|harfbuzz|harfbuzz-native|libevdev|libinput|mtdev|libunibreak|libunibreak-native|sheenbidi|sheenbidi-native|xkbcommon|xkeyboard-config|fonts/[a-z0-9.-]+)$|-soname,libudev\.so\.1|-soname,libsolibre-toolkit\.so\.0|-o build/obj/bundles/org\.solibre\.(demo/demo|desktop/desktop|files/files|gui-check/gui-check|display/device-helper|display/display-core|display/process-helper|display/display-worker|display/test-client|config/config-server|config/config-probe)\.new' <<<"${steps}" \
-    | sed -E 's|^-soname,libudev\.so\.1$|udev|; s|^-soname,libsolibre-toolkit\.so\.0$|toolkit|; s|^-o .*/(demo\|desktop\|files\|gui-check\|device-helper\|display-core\|process-helper\|display-worker\|test-client\|config-server\|config-probe)\.new$|\1|; s|/sysroot$||; s|.*/||' \
+  grep -oE -- "/store build --name (${built}) |/store link --program build/obj/stamps/(${linked})\.key " <<<"${steps}" \
+    | sed -E 's|^/store build --name (font-)?||; s|^/store link --program build/obj/stamps/||; s|\.key $||; s| $||' \
     | LC_ALL=C sort | tr '\n' ' '
 }
 
