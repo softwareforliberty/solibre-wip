@@ -1,0 +1,27 @@
+#!/bin/sh
+#
+# Runs the sandbox tests of the image (R25) with the image's bats: a checkout
+# instance's container runs sandbox.bats, and the shared container, whose
+# instance is set up as shared, shared.bats. The tests start their steps with
+# the step sandbox, each under a run of its own, and end it with end-run.
+#
+# Usage: sandbox-tests [bats option]...
+#
+# SANDBOX_TESTS_DIR and SANDBOX_RUN_DIR name the folders of the tests and of the
+# sandbox's state, which are the image's own unless a test of this script sets
+# them.
+#
+# Guides: languages/SH
+# Test: tests/scripts/step_sandbox.bats
+
+set -eu
+
+main() {
+  _tests="${SANDBOX_TESTS_DIR:-/usr/local/libexec/solibre/sandbox-tests.d}"
+  _mode="$(cat "${SANDBOX_RUN_DIR:-/run/solibre}/mode" 2>/dev/null || true)"
+  _file="${_tests}/sandbox.bats"
+  [ "${_mode}" != shared ] || _file="${_tests}/shared.bats"
+  exec bats "$@" "${_file}"
+}
+
+main "$@"

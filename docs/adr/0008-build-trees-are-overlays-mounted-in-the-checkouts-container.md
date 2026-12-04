@@ -40,8 +40,10 @@ code of the image, mounts.
 - Every overlay is mounted with `redirect_dir=on`, so a build's directory
   rename is a rename, not a copy of the tree; the seed tree under it is
   therefore never changed once a checkout's overlay has used it.
-- The views of gate copies and child worktrees stack on the checkout's
-  overlay, which uses up the kernel's limit of two stacked overlays; a
-  third layer would need another way.
+- A view of a gate copy or child worktree is one overlay whose lower
+  layers are the checkout's upper and its seed tree, not an overlay
+  stacked on the checkout's, so a lookup crosses one overlay and the
+  kernel's limit of two stacked overlays is left for a step's private
+  root.
 - A container that restarts has lost its mounts, and its next step mounts
   them again.

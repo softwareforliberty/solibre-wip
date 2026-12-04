@@ -12,6 +12,14 @@ no step does. The threat is runaway mutants and test bugs, such as a fork bomb o
 sweep that kills every process, not hostile code: the sandbox contains
 accidents, and isn't hardened against a step that sets out to escape.
 
+The shared container, which keeps the network for fetches and scans, is
+created with the same capabilities and profile, so that the one build it
+runs, a seed tree's, is a step of this sandbox with no network: no build
+of the project runs with a network, and nothing a build quietly fetched
+reaches every checkout's lower layer. Its other steps aren't sandboxed,
+but start through the sandbox's `drop`, which leaves them only Docker's
+default set, so there too only the setup holds `CAP_SYS_ADMIN`.
+
 ## Considered options
 
 - **A container per step** (before): every isolation flag for free, but a
@@ -23,6 +31,12 @@ accidents, and isn't hardened against a step that sets out to escape.
 - **`RLIMIT_NPROC` for the process limit:** the kernel exempts root and
   holders of `CAP_SYS_ADMIN`, and counts across the whole VM.
 - **`--privileged`:** every device and capability, for no step's need.
+- **The seed build unsandboxed in the shared container,** with Docker's
+  default set: simpler, but it builds with the network and the whole
+  store writable.
+- **The seed build in the requesting checkout's container:** offline
+  already, but built with that checkout's image, not `master`'s, so a
+  seed tree would depend on who asked.
 
 ## Consequences
 

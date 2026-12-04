@@ -2265,12 +2265,12 @@ AT_test "a name; with, a ls command (and mktemp)" {
   each_line_gives sandbox-privilege scripts/x 1 \
     'docker run --cap-add SYS_ADMIN x' 'SYS_ADMIN' '  - SYS_ADMIN'
   each_line_gives sandbox-privilege Dockerfile 1 'RUN echo SYS_ADMIN'
-  each_line_gives sandbox-privilege docker/instance/seccomp.json 1 '"SYS_ADMIN"'
 }
 
 # Covers: two-instances R17
 @test "sandbox-privilege lets the capabilities, the sandbox and its tests spell SYS_ADMIN" {
   each_line_gives sandbox-privilege docker/instance/capabilities 0 'SYS_ADMIN'
+  each_line_gives sandbox-privilege docker/instance/seccomp.json 0 '"CAP_SYS_ADMIN"'
   each_line_gives sandbox-privilege docker/step-sandbox/step-sandbox 0 \
     'capsh --has-p=cap_sys_admin # SYS_ADMIN' 'echo SYS_ADMIN'
   each_line_gives sandbox-privilege docker/step-sandbox/tests/sandbox.bats 0 \

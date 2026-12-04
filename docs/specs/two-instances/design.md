@@ -180,12 +180,14 @@ Alternatives considered:
 
 ### Step sandbox
 
-- **Job:** inside a checkout instance's container, the only code that
+- **Job:** inside each instance's container, the only code that
   holds `CAP_SYS_ADMIN`, with its tests (Sandbox tests): set up the
   instance's mounts and cgroups when they
   are missing, mount a run's view, and run one step in a sandbox (R17 to
-  R24). Image code only: it sources and runs nothing under `/checkout`,
-  `/work`, `/store` or `/os`.
+  R24); in the shared container, run the seed build as a `seed` step, the
+  only kind it allows there, and drop each other shared step to Docker's
+  default set. Image code only: it sources and runs nothing under
+  `/checkout`, `/work`, `/store` or `/os`.
 - **Depends on:** `bwrap` 0.9.0, `setpriv`, `mount`, `flock`, the
   container's cgroup2 file system.
 - **Overlays it mounts,** each with `redirect_dir=on` and never `index`,
@@ -194,19 +196,55 @@ Alternatives considered:
   research/stacked-overlays.md). The kernel stacks at most two:
   - the checkout's overlay at `/run/solibre/obj`: lower `seed/<commit>/`,
     or an empty folder of `.step-sandbox/`, upper `obj/`; depth 1;
-  - a view at `/run/solibre/<gate|audit|check-all>`: lower the checkout's
-    overlay, upper its fixed folder; depth 2, the limit;
+  - a view at `/run/solibre/<gate|audit|check-all>`: one overlay whose
+    lower layers are `obj/` then the checkout's lower, the same two layers
+    the checkout's overlay joins, and whose upper is its fixed folder;
+    depth 1, so a lookup of a seed file crosses one overlay, not two. Its
+    `obj/` is the upper of the mounted checkout overlay, which R14 allows
+    (changes beneath a view are undefined, never a crash);
   - a step's private root: lower `/`, the container's root, itself an
     overlay, so depth 2, or `amd64/<h>/` for `amd64`, depth 1; upper in the
     step's scratch folder, or a tmpfs for `coverage`.
   Nothing is mounted over a view or a step's root; they reach a step only
-  by `bwrap`'s binds, which don't stack.
+  by `bwrap`'s binds, which don't stack. A step that sees `/store`
+  writable gets `/store/seed` and `/store/amd64` bound read-only over it
+  (R20).
+- **Its own state** lives on a tmpfs the first setup after a container
+  start mounts at `/run/solibre/`, so a restart drops it with the steps it
+  described. Each step's record, root and `/tmp` folders are under
+  `/run/solibre/runs/<run id>/`, and its root's upper under its run's
+  scratch folder, so `end-run` removes a run's whole set even for steps it
+  killed. The setup process stays out of the step's cgroup (only `bwrap`
+  and the step are in it), so a step killed by `cgroup.kill` still has
+  its setup remove its record and its emptied cgroup.
 - **Interface:** `step-sandbox run --run <id> --tree <tree> [mount,
   privilege and limit options] -- <command>...`; `step-sandbox open-view
   gate|audit|check-all`, `empty <folder>`, `end-run <id>`, `init --seed
-  <commit>|none`, `vendor-in-use`. It validates every option against fixed sets and
-  patterns, refuses `CAP_SYS_ADMIN` and any path outside its roots, and
-  exits 125 with `step-sandbox: <reason>` on a refusal or setup failure.
+  <commit>|none|--shared`, `vendor-in-use`, and `drop --run <id>
+  [--store-writer] -- <command>...`, which moves itself into a cgroup of
+  that run's, `runs/<id>/`, so `end-run` ends it too, and, unless given
+  `--store-writer`, unshares a mount namespace and binds `/store/seed` and
+  `/store/amd64` read-only in it; then sets the bounding, inheritable and
+  ambient sets to Docker's default set with `setpriv` and execs the
+  command, with no other namespace or mount. Only Instance's `tools.store
+  seed` and `tools.store rootfs` calls pass `--store-writer`, so no other
+  shared command, a vendor fill's `get.sh` included, can write a seed
+  tree or root filesystem (R20). `init --seed` refuses, with 125 and
+  `step-sandbox: the work volume's seed cache <a> differs from its label
+  <b>; make clean recreates the instance`, when `.step-sandbox/seed` holds
+  another value than `--seed`. `run` takes no seed: the setup reads it
+  only from `init`'s cache, and refuses a `run` before `init`; after
+  `init --shared` it mounts no checkout overlay and refuses every kind but
+  `seed`, and after `init --seed` it refuses `seed`. It
+  validates every option against fixed sets and patterns: capabilities
+  against a list of known names, case-folded, refusing `sys_admin` and
+  `all`; each path option against its own root. It resolves each bind
+  source with `realpath -e` and refuses one that resolves outside its root
+  (`/store/vendor/`, `/store/tidy-cache`, `/store/amd64/`, `/checkout/`,
+  `/work/`, and in the shared container `/os`), so a link a step left can't bind another tree into a later
+  step. It exits 125 with `step-sandbox: <reason>` on a refusal or setup
+  failure. These checks guard against bugs in host scripts only: any host
+  process can `docker exec` into the container as root (record 0007).
 - **Entry points:** `/usr/local/libexec/solibre/step-sandbox` in the
   image, from `docker/step-sandbox/step-sandbox`; with
   `docker/instance/seccomp.json` and `docker/instance/capabilities`, which
@@ -322,9 +360,13 @@ is Docker's default set; KEPT is `scripts/audit`'s nine.
 | `amd64` | amd64 tools | rw | rw | – | root from `amd64/<h>/` | default | root |
 | `compare` | smoke-display's comparisons | ro | – | – | the tree's `build/smoke/scratch` at `/scratch` | default | root |
 | `receive` | (new) a gate copy's files | – | – | – | the run's `os/` scratch folder | default | root |
+| `seed` | (new) the seed build, in the shared container only | the shared container's `/os`, rw | in `/os` | rw | vendor ro | default | root; root in memory |
 
 Every step also has the sandbox's invariants (Approach), `/dev` as a
-container has it, and `-w /os`. Bats files keep `BATS_DOCKER_OPTIONS`'
+container has it, and `-w /os`. A `/store` marked rw keeps `seed/` and
+`amd64/` read-only (R20). In a gate copy every step also sees the work
+volume's `cppcheck/` at `/os/build/cppcheck` (R26), so cppcheck's cache
+outlives the copy's `receive`. Bats files keep `BATS_DOCKER_OPTIONS`'
 `/tmp` size and exec as `--tmp`; `make_noop_build`'s shards and the static
 bats jobs, each a container today, are each a step (R43). A step's
 `TMPDIR=/var/tmp` lies in its private root, whose upper is in the run's
@@ -403,14 +445,24 @@ step.
    `/run/solibre/obj` and sets up the cgroups once per container start;
    makes the step's cgroup (`pids.max`, `cpu.max` for `mutation`); mounts
    the step's private root, an overlay over `/` (or `amd64/<h>/`) whose
-   upper is in the run's scratch folder, or in memory for `coverage`; and
-   runs `bwrap --unshare-pid --unshare-net --unshare-ipc --unshare-uts
-   --as-pid-1 --die-with-parent` over it with the kind's binds, a private
-   `/tmp`, `--ro-bind /proc/sys` and `/sys/fs/cgroup` read-only. `bwrap`'s
+   upper is in the run's scratch folder, or in memory for `coverage`;
+   mounts the step's `/tmp`, a tmpfs of the kind's size and exec flag
+   that allows device nodes (`bwrap`'s own `--tmpfs` is `nodev`), passed
+   with `--dev-bind` (R19); and runs `bwrap --unshare-pid --unshare-net
+   --unshare-ipc --unshare-uts --die-with-parent` over it with the kind's
+   binds, `--ro-bind /proc/sys` and `/sys/fs/cgroup` read-only. Without
+   `--as-pid-1`, `bwrap`'s own init is the namespace's first process, so
+   the command is not an init that ignores its own signals, every process
+   ends when the command does (R18), and a command killed by a signal
+   ends the step with 128 plus its number. `bwrap`'s
    first program is the image's `setpriv`, which sets the bounding,
    inheritable and ambient sets and the user to the kind's, then execs the
-   command. The setup makes a missing bind target in a writable source as
-   Docker does, and waits for `bwrap`, never exec'ing it.
+   command. The setup makes every missing bind target in a writable source
+   as Docker does, starts `bwrap` from a child that first joins the step's
+   cgroup, and runs it in the foreground with the caller's stdin and
+   terminal and default signal dispositions, never as a background job of
+   `sh` (which would give it `/dev/null` and ignored `SIGINT`); it waits
+   for it and never execs it, so it can remove the step's record.
 5. **A gate copy** (R2, R12): the run's first step is `receive`: the
    copy's tracked files, with the times `take_checkout_times` gave them,
    streamed by tar into `scratch/gate/os/`, which is then every step's
@@ -511,8 +563,9 @@ step.
   Shared-instance holds are in the machine's lock dir, so they cover
   every clone's checkouts, as the seed lock does.
 - **Mounts and cgroups** in a container belong to the Step sandbox, made
-  under `flock` on `/run/solibre/lock`, and lost with the container's
-  mount namespace on a restart; the next setup makes them again.
+  under `flock` on `/run/solibre.lock`, beside the `/run/solibre/` tmpfs
+  the setup mounts, which would hide a lock inside it, and lost with the
+  container's mount namespace on a restart; the next setup makes them again.
 - **The seed lock** belongs to `tools/store`, a lock file in the store
   holding its holder's text, so seed builds are one at a time across
   checkouts and clones. A seed build outlives a requester that is killed.
@@ -699,3 +752,10 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-04 | Boundary rules | Rule `shared-drop`: every `docker exec` into the shared container runs the Step sandbox as its command | spec-reviewer 3, security-reviewer 3 and 4, resource-leak-reviewer 1 and 2, spike round 2 |
+| 2026-12-04 | Step sandbox (flow 4) | The step runs in the foreground; no `--as-pid-1`; the setup mounts `/tmp` itself, with device nodes; the setup stays out of the step's cgroup and keeps its state per run on a `/run/solibre` tmpfs | bug-reviewer 1 and 10, spec-reviewer 14 and 15, architecture-reviewer 8, resource-leak-reviewer 4, project-docs-reviewer 4 |
+| 2026-12-04 | Step sandbox | `run` takes no seed; capability allow-list; bind sources resolved and kept under their roots; `/store/seed` and `/store/amd64` read-only to steps; checks guard host bugs only | security-reviewer 1, 3 and 4, spike round 1 |
+| 2026-12-04 | Step sandbox, record 0008 | A view is one overlay with `obj/` and the seed as lower layers, depth 1, not stacked on the checkout's overlay | performance-reviewer 4, spike round 1 |
+| 2026-12-04 | Kinds | A gate copy's steps see `cppcheck/` at `/os/build/cppcheck` | performance-reviewer 2, spike round 1 |
+| 2026-12-04 | Instance (flows 2, 8, `seed-build` hold, `shared`), Step sandbox (`seed` kind, `init --shared`, `drop`), Store (`seed prepare`, `publish`, `abandon` replace `seed build` and its lock), Kinds, Sandbox tests, record 0007 | The seed build is a sandboxed `seed` step of the shared instance with no network; the shared container takes the image's capabilities and seccomp profile; its other steps run under `drop`, holding Docker's default set | The user's answer to spike open question 2 (security-reviewer 2, spike round 1) |
+| 2026-12-04 | Step sandbox | `init --seed` refuses a seed cache that differs from the label | spec-reviewer 6, spike round 2 |
+| 2026-12-04 | State and concurrency | The setup's lock is `/run/solibre.lock`, beside the tmpfs, not `/run/solibre/lock` in it, which the mount hides | The rebuild, batch 2: a lock file inside the tmpfs the setup mounts does not exclude a second setup |

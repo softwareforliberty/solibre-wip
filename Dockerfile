@@ -305,6 +305,25 @@ apt-get install -y --no-install-recommends librsvg2-bin=2.58.0+dfsg-1ubuntu0.1
 rm -rf /var/lib/apt/lists/*
 EOT
 
+# The step sandbox (record 0007): bubblewrap runs each step of an instance,
+# with setpriv, of util-linux, to set its capabilities and user. Its code and
+# the instance's profile and capabilities are image files, so they take part in
+# the image's hash.
+# hadolint ignore=DL3008
+RUN <<EOT
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends \
+    bubblewrap=0.9.0-1ubuntu0.3 \
+    util-linux=2.39.3-9ubuntu6.7
+rm -rf /var/lib/apt/lists/*
+EOT
+
+COPY docker/step-sandbox/step-sandbox /usr/local/libexec/solibre/step-sandbox
+COPY docker/step-sandbox/sandbox-tests /usr/local/libexec/solibre/sandbox-tests
+COPY docker/step-sandbox/tests/ /usr/local/libexec/solibre/sandbox-tests.d/
+COPY docker/instance/ /usr/local/share/solibre/instance/
+
 WORKDIR /os
 
 # A build environment, not a service: there is nothing to health-check.
@@ -314,7 +333,7 @@ CMD ["/bin/bash"]
 
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
-LABEL org.opencontainers.image.title="myfoss-os-dev" \
+LABEL org.opencontainers.image.title="softwareforliberty-solibre-os-dev" \
     org.opencontainers.image.description="Solibre build environment" \
     org.opencontainers.image.version="${VERSION}" \
     org.opencontainers.image.revision="${REVISION}"

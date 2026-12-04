@@ -163,7 +163,6 @@ readonly VENDOR_NAME_UNTIL=(
   ':!scripts/vendor-folders.sh' # two-instances: until converted
 )
 readonly OLD_NAMES_UNTIL=(
-  ':!Dockerfile'                               # two-instances: until converted
   ':!Makefile'                                 # two-instances: until converted
   ':!scripts/audit'                            # two-instances: until converted
   ':!scripts/check'                            # two-instances: until converted

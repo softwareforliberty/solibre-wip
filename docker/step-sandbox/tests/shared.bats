@@ -1,0 +1,110 @@
+#!/usr/bin/env bats
+#
+# The sandbox tests of the shared container (R25): a seed step has no network
+# and can't write /store/seed, and a command run by drop holds no
+# CAP_SYS_ADMIN. They run by one `docker exec` in the shared container, which
+# keeps its network.
+#
+# Guides: languages/BASH
+
+bats_require_minimum_version 1.5.0
+
+readonly SANDBOX=/usr/local/libexec/solibre/step-sandbox
+
+# The shared container's own instance, set up as Instance does before a step.
+setup_file() {
+  "${SANDBOX}" init --shared
+}
+
+setup() {
+  RUN="sbs-${BATS_TEST_NUMBER}-$$"
+}
+
+teardown() {
+  "${SANDBOX}" end-run "${RUN}"
+}
+
+# Runs a seed step of the test's run, the only kind the shared container runs.
+seed_step() {
+  "${SANDBOX}" run --run "${RUN}" --kind seed --tree shared --os rw \
+    --store rw --root memory "$@"
+}
+
+# Covers: two-instances R9, R25
+@test "a seed step reaches no network and can't write /store/seed" {
+  run seed_step -- sh -c 'tail -n +2 /proc/net/route | wc -l; touch /store/seed/x 2>&1'
+  [[ "${lines[0]}" -eq 0 ]]
+  [[ "${lines[1]}" == *"Read-only file system" ]]
+}
+
+# Covers: two-instances R9
+@test "a seed step's root and /tmp are in memory, and its writes are gone when it ends" {
+  run seed_step -- sh -c 'echo x >/root/leak; df -P / /tmp | tail -n +2 | cut -d" " -f1'
+  [[ "${lines[0]}" == overlay ]]
+  [[ "${lines[1]}" == tmpfs ]]
+  [[ ! -e /root/leak ]]
+}
+
+# Covers: two-instances R9
+@test "the shared container runs no kind but seed, and only on a root in memory" {
+  run "${SANDBOX}" run --run "${RUN}" --kind plain --tree shared -- true
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == "step-sandbox: the shared instance runs only seed steps, not plain" ]]
+  run "${SANDBOX}" run --run "${RUN}" --kind seed --tree shared -- true
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == "step-sandbox: the shared instance has no scratch volume: use --root memory" ]]
+  run "${SANDBOX}" run --run "${RUN}" --kind seed --tree checkout --root memory -- true
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == "step-sandbox: the shared instance's /os is its own: use --tree shared" ]]
+}
+
+# Covers: two-instances R17, R25
+@test "a command run by drop holds Docker's default set and no CAP_SYS_ADMIN" {
+  run "${SANDBOX}" drop --run "${RUN}" -- sh -c 'grep -E "^Cap(Inh|Prm|Eff|Bnd|Amb):" /proc/self/status'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == CapInh:*0000000000000000 ]]
+  [[ "${lines[1]}" == CapPrm:*00000000a80425fb ]]
+  [[ "${lines[2]}" == CapEff:*00000000a80425fb ]]
+  [[ "${lines[3]}" == CapBnd:*00000000a80425fb ]]
+  [[ "${lines[4]}" == CapAmb:*0000000000000000 ]]
+}
+
+# Covers: two-instances R20
+@test "a command run by drop can't write /store/seed or /store/amd64 unless it is the store writer" {
+  run "${SANDBOX}" drop --run "${RUN}" -- sh -c 'touch /store/seed/x 2>&1; touch /store/amd64/x 2>&1; touch /store/other && rm /store/other && echo store-ok'
+  [[ "${lines[0]}" == *"Read-only file system" ]]
+  [[ "${lines[1]}" == *"Read-only file system" ]]
+  [[ "${lines[2]}" == store-ok ]]
+  run "${SANDBOX}" drop --run "${RUN}" --store-writer -- sh -c 'touch /store/seed/x && rm /store/seed/x && echo writer-ok'
+  [[ "${output}" == writer-ok ]]
+}
+
+# Covers: two-instances R17
+@test "end-run ends a command run by drop with 137" {
+  local ended=0 pid
+  "${SANDBOX}" drop --run "${RUN}" -- sleep 60 &
+  pid="$!"
+  sleep 1
+  "${SANDBOX}" end-run "${RUN}"
+  wait "${pid}" || ended="$?"
+  [[ "${ended}" -eq 137 ]]
+}
+
+# Covers: two-instances R17
+@test "drop is refused with no command, and in a checkout's container" {
+  run "${SANDBOX}" drop --run "${RUN}"
+  [[ "${status}" -eq 125 ]]
+  run fresh_checkout
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == "step-sandbox: drop is for the shared instance" ]]
+}
+
+# Runs drop in a mount namespace where the instance is a checkout's.
+fresh_checkout() {
+  unshare --mount --propagation private -- sh -c '
+    umount -R /run/solibre 2>/dev/null
+    mkdir -p /work
+    mount -t tmpfs tmpfs /work
+    /usr/local/libexec/solibre/step-sandbox init --seed none
+    /usr/local/libexec/solibre/step-sandbox drop --run x -- true'
+}

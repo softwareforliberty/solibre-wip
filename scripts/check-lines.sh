@@ -552,7 +552,8 @@ rule_allowed() {
     # elsewhere.
     sandbox-privilege)
       case "$2" in
-        docker/instance/capabilities | */docker/instance/capabilities)
+        docker/instance/capabilities | */docker/instance/capabilities | \
+          docker/instance/seccomp.json | */docker/instance/seccomp.json)
           printf '.'
           ;;
         *) is_sandbox_file "$2" || printf '%s' "${COMMENT_LINE}" ;;

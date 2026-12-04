@@ -151,7 +151,12 @@ migrated.
 - **R9:** When a checkout instance is created and the store has no seed
   tree of `master`'s head commit, the shared instance builds one from that
   commit, with the image it runs (R1), before the new instance's first step
-  runs; a run needing the same seed tree meanwhile waits as R16 says. When
+  runs; a run needing the same seed tree meanwhile waits as R16 says.
+  The build is offline: one step in a sandbox (R17) with no network,
+  which sees the commit's files at `/os`, the vendor folders of its pins
+  read-only and the store as a `make build` step of a checkout does
+  (R20); a build that needs the network fails, as in a checkout. Vendor
+  fetches for it run before it, as R7 says. When
   there is no `master`, or its seed tree's build fails, the instance starts
   on an empty lower layer, printing `no seed tree of master: <reason>;
   starting empty` once, and its first build takes what it can from the
@@ -224,9 +229,17 @@ migrated.
   VM's cgroup2 mount has no `nsdelegate`, so a process holding
   `CAP_SYS_ADMIN` there could lift the container's own limits (source:
   research/per-step-pids.md). The
-  shared instance's steps run as root with Docker's default set, as
-  today's networked containers do, unsandboxed; R18 to R25 are about
-  checkout instances' steps.
+  shared instance's container holds the same capabilities and runs under
+  the same seccomp profile as a checkout instance's, and keeps its
+  network (R1). Its seed build (R9) is a sandboxed step, which R18 to R20
+  and R24 cover as a checkout instance's step, holding Docker's default
+  set as root. Its other steps (vendor fetches, scans, R45's apt and store
+  maintenance) keep the network and run as root, unsandboxed, as today's
+  networked containers do, but holding only Docker's default set: no
+  process of the shared container holds `CAP_SYS_ADMIN` but its idle
+  first process, the sandbox setup and its sandbox tests (R25), which run
+  only the image's code, as in a checkout instance. R21 to R23 and R25's other tests
+  are about checkout instances' steps.
 - **R18:** Each step runs in a PID namespace of its own: it sees only its
   own processes, a signal it sends reaches none outside it, and when its
   first process ends every process it started ends, one left behind by
@@ -235,7 +248,8 @@ migrated.
   ends only its own processes, and a step running beside it and the
   container go on; a `setsid sleep` a step leaves is gone when it ends.
 - **R19:** Each step has a `/tmp` of its own, empty, in memory, seen by no
-  other step, and gone when it ends; a bats file given
+  other step, and gone when it ends, in which a root step can make and open
+  device nodes as in today's container's; a bats file given
   `--tmpfs /tmp:exec,size=2g` today gets one of 2 GB that allows exec.
 - **R20:** Each step sees the same paths read-only and writable as in
   today's container, with the run volume's `/report` replaced by the work
@@ -243,11 +257,14 @@ migrated.
   files as a fresh container does: writable, as the image has them when
   the step starts, private to the step, and gone when it ends, so
   `/var/tmp`, `/root` and `/etc` are never shared between steps or kept
-  after one. A step sees `/proc/sys` read-only, so a root step with no
+  after one. A step that sees `/store` writable still sees its `seed/` and
+  `amd64/` read-only, as only `tools/store` in the shared instance writes
+  them (R9, R38). A step sees `/proc/sys` read-only, so a root step with no
   capabilities can't change the container's sysctls (source:
   research/bwrap-in-docker.md). Acceptance: a read-only step's write to `/os` fails with
   `EROFS`, and so does a locked-down step's to `/os/build/obj` or
-  `/store`; a mutation step's write to `/os/build/obj` succeeds; a file a
+  `/store`; a mutation step's write to `/os/build/obj` succeeds, and to
+  `/store/seed` fails with `EROFS`; a file a
   step writes in `/var/tmp` is not there for a step beside it or after it.
 - **R21:** Each of a step's five capability sets (bounding, permitted,
   effective, inheritable and ambient, the `CapBnd`, `CapPrm`, `CapEff`,
@@ -285,13 +302,17 @@ migrated.
   another step forks; a read-only step can't write `/os`; the helper tests
   hold only their three capabilities; the device folder tests only
   `CAP_CHOWN`; the display tests run as `display` with none; no step holds
-  `CAP_SYS_ADMIN`; `/tmp` and `/var/tmp` aren't shared; `kill -9 -1` stays
+  `CAP_SYS_ADMIN`; `/tmp` and `/var/tmp` aren't shared; a root step makes
+  and opens a device node in `/tmp`; a mutation step can't write
+  `/store/seed`; `kill -9 -1` stays
   in its step; a leftover process ends with its step; a step can't write
   `/proc/sys` or raise its `pids.max`; no checkout instance's step reaches
-  the network. These sandbox tests live under `docker/`, so they are part
-  of the image, and run inside a checkout instance's container, started by
-  one `docker exec`, which starts their steps, two at once where a test
-  needs it. Two host tests, in `tests/host/`, run on the host under
+  the network; the shared instance's seed build step reaches no network
+  and can't write `/store/seed`; and its unsandboxed steps hold no
+  `CAP_SYS_ADMIN`. These sandbox tests live under `docker/`, so they are
+  part of the image, and run inside a checkout instance's container, or
+  the shared instance's for its three, each set started by one `docker
+  exec`, which starts their steps, two at once where a test needs it. Two host tests, in `tests/host/`, run on the host under
   bats-core: no creation event while the sandbox tests run, and the
   project's containers and volumes the same after them as before. A host
   test runs only `docker` commands, bats and shell builtins, and writes
@@ -613,3 +634,7 @@ None.
 | 2026-12-04 | Definitions, R45, R46 | New term Shared scratch folder (the shared container's own file system, never the store, removed on every exit path); R45's apt state and R46's saved image archive live in one | spec-reviewer 1, spec round 6 |
 | 2026-12-04 | R46, Assumptions | The scanners are those of the image the shared instance runs, `master`'s; the Assumption on the shared container's image covers R45 and R46 | spec-reviewer 2, spec round 6 |
 | 2026-12-04 | R43 | The dev-image-scan entry names R5's `<current>`, `-` and failure rule that R45 changes; the parallel-checkouts entry names its out-of-scope `checkout-id.sh` line, overtaken by R44 | project-docs-reviewer 1 and 2, design round 2 |
+| 2026-12-04 | R17 | The shared container's sandbox tests join the processes that hold `CAP_SYS_ADMIN`, running only image code | spec-reviewer 1, spec round 7: they start `seed` steps, so run the setup |
+| 2026-12-04 | R9, R17, R25 | The seed tree is built offline, as a sandboxed step of the shared instance with no network; the shared container gains the checkout containers' capabilities and seccomp profile, and its other steps hold only Docker's default set; sandbox tests for both | The user's answer to spike open question 2 (security-reviewer 2, spike round 1): no build runs with the network |
+| 2026-12-04 | R19, R25 | A step's `/tmp` allows device nodes, with a sandbox test | spec-reviewer 14, spike round 1: bwrap's own `/tmp` is `nodev` |
+| 2026-12-04 | R20, R25 | A step with a writable store sees `seed/` and `amd64/` read-only, with a sandbox test | security-reviewer 1, spike round 1 |

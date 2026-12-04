@@ -67,6 +67,16 @@ max_line_length = 80
 # JetBrains IDEs
 ij_visual_guides = 80
 
+# POSIX sh executables (the step sandbox) have no extension either: this
+# section gives them the SH guide's settings, and the next one, which follows
+# it, Bash's.
+[[shell]]
+indent_style = space
+indent_size = 2
+shell_variant = posix
+binary_next_line = true
+switch_case_indent = true
+
 # Executables have no extension. shfmt matches them by their shebang through
 # this section, which is a shfmt extension that editors ignore.
 [[bash]]

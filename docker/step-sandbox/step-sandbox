@@ -1,0 +1,835 @@
+#!/bin/sh
+#
+# The step sandbox (record 0007): inside an instance's container, the only code
+# that holds CAP_SYS_ADMIN. It runs each step in a sandbox of bwrap, with the
+# capabilities, user and limits of its kind.
+#
+# Image code only: it sources and runs nothing under /checkout, /work, /store
+# or /os.
+#
+# Usage: step-sandbox run --run <id> --kind <kind> [options] -- <command>...
+#
+# Guides: languages/SH
+# Test: tests/scripts/step_sandbox.bats
+
+set -eu
+
+readonly NL='
+'
+readonly RUN_DIR=/run/solibre
+readonly CGROUP=/sys/fs/cgroup
+readonly WORK=/work
+readonly STORE=/store
+readonly STATE="${WORK}/.step-sandbox"
+readonly KINDS=" plain obj make vendor tree store read-only scorer mutation \
+mutmut coverage helper device display amd64 compare receive seed "
+readonly DEFAULT_BOUNDING=',+chown,+dac_override,+fsetid,+fowner,+mknod,+net_raw,+setgid,+setuid,+setfcap,+setpcap,+net_bind_service,+sys_chroot,+kill,+audit_write'
+
+# Prints a refusal and ends with status 125.
+die() {
+  printf 'step-sandbox: %s\n' "$*" >&2
+  exit 125
+}
+
+# Fails unless the argument is a name of letters, digits and . _ @ - only, and
+# is neither of the two folders . and ..
+check_name() {
+  case "$1" in
+    '' | [.] | .. | *[!A-Za-z0-9._@-]*) die "refused name: $1" ;;
+    *) ;;
+  esac
+}
+
+# Fails when the path has a .. component. Arguments: the path.
+check_no_dotdot() {
+  case "$1" in
+    .. | ../* | */.. | */../*) die "refused path: $1" ;;
+    *) ;;
+  esac
+}
+
+# Fails unless the absolute path is one of the roots or under one, with no ..
+# in it. Arguments: the path, then the roots.
+check_under() {
+  _under_path=$1
+  shift
+  check_no_dotdot "${_under_path}"
+  for _under_root in "$@"; do
+    case "${_under_path}" in
+      "${_under_root}" | "${_under_root}"/*) return 0 ;;
+      *) ;;
+    esac
+  done
+  die "refused path: ${_under_path}"
+}
+
+# Fails unless the path is a relative one, with no .. in it. Arguments: the
+# path.
+check_relative() {
+  case "$1" in
+    '' | /*) die "refused path: $1" ;;
+    *) check_no_dotdot "$1" ;;
+  esac
+}
+
+# Fails unless the value is a whole number of at least 1. Arguments: the
+# option's name, then the value.
+check_count() {
+  case "$2" in
+    '' | *[!0-9]* | 0*) die "refused value for $1: $2" ;;
+    *) ;;
+  esac
+}
+
+# Prints the setpriv bounding set argument for a capability list of known
+# names: letters of either case, an optional CAP_ prefix, joined by , or +,
+# and the words default (Docker's default set) and none. It refuses
+# CAP_SYS_ADMIN however it is spelled, and every name it doesn't know.
+# Arguments: the list.
+bounding_set() {
+  _bs_list="$(printf '%s' "$1" | tr 'A-Z+' 'a-z,')"
+  _bs_out=-all
+  _bs_ifs="${IFS}"
+  IFS=,
+  set -f
+  for _bs_cap in ${_bs_list}; do
+    _bs_cap="${_bs_cap#cap_}"
+    case "${_bs_cap}" in
+      default) _bs_out="${_bs_out}${DEFAULT_BOUNDING}" ;;
+      none) ;;
+      sys_admin | all) die 'CAP_SYS_ADMIN refused' ;;
+      chown | dac_override | dac_read_search | fsetid | fowner | mknod | \
+        net_raw | net_admin | setgid | setuid | setfcap | setpcap | \
+        net_bind_service | sys_chroot | kill | audit_write)
+        _bs_out="${_bs_out},+${_bs_cap}"
+        ;;
+      *) die "refused capability: ${_bs_cap}" ;;
+    esac
+  done
+  set +f
+  IFS="${_bs_ifs}"
+  printf '%s\n' "${_bs_out}"
+}
+
+# Prints the words as one line, with a space between them.
+# Arguments: the words.
+print_words() {
+  _pw_sep=''
+  for _pw_word in "$@"; do
+    printf '%s%s' "${_pw_sep}" "${_pw_word}"
+    _pw_sep=' '
+  done
+  printf '\n'
+}
+
+# Fails unless the tree option is one of the trees a step may have as /os.
+check_tree() {
+  case "$1" in
+    shared | checkout) ;;
+    child:*) check_under "/checkout/${1#child:}" /checkout ;;
+    copy:*) check_under "${1#copy:}" /work/scratch ;;
+    *) die "refused tree: $1" ;;
+  esac
+}
+
+# Fails unless the value of an option is one of its words.
+# Arguments: the option, its value, then the words allowed.
+check_choice() {
+  _choice_option=$1 _choice_value=$2
+  shift 2
+  for _choice_word in "$@"; do
+    [ "${_choice_value}" != "${_choice_word}" ] || return 0
+  done
+  die "refused value for ${_choice_option}: ${_choice_value}"
+}
+
+# Fails unless the value of --tmp is a size in bytes, then optionally ,exec.
+check_tmp() {
+  case "$1" in
+    *,exec) check_count --tmp "${1%,exec}" ;;
+    *) check_count --tmp "$1" ;;
+  esac
+}
+
+# Fails unless the vendor option is <package folder>=<folder name>.
+check_vendor() {
+  check_relative "${1%%=*}"
+  check_name "${1#*=}"
+}
+
+# Fails unless a bind is <source>=<target>, its source a relative path and its
+# target one of the folders a step has for it. Arguments: the bind.
+check_bind() {
+  check_relative "${1%%=*}"
+  check_under "${1#*=}" /os /report /scratch
+}
+
+# Checks the value of one option and sets its variable. Arguments: the option,
+# then its value.
+read_option() {
+  case "$1" in
+    --run)
+      check_name "$2"
+      run=$2
+      ;;
+    --kind)
+      case "${KINDS}" in
+        *" $2 "*) kind=$2 ;;
+        *) die "refused kind: $2" ;;
+      esac
+      ;;
+    --tree)
+      check_tree "$2"
+      tree=$2
+      ;;
+    --view)
+      check_choice --view "$2" none gate audit check-all
+      view=$2
+      ;;
+    --os)
+      check_choice --os "$2" rw ro
+      os=$2
+      ;;
+    --obj)
+      check_choice --obj "$2" none rw ro
+      obj=$2
+      ;;
+    --store)
+      check_choice --store "$2" none rw ro
+      store=$2
+      ;;
+    --root)
+      case "$2" in
+        host | memory) ;;
+        amd64:*) check_name "${2#amd64:}" ;;
+        *) die "refused root: $2" ;;
+      esac
+      root=$2
+      ;;
+    --caps) bounding="$(bounding_set "$2")" || exit "$?" ;;
+    --user)
+      case "$2" in
+        [0-9]*:[0-9]*) user=$2 ;;
+        *) die "refused user: $2" ;;
+      esac
+      ;;
+    --pids)
+      check_count --pids "$2"
+      pids=$2
+      ;;
+    --cpus)
+      check_count --cpus "$2"
+      cpus=$2
+      ;;
+    --tmp)
+      check_tmp "$2"
+      tmp=$2
+      ;;
+    --cwd)
+      check_under "$2" /os /tmp /tidy-cache /store /scratch /report
+      cwd=$2
+      ;;
+    --tree-bind)
+      check_bind "$2"
+      tbinds="${tbinds}$2${NL}"
+      ;;
+    --work-bind)
+      check_bind "$2"
+      wbinds="${wbinds}$2${NL}"
+      ;;
+    --vendor)
+      check_vendor "$2"
+      vendors="${vendors}$2${NL}"
+      ;;
+    *) die "refused option: $1" ;;
+  esac
+}
+
+# Checks the options of a step against fixed sets and patterns, setting the
+# variables of cmd_run, and sets command_words to the length of the command
+# after the --. Arguments: the options, then -- and the command.
+read_options() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --) break ;;
+      --dry-run)
+        dry=1
+        shift
+        continue
+        ;;
+      --tidy)
+        tidy=1
+        shift
+        continue
+        ;;
+      --no-new-privs)
+        nnp=1
+        shift
+        continue
+        ;;
+      *) ;;
+    esac
+    [ "$#" -ge 2 ] || die "option $1 needs a value"
+    read_option "$1" "$2"
+    shift 2
+  done
+  [ "$#" -gt 1 ] || die 'no command'
+  [ -n "${run}" ] || die 'no --run'
+  [ -n "${kind}" ] || die 'no --kind'
+  command_words=$(($# - 1))
+}
+
+# Prints the mount options of a step's /tmp, a tmpfs of the size asked, with no
+# exec unless asked, as Docker's own.
+tmp_options() {
+  _to_opts=mode=1777
+  if [ -n "${tmp}" ]; then
+    _to_opts="${_to_opts},size=${tmp%%,*}"
+    case "${tmp}" in
+      *,exec) ;;
+      *) _to_opts="${_to_opts},noexec" ;;
+    esac
+  fi
+  printf '%s\n' "${_to_opts}"
+}
+
+# Sets the paths of a step: its state folder, its record, its /tmp folder, its
+# root's mount point and the folder of its root's upper layer, which is in
+# memory in a tmpfs the step makes, or on the work volume. Arguments: the step.
+set_step_paths() {
+  step_dir="${RUN_DIR}/runs/${run}"
+  step_record="${step_dir}/steps/$1"
+  step_tmp="${step_dir}/tmp/$1"
+  step_merged="${step_dir}/roots/$1"
+  step_scratch="${WORK}/scratch/steps/${run}/$1"
+  case "${root}" in
+    memory) step_scratch="${step_dir}/mem/$1" ;;
+    *) ;;
+  esac
+}
+
+# Prints a bind source: as given for a dry run, which resolves nothing, or after
+# resolving every link in it, refusing one that resolves outside its root, so a
+# link a step left cannot bind another tree into a later step.
+# Arguments: the source, then its root.
+bind_source() {
+  if [ -n "${dry}" ]; then
+    printf '%s\n' "$1"
+    return 0
+  fi
+  _resolved="$(realpath -e -- "$1" 2>/dev/null)" || die "no such path: $1"
+  case "${_resolved}" in
+    "$2" | "$2"/*) printf '%s\n' "${_resolved}" ;;
+    *) die "refused path: $1 resolves outside $2" ;;
+  esac
+}
+
+# Makes a bind target that lies in /os, in the folder that is /os, as Docker
+# makes the target of a bind: a read-only /os can't make it itself. A dry run
+# makes nothing. Arguments: the target, then the folder that is /os.
+make_target() {
+  [ -z "${dry}" ] || return 0
+  if [ "${1#/os/}" != "$1" ]; then
+    mkdir -p "$2/${1#/os/}"
+  fi
+}
+
+# Prints the folder that is the step's /os.
+os_source() {
+  case "${tree}" in
+    shared) printf '%s\n' /os ;;
+    checkout) printf '%s\n' /checkout ;;
+    child:*) bind_source "/checkout/${tree#child:}" /checkout ;;
+    copy:*) bind_source "${tree#copy:}" /work/scratch ;;
+    *) die "refused tree: ${tree}" ;;
+  esac
+}
+
+# Prints the bind options of /os and what lies in it, one a line, mounted over
+# each other in this order. Arguments: the folder that is /os.
+os_binds() {
+  _ob_os="$1"
+  case "${os}" in
+    ro) printf '%s\n' --ro-bind "${_ob_os}" /os ;;
+    *) printf '%s\n' --bind "${_ob_os}" /os ;;
+  esac
+  if [ "${obj}" != none ]; then
+    make_target /os/build/obj "${_ob_os}"
+    _ob_flag=--bind
+    [ "${obj}" != ro ] || _ob_flag=--ro-bind
+    _ob_view=obj
+    [ "${view}" = none ] || _ob_view="${view}"
+    printf '%s\n' "${_ob_flag}" "${RUN_DIR}/${_ob_view}" /os/build/obj
+  fi
+  vendor_binds "${_ob_os}"
+  extra_binds "${_ob_os}"
+}
+
+# Prints the bind options of the vendor folders, each read-only at its package
+# folder's src. Arguments: the folder that is /os.
+vendor_binds() {
+  _vb_ifs="${IFS}"
+  IFS="${NL}"
+  set -f
+  for _vb_vendor in ${vendors}; do
+    make_target "/os/${_vb_vendor%%=*}/src" "$1"
+    _vb_src="$(bind_source "${STORE}/vendor/${_vb_vendor#*=}" \
+      "${STORE}/vendor")" || exit "$?"
+    printf '%s\n' --ro-bind "${_vb_src}" "/os/${_vb_vendor%%=*}/src"
+  done
+  set +f
+  IFS="${_vb_ifs}"
+}
+
+# Prints the bind options of the folders of the tree and of the work volume a
+# step asks for. Arguments: the folder that is /os.
+extra_binds() {
+  _eb_ifs="${IFS}"
+  IFS="${NL}"
+  set -f
+  for _eb_bind in ${tbinds}; do
+    make_target "${_eb_bind#*=}" "$1"
+    [ -n "${dry}" ] || mkdir -p "$1/${_eb_bind%%=*}"
+    _eb_src="$(bind_source "$1/${_eb_bind%%=*}" "$1")" || exit "$?"
+    printf '%s\n' --bind "${_eb_src}" "${_eb_bind#*=}"
+  done
+  for _eb_bind in ${wbinds}; do
+    make_target "${_eb_bind#*=}" "$1"
+    [ -n "${dry}" ] || mkdir -p "${WORK}/${_eb_bind%%=*}"
+    printf '%s\n' --bind "${WORK}/${_eb_bind%%=*}" "${_eb_bind#*=}"
+  done
+  set +f
+  IFS="${_eb_ifs}"
+}
+
+# Prints the bind options of the store, of the tidy cache and of nothing else
+# of the checkout.
+store_binds() {
+  case "${store}" in
+    rw)
+      [ -n "${dry}" ] || mkdir -p "${STORE}/seed" "${STORE}/amd64"
+      printf '%s\n' --bind "${STORE}" /store \
+        --ro-bind "${STORE}/seed" /store/seed \
+        --ro-bind "${STORE}/amd64" /store/amd64
+      ;;
+    ro) printf '%s\n' --ro-bind "${STORE}" /store ;;
+    *) ;;
+  esac
+  if [ -n "${tidy}" ]; then
+    _sb_src="$(bind_source "${STORE}/tidy-cache" "${STORE}")" || exit "$?"
+    printf '%s\n' --bind "${_sb_src}" /tidy-cache
+  fi
+}
+
+# Prints the options of the step's bwrap, one a line: its root, a namespace of
+# its own for processes, network, IPC and host name, /proc/sys and the cgroup
+# tree read-only, the step's /tmp, which the setup makes in the step's own
+# mount namespace, bound with device access (bwrap's own --tmpfs is nodev), and
+# the binds of /os, the store and the folders the kind needs. bwrap's init is
+# the namespace's first process, not the command, so the command is not an init
+# that ignores its signals. Arguments: the folder that is /os.
+bwrap_options() {
+  printf '%s\n' --bind "${step_merged}" / --dev /dev --proc /proc \
+    --unshare-pid --unshare-net --unshare-ipc --unshare-uts \
+    --die-with-parent \
+    --ro-bind /sys /sys --ro-bind /proc/sys /proc/sys \
+    --ro-bind "${CGROUP}" "${CGROUP}" \
+    --dev-bind "${step_tmp}" /tmp
+  os_binds "$1"
+  store_binds
+  printf '%s\n' --chdir "${cwd}"
+}
+
+# Prints the options of the step's setpriv, one a line: the bounding set of the
+# kind's capabilities, so the command, which execs as root with no inheritable
+# or ambient set, holds exactly those (research/bwrap-in-docker.md).
+priv_options() {
+  printf '%s\n' --bounding-set "${bounding}" --inh-caps -all \
+    --ambient-caps -all
+  [ -z "${nnp}" ] || printf '%s\n' --no-new-privs
+  [ -z "${user}" ] \
+    || printf '%s\n' --reuid "${user%:*}" --regid "${user#*:}" --clear-groups
+}
+
+# Prints the bwrap and setpriv lines of a step, and its command, without
+# running it. Needs no privilege and touches nothing.
+# Arguments: the command.
+print_dry_run() {
+  set_step_paths dry-run
+  _dr_os="$(os_source)" || exit "$?"
+  _dr_bwrap="$(bwrap_options "${_dr_os}")" || exit "$?"
+  _dr_ifs="${IFS}"
+  IFS="${NL}"
+  set -f
+  # shellcheck disable=SC2086 # One option a line, so a split at newlines.
+  print_words bwrap ${_dr_bwrap}
+  # shellcheck disable=SC2046 # The same.
+  print_words setpriv $(priv_options)
+  set +f
+  IFS="${_dr_ifs}"
+  print_words "$@"
+}
+
+# Prints the instance's mode, or refuses when init has not run.
+mode() {
+  cat "${RUN_DIR}/mode" 2>/dev/null || die 'not initialised: run init first'
+}
+
+# Makes the cgroup tree the steps' limits need, once per container start: the
+# container's processes move to init, so the root can hand pids and cpu to its
+# children, and the runs' cgroup (research/per-step-pids.md).
+setup_cgroups() {
+  [ ! -d "${CGROUP}/runs" ] || return 0
+  mount -o remount,rw "${CGROUP}" 2>/dev/null || true
+  mkdir -p "${CGROUP}/init" "${CGROUP}/runs"
+  _cg_pids="$(cat "${CGROUP}/cgroup.procs")"
+  while IFS= read -r _cg_pid; do
+    printf '%s\n' "${_cg_pid}" >"${CGROUP}/init/cgroup.procs" 2>/dev/null \
+      || true
+  done <<EOF
+${_cg_pids}
+EOF
+  printf '+pids +cpu +cpuset\n' >"${CGROUP}/cgroup.subtree_control" \
+    || die 'cannot set up the cgroups'
+  printf '+pids +cpu +cpuset\n' >"${CGROUP}/runs/cgroup.subtree_control" \
+    || die 'cannot set up the cgroups'
+}
+
+# Prints the lower layer of the checkout's overlay: its seed tree, or an empty
+# folder. The seed is the work volume's cache, never an argument.
+seed_lower() {
+  _seed="$(cat "${STATE}/seed")"
+  if [ "${_seed}" = none ]; then
+    printf '%s\n' "${STATE}/empty"
+  else
+    printf '%s\n' "${STORE}/seed/${_seed}"
+  fi
+}
+
+# Fails unless the seed is the one the work volume holds, or none is held, and
+# its tree exists; then holds it. Arguments: the seed, from the label.
+hold_seed() {
+  mkdir -p "${STATE}/empty"
+  if [ -e "${STATE}/seed" ] && [ "$(cat "${STATE}/seed")" != "$1" ]; then
+    die "the work volume's seed cache $(cat "${STATE}/seed") differs from its label $1; make clean recreates the instance"
+  fi
+  if [ "$1" != none ] && [ ! -d "${STORE}/seed/$1" ]; then
+    die "no seed tree ${STORE}/seed/$1"
+  fi
+  printf '%s\n' "$1" >"${STATE}/seed"
+}
+
+# Mounts the checkout's build tree overlay: its seed tree is the lower layer
+# and the work volume's obj/ the upper (R8). Never index, nfs_export, xino or
+# metacopy, and the upper and work folders are on the volume, not the
+# container's root (research/stacked-overlays.md).
+mount_obj() {
+  mkdir -p "${WORK}/obj" "${STATE}/obj-work" "${RUN_DIR}/obj"
+  ! mountpoint -q "${RUN_DIR}/obj" || return 0
+  mount -t overlay overlay -o \
+    "lowerdir=$(seed_lower),upperdir=${WORK}/obj,workdir=${STATE}/obj-work,redirect_dir=on" \
+    "${RUN_DIR}/obj" || die 'cannot mount the build tree'
+}
+
+# Sets the instance up when it is not, under the lock: its state tmpfs, the
+# cgroups and, in a checkout's container, the build tree overlay.
+# Arguments: the seed from the label, or shared.
+init_locked() {
+  mkdir -p "${RUN_DIR}"
+  if ! mountpoint -q "${RUN_DIR}"; then
+    mount -t tmpfs -o mode=755 tmpfs "${RUN_DIR}" \
+      || die 'cannot mount /run/solibre'
+  fi
+  mkdir -p "${RUN_DIR}/runs"
+  setup_cgroups
+  if [ "$1" = shared ]; then
+    printf 'shared\n' >"${RUN_DIR}/mode"
+    return 0
+  fi
+  mkdir -p "${STATE}" "${WORK}/scratch"
+  hold_seed "$1"
+  mount_obj
+  printf 'checkout\n' >"${RUN_DIR}/mode"
+}
+
+# Sets the instance up once per container start. The lock is a file beside
+# /run/solibre, not in it, which the setup mounts over.
+# Arguments: --seed and the commit, none or --shared.
+cmd_init() {
+  case "$*" in
+    '--seed '?* | --shared) ;;
+    *) die 'usage: init --seed <commit>|none|--shared' ;;
+  esac
+  _init_seed=shared
+  if [ "$1" = --seed ]; then
+    check_name "$2"
+    _init_seed=$2
+  fi
+  (
+    flock 9
+    init_locked "${_init_seed}"
+  ) 9>"${RUN_DIR}.lock"
+}
+
+# Mounts a run's view: one overlay whose lower layers are the work volume's
+# obj/ and then the checkout's seed tree, the same two layers the checkout's
+# overlay joins, and whose upper is the view's own folder, emptied first (R12,
+# R14). obj/ is the upper of the mounted checkout overlay, which the kernel
+# warns about and allows.
+# Arguments: the view, gate, audit or check-all.
+cmd_open_view() {
+  [ "$(mode)" = checkout ] || die 'no views in the shared instance'
+  case "$1" in
+    gate | audit | check-all) ;;
+    *) die "no view $1" ;;
+  esac
+  if mountpoint -q "${RUN_DIR}/$1"; then
+    umount -l "${RUN_DIR}/$1"
+  fi
+  rm -rf "${WORK:?}/$1" "${STATE}/$1-work"
+  mkdir -p "${WORK}/$1" "${STATE}/$1-work" "${RUN_DIR}/$1"
+  mount -t overlay overlay -o \
+    "lowerdir=${WORK}/obj:$(seed_lower),upperdir=${WORK}/$1,workdir=${STATE}/$1-work,redirect_dir=on" \
+    "${RUN_DIR}/$1" || die "cannot mount the $1 view"
+}
+
+# Empties a folder of the work volume, never the build tree or the sandbox's
+# own state. Arguments: the folder.
+cmd_empty() {
+  check_under "$1" "${WORK}"
+  case "$1" in
+    "${WORK}" | "${WORK}/" | "${WORK}/obj" | "${WORK}/obj/"* | \
+      "${STATE}" | "${STATE}/"*)
+      die "refused path: $1"
+      ;;
+    *) ;;
+  esac
+  rm -rf "$1"
+  mkdir -p "$1"
+}
+
+# Ends every process of a run, and drops its state and scratch folders.
+# Arguments: the run id.
+cmd_end_run() {
+  check_name "$1"
+  _end_cg="${CGROUP}/runs/$1"
+  if [ -d "${_end_cg}" ]; then
+    if [ -e "${_end_cg}/cgroup.kill" ]; then
+      printf 1 >"${_end_cg}/cgroup.kill"
+    fi
+    _end_tries=0
+    while [ -d "${_end_cg}" ] && ! rmdir "${_end_cg}" 2>/dev/null; do
+      for _end_dir in "${_end_cg}"/*/; do
+        rmdir "${_end_dir}" 2>/dev/null || true
+      done
+      _end_tries=$((_end_tries + 1))
+      [ "${_end_tries}" -lt 50 ] || break
+      sleep 0.1
+    done
+  fi
+  rm -rf "${RUN_DIR:?}/runs/$1" "${WORK}/scratch/steps/$1"
+}
+
+# Runs one step. The options are checked first, all of them, so a step the
+# sandbox refuses has changed nothing.
+cmd_run() {
+  run='' kind='' tree=checkout view=none os=rw obj=none store=none root=host
+  cwd=/os user='' nnp='' pids='' cpus='' tmp='' tidy='' tbinds='' wbinds='' vendors='' dry='' command_words=0
+  bounding="$(bounding_set default)"
+  _run_count=$#
+  read_options "$@"
+  shift $((_run_count - command_words))
+  if [ -n "${dry}" ]; then
+    print_dry_run "$@"
+    return 0
+  fi
+  check_mode_allows
+  start_step "$@"
+}
+
+# Fails unless the instance's mode allows the step: the shared instance runs
+# only the seed build, on its own /os and a root in memory, and a checkout's
+# runs everything else, on a tree of the checkout's.
+check_mode_allows() {
+  _cm_mode="$(mode)" || exit "$?"
+  case "${_cm_mode}:${kind}" in
+    shared:seed) ;;
+    shared:*) die "the shared instance runs only seed steps, not ${kind}" ;;
+    checkout:seed) die 'seed steps run only in the shared instance' ;;
+    *) ;;
+  esac
+  if [ "${_cm_mode}" = shared ]; then
+    [ "${tree}" = shared ] \
+      || die "the shared instance's /os is its own: use --tree shared"
+    [ "${root}" = memory ] \
+      || die 'the shared instance has no scratch volume: use --root memory'
+  elif [ "${tree}" = shared ]; then
+    die 'tree shared is the shared instance'
+  fi
+}
+
+# Runs a command with Docker's default capability set and no namespace or mount
+# of its own but, unless it is the store's writer, a read-only view of the
+# store's seed trees and root file systems (R20). It joins a cgroup of the
+# run's, so end-run ends it. For the shared instance's steps that are not
+# sandboxed. Arguments: --run, the run, optionally --store-writer, then -- and
+# the command.
+cmd_drop() {
+  _drop_usage='usage: drop --run <id> [--store-writer] -- <command>...'
+  [ "${1:-}" = --run ] && [ "$#" -ge 2 ] || die "${_drop_usage}"
+  check_name "$2"
+  _drop_run=$2
+  shift 2
+  _drop_writer=''
+  if [ "${1:-}" = --store-writer ]; then
+    _drop_writer=1
+    shift
+  fi
+  [ "${1:-}" = -- ] && [ "$#" -ge 2 ] || die "${_drop_usage}"
+  shift
+  [ "$(mode)" = shared ] || die 'drop is for the shared instance'
+  _drop_cg="${CGROUP}/runs/${_drop_run}/drop-$$"
+  mkdir -p "${_drop_cg}" || die "cannot make the cgroup of run ${_drop_run}"
+  printf '%s\n' "$$" >"${_drop_cg}/cgroup.procs" \
+    || die "cannot make the cgroup of run ${_drop_run}"
+  _drop_bounding="$(bounding_set default)" || exit "$?"
+  export DROP_WRITER="${_drop_writer}" STORE
+  # shellcheck disable=SC2016 # The wrapper's own shell expands the variables.
+  exec unshare --mount --propagation private -- sh -c '
+    if [ -z "${DROP_WRITER}" ]; then
+      mkdir -p "${STORE}/seed" "${STORE}/amd64"
+      for _drop_dir in seed amd64; do
+        mount --bind "${STORE}/${_drop_dir}" "${STORE}/${_drop_dir}" \
+          && mount -o remount,bind,ro "${STORE}/${_drop_dir}" \
+          || exit 125
+      done
+    fi
+    exec "$@"' sh \
+    setpriv --bounding-set "${_drop_bounding}" --inh-caps -all \
+    --ambient-caps -all -- "$@"
+}
+
+# Removes what a step leaves: its record, its /tmp and root folders and its
+# cgroup. Each may be missing, as the step may end before it makes them.
+end_step() {
+  rm -f "${step_record}"
+  rm -rf "${step_tmp}" "${step_merged}" "${step_scratch}"
+  rmdir "${CGROUP}/runs/${run}/${step}" 2>/dev/null || true
+}
+
+# Prints the lower layer of the step's root: the container's own root, or the
+# root file system of an amd64 image in the store. Arguments: none.
+root_lower() {
+  case "${root}" in
+    amd64:*)
+      [ -d "${STORE}/amd64/${root#amd64:}" ] \
+        || die "no amd64 root ${STORE}/amd64/${root#amd64:}"
+      printf '%s\n' "${STORE}/amd64/${root#amd64:}"
+      ;;
+    *) printf '%s\n' / ;;
+  esac
+}
+
+# Fails unless the build tree the step binds is mounted: the checkout's own, or
+# the view of the run.
+check_obj_open() {
+  [ "${obj}" != none ] || return 0
+  _co_dir="${RUN_DIR}/obj"
+  [ "${view}" = none ] || _co_dir="${RUN_DIR}/${view}"
+  mountpoint -q "${_co_dir}" || die "view ${view} is not open"
+}
+
+# Makes the step's cgroup inside the run's, with its limits: the most processes
+# and the most processors, which never exceed the machine's, each when asked.
+# A failure to make or limit it ends the step with 125, not a step without the
+# limits. Arguments: the run, the step, its pids limit and its processors.
+make_cgroup() {
+  mkdir -p "${CGROUP}/runs/$1" || die "cannot make the cgroup of run $1"
+  printf '+pids +cpu\n' >"${CGROUP}/runs/$1/cgroup.subtree_control" \
+    || die "cannot make the cgroup of run $1"
+  mkdir "${CGROUP}/runs/$1/$2" || die "cannot make the cgroup of step $2"
+  if [ -n "$3" ]; then
+    printf '%s\n' "$3" >"${CGROUP}/runs/$1/$2/pids.max" \
+      || die "cannot limit the processes of step $2"
+  fi
+  if [ -n "$4" ]; then
+    _cg_cpus="$4"
+    [ "${_cg_cpus}" -le "$(nproc)" ] || _cg_cpus="$(nproc)"
+    printf '%s 100000\n' "$((_cg_cpus * 100000))" \
+      >"${CGROUP}/runs/$1/$2/cpu.max" \
+      || die "cannot limit the processors of step $2"
+  fi
+}
+
+# Runs the step in the foreground, with the caller's stdin, terminal and signal
+# dispositions, never as a background job, and ends with the command's status,
+# or 128 plus its signal's number. The setup waits for it and never execs it,
+# so it can remove the step's record when it ends or is ended by a signal.
+# Arguments: the command.
+start_step() {
+  step="$(date +%s)-$$"
+  set_step_paths "${step}"
+  # Set before anything it removes is made, so a step that fails to start, or
+  # a signal that ends this process, leaves nothing.
+  trap end_step EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  check_obj_open
+  STEP_LOWER="$(root_lower)" || exit "$?"
+  _start_os="$(os_source)" || exit "$?"
+  _start_bwrap="$(bwrap_options "${_start_os}")" || exit "$?"
+  mkdir -p "${step_dir}/steps" "${step_tmp}" "${step_merged}" "${step_scratch}"
+  make_cgroup "${run}" "${step}" "${pids}" "${cpus}"
+  printf '%s\n' "${step}" >"${step_record}"
+  STEP_TMP_OPTS="$(tmp_options)"
+  STEP_MEMORY=''
+  [ "${root}" != memory ] || STEP_MEMORY=1
+  [ -n "${STEP_MEMORY}" ] || mkdir -p "${step_scratch}/up" "${step_scratch}/wk"
+  export STEP_CG="${CGROUP}/runs/${run}/${step}/cgroup.procs"
+  export STEP_TMP="${step_tmp}" STEP_TMP_OPTS STEP_LOWER STEP_MEMORY
+  export STEP_DIR="${step_scratch}" STEP_MERGED="${step_merged}"
+  # The wrapper first joins the step's cgroup, so only bwrap and the step are
+  # in it, and this setup, outside it, outlives a step ended by cgroup.kill. It
+  # then mounts, in its own mount namespace, the step's /tmp and its private
+  # root: an overlay over the lower root, its upper in the run's scratch
+  # folder, or in memory.
+  # shellcheck disable=SC2016 # The wrapper's own shell expands the variables.
+  _start_inner='printf "%s\n" "$$" >"${STEP_CG}" || exit 125
+mount -t tmpfs -o "${STEP_TMP_OPTS}" tmpfs "${STEP_TMP}" || exit 125
+if [ -n "${STEP_MEMORY}" ]; then
+  mount -t tmpfs tmpfs "${STEP_DIR}" || exit 125
+  mkdir "${STEP_DIR}/up" "${STEP_DIR}/wk" || exit 125
+fi
+mount -t overlay overlay -o "lowerdir=${STEP_LOWER},upperdir=${STEP_DIR}/up,workdir=${STEP_DIR}/wk,redirect_dir=on" "${STEP_MERGED}" || exit 125
+exec "$@"'
+  # The options hold one word a line, so they split at newlines only.
+  IFS="${NL}"
+  set -f
+  # shellcheck disable=SC2046,SC2086 # One option a line, so a split at newlines.
+  set -- unshare --mount --propagation private -- sh -c "${_start_inner}" sh \
+    bwrap ${_start_bwrap} setpriv $(priv_options) -- "$@"
+  unset IFS
+  set +f
+  _start_status=0
+  "$@" || _start_status=$?
+  return "${_start_status}"
+}
+
+main() {
+  [ "$#" -gt 0 ] \
+    || die 'usage: step-sandbox init|open-view|empty|end-run|run'
+  _main_cmd=$1
+  shift
+  case "${_main_cmd}" in
+    init) cmd_init "$@" ;;
+    open-view) cmd_open_view "$@" ;;
+    empty) cmd_empty "$@" ;;
+    end-run) cmd_end_run "$@" ;;
+    drop) cmd_drop "$@" ;;
+    run) cmd_run "$@" ;;
+    *) die "no command ${_main_cmd}" ;;
+  esac
+}
+
+main "$@"
