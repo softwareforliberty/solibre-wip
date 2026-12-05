@@ -1,8 +1,9 @@
-# Covers: gate-speed R15
+# Covers: gate-speed R15; two-instances R5, R19, R43
 #
-# The gate names each container it starts after the check it runs for:
-# myfoss-os-check-<check>-<detail>-p<pid><suffix>. A stand-in docker prints
-# each command line.
+# What a check runs through, now that no check starts a container to be named
+# after it (two-instances R5, R43 replacing gate-speed R15): dev is a plain
+# step of the run, dev_obj an obj step, and trim_store a store step. A stand-in
+# for Instance's step prints the words of each.
 
 setup() {
   # The gate sets its own options and exit trap, which would hide a failure.
@@ -13,44 +14,48 @@ setup() {
   set +u +o pipefail
   set -e
   eval "${exit_trap}"
-  mkdir -p "${BATS_TEST_TMPDIR}/bin"
-  # shellcheck disable=SC2016 # The stand-in's shell expands it.
-  printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' >"${BATS_TEST_TMPDIR}/bin/docker"
-  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
-  # shellcheck disable=SC2030,SC2031 # This test's own PATH.
-  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
-  # shellcheck disable=SC2034 # The gate's functions read these.
-  IMAGE=the-image CHECKOUT_SUFFIX=-abc123 OBJ_VOLUME=obj CCACHE_VOLUME=cc
-  # shellcheck disable=SC2329 # dev_obj calls it.
-  vendor_mounts() { :; }
-  # shellcheck disable=SC2329 # dev_obj calls it.
-  vendor_ready() { :; }
+  # shellcheck disable=SC2329 # The gate's functions call it.
+  instance::step() { printf 'step %s\n' "$*"; }
+  unset SOLIBRE_STORE_CAP_GB
 }
 
-@test "a check's container is named after the check, the gate's pid and the suffix" {
+@test "dev runs its command as a plain step" {
+  run dev shfmt -d a.sh
+  [[ "${output}" == 'step plain -- shfmt -d a.sh' ]]
+}
+
+@test "dev_obj runs its command as an obj step, which has the build tree, the store and the tidy cache" {
+  run dev_obj make -s _headers
+  [[ "${output}" == 'step obj -- make -s _headers' ]]
+}
+
+@test "a check's step is named after nothing: no step has a container name" {
   run check 'config compile-fail cases' dev_obj true
   [[ "${status}" -eq 0 ]]
   [[ "${output}" =~ \]\ ok:\ config\ compile-fail\ cases\ \([0-9]+\ s\)$ ]]
-  # check prints a command's output only when it fails.
   failing() { dev_obj true && return 1; }
   run check 'C++ lint' failing
-  [[ "${output}" == *" --name myfoss-os-check-cpp-lint-p$$-abc123 "* ]]
+  [[ "${output}" == *'step obj -- true'* ]]
+  [[ "${output}" != *--name* ]]
 }
 
-@test "a container started outside any check is named after the gate alone" {
-  run dev_obj true
-  [[ "${output}" == *" --name myfoss-os-check-p$$-abc123 "* ]]
+@test "the store's cap goes into an obj step when it is set, even when it is empty" {
+  SOLIBRE_STORE_CAP_GB=7 run dev_obj true
+  [[ "${output}" == 'step obj --env SOLIBRE_STORE_CAP_GB=7 -- true' ]]
+  SOLIBRE_STORE_CAP_GB='' run dev_obj true
+  [[ "${output}" == 'step obj --env SOLIBRE_STORE_CAP_GB= -- true' ]]
+}
+
+@test "the store is trimmed by a store step, which carries the cap when it is set" {
+  run trim_store
+  [[ "${output}" == 'step store -- /opt/solibre-python/bin/python -m tools.store --store /store trim' ]]
+  SOLIBRE_STORE_CAP_GB=7 run trim_store
+  [[ "${output}" == 'step store --env SOLIBRE_STORE_CAP_GB=7 -- /opt/solibre-python/bin/python -m tools.store --store /store trim' ]]
 }
 
 # Covers: shared-tidy-cache R1; shared-store R48
-@test "a build container mounts the store's tidy-cache folder, writable, at /tidy-cache" {
+@test "the clang-tidy cache is the store's tidy-cache folder, which an obj step mounts at /tidy-cache" {
+  [[ "${TIDY_CACHE}" == /tidy-cache ]]
   run dev_obj true
-  [[ "${output}" == *" --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache "* ]]
-  [[ "${output}" != *myfoss-os-tidy-cache* ]]
-}
-
-@test "each bats job's container is named after the check, its file and its shard" {
-  # shellcheck disable=SC2034 # bats_file_jobs reads it.
-  local CHECK_NAME='shell tests'
-  [[ "$(bats_file_jobs tests/scripts/make_noop_build.bats | tr '\0' '|')" == "--name myfoss-os-check-shell-tests-make_noop_build-1of2-p$$-abc123 -e BATS_SHARD=1/2 "* ]]
+  [[ "${output}" != *-v* && "${output}" != *--mount* ]]
 }

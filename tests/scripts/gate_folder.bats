@@ -1,10 +1,9 @@
-# Covers: gate-speed R10, test-scaffolding R30
+# Covers: gate-speed R10; two-instances R44
 
 setup() {
   work="$(mktemp -d)"
-  mkdir "${work}/one"
+  mkdir "${work}/one" "${work}/two"
   folder="${PWD}/scripts/gate-folder.sh"
-  id="${PWD}/scripts/checkout-id.sh"
 }
 
 teardown() {
@@ -18,10 +17,11 @@ teardown() {
   [[ "$(sh "${folder}" -other-ffffff)" == build/obj/tests/gate ]]
 }
 
-@test "the main checkout's folder carries its id" {
+@test "the main checkout's folder is the same too: it carries no id" {
   cd "${work}/one"
 
-  [[ "$(sh "${folder}" '')" == "build/obj/tests/gate-$(sh "${id}")" ]]
+  [[ "$(sh "${folder}" '')" == build/obj/tests/gate ]]
+  [[ "$(cd "${work}/two" && sh "${folder}" '')" == build/obj/tests/gate ]]
 }
 
 @test "the folder is the same on every run in a checkout" {
@@ -38,4 +38,10 @@ teardown() {
 
   run sh "${folder}" a b
   [[ "${status}" -eq 2 ]]
+}
+
+# Covers: two-instances R44
+@test "no script names the checkout's id any more: checkout-id.sh is gone" {
+  [[ ! -e "${PWD}/scripts/checkout-id.sh" ]]
+  [[ ! -e "${PWD}/tests/scripts/checkout_id.bats" ]]
 }

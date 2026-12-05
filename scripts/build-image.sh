@@ -23,11 +23,14 @@
 # written to stdout as one tar, which the build cache answers. With
 # --print-tag nothing is built: it prints the tag the inputs would have, which
 # Instance needs to know whether a container runs the image before it builds
-# one under its image hold.
+# one under its image hold. With --check nothing is built or tagged either:
+# docker's build checks, which lint the Dockerfile, run on the context, and
+# the status is theirs.
 #
 # Usage: build-image.sh [--master] [--amd64] [--quiet]
 #        build-image.sh [--master] --amd64-rootfs
 #        build-image.sh [--master] --print-tag
+#        build-image.sh [--master] --check
 #
 # Guides: languages/SH
 # Test: tests/scripts/build_image.bats
@@ -37,7 +40,7 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 readonly ROOT="${HERE}/.."
-readonly USAGE='usage: build-image.sh [--master] [--amd64] [--quiet] | [--master] --amd64-rootfs | [--master] --print-tag'
+readonly USAGE='usage: build-image.sh [--master] [--amd64] [--quiet] | [--master] --amd64-rootfs | [--master] --print-tag | [--master] --check'
 # The files the image is built from, as git names them.
 readonly INPUTS='Dockerfile docker'
 INSTANCE_SCRIPTS="${HERE}"
@@ -117,7 +120,7 @@ build_dev() {
 }
 
 main() {
-  master='' amd64='' quiet='' rootfs='' print_tag=''
+  master='' amd64='' quiet='' rootfs='' print_tag='' check=''
   for arg in "$@"; do
     case "${arg}" in
       --master) master=master ;;
@@ -125,6 +128,7 @@ main() {
       --quiet) quiet=1 ;;
       --amd64-rootfs) rootfs=1 ;;
       --print-tag) print_tag=1 ;;
+      --check) check=1 ;;
       *)
         printf '%s\n' "${USAGE}" >&2
         exit 2
@@ -138,6 +142,10 @@ main() {
   hash=$(inputs_hash "${context}")
   if [ -n "${print_tag}" ]; then
     dev_image "${hash}"
+    return
+  fi
+  if [ -n "${check}" ]; then
+    docker build --provenance=false --quiet --check "${context}" >&2
     return
   fi
   # No provenance record: BuildKit's gives each build a new image id, which

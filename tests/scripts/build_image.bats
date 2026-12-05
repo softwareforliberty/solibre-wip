@@ -237,6 +237,27 @@ builds() {
   [[ "${output}" == "${tag}" ]]
 }
 
+# Covers: two-instances R5
+@test "--check runs docker build's checks on the context, and tags and prints nothing" {
+  build --check
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ "$(builds | wc -l)" -eq 1 ]]
+  [[ "$(builds)" == "build --provenance=false --quiet --check "* ]]
+  [[ "$(builds)" != *"--tag"* ]]
+  [[ "$(cat "${STATE}/context-path")" != "${repo}" ]]
+}
+
+# Covers: two-instances R5
+@test "--check fails as docker's checks do, with docker's message and no tag" {
+  BUILD_FAILS=3 build --check
+
+  [[ "${status}" -eq 3 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == *'docker: build failed'* ]]
+}
+
 @test "the builder never removes an image" {
   build
   printf 'RUN true\n' >>"${repo}/Dockerfile"

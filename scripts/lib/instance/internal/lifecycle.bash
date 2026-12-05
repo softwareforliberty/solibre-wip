@@ -98,7 +98,8 @@ _instance::label_options() {
 _instance::create_volume() {
   local name="$1"
   shift
-  docker volume create "$@" "${name}" >/dev/null 2>&1 \
+  _instance::volume_exists "${name}" \
+    || docker volume create "$@" "${name}" >/dev/null 2>&1 \
     || _instance::volume_exists "${name}"
 }
 

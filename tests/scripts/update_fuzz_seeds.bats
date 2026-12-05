@@ -10,7 +10,7 @@ setup() {
   work="$(mktemp -d)"
   cp -R Makefile tools config src tests "${work}/"
   mkdir "${work}/scripts"
-  cp scripts/checkout-suffix.sh scripts/checkout-id.sh scripts/gate-folder.sh "${work}/scripts/"
+  cp scripts/checkout-suffix.sh scripts/gate-folder.sh "${work}/scripts/"
   # Folders that make writes its flag files in while it reads the Makefile,
   # which a dry run doesn't make.
   mkdir -p "${work}/build/obj/settings" \

@@ -1,9 +1,9 @@
 # scripts/tidy-one runs the gate's clang-tidy, with each file's own flags and
 # cache, on the C++ sources named, so a builder finds a finding in seconds
 # rather than at the end of a gate run. The gate's lint is replaced by one
-# that records its files.
+# that records its files, and the instance it opens by one that records that.
 
-# Covers: shared-store R47
+# Covers: two-instances R5
 bats_require_minimum_version 1.5.0
 
 setup() {
@@ -18,20 +18,36 @@ setup() {
   # shellcheck disable=SC2329 # main calls these.
   set_names() { :; }
   # shellcheck disable=SC2329
-  build_image() { :; }
+  instance::open() { echo "open $*" >>"${BATS_TEST_TMPDIR}/opens"; }
   # shellcheck disable=SC2329
   cxx_lint() { printf 'linted %s\n' "$*"; }
-  # shellcheck disable=SC2329 # The gate's dev_obj, which lint runs through, calls it.
-  vendor_ready() { echo filled >>"${BATS_TEST_TMPDIR}/fills"; }
 }
 
-# Covers: shared-store R47
-@test "a run that fails before its lint starts no container, so fills nothing" {
+# Covers: two-instances R5
+@test "a run that fails before its lint opens no instance" {
   run main
   run main README.md
   run main src/nothing.cc
 
-  [[ ! -e "${BATS_TEST_TMPDIR}/fills" ]]
+  [[ ! -e "${BATS_TEST_TMPDIR}/opens" ]]
+}
+
+# Covers: two-instances R5
+@test "a lint opens the checkout's instance once, as any command does, before it runs" {
+  run main src/org.solibre.toolkit/api/button.cc
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${BATS_TEST_TMPDIR}/opens")" == 'open command' ]]
+}
+
+@test "a run whose instance cannot be opened fails and lints nothing" {
+  # shellcheck disable=SC2329 # main calls it.
+  instance::open() { return 1; }
+
+  run main src/org.solibre.toolkit/api/button.cc
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" != *linted* ]]
 }
 
 @test "with no file it prints its usage and fails" {

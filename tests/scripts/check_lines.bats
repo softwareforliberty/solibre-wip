@@ -833,8 +833,15 @@ fragment_rules() {
 }
 
 # The files that name Docker images and volumes, each of which gets the
-# checkout's suffix from scripts/checkout-suffix.sh.
-names_files=(Makefile scripts/check scripts/audit)
+# checkout's suffix from scripts/checkout-suffix.sh. The gate names none
+# (two-instances R5): Instance forms every name.
+names_files=(Makefile scripts/audit)
+
+# Covers: two-instances R2, R5
+@test "the gate names no Docker image or volume of the project" {
+  run grep -E '^[^#]*(myfoss-os|softwareforliberty-solibre-os|VOLPFX)' scripts/check
+  [[ "${status}" -eq 1 ]]
+}
 
 # Covers: parallel-checkouts R6
 @test "each file that names Docker images and volumes gets the suffix from the helper" {
@@ -863,20 +870,18 @@ names_files=(Makefile scripts/check scripts/audit)
 # Covers: parallel-checkouts R6
 @test "no file but the helper works out the suffix" {
   local file
-  for file in "${names_files[@]}" scripts/prune-checkouts.sh; do
+  for file in "${names_files[@]}" scripts/check scripts/prune-checkouts.sh; do
     run grep -nw cksum "${file}"
     [[ "${status}" -eq 1 ]]
   done
 }
 
 # Covers: console-shell R8; parallel-checkouts R6
-@test "the gate's, the audit's and the pruner's volume prefixes are the Makefile's VOLPFX" {
+@test "the audit's and the pruner's volume prefixes are the Makefile's VOLPFX" {
   make_prefix="$(sed -n 's/^VOLPFX  *:= *//p' Makefile)"
-  gate_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/check)"
   audit_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/audit)"
   prune_prefix="$(sed -n "s/^readonly SUFFIXED='^\(.*\)-\.\*-\[0-9a-f\]{6}\$'\$/\1/p" scripts/prune-checkouts.sh)"
   [[ -n "${make_prefix}" ]]
-  [[ "${gate_prefix}" == "${make_prefix}" ]]
   [[ "${audit_prefix}" == "${make_prefix}" ]]
   [[ "${prune_prefix}" == "${make_prefix}" ]]
 }
@@ -1997,13 +2002,11 @@ check_line_at() {
 }
 
 # Covers: shared-store R10, R15
-@test "the gate's, the audit's and the Makefile's mounts of the vendor folders are the same" {
-  local make_mounts gate_mounts audit_mounts
+@test "the audit's and the Makefile's mounts of the vendor folders are the same" {
+  local make_mounts audit_mounts
   make_mounts="$(make -n build | grep -oE -- 'type=volume,src=myfoss-os-store,dst=/os/vendor/[^ ]+' | sort)"
-  gate_mounts="$(bash -c 'source scripts/check; vendor_mounts' | grep '^type=' | sort)"
   audit_mounts="$(bash -c 'source scripts/audit; vendor_mounts' | grep '^type=' | sort)"
   [[ "$(wc -l <<<"${make_mounts}")" -gt 20 ]]
-  [[ "${gate_mounts}" == "${make_mounts}" ]]
   [[ "${audit_mounts}" == "${make_mounts}" ]]
 }
 
@@ -2135,6 +2138,16 @@ until_files() {
   each_line_gives docker-exec scripts/lib/instance/instance.bash 1 \
     'docker exec c ls'
   each_line_gives docker-exec scripts/smoke-display.sh 1 'docker exec c ls'
+}
+
+# Covers: two-instances R5
+@test "docker-exec lets a list of files leave the sandbox's own folder out, and nothing else of its name" {
+  each_line_gives docker-exec scripts/check 0 \
+    "  '*.bats' ':!tests/host/*' ':!docker/step-sandbox/tests/*'" \
+    "    ':!docker/step-sandbox/*' \"\${LIST[@]}\")"
+  each_line_gives docker-exec scripts/check 1 \
+    "  ':!docker/step-sandbox/*' && docker exec c ls" \
+    'run step-sandbox run'
 }
 
 # Covers: two-instances R17

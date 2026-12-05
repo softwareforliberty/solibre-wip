@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Run one test, or a few, while you work: only what each names, built
-# incrementally in the build objects volume and run in the container the
-# gate's tests run in. The gate runs every test before each commit
-# (gate-speed R9).
+# incrementally in the checkout's build tree and run as steps of the
+# checkout's instance, as the gate's tests run. The gate runs every test
+# before each commit (gate-speed R9).
 #
 # Usage: scripts/test-one <test>...
 #
@@ -31,11 +31,6 @@ set -euo pipefail
 
 # shellcheck source=/dev/null # The gate's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/check"
-
-# The tool in the name of each container this script starts (gate-speed
-# R15), which the gate's run_name reads.
-# shellcheck disable=SC2034
-CONTAINER_TOOL='test-one'
 
 readonly TEST_ONE_USAGE='usage: scripts/test-one <test>...'
 
@@ -77,12 +72,9 @@ run_programs() {
     sh "$*" "$(gate_test_folder)"
 }
 
-# Runs the given bats files, each in the container the gate gives one.
+# Runs the given bats files as a step, as the gate runs each one.
 run_bats() {
-  local name
-  name="$(run_name)" || return
-  docker run --rm --name "${name}" --network none \
-    -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}:/os" -w /os "${IMAGE}" bats "$@"
+  instance::step plain -- bats "$@"
 }
 
 # Prints the bats filter that matches only the test named: the name with
@@ -102,8 +94,7 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
   disk_floor || exit
-  cleanup_init "${OWN_SUFFIX-}"
-  build_image
+  instance::open command || exit
   if (($# == 0)); then
     list_programs
     return

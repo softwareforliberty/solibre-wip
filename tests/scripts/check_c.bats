@@ -51,8 +51,10 @@ setup() {
     bash scripts/check
   [[ "${output}" == build/cppcheck ]]
   run cppcheck_build_dir c
-  [[ "${output}" == "--cppcheck-build-dir=${CPPCHECK_DIR}/c" ]]
-  [[ -d "${CPPCHECK_DIR}/c" ]]
+  [[ "${output}" == "${CPPCHECK_DIR}/c" ]]
+  # The folder is made by the step that runs cppcheck, never by the gate's
+  # own shell (two-instances R26).
+  [[ ! -e "${CPPCHECK_DIR}/c" ]]
   # shellcheck disable=SC2034 # The gate's functions read it.
   GATE_MODE=all
   run cppcheck_build_dir c

@@ -1,9 +1,9 @@
-# Covers: gate-speed R9, R15
+# Covers: gate-speed R9, R15; two-instances R5, R19
 
 bats_require_minimum_version 1.5.0
 
 # scripts/test-one sends each test it's given to the runner for its kind. The
-# containers are stand-ins that record what they were asked to run.
+# instance and its steps are stand-ins that record what they were asked to run.
 
 setup() {
   # The script sets the gate's options and exit trap, which would hide a
@@ -16,15 +16,14 @@ setup() {
   set -e
   eval "${exit_trap}"
   calls="${BATS_TEST_TMPDIR}/calls"
-  real_dev_obj="$(declare -f dev_obj)"
-  # shellcheck disable=SC2329,SC2034 # The script's functions call it, and read IMAGE.
-  set_names() { IMAGE=image; }
+  # shellcheck disable=SC2329 # The script's functions call it.
+  set_names() { :; }
   # shellcheck disable=SC2329
   git() { [[ "$1" != rev-parse ]] || pwd; }
   # shellcheck disable=SC2329
-  docker() { printf 'docker %s\n' "$*" >>"${calls}"; }
+  instance::open() { printf 'open %s\n' "$*" >>"${calls}"; }
   # shellcheck disable=SC2329
-  build_image() { printf 'build image %s\n' "${IMAGE}" >>"${calls}"; }
+  instance::step() { printf 'step %s\n' "$*" >>"${calls}"; }
   # shellcheck disable=SC2329
   disk_floor() { :; }
   # shellcheck disable=SC2329,SC2016 # A pattern names the container's command.
@@ -37,7 +36,7 @@ setup() {
       'make -s _print-test-programs-of SRC=src/org.solibre.init/core/path.c')
         printf 'core/test_path\ncore/test_words\n'
         ;;
-      'sh -c test ! -d "$1"'*' sh build/obj/tests/gate-'*' src/org.solibre.init/core/words.h')
+      'sh -c test ! -d "$1"'*' sh build/obj/tests/gate src/org.solibre.init/core/words.h')
         printf 'src/org.solibre.init/core/path.c src/org.solibre.init/core/path.cc '
         ;;
       'make -s _print-test-programs-of SRC=src/org.solibre.init/core/path.c src/org.solibre.init/core/path.cc ')
@@ -48,35 +47,20 @@ setup() {
   }
 }
 
-# Covers: shared-store R47
-@test "a run fills the vendor folders before its first container that mounts them, once" {
-  eval "${real_dev_obj}"
-  # shellcheck disable=SC2329 # dev_obj calls these.
-  image_ready() { :; }
-  # shellcheck disable=SC2329
-  vendor_ready() { echo "fill" >>"${calls}"; }
-  # shellcheck disable=SC2329
-  vendor_mounts() { :; }
-  # shellcheck disable=SC2329
-  run_name() { echo name; }
-
+# Covers: two-instances R5
+@test "a run opens the checkout's instance once, before its first step" {
   run main udev-core/test_match
 
-  grep -qx fill "${calls}"
-  [[ "$(grep -n '^fill$' "${calls}" | head -n1 | cut -d: -f1)" -lt "$(grep -n '^docker run' "${calls}" | head -n1 | cut -d: -f1)" ]]
+  [[ "$(grep -c '^open ' "${calls}")" -eq 1 ]]
+  [[ "$(head -n 1 "${calls}")" == 'open command' ]]
 }
 
-# Covers: shared-store R47
-@test "a run that dies on its arguments before any container fills nothing" {
-  # shellcheck disable=SC2329
-  vendor_ready() { echo "fill" >>"${calls}"; }
-  # shellcheck disable=SC2329
-  dev_obj() { return 0; }
-
+# Covers: two-instances R5
+@test "a run that dies on its arguments runs no test" {
   run main not-a-test
 
   [[ "${status}" -eq 2 ]]
-  run ! grep -qx fill "${calls}"
+  run ! grep -qE '_test-one|^step ' "${calls}"
 }
 
 @test "a test program is built and run in the gate folder" {
@@ -99,11 +83,10 @@ setup() {
   grep -q ' sh core/test_path build/obj/tests/gate' "${calls}"
 }
 
-@test "a bats file runs in the gate's bats container" {
+@test "a bats file runs as a plain step, as the gate's bats files do" {
   run main tests/scripts/check_mode.bats
   [[ "${status}" -eq 0 ]]
-  grep -q "^docker run --rm --name myfoss-os-test-one-p$$ --network none .* image bats tests/scripts/check_mode.bats$" \
-    "${calls}"
+  grep -qx 'step plain -- bats tests/scripts/check_mode.bats' "${calls}"
 }
 
 @test "one bats test runs alone, by its name, anchored and escaped" {
@@ -111,7 +94,7 @@ setup() {
   printf '@test "a (b).c* [d]" {\n  true\n}\n' >"${bats_file}"
   run main "${bats_file}::a (b).c* [d]"
   [[ "${status}" -eq 0 ]]
-  grep -q -F -- "image bats --filter ^a \(b\)\.c\* \[d\]$ ${bats_file}" \
+  grep -q -F -- "step plain -- bats --filter ^a \(b\)\.c\* \[d\]$ ${bats_file}" \
     "${calls}"
 }
 
@@ -121,11 +104,13 @@ setup() {
   run main tests/scripts/check_mode.bats "${bats_file}::missing"
   [[ "${status}" -eq 2 ]]
   [[ "${output}" == *"no test 'missing' in ${bats_file}"* ]]
-  run ! grep -q 'docker run' "${calls}"
+  run ! grep -q '^step ' "${calls}"
 }
 
-@test "test-one names its containers after itself" {
-  [[ "$(run_name)" == "myfoss-os-test-one-p$$" ]]
+@test "test-one starts no container of its own, so it names none" {
+  run declare -F run_name
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${CONTAINER_TOOL+set}" ]]
 }
 
 @test "a Python test file or folder runs under pytest, quietly" {
@@ -161,9 +146,9 @@ setup() {
 
 @test "a failing runner fails the run, after the others ran" {
   # shellcheck disable=SC2329 # The script's functions call this.
-  docker() {
-    printf 'docker %s\n' "$*" >>"${calls}"
-    [[ "$1" != run ]]
+  instance::step() {
+    printf 'step %s\n' "$*" >>"${calls}"
+    [[ "$1" != plain ]]
   }
   run main tests/scripts/check_mode.bats tests/pathgen
   [[ "${status}" -eq 1 ]]
@@ -179,7 +164,7 @@ setup() {
   [[ "${lines[-1]}" =~ ^${stamp}\ ok:\ scripts/test-one\ \([0-9]+\ s\)$ ]]
 
   # shellcheck disable=SC2329 # The script's functions call this.
-  docker() { [[ "$1" != run ]]; }
+  instance::step() { [[ "$1" != plain ]]; }
   run main tests/scripts/check_mode.bats
 
   [[ "${lines[-1]}" =~ ^${stamp}\ ==\>\ scripts/test-one\ failed\ \([0-9]+\ s\)$ ]]
@@ -191,7 +176,7 @@ setup() {
   [[ "${status}" -eq 0 ]]
   [[ "$(grep -n '_test-one' "${calls}" | head -n1 | cut -d: -f1)" -lt "$(grep -n 'tools.store --store /store trim$' "${calls}" | head -n1 | cut -d: -f1)" ]]
   [[ "$(grep -c 'tools.store --store /store trim$' "${calls}")" -eq 1 ]]
-  grep -qx 'dev_obj /opt/solibre-python/bin/python -m tools.store --store /store trim' "${calls}"
+  grep -qx 'step store -- /opt/solibre-python/bin/python -m tools.store --store /store trim' "${calls}"
 }
 
 # Covers: shared-store R34
@@ -209,7 +194,7 @@ setup() {
   run main udev-core/test_match
 
   [[ "${status}" -eq 1 ]]
-  grep -qx 'dev_obj /opt/solibre-python/bin/python -m tools.store --store /store trim' "${calls}"
+  grep -qx 'step store -- /opt/solibre-python/bin/python -m tools.store --store /store trim' "${calls}"
 }
 
 # Covers: shared-store R34

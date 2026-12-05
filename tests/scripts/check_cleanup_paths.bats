@@ -65,21 +65,23 @@ SCRIPT
   [[ "$(cat "${work}/tmp-listing")" == "$(basename "$(cat "${work}/dir")")" ]]
 }
 
-@test "the gate and test-one run the floor, which names no image, before anything else" {
-  local floor build
+@test "the gate and test-one run the floor, which names no image, before they open the instance" {
+  local floor open
   run grep -c 'sh "${SCRIPTS_DIR}/disk-floor.sh"$' scripts/check
   [[ "${output}" -eq 1 ]]
   floor="$(grep -n '^  disk_floor || exit$' scripts/check | head -n 1 | cut -d: -f1)"
-  build="$(grep -n "check 'build image'" scripts/check | head -n 1 | cut -d: -f1)"
-  [[ -n "${floor}" && "${floor}" -lt "${build}" ]]
+  open="$(grep -n '^  instance::open run || exit$' scripts/check | head -n 1 | cut -d: -f1)"
+  [[ -n "${floor}" && -n "${open}" && "${floor}" -lt "${open}" ]]
   floor="$(grep -n '^  disk_floor || exit$' scripts/test-one | head -n 1 | cut -d: -f1)"
-  build="$(grep -n '^  build_image$' scripts/test-one | head -n 1 | cut -d: -f1)"
-  [[ -n "${floor}" && "${floor}" -lt "${build}" ]]
+  open="$(grep -n '^  instance::open command || exit$' scripts/test-one | head -n 1 | cut -d: -f1)"
+  [[ -n "${floor}" && -n "${open}" && "${floor}" -lt "${open}" ]]
 }
 
-@test "a command in the gate's container removes its own scratch folder through the cleanup library" {
+# Covers: two-instances R5, R19
+@test "a command of the gate runs in a step, whose scratch folder is its own and goes with it" {
   run grep -c '/os/scripts/cleanup.sh' scripts/check
-  [[ "${output}" -ge 1 ]]
-  run grep -c 'rm -rf -- "${TMPDIR}"' scripts/check
   [[ "${output}" -eq 0 ]]
+  run grep -c 'TMPDIR="${CLEANUP_DIR}"' scripts/check
+  [[ "${output}" -eq 0 ]]
+  grep -q '^  instance::step plain -- "\$@"$' scripts/check
 }

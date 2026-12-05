@@ -16,11 +16,6 @@ set -euo pipefail
 # shellcheck source=/dev/null # The gate's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/check"
 
-# The tool in the name of each container this script starts (gate-speed
-# R15), which the gate's run_name reads.
-# shellcheck disable=SC2034
-CONTAINER_TOOL='tidy-one'
-
 readonly TIDY_ONE_USAGE='usage: scripts/tidy-one <file.cc>...'
 
 die() {
@@ -39,7 +34,7 @@ main() {
     [[ -f "${file}" ]] || die "no file ${file}"
   done
   set_names
-  build_image
+  instance::open command || exit
   cxx_lint "$@"
 }
 

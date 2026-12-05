@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 #
 # Format and lint the files given, as each one is written: the per-file
-# checks of scripts/check, with the same tools and configs, in the gate
-# container. Formatting is rewritten rather than reported. What needs the
-# whole project, such as compiling, clang-tidy, cppcheck, mypy, the boundary
-# rules and the tests, stays with scripts/check, which runs it on every
-# commit.
+# checks of scripts/check, with the same tools and configs, as steps of the
+# checkout's instance. Formatting is rewritten rather than reported. What
+# needs the whole project, such as compiling, clang-tidy, cppcheck, mypy, the
+# boundary rules and the tests, stays with scripts/check, which runs it on
+# every commit.
 #
 # Usage: scripts/check-file <path>...
 #
 # Each path is from the repository root. A file no check covers passes, and
 # so does an ignored one. It prints nothing when every check passes, and each
-# failing check's output otherwise. Until the build image is built there is
-# nothing to check with, so every file passes; scripts/check builds it.
+# failing check's output otherwise. It opens the checkout's instance as any
+# command does, which builds the image and creates or starts the instance when
+# they are missing, so a file is never passed unchecked: when the instance
+# can't be opened it fails with Instance's message.
 #
 # Guides: languages/BASH
 # Test: tests/scripts/check_file.bats
@@ -57,37 +59,28 @@ own_file() {
 }
 
 # Prints the files that the given shell files name in ShellCheck source
-# directives, each once and only when it exists, leaving out those given.
-# ShellCheck follows a source line only to a file it was also given, as
-# the gate gives it.
+# directives, and those that those name, and so on, each once and only when it
+# exists, leaving out those given. ShellCheck follows a source line only to a
+# file it was also given, as the gate gives it, so each file a file sources
+# through any number of others is needed.
 directive_sources() {
-  local file
+  local file next=0
+  local -a queue=("$@")
   local -A given=()
   for file; do
     given[${file}]=1
   done
-  while IFS= read -r file; do
-    [[ -z "${given[${file}]+set}" && -f "${file}" ]] || continue
-    given[${file}]=1
-    printf '%s\n' "${file}"
-    # The paths are the repository's, never an option; macOS sed takes no --.
-  done < <(sed -n 's/.*shellcheck[[:space:]]\{1,\}source=\([^[:space:]]\{1,\}\).*/\1/p' \
-    "$@")
-}
-
-# Prints the image the checkout's gate container runs, whichever it is, and
-# fails when that container does not run: a write hook never builds an image
-# or starts a container, so until a gate has run every file passes
-# (two-instances design, the edges).
-# Globals:
-#   GATE_CONTAINER
-running_image() {
-  local state
-  state="$(docker container inspect \
-    --format '{{.State.Running}} {{.Config.Image}}' \
-    "${GATE_CONTAINER}" 2>/dev/null)" || return 1
-  [[ "${state%% *}" == true ]] || return 1
-  printf '%s\n' "${state#* }"
+  while ((next < ${#queue[@]})); do
+    while IFS= read -r file; do
+      [[ -z "${given[${file}]+set}" && -f "${file}" ]] || continue
+      given[${file}]=1
+      printf '%s\n' "${file}"
+      queue+=("${file}")
+      # The paths are the repository's, never an option; macOS sed takes no --.
+    done < <(sed -n 's/.*shellcheck[[:space:]]\{1,\}source=\([^[:space:]]\{1,\}\).*/\1/p' \
+      "${queue[next]}")
+    next=$((next + 1))
+  done
 }
 
 # Succeeds when a path is in one of the C++ folders.
@@ -101,7 +94,6 @@ in_cxx_folder() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
-  set_names
 
   # The files of each kind, as scripts/check sorts them: clang-format takes
   # C sources and headers outside the C++ folders and C++ ones inside them,
@@ -138,8 +130,7 @@ main() {
     esac
   done
   ((any)) || return 0
-  # shellcheck disable=SC2034 # The gate's functions, sourced, read IMAGE.
-  IMAGE="$(running_image)" || return 0
+  instance::open command || return
 
   # shfmt finds the shell files, by extension or #! line, as the gate does.
   if ((${#other_files[@]} > 0)); then

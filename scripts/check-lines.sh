@@ -534,7 +534,13 @@ rule_allowed() {
         scripts/lib/instance/internal/* | */scripts/lib/instance/internal/*)
           printf '.'
           ;;
-        *) printf '%s' "${COMMENT_LINE}" ;;
+        # A list of files that leaves the sandbox's own folder out names it
+        # without running it; the tail may not hold a word starting "do".
+        *)
+          printf '%s|' "${COMMENT_LINE}"
+          printf "^[^:]*:[0-9]+:[[:space:]]*('[^']*'[[:space:]]+)*"
+          printf "':!docker/step-sandbox/[^']*'([^d]|d[^o])*\$"
+          ;;
       esac
       ;;
     # A line that runs the sandbox as its command, and a comment.

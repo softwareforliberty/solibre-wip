@@ -12,8 +12,7 @@
 setup() {
   work="$(mktemp -d)"
   mkdir -p "${work}/bin" "${work}/repo/scripts"
-  cp "${BATS_TEST_DIRNAME}/../../scripts/checkout-id.sh" \
-    "${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh" \
+  cp "${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh" \
     "${BATS_TEST_DIRNAME}/../../scripts/gate-folder.sh" "${work}/repo/scripts/"
   # A linked worktree, so every name carries the suffix.
   printf 'gitdir: elsewhere\n' >"${work}/repo/.git"
@@ -937,7 +936,7 @@ display_repo() {
 }
 
 # Covers: gui-toolchain Q3
-@test "the main checkout's gate folder carries the checkout's id, as scripts/check names it" {
+@test "the main checkout's gate folder is every checkout's, as scripts/check names it" {
   display_repo
   rm -f "${work}/repo/.git"
   mkdir "${work}/repo/.git"
@@ -946,8 +945,7 @@ display_repo() {
   audit_function udev_tests_as_display
 
   docker_lines '[-]-user'
-  scope="$(cd "${work}/repo" && sh scripts/checkout-id.sh)"
-  [[ "${lines[0]}" == *" /os/build/obj/tests/gate-${scope} "* ]]
+  [[ "${lines[0]}" == *" /os/build/obj/tests/gate "* ]]
 }
 
 # Covers: gui-toolchain Q3

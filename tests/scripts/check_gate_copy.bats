@@ -1,12 +1,11 @@
-# Covers: gate-copy
+# Covers: gate-copy; two-instances R12, R44
 
 # The gate runs in a throwaway copy of what's staged, a linked worktree that
-# vibes makes, with VIBES_GATE_CHECKOUT naming the checkout. The copy builds
-# with the checkout's image, volumes and gate test folder, which are warm,
-# and starts containers of its own, which scripts/check-cleanup removes; its
-# files take the checkout's times where they're the same there, so make
-# rebuilds only what differs. Each test works in a scratch repository and
-# its linked worktree.
+# vibes makes, with VIBES_GATE_CHECKOUT naming the checkout. The copy's steps
+# are the checkout's instance's, which has the checkout's work volume, warm,
+# and its files reach it by a receive step; before that its files take the
+# checkout's times where they're the same there, so make rebuilds only what
+# differs. Each test works in a scratch repository and its linked worktree.
 
 bats_require_minimum_version 1.5.0
 
@@ -23,8 +22,8 @@ setup() {
   checkout="${BATS_TEST_TMPDIR}/main"
   git init -q "${checkout}"
   mkdir "${checkout}/scripts"
-  cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/checkout-id.sh" \
-    "${repo}/scripts/gate-folder.sh" "${checkout}/scripts/"
+  cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/gate-folder.sh" \
+    "${checkout}/scripts/"
   printf 'int a;\n' >"${checkout}/a.c"
   printf 'int b;\n' >"${checkout}/b.c"
   git -C "${checkout}" add .
@@ -32,30 +31,37 @@ setup() {
     -c commit.gpgsign=false commit -q -m files
   copy="${BATS_TEST_TMPDIR}/vibes-gate-abc123"
   git -C "${checkout}" worktree add -q --detach "${copy}"
-  own="$(sh scripts/checkout-suffix.sh "${copy}")"
 }
 
-@test "in the gate's copy, the volumes are the checkout's, the containers the copy's" {
+# Covers: two-instances R12
+@test "in the gate's copy, the instance is the checkout's and the tree is the copy's" {
+  cd "${copy}"
+  local context
+  mapfile -t context < <(VIBES_GATE_CHECKOUT="${checkout}" instance_context "${PWD}")
+  [[ "${context[0]}" == "$(cd "${checkout}" && pwd -P)" ]]
+  [[ "${context[1]}" == main-* ]]
+  [[ "${context[2]}" == gate ]]
+  [[ "${context[3]}" == "$(pwd -P)" ]]
+}
+
+@test "in the gate's copy, the checkout's suffix names the owner of the clang-tidy cache" {
   cd "${copy}"
   VIBES_GATE_CHECKOUT="${checkout}" set_names
-  [[ "${OBJ_VOLUME}" == myfoss-os-build-obj ]]
   [[ -z "${CHECKOUT_SUFFIX}" ]]
-  [[ "${GATE_CONTAINER}" == "myfoss-os-gate${own}" ]]
-  [[ "$(run_name)" == "myfoss-os-check-p$$${own}" ]]
+  [[ "$(tidy_owner)" == main ]]
 }
 
-@test "outside the gate's copy, every name has the checkout's own suffix" {
+@test "outside the gate's copy, the suffix is the checkout's own" {
   cd "${copy}"
   set_names
-  [[ "${OBJ_VOLUME}" == "myfoss-os-build-obj${own}" ]]
-  [[ "${GATE_CONTAINER}" == "myfoss-os-gate${own}" ]]
-  [[ "$(run_name)" == "myfoss-os-check-p$$${own}" ]]
+  [[ "${CHECKOUT_SUFFIX}" == "$(sh scripts/checkout-suffix.sh "${copy}")" ]]
 }
 
-@test "the gate's copy of a main checkout builds its tests in the checkout's folder" {
+# Covers: two-instances R44
+@test "the gate's copy of a main checkout builds its tests in the same folder as every checkout" {
   cd "${copy}"
   VIBES_GATE_CHECKOUT="${checkout}" set_names
-  [[ "$(gate_test_folder)" == "build/obj/tests/gate-$(cd "${checkout}" && sh scripts/checkout-id.sh)" ]]
+  [[ "$(gate_test_folder)" == build/obj/tests/gate ]]
 }
 
 @test "the copy's files take the checkout's times, but not those changed there since" {
@@ -98,88 +104,22 @@ stage_a() {
   [[ a.c -nt "${checkout}/a.c" ]]
 }
 
-# Covers: shared-store R30
-@test "in the gate's copy, the run volume and the tree volume are named for the copy's run" {
+# Covers: two-instances R5, R12
+@test "the gate's copy makes no volume of its own and registers none for removal" {
   cd "${copy}"
   VIBES_GATE_CHECKOUT="${checkout}" set_names
-  [[ "${RUN_VOLUME}" == "myfoss-os-run-check-p$$${own}" ]]
-  [[ "${TREE_VOLUME}" == "myfoss-os-tree-check-p$$${own}" ]]
-}
-
-# Covers: shared-store R32
-@test "outside the gate's copy, there is no run volume and no tree volume" {
-  cd "${copy}"
-  set_names
-  [[ -z "${RUN_VOLUME}" ]]
-  [[ -z "${TREE_VOLUME}" ]]
-}
-
-# Stands in for the Docker calls of the tree volume: tree_volume logs its
-# arguments, and the stand-in docker prints each command line.
-use_stand_ins() {
-  mkdir -p "${BATS_TEST_TMPDIR}/bin"
-  printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' >"${BATS_TEST_TMPDIR}/bin/docker"
-  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
-  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
-  # shellcheck disable=SC2329 # The gate's functions call them.
-  image_ready() { :; }
-  # shellcheck disable=SC2329 # make_tree_volume calls it.
-  tree_volume() { printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/tree-volume.log"; }
-  vendor_mounts() { :; }
-  vendor_ready() { :; }
-}
-
-# Covers: shared-store R30
-@test "in the gate's copy, a build container mounts the tree volume where the work volume was" {
-  use_stand_ins
-  cd "${copy}"
-  VIBES_GATE_CHECKOUT="${checkout}" set_names
-  run dev_obj true
-  [[ "${output}" == *" -v ${TREE_VOLUME}:/os/build/obj "* ]]
-  [[ "${output}" != *" -v ${OBJ_VOLUME}:/os/build/obj "* ]]
-}
-
-# Covers: shared-store R32
-@test "outside the gate's copy, a build container mounts the checkout's own work volume" {
-  use_stand_ins
-  cd "${copy}"
-  set_names
-  run dev_obj true
-  [[ "${output}" == *" -v ${OBJ_VOLUME}:/os/build/obj "* ]]
-}
-
-# Covers: shared-store R30
-@test "the gate's copy makes its tree volume over the checkout's work volume, registering both for removal" {
-  use_stand_ins
-  cd "${copy}"
-  VIBES_GATE_CHECKOUT="${checkout}" set_names
-  make_tree_volume
-  [[ "$(cat "${BATS_TEST_TMPDIR}/tree-volume.log")" == "${IMAGE} ${OBJ_VOLUME} ${RUN_VOLUME} ${TREE_VOLUME}" ]]
-  # The last registered is removed first, so the tree volume goes before the
-  # run volume it lies over.
-  [[ "${_CLEANUP_VOLUMES}" == "${TREE_VOLUME}"$'\n'"${RUN_VOLUME}"$'\n' ]]
-}
-
-# Covers: shared-store R32
-@test "outside the gate's copy, no tree volume is made and nothing is registered" {
-  use_stand_ins
-  cd "${copy}"
-  set_names
-  make_tree_volume
-  [[ ! -e "${BATS_TEST_TMPDIR}/tree-volume.log" ]]
+  run declare -F make_tree_volume tree_volume
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${RUN_VOLUME+set}" && -z "${TREE_VOLUME+set}" ]]
   [[ -z "${_CLEANUP_VOLUMES-}" ]]
 }
 
-# Covers: shared-store R30
-@test "a tree volume that cannot be made fails the run with Docker's message" {
-  use_stand_ins
-  tree_volume() {
-    printf 'Error response from daemon: no overlay\n' >&2
-    return 1
-  }
+# Covers: two-instances R12
+@test "a build step of the gate's copy names no volume: Instance mounts the checkout's" {
+  # shellcheck disable=SC2329 # dev_obj calls it.
+  instance::step() { printf '%s\n' "$*"; }
   cd "${copy}"
   VIBES_GATE_CHECKOUT="${checkout}" set_names
-  run --separate-stderr make_tree_volume
-  [[ "${status}" -eq 1 ]]
-  [[ "${stderr}" == "could not make the copy's tree volume: Error response from daemon: no overlay" ]]
+  run dev_obj true
+  [[ "${output}" == 'obj -- true' ]]
 }

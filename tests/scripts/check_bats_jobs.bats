@@ -1,8 +1,9 @@
-# Covers: gate-speed R11, R15
+# Covers: gate-speed R11, R15; two-instances R5, R19, R43
 
 # How the gate runs the bats files it chose: the slow ones first, and the ones
-# in BATS_SHARDS as shards at once, each in a container of its own, whose tests
-# together are every test of the file, each once.
+# in BATS_SHARDS as shards at once, each a step of the run, whose tests
+# together are every test of the file, each once. A stand-in for the command
+# line of Instance prints each step it is asked for.
 
 setup() {
   # The gate sets its own options and exit trap, which would hide a failure.
@@ -15,41 +16,42 @@ setup() {
   eval "${exit_trap}"
   noop=tests/scripts/make_noop_build.bats
   smoke=tests/scripts/smoke_test.bats
+  tree='--tmp 2147483648,exec --env TMPDIR=/var/tmp'
+}
+
+# Makes a stand-in for scripts/instance that prints the words of each step it
+# is asked for, then runs the given shell commands, and points the gate at it.
+stand_in_instance() {
+  mkdir -p "${BATS_TEST_TMPDIR}/bin"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n%s\n' "$1" \
+    >"${BATS_TEST_TMPDIR}/bin/instance"
+  chmod +x "${BATS_TEST_TMPDIR}/bin/instance"
+  # shellcheck disable=SC2034 # bats_in_parallel reads it.
+  INSTANCE_CLI="${BATS_TEST_TMPDIR}/bin/instance"
 }
 
 @test "the slow files come first, and make_noop_build as two shards" {
-  local tree='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
-  local name="myfoss-os-check"
-  [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "--name ${name}-make_noop_build-1of2-p$$ -e BATS_SHARD=1/2 ${tree}|${noop}|--name ${name}-make_noop_build-2of2-p$$ -e BATS_SHARD=2/2 ${tree}|${noop}|--name ${name}-smoke_test-1of1-p$$ -e BATS_SHARD=1/1|${smoke}|--name ${name}-quick-1of1-p$$ -e BATS_SHARD=1/1|tests/scripts/quick.bats|" ]]
+  [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "--env BATS_SHARD=1/2 ${tree}|${noop}|--env BATS_SHARD=2/2 ${tree}|${noop}|--env BATS_SHARD=1/1|${smoke}|--env BATS_SHARD=1/1|tests/scripts/quick.bats|" ]]
 }
 
-@test "each job runs its file in a container of its own, with its options" {
-  mkdir -p "${BATS_TEST_TMPDIR}/bin"
-  # shellcheck disable=SC2016 # The stand-in's shell expands it.
-  printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' >"${BATS_TEST_TMPDIR}/bin/docker"
-  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
-  # shellcheck disable=SC2030,SC2031 # This test's own PATH.
-  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
-  # shellcheck disable=SC2034 # bats_in_parallel reads it.
-  IMAGE=the-image
-  local start='run --rm --network none -e PYTHONDONTWRITEBYTECODE=1 --name myfoss-os-check'
-  local tree='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
+@test "each job runs its file as a plain step of the run, with its options" {
+  stand_in_instance ''
   run bats_in_parallel "${noop}" tests/scripts/quick.bats
-  [[ "$(grep '^run ' <<<"${output}" | sort)" == "${start}-make_noop_build-1of2-p$$ -e BATS_SHARD=1/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
-${start}-make_noop_build-2of2-p$$ -e BATS_SHARD=2/2 ${tree} -v ${PWD}:/os -w /os the-image bats ${noop}
-${start}-quick-1of1-p$$ -e BATS_SHARD=1/1 -v ${PWD}:/os -w /os the-image bats tests/scripts/quick.bats" ]]
+  [[ "$(grep '^step ' <<<"${output}" | sort)" == "step plain --env BATS_SHARD=1/1 -- bats tests/scripts/quick.bats
+step plain --env BATS_SHARD=1/2 ${tree} -- bats ${noop}
+step plain --env BATS_SHARD=2/2 ${tree} -- bats ${noop}" ]]
 }
 
-@test "each job prints its start and end with its file and shard, and fails as its container does" {
-  mkdir -p "${BATS_TEST_TMPDIR}/bin"
-  # The second shard's container fails.
-  printf '#!/bin/sh\ncase "$*" in *2/2*) exit 1 ;; esac\n' \
-    >"${BATS_TEST_TMPDIR}/bin/docker"
-  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
-  # shellcheck disable=SC2030,SC2031 # This test's own PATH.
-  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
-  # shellcheck disable=SC2034 # bats_in_parallel reads it.
-  IMAGE=the-image
+@test "no job starts a container or names an image" {
+  stand_in_instance ''
+  run bats_in_parallel "${noop}" tests/scripts/quick.bats
+  [[ "${output}" != *docker* ]]
+  [[ "${output}" != *--name* ]]
+}
+
+@test "each job prints its start and end with its file and shard, and fails as its step does" {
+  # The second shard's step fails.
+  stand_in_instance 'case "$*" in *2/2*) exit 1 ;; esac'
   local stamp='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
 
   run bats_in_parallel "${noop}"
@@ -61,19 +63,13 @@ ${start}-quick-1of1-p$$ -e BATS_SHARD=1/1 -v ${PWD}:/os -w /os the-image bats te
 }
 
 @test "a job's options are never expanded as globs" {
-  mkdir -p "${BATS_TEST_TMPDIR}/bin" "${BATS_TEST_TMPDIR}/here"
+  mkdir -p "${BATS_TEST_TMPDIR}/here"
   touch "${BATS_TEST_TMPDIR}/here/-x"
-  # shellcheck disable=SC2016 # The stand-in's shell expands it.
-  printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' >"${BATS_TEST_TMPDIR}/bin/docker"
-  chmod +x "${BATS_TEST_TMPDIR}/bin/docker"
-  # shellcheck disable=SC2030,SC2031 # This test's own PATH.
-  PATH="${BATS_TEST_TMPDIR}/bin:${PATH}"
-  bats_jobs() { printf -- '-e A=*\0f.bats\0'; }
-  # shellcheck disable=SC2034 # bats_in_parallel reads it.
-  IMAGE=the-image
+  stand_in_instance ''
+  bats_jobs() { printf -- '--env A=*\0f.bats\0'; }
   cd "${BATS_TEST_TMPDIR}/here"
   run bats_in_parallel f.bats
-  [[ "${output}" == *" -e A=* -v "* ]]
+  [[ "${output}" == *" --env A=* -- bats f.bats"* ]]
 }
 
 # Writes a bats file of five tests that loads the shard helper and records the

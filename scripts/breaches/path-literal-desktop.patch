@@ -1,9 +1,11 @@
 Rule: no source of the desktop writes a path that begins with a slash
 Fails with: ==> opengrep failed (
-diff --git a/src/org.solibre.desktop/sys/breach.cc b/src/org.solibre.desktop/sys/breach.cc
-new file mode 100644
-index 0000000..8558643
---- /dev/null
-+++ b/src/org.solibre.desktop/sys/breach.cc
-@@ -0,0 +1 @@
-+const char* const kBreach = "/applications";
+diff --git a/src/org.solibre.desktop/sys/system_info.cc b/src/org.solibre.desktop/sys/system_info.cc
+index ccc969cf..b7bbb3fc 100644
+--- a/src/org.solibre.desktop/sys/system_info.cc
++++ b/src/org.solibre.desktop/sys/system_info.cc
+@@ -30,3 +30,4 @@ SystemInfo ReadSystemInfo() {
+ }
+ 
+ }  // namespace solibre::desktop
++const char *const kBreach = "/applications";

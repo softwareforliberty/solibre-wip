@@ -5,8 +5,11 @@
 # generator, the Makefile, the Dockerfile and the YAML and TOML tool configs,
 # then the architecture's boundary rules and the tests.
 #
-# The tools run inside the build image, which this script rebuilds first (a
-# no-op when the cache is warm) so they match the Dockerfile being committed.
+# The tools run as steps in the checkout's instance, which this script opens
+# first: it builds the image of the Dockerfile being committed (a no-op when
+# the cache is warm) and makes sure the checkout's container runs it, so the
+# tools match the Dockerfile. Each check is a step, a docker exec, never a
+# container of its own (two-instances R5).
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
 #
@@ -18,8 +21,8 @@
 # only (gate-speed R1), runs the checks and the static bats files of
 # STATIC_BATS, the quick ones that most often failed a commit, but no unit
 # test (gate-speed-2 R2); --only <name> runs only the check of that name, as
-# vibes' rules-bite proves a boundary rule with, and builds the image only
-# when that check needs it. It exits 2 when no check has the name.
+# vibes' rules-bite proves a boundary rule with. It exits 2 when no check
+# has the name.
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
@@ -41,26 +44,24 @@
 
 set -euo pipefail
 
-# shellcheck source=scripts/container-name.sh
-source "${BASH_SOURCE[0]%/*}/container-name.sh"
 # shellcheck source=scripts/step-times.sh
 source "${BASH_SOURCE[0]%/*}/step-times.sh"
 # shellcheck source=scripts/cleanup.sh
 source "${BASH_SOURCE[0]%/*}/cleanup.sh"
+# shellcheck source=scripts/lib/instance/instance.bash
+source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
 
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 readonly SCRIPTS_DIR
 
-# The Makefile's VOLPFX: the prefix of every volume it makes.
-readonly VOLPFX="myfoss-os"
+# The command line of Instance, which each parallel bats job runs its step
+# through. The tests name their own.
+INSTANCE_CLI="${INSTANCE_CLI:-${SCRIPTS_DIR}/instance}"
 
-# Where every container mounts the store.
+# Where every step that sees the store mounts it.
 readonly STORE='/store'
 
-# The tool in the name of each container this run starts (R15).
-# scripts/test-one, which sources the gate, sets its own.
-CONTAINER_TOOL=check
 readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 
 # The folders of C++: our libudev's, gui-check's, the KDL parser's, the
@@ -142,56 +143,43 @@ readonly DOCKER_UNTIL=(
   ':!Makefile'                   # two-instances: until converted
   ':!scripts/apt-pin-versions'   # two-instances: until converted
   ':!scripts/audit'              # two-instances: until converted
-  ':!scripts/check'              # two-instances: until converted
   ':!scripts/check-cleanup'      # two-instances: until converted
-  ':!scripts/check-file'         # two-instances: until converted
   ':!scripts/cleanup.sh'         # two-instances: until converted
-  ':!scripts/disk-floor.sh'      # two-instances: until converted
   ':!scripts/fill-vendor.sh'     # two-instances: until converted
   ':!scripts/migrate-store'      # two-instances: until converted
   ':!scripts/prune-checkouts.sh' # two-instances: until converted
   ':!scripts/smoke-display.sh'   # two-instances: until converted
-  ':!scripts/test-one'           # two-instances: until converted
   ':!scripts/tree-volume.sh'     # two-instances: until converted
 )
 readonly DOCKER_EXEC_UNTIL=(
-  ':!scripts/audit'            # two-instances: until converted
-  ':!scripts/check'            # two-instances: until converted
   ':!scripts/smoke-display.sh' # two-instances: until converted
 )
 readonly VENDOR_NAME_UNTIL=(
   ':!scripts/vendor-folders.sh' # two-instances: until converted
 )
 readonly OLD_NAMES_UNTIL=(
-  ':!Makefile'                                 # two-instances: until converted
-  ':!scripts/audit'                            # two-instances: until converted
-  ':!scripts/check'                            # two-instances: until converted
-  ':!scripts/check-cleanup'                    # two-instances: until converted
-  ':!scripts/cleanup.sh'                       # two-instances: until converted
-  ':!scripts/container-name.sh'                # two-instances: until converted
-  ':!scripts/fill-vendor.sh'                   # two-instances: until converted
-  ':!scripts/migrate-store'                    # two-instances: until converted
-  ':!scripts/prune-checkouts.sh'               # two-instances: until converted
-  ':!scripts/vendor-folders.sh'                # two-instances: until converted
-  ':!tests/scripts/audit.bats'                 # two-instances: until converted
-  ':!tests/scripts/check_bats_jobs.bats'       # two-instances: until converted
-  ':!tests/scripts/check_cleanup.bats'         # two-instances: until converted
-  ':!tests/scripts/check_container_names.bats' # two-instances: until converted
-  ':!tests/scripts/check_copy_tree.bats'       # two-instances: until converted
-  ':!tests/scripts/check_cxx.bats'             # two-instances: until converted
-  ':!tests/scripts/check_gate_copy.bats'       # two-instances: until converted
-  ':!tests/scripts/cleanup.bats'               # two-instances: until converted
-  ':!tests/scripts/container_name.bats'        # two-instances: until converted
-  ':!tests/scripts/disk_floor.bats'            # two-instances: until converted
-  ':!tests/scripts/fill_vendor.bats'           # two-instances: until converted
-  ':!tests/scripts/make_floor.bats'            # two-instances: until converted
-  ':!tests/scripts/make_targets.bats'          # two-instances: until converted
-  ':!tests/scripts/migrate_store.bats'         # two-instances: until converted
-  ':!tests/scripts/prune_checkouts.bats'       # two-instances: until converted
-  ':!tests/scripts/readme.bats'                # two-instances: until converted
-  ':!tests/scripts/smoke_display.bats'         # two-instances: until converted
-  ':!tests/scripts/test_one.bats'              # two-instances: until converted
-  ':!tests/scripts/vendor_folders.bats'        # two-instances: until converted
+  ':!Makefile'                           # two-instances: until converted
+  ':!scripts/audit'                      # two-instances: until converted
+  ':!scripts/check-cleanup'              # two-instances: until converted
+  ':!scripts/cleanup.sh'                 # two-instances: until converted
+  ':!scripts/container-name.sh'          # two-instances: until converted
+  ':!scripts/fill-vendor.sh'             # two-instances: until converted
+  ':!scripts/migrate-store'              # two-instances: until converted
+  ':!scripts/prune-checkouts.sh'         # two-instances: until converted
+  ':!scripts/vendor-folders.sh'          # two-instances: until converted
+  ':!tests/scripts/audit.bats'           # two-instances: until converted
+  ':!tests/scripts/check_cleanup.bats'   # two-instances: until converted
+  ':!tests/scripts/check_copy_tree.bats' # two-instances: until converted
+  ':!tests/scripts/cleanup.bats'         # two-instances: until converted
+  ':!tests/scripts/container_name.bats'  # two-instances: until converted
+  ':!tests/scripts/fill_vendor.bats'     # two-instances: until converted
+  ':!tests/scripts/make_floor.bats'      # two-instances: until converted
+  ':!tests/scripts/make_targets.bats'    # two-instances: until converted
+  ':!tests/scripts/migrate_store.bats'   # two-instances: until converted
+  ':!tests/scripts/prune_checkouts.bats' # two-instances: until converted
+  ':!tests/scripts/readme.bats'          # two-instances: until converted
+  ':!tests/scripts/smoke_display.bats'   # two-instances: until converted
+  ':!tests/scripts/vendor_folders.bats'  # two-instances: until converted
 )
 
 # The slow bats files, each with the pathspecs of the files it reads: in a run
@@ -281,17 +269,18 @@ readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 # How many bats files, or shards of one, run at once.
 readonly BATS_JOBS=6
 
-# The bats files that run as shards at once, each in a container of its own,
-# with how many, and the docker options of each one's containers (R11).
+# The bats files that run as shards at once, each shard a step of its own,
+# with how many, and the options of each one's steps (R11): a /tmp of the size
+# and kind the file needs, and its environment, as the options of a step.
 # make_noop_build's tests all work at one tree path, so they can't run at
-# once in one container. Each copies a template of about 1.3 GB into that
+# once in one step. Each copies a template of about 1.3 GB into that
 # tree, so four shards on the disk slowed each other 2.7 times; with the tree
 # in memory, and the template and bats' own files on the disk, two shards
 # took 188 s against 348 s for the file (measured 2026-11-25), for about
 # 1.3 GB of memory each. Four took 163 s, for twice the memory.
 declare -grA BATS_SHARDS=(['tests/scripts/make_noop_build.bats']=2)
 declare -grA BATS_DOCKER_OPTIONS=(
-  ['tests/scripts/make_noop_build.bats']='--tmpfs /tmp:exec,size=2g -e TMPDIR=/var/tmp'
+  ['tests/scripts/make_noop_build.bats']='--tmp 2147483648,exec --env TMPDIR=/var/tmp'
 )
 
 # The C++ sources clang-tidy found clean, by the hash of their inputs (R2), in
@@ -315,22 +304,15 @@ GATE_MODE=commit
 # With --only, the one check to run, and whether it ran.
 ONLY_CHECK=''
 ONLY_RAN=''
-# The tag of the image this run uses, which build_image sets from what
-# build-image.sh prints (two-instances R6), and whether it is built. Only
-# --only leaves it to the first check that needs it, so a check of the host's
-# files builds none.
-IMAGE=''
-IMAGE_READY=1
 
 # Sets the run's mode from the arguments, or prints the usage and fails.
 # --only runs as --all, so that any check, the slow tests too, can be the one
 # named.
 # Globals:
-#   GATE_MODE, IMAGE_READY, ONLY_CHECK, ONLY_RAN (set)
+#   GATE_MODE, ONLY_CHECK, ONLY_RAN (set)
 read_mode() {
   ONLY_CHECK=''
   ONLY_RAN=''
-  IMAGE_READY=1
   case "$#:${1:-}" in
     0:) GATE_MODE=commit ;;
     1:--all) GATE_MODE=all ;;
@@ -342,7 +324,6 @@ read_mode() {
       fi
       GATE_MODE=all
       ONLY_CHECK="$2"
-      IMAGE_READY=''
       ;;
     *)
       read_mode_usage
@@ -376,25 +357,6 @@ only_check_ran() {
     printf 'no check named %s\n' "${ONLY_CHECK}" >&2
     return 2
   fi
-}
-
-# Builds the image of the tree's Dockerfile and docker/, a no-op when it is
-# there, and sets IMAGE to its tag, which build-image.sh prints (two-instances
-# R6): the one place this run learns the tag.
-# Globals:
-#   IMAGE (set), SCRIPTS_DIR
-build_image() {
-  IMAGE="$(sh "${SCRIPTS_DIR}/build-image.sh" --quiet)"
-}
-
-# Builds the image unless this run already has, as with --only the first
-# check that needs it does.
-# Globals:
-#   IMAGE_READY (set)
-image_ready() {
-  [[ -z "${IMAGE_READY}" ]] || return 0
-  build_image >/dev/null || return
-  IMAGE_READY=1
 }
 
 # Succeeds when this run runs the unit test programs: every run but a
@@ -564,10 +526,9 @@ readonly BACKGROUND_DIR="${CLEANUP_DIR}"
 
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
-# keeps its seconds in step_seconds. The containers it starts are named after
-# it (R15), through CHECK_NAME. With --only, it runs only the check named.
+# keeps its seconds in step_seconds. With --only, it runs only the check
+# named.
 check() {
-  local CHECK_NAME="$1"
   runs_check "$1" || return 0
   step::run "$@" || failed+=("$1")
 }
@@ -583,7 +544,6 @@ background_pids=()
 # starts only the check named.
 background() {
   local name="$1" output started="${SECONDS}" status=0
-  local CHECK_NAME="$1"
   runs_check "${name}" || return 0
   shift
   step::start "${name}"
@@ -619,81 +579,23 @@ finish_background() {
   done
 }
 
-# Sets the names of this checkout's image and build objects volume, from the
-# suffix that scripts/checkout-suffix.sh prints: empty for the main checkout,
-# so a worktree never shares a name with another checkout. It fails, and sets
-# no name, when the helper fails, before any docker command. Run it in the
-# top of the checkout.
-#
-# In the vibes gate's copy, VIBES_GATE_CHECKOUT names the checkout, and the
-# image, the volumes and the gate test folder are the checkout's, which are
-# warm. The containers, which mount the copy, are the copy's own, so the
-# checkout's gate container keeps serving scripts/check-file and
-# scripts/test-one, and scripts/check-cleanup removes the copy's.
-#
-# The gate's copy also names a run volume and a tree volume, after this run's
-# pid and the copy's own suffix (shared-store R30); any other run leaves them
-# empty and builds in its checkout's work volume (R32).
+# Sets the checkout's suffix, which scripts/checkout-suffix.sh
+# prints: empty for the main checkout. The suffix names the checkout as an
+# owner of the clang-tidy cache. Run it in the top of the checkout. In the
+# vibes gate's copy, VIBES_GATE_CHECKOUT names the checkout, whose instance
+# runs the copy's steps (two-instances R12).
 # Globals:
-#   CHECKOUT_ROOT, CHECKOUT_SUFFIX, OBJ_VOLUME, OWN_SUFFIX, RUN_VOLUME,
-#   TREE_VOLUME (set, read-only); VIBES_GATE_CHECKOUT (optional)
+#   CHECKOUT_SUFFIX (set, read-only);
+#   VIBES_GATE_CHECKOUT (optional)
 set_names() {
-  local own_suffix suffix run='' tree='' root="${VIBES_GATE_CHECKOUT:-${PWD}}"
-  own_suffix="$(sh scripts/checkout-suffix.sh)" || return
+  local suffix root="${VIBES_GATE_CHECKOUT:-${PWD}}"
   suffix="$(sh scripts/checkout-suffix.sh "${root}")" || return
-  if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
-    run="$(container_name run "${CONTAINER_TOOL}" '' "$$" "${own_suffix}")"
-    tree="$(container_name tree "${CONTAINER_TOOL}" '' "$$" "${own_suffix}")"
-  fi
-  declare -gr RUN_VOLUME="${run}"
-  declare -gr TREE_VOLUME="${tree}"
-  declare -gr CHECKOUT_ROOT="${root}"
   declare -gr CHECKOUT_SUFFIX="${suffix}"
-  declare -gr OWN_SUFFIX="${own_suffix}"
-  declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
-  declare -gr GATE_CONTAINER="${VOLPFX}-gate${own_suffix}"
-}
-
-# Runs scripts/tree-volume.sh, the one thing that makes a tree volume; a seam
-# for the tests.
-tree_volume() {
-  sh "${SCRIPTS_DIR}/tree-volume.sh" "$@"
-}
-
-# In the gate's copy, makes the tree volume the run's builds go through: the
-# checkout's work volume read through, the copy's writes kept in its run
-# volume (shared-store R30). Both volumes are registered with Cleanup first,
-# the run volume and then the tree volume, so the tree volume goes first. A
-# failure fails the run, with Docker's message, so a broken overlay never hides
-# behind a build in the wrong volume. Any other run makes nothing.
-# Globals:
-#   IMAGE, OBJ_VOLUME, RUN_VOLUME, TREE_VOLUME
-make_tree_volume() {
-  [[ -n "${TREE_VOLUME}" ]] || return 0
-  local message
-  image_ready || return
-  cleanup_volume "${RUN_VOLUME}"
-  cleanup_volume "${TREE_VOLUME}"
-  if ! message="$(tree_volume "${IMAGE}" "${OBJ_VOLUME}" "${RUN_VOLUME}" \
-    "${TREE_VOLUME}" 2>&1)"; then
-    printf "could not make the copy's tree volume: %s\n" "${message}" >&2
-    return 1
-  fi
-}
-
-# Prints the name of a container this run starts (R15): after the tool, the
-# check running, if any, and the detail given, if any, with the gate's pid
-# and the checkout's suffix.
-# Globals:
-#   CHECK_NAME, CHECKOUT_SUFFIX, CONTAINER_TOOL, OWN_SUFFIX
-run_name() {
-  container_name "${CONTAINER_TOOL}" "${CHECK_NAME:-}" "${1:-}" "$$" \
-    "${OWN_SUFFIX-${CHECKOUT_SUFFIX:-}}"
 }
 
 # Prints a job for each of the bats files given, or for each shard of one in
-# BATS_SHARDS: the docker options of its container, BATS_SHARD (1/1 for a
-# whole file) and any in BATS_DOCKER_OPTIONS, then the file, each ended by a
+# BATS_SHARDS: the options of its step, BATS_SHARD (1/1 for a whole file) and
+# any in BATS_DOCKER_OPTIONS, then the file, each ended by a
 # NUL. The slow files come first, so the longest jobs start first (R11).
 # Globals:
 #   BATS_DOCKER_OPTIONS, BATS_SHARDS, SLOW_BATS
@@ -707,156 +609,71 @@ bats_jobs() {
   done
 }
 
-# Prints the jobs of one bats file, as bats_jobs does, each container named
-# after the file and its shard (R15).
+# Prints the jobs of one bats file, as bats_jobs does, one for each shard.
 bats_file_jobs() {
-  local file="$1" shard count="${BATS_SHARDS[$1]:-1}" name="${1##*/}"
-  name="${name%.bats}"
+  local file="$1" shard count="${BATS_SHARDS[$1]:-1}"
   for ((shard = 1; shard <= count; shard++)); do
-    printf -- '--name %s -e BATS_SHARD=%d/%d%s\0%s\0' \
-      "$(run_name "${name}-${shard}of${count}")" "${shard}" "${count}" \
+    printf -- '--env BATS_SHARD=%d/%d%s\0%s\0' "${shard}" "${count}" \
       "${BATS_DOCKER_OPTIONS[${file}]:+ ${BATS_DOCKER_OPTIONS[${file}]}}" \
       "${file}"
   done
 }
 
-# Runs the bats files at the same time, each job of bats_jobs in its own
-# container, between start and end lines naming its file and shard. A job's
-# options are split into words, never expanded as globs.
+# Runs the bats files at the same time, each job of bats_jobs as a step of the
+# run (scripts/instance step joins it from the Run handle in the environment),
+# between start and end lines naming its file and shard. A job's options are
+# split into words, never expanded as globs.
 bats_in_parallel() {
   # shellcheck disable=SC2016 # The job's shell expands these.
   bats_jobs "$@" | xargs -0 -n2 -P "${BATS_JOBS}" bash -c \
-    'set -f; source "$2"; [[ "$3" =~ BATS_SHARD=([^ ]+) ]]
-    step::timed "$4 ${BASH_REMATCH[1]}" docker run --rm --network none \
-      -e PYTHONDONTWRITEBYTECODE=1 $3 -v "$0:/os" -w /os "$1" bats "$4"' \
-    "${PWD}" "${IMAGE}" "${STEP_TIMES_LIB}"
+    'set -f; source "$1"; [[ "$2" =~ BATS_SHARD=([^ ]+) ]]
+    step::timed "$3 ${BASH_REMATCH[1]}" "$0" step plain $2 -- bats "$3"' \
+    "${INSTANCE_CLI}" "${STEP_TIMES_LIB}"
 }
 
-# Set once the gate container is known to run the current image, and emptied
-# when the image is rebuilt.
-GATE_READY=''
-
-# Makes sure the checkout's gate container runs: on the current image, with
-# this checkout at /os, offline. Starts it when it is missing, stopped, on
-# another image or another checkout's folder, replacing what was there (R8). A
-# second run of the gate in this checkout uses the same container.
-# Globals:
-#   GATE_CONTAINER, GATE_READY (set), IMAGE, PWD
-gate_container() {
-  [[ -z "${GATE_READY}" ]] || return 0
-  local image wanted
-  image_ready || return
-  image="$(docker image inspect --format '{{.Id}}' "${IMAGE}")" || return
-  wanted="true ${image} ${PWD}"
-  if [[ "$(gate_container_state)" != "${wanted}" ]]; then
-    docker container rm -f "${GATE_CONTAINER}" >/dev/null 2>&1 || true
-    # Another run of the gate may start it at the same moment.
-    docker run -d --init --name "${GATE_CONTAINER}" \
-      --label "org.solibre.gate.root=${PWD}" --network none \
-      -e PYTHONDONTWRITEBYTECODE=1 -v "${PWD}:/os" -w /os "${IMAGE}" \
-      sleep infinity >/dev/null 2>&1 \
-      || [[ "$(gate_container_state)" == "${wanted}" ]] || return
-  fi
-  GATE_READY=1
-}
-
-# Prints whether the gate container runs, its image and the folder it mounts,
-# or nothing when there is no such container.
-gate_container_state() {
-  docker container inspect --format \
-    '{{.State.Running}} {{.Image}} {{index .Config.Labels "org.solibre.gate.root"}}' \
-    "${GATE_CONTAINER}" 2>/dev/null || true
-}
-
-# Refuses to go on when the host disk is under the floor, before anything
-# starts a container (shared-store R1). Docker's disk is measured in a running
-# instance (two-instances R37), so this run measures the host's alone.
+# Refuses to go on when the host disk, or Docker's, is under the floor, before
+# anything starts a step (shared-store R1). Docker's disk is measured in the
+# running instance (two-instances R37); with none running, the host's alone.
 # Globals:
 #   SCRIPTS_DIR
 disk_floor() {
   sh "${SCRIPTS_DIR}/disk-floor.sh"
 }
 
-# Runs a command in the build image, offline, with the repository at /os: in
-# the gate container, with a scratch TMPDIR of its own, removed after it, so
-# nothing one command leaves behind reaches the next (R8).
+# Runs a command in the build image, offline, with the repository at /os: a
+# plain step of the run, with a /tmp and a root of its own, so nothing one
+# command leaves behind reaches the next (R8).
 dev() {
-  gate_container || return
-  # shellcheck disable=SC2016 # The container's shell expands these.
-  docker exec -w /os "${GATE_CONTAINER}" sh -c \
-    '. /os/scripts/cleanup.sh && cleanup_init || exit 125
-    TMPDIR="${CLEANUP_DIR}"
-    export TMPDIR
-    "$@"' sh "$@"
+  instance::step plain -- "$@"
 }
 
-# Prints the vendor package dirs, one a line.
-vendor_dirs() {
-  local get
-  for get in vendor/*/*/get.sh; do
-    [[ -e "${get}" ]] || continue
-    printf '%s\n' "${get%/get.sh}"
-  done
-}
-
-# Prints the docker arguments that mount every vendor folder read-only, as the
-# Makefile does: the mounts are formed by scripts/vendor-folders.sh, which both
-# call, so they are the same.
-vendor_mounts() {
-  local dirs
-  mapfile -t dirs < <(vendor_dirs)
-  ((${#dirs[@]} > 0)) || return 0
-  sh scripts/vendor-folders.sh --mounts "${dirs[@]}"
-}
-
-# Runs scripts/fill-vendor.sh, the one thing that fills the store's vendor
-# folders; a seam for the tests.
-fill_vendor() {
-  sh "${SCRIPTS_DIR}/fill-vendor.sh" "$@"
-}
-
-# Fills the vendor folders the store lacks, once a run, before the first
-# container that mounts them (shared-store R47): a run that starts none fills
-# nothing, and one that starts several, in subshells too, fills once, which
-# a marker in the run's own folder says. With every folder in the store this
-# starts one offline container and nothing else.
-# Globals:
-#   CLEANUP_DIR, IMAGE
-vendor_ready() {
-  local marker="${CLEANUP_DIR:?}/vendor-ready" dirs pairs words
-  [[ ! -e "${marker}" ]] || return 0
-  image_ready || return
-  mapfile -t dirs < <(vendor_dirs)
-  ((${#dirs[@]} > 0)) || return 0
-  pairs="$(sh scripts/vendor-folders.sh "${dirs[@]}")" || return
-  read -ra words <<<"${pairs//$'\n'/ }"
-  fill_vendor "${IMAGE}" "${words[@]}" || return
-  : >"${marker}"
-}
-
-# Runs a command in the build image, like dev, with the volume that holds the
-# intermediate build files, so the init objects and the test programs compile
-# only when their sources or flags changed, and the vendor folders, read-only,
-# for the native C++ runtime. The container may send to a netlink socket
-# (CAP_NET_ADMIN, in its own network namespace), as the uevent test does. The
-# store's cap (SOLIBRE_STORE_CAP_GB) goes into the container when it is set.
+# Runs a command in the build image, like dev, in an obj step: with the build
+# tree and the store, so the init objects and the test programs compile only
+# when their sources or flags changed, and the vendor folders, read-only, for
+# the native C++ runtime, which the step fills first when the store lacks
+# them. The step may send to a netlink socket (CAP_NET_ADMIN, in its own
+# network namespace), as the uevent test does. The store's cap
+# (SOLIBRE_STORE_CAP_GB) goes into the step when it is set.
 dev_obj() {
-  local volumes tidy name cap=()
-  image_ready || return
-  vendor_ready || return
-  mapfile -t volumes < <(vendor_mounts)
-  mapfile -t tidy < <(sh scripts/vendor-folders.sh --tidy-cache)
-  name="$(run_name)" || return
-  [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] || cap=(-e SOLIBRE_STORE_CAP_GB)
-  docker run --rm --name "${name}" --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    "${cap[@]}" --cap-add NET_ADMIN -v "${PWD}:/os" "${volumes[@]}" "${tidy[@]}" \
-    -v "${TREE_VOLUME:-${OBJ_VOLUME}}:/os/build/obj" -v myfoss-os-store:/store \
-    -w /os "${IMAGE}" "$@"
+  local cap=()
+  mapfile -t cap < <(store_cap_option)
+  instance::step obj ${cap[@]+"${cap[@]}"} -- "$@"
 }
 
-# Trims the store to its cap (shared-store R33, R34), in the build container.
+# Prints the option that carries the store's cap (SOLIBRE_STORE_CAP_GB) into a
+# step, one word a line, when it is set, even to nothing.
+store_cap_option() {
+  [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] && return 0
+  printf '%s\n' --env "SOLIBRE_STORE_CAP_GB=${SOLIBRE_STORE_CAP_GB}"
+}
+
+# Trims the store to its cap (shared-store R33, R34), as a store step, which
+# has the store writable and carries the cap.
 trim_store() {
-  dev_obj /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim
+  local cap=()
+  mapfile -t cap < <(store_cap_option)
+  instance::step store ${cap[@]+"${cap[@]}"} -- \
+    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim
 }
 
 # Runs a command, then trims the store whatever the command's status was, and
@@ -879,13 +696,12 @@ tidy_owner() {
   printf '%s\n' "${CHECKOUT_SUFFIX:+${CHECKOUT_SUFFIX#-}}" | sed 's/^$/main/'
 }
 
-# Prints the folder, in the build objects volume, of the gate's test
-# programs, as scripts/gate-folder.sh names it for this checkout's suffix:
-# the checkout's, in the gate's copy, as the folder carries its id.
+# Prints the folder, in the build tree, of the gate's test programs, as
+# scripts/gate-folder.sh names it: the same for every checkout (R44).
 # Globals:
-#   CHECKOUT_ROOT (optional), CHECKOUT_SUFFIX
+#   CHECKOUT_SUFFIX
 gate_test_folder() {
-  (cd -- "${CHECKOUT_ROOT:-.}" && sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}")
+  sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}"
 }
 
 # In the vibes gate's copy, gives each tracked file the time it has in the
@@ -928,7 +744,7 @@ take_checkout_times() {
   mv -- "${record}.new" "${record}"
 }
 
-# Builds and runs the unit tests in the offline objects container. The job
+# Builds and runs the unit tests in an obj step. The job
 # count is an argument, never part of the script text: -j${JOBS} when JOBS is
 # set and not empty, and otherwise a job for each processor of the container.
 # A full run runs every program; any other skips one that passed since it
@@ -938,13 +754,20 @@ take_checkout_times() {
 unit_tests() {
   local all='' image_id
   [[ "${GATE_MODE}" != all ]] || all=1
-  image_ready || return
-  image_id="$(docker image inspect --format '{{.Id}}' "${IMAGE}")" || return
+  image_id="$(instance::image_id)" || return
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       TEST_ALL="$3" SOLIBRE_IMAGE_ID="$4"' \
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${all}" "${image_id}"
+}
+
+# Runs the Dockerfile's build checks, through the image builder, which makes no
+# image of it and is the one place that runs docker build.
+# Globals:
+#   SCRIPTS_DIR
+build_check() {
+  sh "${SCRIPTS_DIR}/build-image.sh" --check
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -987,14 +810,14 @@ c_compile() {
       "${0}" {}' "-std=c99 ${C_FLAGS[*]}" "$@"
 }
 
-# Prints cppcheck's option for the folder where it keeps what it found in
-# each file, so a run outside a full one analyses only the files that
-# changed, and the whole-program checks still see every file (R2). The folder
-# is under CPPCHECK_DIR, given its kind, c or cxx. A full run keeps nothing.
+# Prints the folder where cppcheck keeps what it found in each file, so a run
+# outside a full one analyses only the files that changed, and the
+# whole-program checks still see every file (R2). The folder is under
+# CPPCHECK_DIR, given its kind, c or cxx; the step that runs cppcheck makes
+# it (two-instances R26), never this shell. A full run keeps nothing.
 cppcheck_build_dir() {
   [[ "${GATE_MODE}" != all ]] || return 0
-  mkdir -p "${CPPCHECK_DIR}/$1"
-  printf -- '--cppcheck-build-dir=%s/%s\n' "${CPPCHECK_DIR}" "$1"
+  printf '%s/%s\n' "${CPPCHECK_DIR}" "$1"
 }
 
 # Runs cppcheck over the C files with the same flags.
@@ -1002,9 +825,11 @@ c_static_analysis() {
   (($# > 0)) || return 0
   local build_dir
   build_dir="$(cppcheck_build_dir c)"
-  # shellcheck disable=SC2016 # The container's shell expands these.
+  # shellcheck disable=SC2016 # The step's shell expands these.
   dev sh -c "${INIT_FLAGS}"'
-    eval "cppcheck ${0} --std=c99 --quiet --enable=warning,portability,unusedFunction \
+    build_dir=""
+    [ -z "${0}" ] || { mkdir -p -- "${0}" && build_dir="--cppcheck-build-dir=${0}"; }
+    eval "cppcheck ${build_dir} --std=c99 --quiet --enable=warning,portability,unusedFunction \
       --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' "${build_dir}" "$@"
 }
 
@@ -1212,11 +1037,18 @@ cxx_lint_group() {
 # Runs Cppcheck over the given C++ files.
 cxx_static_analysis() {
   (($# > 0)) || return 0
-  local -a build_dir=()
-  mapfile -t build_dir < <(cppcheck_build_dir cxx)
-  dev cppcheck "${build_dir[@]}" --std=c++20 --language=c++ --quiet \
-    --enable=warning,portability,unusedFunction --inline-suppr \
-    --error-exitcode=1 "${CXX_INCLUDES[@]}" "$@"
+  local build_dir
+  build_dir="$(cppcheck_build_dir cxx)"
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  dev sh -c 'build_dir="$1"
+    shift
+    if [ -n "${build_dir}" ]; then
+      mkdir -p -- "${build_dir}" || exit
+      set -- "--cppcheck-build-dir=${build_dir}" "$@"
+    fi
+    exec cppcheck --std=c++20 --language=c++ --quiet \
+      --enable=warning,portability,unusedFunction --inline-suppr \
+      --error-exitcode=1 "$@"' sh "${build_dir}" "${CXX_INCLUDES[@]}" "$@"
 }
 
 # R2: fails when a directory directly under src/ isn't named by a bundle id,
@@ -1316,13 +1148,13 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
   disk_floor || exit
-  # The image of the tree's inputs, built here unless --only leaves it to the
-  # first check that needs it.
-  [[ -n "${ONLY_CHECK}" ]] || build_image || exit
-  # Now the run's containers go with it too (shared-store R4).
-  cleanup_init "${OWN_SUFFIX-}"
-  make_tree_volume || exit
+  # The copy's times are taken before the instance streams its files in
+  # (flow 5).
   take_checkout_times
+  # The run: the checkout's instance runs the image of the tree's inputs, and
+  # its close, registered with the cleanup library, ends the run's steps on
+  # every way out.
+  instance::open run || exit
   # Every run lints every C++ host source, so its clean keys are its
   # checkout's whole list (shared-tidy-cache R2).
   TIDY_OWNER="$(tidy_owner)"
@@ -1481,18 +1313,12 @@ main() {
     'src/org.solibre.init/sys/events.c' \
     'src/org.solibre.init/sys/console.c')
 
-  check 'build image' build_image
-  # Here, not in a check's subshell, so the checks after it know it is ready;
-  # one that fails is retried, and reported, by each check that needs it.
-  GATE_READY=''
-  # With --only, the one check that needs it starts it.
-  [[ -n "${ONLY_CHECK}" ]] || gate_container || true
   background 'secrets' secrets_scan
   # bats fails when it finds no tests, so this runs from the first one on.
   if ((${#bats_files[@]} > 0)); then
     background 'shell tests' bats_in_parallel "${bats_files[@]}"
   fi
-  check 'dockerfile build checks' docker build --quiet --check .
+  check 'dockerfile build checks' build_check
   check 'dockerfile format' dev dockerfmt --check "${dockerfiles[@]}"
   check 'dockerfile lint' dev hadolint "${dockerfiles[@]}"
   check 'dockerfile security' \

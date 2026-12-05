@@ -114,22 +114,39 @@ setup() {
   grep -q 'ok: two' "${BATS_TEST_TMPDIR}/out"
 }
 
-@test "with --only, the image is built when a check first needs it, once" {
-  read_mode --only wanted
-  # shellcheck disable=SC2329 # The gate's functions call this.
-  build_image() {
-    echo built >>"${BATS_TEST_TMPDIR}/builds"
-  }
-  image_ready
-  image_ready
-  [[ "$(cat "${BATS_TEST_TMPDIR}/builds")" == built ]]
+# Covers: two-instances R5, R12
+@test "a run opens the checkout's instance once, after the disk floor and the copy's times" {
+  # shellcheck disable=SC2329 # main calls these.
+  disk_floor() { echo disk_floor >>"${BATS_TEST_TMPDIR}/calls"; }
+  # shellcheck disable=SC2329
+  take_checkout_times() { echo take_checkout_times >>"${BATS_TEST_TMPDIR}/calls"; }
+  # shellcheck disable=SC2329
+  instance::open() { echo "open $*" >>"${BATS_TEST_TMPDIR}/calls"; }
+  # shellcheck disable=SC2329 # The listing of shell files is a step.
+  instance::step() { :; }
+  run main --only 'no such check'
+  [[ "${status}" -eq 2 ]]
+  [[ "$(cat "${BATS_TEST_TMPDIR}/calls")" == 'disk_floor
+take_checkout_times
+open run' ]]
 }
 
-@test "without --only, the image the build image check built is ready" {
-  read_mode
-  # shellcheck disable=SC2329 # The gate's functions call this.
-  build_image() {
-    return 1
-  }
-  image_ready
+@test "a run that cannot open its instance ends there, with its status" {
+  # shellcheck disable=SC2329 # main calls these.
+  disk_floor() { :; }
+  # shellcheck disable=SC2329
+  take_checkout_times() { :; }
+  # shellcheck disable=SC2329
+  instance::open() { return 7; }
+  # shellcheck disable=SC2329
+  instance::step() { echo step >>"${BATS_TEST_TMPDIR}/steps"; }
+  run main --all
+  [[ "${status}" -eq 7 ]]
+  [[ ! -e "${BATS_TEST_TMPDIR}/steps" ]]
+}
+
+@test "no check builds an image or keeps an image's name: the instance's open does" {
+  run declare -F build_image image_ready
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${IMAGE+set}" ]]
 }

@@ -1,11 +1,11 @@
-# Covers: gate-check-file
+# Covers: gate-check-file; two-instances R5, R19
 
 bats_require_minimum_version 1.5.0
 
 # scripts/check-file formats and lints the files it's given, as each one is
 # written: the gate's per-file checks, rewriting the format rather than
 # reporting it. Each test works in a scratch repository and runs the build
-# image's tools in this container.
+# image's tools in this container, where the steps would run them.
 
 setup() {
   repo="${PWD}"
@@ -19,13 +19,10 @@ setup() {
   set -e
   eval "${exit_trap}"
   calls="${BATS_TEST_TMPDIR}/calls"
-  # shellcheck disable=SC2329,SC2034 # The script's functions call it, and read IMAGE.
-  set_names() { GATE_CONTAINER=gate; }
   # shellcheck disable=SC2329 # The script's functions call this.
-  docker() {
-    printf 'docker %s\n' "$*" >>"${calls}"
-    # The gate container runs the image.
-    [[ "$1 $2" != 'container inspect' ]] || printf 'true running-tag\n'
+  instance::open() {
+    printf 'open %s\n' "$*" >>"${calls}"
+    return "${OPEN_STATUS:-0}"
   }
   # shellcheck disable=SC2329 # The script's functions call this.
   dev() {
@@ -146,25 +143,49 @@ unquoted_script() {
   run ! grep -q 'shfmt -f' "${calls}"
 }
 
-@test "with no gate container running, every file passes untouched, and no image is built" {
-  # shellcheck disable=SC2329 # The script's functions call this.
-  docker() {
-    printf 'docker %s\n' "$*" >>"${calls}"
-    [[ "$1 $2" != 'container inspect' ]]
-  }
-  unquoted_script scripts/bad.sh
-  run main scripts/bad.sh
-  [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
-  run ! grep -q '^dev ' "${calls}"
-}
-
-@test "the files are checked in the image the running gate container runs" {
+# Covers: two-instances R5
+@test "the files are checked as steps of the checkout's instance, opened once as a command" {
   printf '#!/usr/bin/env bash\necho hi\n' >scripts/tidy.sh
 
   main scripts/tidy.sh
 
-  [[ "${IMAGE}" == running-tag ]]
-  grep -q 'docker container inspect --format {{.State.Running}} {{.Config.Image}} gate' "${calls}"
-  run ! grep -q 'docker build\|build-image' "${calls}"
+  [[ "$(grep -c '^open ' "${calls}")" -eq 1 ]]
+  [[ "$(head -n 1 "${calls}")" == 'open command' ]]
+  grep -q '^dev ' "${calls}"
+}
+
+# A file is never passed unchecked: an instance that isn't running is made to
+# run, as for any command, and one that cannot be opened fails the run.
+@test "with no instance running it is opened, not skipped, so no file passes unchecked" {
+  run grep -c -e '--if-running' "${repo}"/scripts/check-file
+  [[ "${output}" -eq 0 ]]
+}
+
+@test "an instance that cannot be opened fails the run with its status, and checks nothing" {
+  OPEN_STATUS=7
+  unquoted_script scripts/bad.sh
+  run main scripts/bad.sh
+  [[ "${status}" -eq 7 ]]
+  run ! grep -q '^dev ' "${calls}"
+}
+
+@test "the checks start no image build and no container: the instance's open does" {
+  printf '#!/usr/bin/env bash\necho hi\n' >scripts/tidy.sh
+  main scripts/tidy.sh
+  run ! grep -q 'docker\|build-image' "${calls}"
+}
+
+@test "a file a shell script names in a source directive is linted with the files that file names too" {
+  printf '# shellcheck shell=bash\n# shellcheck disable=SC2034\nlib_value=1\n' \
+    >scripts/inner.sh
+  # shellcheck disable=SC2016 # The script's own expansion, never done here.
+  printf '# shellcheck shell=bash\n# shellcheck source=scripts/inner.sh\nsource "${BASH_SOURCE[0]%%/*}/inner.sh"\n' \
+    >scripts/lib.sh
+  # shellcheck disable=SC2016 # The script's own expansion, never done here.
+  printf '#!/usr/bin/env bash\n# shellcheck source=scripts/lib.sh\nsource "${0%%/*}/lib.sh"\necho "${lib_value}"\n' \
+    >scripts/tool
+  run main scripts/tool
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ "$(directive_sources scripts/tool | tr '\n' ' ')" == 'scripts/lib.sh scripts/inner.sh ' ]]
 }

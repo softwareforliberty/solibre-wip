@@ -51,9 +51,6 @@ make() {
 # The tools are in this container, so a "container" runs its command here.
 use_local_tools() {
   real_dev_obj="$(declare -f dev_obj)"
-  real_vendor_ready="$(declare -f vendor_ready)"
-  # shellcheck disable=SC2329 # The gate's functions call this.
-  vendor_ready() { :; }
   # shellcheck disable=SC2329 # The gate's functions call these.
   dev() { "$@"; }
   # shellcheck disable=SC2329 # The gate's functions call this.
@@ -168,15 +165,15 @@ CODE
   grep -qx -e '-s _libcxx-native _headers _protogen' "${BATS_TEST_TMPDIR}/goals"
 }
 
-# Covers: gate-speed R10
-@test "a linked worktree's gate tests are in a folder named the same in every one; the main checkout's carries its id" {
+# Covers: gate-speed R10; two-instances R44
+@test "every checkout's gate tests are in a folder named the same, the main checkout's too" {
   cd "${repo}"
   # shellcheck disable=SC2034 # The gate's function reads it.
   CHECKOUT_SUFFIX=-linked-0a1b2c
   [[ "$(gate_test_folder)" == build/obj/tests/gate ]]
   # shellcheck disable=SC2034 # The gate's function reads it.
   CHECKOUT_SUFFIX=''
-  [[ "$(gate_test_folder)" == "build/obj/tests/gate-$(sh scripts/checkout-id.sh)" ]]
+  [[ "$(gate_test_folder)" == build/obj/tests/gate ]]
 }
 
 # Covers: shared-tidy-cache R1
@@ -188,6 +185,7 @@ CODE
 
 # Covers: shared-tidy-cache R2
 @test "a checkout is its cache's owner by its suffix, or main" {
+  # shellcheck disable=SC2030 # The tests set it for tidy_owner, one at a time.
   CHECKOUT_SUFFIX=''
   [[ "$(tidy_owner)" == main ]]
   # shellcheck disable=SC2034 # tidy_owner reads it.
@@ -515,138 +513,32 @@ make_tree() {
   [[ "${output}" != *gui-check/core* && "${output}" != *gui-check/sys* ]]
 }
 
-# Covers: parallel-checkouts R5, R6, R7; shared-store R10, R16, R24
-@test "the gate's offline objects container mounts each vendor folder read-only" {
+# Stands in for Instance's steps in the tests of the unit tests' step: it prints
+# the words of each step, each argument on its own line and the end of the step
+# on a line of its own.
+stand_in_steps() {
+  # shellcheck disable=SC2329 # The gate's functions call it.
+  instance::step() { printf '%s\n' "$@" END; }
+  # shellcheck disable=SC2329 # The gate's functions call it.
+  instance::image_id() { echo sha256:fake-image; }
+}
+
+# Covers: parallel-checkouts R5, R6, R7; shared-store R10, R16, R24; two-instances R7, R11
+@test "an obj step mounts each vendor folder, the build tree and the store: dev_obj names none of them" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
-  IMAGE=the-image-tag
-  suffix="$(sh scripts/checkout-suffix.sh)"
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@"; }
+  stand_in_steps
 
   run dev_obj true
 
   [[ "${status}" -eq 0 ]]
-  local dirs=()
-  for get in vendor/*/*/get.sh; do
-    dirs+=("${get%/get.sh}")
-  done
-  while read -r mount; do
-    grep -qxF -- "${mount}" <<<"${output}"
-  done < <(sh scripts/vendor-folders.sh --mounts "${dirs[@]}")
-  [[ "$(grep -c 'readonly$' <<<"${output}")" -eq "${#dirs[@]}" ]]
-  [[ "${output}" != *myfoss-os-vendor* ]]
-  grep -qx "myfoss-os-build-obj${suffix}:/os/build/obj" <<<"${output}"
-  grep -qx "myfoss-os-store:/store" <<<"${output}"
-  [[ "${output}" != *ccache* ]]
-  grep -qx "${IMAGE}" <<<"${output}"
-}
-
-# Covers: shared-store R47
-@test "dev_obj makes the vendor folders ready first, as it makes the image ready" {
-  cd "${repo}"
-  eval "${real_dev_obj}"
-  set_names
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@"; }
-  # shellcheck disable=SC2329 # dev_obj calls it.
-  vendor_ready() { echo ready >>"${BATS_TEST_TMPDIR}/order"; }
-  # shellcheck disable=SC2329 # dev_obj calls it.
-  image_ready() { echo image >>"${BATS_TEST_TMPDIR}/order"; }
-
-  run dev_obj true
-
-  [[ "${status}" -eq 0 ]]
-  [[ "$(tr '\n' ' ' <"${BATS_TEST_TMPDIR}/order")" == "image ready " ]]
-}
-
-# Covers: shared-store R47
-@test "a failed fill stops dev_obj before its container" {
-  cd "${repo}"
-  eval "${real_dev_obj}"
-  set_names
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf 'docker %s\n' "$*" >>"${BATS_TEST_TMPDIR}/docker"; }
-  # shellcheck disable=SC2329 # dev_obj calls it.
-  vendor_ready() { return 1; }
-
-  run dev_obj true
-
+  [[ "${output}" == $'obj\n--\ntrue\nEND' ]]
+  run declare -F vendor_ready vendor_mounts fill_vendor vendor_dirs image_ready
   [[ "${status}" -ne 0 ]]
-  [[ ! -e "${BATS_TEST_TMPDIR}/docker" ]]
 }
 
-# Covers: shared-store R47
-@test "vendor_ready fills the checkout's pins once a run, whatever the mode, however often it is called" {
-  cd "${repo}"
-  eval "${real_vendor_ready}"
-  set_names
-  IMAGE=the-image-tag
-  CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
-  mkdir "${CLEANUP_DIR}"
-  # shellcheck disable=SC2329 # The gate's functions call these.
-  image_ready() { :; }
-  # shellcheck disable=SC2329 # The gate's functions call this.
-  fill_vendor() { printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/fills"; }
-  local mode
-  for mode in commit all static; do
-    rm -f "${CLEANUP_DIR}/vendor-ready" "${BATS_TEST_TMPDIR}/fills"
-    GATE_MODE="${mode}"
-
-    vendor_ready
-    vendor_ready
-    (vendor_ready)
-
-    [[ "$(wc -l <"${BATS_TEST_TMPDIR}/fills")" -eq 1 ]]
-    [[ "$(cat "${BATS_TEST_TMPDIR}/fills")" == "${IMAGE} vendor/"* ]]
-  done
-}
-
-# Covers: shared-store R47
-@test "vendor_ready passes fill-vendor the image and each package dir with its folder" {
-  cd "${repo}"
-  eval "${real_vendor_ready}"
-  set_names
-  IMAGE=the-image-tag
-  CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
-  mkdir "${CLEANUP_DIR}"
-  # shellcheck disable=SC2329 # The gate's functions call these.
-  image_ready() { :; }
-  # shellcheck disable=SC2329 # The gate's functions call this.
-  fill_vendor() { printf '%s\n' "$*" >"${BATS_TEST_TMPDIR}/fills"; }
-  local dirs=()
-  for get in vendor/*/*/get.sh; do
-    dirs+=("${get%/get.sh}")
-  done
-
-  vendor_ready
-
-  expected="${IMAGE} $(sh scripts/vendor-folders.sh "${dirs[@]}" | tr '
-' ' ')"
-  [[ "$(cat "${BATS_TEST_TMPDIR}/fills")" == "${expected% }" ]]
-}
-
-# Covers: shared-store R47
-@test "a fill that fails fails vendor_ready, and the next call tries again" {
-  cd "${repo}"
-  eval "${real_vendor_ready}"
-  set_names
-  CLEANUP_DIR="${BATS_TEST_TMPDIR}/run"
-  mkdir "${CLEANUP_DIR}"
-  # shellcheck disable=SC2329 # The gate's functions call these.
-  image_ready() { :; }
-  # shellcheck disable=SC2329 # The gate's functions call this.
-  fill_vendor() { return 1; }
-
-  run vendor_ready
-
-  [[ "${status}" -ne 0 ]]
-  [[ ! -e "${CLEANUP_DIR}/vendor-ready" ]]
-}
-
-# Covers: parallel-checkouts R7
-@test "the gate's names carry a linked worktree's suffix, and a main checkout's none" {
+# Covers: parallel-checkouts R7; two-instances R2
+@test "the checkout's suffix is the helper's: a linked worktree's carries it, a main checkout's has none" {
   for tree in linked main; do
     mkdir -p "${BATS_TEST_TMPDIR}/${tree}/scripts"
     cp "${repo}/scripts/checkout-suffix.sh" "${BATS_TEST_TMPDIR}/${tree}/scripts/"
@@ -655,12 +547,14 @@ make_tree() {
   mkdir "${BATS_TEST_TMPDIR}/main/.git"
   suffix="$(sh "${repo}/scripts/checkout-suffix.sh" "${BATS_TEST_TMPDIR}/linked")"
 
-  main_names="$(cd "${BATS_TEST_TMPDIR}/main" && set_names && echo "${OBJ_VOLUME}")"
-  linked_names="$(cd "${BATS_TEST_TMPDIR}/linked" && set_names && echo "${OBJ_VOLUME}")"
+  # shellcheck disable=SC2031 # The subshell sets the name it prints.
+  main_suffix="$(cd "${BATS_TEST_TMPDIR}/main" && set_names && echo "${CHECKOUT_SUFFIX}")"
+  # shellcheck disable=SC2031
+  linked_suffix="$(cd "${BATS_TEST_TMPDIR}/linked" && set_names && echo "${CHECKOUT_SUFFIX}")"
 
   [[ "${suffix}" == -linked-* ]]
-  [[ "${main_names}" == "myfoss-os-build-obj" ]]
-  [[ "${linked_names}" == "myfoss-os-build-obj${suffix}" ]]
+  [[ -z "${main_suffix}" ]]
+  [[ "${linked_suffix}" == "${suffix}" ]]
 }
 
 # Covers: parallel-checkouts R6
@@ -679,23 +573,15 @@ make_tree() {
 @test "the gate's tests run with the job count JOBS gives, as an argument" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
   trim_store() { :; }
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() {
-    [[ "$1" != image ]] || {
-      echo sha256:fake-image
-      return
-    }
-    printf '%s\n' "$@" END
-  }
+  stand_in_steps
 
   JOBS=4 run unit_tests
 
   [[ "${status}" -eq 0 ]]
-  # The script text holds no job count: the container's shell reads it, as
-  # the arguments after its name.
+  # The script text holds no job count: the step's shell reads it, as the
+  # arguments after its name.
   script="$(grep -F 'make ' <<<"${output}")"
   [[ "${script}" != *4* ]]
   mapfile -t args <<<"${output}"
@@ -710,22 +596,14 @@ make_tree() {
 @test "the gate's tests run every program in a full run, and only those due in any other" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
   trim_store() { :; }
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() {
-    [[ "$1" != image ]] || {
-      echo sha256:fake-image
-      return
-    }
-    printf '%s\n' "$@" END
-  }
+  stand_in_steps
 
   run unit_tests
   mapfile -t args <<<"${output}"
   [[ -z "${args[${#args[@]} - 3]}" ]]
-  # shellcheck disable=SC2016 # The text is the container's script, as it is.
+  # shellcheck disable=SC2016 # The text is the step's script, as it is.
   grep -qF 'TEST_ALL="$3"' <<<"${output}"
 
   # shellcheck disable=SC2034 # The gate's functions read it.
@@ -735,28 +613,20 @@ make_tree() {
   [[ "${args[${#args[@]} - 3]}" == 1 ]]
 }
 
-# Covers: shared-store R26
+# Covers: shared-store R26; two-instances R5
 @test "the gate's tests name the build image's id, which a record names" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
   trim_store() { :; }
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() {
-    [[ "$1" != image ]] || {
-      echo sha256:fake-image
-      return
-    }
-    printf '%s\n' "$@" END
-  }
+  stand_in_steps
 
   run unit_tests
 
   [[ "${status}" -eq 0 ]]
   mapfile -t args <<<"${output}"
   [[ "${args[${#args[@]} - 2]}" == sha256:fake-image ]]
-  # shellcheck disable=SC2016 # The text is the container's script, as it is.
+  # shellcheck disable=SC2016 # The text is the step's script, as it is.
   grep -qF 'SOLIBRE_IMAGE_ID="$4"' <<<"${output}"
 }
 
@@ -764,17 +634,9 @@ make_tree() {
 @test "the gate's tests run with a job for each processor without JOBS" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
   # shellcheck disable=SC2329 # The gate's function calls this.
   trim_store() { :; }
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() {
-    [[ "$1" != image ]] || {
-      echo sha256:fake-image
-      return
-    }
-    printf '%s\n' "$@" END
-  }
+  stand_in_steps
 
   JOBS='' run unit_tests
 
@@ -786,22 +648,22 @@ make_tree() {
   [[ "${args[count - 6]}" == sh ]]
   [[ -z "${args[count - 5]}" ]]
   [[ "${args[count - 4]}" == "$(gate_test_folder)" ]]
-  # shellcheck disable=SC2016 # The text is the container's script, as it is.
+  # shellcheck disable=SC2016 # The text is the step's script, as it is.
   grep -qF 'make "${1:--j$(nproc)}" _test ' <<<"${output}"
 }
 
-# Covers: gui-toolchain Q1
-@test "the gate's offline objects container may send to a netlink socket" {
+# Covers: gui-toolchain Q1; two-instances R19
+@test "the gate's tests run in an obj step, which may send to a netlink socket" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
-  # shellcheck disable=SC2329 # The gate's function calls this.
-  docker() { printf '%s\n' "$@"; }
+  stand_in_steps
 
   run dev_obj true
 
-  grep -qx 'NET_ADMIN' <<<"${output}"
-  grep -qx -e '--cap-add' <<<"${output}"
+  [[ "${output}" == $'obj\n--\ntrue\nEND' ]]
+  # The obj kind holds NET_ADMIN (tests/scripts/instance_steps.bats).
+  grep -q 'obj|--os rw --obj rw --store rw --tidy --caps default+net_admin' \
+    "${repo}/tests/scripts/instance_steps.bats"
 }
 
 # Makes the folders of a helper-size tree and a file of the given number of
@@ -941,65 +803,59 @@ helper_lines() {
   [[ "$(grep -c -x -e "-I${display}" "${BATS_TEST_TMPDIR}/args")" -eq 3 ]]
 }
 
-# Stands in for Docker in the trim tests: it logs each container's command
-# line, fails the tests' container (names `_test`) with TESTS_STATUS and the
-# trim's with TRIM_STATUS.
-stand_in_docker_for_trim() {
+# Stands in for Instance's steps in the trim tests: it logs each step's kind
+# and command, fails the tests' step (the one whose script runs `_test`) with
+# TESTS_STATUS and the store step's trim with TRIM_STATUS, with the cap
+# reaching only the steps that carry it.
+stand_in_steps_for_trim() {
   # shellcheck disable=SC2329 # The gate's functions call it.
-  docker() {
-    [[ "$1" != image ]] || {
-      echo sha256:fake-image
-      return
-    }
-    printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/docker.log"
+  instance::step() {
+    printf '%s\n' "$*" >>"${BATS_TEST_TMPDIR}/steps.log"
     case "$*" in
-      *" trim"*) return "${TRIM_STATUS:-0}" ;;
+      store*" trim") return "${TRIM_STATUS:-0}" ;;
       *_test*) return "${TESTS_STATUS:-0}" ;;
       *) ;;
     esac
   }
+  # shellcheck disable=SC2329 # The gate's functions call it.
+  instance::image_id() { echo sha256:fake-image; }
 }
 
-# Covers: shared-store R34
-@test "the gate's tests end by trimming the store, with the store writable" {
+# Covers: shared-store R34; two-instances R5
+@test "the gate's tests end by trimming the store, as a store step, which has the store writable" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
-  stand_in_docker_for_trim
+  stand_in_steps_for_trim
 
   run unit_tests
 
   [[ "${status}" -eq 0 ]]
-  # The tests' own script spans lines, so the calls are the lines that start one.
-  [[ "$(grep -c '^run ' "${BATS_TEST_TMPDIR}/docker.log")" -eq 2 ]]
-  mapfile -t calls < <(grep '^run ' "${BATS_TEST_TMPDIR}/docker.log")
-  [[ "${calls[0]}" == *" -v myfoss-os-store:/store "* ]]
-  [[ "${calls[1]}" == *" -v myfoss-os-store:/store "* ]]
-  [[ "${calls[1]}" != *myfoss-os-store:/store:ro* ]]
-  [[ "${calls[1]}" == *" /opt/solibre-python/bin/python -m tools.store --store /store trim" ]]
-  [[ "$(grep -n '_test' "${BATS_TEST_TMPDIR}/docker.log" | head -n1 | cut -d: -f1)" -lt "$(grep -n ' trim$' "${BATS_TEST_TMPDIR}/docker.log" | cut -d: -f1)" ]]
+  # The tests' own script spans lines, so the steps are the lines that start one.
+  [[ "$(grep -c '^obj \|^store ' "${BATS_TEST_TMPDIR}/steps.log")" -eq 2 ]]
+  mapfile -t calls < <(grep '^obj \|^store ' "${BATS_TEST_TMPDIR}/steps.log")
+  [[ "${calls[0]}" == obj\ * ]]
+  [[ "${calls[1]}" == 'store -- /opt/solibre-python/bin/python -m tools.store --store /store trim' ]]
+  [[ "$(grep -n '_test' "${BATS_TEST_TMPDIR}/steps.log" | head -n1 | cut -d: -f1)" -lt "$(grep -n ' trim$' "${BATS_TEST_TMPDIR}/steps.log" | cut -d: -f1)" ]]
 }
 
 # Covers: shared-store R34
 @test "the gate's tests trim the store when they fail, and keep their own status" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
-  stand_in_docker_for_trim
+  stand_in_steps_for_trim
   TESTS_STATUS=3
 
   run unit_tests
 
   [[ "${status}" -eq 3 ]]
-  [[ "$(grep -c ' trim$' "${BATS_TEST_TMPDIR}/docker.log")" -eq 1 ]]
+  [[ "$(grep -c ' trim$' "${BATS_TEST_TMPDIR}/steps.log")" -eq 1 ]]
 }
 
 # Covers: shared-store R33, R34
 @test "a trim that fails fails the gate's tests that passed, with the trim's status" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
-  stand_in_docker_for_trim
+  stand_in_steps_for_trim
   TRIM_STATUS=2
 
   run unit_tests
@@ -1008,17 +864,16 @@ stand_in_docker_for_trim() {
 }
 
 # Covers: shared-store R33
-@test "SOLIBRE_STORE_CAP_GB reaches the container, only when it is set" {
+@test "SOLIBRE_STORE_CAP_GB reaches the step, only when it is set" {
   cd "${repo}"
   eval "${real_dev_obj}"
-  set_names
-  stand_in_docker_for_trim
+  stand_in_steps_for_trim
 
   unset SOLIBRE_STORE_CAP_GB
   run unit_tests
-  [[ "$(cat "${BATS_TEST_TMPDIR}/docker.log")" != *SOLIBRE_STORE_CAP_GB* ]]
+  [[ "$(cat "${BATS_TEST_TMPDIR}/steps.log")" != *SOLIBRE_STORE_CAP_GB* ]]
 
-  : >"${BATS_TEST_TMPDIR}/docker.log"
+  : >"${BATS_TEST_TMPDIR}/steps.log"
   SOLIBRE_STORE_CAP_GB=7 run unit_tests
-  [[ "$(grep -c ' -e SOLIBRE_STORE_CAP_GB ' "${BATS_TEST_TMPDIR}/docker.log")" -eq 2 ]]
+  [[ "$(grep -c -e '--env SOLIBRE_STORE_CAP_GB=7 ' "${BATS_TEST_TMPDIR}/steps.log")" -eq 2 ]]
 }

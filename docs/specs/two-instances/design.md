@@ -335,11 +335,13 @@ Alternatives considered:
   `scripts/scan-dev-image` (flow 15). Rule `docker-call` holds them to it.
   `scripts/gate-folder.sh` prints `build/obj/tests/gate` for every suffix
   (R44), and `scripts/checkout-id.sh`, its only user, goes with its tests.
-  `scripts/check-file` opens with `instance::open command --if-running`
-  and runs its `plain` steps only when that succeeds; otherwise every file
-  passes, as with no image today, so a write hook never builds an image,
-  creates an instance or builds a seed tree, and takes one `docker exec`
-  a check, as the gate container's `dev` did.
+  `scripts/check-file` opens with `instance::open command`, which makes
+  the checkout's instance run as any command does, and runs its checks as
+  `plain` steps, one `docker exec` each, as the gate container's `dev`
+  did. A file is never passed unchecked: an instance that cannot be opened
+  fails the run with Instance's message. `instance::open command
+  --if-running` stays in Instance for a caller that must create nothing;
+  none uses it now.
   `scripts/cleanup.sh` loses its container sweep and volume list, as no
   run makes either; `scripts/container-name.sh`, `scripts/tree-volume.sh`
   and `scripts/migrate-store` go, with their tests (R35).
@@ -1020,3 +1022,6 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-04 | Instance (`shared`, `scan_image`, close), Step sandbox (`end-run`) | A shell's shared calls run in the cgroup of its own hold id, not the run's, so a joined command's calls end with it; `instance::shared` also takes `--stdin` and `--store-writer`; `end-run` removes `/var/tmp/solibre/<id>`, which is how close and reaping remove the shared scratch folders; the shared functions are in `internal/calls.bash` | Building batch 5 (the joined commands of a run are not the run's owner) |
 | 2026-12-04 | Instance (flow 7, Run handle) | The vendor fill's marker is in the owner's host folder, which the Run handle carries to commands that join; the fill is in `internal/vendor.bash` | Building batch 5 |
 | 2026-12-04 | Instance (flow 1, 8, 9) | A new work volume is made, with its seed settled, by the checkout's `before_make`, before the `image` hold, which no seed build spans; the seeds are in `internal/seeds.bash`, the image collection and `publish_rootfs` in `internal/images.bash`; the seed step runs under the requesting shell's id; an unlistable Store counts as no seed tree | Building batch 5 |
+| 2026-12-05 | Interfaces (the callers), Instance (`open command --if-running`) | `scripts/check-file` opens with `instance::open command` and never passes a file unchecked, where it passed every file when no instance ran; `--if-running` has no caller | The brief's must-fix for batch 6 (an unattended decision: it keeps to the task's goal of checking through the checkout's instance) |
+| 2026-12-05 | Interfaces (the image builder) | `scripts/build-image.sh --check` runs docker's build checks on the context it makes and builds nothing, so the gate's `dockerfile build checks` runs no docker command itself (rule `docker-call`) | Building batch 6 |
+| 2026-12-05 | Interfaces (the callers) | `scripts/check-file` follows ShellCheck source directives through any number of files, as the gate lints every file, so a file that sources Instance's library is linted with its internals | Building batch 6 |
