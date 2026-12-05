@@ -762,6 +762,32 @@ unit_tests() {
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${all}" "${image_id}"
 }
 
+# Runs the host's half of the sandbox tests (two-instances R25): the bats-core
+# of the host runs tests/host, which start the image's sandbox tests in the
+# checkout's container and in the shared one, by one docker exec each. With no
+# bats on the PATH the check fails and says how to get it; the other checks
+# go on.
+# Globals:
+#   INSTANCE_CONTAINER, SHARED_CONTAINER
+sandbox_tests() {
+  if ! command -v bats >/dev/null 2>&1; then
+    printf 'bats-core not found: brew install bats-core\n'
+    return 1
+  fi
+  SOLIBRE_INSTANCE_CONTAINER="${INSTANCE_CONTAINER}" \
+    SOLIBRE_SHARED_CONTAINER="${SHARED_CONTAINER}" bats tests/host
+}
+
+# Succeeds when this run runs the sandbox check: a full run, which is also what
+# check-all and the audit run, or --only naming it. The commit's run and the
+# static run never do.
+# Globals:
+#   GATE_MODE, ONLY_CHECK
+runs_sandbox_tests() {
+  [[ "${GATE_MODE}" == all ]] || return 1
+  [[ -z "${ONLY_CHECK}" || "${ONLY_CHECK}" == sandbox ]]
+}
+
 # Runs the Dockerfile's build checks, through the image builder, which makes no
 # image of it and is the one place that runs docker build.
 # Globals:
@@ -1155,6 +1181,11 @@ main() {
   # its close, registered with the cleanup library, ends the run's steps on
   # every way out.
   instance::open run || exit
+  # The sandbox check starts tests in the shared container too, which a run
+  # of a checkout that already has its instance may not have opened.
+  if runs_sandbox_tests; then
+    instance::open shared || exit
+  fi
   # Every run lints every C++ host source, so its clean keys are its
   # checkout's whole list (shared-tidy-cache R2).
   TIDY_OWNER="$(tidy_owner)"
@@ -1488,6 +1519,9 @@ main() {
   check 'sandbox imports' dev_obj make -s _sandbox-imports
   if runs_unit_tests; then
     check 'tests' unit_tests
+  fi
+  if runs_sandbox_tests; then
+    check 'sandbox' sandbox_tests
   fi
   finish_background
   step::print_slowest
