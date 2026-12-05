@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import tarfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -172,3 +173,48 @@ def test_a_seed_command_that_is_unknown_is_a_usage_error(
 ) -> None:
     assert main(["--store", str(tmp_path), "seed", "bake"]) == 2
     assert capsys.readouterr().err.startswith("store: usage: seed prepare")
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ["seed"],
+        ["seed", "list", "x"],
+        ["seed", "prune", "--keep"],
+        ["seed", "prune", "--drop", COMMIT],
+        ["seed", "prepare"],
+        ["seed", "publish"],
+        ["seed", "abandon", "x"],
+    ],
+)
+def test_a_seed_command_with_the_wrong_arguments_is_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], words: list[str]
+) -> None:
+    assert main(["--store", str(tmp_path), *words]) == 2
+    assert capsys.readouterr().err.startswith("store: usage: seed prepare")
+
+
+def test_each_seed_command_reaches_its_own_operation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[str, tuple[object, ...]]] = []
+
+    def record(name: str) -> Callable[..., None]:
+        def call(store: Path, *args: object) -> None:
+            calls.append((name, (store, *args)))
+
+        return call
+
+    for name in ("prepare", "publish", "abandon"):
+        monkeypatch.setattr(seeds, f"seed_{name}", record(name))
+    store = ["--store", str(tmp_path)]
+
+    assert main([*store, "seed", "prepare", COMMIT]) == 0
+    assert main([*store, "seed", "publish", COMMIT]) == 0
+    assert main([*store, "seed", "abandon"]) == 0
+
+    assert [(name, args[:2]) for name, args in calls] == [
+        ("prepare", (tmp_path, COMMIT)),
+        ("publish", (tmp_path, COMMIT)),
+        ("abandon", (tmp_path,)),
+    ]

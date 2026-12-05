@@ -44,6 +44,7 @@ drop_tidy_owner() {
 # an audit or check-all tree.
 is_child_worktree() {
   local kind
+  # instance_context prints the root, the name, the kind, then the tree path.
   kind="$(
     INSTANCE_SCRIPTS=scripts
     # shellcheck source=scripts/instance-name.sh

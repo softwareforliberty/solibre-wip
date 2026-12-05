@@ -231,8 +231,8 @@ volume's `gate/` folder. A **child worktree**, a folder named
 uses its parent checkout's instance the same way, with the `audit/` or
 `check-all/` folder. Do not run gates or steps in the parent checkout while an
 audit or check-all child runs: the child's view of the parent's `obj/` goes
-stale when that changes underneath it. Any other worktree, such as `.vibes/workers/<k>`, is a
-checkout with an instance of its own. Every checkout's gate test folder is
+stale when that changes underneath it. Any other worktree, such as
+`.vibes/workers/<k>`, is a checkout with an instance of its own. Every checkout's gate test folder is
 `build/obj/tests/gate`.
 
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by

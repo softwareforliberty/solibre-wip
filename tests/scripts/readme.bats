@@ -7,6 +7,13 @@ setup() {
   source scripts/instance-name.sh
 }
 
+# Covers: two-instances R14
+@test "the README warns against running gates or steps in the parent while an audit or check-all child runs" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+  [[ "${text}" == *"Do not run gates or steps in the parent checkout while an audit or check-all child runs"* ]]
+}
+
 # Covers: gate-speed-2 R16
 @test "the README and the gate say a static run runs the static bats files and no unit test" {
   grep -q 'runs every check and the static bats files, but no' README.md

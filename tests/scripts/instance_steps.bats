@@ -35,7 +35,7 @@ options_of() {
   printf '%s\n' "${line% -- true}"
 }
 
-# Covers: two-instances R5, R20, R21, R22, R23
+# Covers: two-instances R5, R20, R21, R22, R23, R28
 @test "each kind is one exec of the sandbox with the kind's mounts, capabilities, user and limits" {
   local -a want=(
     "plain|--os rw"

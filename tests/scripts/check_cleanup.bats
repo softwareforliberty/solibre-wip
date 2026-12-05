@@ -73,15 +73,32 @@ setup() {
 }
 
 # Covers: two-instances R32
-@test "in a child worktree its view is emptied, and nothing is asked of the shared instance, which could build an image" {
+@test "in an audit or check-all child worktree its view is emptied, and nothing is asked of the shared instance, which could build an image" {
+  local kind
+  mkdir -p "${main_checkout}/.vibes/task"
+  for kind in audit check-all; do
+    git -C "${main_checkout}" worktree add -q --detach \
+      "${main_checkout}/.vibes/task/${kind}"
+    cd "${main_checkout}/.vibes/task/${kind}"
+    rm -f "${calls}"
+
+    run main
+
+    [[ "${status}" -eq 0 ]]
+    [[ "$(cat "${calls}")" == empty-view ]]
+  done
+}
+
+# Covers: two-instances R32
+@test "a child worktree whose view cannot be emptied fails the cleanup" {
   mkdir -p "${main_checkout}/.vibes/task"
   git -C "${main_checkout}" worktree add -q --detach \
     "${main_checkout}/.vibes/task/audit"
   cd "${main_checkout}/.vibes/task/audit"
 
-  run main
+  INSTANCE_STATUS=1 run main
 
-  [[ "${status}" -eq 0 ]]
+  [[ "${status}" -ne 0 ]]
   [[ "$(cat "${calls}")" == empty-view ]]
 }
 
