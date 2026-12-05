@@ -172,6 +172,13 @@ make_in() {
   [[ ! -e "${work}/linked/build" ]]
 }
 
+# Covers: two-instances R5, R33
+@test "no recipe of the Makefile runs docker, so none creates or removes a container, a volume or an image" {
+  run grep -nE '^	[^#].*(^|[^[:alnum:]_./-])docker[[:space:]]' Makefile
+
+  [[ "${status}" -eq 1 ]]
+}
+
 # Covers: shared-store R14; two-instances R30
 @test "distclean removes what clean removes, and never the store or a vendor folder" {
   local tree

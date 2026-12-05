@@ -1,12 +1,12 @@
 Rule: only Instance and the image builder call docker
 Fails with: ==> only Instance and the image builder call docker failed (
 Reads: scripts/check-lines.sh
-diff --git a/scripts/gate-folder.sh b/scripts/gate-folder.sh
-index 2dc67ec1..785935ac 100755
---- a/scripts/gate-folder.sh
-+++ b/scripts/gate-folder.sh
-@@ -30,3 +30,4 @@ main() {
- }
- 
- main "$@"
+diff --git a/scripts/prune-checkouts.sh b/scripts/prune-checkouts.sh
+index 6a07f667..14a36c51 100755
+--- a/scripts/prune-checkouts.sh
++++ b/scripts/prune-checkouts.sh
+@@ -296,3 +296,4 @@ main() {
+ # shellcheck disable=SC2119 # No suffix: no containers here.
+ cleanup_init
+ run_timed prune-checkouts main "$@"
 +docker volume rm some-volume

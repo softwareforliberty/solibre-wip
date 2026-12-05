@@ -211,3 +211,54 @@ have_instance() {
   [[ ! -d "${fake}/c/${container}" && ! -d "${fake}/v/${container}" ]]
   [[ -d "${fake}/c/${SHARED_CONTAINER}" && -d "${fake}/v/${STORE_VOLUME}" ]]
 }
+
+# Covers: two-instances R31, R6
+@test "remove-checkout says R6's line for each thing it could not remove, fails, and removes the other" {
+  have_instance
+
+  FAKE_RM_FAILS="${container}" cli remove-checkout "${name}"
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${stderr}" == "cleanup: could not remove ${container}" ]]
+  [[ -d "${fake}/c/${container}" && -d "${fake}/v/${container}" ]]
+}
+
+# Covers: two-instances R31
+@test "prune-seeds prints and removes each seed tree no work volume is labelled with, and keeps the rest" {
+  have_instance
+  have_volume "${container}" "${checkout}" 1111111111111111111111111111111111111111
+  have_volume "${NAME_PREFIX}-none-abcdef" "${work}/nowhere" none
+
+  FAKE_SEEDS=$'1111111111111111111111111111111111111111\n2222222222222222222222222222222222222222' \
+    cli prune-seeds
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == 'seed 2222222222222222222222222222222222222222' ]]
+  [[ -n "$(logged 'exec .* seed prune --keep 1111111111111111111111111111111111111111$')" ]]
+}
+
+# Covers: two-instances R31
+@test "prune-seeds --dry-run prints the same and removes none" {
+  have_instance
+  have_volume "${container}" "${checkout}" 1111111111111111111111111111111111111111
+
+  FAKE_SEEDS=$'1111111111111111111111111111111111111111\n2222222222222222222222222222222222222222' \
+    cli prune-seeds --dry-run
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == 'seed 2222222222222222222222222222222222222222' ]]
+  [[ -z "$(logged 'seed prune')" ]]
+}
+
+# Covers: two-instances R31
+@test "prune-seeds with nothing to remove prints nothing, and a bad option is a usage error" {
+  have_instance
+
+  cli prune-seeds
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+
+  cli prune-seeds --nope
+  [[ "${status}" -eq 2 ]]
+}

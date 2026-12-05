@@ -337,17 +337,27 @@ _instance::ensure_checkout() {
 }
 
 # Removes a checkout instance's container and volume, refusing the shared
-# instance's names and any name Docker names does not form.
+# instance's names and any name Docker names does not form. A thing that is
+# still there afterwards is reported as shared-store R6 words it, once, and
+# fails the call; one that was never there is no failure.
 # Arguments:
 #   The checkout name.
+# Returns:
+#   1 when the name is refused or a removal failed.
 _instance::remove_checkout() {
-  local name
+  local name status=0
   name="$(instance_container "$1")"
   [[ "${name}" != "${SHARED_CONTAINER}" && "${name}" != "${STORE_VOLUME}" ]] \
     || return 1
   [[ "${name}" =~ ^${NAME_PREFIX}-[a-z0-9][a-z0-9-]*$ ]] || return 1
-  docker container rm -f "${name}" >/dev/null 2>&1 || true
-  docker volume rm "${name}" >/dev/null 2>&1 || true
+  docker container rm -f "${name}" >/dev/null 2>&1 \
+    || ! docker container inspect "${name}" >/dev/null 2>&1 \
+    || status=1
+  docker volume rm "${name}" >/dev/null 2>&1 \
+    || ! docker volume inspect "${name}" >/dev/null 2>&1 \
+    || status=1
+  ((status == 0)) || printf 'cleanup: could not remove %s\n' "${name}" >&2
+  return "${status}"
 }
 
 # Prints each container and volume of the project: its kind, its name and the

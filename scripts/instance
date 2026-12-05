@@ -5,6 +5,7 @@
 # scripts/lib/instance/instance.bash, but for those that need no instance to
 # run, which open nothing: remove, empty-view, vendor-in-use, floor-df,
 # project-names and remove-checkout. Listing and removing create none.
+# prune-seeds opens the shared instance alone.
 #
 # Usage: scripts/instance step <kind> [--tty] [--stdin] [--env <k>=<v>]...
 #          [--tmp <bytes>[,exec]] -- <command>...
@@ -19,6 +20,7 @@
 #        scripts/instance floor-df
 #        scripts/instance sandbox-tests [<option>...]
 #        scripts/instance project-names
+#        scripts/instance prune-seeds [--dry-run]
 #        scripts/instance remove-checkout <checkout name>
 #
 # The exit status of step is the command's; floor-df's is 3 when no instance
@@ -37,7 +39,7 @@ source "${SCRIPTS_DIR}/lib/instance/instance.bash"
 # Prints the usage on stderr.
 usage() {
   printf 'usage: instance %s\n' \
-    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|sandbox-tests|project-names|remove-checkout' \
+    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|sandbox-tests|project-names|prune-seeds|remove-checkout' \
     >&2
 }
 
@@ -65,6 +67,7 @@ main() {
       instance::sandbox_tests "$@"
       ;;
     project-names) instance::project_names ;;
+    prune-seeds) instance::prune_seeds "$@" ;;
     remove-checkout)
       if (($# != 1)); then
         usage

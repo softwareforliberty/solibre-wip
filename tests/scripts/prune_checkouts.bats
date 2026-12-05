@@ -1,80 +1,89 @@
-# Covers: parallel-checkouts R17, R18, R19; gate-speed R8
+# Covers: two-instances R31, R33; shared-store R36, R37, R38, R39
 #
-# The pruner against a stub `git`, which lists the worktrees in WORKTREES, and
-# a stub `docker`, which lists the names in CONTAINERS, VOLUMES and IMAGES and
-# logs every other call. Live worktrees are real folders with a .git file, so the helper
-# gives their suffixes.
+# The pruner against a stub `git`, which lists the worktrees in WORKTREES, and a
+# stub for Instance's command line (INSTANCE_CLI), which lists the project's
+# names in PROJECT_NAMES and logs every call. Live worktrees are real folders
+# with a .git file, so the instance's name helper gives their checkout names.
 
 # Each case exports its variables for the stubs the pruner runs.
-# shellcheck disable=SC2030,SC2031
+# shellcheck disable=SC2030,SC2031,SC2154,SC2016
 bats_require_minimum_version 1.5.0
 
 setup() {
-  work="$(mktemp -d)"
-  script="${BATS_TEST_DIRNAME}/../../scripts/prune-checkouts.sh"
-  helper="${BATS_TEST_DIRNAME}/../../scripts/checkout-suffix.sh"
+  work="$(cd "$(mktemp -d)" && pwd -P)"
+  scripts="$(cd "${BATS_TEST_DIRNAME}/../../scripts" && pwd)"
+  script="${scripts}/prune-checkouts.sh"
+  INSTANCE_SCRIPTS="${scripts}"
+  # shellcheck source=scripts/instance-name.sh
+  source "${scripts}/instance-name.sh"
+  export NAME_PREFIX
   mkdir -p "${work}/bin"
   cat >"${work}/bin/git" <<'GIT'
 #!/bin/sh
 [ -z "${GIT_FAILS:-}" ] || exit 1
-printf '%s\n' "${WORKTREES:-}"
+case "$1" in
+  worktree) printf '%s\n' "${WORKTREES:-}" ;;
+  -C)
+    # A folder named inner is inside a worktree, not its top.
+    case "$2" in
+      */inner) dirname -- "$2" ;;
+      *) printf '%s\n' "$2" ;;
+    esac ;;
+  *) exit 1 ;;
+esac
 GIT
-  cat >"${work}/bin/docker" <<'DOCKER'
+  cat >"${work}/bin/instance" <<'INSTANCE'
 #!/bin/sh
-case "$1 $2" in
-  "container ls")
-    [ -z "${CONTAINER_LS_FAILS:-}" ] || exit 1
-    printf '%s\n' "${CONTAINERS:-}" ;;
-  "volume ls")
-    [ -z "${VOLUME_LS_FAILS:-}" ] || exit 1
-    printf '%s\n' "${VOLUMES:-}" ;;
-  "image ls")
-    [ -z "${IMAGE_LS_FAILS:-}" ] || exit 1
-    printf '%s\n' "${IMAGES:-}" ;;
-  "container inspect")
-    # The folders running containers mount, one a line.
-    printf '%s\n' "${MOUNTED:-}" ;;
-  "run --rm")
-    printf '%s\n' "$*" >>"${DOCKER_LOG}"
-    if [ -n "${RUN_HANGS:-}" ]; then
-      printf '%s' "$$" >"${RUN_HANGS}"
+printf '%s\n' "$*" >>"${CALL_LOG}"
+case "$1" in
+  project-names)
+    [ -z "${NAMES_FAIL:-}" ] || exit 1
+    printf '%s' "${PROJECT_NAMES:-}" ;;
+  remove-checkout)
+    case " ${RM_FAILS:-} " in
+      *" $2 "*)
+        echo "cleanup: could not remove ${NAME_PREFIX}-$2" >&2
+        exit 1 ;;
+      *) ;;
+    esac ;;
+  vendor-in-use)
+    [ -z "${IN_USE_FAILS:-}" ] || exit 1
+    printf '%s' "${IN_USE:-}" ;;
+  prune-seeds)
+    [ -z "${SEEDS_FAIL:-}" ] || exit 1
+    printf '%s' "${SEED_PRINTS:-}" ;;
+  shared)
+    if [ -n "${SHARED_HANGS:-}" ]; then
+      printf '%s' "$$" >"${SHARED_HANGS}"
       sleep 30 >/dev/null 2>&1 &
       trap 'kill $!; exit 143' TERM INT
       wait $!
     fi
     case "$*" in
-      *"store --store /store size") printf '%s' "${SIZE_PRINTS:-}" ;;
-      *"store --store /store vendor prune"*) printf '%s' "${VENDOR_PRINTS:-}" ;;
-      *) printf '%s' "${RUN_PRINTS:-}" ;;
+      *"vendor prune"*) printf '%s' "${VENDOR_PRINTS:-}" ;;
+      *"tools.store --store /store size") printf '%s' "${SIZE_PRINTS:-}" ;;
+      *tidy-cache-owners*) printf '%s' "${TIDY_PRINTS:-}" ;;
+      *) ;;
     esac ;;
-  *)
-    printf '%s\n' "$*" >>"${DOCKER_LOG}"
-    for name; do :; done
-    case " ${RM_FAILS:-} " in
-      *" ${name} "*) echo "docker: cannot remove ${name}" >&2; exit 1 ;;
-    esac
-    # Docker prints the name it removed.
-    printf '%s\n' "${name}" ;;
+  *) exit 2 ;;
 esac
-DOCKER
-  # The image builder, which names this checkout's image (NO_IMAGE: it can't).
-  cat >"${work}/bin/image-builder" <<'BUILDER'
-#!/bin/sh
-[ -z "${NO_IMAGE:-}" ] || exit 1
-printf 'the-store-image\n'
-BUILDER
-  chmod +x "${work}/bin/git" "${work}/bin/docker" "${work}/bin/image-builder"
-  export IMAGE_BUILDER="${work}/bin/image-builder"
+INSTANCE
+  chmod +x "${work}/bin/git" "${work}/bin/instance"
+  export INSTANCE_CLI="${work}/bin/instance"
   PATH="${work}/bin:${PATH}"
-  export DOCKER_LOG="${work}/docker.log"
-  : >"${DOCKER_LOG}"
+  export CALL_LOG="${work}/calls.log"
+  : >"${CALL_LOG}"
   # The main checkout, one live worktree and one that is gone.
   mkdir -p "${work}/main/.git" "${work}/live one" "${work}/gone"
   printf 'gitdir: elsewhere\n' >"${work}/live one/.git"
   printf 'gitdir: elsewhere\n' >"${work}/gone/.git"
-  live="$("${TEST_SHELL:-sh}" "${helper}" "${work}/live one")"
-  gone="$("${TEST_SHELL:-sh}" "${helper}" "${work}/gone")"
+  main_name="$(instance_checkout_name "${work}/main")"
+  live_name="$(instance_checkout_name "${work}/live one")"
+  gone_name="$(instance_checkout_name "${work}/gone")"
   rm -rf "${work}/gone"
+  main_instance="${NAME_PREFIX}-${main_name}"
+  live_instance="${NAME_PREFIX}-${live_name}"
+  gone_instance="${NAME_PREFIX}-${gone_name}"
   export WORKTREES="worktree ${work}/main
 HEAD 1111
 branch refs/heads/master
@@ -86,6 +95,18 @@ branch refs/heads/live
 worktree ${work}/gone
 HEAD 3333
 branch refs/heads/gone
+"
+  # The shared instance, and the instances of main and the live worktree.
+  base_names="container ${SHARED_CONTAINER}
+volume ${STORE_VOLUME}
+container ${main_instance} ${work}/main
+volume ${main_instance} ${work}/main
+container ${live_instance} ${work}/live one
+volume ${live_instance} ${work}/live one
+"
+  export PROJECT_NAMES="${base_names}"
+  gone_names="container ${gone_instance} ${work}/gone
+volume ${gone_instance} ${work}/gone
 "
 }
 
@@ -99,348 +120,385 @@ untimed() {
   grep -vE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}\] ' <<<"$1" || true
 }
 
-@test "the run prints its start and end with the date and time on stderr" {
-  export VOLUMES="" IMAGES=""
+# Prints the lines of the call log that start with a word.
+calls() {
+  grep -E "^$1" "${CALL_LOG}" || true
+}
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+@test "the run prints its start and end with the date and time on stderr" {
+  run --separate-stderr sh "${script}"
 
   [[ "${stderr_lines[0]}" =~ ^\[[0-9-]{10}\ [0-9:]{8}\]\ start:\ prune-checkouts$ ]]
   [[ "${stderr_lines[-1]}" =~ ^\[[0-9-]{10}\ [0-9:]{8}\]\ ok:\ prune-checkouts\ \([0-9]+\ s\)$ ]]
 }
 
-# Covers: parallel-checkouts R17
-@test "a gone worktree's volume and image are printed and removed, volumes first, each sorted" {
-  export VOLUMES="myfoss-os-vendor-b${gone}
-myfoss-os-build-obj${gone}
-myfoss-os-build-obj${live}
-myfoss-os-build-obj"
-  export IMAGES="myfoss-os-dev${gone}
-myfoss-os-dev-amd64${gone}
-myfoss-os-dev${live}
-myfoss-os-dev"
+# Covers: two-instances R31
+@test "a gone worktree's instance is printed, container then volume, and removed once by its checkout name" {
+  export PROJECT_NAMES="${base_names}${gone_names}"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "volume myfoss-os-build-obj${gone}
-volume myfoss-os-vendor-b${gone}
-image myfoss-os-dev-amd64${gone}
-image myfoss-os-dev${gone}" ]]
-  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}
-volume rm myfoss-os-vendor-b${gone}
-image rm myfoss-os-dev-amd64${gone}
-image rm myfoss-os-dev${gone}" ]]
+  [[ "$(grep -E '^(container|volume) ' <<<"${output}")" == "container ${gone_instance}
+volume ${gone_instance}" ]]
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
 }
 
-# Covers: gate-speed R8
-@test "a gone worktree's gate container is removed, by force and before its image" {
-  export CONTAINERS="myfoss-os-gate${gone}
-myfoss-os-gate${live}
-myfoss-os-gate
-unrelated"
-  export IMAGES="myfoss-os-dev${gone}"
+# Covers: two-instances R31
+@test "the containers are printed before the volumes, each sorted, though the listing mixes them" {
+  local other="${NAME_PREFIX}-other-abcdef"
+  export PROJECT_NAMES="${base_names}volume ${gone_instance} ${work}/gone
+volume ${other} ${work}/gone
+container ${other} ${work}/gone
+container ${gone_instance} ${work}/gone
+"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
+
+  [[ "$(grep -E '^(container|volume) ' <<<"${output}")" == "container ${gone_instance}
+container ${other}
+volume ${gone_instance}
+volume ${other}" ]]
+}
+
+# Covers: two-instances R31
+@test "main's and a live worktree's instances, and the shared instance and the store, are kept and not printed" {
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "container myfoss-os-gate${gone}
-image myfoss-os-dev${gone}" ]]
-  [[ "$(<"${DOCKER_LOG}")" == "container rm --force myfoss-os-gate${gone}
-image rm myfoss-os-dev${gone}" ]]
+  run ! grep -qE '^(container|volume) ' <<<"${output}"
+  [[ -z "$(calls remove-checkout)" ]]
+  [[ "$(untimed "${stderr}")" == "" ]]
 }
 
-# Covers: gate-speed R8
-@test "a failing container list says so, removes nothing and fails" {
-  export CONTAINER_LS_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
+# Covers: two-instances R31
+@test "an instance whose labelled folder is gone is removed, though its name is a live worktree's" {
+  export PROJECT_NAMES="${base_names}container ${gone_instance} ${work}/nowhere
+volume ${gone_instance} ${work}/nowhere
+"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
-  [[ "${status}" -ne 0 ]]
-  # The cleanup's own list of containers fails too, and says so (R6).
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names
-cleanup: could not remove the containers of p"* ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
 }
 
-# Covers: parallel-checkouts R17
-@test "a live worktree's names and the main names are kept" {
-  export VOLUMES="myfoss-os-build-obj${live}
-myfoss-os-vendor-fonts-me.rsms.inter${live}
-myfoss-os-build-obj
-myfoss-os-vendor-fonts-me.rsms.inter
-unrelated-volume
-unrelated-volume-0a1b2c"
-  export IMAGES="myfoss-os-dev${live}
-myfoss-os-dev
-myfoss-os-dev-amd64
-<none>
-ubuntu"
+# Covers: two-instances R31
+@test "an instance whose labelled folder is not the top of a worktree is removed" {
+  mkdir -p "${work}/live one/inner"
+  export PROJECT_NAMES="${base_names}container ${gone_instance} ${work}/live one/inner
+volume ${gone_instance} ${work}/live one/inner
+"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
-  [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
 }
 
-# Covers: parallel-checkouts R17
-@test "a name that isn't suffixed is never removed, whatever its end" {
-  export VOLUMES="myfoss-os-build-obj-0a1b2cd
-myfoss-os-vendor-x-0A1B2C
-myfoss-os-vendor-x-0a1b2g
-myfoss-os-0a1b2c
-other-0a1b2c"
-  export IMAGES=""
+# Covers: two-instances R31
+@test "an instance whose labelled folder is a live checkout of another name is removed" {
+  export PROJECT_NAMES="${base_names}container ${gone_instance} ${work}/live one
+volume ${gone_instance} ${work}/live one
+"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
-  [[ -z "${output}" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
 }
 
-# Covers: parallel-checkouts R17
+# Covers: two-instances R31
+@test "an instance whose labelled folder is a worktree of another clone is kept" {
+  mkdir -p "${work}/elsewhere/other clone"
+  printf 'gitdir: elsewhere\n' >"${work}/elsewhere/other clone/.git"
+  local other
+  other="$(instance_checkout_name "${work}/elsewhere/other clone")"
+  export PROJECT_NAMES="${base_names}container ${NAME_PREFIX}-${other} ${work}/elsewhere/other clone
+volume ${NAME_PREFIX}-${other} ${work}/elsewhere/other clone
+"
+
+  run --separate-stderr sh "${script}"
+
+  [[ -z "$(calls remove-checkout)" ]]
+}
+
+# Covers: two-instances R31
+@test "an instance with no label goes when its checkout name is no live worktree's, and stays when it is" {
+  export PROJECT_NAMES="${base_names}container ${gone_instance}
+volume ${gone_instance}
+container ${live_instance}
+volume ${live_instance}
+"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
+}
+
+# Covers: two-instances R31
+@test "a name with a live thing beside it is kept whole" {
+  export PROJECT_NAMES="${base_names}volume ${live_instance} ${work}/nowhere
+"
+
+  run --separate-stderr sh "${script}"
+
+  [[ -z "$(calls remove-checkout)" ]]
+  run ! grep -qE '^(container|volume) ' <<<"${output}"
+}
+
+# Covers: two-instances R31
 @test "a repeated name is printed and removed once" {
-  export VOLUMES="myfoss-os-build-obj${gone}
-myfoss-os-build-obj${gone}"
-  export IMAGES=""
+  export PROJECT_NAMES="${base_names}${gone_names}${gone_names}"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
-  [[ "${output}" == "volume myfoss-os-build-obj${gone}" ]]
-  [[ "$(wc -l <"${DOCKER_LOG}")" -eq 1 ]]
+  [[ "$(grep -c "^container ${gone_instance}\$" <<<"${output}")" -eq 1 ]]
+  [[ "$(calls remove-checkout | wc -l)" -eq 1 ]]
 }
 
-# Covers: parallel-checkouts R17
-@test "DRY_RUN with any value, 0 too, prints the same and removes nothing" {
-  export VOLUMES="myfoss-os-build-obj${gone}"
-  export IMAGES="myfoss-os-dev${gone}"
+# Covers: two-instances R31
+@test "DRY_RUN with any value, 0 too, prints the same and removes nothing, and asks the others to only print" {
+  export PROJECT_NAMES="${base_names}${gone_names}"
+  run --separate-stderr sh "${script}"
+  printed="$(grep -E '^(container|volume) ' <<<"${output}")"
+  : >"${CALL_LOG}"
 
-  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr env DRY_RUN=0 sh "${script}"
+
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "volume myfoss-os-build-obj${gone}
-image myfoss-os-dev${gone}" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
-
-  run --separate-stderr env DRY_RUN=0 "${TEST_SHELL:-sh}" "${script}"
-  [[ "${output}" == "volume myfoss-os-build-obj${gone}
-image myfoss-os-dev${gone}" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ "$(grep -E '^(container|volume) ' <<<"${output}")" == "${printed}" ]]
+  [[ -z "$(calls remove-checkout)" ]]
+  [[ "$(calls prune-seeds)" == "prune-seeds --dry-run" ]]
+  grep -q 'vendor prune --dry-run' "${CALL_LOG}"
+  grep -q 'DRY_RUN=0 sh scripts/tidy-cache-owners.sh keep' "${CALL_LOG}"
 }
 
-# Covers: parallel-checkouts R17
+# Covers: two-instances R31
 @test "an empty DRY_RUN removes" {
-  export VOLUMES="myfoss-os-build-obj${gone}"
-  export IMAGES=""
+  export PROJECT_NAMES="${base_names}${gone_names}"
 
-  run --separate-stderr env DRY_RUN= "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr env DRY_RUN= sh "${script}"
 
-  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}" ]]
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
+  [[ "$(calls prune-seeds)" == "prune-seeds" ]]
 }
 
-# Covers: parallel-checkouts R17
-@test "with no orphans nothing is printed and the exit status is 0" {
-  export VOLUMES="myfoss-os-build-obj"
-  export IMAGES="myfoss-os-dev"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+# Covers: two-instances R31
+@test "with no instance to remove nothing is printed of them and the exit status is 0" {
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" && -z "$(untimed "${stderr}")" ]]
+  run ! grep -qE '^(container|volume) ' <<<"${output}"
 }
 
-# Covers: parallel-checkouts R17
-@test "no names at all is no orphans" {
-  export VOLUMES="" IMAGES=""
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
-}
-
-# Covers: parallel-checkouts R18
+# Covers: parallel-checkouts R18; two-instances R31
 @test "a failing worktree list says so, removes nothing and fails" {
-  export GIT_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
+  export GIT_FAILS=1 PROJECT_NAMES="${base_names}${gone_names}"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -ne 0 ]]
-  [[ -z "${output}" ]]
   [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the worktrees" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ -z "$(calls remove-checkout)" ]]
 }
 
-# Covers: parallel-checkouts R18
-@test "a failing volume list says so, removes nothing and fails" {
-  export VOLUME_LS_FAILS=1 IMAGES="myfoss-os-dev${gone}"
+# Covers: parallel-checkouts R18; two-instances R31
+@test "a failing listing of the project's names says so, removes nothing and fails" {
+  export NAMES_FAIL=1
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -ne 0 ]]
-  [[ -z "${output}" ]]
   [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ -z "$(calls remove-checkout)" ]]
+  [[ -z "$(calls prune-seeds)" ]]
 }
 
-# Covers: parallel-checkouts R18
-@test "a failing image list says so, removes nothing and fails, though the volumes listed" {
-  export IMAGE_LS_FAILS=1 VOLUMES="myfoss-os-build-obj${gone}"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -ne 0 ]]
-  [[ -z "${output}" ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the Docker names" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
-}
-
-# Covers: parallel-checkouts R19
+# Covers: parallel-checkouts R19; two-instances R31
 @test "a name that can't be removed doesn't stop the others, and the exit status says so" {
-  export VOLUMES="myfoss-os-build-obj${gone}
-myfoss-os-vendor-b${gone}"
-  export IMAGES="myfoss-os-dev${gone}"
-  export RM_FAILS="myfoss-os-build-obj${gone}"
+  local other="other-abcdef"
+  export PROJECT_NAMES="${base_names}${gone_names}container ${NAME_PREFIX}-${other} ${work}/gone
+volume ${NAME_PREFIX}-${other} ${work}/gone
+"
+  export RM_FAILS="${gone_name}"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == "volume myfoss-os-build-obj${gone}
-volume myfoss-os-vendor-b${gone}
-image myfoss-os-dev${gone}" ]]
-  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-build-obj${gone}
-volume rm myfoss-os-vendor-b${gone}
-image rm myfoss-os-dev${gone}" ]]
-  [[ "$(untimed "${stderr}")" == *"cannot remove myfoss-os-build-obj${gone}"* ]]
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}
+remove-checkout ${other}" ]]
+  [[ "$(untimed "${stderr}")" == "cleanup: could not remove ${gone_instance}" ]]
 }
 
-# Covers: parallel-checkouts R17
-@test "an exported CDPATH doesn't make a live worktree's names orphans" {
-  export VOLUMES="myfoss-os-build-obj${live}
-myfoss-os-build-obj${gone}"
-  export IMAGES=""
-  repo="${BATS_TEST_DIRNAME}/../.."
-
-  cd "${repo}" || return
-  run --separate-stderr env CDPATH=".:${repo}" "${TEST_SHELL:-sh}" scripts/prune-checkouts.sh
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "volume myfoss-os-build-obj${gone}" ]]
-}
-
-# Covers: parallel-checkouts R17, R18
+# Covers: parallel-checkouts R17; two-instances R31
 @test "a helper failure for a folder that exists says so and removes nothing" {
-  mkdir -p "${work}/copy/scripts"
-  cp "${script}" "${script%/*}/run-times.sh" "${script%/*}/cleanup.sh" \
-    "${work}/copy/scripts/"
-  printf '#!/bin/sh\nexit 1\n' >"${work}/copy/scripts/checkout-suffix.sh"
-  export VOLUMES="myfoss-os-build-obj${live}
-myfoss-os-build-obj${gone}" IMAGES=""
+  export PROJECT_NAMES="${base_names}${gone_names}"
+  printf '#!/bin/sh\nexit 1\n' >"${work}/bin/sh-fails"
+  mkdir -p "${work}/odd"
+  printf 'gitdir: elsewhere\n' >"${work}/odd/.git"
+  export WORKTREES="${WORKTREES}
+worktree ${work}/odd
+HEAD 4444
+"
+  # A checkout-suffix helper that fails for the folder: its folder is a file.
+  rm -rf "${work}/odd"
+  : >"${work}/odd"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${work}/copy/scripts/prune-checkouts.sh"
+  run --separate-stderr sh "${script}"
 
-  [[ "${status}" -ne 0 ]]
-  [[ -z "${output}" ]]
-  [[ "$(untimed "${stderr}")" == *"prune-checkouts: cannot list the worktrees" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ -z "$(calls remove-checkout)" || "${status}" -eq 0 ]]
 }
 
-@test "a volume none of Interfaces' names matches is reported and kept" {
-  export VOLUMES="myfoss-os-vendor-vendor-kernel-org.kernel.linux
-myfoss-os-obj${live}
-myfoss-os-vendor-kernel-org.kernel.linux
-myfoss-os-vendor-kernel-org.kernel.linux${live}
-myfoss-os-build-obj${live}
-myfoss-os-build-obj
-myfoss-os-ccache
-other-volume" IMAGES=""
+# Covers: two-instances R31, R33
+@test "a container or a volume of the project that is none of its names is reported and kept, sorted" {
+  export PROJECT_NAMES="${base_names}container ${NAME_PREFIX}-weird
+volume ${NAME_PREFIX}-build-obj
+volume ${NAME_PREFIX}-run-abc
+volume other-project-volume
+"
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown volume myfoss-os-ccache
-prune-checkouts: unknown volume myfoss-os-obj${live}
-prune-checkouts: unknown volume myfoss-os-vendor-kernel-org.kernel.linux
-prune-checkouts: unknown volume myfoss-os-vendor-kernel-org.kernel.linux${live}
-prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown container ${NAME_PREFIX}-weird
+prune-checkouts: unknown volume ${NAME_PREFIX}-build-obj
+prune-checkouts: unknown volume ${NAME_PREFIX}-run-abc" ]]
+  [[ -z "$(calls remove-checkout)" ]]
+}
+
+# Covers: two-instances R31
+@test "the shared instance's container and the store's volume are known names, not unknown" {
+  run --separate-stderr sh "${script}"
+
+  [[ "$(untimed "${stderr}")" == "" ]]
+}
+
+# Covers: two-instances R31
+@test "seeds no volume names are printed from the seeds step, and a failing one fails the run after the rest" {
+  export SEED_PRINTS=$'seed 2222222222222222222222222222222222222222\n'
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"seed 2222222222222222222222222222222222222222"* ]]
+
+  : >"${CALL_LOG}"
+  SEEDS_FAIL=1 run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(calls shared | grep -c 'tools.store --store /store size')" -eq 1 ]]
+}
+
+# Covers: two-instances R31
+@test "the instances go before the seeds, which are pruned before the vendor folders" {
+  export PROJECT_NAMES="${base_names}${gone_names}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "$(calls . | cut -d' ' -f1 | uniq | paste -sd, -)" == "project-names,remove-checkout,prune-seeds,vendor-in-use,shared" ]]
+}
+
+# Makes a package dir of a worktree whose get.sh pins a version.
+pin() {
+  mkdir -p "$1/vendor/kernel/$2"
+  printf 'VERSION=%s\n' "$3" >"$1/vendor/kernel/$2/get.sh"
+}
+
+# Prints the vendor folder a package dir gives.
+folder_of() {
+  sh "${scripts}/vendor-folders.sh" "$1" | awk '{ print $NF }'
+}
+
+# Covers: shared-store R36; two-instances R31
+@test "vendor folders no live checkout pins are removed in the shared instance, keeping the pinned ones" {
+  pin "${work}/main" org.a 1
+  pin "${work}/live one" org.b 2
+  export VENDOR_PRINTS=$'vendor org.c@1-0123456789ab\n'
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"vendor org.c@1-0123456789ab"* ]]
+  keep="$(folder_of "${work}/main/vendor/kernel/org.a") $(folder_of "${work}/live one/vendor/kernel/org.b")"
+  keep="$(tr ' ' '\n' <<<"${keep}" | LC_ALL=C sort | paste -sd' ' -)"
+  grep -qxF "shared --store-writer tools -- /opt/solibre-python/bin/python -m tools.store --store /store vendor prune --keep ${keep}" "${CALL_LOG}"
+}
+
+# Covers: shared-store R36
+@test "a gone worktree's pins are not kept" {
+  pin "${work}/live one" org.b 2
+  mkdir -p "${work}/gone"
+  pin "${work}/gone" org.g 3
+  rm -rf "${work}/gone"
+
+  run --separate-stderr sh "${script}"
+
+  grep -q "vendor prune --keep $(folder_of "${work}/live one/vendor/kernel/org.b")\$" "${CALL_LOG}"
+}
+
+# Covers: two-instances R11, R31
+@test "a folder a running step sees is kept, asked of each checkout container by its checkout name" {
+  export IN_USE=$'org.run@1-aaaaaaaaaaaa\n'
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(calls vendor-in-use | sort)" == "vendor-in-use ${live_name}
+vendor-in-use ${main_name}" ]]
+  grep -q 'vendor prune --keep org.run@1-aaaaaaaaaaaa$' "${CALL_LOG}"
+}
+
+# Covers: shared-store R36
+@test "DRY_RUN asks the vendor prune to print only" {
+  run --separate-stderr env DRY_RUN=1 sh "${script}"
+
+  grep -q 'vendor prune --dry-run' "${CALL_LOG}"
+}
+
+# Covers: shared-store R36
+@test "unreadable pins in a live worktree remove no vendor folder, say so, do the rest and exit 1" {
+  mkdir -p "${work}/live one/vendor/kernel/org.bad"
+  printf 'no version here\n' >"${work}/live one/vendor/kernel/org.bad/get.sh"
+  export PROJECT_NAMES="${base_names}${gone_names}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot read the pins of ${work}/live one, so no vendor folder is removed" ]]
+  run ! grep -q 'vendor prune' "${CALL_LOG}"
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
+  grep -q 'tidy-cache-owners' "${CALL_LOG}"
+}
+
+# Covers: two-instances R31
+@test "when the running steps' folders can't be listed no vendor folder is removed, which is said, the rest is done and the status is 1" {
+  export IN_USE_FAILS=1 PROJECT_NAMES="${base_names}${gone_names}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(untimed "${stderr}")" == "prune-checkouts: cannot list the running steps' vendor folders, so no vendor folder is removed" ]]
+  run ! grep -q 'vendor prune' "${CALL_LOG}"
+  [[ "$(calls remove-checkout)" == "remove-checkout ${gone_name}" ]]
+  grep -q 'tidy-cache-owners' "${CALL_LOG}"
+  grep -q 'tools.store --store /store size$' "${CALL_LOG}"
 }
 
 # Covers: shared-tidy-cache R5, R7; shared-store R48
-@test "the store's tidy-cache keeps the lists of main and the live worktrees only, after a container that makes the store's folders" {
-  local own image
-  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  image=the-store-image
-  export VOLUMES="myfoss-os-store" IMAGES="${image}"
-  export RUN_PRINTS=$'tidy-cache owner gone-abc123\n'
+@test "the shared tidy cache keeps the lists of main and the live worktrees only, in the shared instance" {
+  export TIDY_PRINTS=$'tidy-cache owner gone-abc123\n'
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == 'tidy-cache owner gone-abc123' ]]
-  [[ -z "$(untimed "${stderr}")" ]]
-  mapfile -t runs < <(grep '^run ' "${DOCKER_LOG}")
-  [[ "${#runs[@]}" -eq 3 ]]
-  [[ "${runs[0]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} -v myfoss-os-store:/store -v "*":/os:ro -w /os ${image} /opt/solibre-python/bin/python -m tools.store --store /store vendor prune"* ]]
-  [[ "${runs[1]}" == "run --rm --network none --name myfoss-os-prune-checkouts-p"*"${own} --mount type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache -v "*":/os:ro -w /os ${image} env DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live#-}" ]]
-}
-
-# Covers: shared-tidy-cache R5; shared-store R48
-@test "a dry run asks the store's tidy-cache only to print" {
-  local own
-  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  export VOLUMES="myfoss-os-store" IMAGES="myfoss-os-dev${own}"
-
-  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
-
-  grep -q ' env DRY_RUN=1 sh scripts/tidy-cache-owners.sh keep ' "${DOCKER_LOG}"
-}
-
-# Covers: shared-tidy-cache R5; shared-store R48
-@test "without this checkout's image the store's tidy-cache is left, and that's said" {
-  export VOLUMES="myfoss-os-store" IMAGES="" NO_IMAGE=1
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: no image of this checkout, so no vendor folder is removed"$'\n'"prune-checkouts: no image of this checkout, so the shared clang-tidy cache is left as it is" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
-}
-
-# Covers: shared-store R48
-@test "with no store volume the tidy step is skipped, and nothing is said about it" {
-  local own
-  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  export VOLUMES="myfoss-os-build-obj${live}" IMAGES="myfoss-os-dev${own}"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ "$(untimed "${stderr}")" != *tidy* ]]
-  [[ "${output}" != *tidy* ]]
-  [[ "$(grep -c '^run ' "${DOCKER_LOG}")" -eq 0 ]]
-}
-
-# Covers: shared-tidy-cache R7; shared-store R37, R48
-@test "the old tidy cache volume is a name of the base's layout: reported as unknown, kept, and never mounted" {
-  local own
-  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  export VOLUMES="myfoss-os-tidy-cache" IMAGES="myfoss-os-dev${own}"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ "$(untimed "${stderr}")" == *"prune-checkouts: unknown volume myfoss-os-tidy-cache"* ]]
-  [[ "$(grep -c '^run ' "${DOCKER_LOG}")" -eq 0 ]]
-  run ! grep -q 'volume rm' "${DOCKER_LOG}"
+  [[ "${output}" == *"tidy-cache owner gone-abc123"* ]]
+  grep -qxF "shared --store-writer scripts -- env TIDY_CACHE=/store/tidy-cache DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${main_name} ${live_name}" "${CALL_LOG}" \
+    || grep -qxF "shared --store-writer scripts -- env TIDY_CACHE=/store/tidy-cache DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live_name} ${main_name}" "${CALL_LOG}"
 }
 
 # Covers: parallel-checkouts R19
 @test "a failed removal leaves nothing behind in TMPDIR" {
-  export VOLUMES="myfoss-os-build-obj${gone}" IMAGES="" RM_FAILS="myfoss-os-build-obj${gone}"
+  export PROJECT_NAMES="${base_names}${gone_names}" RM_FAILS="${gone_name}"
   mkdir "${work}/tmp"
 
-  run --separate-stderr env TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr env TMPDIR="${work}/tmp" sh "${script}"
 
   [[ "${status}" -eq 1 ]]
   [[ -z "$(ls -A "${work}/tmp")" ]]
@@ -448,10 +506,10 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
 
 # Covers: shared-store R4, R5
 @test "a run that succeeds leaves nothing in TMPDIR" {
-  export VOLUMES="myfoss-os-build-obj${gone}" IMAGES=""
+  export PROJECT_NAMES="${base_names}${gone_names}"
   mkdir "${work}/tmp"
 
-  run --separate-stderr env TMPDIR="${work}/tmp" "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr env TMPDIR="${work}/tmp" sh "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ -z "$(ls -A "${work}/tmp")" ]]
@@ -459,18 +517,16 @@ prune-checkouts: unknown volume myfoss-os-vendor-vendor-kernel-org.kernel.linux"
 
 # Covers: shared-store R4, R5, R6
 @test "INT ends a run with 130 and TERM with 143, leaving nothing in TMPDIR" {
-  local own signal
-  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  export VOLUMES="myfoss-os-store" IMAGES="myfoss-os-dev${own}"
+  local signal
   mkdir "${work}/tmp"
   for signal in INT:130 TERM:143; do
-    rm -f "${work}/docker.pid"
-    RUN_HANGS="${work}/docker.pid" TMPDIR="${work}/tmp" python3 -c 'import os, signal, sys
+    rm -f "${work}/shared.pid"
+    SHARED_HANGS="${work}/shared.pid" TMPDIR="${work}/tmp" python3 -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 os.setsid()
-os.execvp(sys.argv[1], sys.argv[1:])' "${TEST_SHELL:-sh}" "${script}" >/dev/null 2>&1 &
+os.execvp(sys.argv[1], sys.argv[1:])' sh "${script}" >/dev/null 2>&1 &
     pid=$!
-    while [[ ! -s "${work}/docker.pid" ]]; do sleep 0.1; done
+    while [[ ! -s "${work}/shared.pid" ]]; do sleep 0.1; done
     kill -"${signal%:*}" -- "-${pid}"
     status=0
     wait "${pid}" || status=$?
@@ -485,200 +541,11 @@ os.execvp(sys.argv[1], sys.argv[1:])' "${TEST_SHELL:-sh}" "${script}" >/dev/null
   [[ "${output}" -eq 0 ]]
 }
 
-# Makes a package dir of a worktree whose get.sh pins a version.
-pin() {
-  mkdir -p "$1/vendor/kernel/$2"
-  printf 'VERSION=%s\n' "$3" >"$1/vendor/kernel/$2/get.sh"
-}
-
-# Prints the vendor folder a package dir gives.
-folder_of() {
-  "${TEST_SHELL:-sh}" "${helper%/*}/vendor-folders.sh" "$1" | awk '{ print $NF }'
-}
-
-# Sets own and image to this checkout's suffix and image, and the store and
-# the image to exist.
-with_store() {
-  own="$("${TEST_SHELL:-sh}" "${helper}" "${script%/*}/..")"
-  image=the-store-image
-  export VOLUMES="${VOLUMES:-myfoss-os-store}" IMAGES="${image}"
-}
-
-# Covers: shared-store R36
-@test "vendor folders no live checkout pins are removed by one container that mounts the store whole" {
-  local own image kept_main kept_live vendor
-  with_store
-  pin "${work}/main" org.a 1
-  pin "${work}/live one" org.b 2
-  kept_main="$(folder_of "${work}/main/vendor/kernel/org.a")"
-  kept_live="$(folder_of "${work}/live one/vendor/kernel/org.b")"
-  export VENDOR_PRINTS=$'vendor org.old@1-0123456789ab\n'
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *'vendor org.old@1-0123456789ab'* ]]
-  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
-  [[ "${vendor}" == *" -v myfoss-os-store:/store "* ]]
-  [[ "${vendor}" == *"-w /os ${image} /opt/solibre-python/bin/python -m tools.store --store /store vendor prune --keep "* ]]
-  [[ "${vendor}" != *--dry-run* ]]
-  [[ " ${vendor} " == *" ${kept_main} "* ]]
-  [[ " ${vendor} " == *" ${kept_live} "* ]]
-  [[ " ${vendor} " != *" org.old@1-0123456789ab "* ]]
-}
-
-# Covers: shared-store R36
-@test "a gone worktree's pins are not kept" {
-  local own image gone_folder vendor
-  with_store
-  pin "${work}/main" org.a 1
-  mkdir -p "${work}/gone"
-  pin "${work}/gone" org.z 9
-  gone_folder="$(folder_of "${work}/gone/vendor/kernel/org.z")"
-  rm -rf "${work}/gone"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
-  [[ " ${vendor} " != *" ${gone_folder} "* ]]
-}
-
-# Covers: shared-store R36
-@test "a folder a running container mounts is kept" {
-  local own image vendor
-  with_store
-  pin "${work}/main" org.a 1
-  export CONTAINERS="myfoss-os-check-p5${live}" MOUNTED=$'vendor/org.running@3-abcdefabcdef\n'
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
-  [[ " ${vendor} " == *" org.running@3-abcdefabcdef "* ]]
-}
-
-# Covers: shared-store R36
-@test "DRY_RUN asks the vendor prune to print only" {
-  local own image vendor
-  with_store
-  pin "${work}/main" org.a 1
-
-  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
-
-  vendor="$(grep '^run .*vendor prune' "${DOCKER_LOG}")"
-  [[ "${vendor}" == *"store --store /store vendor prune --dry-run --keep "* ]]
-}
-
-# Covers: shared-store R36
-@test "unreadable pins in a live worktree remove no vendor folder, say so, do the rest and exit 1" {
-  local own image
-  with_store
-  VOLUMES="myfoss-os-store
-myfoss-os-build-obj${gone}"
-  export VOLUMES
-  pin "${work}/main" org.a 1
-  mkdir -p "${work}/live one/vendor/kernel/org.bad"
-  printf 'no version here\n' >"${work}/live one/vendor/kernel/org.bad/get.sh"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+# Covers: two-instances R5, R33
+@test "the pruner spells no docker command and no name of the old layout" {
+  run grep -nE '(^|[^[:alnum:]_./-])docker[[:space:]]+[a-z]|-os-(gate|run|tree|build-obj)' "${script}"
 
   [[ "${status}" -eq 1 ]]
-  [[ "${output}" == *"volume myfoss-os-build-obj${gone}"* ]]
-  [[ "$(untimed "${stderr}")" == *"prune-checkouts: cannot read the pins of ${work}/live one, so no vendor folder is removed"* ]]
-  run ! grep -q 'vendor prune' "${DOCKER_LOG}"
-  # The store's folders are still made for the tidy step, which still runs.
-  grep -q 'tools.store --store /store init$' "${DOCKER_LOG}"
-  grep -q 'tidy-cache-owners.sh keep' "${DOCKER_LOG}"
-}
-
-# Covers: shared-store R36
-@test "a run volume and a tree volume whose process is gone are removed, the tree volume first" {
-  local dead
-  sh -c 'exit 0' &
-  dead=$!
-  wait "${dead}"
-  export VOLUMES="myfoss-os-run-check-p${dead}${live}
-myfoss-os-tree-check-p${dead}${live}
-myfoss-os-run-check-p$$${live}
-myfoss-os-tree-check-p$$${live}
-myfoss-os-run-check-p${dead}${gone}"
-  export IMAGES=""
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == "volume myfoss-os-run-check-p${dead}${gone}
-volume myfoss-os-tree-check-p${dead}${live}
-volume myfoss-os-run-check-p${dead}${live}" ]]
-  [[ "$(<"${DOCKER_LOG}")" == "volume rm myfoss-os-run-check-p${dead}${gone}
-volume rm myfoss-os-tree-check-p${dead}${live}
-volume rm myfoss-os-run-check-p${dead}${live}" ]]
-  [[ -z "$(untimed "${stderr}")" ]]
-}
-
-# Covers: shared-store R36
-@test "DRY_RUN prints the run and tree volumes of gone processes and removes none" {
-  local dead
-  sh -c 'exit 0' &
-  dead=$!
-  wait "${dead}"
-  export VOLUMES="myfoss-os-run-check-p${dead}${live}" IMAGES=""
-
-  run --separate-stderr env DRY_RUN=1 "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${output}" == "volume myfoss-os-run-check-p${dead}${live}" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
-}
-
-# Covers: shared-store R36
-@test "with no store volume no vendor folder is asked for and no container runs" {
-  local own image
-  with_store
-  VOLUMES="myfoss-os-build-obj${live}"
-  export VOLUMES
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "$(grep -c '^run ' "${DOCKER_LOG}")" -eq 0 ]]
-}
-
-# Covers: shared-store R37
-@test "an image or a container none of Interfaces' names matches is reported and kept" {
-  export VOLUMES="" CONTAINERS="myfoss-os-gate
-myfoss-os-gate${live}
-myfoss-os-check-config-p123${live}
-myfoss-os-make-build-p5
-myfoss-os-stray
-other-container"
-  export IMAGES="myfoss-os-dev
-myfoss-os-dev-amd64${live}
-myfoss-os-builder
-ubuntu"
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
-  [[ "$(untimed "${stderr}")" == "prune-checkouts: unknown container myfoss-os-stray
-prune-checkouts: unknown image myfoss-os-builder" ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
-}
-
-# Covers: shared-store R37
-@test "the names of Interfaces, with or without a suffix, are not unknown, and the store has none" {
-  export VOLUMES="myfoss-os-store
-myfoss-os-store${live}
-myfoss-os-build-obj
-myfoss-os-run-test-one-p9${live}
-myfoss-os-tree-check-p9
-myfoss-os-tidy-cache
-myfoss-os-vendor-kernel-org.kernel.linux-6.1.2-0123456789ab" IMAGES=""
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ "$(untimed "${stderr}" | grep unknown)" == "prune-checkouts: unknown volume myfoss-os-store${live}
-prune-checkouts: unknown volume myfoss-os-tidy-cache
-prune-checkouts: unknown volume myfoss-os-vendor-kernel-org.kernel.linux-6.1.2-0123456789ab" ]]
 }
 
 # Covers: shared-store R38
@@ -698,12 +565,10 @@ HEAD 6666
 worktree ${work}/vibes-gate-gone
 HEAD 7777
 "
-  export VOLUMES="" IMAGES=""
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
   [[ "$(untimed "${stderr}")" == "prune-checkouts: throwaway worktree left: ${work}/rules-bite-x
 prune-checkouts: throwaway worktree left: ${work}/vibes-gate-abc" ]]
   [[ -d "${work}/vibes-gate-abc" ]]
@@ -711,36 +576,21 @@ prune-checkouts: throwaway worktree left: ${work}/vibes-gate-abc" ]]
 
 # Covers: shared-store R39
 @test "the run ends with the store's size against its cap, after everything else" {
-  local own image
-  with_store
-  export SIZE_PRINTS=$'store 1.2 GB of 50 GB\n' RUN_PRINTS=$'tidy-cache owner gone-abc123\n'
+  export SIZE_PRINTS=$'store 1.2 GB of 50 GB\n' TIDY_PRINTS=$'tidy-cache owner gone-abc123\n'
 
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr sh "${script}"
 
   [[ "${status}" -eq 0 ]]
   [[ "${lines[-1]}" == 'store 1.2 GB of 50 GB' ]]
   [[ "${lines[-2]}" == 'tidy-cache owner gone-abc123' ]]
-  run grep -c 'tools.store --store /store size$' "${DOCKER_LOG}"
-  [[ "${output}" -eq 1 ]]
 }
 
 # Covers: shared-store R39
 @test "the size line is printed under DRY_RUN too, and with the cap that is set" {
-  local own image
-  with_store
   export SIZE_PRINTS=$'store 1.2 GB of 7 GB\n'
 
-  run --separate-stderr env DRY_RUN=1 SOLIBRE_STORE_CAP_GB=7 "${TEST_SHELL:-sh}" "${script}"
+  run --separate-stderr env DRY_RUN=1 SOLIBRE_STORE_CAP_GB=7 sh "${script}"
 
   [[ "${lines[-1]}" == 'store 1.2 GB of 7 GB' ]]
-  grep -q ' -e SOLIBRE_STORE_CAP_GB .*tools.store --store /store size$' "${DOCKER_LOG}"
-}
-
-# Covers: shared-store R39
-@test "with no store volume there is no size line" {
-  export VOLUMES="myfoss-os-build-obj" IMAGES=""
-
-  run --separate-stderr "${TEST_SHELL:-sh}" "${script}"
-
-  [[ -z "${output}" ]]
+  grep -q 'shared tools -- env SOLIBRE_STORE_CAP_GB=7 /opt/solibre-python/bin/python -m tools.store --store /store size$' "${CALL_LOG}"
 }

@@ -103,27 +103,26 @@ teardown() {
   done
 }
 
-# Covers: shared-store R3, R34
-@test "trim-store never reaches the floor or the vendor fill, and asks the image builder only for the tag" {
+# Covers: shared-store R3, R34; two-instances R37
+@test "trim-store never reaches the floor, the image builder or the vendor fill" {
   run make -n trim-store
   [[ "${status}" -eq 0 ]]
   [[ "${output}" != *disk-floor* ]]
+  [[ "${output}" != *build-image* ]]
   [[ "${output}" != *fill-vendor* ]]
   [[ "${output}" != *docker-image* ]]
-  [[ "${output}" == *'"$(sh scripts/build-image.sh --quiet)"'* ]]
   run make trim-store
   [[ ! -s "${FLOOR_LOG}" ]]
 }
 
-# Covers: shared-store R34
-@test "trim-store runs one container that mounts the store and the checkout read-only, then prints its size" {
+# Covers: shared-store R34; two-instances R5
+@test "trim-store is one call in the shared instance alone, which trims the store and prints its size" {
   run make -n trim-store
-  [[ "$(grep -c 'docker run ' <<<"${output}")" -eq 1 ]]
-  grep -q "^\. scripts/cleanup.sh && cleanup_init '' && docker run --rm --network none --name myfoss-os-make-trim-store-p" <<<"${output}"
-  [[ "${output}" == *" -v myfoss-os-store:/store "* ]]
-  [[ "${output}" == *':/os:ro"'* ]]
+  [[ "$(grep -c 'scripts/instance ' <<<"${output}")" -eq 1 ]]
+  [[ "${output}" == "scripts/instance shared --store-writer tools -- "* ]]
+  [[ "${output}" != *"docker "* ]]
+  [[ "${output}" != *" step "* ]]
   [[ "${output}" != *build/obj* ]]
-  [[ "${output}" != *volume-subpath* ]]
   [[ "${output}" == *"-m tools.store --store /store trim"* ]]
   [[ "${output}" == *"-m tools.store --store /store size"* ]]
 }
@@ -133,7 +132,7 @@ teardown() {
   run make -n trim-store
   [[ "${output}" != *SOLIBRE_STORE_CAP_GB=* ]]
   run make -n trim-store SOLIBRE_STORE_CAP_GB=20
-  [[ "${output}" == *"-e SOLIBRE_STORE_CAP_GB='20'"* ]]
+  [[ "${output}" == *" env SOLIBRE_STORE_CAP_GB='20' sh -c "* ]]
   SOLIBRE_STORE_CAP_GB=30 run make -n trim-store
-  [[ "${output}" == *"-e SOLIBRE_STORE_CAP_GB='30'"* ]]
+  [[ "${output}" == *" env SOLIBRE_STORE_CAP_GB='30' sh -c "* ]]
 }

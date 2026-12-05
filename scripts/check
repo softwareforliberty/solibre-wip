@@ -140,14 +140,12 @@ readonly BATS_PATHSPEC=(
 # out of its rules' file lists until the batch that converts it removes its
 # line. A breach never patches one of them.
 readonly DOCKER_UNTIL=(
-  ':!Makefile'                   # two-instances: until converted
-  ':!scripts/apt-pin-versions'   # two-instances: until converted
-  ':!scripts/audit'              # two-instances: until converted
-  ':!scripts/cleanup.sh'         # two-instances: until converted
-  ':!scripts/migrate-store'      # two-instances: until converted
-  ':!scripts/prune-checkouts.sh' # two-instances: until converted
-  ':!scripts/smoke-display.sh'   # two-instances: until converted
-  ':!scripts/tree-volume.sh'     # two-instances: until converted
+  ':!scripts/apt-pin-versions' # two-instances: until converted
+  ':!scripts/audit'            # two-instances: until converted
+  ':!scripts/cleanup.sh'       # two-instances: until converted
+  ':!scripts/migrate-store'    # two-instances: until converted
+  ':!scripts/smoke-display.sh' # two-instances: until converted
+  ':!scripts/tree-volume.sh'   # two-instances: until converted
 )
 readonly DOCKER_EXEC_UNTIL=(
   ':!scripts/smoke-display.sh' # two-instances: until converted
@@ -156,20 +154,16 @@ readonly VENDOR_NAME_UNTIL=(
   ':!scripts/vendor-folders.sh' # two-instances: until converted
 )
 readonly OLD_NAMES_UNTIL=(
-  ':!Makefile'                           # two-instances: until converted
   ':!scripts/audit'                      # two-instances: until converted
   ':!scripts/cleanup.sh'                 # two-instances: until converted
   ':!scripts/container-name.sh'          # two-instances: until converted
   ':!scripts/migrate-store'              # two-instances: until converted
-  ':!scripts/prune-checkouts.sh'         # two-instances: until converted
   ':!scripts/vendor-folders.sh'          # two-instances: until converted
   ':!tests/scripts/audit.bats'           # two-instances: until converted
   ':!tests/scripts/check_copy_tree.bats' # two-instances: until converted
   ':!tests/scripts/cleanup.bats'         # two-instances: until converted
   ':!tests/scripts/container_name.bats'  # two-instances: until converted
-  ':!tests/scripts/make_floor.bats'      # two-instances: until converted
   ':!tests/scripts/migrate_store.bats'   # two-instances: until converted
-  ':!tests/scripts/prune_checkouts.bats' # two-instances: until converted
   ':!tests/scripts/readme.bats'          # two-instances: until converted
   ':!tests/scripts/smoke_display.bats'   # two-instances: until converted
   ':!tests/scripts/vendor_folders.bats'  # two-instances: until converted

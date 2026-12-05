@@ -264,18 +264,33 @@ _instance::seed_existing_volume() {
 # Removes each seed tree no work volume's label names (State's prune seeds),
 # the one place that decides which are in use: takes `seeds` exclusively,
 # reads every work volume's label and has the Store prune the rest.
+# Arguments:
+#   --print to print `seed <commit>` for each tree removed, --dry-run to print
+#   each that would be and remove none, or nothing to remove them quietly.
 # Returns:
-#   1 when the hold can't be taken.
+#   1 when the hold can't be taken or the Store fails.
 #######################################
 _instance::prune_seeds() {
-  local name label
-  local -a keep=()
+  local mode="${1:-}" name label commit removed status=0
+  local -a keep=() kept=()
   _instance::holding shared || instance::open shared || return 1
   _instance::hold seeds exclusive 'the seed trees' || return 1
   while read -r name label; do
-    [[ -z "${label}" || "${label}" == none ]] || keep+=(--keep "${label}")
+    [[ -z "${label}" || "${label}" == none ]] && continue
+    keep+=(--keep "${label}")
+    kept+=("${label}")
   done < <(_instance::volume_seeds)
-  _instance::store --writer seed prune ${keep[@]+"${keep[@]}"} >/dev/null \
-    || printf 'cleanup: could not remove the unused seed trees\n' >&2
+  if [[ "${mode}" == --dry-run ]]; then
+    while read -r commit; do
+      [[ " ${kept[*]-} " == *" ${commit} "* ]] || printf 'seed %s\n' "${commit}"
+    done < <(_instance::store seed list)
+  elif removed="$(_instance::store --writer seed prune ${keep[@]+"${keep[@]}"})"; then
+    [[ "${mode}" != --print || -z "${removed}" ]] || printf '%s\n' "${removed}"
+  else
+    printf 'cleanup: could not remove the unused seed trees\n' >&2
+    # A run's own quiet prune never fails the run; a prune asked for does.
+    [[ -z "${mode}" ]] || status=1
+  fi
   _instance::unhold seeds exclusive
+  return "${status}"
 }

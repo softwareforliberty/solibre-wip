@@ -835,7 +835,7 @@ fragment_rules() {
 # The files that name Docker images and volumes, each of which gets the
 # checkout's suffix from scripts/checkout-suffix.sh. The gate names none
 # (two-instances R5): Instance forms every name.
-names_files=(Makefile scripts/audit)
+names_files=(scripts/audit)
 
 # Covers: two-instances R2, R5
 @test "the gate names no Docker image or volume of the project" {
@@ -872,32 +872,6 @@ names_files=(Makefile scripts/audit)
   local file
   for file in "${names_files[@]}" scripts/check scripts/prune-checkouts.sh; do
     run grep -nw cksum "${file}"
-    [[ "${status}" -eq 1 ]]
-  done
-}
-
-# Covers: console-shell R8; parallel-checkouts R6
-@test "the audit's and the pruner's volume prefixes are the Makefile's VOLPFX" {
-  make_prefix="$(sed -n 's/^VOLPFX  *:= *//p' Makefile)"
-  audit_prefix="$(sed -n 's/^readonly VOLPFX="\(.*\)"$/\1/p' scripts/audit)"
-  prune_prefix="$(sed -n "s/^readonly SUFFIXED='^\(.*\)-\.\*-\[0-9a-f\]{6}\$'\$/\1/p" scripts/prune-checkouts.sh)"
-  [[ -n "${make_prefix}" ]]
-  [[ "${audit_prefix}" == "${make_prefix}" ]]
-  [[ "${prune_prefix}" == "${make_prefix}" ]]
-}
-
-# Covers: parallel-checkouts R17
-@test "no main name is a suffixed name, so the pruner never takes one for an orphan" {
-  pattern="$(sed -n "s/^readonly SUFFIXED='\(.*\)'\$/\1/p" scripts/prune-checkouts.sh)"
-  names=(myfoss-os-dev myfoss-os-dev-amd64 myfoss-os-build-obj)
-  local get pkg name
-  for get in vendor/*/*/get.sh; do
-    pkg="${get%/get.sh}"
-    names+=("myfoss-os-${pkg//\//-}")
-  done
-  [[ -n "${pattern}" && "${#names[@]}" -gt 20 ]]
-  for name in "${names[@]}"; do
-    run grep -E "${pattern}" <<<"${name}"
     [[ "${status}" -eq 1 ]]
   done
 }

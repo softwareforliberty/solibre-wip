@@ -9,8 +9,6 @@
 SHELL := /bin/sh
 .SHELLFLAGS := -eu -c
 
-VOLPFX  := myfoss-os
-
 # The suffix that names this checkout's Docker images and volumes: empty for
 # the main checkout, "-<name>-<hash6>" for a linked worktree, so that checkouts
 # building at the same time never share a name. A goal that starts with _ runs
@@ -30,11 +28,6 @@ else
     CHECKOUT_SUFFIX :=
 endif
 
-# The tag of the dev image of this tree's Dockerfile and docker/, which
-# scripts/build-image.sh prints and builds when it is missing (two-instances
-# R6): the recipe's shell asks, so no recipe names it.
-IMAGE   := "$$(sh scripts/build-image.sh --quiet)"
-
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # folder of the store's volume (case-sensitive ext4, and much faster than the
 # host bind mount), one per pin, shared by every checkout (shared-store R10)
@@ -42,16 +35,8 @@ IMAGE   := "$$(sh scripts/build-image.sh --quiet)"
 # overlay on the work volume. Only final artifacts land in build/ on the host,
 # where QEMU picks them up. Only the store's tool writes a vendor folder, in a
 # stage it renames into place.
-# The store of what the builds make once, one for every checkout (shared-store
-# R16), mounted in every container.
-STORE_VOLUME := -v myfoss-os-store:/store
-# Where the store is mounted in every container.
+# Where the shared instance and every step see the store.
 STORE ?= /store
-# The name of a target's container, which says why it exists (gate-speed
-# R15), as scripts/container-name.sh forms it: after the target, with the
-# recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It is
-# deferred (=) so each recipe names its own target.
-container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
 # Every make recipe step is one `docker exec` into the checkout's instance,
 # sandboxed as a step of kind make (two-instances R5): no network (R24), the
 # vendor folders read-only (R11), nothing named here.
@@ -198,16 +183,14 @@ clean:
 prune-checkouts:
 	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
 
-# Trims the store to its cap now (R33, R34) and prints its size. It runs one
-# container that mounts the checkout read-only and the store alone, and needs
-# neither the vendor folders nor a fresh image, never the floor (R3), so space
-# can always be freed. SOLIBRE_STORE_CAP_GB, in the environment or as a make
-# variable, sets the cap in whole GB.
+# Trims the store to its cap now (R33, R34) and prints its size. It opens only
+# the shared instance (two-instances flow 14), so it makes no checkout instance,
+# and needs neither the vendor folders nor the floor (R3), so space can always
+# be freed. SOLIBRE_STORE_CAP_GB, in the environment or as a make variable, sets
+# the cap in whole GB.
 .PHONY: trim-store
 trim-store:
-	. scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
-	    -v "$(CURDIR):/os:ro" $(STORE_VOLUME) $(if $(filter undefined,$(origin SOLIBRE_STORE_CAP_GB)),,-e SOLIBRE_STORE_CAP_GB='$(SOLIBRE_STORE_CAP_GB)') \
-	    -w /os $(IMAGE) sh -c '/opt/solibre-python/bin/python -m tools.store --store $(STORE) trim && /opt/solibre-python/bin/python -m tools.store --store $(STORE) size'
+	scripts/instance shared --store-writer tools -- env $(if $(filter undefined,$(origin SOLIBRE_STORE_CAP_GB)),,SOLIBRE_STORE_CAP_GB='$(SOLIBRE_STORE_CAP_GB)') sh -c '/opt/solibre-python/bin/python -m tools.store --store $(STORE) trim && /opt/solibre-python/bin/python -m tools.store --store $(STORE) size'
 
 # What clean removes. The store, with its vendor folders, is shared with every
 # checkout, so distclean never removes it; prune-checkouts removes a vendor

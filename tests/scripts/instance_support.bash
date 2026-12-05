@@ -136,6 +136,7 @@ case "$1" in
       rm)
         shift 2
         [[ "$1" != -f ]] || shift
+        [[ " ${FAKE_RM_FAILS:-} " != *" $1 "* ]] || exit 1
         [[ -d "${state}/c/$1" ]] || exit 1
         rm -rf "${state}/c/$1"
         ;;
@@ -163,7 +164,10 @@ case "$1" in
         labels "${state}/v/${name}" "$@"
         printf '%s\n' "${name}"
         ;;
-      rm) rm -rf "${state}/v/$3" ;;
+      rm)
+        [[ " ${FAKE_RM_FAILS:-} " != *" $3 "* ]] || exit 1
+        rm -rf "${state}/v/$3"
+        ;;
       ls)
         for folder in "${state}"/v/*; do
           [[ -d "${folder}" ]] || continue
@@ -219,6 +223,12 @@ case "$1" in
         { cat "${state}/seeds" 2>/dev/null; printf '%s\n' ${FAKE_SEEDS:-}; } | sort -u | grep -v '^$' || true
         ;;
       *" seed publish "*) printf '%s\n' "${*##* }" >>"${state}/seeds" ;;
+      *" seed prune "*)
+        # Prints the seeds no --keep names, as the Store does, and removes them.
+        for commit in $(cat "${state}/seeds" 2>/dev/null) ${FAKE_SEEDS:-}; do
+          [[ " $* " == *" --keep ${commit} "* ]] || printf 'seed %s\n' "${commit}"
+        done
+        ;;
       *) ;;
     esac
     # The hold on the dev images, as it is when a root file system is staged.

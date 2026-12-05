@@ -292,6 +292,22 @@ instance::remove_checkout() {
   _instance::remove_checkout "$1"
 }
 
+# Removes each seed tree no work volume's label names (State's prune seeds),
+# printing `seed <commit>` for each, or with --dry-run for each that would go.
+# Opens the shared instance when this shell has not. It is for prune.
+# Arguments:
+#   --dry-run, or nothing.
+instance::prune_seeds() {
+  case "${1:-}" in
+    --dry-run) _instance::prune_seeds --dry-run ;;
+    '') _instance::prune_seeds --print ;;
+    *)
+      instance::err 'prune-seeds: --dry-run, or nothing'
+      return 2
+      ;;
+  esac
+}
+
 # Runs the sandbox tests in the checkout's container, or with --shared in the
 # shared one. Arguments: --shared, or nothing, then the tests' options.
 instance::sandbox_tests() {
