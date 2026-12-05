@@ -6,17 +6,23 @@
 #
 #   curl 8.5.0-2ubuntu10.16 8.5.0-2ubuntu10.17
 #
-# name, pinned, current; current is "-" when this architecture's archive has
-# no such package, as for the other architecture's cross compilers. It reads
-# the archive once, in a container of the base image the Dockerfile's
-# "FROM ubuntu:" line names, with the network.
+# name, pinned, current; current is "-" when neither architecture's archive
+# (arm64's or amd64's) has such a package, as for a cross compiler's. It
+# reads the archives once, in a step of the shared instance, which has the
+# network (scripts/apt-archive-versions.sh): current is the newest version
+# either offers. When the shared instance runs another Ubuntu release than the
+# Dockerfile's "FROM ubuntu:" line names, the helper's line says so and this
+# exits 1 (two-instances R45).
 #
 # Usage: scripts/apt-pin-versions [<Dockerfile>]
 #
 # Guides: languages/BASH
-# Test: tests/scripts/apt_pin_versions.bats
+# Test: tests/scripts/apt_pin_versions.bats, tests/scripts/apt_archive_versions.bats
 
 set -euo pipefail
+
+# shellcheck source=scripts/lib/instance/instance.bash
+source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
 
 die() {
   printf 'apt-pin-versions: %s\n' "$1" >&2
@@ -40,17 +46,32 @@ base_image() {
   sed -nE 's/^FROM (ubuntu:[^[:space:]]+).*/\1/p' "$1" | head -n 1
 }
 
-# Prints "<name> <candidate>" for each package the archive offers, from
-# apt-cache policy in a container of the image given, after apt-get update.
+# Prints the Ubuntu release the base image names, without its digest, such as
+# 24.04.
+# Arguments:
+#   The base image, such as ubuntu:24.04@sha256:...
+base_version() {
+  local image="${1#ubuntu:}"
+  printf '%s\n' "${image%%@*}"
+}
+
+# Prints "<name> <candidate>" for each package the archives offer, from the
+# helper the shared instance runs in a shared scratch folder, with the
+# network. Exits 1 at once when the shared instance runs another release than
+# the version given, the helper having printed its line; dies when the step or
+# apt fails.
+# Arguments:
+#   The base's version, then the package names.
 candidates() {
-  local image="$1" policy
+  local version="$1" status=0 offered
   shift
-  # shellcheck disable=SC2016 # The container's shell expands these.
-  policy="$(docker run --rm "${image}" sh -c \
-    'apt-get update -qq >/dev/null && LC_ALL=C apt-cache policy "$@"' sh "$@")" \
-    || die 'cannot read the archive'
-  awk '/^[^ ].*:$/ { name = substr($0, 1, length($0) - 1) }
-    /^  Candidate: / && $2 != "(none)" { print name, $2 }' <<<"${policy}"
+  offered="$(instance::shared scripts/apt-archive-versions.sh -- \
+    sh scripts/apt-archive-versions.sh "${version}" "$@")" || status=$?
+  case "${status}" in
+    0) printf '%s\n' "${offered}" ;;
+    3) exit 1 ;;
+    *) die 'cannot read the archive' ;;
+  esac
 }
 
 main() {
@@ -61,9 +82,10 @@ main() {
   [[ -n "${image}" ]] || die "no FROM ubuntu: line in ${dockerfile}"
   local -a names=()
   mapfile -t names < <(pins "${dockerfile}" | cut -d ' ' -f 1)
+  instance::open shared || exit
   # Taken whole first: a failure in a process substitution wouldn't stop
   # the run.
-  offered="$(candidates "${image}" "${names[@]}")"
+  offered="$(candidates "$(base_version "${image}")" "${names[@]}")" || exit
   while read -r name pinned; do
     [[ -z "${name}" ]] || current[${name}]="${pinned}"
   done <<<"${offered}"
@@ -72,4 +94,7 @@ main() {
   done < <(pins "${dockerfile}")
 }
 
-main "$@"
+# Runs only when executed, so the tests can source the functions.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

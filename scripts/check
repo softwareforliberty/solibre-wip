@@ -140,10 +140,9 @@ readonly BATS_PATHSPEC=(
 # out of its rules' file lists until the batch that converts it removes its
 # line. A breach never patches one of them.
 readonly DOCKER_UNTIL=(
-  ':!scripts/apt-pin-versions' # two-instances: until converted
-  ':!scripts/audit'            # two-instances: until converted
-  ':!scripts/migrate-store'    # two-instances: until converted
-  ':!scripts/tree-volume.sh'   # two-instances: until converted
+  ':!scripts/audit'          # two-instances: until converted
+  ':!scripts/migrate-store'  # two-instances: until converted
+  ':!scripts/tree-volume.sh' # two-instances: until converted
 )
 readonly DOCKER_EXEC_UNTIL=(
 )
