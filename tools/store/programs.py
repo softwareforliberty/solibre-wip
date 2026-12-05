@@ -58,11 +58,16 @@ def _resolve(store: Path, args: Sequence[str]) -> Inputs:
             command.append(str(found / PROGRAM_FILE))
             continue
         if Path(arg).is_file():
-            libraries.append(hashlib.sha256(Path(arg).read_bytes()).hexdigest())
+            libraries.append(_file_digest(Path(arg)))
         arguments.append(arg)
         command.append(arg)
     libraries.extend(_searched_libraries(args))
     return Inputs(objects, libraries, arguments, command)
+
+
+def _file_digest(path: Path) -> str:
+    """Digest a file's bytes."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _search_folders(args: Sequence[str]) -> list[Path]:
@@ -93,11 +98,7 @@ def _searched_libraries(args: Sequence[str]) -> list[str]:
         for arg in args
         if arg.startswith("-l") and arg != "-l"
     )
-    return [
-        hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in found
-        if path is not None
-    ]
+    return [_file_digest(path) for path in found if path is not None]
 
 
 def _linker_identity(args: Sequence[str]) -> str:

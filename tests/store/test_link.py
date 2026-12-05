@@ -1,6 +1,6 @@
 """The store's link command, with a stand-in compiler and archiver."""
 
-# Covers: shared-store R18, R20
+# Covers: shared-store R18, R20, audit-fixes R5
 from __future__ import annotations
 
 import sys
@@ -218,6 +218,57 @@ def test_a_library_named_with_l_is_found_in_the_l_folders_and_its_content_counts
 
     assert program.key() != first
     assert program.links() == 2
+
+
+def _key_after_changing(program: Program, changed: Path, *arguments: str) -> bool:
+    """Link, change one file's bytes, link again, and say whether the key moved."""
+    program.link(*arguments)
+    first = program.key()
+    changed.write_text("changed\n", encoding="utf-8")
+    program.link(*arguments)
+    return program.key() != first
+
+
+def _library(folder: Path, name: str) -> Path:
+    folder.mkdir(exist_ok=True)
+    path = folder / name
+    path.write_text("one\n", encoding="utf-8")
+    return path
+
+
+def test_an_l_folder_given_as_its_own_argument_is_searched(program: Program) -> None:
+    library = _library(program.tmp_path / "libs", "libx.so")
+
+    assert _key_after_changing(program, library, "-L", str(library.parent), "-lx")
+
+
+def test_an_archive_is_found_when_no_shared_library_is_there(program: Program) -> None:
+    library = _library(program.tmp_path / "libs", "libx.a")
+
+    assert _key_after_changing(program, library, f"-L{library.parent}", "-lx")
+
+
+def test_a_shared_library_wins_over_an_archive_in_one_folder(program: Program) -> None:
+    folder = program.tmp_path / "libs"
+    _library(folder, "libx.so")
+    archive = _library(folder, "libx.a")
+
+    assert not _key_after_changing(program, archive, f"-L{folder}", "-lx")
+
+
+def test_the_first_l_folder_that_holds_a_library_wins(program: Program) -> None:
+    _library(program.tmp_path / "one", "libx.so")
+    second = _library(program.tmp_path / "two", "libx.so")
+    folders = [f"-L{program.tmp_path / 'one'}", f"-L{program.tmp_path / 'two'}"]
+
+    assert not _key_after_changing(program, second, *folders, "-lx")
+
+
+def test_a_bare_l_is_not_a_library_name(program: Program) -> None:
+    folder = program.tmp_path / "libs"
+    library = _library(folder, "lib.so")
+
+    assert not _key_after_changing(program, library, f"-L{folder}", "-l")
 
 
 def test_a_library_that_no_l_folder_holds_is_left_to_the_linker(

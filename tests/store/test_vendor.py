@@ -116,6 +116,7 @@ def test_the_next_fill_after_a_failed_one_starts_from_empty(tmp_path: Path) -> N
     assert sorted(p.name for p in (tmp_path / "vendor" / KERNEL).iterdir()) == ["new"]
 
 
+# Covers: audit-fixes R4
 @pytest.mark.subprocess
 def test_two_fills_of_one_folder_at_once_run_the_command_once_and_both_succeed(
     tmp_path: Path, run_staggered: Callable[[Sequence[str]], tuple[int, int]]

@@ -37,6 +37,7 @@ def test_lock_fails_with_127_for_a_command_that_does_not_exist(
     assert capsys.readouterr().err == "store: cannot run no-such-command-here\n"
 
 
+# Covers: audit-fixes R4
 @pytest.mark.subprocess
 def test_two_locks_of_one_name_run_their_commands_one_after_the_other(
     tmp_path: Path, run_staggered: Callable[[Sequence[str]], tuple[int, int]]

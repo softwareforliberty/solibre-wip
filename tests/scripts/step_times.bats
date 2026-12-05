@@ -35,6 +35,7 @@ seconds_are_the_steps() {
   ((shown >= $2 && shown <= $2 + SECONDS - $3 + 1))
 }
 
+# Covers: audit-fixes R7
 @test "a timed step prints its start, its output, then ok with its seconds" {
   local began="${SECONDS}"
   run --separate-stderr step::timed 'a step' three_seconds
@@ -46,6 +47,7 @@ seconds_are_the_steps() {
   seconds_are_the_steps "${stderr_lines[1]}" 3 "${began}"
 }
 
+# Covers: audit-fixes R7
 @test "a failed timed step ends with its seconds and its status" {
   local began="${SECONDS}"
   run --separate-stderr step::timed 'a step' failing_step

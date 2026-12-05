@@ -19,9 +19,10 @@ _instance::drop_rootfs() {
 #######################################
 # Removes each dev image no container uses, with its amd64 image and its root
 # file system in the store (R6, R38), and each amd64 image whose dev image no
-# container uses, even when no dev image of its hash is left (audit-fixes R8). Runs under the `image` hold, after a
-# build, once the container made from the image the run needs exists. A removal
-# that fails prints shared-store R6's line and changes no status.
+# container uses, even when no dev image of its hash is left (audit-fixes R8).
+# Runs under the `image` hold, after a build, once the container made from the
+# image the run needs exists. A removal that fails prints shared-store R6's
+# line and changes no status.
 #######################################
 _instance::collect_images() {
   local used tag hash

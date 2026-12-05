@@ -1,4 +1,4 @@
-# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48, toolkit-demo R7, R62, desktop R43, R61
+# Covers: console-shell R14, process-identities R20, gui-toolchain R14, display-core R48, toolkit-demo R7, R62, desktop R43, R61, audit-fixes R1
 #
 # Needs `make build` first, the vendor volumes and the volume of intermediate
 # files. `make -n` names the components a build would remake, each by the line that
