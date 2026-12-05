@@ -18,7 +18,8 @@ _instance::drop_rootfs() {
 
 #######################################
 # Removes each dev image no container uses, with its amd64 image and its root
-# file system in the store (R6, R38). Runs under the `image` hold, after a
+# file system in the store (R6, R38), and each amd64 image whose dev image no
+# container uses, even when no dev image of its hash is left (audit-fixes R8). Runs under the `image` hold, after a
 # build, once the container made from the image the run needs exists. A removal
 # that fails prints shared-store R6's line and changes no status.
 #######################################
@@ -28,17 +29,25 @@ _instance::collect_images() {
     printf 'cleanup: could not remove the dev images\n' >&2
     return 0
   fi
-  while read -r tag; do
-    [[ -n "${tag}" ]] || continue
-    ! grep -qxF -- "${tag}" <<<"${used}" || continue
-    hash="${tag##*:}"
-    _instance::remove_image "${tag}"
-    if _instance::image_exists "$(amd64_image "${hash}")"; then
-      _instance::remove_image "$(amd64_image "${hash}")"
-    fi
+  # Each hash a dev image or an amd64 image has, once: an amd64 image can
+  # outlive its dev image (audit-fixes R8).
+  while read -r hash; do
+    [[ -n "${hash}" ]] || continue
+    ! grep -qxF -- "$(dev_image "${hash}")" <<<"${used}" || continue
+    for tag in "$(dev_image "${hash}")" "$(amd64_image "${hash}")"; do
+      if _instance::image_exists "${tag}"; then
+        _instance::remove_image "${tag}"
+      fi
+    done
     _instance::drop_rootfs "${hash}"
-  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' \
-    --filter "reference=$(dev_image '*')")
+  done < <(
+    {
+      docker image ls --format '{{.Repository}}:{{.Tag}}' \
+        --filter "reference=$(dev_image '*')"
+      docker image ls --format '{{.Repository}}:{{.Tag}}' \
+        --filter "reference=$(amd64_image '*')"
+    } | sed -e 's/.*://' | sort -u
+  )
 }
 
 # Streams the image builder's root file system into a stage of the Store, and

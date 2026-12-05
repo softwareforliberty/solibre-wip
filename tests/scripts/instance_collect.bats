@@ -98,3 +98,40 @@ images() {
   [[ "${status}" -eq 0 ]]
   [[ "${stderr}" == *"cleanup: could not remove amd64/cccccccccccc/"* ]]
 }
+
+# Covers: audit-fixes R8
+@test "an amd64 image with no dev image left is removed, and its root file system dropped" {
+  mkdir -p "${fake}/i/${NAME_PREFIX}-dev-amd64:eeeeeeeeeeee"
+
+  run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" != *cleanup* ]]
+  [[ -n "$(logged "image rm ${NAME_PREFIX}-dev-amd64:eeeeeeeeeeee$")" ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --store-writer -- sh -c .* -m tools.store --store /store rootfs drop eeeeeeeeeeee$")" ]]
+}
+
+# Covers: audit-fixes R8
+@test "the amd64 image of a dev image a container uses is kept, with its root file system" {
+  mkdir -p "${fake}/i/${NAME_PREFIX}-dev-amd64:ffffffffffff"
+  have_image "${NAME_PREFIX}-dev:ffffffffffff"
+  have_container "${NAME_PREFIX}-stopped" false "${NAME_PREFIX}-dev:ffffffffffff"
+
+  run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(logged "image rm ${NAME_PREFIX}-dev-amd64:ffffffffffff$")" ]]
+  [[ -z "$(logged "exec .* rootfs drop ffffffffffff$")" ]]
+  [[ -n "$(logged "exec .* rootfs drop cccccccccccc$")" ]]
+  [[ -z "$(logged "image rm ${NAME_PREFIX}-dev:ffffffffffff$")" ]]
+}
+
+# Covers: audit-fixes R8
+@test "an amd64 image that can't be removed prints the cleanup line and changes no status" {
+  mkdir -p "${fake}/i/${NAME_PREFIX}-dev-amd64:eeeeeeeeeeee"
+
+  FAKE_IMAGE_RM_FAILS="${NAME_PREFIX}-dev-amd64:eeeeeeeeeeee" run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" == *"cleanup: could not remove ${NAME_PREFIX}-dev-amd64:eeeeeeeeeeee"* ]]
+}
