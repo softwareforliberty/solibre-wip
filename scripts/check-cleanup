@@ -1,73 +1,42 @@
 #!/usr/bin/env bash
 #
-# Remove what scripts/check started for a throwaway copy of the checkout:
-# every container and volume named with the copy's own suffix
-# (scripts/checkout-suffix.sh). vibes runs it in its gate's copy and in
-# rules-bite's, just before removing the copy. A gate copy uses its
-# checkout's volumes, which are named with the checkout's suffix, so they
-# stay. Images are named by their inputs and shared (two-instances R6), so
-# none is removed here.
+# Remove what scripts/check started for a throwaway tree (two-instances R32):
+# vibes runs it in its gate's copy and in rules-bite's, just before removing the
+# copy, and bin/remove-worktree in each worktree the skills remove.
+#
+# In a gate copy (VIBES_GATE_CHECKOUT set) or a child worktree it empties the
+# folder its run used in the checkout's work volume and removes nothing on
+# Docker; the instance is the checkout's, which stays. In a linked worktree that
+# is neither it drops the worktree's list from the clang-tidy cache and removes
+# its instance, container and volume. In the main checkout, whose suffix is
+# empty, or a copy that names itself as its checkout, it removes nothing. Docker
+# is reached through scripts/instance alone.
 #
 # Usage: scripts/check-cleanup
-#
-# In a main checkout, whose suffix is empty, or a copy that names itself as
-# its checkout (VIBES_GATE_CHECKOUT), it removes nothing.
 #
 # Guides: languages/BASH
 # Test: tests/scripts/check_cleanup.bats
 
 set -euo pipefail
 
-# Where every container mounts the store.
+# Where the shared instance mounts the store.
 readonly STORE='/store'
 
-# Prints the names of the given kind of Docker object (container or volume)
-# of this project that end in the suffix given.
-named_with() {
-  local kind="$1" suffix="$2"
-  case "${kind}" in
-    container) docker container ls --all --format '{{.Names}}' ;;
-    volume) docker volume ls --format '{{.Name}}' ;;
-    *) return 2 ;;
-  esac | grep -x -E "myfoss-os-.*${suffix}" | awk '!seen[$0]++' || true
+# Runs scripts/instance, the one thing that empties or removes anything on
+# Docker here; a seam for the tests.
+instance_command() {
+  scripts/instance "$@"
 }
 
-# Removes every Docker object of the given kind named with the suffix.
-remove_named() {
-  local kind="$1" suffix="$2"
-  local -a found
-  mapfile -t found < <(named_with "${kind}" "${suffix}")
-  ((${#found[@]} > 0)) || return 0
-  case "${kind}" in
-    container) docker container rm -f "${found[@]}" >/dev/null ;;
-    *) docker "${kind}" rm "${found[@]}" >/dev/null ;;
-  esac
-}
-
-# Runs scripts/build-image.sh, the one thing that names or builds an image; a
-# seam for the tests.
-image_builder() {
-  sh scripts/build-image.sh "$@"
-}
-
-# Drops the copy's list from the clang-tidy cache every checkout shares, the
-# store's tidy-cache/ folder, and the keys only it held (shared-tidy-cache R4,
-# shared-store R48), in the image of the copy's own inputs (two-instances R6),
-# which the copy has built to lint with, so the builder only names it. With no
-# store there is no cache to drop from, which is not said. A store that lacks
-# the folder gets it from a container running `store init` first, as a
-# Subpath mount of a missing folder stops a container.
+# Drops the worktree's list from the clang-tidy cache every checkout shares,
+# the store's tidy-cache/ folder, and the keys only it held (shared-tidy-cache
+# R4, shared-store R48), in the shared instance, which has the store writable.
+# Arguments:
+#   The worktree's suffix.
 drop_tidy_owner() {
-  local suffix="$1" image tidy
-  image="$(image_builder --quiet)" || return 0
-  docker volume ls --format '{{.Name}}' | grep -qx 'myfoss-os-store' || return 0
-  docker run --rm --network none --name "myfoss-os-check-cleanup-p$$${suffix}" \
-    -v myfoss-os-store:/store -v "${PWD}:/os:ro" -w /os "${image}" \
-    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" init >/dev/null
-  mapfile -t tidy < <(sh scripts/vendor-folders.sh --tidy-cache)
-  docker run --rm --network none --name "myfoss-os-check-cleanup-p$$${suffix}" \
-    "${tidy[@]}" -v "${PWD}:/os:ro" -w /os "${image}" \
-    sh scripts/tidy-cache-owners.sh drop "${suffix#-}" >/dev/null
+  instance_command shared --store-writer scripts -- \
+    env "TIDY_CACHE=${STORE}/tidy-cache" sh scripts/tidy-cache-owners.sh drop \
+    "${1#-}" >/dev/null
 }
 
 main() {
@@ -77,13 +46,13 @@ main() {
   [[ -n "${own}" ]] || return 0
   if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
     checkout="$(sh scripts/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
+    [[ "${own}" != "${checkout}" ]] || return 0
+    # A gate's copy lints for its checkout, so it has no list of its own.
+    instance_command empty-view
+    return
   fi
-  [[ "${own}" != "${checkout}" ]] || return 0
-  # A gate's copy lints for its checkout, so it has no list of its own.
-  [[ -n "${VIBES_GATE_CHECKOUT:-}" ]] || drop_tidy_owner "${own}"
-  # Containers first: a volume or image a container uses can't be removed.
-  remove_named container "${own}"
-  remove_named volume "${own}"
+  drop_tidy_owner "${own}"
+  instance_command remove
 }
 
 # Runs only when executed, so the tests can source the functions.

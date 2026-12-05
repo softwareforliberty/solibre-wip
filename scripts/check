@@ -143,7 +143,6 @@ readonly DOCKER_UNTIL=(
   ':!Makefile'                   # two-instances: until converted
   ':!scripts/apt-pin-versions'   # two-instances: until converted
   ':!scripts/audit'              # two-instances: until converted
-  ':!scripts/check-cleanup'      # two-instances: until converted
   ':!scripts/cleanup.sh'         # two-instances: until converted
   ':!scripts/fill-vendor.sh'     # two-instances: until converted
   ':!scripts/migrate-store'      # two-instances: until converted
@@ -160,7 +159,6 @@ readonly VENDOR_NAME_UNTIL=(
 readonly OLD_NAMES_UNTIL=(
   ':!Makefile'                           # two-instances: until converted
   ':!scripts/audit'                      # two-instances: until converted
-  ':!scripts/check-cleanup'              # two-instances: until converted
   ':!scripts/cleanup.sh'                 # two-instances: until converted
   ':!scripts/container-name.sh'          # two-instances: until converted
   ':!scripts/fill-vendor.sh'             # two-instances: until converted
@@ -168,7 +166,6 @@ readonly OLD_NAMES_UNTIL=(
   ':!scripts/prune-checkouts.sh'         # two-instances: until converted
   ':!scripts/vendor-folders.sh'          # two-instances: until converted
   ':!tests/scripts/audit.bats'           # two-instances: until converted
-  ':!tests/scripts/check_cleanup.bats'   # two-instances: until converted
   ':!tests/scripts/check_copy_tree.bats' # two-instances: until converted
   ':!tests/scripts/cleanup.bats'         # two-instances: until converted
   ':!tests/scripts/container_name.bats'  # two-instances: until converted
