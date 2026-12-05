@@ -99,7 +99,7 @@ wait_for_step() {
   [[ "${output}" != *metacopy* ]]
 }
 
-# Covers: two-instances R21
+# Covers: two-instances R23
 @test "init makes the cgroup tree the steps' limits need, and moves the container's processes to init" {
   run fresh '
     step-sandbox init --seed none
@@ -137,7 +137,7 @@ wait_for_step() {
   [[ "${output}" == "step-sandbox: no seed tree /store/seed/nothere" ]]
 }
 
-# Covers: two-instances R12
+# Covers: two-instances R17
 @test "a run before init is refused" {
   run fresh 'step-sandbox run --run x --kind plain -- true'
   [[ "${status}" -eq 125 ]]
@@ -346,12 +346,13 @@ wait_for_step() {
 }
 
 # Covers: two-instances R19
-@test "/tmp is private to a step, and a root step makes a device node in it" {
+@test "/tmp is private to a step, and a root step makes and opens a device node in it" {
   step -- sh -c 'echo a >/tmp/a'
   run step -- ls /tmp
   [[ -z "${output}" ]]
-  run step -- sh -c 'mknod /tmp/n c 1 3 && echo node'
-  [[ "${output}" == node ]]
+  # An open fails where mknod succeeds when /tmp is mounted nodev.
+  run step -- sh -c 'mknod /tmp/n c 1 3 && echo x >/tmp/n && echo opened'
+  [[ "${output}" == opened ]]
 }
 
 # Covers: two-instances R19
@@ -363,6 +364,16 @@ wait_for_step() {
   run step --tmp 1048576 -- sh -c \
     'printf "#!/bin/sh\n" >/tmp/s; chmod +x /tmp/s; /tmp/s 2>&1'
   [[ "${output}" == *"Permission denied"* ]]
+}
+
+# Waits until a step of the run has hit its pids limit, or for five seconds.
+wait_for_pids_limit_hit() {
+  local tries
+  for ((tries = 0; tries < 50; tries++)); do
+    grep -qs 'max [1-9]' /sys/fs/cgroup/runs/"${RUN}"/*/pids.events && return 0
+    sleep 0.1
+  done
+  return 0
 }
 
 # Covers: two-instances R21
@@ -386,11 +397,13 @@ wait_for_step() {
 
 # Covers: two-instances R21
 @test "the device folder tests hold only CAP_CHOWN" {
-  run step --caps chown -- grep -E '^CapEff' /proc/self/status
-  [[ "${output}" == CapEff:*0000000000000001 ]]
+  run step --caps chown -- grep -E '^Cap(Bnd|Prm|Eff)' /proc/self/status
+  [[ "${lines[0]}" == CapPrm:*0000000000000001 ]]
+  [[ "${lines[1]}" == CapEff:*0000000000000001 ]]
+  [[ "${lines[2]}" == CapBnd:*0000000000000001 ]]
 }
 
-# Covers: two-instances R21
+# Covers: two-instances R21, R22
 @test "the display tests run as display with no capability and no_new_privs" {
   run step --caps none --user 1000:1000 --no-new-privs -- sh -c \
     'id -u; grep -cE "^Cap(Bnd|Prm|Eff|Inh|Amb):.0000000000000000$" /proc/self/status; grep NoNewPrivs /proc/self/status'
@@ -413,7 +426,7 @@ wait_for_step() {
   [[ "${status}" -eq 125 ]]
 }
 
-# Covers: two-instances R22
+# Covers: two-instances R23
 @test "a step has the pids limit and the processors asked, the processors at most the machine's" {
   run step --pids 4096 --cpus 4 -- sh -c \
     "cat /sys/fs/cgroup/runs/${RUN}/*/pids.max /sys/fs/cgroup/runs/${RUN}/*/cpu.max"
@@ -423,7 +436,7 @@ wait_for_step() {
   [[ "${output}" == "$(($(nproc) * 100000)) 100000" ]]
 }
 
-# Covers: two-instances R22
+# Covers: two-instances R23
 @test "a fork bomb in a step is contained while another step forks" {
   local other
   step --pids 64 -- bash -c '
@@ -434,7 +447,7 @@ wait_for_step() {
     done 2>/dev/null
     sleep 3' &
   other="$!"
-  sleep 0.5
+  wait_for_pids_limit_hit
   run step -- sh -c '
     n=0
     while [ "${n}" -lt 100 ]; do
@@ -450,7 +463,7 @@ wait_for_step() {
   wait "${other}" || true
 }
 
-# Covers: two-instances R22
+# Covers: two-instances R23
 @test "a step's pids limit is not raisable from inside" {
   run step --pids 100 -- sh -c '
     for f in /sys/fs/cgroup/runs/*/*/pids.max; do echo 99999 >"${f}" 2>&1; done
@@ -530,6 +543,19 @@ wait_for_step() {
 }
 
 # Covers: two-instances R20
+@test "a step's /var/tmp is not the one of a step running beside it" {
+  local other
+  step -- sh -c 'echo a >/var/tmp/a; sleep 4' &
+  other="$!"
+  wait_for_step
+  sleep 1
+  run step -- ls -A /var/tmp
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  wait "${other}" || true
+}
+
+# Covers: two-instances R20
 @test "a step sees /proc/sys and the cgroup tree read-only" {
   run instance '
     s -- sh -c "echo x >/proc/sys/kernel/domainname 2>&1; touch /sys/fs/cgroup/x 2>&1"'
@@ -550,15 +576,19 @@ wait_for_step() {
 }
 
 # Covers: two-instances R11
-@test "the tidy cache is writable, and a link out of the store is refused" {
+@test "the tidy cache is writable, and a link out of it, to the store's seed trees too, is refused" {
   run instance '
-    mkdir -p /store/tidy-cache
+    mkdir -p /store/tidy-cache /store/seed
     s --tidy -- sh -c "touch /tidy-cache/x && echo tidy-ok"
     rm -r /store/tidy-cache
     ln -s /etc /store/tidy-cache
+    s --tidy -- true
+    rm /store/tidy-cache
+    ln -s /store/seed /store/tidy-cache
     s --tidy -- true'
   [[ "${lines[0]}" == tidy-ok ]]
-  [[ "${lines[1]}" == "step-sandbox: refused path: /store/tidy-cache resolves outside /store" ]]
+  [[ "${lines[1]}" == "step-sandbox: refused path: /store/tidy-cache resolves outside /store/tidy-cache" ]]
+  [[ "${lines[2]}" == "step-sandbox: refused path: /store/tidy-cache resolves outside /store/tidy-cache" ]]
 }
 
 # Covers: two-instances R20

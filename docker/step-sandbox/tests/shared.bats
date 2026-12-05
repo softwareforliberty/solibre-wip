@@ -84,7 +84,12 @@ seed_step() {
   local ended=0 pid
   "${SANDBOX}" drop --run "${RUN}" -- sleep 60 &
   pid="$!"
-  sleep 1
+  # The command is in the run's cgroup once the folder holds a process.
+  for _ in $(seq 100); do
+    cat /sys/fs/cgroup/runs/"${RUN}"/cgroup.procs \
+      /sys/fs/cgroup/runs/"${RUN}"/*/cgroup.procs 2>/dev/null | grep -q . && break
+    sleep 0.1
+  done
   "${SANDBOX}" end-run "${RUN}"
   wait "${pid}" || ended="$?"
   [[ "${ended}" -eq 137 ]]

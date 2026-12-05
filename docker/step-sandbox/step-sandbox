@@ -87,7 +87,7 @@ check_count() {
 # CAP_SYS_ADMIN however it is spelled, and every name it doesn't know.
 # Arguments: the list.
 bounding_set() {
-  _bs_list="$(printf '%s' "$1" | tr 'A-Z+' 'a-z,')"
+  _bs_list="$(printf '%s' "$1" | tr '[:upper:]+' '[:lower:],')"
   _bs_out=-all
   _bs_ifs="${IFS}"
   IFS=,
@@ -416,7 +416,7 @@ store_binds() {
     *) ;;
   esac
   if [ -n "${tidy}" ]; then
-    _sb_src="$(bind_source "${STORE}/tidy-cache" "${STORE}")" || exit "$?"
+    _sb_src="$(bind_source "${STORE}/tidy-cache" "${STORE}/tidy-cache")" || exit "$?"
     printf '%s\n' --bind "${_sb_src}" /tidy-cache
   fi
 }
