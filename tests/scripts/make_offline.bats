@@ -1,28 +1,28 @@
-# Covers: gui-toolchain R9
+# Covers: gui-toolchain R9; two-instances R5, R11, R24
 #
-# The compile step runs with no network, and the vendor sources are mounted
-# read-only, so no build step downloads anything or writes a vendor source.
+# The compile step is a `make` step of the checkout's instance, whose container
+# has no network (R2) and whose steps see the vendor folders read-only (R11), so
+# no build step downloads anything or writes a vendor source. The recipe names
+# neither: the step's kind does.
 
-# The docker run line of the compile step.
+# The recipe line of the compile step.
 compile_line() {
   make -n build | grep -F -e '_compile'
 }
 
-@test "the compile step's container has no network" {
+@test "the compile step is a make step, which has no network, and the recipe gives it none" {
   run compile_line
 
   [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *'docker run --rm --network none '* ]]
+  [[ "${output}" == 'scripts/instance step make -- '* ]]
+  [[ "${output}" != *network* ]]
+  [[ "${output}" != *docker* ]]
 }
 
-@test "the compile step mounts every vendor folder read-only" {
+@test "the compile step's recipe mounts no vendor folder, which a make step sees read-only" {
   run compile_line
 
-  [[ "${output}" == *'dst=/os/vendor/'*'/src,volume-subpath=vendor/'*',readonly '* ]]
-  [[ "${output}" != *'/src '* ]]
-  [[ "${output}" != *'/src,volume-subpath=vendor/'*'/src:rw'* ]]
-  # Each source mount's option list ends in readonly.
-  mounts="$(grep -oE 'dst=/os/vendor/[^ ]*' <<<"${output}")"
-  [[ "$(wc -l <<<"${mounts}")" -gt 20 ]]
-  [[ "$(grep -vc ',readonly$' <<<"${mounts}")" -eq 0 ]]
+  [[ "${output}" != *--mount* ]]
+  [[ "${output}" != *volume-subpath* ]]
+  [[ "${output}" != *'/src'* ]]
 }

@@ -2001,15 +2001,6 @@ check_line_at() {
   [[ "${output}" -eq 1 ]]
 }
 
-# Covers: shared-store R10, R15
-@test "the audit's and the Makefile's mounts of the vendor folders are the same" {
-  local make_mounts audit_mounts
-  make_mounts="$(make -n build | grep -oE -- 'type=volume,src=myfoss-os-store,dst=/os/vendor/[^ ]+' | sort)"
-  audit_mounts="$(bash -c 'source scripts/audit; vendor_mounts' | grep '^type=' | sort)"
-  [[ "$(wc -l <<<"${make_mounts}")" -gt 20 ]]
-  [[ "${audit_mounts}" == "${make_mounts}" ]]
-}
-
 # Covers: shared-store R17
 @test "store-key-pure finds an import of anything but the pure standard modules" {
   local line

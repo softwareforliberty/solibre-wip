@@ -40,13 +40,6 @@ folder_of() {
   printf '%s@1-%s' "${1##*/}" "$(printf 'VERSION=1\n' | sha256sum | cut -c1-12)"
 }
 
-# Prints the read-only Subpath mount of a package's folder, given its folder
-# below vendor/, as the Makefile passes it to docker.
-mount_of() {
-  printf -- '--mount type=volume,src=myfoss-os-store,dst=/os/vendor/%s/src,volume-subpath=vendor/%s,readonly' \
-    "$1" "$(folder_of "$1")"
-}
-
 # Runs make -n with the given arguments in the named fake checkout.
 make_in() {
   local tree="$1"
@@ -55,63 +48,54 @@ make_in() {
   run make -n "$@"
 }
 
-# Covers: parallel-checkouts R5, R7
-@test "a linked worktree's build names the image and every volume with its suffix" {
+# Covers: two-instances R5, R11, R24
+@test "each target runs its one command as a make step of Instance, in a linked worktree and a main checkout" {
   [[ "${suffix}" == -linked-* ]]
-
-  make_in linked build
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"sh scripts/build-image.sh --quiet"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj "* ]]
-  [[ "${output}" == *"$(mount_of kernel/org.a) "* ]]
-  [[ "${output}" == *"$(mount_of libs/org.b) "* ]]
-  [[ "${output}" == *" ${image} sh -c "* ]]
-}
-
-# Covers: gate-speed R15
-@test "each target's container is named after it, the recipe's pid and the suffix" {
-  # make -n prints the recipe before its shell turns $$ into the pid.
-  local pid='-p$$'
-  make_in linked build
-  [[ "${output}" == *"docker run --rm --network none --name myfoss-os-make-build${pid}${suffix} -v "* ]]
-  make_in linked shell
-  [[ "${output}" == *"docker run --rm -it --name myfoss-os-make-shell${pid}${suffix} -v "* ]]
-  make_in main docs
-  [[ "${output}" == *"docker run --rm --network none --name myfoss-os-make-docs${pid} -v "* ]]
-}
-
-# Covers: parallel-checkouts R5, R7
-@test "a main checkout's build keeps today's names" {
-  make_in main build
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"sh scripts/build-image.sh --quiet"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj:/os/build/obj "* ]]
-  [[ "${output}" == *"$(mount_of kernel/org.a) "* ]]
-  [[ "${output}" == *" ${image} sh -c "* ]]
-}
-
-# Covers: shared-store R11
-@test "the build's container mounts every vendor folder read-only, whatever the checkout" {
   local tree
   for tree in linked main; do
     make_in "${tree}" build
-    [[ "${output}" == *"dst=/os/vendor/kernel/org.a/src,volume-subpath=vendor/$(folder_of kernel/org.a),readonly "* ]]
-    [[ "${output}" == *"dst=/os/vendor/libs/org.b/src,volume-subpath=vendor/$(folder_of libs/org.b),readonly "* ]]
-    [[ "${output}" != *"/os/vendor/kernel/org.a/src "* ]]
-    [[ "${output}" != *"/os/vendor/libs/org.b/src "* ]]
-    [[ "${output}" != *"myfoss-os-vendor"* ]]
+    [[ "${status}" -eq 0 ]]
+    [[ "${output}" == *"sh scripts/build-image.sh --quiet"* ]]
+    [[ "${output}" == *"scripts/instance step make -- sh -c 'exec make -C /os "*" _compile'"* ]]
+    make_in "${tree}" docs
+    [[ "${output}" == *"scripts/instance step make -- sh -c 'cd /os && exec sh scripts/docs.sh'"* ]]
+    make_in "${tree}" update-references
+    [[ "${output}" == *"scripts/instance step make -- sh -c 'exec make -C /os _update-references TEST_OBJ="* ]]
+    make_in "${tree}" update-fuzz-seeds
+    [[ "${output}" == *"scripts/instance step make -- sh -c 'exec make -C /os _update-fuzz-seeds TEST_OBJ="* ]]
   done
 }
 
-# Covers: parallel-checkouts R5, R7
-@test "the shell target's volumes carry the suffix too" {
+# Covers: two-instances R5, R42
+@test "no recipe that runs a step names a container, a volume, a mount or an image" {
+  local tree target
+  for tree in linked main; do
+    for target in build shell docs update-references update-fuzz-seeds; do
+      make_in "${tree}" "${target}"
+      [[ "${output}" != *"docker "* ]]
+      [[ "${output}" != *--name* ]]
+      [[ "${output}" != *--mount* ]]
+      [[ "${output}" != *" -v "* ]]
+      [[ "${output}" != *myfoss-os* ]]
+    done
+  done
+}
+
+# Covers: two-instances R2, R5
+@test "a linked worktree's and a main checkout's build recipes are alike, as Instance names the instance, not make" {
+  make_in linked build
+  linked_build="${output}"
+  make_in main build
+  [[ "${output}" == "${linked_build}" ]]
+}
+
+# Covers: two-instances R24
+@test "the shell target is a make step with a terminal, and no network option of its own" {
   make_in linked shell
 
-  [[ "${output}" == *"$(mount_of libs/org.b)"* ]]
-  [[ "${output}" == *"-v myfoss-os-build-obj${suffix}:/os/build/obj"* ]]
-  [[ "${output}" == *" ${image} /bin/bash"* ]]
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"scripts/instance step make --tty -- /bin/bash"* ]]
+  [[ "${output}" != *network* ]]
 }
 
 # Covers: parallel-checkouts R6
@@ -433,7 +417,7 @@ qemu_command_line() {
   for target in build docs shell update-fuzz-seeds update-references; do
     make_in linked "${target}"
     [[ "${status}" -eq 0 ]]
-    [[ "${output}" == *"fill-vendor.sh"*"docker run"* ]]
+    [[ "${output}" == *"fill-vendor.sh"*"scripts/instance step make "* ]]
   done
 }
 

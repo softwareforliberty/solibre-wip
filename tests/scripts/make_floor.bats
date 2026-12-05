@@ -65,24 +65,16 @@ teardown() {
   [[ "${output}" != *disk-floor* ]]
 }
 
-@test "every container a recipe starts is started by a shell that cleans up" {
+# Covers: two-instances R5
+@test "every step a recipe runs is a step of Instance, which ends its own processes, and no recipe runs docker for one" {
   local target
   for target in build shell docs; do
     run make -n "${target}"
     [[ "${status}" -eq 0 ]]
-    grep -q "^\. scripts/cleanup.sh && cleanup_init '' && docker run " \
-      <<<"${output}"
-    [[ "$(grep -c 'docker run ' <<<"${output}")" -eq "$(grep -c "cleanup_init '' && docker run " <<<"${output}")" ]]
+    grep -q '^scripts/instance step make ' <<<"${output}"
+    [[ "${output}" != *"docker run"* ]]
+    [[ "${output}" != *cleanup_init* ]]
   done
-}
-
-@test "a linked worktree's cleanup is given its suffix" {
-  rm -rf "${work}/main/.git"
-  printf 'gitdir: elsewhere\n' >"${work}/main/.git"
-  local suffix
-  suffix="$(sh scripts/checkout-suffix.sh)"
-  run make -n shell
-  [[ "${output}" == *"cleanup_init '${suffix}' && docker run "* ]]
 }
 
 # Covers: shared-store R3, R34

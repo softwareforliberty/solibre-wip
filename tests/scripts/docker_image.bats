@@ -6,11 +6,11 @@ command_lines() {
   make --dry-run "$2" | grep -n "^$1" | cut -d: -f1
 }
 
-@test "every target that runs the container builds the image first" {
+@test "every target that runs a step builds the image first" {
   local target first_build first_run
   for target in build shell smoke-test run run-direct; do
     first_build="$(command_lines 'sh scripts/build-image.sh' "${target}" | head -n 1)"
-    first_run="$(command_lines '\. scripts/cleanup.sh && cleanup_init .* && docker run' "${target}" | head -n 1)"
+    first_run="$(command_lines 'scripts/instance step' "${target}" | head -n 1)"
 
     [[ -n "${first_build}" ]]
     [[ -n "${first_run}" ]]

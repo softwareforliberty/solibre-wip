@@ -43,25 +43,21 @@ IMAGE   := "$$(sh scripts/build-image.sh --quiet)"
 # where QEMU picks them up. Only the store's tool writes a vendor folder, in a
 # stage it renames into place.
 VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
-# The packages' folders as "<package dir> <folder>" words and their mounts as
-# "--mount <mount>" words, which scripts/vendor-folders.sh alone forms, read
-# once. A goal that starts with _ runs in the container, which has no Docker
-# to name mounts for. Make 3.81 has no .SHELLSTATUS, so a failed helper shows
-# as a "!".
+# The packages' folders as "<package dir> <folder>" words, which
+# scripts/vendor-folders.sh alone forms, read once. A goal that starts with _
+# runs in the container, which has no Docker to name them for. Make 3.81 has no
+# .SHELLSTATUS, so a failed helper shows as a "!".
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
     VENDOR_PAIRS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-folders.sh $(VENDOR_PKGS) || echo !))
-    VENDOR_MOUNTS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-folders.sh --mounts $(VENDOR_PKGS) || echo !))
-    ifneq ($(findstring !,$(VENDOR_PAIRS)$(VENDOR_MOUNTS)),)
+    ifneq ($(findstring !,$(VENDOR_PAIRS)),)
         $(error scripts/vendor-folders.sh failed)
     endif
 else
     VENDOR_PAIRS :=
-    VENDOR_MOUNTS :=
 endif
 OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
 # The gate's long-lived container for its quick checks (gate-speed R8).
 GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
-OBJ_VOLUME := -v $(OBJ_VOLUME_NAME):/os/build/obj
 # The store of what the builds make once, one for every checkout (shared-store
 # R16), mounted in every container.
 STORE_VOLUME := -v myfoss-os-store:/store
@@ -69,13 +65,14 @@ STORE_VOLUME := -v myfoss-os-store:/store
 STORE ?= /store
 # The name of a target's container, which says why it exists (gate-speed
 # R15), as scripts/container-name.sh forms it: after the target, with the
-# recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It and
-# the DOCKER variables are deferred (=) so each recipe names its own target.
+# recipe shell's pid, which $$$$ becomes, and the checkout's suffix. It is
+# deferred (=) so each recipe names its own target.
 container_name = $(VOLPFX)-make-$@-p$$$$$(CHECKOUT_SUFFIX)
-DOCKER    = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm --network none --name $(container_name) \
-    -v "$(CURDIR):/os" $(VENDOR_MOUNTS) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
-DOCKER_IT = . scripts/cleanup.sh && cleanup_init '$(CHECKOUT_SUFFIX)' && docker run --rm -it --name $(container_name) \
-    -v "$(CURDIR):/os" $(VENDOR_MOUNTS) $(OBJ_VOLUME) $(STORE_VOLUME) $(IMAGE)
+# Every make recipe step is one `docker exec` into the checkout's instance,
+# sandboxed as a step of kind make (two-instances R5): no network (R24), the
+# vendor folders read-only (R11), nothing named here.
+DOCKER    = scripts/instance step make --
+DOCKER_IT = scripts/instance step make --tty --
 
 # The job count of the build: `make build JOBS=4`, or JOBS=4 in the
 # environment. Empty means a job for each processor of the container.

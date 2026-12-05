@@ -10,7 +10,7 @@
 @test "the container's make is given a job slot for each core without JOBS" {
   run env -u JOBS make -n build
 
-  [[ "${output}" == *'make -C /os -j"$(nproc)" _compile'* ]]
+  [[ "${output}" == *'step make -- sh -c '\''exec make -C /os -j"$(nproc)" _compile'\'* ]]
 }
 
 # Covers: parallel-checkouts R24
