@@ -25,24 +25,53 @@ set -euo pipefail
 # shellcheck source=/dev/null # The audit's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/audit"
 
-# Scans the parts list of what ships, made from the vendor pins, with Grype,
-# which matches each package by its CPE against NVD, and fails on every
-# finding that .grype.yaml doesn't ignore (vendor-sbom R3). Grype's database
-# stays in build/ between runs.
+# Where the shared container keeps the scanners' databases, which stay there
+# until the container is replaced.
+readonly SCAN_CACHE=/var/cache/solibre
+
+# Scans the dev image's file system for vulnerabilities that have a fixed
+# version: the host saves the image of the tree's inputs, built first when it
+# is missing, and Trivy scans the archive in the shared instance, with
+# trivy.yaml and .trivyignore (two-instances R46).
+image_vulnerabilities() {
+  local tag
+  tag="$(image_builder --quiet)" || return 1
+  # shellcheck disable=SC2016 # The shared instance's shell expands these.
+  instance::scan_image "${tag}" trivy.yaml .trivyignore -- sh -c \
+    'mkdir -p "$1" && exec trivy image --config trivy.yaml --quiet \
+      --scanners vuln --cache-dir "$1/trivy" \
+      --input "${SOLIBRE_IMAGE_ARCHIVE}"' sh "${SCAN_CACHE}"
+}
+
+# Scans the pinned requirements the dev image's Python environment is
+# installed from, which pip-audit reads without installing them, in the shared
+# instance (two-instances R46).
+python_vulnerabilities() {
+  instance::shared docker/requirements.txt -- "${VENV}/pip-audit" --strict \
+    --disable-pip --require-hashes -r docker/requirements.txt
+}
+
+# Scans the parts list of what ships, made from the vendor pins in a plain
+# step of the checkout's instance, with Grype in the shared instance, which
+# matches each package by its CPE against NVD, and fails on every finding that
+# .grype.yaml doesn't ignore (vendor-sbom R3). Grype's database stays in the
+# shared container between runs.
 shipped_vulnerabilities() {
-  dev "${VENV}/python" -m tools.sbom /os build/sbom.cdx.json \
-    && dev env GRYPE_DB_CACHE_DIR=/os/build/grype-db grype --config .grype.yaml \
-      sbom:build/sbom.cdx.json
+  dev "${VENV}/python" -m tools.sbom /os build/sbom.cdx.json || return 1
+  # shellcheck disable=SC2016 # The shared instance's shell expands these.
+  instance::shared --with build/sbom.cdx.json .grype.yaml -- sh -c \
+    'mkdir -p "$1" && GRYPE_DB_CACHE_DIR="$1/grype-db" exec grype \
+      --config .grype.yaml sbom:build/sbom.cdx.json' sh "${SCAN_CACHE}"
 }
 
 # Fails unless the pinned kernel is the latest release of its series on
 # kernel.org, as the kernel is checked by its series, not its CVEs
-# (vendor-sbom R5).
+# (vendor-sbom R5). It reads kernel.org in the shared instance.
 kernel_series() {
   local version
   version="$(sed -n 's/^VERSION=//p' vendor/kernel/org.kernel.linux/get.sh)"
-  # shellcheck disable=SC2016 # The container's shell expands these.
-  dev sh -c 'releases="$(mktemp)" \
+  # shellcheck disable=SC2016 # The shared instance's shell expands these.
+  instance::shared tools -- sh -c 'releases="$(mktemp)" \
     && curl -fsS https://www.kernel.org/releases.json -o "${releases}" \
     && "$0" -m tools.sbom kernel "$1" "${releases}"' \
     "${VENV}/python" "${version}"
@@ -50,11 +79,12 @@ kernel_series() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
-  start_run
+  # The checkout's command first, then the shared instance (State's order).
+  start_run command
+  instance::open shared || exit
 
   check 'image vulnerabilities' image_vulnerabilities
-  check 'python vulnerabilities' dev "${VENV}/pip-audit" --strict \
-    --skip-editable
+  check 'python vulnerabilities' python_vulnerabilities
   check 'shipped vulnerabilities' shipped_vulnerabilities
   check 'kernel series' kernel_series
   step::print_slowest

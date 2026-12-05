@@ -832,45 +832,22 @@ fragment_rules() {
   [[ -z "${output}" ]]
 }
 
-# The files that name Docker images and volumes, each of which gets the
-# checkout's suffix from scripts/checkout-suffix.sh. The gate names none
-# (two-instances R5): Instance forms every name.
-names_files=(scripts/audit)
-
 # Covers: two-instances R2, R5
 @test "the gate names no Docker image or volume of the project" {
   run grep -E '^[^#]*(myfoss-os|softwareforliberty-solibre-os|VOLPFX)' scripts/check
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: parallel-checkouts R6
-@test "each file that names Docker images and volumes gets the suffix from the helper" {
-  local file
-  for file in "${names_files[@]}"; do
-    grep -q 'sh scripts/checkout-suffix.sh' "${file}"
-  done
-}
-
-# Covers: parallel-checkouts R6
-@test "each name in those files ends with the suffix, as the helper printed it" {
-  local file
-  for file in "${names_files[@]}"; do
-    # A line that forms a name of an image or a volume, but not a comment.
-    run grep -E '^[^#]*(myfoss-os-(dev|build-obj)|VOLPFX[})]-)' "${file}"
-    [[ "${status}" -eq 0 ]]
-    # The Makefile's vendor_volume takes the suffix as its second argument,
-    # and clang-tidy's cache is a volume every checkout shares
-    # (shared-tidy-cache R1).
-    run grep -viE 'suffix|[$][(]2[)]|TIDY_VOLUME="[$][{]VOLPFX[}]-tidy-cache"$' \
-      <<<"${output}"
-    [[ "${status}" -eq 1 ]]
-  done
+# Covers: two-instances R2, R5
+@test "the audit names no Docker image or volume of the project" {
+  run grep -E '^[^#]*(myfoss-os|softwareforliberty-solibre-os|VOLPFX)' scripts/audit
+  [[ "${status}" -eq 1 ]]
 }
 
 # Covers: parallel-checkouts R6
 @test "no file but the helper works out the suffix" {
   local file
-  for file in "${names_files[@]}" scripts/check scripts/prune-checkouts.sh; do
+  for file in scripts/check scripts/audit scripts/prune-checkouts.sh; do
     run grep -nw cksum "${file}"
     [[ "${status}" -eq 1 ]]
   done
@@ -897,9 +874,9 @@ names_files=(scripts/audit)
 }
 
 # Covers: parallel-checkouts R16, Q3; shared-store R4, R7
-@test "only the pruner, the migration, the audit (until batch 8), the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
+@test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
-    --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh --exclude=audit \
+    --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
     --exclude=build-image.sh --exclude=lifecycle.bash --exclude-dir=breaches
   [[ "${status}" -eq 1 ]]
 

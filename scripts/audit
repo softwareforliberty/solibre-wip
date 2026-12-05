@@ -23,69 +23,39 @@
 
 set -euo pipefail
 
-# shellcheck source=scripts/container-name.sh
-source "${BASH_SOURCE[0]%/*}/container-name.sh"
 # shellcheck source=scripts/step-times.sh
 source "${BASH_SOURCE[0]%/*}/step-times.sh"
-# shellcheck source=scripts/cleanup.sh
-source "${BASH_SOURCE[0]%/*}/cleanup.sh"
+# shellcheck source=scripts/lib/instance/instance.bash
+source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
 
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 readonly SCRIPTS_DIR
-INSTANCE_SCRIPTS="${SCRIPTS_DIR}"
-# shellcheck source=scripts/instance-name.sh
-source "${SCRIPTS_DIR}/instance-name.sh"
 
-# The tags of the dev image and its amd64 image, which start_run takes from
-# build-image.sh (two-instances R6, R38).
-IMAGE=''
-IMAGE_AMD64=''
+# The command line of Instance, which each parallel coverage job runs its step
+# through. The tests name their own.
+INSTANCE_CLI="${INSTANCE_CLI:-${SCRIPTS_DIR}/instance}"
 
 # The run's scratch folder and the traps that remove it (shared-store R4).
 cleanup_init
 
-# The Makefile's VOLPFX: the prefix of every volume it makes.
-readonly VOLPFX="myfoss-os"
 readonly VENV="/opt/solibre-python/bin"
-# Where every container mounts the store.
+# Where every step that sees the store mounts it.
 readonly STORE='/store'
 readonly BASE_BRANCH="master"
 
-# The Linux capabilities the read-only containers keep, as docker flags: the
-# sys tests run as root, and their R25 test changes owners and drops to an
-# unprivileged user. A real run of the C mutation tests failed without any of
-# the first five; the uevent test sends to a netlink socket, which needs the
-# sixth, the device helper's lookup test makes character device nodes, which
-# needs the seventh, its privileges test drops the bounding set, which needs
-# the eighth, and init's sweep test (scene-workers R52) ends a stopped child
-# of another user, which needs the ninth.
-readonly KEPT_CAPS=(
-  --cap-add CHOWN --cap-add SETUID --cap-add SETGID
-  --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add NET_ADMIN
-  --cap-add MKNOD --cap-add SETPCAP --cap-add KILL
-)
 readonly MUTATION_MIN=80
 
 # The compilers Mull's plugin needs, for the C and the C++ test programs.
 readonly MULL_CC='clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g -grecord-command-line'
 readonly MULL_CXX='clang++-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g -grecord-command-line'
 
-# The equivalent mutants the C tests can't kill (R28), as the container sees it.
+# The equivalent mutants the C tests can't kill (R28), as a step sees it.
 readonly EQUIVALENT_MUTANTS="/os/tests/org.solibre.init/equivalent-mutants.txt"
 
 # Mull's timeout for one test run, set well above the slowest program's run so
 # a timeout never decides a mutant (R29).
 readonly MULL_TIMEOUT_MS=30000
-
-# How many programs are mutated at once, each in its own --limited container
-# of at most 4 processors. One at a time, the step took 14,391 s on
-# 2026-12-02 (231 programs; the slowest, process-helper-process/
-# test_process_ops, 1,355 s; 103 under 30 s), with each program's container
-# using about 1 to 2 of its 4 processors and about 37 MiB: 3 at once fit the
-# engine's 10 processors, for about 80 minutes. MULL_JOBS in the environment
-# overrides it.
-readonly MULL_JOBS="${MULL_JOBS:-3}"
 
 # The bats files the gate runs; the coverage run uses the same ones.
 readonly BATS_PATHSPEC=(
@@ -95,11 +65,12 @@ readonly BATS_PATHSPEC=(
 # Where kcov writes its report, relative to the repository.
 readonly COVERAGE_DIR="build/coverage/shell"
 
-# Where each coverage container writes its part of the report, which kcov
-# merges into COVERAGE_DIR (gate-speed R13).
-readonly COVERAGE_PARTS="build/coverage/shell-parts"
+# Where each coverage step writes its part of the report, which kcov merges
+# into COVERAGE_DIR: the work volume's coverage/ folder, as the steps see it
+# (gate-speed R13, two-instances R29).
+readonly COVERAGE_PARTS="/os/build/coverage/shell-parts"
 
-# How many coverage containers run at once.
+# How many coverage steps run at once.
 readonly COVERAGE_JOBS=6
 
 # The bats files the coverage run starts first, as they take longest under
@@ -129,25 +100,22 @@ print(f"Mutation score: {score:.1f}%")
 sys.exit(score < int(sys.argv[1]))
 '
 
-# Runs inside the build image, which mounts the repository read-only and the
-# volume of intermediate build files, with a program, the source it tests, the
-# compiler for its language, Mull's timeout, the minimum score, the
-# equivalent-mutant list, the checkout's id and the scorer's hash, in that
-# order: builds the program with the Mull plugin into the volume's folder for
-# that checkout,
-# where the objects stay for the next audit, has Mull mutate that source only
-# (or those, when the source is several joined by commas), and scores the report. The plugin reads the config when it compiles, so the
-# objects are keyed on it, on the plugin's content and on the runner's version
-# (TEST_CC_KEY), and rebuilt when any changes. Counter files left by a killed
-# run are deleted first: they hang the next run of a test that spawns itself.
-# Mull mutates the whole source, so the key holds no diff. The program's
-# scratch files go to a temporary folder, and its report to a folder of the
-# volume that is made empty first, so each run's results are fresh, and
-# nothing is written to the repository. The runner is the container's first
-# process (`exec`), which no signal from inside the container ends: a mutant of
-# the helper's sweep over the display's processes ends every other process it
-# can, the runner included. MULL_SCORE, in a container of its own, scores the
-# report.
+# Runs in a mutation step, which sees the repository read-only, the store, the
+# work volume's reports/ folder at /report and its mutants/ folder at
+# /os/build/obj/tests/mull, which is empty, with a program, the source it
+# tests, the compiler for its language, Mull's timeout, the minimum score, the
+# equivalent-mutant list and the scorer's hash, in that order: builds the
+# program with the Mull plugin into that folder, has Mull mutate that source
+# only (or those, when the source is several joined by commas), and scores the
+# report. The plugin reads the config when it compiles, so the objects are
+# keyed on it, on the plugin's content and on the runner's version
+# (TEST_CC_KEY). Mull mutates the whole source, so the key holds no diff. The
+# program's scratch files go to a temporary folder, and its report to the
+# reports/ folder, made empty first, so each run's results are fresh, and
+# nothing is written to the repository. Mull runs as many workers as the step
+# has processors (two-instances R27): the engine's, or four when it has more.
+# The runner is the step's command (`exec`), so every process of the step ends
+# with it. MULL_SCORE, in a step of its own, scores the report.
 # A program that passed is not mutated again while nothing its score depends
 # on changed (R12 of gate-speed): the built program, which holds its sources,
 # its tests and their flags; the test data it reads; the config key; the
@@ -155,10 +123,9 @@ sys.exit(score < int(sys.argv[1]))
 # scorer. MULL_SCORE records the score's lines, as the file `lines` of the
 # store's record of that key (shared-store R28), when the program passes; on a
 # match this prints "unchanged" and those lines, and otherwise "key" and the
-# key, then mutates. The report goes in the run's own volume, at /report.
-# Make's and Mull's output go to stderr, so stdout holds only the result
-# lines.
-# shellcheck disable=SC2016 # The container's shell expands these.
+# key, then mutates. Make's and Mull's output go to stderr, so stdout holds
+# only the result lines.
+# shellcheck disable=SC2016 # The step's shell expands these.
 readonly MULL_PROGRAM='set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
   scorer="$7"
@@ -173,7 +140,6 @@ readonly MULL_PROGRAM='set -eu
   key="$({ cat "${work}/mull.yml"; mull-runner --version; test -z "${plugin}" || sha256sum "${plugin}"; } \
     | sha256sum | cut -d" " -f1)"
   obj="/os/build/obj/tests/mull"
-  test ! -d "${obj}" || find "${obj}" -name "*.gcda" -delete
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
     PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
     TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
@@ -191,17 +157,19 @@ readonly MULL_PROGRAM='set -eu
   report="/report/$(printf "%s" "${program}" | tr / _)"
   rm -rf "${report}"
   mkdir -p "${report}"
-  exec mull-runner --workers 1 --timeout "${timeout}" --include-not-covered \
-    --mutation-score-threshold 0 --reporters Elements \
+  workers="$(nproc)"
+  [ "${workers}" -le 4 ] || workers=4
+  exec mull-runner --workers "${workers}" --timeout "${timeout}" \
+    --include-not-covered --mutation-score-threshold 0 --reporters Elements \
     --report-dir "${report}" --report-name report \
     "${obj}/${program}" "${work}" >&2'
 
-# Runs inside the build image, with a program, the equivalent-mutant list, the
+# Runs in a scorer step, with a program, the equivalent-mutant list, the
 # minimum score, the source and the key MULL_PROGRAM printed: scores the
 # report that MULL_PROGRAM's run of the program wrote, and records the score's
 # lines under the key when the program passes. A program that fails leaves no
 # record, and none was there: the same key gave the same score.
-# shellcheck disable=SC2016 # The container's shell expands these.
+# shellcheck disable=SC2016 # The step's shell expands these.
 readonly MULL_SCORE='set -eu
   program="$1" list="$2" minimum="$3" source="$4" key="$5"
   status=0
@@ -217,9 +185,9 @@ readonly MULL_SCORE='set -eu
     --key "${key}" --file "${scratch}/lines"
   rm -rf "${scratch}"'
 
-# Runs inside the build image: lists the C test programs and their sources,
-# once paths.h is generated.
-# shellcheck disable=SC2016 # The container's shell expands these.
+# Runs in a read-only step: lists the C test programs and their sources, once
+# paths.h is generated.
+# shellcheck disable=SC2016 # The step's shell expands these.
 readonly PRINT_PROGRAMS='set -eu
   obj="$(mktemp -d)"
   make -s _paths OBJ="${obj}" >&2
@@ -236,24 +204,9 @@ failed=()
 # after its end line, its result lines (the lines it appended to RESULTS),
 # indented. It keeps its seconds in step_seconds.
 check() {
-  local CHECK_NAME="$1"
   : >"${RESULTS}"
   step::run "$@" || failed+=("$1")
   sed -e 's/^/  /' "${RESULTS}"
-}
-
-# Sets the names of this checkout's build objects volume, from the suffix that
-# scripts/checkout-suffix.sh prints: empty for the main checkout, so a
-# worktree never shares a name with another checkout. It fails, and sets no
-# name, when the helper fails, before any docker command. Run it in the top of
-# the checkout.
-# Globals:
-#   CHECKOUT_SUFFIX, OBJ_VOLUME (set, read-only)
-set_names() {
-  local suffix
-  suffix="$(sh scripts/checkout-suffix.sh)" || return
-  declare -gr CHECKOUT_SUFFIX="${suffix}"
-  declare -gr OBJ_VOLUME="${VOLPFX}-build-obj${suffix}"
 }
 
 # Runs scripts/build-image.sh, the one thing that builds an image; a seam for
@@ -262,262 +215,107 @@ image_builder() {
   sh "${SCRIPTS_DIR}/build-image.sh" "$@"
 }
 
-# Sets IMAGE to the tag of the image of the tree's inputs, which
-# build-image.sh prints, building it when it is missing, and IMAGE_AMD64 to
-# its amd64 image's tag, which names the same inputs.
-# Globals:
-#   IMAGE, IMAGE_AMD64 (set)
-set_images() {
-  IMAGE="$(image_builder --quiet)" || return
-  IMAGE_AMD64="$(amd64_image "${IMAGE##*:}")"
-}
-
 # Refuses to go on when the host disk is under the floor, before anything
-# starts a container (shared-store R1). Docker's disk is measured in a running
-# instance (two-instances R37), so the audit measures the host's alone.
+# starts a step (shared-store R1). Docker's disk is measured in a running
+# instance (two-instances R37), so before the first one runs the host's alone.
 # Globals:
 #   SCRIPTS_DIR
 disk_floor() {
   sh "${SCRIPTS_DIR}/disk-floor.sh"
 }
 
-# Removes the volume of the Mull reports, as the run ends; the audit is the last
-# to make a volume of its own, until batch 8 of two-instances converts it.
-remove_report_volume() {
-  docker volume rm "${REPORT_VOLUME}" >/dev/null 2>&1 \
-    || ! docker volume inspect "${REPORT_VOLUME}" >/dev/null 2>&1 \
-    || printf 'cleanup: could not remove %s\n' "${REPORT_VOLUME}" >&2
-}
-
-# Starts a run of the audit or of scan-dev-image: the names, the floor, then
-# the run's cleanup, which gives back what only the audit makes: the file the
-# disk manifest check changes, and the folders of the shell coverage run and
-# the mutation tests (shared-store R4, R9). The checks run in subshells, so
-# these are registered here, not where they are made. It makes the file the
-# checks append their result lines to.
+# Starts a run of the audit or a command of scan-dev-image: the floor, then
+# the instance, opened the way the arguments say (instance::open's), then the
+# run's cleanup, which gives back what only the audit makes: the file the disk
+# manifest check changes, and the empty folder a coverage step's mount leaves
+# in the tree (shared-store R4, R9). The checks run in subshells, so these are
+# registered here, not where they are made. It makes the file the checks
+# append their result lines to.
 # Globals:
-#   CLEANUP_DIR, COVERAGE_PARTS, PATHS_BACKUP, RESULTS (set)
+#   CLEANUP_DIR, PATHS_BACKUP, RESULTS (set)
+# Arguments:
+#   What instance::open takes: run --audit, or command.
 start_run() {
-  set_names
   disk_floor || exit
-  set_images || exit
-  cleanup_init
+  instance::open "$@" || exit
   RESULTS="${CLEANUP_DIR}/results"
   : >"${RESULTS}"
   PATHS_BACKUP="${CLEANUP_DIR}/paths.kdl"
   cleanup_call restore_paths
-  cleanup_path "${PWD}/${COVERAGE_PARTS}"
-  cleanup_path "${PWD}/mutants"
-  # The volume the mutation tests' reports go in, between their containers.
-  declare -g REPORT_VOLUME="${VOLPFX}-run-audit-p$$${CHECKOUT_SUFFIX}"
-  cleanup_call remove_report_volume
-  docker volume create "${REPORT_VOLUME}" >/dev/null
+  cleanup_path "${PWD}/build/coverage/shell-parts"
 }
 
-# Prints the name of a container the audit starts (gate-speed R15): after
-# the check running, if any, and the detail given, or CONTAINER_DETAIL,
-# such as the program a mutation run is for, with the audit's pid and the
-# checkout's suffix.
-# Globals:
-#   CHECK_NAME, CHECKOUT_SUFFIX, CONTAINER_DETAIL
-run_name() {
-  container_name audit "${CHECK_NAME:-}" "${1:-${CONTAINER_DETAIL:-}}" "$$" \
-    "${CHECKOUT_SUFFIX:-}"
-}
-
-# Runs a command in the build image, with the repository at /os.
+# Runs a command in a plain step of the audit's run, with the repository at
+# /os and no network.
 dev() {
-  docker run --rm --name "$(run_name)" -v "${PWD}:/os" -w /os "${IMAGE}" "$@"
+  instance::step plain -- "$@"
 }
 
-# Prints the folder, in the build objects volume, of the gate's test programs,
-# as the container sees it, which scripts/gate-folder.sh names for this
-# checkout's suffix, as scripts/check does.
+# Prints the folder, in the build tree, of the gate's test programs, as the
+# step sees it, which scripts/gate-folder.sh names, as scripts/check does.
 gate_folder() {
-  printf '/os/%s\n' "$(sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}")"
+  printf '/os/%s\n' "$(sh scripts/gate-folder.sh '')"
 }
 
-# Prints the processors a Mull container may use: four, or all the engine has
-# when that is fewer.
-mull_cpus() {
-  local engine
-  engine="$(docker info --format '{{.NCPU}}' 2>/dev/null)" || engine=""
-  [[ "${engine}" =~ ^[0-9]+$ ]] || engine=4
-  printf '%d\n' $((engine < 4 ? engine : 4))
+# Runs a command in a read-only step, offline, with the repository at /os:
+# every capability dropped but the nine the mutated code needs, and no new
+# privileges.
+read_only() {
+  instance::step read-only -- "$@"
 }
 
-# Runs a command in the build image, offline, with the repository at /os.
-# Leading flags: --read-only mounts the repository read-only and drops every
-# Linux capability the mutated code does not need, --limited (after it) gives
-# the container a process limit and at most four processors, and --obj-volume
-# adds the volume of intermediate build files at /os/build/obj, the only place
-# such a container may write in the repository's tree, the store, the run's
-# report volume and the vendor folders.
-dev_offline() {
-  local mount="" volume=() limits=() volumes
-  while [[ "${1:-}" == --* ]]; do
-    case "$1" in
-      --read-only)
-        mount=":ro"
-        limits=(--cap-drop ALL ${KEPT_CAPS[@]+"${KEPT_CAPS[@]}"} --security-opt no-new-privileges)
-        ;;
-      --limited)
-        # A mutant that forks without end must not take the engine's VM: the
-        # container gets a process limit and no more than four processors
-        # (or the engine's, if it has fewer). A mutant of sandbox-check's case
-        # runner forks without end, and Mull needs a thread for each mutant it
-        # starts: 512 processes were too few for sandbox-sys/test_check to
-        # get a score, 1024 failed once on a loaded machine, so the limit is
-        # 4096, which a storm still cannot take the engine's VM with.
-        limits+=(--pids-limit 4096 --cpus "$(mull_cpus)")
-        ;;
-      --obj-volume)
-        # The C++ programs build the native runtime from its source, so this
-        # container mounts the vendor folders too, read-only, once they are
-        # in the store (R47).
-        load_vendor_mounts || return
-        volume=("${volumes[@]}")
-        volume+=(-v "${OBJ_VOLUME}:/os/build/obj" -v myfoss-os-store:/store)
-        # The Mull reports go in the run's own volume, when it has one.
-        [[ -z "${REPORT_VOLUME:-}" ]] || volume+=(-v "${REPORT_VOLUME}:/report")
-        ;;
-      *) return 2 ;;
-    esac
-    shift
-  done
-  docker run --rm --name "$(run_name)" --network none -e PYTHONDONTWRITEBYTECODE=1 \
-    ${limits[@]+"${limits[@]}"} \
-    -v "${PWD}:/os${mount}" ${volume[@]+"${volume[@]}"} -w /os "${IMAGE}" "$@"
-}
-
-# Prints the vendor package dirs, one a line.
-vendor_dirs() {
-  local get
-  for get in vendor/*/*/get.sh; do
-    [[ -e "${get}" ]] || continue
-    printf '%s\n' "${get%/get.sh}"
-  done
-}
-
-# Prints the docker arguments that mount every vendor folder read-only, from the
-# names scripts/vendor-folders.sh forms. The audit is the last to mount them
-# itself: two-instances batch 8 gives its steps the folders instead.
-vendor_mounts() {
-  local dirs dir folder
-  mapfile -t dirs < <(vendor_dirs)
-  ((${#dirs[@]} > 0)) || return 0
-  while read -r dir folder; do
-    printf '%s\n' --mount
-    printf 'type=volume,src=myfoss-os-store,dst=/os/%s/src,volume-subpath=vendor/%s,readonly\n' \
-      "${dir}" "${folder}"
-  done < <(sh scripts/vendor-folders.sh "${dirs[@]}")
-}
-
-# Runs scripts/fill-vendor.sh, the one thing that fills the store's vendor
-# folders; a seam for the tests.
-fill_vendor() {
-  sh "${SCRIPTS_DIR}/fill-vendor.sh" "$@"
-}
-
-# Fills the vendor folders the store lacks, once a run, before the first
-# container that mounts them (shared-store R47): a step that starts none fills
-# nothing, and a run of several, in subshells too, fills once, which a marker
-# in the run's own folder says.
-# Globals:
-#   CLEANUP_DIR, IMAGE
-vendor_ready() {
-  local marker="${CLEANUP_DIR:?}/vendor-ready" dirs pairs words
-  [[ ! -e "${marker}" ]] || return 0
-  mapfile -t dirs < <(vendor_dirs)
-  ((${#dirs[@]} > 0)) || return 0
-  pairs="$(sh scripts/vendor-folders.sh "${dirs[@]}")" || return
-  read -ra words <<<"${pairs//$'\n'/ }"
-  fill_vendor "${IMAGE}" "${words[@]}" || return
-  : >"${marker}"
-}
-
-# Fills the vendor folders, then sets the array "volumes" of the calling
-# function to their read-only mounts.
-# Globals:
-#   volumes (set, the caller's)
-load_vendor_mounts() {
-  vendor_ready || return
-  mapfile -t volumes < <(vendor_mounts)
-}
-
-# Runs the build-output tests in the container, with the volume holding the
-# intermediate build files and the vendor folders mounted, after `make build`
-# (R14 to R19). They probe what a build would remake with each digest taking
-# its stamp's time, so a stamp left newer than the objects built on it, by a
-# library relinked to the same bytes (the disk manifest check does it to
-# libudev), would show as work to do for ever: a build leaves the digest as
-# it was. The digests are touched and the build remade first, so every object
-# follows its stamps.
+# Runs the build-output tests in a make step, with the build tree and the
+# vendor folders, after `make build` (R14 to R19). They probe what a build
+# would remake with each digest taking its stamp's time, so a stamp left newer
+# than the objects built on it, by a library relinked to the same bytes (the
+# disk manifest check does it to libudev), would show as work to do for ever: a
+# build leaves the digest as it was. The digests are touched and the build
+# remade first, so every object follows its stamps.
 build_outputs() {
-  local volumes
-  load_vendor_mounts || return
-  docker run --rm --name "$(run_name)" -v "${OBJ_VOLUME}:/os/build/obj" "${IMAGE}" \
-    sh -c 'touch /os/build/obj/digests/*' || return 1
+  instance::step tree -- sh -c 'touch /os/build/obj/digests/*' || return 1
   make build >/dev/null || return 1
-  docker run --rm --name "$(run_name)" -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" bats tests/build
+  instance::step make -- bats tests/build
 }
 
 # R17: our libudev imports only what it may, checked on the library the build
-# made, in the container with the volume of intermediate files and the vendor
-# volumes its stamps read.
+# made, in a make step with the build tree and the vendor folders its stamps
+# read.
 udev_imports() {
-  local volumes
-  load_vendor_mounts || return
-  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _udev-imports
+  instance::step make -- make -s _udev-imports
 }
 
 # R5, R6: each helper imports only what its job needs, checked on the programs
-# the build made, in the container with the volume of intermediate files and
-# the vendor folders its stamps read.
+# the build made, in a make step.
 helper_imports() {
-  local volumes
-  load_vendor_mounts || return
-  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" \
-    make -s _device-helper-imports _process-helper-imports
+  instance::step make -- make -s _device-helper-imports \
+    _process-helper-imports
 }
 
 # Lints the files of gui-check and of the display core that need the target's
 # libraries (Q1): the Makefile's goals run the C++ linter with the flags `make
-# build` compiles them with and Cppcheck with its include folders, in a
-# container with the build volume and the vendor folders, which hold the
-# libraries' headers. The gate can't compile these files.
+# build` compiles them with and Cppcheck with its include folders, in a make
+# step, whose vendor folders hold the libraries' headers. The gate can't
+# compile these files.
 cxx_edges() {
-  local volumes
-  load_vendor_mounts || return
-  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _lint-gui-check \
-    _lint-display
+  instance::step make -- make -s _lint-gui-check _lint-display
 }
 
 # Runs the libFuzzer harnesses over the six generated decoders, the helper's
 # path check and the KDL parser (Q2), 60 seconds each: the Makefile's
 # private goal builds them with the fuzzer's instrumentation and runs each from
-# a fresh copy of its corpus, in a container with the build volume and the
-# vendor folders the native C++ runtime's stamps read.
+# a fresh copy of its corpus, in a make step with the vendor folders the native
+# C++ runtime's stamps read.
 fuzz() {
-  local volumes
-  load_vendor_mounts || return
-  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os "${IMAGE}" make -s _fuzz
+  instance::step make -- make -s _fuzz
 }
 
 # R7: every vendor source is still the pinned release, after a full build.
 vendor_pristine() {
-  local volumes sources=() get
-  load_vendor_mounts || return
+  local sources=() get
   for get in vendor/*/*/get.sh; do
     sources+=("${get%/get.sh}/src")
   done
-  docker run --rm --name "$(run_name)" --network none -v "${PWD}:/os" "${volumes[@]}" -w /os \
-    "${IMAGE}" "${VENV}/python" -m tools.vendortree check \
+  instance::step vendor -- "${VENV}/python" -m tools.vendortree check \
     "${sources[@]}"
 }
 
@@ -536,20 +334,21 @@ no_change_build() {
   return "${status}"
 }
 
-# Builds the image for linux/amd64, whatever the host's architecture, so the
-# x86_64 tools are checked on both architectures (R10, two-instances R38).
+# Builds the image for linux/amd64, whatever the host's architecture, on the
+# host with the dev image, then has the shared instance publish its root file
+# system into the store at amd64/<h>/, once per <h> (R10, two-instances R38).
 build_amd64_image() {
-  image_builder --amd64 --quiet >/dev/null
+  image_builder --amd64 --quiet >/dev/null || return 1
+  instance::publish_rootfs "${INSTANCE_H}"
 }
 
 # Runs the R10 tool checks, sandbox-check's usage tests on the program the
 # build made and the toolchain's tests, whose programs run only on x86-64, in
-# the amd64 image.
+# an amd64 step: the root file system of the amd64 image, whose x86-64
+# programs the Docker Desktop VM's binfmt_misc handler runs.
 amd64_tools() {
-  docker run --rm --name "$(run_name)" --platform linux/amd64 -v "${PWD}:/os" \
-    -v "${OBJ_VOLUME}:/os/build/obj" -w /os \
-    "${IMAGE_AMD64}" bats tests/build/tools.bats tests/build/sandbox_check.bats \
-    tests/build/toolchain.bats
+  instance::step amd64 -- bats tests/build/tools.bats \
+    tests/build/sandbox_check.bats tests/build/toolchain.bats
 }
 
 # Puts config/paths.kdl back from the copy disk_manifest made, when it made
@@ -597,16 +396,11 @@ make_targets() {
   done
 }
 
-# Scans the build image's own file system for vulnerabilities that have a
-# fixed version.
-image_vulnerabilities() {
-  dev trivy rootfs --quiet --scanners vuln --skip-dirs /os --skip-dirs /proc \
-    --skip-dirs /sys /
-}
-
 # Mutation-tests the Python modules changed since the base branch, and fails
 # when under MUTATION_MIN percent of the mutants are killed. mutmut names a
-# mutant after its module, so each changed path becomes a module pattern.
+# mutant after its module, so each changed path becomes a module pattern. Its
+# copies are in the work volume's mutants/ folder, at /os/mutants, never in
+# the checkout (two-instances R28).
 mutation_tests() {
   local modules
   mapfile -t modules < <(
@@ -615,22 +409,23 @@ mutation_tests() {
   )
   ((${#modules[@]} > 0)) || return 0
   local status=0
-  dev rm -rf mutants
+  instance::empty mutants || return 1
   {
-    dev "${VENV}/mutmut" run "${modules[@]}" >/dev/null \
-      && dev "${VENV}/mutmut" results \
-      && dev "${VENV}/mutmut" export-cicd-stats \
-      && dev "${VENV}/python" -c "${MUTATION_SCORE}" "${MUTATION_MIN}"
+    instance::step mutmut -- "${VENV}/mutmut" run "${modules[@]}" >/dev/null \
+      && instance::step mutmut -- "${VENV}/mutmut" results \
+      && instance::step mutmut -- "${VENV}/mutmut" export-cicd-stats \
+      && instance::step mutmut -- "${VENV}/python" -c "${MUTATION_SCORE}" \
+        "${MUTATION_MIN}"
   } || status=$?
   # The mutants have been scored, or the run failed: the copies go either way
   # (R9).
-  dev rm -rf mutants
+  instance::empty mutants || status=1
   return "${status}"
 }
 
-# Prints each coverage container's shard, report folder, bats file and name
-# (R15), NUL separated, the slow files' first. A file run whole is shard
-# 1/1, so no field is empty, which BSD xargs would drop.
+# Prints each coverage step's shard, report folder and bats file (R15), NUL
+# separated, the slow files' first. A file run whole is shard 1/1, so no field
+# is empty, which BSD xargs would drop.
 coverage_jobs() {
   local file
   for file in "$@"; do
@@ -647,49 +442,51 @@ coverage_file_jobs() {
   local file="$1" shards="$2" name="${1##*/}" shard
   name="${name%.bats}"
   for ((shard = 1; shard <= shards; shard++)); do
-    printf '%s\0%s\0%s\0%s\0' "${shard}/${shards}" \
-      "${COVERAGE_PARTS}/${name}-${shard}" "${file}" \
-      "$(run_name "${name}-${shard}of${shards}")"
+    printf '%s\0%s\0%s\0' "${shard}/${shards}" \
+      "${COVERAGE_PARTS}/${name}-${shard}" "${file}"
   done
 }
 
 # Runs the gate's bats files under kcov, with the POSIX sh scripts run by
-# Bash, which kcov can trace: each file, or shard of one, in a container of
-# its own, COVERAGE_JOBS at once (gate-speed R13). It merges their reports
-# into COVERAGE_DIR, and appends the summary line (R16) to RESULTS. Each
-# container is dev_offline's, which xargs can't call.
+# Bash, which kcov can trace: each file, or shard of one, in a coverage step of
+# its own, COVERAGE_JOBS at once (gate-speed R13), each writing its part in the
+# work volume's coverage/ folder, in memory, never a copy of the checkout. It
+# merges their reports into COVERAGE_DIR, and appends the summary line (R16) to
+# RESULTS.
 shell_coverage() {
   local bats_files jobs parts=() i
   mapfile -t bats_files < <(
     git ls-files --cached --others --exclude-standard -- "${BATS_PATHSPEC[@]}"
   )
   mapfile -d '' -t jobs < <(coverage_jobs "${bats_files[@]}")
-  for ((i = 1; i < ${#jobs[@]}; i += 4)); do
+  for ((i = 1; i < ${#jobs[@]}; i += 3)); do
     parts+=("${jobs[i]}")
   done
-  rm -rf -- "${COVERAGE_DIR}" "${COVERAGE_PARTS}" || return 1
+  instance::empty coverage || return 1
+  rm -rf -- "${COVERAGE_DIR}" || return 1
   # kcov makes a report's folder, not the folders above it.
-  mkdir -p -- "${COVERAGE_PARTS}" || return 1
+  mkdir -p -- "${COVERAGE_DIR%/*}" || return 1
   # shellcheck disable=SC2016 # The job's shell expands these.
-  printf '%s\0' "${jobs[@]}" | xargs -0 -n4 -P "${COVERAGE_JOBS}" bash -c \
+  printf '%s\0' "${jobs[@]}" | xargs -0 -n3 -P "${COVERAGE_JOBS}" bash -c \
     'source "$2"
-    step::timed "$5 $3" docker run --rm --name "$6" --network none \
-      -e PYTHONDONTWRITEBYTECODE=1 -e "BATS_SHARD=$3" -v "$0:/os" -w /os \
-      "$1" env TEST_SHELL=bash kcov --include-path=/os/scripts "$4" bats "$5"' \
-    "${PWD}" "${IMAGE}" "${STEP_TIMES_LIB}" || return 1
-  dev_offline kcov --merge "${COVERAGE_DIR}" "${parts[@]}" || return 1
+    step::timed "$5 $3" "$1" step coverage \
+      --env PYTHONDONTWRITEBYTECODE=1 --env "BATS_SHARD=$3" -- \
+      env TEST_SHELL=bash kcov --include-path=/os/scripts "$4" bats "$5"' \
+    _ "${INSTANCE_CLI}" "${STEP_TIMES_LIB}" || return 1
+  instance::step coverage -- kcov --merge "${COVERAGE_DIR}" "${parts[@]}" \
+    || return 1
   # The parts have been merged: they are no use now (R9).
-  rm -rf -- "${COVERAGE_PARTS}"
-  dev_offline --read-only "${VENV}/python" /os/scripts/coverage_summary.py \
+  instance::empty coverage || return 1
+  read_only "${VENV}/python" /os/scripts/coverage_summary.py \
     "${COVERAGE_DIR}" >>"${RESULTS}"
 }
 
 # Runs each of our libudev's test programs as the non-root identity (Q3, R25):
-# the script of the container takes the folder of the programs the gate built
+# the script of the step takes the folder of the programs the gate built
 # and their names, gives each program a folder of its own to write in and one
 # for the coverage counters it would otherwise write beside itself, and runs
 # them all before it fails.
-# shellcheck disable=SC2016 # The container's shell expands these.
+# shellcheck disable=SC2016 # The step's shell expands these.
 readonly DISPLAY_TESTS='folder="$1"
   shift
   status=0
@@ -698,11 +495,11 @@ readonly DISPLAY_TESTS='folder="$1"
   done
   exit "${status}"'
 
-# The container's script for the process helper's real-process programs: each
+# The step's script for the process helper's real-process programs: each
 # runs as an unprivileged user (65534) holding only CAP_SETUID and CAP_SETGID,
 # as permitted, effective and ambient capabilities, which is what the helper
 # holds when it starts its children. The folder, then the programs.
-# shellcheck disable=SC2016 # The container's shell expands these.
+# shellcheck disable=SC2016 # The step's shell expands these.
 readonly HELPER_PROCESS_TESTS='folder="$1"
   shift
   status=0
@@ -716,36 +513,41 @@ readonly HELPER_PROCESS_TESTS='folder="$1"
   done
   exit "${status}"'
 
-# Runs the test programs of `kind`, the gate's build of them, as that user in
-# a read-only container that has dropped every capability but the three the
-# launcher needs (CAP_SETPCAP to limit the bounding set), offline.
-as_helper_user() {
-  local kind="$1" listing program programs=()
-  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
+# Runs the test programs of the gate's build whose names match a pattern, in a
+# step of the kind given, which runs the script given with the gate's folder and
+# the programs. A failed listing fails the check and runs nothing, and so does
+# a pattern that matches no program.
+# Arguments:
+#   The step's kind, the programs' pattern, its label in the failure line, the
+#   step's script.
+run_programs() {
+  local step_kind="$1" pattern="$2" label="$3" script="$4" listing program
+  local -a programs=()
+  listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program _; do
-    [[ "${program}" != "${kind}"/* ]] || programs+=("${program}")
+    # shellcheck disable=SC2053 # The pattern is a glob.
+    [[ "${program}" != ${pattern} ]] || programs+=("${program}")
   done <<<"${listing}"
   if ((${#programs[@]} == 0)); then
-    echo "no ${kind} test program"
+    echo "no ${label} test program"
     return 1
   fi
-  docker run --rm --name "$(run_name)" --network none --cap-drop ALL --cap-add SETUID \
-    --cap-add SETGID --cap-add SETPCAP --tmpfs /tmp:rw,mode=1777 \
-    -v "${PWD}:/os:ro" -v "${OBJ_VOLUME}:/os/build/obj:ro" -v myfoss-os-store:/store:ro \
-    -w /os "${IMAGE}" \
-    sh -c "${HELPER_PROCESS_TESTS}" sh "$(gate_folder)" \
+  instance::step "${step_kind}" -- sh -c "${script}" sh "$(gate_folder)" \
     "${programs[@]}"
 }
 
-# The process helper's real-process test programs (R14).
+# The process helper's real-process test programs (R14), run in a helper step:
+# as that user, with only the capabilities the launcher needs (CAP_SETPCAP to
+# limit the bounding set), offline.
 process_helper_tests() {
-  as_helper_user process-helper-process
+  run_programs helper 'process-helper-process/*' process-helper-process \
+    "${HELPER_PROCESS_TESTS}"
 }
 
 # What the device helper's folder test runs in: as uid 0 with only CAP_CHOWN,
 # the capability the helper holds while it makes the runtime folder (R2). A
 # scratch folder for each program.
-# shellcheck disable=SC2016 # The container's shell expands these.
+# shellcheck disable=SC2016 # The step's shell expands these.
 readonly DEVICE_FOLDER_TESTS='folder="$1"
   shift
   status=0
@@ -755,58 +557,27 @@ readonly DEVICE_FOLDER_TESTS='folder="$1"
   done
   exit "${status}"'
 
-# Runs the device helper's folder test programs, the gate's build of them, as
-# uid 0 in a read-only container that has dropped every capability but
-# CAP_CHOWN, offline.
+# Runs the device helper's folder test programs, the gate's build of them, in a
+# device step: as uid 0 with only CAP_CHOWN, offline.
 device_folder_tests() {
-  local listing program programs=()
-  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
-  while read -r program _; do
-    [[ "${program}" != device-helper-folder/* ]] || programs+=("${program}")
-  done <<<"${listing}"
-  if ((${#programs[@]} == 0)); then
-    echo "no device-helper-folder test program"
-    return 1
-  fi
-  docker run --rm --name "$(run_name)" --network none --cap-drop ALL --cap-add CHOWN \
-    --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
-    -v "${OBJ_VOLUME}:/os/build/obj:ro" -v myfoss-os-store:/store:ro \
-    -w /os "${IMAGE}" \
-    sh -c "${DEVICE_FOLDER_TESTS}" sh "$(gate_folder)" \
-    "${programs[@]}"
+  run_programs device 'device-helper-folder/*' device-helper-folder \
+    "${DEVICE_FOLDER_TESTS}"
 }
 
 # Runs our libudev's test programs as the non-root identity, the gate's build
-# of them, in a read-only container that has dropped every capability, offline.
+# of them, in a display step: every capability dropped, offline.
 udev_tests_as_display() {
-  local listing program programs=() ids
-  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
-  while read -r program _; do
-    [[ "${program}" != udev-* ]] || programs+=("${program}")
-  done <<<"${listing}"
-  if ((${#programs[@]} == 0)); then
-    echo "no libudev test program"
-    return 1
-  fi
-  ids="$(sed -n 's/^identity "display" uid=\([0-9]*\) gid=\([0-9]*\).*/\1:\2/p' \
-    config/identities.kdl)"
-  docker run --rm --name "$(run_name)" --network none --cap-drop ALL --security-opt no-new-privileges \
-    --user "${ids}" --tmpfs /tmp:rw,mode=1777 -v "${PWD}:/os:ro" \
-    -v "${OBJ_VOLUME}:/os/build/obj:ro" -v myfoss-os-store:/store:ro \
-    -w /os "${IMAGE}" \
-    sh -c "${DISPLAY_TESTS}" sh "$(gate_folder)" "${programs[@]}"
+  run_programs display 'udev-*' libudev "${DISPLAY_TESTS}"
 }
 
-# Trims the store to its cap (shared-store R33, R34), in a container that
-# mounts the checkout read-only and the store; SOLIBRE_STORE_CAP_GB goes in
-# when it is set.
+# Trims the store to its cap (shared-store R33, R34), in a store step, which
+# has the store writable; SOLIBRE_STORE_CAP_GB goes in when it is set.
 trim_store() {
   local cap=()
-  [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] || cap=(-e SOLIBRE_STORE_CAP_GB)
-  docker run --rm --name "$(run_name)" --network none \
-    -e PYTHONDONTWRITEBYTECODE=1 "${cap[@]}" -v "${PWD}:/os:ro" \
-    -v myfoss-os-store:/store -w /os "${IMAGE}" \
-    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim
+  [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] \
+    || cap=(--env "SOLIBRE_STORE_CAP_GB=${SOLIBRE_STORE_CAP_GB}")
+  instance::step store ${cap[@]+"${cap[@]}"} -- \
+    "${VENV}/python" -m tools.store --store "${STORE}" trim
 }
 
 # Mutation-tests the C test programs, then trims the store, whatever the
@@ -820,14 +591,16 @@ c_mutation_tests() {
   return "${status}"
 }
 
-# Mutation-tests each C test program against its own source, in its own
-# read-only container, and fails when any score is under MUTATION_MIN percent.
-# The equivalent-mutant list is checked first, once, so a malformed line fails
-# before any program is mutated.
+# Mutation-tests each C test program against its own source, one program at a
+# time, each in a mutation step with the work volume's mutants/ folder emptied
+# first (two-instances R27), and fails when any score is under MUTATION_MIN
+# percent. The equivalent-mutant list is checked first, once, so a malformed
+# line fails before any program is mutated. The programs' result lines are
+# added to RESULTS in the programs' order.
 mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
   local scorer
-  listing="$(dev_offline --read-only sh -c "${PRINT_PROGRAMS}")" || return 1
+  listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
     programs+=("${program}")
@@ -837,59 +610,40 @@ mutate_c_programs() {
     echo "no C test program has a source to mutate"
     return 1
   fi
-  kept="$(dev_offline --read-only "${VENV}/python" \
+  kept="$(read_only "${VENV}/python" \
     /os/scripts/mull_score.py check-list "${EQUIVALENT_MUTANTS}" \
     "${sources[@]}")" || return 1
-  # A read-only checkout can't get the volume's mount point made, so make it.
-  mkdir -p -- build/obj || return 1
   scorer="$(git hash-object scripts/mull_score.py)" || return 1
-  # MULL_JOBS programs at once, each writing its result lines to a file of
-  # its own, which are added to RESULTS in the programs' order at the end.
-  local parts
-  parts="$(mktemp -d "${CLEANUP_DIR}/parts.XXXXXX")" || return 1
   for index in "${!programs[@]}"; do
-    while (($(jobs -rp | wc -l) >= MULL_JOBS)); do
-      wait -n || true
-    done
-    (
-      : >"${parts}/${index}"
-      RESULTS="${parts}/${index}" step::timed "mutating ${programs[index]}" \
-        mutate_program "${programs[index]}" "${sources[index]}" \
-        "${scorer}" || touch "${parts}/${index}.failed"
-    ) &
+    step::timed "mutating ${programs[index]}" mutate_program \
+      "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
   done
-  wait
-  for index in "${!programs[@]}"; do
-    cat -- "${parts}/${index}" >>"${RESULTS}" 2>/dev/null || status=1
-    [[ ! -e "${parts}/${index}.failed" ]] || status=1
-  done
-  rm -rf -- "${parts}"
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
   return "${status}"
 }
 
-# Mutation-tests one C test program in its own read-only container and scores
-# it, appending its result lines to RESULTS; a program unchanged since it
-# passed keeps the result lines it had then, unscored.
+# Mutation-tests one C test program in a mutation step and scores it in a
+# scorer step, appending its result lines to RESULTS; a program unchanged since
+# it passed keeps the result lines it had then, unscored.
 # Arguments:
 #   The program, its source and the scorer's hash.
 mutate_program() {
   local program="$1" source="$2" compiler="${MULL_CC}" out
   [[ "${source}" != *.cc ]] || compiler="${MULL_CXX}"
-  out="$(CONTAINER_DETAIL="${program}" dev_offline --read-only \
-    --limited --obj-volume env VENV="${VENV}" sh -c "${MULL_PROGRAM}" sh \
-    "${program}" "${source}" "${compiler}" "${MULL_TIMEOUT_MS}" \
-    "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" "$3")" || return 1
+  instance::empty mutants || return 1
+  out="$(instance::step mutation -- env VENV="${VENV}" sh -c \
+    "${MULL_PROGRAM}" sh "${program}" "${source}" "${compiler}" \
+    "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
+    "$3")" || return 1
   if [[ "${out}" == unchanged$'\n'* ]]; then
     # The same result lines as when it passed (R29).
     printf 'not mutating %s: unchanged since it passed\n' "${program}" >&2
     printf '%s\n' "${out#unchanged$'\n'}" >>"${RESULTS}"
     return 0
   fi
-  CONTAINER_DETAIL="${program}" dev_offline --read-only \
-    --obj-volume env VENV="${VENV}" \
-    sh -c "${MULL_SCORE}" sh "${program}" "${EQUIVALENT_MUTANTS}" \
-    "${MUTATION_MIN}" "${source}" "${out#key }" >>"${RESULTS}"
+  instance::step scorer -- env VENV="${VENV}" sh -c "${MULL_SCORE}" sh \
+    "${program}" "${EQUIVALENT_MUTANTS}" "${MUTATION_MIN}" "${source}" \
+    "${out#key }" >>"${RESULTS}"
 }
 
 # Succeeds when vibes' check-all already passed scripts/check --all on these
@@ -913,7 +667,7 @@ gate_step() {
 
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
-  start_run
+  start_run run --audit
 
   gate_step
   check 'build' make build
