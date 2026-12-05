@@ -1295,6 +1295,40 @@ open command" ]]
   [[ "${#lines[@]}" -eq 1 ]]
 }
 
+# Covers: two-instances R47
+@test "MUTATION_PROGRAMS limits the C mutation tests to the programs it names, in the listing's order" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
+  export MUTATION_PROGRAMS='core/test_c core/test_a'
+
+  audit_function c_mutation_tests
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+result for core/test_c" ]]
+}
+
+# Covers: two-instances R47
+@test "MUTATION_PROGRAMS naming no program of the listing fails and says so" {
+  export LISTING='core/test_a src/a.c'
+  export MUTATION_PROGRAMS='core/test_nope'
+
+  audit_function c_mutation_tests
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "no C test program has a source to mutate" ]]
+}
+
+# Covers: two-instances R47
+@test "the list check still covers every source when MUTATION_PROGRAMS limits the programs" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export MUTATION_PROGRAMS='core/test_a'
+
+  audit_function c_mutation_tests
+
+  run steps 'read-only'
+  [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
+}
+
 # Covers: shared-store R33
 @test "the audit's trim passes SOLIBRE_STORE_CAP_GB on only when it is set" {
   export LISTING='core/test_a src/a.c'

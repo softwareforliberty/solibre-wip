@@ -591,6 +591,23 @@ c_mutation_tests() {
   return "${status}"
 }
 
+# Keeps, in the caller's arrays programs and sources, only the programs named in
+# MUTATION_PROGRAMS (space separated), in the listing's order, when it is set
+# and not empty (two-instances R47).
+# Globals:
+#   MUTATION_PROGRAMS (optional), programs and sources (the caller's)
+limit_programs() {
+  local index kept_programs=() kept_sources=()
+  [[ -n "${MUTATION_PROGRAMS:-}" ]] || return 0
+  for index in "${!programs[@]}"; do
+    [[ " ${MUTATION_PROGRAMS} " == *" ${programs[index]} "* ]] || continue
+    kept_programs+=("${programs[index]}")
+    kept_sources+=("${sources[index]}")
+  done
+  programs=("${kept_programs[@]+"${kept_programs[@]}"}")
+  sources=("${kept_sources[@]+"${kept_sources[@]}"}")
+}
+
 # Mutation-tests each C test program against its own source, one program at a
 # time, each in a mutation step with the work volume's mutants/ folder emptied
 # first (two-instances R27), and fails when any score is under MUTATION_MIN
@@ -613,6 +630,11 @@ mutate_c_programs() {
   kept="$(read_only "${VENV}/python" \
     /os/scripts/mull_score.py check-list "${EQUIVALENT_MUTANTS}" \
     "${sources[@]}")" || return 1
+  limit_programs
+  if ((${#programs[@]} == 0)); then
+    echo "no C test program has a source to mutate"
+    return 1
+  fi
   scorer="$(git hash-object scripts/mull_score.py)" || return 1
   for index in "${!programs[@]}"; do
     step::timed "mutating ${programs[index]}" mutate_program \
