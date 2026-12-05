@@ -10,6 +10,7 @@
 #          [--tmp <bytes>[,exec]] -- <command>...
 #        scripts/instance shared [--commit <commit>] [--with <file>]...
 #          [--stdin] [--store-writer] <path>... -- <command>...
+#        scripts/instance publish-rootfs <hash>
 #        scripts/instance scan-image <tag> [<path>...] -- <command>...
 #        scripts/instance ensure
 #        scripts/instance remove
@@ -36,7 +37,7 @@ source "${SCRIPTS_DIR}/lib/instance/instance.bash"
 # Prints the usage on stderr.
 usage() {
   printf 'usage: instance %s\n' \
-    'step|shared|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|sandbox-tests|project-names|remove-checkout' \
+    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|sandbox-tests|project-names|remove-checkout' \
     >&2
 }
 
@@ -49,6 +50,10 @@ main() {
       instance::step "$@"
       ;;
     shared) instance::shared "$@" ;;
+    publish-rootfs)
+      instance::open shared
+      instance::publish_rootfs "$@"
+      ;;
     scan-image) instance::scan_image "$@" ;;
     ensure) instance::open command ;;
     remove) instance::remove ;;

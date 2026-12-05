@@ -97,7 +97,7 @@ setup() {
   have_volume "${container}" "${checkout}" some-seed
   have_container "${container}" false "${FAKE_TAG}" "${checkout}"
 
-  run_inst 'instance::open command && echo "${INSTANCE_SEED}"'
+  FAKE_SEEDS=some-seed run_inst 'instance::open command && echo "${INSTANCE_SEED}"'
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == some-seed ]]
@@ -114,7 +114,7 @@ setup() {
   have_volume "${container}" "${checkout}" some-seed
   have_container "${container}" true "${NAME_PREFIX}-dev:cccccccccccc" "${checkout}"
 
-  run_inst 'instance::open command'
+  FAKE_SEEDS=some-seed run_inst 'instance::open command'
 
   [[ "${status}" -eq 0 ]]
   [[ "$(cat "${fake}/c/${container}/image")" == "${FAKE_TAG}" ]]

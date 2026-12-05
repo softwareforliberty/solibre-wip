@@ -183,7 +183,8 @@ case "$1" in
       save) printf 'saved %s\n' "$3" ;;
       ls)
         # The tags that match the reference filter, one a line.
-        pattern="${*#*reference=}"
+        all="$*"
+        pattern="${all#*reference=}"
         for folder in "${state}"/i/*; do
           [[ -d "${folder}" ]] || continue
           # shellcheck disable=SC2053 # The filter is a glob.

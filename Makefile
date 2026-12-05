@@ -4113,6 +4113,19 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
         _prune-targets _prune-bundles
 	$(mark_build_used)
 
+    # The seed tree's recipe (two-instances R9, R10), run by the shared
+    # instance on a commit's files, offline: everything `make build` and
+    # `scripts/check --all` build before they run a test, so a checkout seeded
+    # from it builds nothing more. That is the build's own targets, the gate's
+    # prerequisites (the native libraries, headers and generated sources that
+    # `c++ lint`, `_compile-fail` and `_step-imports` make) and the gate's test
+    # programs, in TEST_OBJ, which is build/obj/tests/gate for every checkout.
+    # It prunes nothing: Instance prunes the seed trees.
+    .PHONY: _seed
+    _seed: _compile _libcxx-native _harfbuzz-native _unicode-native _headers \
+        _protogen _compile-fail _step-imports _c-test-programs \
+        | _prune-tests _references $(TEST_OBJ)/test-data.sum
+
     .PHONY: FORCE
     FORCE:
 

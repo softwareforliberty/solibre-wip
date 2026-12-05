@@ -9,7 +9,8 @@ filesystem, `amd64/<h>/`, the amd64 image's root filesystem as BuildKit
 exports it (`docker build --output type=tar`), so the checkout's
 container runs its x86-64 programs without a container of its own. As with
 entries and vendor folders, only `tools/store` writes them, to a stage then
-by one rename, and never changes them. They aren't entries: the cap, the
+by one rename, and never changes them; a seed tree is built before that
+offline, as a sandboxed step of the shared instance (0007). They aren't entries: the cap, the
 trim and the store's sizes don't count them. A seed tree goes when no
 instance uses it, when another is published or by prune; an amd64 root
 filesystem goes with its image.

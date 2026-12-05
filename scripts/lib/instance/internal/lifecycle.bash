@@ -145,13 +145,16 @@ _instance::create_start() {
 #   create.
 #######################################
 _instance::make_container() {
-  local profile="$1" name="$2" tag="$3" state status=0
+  local profile="$1" name="$2" tag="$3" state status=0 built=''
   shift 3
   _instance::hold image exclusive 'the dev images' || return 1
   # The image first: a container that runs another one is removed only once
   # this one is there, so one whose replacement does not build is kept.
   "${profile}_prepare" \
-    && { _instance::image_exists "${tag}" || "${profile}_build" >/dev/null; } \
+    && {
+      _instance::image_exists "${tag}" \
+        || { "${profile}_build" >/dev/null && built=1; }
+    } \
     && {
       state="$(_instance::container_state "${name}")"
       if [[ -n "${state}" && "${state#* }" != "${tag}" ]]; then
@@ -161,6 +164,9 @@ _instance::make_container() {
       _instance::create_start "${tag}" "${name}" "${state}" "$@"
     } \
     && "${profile}_init" || status=$?
+  # The image hold spans the build, the container's making and the collection,
+  # so no run removes an image another is about to make a container from.
+  ((status != 0)) || [[ -z "${built}" ]] || _instance::collect_images
   _instance::unhold image exclusive
   return "${status}"
 }
@@ -246,13 +252,10 @@ _instance::checkout_create_options() {
 
 # The checkout profile's functions, which _instance::make_container calls.
 
-# Makes the work volume when it is missing, labelled with the checkout's folder
-# and its seed, none until the seeds exist (R9).
+# The work volume was made by before_make, with the seed settled for it (R9),
+# before the image hold, which a seed build never spans.
 _instance::checkout_prepare() {
-  _instance::volume_exists "${INSTANCE_CONTAINER}" && return 0
-  _instance::create_volume "${INSTANCE_CONTAINER}" \
-    --label "${_INSTANCE_ROOT_LABEL}=${INSTANCE_ROOT}" \
-    --label "${_INSTANCE_SEED_LABEL}=none"
+  :
 }
 
 # Builds the image of the tree's inputs, which the checkout runs.
@@ -262,10 +265,17 @@ _instance::checkout_build() {
 
 # Opens the shared instance before the checkout's container is made, as flow 1
 # says, when the container is to be created, started or replaced: a checkout
-# instance made first makes the shared one (R3). The ensure drops it again.
+# instance made first makes the shared one (R3). Then settles the seed: a
+# missing volume is made with it, an existing one's is checked. The ensure
+# drops the shared hold again.
 _instance::checkout_before_make() {
   _instance::holding shared || _INSTANCE_SHARED_FOR_ENSURE=1
-  _instance::ensure_shared
+  _instance::ensure_shared || return 1
+  if _instance::volume_exists "${INSTANCE_CONTAINER}"; then
+    _instance::seed_existing_volume
+  else
+    _instance::seed_new_volume
+  fi
 }
 
 # Drops the shared instance's hold again, if before_make took it.
@@ -346,4 +356,21 @@ _instance::project_names() {
     --format "container {{.Names}} {{.Label \"${_INSTANCE_ROOT_LABEL}\"}}"
   docker volume ls --filter "name=^${NAME_PREFIX}-" \
     --format "volume {{.Name}} {{.Label \"${_INSTANCE_ROOT_LABEL}\"}}"
+}
+
+# Removes an image, and says on stderr when it is still there afterwards, as
+# shared-store R6 words it. An image that was never there is no failure.
+# Arguments:
+#   The image's tag.
+_instance::remove_image() {
+  if ! docker image rm "$1" >/dev/null 2>&1 && _instance::image_exists "$1"; then
+    printf 'cleanup: could not remove %s\n' "$1" >&2
+  fi
+}
+
+# Prints each work volume's name and the seed it is labelled with, for prune
+# seeds, the only reader of the labels.
+_instance::volume_seeds() {
+  docker volume ls --filter "name=^${NAME_PREFIX}-" \
+    --format "{{.Name}} {{.Label \"${_INSTANCE_SEED_LABEL}\"}}"
 }
