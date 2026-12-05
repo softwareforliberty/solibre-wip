@@ -392,7 +392,9 @@ migrated.
   the step's processors (R23). `MULL_JOBS` is no longer read. Each
   program's result lines and pass record are byte for byte as today.
 - **R28:** The Python mutation tests keep mutmut's copies in the work
-  volume's `mutants/`, never in the checkout's folder, with the same score
+  volume's `mutants/`, never in the checkout's folder, and see the checkout
+  read-only, so a mutant of a tool that deletes files can't delete the
+  checkout's own; with the same score
   line as today.
 - **R29:** Shell coverage writes kcov's parts in `coverage/`, and the
   merged report to `build/coverage/shell` and its summary line as today.
@@ -771,3 +773,4 @@ None.
 | 2026-12-05 | R48 | `FUZZ_TIME` in the audit's environment sets each fuzz harness's seconds | The user chose, for this infra task, to run each harness 10 s in the audit, as only the step mechanism needs proving |
 | 2026-12-05 | R6, R31, R32, R43, Interfaces | R6: prune collects the images no container runs; R31: another clone's live checkouts' vendor pins and tidy-cache lists are kept; R32: the cleanup empties the run's view; R43 names gate-speed R13, test-scaffolding R17 and the 60-second fuzz requirements; Interfaces lists the new commands and seams as internal | Review round 1: spec-reviewer 2, 7, 8, 9, resource-leak-reviewer 1, project-docs-reviewer 2, 7 |
 | 2026-12-05 | R49 | `smoke_test.bats` runs as six shards in the gate and the audit's coverage | The user chose it to cut `scripts/check --all` time: its 236 tests ran in one slot for about 45 to 50 minutes while the pool idled |
+| 2026-12-05 | R28 | The `mutmut` kind sees the checkout read-only, so a mutant of a file-deleting tool cannot delete the checkout's files | The audit's mutation run of tools/store emptied a child worktree's tools/ and docker/ folders on the host, and every later step of that audit failed (audit-fix 1) |

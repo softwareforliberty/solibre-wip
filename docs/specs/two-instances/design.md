@@ -412,7 +412,7 @@ is Docker's default set; KEPT is `scripts/audit`'s nine.
 | `read-only` | `dev_offline --read-only` | ro | – | – | – | KEPT | root, no_new_privs |
 | `scorer` | `--read-only --obj-volume` | ro | rw | rw | vendor ro, `reports/` at `/report` | KEPT | root, no_new_privs |
 | `mutation` | `--read-only --limited --obj-volume` | ro | rw | rw | as `scorer`, and `mutants/` at `/os/build/obj/tests/mull` | KEPT | root, no_new_privs, 4,096 tasks, ≤ 4 CPUs |
-| `mutmut` | audit `dev` for mutmut | rw | – | – | `mutants/` at `/os/mutants` | default | root |
+| `mutmut` | audit `dev` for mutmut | ro | – | – | `mutants/` at `/os/mutants` | default | root |
 | `coverage` | kcov shards and merge | rw | – | – | `coverage/` at `/os/build/coverage/shell-parts` | default | root; root and `/tmp` in memory |
 | `helper` | process helper tests | ro | ro | ro | – | SETUID SETGID SETPCAP | root |
 | `device` | device folder tests | ro | ro | ro | – | CHOWN | root |

@@ -54,7 +54,7 @@ options_of() {
     "read-only|--os ro --caps ${kept} --no-new-privs"
     "scorer|--os ro --obj rw --store rw --work-bind reports=/report --caps ${kept} --no-new-privs"
     "mutation|--os ro --obj rw --store rw --work-bind reports=/report --work-bind mutants=/os/build/obj/tests/mull --caps ${kept} --no-new-privs --pids 4096 --cpus 4"
-    "mutmut|--os rw --work-bind mutants=/os/mutants"
+    "mutmut|--os ro --work-bind mutants=/os/mutants"
     "coverage|--os rw --root memory --work-bind coverage=/os/build/coverage/shell-parts"
     "helper|--os ro --obj ro --store ro --caps setuid,setgid,setpcap"
     "device|--os ro --obj ro --store ro --caps chown"
