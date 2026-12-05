@@ -304,9 +304,14 @@ cxx_edges() {
 # path check and the KDL parser (Q2), 60 seconds each: the Makefile's
 # private goal builds them with the fuzzer's instrumentation and runs each from
 # a fresh copy of its corpus, in a make step with the vendor folders the native
-# C++ runtime's stamps read.
+# C++ runtime's stamps read. A FUZZ_TIME in the environment, which a step
+# doesn't inherit, sets the seconds each runs (R48).
+# Globals:
+#   FUZZ_TIME (optional), whole seconds per harness
 fuzz() {
-  instance::step make -- make -s _fuzz
+  local time=()
+  [[ -z "${FUZZ_TIME:-}" ]] || time=("FUZZ_TIME=${FUZZ_TIME}")
+  instance::step make -- make -s _fuzz "${time[@]}"
 }
 
 # R7: every vendor source is still the pinned release, after a full build.

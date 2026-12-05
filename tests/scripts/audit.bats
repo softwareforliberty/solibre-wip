@@ -733,6 +733,24 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${output}" == "step make -- make -s _fuzz " ]]
 }
 
+# Covers: two-instances R48
+@test "fuzz passes FUZZ_TIME to the make step when it is set" {
+  export FUZZ_TIME=10
+  audit_function fuzz
+  [[ "${status}" -eq 0 ]]
+  run steps 'make'
+  [[ "${output}" == "step make -- make -s _fuzz FUZZ_TIME=10 " ]]
+}
+
+# Covers: two-instances R48
+@test "fuzz leaves the Makefile's FUZZ_TIME alone when it is empty" {
+  export FUZZ_TIME=
+  audit_function fuzz
+  [[ "${status}" -eq 0 ]]
+  run steps 'make'
+  [[ "${output}" == "step make -- make -s _fuzz " ]]
+}
+
 # Covers: display-core Q2
 @test "fuzz fails when a harness does" {
   export FUZZ_FAILS=1

@@ -562,6 +562,10 @@ migrated.
   program's source, and the trim still runs. A value that names no listed
   program fails the check with R27's message that no C test program has a
   source to mutate. Unset or empty, every program is mutated as R27 says.
+- **R48:** When `FUZZ_TIME` is set and not empty in the audit's environment,
+  to whole seconds, the audit's fuzz check runs each harness for that long,
+  as the Makefile's `FUZZ_TIME` does, which a step's environment doesn't
+  carry from the host. Unset or empty, each runs 60 seconds as today.
 
 ### Documents
 
@@ -732,3 +736,4 @@ None.
 | 2026-12-04 | Definitions, R2, Interfaces, Constraints, Open questions | A main checkout's name is `main-<hash6>`, hashing its folder's path as `checkout-suffix.sh` does a linked worktree's, so each clone's main checkout has its own instance; R2's label check stays as a guard against a hash collision; Q23 removed | The user's answer to Q23, spike round 2 |
 | 2026-12-04 | R2 | The `org.solibre.root` label holds the folder's resolved path, as the checkout name hashes; a refusal changes nothing of the checkout's own, so `make clean` keeps `build/` | spec-reviewer 1 and 2, spec round 11 |
 | 2026-12-05 | R47 | `MUTATION_PROGRAMS` limits the audit's C mutation tests to the programs it names | The user chose, for this infra task, to prove the mutation mechanism on a handful of programs rather than re-mutate every program after the store wipe dropped the pass records |
+| 2026-12-05 | R48 | `FUZZ_TIME` in the audit's environment sets each fuzz harness's seconds | The user chose, for this infra task, to run each harness 10 s in the audit, as only the step mechanism needs proving |
