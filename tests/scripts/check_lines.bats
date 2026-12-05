@@ -923,17 +923,14 @@ names_files=(Makefile scripts/audit)
 }
 
 # Covers: parallel-checkouts R16, Q3; shared-store R4, R7
-@test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, but the Makefile's clean" {
+@test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
     --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
     --exclude=build-image.sh --exclude=lifecycle.bash --exclude-dir=breaches
   [[ "${status}" -eq 1 ]]
 
-  # The target of each Makefile line that removes one.
-  run awk '/^[A-Za-z_-]+:/ { target = $1 }
-    /docker (volume|image) rm|docker rmi/ { print target }' Makefile
-  [[ "${status}" -eq 0 ]]
-  [[ "$(sort -u <<<"${output}")" == 'clean:' ]]
+  run grep -nE 'docker (volume|image) rm|docker rmi' Makefile
+  [[ "${status}" -eq 1 ]]
 }
 
 # Covers: console-shell Q5

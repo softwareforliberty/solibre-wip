@@ -38,26 +38,10 @@ IMAGE   := "$$(sh scripts/build-image.sh --quiet)"
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # folder of the store's volume (case-sensitive ext4, and much faster than the
 # host bind mount), one per pin, shared by every checkout (shared-store R10)
-# and mounted read-only by a Subpath mount (R11), as build/obj/ is a volume for
-# intermediate build trees. Only final artifacts land in build/ on the host,
+# and seen read-only by every step (two-instances R11), as build/obj/ is an
+# overlay on the work volume. Only final artifacts land in build/ on the host,
 # where QEMU picks them up. Only the store's tool writes a vendor folder, in a
 # stage it renames into place.
-VENDOR_PKGS := $(patsubst %/get.sh,%,$(wildcard vendor/*/*/get.sh))
-# The packages' folders as "<package dir> <folder>" words, which
-# scripts/vendor-folders.sh alone forms, read once. A goal that starts with _
-# runs in the container, which has no Docker to name them for. Make 3.81 has no
-# .SHELLSTATUS, so a failed helper shows as a "!".
-ifeq ($(filter _%,$(MAKECMDGOALS)),)
-    VENDOR_PAIRS := $(if $(VENDOR_PKGS),$(shell sh scripts/vendor-folders.sh $(VENDOR_PKGS) || echo !))
-    ifneq ($(findstring !,$(VENDOR_PAIRS)),)
-        $(error scripts/vendor-folders.sh failed)
-    endif
-else
-    VENDOR_PAIRS :=
-endif
-OBJ_VOLUME_NAME := $(VOLPFX)-build-obj$(CHECKOUT_SUFFIX)
-# The gate's long-lived container for its quick checks (gate-speed R8).
-GATE_CONTAINER := $(VOLPFX)-gate$(CHECKOUT_SUFFIX)
 # The store of what the builds make once, one for every checkout (shared-store
 # R16), mounted in every container.
 STORE_VOLUME := -v myfoss-os-store:/store
@@ -144,7 +128,7 @@ build: docker-image vendor
 # depends on it (R47).
 .PHONY: vendor
 vendor: docker-image
-	sh scripts/fill-vendor.sh $(IMAGE) $(VENDOR_PAIRS)
+	sh scripts/fill-vendor.sh
 
 # Boot headless and check that init comes up.
 .PHONY: smoke-test
@@ -196,13 +180,15 @@ docker-build:
 shell: docker-image vendor
 	$(DOCKER_IT) /bin/bash
 
-# Removes build/ and this checkout's build volume. Images are named by their
-# inputs and shared (two-instances R6), so no checkout removes one.
+# Removes the checkout's instance, its container and work volume, then build/;
+# in a child worktree it empties the folder in its parent's work volume and
+# removes nothing on Docker (two-instances R30). The instance goes first, so
+# its refusal (R2) leaves build/ as it is. Images are named by their inputs and
+# shared (R6), so no checkout removes one.
 .PHONY: clean
 clean:
+	scripts/instance remove
 	rm -rf build
-	-docker volume rm $(OBJ_VOLUME_NAME)
-	-docker container rm -f $(GATE_CONTAINER)
 
 # Removes the images and volumes of worktrees that no longer exist, listing
 # each first. `make prune-checkouts DRY_RUN=1` only lists them. It knows only

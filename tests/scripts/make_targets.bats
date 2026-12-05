@@ -14,30 +14,19 @@ setup() {
   printf 'gitdir: elsewhere\n' >"${work}/linked/.git"
   mkdir "${work}/main/.git"
   suffix="$(sh "${repo}/scripts/checkout-suffix.sh" "${work}/linked")"
-  # What the recipes pass docker as the image: the recipe shell's own
-  # question to the image builder, which make -n prints and does not ask.
-  # shellcheck disable=SC2016 # The recipe's shell expands it, never this one.
-  image='"$(sh scripts/build-image.sh --quiet)"'
 }
 
 teardown() {
   rm -rf "${work}"
 }
 
-# Makes a checkout with the Makefile, the helpers and two vendor packages.
+# Makes a checkout with the Makefile, the helper and two vendor packages.
 make_tree() {
   mkdir -p "$1/scripts" "$1/vendor/kernel/org.a" "$1/vendor/libs/org.b"
   cp "${repo}/Makefile" "$1/"
-  cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/vendor-folders.sh" \
-    "$1/scripts/"
+  cp "${repo}/scripts/checkout-suffix.sh" "$1/scripts/"
   printf 'VERSION=1\n' | tee "$1/vendor/kernel/org.a/get.sh" \
     >"$1/vendor/libs/org.b/get.sh"
-}
-
-# Prints the vendor folder of a package, given its folder below vendor/: the
-# same in every fake checkout, whose get.sh files are alike.
-folder_of() {
-  printf '%s@1-%s' "${1##*/}" "$(printf 'VERSION=1\n' | sha256sum | cut -c1-12)"
 }
 
 # Runs make -n with the given arguments in the named fake checkout.
@@ -76,7 +65,7 @@ make_in() {
       [[ "${output}" != *--name* ]]
       [[ "${output}" != *--mount* ]]
       [[ "${output}" != *" -v "* ]]
-      [[ "${output}" != *myfoss-os* ]]
+      [[ "${output}" != *"-build-obj"* ]]
     done
   done
 }
@@ -126,72 +115,71 @@ make_in() {
   [[ "${output}" == *"scripts/checkout-suffix.sh"* ]]
 }
 
-# Covers: shared-store R10, R11
-@test "the vendor target fills the folders, naming each package's folder once" {
-  make_in linked vendor
+# Covers: shared-store R10, R11; two-instances R7
+@test "the vendor target runs the fill script alone, which names no folder: Instance forms them" {
+  local tree
+  for tree in linked main; do
+    make_in "${tree}" vendor
+
+    [[ "${status}" -eq 0 ]]
+    [[ "${lines[-1]}" == "sh scripts/fill-vendor.sh" ]]
+    [[ "${output}" != *"vendor/kernel"* ]]
+    [[ "${output}" != *"seed-vendor"* ]]
+  done
+}
+
+# Covers: two-instances R30
+@test "clean and distclean remove the instance, or empty a child worktree's folder, before they remove build" {
+  local tree target
+  for tree in linked main; do
+    for target in clean distclean; do
+      make_in "${tree}" "${target}"
+      [[ "${status}" -eq 0 ]]
+      [[ "${lines[0]}" == "scripts/instance remove" ]]
+      [[ "${lines[1]}" == "rm -rf build" ]]
+      [[ "${#lines[@]}" -eq 2 ]]
+    done
+  done
+}
+
+# Covers: two-instances R2, R30
+@test "a refusal of the instance's removal leaves build as it is" {
+  printf '#!/bin/sh\necho "instance: refused" >&2\nexit 1\n' \
+    >"${work}/linked/scripts/instance"
+  chmod +x "${work}/linked/scripts/instance"
+  mkdir "${work}/linked/build"
+  : >"${work}/linked/build/solibre.img"
+
+  cd "${work}/linked" || return
+  run make clean
+
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"instance: refused"* ]]
+  [[ -e "${work}/linked/build/solibre.img" ]]
+}
+
+# Covers: two-instances R30
+@test "after the instance's removal clean removes build" {
+  printf '#!/bin/sh\nexit 0\n' >"${work}/linked/scripts/instance"
+  chmod +x "${work}/linked/scripts/instance"
+  mkdir "${work}/linked/build"
+  : >"${work}/linked/build/solibre.img"
+
+  cd "${work}/linked" || return
+  run make clean
 
   [[ "${status}" -eq 0 ]]
-  fill="sh scripts/fill-vendor.sh ${image}"
-  fill+=" vendor/kernel/org.a $(folder_of kernel/org.a)"
-  fill+=" vendor/libs/org.b $(folder_of libs/org.b)"
-  [[ "${lines[*]}" == *"${fill}"* ]]
-  [[ "${output}" != *"seed-vendor"* ]]
+  [[ ! -e "${work}/linked/build" ]]
 }
 
-# Covers: shared-store R10
-@test "a main checkout and a linked one with the same get.sh name the same folders" {
-  make_in linked vendor
-  linked_fill="${output#*fill-vendor.sh "${image}" }"
-  make_in main vendor
-  [[ "${output}" == *"fill-vendor.sh ${image} ${linked_fill}" ]]
-}
-
-# Covers: parallel-checkouts R15
-@test "clean in a linked worktree removes build and its build volume, and no image" {
-  make_in linked clean
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *"rm -rf build"* ]]
-  [[ "${output}" == *"docker volume rm myfoss-os-build-obj${suffix}"* ]]
-  [[ "${output}" != *"image rm"* ]]
-}
-
-# Covers: gate-speed R8
-@test "clean removes the gate container" {
-  make_in linked clean
-  [[ "${output}" == *"docker container rm -f myfoss-os-gate${suffix}"* ]]
-  make_in main clean
-  [[ "${output}" == *"docker container rm -f myfoss-os-gate"* ]]
-}
-
-# Covers: two-instances R6
-@test "clean in a main checkout removes the build volume and no image" {
-  make_in main clean
-
-  [[ "${output}" == *"docker volume rm myfoss-os-build-obj"* ]]
-  [[ "${output}" != *"image rm"* ]]
-  [[ "${output}" != *"rmi"* ]]
-}
-
-# Covers: parallel-checkouts R15, R16
-@test "every line that removes a container, an image or a volume ignores a failure" {
-  run grep -E 'docker (container|image|volume) rm' Makefile
-
-  [[ "${status}" -eq 0 ]]
-  run grep -E '^[[:space:]]*[^-[:space:]].*docker (container|image|volume) rm' Makefile
-  [[ "${status}" -eq 1 ]]
-}
-
-# Covers: shared-store R14
+# Covers: shared-store R14; two-instances R30
 @test "distclean removes what clean removes, and never the store or a vendor folder" {
   local tree
   for tree in linked main; do
     make_in "${tree}" distclean
     [[ "${status}" -eq 0 ]]
-    [[ "${output}" == *"docker volume rm myfoss-os-build-obj"* ]]
-    [[ "${output}" != *"myfoss-os-vendor"* ]]
-    [[ "${output}" != *"myfoss-os-store"* ]]
-    [[ "$(grep -c 'docker volume rm' <<<"${output}")" -eq 1 ]]
+    [[ "${output}" != *"vendor/"* ]]
+    [[ "${output}" != *"store"* ]]
   done
 }
 
@@ -214,19 +202,6 @@ make_in() {
   run grep -n -A1 '^\.PHONY: prune-checkouts$' Makefile
 
   [[ "${lines[1]}" == *"-prune-checkouts:" ]]
-}
-
-# Covers: shared-store R10
-@test "a goal that starts with an underscore never runs the vendor folders helper" {
-  printf '#!/bin/sh\ntouch "%s/named"\nexit 1\n' "${work}" \
-    >"${work}/linked/scripts/vendor-folders.sh"
-
-  make_in linked _vendor
-  [[ ! -e "${work}/named" ]]
-
-  make_in linked build
-  [[ "${status}" -ne 0 ]]
-  [[ -e "${work}/named" ]]
 }
 
 # Covers: parallel-checkouts R20, R22
@@ -397,11 +372,16 @@ qemu_command_line() {
 }
 
 # Covers: shared-store R10
-@test "a checkout with no vendor package runs no vendor folders helper and mounts none" {
-  rm -rf "${work}/linked/vendor" "${work}/linked/scripts/vendor-folders.sh"
+@test "no goal runs the vendor folders helper, and a checkout with no vendor package builds the same" {
+  printf '#!/bin/sh\ntouch "%s/named"\nexit 1\n' "${work}" \
+    >"${work}/linked/scripts/vendor-folders.sh"
 
   make_in linked build
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${work}/named" ]]
 
+  rm -rf "${work}/linked/vendor"
+  make_in linked build
   [[ "${status}" -eq 0 ]]
   [[ "${output}" != *"volume-subpath"* ]]
 }
