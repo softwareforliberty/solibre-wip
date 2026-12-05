@@ -5,8 +5,9 @@ everyday people.
 
 ## Building and running
 
-**Prerequisites (host):** Docker, QEMU (`brew install qemu`) and Bash 4.4 or
-later (`brew install bash`; macOS ships 3.2).
+**Prerequisites (host):** Docker, QEMU (`brew install qemu`), Bash 4.4 or
+later (`brew install bash`; macOS ships 3.2) and bats-core 1.14.0 (for the
+host tests in `tests/host/`).
 
 ```sh
 make run
@@ -52,12 +53,12 @@ needs a matching `scale` in that file.
 | `make update-fuzz-seeds` | Rewrite the fuzzers' seed corpora for the generated decoders from the codecs' test, one real message per id |
 | `make docs` | Build the API pages of each bundle that has a `docs/Doxyfile` into `build/docs/<bundle-id>/html/`; it fails on a public declaration with no doc comment |
 | `make vendor` | Fetch the vendor sources the store lacks, one folder per pin (nothing is fetched when another checkout already has them) |
-| `make shell` | Interactive shell in the build container, vendor sources mounted read-only |
-| `make docker-build` | Rebuild the Docker image |
+| `make shell` | Interactive shell, a sandboxed step in this checkout's instance, vendor sources mounted read-only |
+| `make docker-build` | Rebuild the build image, when its inputs changed |
 | `make stop` | End this checkout's QEMU (the one booted from its `build/solibre.img`), and no other checkout's |
-| `make prune-checkouts` | Remove the Docker containers, images and volumes of worktrees that no longer exist, the run and tree volumes of processes that ended and the vendor folders no checkout pins, and report what it doesn't know, the throwaway worktrees left and the store's size; `DRY_RUN=1` only lists |
+| `make prune-checkouts` | Remove the instances (container and volume) of worktrees that no longer exist, the seed trees no instance uses, the images no instance runs and the vendor folders no checkout pins, and report what it doesn't know, the throwaway worktrees left and the store's size; `DRY_RUN=1` only lists |
 | `make trim-store` | Trim the store to its cap now, oldest use first, and print its size; `SOLIBRE_STORE_CAP_GB` sets the cap |
-| `make clean` | Remove `build/`, the intermediate build volume and the gate's container, and in a linked worktree its Docker image too |
+| `make clean` | Remove `build/` and this checkout's instance, its container and work volume; in a child worktree, empty its folder in the parent's work volume |
 | `make distclean` | What `clean` removes, and never the store, which every checkout shares |
 
 Builds are incremental. A `make build` with nothing changed runs only the
@@ -66,7 +67,7 @@ edit recompiles the objects that depend on it, and the initramfs, the UKI and
 the disk image are rebuilt only if their content changes. The commit gate, the
 audit and `scripts/test-one` keep the test programs' objects in the store, each
 compiled once for every checkout, as the kernel and the libraries are, so they
-recompile only what no checkout has compiled; a checkout's own build volume
+recompile only what no checkout has compiled; a checkout's own work volume
 holds small key files and links to the store's entries.
 
 ## The commit gate
@@ -92,8 +93,8 @@ could affect, so a typical commit's run takes minutes:
 - **The slow bats files,** which test the build system and the smoke test,
   run only when a file they read changed: the gate's `SLOW_BATS` table lists
   those paths. Every other bats file runs every time. The slow ones start
-  first, and the no-op build's tests run as two shards at once, each in a
-  container of its own with its working tree in memory.
+  first, and the no-op build's tests run as two shards at once, each a step
+  of its own with its working tree in memory.
 - **A unit test program** runs only when it was rebuilt, or the test data
   changed, since it last passed. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors
@@ -107,9 +108,9 @@ could affect, so a typical commit's run takes minutes:
   ends by trimming the store to its cap.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
   changed shell files with every shell file a `source` line joins to them.
-- **The quick checks** (the formatters and linters) run in one container per
-  checkout, `myfoss-os-gate$S`, kept running between runs and replaced when
-  the build image changes.
+- **The quick checks** (the formatters and linters) run as steps in the
+  checkout's instance, whose container is kept running between runs and
+  replaced when the build image changes.
 
 While you work, `scripts/test-one <test>...` runs only the tests you name,
 in seconds: a bats file, or one of its tests as
@@ -120,7 +121,7 @@ include it in the gate's last build. Its programs build in a folder of
 their own, so a run never meets the gate's.
 
 `scripts/check-file <path>...` formats and lints the files you name in under
-a second, in the gate's container: the formatters rewrite each file, and
+a second, as a step in the checkout's instance: the formatters rewrite each file, and
 the linters report what they find, with the gate's tools and configs. The
 vibes hook runs it on each file an agent writes. What needs the whole
 project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
@@ -136,15 +137,17 @@ had it, and 23 s when it didn't (2026-12-02), too slow for `check-file`.
 The vibes gate runs `scripts/check` in a throwaway copy of what's staged
 (its `# Gate: copy` line), so you can keep working while a commit's checks
 run; only staging something refuses the commit. The copy builds with the
-checkout's image, volumes and gate test folder, which are warm, and its
-files take the checkout's times wherever they match it, so make rebuilds
-only what the commit changed. Its containers are its own.
+checkout's instance, work volume and gate test folder (`build/obj/tests/gate`,
+the same in every checkout), which are warm, and its files take the checkout's
+times wherever they match it, so make rebuilds only what the commit changed.
+It makes no container or volume of its own.
 
 `scripts/check-cleanup` removes what `scripts/check` started for a
-throwaway copy of the checkout: every container, volume and image named
-with the copy's own suffix. vibes runs it in rules-bite's copies and the
-gate's, just before removing each, so their `myfoss-os-gate$S` containers
-no longer pile up. In a main checkout it removes nothing.
+throwaway tree: in a gate copy or a child worktree it empties the folder the
+run used in the checkout's work volume, and in a linked worktree that is
+neither it removes the worktree's instance. vibes runs it in rules-bite's
+copies and the gate's, just before removing each. In a main checkout it
+removes nothing.
 
 `scripts/check --all` runs every check on every file, as the audit does, and
 `scripts/check --static` runs every check and the static bats files, but no
@@ -192,37 +195,42 @@ emulated on Apple Silicon.
 
 ## Several checkouts at once
 
-Every linked git worktree has its own Docker names and its own QEMU window, so
-sessions in parallel worktrees never clash. A worktree's suffix `$S` is
-`-<folder>-<hash>`, from its folder name and a six-character hash of its path
-(`sh scripts/checkout-suffix.sh` prints it); the main checkout's is empty, so
-its names are the ones it always had:
+Every checkout has its own Docker instance and its own QEMU window, so
+sessions in parallel worktrees never clash. A checkout's name is its folder's
+name and a six-character hash of its path (`sh scripts/checkout-suffix.sh`
+prints the suffix; the main checkout's is `main-<hash>`). The project has two
+kinds of instance, each one container and one volume, and no other
+container, volume or run-time Docker name ever exists. Every step, a check, a
+test, a build or an audit run, is a `docker exec` into an instance, sandboxed
+for that step alone:
 
 | Resource | Name |
 |---|---|
-| Build image | `myfoss-os-dev$S` |
-| Audit's amd64 image | `myfoss-os-dev-amd64$S` |
-| Build objects volume | `myfoss-os-build-obj$S` |
-| The gate's container | `myfoss-os-gate$S` |
-| A run volume, which holds one run's writes and goes with the run | `myfoss-os-run-<tool>-p<pid>$S` |
-| A tree volume, a gate copy's view of its checkout's build objects volume, with the copy's writes in its run volume | `myfoss-os-tree-<tool>-p<pid>$S` |
-| The store, one for every checkout: its entries, the vendor sources in `vendor/<pkg>@<VERSION>-<hash>/`, one folder per package and pin, and clang-tidy's cache in `tidy-cache/` | `myfoss-os-store` |
+| The shared instance's container, the only one with a network: it fetches vendor sources, builds the seed tree and writes the store | `softwareforliberty-solibre-os-shared` |
+| The store, one for every checkout: its entries, the vendor sources in `vendor/<pkg>@<VERSION>-<hash>/`, one folder per package and pin, clang-tidy's cache in `tidy-cache/`, the seed trees and the amd64 root filesystems | `softwareforliberty-solibre-os-store` |
+| A checkout instance's container, which has no network and mounts the checkout's folder, its work volume and the store | `softwareforliberty-solibre-os-<checkout name>` |
+| The work volume, of the same name | `softwareforliberty-solibre-os-<checkout name>` |
+| The build image, shared by every checkout whose `Dockerfile` and `docker/` match | `softwareforliberty-solibre-os-dev:<hash>` |
+| The audit's amd64 image | `softwareforliberty-solibre-os-dev-amd64:<hash>` |
 
-Every other container is short-lived, and its name says why it exists:
-`myfoss-os-<tool>-<purpose>-<detail>-p<pid>$S`, where the pid is the
-process that started it, so two runs at once never clash.
+A checkout's build tree is an overlay of a seed tree (a build of `master`'s
+head, made once in the store) over the work volume's `obj/`, so a new checkout
+compiles nothing the store has. The work volume has fixed folders that a run
+empties when it starts and holds until it ends: `obj/`, `scratch/`,
+`mutants/`, `coverage/`, `reports/`, `gate/`, `audit/`, `check-all/` and
+`cppcheck/`. Two runs that need the same folder, or a container another is
+replacing, print `waiting for <what>: in use by <script> (pid <n>)` and go on
+when the other ends.
 
-| Started by | Name |
-|---|---|
-| A `make` target | `myfoss-os-make-<target>-p<pid>$S` |
-| The gate, for one of its checks | `myfoss-os-check-<check>-p<pid>$S`, such as `myfoss-os-check-config-compile-fail-cases-p…` |
-| The gate, for a bats file | `myfoss-os-check-shell-tests-<file>-<shard>of<shards>-p<pid>$S` |
-| `scripts/test-one` | `myfoss-os-test-one-p<pid>$S` |
-| `scripts/tidy-one` | `myfoss-os-tidy-one-p<pid>$S` |
-| The audit, for one of its checks | `myfoss-os-audit-<check>-p<pid>$S`, such as `myfoss-os-audit-shell-coverage-smoke_test-2of3-p…` |
-| The audit's mutation testing, for one program | `myfoss-os-audit-c-mutation-tests-<program>-p<pid>$S` |
-| `make vendor`'s fill | `myfoss-os-fill-vendor-<list or fill>-p<pid>$S` |
-| The smoke test's screen comparisons | `myfoss-os-smoke-display-p<pid>$S` |
+A **gate copy**, the throwaway copy of the staged files that the vibes gate
+checks, runs its steps in its checkout's instance: it sees its own files and
+the checkout's build tree through an overlay whose upper layer is the work
+volume's `gate/` folder. A **child worktree**, a folder named
+`<checkout>/.vibes/<name>/audit` or `<checkout>/.vibes/<name>/check-all`,
+uses its parent checkout's instance the same way, with the `audit/` or
+`check-all/` folder. Any other worktree, such as `.vibes/workers/<k>`, is a
+checkout with an instance of its own. Every checkout's gate test folder is
+`build/obj/tests/gate`.
 
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
 every checkout.
@@ -234,13 +242,16 @@ every checkout.
   every container mounts them read-only.
 - **`make run` and `make run-direct`** title the window `QEMU Solibre -
   <folder>`, and **`make stop`** ends only the QEMU that this checkout booted.
-- **`make clean` and `make distclean`** remove only this checkout's names.
-  When a worktree is deleted its volumes, image and gate container stay behind;
-  `make prune-checkouts` removes them, and `make prune-checkouts DRY_RUN=1`
-  lists them first. It counts the suffixed names of another clone's worktrees on
-  the same Docker as orphaned, so don't run it when you keep several clones.
+- **`make clean` and `make distclean`** remove `build/` and this checkout's
+  container and work volume, and no other checkout's; in a child worktree they
+  empty its folder in the parent's work volume and remove nothing on Docker.
+  When a worktree is deleted its instance stays behind;
+  `make prune-checkouts` removes the container and volume of every checkout
+  whose folder is gone, in any clone, and the seed trees no instance uses, and
+  `make prune-checkouts DRY_RUN=1` lists them first. It never removes the
+  shared instance or a live checkout's instance.
 - **Measuring in a worktree.** A worktree made to time something, such as a
-  spike's baseline, keeps its own image and volumes, so the checkout's
+  spike's baseline, has an instance of its own, so the checkout's
   builds never skew its timings. Warm it before the first timing: run
   `make vendor`, which fills only what no checkout has, then each command to be
   timed once, untimed. Compiles come from the store's entries, and

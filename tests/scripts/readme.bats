@@ -1,5 +1,12 @@
 # Covers: filesystem-hierarchy R4, gui-toolchain R43, R44
 
+# The Docker names the README gives come from the one file that forms them.
+setup() {
+  INSTANCE_SCRIPTS=scripts
+  # shellcheck source=scripts/instance-name.sh
+  source scripts/instance-name.sh
+}
+
 # Covers: gate-speed-2 R16
 @test "the README and the gate say a static run runs the static bats files and no unit test" {
   grep -q 'runs every check and the static bats files, but no' README.md
@@ -273,50 +280,70 @@
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: parallel-checkouts R26
-@test "the targets table has rows for stop and prune-checkouts, and clean says a worktree's image goes too" {
+# Covers: parallel-checkouts R26, two-instances R39
+@test "the targets table has rows for stop and prune-checkouts, and clean says the instance goes too" {
   grep -q '^| `make stop` |' README.md
   grep -q '^| `make prune-checkouts` |' README.md
-  grep -q '^| `make clean` |.*image' README.md
+  grep -q '^| `make clean` |.*instance' README.md
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: parallel-checkouts R26
+# Covers: two-instances R39
 @test "the README has a section on working in several checkouts at once" {
   local section
   section="$(sed -n '/^## Several checkouts at once/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
 
   [[ -n "${section}" ]]
-  [[ "${section}" == *"myfoss-os-dev\$S"* ]]
-  [[ "${section}" == *"myfoss-os-dev-amd64\$S"* ]]
-  [[ "${section}" == *"myfoss-os-build-obj\$S"* ]]
-  [[ "${section}" == *"myfoss-os-store"* ]]
+  [[ "${section}" == *"${SHARED_CONTAINER}"* ]]
+  [[ "${section}" == *"${STORE_VOLUME}"* ]]
+  [[ "${section}" == *"$(instance_container '<checkout name>')"* ]]
+  [[ "${section}" == *"$(dev_image '<hash>')"* ]]
+  [[ "${section}" == *"$(amd64_image '<hash>')"* ]]
   [[ "${section}" == *"vendor/<pkg>@<VERSION>-<hash>/"* ]]
   [[ "${section}" == *"tidy-cache/"* ]]
-  [[ "${section}" != *"myfoss-os-vendor-"* && "${section}" != *"myfoss-os-tidy-cache"* ]]
+  [[ "${section}" == *'`obj/`'*'`scratch/`'*'`mutants/`'*'`coverage/`'*'`reports/`'*'`gate/`'*'`audit/`'*'`check-all/`'* ]]
+  [[ "${section}" == *'gate copy'*'child worktree'* ]]
+  [[ "${section}" == *'build/obj/tests/gate'* ]]
   [[ "${section}" == *"Docker's layer cache"* ]]
   [[ "${section}" == *"CPU and memory"* ]]
-  [[ "${section}" == *"one folder per pin"*"every checkout"* ]]
   [[ "${section}" == *"make stop"* ]]
   [[ "${section}" == *"make clean"*"make distclean"* ]]
   [[ "${section}" == *"make prune-checkouts DRY_RUN=1"* ]]
-  [[ "${section}" == *"another clone"*"orphaned"* ]]
   [[ "${section}" == *"JOBS=2"* ]]
   [[ "${section}" == *"2 GB"*"memory"* ]]
 }
 
-# Covers: parallel-checkouts R27
-@test "the other specs give each Docker name with the suffix and log this task" {
-  local file bare
-  for file in docs/specs/test-scaffolding/spec.md \
-    docs/specs/test-scaffolding/design.md \
-    docs/specs/filesystem-hierarchy/spec.md; do
-    bare="$(grep -vE '^\|' "${file}" \
-      | grep -oE 'myfoss-os-(dev|build-obj|vendor-<group>-<pkg>)[^ `]*' \
-      | grep -vF "\$S" || true)"
-    [[ -z "${bare}" ]]
-    grep -qE '^\| [0-9-]+ \|.*parallel-checkouts R27' "${file}"
-  done
+# Covers: two-instances R39
+@test "the README names no run, tree, short-lived container or old name, and no migrate-store" {
+  run grep -cE 'myfoss-os|[$]S|run volume|tree volume|migrate-store|short-lived' README.md
+  [[ "${output}" -eq 0 ]]
+}
+
+# Covers: two-instances R39
+@test "the README lists bats-core 1.14.0 among the host prerequisites" {
+  sed -n '/^\*\*Prerequisites (host):\*\*/,/^$/p' README.md | tr '\n' ' ' | grep -q 'bats-core 1.14.0'
+}
+
+# Covers: two-instances R44
+@test "the README says every checkout builds the gate's tests in build/obj/tests/gate" {
+  # shellcheck disable=SC2016 # The backticks are Markdown.
+  tr '\n' ' ' <README.md | tr -s ' ' | grep -qF "Every checkout's gate test folder is \`build/obj/tests/gate\`"
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: shared-store R41, two-instances R39
+@test "the several-checkouts section names the store, the floor, the cap and make trim-store, and drops ccache, seeding of the old layout and migrate-store" {
+  local section
+  section="$(sed -n '/^## Several checkouts at once/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${section}" == *"${STORE_VOLUME}"* ]]
+  [[ "${section}" == *'60 GB'* && "${section}" == *'SOLIBRE_DISK_FLOOR_GB'* ]]
+  [[ "${section}" == *'50 GB'* && "${section}" == *'SOLIBRE_STORE_CAP_GB'* ]]
+  [[ "${section}" == *'make trim-store'* ]]
+  [[ "${section}" != *'migrate-store'* ]]
+  [[ "${section}" != *ccache* ]]
+  [[ "${section}" != *'3.8 GB'* ]]
+  [[ "${section}" != *'4.8 GB'* ]]
 }
 
 # Covers: scene-workers R62
@@ -455,26 +482,6 @@ spec_part() {
   for id in R16 R42 R43 "Theme file" "The scene" Damage "Frame times" "Smoke test"; do
     spec_part docs/specs/display-core/spec.md "${id}" | tr '\n' ' ' | grep -qE 'Now:.*toolkit-demo'
   done
-}
-
-# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
-# Covers: shared-store R41
-@test "the several-checkouts section names the run and tree volumes, the store, the floor, the cap, make trim-store, and drops ccache and seeding" {
-  local section
-  section="$(sed -n '/^## Several checkouts at once/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
-
-  [[ "${section}" == *'myfoss-os-run-<tool>-p<pid>$S'* ]]
-  [[ "${section}" == *'myfoss-os-tree-<tool>-p<pid>$S'* ]]
-  [[ "${section}" == *'myfoss-os-store'* ]]
-  [[ "${section}" == *'vendor/<pkg>@<VERSION>-<hash>/'*'tidy-cache/'* ]]
-  [[ "${section}" == *'60 GB'* && "${section}" == *'SOLIBRE_DISK_FLOOR_GB'* ]]
-  [[ "${section}" == *'50 GB'* && "${section}" == *'SOLIBRE_STORE_CAP_GB'* ]]
-  [[ "${section}" == *'make trim-store'* ]]
-  [[ "${section}" != *'migrate-store'* ]]
-  [[ "${section}" != *ccache* ]]
-  [[ "${section}" != *seed* ]]
-  [[ "${section}" != *'3.8 GB'* ]]
-  [[ "${section}" != *'4.8 GB'* ]]
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
