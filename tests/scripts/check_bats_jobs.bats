@@ -30,8 +30,15 @@ stand_in_instance() {
   INSTANCE_CLI="${BATS_TEST_TMPDIR}/bin/instance"
 }
 
-@test "the slow files come first, and make_noop_build as two shards" {
-  [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "--env BATS_SHARD=1/2 ${tree}|${noop}|--env BATS_SHARD=2/2 ${tree}|${noop}|--env BATS_SHARD=1/1|${smoke}|--env BATS_SHARD=1/1|tests/scripts/quick.bats|" ]]
+# Covers: two-instances R49
+@test "the slow files come first, make_noop_build as two shards and the smoke test as six" {
+  local expected="--env BATS_SHARD=1/2 ${tree}|${noop}|--env BATS_SHARD=2/2 ${tree}|${noop}|"
+  local shard
+  for shard in 1 2 3 4 5 6; do
+    expected+="--env BATS_SHARD=${shard}/6|${smoke}|"
+  done
+  expected+="--env BATS_SHARD=1/1|tests/scripts/quick.bats|"
+  [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "${expected}" ]]
 }
 
 @test "each job runs its file as a plain step of the run, with its options" {

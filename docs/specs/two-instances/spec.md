@@ -566,6 +566,10 @@ migrated.
   to whole seconds, the audit's fuzz check runs each harness for that long,
   as the Makefile's `FUZZ_TIME` does, which a step's environment doesn't
   carry from the host. Unset or empty, each runs 60 seconds as today.
+- **R49:** The gate runs `tests/scripts/smoke_test.bats` as six shards at
+  once, each a step of the checkout's instance as gate-speed R11's shards
+  are, and the audit's shell coverage splits it into the same six, so the
+  six-job pool is not idle behind one long file.
 
 ### Documents
 
@@ -737,3 +741,4 @@ None.
 | 2026-12-04 | R2 | The `org.solibre.root` label holds the folder's resolved path, as the checkout name hashes; a refusal changes nothing of the checkout's own, so `make clean` keeps `build/` | spec-reviewer 1 and 2, spec round 11 |
 | 2026-12-05 | R47 | `MUTATION_PROGRAMS` limits the audit's C mutation tests to the programs it names | The user chose, for this infra task, to prove the mutation mechanism on a handful of programs rather than re-mutate every program after the store wipe dropped the pass records |
 | 2026-12-05 | R48 | `FUZZ_TIME` in the audit's environment sets each fuzz harness's seconds | The user chose, for this infra task, to run each harness 10 s in the audit, as only the step mechanism needs proving |
+| 2026-12-05 | R49 | `smoke_test.bats` runs as six shards in the gate and the audit's coverage | The user chose it to cut `scripts/check --all` time: its 236 tests ran in one slot for about 45 to 50 minutes while the pool idled |

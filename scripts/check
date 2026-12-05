@@ -232,7 +232,13 @@ readonly BATS_JOBS=6
 # in memory, and the template and bats' own files on the disk, two shards
 # took 188 s against 348 s for the file (measured 2026-11-25), for about
 # 1.3 GB of memory each. Four took 163 s, for twice the memory.
-declare -grA BATS_SHARDS=(['tests/scripts/make_noop_build.bats']=2)
+# smoke_test.bats' 236 tests took 3260 s in one slot of the six-job pool while
+# the others idled (2026-12-05, check --all); six shards, which keep no state
+# in common, bring it down to the longest shard (two-instances R49).
+declare -grA BATS_SHARDS=(
+  ['tests/scripts/make_noop_build.bats']=2
+  ['tests/scripts/smoke_test.bats']=6
+)
 declare -grA BATS_DOCKER_OPTIONS=(
   ['tests/scripts/make_noop_build.bats']='--tmp 2147483648,exec --env TMPDIR=/var/tmp'
 )

@@ -159,18 +159,20 @@ steps() {
   [[ "${output}" -eq 1 ]]
 }
 
-# Covers: gate-speed R13
-@test "the coverage jobs start with the slow files, in the order given, the smoke test in four shards" {
+# Covers: gate-speed R13, two-instances R49
+@test "the coverage jobs start with the slow files, in the order given, the smoke test in six shards" {
   audit_fields coverage_jobs tests/scripts/a.bats \
     tests/scripts/make_noop_build.bats tests/scripts/smoke_test.bats
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == $(printf '%s|' \
     1/1 /os/build/coverage/shell-parts/make_noop_build-1 \
     tests/scripts/make_noop_build.bats \
-    1/4 /os/build/coverage/shell-parts/smoke_test-1 tests/scripts/smoke_test.bats \
-    2/4 /os/build/coverage/shell-parts/smoke_test-2 tests/scripts/smoke_test.bats \
-    3/4 /os/build/coverage/shell-parts/smoke_test-3 tests/scripts/smoke_test.bats \
-    4/4 /os/build/coverage/shell-parts/smoke_test-4 tests/scripts/smoke_test.bats \
+    1/6 /os/build/coverage/shell-parts/smoke_test-1 tests/scripts/smoke_test.bats \
+    2/6 /os/build/coverage/shell-parts/smoke_test-2 tests/scripts/smoke_test.bats \
+    3/6 /os/build/coverage/shell-parts/smoke_test-3 tests/scripts/smoke_test.bats \
+    4/6 /os/build/coverage/shell-parts/smoke_test-4 tests/scripts/smoke_test.bats \
+    5/6 /os/build/coverage/shell-parts/smoke_test-5 tests/scripts/smoke_test.bats \
+    6/6 /os/build/coverage/shell-parts/smoke_test-6 tests/scripts/smoke_test.bats \
     1/1 /os/build/coverage/shell-parts/a-1 tests/scripts/a.bats) ]]
 }
 
@@ -180,7 +182,7 @@ steps() {
   audit_function shell_coverage
   [[ "${status}" -eq 0 ]]
   run grep -n -e 'kcov --merge' -e 'coverage_summary' "${LOG}"
-  [[ "${lines[0]}" == *"step coverage -- kcov --merge build/coverage/shell /os/build/coverage/shell-parts/smoke_test-1 /os/build/coverage/shell-parts/smoke_test-2 /os/build/coverage/shell-parts/smoke_test-3 /os/build/coverage/shell-parts/smoke_test-4 /os/build/coverage/shell-parts/a-1 " ]]
+  [[ "${lines[0]}" == *"step coverage -- kcov --merge build/coverage/shell /os/build/coverage/shell-parts/smoke_test-1 /os/build/coverage/shell-parts/smoke_test-2 /os/build/coverage/shell-parts/smoke_test-3 /os/build/coverage/shell-parts/smoke_test-4 /os/build/coverage/shell-parts/smoke_test-5 /os/build/coverage/shell-parts/smoke_test-6 /os/build/coverage/shell-parts/a-1 " ]]
   [[ "${lines[1]}" == *"step read-only -- /opt/solibre-python/bin/python /os/scripts/coverage_summary.py build/coverage/shell "* ]]
 }
 
