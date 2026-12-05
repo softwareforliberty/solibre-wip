@@ -23,7 +23,7 @@ setup() {
   git init -q "${checkout}"
   mkdir "${checkout}/scripts"
   cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/gate-folder.sh" \
-    "${checkout}/scripts/"
+    "${repo}/scripts/instance-name.sh" "${checkout}/scripts/"
   printf 'int a;\n' >"${checkout}/a.c"
   printf 'int b;\n' >"${checkout}/b.c"
   git -C "${checkout}" add .
@@ -49,6 +49,18 @@ setup() {
   VIBES_GATE_CHECKOUT="${checkout}" set_names
   [[ -z "${CHECKOUT_SUFFIX}" ]]
   [[ "$(tidy_owner)" == main ]]
+}
+
+# Covers: shared-tidy-cache R4; two-instances R32
+@test "in an audit or check-all child, the parent checkout names the owner, so the child leaves no list to drop" {
+  local kind
+  mkdir -p "${checkout}/.vibes/task"
+  for kind in audit check-all; do
+    git -C "${checkout}" worktree add -q --detach "${checkout}/.vibes/task/${kind}"
+    cd "${checkout}/.vibes/task/${kind}"
+    set_names_in_subshell() { (set_names && tidy_owner); }
+    [[ "$(set_names_in_subshell)" == main ]]
+  done
 }
 
 @test "outside the gate's copy, the suffix is the checkout's own" {

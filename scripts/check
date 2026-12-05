@@ -541,14 +541,23 @@ finish_background() {
 
 # Sets the checkout's suffix, which scripts/checkout-suffix.sh
 # prints: empty for the main checkout. The suffix names the checkout as an
-# owner of the clang-tidy cache. Run it in the top of the checkout. In the
-# vibes gate's copy, VIBES_GATE_CHECKOUT names the checkout, whose instance
-# runs the copy's steps (two-instances R12).
+# owner of the clang-tidy cache. Run it in the top of the checkout. The vibes
+# gate's copy (VIBES_GATE_CHECKOUT names its checkout), and an audit's or
+# check-all's child worktree, are named for their checkout, whose instance
+# runs their steps (two-instances R12, R13), so they leave no list of their
+# own in the cache (shared-tidy-cache R4).
 # Globals:
 #   CHECKOUT_SUFFIX (set, read-only);
 #   VIBES_GATE_CHECKOUT (optional)
 set_names() {
-  local suffix root="${VIBES_GATE_CHECKOUT:-${PWD}}"
+  local suffix root
+  # shellcheck disable=SC2016 # The inner shell expands $1.
+  root="$(
+    env INSTANCE_SCRIPTS=scripts sh -c \
+      '. scripts/instance-name.sh && instance_context "$1"' sh "${PWD}" \
+      | sed -n 1p
+  )"
+  [[ -n "${root}" ]] || return 1
   suffix="$(sh scripts/checkout-suffix.sh "${root}")" || return
   declare -gr CHECKOUT_SUFFIX="${suffix}"
 }

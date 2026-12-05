@@ -432,7 +432,9 @@ migrated.
   the run's view (`gate/`, `audit/` or `check-all/`), once no run or
   command holds it, and removes nothing on Docker; the files a gate copy
   streamed into its scratch folder stay until the next run of that kind
-  empties them (R26). In a linked
+  empties them (R26). A child worktree leaves no clang-tidy list of its
+  own to drop, since `scripts/check` there names the cache's owner as the
+  parent checkout, as a gate copy does (shared-tidy-cache R4). In a linked
   worktree that is neither, it removes that checkout's container and
   volume and drops its `tidy-cache/` list, as shared-store R8 did; in the
   main checkout it removes nothing.
@@ -725,6 +727,11 @@ where a test matches it.
   re-checking the image on publish: no collection walks it,
   but the window is one build's length, the result is one root file
   system in the store, and the next publish of the same `<h>` replaces it.
+- Unattended decision (review round 3): a check-all or audit child lints
+  under its parent checkout's name in the shared tidy cache, over dropping
+  a list of its own in the cleanup (which asks the shared instance and
+  could build an image) or leaving the list for prune; shared-tidy-cache
+  R4 then holds with nothing to drop.
 - Unattended decision (review round 2): a child worktree's view going
   stale when the parent's `obj/` changes (R14) is documented in the README,
   not made safe, as a safe view would copy or freeze the parent's build
@@ -789,3 +796,4 @@ None.
 | 2026-12-05 | R49 | `smoke_test.bats` runs as six shards in the gate and the audit's coverage | The user chose it to cut `scripts/check --all` time: its 236 tests ran in one slot for about 45 to 50 minutes while the pool idled |
 | 2026-12-05 | R28 | The `mutmut` kind sees the checkout read-only, so a mutant of a file-deleting tool cannot delete the checkout's files | The audit's mutation run of tools/store emptied a child worktree's tools/ and docker/ folders on the host, and every later step of that audit failed (audit-fix 1) |
 | 2026-12-05 | R6, R14, Interfaces, Assumptions | R6 says images are collected on each `make prune-checkouts` without `DRY_RUN`; R14 says the README warns not to run gates or steps in the parent while an audit or check-all child runs; Interfaces says fourteen verbs; `instance::shared` takes no `--store-writer`, only Instance's own Store calls write the seeds; two unattended decisions recorded | Review round 2: spec-reviewer 2, 3, resource-leak-reviewer 1, architecture-reviewer 1, audit-fix lesson |
+| 2026-12-05 | R32 | A check-all or audit child names the clang-tidy cache's owner as its parent checkout, so it has no list for the cleanup to drop (shared-tidy-cache R4 holds) | Review round 3: bug-reviewer 1, spec-reviewer 1 |

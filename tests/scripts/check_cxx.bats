@@ -541,7 +541,8 @@ stand_in_steps() {
 @test "the checkout's suffix is the helper's: a linked worktree's carries it, a main checkout's has none" {
   for tree in linked main; do
     mkdir -p "${BATS_TEST_TMPDIR}/${tree}/scripts"
-    cp "${repo}/scripts/checkout-suffix.sh" "${BATS_TEST_TMPDIR}/${tree}/scripts/"
+    cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/instance-name.sh" \
+      "${BATS_TEST_TMPDIR}/${tree}/scripts/"
   done
   printf 'gitdir: elsewhere\n' >"${BATS_TEST_TMPDIR}/linked/.git"
   mkdir "${BATS_TEST_TMPDIR}/main/.git"
@@ -560,6 +561,7 @@ stand_in_steps() {
 # Covers: parallel-checkouts R6
 @test "a suffix helper that fails stops the gate before any name is set" {
   mkdir -p "${BATS_TEST_TMPDIR}/broken/scripts"
+  cp "${repo}/scripts/instance-name.sh" "${BATS_TEST_TMPDIR}/broken/scripts/"
   printf '#!/bin/sh\nexit 1\n' >"${BATS_TEST_TMPDIR}/broken/scripts/checkout-suffix.sh"
   cd "${BATS_TEST_TMPDIR}/broken"
 
