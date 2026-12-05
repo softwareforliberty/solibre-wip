@@ -349,7 +349,10 @@ _instance::remove_checkout() {
   name="$(instance_container "$1")"
   [[ "${name}" != "${SHARED_CONTAINER}" && "${name}" != "${STORE_VOLUME}" ]] \
     || return 1
-  [[ "${name}" =~ ^${NAME_PREFIX}-[a-z0-9][a-z0-9-]*$ ]] || return 1
+  instance_is_checkout_name "${name}" || {
+    printf 'remove-checkout: not a checkout instance name: %s\n' "$1" >&2
+    return 1
+  }
   docker container rm -f "${name}" >/dev/null 2>&1 \
     || ! docker container inspect "${name}" >/dev/null 2>&1 \
     || status=1

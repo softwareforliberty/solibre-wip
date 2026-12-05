@@ -195,6 +195,31 @@ context_of() {
   [[ "${ctx[0]}" == "${base}/clone/.vibes/task/audit/.vibes/inner/audit" ]]
 }
 
+# Covers: two-instances R2, R31
+@test "every name checkout-suffix.sh forms is a checkout name, even one that starts or ends with a dash" {
+  make_repo "${base}/clone"
+  for folder in two-instances-fixes-2 .scratch _tmp UPPER.Case.Folder-with-a-very-long-name x; do
+    add_worktree "${base}/clone" "${base}/${folder}" "b-${RANDOM}"
+    name="$(context_of "${base}/${folder}" | sed -n 2p)"
+
+    instance_is_checkout_name "$(instance_container "${name}")"
+  done
+  name="$(context_of "${base}/clone" | sed -n 2p)"
+  instance_is_checkout_name "$(instance_container "${name}")"
+}
+
+# Covers: two-instances R2, R31
+@test "a name that is not a checkout instance's is no checkout name" {
+  for thing in "${SHARED_CONTAINER}" "${STORE_VOLUME}" "${NAME_PREFIX}-main" \
+    "${NAME_PREFIX}-x-1a2b3c-extra" "${NAME_PREFIX}-X-1a2b3c" "${NAME_PREFIX}--1a2b3c" \
+    "other-x-1a2b3c" "$(dev_image 0123456789ab)"; do
+    if instance_is_checkout_name "${thing}"; then
+      echo "taken for a checkout name: ${thing}" >&2
+      return 1
+    fi
+  done
+}
+
 # Covers: two-instances R31
 @test "the patterns match each name the project forms and no other" {
   make_repo "${base}/clone"

@@ -38,6 +38,20 @@ amd64_image() {
   printf '%s-dev-amd64:%s\n' "${NAME_PREFIX}" "$1"
 }
 
+# Prints the extended regular expression of a checkout instance's container
+# and volume name. checkout-suffix.sh turns each run of characters outside
+# [a-z0-9] into a dash and cuts the name to 20 characters, so the name can
+# start or end with a dash.
+_name_checkout_pattern() {
+  printf '^%s-[a-z0-9-]{1,20}-[0-9a-f]{6}$' "${NAME_PREFIX}"
+}
+
+# Succeeds when a name is a checkout instance's container or volume name.
+# Arguments: the name.
+instance_is_checkout_name() {
+  printf '%s\n' "$1" | grep -qE "$(_name_checkout_pattern)"
+}
+
 #######################################
 # Prints what prune matches each known name of the project against, one a
 # line: the kind of thing, a space, and an extended regular expression.
@@ -47,8 +61,7 @@ amd64_image() {
 instance_patterns() {
   printf 'shared ^%s$\n' "${SHARED_CONTAINER}"
   printf 'store ^%s$\n' "${STORE_VOLUME}"
-  printf 'checkout ^%s-[a-z0-9]([a-z0-9-]*[a-z0-9])?-[0-9a-f]{6}$\n' \
-    "${NAME_PREFIX}"
+  printf 'checkout %s\n' "$(_name_checkout_pattern)"
   printf 'image ^%s-dev(-amd64)?:[0-9a-f]{12}$\n' "${NAME_PREFIX}"
 }
 
