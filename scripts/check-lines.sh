@@ -20,7 +20,7 @@
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
 #            docker-exec|shared-drop|instance-entry|host-tests|
-#            rootfs-export|sandbox-privilege|docker-name|old-names
+#            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -47,7 +47,8 @@ USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
-USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names'
+USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
+USAGE+='store-writer'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -353,6 +354,9 @@ rule_regex() {
     # One owner of the project's name, and none of the old name.
     docker-name) printf 'softwareforliberty-solibre-os' ;;
     old-names) printf 'myfoss-os' ;;
+    # Only Instance's own seed and root file system calls let a command write
+    # the store's seed trees and amd64 roots (two-instances R20).
+    store-writer) printf -- '--store-writer' ;;
     *) return 1 ;;
   esac
 }
@@ -540,6 +544,13 @@ rule_allowed() {
     # A line that runs the sandbox as its command, and a comment.
     shared-drop)
       printf '_INSTANCE_SANDBOX|step-sandbox|%s' "${COMMENT_LINE}"
+      ;;
+    # A comment anywhere, and every line of Instance's own folder.
+    store-writer)
+      case "$2" in
+        scripts/lib/instance/* | */scripts/lib/instance/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
       ;;
     # A comment.
     instance-entry) printf '%s' "${COMMENT_LINE}" ;;

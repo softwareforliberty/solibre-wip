@@ -163,7 +163,7 @@ running_folders() {
 # Runs the store's tool in the shared instance, which has the store writable.
 # The arguments are the tool's.
 store_tool() {
-  "${INSTANCE_CLI}" shared --store-writer tools -- \
+  "${INSTANCE_CLI}" shared tools -- \
     "${PYTHON}" -m tools.store --store "${STORE}" "$@"
 }
 
@@ -203,7 +203,7 @@ prune_tidy_cache() {
   done
   # The owner names hold no space.
   # shellcheck disable=SC2086
-  "${INSTANCE_CLI}" shared --store-writer scripts -- \
+  "${INSTANCE_CLI}" shared scripts -- \
     env "TIDY_CACHE=${STORE}/tidy-cache" "DRY_RUN=${DRY_RUN:-}" \
     sh scripts/tidy-cache-owners.sh keep ${_tidy_owners}
 }

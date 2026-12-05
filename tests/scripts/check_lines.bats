@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer [<file>...]'
 }
 
 teardown() {
@@ -2286,6 +2286,17 @@ AT_test "a name; with, a ls command (and mktemp)" {
     'softwareforliberty-solibre-os-dev' 'myfoss' 'my-foss-os' 'solibre-os'
 }
 
+# Covers: two-instances R20
+@test "store-writer finds the option outside Instance's folder, and passes comments and Instance's own calls" {
+  each_line_gives store-writer scripts/prune-checkouts.sh 1 \
+    '  "${INSTANCE_CLI}" shared --store-writer tools -- true' \
+    'scripts/instance shared --store-writer tools -- env x'
+  each_line_gives store-writer scripts/prune-checkouts.sh 0 \
+    '# Passes --store-writer to nothing.' 'instance shared tools -- true'
+  each_line_gives store-writer scripts/lib/instance/internal/seeds.bash 0 \
+    '      options+=(--store-writer)'
+}
+
 # Covers: two-instances R11
 @test "store-writes lets the Step sandbox spell /store in its binds" {
   each_line_gives store-writes docker/step-sandbox/step-sandbox 0 \
@@ -2293,7 +2304,7 @@ AT_test "a name; with, a ls command (and mktemp)" {
   each_line_gives store-writes scripts/x 1 'mount --bind /store/seed /seed'
 }
 
-# Covers: two-instances R5, R17, R25, R33, R35, R38, R42
+# Covers: two-instances R5, R17, R20, R25, R33, R35, R38, R42
 @test "the gate runs each boundary rule of two-instances over the files it governs" {
   local rule list
   while read -r rule list; do
@@ -2311,6 +2322,7 @@ rootfs-export image_files
 sandbox-privilege image_files
 docker-name name_files
 old-names name_files
+store-writer writer_files
 RULES
 }
 

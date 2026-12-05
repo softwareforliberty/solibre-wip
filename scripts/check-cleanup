@@ -34,7 +34,7 @@ instance_command() {
 # Arguments:
 #   The worktree's suffix.
 drop_tidy_owner() {
-  instance_command shared --store-writer scripts -- \
+  instance_command shared scripts -- \
     env "TIDY_CACHE=${STORE}/tidy-cache" sh scripts/tidy-cache-owners.sh drop \
     "${1#-}" >/dev/null
 }

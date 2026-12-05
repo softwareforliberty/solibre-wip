@@ -119,7 +119,7 @@ teardown() {
 @test "trim-store is one call in the shared instance alone, which trims the store and prints its size" {
   run make -n trim-store
   [[ "$(grep -c 'scripts/instance ' <<<"${output}")" -eq 1 ]]
-  [[ "${output}" == "scripts/instance shared --store-writer tools -- "* ]]
+  [[ "${output}" == "scripts/instance shared tools -- "* ]]
   [[ "${output}" != *"docker "* ]]
   [[ "${output}" != *" step "* ]]
   [[ "${output}" != *build/obj* ]]

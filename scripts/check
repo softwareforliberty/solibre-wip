@@ -1083,7 +1083,7 @@ docs_pages() {
 # check-lines.sh rule over the files it governs.
 boundary_rules() {
   local docker_files exec_files shared_files host_files
-  local entry_files image_files name_files
+  local entry_files image_files name_files writer_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance creates or starts a container or volume' \
@@ -1113,6 +1113,10 @@ boundary_rules() {
     scripts/check-lines.sh rootfs-export "${image_files[@]}"
   check 'only the capabilities and the sandbox grant the mount capability' \
     scripts/check-lines.sh sandbox-privilege "${image_files[@]}"
+  mapfile -t writer_files < <(files Makefile 'scripts/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
+  check 'only Instance lets a command write the seeds' \
+    scripts/check-lines.sh store-writer "${writer_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

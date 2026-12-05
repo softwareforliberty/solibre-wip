@@ -67,7 +67,7 @@ setup() {
   [[ "${status}" -eq 0 ]]
   mapfile -t lines <"${calls}"
   [[ "${#lines[@]}" -eq 2 ]]
-  [[ "${lines[0]}" == "shared --store-writer scripts -- env TIDY_CACHE=${STORE}/tidy-cache sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
+  [[ "${lines[0]}" == "shared scripts -- env TIDY_CACHE=${STORE}/tidy-cache sh scripts/tidy-cache-owners.sh drop ${own#-}" ]]
   [[ "${lines[1]}" == remove ]]
 }
 

@@ -190,7 +190,7 @@ prune-checkouts:
 # the cap in whole GB.
 .PHONY: trim-store
 trim-store:
-	scripts/instance shared --store-writer tools -- env $(if $(filter undefined,$(origin SOLIBRE_STORE_CAP_GB)),,SOLIBRE_STORE_CAP_GB='$(SOLIBRE_STORE_CAP_GB)') sh -c '/opt/solibre-python/bin/python -m tools.store --store $(STORE) trim && /opt/solibre-python/bin/python -m tools.store --store $(STORE) size'
+	scripts/instance shared tools -- env $(if $(filter undefined,$(origin SOLIBRE_STORE_CAP_GB)),,SOLIBRE_STORE_CAP_GB='$(SOLIBRE_STORE_CAP_GB)') sh -c '/opt/solibre-python/bin/python -m tools.store --store $(STORE) trim && /opt/solibre-python/bin/python -m tools.store --store $(STORE) size'
 
 # What clean removes. The store, with its vendor folders, is shared with every
 # checkout, so distclean never removes it; prune-checkouts removes a vendor

@@ -419,7 +419,7 @@ folder_of() {
   [[ "${output}" == *"vendor org.c@1-0123456789ab"* ]]
   keep="$(folder_of "${work}/main/vendor/kernel/org.a") $(folder_of "${work}/live one/vendor/kernel/org.b")"
   keep="$(tr ' ' '\n' <<<"${keep}" | LC_ALL=C sort | paste -sd' ' -)"
-  grep -qxF "shared --store-writer tools -- /opt/solibre-python/bin/python -m tools.store --store /store vendor prune --keep ${keep}" "${CALL_LOG}"
+  grep -qxF "shared tools -- /opt/solibre-python/bin/python -m tools.store --store /store vendor prune --keep ${keep}" "${CALL_LOG}"
 }
 
 # Covers: shared-store R36
@@ -489,8 +489,8 @@ vendor-in-use ${main_name}" ]]
   run --separate-stderr sh "${script}"
 
   [[ "${output}" == *"tidy-cache owner gone-abc123"* ]]
-  grep -qxF "shared --store-writer scripts -- env TIDY_CACHE=/store/tidy-cache DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${main_name} ${live_name}" "${CALL_LOG}" \
-    || grep -qxF "shared --store-writer scripts -- env TIDY_CACHE=/store/tidy-cache DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live_name} ${main_name}" "${CALL_LOG}"
+  grep -qxF "shared scripts -- env TIDY_CACHE=/store/tidy-cache DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${main_name} ${live_name}" "${CALL_LOG}" \
+    || grep -qxF "shared scripts -- env TIDY_CACHE=/store/tidy-cache DRY_RUN= sh scripts/tidy-cache-owners.sh keep main ${live_name} ${main_name}" "${CALL_LOG}"
 }
 
 # Covers: parallel-checkouts R19
