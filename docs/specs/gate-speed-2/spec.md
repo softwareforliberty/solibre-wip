@@ -325,3 +325,4 @@ None.
 | 2026-11-30 | Header filter, Plain filter, R18 | The header filter is the printed value with YAML's quoting undone; control characters aren't ordinary characters, so a filter holding one falls under R14; R18 prints the unquoted filter. | spec-2 spec-reviewer 1: `--dump-config` prints `it's` as `'it''s'`, and grep splits patterns on a newline. |
 | 2026-11-30 | Q3 | Names R12's first acceptance case, adding `desktop`. | spec-2 spec-reviewer 2: R12 has two acceptance changes. |
 | 2026-11-30 | R19, Scope | `Now: gate-speed-2 R7.` goes on every requirement naming a candidate R7 moves tests out of, parallel-checkouts R6 included; config-server R77 gains `Now: gate-speed-2 R6.`. | spec-2 spec-reviewer 3. |
+| 2026-12-05 | R2 | R2's container for each static bats job is, by two-instances R5 and R19, a step as a commit run's are. | two-instances R43. |

@@ -764,3 +764,4 @@ None.
 | 2026-11-16 | R20 | `src/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |
 | 2026-11-15 | Out of scope, Formats, tree, R26 | The settings API leaves Out of scope; the config server stores program-written settings; the tree lists `/virtual/runtime/machine/{bundle}/socket`; R26's roots go to `config`. | config-server R68. |
 | 2026-11-28 | Q1 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
+| 2026-12-05 | R12 | R12's container without added capabilities is replaced: the checkout instance's container holds `CAP_SYS_ADMIN` and `CAP_NET_ADMIN` (two-instances R17), so read "the container" as each make step, which holds Docker's default set (R21); the build still creates no loop device and mounts nothing, the overlays being the sandbox setup's. | two-instances R43. |

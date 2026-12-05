@@ -165,3 +165,4 @@ each batch.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-30 | R1, R3 | A static run also runs the static bats files. | gate-speed-2 R2: they were the checks most often failing a commit's first gate run. |
+| 2026-12-05 | R3, R8, R9, R11, R13, R15 | Read as two-instances says: R8's new container per test and per check that needs the build objects volume, and its gate container, by R2 and R5; R13's container per bats file by R29; R15's container names by R2, R5 and R35; R9's "container and build objects volume" as the checkout instance and its build tree; R3's "every other bats file" and R13's bats files without `tests/host/` and the sandbox tests' folder, which R25's `sandbox` check runs in the full run only; R11's container of its own for each `make_noop_build` shard by R5 and R19, each shard a step with its own `/tmp`. | two-instances R43. |

@@ -346,6 +346,29 @@ setup() {
   [[ "${section}" != *'4.8 GB'* ]]
 }
 
+# Covers: two-instances R43
+@test "each earlier spec two-instances replaces a requirement of has a change log row naming it" {
+  local spec
+  for spec in gate-speed gate-speed-2 filesystem-hierarchy parallel-checkouts \
+    test-scaffolding dev-image-scan; do
+    grep -qE '^\| [0-9-]+ \|.*\|.*\|.*two-instances R43' "docs/specs/${spec}/spec.md" || {
+      printf '%s has no change log row naming two-instances R43\n' "${spec}" >&2
+      return 1
+    }
+  done
+}
+
+# Covers: two-instances R41
+@test "the docs index lists the spec and the records 0007 to 0009, marks 0005 superseded and fewer-audit-containers overtaken" {
+  grep -qF '(specs/two-instances/)' docs/README.md
+  for record in 0007 0008 0009; do
+    grep -qF "(adr/${record}-" docs/README.md
+  done
+  grep -qE '^- \[0005 .*\(superseded by 0008\)$' docs/README.md
+  grep -qE '^- \[fewer-audit-containers\]\(specs/fewer-audit-containers/\) \(overtaken by two-instances\)$' docs/README.md
+  grep -q '^Status: superseded by 0008$' docs/adr/0005-a-gate-copy-overlays-its-checkouts-work-volume.md
+}
+
 # Covers: scene-workers R62
 @test "the README says make run shows the desktop over the card, and names the schemas and the generator" {
   local text
