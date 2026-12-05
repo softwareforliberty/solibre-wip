@@ -18,22 +18,32 @@ OTHER = "d" * 64
 AS_ROOT = pytest.mark.skipif(os.geteuid() != 0, reason="owners need root")
 
 
+def entry(name: str, **fields: object) -> tarfile.TarInfo:
+    """Return a tar header with the given fields set."""
+    header = tarfile.TarInfo(name)
+    for field, value in fields.items():
+        setattr(header, field, value)
+    return header
+
+
 def make_rootfs(path: Path) -> Path:
     """Write a tar of a setuid root file, a setgid group-42 file and a link."""
     with tarfile.open(path, "w", format=tarfile.PAX_FORMAT) as archive:
         data = b"#!/bin/sh\n"
-        sudo = tarfile.TarInfo("usr/bin/su")
-        sudo.size, sudo.mode, sudo.uid, sudo.gid = len(data), 0o4755, 0, 0
+        sudo = entry("usr/bin/su", size=len(data), mode=0o4755, uid=0, gid=0)
         archive.addfile(sudo, io.BytesIO(data))
-        shadow = tarfile.TarInfo("etc/shadow")
-        shadow.size, shadow.mode, shadow.uid, shadow.gid = 3, 0o2640, 0, 42
+        shadow = entry("etc/shadow", size=3, mode=0o2640, uid=0, gid=42)
         archive.addfile(shadow, io.BytesIO(b"abc"))
-        link = tarfile.TarInfo("usr/bin/su2")
-        link.type, link.linkname, link.mode = tarfile.LNKTYPE, "usr/bin/su", 0o4755
+        link = entry(
+            "usr/bin/su2", type=tarfile.LNKTYPE, linkname="usr/bin/su", mode=0o4755
+        )
         archive.addfile(link)
-        tagged = tarfile.TarInfo("etc/tagged")
-        tagged.size, tagged.mode = 1, 0o644
-        tagged.pax_headers = {"SCHILY.xattr.user.solibre": "yes"}
+        tagged = entry(
+            "etc/tagged",
+            size=1,
+            mode=0o644,
+            pax_headers={"SCHILY.xattr.user.solibre": "yes"},
+        )
         archive.addfile(tagged, io.BytesIO(b"t"))
     return path
 

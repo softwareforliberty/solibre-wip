@@ -313,26 +313,57 @@ def _vendor(store: Path, args: Sequence[str]) -> int:
     raise StoreError(_VENDOR_USAGE)
 
 
+def _seed_prune(store: Path, args: Sequence[str]) -> int:
+    if len(args) % 2 or not set(args[::2]) <= {"--keep"}:
+        raise StoreError(_SEED_USAGE)
+    for commit in seeds.seed_prune(store, args[1::2]):
+        print(f"seed {commit}")
+    return 0
+
+
+def _seed_list(store: Path, args: Sequence[str]) -> int:
+    if args:
+        raise StoreError(_SEED_USAGE)
+    for commit in seeds.seed_list(store):
+        print(commit)
+    return 0
+
+
+def _seed_prepare(store: Path, args: Sequence[str]) -> int:
+    if len(args) != 1:
+        raise StoreError(_SEED_USAGE)
+    seeds.seed_prepare(store, args[0], sys.stdin.buffer)
+    return 0
+
+
+def _seed_publish(store: Path, args: Sequence[str]) -> int:
+    if len(args) != 1:
+        raise StoreError(_SEED_USAGE)
+    seeds.seed_publish(store, args[0])
+    return 0
+
+
+def _seed_abandon(store: Path, args: Sequence[str]) -> int:
+    if args:
+        raise StoreError(_SEED_USAGE)
+    seeds.seed_abandon(store)
+    return 0
+
+
+_SEED_COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
+    "list": _seed_list,
+    "prune": _seed_prune,
+    "prepare": _seed_prepare,
+    "publish": _seed_publish,
+    "abandon": _seed_abandon,
+}
+
+
 def _seed(store: Path, args: Sequence[str]) -> int:
-    command, rest = (args[0], args[1:]) if args else ("", [])
-    if command == "list" and not rest:
-        for commit in seeds.seed_list(store):
-            print(commit)
-        return 0
-    if command == "prune" and len(rest) % 2 == 0 and set(rest[::2]) <= {"--keep"}:
-        for commit in seeds.seed_prune(store, rest[1::2]):
-            print(f"seed {commit}")
-        return 0
-    if command == "prepare" and len(rest) == 1:
-        seeds.seed_prepare(store, rest[0], sys.stdin.buffer)
-        return 0
-    if command == "publish" and len(rest) == 1:
-        seeds.seed_publish(store, rest[0])
-        return 0
-    if command == "abandon" and not rest:
-        seeds.seed_abandon(store)
-        return 0
-    raise StoreError(_SEED_USAGE)
+    handler = _SEED_COMMANDS.get(args[0]) if args else None
+    if handler is None:
+        raise StoreError(_SEED_USAGE)
+    return handler(store, args[1:])
 
 
 def _rootfs(store: Path, args: Sequence[str]) -> int:
@@ -405,38 +436,35 @@ def _size(store: Path, args: Sequence[str]) -> int:
     return 0
 
 
+def _init(store: Path, args: Sequence[str]) -> int:
+    if args:
+        raise StoreError("usage: init")
+    return 0
+
+
+_COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
+    "lock": _lock,
+    "compile": _compile,
+    "link": _link,
+    "build": _build,
+    "notes": _notes,
+    "objects": _objects,
+    "records": _records,
+    "vendor": _vendor,
+    "seed": _seed,
+    "rootfs": _rootfs,
+    "trim": _trim,
+    "use": _use,
+    "size": _size,
+    "init": _init,
+}
+
+
 def _run(store: Path, command: str, args: Sequence[str]) -> int:
-    if command == "lock":
-        return _lock(store, args)
-    if command == "compile":
-        return _compile(store, args)
-    if command == "link":
-        return _link(store, args)
-    if command == "build":
-        return _build(store, args)
-    if command == "notes":
-        return _notes(store, args)
-    if command == "objects":
-        return _objects(store, args)
-    if command == "records":
-        return _records(store, args)
-    if command == "vendor":
-        return _vendor(store, args)
-    if command == "seed":
-        return _seed(store, args)
-    if command == "rootfs":
-        return _rootfs(store, args)
-    if command == "trim":
-        return _trim(store, args)
-    if command == "use":
-        return _use(store, args)
-    if command == "size":
-        return _size(store, args)
-    if command == "init":
-        if args:
-            raise StoreError("usage: init")
-        return 0
-    raise StoreError(f"unknown command '{command}'")
+    handler = _COMMANDS.get(command)
+    if handler is None:
+        raise StoreError(f"unknown command '{command}'")
+    return handler(store, args)
 
 
 def main(argv: Sequence[str]) -> int:
