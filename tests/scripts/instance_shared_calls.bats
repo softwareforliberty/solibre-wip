@@ -106,11 +106,12 @@ printf "%s\n%s\n" "${first}" "${INSTANCE_SHARED_DIR}"'
 }
 
 # Covers: two-instances R17
-@test "--store-writer lets the command write what the store's seeds and root file systems hold" {
+@test "no option lets a shared command write the store's seeds and root file systems" {
   run_inst 'instance::shared --store-writer tools -- true'
 
-  [[ "${status}" -eq 0 ]]
-  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --store-writer -- sh -c")" ]]
+  [[ "${status}" -eq 2 ]]
+  [[ "${stderr}" == *'unknown option --store-writer'* ]]
+  [[ -z "$(logged "exec .*--store-writer")" ]]
 }
 
 # Covers: two-instances R5, R17

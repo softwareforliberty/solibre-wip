@@ -196,7 +196,8 @@ _instance::call_run() {
 #######################################
 _instance::call_parse() {
   local words=0
-  _INSTANCE_CALL_COMMIT='' _INSTANCE_CALL_STDIN='' _INSTANCE_CALL_WRITER=''
+  _INSTANCE_CALL_COMMIT='' _INSTANCE_CALL_STDIN=''
+  _INSTANCE_CALL_WRITER="${_INSTANCE_STORE_WRITER:-}"
   _INSTANCE_CALL_IMAGE=''
   _INSTANCE_CALL_WITH=() _INSTANCE_CALL_PATHS=()
   while (($# > 0)); do
@@ -213,7 +214,6 @@ _instance::call_parse() {
         shift
         ;;
       --stdin) _INSTANCE_CALL_STDIN=1 ;;
-      --store-writer) _INSTANCE_CALL_WRITER=1 ;;
       --)
         (($# > 1)) || break
         _INSTANCE_CALL_SHIFT="${words}"
@@ -243,8 +243,10 @@ _instance::call_parse() {
 #   --commit <commit>   the commit's files, not the tree's (flow 8).
 #   --with <file>       one untracked file of the tree, besides.
 #   --stdin             the command reads the caller's input.
-#   --store-writer      the command may write the store's seed trees and root
-#                       file systems (the Store's commands).
+#
+# No option lets a command write the store's seed trees and root file systems:
+# only Instance's own Store calls do (_INSTANCE_STORE_WRITER, set by
+# _instance::store --writer).
 # Globals:
 #   INSTANCE_SHARED_DIR (set to the folder the call made)
 # Arguments:

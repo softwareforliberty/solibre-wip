@@ -25,9 +25,10 @@ declare -a _INSTANCE_COMMIT_VENDOR=()
 #######################################
 _instance::store() {
   local -a options=()
+  local _INSTANCE_STORE_WRITER=''
   while [[ "${1:-}" == --writer || "${1:-}" == --stdin ]]; do
     if [[ "$1" == --writer ]]; then
-      options+=(--store-writer)
+      _INSTANCE_STORE_WRITER=1
     else
       options+=(--stdin)
     fi
