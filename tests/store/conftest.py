@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import subprocess
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
+
+from tools.store import main
+
+_ROOT = Path(__file__).resolve().parents[2]
 
 _STUB = """#!/bin/sh
 # A stand-in compiler. With STUB_LOG set, it logs each real compile or link.
@@ -69,3 +75,31 @@ def stub_compiler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("STUB_LOG", str(tmp_path / "compiles.log"))
     monkeypatch.setenv("STUB_HEADER", "inc/a.h")
     return compiler
+
+
+@pytest.fixture
+def usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> Callable[[Sequence[str]], None]:
+    """Return a check that a command in an empty store is a usage error."""
+
+    def check(arguments: Sequence[str]) -> None:
+        assert main(["--store", str(tmp_path), *arguments]) == 2
+        assert capsys.readouterr().err.startswith("store: ")
+
+    return check
+
+
+@pytest.fixture
+def run_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[Sequence[str]], tuple[int, int]]:
+    """Return a function that runs a command twice at once, slowly."""
+    monkeypatch.setenv("STUB_SLEEP", "1")
+
+    def run(command: Sequence[str]) -> tuple[int, int]:
+        first = subprocess.Popen(command, cwd=_ROOT)  # noqa: S603 - fixed arguments
+        second = subprocess.Popen(command, cwd=_ROOT)  # noqa: S603 - fixed arguments
+        return first.wait(), second.wait()
+
+    return run

@@ -13,6 +13,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
+from typing import TextIO
 
 from tools.store.errors import CommandNotFoundError, StoreError
 
@@ -31,6 +32,16 @@ def _check_lock_name(name: str) -> None:
 
 
 @contextmanager
+def _lock_file(store: Path, name: str) -> Iterator[TextIO]:
+    """Open the store's lock file of that name, making its folder."""
+    _check_lock_name(name)
+    folder = store / LOCKS
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / name).open("a", encoding="utf-8") as handle:
+        yield handle
+
+
+@contextmanager
 def locked(store: Path, name: str) -> Iterator[None]:
     """Hold the store's lock of that name, waiting for whoever has it.
 
@@ -44,10 +55,7 @@ def locked(store: Path, name: str) -> Iterator[None]:
     Raises:
         StoreError: If the name is not one path component.
     """
-    _check_lock_name(name)
-    folder = store / LOCKS
-    folder.mkdir(parents=True, exist_ok=True)
-    with (folder / name).open("a", encoding="utf-8") as handle:
+    with _lock_file(store, name) as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
 
@@ -67,10 +75,7 @@ def try_locked(store: Path, name: str) -> Iterator[bool]:
     Raises:
         StoreError: If the name is not one path component.
     """
-    _check_lock_name(name)
-    folder = store / LOCKS
-    folder.mkdir(parents=True, exist_ok=True)
-    with (folder / name).open("a", encoding="utf-8") as handle:
+    with _lock_file(store, name) as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

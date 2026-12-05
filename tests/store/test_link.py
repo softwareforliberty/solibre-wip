@@ -3,15 +3,13 @@
 # Covers: shared-store R18, R20
 from __future__ import annotations
 
-import subprocess
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from tools.store import entries, main
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 class Program:
@@ -347,25 +345,21 @@ def test_an_object_key_with_no_entry_is_a_usage_error(
     ],
 )
 def test_a_link_missing_a_part_is_a_usage_error(
-    tmp_path: Path, arguments: list[str], capsys: pytest.CaptureFixture[str]
+    arguments: list[str], usage_error: Callable[[Sequence[str]], None]
 ) -> None:
-    assert main(["--store", str(tmp_path), *arguments]) == 2
-
-    assert capsys.readouterr().err.startswith("store: ")
+    usage_error(arguments)
 
 
 @pytest.mark.subprocess
 def test_two_links_of_one_key_at_once_link_it_once(
-    program: Program, monkeypatch: pytest.MonkeyPatch
+    program: Program,
+    run_twice: Callable[[Sequence[str]], tuple[int, int]],
 ) -> None:
-    monkeypatch.setenv("STUB_SLEEP", "1")
     command = [sys.executable, "-m", "tools.store", "--store", str(program.store)]
     command += ["link", "--program", str(program.key_file), "--exe", str(program.exe)]
     command += ["--", str(program.compiler), *map(str, program.units)]
 
-    first = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    second = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    assert (first.wait(), second.wait()) == (0, 0)
+    assert run_twice(command) == (0, 0)
 
     assert program.links() == 1
     assert len(list((program.store / "programs").glob("*/*"))) == 1

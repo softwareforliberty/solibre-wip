@@ -39,6 +39,8 @@ instance() {
 
 bats_require_minimum_version 1.5.0
 
+load caps
+
 readonly SANDBOX=/usr/local/libexec/solibre/step-sandbox
 
 # The container's own instance, set up as Instance does before a step, with the
@@ -379,11 +381,7 @@ wait_for_pids_limit_hit() {
 # Covers: two-instances R21
 @test "a default step holds Docker's default set in its bounding and effective sets, and no more" {
   run step -- sh -c 'grep -E "^Cap(Bnd|Prm|Eff|Inh|Amb):" /proc/self/status'
-  [[ "${lines[0]}" == CapInh:*0000000000000000 ]]
-  [[ "${lines[1]}" == CapPrm:*00000000a80425fb ]]
-  [[ "${lines[2]}" == CapEff:*00000000a80425fb ]]
-  [[ "${lines[3]}" == CapBnd:*00000000a80425fb ]]
-  [[ "${lines[4]}" == CapAmb:*0000000000000000 ]]
+  expect_default_caps
 }
 
 # Covers: two-instances R21

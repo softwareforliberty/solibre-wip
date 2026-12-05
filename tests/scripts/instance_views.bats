@@ -14,14 +14,7 @@ bats_require_minimum_version 1.5.0
 load instance_support
 
 setup() {
-  instance_setup
-  name="$(instance_context "${checkout}" | sed -n 2p)"
-  container="$(instance_container "${name}")"
-  have_shared
-  have_image
-  have_volume "${container}" "${checkout}"
-  have_container "${container}" true "${FAKE_TAG}" "${checkout}"
-  sandbox=/usr/local/libexec/solibre/step-sandbox
+  instance_with_container
   locks="$(git -C "${checkout}" rev-parse --absolute-git-dir)/solibre-instance"
   printf 'tracked\n' >"${checkout}/tracked.txt"
   git -C "${checkout}" add tracked.txt
@@ -150,8 +143,9 @@ in_folder() {
   [[ -z "$(logged "exec ${container} ${sandbox} open-view gate$")" ]]
 }
 
-# Covers: two-instances R26
-@test "another command in a child worktree holds its view shared, and a run waits for it" {
+# Makes a child worktree for an audit, and starts a command in it that holds
+# its view shared until ${work}/go exists; returns once the command holds it.
+hold_view_from_child() {
   make_child audit
   (cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
     instance::open command
@@ -161,6 +155,11 @@ in_folder() {
     [[ -e "${work}/shell.up" ]] && break
     sleep 0.05
   done
+}
+
+# Covers: two-instances R26
+@test "another command in a child worktree holds its view shared, and a run waits for it" {
+  hold_view_from_child
   (
     cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
     instance::open run; echo ran" >"${work}/run.out" 2>"${work}/run.err"
@@ -178,15 +177,7 @@ in_folder() {
 
 # Covers: two-instances R14, R26
 @test "emptying a view waits for the command that holds it, and empties it after" {
-  make_child audit
-  (cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
-    instance::open command
-    touch '${work}/shell.up'
-    for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done" >/dev/null 2>&1) &
-  for _ in {1..600}; do
-    [[ -e "${work}/shell.up" ]] && break
-    sleep 0.05
-  done
+  hold_view_from_child
   : >"${fake}/log"
   (
     cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'

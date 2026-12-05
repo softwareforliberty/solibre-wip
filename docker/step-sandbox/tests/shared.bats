@@ -9,6 +9,8 @@
 
 bats_require_minimum_version 1.5.0
 
+load caps
+
 readonly SANDBOX=/usr/local/libexec/solibre/step-sandbox
 
 # The shared container's own instance, set up as Instance does before a step.
@@ -62,11 +64,7 @@ seed_step() {
 @test "a command run by drop holds Docker's default set and no CAP_SYS_ADMIN" {
   run "${SANDBOX}" drop --run "${RUN}" -- sh -c 'grep -E "^Cap(Inh|Prm|Eff|Bnd|Amb):" /proc/self/status'
   [[ "${status}" -eq 0 ]]
-  [[ "${lines[0]}" == CapInh:*0000000000000000 ]]
-  [[ "${lines[1]}" == CapPrm:*00000000a80425fb ]]
-  [[ "${lines[2]}" == CapEff:*00000000a80425fb ]]
-  [[ "${lines[3]}" == CapBnd:*00000000a80425fb ]]
-  [[ "${lines[4]}" == CapAmb:*0000000000000000 ]]
+  expect_default_caps
 }
 
 # Covers: two-instances R20

@@ -336,3 +336,18 @@ have_shared() {
   have_container "${SHARED_CONTAINER}" true "${1:-${FAKE_TAG}}"
   have_volume "${STORE_VOLUME}"
 }
+
+# Makes the fakes and the checkout, as instance_setup does, then the shared
+# instance, the image, and the checkout's running container and volume, and
+# sets name, container and sandbox for the test.
+instance_with_container() {
+  instance_setup
+  name="$(instance_context "${checkout}" | sed -n 2p)"
+  container="$(instance_container "${name}")"
+  have_shared
+  have_image
+  have_volume "${container}" "${checkout}"
+  have_container "${container}" true "${FAKE_TAG}" "${checkout}"
+  # shellcheck disable=SC2034 # The tests that call this read it.
+  sandbox=/usr/local/libexec/solibre/step-sandbox
+}

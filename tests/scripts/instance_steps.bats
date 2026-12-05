@@ -12,14 +12,7 @@ bats_require_minimum_version 1.5.0
 load instance_support
 
 setup() {
-  instance_setup
-  name="$(instance_context "${checkout}" | sed -n 2p)"
-  container="$(instance_container "${name}")"
-  have_shared
-  have_image
-  have_volume "${container}" "${checkout}"
-  have_container "${container}" true "${FAKE_TAG}" "${checkout}"
-  sandbox=/usr/local/libexec/solibre/step-sandbox
+  instance_with_container
   kept='chown,setuid,setgid,dac_override,fowner,net_admin,mknod,setpcap,kill'
   mkdir -p "${checkout}/config"
   printf 'identity "display" uid=100 gid=100\nidentity "app" uid=102 gid=102\n' \

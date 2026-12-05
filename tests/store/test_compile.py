@@ -4,15 +4,13 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from tools.store import entries, main
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 class Unit:
@@ -298,23 +296,19 @@ def test_a_compiler_that_cannot_run_fails_with_127(
     ],
 )
 def test_a_compile_missing_a_part_is_a_usage_error(
-    tmp_path: Path, arguments: list[str], capsys: pytest.CaptureFixture[str]
+    arguments: list[str], usage_error: Callable[[Sequence[str]], None]
 ) -> None:
-    assert main(["--store", str(tmp_path), *arguments]) == 2
-
-    assert capsys.readouterr().err.startswith("store: ")
+    usage_error(arguments)
 
 
 @pytest.mark.subprocess
 def test_two_compiles_of_one_key_at_once_compile_it_once(
-    unit: Unit, monkeypatch: pytest.MonkeyPatch
+    unit: Unit,
+    run_twice: Callable[[Sequence[str]], tuple[int, int]],
 ) -> None:
-    monkeypatch.setenv("STUB_SLEEP", "1")
     command = [sys.executable, "-m", "tools.store", *unit.command()]
 
-    first = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    second = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    assert (first.wait(), second.wait()) == (0, 0)
+    assert run_twice(command) == (0, 0)
 
     assert unit.compiles() == 1
     assert len(list((unit.store / "objects").glob("*/*"))) == 1

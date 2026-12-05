@@ -55,6 +55,16 @@ class Setup:
         text = self.program.read_text(encoding="utf-8").strip()
         return key.record_key(texts=[text, _IMAGE], files=[self.data.read_bytes()])
 
+    def passed_beside_another(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> Path:
+        """Record a pass of the program and return another, with none."""
+        other = tmp_path / "other.key"
+        other.write_text("e" * 64 + "\n", encoding="utf-8")
+        assert self.passed() == 0
+        capsys.readouterr()
+        return other
+
     def listed(
         self, capsys: pytest.CaptureFixture[str], image: str = _IMAGE
     ) -> list[str]:
@@ -126,10 +136,7 @@ def test_a_changed_program_runs_again(
 def test_only_the_programs_without_a_record_are_listed_in_order(
     setup: Setup, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    other = tmp_path / "other.key"
-    other.write_text("e" * 64 + "\n", encoding="utf-8")
-    assert setup.passed() == 0
-    capsys.readouterr()
+    other = setup.passed_beside_another(tmp_path, capsys)
 
     assert setup.todo(other, setup.program, other) == 0
 
@@ -187,10 +194,7 @@ def test_a_file_name_with_a_folder_is_refused(setup: Setup) -> None:
 def test_show_prints_each_programs_record_and_its_coverage_file(
     setup: Setup, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    other = tmp_path / "other.key"
-    other.write_text("e" * 64 + "\n", encoding="utf-8")
-    assert setup.passed() == 0
-    capsys.readouterr()
+    other = setup.passed_beside_another(tmp_path, capsys)
 
     command = ["records", "show", "--data", str(setup.data), "--image", _IMAGE]
     command += ["--name", "prog.cov.json"]
