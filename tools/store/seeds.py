@@ -72,11 +72,11 @@ def seed_list(store: Path) -> list[str]:
 
 def seed_prune(store: Path, keep: Sequence[str]) -> list[str]:
     """Remove each seed tree not kept, and return their commits, sorted."""
-    return [
-        commit
-        for commit in seed_list(store)
-        if commit not in keep and entries.discard(store, store / SEED / commit)
-    ]
+    removed: list[str] = []
+    for commit in seed_list(store):
+        if commit not in keep and entries.discard(store, store / SEED / commit):
+            removed.append(commit)
+    return removed
 
 
 def seed_prepare(

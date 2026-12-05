@@ -150,11 +150,17 @@ hold_view_from_child() {
   (cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
     instance::open command
     touch '${work}/shell.up'
-    for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done" >/dev/null 2>&1) &
+    for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done" \
+    >"${work}/holder.out" 2>&1) &
   for _ in {1..600}; do
     [[ -e "${work}/shell.up" ]] && break
     sleep 0.05
   done
+  [[ -e "${work}/shell.up" ]] || {
+    echo 'the holder never opened' >&2
+    cat "${work}/holder.out" >&2
+    return 1
+  }
 }
 
 # Covers: two-instances R26

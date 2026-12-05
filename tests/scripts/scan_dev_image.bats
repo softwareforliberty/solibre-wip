@@ -146,7 +146,7 @@ setup() {
 }
 
 # Covers: two-instances R1, R34
-@test "the kernel series check writes the release list in the call's own folder, which the call removes" {
+@test "the kernel series check makes its release list in the call's own folder" {
   FAILING='tools.sbom kernel' run main
 
   flat="$(flat_calls)"

@@ -229,7 +229,9 @@ the checkout's build tree through an overlay whose upper layer is the work
 volume's `gate/` folder. A **child worktree**, a folder named
 `<checkout>/.vibes/<name>/audit` or `<checkout>/.vibes/<name>/check-all`,
 uses its parent checkout's instance the same way, with the `audit/` or
-`check-all/` folder. Any other worktree, such as `.vibes/workers/<k>`, is a
+`check-all/` folder. Do not run gates or steps in the parent checkout while an
+audit or check-all child runs: the child's view of the parent's `obj/` goes
+stale when that changes underneath it. Any other worktree, such as `.vibes/workers/<k>`, is a
 checkout with an instance of its own. Every checkout's gate test folder is
 `build/obj/tests/gate`.
 

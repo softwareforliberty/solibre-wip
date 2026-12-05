@@ -977,6 +977,9 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
   file spells `myfoss-os` (R35, R42). Breached today by the Makefile's
   `VOLPFX`, `scripts/check`, `scripts/audit`, `scripts/cleanup.sh` and the
   scripts that name containers.
+- **`store-writer`:** only `scripts/lib/instance/internal/` spells
+  `--store-writer`, and `instance::shared` itself takes no such option: only
+  Instance's own Store calls (`_instance::store --writer`) set it (R5, R20).
 - **`sandbox-privilege`:** only `docker/instance/capabilities`, the Step
   sandbox and its tests spell `SYS_ADMIN`; the Step sandbox sources nothing and
   runs no program by a path under `/checkout`, `/work`, `/store` or `/os`
@@ -1034,3 +1037,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Interfaces (the image builder) | `scripts/build-image.sh --check` runs docker's build checks on the context it makes and builds nothing, so the gate's `dockerfile build checks` runs no docker command itself (rule `docker-call`) | Building batch 6 |
 | 2026-12-05 | Interfaces (the callers) | `scripts/check-file` follows ShellCheck source directives through any number of files, as the gate lints every file, so a file that sources Instance's library is linted with its internals | Building batch 6 |
 | 2026-12-05 | Interfaces (the Bash and CLI lists) | `instance::prune_seeds` and `instance::collect_images`, with the verbs `prune-seeds` and `collect-images`, are listed, and so are the verbs that open nothing or the shared instance alone | Review round 1: architecture-reviewer 2, resource-leak-reviewer 1 |
+| 2026-12-05 | Instance (`shared`), rule `store-writer` | `instance::shared` and the `shared` verb take no `--store-writer`; Instance's Store calls set it internally; the rule `store-writer` is listed and keeps the spelling inside `internal/` | Review round 2: architecture-reviewer 1, spec-reviewer 4 |

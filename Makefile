@@ -13,8 +13,8 @@ SHELL := /bin/sh
 # linked worktree. Docker names no longer use it (scripts/instance-name.sh
 # forms them); only scripts/gate-folder.sh is given it. A goal that starts
 # with _ runs in the container, which has no Docker and no .git, so there the
-# helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows as a "!", which
-# no suffix holds.
+# helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows
+# as a "!", which no suffix holds.
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
     CHECKOUT_SUFFIX := $(shell sh scripts/checkout-suffix.sh || echo !)
     ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)

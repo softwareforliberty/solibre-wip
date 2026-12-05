@@ -83,14 +83,15 @@ _instance::image_exists() {
 #######################################
 _instance::label_options() {
   local caps cap
+  local -a cap_list
   caps="$(docker image inspect --format \
     '{{index .Config.Labels "org.solibre.capabilities"}}' "$1")" || return 1
   [[ -n "${caps}" ]] || return 1
   docker image inspect --format \
     '{{index .Config.Labels "org.solibre.seccomp"}}' "$1" >"$2" || return 1
   [[ -s "$2" ]] || return 1
-  IFS=, read -ra caps <<<"${caps}"
-  for cap in "${caps[@]}"; do
+  IFS=, read -ra cap_list <<<"${caps}"
+  for cap in "${cap_list[@]}"; do
     printf '%s\n%s\n' --cap-add "${cap}"
   done
   printf '%s\n%s\n' --security-opt "seccomp=$2"

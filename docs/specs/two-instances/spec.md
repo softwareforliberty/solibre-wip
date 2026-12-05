@@ -161,8 +161,8 @@ migrated.
   head's Dockerfile and `docker/` (`git archive`), never the checkout's
   files. A dev image no
   instance's container runs any more is removed when the next image is
-  built, as shared-store R7 says, and when `make prune-checkouts` has
-  removed instances (R31), and the amd64 image of the same `<h>` with it (R38);
+  built, as shared-store R7 says, and on each `make prune-checkouts` without
+  `DRY_RUN` (R31), and the amd64 image of the same `<h>` with it (R38);
   Docker's build cache is never pruned.
 - **R7:** Every vendor fetch runs in the shared instance. A checkout step
   that needs a vendor folder the store lacks has it filled there first,
@@ -229,7 +229,10 @@ migrated.
   its run starts. Its runs never change the parent's `obj/`. The parent's
   build tree may change while a child's or a gate copy's overlay is
   mounted over it; as ADR 0005's consequence says, what the child or copy
-  then sees of a changing file is undefined, but nothing crashes.
+  then sees of a changing file is undefined, but nothing crashes. The
+  README says so: do not run gates or steps in the parent checkout while
+  an audit or a check-all child runs, as its view goes stale when the
+  parent's `obj/` changes underneath it.
 - **R15:** A child worktree's run creates no container, volume or image
   when its parent's instance runs and its Dockerfile builds the image that
   instance runs, and the shared instance runs the image R1 names for it.
@@ -635,7 +638,7 @@ commands), `mutants/`, `coverage/`,
 **Settings:** `MULL_JOBS` is gone. Every other setting and command keeps
 its form, and none is added; `scripts/migrate-store` is gone. The
 Makefile gains `_seed` (R9), an internal target the seed build runs, not
-for developers. `scripts/instance` (thirteen verbs) and
+for developers. `scripts/instance` (fourteen verbs) and
 `scripts/apt-archive-versions.sh` are new commands of the scripts, not for
 developers; the environment variables `INSTANCE_BUILD_IMAGE`,
 `INSTANCE_CLI`, `SMOKE_INSTANCE_LIB` and `APT_OS_RELEASE` are seams for
@@ -715,6 +718,17 @@ where a test matches it.
   lists and the vendor pins of every live labelled checkout of any clone
   (R31), over saying the tidy-cache prune knows only this repository's
   worktrees, which costs another clone its cache keys.
+- Unattended decision (review round 2): a root file system published
+  after its dev image was pruned, in the window between `image_builder
+  --amd64` returning and `publish-rootfs` under the image hold, is
+  accepted, over taking the image hold across the audit's build or
+  re-checking the image on publish: no collection walks it,
+  but the window is one build's length, the result is one root file
+  system in the store, and the next publish of the same `<h>` replaces it.
+- Unattended decision (review round 2): a child worktree's view going
+  stale when the parent's `obj/` changes (R14) is documented in the README,
+  not made safe, as a safe view would copy or freeze the parent's build
+  tree for the length of an audit.
 - Unattended decision (review round 1): R32 says the cleanup empties the
   run's view only, over also emptying the scratch folder of a gate copy or
   child, which a later run empties anyway and which would add a second
@@ -774,3 +788,4 @@ None.
 | 2026-12-05 | R6, R31, R32, R43, Interfaces | R6: prune collects the images no container runs; R31: another clone's live checkouts' vendor pins and tidy-cache lists are kept; R32: the cleanup empties the run's view; R43 names gate-speed R13, test-scaffolding R17 and the 60-second fuzz requirements; Interfaces lists the new commands and seams as internal | Review round 1: spec-reviewer 2, 7, 8, 9, resource-leak-reviewer 1, project-docs-reviewer 2, 7 |
 | 2026-12-05 | R49 | `smoke_test.bats` runs as six shards in the gate and the audit's coverage | The user chose it to cut `scripts/check --all` time: its 236 tests ran in one slot for about 45 to 50 minutes while the pool idled |
 | 2026-12-05 | R28 | The `mutmut` kind sees the checkout read-only, so a mutant of a file-deleting tool cannot delete the checkout's files | The audit's mutation run of tools/store emptied a child worktree's tools/ and docker/ folders on the host, and every later step of that audit failed (audit-fix 1) |
+| 2026-12-05 | R6, R14, Interfaces, Assumptions | R6 says images are collected on each `make prune-checkouts` without `DRY_RUN`; R14 says the README warns not to run gates or steps in the parent while an audit or check-all child runs; Interfaces says fourteen verbs; `instance::shared` takes no `--store-writer`, only Instance's own Store calls write the seeds; two unattended decisions recorded | Review round 2: spec-reviewer 2, 3, resource-leak-reviewer 1, architecture-reviewer 1, audit-fix lesson |

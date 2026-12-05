@@ -162,7 +162,7 @@ setup() {
 }
 
 # Covers: two-instances R3
-@test "two runs that need a missing instance at once go on, with one container" {
+@test "three runs that need a missing instance at once go on, with one container" {
   for i in 1 2 3; do
     (
       inst 'instance::open command' >"${work}/out.${i}" 2>&1
@@ -171,6 +171,7 @@ setup() {
   done
   wait
 
+  cat "${work}"/out.* >&2
   for i in 1 2 3; do
     [[ "$(cat "${work}/status.${i}")" -eq 0 ]]
   done

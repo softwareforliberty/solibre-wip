@@ -183,10 +183,10 @@ store_tool() {
     "${PYTHON}" -m tools.store --store "${STORE}" "$@"
 }
 
-# Removes the vendor folders no live worktree pins and no running step sees,
-# through the store's tool, which removes each under the lock a fill of it
-# takes; with DRY_RUN, it only prints them. Without the pins of every live
-# worktree and the folders of the running steps it removes none, which it
+# Removes the vendor folders no live checkout of any clone pins and no
+# running step sees, through the store's tool, which removes each under the
+# lock a fill of it takes; with DRY_RUN, it only prints them. Without the pins
+# of every live checkout and the folders of the running steps it removes none, which it
 # says on stderr, and fails.
 prune_vendor() {
   _vendor_keep=$(printf '%s\n%s\n' "${paths}" "${labelled_paths}" \
@@ -211,7 +211,7 @@ EOF
 
 # Drops, from the clang-tidy cache every checkout shares, the store's
 # tidy-cache/ folder, the list of every owner that is neither main nor a live
-# worktree, and the keys only those held (shared-tidy-cache R5), printing
+# checkout of any clone, and the keys only those held (shared-tidy-cache R5), printing
 # "tidy-cache owner <owner>" for each; with DRY_RUN, it only prints.
 prune_tidy_cache() {
   _tidy_owners=main

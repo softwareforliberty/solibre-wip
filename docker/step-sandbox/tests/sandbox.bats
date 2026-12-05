@@ -543,10 +543,15 @@ wait_for_pids_limit_hit() {
 # Covers: two-instances R20
 @test "a step's /var/tmp is not the one of a step running beside it" {
   local other
-  step -- sh -c 'echo a >/var/tmp/a; sleep 4' &
+  step -- sh -c 'echo a >/var/tmp/a && echo written; sleep 4' \
+    >"${BATS_TEST_TMPDIR}/written" &
   other="$!"
   wait_for_step
-  sleep 1
+  for _ in {1..100}; do
+    grep -q written "${BATS_TEST_TMPDIR}/written" && break
+    sleep 0.1
+  done
+  grep -q written "${BATS_TEST_TMPDIR}/written"
   run step -- ls -A /var/tmp
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
