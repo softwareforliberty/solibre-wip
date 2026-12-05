@@ -293,6 +293,5 @@ main() {
 
 # The cleanup is this shell's, not the subshell of run_timed's, so an end of
 # the script by a signal removes the scratch folder.
-# shellcheck disable=SC2119 # No suffix: no containers here.
 cleanup_init
 run_timed prune-checkouts main "$@"

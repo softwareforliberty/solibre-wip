@@ -42,9 +42,7 @@ source "${SCRIPTS_DIR}/instance-name.sh"
 IMAGE=''
 IMAGE_AMD64=''
 
-# The run's scratch folder and the traps that remove it; main gives them the
-# checkout's suffix once it knows it (shared-store R4).
-# shellcheck disable=SC2119 # No suffix yet.
+# The run's scratch folder and the traps that remove it (shared-store R4).
 cleanup_init
 
 # The Makefile's VOLPFX: the prefix of every volume it makes.
@@ -283,6 +281,14 @@ disk_floor() {
   sh "${SCRIPTS_DIR}/disk-floor.sh"
 }
 
+# Removes the volume of the Mull reports, as the run ends; the audit is the last
+# to make a volume of its own, until batch 8 of two-instances converts it.
+remove_report_volume() {
+  docker volume rm "${REPORT_VOLUME}" >/dev/null 2>&1 \
+    || ! docker volume inspect "${REPORT_VOLUME}" >/dev/null 2>&1 \
+    || printf 'cleanup: could not remove %s\n' "${REPORT_VOLUME}" >&2
+}
+
 # Starts a run of the audit or of scan-dev-image: the names, the floor, then
 # the run's cleanup, which gives back what only the audit makes: the file the
 # disk manifest check changes, and the folders of the shell coverage run and
@@ -295,7 +301,7 @@ start_run() {
   set_names
   disk_floor || exit
   set_images || exit
-  cleanup_init "${CHECKOUT_SUFFIX}"
+  cleanup_init
   RESULTS="${CLEANUP_DIR}/results"
   : >"${RESULTS}"
   PATHS_BACKUP="${CLEANUP_DIR}/paths.kdl"
@@ -304,7 +310,7 @@ start_run() {
   cleanup_path "${PWD}/mutants"
   # The volume the mutation tests' reports go in, between their containers.
   declare -g REPORT_VOLUME="${VOLPFX}-run-audit-p$$${CHECKOUT_SUFFIX}"
-  cleanup_volume "${REPORT_VOLUME}"
+  cleanup_call remove_report_volume
   docker volume create "${REPORT_VOLUME}" >/dev/null
 }
 

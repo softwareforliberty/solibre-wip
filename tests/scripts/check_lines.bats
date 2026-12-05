@@ -897,9 +897,9 @@ names_files=(scripts/audit)
 }
 
 # Covers: parallel-checkouts R16, Q3; shared-store R4, R7
-@test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
+@test "only the pruner, the migration, the audit (until batch 8), the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
-    --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
+    --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh --exclude=audit \
     --exclude=build-image.sh --exclude=lifecycle.bash --exclude-dir=breaches
   [[ "${status}" -eq 1 ]]
 

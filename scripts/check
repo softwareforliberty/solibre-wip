@@ -142,7 +142,6 @@ readonly BATS_PATHSPEC=(
 readonly DOCKER_UNTIL=(
   ':!scripts/apt-pin-versions' # two-instances: until converted
   ':!scripts/audit'            # two-instances: until converted
-  ':!scripts/cleanup.sh'       # two-instances: until converted
   ':!scripts/migrate-store'    # two-instances: until converted
   ':!scripts/smoke-display.sh' # two-instances: until converted
   ':!scripts/tree-volume.sh'   # two-instances: until converted
@@ -156,12 +155,10 @@ readonly VENDOR_NAME_UNTIL=(
 )
 readonly OLD_NAMES_UNTIL=(
   ':!scripts/audit'                      # two-instances: until converted
-  ':!scripts/cleanup.sh'                 # two-instances: until converted
   ':!scripts/container-name.sh'          # two-instances: until converted
   ':!scripts/migrate-store'              # two-instances: until converted
   ':!tests/scripts/audit.bats'           # two-instances: until converted
   ':!tests/scripts/check_copy_tree.bats' # two-instances: until converted
-  ':!tests/scripts/cleanup.bats'         # two-instances: until converted
   ':!tests/scripts/container_name.bats'  # two-instances: until converted
   ':!tests/scripts/migrate_store.bats'   # two-instances: until converted
   ':!tests/scripts/readme.bats'          # two-instances: until converted

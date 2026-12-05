@@ -55,7 +55,7 @@ main() {
   run=$3
   tree=$4
   suffix=$(sh "${HERE}/checkout-suffix.sh" "${HERE}/..") || exit 1
-  cleanup_init "${suffix}"
+  cleanup_init
   if ! docker volume inspect "${work}" >/dev/null 2>&1; then
     docker volume create "${work}" >/dev/null || exit 1
   fi

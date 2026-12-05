@@ -40,11 +40,12 @@ case "$1 $2" in
     if [ -n "${DOCKER_RUN_HANGS:-}" ]; then
       printf '%s' "$$" >"${STAND_IN_DIR}/docker.pid"
       sleep 30 >/dev/null 2>&1 &
-      trap 'kill $!; exit 143' TERM INT
+      trap 'kill $!; rm -f "${CONTAINERS_DIR}/${name}"; exit 143' TERM INT
       wait $!
     fi
     if [ -n "${DOCKER_RUN_FAILS:-}" ]; then
       printf 'docker: container failed\n' >&2
+      rm -f "${CONTAINERS_DIR}/${name}"
       exit 1
     fi
     rm -f "${CONTAINERS_DIR}/${name}" ;;

@@ -1,11 +1,11 @@
-# Covers: shared-store R4, R6
+# Covers: shared-store R4, R6; two-instances R5, R35
 #
 # scripts/cleanup.sh, the library every script that starts a process sources:
 # the status each way a script can end, and what it removes, in what order.
-# Each case writes a small script that sources the library, runs it with sh,
-# and reads the log of a stand-in `docker`, which also notes whether
-# CLEANUP_DIR still existed at each call, and which lists the containers in
-# CONTAINERS, with @PID@ standing for the script's own pid (PID_FILE).
+# Each case writes a small script that sources the library and runs it with
+# sh. A stand-in `docker` logs every call, which there must be none of; the
+# scripts log their calls in the same file, with whether CLEANUP_DIR still
+# existed.
 
 # Each case exports its variables for the scripts and the stand-in.
 # shellcheck disable=SC2030,SC2031
@@ -19,16 +19,6 @@ setup() {
 #!/bin/sh
 if [ -d "${CLEANUP_DIR:-/nonexistent}" ]; then dir=yes; else dir=no; fi
 printf '%s dir=%s\n' "$*" "${dir}" >>"${DOCKER_LOG}"
-case "$1 $2" in
-  "container ls")
-    pid=$(cat "${PID_FILE}" 2>/dev/null || true)
-    printf '%s\n' "${CONTAINERS:-}" | sed "s/@PID@/${pid}/g" ;;
-  "volume inspect")
-    case " ${VOLUMES_MISSING:-} " in *" $3 "*) exit 1 ;; esac ;;
-  "volume rm")
-    case " ${VOLUME_RM_FAILS:-} " in *" $3 "*) exit 1 ;; esac ;;
-  *) ;;
-esac
 DOCKER
   cat >"${work}/bin/rm" <<'RM'
 #!/bin/sh
@@ -66,14 +56,14 @@ removals() {
 
 @test "a script that succeeds ends with status 0" {
   run_script <<'SCRIPT'
-cleanup_init -sfx
+cleanup_init
 SCRIPT
   [[ "${status}" -eq 0 ]]
 }
 
 @test "the status of a script that fails is kept" {
   run_script <<'SCRIPT'
-cleanup_init -sfx
+cleanup_init
 exit 7
 SCRIPT
   [[ "${status}" -eq 7 ]]
@@ -84,7 +74,7 @@ SCRIPT
   for signal in INT:130 TERM:143 HUP:129; do
     expected="${signal#*:}"
     run_script <<SCRIPT
-cleanup_init -sfx
+cleanup_init
 kill -${signal%:*} \$\$
 sleep 5
 SCRIPT
@@ -106,101 +96,11 @@ SCRIPT
   done
 }
 
-@test "calls come first, last registered first, then containers, volumes last first, then the folder" {
-  mkdir "${work}/extra"
-  run_script <<'SCRIPT'
-cleanup_init -sfx
-printf '%s' "$$" >"${PID_FILE}"
-note() {
-  printf 'call %s dir=%s\n' "$1" \
-    "$([ -d "${CLEANUP_DIR}" ] && echo yes || echo no)" >>"${DOCKER_LOG}"
-}
-first() { note first; }
-second() { note second; }
-cleanup_call first
-cleanup_call second
-cleanup_volume vol1
-cleanup_volume vol2
-cleanup_path "${WORK}/extra"
-export CONTAINERS='myfoss-os-a-p@PID@-sfx'
-SCRIPT
-  [[ "${status}" -eq 0 ]]
-  [[ ! -e "${work}/extra" ]]
-  [[ "$(removals)" == "call second dir=yes
-call first dir=yes
-container rm -f myfoss-os-a-p$(cat "${work}/pid")-sfx dir=yes
-volume rm vol2 dir=yes
-volume rm vol1 dir=yes" ]]
-}
-
-@test "only the containers of this pid and this suffix are removed, exactly" {
-  run_script <<'SCRIPT'
-cleanup_init -sfx
-printf '%s' "$$" >"${PID_FILE}"
-export CONTAINERS='myfoss-os-a-b-p@PID@-sfx
-myfoss-os-a-p@PID@3-sfx
-myfoss-os-a-p9@PID@-sfx
-myfoss-os-a-p@PID@-other
-myfoss-os-a-p@PID@
-other-a-p@PID@-sfx'
-SCRIPT
-  [[ "${status}" -eq 0 ]]
-  [[ "$(removals)" == "container rm -f myfoss-os-a-b-p$(cat "${work}/pid")-sfx dir=yes" ]]
-}
-
-@test "with an empty suffix, only the main checkout's names of this pid go" {
-  run_script <<'SCRIPT'
-cleanup_init ''
-printf '%s' "$$" >"${PID_FILE}"
-export CONTAINERS='myfoss-os-a-p@PID@
-myfoss-os-a-p@PID@-wt-abc123
-myfoss-os-a-p@PID@7'
-SCRIPT
-  [[ "$(removals)" == "container rm -f myfoss-os-a-p$(cat "${work}/pid") dir=yes" ]]
-}
-
-@test "with no suffix at all, Docker is never called" {
-  run_script <<'SCRIPT'
-cleanup_init
-printf '%s' "$$" >"${PID_FILE}"
-SCRIPT
-  [[ "${status}" -eq 0 ]]
-  [[ ! -s "${DOCKER_LOG}" ]]
-}
-
-@test "a removal that fails says so on stderr, changes no status and stops no other removal" {
-  mkdir "${work}/undeletable" "${work}/other"
-  export VOLUME_RM_FAILS=stuck
-  run_script <<'SCRIPT'
-cleanup_init -sfx
-cleanup_volume good
-cleanup_volume stuck
-cleanup_path "${WORK}/undeletable"
-cleanup_path "${WORK}/other"
-exit 5
-SCRIPT
-  [[ "${status}" -eq 5 ]]
-  [[ "${stderr}" == "cleanup: could not remove stuck
-cleanup: could not remove ${work}/undeletable" ]]
-  [[ "$(removals)" == *"volume rm good"* ]]
-  [[ ! -e "${work}/other" ]]
-}
-
-@test "a volume that was never made is no failure" {
-  export VOLUME_RM_FAILS=ghost VOLUMES_MISSING=ghost
-  run_script <<'SCRIPT'
-cleanup_init -sfx
-cleanup_volume ghost
-SCRIPT
-  [[ "${status}" -eq 0 ]]
-  [[ -z "${stderr}" ]]
-}
-
 @test "sourcing the library twice and initialising twice keeps one trap, so each removal runs once" {
   run_script <<SCRIPT
 . "${lib}"
-cleanup_init -sfx
-cleanup_init -sfx
+cleanup_init
+cleanup_init
 note() { printf 'call once dir=yes\n' >>"\${DOCKER_LOG}"; }
 cleanup_call note
 . "${lib}"
@@ -209,15 +109,73 @@ SCRIPT
   [[ "$(grep -c '^call once' "${DOCKER_LOG}")" -eq 1 ]]
 }
 
-@test "a later call with a suffix, as a script learns it after it starts, turns on the removal of containers" {
+# Covers: two-instances R5, R35
+@test "docker is never called, whatever containers and volumes exist and however the script ends" {
+  local ending
+  export CONTAINERS='softwareforliberty-a-p@PID@'
+  for ending in 'exit 0' 'exit 3' 'kill -TERM $$; sleep 5'; do
+    run_script <<SCRIPT
+cleanup_init
+printf '%s' "\$\$" >"\${PID_FILE}"
+${ending}
+SCRIPT
+  done
+  [[ ! -s "${DOCKER_LOG}" ]]
+}
+
+# Covers: two-instances R35
+@test "a container sweep and a volume list are gone: their functions are not defined" {
   run_script <<'SCRIPT'
 cleanup_init
-printf '%s' "$$" >"${PID_FILE}"
-export CONTAINERS='myfoss-os-a-p@PID@-sfx'
-cleanup_init -sfx
+for name in cleanup_volume cleanup_containers; do
+  ! command -v "${name}" >/dev/null 2>&1 || echo "${name} is defined"
+done
 SCRIPT
   [[ "${status}" -eq 0 ]]
-  [[ "$(removals)" == "container rm -f myfoss-os-a-p$(cat "${work}/pid")-sfx dir=yes" ]]
+  [[ -z "${output}" ]]
+}
+
+@test "calls come first, last registered first, then the folder, then the paths" {
+  mkdir "${work}/extra"
+  run_script <<'SCRIPT'
+cleanup_init
+note() {
+  printf 'call %s dir=%s\n' "$1" \
+    "$([ -d "${CLEANUP_DIR}" ] && echo yes || echo no)" >>"${DOCKER_LOG}"
+}
+first() { note first; }
+second() { note second; }
+cleanup_call first
+cleanup_call second
+cleanup_path "${WORK}/extra"
+SCRIPT
+  [[ "${status}" -eq 0 ]]
+  [[ ! -e "${work}/extra" ]]
+  [[ "$(removals)" == "call second dir=yes
+call first dir=yes" ]]
+}
+
+# Covers: shared-store R6
+@test "a removal that fails says so on stderr, changes no status and stops no other removal" {
+  mkdir "${work}/undeletable" "${work}/other"
+  run_script <<'SCRIPT'
+cleanup_init
+cleanup_path "${WORK}/undeletable"
+cleanup_path "${WORK}/other"
+exit 5
+SCRIPT
+  [[ "${status}" -eq 5 ]]
+  [[ "${stderr}" == "cleanup: could not remove ${work}/undeletable" ]]
+  [[ ! -e "${work}/other" ]]
+}
+
+@test "a path that was never made is no failure" {
+  run_script <<'SCRIPT'
+cleanup_init
+cleanup_path "${WORK}/ghost"
+SCRIPT
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${stderr}" ]]
 }
 
 @test "Bash, which the gate and the audit source it into, ends with the same statuses" {
@@ -225,7 +183,7 @@ SCRIPT
   for signal in INT:130 TERM:143 HUP:129 EXIT:9; do
     expected="${signal#*:}"
     {
-      printf '. "%s"\ncleanup_init -sfx\n' "${lib}"
+      printf '. "%s"\ncleanup_init\n' "${lib}"
       case "${signal%:*}" in
         EXIT) printf 'exit 9\n' ;;
         *) printf 'kill -%s $$\nsleep 5\n' "${signal%:*}" ;;

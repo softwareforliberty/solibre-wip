@@ -1560,8 +1560,7 @@ SCRIPT
   [[ "${lines[1]}" == '  set_names' ]]
   [[ "${lines[2]}" == '  disk_floor || exit' ]]
   [[ "${lines[3]}" == '  set_images || exit' ]]
-  # shellcheck disable=SC2016 # The line is the audit's own text.
-  [[ "${lines[4]}" == '  cleanup_init "${CHECKOUT_SUFFIX}"' ]]
+  [[ "${lines[4]}" == '  cleanup_init' ]]
   run grep -c '^  start_run$' "${audit}" "${BATS_TEST_DIRNAME}/../../scripts/scan-dev-image"
   [[ "${lines[0]}" == *:1 && "${lines[1]}" == *:1 ]]
 }

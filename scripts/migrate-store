@@ -174,7 +174,7 @@ main() {
   ROOT="$(CDPATH='' cd -- "${HERE}/.." && pwd)"
   SUFFIX="$(sh "${HERE}/checkout-suffix.sh" "${ROOT}")"
   # Containers this run starts go on every exit path.
-  cleanup_init "${SUFFIX}"
+  cleanup_init
 
   local volumes sizes name size group failed=false
   local -A size_of=() group_of_name=()

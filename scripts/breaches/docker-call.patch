@@ -2,11 +2,11 @@ Rule: only Instance and the image builder call docker
 Fails with: ==> only Instance and the image builder call docker failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/prune-checkouts.sh b/scripts/prune-checkouts.sh
-index 6a07f667..14a36c51 100755
+index dc92f69b..d565017a 100755
 --- a/scripts/prune-checkouts.sh
 +++ b/scripts/prune-checkouts.sh
-@@ -296,3 +296,4 @@ main() {
- # shellcheck disable=SC2119 # No suffix: no containers here.
+@@ -295,3 +295,4 @@ main() {
+ # the script by a signal removes the scratch folder.
  cleanup_init
  run_timed prune-checkouts main "$@"
 +docker volume rm some-volume

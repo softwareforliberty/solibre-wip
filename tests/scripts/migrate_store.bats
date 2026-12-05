@@ -39,7 +39,7 @@ case "$1 $2" in
       case "$*" in *":/old:ro "*)
         printf '%s' "$$" >"${RUN_HANGS}"
         sleep 30 >/dev/null 2>&1 &
-        trap 'kill $!; exit 143' TERM INT
+        trap 'kill $!; rm -f "${CONTAINERS_DIR}/${name}"; exit 143' TERM INT
         wait $! ;;
       esac
     fi
