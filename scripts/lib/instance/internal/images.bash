@@ -75,7 +75,7 @@ instance::publish_rootfs() {
     instance::err 'publish_rootfs: no image hash'
     return 2
   fi
-  _instance::holding shared || instance::open shared || return 1
+  _instance::use_shared || return 1
   _instance::hold image exclusive 'the dev images' || return 1
   _instance::store rootfs has "${hash}" >/dev/null || has=$?
   case "${has}" in

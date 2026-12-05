@@ -145,6 +145,15 @@ setup() {
   [[ "${flat}" =~ \ /opt/solibre-python/bin/python\ [0-9]+\.[0-9]+\.[0-9]+\ $ ]]
 }
 
+# Covers: two-instances R1, R34
+@test "the kernel series check writes the release list in the call's own folder, which the call removes" {
+  FAILING='tools.sbom kernel' run main
+
+  flat="$(flat_calls)"
+  # shellcheck disable=SC2016 # The shared instance's shell expands it.
+  [[ "${flat}" == *'releases="$(mktemp -p .)"'* ]]
+}
+
 # Covers: dev-image-scan R2
 @test "it prints one line a check and exits 0 when all four pass" {
   run main

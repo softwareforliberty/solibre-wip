@@ -161,8 +161,9 @@ migrated.
   head's Dockerfile and `docker/` (`git archive`), never the checkout's
   files. A dev image no
   instance's container runs any more is removed when the next image is
-  built, as shared-store R7 says, and the amd64 image of the same `<h>`
-  with it (R38); Docker's build cache is never pruned.
+  built, as shared-store R7 says, and when `make prune-checkouts` has
+  removed instances (R31), and the amd64 image of the same `<h>` with it (R38);
+  Docker's build cache is never pruned.
 - **R7:** Every vendor fetch runs in the shared instance. A checkout step
   that needs a vendor folder the store lacks has it filled there first,
   once a run, as shared-store R47 says; with every folder in the store
@@ -412,7 +413,9 @@ migrated.
   goes when its checkout name is no live worktree's of this repository.
   It also removes each seed tree no instance uses, and vendor folders as
   shared-store R36 says but that a vendor folder in use is one a running
-  step sees or one in the pins of a live checkout, printing
+  step sees or one in the pins of a live checkout of any clone, and the
+  clang-tidy cache keeps the lists of main, this repository's live
+  worktrees and each live checkout of any clone, printing
   `container <name>`, `volume <name>` and `seed <commit>` for each. When
   it can't tell which vendor folders running steps see, it removes none,
   prints `prune-checkouts: cannot list the running steps' vendor folders,
@@ -421,7 +424,10 @@ migrated.
   checkout's instance, or a name it doesn't know, which it reports as
   shared-store R37 says. `DRY_RUN` works as before.
 - **R32:** `scripts/check-cleanup` in a gate copy or child worktree empties
-  the folder its run used and removes nothing on Docker. In a linked
+  the run's view (`gate/`, `audit/` or `check-all/`), once no run or
+  command holds it, and removes nothing on Docker; the files a gate copy
+  streamed into its scratch folder stay until the next run of that kind
+  empties them (R26). In a linked
   worktree that is neither, it removes that checkout's container and
   volume and drops its `tidy-cache/` list, as shared-store R8 did; in the
   main checkout it removes nothing.
@@ -487,6 +493,11 @@ migrated.
     and its `gate-<id>` folder and checkout id by R44; the
     "Gate's bats files" definition, and so R14's shell coverage, without
     `tests/host/` and the sandbox tests' folder (R25).
+  - gate-speed R13's three shards of `smoke_test.bats` by R49's six;
+    test-scaffolding R17's Mull run over every C test program, when
+    R47's `MUTATION_PROGRAMS` is set; the 60-second runs of the fuzz
+    harnesses that config-server Q2, scene-workers and seat-helper-split
+    ask for, when R48's `FUZZ_TIME` is set (unset, they hold).
   - dev-image-scan R5's container of the base image by R45, and with it
     R5's `<current>` (now the newer of the arm64 and amd64 archives'), its
     `-` (now when neither archive has the package) and its failing only
@@ -622,7 +633,11 @@ commands), `mutants/`, `coverage/`,
 **Settings:** `MULL_JOBS` is gone. Every other setting and command keeps
 its form, and none is added; `scripts/migrate-store` is gone. The
 Makefile gains `_seed` (R9), an internal target the seed build runs, not
-for developers.
+for developers. `scripts/instance` (thirteen verbs) and
+`scripts/apt-archive-versions.sh` are new commands of the scripts, not for
+developers; the environment variables `INSTANCE_BUILD_IMAGE`,
+`INSTANCE_CLI`, `SMOKE_INSTANCE_LIB` and `APT_OS_RELEASE` are seams for
+the tests, and are no settings.
 
 **Messages:** R31's lines; R16's line; R2's `belongs to` line; R9's `no
 seed tree of master` line;
@@ -689,6 +704,19 @@ where a test matches it.
   and R46 run `master`'s apt and scanners, with R45's release check
   catching a base the checkout changed. Before then it runs the run's
   tree's image under R1's exception.
+- Unattended decision (review round 1): `make prune-checkouts` also collects
+  the dev images no container runs, as R6 now says. Not
+  chosen: leaving them to the next build, which keeps a stale image
+  until some other build happens, possibly never (the brief's four stale
+  tags).
+- Unattended decision (review round 1): prune keeps the clang-tidy cache
+  lists and the vendor pins of every live labelled checkout of any clone
+  (R31), over saying the tidy-cache prune knows only this repository's
+  worktrees, which costs another clone its cache keys.
+- Unattended decision (review round 1): R32 says the cleanup empties the
+  run's view only, over also emptying the scratch folder of a gate copy or
+  child, which a later run empties anyway and which would add a second
+  hold to the cleanup.
 
 ## Open questions
 
@@ -741,4 +769,5 @@ None.
 | 2026-12-04 | R2 | The `org.solibre.root` label holds the folder's resolved path, as the checkout name hashes; a refusal changes nothing of the checkout's own, so `make clean` keeps `build/` | spec-reviewer 1 and 2, spec round 11 |
 | 2026-12-05 | R47 | `MUTATION_PROGRAMS` limits the audit's C mutation tests to the programs it names | The user chose, for this infra task, to prove the mutation mechanism on a handful of programs rather than re-mutate every program after the store wipe dropped the pass records |
 | 2026-12-05 | R48 | `FUZZ_TIME` in the audit's environment sets each fuzz harness's seconds | The user chose, for this infra task, to run each harness 10 s in the audit, as only the step mechanism needs proving |
+| 2026-12-05 | R6, R31, R32, R43, Interfaces | R6: prune collects the images no container runs; R31: another clone's live checkouts' vendor pins and tidy-cache lists are kept; R32: the cleanup empties the run's view; R43 names gate-speed R13, test-scaffolding R17 and the 60-second fuzz requirements; Interfaces lists the new commands and seams as internal | Review round 1: spec-reviewer 2, 7, 8, 9, resource-leak-reviewer 1, project-docs-reviewer 2, 7 |
 | 2026-12-05 | R49 | `smoke_test.bats` runs as six shards in the gate and the audit's coverage | The user chose it to cut `scripts/check --all` time: its 236 tests ran in one slot for about 45 to 50 minutes while the pool idled |

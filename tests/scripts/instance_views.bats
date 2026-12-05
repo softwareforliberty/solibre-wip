@@ -153,10 +153,6 @@ in_folder() {
 # Covers: two-instances R26
 @test "another command in a child worktree holds its view shared, and a run waits for it" {
   make_child audit
-  (
-    in_folder "${child}" 'instance::open command'
-    :
-  )
   (cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
     instance::open command
     touch '${work}/shell.up'
@@ -178,6 +174,35 @@ in_folder() {
 
   [[ "$(cat "${work}/run.out")" == ran ]]
   grep -q '^waiting for /work/audit: in use by bash (pid [0-9]*)$' "${work}/run.err"
+}
+
+# Covers: two-instances R14, R26
+@test "emptying a view waits for the command that holds it, and empties it after" {
+  make_child audit
+  (cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
+    instance::open command
+    touch '${work}/shell.up'
+    for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done" >/dev/null 2>&1) &
+  for _ in {1..600}; do
+    [[ -e "${work}/shell.up" ]] && break
+    sleep 0.05
+  done
+  : >"${fake}/log"
+  (
+    cd "${child}" && bash -c "source '${scripts}/lib/instance/instance.bash'
+    instance::empty_view" >"${work}/empty.out" 2>"${work}/empty.err"
+    echo $? >"${work}/empty.status"
+  ) &
+  sleep 1
+  [[ ! -e "${work}/empty.status" ]]
+  [[ -z "$(logged "exec ${container} ${sandbox} empty /work/audit$")" ]]
+
+  touch "${work}/go"
+  wait
+
+  [[ "$(cat "${work}/empty.status")" -eq 0 ]]
+  grep -q '^waiting for /work/audit: in use by bash (pid [0-9]*)$' "${work}/empty.err"
+  [[ -n "$(logged "exec ${container} ${sandbox} empty /work/audit$")" ]]
 }
 
 # Covers: two-instances R14

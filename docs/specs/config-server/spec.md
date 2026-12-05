@@ -1130,3 +1130,4 @@ None.
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |
 | 2026-11-21 | R56, R71, Reuse | Init starts the server before the display's helpers, the device helper and the process helper, in place of the seat helper that seat-helper-split split in two; Reuse names the former seat helper's listener and the device helper's repair model | port onto master: seat-helper-split |
 | 2026-11-30 | R77 | The gate builds the pages when a header or `Doxyfile` is changed or deleted, staged or not. | gate-speed-2 R6: a deleted header built no pages. |
+| 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |

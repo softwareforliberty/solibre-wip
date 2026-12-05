@@ -72,7 +72,24 @@ setup() {
 }
 
 # Covers: two-instances R32
-@test "a failure to remove the instance fails the cleanup, which the gate reports and does not block on" {
+@test "in a child worktree its tidy-cache list is dropped and instance remove is asked, which there only empties its view" {
+  mkdir -p "${main_checkout}/.vibes/task"
+  git -C "${main_checkout}" worktree add -q --detach \
+    "${main_checkout}/.vibes/task/audit"
+  cd "${main_checkout}/.vibes/task/audit"
+  child_own="$(sh "${repo}/scripts/checkout-suffix.sh" "${PWD}")"
+
+  run main
+
+  [[ "${status}" -eq 0 ]]
+  mapfile -t lines <"${calls}"
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${lines[0]}" == "shared scripts -- env TIDY_CACHE=${STORE}/tidy-cache sh scripts/tidy-cache-owners.sh drop ${child_own#-}" ]]
+  [[ "${lines[1]}" == remove ]]
+}
+
+# Covers: two-instances R32
+@test "a failure to remove the instance fails the cleanup" {
   cd "${copy}"
   INSTANCE_STATUS=1 run main
   [[ "${status}" -ne 0 ]]

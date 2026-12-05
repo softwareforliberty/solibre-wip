@@ -49,6 +49,8 @@ case "$1" in
   vendor-in-use)
     [ -z "${IN_USE_FAILS:-}" ] || exit 1
     printf '%s' "${IN_USE:-}" ;;
+  collect-images)
+    [ -z "${IMAGES_FAIL:-}" ] || exit 1 ;;
   prune-seeds)
     [ -z "${SEEDS_FAIL:-}" ] || exit 1
     printf '%s' "${SEED_PRINTS:-}" ;;
@@ -393,7 +395,23 @@ prune-checkouts: unknown volume ${NAME_PREFIX}-run-abc" ]]
 
   run --separate-stderr sh "${script}"
 
-  [[ "$(calls . | cut -d' ' -f1 | uniq | paste -sd, -)" == "project-names,remove-checkout,prune-seeds,vendor-in-use,shared" ]]
+  [[ "$(calls . | cut -d' ' -f1 | uniq | paste -sd, -)" == "project-names,remove-checkout,collect-images,prune-seeds,vendor-in-use,shared" ]]
+}
+
+# Covers: two-instances R6, R31
+@test "the images no container uses are collected after the instances go, not under DRY_RUN, and a failure fails the run after the rest" {
+  export PROJECT_NAMES="${base_names}${gone_names}" IMAGES_FAIL=1
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ "$(calls collect-images)" == collect-images ]]
+  grep -q 'tools.store --store /store size$' "${CALL_LOG}"
+
+  : >"${CALL_LOG}"
+  run --separate-stderr env DRY_RUN=1 sh "${script}"
+
+  [[ -z "$(calls collect-images)" ]]
 }
 
 # Makes a package dir of a worktree whose get.sh pins a version.
@@ -420,6 +438,24 @@ folder_of() {
   keep="$(folder_of "${work}/main/vendor/kernel/org.a") $(folder_of "${work}/live one/vendor/kernel/org.b")"
   keep="$(tr ' ' '\n' <<<"${keep}" | LC_ALL=C sort | paste -sd' ' -)"
   grep -qxF "shared tools -- /opt/solibre-python/bin/python -m tools.store --store /store vendor prune --keep ${keep}" "${CALL_LOG}"
+}
+
+# Covers: two-instances R31
+@test "a vendor folder another clone's live checkout pins is kept, with its tidy-cache owner" {
+  mkdir -p "${work}/elsewhere/other clone"
+  printf 'gitdir: elsewhere\n' >"${work}/elsewhere/other clone/.git"
+  local other
+  other="$(instance_checkout_name "${work}/elsewhere/other clone")"
+  pin "${work}/elsewhere/other clone" org.o 9
+  export PROJECT_NAMES="${base_names}container ${NAME_PREFIX}-${other} ${work}/elsewhere/other clone
+volume ${NAME_PREFIX}-${other} ${work}/elsewhere/other clone
+"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  grep -q "vendor prune --keep .*$(folder_of "${work}/elsewhere/other clone/vendor/kernel/org.o")" "${CALL_LOG}"
+  grep -q "sh scripts/tidy-cache-owners.sh keep main .*${other}" "${CALL_LOG}"
 }
 
 # Covers: shared-store R36

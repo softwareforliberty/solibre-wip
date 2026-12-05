@@ -144,6 +144,20 @@ _instance::open_run() {
   [[ "${INSTANCE_KIND}" != gate ]] || _instance::receive scratch/gate/os
 }
 
+# Finds this shell's run on its first open: joins the one the Run handle
+# names, or starts its own. A later open finds it found already.
+# Returns:
+#   1 when a run of its own can't be started.
+_instance::enter() {
+  [[ -z "${_INSTANCE_OPENED}" ]] || return 0
+  _INSTANCE_OPENED=1
+  if [[ -n "${SOLIBRE_RUN:-}" ]]; then
+    _instance::join
+  else
+    _instance::start
+  fi
+}
+
 #######################################
 # Opens an instance for this shell, in the folder it is in: finds the context,
 # ensures the instance, registers the shell as a user of its container, and
@@ -181,21 +195,14 @@ instance::open() {
     cleanup_call instance::close
     _INSTANCE_REGISTERED=1
   fi
-  if [[ -n "${SOLIBRE_RUN:-}" && -z "${_INSTANCE_OPENED}" ]]; then
-    _INSTANCE_OPENED=1
-    _instance::join
-    [[ "${mode}" == shared ]] || return 0
-  elif [[ -n "${SOLIBRE_RUN:-}" ]]; then
-    # This shell opened a run already: a second open adds only the shared one.
-    [[ "${mode}" == shared ]] || return 0
-  elif [[ -z "${_INSTANCE_OPENED}" ]]; then
-    _INSTANCE_OPENED=1
-    _instance::start || return 1
-  fi
+  _instance::enter || return 1
   if [[ "${mode}" == shared ]]; then
     _instance::ensure_shared
     return
   fi
+  # A command under a run, and a second open of this shell, add nothing but
+  # the shared instance.
+  [[ -z "${SOLIBRE_RUN:-}" ]] || return 0
   _instance::check_order container || return 1
   "_instance::open_${mode}" "$@" || return
   _instance::export_handle
@@ -306,6 +313,19 @@ instance::prune_seeds() {
       return 2
       ;;
   esac
+}
+
+# Removes each dev image no container uses, with its amd64 image and its root
+# file system in the store (R6), under the image hold. Opens the shared
+# instance when this shell has not. It is for prune, after it removed
+# instances.
+# Returns:
+#   1 when the shared instance can't be opened or the hold can't be taken.
+instance::collect_images() {
+  _instance::use_shared || return 1
+  _instance::hold image exclusive 'the dev images' || return 1
+  _instance::collect_images
+  _instance::unhold image exclusive
 }
 
 # Runs the sandbox tests in the checkout's container, or with --shared in the

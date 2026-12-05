@@ -11,13 +11,15 @@
 # other container, then "volume <name>" for each other volume, sorted, and
 # removes each name's pair through scripts/instance, which refuses the shared
 # instance's names and any name Docker names do not form. Then it removes
-# each seed tree no work volume names, printing "seed <commit>", and each
-# vendor folder that no live worktree pins and no running step sees, printing
+# the dev images no container runs (two-instances R6), each seed tree no
+# work volume names, printing "seed <commit>", and each vendor folder that
+# no live checkout of any clone pins and no running step sees, printing
 # "vendor <folder>", under the lock a fill of it takes (shared-store R36);
 # a worktree whose pins can't be read, or steps whose folders can't be listed,
 # remove no vendor folder, which it says, and the exit status is 1 at the
 # end. The clang-tidy cache every checkout shares loses the lists of owners
-# that are neither main nor a live worktree. It reports, on stderr and
+# that are neither main nor a live worktree nor a live checkout of any
+# clone. It reports, on stderr and
 # removing none, each container or volume of the project that is none of its
 # names, and each throwaway worktree of vibes it finds left, and ends with the
 # store's size against its cap.
@@ -128,6 +130,20 @@ orphans() {
   done
 }
 
+# Reads the project's names, one "<kind> <name> <label>" a line, on stdin and
+# prints "<name> <label>" for each checkout instance that is live by its
+# label, sorted once: the checkouts of any clone, which this repository's
+# worktree list doesn't know (two-instances R31).
+live_labelled() {
+  while read -r _l_kind _l_name _l_label; do
+    [ -n "${_l_label}" ] || continue
+    printf '%s\n' "${_l_name}" | grep -qE "${checkout_re}" || continue
+    if is_live "${_l_name#"${NAME_PREFIX}-"}" "${_l_label}"; then
+      printf '%s %s\n' "${_l_name}" "${_l_label}"
+    fi
+  done | LC_ALL=C sort -u
+}
+
 # Prints the vendor folder of each package dir of each worktree folder read
 # from stdin, one a line. A worktree whose pins can't be read is named on
 # stderr and fails the call, after the others are read, as no folder may then
@@ -173,7 +189,8 @@ store_tool() {
 # worktree and the folders of the running steps it removes none, which it
 # says on stderr, and fails.
 prune_vendor() {
-  _vendor_keep=$(printf '%s\n' "${paths}" | live_pins) || return 1
+  _vendor_keep=$(printf '%s\n%s\n' "${paths}" "${labelled_paths}" \
+    | awk 'NF && !seen[$0]++' | live_pins) || return 1
   _vendor_running=$(printf '%s\n' "${containers}" | running_folders) || {
     printf "prune-checkouts: cannot list the running steps' vendor folders, so no vendor folder is removed\n" >&2
     return 1
@@ -198,7 +215,8 @@ EOF
 # "tidy-cache owner <owner>" for each; with DRY_RUN, it only prints.
 prune_tidy_cache() {
   _tidy_owners=main
-  for _tidy_name in ${live}; do
+  _tidy_names=$(printf '%s\n%s\n' "${live}" "${labelled_names}" | awk 'NF && !seen[$0]++')
+  for _tidy_name in ${_tidy_names}; do
     _tidy_owners="${_tidy_owners} ${_tidy_name}"
   done
   # The owner names hold no space.
@@ -274,6 +292,10 @@ main() {
   checkout_re=$(checkout_pattern)
   listing=$("${INSTANCE_CLI}" project-names) \
     || die 'cannot list the Docker names'
+  labelled=$(printf '%s\n' "${listing}" | live_labelled)
+  labelled_paths=$(printf '%s\n' "${labelled}" | sed 's/^[^ ]* //')
+  labelled_names=$(printf '%s\n' "${labelled}" | sed 's/ .*//' \
+    | sed "s/^${NAME_PREFIX}-//")
   # The scratch folder, made below, holds the failure flag.
   failed="${CLEANUP_DIR}/failed"
   doomed=$(printf '%s\n' "${listing}" | orphans)
@@ -281,6 +303,9 @@ main() {
   printf '%s\n' "${doomed}" | grep '^container ' | LC_ALL=C sort -u || true
   printf '%s\n' "${doomed}" | grep '^volume ' | LC_ALL=C sort -u || true
   remove_orphans
+  if [ -z "${DRY_RUN:-}" ]; then
+    "${INSTANCE_CLI}" collect-images || touch "${failed}"
+  fi
   containers=$(printf '%s\n' "${listing}" | checkout_containers)
   "${INSTANCE_CLI}" prune-seeds ${DRY_RUN:+--dry-run} || touch "${failed}"
   prune_vendor || touch "${failed}"

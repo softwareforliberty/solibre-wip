@@ -144,8 +144,9 @@ _instance::open_view_for_command() {
   [[ -n "${INSTANCE_VIEW}" ]] || return 0
   _instance::hold "${INSTANCE_VIEW}" shared "/work/${INSTANCE_VIEW}" || return 1
   _instance::setup open-view --keep "${INSTANCE_VIEW}" || return 1
-  [[ "${INSTANCE_KIND}" == gate ]] \
-    && _instance::receive "scratch/own/${INSTANCE_HOLD_ID}/os"
+  if [[ "${INSTANCE_KIND}" == gate ]]; then
+    _instance::receive "scratch/own/${INSTANCE_HOLD_ID}/os"
+  fi
 }
 
 #######################################
@@ -265,12 +266,14 @@ _instance::step() {
 #######################################
 _instance::end_run() {
   if [[ -n "${_INSTANCE_OWNS_RUN}" && -n "${INSTANCE_CONTAINER}" ]]; then
-    _instance::setup end-run "${INSTANCE_RUN}" >/dev/null 2>&1 || true
+    _instance::end_run_in "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" \
+      "${INSTANCE_RUN}"
   fi
   [[ -n "${_INSTANCE_SHARED_USED}" ]] || return 0
   # What this shell ran in the shared container is its own cgroup's, and its
   # shared scratch folders go with it.
-  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" end-run "${INSTANCE_HOLD_ID}" >/dev/null 2>&1 || true
+  _instance::end_run_in "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" \
+    "${INSTANCE_HOLD_ID}"
   _INSTANCE_SHARED_USED=''
 }
 
@@ -300,13 +303,20 @@ _instance::remove() {
   esac
 }
 
-# Empties the child worktree's folder in its parent's work volume, which is
-# the view's, when the parent's container runs. Arguments: none.
+# Empties the context's view in its checkout's work volume, when the container
+# runs, once no run or command uses it: it takes the view's hold exclusively
+# first, with R16's wait line, so it never empties the upper of a view another
+# gate copy's run has mounted. Arguments: none.
 _instance::empty_view() {
+  local status=0
   [[ -n "${INSTANCE_VIEW}" ]] || return 0
   [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
     || return 0
-  _instance::empty_folder "${INSTANCE_VIEW}"
+  _instance::hold "${INSTANCE_VIEW}" exclusive "/work/${INSTANCE_VIEW}" \
+    || return 1
+  _instance::empty_folder "${INSTANCE_VIEW}" || status=$?
+  _instance::unhold "${INSTANCE_VIEW}" exclusive
+  return "${status}"
 }
 
 # Prints the vendor folders the steps running in a checkout's container see,
@@ -324,7 +334,7 @@ _instance::vendor_in_use() {
 _instance::sandbox_tests() {
   local container="$1"
   shift
-  docker exec "${container}" /usr/local/libexec/solibre/sandbox-tests "$@"
+  docker exec "${container}" "${_INSTANCE_SANDBOX_TESTS}" "$@"
 }
 
 #######################################
@@ -338,7 +348,9 @@ _instance::sandbox_tests() {
 #######################################
 _instance::floor_df() {
   local status=0
-  if [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]]; then
+  # A container labelled with another folder runs no step of ours (R2).
+  if [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
+    && _instance::check_belongs 2>/dev/null; then
     _instance::fill_from_container
     INSTANCE_VIEW='' INSTANCE_TREE_ARG=checkout
     _instance::step plain -- df -Pk / || status=$?
@@ -349,7 +361,7 @@ _instance::floor_df() {
     || return 3
   docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" drop \
     --run "${INSTANCE_RUN}" -- df -Pk / || status=$?
-  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" end-run \
-    "${INSTANCE_RUN}" >/dev/null 2>&1 || true
+  _instance::end_run_in "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" \
+    "${INSTANCE_RUN}"
   return "${status}"
 }

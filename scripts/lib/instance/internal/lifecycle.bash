@@ -9,6 +9,12 @@
 
 # Where the setup is in every container.
 readonly _INSTANCE_SANDBOX=/usr/local/libexec/solibre/step-sandbox
+# The image's tests of the sandbox, beside it.
+readonly _INSTANCE_SANDBOX_TESTS=/usr/local/libexec/solibre/sandbox-tests
+
+# Whether the shared instance was opened for the ensure in hand, which then
+# drops its hold again.
+_INSTANCE_SHARED_FOR_ENSURE=''
 
 # The label of a container and a work volume that names the folder of the
 # checkout they belong to, and the work volume's that names its seed.

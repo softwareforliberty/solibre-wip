@@ -39,13 +39,22 @@ tests_in() {
     return 1
   fi
   printf -v finished '%(%s)T' -1
+  # Docker ORs the type filters: a container or a volume made or removed.
   run docker events --since "${started}" --until "${finished}" \
-    --filter type=container --filter event=create --filter event=destroy \
-    --format '{{.Action}} {{.Actor.Attributes.name}}'
+    --filter type=container --filter type=volume \
+    --filter event=create --filter event=destroy \
+    --format '{{.Type}} {{.Action}} {{.Actor.Attributes.name}}'
   [[ "${status}" -eq 0 ]]
-  [[ -z "${output}" ]]
+  if [[ -n "${output}" ]]; then
+    printf 'creation events while the sandbox tests ran:\n%s\n' "${output}" >&2
+    return 1
+  fi
   after="$(project_names)"
-  [[ "${after}" == "${before}" ]]
+  if [[ "${after}" != "${before}" ]]; then
+    printf 'the project names changed:\nbefore:\n%s\nafter:\n%s\n' \
+      "${before}" "${after}" >&2
+    return 1
+  fi
 }
 
 @test "the sandbox tests pass in the checkout instance's container, which no step makes or removes" {

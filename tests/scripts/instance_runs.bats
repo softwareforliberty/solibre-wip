@@ -131,6 +131,19 @@ records() {
   [[ -z "$(records scratch-checkout)" ]]
 }
 
+# Covers: two-instances R16; shared-store R6
+@test "a dead run whose folders could not be removed is reaped with R6's line, once for each record" {
+  holder 'instance::open run' one
+  kill -9 "$(cat "${work}/one.pid")"
+  wait || true
+
+  FAKE_EXIT_ON='end-run=1' run_inst 'instance::open run; echo ran'
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == ran ]]
+  [[ "$(grep -c "^cleanup: could not remove the scratch folders of run $(cat "${work}/one.run") in ${container}\$" <<<"${stderr}")" -eq 2 ]]
+}
+
 # Covers: two-instances R16
 @test "a dead run is reaped by the next open of another name, and its folders go with its records" {
   holder 'instance::open run --audit' one

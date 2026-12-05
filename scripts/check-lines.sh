@@ -495,7 +495,6 @@ rule_allowed() {
           printf '^[^:]*:[0-9]+:[[:space:]]*#'
           printf '|^[^:]*:[0-9]+:[[:space:]]*(readonly[[:space:]]+|export[[:space:]]+)*'
           printf 'STORE[[:space:]]*(:=|\\?=|=)'
-          printf '|myfoss-os-store:/store'
           # Instance's mount of the store volume, which writes nothing.
           printf '|-v "[$][{]STORE_VOLUME[}]:/store"'
           ;;

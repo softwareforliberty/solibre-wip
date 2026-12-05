@@ -166,6 +166,19 @@ have_instance() {
   [[ -z "$(logged "exec ${SHARED_CONTAINER}")" ]]
 }
 
+# Covers: two-instances R2, R37
+@test "floor-df runs no step in a container labelled with another folder, and measures the shared instance's disk" {
+  have_instance
+  have_container "${container}" true "${FAKE_TAG}" "${work}/elsewhere"
+  : >"${fake}/log"
+
+  cli floor-df
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(logged "exec ${container}")" ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ -- df -Pk /$")" ]]
+}
+
 # Covers: two-instances R25
 @test "sandbox-tests runs the image's sandbox tests in the checkout's container, after opening a command" {
   have_instance
@@ -235,6 +248,30 @@ have_instance() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == 'seed 2222222222222222222222222222222222222222' ]]
   [[ -n "$(logged 'exec .* seed prune --keep 1111111111111111111111111111111111111111$')" ]]
+}
+
+# Covers: two-instances R34
+@test "prune-seeds ends its run in the shared container, though its Store calls ran in subshells" {
+  have_instance
+
+  FAKE_SEEDS=2222222222222222222222222222222222222222 cli prune-seeds
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} end-run [0-9.]+$")" ]]
+}
+
+# Covers: two-instances R6, R31
+@test "collect-images removes the dev images no container uses, with their amd64 images, and keeps the others" {
+  have_instance
+  have_image
+  have_image "${NAME_PREFIX}-dev:cccccccccccc"
+
+  cli collect-images
+
+  [[ "${status}" -eq 0 ]]
+  [[ -d "${fake}/i/${FAKE_TAG}" ]]
+  [[ ! -d "${fake}/i/${NAME_PREFIX}-dev:cccccccccccc" ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} end-run [0-9.]+$")" ]]
 }
 
 # Covers: two-instances R31

@@ -38,6 +38,20 @@ _INSTANCE_CALL_IMAGE=''
 _INSTANCE_CALL_SHIFT=0
 
 #######################################
+# Opens the shared instance unless this shell holds it, and notes in this
+# shell, not in a subshell that runs a command of it, that close has a run to
+# end in the shared container (R34).
+# Globals:
+#   _INSTANCE_SHARED_USED (set)
+# Returns:
+#   1 when the shared instance can't be opened.
+#######################################
+_instance::use_shared() {
+  _instance::holding shared || instance::open shared || return 1
+  _INSTANCE_SHARED_USED=1
+}
+
+#######################################
 # Runs one command in the shared container under the sandbox's drop, in the
 # cgroup of this shell's id, which close ends. Every command Instance runs in
 # the shared container goes through here or is a sandbox subcommand.
@@ -100,7 +114,7 @@ _instance::tar_files() {
 #   1 when the files can't be listed or archived.
 #######################################
 _instance::call_archive() {
-  local file="$1"
+  local file="$1" with
   local -
   set -o pipefail
   if [[ -n "${_INSTANCE_CALL_COMMIT}" ]]; then
@@ -112,7 +126,6 @@ _instance::call_archive() {
   {
     git -C "${INSTANCE_TREE_DIR}" ls-files -z -- \
       ${_INSTANCE_CALL_PATHS[@]+"${_INSTANCE_CALL_PATHS[@]}"} || return 1
-    local with
     for with in ${_INSTANCE_CALL_WITH[@]+"${_INSTANCE_CALL_WITH[@]}"}; do
       printf '%s\0' "${with}"
     done
@@ -156,7 +169,7 @@ _instance::call_prepare() {
 _instance::call_run() {
   local status=0
   local -a flags=()
-  _instance::holding shared || instance::open shared || return 1
+  _instance::use_shared || return 1
   if _instance::call_prepare; then
     [[ -z "${_INSTANCE_CALL_STDIN}" ]] || flags+=(-i)
     [[ -z "${_INSTANCE_CALL_IMAGE}" ]] \

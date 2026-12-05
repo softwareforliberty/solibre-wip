@@ -1828,7 +1828,8 @@ check_line_at() {
   for line in 'ls /store/objects' 'cp x "/store/y"' 'STORE_DIR=/store/x' \
     'rm -rf $(STORE)/stage' '	mv a $(STORE)/b' 'touch ${STORE}/c' \
     'mkdir -p $(STORE)/d' 'ln -s a $(STORE)/e' 'install -D a $(STORE)/f' \
-    'cp a b && cp a $(STORE)/x' 'echo hi > $(STORE)/g' 'echo >>${STORE}/h'; do
+    'cp a b && cp a $(STORE)/x' 'echo hi > $(STORE)/g' 'echo >>${STORE}/h' \
+    '-v myfoss-os-store:/store'; do
     check_line store-writes "${line}"
     [[ "${status}" -eq 1 ]]
   done
@@ -1840,7 +1841,6 @@ check_line_at() {
   # shellcheck disable=SC2016 # The lines are text to scan, not to expand.
   for line in 'STORE := /store' 'STORE ?= /store' '    STORE = /store' \
     'readonly STORE=/store' 'export STORE=/store' \
-    '-v myfoss-os-store:/store' 'docker run -v myfoss-os-store:/store img' \
     '    -v "${STORE_VOLUME}:/store"' \
     '# the store is mounted at /store' 'tests/store' 'tools/store/key.py' \
     'ls $(STORE)/x' 'cat ${STORE}/y | wc -l' 'x -> $(STORE)' \
@@ -2278,6 +2278,14 @@ AT_test "a name; with, a ls command (and mktemp)" {
     '# myfoss-os-build-obj' 'x=myfoss-os'
   each_line_gives old-names tests/scripts/x.bats 1 'myfoss-os-dev'
   each_line_gives old-names Makefile 1 'VOLPFX := myfoss-os'
+}
+
+# Covers: two-instances R42
+@test "instance-name.sh spells the project's name softwareforliberty-solibre-os, and only that" {
+  run grep -c "^readonly NAME_PREFIX='softwareforliberty-solibre-os'\$" scripts/instance-name.sh
+  [[ "${output}" -eq 1 ]]
+  run grep -c "NAME_PREFIX=" scripts/instance-name.sh
+  [[ "${output}" -eq 1 ]]
 }
 
 # Covers: two-instances R35

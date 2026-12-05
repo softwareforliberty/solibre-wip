@@ -1123,7 +1123,7 @@ boundary_rules() {
     ':!tests/scripts/check_lines.bats')
   check 'only instance-name.sh spells the project name' \
     scripts/check-lines.sh docker-name "${name_files[@]}"
-  mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
+  mapfile -t name_files < <(files Makefile Dockerfile README.md 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
     ':!tests/scripts/check_lines.bats')

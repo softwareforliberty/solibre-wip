@@ -22,6 +22,24 @@ events over that window are not shown; the container and volume counts after
 the run are exact. The audit half of Q1 is taken from the review phase's audit
 run, not from this batch.
 
+Review round 1 (spec-reviewer 1): the replay above is not the whole run. The
+daemon keeps only its last 256 events, and the replay holds exactly 256, so it
+starts three minutes after the run did; the stalled live stream covers 7
+seconds. Q1's "no creation event" is therefore shown for part of the run only,
+and for the audit half not yet. Before Q1 is closed, the next `check --all`
+and the audit each run, from before they start until they end, a stream that
+the daemon filters, so that it carries almost nothing and no buffer or slow
+reader matters:
+
+```text
+docker events --filter type=container --filter type=volume \
+  --filter event=create --filter event=destroy
+```
+
+and record the `.Created` of the two containers and the `CreatedAt` of the two
+volumes before and after. That is a measurement over a whole run, which a
+builder cannot take from a commit; it is left to the main agent.
+
 ## Q2 and R9, R10 (a scratch clone)
 
 A scratch clone of this repository whose `master` is the task's head

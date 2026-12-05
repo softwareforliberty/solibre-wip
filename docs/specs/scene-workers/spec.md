@@ -1349,3 +1349,4 @@ None.
 | 2026-11-30 | R6 | A `Now: desktop R28, R34` line: a full connection also keeps the app's `picked`, `quit`, `settings` and `reopen`. | desktop R67 (rebuild-1 project-docs-reviewer 2). |
 | 2026-11-30 | R6 | The `Now: desktop R28, R34` line gives the numbers of the kept messages: one each of `quit`, `settings` and `reopen`, up to 32 `picked`. | desktop R28 (rebuild-1 spec-reviewer 2, the user's decision). |
 | 2026-11-30 | R29, Interfaces and messages | A `Now: desktop R73` note and fields: `pointer`'s `time` and `region`'s `count`, with the worker's click count. Both interfaces stay at version 3. | desktop R73 (rebuild-1 bug-reviewer 3, the user's decision). |
+| 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |

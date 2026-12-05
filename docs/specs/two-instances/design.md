@@ -197,13 +197,21 @@ Alternatives considered:
     steps running in that checkout's container hold (the caller's own
     checkout when none is named), by `docker exec` only when that
     container is already running; it opens and creates nothing.
+  - `instance::prune_seeds [--dry-run]`: removes each seed tree no work
+    volume's label names, printing `seed <commit>` for each (or each that
+    would go); it opens the shared instance alone, for prune.
+  - `instance::collect_images`: removes each dev image no container uses,
+    with its amd64 image and root file system (R6), under the `image`
+    hold; it opens the shared instance alone, for prune, after it removed
+    instances.
 - **Interface,** for make recipes and POSIX sh scripts: the CLI
   `scripts/instance step|shared|ensure|remove|empty-view|vendor-in-use
-  |floor-df|sandbox-tests|publish-rootfs|project-names|remove-checkout
-  |scan-image`.
+  |floor-df|sandbox-tests|publish-rootfs|project-names|prune-seeds
+  |collect-images|remove-checkout|scan-image`.
   `shared`, `publish-rootfs` and `scan-image` are one `instance::open
-  shared` and the function; `project-names`, `remove-checkout` and
-  `vendor-in-use` open
+  shared` and the function; `prune-seeds` and `collect-images` open the
+  shared instance alone, in the function; `remove`, `empty-view`,
+  `floor-df`, `project-names`, `remove-checkout` and `vendor-in-use` open
   nothing, as listing and removing need no instance running, and create
   none; every other verb is one `instance::open command` and the
   function.
@@ -1025,3 +1033,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Interfaces (the callers), Instance (`open command --if-running`) | `scripts/check-file` opens with `instance::open command` and never passes a file unchecked, where it passed every file when no instance ran; `--if-running` has no caller | The brief's must-fix for batch 6 (an unattended decision: it keeps to the task's goal of checking through the checkout's instance) |
 | 2026-12-05 | Interfaces (the image builder) | `scripts/build-image.sh --check` runs docker's build checks on the context it makes and builds nothing, so the gate's `dockerfile build checks` runs no docker command itself (rule `docker-call`) | Building batch 6 |
 | 2026-12-05 | Interfaces (the callers) | `scripts/check-file` follows ShellCheck source directives through any number of files, as the gate lints every file, so a file that sources Instance's library is linted with its internals | Building batch 6 |
+| 2026-12-05 | Interfaces (the Bash and CLI lists) | `instance::prune_seeds` and `instance::collect_images`, with the verbs `prune-seeds` and `collect-images`, are listed, and so are the verbs that open nothing or the shared instance alone | Review round 1: architecture-reviewer 2, resource-leak-reviewer 1 |

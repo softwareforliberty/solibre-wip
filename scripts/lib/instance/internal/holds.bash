@@ -24,6 +24,24 @@ readonly _INSTANCE_POLL="${SOLIBRE_HOLD_POLL:-1}"
 # The holds this shell took, as "<name>:<mode>".
 declare -a _INSTANCE_HOLDS=()
 
+#######################################
+# Ends a run in a container with the sandbox's end-run, which removes the
+# run's scratch folders. A failure changes no status; when the container still
+# runs, it is said as shared-store R6 words it, since what stays is a folder in
+# a long-lived container.
+# Arguments:
+#   The container, the sandbox's path in it, the run's id.
+#######################################
+_instance::end_run_in() {
+  local state
+  docker exec "$1" "$2" end-run "$3" >/dev/null 2>&1 && return 0
+  state="$(docker container inspect \
+    --format '{{.State.Running}} {{.Config.Image}}' "$1" 2>/dev/null || true)"
+  [[ "${state}" == true* ]] || return 0
+  printf 'cleanup: could not remove the scratch folders of run %s in %s\n' \
+    "$3" "$1" >&2
+}
+
 # Prints the id this shell's holds are keyed by.
 _instance::hold_id() {
   printf '%s\n' "${INSTANCE_HOLD_ID:?}"
@@ -235,8 +253,7 @@ _instance::reap_dead() {
 #   The run's id.
 _instance::holds_end_run() {
   [[ -z "${INSTANCE_REAP_CONTAINER:-}" ]] && return 0
-  docker exec "${INSTANCE_REAP_CONTAINER}" "${INSTANCE_SANDBOX}" end-run "$1" \
-    >/dev/null 2>&1 || true
+  _instance::end_run_in "${INSTANCE_REAP_CONTAINER}" "${INSTANCE_SANDBOX}" "$1"
 }
 
 # Reads the records of a hold's folder and removes each dead holder's, ending

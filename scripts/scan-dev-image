@@ -71,7 +71,7 @@ kernel_series() {
   local version
   version="$(sed -n 's/^VERSION=//p' vendor/kernel/org.kernel.linux/get.sh)"
   # shellcheck disable=SC2016 # The shared instance's shell expands these.
-  instance::shared tools -- sh -c 'releases="$(mktemp)" \
+  instance::shared tools -- sh -c 'releases="$(mktemp -p .)" \
     && curl -fsS https://www.kernel.org/releases.json -o "${releases}" \
     && "$0" -m tools.sbom kernel "$1" "${releases}"' \
     "${VENV}/python" "${version}"

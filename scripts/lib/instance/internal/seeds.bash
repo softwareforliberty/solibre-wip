@@ -155,10 +155,8 @@ _instance::build_seed() {
       "${_INSTANCE_COMMIT_VENDOR[@]}" || return 1
   fi
   _instance::hold seed-build exclusive "seed tree ${commit}" || return 1
-  if _instance::seed_listed "${commit}"; then
-    # Another run built it while this one waited.
-    :
-  else
+  # Another run may have built it while this one waited.
+  if ! _instance::seed_listed "${commit}"; then
     _instance::seed_run "${commit}" || status=1
   fi
   ((status != 0)) || _instance::hold seeds shared 'the seed trees' || status=1
@@ -273,7 +271,7 @@ _instance::seed_existing_volume() {
 _instance::prune_seeds() {
   local mode="${1:-}" name label commit removed status=0
   local -a keep=() kept=()
-  _instance::holding shared || instance::open shared || return 1
+  _instance::use_shared || return 1
   _instance::hold seeds exclusive 'the seed trees' || return 1
   while read -r name label; do
     [[ -z "${label}" || "${label}" == none ]] && continue

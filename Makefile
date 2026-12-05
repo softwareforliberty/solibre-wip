@@ -9,11 +9,11 @@
 SHELL := /bin/sh
 .SHELLFLAGS := -eu -c
 
-# The suffix that names this checkout's Docker images and volumes: empty for
-# the main checkout, "-<name>-<hash6>" for a linked worktree, so that checkouts
-# building at the same time never share a name. A goal that starts with _ runs
-# in the container, which has no Docker and no .git, so there the helper never
-# runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows as a "!", which
+# The checkout's suffix: empty for the main checkout, "-<name>-<hash6>" for a
+# linked worktree. Docker names no longer use it (scripts/instance-name.sh
+# forms them); only scripts/gate-folder.sh is given it. A goal that starts
+# with _ runs in the container, which has no Docker and no .git, so there the
+# helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows as a "!", which
 # no suffix holds.
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
     CHECKOUT_SUFFIX := $(shell sh scripts/checkout-suffix.sh || echo !)
@@ -176,9 +176,9 @@ clean:
 	rm -rf build
 
 # Removes the images and volumes of worktrees that no longer exist, listing
-# each first. `make prune-checkouts DRY_RUN=1` only lists them. It knows only
-# this repository's worktrees, so another clone's on the same Docker count as
-# gone.
+# each first. `make prune-checkouts DRY_RUN=1` only lists them. An instance
+# whose labelled folder is a live checkout of any clone is kept, with that
+# checkout's vendor pins and clang-tidy cache list (two-instances R31).
 .PHONY: prune-checkouts
 prune-checkouts:
 	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh

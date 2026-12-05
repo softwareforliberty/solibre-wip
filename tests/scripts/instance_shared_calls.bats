@@ -118,6 +118,7 @@ printf "%s\n%s\n" "${first}" "${INSTANCE_SHARED_DIR}"'
   run_inst 'instance::shared tools scripts -- true'
 
   [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec .*${SHARED_CONTAINER}")" ]]
   while read -r line; do
     [[ "${line}" == *"${sandbox}"* ]]
   done < <(logged "exec .*${SHARED_CONTAINER}")
@@ -129,6 +130,14 @@ printf "%s\n%s\n" "${first}" "${INSTANCE_SHARED_DIR}"'
 
   [[ "${status}" -eq 0 ]]
   [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} end-run [0-9.]+$")" ]]
+}
+
+# Covers: two-instances R34; shared-store R6
+@test "close says R6's line when it could not remove the shared call's folders, and keeps the status" {
+  FAKE_EXIT_ON='end-run=1' run_inst 'instance::shared tools -- true'
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" == "cleanup: could not remove the scratch folders of run "*" in ${SHARED_CONTAINER}" ]]
 }
 
 # Covers: two-instances R1, R34

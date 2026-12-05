@@ -93,7 +93,8 @@ could affect, so a typical commit's run takes minutes:
 - **The slow bats files,** which test the build system and the smoke test,
   run only when a file they read changed: the gate's `SLOW_BATS` table lists
   those paths. Every other bats file runs every time. The slow ones start
-  first, and the no-op build's tests run as two shards at once, each a step
+  first, the no-op build's tests run as two shards at once and the smoke
+  test's as six, each a step
   of its own with its working tree in memory.
 - **A unit test program** runs only when it was rebuilt, or the test data
   changed, since it last passed. Each one writes its coverage to a file of
@@ -239,7 +240,7 @@ every checkout.
   shared by every checkout whose `get.sh` is the same, so a new worktree
   downloads nothing another checkout has already fetched. `make vendor` fills
   only the folders the store lacks, in a stage it renames into place, and
-  every container mounts them read-only.
+  every step sees them read-only.
 - **`make run` and `make run-direct`** title the window `QEMU Solibre -
   <folder>`, and **`make stop`** ends only the QEMU that this checkout booted.
 - **`make clean` and `make distclean`** remove `build/` and this checkout's
