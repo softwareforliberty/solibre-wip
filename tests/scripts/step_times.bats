@@ -22,20 +22,37 @@ failing_step() {
   return 4
 }
 
+# Succeeds when an end line shows the seconds the step added to the shell's
+# clock plus the ones the machine really took, which are at most those that
+# passed in the test since it began, and one more for the clock's whole
+# seconds. A loaded machine overshoots an exact number, never this bound.
+# Arguments:
+#   The end line, the seconds the step added, the SECONDS the test began at.
+seconds_are_the_steps() {
+  local shown
+  [[ "$1" =~ \(([0-9]+)\ s\) ]] || return 1
+  shown="${BASH_REMATCH[1]}"
+  ((shown >= $2 && shown <= $2 + SECONDS - $3 + 1))
+}
+
 @test "a timed step prints its start, its output, then ok with its seconds" {
+  local began="${SECONDS}"
   run --separate-stderr step::timed 'a step' three_seconds
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == "its output" ]]
   [[ "${stderr_lines[0]}" =~ ^${stamp}\ start:\ a\ step$ ]]
-  [[ "${stderr_lines[1]}" =~ ^${stamp}\ ok:\ a\ step\ \(3\ s\)$ ]]
+  [[ "${stderr_lines[1]}" =~ ^${stamp}\ ok:\ a\ step\ \([0-9]+\ s\)$ ]]
+  seconds_are_the_steps "${stderr_lines[1]}" 3 "${began}"
 }
 
 @test "a failed timed step ends with its seconds and its status" {
+  local began="${SECONDS}"
   run --separate-stderr step::timed 'a step' failing_step
 
   [[ "${status}" -eq 4 ]]
-  [[ "${stderr_lines[1]}" =~ ^${stamp}\ ==\>\ a\ step\ failed\ \(2\ s\)$ ]]
+  [[ "${stderr_lines[1]}" =~ ^${stamp}\ ==\>\ a\ step\ failed\ \([0-9]+\ s\)$ ]]
+  seconds_are_the_steps "${stderr_lines[1]}" 2 "${began}"
 }
 
 @test "a step's time lines are picked from its output and indented" {
