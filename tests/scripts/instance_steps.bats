@@ -36,6 +36,7 @@ options_of() {
 }
 
 # Covers: two-instances R5, R20, R21, R22, R23, R28
+# Covers: audit-fixes R3
 @test "each kind is one exec of the sandbox with the kind's mounts, capabilities, user and limits" {
   local -a want=(
     "plain|--os rw"
@@ -52,7 +53,7 @@ options_of() {
     "helper|--os ro --obj ro --store ro --caps setuid,setgid,setpcap"
     "device|--os ro --obj ro --store ro --caps chown"
     "display|--os ro --obj ro --store ro --caps none --no-new-privs --user 100:100"
-    "amd64|--os rw --obj rw --root amd64:${FAKE_TAG##*:}"
+    "amd64|--os rw --obj rw --store ro --root amd64:${FAKE_TAG##*:}"
     "compare|--os ro --tree-bind build/smoke/scratch=/scratch"
     "receive|--os rw"
   )

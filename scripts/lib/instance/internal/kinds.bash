@@ -62,7 +62,9 @@ _instance::kind_options() {
       printf '%s\n' --os ro --obj ro --store ro --caps none --no-new-privs \
         --user "$(_instance::display_ids)"
       ;;
-    amd64) printf '%s\n' --os rw --obj rw --root "amd64:${INSTANCE_H:?}" ;;
+    amd64)
+      printf '%s\n' --os rw --obj rw --store ro --root "amd64:${INSTANCE_H:?}"
+      ;;
     compare) printf '%s\n' --os ro --tree-bind build/smoke/scratch=/scratch ;;
     receive) printf '%s\n' --os rw ;;
     seed) printf '%s\n' --os rw --store rw --root memory ;;
