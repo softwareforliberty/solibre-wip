@@ -1,7 +1,8 @@
-# Covers: display-core R42, R44, Q5; gate-speed R15
+# Covers: display-core R42, R44, Q5; two-instances R5, R36
 #
-# The smoke test's display framework against a fake `docker`, which records
-# each call and answers `compare` with a match from the FAKE_MATCH_AFTERth
+# The smoke test's display framework against a fake of Instance's library
+# (SMOKE_INSTANCE_LIB), which records each call as the docker log did and
+# answers `compare` with a match from the FAKE_MATCH_AFTERth
 # call on, and a fake screendump that copies the next of ${work}/dumps/<n>.ppm
 # (the last one for every call after them) to the file asked for.
 
@@ -9,60 +10,41 @@ setup() {
   export SMOKE_POLL=0.05 SMOKE_STEADY_SECONDS=0.1
   work="$(mktemp -d)"
   mkdir -p "${work}/bin" "${work}/scratch" "${work}/build" "${work}/dumps"
-  cat >"${work}/bin/docker" <<'DOCKER'
-#!/usr/bin/env bash
-echo "$*" >>"${FAKE_DIR}/docker.log"
-case "$1" in
-  run) echo fake-container-id ;;
-  exec)
-    # exec <name> <python> -m tools.imagecmp <command> <args>...
-    case "$6" in
-      compare)
-        echo "$*" >>"${FAKE_DIR}/compares"
-        (($(wc -l <"${FAKE_DIR}/compares") >= ${FAKE_MATCH_AFTER:-1}))
-        ;;
-      encode) cp -- "${7/#\/scratch/${FAKE_SCRATCH}}" "${8/#\/scratch/${FAKE_SCRATCH}}" ;;
-      *) exit 2 ;;
-    esac
-    ;;
-  rm) ;;
-  *) exit 2 ;;
-esac
-DOCKER
-  chmod +x "${work}/bin/docker"
-  PATH="${work}/bin:${PATH}"
+  # A stand-in for Instance's library: one `instance::open`, the comparisons as
+  # steps of kind compare, one `instance::close`, each logged as docker's
+  # lines were.
+  cat >"${work}/instance-fake.bash" <<'FAKE'
+instance::open() {
+  echo "run $*" >>"${FAKE_DIR}/docker.log"
+  [[ -z "${FAKE_OPEN_FAILS:-}" ]]
+}
+instance::close() {
+  echo "rm -f fake-instance" >>"${FAKE_DIR}/docker.log"
+}
+instance::step() {
+  echo "exec $*" >>"${FAKE_DIR}/docker.log"
+  # step: compare -- <python> -m tools.imagecmp <command> <args>...
+  case "$6" in
+    compare)
+      echo "$*" >>"${FAKE_DIR}/compares"
+      (($(wc -l <"${FAKE_DIR}/compares") >= ${FAKE_MATCH_AFTER:-1}))
+      ;;
+    encode) cp -- "${7/#\/scratch/${FAKE_SCRATCH}}" "${8/#\/scratch/${FAKE_SCRATCH}}" ;;
+    *) return 2 ;;
+  esac
+}
+FAKE
+  export SMOKE_INSTANCE_LIB="${work}/instance-fake.bash"
   export FAKE_DIR="${work}" FAKE_SCRATCH="${work}/scratch"
   : >"${work}/compares"
+  : >"${work}/docker.log"
   printf 'P6\n1 1\n255\nabc' >"${work}/dumps/1.ppm"
   scratch="${work}/scratch"
-  suffix="$(sh scripts/checkout-suffix.sh)"
   BUILD_DIR="${work}/build"
   SMOKE_REFERENCES="${work}/references"
   dump_count=0
-  export SMOKE_IMAGE=the-smoke-image
   # shellcheck source=scripts/smoke-display.sh
   source scripts/smoke-display.sh
-}
-
-# Makes a scripts folder of its own, whose image builder prints the tag given
-# or fails, so the framework's default image is the builder's.
-# Arguments:
-#   The builder's body.
-scripts_with_builder() {
-  mkdir -p "${work}/own/scripts"
-  cp scripts/smoke-display.sh scripts/container-name.sh "${work}/own/scripts/"
-  printf '%s\n' "$1" >"${work}/own/scripts/build-image.sh"
-}
-
-# Starts the comparison container from the folder scripts_with_builder made,
-# with SMOKE_IMAGE as the argument says (unset when empty), and the fake docker.
-# Arguments:
-#   The value of SMOKE_IMAGE, or nothing.
-start_from_own() {
-  run env -u SMOKE_IMAGE ${1:+SMOKE_IMAGE="$1"} FAKE_DIR="${work}" \
-    FAKE_SCRATCH="${work}/scratch" PATH="${PATH}" bash -c \
-    "source '${work}/own/scripts/smoke-display.sh'; scratch='${work}/scratch'
-    smoke::start_container"
 }
 
 teardown() {
@@ -79,58 +61,32 @@ qmp::screendump() {
   cp -- "${work}/dumps/${next}.ppm" "$1"
 }
 
-@test "a screen that matches at once passes, with one container and one comparison" {
+# Covers: two-instances R36
+@test "a screen that matches at once passes, with one instance opened and one comparison, a step of kind compare" {
   smoke::screen_matches scene-light 5
 
   [[ "$(grep -c '^run ' "${work}/docker.log")" -eq 1 ]]
-  grep -q '^run .*--network none' "${work}/docker.log"
-  grep -q "^run .* the-smoke-image sleep" "${work}/docker.log"
-  # Covers: gate-speed R15
-  grep -q "^run .* --name myfoss-os-smoke-display-p$$${suffix} " \
+  grep -q '^exec compare -- /opt/solibre-python/bin/python -m tools.imagecmp compare ' \
     "${work}/docker.log"
   [[ "$(wc -l <"${work}/compares")" -eq 1 ]]
   grep -q 'compare /scratch/dump.ppm /os/'"${SMOKE_REFERENCES}"'/scene-light.png' "${work}/compares"
 }
 
-# Covers: two-instances R6
-@test "the comparison container runs the tag the image builder prints for this tree" {
-  scripts_with_builder "echo built-image-tag"
+# Covers: two-instances R5
+@test "the framework spells no docker command, container name or image of its own" {
+  run grep -nE '(^|[^[:alnum:]_./-])docker[[:space:]]|container_name|SMOKE_IMAGE' scripts/smoke-display.sh
 
-  start_from_own
-
-  [[ "${status}" -eq 0 ]]
-  grep -q '^run .* built-image-tag sleep' "${work}/docker.log"
+  [[ "${status}" -eq 1 ]]
 }
 
-# Covers: parallel-checkouts R6
-@test "SMOKE_IMAGE in the environment is the image, and the builder is not asked" {
-  scripts_with_builder "touch '${work}/asked'; echo built-image-tag"
+# Covers: two-instances R36
+@test "an instance that can't be opened fails the comparison without a step" {
+  export FAKE_OPEN_FAILS=1
 
-  start_from_own custom-image
-
-  [[ "${status}" -eq 0 ]]
-  grep -q '^run .* custom-image sleep' "${work}/docker.log"
-  [[ ! -e "${work}/asked" ]]
-}
-
-# Covers: parallel-checkouts R6
-@test "an empty SMOKE_IMAGE counts as unset" {
-  scripts_with_builder "echo built-image-tag"
-
-  start_from_own ''
-
-  [[ "${status}" -eq 0 ]]
-  grep -q '^run .* built-image-tag sleep' "${work}/docker.log"
-}
-
-# Covers: parallel-checkouts R6
-@test "an image builder that fails starts no container" {
-  scripts_with_builder "exit 1"
-
-  start_from_own
+  run smoke::screen_matches scene-light 5
 
   [[ "${status}" -ne 0 ]]
-  [[ ! -s "${work}/docker.log" ]]
+  [[ "$(grep -c '^exec ' "${work}/docker.log")" -eq 0 ]]
 }
 
 @test "the comparison options go to the image tool as given" {
@@ -145,7 +101,7 @@ qmp::screendump() {
   [[ "$(wc -l <"${work}/compares")" -eq 3 ]]
 }
 
-@test "later steps use the same container" {
+@test "later steps use the same instance" {
   smoke::screen_matches scene-light 5
   smoke::screen_matches scene-dark 5
 
@@ -153,11 +109,11 @@ qmp::screendump() {
   [[ "$(wc -l <"${work}/compares")" -eq 2 ]]
 }
 
-@test "stopping removes the container, once" {
+@test "closing ends the run of the instance, once" {
   smoke::screen_matches scene-light 5
 
-  smoke::stop_container
-  smoke::stop_container
+  smoke::close_instance
+  smoke::close_instance
 
   [[ "$(grep -c '^rm ' "${work}/docker.log")" -eq 1 ]]
   grep -q '^rm -f ' "${work}/docker.log"

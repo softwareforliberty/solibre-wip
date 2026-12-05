@@ -3,7 +3,8 @@
 # shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
 #
 # The smoke test's display framework (display-core R42, R44): screendumps
-# compared with reference images in one container, and the references written
+# compared with reference images in compare steps of the checkout's instance,
+# and the references written
 # from a steady screen. Source it after qmp-session.sh: it uses qmp::screendump
 # and the caller's `scratch` (the scratch folder) and BUILD_DIR.
 #
@@ -11,17 +12,17 @@
 # screendumps one second apart are equal, instead of comparing.
 #
 # Globals it sets: SMOKE_SCREEN_W, SMOKE_SCREEN_H and SMOKE_FACTOR (the boot's
-# screen, which smoke::screen sets) and smoke_container.
+# screen, which smoke::screen sets) and smoke_opened.
 #
 # Guides: languages/BASH
 # Test: tests/scripts/smoke_display.bats
 
-# shellcheck source=scripts/container-name.sh
-source "${BASH_SOURCE[0]%/*}/container-name.sh"
+# Instance's library, whose steps run the comparisons; a seam for the tests.
+readonly SMOKE_INSTANCE_LIB="${SMOKE_INSTANCE_LIB:-${BASH_SOURCE[0]%/*}/lib/instance/instance.bash}"
+# shellcheck source=scripts/lib/instance/instance.bash
+source "${SMOKE_INSTANCE_LIB}"
 
 readonly SMOKE_REFERENCES="${SMOKE_REFERENCES:-tests/smoke/references}"
-# The folder of these scripts, which holds the image builder.
-readonly SMOKE_SCRIPTS="${BASH_SOURCE[0]%/*}"
 readonly SMOKE_PYTHON="/opt/solibre-python/bin/python"
 # The seconds between two screendumps of a poll, and between the two of a
 # steady screen (a test may make them shorter).
@@ -106,7 +107,7 @@ smoke_input_at=0
 SMOKE_SCREEN_W=1280
 SMOKE_SCREEN_H=800
 SMOKE_FACTOR=1
-smoke_container=""
+smoke_opened=""
 
 #######################################
 # Set the boot's screen size from its factor over 1280 x 800.
@@ -124,48 +125,40 @@ smoke::screen() {
 }
 
 #######################################
-# Start the one container that compares screendumps, if it isn't running. It
-# has the repository read-only, the scratch folder, and no network, and is
-# named for why it exists, with the suffix of the checkout it runs at the
-# top of (gate-speed R15).
+# Opens the checkout's instance, if this shell has not: the comparisons are
+# steps of kind compare in it, which see the repository read-only, the tree's
+# build/smoke/scratch at /scratch, and have no network (two-instances R36).
 # Globals:
-#   scratch
-#   smoke_container
+#   smoke_opened
+# Returns:
+#   Instance's status when it can't be opened.
 #######################################
-smoke::start_container() {
-  [[ -z "${smoke_container}" ]] || return 0
-  local suffix image="${SMOKE_IMAGE:-}"
-  # The comparison container's image: the environment's, or the dev image of
-  # this tree's inputs, whose tag build-image.sh prints, building the image
-  # when it is missing.
-  [[ -n "${image}" ]] \
-    || image="$(sh "${SMOKE_SCRIPTS}/build-image.sh" --quiet)" || return
-  suffix="$(sh scripts/checkout-suffix.sh)" || return
-  smoke_container="$(container_name smoke-display '' '' "$$" "${suffix}")"
-  docker run -d --rm --network none --name "${smoke_container}" \
-    -v "${PWD}:/os:ro" -v "${scratch}:/scratch" -w /os "${image}" \
-    sleep 3600 >/dev/null
+smoke::open_instance() {
+  [[ -z "${smoke_opened}" ]] || return 0
+  instance::open command || return
+  smoke_opened=1
 }
 
 #######################################
-# Remove the comparison container, if there is one.
+# Ends the run of the instance this shell opened, if it did; the run's cleanup
+# does it too, so a second end is no harm.
 # Globals:
-#   smoke_container
+#   smoke_opened
 #######################################
-smoke::stop_container() {
-  if [[ -n "${smoke_container}" ]]; then
-    docker rm -f "${smoke_container}" >/dev/null 2>&1 || true
-    smoke_container=""
+smoke::close_instance() {
+  if [[ -n "${smoke_opened}" ]]; then
+    instance::close
+    smoke_opened=""
   fi
 }
 
 #######################################
-# Run the image tool in the container.
+# Runs the image tool in a compare step.
 # Arguments:
 #   The tool's command and arguments.
 #######################################
 smoke::imagecmp() {
-  docker exec "${smoke_container}" "${SMOKE_PYTHON}" -m tools.imagecmp "$@"
+  instance::step compare -- "${SMOKE_PYTHON}" -m tools.imagecmp "$@"
 }
 
 #######################################
@@ -194,7 +187,7 @@ smoke::screen_matches() {
     [[ "${previous}" != --ignore ]] || ignores+=("${option}")
     previous="${option}"
   done
-  smoke::start_container
+  smoke::open_instance || return
   if [[ "${UPDATE_REFERENCES:-0}" == 1 && "${compares_only}" == 0 ]]; then
     smoke::write_reference "${name}" "${seconds}" "${ignores[@]}"
     return
@@ -408,7 +401,7 @@ smoke::section() {
 # R66, desktop R70: and the startup file with the desktop and the windows
 # `One` and `Two`, which the later steps run with.
 step_display_scale() {
-  smoke::start_container
+  smoke::open_instance || return
   local line="${PIDOF}; old=\$(pidof_ display-core);"
   line+=" echo 'display scale=1' >${DISPLAY_SETTINGS}/display.kdl;"
   line+=" echo 'keyboard layout=\"zz\"' >${DISPLAY_SETTINGS}/keyboard.kdl;"
@@ -971,7 +964,7 @@ step_demo_animates() {
   smoke::windows || return 1
   progress="$(smoke::demo_box progress | tr ' ' ,)" || return 1
   digits="$(smoke::demo_box digits | tr ' ' ,)" || return 1
-  smoke::start_container
+  smoke::open_instance || return
   for name in "${dumps[@]}"; do
     qmp::screendump "${scratch}/${name}.ppm" || return 1
     sleep "${DEMO_ANIMATE_GAP}"

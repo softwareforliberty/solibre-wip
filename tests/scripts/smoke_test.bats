@@ -8,7 +8,7 @@
 # then answers what the test types from a script, like the shell would, and
 # writes what it read to ${FAKE_DIR}/typed. A boot with a QMP monitor gets a
 # fake one that records each command in ${FAKE_DIR}/qmp.log and writes a file
-# for a screendump, and a fake `docker` answers the image comparisons: a
+# for a screendump, and a fake of Instance's library answers the image comparisons: a
 # reference whose name is in FAKE_NO_MATCH never matches.
 
 # shellcheck disable=SC2016 # The inputs are the guest's to expand.
@@ -720,48 +720,51 @@ while read -r -N1 ch <&4; do
 done
 exec sleep 30
 QEMU
-  cat >"${work}/bin/docker" <<'DOCKER'
-#!/usr/bin/env bash
-echo "$*" >>"${FAKE_DIR}/docker.log"
-case "$1" in
-  run)
-    for arg in "$@"; do
-      [[ "${arg}" != *:/scratch ]] || echo "${arg%:/scratch}" >"${FAKE_DIR}/scratch"
-    done
-    echo fake-container-id
-    ;;
-  exec)
-    # exec <name> <python> -m tools.imagecmp <command> <args>...
-    case "$6" in
-      compare)
-        # Two screendumps: `demo animates` asks whether the progress bar
-        # (--only) differs between them, then whether the rest does.
-        if [[ "$8" == /scratch/*.ppm ]]; then
-          echo "$*" >>"${FAKE_DIR}/dump-compares"
-          case " $* " in
-            *" --only "*) [[ -n "${FAKE_PROGRESS_STILL:-}" ]] ;;
-            *) [[ -z "${FAKE_REST_MOVES:-}" ]] ;;
-          esac
-          exit
+  cat >"${work}/instance-fake.bash" <<'FAKE'
+# A stand-in for Instance's library, whose steps answer the image comparisons;
+# it logs its calls as the docker log did.
+instance::open() {
+  echo "run $*" >>"${FAKE_DIR}/docker.log"
+  ls -A "${BUILD_DIR}/smoke/scratch" >"${FAKE_DIR}/scratch-at-open"
+}
+instance::close() {
+  echo "rm -f fake-instance" >>"${FAKE_DIR}/docker.log"
+}
+instance::step() {
+  echo "exec $*" >>"${FAKE_DIR}/docker.log"
+  # step: compare -- <python> -m tools.imagecmp <command> <args>...
+  local name scratch
+  case "$6" in
+    compare)
+      # Two screendumps: `demo animates` asks whether the progress bar
+      # (--only) differs between them, then whether the rest does.
+      if [[ "$8" == /scratch/*.ppm ]]; then
+        echo "$*" >>"${FAKE_DIR}/dump-compares"
+        case " $* " in
+          *" --only "*) [[ -n "${FAKE_PROGRESS_STILL:-}" ]] ;;
+          *) [[ -z "${FAKE_REST_MOVES:-}" ]] ;;
+        esac
+        return
+      fi
+      for name in ${FAKE_NO_MATCH:-}; do
+        if [[ "$8" == */"${name}.png" ]]; then
+          echo x >>"${FAKE_DIR}/compared-${name}"
+          # The first FAKE_MATCH_FIRST comparisons still match.
+          (($(wc -l <"${FAKE_DIR}/compared-${name}") > ${FAKE_MATCH_FIRST:-0})) && return 1
         fi
-        for name in ${FAKE_NO_MATCH:-}; do
-          if [[ "$8" == */"${name}.png" ]]; then
-            echo x >>"${FAKE_DIR}/compared-${name}"
-            # The first FAKE_MATCH_FIRST comparisons still match.
-            (($(wc -l <"${FAKE_DIR}/compared-${name}") > ${FAKE_MATCH_FIRST:-0})) && exit 1
-          fi
-        done
-        exit 0
-        ;;
-      encode)
-        scratch="$(cat "${FAKE_DIR}/scratch")"
-        cp -- "${7/#\/scratch/${scratch}}" "${8/#\/scratch/${scratch}}"
-        ;;
-    esac
-    ;;
-esac
-DOCKER
-  chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64" "${work}/bin/docker"
+      done
+      return 0
+      ;;
+    encode)
+      scratch="${BUILD_DIR}/smoke/scratch"
+      cp -- "${7/#\/scratch/${scratch}}" "${8/#\/scratch/${scratch}}"
+      ;;
+    *) ;;
+  esac
+}
+FAKE
+  export SMOKE_INSTANCE_LIB="${work}/instance-fake.bash"
+  chmod +x "${work}/bin/brew" "${work}/bin/qemu-system-x86_64"
   PATH="${work}/bin:${PATH}"
   export FAKE_DIR="${fake}" TMPDIR="${work}/tmp" BUILD_DIR="${work}/build"
   # The disk floor is the test of its own, below.
@@ -849,11 +852,27 @@ LOG
   [[ "$(cat "${work}/prefix/share/qemu/edk2-x86_64-code.fd")" == code ]]
 }
 
+# Covers: two-instances R36
 @test "removes its scratch files and leaves no QEMU running" {
   run scripts/smoke-test.sh
 
   [[ -z "$(ls -A "${work}/tmp")" ]]
+  [[ ! -e "${work}/build/smoke/scratch" ]]
   process_gone "${fake}/uefi.pid"
+}
+
+# Covers: two-instances R36
+@test "the scratch folder is the tree's build/smoke/scratch, emptied before the first comparison, and QEMU stays on the host" {
+  mkdir -p "${work}/build/smoke/scratch"
+  : >"${work}/build/smoke/scratch/left-over"
+
+  run scripts/smoke-test.sh
+
+  [[ -f "${fake}/scratch-at-open" ]]
+  run grep -c left-over "${fake}/scratch-at-open"
+  [[ "${output}" -eq 0 ]]
+  [[ "$(grep -c '^uefi ' "${fake}/invocations")" -eq 2 ]]
+  [[ "$(grep -c '^direct ' "${fake}/invocations")" -eq 1 ]]
 }
 
 # Starts the smoke test in the background, as a job whose INT is not ignored,
@@ -1503,7 +1522,7 @@ wrong_reply_fails_only_after() {
 }
 
 # Covers: display-core R43, R44
-@test "one container compares every screendump and is removed at the end" {
+@test "one instance compares every screendump, in steps, and its run ends at the end" {
   run scripts/smoke-test.sh
 
   [[ "$(grep -c '^run ' "${fake}/docker.log")" -eq 1 ]]
@@ -2406,6 +2425,7 @@ hotplug_trace() {
 # library gives them, in the form qmp_with looks for.
 abs_at() {
   (
+    # shellcheck source=scripts/qmp-session.sh
     source scripts/qmp-session.sh
     printf '"axis":"x","value":%s}},{"type":"abs","data":{"axis":"y","value":%s}}' \
       "$(qmp::axis_value "$1" 1280)" "$(qmp::axis_value "$2" 800)"
@@ -2842,6 +2862,7 @@ abs_at() {
 # as they appear in the monitor's log.
 abs2_at() {
   (
+    # shellcheck source=scripts/qmp-session.sh
     source scripts/qmp-session.sh
     printf '"axis":"x","value":%s}},{"type":"abs","data":{"axis":"y","value":%s}}' \
       "$(qmp::axis_value "$1" 2560)" "$(qmp::axis_value "$2" 1600)"

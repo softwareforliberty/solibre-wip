@@ -324,7 +324,7 @@ smoke_now() {
 #######################################
 cleanup() {
   qmp::close
-  smoke::stop_container
+  smoke::close_instance
   session::close
   stop_qemu
 }
@@ -944,7 +944,8 @@ print_log() {
 }
 
 main() {
-  # The host disk alone: the smoke test starts no container (shared-store R1).
+  # The host disk alone: the smoke test starts no step before its comparisons
+  # (shared-store R1).
   sh "${HERE}/disk-floor.sh" || exit
   read_stop_point
   require_artifacts
@@ -952,7 +953,11 @@ main() {
   # shellcheck disable=SC2119 # No suffix: no containers of the shared kind.
   cleanup_init
   cleanup_call cleanup
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/solibre-smoke.XXXXXX")"
+  # The tree's build/smoke/scratch, which the compare steps see at /scratch
+  # (two-instances R36); emptied first and again at the end.
+  scratch="$(CDPATH='' cd -- "${BUILD_DIR}" && pwd)/smoke/scratch"
+  rm -rf -- "${scratch}"
+  mkdir -p -- "${scratch}"
   cleanup_path "${scratch}"
   run_start="$(smoke_now)"
 

@@ -143,11 +143,9 @@ readonly DOCKER_UNTIL=(
   ':!scripts/apt-pin-versions' # two-instances: until converted
   ':!scripts/audit'            # two-instances: until converted
   ':!scripts/migrate-store'    # two-instances: until converted
-  ':!scripts/smoke-display.sh' # two-instances: until converted
   ':!scripts/tree-volume.sh'   # two-instances: until converted
 )
 readonly DOCKER_EXEC_UNTIL=(
-  ':!scripts/smoke-display.sh' # two-instances: until converted
 )
 readonly VENDOR_NAME_UNTIL=(
   ':!scripts/audit'         # two-instances: until converted
@@ -162,7 +160,6 @@ readonly OLD_NAMES_UNTIL=(
   ':!tests/scripts/container_name.bats'  # two-instances: until converted
   ':!tests/scripts/migrate_store.bats'   # two-instances: until converted
   ':!tests/scripts/readme.bats'          # two-instances: until converted
-  ':!tests/scripts/smoke_display.bats'   # two-instances: until converted
 )
 
 # The slow bats files, each with the pathspecs of the files it reads: in a run

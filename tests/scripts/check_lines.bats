@@ -2348,6 +2348,8 @@ RULES
   local list rule file
   while read -r list rule; do
     while read -r file; do
+      # A list with nothing left to convert has no files.
+      [[ -n "${file}" ]] || continue
       [[ -f "${file}" ]]
       run scripts/check-lines.sh "${rule}" "${file}"
       if [[ "${status}" -ne 1 ]]; then
