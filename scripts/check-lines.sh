@@ -311,10 +311,10 @@ rule_regex() {
     # Only the package itself is the store's entry point (shared-store R16):
     # nothing else names one of its modules or files.
     store-entry) printf 'tools[./]store[./][A-Za-z_]' ;;
-    # Only scripts/vendor-folders.sh spells a Subpath mount, so a folder's
-    # name and mount have one meaning in every script (shared-store R10), and
-    # only scripts/migrate-store spells the start of a vendor volume's name,
-    # which no checkout keeps now.
+    # No script spells a Subpath mount, as Instance gives the steps their vendor
+    # folders (two-instances R11), and only scripts/vendor-folders.sh forms a
+    # folder's name (shared-store R10); only scripts/migrate-store spells the
+    # start of a vendor volume's name, which no checkout keeps now.
     vendor-folder-name) printf 'volume-subpath=|myfoss-os-vendor-' ;;
     # tools/store/key.py is pure (shared-store R17): it imports only what
     # hashes and describes types, so a key can't depend on the machine.

@@ -1,10 +1,10 @@
 #!/bin/sh
 #
-# Name and mount the store's vendor folders (shared-store R10, R48): the one
-# place that forms a vendor folder's name and spells a Subpath mount of the
-# store, so a checkout and every script that mounts, fills, checks or prunes
-# a vendor folder agree on both. A vendor package's sources at one pin are
-# one folder of the store's volume:
+# Name the vendor folders of the store (shared-store R10; two-instances R11):
+# the one place that forms a vendor folder's name, so a checkout and every
+# script that fills, checks or prunes a vendor folder agree on it. Instance
+# gives each step its folders. A vendor package's sources at one pin are one
+# folder of the store:
 #
 #   vendor/<pkg>@<VERSION>-<hash>
 #
@@ -14,23 +14,17 @@
 # the same uses the same folder.
 #
 # Usage: vendor-folders.sh <package dir>...
-#        vendor-folders.sh --mounts <package dir>...
-#        vendor-folders.sh --tidy-cache
 #
-# The first form prints "<package dir> <folder>" for each package dir, which
-# is a folder holding a get.sh: relative to the current folder, or the path
-# of another worktree's. The second prints, for each, "--mount" and the
-# read-only Subpath mount of its folder at /os/<package dir>/src, one a
-# line, which $(shell ...) joins into words. The third prints "--mount" and
-# the writable Subpath mount of the store's tidy-cache/ at /tidy-cache.
+# Prints "<package dir> <folder>" for each package dir, which is a folder
+# holding a get.sh: relative to the current folder, or the path of another
+# worktree's.
 #
 # Guides: languages/SH
 # Test: tests/scripts/vendor_folders.bats
 
 set -eu
 
-readonly STORE='myfoss-os-store'
-readonly USAGE='usage: vendor-folders.sh <package dir>... | --mounts <package dir>... | --tidy-cache'
+readonly USAGE='usage: vendor-folders.sh <package dir>...'
 
 # Prints the first 12 hex digits of the SHA-256 of a file.
 hash12() {
@@ -71,37 +65,12 @@ print_names() {
   done
 }
 
-# Prints the read-only mount of each package dir's folder.
-print_mounts() {
-  for _mounts_dir in "$@"; do
-    _mounts_folder=$(folder_name "${_mounts_dir}") || exit 1
-    printf '%s\n' --mount
-    printf 'type=volume,src=%s,dst=/os/%s/src,volume-subpath=vendor/%s,readonly\n' \
-      "${STORE}" "${_mounts_dir}" "${_mounts_folder}"
-  done
-}
-
 main() {
   if [ "$#" -eq 0 ]; then
     printf '%s\n' "${USAGE}" >&2
     exit 2
   fi
-  case "$1" in
-    --tidy-cache)
-      printf '%s\n' --mount
-      printf 'type=volume,src=%s,dst=/tidy-cache,volume-subpath=tidy-cache\n' \
-        "${STORE}"
-      ;;
-    --mounts)
-      shift
-      if [ "$#" -eq 0 ]; then
-        printf '%s\n' "${USAGE}" >&2
-        exit 2
-      fi
-      print_mounts "$@"
-      ;;
-    *) print_names "$@" ;;
-  esac
+  print_names "$@"
 }
 
 main "$@"

@@ -393,14 +393,18 @@ vendor_dirs() {
   done
 }
 
-# Prints the docker arguments that mount every vendor folder read-only, as the
-# Makefile does: the mounts are formed by scripts/vendor-folders.sh, which both
-# call, so they are the same.
+# Prints the docker arguments that mount every vendor folder read-only, from the
+# names scripts/vendor-folders.sh forms. The audit is the last to mount them
+# itself: two-instances batch 8 gives its steps the folders instead.
 vendor_mounts() {
-  local dirs
+  local dirs dir folder
   mapfile -t dirs < <(vendor_dirs)
   ((${#dirs[@]} > 0)) || return 0
-  sh scripts/vendor-folders.sh --mounts "${dirs[@]}"
+  while read -r dir folder; do
+    printf '%s\n' --mount
+    printf 'type=volume,src=myfoss-os-store,dst=/os/%s/src,volume-subpath=vendor/%s,readonly\n' \
+      "${dir}" "${folder}"
+  done < <(sh scripts/vendor-folders.sh "${dirs[@]}")
 }
 
 # Runs scripts/fill-vendor.sh, the one thing that fills the store's vendor

@@ -1,7 +1,7 @@
-# Covers: shared-store R10, R48
+# Covers: shared-store R10; two-instances R11
 #
-# The names and mounts of the store's vendor folders: one per pin, from each
-# package's get.sh, and the tidy cache's.
+# The names of the store's vendor folders: one per pin, from each package's
+# get.sh. Instance's steps see them; nothing here mounts one.
 
 setup() {
   work="$(mktemp -d)"
@@ -70,40 +70,27 @@ folders() {
   [[ "${output}" == "${work}/vendor/libs/org.a ${first}" ]]
 }
 
-@test "--mounts prints a read-only subpath mount of the store for each package dir" {
-  folders --mounts vendor/libs/org.a vendor/kernel/org.b
-  [[ "${status}" -eq 0 ]]
-  [[ "${lines[0]}" == "--mount" ]]
-  [[ "${lines[1]}" == "type=volume,src=myfoss-os-store,dst=/os/vendor/libs/org.a/src,volume-subpath=vendor/org.a@1.2-$(hash12 "${work}/vendor/libs/org.a/get.sh"),readonly" ]]
-  [[ "${lines[2]}" == "--mount" ]]
-  [[ "${lines[3]}" == "type=volume,src=myfoss-os-store,dst=/os/vendor/kernel/org.b/src,volume-subpath=vendor/org.b@6.12-rc1-$(hash12 "${work}/vendor/kernel/org.b/get.sh"),readonly" ]]
-  [[ "${#lines[@]}" -eq 4 ]]
+# Covers: two-instances R11
+@test "the script forms names only: it spells no mount, volume or store name" {
+  run grep -nE 'mount|volume|subpath|src=|docker' "${script}"
+
+  [[ "${status}" -eq 1 ]]
 }
 
-@test "every vendor mount is read-only" {
-  folders --mounts vendor/libs/org.a vendor/kernel/org.b
-  [[ "$(printf '%s\n' "${output}" | grep -c '^type=volume')" -eq 2 ]]
-  [[ "$(printf '%s\n' "${output}" | grep -c 'readonly$')" -eq 2 ]]
-}
+# Covers: two-instances R11
+@test "--mounts and --tidy-cache are gone, so each is a package dir that has no get.sh" {
+  folders --mounts vendor/libs/org.a
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "vendor-folders: no get.sh in --mounts" ]]
 
-@test "--tidy-cache prints the writable subpath mount of tidy-cache" {
-  run "${script}" --tidy-cache
-  [[ "${status}" -eq 0 ]]
-  [[ "${lines[0]}" == "--mount" ]]
-  [[ "${lines[1]}" == "type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache" ]]
-  [[ "${#lines[@]}" -eq 2 ]]
+  folders --tidy-cache
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "vendor-folders: no get.sh in --tidy-cache" ]]
 }
 
 @test "a get.sh with no VERSION line fails and names the package" {
   printf '#!/bin/sh\nURL=x\n' >"${work}/vendor/libs/org.a/get.sh"
   folders vendor/libs/org.a
-  [[ "${status}" -eq 1 ]]
-  [[ "${output}" == "vendor-folders: no VERSION= line in vendor/libs/org.a/get.sh" ]]
-}
-
-@test "--mounts of a get.sh with no VERSION line fails the same way" {
-  printf '#!/bin/sh\nURL=x\n' >"${work}/vendor/libs/org.a/get.sh"
-  folders --mounts vendor/libs/org.a
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == "vendor-folders: no VERSION= line in vendor/libs/org.a/get.sh" ]]
 }
@@ -117,11 +104,5 @@ folders() {
 @test "no argument prints the usage and exits 2" {
   run "${script}"
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == "usage: vendor-folders.sh <package dir>... | --mounts <package dir>... | --tidy-cache" ]]
-}
-
-@test "--mounts with no package dir prints the usage and exits 2" {
-  run "${script}" --mounts
-  [[ "${status}" -eq 2 ]]
-  [[ "${output}" == "usage: vendor-folders.sh <package dir>... | --mounts <package dir>... | --tidy-cache" ]]
+  [[ "${output}" == "usage: vendor-folders.sh <package dir>..." ]]
 }

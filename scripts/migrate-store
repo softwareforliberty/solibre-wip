@@ -135,7 +135,9 @@ copy_tidy_cache() {
     --name "$(container_name migrate-store init '' "$$" "${SUFFIX}")" \
     -v myfoss-os-store:/store -v "${ROOT}:/os:ro" -w /os "${image}" \
     "${PYTHON}" -m tools.store --store "${STORE}" init >/dev/null || return 1
-  mapfile -t mount < <(sh "${HERE}/vendor-folders.sh" --tidy-cache)
+  # This script goes with the old layout (two-instances R35), so it spells the
+  # mount of the tidy cache itself, as vendor-folders.sh no longer does.
+  mount=(--mount 'type=volume,src=myfoss-os-store,dst=/tidy-cache,volume-subpath=tidy-cache')
   docker run --rm --network none \
     --name "$(container_name migrate-store copy '' "$$" "${SUFFIX}")" \
     -v "${TIDY_CACHE}:/old:ro" "${mount[@]}" -w /old "${image}" \
