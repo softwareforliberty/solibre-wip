@@ -162,7 +162,7 @@ migrated.
   files. A dev image no
   instance's container runs any more is removed when the next image is
   built, as shared-store R7 says, and on each `make prune-checkouts` without
-  `DRY_RUN` (R31), and the amd64 image of the same `<h>` with it (R38);
+  `DRY_RUN` (R31), and the amd64 image of the same `<h>` with it, and an amd64 image whose `<h>` no container's dev image has (R38);
   Docker's build cache is never pruned.
 - **R7:** Every vendor fetch runs in the shared instance. A checkout step
   that needs a vendor folder the store lacks has it filled there first,
@@ -523,8 +523,9 @@ migrated.
   root filesystem into the store at `amd64/<h>/` by stage and rename, once
   per `<h>`, shared by every checkout with the same `<h>`, creating no
   container (R5); like a seed tree it is not an entry (R9). The amd64
-  image is removed with the dev image of the same `<h>` (R6), and
-  `amd64/<h>/` with it, and by nothing else. `amd64 tools` runs as a step in the
+  image is removed with the dev image of the same `<h>` (R6), or when no
+  dev image of that `<h>` a container uses is left, and `amd64/<h>/` with
+  it, and by nothing else. `amd64 tools` runs as a step in the
   checkout instance, inside `amd64/<h>/` seen read-only, whose x86-64
   programs run through the Docker Desktop VM's binfmt_misc handler, Rosetta
   or QEMU, whichever the VM picks, with no `--platform linux/amd64`
@@ -797,3 +798,4 @@ None.
 | 2026-12-05 | R28 | The `mutmut` kind sees the checkout read-only, so a mutant of a file-deleting tool cannot delete the checkout's files | The audit's mutation run of tools/store emptied a child worktree's tools/ and docker/ folders on the host, and every later step of that audit failed (audit-fix 1) |
 | 2026-12-05 | R6, R14, Interfaces, Assumptions | R6 says images are collected on each `make prune-checkouts` without `DRY_RUN`; R14 says the README warns not to run gates or steps in the parent while an audit or check-all child runs; Interfaces says fourteen verbs; `instance::shared` takes no `--store-writer`, only Instance's own Store calls write the seeds; two unattended decisions recorded | Review round 2: spec-reviewer 2, 3, resource-leak-reviewer 1, architecture-reviewer 1, audit-fix lesson |
 | 2026-12-05 | R32 | A check-all or audit child names the clang-tidy cache's owner as its parent checkout, so it has no list for the cleanup to drop (shared-tidy-cache R4 holds) | Review round 3: bug-reviewer 1, spec-reviewer 1 |
+| 2026-12-05 | R6, R38 | An amd64 image whose `<h>` no container's dev image has is collected too, with `amd64/<h>/`, even when no dev image of that `<h>` is left | audit-fixes R8, project-docs-reviewer 1 |

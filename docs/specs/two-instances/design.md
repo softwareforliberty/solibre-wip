@@ -417,7 +417,7 @@ is Docker's default set; KEPT is `scripts/audit`'s nine.
 | `helper` | process helper tests | ro | ro | ro | – | SETUID SETGID SETPCAP | root |
 | `device` | device folder tests | ro | ro | ro | – | CHOWN | root |
 | `display` | udev tests as display | ro | ro | ro | – | none | `display` uid:gid, no_new_privs |
-| `amd64` | amd64 tools | rw | rw | – | root from `amd64/<h>/` | default | root |
+| `amd64` | amd64 tools | rw | rw | ro | root from `amd64/<h>/` | default | root |
 | `compare` | smoke-display's comparisons | ro | – | – | the tree's `build/smoke/scratch` at `/scratch` | default | root |
 | `receive` | (new) a gate copy's files | – | – | – | the run's `os/` scratch folder | default | root |
 | `seed` | (new) the seed build, in the shared container only | the shared container's `/os`, rw | in `/os` | rw | vendor ro | default | root; root in memory |
@@ -550,7 +550,8 @@ step.
      so two creators share one container. The first setup runs `init
      --seed` with the label's value. A replacing run then takes its shared
      `container` hold and drops the exclusive one. After a build, each dev
-     image no container uses is removed, with its amd64 image and, by
+     image no container uses is removed, with its amd64 image, and each
+     amd64 image whose `<h>` no container's dev image has, and, by
      `rootfs drop` in the shared instance, `amd64/<h>/` (R6, R38). A
      failed removal prints shared-store R6's `cleanup: could not remove
      <what>` and changes no status.
@@ -1040,3 +1041,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Instance (`shared`), rule `store-writer` | `instance::shared` and the `shared` verb take no `--store-writer`; Instance's Store calls set it internally; the rule `store-writer` is listed and keeps the spelling inside `internal/` | Review round 2: architecture-reviewer 1, spec-reviewer 4 |
 | 2026-12-05 | Kinds (`mutmut`) | The checkout is read-only, so a mutant of a file-deleting tool cannot delete its files | Audit-fix 1 (spec R28) |
 | 2026-12-05 | Callers (`scripts/check`, `scripts/check-cleanup`) | `scripts/check` in a check-all or audit child names the tidy cache's owner as the parent checkout, so the child's cleanup only empties its view | Review round 3: bug-reviewer 1, spec-reviewer 1 and 2 |
+| 2026-12-05 | Kinds (`amd64`), Instance (flow 1) | The `amd64` kind sees the store read-only; the collection also removes an amd64 image whose `<h>` no container's dev image has, with `amd64/<h>/` | audit-fixes R3 and R8, project-docs-reviewer 1 and 2 |

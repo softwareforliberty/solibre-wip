@@ -17,7 +17,7 @@
 
 - vibe 6's own work, and `vibe/desktop`'s commits beyond the two that apply cleanly (`24fafeff`, `d7e1a8d4`), taken as they are.
 - CVE scans (off during early development) and the kernel version.
-- Any change to the two instances' design (ADRs 0007 to 0009).
+- Any change to the two instances' design (ADRs 0007 to 0009); R3's `ro` store and R8's collection are recorded in its spec and design (R10), not redesigned.
 
 ## Definitions
 
@@ -41,6 +41,8 @@
 ### Prune
 
 - **R8:** The image collection (two-instances R6: after an image build, and in `make prune-checkouts`) also removes each `softwareforliberty-solibre-os-dev-amd64:<h>` image whose `<h>` is not the tag of a dev image a container uses, even when no dev image of that `<h>` is left, and drops the store's `amd64/<h>/` with it (two-instances R38). It keeps every `<h>` a container's dev image has. As for a dev image today: a removal prints nothing; a failed one prints `cleanup: could not remove ...` as today and changes no status; with `DRY_RUN`, prune collects no image, as today.
+
+- **R10:** two-instances' spec and design say what R3 and R8 do: R6 and R38 (and the design's flow 1) collect an amd64 image, with its `amd64/<h>/`, whose `<h>` no container's dev image has, as well as with a dev image's removal; the design's Kinds table gives the `amd64` kind a read-only store. Each has a change log row citing audit-fixes.
 
 ### The whole audit
 
@@ -68,4 +70,5 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-05 | R1 to R8 | First version | The user: fix vibe 6's audit trouble on top of the two instances |
 | 2026-12-05 | R1, R3, R6, R8, R9 | R6 is shell coverage, the full audit moves to R9 with Q1's start; R1 says what d7e1a8d4 does; R3 names behaviour, all of 30 to 39; R8 says output, dry run, store and which collection | spec-reviewer, spec round 1 |
+| 2026-12-05 | R10, Scope | R10 amends two-instances' R6, R38, flow 1 and Kinds table; the out-of-scope line allows it | project-docs-reviewer 1 and 2, rebuild round 1 |
 | 2026-12-05 | R3 | R3 names its cause and the fix: the amd64 step sees the store read-only | builder, found by running the check |
