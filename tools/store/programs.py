@@ -65,31 +65,39 @@ def _resolve(store: Path, args: Sequence[str]) -> Inputs:
     return Inputs(objects, libraries, arguments, command)
 
 
-def _searched_libraries(args: Sequence[str]) -> list[str]:
-    """Digest the library each ``-l`` names in the ``-L`` folders, if found."""
+def _search_folders(args: Sequence[str]) -> list[Path]:
+    """List the folders the ``-L`` arguments name, in order."""
     folders: list[Path] = []
-    digests: list[str] = []
     for index, arg in enumerate(args):
         if arg == "-L" and index + 1 < len(args):
             folders.append(Path(args[index + 1]))
         elif arg.startswith("-L"):
             folders.append(Path(arg[2:]))
-    for arg in args:
-        if not arg.startswith("-l") or arg == "-l":
-            continue
-        for folder in folders:
-            found = next(
-                (
-                    folder / name
-                    for name in (f"lib{arg[2:]}.so", f"lib{arg[2:]}.a")
-                    if (folder / name).is_file()
-                ),
-                None,
-            )
-            if found is not None:
-                digests.append(hashlib.sha256(found.read_bytes()).hexdigest())
-                break
-    return digests
+    return folders
+
+
+def _find_library(name: str, folders: Sequence[Path]) -> Path | None:
+    """Find lib<name>.so, else lib<name>.a, in the first folder that has one."""
+    for folder in folders:
+        for candidate in (f"lib{name}.so", f"lib{name}.a"):
+            if (folder / candidate).is_file():
+                return folder / candidate
+    return None
+
+
+def _searched_libraries(args: Sequence[str]) -> list[str]:
+    """Digest the library each ``-l`` names in the ``-L`` folders, if found."""
+    folders = _search_folders(args)
+    found = (
+        _find_library(arg[2:], folders)
+        for arg in args
+        if arg.startswith("-l") and arg != "-l"
+    )
+    return [
+        hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in found
+        if path is not None
+    ]
 
 
 def _linker_identity(args: Sequence[str]) -> str:
