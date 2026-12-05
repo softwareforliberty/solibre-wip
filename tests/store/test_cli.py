@@ -3,16 +3,13 @@
 # Covers: shared-store R12
 from __future__ import annotations
 
-import subprocess
 import sys
-import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from tools.store import main
-
-ROOT = Path(__file__).resolve().parents[2]
 
 
 def run_main(store: Path, *args: str) -> int:
@@ -42,17 +39,14 @@ def test_lock_fails_with_127_for_a_command_that_does_not_exist(
 
 @pytest.mark.subprocess
 def test_two_locks_of_one_name_run_their_commands_one_after_the_other(
-    tmp_path: Path,
+    tmp_path: Path, run_staggered: Callable[[Sequence[str]], tuple[int, int]]
 ) -> None:
     log = tmp_path / "log"
     script = f"echo start >>{log}; sleep 0.4; echo end >>{log}"
     command = [sys.executable, "-m", "tools.store", "--store", str(tmp_path)]
     command += ["lock", "n", "--", "sh", "-c", script]
 
-    first = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    time.sleep(0.1)
-    second = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    assert (first.wait(), second.wait()) == (0, 0)
+    assert run_staggered(command) == (0, 0)
 
     assert log.read_text(encoding="utf-8").split() == ["start", "end"] * 2
 

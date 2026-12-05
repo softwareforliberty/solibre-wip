@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -90,16 +91,24 @@ def usage_error(
     return check
 
 
+def _run_two(command: Sequence[str], gap: float) -> tuple[int, int]:
+    """Start a command twice, ``gap`` seconds apart, and wait for both."""
+    first = subprocess.Popen(command, cwd=_ROOT)  # noqa: S603 - fixed arguments
+    time.sleep(gap)
+    second = subprocess.Popen(command, cwd=_ROOT)  # noqa: S603 - fixed arguments
+    return first.wait(), second.wait()
+
+
 @pytest.fixture
 def run_twice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[Sequence[str]], tuple[int, int]]:
     """Return a function that runs a command twice at once, slowly."""
     monkeypatch.setenv("STUB_SLEEP", "1")
+    return lambda command: _run_two(command, 0)
 
-    def run(command: Sequence[str]) -> tuple[int, int]:
-        first = subprocess.Popen(command, cwd=_ROOT)  # noqa: S603 - fixed arguments
-        second = subprocess.Popen(command, cwd=_ROOT)  # noqa: S603 - fixed arguments
-        return first.wait(), second.wait()
 
-    return run
+@pytest.fixture
+def run_staggered() -> Callable[[Sequence[str]], tuple[int, int]]:
+    """Return a function that starts a command twice, 0.1 s apart, and waits."""
+    return lambda command: _run_two(command, 0.1)

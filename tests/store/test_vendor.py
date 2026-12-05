@@ -6,7 +6,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import threading
-import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -118,18 +118,14 @@ def test_the_next_fill_after_a_failed_one_starts_from_empty(tmp_path: Path) -> N
 
 @pytest.mark.subprocess
 def test_two_fills_of_one_folder_at_once_run_the_command_once_and_both_succeed(
-    tmp_path: Path,
+    tmp_path: Path, run_staggered: Callable[[Sequence[str]], tuple[int, int]]
 ) -> None:
     log = tmp_path / "log"
     script = f'echo run >>{log}; sleep 0.4; echo x >"$VENDOR_SRC/f"'
     command = [sys.executable, "-m", "tools.store", "--store", str(tmp_path / "s")]
     command += ["vendor", "fill", KERNEL, "--", "sh", "-c", script]
 
-    first = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-    time.sleep(0.1)
-    second = subprocess.Popen(command, cwd=ROOT)  # noqa: S603 - fixed arguments
-
-    assert (first.wait(), second.wait()) == (0, 0)
+    assert run_staggered(command) == (0, 0)
     assert log.read_text(encoding="utf-8").split() == ["run"]
     assert (tmp_path / "s" / "vendor" / KERNEL / "f").is_file()
 
