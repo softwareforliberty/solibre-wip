@@ -36,7 +36,7 @@ options_of() {
   : >"${fake}/log"
   run_inst "instance::open command && instance::step ${kind} $* -- true"
   [[ "${status}" -eq 0 ]]
-  exec_line="$(logged "exec ${container} ${sandbox} run ")"
+  exec_line="$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind ${kind} ")"
   [[ "$(wc -l <<<"${exec_line}")" -eq 1 ]]
   line="${exec_line#*--tree checkout }"
   printf '%s\n' "${line% -- true}"

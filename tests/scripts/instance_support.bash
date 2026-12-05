@@ -142,7 +142,11 @@ case "$1" in
       ls)
         for folder in "${state}"/c/*; do
           [[ -d "${folder}" ]] || continue
-          printf 'container %s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.root" 2>/dev/null)"
+          if [[ "$*" == *"{{.Image}}"* ]]; then
+            cat "${folder}/image"
+          else
+            printf 'container %s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.root" 2>/dev/null)"
+          fi
         done
         ;;
       *) exit 2 ;;
@@ -163,7 +167,11 @@ case "$1" in
       ls)
         for folder in "${state}"/v/*; do
           [[ -d "${folder}" ]] || continue
-          printf 'volume %s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.root" 2>/dev/null)"
+          if [[ "$*" == *"org.solibre.seed"* ]]; then
+            printf '%s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.seed" 2>/dev/null)"
+          else
+            printf 'volume %s %s\n' "${folder##*/}" "$(cat "${folder}/label.org.solibre.root" 2>/dev/null)"
+          fi
         done
         ;;
       *) exit 2 ;;
@@ -173,6 +181,20 @@ case "$1" in
     case "$2" in
       inspect) shift 2; inspect i "$@" ;;
       save) printf 'saved %s\n' "$3" ;;
+      ls)
+        # The tags that match the reference filter, one a line.
+        pattern="${*#*reference=}"
+        for folder in "${state}"/i/*; do
+          [[ -d "${folder}" ]] || continue
+          # shellcheck disable=SC2053 # The filter is a glob.
+          [[ "${folder##*/}" == ${pattern%% *} ]] && printf '%s\n' "${folder##*/}"
+        done
+        ;;
+      rm)
+        [[ -d "${state}/i/$3" ]] || exit 1
+        [[ " ${FAKE_IMAGE_RM_FAILS:-} " != *" $3 "* ]] || exit 1
+        rm -rf "${state}/i/$3"
+        ;;
       *) exit 2 ;;
     esac
     ;;
@@ -184,11 +206,30 @@ case "$1" in
     ;;
   exec)
     case " $* " in *" ${FAKE_EXEC_FAILS:-no such words} "*) exit 1 ;; esac
+    # FAKE_EXIT_ON="<word>=<status>..." ends any exec holding a word with it.
+    for rule in ${FAKE_EXIT_ON:-}; do
+      case " $* " in *" ${rule%%=*} "*) exit "${rule#*=}" ;; esac
+    done
+    # The Store's seed trees: the ones FAKE_SEEDS names and those published.
+    # FAKE_ON_SEED_LIST is a command to run when they are listed.
+    case " $* " in
+      *" seed list "*)
+        [[ -z "${FAKE_ON_SEED_LIST:-}" ]] || eval "${FAKE_ON_SEED_LIST}"
+        { cat "${state}/seeds" 2>/dev/null; printf '%s\n' ${FAKE_SEEDS:-}; } | sort -u | grep -v '^$' || true
+        ;;
+      *" seed publish "*) printf '%s\n' "${*##* }" >>"${state}/seeds" ;;
+      *) ;;
+    esac
+    # The hold on the dev images, as it is when a root file system is staged.
+    if [[ " $* " == *" rootfs stage "* ]]; then
+      ls "${XDG_STATE_HOME}/${NAME_PREFIX}/image" >"${state}/image-holds-at-stage" 2>&1 || true
+    fi
     # What a step reads on its input is kept, as the stdin of the call.
     if [[ " $* " == *" -i "* ]]; then
       cat >"${state}/stdin.$(next_id)"
     fi
     [[ " $* " != *" vendor-in-use "* ]] || printf '%s' "${FAKE_VENDOR_IN_USE:-}"
+    [[ " $* " != *" vendor missing "* ]] || printf '%s' "${FAKE_VENDOR_MISSING:-}"
     # A step's own command is read from the log by the tests, not run.
     if [[ -n "${FAKE_EXEC_STATUS:-}" && " $* " == *" run "* ]]; then exit "${FAKE_EXEC_STATUS}"; fi
     ;;
@@ -211,6 +252,12 @@ tag="${FAKE_TAG}"
 [ -z "${master}" ] || tag="${FAKE_MASTER_TAG}"
 case " $* " in
   *" --print-tag "*) printf '%s\n' "${tag}"; exit 0 ;;
+  *" --amd64-rootfs "*)
+    printf 'build-image %s\n' "$*" >>"${FAKE_DOCKER}/log"
+    if [ -n "${FAKE_ROOTFS_BUILD_FAILS:-}" ]; then printf 'partial\n'; exit 1; fi
+    printf 'ROOTFS\n'
+    exit 0
+    ;;
 esac
 printf 'build-image %s\n' "$*" >>"${FAKE_DOCKER}/log"
 if [ -n "${master}" ] && [ -n "${FAKE_MASTER_BUILD_FAILS:-}" ]; then

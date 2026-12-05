@@ -39,6 +39,7 @@ _instance::set_context() {
   INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
   INSTANCE_VIEW='' INSTANCE_TREE_ARG=checkout
   INSTANCE_TREE_DIR="${INSTANCE_TREE}"
+  INSTANCE_RUN_DIR="${CLEANUP_DIR:-}"
   case "${INSTANCE_KIND}" in
     gate) INSTANCE_VIEW=gate ;;
     audit | check-all)
@@ -48,29 +49,6 @@ _instance::set_context() {
       ;;
     *) ;;
   esac
-}
-
-#######################################
-# Sets INSTANCE_VENDOR to the vendor folders of the tree's pins, each as
-# `<package dir>=<folder>`, as scripts/vendor-folders.sh names them. A gate
-# copy's or child worktree's own pins are its own (R11).
-# Globals:
-#   INSTANCE_SCRIPTS, INSTANCE_TREE_DIR, INSTANCE_VENDOR (set)
-#######################################
-_instance::set_vendor() {
-  local -a dirs=()
-  local get package folder
-  INSTANCE_VENDOR=()
-  for get in "${INSTANCE_TREE_DIR}"/vendor/*/*/get.sh; do
-    [[ -e "${get}" ]] || continue
-    get="${get#"${INSTANCE_TREE_DIR}"/}"
-    dirs+=("${get%/get.sh}")
-  done
-  ((${#dirs[@]} > 0)) || return 0
-  while read -r package folder; do
-    INSTANCE_VENDOR+=("${package}=${folder}")
-  done < <(cd -- "${INSTANCE_TREE_DIR}" \
-    && sh "${INSTANCE_SCRIPTS}/vendor-folders.sh" "${dirs[@]}")
 }
 
 # Prints the work volume folder a hold's name stands for. Arguments: the name.
@@ -183,7 +161,7 @@ _instance::export_handle() {
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_NAME}${_INSTANCE_FIELD}${INSTANCE_KIND}"
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE}${_INSTANCE_FIELD}${INSTANCE_TAG}"
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_SEED}${_INSTANCE_FIELD}${INSTANCE_VIEW}"
-  SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE_ARG}${_INSTANCE_FIELD}${CLEANUP_DIR:-}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE_ARG}${_INSTANCE_FIELD}${INSTANCE_RUN_DIR}"
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${vendor}"
   export SOLIBRE_RUN
 }
@@ -199,7 +177,7 @@ _instance::join() {
   local vendor item
   IFS="${_INSTANCE_FIELD}" read -r INSTANCE_RUN INSTANCE_ROOT INSTANCE_NAME \
     INSTANCE_KIND INSTANCE_TREE INSTANCE_TAG INSTANCE_SEED INSTANCE_VIEW \
-    INSTANCE_TREE_ARG _ vendor <<<"${SOLIBRE_RUN}"
+    INSTANCE_TREE_ARG INSTANCE_RUN_DIR vendor <<<"${SOLIBRE_RUN}"
   INSTANCE_H="${INSTANCE_TAG##*:}"
   INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
   INSTANCE_TREE_DIR="${INSTANCE_TREE}"
@@ -258,6 +236,10 @@ _instance::step() {
     instance::err "step: no step kind ${kind}"
     return 2
   }
+  # The vendor folders are in the store, once a run, before a step sees them.
+  if _instance::kind_has_vendor "${kind}"; then
+    _instance::ensure_vendor || return 1
+  fi
   mapfile -t words <<<"${kind_options}"
   if _instance::kind_has_vendor "${kind}"; then
     for pair in ${INSTANCE_VENDOR[@]+"${INSTANCE_VENDOR[@]}"}; do

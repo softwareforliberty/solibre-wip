@@ -210,7 +210,7 @@ Alternatives considered:
 - **Entry points:** `scripts/lib/instance/instance.bash` and
   `scripts/instance`. Its internals are in `scripts/lib/instance/internal/`
   (`kinds.bash`, `holds.bash`, `lifecycle.bash`, `runs.bash`,
-  `shared.bash`, `calls.bash`), functions `_instance::`.
+  `shared.bash`, `calls.bash`, `vendor.bash`), functions `_instance::`.
 
 ### Step sandbox
 
@@ -1018,3 +1018,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-04 | Docker names | `instance_context` takes a main checkout's `<hash6>` from a new `checkout-suffix.sh --hash`, so the rule has one owner | architecture-reviewer 2, design round 7 |
 | 2026-12-04 | Docker names, Boundary types, flow 11 | The root and its label are the resolved path; `make clean` calls `instance remove` before removing `build/` | spec-reviewer 1 and 2, spec round 11 |
 | 2026-12-04 | Instance (`shared`, `scan_image`, close), Step sandbox (`end-run`) | A shell's shared calls run in the cgroup of its own hold id, not the run's, so a joined command's calls end with it; `instance::shared` also takes `--stdin` and `--store-writer`; `end-run` removes `/var/tmp/solibre/<id>`, which is how close and reaping remove the shared scratch folders; the shared functions are in `internal/calls.bash` | Building batch 5 (the joined commands of a run are not the run's owner) |
+| 2026-12-04 | Instance (flow 7, Run handle) | The vendor fill's marker is in the owner's host folder, which the Run handle carries to commands that join; the fill is in `internal/vendor.bash` | Building batch 5 |

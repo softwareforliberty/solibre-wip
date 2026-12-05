@@ -13,6 +13,8 @@
 # Where the shared scratch folders are in the shared container: a folder per
 # id of a shell, a folder per call below it.
 readonly _INSTANCE_SHARED_ROOT=/var/tmp/solibre
+# Where the shared container mounts the store, which only tools/store writes.
+STORE=/store
 # The image's Python, which runs tools/store.
 readonly _INSTANCE_PYTHON=/opt/solibre-python/bin/python
 

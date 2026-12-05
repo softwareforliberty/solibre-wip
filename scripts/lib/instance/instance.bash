@@ -35,6 +35,8 @@ source "${_INSTANCE_LIB}/internal/shared.bash"
 source "${_INSTANCE_LIB}/internal/runs.bash"
 # shellcheck source=scripts/lib/instance/internal/calls.bash
 source "${_INSTANCE_LIB}/internal/calls.bash"
+# shellcheck source=scripts/lib/instance/internal/vendor.bash
+source "${_INSTANCE_LIB}/internal/vendor.bash"
 
 # What open sets, for the steps that follow: the context (the checkout's root,
 # name and container, the kind of tree and its folder), the image, the seed,
@@ -42,7 +44,7 @@ source "${_INSTANCE_LIB}/internal/calls.bash"
 # folders as <package dir>=<folder>).
 INSTANCE_ROOT='' INSTANCE_NAME='' INSTANCE_KIND='' INSTANCE_TREE=''
 INSTANCE_TREE_DIR='' INSTANCE_CONTAINER='' INSTANCE_TAG='' INSTANCE_H=''
-INSTANCE_SEED='' INSTANCE_RUN='' INSTANCE_VIEW=''
+INSTANCE_SEED='' INSTANCE_RUN='' INSTANCE_VIEW='' INSTANCE_RUN_DIR=''
 INSTANCE_TREE_ARG=checkout
 declare -a INSTANCE_VENDOR=()
 # The id this shell's holds are keyed by: its pid and the time it opened.
