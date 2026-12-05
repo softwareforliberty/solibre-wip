@@ -29,7 +29,8 @@ setup() {
   main_checkout="${BATS_TEST_TMPDIR}/main"
   git init -q "${main_checkout}"
   mkdir "${main_checkout}/scripts"
-  cp "${repo}/scripts/checkout-suffix.sh" "${main_checkout}/scripts/"
+  cp "${repo}/scripts/checkout-suffix.sh" "${repo}/scripts/instance-name.sh" \
+    "${main_checkout}/scripts/"
   git -C "${main_checkout}" add scripts
   git -C "${main_checkout}" -c user.name=t -c user.email=t@t.invalid \
     -c commit.gpgsign=false commit -q -m scripts
@@ -72,20 +73,16 @@ setup() {
 }
 
 # Covers: two-instances R32
-@test "in a child worktree its tidy-cache list is dropped and instance remove is asked, which there only empties its view" {
+@test "in a child worktree its view is emptied, and nothing is asked of the shared instance, which could build an image" {
   mkdir -p "${main_checkout}/.vibes/task"
   git -C "${main_checkout}" worktree add -q --detach \
     "${main_checkout}/.vibes/task/audit"
   cd "${main_checkout}/.vibes/task/audit"
-  child_own="$(sh "${repo}/scripts/checkout-suffix.sh" "${PWD}")"
 
   run main
 
   [[ "${status}" -eq 0 ]]
-  mapfile -t lines <"${calls}"
-  [[ "${#lines[@]}" -eq 2 ]]
-  [[ "${lines[0]}" == "shared scripts -- env TIDY_CACHE=${STORE}/tidy-cache sh scripts/tidy-cache-owners.sh drop ${child_own#-}" ]]
-  [[ "${lines[1]}" == remove ]]
+  [[ "$(cat "${calls}")" == empty-view ]]
 }
 
 # Covers: two-instances R32

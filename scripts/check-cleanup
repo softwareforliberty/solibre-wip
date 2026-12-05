@@ -39,11 +39,31 @@ drop_tidy_owner() {
     "${1#-}" >/dev/null
 }
 
+# Succeeds in a child worktree, whose instance is its parent checkout's:
+# instance-name.sh, which owns what maps a folder to an instance, says it is
+# an audit or check-all tree.
+is_child_worktree() {
+  local kind
+  kind="$(
+    INSTANCE_SCRIPTS=scripts
+    # shellcheck source=scripts/instance-name.sh
+    . scripts/instance-name.sh
+    instance_context "${PWD}" | sed -n 3p
+  )"
+  [[ "${kind}" == audit || "${kind}" == check-all ]]
+}
+
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   local own checkout=''
   own="$(sh scripts/checkout-suffix.sh)"
   [[ -n "${own}" ]] || return 0
+  # A child worktree has no list or instance of its own to remove, and asking
+  # the shared instance for one could build an image: it empties its view.
+  if is_child_worktree; then
+    instance_command empty-view
+    return
+  fi
   if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
     checkout="$(sh scripts/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
     [[ "${own}" != "${checkout}" ]] || return 0
