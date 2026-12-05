@@ -178,8 +178,10 @@ CODE
 
 # Covers: shared-tidy-cache R1
 @test "the gate's clang-tidy cache is the shared volume's" {
-  # shellcheck disable=SC2016 # The inner shell expands these.
-  run env -u TIDY_CACHE bash -c 'source "$1" && echo "${TIDY_CACHE}"' bash "${repo}/scripts/check"
+  # A script file, not `bash -c`: under kcov `set -u` fails the `source` there.
+  # shellcheck disable=SC2016 # The script's shell expands these.
+  printf '%s\n' 'source "$1" && echo "${TIDY_CACHE}"' >"${BATS_TEST_TMPDIR}/tidy.sh"
+  run env -u TIDY_CACHE bash "${BATS_TEST_TMPDIR}/tidy.sh" "${repo}/scripts/check"
   [[ "${output}" == /tidy-cache ]]
 }
 

@@ -978,8 +978,11 @@ SETPRIV
       "${work}" "${work}" >"${work}/programs/device-helper-folder/${name}"
     chmod +x "${work}/programs/device-helper-folder/${name}"
   done
-  # shellcheck disable=SC1090
-  run bash -c 'source "$1" && sh -c "${DEVICE_FOLDER_TESTS}" sh "$2" "${@:3}"' _ \
+  # A script file, not `bash -c`: under kcov `set -u` fails the `source` there.
+  # shellcheck disable=SC2016 # The script's shell expands these.
+  printf '%s\n' 'source "$1" && sh -c "${DEVICE_FOLDER_TESTS}" sh "$2" "${@:3}"' \
+    >"${work}/folder-run.sh"
+  run bash "${work}/folder-run.sh" \
     "${audit}" "${work}/programs" device-helper-folder/test_bad device-helper-folder/test_ok
   [[ "${status}" -eq 1 ]]
   [[ "$(wc -l <"${work}/ran")" -eq 2 ]]
@@ -1272,7 +1275,10 @@ open run --audit" ]]
 # Covers: two-instances R26
 @test "a command of scan-dev-image opens a command, not a run" {
   mkdir -p "${work}/repo/config"
-  run bash -c "cd '${work}/repo' && PATH='${work}/bin':\$PATH && source '${audit}' && source '${work}/fake.bash' && start_run command"
+  # A script file, not `bash -c`: under kcov `set -u` fails the `source` there.
+  printf '%s\n' "cd '${work}/repo' && PATH='${work}/bin':\$PATH && source '${audit}' && source '${work}/fake.bash' && start_run command" \
+    >"${work}/start-run.sh"
+  run bash "${work}/start-run.sh"
   [[ "${status}" -eq 0 ]]
   [[ "$(cat "${LOG}")" == "floor
 open command" ]]

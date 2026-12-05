@@ -25,10 +25,10 @@ setup() {
 # Runs a script in the checkout that has sourced the gate, with its own pid
 # and run id written down, as a bats run, stdout and stderr apart.
 gate_script() {
-  run --separate-stderr bash -c "set -uo pipefail
+  run --separate-stderr bash "$(script_file "set -uo pipefail
 cd '${checkout}'
 source '${scripts}/check'
-$1"
+$1")"
 }
 
 # Starts a gate script in the background that opens its run, writes its pid and
@@ -36,16 +36,16 @@ $1"
 # Arguments:
 #   A name for its files.
 gate_holder() {
-  (
-    cd "${checkout}" && bash -c "set -uo pipefail
+  local file
+  file="$(script_file "set -uo pipefail
 source '${scripts}/check'
 instance::open run || exit 1
 echo \"\$\$\" >'${work}/$1.pid'
 echo \"\${INSTANCE_RUN}\" >'${work}/$1.run'
 touch '${work}/$1.up'
-for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done" \
-      >"${work}/$1.out" 2>"${work}/$1.err"
-  ) &
+for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done")"
+  (cd "${checkout}" && bash "${file}") \
+    >"${work}/$1.out" 2>"${work}/$1.err" &
   for _ in {1..600}; do
     [[ -e "${work}/$1.up" ]] && break
     sleep 0.05
@@ -64,12 +64,12 @@ for _ in {1..600}; do [[ -e '${work}/go' ]] && break; sleep 0.05; done" \
     python3 -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 os.chdir(sys.argv[1])
-os.execvp("bash", ["bash", "-c", sys.argv[2]])' "${checkout}" "set -uo pipefail
+os.execvp("bash", ["bash", sys.argv[2]])' "${checkout}" "$(script_file "set -uo pipefail
 source '${scripts}/check'
 instance::open run || exit 1
 echo \"\${INSTANCE_RUN}\" >'${work}/run.id'
 touch '${work}/up'
-sleep 30" &
+sleep 30")" &
     pid=$!
     for _ in {1..600}; do
       [[ -e "${work}/up" ]] && break

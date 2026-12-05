@@ -289,9 +289,25 @@ BUILDER
 # Arguments:
 #   The script's text.
 inst() {
-  (cd "${checkout}" && bash -c "set -uo pipefail
+  local file
+  file="$(script_file "set -uo pipefail
 source '${scripts}/lib/instance/instance.bash'
-$1")
+$1")"
+  (cd "${checkout}" && bash "${file}")
+}
+
+# Writes a script of Bash to a file in the test's work folder and prints its
+# path. A script run from a file, not from bash -c, has a BASH_SOURCE, which
+# kcov's trace reads at each line and which set -u refuses when it is unset.
+# The file is called bash, as a script of bash -c is by its $0, which a hold
+# records as the name of its holder.
+# Arguments:
+#   The script's text.
+script_file() {
+  local file
+  file="$(mktemp -d "${work}/script.XXXXXX")/bash"
+  printf '%s\n' "$1" >"${file}"
+  printf '%s\n' "${file}"
 }
 
 # Runs a script as inst does, as a bats run, with stdout and stderr apart.
