@@ -313,8 +313,8 @@ rule_regex() {
     store-entry) printf 'tools[./]store[./][A-Za-z_]' ;;
     # No script spells a Subpath mount, as Instance gives the steps their vendor
     # folders (two-instances R11), and only scripts/vendor-folders.sh forms a
-    # folder's name (shared-store R10); only scripts/migrate-store spells the
-    # start of a vendor volume's name, which no checkout keeps now.
+    # folder's name (shared-store R10); no file spells the start of a vendor
+    # volume's name, which no checkout keeps now.
     vendor-folder-name) printf 'volume-subpath=|myfoss-os-vendor-' ;;
     # tools/store/key.py is pure (shared-store R17): it imports only what
     # hashes and describes types, so a key can't depend on the machine.
@@ -504,14 +504,8 @@ rule_allowed() {
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
       esac
       ;;
-    # The old volumes' names in the migration script, and a comment anywhere
-    # else: no file spells a Subpath mount.
-    vendor-folder-name)
-      case "$2" in
-        */migrate-store) printf '^[^:]*:[0-9]+:.*myfoss-os-vendor-' ;;
-        *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
-      esac
-      ;;
+    # A comment anywhere: no file spells a Subpath mount.
+    vendor-folder-name) printf '%s' "${COMMENT_LINE}" ;;
     # Instance's lifecycle file, and a comment anywhere else.
     docker-create)
       case "$2" in

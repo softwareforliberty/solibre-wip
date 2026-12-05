@@ -459,7 +459,7 @@ spec_part() {
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: shared-store R41
-@test "the several-checkouts section names the run and tree volumes, the store, the floor, the cap, make trim-store and scripts/migrate-store, and drops ccache and seeding" {
+@test "the several-checkouts section names the run and tree volumes, the store, the floor, the cap, make trim-store, and drops ccache and seeding" {
   local section
   section="$(sed -n '/^## Several checkouts at once/,/^## /p' README.md | tr '\n' ' ' | tr -s ' ')"
 
@@ -470,7 +470,7 @@ spec_part() {
   [[ "${section}" == *'60 GB'* && "${section}" == *'SOLIBRE_DISK_FLOOR_GB'* ]]
   [[ "${section}" == *'50 GB'* && "${section}" == *'SOLIBRE_STORE_CAP_GB'* ]]
   [[ "${section}" == *'make trim-store'* ]]
-  [[ "${section}" == *'scripts/migrate-store'* ]]
+  [[ "${section}" != *'migrate-store'* ]]
   [[ "${section}" != *ccache* ]]
   [[ "${section}" != *seed* ]]
   [[ "${section}" != *'3.8 GB'* ]]

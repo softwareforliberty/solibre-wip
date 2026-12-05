@@ -258,21 +258,14 @@ every checkout.
   the free space of the host disk and of Docker's, and refuses, with `disk
   floor: <n> GB free on <place>, under the floor of <m> GB`, below a floor of
   60 GB; `SOLIBRE_DISK_FLOOR_GB` sets it in whole GB and `0` turns it off.
-  `make clean`, `make prune-checkouts`, `make trim-store` and
-  `scripts/migrate-store` never check it, so space can always be freed.
+  `make clean`, `make prune-checkouts` and `make trim-store` never check it,
+  so space can always be freed.
 - **The store's cap.** The store's entries are capped at 50 GB, set in whole GB
   by `SOLIBRE_STORE_CAP_GB`. The gate's tests, `scripts/test-one`'s programs,
   the audit's mutation tests and `make trim-store` trim an over-full store to
   90% of its cap, oldest use first, never an entry used in the last hour. The
   vendor folders and `tidy-cache/` are neither counted nor trimmed; `make
   prune-checkouts` removes a vendor folder once no checkout pins it.
-- **Leftovers of the old layout.** `scripts/migrate-store` lists the volumes
-  that the layout before the store left on this Docker, with their sizes, and
-  removes nothing; `scripts/migrate-store --remove` removes this checkout's
-  vendor volumes and the volumes by pin, and `--remove --other-checkouts` also
-  other checkouts' vendor volumes, the old compiler cache's volume and the
-  old clang-tidy cache's, whose files it copies into the store's `tidy-cache/`
-  first.
 - **Memory.** Several kernel builds, or several QEMU guests of 2 GB each, at
   once can exhaust the memory of Docker Desktop's VM.
 

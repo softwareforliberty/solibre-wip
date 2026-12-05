@@ -874,9 +874,9 @@ fragment_rules() {
 }
 
 # Covers: parallel-checkouts R16, Q3; shared-store R4, R7
-@test "only the pruner, the migration, the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
+@test "only the pruner, the cleanup library and the image builder run a command that removes an image or a volume, and no Makefile line does" {
   run grep -rnE 'docker (volume|image) rm|docker rmi|image rm|volume rm' scripts \
-    --exclude=prune-checkouts.sh --exclude=migrate-store --exclude=cleanup.sh \
+    --exclude=prune-checkouts.sh --exclude=cleanup.sh \
     --exclude=build-image.sh --exclude=lifecycle.bash --exclude-dir=breaches
   [[ "${status}" -eq 1 ]]
 
@@ -1932,11 +1932,11 @@ check_line_at() {
 }
 
 # Covers: shared-store R10
-@test "vendor-folder-name lets only migrate-store spell the old vendor volumes' names" {
+@test "vendor-folder-name lets no file spell the old vendor volumes' names" {
   mkdir -p "${work}/scripts"
   printf "PREFIX='myfoss-os-vendor-'\n" >"${work}/scripts/migrate-store"
   run scripts/check-lines.sh vendor-folder-name "${work}/scripts/migrate-store"
-  [[ "${status}" -eq 0 ]]
+  [[ "${status}" -eq 1 ]]
   printf "PREFIX='myfoss-os-vendor-'\n" >"${work}/scripts/vendor-folders.sh"
   run scripts/check-lines.sh vendor-folder-name "${work}/scripts/vendor-folders.sh"
   [[ "${status}" -eq 1 ]]
@@ -2337,7 +2337,6 @@ RULES
   done <<'LISTS'
 DOCKER_UNTIL docker-call
 DOCKER_EXEC_UNTIL docker-exec
-VENDOR_NAME_UNTIL vendor-folder-name
 OLD_NAMES_UNTIL old-names
 LISTS
 }

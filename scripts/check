@@ -140,20 +140,14 @@ readonly BATS_PATHSPEC=(
 # out of its rules' file lists until the batch that converts it removes its
 # line. A breach never patches one of them.
 readonly DOCKER_UNTIL=(
-  ':!scripts/migrate-store'  # two-instances: until converted
   ':!scripts/tree-volume.sh' # two-instances: until converted
 )
 readonly DOCKER_EXEC_UNTIL=(
 )
-readonly VENDOR_NAME_UNTIL=(
-  ':!scripts/migrate-store' # two-instances: until converted
-)
 readonly OLD_NAMES_UNTIL=(
   ':!scripts/container-name.sh'          # two-instances: until converted
-  ':!scripts/migrate-store'              # two-instances: until converted
   ':!tests/scripts/check_copy_tree.bats' # two-instances: until converted
   ':!tests/scripts/container_name.bats'  # two-instances: until converted
-  ':!tests/scripts/migrate_store.bats'   # two-instances: until converted
   ':!tests/scripts/readme.bats'          # two-instances: until converted
 )
 
@@ -1383,8 +1377,7 @@ main() {
   check 'only the store package is its entry point' \
     scripts/check-lines.sh store-entry "${cleanup_files[@]}"
   mapfile -t vendor_name_files < <(files Makefile 'scripts/*' 'tools/*' \
-    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    "${VENDOR_NAME_UNTIL[@]}")
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'no file spells a vendor folder mount' \
     scripts/check-lines.sh vendor-folder-name "${vendor_name_files[@]}"
   boundary_rules
