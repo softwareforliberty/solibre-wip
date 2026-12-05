@@ -136,21 +136,6 @@ readonly BATS_PATHSPEC=(
   '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
 )
 
-# The files the boundary rules of two-instances find breaching today, each left
-# out of its rules' file lists until the batch that converts it removes its
-# line. A breach never patches one of them.
-readonly DOCKER_UNTIL=(
-  ':!scripts/tree-volume.sh' # two-instances: until converted
-)
-readonly DOCKER_EXEC_UNTIL=(
-)
-readonly OLD_NAMES_UNTIL=(
-  ':!scripts/container-name.sh'          # two-instances: until converted
-  ':!tests/scripts/check_copy_tree.bats' # two-instances: until converted
-  ':!tests/scripts/container_name.bats'  # two-instances: until converted
-  ':!tests/scripts/readme.bats'          # two-instances: until converted
-)
-
 # The slow bats files, each with the pathspecs of the files it reads: in a run
 # other than a full one, each runs only when a changed file matches one of
 # them, BATS_IMAGE_PATHS or the bats file itself (R3). Every other bats file
@@ -1089,21 +1074,19 @@ docs_pages() {
 }
 
 # The boundary rules of two-instances (its design's Boundary rules), each a
-# check-lines.sh rule over the files it governs. The files each rule finds
-# breaching today are in the *_UNTIL lists.
+# check-lines.sh rule over the files it governs.
 boundary_rules() {
   local docker_files exec_files shared_files host_files
   local entry_files image_files name_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
-    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    "${DOCKER_UNTIL[@]}")
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance creates or starts a container or volume' \
     scripts/check-lines.sh docker-create "${docker_files[@]}"
   check 'only Instance and the image builder call docker' \
     scripts/check-lines.sh docker-call "${docker_files[@]}"
   mapfile -t exec_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!docker/step-sandbox/*' "${DOCKER_EXEC_UNTIL[@]}")
+    ':!docker/step-sandbox/*')
   check 'only Instance execs into a container' \
     scripts/check-lines.sh docker-exec "${exec_files[@]}"
   mapfile -t shared_files < <(files 'scripts/lib/instance/internal/*')
@@ -1133,7 +1116,7 @@ boundary_rules() {
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats' "${OLD_NAMES_UNTIL[@]}")
+    ':!tests/scripts/check_lines.bats')
   check 'no file spells the old names' \
     scripts/check-lines.sh old-names "${name_files[@]}"
 }

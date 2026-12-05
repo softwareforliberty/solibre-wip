@@ -1998,12 +1998,6 @@ each_line_gives() {
   done
 }
 
-# Prints the files an array of the gate's list names, without their
-# exclusion marks.
-until_files() {
-  bash -c 'source scripts/check; printf "%s\n" "${'"$1"'[@]}"' | sed 's/^:!//'
-}
-
 # Covers: two-instances R5
 @test "docker-create finds a line that runs, creates or starts a container or creates a volume" {
   each_line_gives docker-create scripts/x 1 \
@@ -2321,28 +2315,16 @@ RULES
 }
 
 # Covers: two-instances R5, R33, R35
-@test "each file the gate leaves out of a rule until converted exists and still breaches" {
-  local list rule file
-  while read -r list rule; do
-    while read -r file; do
-      # A list with nothing left to convert has no files.
-      [[ -n "${file}" ]] || continue
-      [[ -f "${file}" ]]
-      run scripts/check-lines.sh "${rule}" "${file}"
-      if [[ "${status}" -ne 1 ]]; then
-        printf '%s no longer breaches %s: remove its exclusion\n' "${file}" "${rule}" >&2
-        return 1
-      fi
-    done < <(until_files "${list}")
-  done <<'LISTS'
-DOCKER_UNTIL docker-call
-DOCKER_EXEC_UNTIL docker-exec
-OLD_NAMES_UNTIL old-names
-LISTS
+@test "the gate leaves no file out of a boundary rule until converted" {
+  run grep -c 'two-instances: until converted\|_UNTIL' scripts/check
+  [[ "${output}" -eq 0 ]]
 }
 
-# Covers: two-instances R5
-@test "every exclusion in the gate's until-converted lists carries the mark" {
-  run bash -c "sed -n '/^readonly [A-Z_]*_UNTIL=(/,/^)/p' scripts/check | grep \"^  ':!\" | grep -vc 'two-instances: until converted'"
-  [[ "${output}" -eq 0 ]]
+# Covers: two-instances R35, R42
+@test "the scripts, tests and Makefile make no name of the old layout" {
+  run grep -rnE -e '-build-obj|-run-[<$]|-tree-[<$]|myfoss-os' Makefile Dockerfile scripts docker tests \
+    --exclude=check-lines.sh --exclude=check_lines.bats --exclude=make_targets.bats \
+    --exclude=prune_checkouts.bats --exclude=readme.bats --exclude-dir=breaches \
+    --exclude-dir=fuzz --exclude-dir=build
+  [[ "${status}" -eq 1 ]]
 }

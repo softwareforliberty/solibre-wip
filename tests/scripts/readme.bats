@@ -314,8 +314,8 @@ setup() {
 }
 
 # Covers: two-instances R39
-@test "the README names no run, tree, short-lived container or old name, and no migrate-store" {
-  run grep -cE 'myfoss-os|[$]S|run volume|tree volume|migrate-store|short-lived' README.md
+@test "the README names no run, tree or short-lived container, and no migrate-store" {
+  run grep -cE '[$]S|-run-<|-tree-<|-build-obj|run volume|tree volume|migrate-store|short-lived' README.md
   [[ "${output}" -eq 0 ]]
 }
 
