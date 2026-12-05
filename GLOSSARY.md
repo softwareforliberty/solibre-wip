@@ -112,8 +112,8 @@ target builds, and test records. An entry is written once and never
 changed; trimming removes the least recently used when the store is over
 its cap. It also holds every other thing checkouts share, which are not
 entries: the vendor folders, the seed trees, the amd64 root filesystems
-`amd64/<h>/` and clang-tidy's cache, `tidy-cache/`. It is the shared
-instance's volume.
+`amd64/<h>/`, the fuzz corpora `fuzz-corpus/<harness>/` and clang-tidy's
+cache, `tidy-cache/`. It is the shared instance's volume.
 _Avoid:_ cache, object cache, ccache
 
 **Target build:**
@@ -182,3 +182,18 @@ _Avoid:_ vendor volume
 
 **Disk floor:**
 The free space, 60 GB unless set, under which a build refuses to start.
+
+**Harness:**
+A libFuzzer program the audit builds to feed generated inputs to one
+parser or decoder, such as `fuzz_parse` or `fuzz_icon`.
+_Avoid:_ fuzzer (for one harness), fuzz target
+
+**Seed corpus:**
+A harness's committed inputs, `tests/<bundle>/fuzz/corpus/<harness>/`,
+written by hand or by `make update-fuzz-seeds`, never by fuzzing.
+
+**Fuzz corpus:**
+A harness's inputs found by fuzzing, the store's `fuzz-corpus/<harness>/`,
+shared by every checkout, grown by each audit that explores the harness
+and written only by `tools/store`. It is not an entry.
+_Avoid:_ fuzz cache, stored corpus

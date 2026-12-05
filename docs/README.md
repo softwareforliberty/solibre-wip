@@ -57,6 +57,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0007 Steps share one container per checkout, sandboxed per step](adr/0007-steps-share-one-container-sandboxed-per-step.md)
 - [0008 Build trees are overlays mounted in the checkout's container](adr/0008-build-trees-are-overlays-mounted-in-the-checkouts-container.md)
 - [0009 Seed trees and amd64 root filesystems live in the store, not as entries](adr/0009-seed-trees-and-amd64-root-filesystems-live-in-the-store.md)
+- [0010 Fuzz corpora live in the store, replaced whole on each merge](adr/0010-fuzz-corpora-live-in-the-store-replaced-whole.md)
 
 ## Specs
 
@@ -71,6 +72,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [display-core](specs/display-core/)
 - [fewer-audit-containers](specs/fewer-audit-containers/) (overtaken by two-instances)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
+- [fuzz-memory](specs/fuzz-memory/)
 - [gate-speed](specs/gate-speed/)
 - [gate-speed-2](specs/gate-speed-2/)
 - [gui-toolchain](specs/gui-toolchain/)
