@@ -149,13 +149,19 @@ reads its results, use it. It joins the ideas
   `build/fuzz-finds/<harness>/` of the checkout audited (a child
   worktree's own), named `crash-`, `timeout-`, `leak-` or `oom-` and the
   SHA-1 of its bytes (source: research/libfuzzer-replay.md); it is never
-  put in a fuzz corpus or a seed corpus. Each harness's folder there is
-  emptied before that harness runs, so it holds only this audit's finds.
+  put in a fuzz corpus or a seed corpus. The folder of each harness that
+  runs is emptied before it runs, so it holds only this audit's finds; a
+  harness that did not build keeps what an earlier audit left there.
 - **R16:** Every harness is built and explored or replayed even when an
   earlier one failed, in the order of the Makefile's `_fuzz`; the check
-  fails when any did.
+  fails when any did. When make or the store cannot be run, or the store
+  answers with an error that is no one harness's corpus (R14), the check
+  prints `fuzz: <reason>` to stderr and fails with exit status 1, with no
+  result lines; the harnesses not yet run stay unrun.
 - **R17:** A failed fuzz check prints the output of each harness that
-  failed, libFuzzer's report included, as a failed check does today.
+  failed, libFuzzer's report included, as a failed check does today. The
+  output of make's build and of the store's merges goes to stderr as they
+  run, so a failed check shows it too.
 - **R22:** A run that fails with no input saved, such as a harness that
   doesn't start, and a harness that doesn't build, each fail the fuzz
   check, with the result lines Interfaces gives.
@@ -163,7 +169,8 @@ reads its results, use it. It joins the ideas
 ### Results
 
 - **R18:** The fuzz check prints one result line per harness, in the
-  order of R16, as Interfaces gives them.
+  order of R16, as Interfaces gives them. The one case that prints no
+  result lines is R16's check-level failure.
 
 ### Documents
 
@@ -316,3 +323,4 @@ None.
 | 2026-12-05 | R11 | An input failing during a merge is not a find: it fails nothing and writes nothing to `build/fuzz-finds/` | spec-reviewer 1 (round 2) |
 | 2026-12-05 | Interfaces | Which result line wins when several apply; only explored and find lines take the over-16-MiB suffix | spec-reviewer 2 (round 2) |
 | 2026-12-05 | R22 | Moved after R17, its id kept | spec-reviewer 3 (round 2) |
+| 2026-12-06 | R15, R16, R17, R18 | A harness that did not build keeps its finds folder; a failure to run make or the store prints `fuzz: <reason>`, no result lines, exit 1; make's and the merges' output goes to stderr as it runs | spec-reviewer 1, 3, 4 (rebuild 1) |

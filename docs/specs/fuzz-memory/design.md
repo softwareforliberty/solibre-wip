@@ -76,12 +76,15 @@ corpora; the rest is easy to change.
   status.
 - **Depends on:** the Makefile's two goals, libFuzzer's command line, and
   the store's command line (`python -m tools.store`), each through one
-  edge module; never a module of `tools/store`.
+  edge module; never a module of `tools/store`. The store edge also spells
+  `-merge=1`'s command, with the fuzzer edge's `RUN_OPTIONS`.
 - **Interface:** `python -m tools.fuzzcheck --store <dir> --commit
   <hash>`, run from `/os`, reading `FUZZ_ALL`, `FUZZ_BUDGET` and
   `FUZZ_TIME` from its environment. Result lines to stdout, in order;
-  each failed harness's captured output (make's or libFuzzer's) to stderr
-  after them. Exit 0 when every harness passed, 1 when any failed, 2 on a
+  each failed harness's captured libFuzzer output to stderr after them;
+  make's build output and the store merges' output go to stderr as they
+  run. When make or the store cannot be run, one `fuzz: <reason>` line on
+  stderr, no result lines and exit 1. Exit 0 when every harness passed, 1 when any failed, 2 on a
   settings error (its message on stderr, before make runs).
   - `core` (pure): `parse_settings(env) -> Settings` (raises
     `SettingsError`); `iso_week(date) -> str`; `pass_texts(build_key,
@@ -363,3 +366,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Fuzz runner (`fuzzer`, entry points), Boundary types | `empty_finds` belongs to the `fuzzer` edge; tests may import `check`; `Run` and `Merge` go to `check` | architecture-reviewer 1, design round 2 |
 | 2026-12-05 | Store fuzz corpora, Fuzz runner (core), Traceability | The 16 MiB cap is `corpora`'s constant `CAP_BYTES`; `fuzz merge` loses `--cap-bytes` and the core its `CAP_BYTES` | architecture-reviewer 3, design round 1 |
 | 2026-12-06 | Fuzz runner (`core`, `check`, edges), Boundary types | The design's interfaces match the built `check` and `core`: `Edges`' calls and the types `check` owns (`Harness`, `Run`, `Merge`, `Result`); `count_inputs` is an edge; `Run` carries the explored run's scratch folder and no log argument; `Merge` has no total; `outcome` takes keyword facts | build 2 differences, builder |
+| 2026-12-06 | Fuzz runner (interface, depends on) | Make's and the merges' output stream to stderr as they run; a make or store failure is one `fuzz:` line with exit 1; the store edge spells the merge's libFuzzer options | architecture-reviewer 1, 2, spec-reviewer 1, 4 (rebuild 1) |
