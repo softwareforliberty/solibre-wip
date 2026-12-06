@@ -435,10 +435,12 @@ gate_shell_files() {
 # Fills the caller's shell_files with the shell files among the given files.
 # Needs the gate container, so it runs after the image is built; a failure to
 # list them says so and fails, rather than leaving a list that checks nothing.
+# Only stdout is the list: the step's stderr, such as a long-step line, goes
+# straight to the terminal.
 shell_files_listed() {
   local listing
-  if ! listing="$(gate_shell_files "$@" 2>&1)"; then
-    printf '%s\ncould not list the shell files\n' "${listing}" >&2
+  if ! listing="$(gate_shell_files "$@")"; then
+    printf 'could not list the shell files\n' >&2
     return 1
   fi
   mapfile -t shell_files <<<"${listing}"
