@@ -21,7 +21,7 @@ refused() {
 
 @test "no command and an unknown one are refused" {
   run "${SANDBOX}"
-  refused 'usage: step-sandbox init|open-view|empty|end-run|run'
+  refused 'usage: step-sandbox init|open-view|empty|end-run|run|log|log-read'
   run "${SANDBOX}" bogus
   refused 'no command bogus'
 }
@@ -40,6 +40,34 @@ refused() {
   refused 'no command'
   run "${SANDBOX}" run --dry-run --run r1 --kind plain --os
   refused 'option --os needs a value'
+}
+
+# Covers: step-log R7, R20
+@test "log refuses a line that is not a time line, before it touches anything" {
+  local line
+  for line in 'hello' '[2026-12-05 10:00:00] begin: x' '[2026-12-05 10:00:00] start:' \
+    '[2026-12-05 10:00:00] ok: x (n s)' '[2026-12-05 10:00:00] ok: x' \
+    '[2026-12-05 10:00:00] ==> x failed (3 s' '[2026-12-05 10:00:00] ==> x failed (-3 s)' \
+    '[26-12-05 10:00:00] start: x' '[2026-12-05 10:00] start: x'; do
+    run "${SANDBOX}" log "${line}"
+    refused "refused log line: not a time line"
+  done
+}
+
+# Covers: step-log R7, R20
+@test "log refuses a line with a newline or a carriage return, one over 4,000 bytes, and no line" {
+  run "${SANDBOX}" log $'[2026-12-05 10:00:00] start: a\nb'
+  refused 'refused log line: newline or carriage return'
+  run "${SANDBOX}" log $'[2026-12-05 10:00:00] start: a\rb'
+  refused 'refused log line: newline or carriage return'
+  local name
+  printf -v name '%*s' 3975 ''
+  run "${SANDBOX}" log "[2026-12-05 10:00:00] start: ${name// /x}"
+  refused 'refused log line: over 4000 bytes'
+  run "${SANDBOX}" log
+  refused 'usage: log <line>'
+  run "${SANDBOX}" log a b
+  refused 'usage: log <line>'
 }
 
 # Covers: two-instances R21

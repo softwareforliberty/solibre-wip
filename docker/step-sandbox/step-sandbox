@@ -19,6 +19,9 @@ readonly NL='
 readonly RUN_DIR=/run/solibre
 readonly CGROUP=/sys/fs/cgroup
 readonly WORK=/work
+CR="$(printf '\r')"
+readonly CR
+readonly LOG_LINE_MAX=4000
 readonly STORE=/store
 readonly STATE="${WORK}/.step-sandbox"
 readonly KINDS=" plain obj make vendor tree store read-only scorer mutation \
@@ -470,6 +473,44 @@ print_dry_run() {
   print_words "$@"
 }
 
+# Succeeds when the argument is made of digits only. Arguments: the text.
+is_number() {
+  case "$1" in
+    '' | *[!0-9]*) return 1 ;;
+    *) ;;
+  esac
+}
+
+# Fails unless the line is a time line: a start line, or an end line with its
+# whole seconds, as the host's step::timed prints them. Arguments: the line.
+check_time_line() {
+  case "$1" in
+    *"${NL}"* | *"${CR}"*) die 'refused log line: newline or carriage return' ;;
+    *) ;;
+  esac
+  [ "$(printf '%s' "$1" | wc -c)" -le "${LOG_LINE_MAX}" ] \
+    || die "refused log line: over ${LOG_LINE_MAX} bytes"
+  _tl_date='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+  _tl_time='[0-9][0-9]:[0-9][0-9]:[0-9][0-9]'
+  # shellcheck disable=SC2295 # The two parts are patterns.
+  _tl_rest="${1#\[${_tl_date} ${_tl_time}\] }"
+  [ "${_tl_rest}" != "$1" ] || die 'refused log line: not a time line'
+  case "${_tl_rest}" in
+    'start: '?*) ;;
+    'ok: '?*' ('*' s)' | '==> '?*' failed ('*' s)')
+      _tl_secs="${_tl_rest%' s)'}"
+      is_number "${_tl_secs##*' ('}" || die 'refused log line: not a time line'
+      ;;
+    *) die 'refused log line: not a time line' ;;
+  esac
+}
+
+# Appends one time line to the step log. Arguments: the line.
+cmd_log() {
+  [ "$#" -eq 1 ] || die 'usage: log <line>'
+  check_time_line "$1"
+}
+
 # Prints the instance's mode, or refuses when init has not run.
 mode() {
   cat "${RUN_DIR}/mode" 2>/dev/null || die 'not initialised: run init first'
@@ -847,7 +888,7 @@ exec "$@"'
 
 main() {
   [ "$#" -gt 0 ] \
-    || die 'usage: step-sandbox init|open-view|empty|end-run|run'
+    || die 'usage: step-sandbox init|open-view|empty|end-run|run|log|log-read'
   _main_cmd=$1
   shift
   case "${_main_cmd}" in
@@ -858,6 +899,7 @@ main() {
     vendor-in-use) cmd_vendor_in_use ;;
     drop) cmd_drop "$@" ;;
     run) cmd_run "$@" ;;
+    log) cmd_log "$@" ;;
     *) die "no command ${_main_cmd}" ;;
   esac
 }
