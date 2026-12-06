@@ -291,3 +291,20 @@ fake_instance() {
   [[ -z "${output}" ]]
   [[ "${stderr}" == 'instance: not running' ]]
 }
+
+# Covers: step-log Q2
+@test "an 8 MiB step log is summarised in at most 10 seconds" {
+  awk 'BEGIN {
+    for (i = 1; i <= 50000; i++) {
+      printf "[2026-12-05 10:00:00] start: step 1.2 %d-%d make make target%d with some arguments\n", i, i, i % 97
+      printf "[2026-12-05 10:00:01] ok: step 1.2 %d-%d make make target%d with some arguments (%d s)\n", i, i, i % 97, i % 13
+    }
+  }' >"${log}"
+  [[ "$(stat -c %s "${log}" 2>/dev/null || stat -f %z "${log}")" -ge 8388608 ]]
+  local began="${SECONDS}"
+
+  run scripts/step-log "${log}"
+
+  [[ "${status}" -eq 0 ]]
+  ((SECONDS - began <= 10))
+}
