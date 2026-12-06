@@ -9,6 +9,7 @@ cap, the trim and the store's size leave ``fuzz-corpus/`` out.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -198,10 +199,13 @@ def _merge_locked(
     old = current(store, harness)
     before = _inputs(old) if old else {}
     if not inputs.is_dir() or not any(inputs.iterdir()):
-        return Merged(added=0, total=len(before), over=False)
+        return Merged(added=0, total=len(before), over=sum(before.values()) > CAP_BYTES)
     with entries.staged(store, f"fuzz-{harness}") as stage:
         if old:
             shutil.copytree(old, stage, dirs_exist_ok=True)
+            # copytree gave the stage its source's age, and trim removes a
+            # stage that is a day old.
+            os.utime(stage)
         _run([*command, "-merge=1", str(stage), str(inputs)])
         if sum(_inputs(stage).values()) <= CAP_BYTES:
             return _settle(store, harness, stage, before)

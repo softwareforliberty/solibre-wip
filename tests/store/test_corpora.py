@@ -1,6 +1,6 @@
 """The store's fuzz corpora: versions behind a link, merged by a command."""
 
-# Covers: fuzz-memory R9, R10, R11, R21
+# Covers: fuzz-memory R9, R10
 from __future__ import annotations
 
 import os
@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ import os
 import shutil
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
@@ -59,6 +61,23 @@ def merge_command(tmp_path: Path) -> list[str]:
     return [sys.executable, str(script)]
 
 
+@pytest.fixture
+def command_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return the file the fake merge logs its arguments to."""
+    log = tmp_path / "log"
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    return log
+
+
+def refusing(code: int, message: str) -> Callable[..., None]:
+    """Return a function that raises an OSError, to stand in for a call."""
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise OSError(code, message)
+
+    return refuse
+
+
 def make_inputs(folder: Path, **files: str) -> Path:
     """Make a folder of inputs: each keyword is a file name and its text."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -76,6 +95,7 @@ def test_a_harness_with_no_corpus_has_no_current_version(tmp_path: Path) -> None
     assert corpora.current(tmp_path / "store", "fuzz_a") is None
 
 
+# Covers: fuzz-memory R13
 def test_the_first_merge_publishes_a_version_and_links_it(
     tmp_path: Path, merge_command: list[str]
 ) -> None:
@@ -92,6 +112,7 @@ def test_the_first_merge_publishes_a_version_and_links_it(
     assert names(corpora.current(store, "fuzz_a")) == ["a", "b"]
 
 
+# Covers: fuzz-memory R11
 def test_a_later_merge_adds_to_the_current_version_and_moves_the_link(
     tmp_path: Path, merge_command: list[str]
 ) -> None:
@@ -111,12 +132,12 @@ def test_a_later_merge_adds_to_the_current_version_and_moves_the_link(
     assert names(first) == ["a"]
 
 
+# Covers: fuzz-memory R11
 def test_the_command_gets_merge_the_stage_then_the_inputs(
-    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, merge_command: list[str], command_log: Path
 ) -> None:
     store = tmp_path / "store"
-    log = tmp_path / "log"
-    monkeypatch.setenv("FAKE_LOG", str(log))
+    log = command_log
     inputs = make_inputs(tmp_path / "in", a="1")
 
     corpora.merge(store, "fuzz_a", inputs, [*merge_command, "-timeout=10"])
@@ -127,12 +148,40 @@ def test_the_command_gets_merge_the_stage_then_the_inputs(
     assert words[3] == str(inputs)
 
 
-def test_an_empty_inputs_folder_runs_no_command_and_publishes_nothing(
+# Covers: fuzz-memory R13
+def test_the_stage_is_new_whatever_the_age_of_the_version_it_copies(
     tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = tmp_path / "store"
-    log = tmp_path / "log"
-    monkeypatch.setenv("FAKE_LOG", str(log))
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "one", a="1"), merge_command)
+    old = time.time() - 10 * 24 * 3600
+    version = corpora.current(store, "fuzz_a")
+    assert version is not None
+    os.utime(version, (old, old))
+    seen = tmp_path / "seen"
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import os, sys\n"
+        "at = sys.argv.index('-merge=1')\n"
+        f"open({str(seen)!r}, 'w').write(str(os.stat(sys.argv[at + 1]).st_mtime))\n",
+        encoding="utf-8",
+    )
+
+    corpora.merge(
+        store,
+        "fuzz_a",
+        make_inputs(tmp_path / "two", b="2"),
+        [sys.executable, str(probe)],
+    )
+
+    assert float(seen.read_text(encoding="utf-8")) > time.time() - 600
+
+
+def test_an_empty_inputs_folder_runs_no_command_and_publishes_nothing(
+    tmp_path: Path, merge_command: list[str], command_log: Path
+) -> None:
+    store = tmp_path / "store"
+    log = command_log
     inputs = make_inputs(tmp_path / "in")
 
     done = corpora.merge(store, "fuzz_a", inputs, merge_command)
@@ -142,6 +191,20 @@ def test_an_empty_inputs_folder_runs_no_command_and_publishes_nothing(
     assert corpora.current(store, "fuzz_a") is None
 
 
+# Covers: fuzz-memory R12
+def test_a_corpus_kept_over_the_cap_is_still_over_when_a_run_adds_nothing(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = tmp_path / "store"
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "one", a="1"), merge_command)
+    monkeypatch.setattr(corpora, "CAP_BYTES", 0)
+
+    done = corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "none"), merge_command)
+
+    assert (done.added, done.total, done.over) == (0, 1, True)
+
+
+# Covers: fuzz-memory R11
 def test_a_merge_that_adds_nothing_keeps_the_current_version(
     tmp_path: Path, merge_command: list[str]
 ) -> None:
@@ -242,10 +305,7 @@ def test_a_copy_that_fails_publishes_nothing(
 ) -> None:
     store, version, inputs = seeded(tmp_path, merge_command)
 
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(shutil, "copytree", refuse)
+    monkeypatch.setattr(shutil, "copytree", refusing(28, "No space left on device"))
 
     with pytest.raises(CorpusError, match="No space left on device"):
         corpora.merge(store, "fuzz_a", inputs, merge_command)
@@ -259,10 +319,7 @@ def test_a_link_that_cannot_move_leaves_no_new_version(
 ) -> None:
     store, version, inputs = seeded(tmp_path, merge_command)
 
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise OSError(30, "Read-only file system")
-
-    monkeypatch.setattr(entries, "replace_link", refuse)
+    monkeypatch.setattr(entries, "replace_link", refusing(30, "Read-only file system"))
 
     with pytest.raises(CorpusError, match="Read-only file system"):
         corpora.merge(store, "fuzz_a", inputs, merge_command)
