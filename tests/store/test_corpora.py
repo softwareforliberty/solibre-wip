@@ -39,8 +39,12 @@ if log:
 args = sys.argv[1:]
 at = args.index("-merge=1")
 first = Path(args[at + 1])
+keep = os.environ.get("FAKE_KEEP")
 for other in args[at + 2 :]:
+    minimising = keep is not None and Path(other).parent.name == "stage"
     for path in sorted(Path(other).iterdir()):
+        if minimising and path.name not in keep.split(","):
+            continue
         if not (first / path.name).exists():
             shutil.copy(path, first / path.name)
 """
@@ -285,3 +289,66 @@ def test_a_merge_killed_by_sigterm_leaves_the_corpus_and_no_stage(
 
     assert process.wait(timeout=20) == 143
     assert_kept(store, version)
+
+
+def over_cap(
+    tmp_path: Path,
+    command: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    cap: int,
+    keep: str,
+) -> tuple[Path, corpora.Merged]:
+    """Merge three 10-byte inputs under a cap, where a minimisation keeps some."""
+    store = tmp_path / "store"
+    log = tmp_path / "log"
+    monkeypatch.setattr(corpora, "CAP_BYTES", cap)
+    monkeypatch.setenv("FAKE_KEEP", keep)
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    inputs = make_inputs(tmp_path / "in", a="a" * 10, b="b" * 10, c="c" * 10)
+    return store, corpora.merge(store, "fuzz_a", inputs, command)
+
+
+def merges_run(tmp_path: Path) -> int:
+    return len((tmp_path / "log").read_text(encoding="utf-8").splitlines())
+
+
+# Covers: fuzz-memory R12, Q2
+def test_the_cap_is_16_mib() -> None:
+    assert corpora.CAP_BYTES == 16 * 1024 * 1024
+
+
+# Covers: fuzz-memory R12, Q2
+def test_a_corpus_over_the_cap_is_minimised_by_a_second_merge(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, done = over_cap(tmp_path, merge_command, monkeypatch, cap=25, keep="a,b")
+
+    assert (done.added, done.total, done.over) == (2, 2, False)
+    assert names(corpora.current(store, "fuzz_a")) == ["a", "b"]
+    first, second = (tmp_path / "log").read_text(encoding="utf-8").splitlines()
+    stage = first.split()[1]
+    assert second.split()[:1] == ["-merge=1"]
+    assert second.split()[2] == stage
+    assert second.split()[1] != stage
+    assert list((store / "stage").iterdir()) == []
+
+
+# Covers: fuzz-memory R12, Q2
+def test_a_corpus_still_over_the_cap_is_kept_as_minimised_and_flagged(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, done = over_cap(tmp_path, merge_command, monkeypatch, cap=15, keep="a,b")
+
+    assert (done.added, done.total, done.over) == (2, 2, True)
+    assert names(corpora.current(store, "fuzz_a")) == ["a", "b"]
+
+
+# Covers: fuzz-memory R12, Q2
+def test_a_corpus_exactly_at_the_cap_is_not_minimised(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, done = over_cap(tmp_path, merge_command, monkeypatch, cap=30, keep="a")
+
+    assert (done.added, done.total, done.over) == (3, 3, False)
+    assert merges_run(tmp_path) == 1
+    assert names(corpora.current(store, "fuzz_a")) == ["a", "b", "c"]

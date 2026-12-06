@@ -23,6 +23,7 @@ from tools.store.errors import CorpusError, StoreError
 
 CORPUS_FOLDER = "fuzz-corpus"
 VERSIONS = ".versions"
+CAP_BYTES = 16 * 1024 * 1024
 _HARNESS = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
 
 
@@ -63,8 +64,11 @@ def current(store: Path, harness: str) -> Path | None:
     return link.resolve() if link.is_dir() else None
 
 
-def _count(folder: Path) -> int:
-    return sum(1 for path in folder.iterdir() if path.is_file())
+def _inputs(folder: Path) -> dict[str, int]:
+    """Return the names of a folder's files and their sizes."""
+    return {
+        path.name: path.stat().st_size for path in folder.iterdir() if path.is_file()
+    }
 
 
 def _run(command: Sequence[str]) -> None:
@@ -135,19 +139,32 @@ def merge(store: Path, harness: str, inputs: Path, command: Sequence[str]) -> Me
         raise CorpusError(f"could not merge {harness}'s corpus: {reason}") from err
 
 
+def _settle(store: Path, harness: str, final: Path, before: dict[str, int]) -> Merged:
+    """Publish the finished stage unless it holds what the corpus did."""
+    after = _inputs(final)
+    if after.keys() != before.keys():
+        _publish(store, harness, final)
+    return Merged(
+        added=len(after.keys() - before.keys()),
+        total=len(after),
+        over=sum(after.values()) > CAP_BYTES,
+    )
+
+
 def _merge_locked(
     store: Path, harness: str, inputs: Path, command: Sequence[str]
 ) -> Merged:
     old = current(store, harness)
-    before = _count(old) if old else 0
+    before = _inputs(old) if old else {}
     if not inputs.is_dir() or not any(inputs.iterdir()):
-        return Merged(added=0, total=before, over=False)
+        return Merged(added=0, total=len(before), over=False)
     with entries.staged(store, f"fuzz-{harness}") as stage:
         if old:
             shutil.copytree(old, stage, dirs_exist_ok=True)
         _run([*command, "-merge=1", str(stage), str(inputs)])
-        total = _count(stage)
-        if total == before:
-            return Merged(added=0, total=total, over=False)
-        _publish(store, harness, stage)
-    return Merged(added=total - before, total=total, over=False)
+        if sum(_inputs(stage).values()) <= CAP_BYTES:
+            return _settle(store, harness, stage, before)
+        # A merge into an empty folder keeps the inputs that add coverage.
+        with entries.staged(store, f"fuzz-{harness}-min") as second:
+            _run([*command, "-merge=1", str(second), str(stage)])
+            return _settle(store, harness, second, before)

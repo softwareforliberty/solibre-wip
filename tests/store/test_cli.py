@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.store import main
+from tools.store import corpora, main
 
 
 def run_main(store: Path, *args: str) -> int:
@@ -172,3 +172,29 @@ def test_a_failed_fuzz_merge_returns_1_with_the_reason(
     assert capsys.readouterr().err == (
         "store: could not merge fuzz_a's corpus: the command exited with status 4\n"
     )
+
+
+# Covers: fuzz-memory R12
+def test_fuzz_merge_prints_over_1_for_a_corpus_still_over_the_cap(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(corpora, "CAP_BYTES", 1)
+    inputs = tmp_path / "in"
+    inputs.mkdir()
+    (inputs / "a").write_text("12", encoding="utf-8")
+    copy = (
+        "import pathlib, shutil, sys\n"
+        "for each in pathlib.Path(sys.argv[-1]).iterdir():\n"
+        "    shutil.copy(each, sys.argv[-2])\n"
+    )
+
+    status = run_main(
+        tmp_path / "store",
+        "fuzz", "merge", "fuzz_a", "--inputs", str(inputs), "--",
+        sys.executable, "-c", copy,
+    )  # fmt: skip
+
+    assert status == 0
+    assert capsys.readouterr().out == "added 1 inputs 1 over 1\n"
