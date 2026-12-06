@@ -86,27 +86,37 @@ corpora; the rest is easy to change.
   - `core` (pure): `parse_settings(env) -> Settings` (raises
     `SettingsError`); `iso_week(date) -> str`; `pass_texts(build_key,
     seed_names, week) -> list[str]`; `seconds(settings, explored) -> int`;
-    `outcome(...) -> Outcome` with spec Interfaces' precedence;
-    `result_line(harness, outcome) -> str`; `records_pass(outcome,
-    seconds) -> bool`; the constants `RUN_OPTIONS` (`-timeout=10`),
-    `MIN_PASS_SECONDS` (60) and `DEFAULT_BUDGET` (600).
+    `outcome(...) -> Outcome`, taking the facts of a run as keywords, with
+    spec Interfaces' precedence; `result_line(harness, outcome) -> str`;
+    `records_pass(outcome, seconds) -> bool`; the types `Settings`,
+    `Outcome` and `Kind` (its six kinds); the constants `RUN_OPTIONS`
+    (`("-timeout=10",)`), `MIN_PASS_SECONDS` (60, also R5's floor) and
+    `DEFAULT_BUDGET` (600).
   - `check` (command): `run_check(settings, week, commit, harnesses,
     built, edges) -> list[Result]`, the flow (flows 3 to 7): choosing,
     timing, emptying each finds folder, running, merging after every
     explored run, recording, and going on after a failed harness. It
     touches nothing itself: `edges` is a small `Edges` protocol, owned
-    here, of the calls it makes (`pass_key`, `passed_commit`,
-    `record_pass`, `corpus`, `empty_finds`, `explore`, `replay`,
-    `merge`), which the edge modules implement. Each `Result` holds the
-    harness's `Outcome`, its line and its log path.
+    here, of the calls it makes (`pass_key(harness, week)`,
+    `passed_commit(key)`, `record_pass(key, commit)`, `corpus(name)`,
+    `count_inputs(folders)`, `empty_finds(name)`, `explore(harness,
+    seconds, folders, finds)`, `replay(harness, folders, finds)`,
+    `merge(harness, inputs)`), which the edge modules implement. `check`
+    also owns the types the edges exchange with it: `Harness`, `Run`,
+    `Merge` and `Result`, whose `Outcome` is `core`'s, with its line and
+    its log path.
   - `make` (edge): `harnesses() -> list[Harness]`, `build(list_file) ->
-    set[str]`.
-  - `fuzzer` (edge): `empty_finds(harness) -> Path` (empties and returns
-    `build/fuzz-finds/<harness>/`), `explore(program, seconds, folders,
-    finds, log) -> Run` and `replay(program, folders, finds, log) -> Run`.
-  - `store` (edge): `pass_key`, `passed_commit(key) -> str | None`,
-    `record_pass(key, commit)`, `corpus(harness) -> Path | None`,
-    `merge(harness, inputs, program) -> Merge`.
+    set[str]`; its failures are a `MakeError`.
+  - `fuzzer` (edge): `empty_finds(name) -> Path` (empties and returns
+    `build/fuzz-finds/<name>/`), `explore(harness, seconds, folders,
+    finds) -> Run` and `replay(harness, folders, finds) -> Run`; it picks
+    each run's scratch log and returns its path in the `Run`.
+  - `store` (edge): `pass_key(harness, week) -> str` (reads the key file
+    and the seed names, has `core.pass_texts` word them and the store's
+    `records key` hash them), `passed_commit(key) -> str | None`,
+    `record_pass(key, commit)`, `corpus(name) -> Path | None`,
+    `merge(harness, inputs) -> Merge`, where the merge command is the
+    harness's program with its fixed options.
   - `__main__`: reads the environment and the clock, parses the
     settings, lists and builds through `make`, builds the edges, calls
     `run_check`, prints the lines and the failed logs, and exits.
@@ -164,10 +174,12 @@ corpora; the rest is easy to change.
   made only by `parse_settings` from the environment's strings.
 - **Run** (`fuzzer` to `check`): exit status, the name of the find file
   saved (a `crash-`, `timeout-`, `leak-` or `oom-` file in the finds
-  folder) or none, and the path of the captured output.
-- **Merge** (`store` to `check`): inputs added, inputs in the new version,
-  whether it is over the cap, or the store's error message; parsed from
-  `fuzz merge`'s stdout and status in `store`.
+  folder) or none, the path of the captured output, and for an explored
+  run the scratch folder holding the inputs it added (the merge's inputs).
+- **Merge** (`store` to `check`): inputs added, whether the corpus is over
+  the cap, or the store's error message; parsed from `fuzz merge`'s stdout
+  and status in `store`. `check` counts the inputs itself, through
+  `count_inputs`, after the merge.
 - **Outcome:** one of not built, find, failed with no input saved, corpus
   not kept, explored, replayed, with the numbers its line needs.
 
@@ -350,3 +362,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Store fuzz corpora, State and concurrency, Testing | A merge also discards a never-linked, unmarked version once its folder is an hour old | architecture-reviewer 2, design round 1 |
 | 2026-12-05 | Fuzz runner (`fuzzer`, entry points), Boundary types | `empty_finds` belongs to the `fuzzer` edge; tests may import `check`; `Run` and `Merge` go to `check` | architecture-reviewer 1, design round 2 |
 | 2026-12-05 | Store fuzz corpora, Fuzz runner (core), Traceability | The 16 MiB cap is `corpora`'s constant `CAP_BYTES`; `fuzz merge` loses `--cap-bytes` and the core its `CAP_BYTES` | architecture-reviewer 3, design round 1 |
+| 2026-12-06 | Fuzz runner (`core`, `check`, edges), Boundary types | The design's interfaces match the built `check` and `core`: `Edges`' calls and the types `check` owns (`Harness`, `Run`, `Merge`, `Result`); `count_inputs` is an edge; `Run` carries the explored run's scratch folder and no log argument; `Merge` has no total; `outcome` takes keyword facts | build 2 differences, builder |
