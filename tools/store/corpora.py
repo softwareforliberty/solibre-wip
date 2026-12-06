@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from tools.store.errors import CorpusError, StoreError
 CORPUS_FOLDER = "fuzz-corpus"
 VERSIONS = ".versions"
 CAP_BYTES = 16 * 1024 * 1024
+GRACE_SECONDS = 3600
 _HARNESS = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*")
 
 
@@ -93,9 +95,18 @@ def _run(command: Sequence[str]) -> None:
         raise CorpusError(f"the command exited with status {done.returncode}")
 
 
+def superseded_marker(version: Path) -> Path:
+    """Return the file whose time says when a version stopped being current.
+
+    It sits beside the version, as a file in it would be read as an input.
+    """
+    return version.with_name(f"{version.name}.superseded")
+
+
 def _publish(store: Path, harness: str, stage: Path) -> None:
     """Publish a finished stage as a new version and move the link to it."""
     target = store / CORPUS_FOLDER / VERSIONS / f"{harness}.{uuid.uuid4().hex[:12]}"
+    old = current(store, harness)
     if not entries.publish_at(target, stage):
         raise CorpusError(f"version {target.name} already exists")
     try:
@@ -103,6 +114,35 @@ def _publish(store: Path, harness: str, stage: Path) -> None:
     except OSError:
         entries.discard(store, target)
         raise
+    if old is not None:
+        superseded_marker(old).touch()
+
+
+def _discard_old_versions(store: Path, harness: str) -> None:
+    """Discard the harness's versions nobody can still be reading.
+
+    A version that is not current goes an hour after the merge that
+    superseded it, or, never linked by a killed merge, an hour after it was
+    made.
+    """
+    folder = store / CORPUS_FOLDER / VERSIONS
+    if not folder.is_dir():
+        return
+    keep = current(store, harness)
+    now = time.time()
+    for version in folder.iterdir():
+        if not version.is_dir() or version.name.rpartition(".")[0] != harness:
+            continue
+        if version.resolve() == keep:
+            continue
+        marker = superseded_marker(version)
+        try:
+            since = (marker if marker.exists() else version).stat().st_mtime
+            if now - since > GRACE_SECONDS:
+                entries.discard(store, version)
+                marker.unlink(missing_ok=True)
+        except OSError:
+            continue  # Another merge's clean-up got there first.
 
 
 def merge(store: Path, harness: str, inputs: Path, command: Sequence[str]) -> Merged:
@@ -154,6 +194,7 @@ def _settle(store: Path, harness: str, final: Path, before: dict[str, int]) -> M
 def _merge_locked(
     store: Path, harness: str, inputs: Path, command: Sequence[str]
 ) -> Merged:
+    _discard_old_versions(store, harness)
     old = current(store, harness)
     before = _inputs(old) if old else {}
     if not inputs.is_dir() or not any(inputs.iterdir()):

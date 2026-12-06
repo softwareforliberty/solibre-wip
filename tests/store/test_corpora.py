@@ -25,6 +25,7 @@ import sys
 import time
 from pathlib import Path
 
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 mode = os.environ.get("FAKE_MODE")
 if mode == "fail":
     sys.exit(3)
@@ -352,3 +353,130 @@ def test_a_corpus_exactly_at_the_cap_is_not_minimised(
     assert (done.added, done.total, done.over) == (3, 3, False)
     assert merges_run(tmp_path) == 1
     assert names(corpora.current(store, "fuzz_a")) == ["a", "b", "c"]
+
+
+HOUR = 3600
+
+
+def versions(store: Path) -> list[str]:
+    folder = store / "fuzz-corpus" / ".versions"
+    return sorted(path.name for path in folder.iterdir() if path.is_dir())
+
+
+def age(path: Path, seconds: float) -> None:
+    """Set a file's or folder's modification time to that long ago."""
+    then = time.time() - seconds
+    os.utime(path, (then, then), follow_symlinks=False)
+
+
+def two_versions(tmp_path: Path, command: list[str]) -> tuple[Path, Path, Path]:
+    """Merge twice, returning the store, the superseded and the current version."""
+    store = tmp_path / "store"
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "one", a="1"), command)
+    old = corpora.current(store, "fuzz_a")
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "two", b="2"), command)
+    new = corpora.current(store, "fuzz_a")
+    assert old is not None
+    assert new is not None
+    return store, old, new
+
+
+def merge_nothing(store: Path, command: list[str], tmp_path: Path) -> None:
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "none"), command)
+
+
+# Covers: fuzz-memory R9, R13
+def test_the_version_a_merge_supersedes_is_marked_now(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    _store, old, _new = two_versions(tmp_path, merge_command)
+
+    marker = corpora.superseded_marker(old)
+
+    assert marker.is_file()
+    assert time.time() - marker.stat().st_mtime < HOUR
+    assert names(old) == ["a"]
+
+
+# Covers: fuzz-memory R9
+def test_a_version_superseded_over_an_hour_ago_is_discarded_by_the_next_merge(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store, old, new = two_versions(tmp_path, merge_command)
+    age(corpora.superseded_marker(old), 2 * HOUR)
+
+    merge_nothing(store, merge_command, tmp_path)
+
+    assert versions(store) == [new.name]
+    assert not corpora.superseded_marker(old).exists()
+
+
+# Covers: fuzz-memory R9
+def test_a_version_superseded_less_than_an_hour_ago_is_kept(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store, old, new = two_versions(tmp_path, merge_command)
+    age(corpora.superseded_marker(old), HOUR - 600)
+    age(old, 5 * HOUR)
+
+    merge_nothing(store, merge_command, tmp_path)
+
+    assert versions(store) == sorted([old.name, new.name])
+
+
+# Covers: fuzz-memory R9
+def test_a_never_linked_version_is_discarded_once_its_folder_is_an_hour_old(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store, _old, new = two_versions(tmp_path, merge_command)
+    stray = store / "fuzz-corpus" / ".versions" / "fuzz_a.0123456789ab"
+    fresh = store / "fuzz-corpus" / ".versions" / "fuzz_a.ba9876543210"
+    for folder in (stray, fresh):
+        folder.mkdir()
+        (folder / "x").write_text("1", encoding="utf-8")
+    age(stray, 2 * HOUR)
+    age(fresh, 600)
+
+    merge_nothing(store, merge_command, tmp_path)
+
+    assert stray.name not in versions(store)
+    assert fresh.name in versions(store)
+    assert new.name in versions(store)
+
+
+# Covers: fuzz-memory R9
+def test_the_clean_up_leaves_the_current_version_and_other_harnesses(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store, old, new = two_versions(tmp_path, merge_command)
+    other = store / "fuzz-corpus" / ".versions" / "fuzz_ab.0123456789ab"
+    other.mkdir()
+    for folder in (new, other):
+        age(folder, 9 * HOUR)
+    age(corpora.superseded_marker(old), 9 * HOUR)
+
+    merge_nothing(store, merge_command, tmp_path)
+
+    assert corpora.current(store, "fuzz_a") == new
+    assert other.exists()
+    assert not old.exists()
+
+
+# Covers: fuzz-memory R13
+@pytest.mark.subprocess
+def test_two_merges_at_once_both_keep_their_inputs(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store = tmp_path / "store"
+    env = {**os.environ, "FAKE_SLEEP": "0.6"}
+    processes = []
+    for name in ("a", "b"):
+        inputs = make_inputs(tmp_path / name, **{name: name})
+        command = [sys.executable, "-m", "tools.store", "--store", str(store)]
+        command += ["fuzz", "merge", "fuzz_a", "--inputs", str(inputs), "--"]
+        processes.append(subprocess.Popen([*command, *merge_command], env=env))  # noqa: S603
+        time.sleep(0.15)
+
+    assert [process.wait(timeout=30) for process in processes] == [0, 0]
+
+    assert names(corpora.current(store, "fuzz_a")) == ["a", "b"]
