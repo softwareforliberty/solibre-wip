@@ -154,7 +154,8 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   `gui-check` or `mkfs.erofs`. The audit's
   `no-change build` check and `make_noop_build.bats` cover the steps
   `make build` runs; `component_rebuilds.bats` covers the native C++
-  runtime, which `make build` never builds (R46).
+  runtime, which `make build` never builds (R46), and makes its native
+  goals itself before its first test.
 - **R14:** A component recompiles when one of its build inputs changes,
   and not when only another component's inputs change, as console-shell R14
   defines it. The inputs are: the C++ runtime's pinned version, its
@@ -703,6 +704,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-06 | R13 | `component_rebuilds.bats` makes the native goals itself before its first test. | audit `build outputs`: on a checkout newer than the native stamps, tests 16, 19 and 23 saw the stale native goals as pending. |
 | 2026-11-11 | R13, R46 | R46 says the native C++ test programs' build, which `scripts/check` and the audit run, builds the native C++ runtime, and `make build` never does; R13 says `component_rebuilds.bats` covers its no-change build. | spec-reviewer 1 (spec-3): neither said which target builds it, nor which check covers it. |
 | 2026-11-11 | Q1, Assumptions | Q1's gcovr floor leaves out `gui-check`'s code that calls the target-only libraries, which the `gui` smoke step proves; its pure core stays under the floor. Recorded as a user decision. | design: those edges can't run in the gate; the user chose this over native builds of the libraries. |
 | 2026-11-11 | Definitions, R14 | The toolchain's output includes the vendored kernel's UAPI headers. | design: libc++, mtdev, libinput, our libudev and `gui-check` compile against them, so a kernel re-pin must rebuild them. |
