@@ -126,6 +126,22 @@ records() {
   grep -qx "waiting for /work/scratch/checkout: in use by bash (pid ${pid})" "${work}/two.err"
 }
 
+# Covers: step-log R2, R6
+@test "a run ended by a signal while it waits for a hold writes the wait's failed end line" {
+  local sandbox=/usr/local/libexec/solibre/step-sandbox
+  holder 'instance::open run' one
+  inst_bg two 'instance::open run; echo second'
+  wait_for_text two.err 'waiting for /work/scratch/checkout'
+
+  interrupt two TERM
+  wait_for_end two
+  finish
+
+  [[ "$(cat "${work}/two.status")" -eq 143 ]]
+  [[ "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ==> wait [0-9]+\.[0-9]+ [0-9]+-[0-9]+ /work/scratch/checkout held by bash pid [0-9]+ failed \([0-9]+ s\)$" | wc -l)" -eq 1 ]]
+  [[ -z "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ok: wait ")" ]]
+}
+
 # Covers: two-instances R26
 @test "a command holds no fixed folder, so a run starts while one is open, without waiting" {
   holder 'instance::open command' shell

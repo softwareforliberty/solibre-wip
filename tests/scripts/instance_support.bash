@@ -240,8 +240,13 @@ case "$1" in
       cat >"${state}/stdin.$(next_id)"
     fi
     [[ " $* " != *" vendor-in-use "* ]] || printf '%s' "${FAKE_VENDOR_IN_USE:-}"
+    [[ " $* " != *" log-read "* ]] || printf '%s' "${FAKE_LOG_READ:-}"
     [[ " $* " != *" vendor missing "* ]] || printf '%s' "${FAKE_VENDOR_MISSING:-}"
     # A step's own command is read from the log by the tests, not run.
+    # FAKE_EXEC_SLEEP is the seconds a step, or a shared call's command, takes.
+    if [[ -n "${FAKE_EXEC_SLEEP:-}" && ( " $* " == *" run "* || " $* " == *" sh -c cd "* ) ]]; then
+      sleep "${FAKE_EXEC_SLEEP}"
+    fi
     if [[ -n "${FAKE_EXEC_STATUS:-}" && " $* " == *" run "* ]]; then exit "${FAKE_EXEC_STATUS}"; fi
     ;;
   *) exit 2 ;;
@@ -317,6 +322,50 @@ script_file() {
 # Runs a script as inst does, as a bats run, with stdout and stderr apart.
 run_inst() {
   run --separate-stderr inst "$1"
+}
+
+# Starts a script as inst does, in the background, with its pid in
+# ${work}/<name>.pid, its output and errors in <name>.out and <name>.err, and
+# its status in <name>.status once it ends. Arguments: the name, the script.
+inst_bg() {
+  local name="$1" script="$2"
+  (
+    local status=0
+    inst "echo \"\$\$\" >'${work}/${name}.pid'
+${script}" >"${work}/${name}.out" 2>"${work}/${name}.err" || status=$?
+    echo "${status}" >"${work}/${name}.status"
+  ) &
+}
+
+# Waits, up to 10 seconds, for a file to hold a text. Arguments: the file name
+# in ${work}, the text.
+wait_for_text() {
+  local _
+  for _ in {1..100}; do
+    grep -qF -- "$2" "${work}/$1" 2>/dev/null && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# Waits, up to 10 seconds, for a script of inst_bg to end. Arguments: its name.
+wait_for_end() {
+  local _
+  for _ in {1..100}; do
+    [[ -e "${work}/$1.status" ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# Ends a script of inst_bg as its group's signal would: the signal to it, then
+# its children, which are the processes a step waits for. Arguments: its name,
+# the signal's name.
+interrupt() {
+  local pid
+  pid="$(cat "${work}/$1.pid")"
+  kill -"$2" "${pid}"
+  pkill -"$2" -P "${pid}" || true
 }
 
 # Prints the lines the fake docker logged that start with the words given.

@@ -789,6 +789,25 @@ wait_for_pids_limit_hit() {
   [[ "${lines[0]}" -eq 3 ]]
 }
 
+# Covers: step-log R6
+@test "a step whose setup alone was killed with SIGKILL keeps its start line alone, and end-run does not wait for it" {
+  run instance '
+    exec 2>/dev/null
+    step-sandbox run --run r --kind plain --tree copy:/work/scratch/tree \
+      --log-name n-lost --log-at 1764928800 --log-zone 0 -- sleep 30 &
+    setup=$!
+    sleep 1
+    kill -KILL "${setup}"
+    SECONDS=0
+    step-sandbox end-run r
+    echo "waited ${SECONDS}"
+    sleep 1
+    cat /work/logs/steps.log'
+  [[ "${lines[0]}" == 'waited 0' ]]
+  [[ "${lines[1]}" == '[2025-12-05 10:00:00] start: n-lost' ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+}
+
 # Covers: step-log R7
 @test "a step whose log line can't be written runs as it would unlogged, with its own status" {
   run instance '

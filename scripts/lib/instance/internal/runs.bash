@@ -203,12 +203,15 @@ _instance::join() {
 #   <bytes>[,exec]), --, then the command.
 #######################################
 _instance::step() {
-  local kind="$1" kind_options pair
+  local kind="$1" kind_options pair status=0 tty=''
   local -a exec_flags=() env=() options=() words=()
   shift
   while (($# > 0)); do
     case "$1" in
-      --tty) exec_flags+=(-i -t) ;;
+      --tty)
+        exec_flags+=(-i -t)
+        tty=1
+        ;;
       --stdin) exec_flags+=(-i) ;;
       --env)
         env+=(-e "$2")
@@ -253,12 +256,15 @@ _instance::step() {
   fi
   _instance::log_clock
   _instance::log_name step "${kind}" "$@"
+  _instance::timer_open "${tty}" "$@"
   docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
     "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
     --run "${INSTANCE_RUN}" --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
     "${words[@]}" ${options[@]+"${options[@]}"} \
     --log-name "${_INSTANCE_LOG_NAME}" --log-at "${_INSTANCE_LOG_AT}" \
-    --log-zone "${_INSTANCE_LOG_ZONE}" -- "$@"
+    --log-zone "${_INSTANCE_LOG_ZONE}" -- "$@" || status=$?
+  _instance::timer_close "${status}"
+  return "${status}"
 }
 
 #######################################

@@ -105,6 +105,92 @@ run_logged() {
   [[ "${zone}" -eq $((sign * (10#${hhmm:0:2} * 3600 + 10#${hhmm:2:2} * 60))) ]]
 }
 
+# Covers: step-log R10
+@test "a long step prints its start line when it passes the limit and its end line when it ends, on stderr only" {
+  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=2 run_inst 'instance::open command && instance::step make -- make build'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" =~ \[[0-9]{4}-[0-9-]+\ [0-9:]+\]\ start:\ make\ build$'\n'\[[0-9-]+\ [0-9:]+\]\ ok:\ make\ build\ \([2-3]\ s\) ]]
+}
+
+# Covers: step-log R10
+@test "a step that ends before the limit, and a step with --tty, print no time line" {
+  SOLIBRE_LONG_STEP=3 FAKE_EXEC_SLEEP=0 run_inst 'instance::open command && instance::step make -- make build'
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" != *'start: make build'* && "${stderr}" != *'ok: make build'* ]]
+
+  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=2 run_inst 'instance::open command && instance::step make --tty -- make build'
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" != *'start: make build'* && "${stderr}" != *'ok: make build'* ]]
+}
+
+# Covers: step-log R10
+@test "a long step that fails ends with a failed line, and no process is left behind" {
+  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=2 FAKE_EXEC_STATUS=3 run_inst 'instance::open command
+    instance::step make -- make build
+    echo "status $?"
+    pgrep -P $$ >'"${work}"'/left || true'
+
+  [[ "${output}" == 'status 3' ]]
+  [[ "${stderr}" =~ \]\ start:\ make\ build$'\n'\[[0-9-]+\ [0-9:]+\]\ ==\>\ make\ build\ failed\ \([2-3]\ s\) ]]
+  [[ ! -s "${work}/left" ]]
+}
+
+# Covers: step-log R6, R10
+@test "a run ended by a signal during a long step prints the step's failed line before it exits, and ends its run" {
+  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=5 inst_bg one 'instance::open command && instance::step make -- make build'
+  wait_for_text one.err 'start: make build'
+
+  interrupt one TERM
+  wait_for_end one
+
+  [[ "$(cat "${work}/one.status")" -eq 143 ]]
+  [[ "$(cat "${work}/one.err")" == *'start: make build'*'==> make build failed ('*' s)'* ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} end-run [0-9.]+$")" ]]
+}
+
+# Covers: step-log R6, R10
+@test "a shared call ended by a signal in a command substitution writes its failed end line once, from its own traps" {
+  FAKE_EXEC_SLEEP=5 inst_bg one 'instance::open command
+    # The pid of the substitution'"'"'s shell is its BASHPID, written for the test.
+    out="$(echo "${BASHPID}" >'"'${work}/sub.pid'"'; instance::shared tools -- sleepy)"
+    echo "returned $?"'
+  for _ in {1..100}; do
+    [[ -s "${work}/sub.pid" ]] && break
+    sleep 0.1
+  done
+  for _ in {1..100}; do
+    [[ -n "$(logged "exec ${container} ${sandbox} log .* start: step .* shared sleepy$")" ]] && break
+    sleep 0.1
+  done
+
+  kill -TERM "$(cat "${work}/sub.pid")"
+  pkill -TERM -P "$(cat "${work}/sub.pid")" || true
+  wait_for_end one
+
+  [[ "$(logged "exec ${container} ${sandbox} log .* ==> step .* shared sleepy failed \([0-9]+ s\)$" | wc -l)" -eq 1 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} end-run [0-9.]+$")" ]]
+}
+
+# Covers: step-log R6, R10
+@test "a command that joined a run, ended by a signal, prints its long step's failed line and ends no run" {
+  run_inst 'instance::open command
+    SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=5 bash -c "source \"'"${scripts}"'/lib/instance/instance.bash\"
+      echo \$\$ >\"'"${work}"'/joined.pid\"
+      instance::open command && instance::step make -- make build" 2>"'"${work}"'/joined.err" &
+    for _ in {1..100}; do grep -q "start: make build" "'"${work}"'/joined.err" && break; sleep 0.1; done
+    pid="$(cat "'"${work}"'/joined.pid")"
+    kill -TERM "${pid}"
+    pkill -TERM -P "${pid}" || true
+    wait "${pid}"
+    echo "joined $?"
+    grep -c "end-run" "${FAKE_DOCKER}/log" || true'
+
+  [[ "${output}" == $'joined 143\n0' ]]
+  [[ "$(cat "${work}/joined.err")" == *'==> make build failed ('* ]]
+}
+
 # Covers: step-log R1
 @test "steps get different item ids, in a shell and in subshells that run at once" {
   local line ids

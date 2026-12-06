@@ -12,7 +12,7 @@
 _INSTANCE_ITEM_COUNT=0
 # The name _instance::log_name formed last, and the host's clock the last
 # _instance::log_clock read: epoch seconds and the UTC offset in seconds.
-_INSTANCE_LOG_NAME=''
+_INSTANCE_LOG_NAME='' _INSTANCE_LOG_TEXT=''
 _INSTANCE_LOG_AT='' _INSTANCE_LOG_ZONE=''
 
 #######################################
@@ -29,15 +29,28 @@ _INSTANCE_LOG_AT='' _INSTANCE_LOG_ZONE=''
 #   step, wait or build; the kind, or '' for none; then the words.
 #######################################
 _instance::log_name() {
-  local type="$1" kind="$2" text id
-  local IFS=' '
+  local type="$1" kind="$2" id
   shift 2
+  _instance::log_text "$@"
+  _INSTANCE_ITEM_COUNT=$((_INSTANCE_ITEM_COUNT + 1))
+  printf -v id '%(%s)T-%07d%d' -1 "${BASHPID}" "${_INSTANCE_ITEM_COUNT}"
+  _INSTANCE_LOG_NAME="${type} ${INSTANCE_RUN} ${id}${kind:+ ${kind}} ${_INSTANCE_LOG_TEXT}"
+}
+
+#######################################
+# Forms the words of a name as one line, in _INSTANCE_LOG_TEXT: the words
+# joined by single spaces, each tab, newline and carriage return a space, and
+# cut to 297 characters and ... when over 300. A long step's lines on stderr
+# are named by it alone.
+# Arguments:
+#   The words.
+#######################################
+_instance::log_text() {
+  local IFS=' ' text
   text="$*"
   text="${text//[$'\t\n\r']/ }"
   ((${#text} <= 300)) || text="${text:0:297}..."
-  _INSTANCE_ITEM_COUNT=$((_INSTANCE_ITEM_COUNT + 1))
-  printf -v id '%(%s)T-%07d%d' -1 "${BASHPID}" "${_INSTANCE_ITEM_COUNT}"
-  _INSTANCE_LOG_NAME="${type} ${INSTANCE_RUN} ${id}${kind:+ ${kind}} ${text}"
+  _INSTANCE_LOG_TEXT="${text}"
 }
 
 #######################################
@@ -62,6 +75,9 @@ declare -a _INSTANCE_ITEM_NAMES=() _INSTANCE_ITEM_STARTS=()
 # Whether this shell has found the checkout's container running and its own,
 # which it then does not ask again.
 _INSTANCE_LOG_OPEN=''
+# The pid of the shell that registered close, which ends its items, and of the
+# subshell whose items are its own, if any.
+_INSTANCE_CLOSE_PID='' _INSTANCE_ITEMS_PID=''
 
 #######################################
 # Writes a time line to the step log of the line's checkout, by the sandbox,
@@ -84,12 +100,53 @@ _instance::log_line() {
 }
 
 #######################################
+# Makes the items of a subshell its own, once: a subshell, as in a command
+# substitution or a pipeline, inherits the items of the shell that began them,
+# which that shell ends, so it forgets them, and installs traps that end only
+# the items it begins, failed, and the timer it opens, when a signal ends it
+# (R6).
+# Globals:
+#   _INSTANCE_CLOSE_PID, _INSTANCE_ITEMS_PID, _INSTANCE_ITEM_NAMES,
+#   _INSTANCE_ITEM_STARTS (set)
+#######################################
+_instance::own_items() {
+  [[ "${BASHPID}" != "${_INSTANCE_CLOSE_PID}" ]] || return 0
+  [[ "${BASHPID}" != "${_INSTANCE_ITEMS_PID}" ]] || return 0
+  _INSTANCE_ITEMS_PID="${BASHPID}"
+  _INSTANCE_ITEM_NAMES=() _INSTANCE_ITEM_STARTS=()
+  cleanup_on_signal _instance::interrupted
+}
+
+#######################################
+# Ends a subshell that a signal ended: its items and its timer end failed,
+# then it exits with the signal's status.
+# Arguments:
+#   The status to exit with.
+#######################################
+_instance::interrupted() {
+  _instance::fail_items
+  exit "$1"
+}
+
+#######################################
+# Ends, failed, the timer and every item this shell has begun and not ended,
+# the innermost first.
+#######################################
+_instance::fail_items() {
+  _instance::timer_close 1
+  while ((${#_INSTANCE_ITEM_NAMES[@]} > 0)); do
+    _instance::item_end 1
+  done
+}
+
+#######################################
 # Begins a timed item that Instance writes itself: writes its start line, and
 # keeps it until _instance::item_end.
 # Arguments:
 #   The item's name, as _instance::log_name formed it.
 #######################################
 _instance::item_begin() {
+  _instance::own_items
   _INSTANCE_ITEM_NAMES+=("$1")
   _INSTANCE_ITEM_STARTS+=("${SECONDS}")
   _instance::log_line "$(step::start "$1")"
@@ -107,4 +164,71 @@ _instance::item_end() {
   _instance::log_line "$(step::end "${_INSTANCE_ITEM_NAMES[last]}" "$1" \
     "${_INSTANCE_ITEM_STARTS[last]}")"
   unset "_INSTANCE_ITEM_NAMES[last]" "_INSTANCE_ITEM_STARTS[last]"
+}
+
+# The pipe to the long-step timer of the step in hand and the timer's pid.
+# The timer makes no stdout, and a step's own processes get no copy of the
+# pipe, so an end of file means the shell that opened it is gone.
+_INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
+
+#######################################
+# The timer of a long step, run as a process substitution (R10). It reads the
+# step's status from its input: a status, or an end of file, before the limit
+# means the step was short and it prints nothing. Past the limit it prints
+# the step's start line, with the time the step started, on stderr, then waits
+# for the status and prints the end line, failed at an end of file, which is
+# what a shell that died by a signal leaves. It ignores the signals that end
+# the shell, to print that line.
+# Globals:
+#   SOLIBRE_LONG_STEP (the limit in seconds, 5 unless a test says)
+# Arguments:
+#   The start time as step::now prints it, then the step's name.
+#######################################
+_instance::timer_run() {
+  local start="$1" name="$2" status rc=0
+  cleanup_ignore_signals
+  SECONDS=0
+  IFS= read -r -t "${SOLIBRE_LONG_STEP:-5}" status || rc=$?
+  ((rc > 128)) || return 0
+  step::start_at "${start}" "${name}" >&2
+  IFS= read -r status || status=1
+  step::end "${name}" "${status}" 0 >&2
+}
+
+#######################################
+# Opens the timer of a step that is about to run, unless it is a --tty one,
+# whose terminal no time line may interrupt.
+# Globals:
+#   _INSTANCE_TIMER_FD, _INSTANCE_TIMER_PID (set)
+# Arguments:
+#   tty or nothing, then the command's words.
+#######################################
+_instance::timer_open() {
+  local tty="$1" start
+  shift
+  [[ -z "${tty}" ]] || return 0
+  _instance::log_text "$@"
+  start="$(step::now)"
+  exec {_INSTANCE_TIMER_FD}> >(_instance::timer_run "${start}" "${_INSTANCE_LOG_TEXT}" >/dev/null)
+  _INSTANCE_TIMER_PID=$!
+}
+
+#######################################
+# Closes the step's timer with the step's status, and waits for it to have
+# printed its end line, so none is left running.
+# Arguments:
+#   The step's status.
+#######################################
+_instance::timer_close() {
+  [[ -n "${_INSTANCE_TIMER_FD}" ]] || return 0
+  # A timer that is gone has closed the pipe, which must not end this shell.
+  (
+    cleanup_ignore_pipe
+    printf '%s\n' "$1" >&"${_INSTANCE_TIMER_FD}"
+  ) 2>/dev/null || true
+  exec {_INSTANCE_TIMER_FD}>&-
+  if [[ -n "${_INSTANCE_TIMER_PID}" ]]; then
+    wait "${_INSTANCE_TIMER_PID}" 2>/dev/null || true
+  fi
+  _INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
 }

@@ -198,6 +198,7 @@ instance::open() {
   if [[ -z "${_INSTANCE_REGISTERED}" ]]; then
     cleanup_call instance::close
     _INSTANCE_REGISTERED=1
+    _INSTANCE_CLOSE_PID="${BASHPID}"
   fi
   _instance::enter || return 1
   if [[ "${mode}" == shared ]]; then
@@ -218,6 +219,7 @@ instance::open() {
 # hold it took. Safe to call twice.
 #######################################
 instance::close() {
+  _instance::fail_items
   _instance::end_run
   _INSTANCE_OWNS_RUN=''
   _instance::release_holds
