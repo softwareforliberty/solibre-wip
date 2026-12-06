@@ -44,3 +44,48 @@ write_script() {
   [[ "${status}" -eq 1 ]]
   [[ -z "${output}" ]]
 }
+
+# shellcheck disable=SC2016 # The script's lines are in single quotes.
+# Writes a POSIX script that runs step_timed with the given arguments, then
+# prints the status and whether errexit is still on.
+write_step_script() {
+  printf '%s\n' 'set -eu' ". '${PWD}/scripts/run-times.sh'" \
+    'status=0' "$1 || status=\$?" \
+    'case $- in *e*) echo "errexit on" ;; *) echo "errexit off" ;; esac' \
+    'echo "status ${status}"' >"${script}"
+}
+
+# Covers: step-log R11, R12
+@test "step_timed prints start and ok lines on stderr only and returns the command's status" {
+  write_step_script 'step_timed a-step true'
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == $'errexit on\nstatus 0' ]]
+  [[ "${#stderr_lines[@]}" -eq 2 ]]
+  [[ "${stderr_lines[0]}" =~ ^${stamp}\ start:\ a-step$ ]]
+  [[ "${stderr_lines[1]}" =~ ^${stamp}\ ok:\ a-step\ \([0-9]+\ s\)$ ]]
+}
+
+# Covers: step-log R11, R12
+@test "step_timed on a failing command prints failed and returns its status" {
+  write_step_script 'step_timed a-step sh -c "exit 5"'
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${output}" == $'errexit on\nstatus 5' ]]
+  [[ "${stderr_lines[1]}" =~ ^${stamp}\ ==\>\ a-step\ failed\ \([0-9]+\ s\)$ ]]
+}
+
+# Covers: step-log R12
+@test "step_timed leaves errexit off when it was off" {
+  printf '%s\n' ". '${PWD}/scripts/run-times.sh'" 'step_timed a-step true' \
+    'case $- in *e*) echo "errexit on" ;; *) echo "errexit off" ;; esac' \
+    >"${script}"
+
+  run --separate-stderr sh "${script}"
+
+  [[ "${output}" == 'errexit off' ]]
+  [[ "${stderr_lines[0]}" =~ ^${stamp}\ start:\ a-step$ ]]
+}

@@ -11,6 +11,40 @@
 # Guides: languages/SH
 # Test: tests/scripts/run_times.bats
 
+# Prints a step's start line on stderr.
+# Arguments: the step's name.
+_timed_start() {
+  printf '[%s] start: %s\n' "$(date '+%F %T')" "$1" >&2
+}
+
+# Prints a step's end line on stderr: ok, or failed, with its seconds.
+# Arguments: the step's name, its status, and the epoch second it started at.
+_timed_end() {
+  _timed_seconds=$(($(date +%s) - $3))
+  if [ "$2" -eq 0 ]; then
+    printf '[%s] ok: %s (%d s)\n' "$(date '+%F %T')" "$1" \
+      "${_timed_seconds}" >&2
+  else
+    printf '[%s] ==> %s failed (%d s)\n' "$(date '+%F %T')" "$1" \
+      "${_timed_seconds}" >&2
+  fi
+}
+
+# Runs a command in this shell, between its start and end lines on stderr,
+# and returns its status, so a step inside a script is timed without ending
+# the script. The shell's errexit stays as it was.
+# Arguments: the step's name, then the command.
+step_timed() {
+  _step_name=$1
+  shift
+  _step_started=$(date +%s)
+  _timed_start "${_step_name}"
+  _step_status=0
+  "$@" || _step_status=$?
+  _timed_end "${_step_name}" "${_step_status}" "${_step_started}"
+  return "${_step_status}"
+}
+
 # Runs a command in a subshell, between its start and end lines on stderr,
 # and exits with its status. The subshell sets errexit itself: in an "if" or
 # "||" the shell would turn it off for the command.
@@ -18,7 +52,7 @@ run_timed() {
   _timed_name=$1
   shift
   _timed_started=$(date +%s)
-  printf '[%s] start: %s\n' "$(date '+%F %T')" "${_timed_name}" >&2
+  _timed_start "${_timed_name}"
   set +e
   (
     set -e
@@ -26,13 +60,6 @@ run_timed() {
   )
   _timed_status=$?
   set -e
-  _timed_seconds=$(($(date +%s) - _timed_started))
-  if [ "${_timed_status}" -eq 0 ]; then
-    printf '[%s] ok: %s (%d s)\n' "$(date '+%F %T')" "${_timed_name}" \
-      "${_timed_seconds}" >&2
-  else
-    printf '[%s] ==> %s failed (%d s)\n' "$(date '+%F %T')" "${_timed_name}" \
-      "${_timed_seconds}" >&2
-  fi
+  _timed_end "${_timed_name}" "${_timed_status}" "${_timed_started}"
   exit "${_timed_status}"
 }
