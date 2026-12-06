@@ -2879,6 +2879,14 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 	cp tests/$(strip $(4))/fuzz/corpus/$(1)/* $(FUZZ_OBJ)/corpus-$(1)/
 	cd $(FUZZ_OBJ) && ./$(1) -max_total_time=$(FUZZ_TIME) -timeout=10 corpus-$(1)
 
+    # The fuzz runner builds every harness with `make -k _fuzz-programs`: a
+    # harness whose link succeeds adds its name to the file FUZZ_BUILT names.
+    $(1)_SEEDS := tests/$(strip $(4))/fuzz/corpus/$(1)
+
+    .PHONY: _fuzz-built-$(1)
+    _fuzz-built-$(1): $$(call stamped,fuzz-$(1)).key
+	echo $(1) >> $$(FUZZ_BUILT)
+
     endef
     # One harness for each generated decoder (scene-workers Q2): the harness, the
     # shared transport and the interface's generated codec.
@@ -2973,6 +2981,19 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         _fuzz-fuzz_property_values _fuzz-fuzz_text_layout \
         _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
         _fuzz-fuzz_client_message _fuzz-fuzz_manifest _fuzz-fuzz_icon
+
+    # The harnesses, in the order they run: both goals below use this one list.
+    FUZZ_HARNESSES := $(addprefix fuzz_,$(CODEC_FUZZERS)) fuzz_devices_open_path \
+        fuzz_property_values fuzz_text_layout fuzz_parse fuzz_kdl_round_trip \
+        fuzz_client_message fuzz_manifest fuzz_icon
+    FUZZ_BUILT   ?= $(FUZZ_OBJ)/built
+
+    .PHONY: _fuzz-programs _print-fuzz-harnesses
+    _fuzz-programs: $(addprefix _fuzz-built-,$(FUZZ_HARNESSES))
+
+    # One line a harness: <harness> <program> <key file> <seed corpus folder>.
+    _print-fuzz-harnesses:
+	@$(foreach harness,$(FUZZ_HARNESSES),echo '$(harness) $(FUZZ_OBJ)/$(harness) $(call stamped,fuzz-$(harness)).key $($(harness)_SEEDS)';)
 
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson

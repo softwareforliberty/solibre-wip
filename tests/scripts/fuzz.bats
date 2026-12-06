@@ -5,6 +5,13 @@
 # fuzzer's instrumentation, links it the way libc++ needs, and runs it from a
 # fresh copy of its committed corpus. Read from a dry run, without building.
 
+# The harnesses, in the order the audit runs them.
+harnesses=(fuzz_devices_from_core fuzz_devices_from_helper fuzz_processes_from_core
+  fuzz_processes_from_helper fuzz_worker_from_core fuzz_worker_from_worker
+  fuzz_app_from_app fuzz_app_from_worker fuzz_devices_open_path
+  fuzz_property_values fuzz_text_layout fuzz_parse fuzz_kdl_round_trip
+  fuzz_client_message fuzz_manifest fuzz_icon)
+
 setup() {
   work="$(mktemp -d)"
   cp -R Makefile tools config src tests "${work}/"
@@ -207,4 +214,35 @@ teardown() {
   [[ "$(grep -L 'app id=' tests/org.solibre.display/fuzz/corpus/fuzz_manifest/* | wc -l)" -ge 3 ]]
   grep -lq 'TUPLTYPE RGB_ALPHA' tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/*
   [[ "$(grep -L 'TUPLTYPE RGB_ALPHA' tests/org.solibre.toolkit/fuzz/corpus/fuzz_icon/* | wc -l)" -ge 3 ]]
+}
+
+# Covers: fuzz-memory R16, R22
+@test "_fuzz-programs builds every harness and lists each one it built, in the file FUZZ_BUILT names" {
+  run dry_run_fuzz _fuzz-programs FUZZ_BUILT=/tmp/built-list
+
+  [[ "${status}" -eq 0 ]]
+  local harness
+  for harness in "${harnesses[@]}"; do
+    [[ "${output}" == *"echo ${harness} >> /tmp/built-list"* ]]
+  done
+}
+
+# Covers: fuzz-memory R16, R22
+@test "_print-fuzz-harnesses prints each harness, program, key file and seed folder, one a line, in the order they run" {
+  run make -s -C "${work}" -o build/obj/stamps/libcxx-native \
+    -o build/obj/stamps/libunibreak-native -o build/obj/stamps/sheenbidi-native \
+    -o build/obj/settings/native-cxx.cfg _print-fuzz-harnesses
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${#lines[@]}" -eq "${#harnesses[@]}" ]]
+  local index name fields
+  for index in "${!harnesses[@]}"; do
+    name="${harnesses[index]}"
+    read -r -a fields <<<"${lines[index]}"
+    [[ "${#fields[@]}" -eq 4 ]]
+    [[ "${fields[0]}" == "${name}" ]]
+    [[ "${fields[1]}" == */"${name}" ]]
+    [[ "${fields[2]}" == *"fuzz-${name}.key" ]]
+    [[ "${fields[3]}" == tests/org.solibre.*/fuzz/corpus/"${name}" ]]
+  done
 }
