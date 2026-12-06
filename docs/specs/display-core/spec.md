@@ -1000,3 +1000,4 @@ None.
 | 2026-11-27 | Smoke test | The second boot's row gains a `Now: toolkit-demo` line: it clicks the demo's `Count` button and checks the title `Demo`. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 2). |
 | 2026-11-28 | Theme file | A `Now: desktop R59` line: `missing role` also names the desktop's additions, after toolkit-demo's. | desktop R67 (rebuild-1 entry 8). |
 | 2026-11-30 | R40, R43, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop over the card; the second boot's rows gain the desktop's, and the demo's title is `Toolkit Demo`. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
+| 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |

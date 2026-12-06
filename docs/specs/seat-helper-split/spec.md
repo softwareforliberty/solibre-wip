@@ -891,3 +891,4 @@ None.
 | 2026-11-28 | Runtime folder | A `core/apps` row (`Now: desktop R21`). | desktop R67 (rebuild-3 entry 20). |
 | 2026-11-28 | R11, R14 | `Now: desktop R11` and `Now: desktop R10, R11` lines: the desktop's and found apps' processes are claimed too; the helper opens the desktop's program and `start-bundle`'s entry. | desktop R67 (rebuild-3 entry 21). |
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
+| 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |

@@ -526,6 +526,33 @@ spec_part() {
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: fuzz-memory R19
+@test "the README says what the audit explores and replays, its three settings, the fuzz corpora and the finds folder" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"explores"*"pass record"*"replays"* ]]
+  [[ "${text}" == *'`FUZZ_ALL`'*'`FUZZ_BUDGET`'*'`FUZZ_TIME`'* ]]
+  [[ "${text}" == *'`fuzz-corpus/`'* ]]
+  [[ "${text}" == *'`build/fuzz-finds/`'* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: fuzz-memory R19
+@test "the store's cap bullet leaves fuzz-corpus/ out of what it counts and trims" {
+  local bullet
+  bullet="$(sed -n '/^- \*\*The store.s cap\.\*\*/,/^- \*\*Memory/p' README.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${bullet}" == *'`fuzz-corpus/`'*"neither counted nor trimmed"* ]]
+}
+
+# Covers: fuzz-memory R19
+@test "the update-fuzz-seeds row says the harnesses' seed corpora" {
+  grep -q "^| \`make update-fuzz-seeds\` | Rewrite the harnesses' seed corpora" README.md
+  [[ "$(grep -c "the fuzzers' seed corpora" README.md)" -eq 0 ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: shared-store R41
 @test "building and running says where the test programs' objects are, and distclean never removes the store" {
   local section

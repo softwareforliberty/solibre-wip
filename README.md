@@ -50,7 +50,7 @@ needs a matching `scale` in that file.
 | `make build` | Build only; `build/bzImage`, `build/initramfs.cpio` and `build/solibre.img` land in `build/` |
 | `make smoke-test` | Build, boot fresh scratch copies of the image headless (UEFI with a typed Bash session and the display's steps, UEFI again at 2560x1600 for the frame times and the demo's, the desktop's and Files' rows, then direct), and check the logs; `UPDATE_REFERENCES=1 make smoke-test` rewrites its reference images from the screen |
 | `make update-references` | Rewrite the display's offline reference images and the smoke test's boxes (the scene's, the demo's, the desktop's and Files') from the renderer as it is now |
-| `make update-fuzz-seeds` | Rewrite the fuzzers' seed corpora for the generated decoders from the codecs' test, one real message per id |
+| `make update-fuzz-seeds` | Rewrite the harnesses' seed corpora for the generated decoders from the codecs' test, one real message per id |
 | `make docs` | Build the API pages of each bundle that has a `docs/Doxyfile` into `build/docs/<bundle-id>/html/`; it fails on a public declaration with no doc comment |
 | `make vendor` | Fetch the vendor sources the store lacks, one folder per pin (nothing is fetched when another checkout already has them) |
 | `make shell` | Interactive shell, a sandboxed step in this checkout's instance, vendor sources mounted read-only |
@@ -278,8 +278,21 @@ every checkout.
   by `SOLIBRE_STORE_CAP_GB`. The gate's tests, `scripts/test-one`'s programs,
   the audit's mutation tests and `make trim-store` trim an over-full store to
   90% of its cap, oldest use first, never an entry used in the last hour. The
-  vendor folders and `tidy-cache/` are neither counted nor trimmed; `make
-  prune-checkouts` removes a vendor folder once no checkout pins it.
+  vendor folders, `tidy-cache/` and `fuzz-corpus/` are neither counted nor
+  trimmed; `make prune-checkouts` removes a vendor folder once no checkout
+  pins it.
+- **The audit's fuzz check.** The audit explores a fuzz harness, searching for
+  new inputs, when the store has no pass record for its pass key (its build,
+  its seed corpus, its options and the ISO week), and replays every other
+  harness over its seed corpus and its fuzz corpus, which is quick. An
+  explored harness merges its new inputs into its fuzz corpus, the store's
+  `fuzz-corpus/<harness>/`, which every checkout shares and no trim removes;
+  a corpus over 16 MiB is minimised. `FUZZ_ALL` set to `1` explores every
+  harness; `FUZZ_BUDGET` is the seconds the explored harnesses share (600 by
+  default, 60 each at the least); `FUZZ_TIME` sets the seconds each explored
+  harness runs, and a run under 60 seconds records no pass. A failing input is
+  saved in `build/fuzz-finds/`, in a folder for its harness that is emptied
+  before the harness runs.
 - **Memory.** Several kernel builds, or several QEMU guests of 2 GB each, at
   once can exhaust the memory of Docker Desktop's VM.
 
