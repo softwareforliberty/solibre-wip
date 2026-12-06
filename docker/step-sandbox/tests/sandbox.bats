@@ -671,3 +671,60 @@ wait_for_pids_limit_hit() {
   [[ "${lines[0]}" -eq 1200 ]]
   [[ "${lines[1]}" -eq 1200 ]]
 }
+
+# Covers: step-log R8
+@test "a line that would take the log past 4 MiB moves it over steps.log.1 and starts a new log" {
+  run fresh '
+    step-sandbox init --seed none
+    mkdir -p /work/logs
+    echo old >/work/logs/steps.log.1
+    head -c 4194289 /dev/zero | tr "\0" x >/work/logs/steps.log
+    echo >>/work/logs/steps.log
+    wc -c </work/logs/steps.log
+    step-sandbox log "[2026-12-05 10:00:00] start: a"
+    wc -c </work/logs/steps.log.1
+    cat /work/logs/steps.log'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" -eq 4194290 ]]
+  [[ "${lines[1]}" -eq 4194290 ]]
+  [[ "${lines[2]}" == '[2026-12-05 10:00:00] start: a' ]]
+  [[ "${#lines[@]}" -eq 3 ]]
+}
+
+# Covers: step-log R8
+@test "a line that fills the log to exactly 4 MiB is appended, not rotated" {
+  run fresh '
+    step-sandbox init --seed none
+    mkdir -p /work/logs
+    head -c 4194272 /dev/zero | tr "\0" x >/work/logs/steps.log
+    echo >>/work/logs/steps.log
+    step-sandbox log "[2026-12-05 10:00:00] start: a"
+    wc -c </work/logs/steps.log
+    test ! -e /work/logs/steps.log.1'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" -eq 4194304 ]]
+}
+
+# Covers: step-log R8
+@test "writers across the 4 MiB boundary lose no line" {
+  run fresh '
+    step-sandbox init --seed none
+    mkdir -p /work/logs
+    head -c 4193999 /dev/zero | tr "\0" x >/work/logs/steps.log
+    echo >>/work/logs/steps.log
+    for w in 1 2 3 4 5 6; do
+      (
+        n=0
+        while [ "${n}" -lt 20 ]; do
+          n=$((n + 1))
+          step-sandbox log "[2026-12-05 10:00:00] start: w${w} ${n}"
+        done
+      ) &
+    done
+    wait
+    cat /work/logs/steps.log.1 /work/logs/steps.log | wc -l
+    cat /work/logs/steps.log.1 /work/logs/steps.log | grep -c "^\[2026"'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" -eq 121 ]]
+  [[ "${lines[1]}" -eq 120 ]]
+}

@@ -22,6 +22,7 @@ readonly WORK=/work
 CR="$(printf '\r')"
 readonly CR
 readonly LOG_DIR="${WORK}/logs"
+readonly LOG_CAP=4194304
 readonly LOG_LINE_MAX=4000
 readonly STORE=/store
 readonly STATE="${WORK}/.step-sandbox"
@@ -507,11 +508,18 @@ check_time_line() {
 }
 
 # Appends a line to the step log, under the lock that keeps concurrent writers'
-# lines whole. Arguments: the line.
+# lines whole. A line that would take the log past its cap first moves it over
+# steps.log.1, so the log holds at most two parts. Arguments: the line.
 append_log() {
   mkdir -p "${LOG_DIR}" || return 1
   (
     flock 9 || exit 1
+    _al_size=0
+    [ ! -f "${LOG_DIR}/steps.log" ] \
+      || _al_size="$(wc -c <"${LOG_DIR}/steps.log")"
+    if [ "$((_al_size + ${#1} + 1))" -gt "${LOG_CAP}" ]; then
+      mv -f "${LOG_DIR}/steps.log" "${LOG_DIR}/steps.log.1" || exit 1
+    fi
     printf '%s\n' "$1" >>"${LOG_DIR}/steps.log"
   ) 9>"${LOG_DIR}/.lock"
 }
