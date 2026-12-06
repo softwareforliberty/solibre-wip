@@ -33,7 +33,7 @@
 # No guide: .clang-tidy .clang-format
 # No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm tests/*/fuzz/corpus/*
-# No guide: *.svg *.pam
+# No guide: *.svg *.pam *.awk
 # (The profile is still linted and formatted as Bash: gate_shell_files
 # adds it.)
 #
