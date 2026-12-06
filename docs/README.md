@@ -83,6 +83,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [shared-store](specs/shared-store/)
 - [shared-tidy-cache](specs/shared-tidy-cache/)
 - [smoke-until](specs/smoke-until/)
+- [step-log](specs/step-log/)
 - [test-scaffolding](specs/test-scaffolding/)
 - [toolkit-demo](specs/toolkit-demo/)
 - [two-instances](specs/two-instances/)
