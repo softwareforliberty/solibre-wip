@@ -11,7 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from tools.fuzzcheck.core import Outcome, Settings, outcome, result_line, seconds
+from tools.fuzzcheck.core import (
+    Outcome,
+    Settings,
+    outcome,
+    records_pass,
+    result_line,
+    seconds,
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +46,21 @@ class Run:
     find: str | None
     log: Path
     inputs: Path | None
+
+
+@dataclass(frozen=True)
+class Merge:
+    """What the store did with an explored run's new inputs.
+
+    Attributes:
+        added: The inputs it added to the fuzz corpus.
+        over: Whether the corpus is still over the cap.
+        error: The store's message when it kept no corpus, else None.
+    """
+
+    added: int
+    over: bool
+    error: str | None
 
 
 @dataclass(frozen=True)
@@ -73,6 +95,14 @@ class Edges(Protocol):
         """Empty and return the harness's folder for finds."""
         ...
 
+    def record_pass(self, key: str, commit: str) -> None:
+        """Write a fuzz pass record under the key."""
+        ...
+
+    def merge(self, harness: Harness, inputs: Path) -> Merge:
+        """Merge the inputs into the harness's fuzz corpus."""
+        ...
+
     def explore(
         self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
     ) -> Run:
@@ -87,6 +117,7 @@ class Edges(Protocol):
 def run_check(
     settings: Settings,
     week: str,
+    commit: str,
     harnesses: Sequence[Harness],
     built: set[str],
     edges: Edges,
@@ -96,6 +127,7 @@ def run_check(
     Args:
         settings: The check's settings.
         week: The ISO week, for the pass keys.
+        commit: The commit audited, for the pass records.
         harnesses: Every harness, in the order to run them.
         built: The names of those that were built.
         edges: The calls this makes of the world.
@@ -104,27 +136,22 @@ def run_check(
         One result for each harness, in order. A harness that fails or did not
         build never stops the others.
     """
-    commits = {
-        harness.name: edges.passed_commit(edges.pass_key(harness, week))
+    keys = {
+        harness.name: edges.pass_key(harness, week)
         for harness in harnesses
         if harness.name in built
     }
-    explored = {
-        name for name, commit in commits.items() if settings.explore_all or not commit
-    }
+    passed = {name: edges.passed_commit(key) for name, key in keys.items()}
+    explored = {name for name, was in passed.items() if settings.explore_all or not was}
     time = seconds(settings, len(explored))
     results = []
     for harness in harnesses:
         if harness.name not in built:
             found = _outcome(built=False)
+        elif harness.name in explored:
+            found = _explore(harness, keys[harness.name], commit, time, edges)
         else:
-            found = _run(
-                harness,
-                harness.name in explored,
-                time,
-                commits[harness.name],
-                edges,
-            )
+            found = _replay(harness, passed[harness.name], edges)
         results.append(Result(harness.name, found, result_line(harness.name, found)))
     return results
 
@@ -135,6 +162,7 @@ def _outcome(
     explored: bool = False,
     time: int = 0,
     run: Run | None = None,
+    merge: Merge | None = None,
     inputs: int = 0,
     commit: str | None = None,
 ) -> Outcome:
@@ -144,28 +172,39 @@ def _outcome(
         seconds=time,
         status=run.status if run else 0,
         find=run.find if run else None,
-        merge_error=None,
+        merge_error=merge.error if merge else None,
         inputs=inputs,
-        new=0,
-        over=False,
+        new=merge.added if merge else 0,
+        over=merge.over if merge else False,
         commit=commit,
     )
 
 
-def _run(
-    harness: Harness, explored: bool, time: int, commit: str | None, edges: Edges
+def _folders(harness: Harness, edges: Edges) -> list[Path]:
+    corpus = edges.corpus(harness.name)
+    return [harness.seeds, *([corpus] if corpus else [])]
+
+
+def _replay(harness: Harness, commit: str | None, edges: Edges) -> Outcome:
+    finds = edges.empty_finds(harness.name)
+    folders = _folders(harness, edges)
+    run = edges.replay(harness, folders, finds)
+    return _outcome(run=run, inputs=edges.count_inputs(folders), commit=commit)
+
+
+def _explore(
+    harness: Harness, key: str, commit: str, time: int, edges: Edges
 ) -> Outcome:
     finds = edges.empty_finds(harness.name)
-    corpus = edges.corpus(harness.name)
-    folders = [harness.seeds, *([corpus] if corpus else [])]
-    if explored:
-        run = edges.explore(harness, time, folders, finds)
-    else:
-        run = edges.replay(harness, folders, finds)
-    return _outcome(
-        explored=explored,
+    run = edges.explore(harness, time, _folders(harness, edges), finds)
+    merge = edges.merge(harness, run.inputs) if run.inputs else None
+    found = _outcome(
+        explored=True,
         time=time,
         run=run,
-        inputs=edges.count_inputs(folders),
-        commit=commit,
+        merge=merge,
+        inputs=edges.count_inputs(_folders(harness, edges)),
     )
+    if records_pass(found, time):
+        edges.record_pass(key, commit)
+    return found

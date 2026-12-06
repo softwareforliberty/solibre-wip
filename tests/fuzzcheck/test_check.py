@@ -6,9 +6,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tools.fuzzcheck import core
-from tools.fuzzcheck.check import Harness, Run, run_check
+from tools.fuzzcheck.check import Harness, Merge, Run, run_check
 
 _WEEK = "2026-W49"
+_COMMIT = "abc123def456"
 
 
 def _harness(name: str) -> Harness:
@@ -29,6 +30,7 @@ class FakeEdges:
         self.corpora: dict[str, Path] = {}
         self.runs: dict[str, Run] = {}
         self.input_count = 40
+        self.merges: dict[str, Merge] = {}
 
     def pass_key(self, harness: Harness, week: str) -> str:
         self.calls.append(("pass_key", harness.name, week))
@@ -50,6 +52,14 @@ class FakeEdges:
         self.calls.append(("empty_finds", harness))
         return Path(f"/finds/{harness}")
 
+    def record_pass(self, key: str, commit: str) -> None:
+        self.calls.append(("record_pass", key, commit))
+
+    def merge(self, harness: Harness, inputs: Path) -> Merge:
+        self.calls.append(("merge", harness.name, str(inputs)))
+        self.corpora[harness.name] = Path(f"/store/{harness.name}.2")
+        return self.merges.get(harness.name, Merge(added=0, over=False, error=None))
+
     def explore(
         self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
     ) -> Run:
@@ -64,7 +74,13 @@ class FakeEdges:
 
     def _run(self, harness: str) -> Run:
         return self.runs.get(
-            harness, Run(status=0, find=None, log=Path(f"/logs/{harness}"), inputs=None)
+            harness,
+            Run(
+                status=0,
+                find=None,
+                log=Path(f"/logs/{harness}"),
+                inputs=Path(f"/scratch/{harness}"),
+            ),
         )
 
     def names(self, call: str) -> list[str]:
@@ -87,6 +103,7 @@ def _check(
     results = run_check(
         settings or _settings(),
         _WEEK,
+        _COMMIT,
         [_harness(name) for name in names],
         set(names if built is None else built),
         edges,
@@ -198,8 +215,108 @@ def test_the_lines_say_the_seconds_and_the_inputs_of_both_corpora() -> None:
 def test_a_run_that_found_or_failed_says_so_in_its_line() -> None:
     edges = FakeEdges()
     log = Path("/logs/x")
-    edges.runs["a"] = Run(status=77, find="crash-1", log=log, inputs=None)
-    edges.runs["b"] = Run(status=1, find=None, log=log, inputs=None)
+    edges.runs["a"] = Run(status=77, find="crash-1", log=log, inputs=Path("/scratch/a"))
+    edges.runs["b"] = Run(status=1, find=None, log=log, inputs=Path("/scratch/b"))
     lines = _check(edges, ["a", "b"])
     assert lines[0] == ("a: found a failing input, kept at build/fuzz-finds/a/crash-1")
     assert lines[1] == "b: failed with no input saved"
+
+
+# Covers: fuzz-memory R11
+def test_a_merge_follows_every_explored_run_with_its_new_inputs() -> None:
+    edges = FakeEdges()
+    edges.passed["key-b"] = "0123456789ab"
+    _check(edges, ["a", "b", "c"])
+    assert edges.names("merge") == ["a", "c"]
+    assert ("merge", "a", "/scratch/a") in edges.calls
+
+
+# Covers: fuzz-memory R11, R4
+def test_a_merge_follows_an_explored_run_that_found_something_and_no_replay() -> None:
+    edges = FakeEdges()
+    edges.passed["key-b"] = "0123456789ab"
+    edges.runs["a"] = Run(status=77, find="crash-1", log=Path("/l"), inputs=Path("/s"))
+    edges.runs["b"] = Run(status=77, find="crash-2", log=Path("/l"), inputs=None)
+    _check(edges, ["a", "b"])
+    assert edges.names("merge") == ["a"]
+
+
+# Covers: fuzz-memory R11
+def test_the_merge_comes_after_the_run_and_before_the_count() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"])
+    kinds = [call[0] for call in edges.calls]
+    assert kinds.index("explore") < kinds.index("merge") < kinds.index("count_inputs")
+
+
+# Covers: fuzz-memory R18
+def test_the_inputs_are_counted_after_the_merge_in_the_new_version() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"])
+    assert ("count_inputs", "/seeds/a", "/store/a.2") in edges.calls
+
+
+# Covers: fuzz-memory R11, R18
+def test_the_line_says_the_inputs_the_merge_added() -> None:
+    edges = FakeEdges()
+    edges.merges["a"] = Merge(added=5, over=False, error=None)
+    assert _check(edges, ["a"])[0] == "a: fuzzed 600 s, 40 inputs, 5 new"
+
+
+# Covers: fuzz-memory R12
+def test_a_corpus_over_the_cap_ends_the_line_over_16_mib() -> None:
+    edges = FakeEdges()
+    edges.merges["a"] = Merge(added=5, over=True, error=None)
+    assert _check(edges, ["a"])[0].endswith(", over 16 MiB")
+
+
+# Covers: fuzz-memory R3
+def test_a_pass_is_recorded_under_its_key_with_the_commit() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"])
+    assert ("record_pass", "key-a", _COMMIT) in edges.calls
+
+
+# Covers: fuzz-memory R3
+def test_the_pass_is_recorded_after_the_merge_kept_the_corpus() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"])
+    kinds = [call[0] for call in edges.calls]
+    assert kinds.index("merge") < kinds.index("record_pass")
+
+
+# Covers: fuzz-memory R3, R6
+def test_a_run_under_a_minute_records_no_pass() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"], settings=_settings(time=59))
+    assert edges.names("record_pass") == []
+    _check(edges, ["a"], settings=_settings(time=60))
+    assert edges.names("record_pass") == ["key-a"]
+
+
+# Covers: fuzz-memory R3, R4
+def test_no_pass_is_recorded_for_a_replay_a_find_or_a_failed_run() -> None:
+    edges = FakeEdges()
+    edges.passed["key-a"] = "0123456789ab"
+    edges.runs["b"] = Run(status=77, find="crash-1", log=Path("/l"), inputs=Path("/s"))
+    edges.runs["c"] = Run(status=1, find=None, log=Path("/l"), inputs=Path("/s"))
+    _check(edges, ["a", "b", "c"])
+    assert edges.names("record_pass") == []
+
+
+# Covers: fuzz-memory R14
+def test_a_corpus_the_store_could_not_keep_is_said_and_no_pass_is_recorded() -> None:
+    edges = FakeEdges()
+    edges.merges["a"] = Merge(added=0, over=False, error="store: no room")
+    lines = _check(edges, ["a"])
+    assert lines[0] == "a: fuzzed 600 s, could not keep its corpus: store: no room"
+    assert edges.names("record_pass") == []
+
+
+# Covers: fuzz-memory R14, R16
+def test_a_corpus_not_kept_does_not_stop_the_next_harness() -> None:
+    edges = FakeEdges()
+    edges.merges["a"] = Merge(added=0, over=False, error="store: no room")
+    _check(edges, ["a", "b"])
+    assert edges.names("explore") == ["a", "b"]
+    assert edges.names("record_pass") == ["key-b"]
