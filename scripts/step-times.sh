@@ -15,10 +15,16 @@
 # Guides: languages/BASH
 # Test: tests/scripts/step_times.bats
 
+# Sourcing the file again, as a script and the library it sources may both
+# do, changes nothing: step_seconds keeps what it holds.
+[[ -z "${STEP_TIMES_LOADED:-}" ]] || return 0
+STEP_TIMES_LOADED=1
+
 # This file, by a path that holds from any folder, for the shells a script
 # starts, such as its parallel jobs', to source too.
 # shellcheck disable=SC2034 # The scripts that source this read it.
 STEP_TIMES_LIB="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)/step-times.sh"
+# shellcheck disable=SC2034 # The same.
 readonly STEP_TIMES_LIB
 
 # Each finished step's seconds, by name, for step::print_slowest.
@@ -37,7 +43,17 @@ step::now() {
 #   The step's name.
 #######################################
 step::start() {
-  printf '[%s] start: %s\n' "$(step::now)" "$1"
+  step::start_at "$(step::now)" "$1"
+}
+
+#######################################
+# Print the line a step starts with, at a time the caller read earlier: for a
+# step whose start the caller logs after the fact.
+# Arguments:
+#   The date and time as step::now prints them, and the step's name.
+#######################################
+step::start_at() {
+  printf '[%s] start: %s\n' "$1" "$2"
 }
 
 #######################################

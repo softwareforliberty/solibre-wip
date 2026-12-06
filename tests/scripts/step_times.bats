@@ -133,3 +133,28 @@ seconds_are_the_steps() {
   [[ "${lines[1]}" == '  [2026-12-02 10:00:00] start: inner' ]]
   [[ "${lines[2]}" =~ ^${stamp}\ ok:\ outer\ \([0-9]+\ s\)$ ]]
 }
+
+# Covers: step-log R12
+@test "step::start_at prints a start line with the time it is given" {
+  run step::start_at '2026-12-05 10:00:00' x
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == '[2026-12-05 10:00:00] start: x' ]]
+}
+
+# Covers: step-log R12
+@test "step::start prints the host's time as before" {
+  run step::start x
+
+  [[ "${output}" =~ ^${stamp}\ start:\ x$ ]]
+}
+
+# Covers: step-log R12
+@test "sourcing the file twice keeps step_seconds and fails nothing" {
+  step_seconds['kept']=7
+
+  # shellcheck source=/dev/null
+  source scripts/step-times.sh
+
+  [[ "${step_seconds[kept]}" == 7 ]]
+}
