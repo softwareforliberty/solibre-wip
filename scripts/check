@@ -27,7 +27,7 @@
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
-# No guide: docker/instance/capabilities
+# No guide: docker/instance/capabilities docker/instance/step-log
 # No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
 # No guide: libudev.map src/org.solibre.toolkit/toolkit.map *.quirks
 # No guide: .clang-tidy .clang-format

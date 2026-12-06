@@ -57,7 +57,7 @@ next_id() {
 
 # Prints what a --format asks of a folder of labels, or its other fields.
 answer() {
-  local folder="$1" format="$2" key
+  local folder="$1" format="$2" key image
   case "${format}" in
     '{{.State.Running}} {{.Config.Image}}')
       printf '%s %s\n' "$(cat "${folder}/run")" "$(cat "${folder}/image")"
@@ -66,7 +66,15 @@ answer() {
     *'.Labels "'*)
       key="${format#*\"}"
       key="${key%\"*}"
-      if [[ -e "${folder}/label.${key}" ]]; then cat "${folder}/label.${key}"; else printf '\n'; fi
+      # A container shows the labels of its image too, as Docker's does.
+      image="${state}/i/$(cat "${folder}/image" 2>/dev/null)"
+      if [[ -e "${folder}/label.${key}" ]]; then
+        cat "${folder}/label.${key}"
+      elif [[ "${folder}" == "${state}/c/"* && -e "${image}/label.${key}" ]]; then
+        cat "${image}/label.${key}"
+      else
+        printf '\n'
+      fi
       ;;
     *) ;;
   esac
@@ -127,6 +135,35 @@ create() {
     exit 1
   fi
   printf '%s\n' "${name}"
+}
+
+# Exits 125 as an older step sandbox does when a step log option or command
+# is given to a container whose image has no step-sandbox label. Arguments:
+# those of the exec.
+refuse_old_sandbox() {
+  local word container=''
+  shift
+  while (($# > 0)); do
+    case "$1" in
+      -e | -u | -w | --workdir | --user) shift 2 ;;
+      -*) shift ;;
+      *)
+        container="$1"
+        break
+        ;;
+    esac
+  done
+  [[ -d "${state}/c/${container}" ]] || return 0
+  [[ ! -e "${state}/i/$(cat "${state}/c/${container}/image")/label.org.solibre.step-log" ]] || return 0
+  for word in "$@"; do
+    case "${word}" in
+      --log-name | log | log-read)
+        echo "step-sandbox: refused option: ${word}" >&2
+        exit 125
+        ;;
+      *) ;;
+    esac
+  done
 }
 
 case "$1" in
@@ -210,6 +247,9 @@ case "$1" in
     printf '%s\n' "$2"
     ;;
   exec)
+    # A sandbox of an image with no step-sandbox label, from before the step
+    # log, refuses its options and commands as the real one does.
+    refuse_old_sandbox "$@"
     case " $* " in *" ${FAKE_EXEC_FAILS:-no such words} "*) exit 1 ;; esac
     # FAKE_EXIT_ON="<word>=<status>..." ends any exec holding a word with it.
     for rule in ${FAKE_EXIT_ON:-}; do
@@ -287,6 +327,7 @@ fi
 mkdir -p "${FAKE_DOCKER}/i/${tag}"
 printf 'SYS_ADMIN,NET_ADMIN\n' >"${FAKE_DOCKER}/i/${tag}/label.org.solibre.capabilities"
 printf '{"defaultAction":"SCMP_ACT_ERRNO"}\n' >"${FAKE_DOCKER}/i/${tag}/label.org.solibre.seccomp"
+printf '1\n' >"${FAKE_DOCKER}/i/${tag}/label.org.solibre.step-log"
 printf '%s\n' "${tag}"
 BUILDER
   chmod +x "${fake}/build-image"
@@ -379,6 +420,13 @@ have_image() {
   mkdir -p "${fake}/i/${tag}"
   printf 'SYS_ADMIN,NET_ADMIN\n' >"${fake}/i/${tag}/label.org.solibre.capabilities"
   printf '{"defaultAction":"SCMP_ACT_ERRNO"}\n' >"${fake}/i/${tag}/label.org.solibre.seccomp"
+  printf '1\n' >"${fake}/i/${tag}/label.org.solibre.step-log"
+}
+
+# Makes an image of a tag from before the step log: its sandbox has no label.
+have_old_image() {
+  have_image "$1"
+  rm -f "${fake}/i/$1/label.org.solibre.step-log"
 }
 
 # Makes a container, running or not, of an image, with labels.

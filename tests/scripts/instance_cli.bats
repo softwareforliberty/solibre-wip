@@ -166,6 +166,21 @@ have_instance() {
   [[ -z "$(logged "exec ${SHARED_CONTAINER}")" ]]
 }
 
+# Covers: step-log R7
+@test "floor-df in a container of an image from before the step log runs its df unlogged and returns 0" {
+  have_shared
+  have_volume "${container}" "${checkout}"
+  have_old_image "${NAME_PREFIX}-dev:stale"
+  have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
+  : >"${fake}/log"
+
+  cli floor-df
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw -- df -Pk /$")" ]]
+  [[ -z "$(logged 'exec .* --log-name ')" ]]
+}
+
 # Covers: two-instances R2, R37
 @test "floor-df runs no step in a container labelled with another folder, and measures the shared instance's disk" {
   have_instance
@@ -217,6 +232,22 @@ have_instance() {
   [[ "${status}" -eq 3 ]]
   [[ "${stderr}" == "instance: ${container} is not running; no step log to read" ]]
   [[ -z "$(logged '(create|start|exec) ')" ]]
+}
+
+# Covers: step-log R7, R13
+@test "log of a container of an image from before the step log says it has none, with 3, and asks it nothing" {
+  have_shared
+  have_volume "${container}" "${checkout}"
+  have_old_image "${NAME_PREFIX}-dev:stale"
+  have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
+  : >"${fake}/log"
+
+  cli log
+
+  [[ "${status}" -eq 3 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "instance: ${container}'s image has no step log" ]]
+  [[ -z "$(logged 'exec ')" ]]
 }
 
 # Covers: step-log R13

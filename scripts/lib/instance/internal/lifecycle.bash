@@ -20,6 +20,9 @@ _INSTANCE_SHARED_FOR_ENSURE=''
 # checkout they belong to, and the work volume's that names its seed.
 readonly _INSTANCE_ROOT_LABEL=org.solibre.root
 readonly _INSTANCE_SEED_LABEL=org.solibre.seed
+# The label of an image whose value 1 says its step sandbox takes
+# --log-*, log and log-read (the step-log design, Sandbox label).
+readonly _INSTANCE_SANDBOX_LABEL=org.solibre.step-log
 
 #######################################
 # Runs the image builder of the context's tree, which names the image of that

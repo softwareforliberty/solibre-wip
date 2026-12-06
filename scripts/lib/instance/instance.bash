@@ -94,6 +94,9 @@ _instance::fill_from_container() {
   state="$(_instance::container_state "${INSTANCE_CONTAINER}")"
   INSTANCE_TAG="${state#* }"
   INSTANCE_H="${INSTANCE_TAG##*:}"
+  # What its sandbox takes is asked once here, so no subshell asks again.
+  _INSTANCE_SANDBOX_LOGS_OF=''
+  _instance::sandbox_logs || true
   INSTANCE_SEED="$(_instance::volume_label "${INSTANCE_CONTAINER}" \
     "${_INSTANCE_SEED_LABEL}")"
   _instance::set_vendor

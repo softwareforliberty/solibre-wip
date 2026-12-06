@@ -284,6 +284,7 @@ seed_of() {
 @test "the seed step is a step of the checkout's log, written by the host while its container runs" {
   make_master with with
   have_image
+  have_image "${NAME_PREFIX}-dev:cccccccccccc"
   have_volume "${container}" "${checkout}" "${commit}"
   have_container "${container}" true "${NAME_PREFIX}-dev:cccccccccccc" "${checkout}"
 

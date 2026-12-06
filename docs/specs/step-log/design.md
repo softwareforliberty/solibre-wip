@@ -190,6 +190,15 @@ chosen: no wait, which leaves the lines a few milliseconds late.
 
 ## Boundary types
 
+- **Sandbox label:** the image's label `org.solibre.step-log`, whose
+  value `1` says its sandbox takes `--log-*`, `log` and `log-read`.
+  `scripts/build-image.sh` sets it from `docker/instance/step-log` of
+  the inputs it builds, so an image of older inputs has none. Instance reads
+  it from the checkout's container (`docker container inspect` shows the
+  image's labels) when it fills from the container, and passes the log
+  options, writes `log` lines and reads `log-read` only when it is there:
+  the host and the image are deployed apart, so the host never assumes the
+  sandbox of a running container is its tree's.
 - **Step-log name:** a string formed only by `_instance::log_name`; parsed
   only by `summary.awk` (R15's shapes).
 - **Time line:** formed by `step::start_at`/`step::end`, `run-times.sh`'s
@@ -334,3 +343,4 @@ in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-06 | Instance, Time lines | The traps of a subshell's items, the timer's ignored signals and its ignored SIGPIPE are set by `cleanup_on_signal`, `cleanup_ignore_signals` and `cleanup_ignore_pipe`, new in `scripts/cleanup.sh`, as the rule `cleanup-trap` (shared-store R4) lets only that file set a trap | build, batch 3 entry 5 |
 | 2026-12-06 | Instance | The timer's pipe is inherited by the step's `docker exec`, not closed for it: a redirection that closes it is still in effect when a signal's trap runs, so the trap could not write to the timer. The timer's last line is the status the shell writes, or the end of file once every holder is gone | build, batch 3 entry 6 |
 | 2026-12-06 | Instance | `_instance::log_name` sets `_INSTANCE_LOG_NAME` instead of printing, as its count would be lost in the command substitution that read it; `_instance::log_clock` added | build, batch 3 entry 1 |
+| 2026-12-06 | Instance, Step sandbox, Image builder | Sandbox label `org.solibre.step-log`: Instance passes `--log-*` and uses `log` and `log-read` only for a container whose image has it | architecture-reviewer 1, rebuild round 1 |

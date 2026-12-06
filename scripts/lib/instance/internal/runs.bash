@@ -152,8 +152,9 @@ _instance::open_view_for_command() {
 #######################################
 # Exports the Run handle, SOLIBRE_RUN: one environment value that carries the
 # run's id, its context, its container, its image, its seed, its view and
-# tree argument, its vendor folders and the run's host folder, so a command
-# started under it joins the run and ensures nothing (flow 3).
+# tree argument, whether its sandbox takes the step log, its vendor folders
+# and the run's host folder, so a command started under it joins the run and
+# ensures nothing (flow 3).
 #######################################
 _instance::export_handle() {
   local vendor
@@ -163,6 +164,7 @@ _instance::export_handle() {
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE}${_INSTANCE_FIELD}${INSTANCE_TAG}"
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_SEED}${_INSTANCE_FIELD}${INSTANCE_VIEW}"
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${INSTANCE_TREE_ARG}${_INSTANCE_FIELD}${INSTANCE_RUN_DIR}"
+  SOLIBRE_RUN+="${_INSTANCE_FIELD}${_INSTANCE_SANDBOX_LOGS}"
   SOLIBRE_RUN+="${_INSTANCE_FIELD}${vendor}"
   export SOLIBRE_RUN
 }
@@ -178,9 +180,11 @@ _instance::join() {
   local vendor item
   IFS="${_INSTANCE_FIELD}" read -r INSTANCE_RUN INSTANCE_ROOT INSTANCE_NAME \
     INSTANCE_KIND INSTANCE_TREE INSTANCE_TAG INSTANCE_SEED INSTANCE_VIEW \
-    INSTANCE_TREE_ARG INSTANCE_RUN_DIR vendor <<<"${SOLIBRE_RUN}"
+    INSTANCE_TREE_ARG INSTANCE_RUN_DIR _INSTANCE_SANDBOX_LOGS vendor \
+    <<<"${SOLIBRE_RUN}"
   INSTANCE_H="${INSTANCE_TAG##*:}"
   INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
+  _INSTANCE_SANDBOX_LOGS_OF="${INSTANCE_CONTAINER}"
   INSTANCE_TREE_DIR="${INSTANCE_TREE}"
   [[ "${INSTANCE_KIND}" != audit && "${INSTANCE_KIND}" != check-all ]] \
     || INSTANCE_TREE_DIR="${INSTANCE_ROOT}/${INSTANCE_TREE}"
@@ -204,7 +208,7 @@ _instance::join() {
 #######################################
 _instance::step() {
   local kind="$1" kind_options pair status=0 tty=''
-  local -a exec_flags=() env=() options=() words=()
+  local -a exec_flags=() env=() options=() words=() log_words=()
   shift
   while (($# > 0)); do
     case "$1" in
@@ -254,15 +258,20 @@ _instance::step() {
   if [[ "${INSTANCE_KIND}" == gate && "${kind}" != receive ]]; then
     words+=(--work-bind cppcheck=/os/build/cppcheck)
   fi
-  _instance::log_clock
-  _instance::log_name step "${kind}" "$@"
+  # A container that runs an image from before the step log refuses its
+  # options, so its steps run unlogged (R7).
+  if _instance::sandbox_logs; then
+    _instance::log_clock
+    _instance::log_name step "${kind}" "$@"
+    log_words=(--log-name "${_INSTANCE_LOG_NAME}" --log-at "${_INSTANCE_LOG_AT}"
+      --log-zone "${_INSTANCE_LOG_ZONE}")
+  fi
   _instance::timer_open "${tty}" "$@"
   docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
     "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
     --run "${INSTANCE_RUN}" --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
     "${words[@]}" ${options[@]+"${options[@]}"} \
-    --log-name "${_INSTANCE_LOG_NAME}" --log-at "${_INSTANCE_LOG_AT}" \
-    --log-zone "${_INSTANCE_LOG_ZONE}" -- "$@" || status=$?
+    ${log_words[@]+"${log_words[@]}"} -- "$@" || status=$?
   _instance::timer_close "${status}"
   return "${status}"
 }

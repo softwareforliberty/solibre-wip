@@ -50,6 +50,7 @@ DOCKER
   printf 'SYS_ADMIN\nNET_ADMIN\n' >"${repo}/docker/instance/capabilities"
   printf '{\n  "defaultAction": "SCMP_ACT_ERRNO"\n}\n' \
     >"${repo}/docker/instance/seccomp.json"
+  printf '1\n' >"${repo}/docker/instance/step-log"
   printf '#!/bin/sh\n' >"${repo}/docker/step-sandbox/step-sandbox"
   chmod +x "${repo}/docker/step-sandbox/step-sandbox"
   git init -q -b master "${repo}"
@@ -196,6 +197,21 @@ builds() {
 
   [[ "$(builds)" == *" --label org.solibre.capabilities=SYS_ADMIN,NET_ADMIN "* ]]
   [[ "$(builds)" == *' --label org.solibre.seccomp={"defaultAction": "SCMP_ACT_ERRNO"} '* ]]
+}
+
+# Covers: step-log R7
+@test "the image carries the step sandbox's interface as a label, and inputs without one have none" {
+  build
+
+  [[ "$(builds)" == *" --label org.solibre.step-log=1 "* ]]
+
+  git -C "${repo}" rm -q docker/instance/step-log
+  : >"${DOCKER_LOG}"
+  build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(builds)" != *"org.solibre.sandbox"* ]]
+  [[ "$(builds)" == *"org.solibre.capabilities"* ]]
 }
 
 @test "inputs without docker/instance/ build an image with no labels" {

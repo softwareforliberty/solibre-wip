@@ -111,7 +111,10 @@ which is built first.
 - **R7:** Logging never changes a step's exit status or its stdout, nor its
   stderr but by R10 and R11. A line that can't be written, as on a full
   disk, is dropped with nothing printed, and the step runs as it would
-  unlogged.
+  unlogged. This holds when the checkout's container still runs an image
+  from before this task, as after switching branches: its steps run
+  unlogged, with no refusal and no change of status, and `scripts/instance
+  log` says on stderr that the image has no step log and exits 3.
 - **R8:** Before a line would take `steps.log` past 4 MiB (4,194,304
   bytes), `steps.log` replaces `steps.log.1` and a new `steps.log` starts
   with that line, so the step log holds at most 8 MiB and one line. No line
@@ -346,6 +349,7 @@ None.
 | 2026-12-05 | R6 | Host-written items end `failed` in subshells too; a checkout step's end line is its sandbox setup's, written when the step or its run ends, so a joined command's or SIGKILLed shell's step still gets one | architecture-reviewer 1 and 2, design round 1 |
 | 2026-12-05 | R6, R10 | Ending a run writes no line itself, so a step whose setup alone was SIGKILLed keeps its start line alone; R10's stderr lines are the host's, its `failed` line printed when the starting shell is interrupted or dies, nothing for a later log end line | spec-reviewer 1 and 2, design round 2 |
 | 2026-12-05 | R19 | The two-instances row also names its Interfaces' work volume folders gaining `logs/` | project-docs-reviewer 3, spec round 1 |
+| 2026-12-06 | R7, R13 | A container that runs an image from before this task gets no log options: its steps run unlogged, and `log` says its image has no step log | spec-reviewer 2, architecture-reviewer 1, test-reviewer 1, rebuild round 1 |
 
 ## Glossary additions
 

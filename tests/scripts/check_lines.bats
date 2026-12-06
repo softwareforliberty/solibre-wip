@@ -62,7 +62,7 @@ write() {
 # Covers: two-instances R43
 @test "the gate and the audit list the same files with no guide" {
   [[ "$(grep '^# No guide:.*docker/instance/capabilities' scripts/check)" == "$(grep '^# No guide:.*docker/instance/capabilities' scripts/audit)" ]]
-  run grep -c '^# No guide: docker/instance/capabilities$' scripts/check
+  run grep -c '^# No guide: docker/instance/capabilities docker/instance/step-log$' scripts/check
   [[ "${output}" -eq 1 ]]
 }
 

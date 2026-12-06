@@ -10,10 +10,25 @@
 
 # The number of names this shell has formed, which keeps its item ids apart.
 _INSTANCE_ITEM_COUNT=0
-# The name _instance::log_name formed last, and the host's clock the last
+# The name _instance::log_name formed last, the words it joined (or that
+# _instance::log_text last joined), and the host's clock the last
 # _instance::log_clock read: epoch seconds and the UTC offset in seconds.
 _INSTANCE_LOG_NAME='' _INSTANCE_LOG_TEXT=''
 _INSTANCE_LOG_AT='' _INSTANCE_LOG_ZONE=''
+# The timed items this shell has begun and not ended, each with its name and
+# the SECONDS it began at, as parallel arrays, innermost last.
+_INSTANCE_ITEM_NAMES=() _INSTANCE_ITEM_STARTS=()
+# Whether this shell has found the checkout's container running and its own,
+# with a sandbox that takes the step log, which it then does not ask again.
+_INSTANCE_LOG_OPEN=''
+# Whether the sandbox of the container named in _INSTANCE_SANDBOX_LOGS_OF takes
+# the step log (yes or no), as its image's label says.
+_INSTANCE_SANDBOX_LOGS='' _INSTANCE_SANDBOX_LOGS_OF=''
+# The pid of the shell that registered close, which ends its items, and of the
+# subshell whose items are its own, if any.
+_INSTANCE_CLOSE_PID='' _INSTANCE_ITEMS_PID=''
+# The pipe to the long-step timer of the step in hand and the timer's pid.
+_INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
 
 #######################################
 # Forms the name of a timed item, in _INSTANCE_LOG_NAME: its type, the run's id,
@@ -69,20 +84,32 @@ _instance::log_clock() {
   _INSTANCE_LOG_ZONE="${sign}$((10#${offset:0:2} * 3600 + 10#${offset:2:2} * 60))"
 }
 
-# The timed items this shell has begun and not ended, each with its name and
-# the SECONDS it began at, as parallel arrays, innermost last.
-declare -a _INSTANCE_ITEM_NAMES=() _INSTANCE_ITEM_STARTS=()
-# Whether this shell has found the checkout's container running and its own,
-# which it then does not ask again.
-_INSTANCE_LOG_OPEN=''
-# The pid of the shell that registered close, which ends its items, and of the
-# subshell whose items are its own, if any.
-_INSTANCE_CLOSE_PID='' _INSTANCE_ITEMS_PID=''
+#######################################
+# Succeeds when the sandbox of the checkout's container takes the step log's
+# options and commands, which its image says by its sandbox label: the
+# container may run an image from before the step log, as after a branch
+# switch (R7). It asks Docker once, for the container this shell has.
+# Globals:
+#   INSTANCE_CONTAINER, _INSTANCE_SANDBOX_LOGS, _INSTANCE_SANDBOX_LOGS_OF (set)
+#######################################
+_instance::sandbox_logs() {
+  if [[ "${_INSTANCE_SANDBOX_LOGS_OF}" != "${INSTANCE_CONTAINER}" ]]; then
+    _INSTANCE_SANDBOX_LOGS_OF="${INSTANCE_CONTAINER}"
+    if [[ "$(_instance::container_label "${INSTANCE_CONTAINER}" \
+      "${_INSTANCE_SANDBOX_LABEL}")" == 1 ]]; then
+      _INSTANCE_SANDBOX_LOGS=yes
+    else
+      _INSTANCE_SANDBOX_LOGS=no
+    fi
+  fi
+  [[ "${_INSTANCE_SANDBOX_LOGS}" == yes ]]
+}
 
 #######################################
 # Writes a time line to the step log of the line's checkout, by the sandbox,
-# when its container runs and belongs to this folder (R4), and drops it
-# without a word when it can't (R7). It never creates or starts anything.
+# when its container runs, belongs to this folder (R4) and has a sandbox that
+# takes it, and drops it without a word when it can't (R7). It never creates
+# or starts anything.
 # Globals:
 #   INSTANCE_CONTAINER, _INSTANCE_LOG_OPEN (set)
 # Arguments:
@@ -93,6 +120,7 @@ _instance::log_line() {
     [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
       || return 0
     _instance::check_belongs 2>/dev/null || return 0
+    _instance::sandbox_logs || return 0
     _INSTANCE_LOG_OPEN=1
   fi
   docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" log "$1" \
@@ -103,8 +131,8 @@ _instance::log_line() {
 # Prints the step log of the context's checkout, by the sandbox, when its
 # container runs and is this folder's (R13).
 # Returns:
-#   3 when the container is not running, 1 when it is another folder's, else
-#   the sandbox's status.
+#   3 when the container is not running or its image has no step log, 1 when
+#   it is another folder's, else the sandbox's status.
 #######################################
 _instance::log_read() {
   if [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" != true* ]]; then
@@ -113,6 +141,10 @@ _instance::log_read() {
     return 3
   fi
   _instance::check_belongs || return 1
+  if ! _instance::sandbox_logs; then
+    printf "instance: %s's image has no step log\n" "${INSTANCE_CONTAINER}" >&2
+    return 3
+  fi
   docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" log-read
 }
 
@@ -183,18 +215,15 @@ _instance::item_end() {
   unset "_INSTANCE_ITEM_NAMES[last]" "_INSTANCE_ITEM_STARTS[last]"
 }
 
-# The pipe to the long-step timer of the step in hand and the timer's pid.
-# The timer makes no stdout, and a step's own processes get no copy of the
-# pipe, so an end of file means the shell that opened it is gone.
-_INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
-
 #######################################
 # The timer of a long step, run as a process substitution (R10). It reads the
 # step's status from its input: a status, or an end of file, before the limit
 # means the step was short and it prints nothing. Past the limit it prints
 # the step's start line, with the time the step started, on stderr, then waits
-# for the status and prints the end line, failed at an end of file, which is
-# what a shell that died by a signal leaves. It ignores the signals that end
+# for the status and prints the end line, failed at an end of file. The pipe
+# is held by the shell that opened it and by the step's `docker exec`, so an
+# end of file means both are gone: what a shell killed by SIGKILL leaves, once
+# its step has ended too. It makes no stdout. It ignores the signals that end
 # the shell, to print that line.
 # Globals:
 #   SOLIBRE_LONG_STEP (the limit in seconds, 5 unless a test says)

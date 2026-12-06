@@ -44,6 +44,7 @@ setup() {
 @test "an image build is a timed item in the running checkout's step log, ok when it builds and failed when it fails" {
   local sandbox=/usr/local/libexec/solibre/step-sandbox
   have_volume "${container}" "${checkout}"
+  have_image "${NAME_PREFIX}-dev:stale"
   have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
   rm -rf "${fake}/i/${FAKE_TAG}"
 
@@ -56,6 +57,7 @@ setup() {
   [[ -z "$(logged "exec .* log .*--print-tag")" ]]
 
   : >"${fake}/log"
+  have_image "${NAME_PREFIX}-dev:stale"
   have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
   rm -rf "${fake}/i/${FAKE_TAG}"
   FAKE_BUILD_FAILS=1 run_inst 'instance::open command'

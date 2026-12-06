@@ -318,3 +318,18 @@ run_logged() {
   # created, started or set up again.
   [[ "$(logged '' | grep -vc "^exec ${container} ${sandbox} \(run --run ${output} \|end-run ${output}$\)")" -eq 0 ]]
 }
+
+# Covers: step-log R7
+@test "a step under open --if-running in a container of an image from before the step log runs unlogged, with its own status" {
+  have_old_image "${NAME_PREFIX}-dev:stale"
+  have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
+  : >"${fake}/log"
+
+  FAKE_EXEC_STATUS=3 run_inst 'instance::open command --if-running
+    instance::step plain -- false'
+
+  [[ "${status}" -eq 3 ]]
+  [[ -z "${stderr}" ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw -- false$")" ]]
+  [[ -z "$(logged 'exec .* (--log-name|log|log-read) ')" ]]
+}

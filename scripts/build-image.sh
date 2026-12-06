@@ -15,7 +15,8 @@
 # and org.solibre.seccomp, the content of docker/instance/capabilities and of
 # docker/instance/seccomp.json from the same inputs, so what a container is
 # created with comes from its image; an image of inputs without those files
-# has none.
+# has none. It carries org.solibre.step-log too, the content of
+# docker/instance/step-log, which says what its step sandbox takes.
 #
 # Prints the tag last on stdout, and docker's own output on stderr (--quiet
 # silences it). With --amd64 the amd64 image of the same <h> is built too.
@@ -113,6 +114,13 @@ build_dev() {
   shift 2
   _dev_caps="${_dev_context}/docker/instance/capabilities"
   _dev_seccomp="${_dev_context}/docker/instance/seccomp.json"
+  # The sandbox's interface tells Instance what its step sandbox takes (the
+  # step-log design, Sandbox label); an image of inputs without one has none.
+  _dev_interface="${_dev_context}/docker/instance/step-log"
+  if [ -f "${_dev_interface}" ]; then
+    _dev_value=$(tr -d '\n' <"${_dev_interface}")
+    set -- "$@" --label "org.solibre.step-log=${_dev_value}"
+  fi
   if [ -f "${_dev_caps}" ] && [ -f "${_dev_seccomp}" ]; then
     _dev_caps_value=$(tr '\n' ',' <"${_dev_caps}" | sed 's/,$//')
     _dev_seccomp_value=$(sed 's/^[[:space:]]*//' "${_dev_seccomp}" \
