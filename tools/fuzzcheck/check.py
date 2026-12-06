@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Protocol
 
 from tools.fuzzcheck.core import (
+    Kind,
     Outcome,
     Settings,
     outcome,
@@ -65,11 +66,17 @@ class Merge:
 
 @dataclass(frozen=True)
 class Result:
-    """A harness's outcome and the line that says it."""
+    """A harness's outcome, the line that says it and the log of its run."""
 
     harness: str
     outcome: Outcome
     line: str
+    log: Path | None
+
+    @property
+    def failed(self) -> bool:
+        """Whether the harness fails the check."""
+        return self.outcome.kind not in (Kind.EXPLORED, Kind.REPLAYED)
 
 
 class Edges(Protocol):
@@ -146,13 +153,15 @@ def run_check(
     time = seconds(settings, len(explored))
     results = []
     for harness in harnesses:
+        log = None
         if harness.name not in built:
             found = _outcome(built=False)
         elif harness.name in explored:
-            found = _explore(harness, keys[harness.name], commit, time, edges)
+            found, log = _explore(harness, keys[harness.name], commit, time, edges)
         else:
-            found = _replay(harness, passed[harness.name], edges)
-        results.append(Result(harness.name, found, result_line(harness.name, found)))
+            found, log = _replay(harness, passed[harness.name], edges)
+        line = result_line(harness.name, found)
+        results.append(Result(harness.name, found, line, log))
     return results
 
 
@@ -185,16 +194,17 @@ def _folders(harness: Harness, edges: Edges) -> list[Path]:
     return [harness.seeds, *([corpus] if corpus else [])]
 
 
-def _replay(harness: Harness, commit: str | None, edges: Edges) -> Outcome:
+def _replay(harness: Harness, commit: str | None, edges: Edges) -> tuple[Outcome, Path]:
     finds = edges.empty_finds(harness.name)
     folders = _folders(harness, edges)
     run = edges.replay(harness, folders, finds)
-    return _outcome(run=run, inputs=edges.count_inputs(folders), commit=commit)
+    found = _outcome(run=run, inputs=edges.count_inputs(folders), commit=commit)
+    return found, run.log
 
 
 def _explore(
     harness: Harness, key: str, commit: str, time: int, edges: Edges
-) -> Outcome:
+) -> tuple[Outcome, Path]:
     finds = edges.empty_finds(harness.name)
     run = edges.explore(harness, time, _folders(harness, edges), finds)
     merge = edges.merge(harness, run.inputs) if run.inputs else None
@@ -207,4 +217,4 @@ def _explore(
     )
     if records_pass(found, time):
         edges.record_pass(key, commit)
-    return found
+    return found, run.log

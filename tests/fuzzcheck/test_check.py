@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tools.fuzzcheck import core
-from tools.fuzzcheck.check import Harness, Merge, Run, run_check
+from tools.fuzzcheck.check import Harness, Merge, Result, Run, run_check
 
 _WEEK = "2026-W49"
 _COMMIT = "abc123def456"
@@ -320,3 +320,78 @@ def test_a_corpus_not_kept_does_not_stop_the_next_harness() -> None:
     _check(edges, ["a", "b"])
     assert edges.names("explore") == ["a", "b"]
     assert edges.names("record_pass") == ["key-b"]
+
+
+def _results(
+    edges: FakeEdges, names: Sequence[str], built: Sequence[str] | None = None
+) -> list[Result]:
+    return run_check(
+        _settings(),
+        _WEEK,
+        _COMMIT,
+        [_harness(name) for name in names],
+        set(names if built is None else built),
+        edges,
+    )
+
+
+# Covers: fuzz-memory R15
+def test_each_harness_s_finds_folder_is_emptied_before_it_runs() -> None:
+    edges = FakeEdges()
+    edges.passed["key-b"] = "0123456789ab"
+    _check(edges, ["a", "b"])
+    kinds = [(call[0], call[1]) for call in edges.calls]
+    assert kinds.index(("empty_finds", "a")) < kinds.index(("explore", "a"))
+    assert kinds.index(("empty_finds", "b")) < kinds.index(("replay", "b"))
+
+
+# Covers: fuzz-memory R15
+def test_a_run_gets_the_finds_folder_that_was_emptied_for_it() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"])
+    assert edges.calls[[c[0] for c in edges.calls].index("explore")][-1] == "/finds/a"
+
+
+# Covers: fuzz-memory R15
+def test_a_harness_that_did_not_build_has_no_finds_folder_emptied() -> None:
+    edges = FakeEdges()
+    _check(edges, ["a"], built=[])
+    assert edges.names("empty_finds") == []
+
+
+# Covers: fuzz-memory R17
+def test_each_result_carries_the_log_of_its_run() -> None:
+    edges = FakeEdges()
+    edges.passed["key-b"] = "0123456789ab"
+    results = _results(edges, ["a", "b", "c"], built=["a", "b"])
+    assert [result.log for result in results] == [
+        Path("/logs/a"),
+        Path("/logs/b"),
+        None,
+    ]
+
+
+# Covers: fuzz-memory R17, R22
+def test_a_failing_harness_is_marked_failed_and_a_passing_one_is_not() -> None:
+    edges = FakeEdges()
+    edges.passed["key-b"] = "0123456789ab"
+    edges.runs["a"] = Run(status=77, find="crash-1", log=Path("/l"), inputs=Path("/s"))
+    edges.runs["d"] = Run(status=1, find=None, log=Path("/l"), inputs=Path("/s"))
+    edges.merges["e"] = Merge(added=0, over=False, error="store: no room")
+    results = _results(edges, ["a", "b", "c", "d", "e", "f"], built=list("abcdef")[:5])
+    assert [result.failed for result in results] == [
+        True,
+        False,
+        False,
+        True,
+        True,
+        True,
+    ]
+
+
+# Covers: fuzz-memory R4, R17
+def test_a_replay_with_a_find_is_marked_failed() -> None:
+    edges = FakeEdges()
+    edges.passed["key-a"] = "0123456789ab"
+    edges.runs["a"] = Run(status=77, find="leak-1", log=Path("/l"), inputs=None)
+    assert _results(edges, ["a"])[0].failed is True
