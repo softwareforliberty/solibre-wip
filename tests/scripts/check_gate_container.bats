@@ -72,10 +72,51 @@ setup() {
   [[ "${shell_files[*]}" == 'a.sh b.bats src/org.gnu.bash/profile' ]]
 }
 
+@test "the shell file list holds only what the step prints on stdout" {
+  # shellcheck disable=SC2329 # The function under test calls this.
+  dev() {
+    printf '%s\n' 'step: shfmt -f is taking long' >&2
+    printf '%s\n' a.sh
+  }
+  local shell_files=()
+  shell_files_listed a.sh 2>/dev/null
+  [[ "${shell_files[*]}" == 'a.sh src/org.gnu.bash/profile' ]]
+}
+
+# Drives main with fakes that record every call, checking one name only, so
+# the checks themselves stay out of it. The fake step fails `shfmt -f` when
+# SHFMT_F_STATUS says so.
+run_main_recording() {
+  # shellcheck disable=SC2329 # main calls these.
+  disk_floor() { :; }
+  # shellcheck disable=SC2329
+  take_checkout_times() { :; }
+  # shellcheck disable=SC2329
+  instance::open() { echo "open $*" >>"${calls}"; }
+  # shellcheck disable=SC2329
+  instance::step() {
+    echo "step $*" >>"${calls}"
+    [[ "$*" != *'shfmt -f'* ]] || {
+      echo 'no such image' >&2
+      return "${SHFMT_F_STATUS:-0}"
+    }
+  }
+  run main --only 'make lint'
+}
+
+# Covers: gate-speed R8
+@test "a run whose shell files cannot be listed fails and checks none of them" {
+  SHFMT_F_STATUS=1 run_main_recording
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *'could not list the shell files'* ]]
+  [[ "${output}" == *'Failed: shell files'* ]]
+  # shfmt -d with no files would read standard input and pass.
+  run ! grep -qE 'shfmt -d|shellcheck' "${calls}"
+}
+
 @test "the shell files are listed after the instance is open" {
-  local opened listed
-  opened="$(grep -n '^  instance::open run || exit$' scripts/check | cut -d: -f1)"
-  listed="$(grep -n '  if shell_files_listed ' scripts/check | cut -d: -f1)"
-  [[ -n "${opened}" && -n "${listed}" ]]
-  ((listed > opened))
+  run_main_recording
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -nE '^open run$|shfmt -f' "${calls}" | cut -d: -f2- | cut -c1-8)" == 'open run
+step pla' ]]
 }
