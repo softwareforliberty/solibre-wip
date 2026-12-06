@@ -47,6 +47,13 @@ seed_step() {
   [[ ! -e /work/logs ]]
 }
 
+# Covers: step-log R20
+@test "log-read is refused in the shared instance" {
+  run "${SANDBOX}" log-read
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == 'step-sandbox: the shared instance has no step log' ]]
+}
+
 # Covers: two-instances R9
 @test "a seed step's root and /tmp are in memory, and its writes are gone when it ends" {
   run seed_step -- sh -c 'echo x >/root/leak; df -P / /tmp | tail -n +2 | cut -d" " -f1'

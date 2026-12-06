@@ -528,8 +528,23 @@ append_log() {
 cmd_log() {
   [ "$#" -eq 1 ] || die 'usage: log <line>'
   check_time_line "$1"
-  [ "$(mode)" = checkout ] || die 'the shared instance has no step log'
+  check_has_log
   append_log "$1"
+}
+
+# Fails in the shared instance, which has no step log.
+check_has_log() {
+  [ "$(mode)" = checkout ] || die 'the shared instance has no step log'
+}
+
+# Prints the step log: its previous part, then its current one. Each may be
+# missing.
+cmd_log_read() {
+  [ "$#" -eq 0 ] || die 'usage: log-read'
+  check_has_log
+  for _lr_file in "${LOG_DIR}/steps.log.1" "${LOG_DIR}/steps.log"; do
+    [ ! -f "${_lr_file}" ] || cat "${_lr_file}"
+  done
 }
 
 # Prints the instance's mode, or refuses when init has not run.
@@ -921,6 +936,7 @@ main() {
     drop) cmd_drop "$@" ;;
     run) cmd_run "$@" ;;
     log) cmd_log "$@" ;;
+    log-read) cmd_log_read "$@" ;;
     *) die "no command ${_main_cmd}" ;;
   esac
 }

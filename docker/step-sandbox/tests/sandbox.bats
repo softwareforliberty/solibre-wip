@@ -728,3 +728,20 @@ wait_for_pids_limit_hit() {
   [[ "${lines[0]}" -eq 121 ]]
   [[ "${lines[1]}" -eq 120 ]]
 }
+
+# Covers: step-log R13, R20
+@test "log-read prints steps.log.1 then steps.log, either missing, and nothing when neither exists" {
+  run fresh '
+    step-sandbox init --seed none
+    step-sandbox log-read
+    echo "status $?"
+    mkdir -p /work/logs
+    echo previous >/work/logs/steps.log.1
+    step-sandbox log-read
+    echo current >/work/logs/steps.log
+    step-sandbox log-read
+    rm /work/logs/steps.log.1
+    step-sandbox log-read'
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == $'status 0\nprevious\nprevious\ncurrent\ncurrent' ]]
+}
