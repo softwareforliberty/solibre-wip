@@ -21,7 +21,8 @@
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
 #            docker-exec|shared-drop|instance-entry|host-tests|
 #            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
-#            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry
+#            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|
+#            step-log-file|time-line-format|step-log-entry
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -49,7 +50,8 @@ USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
-USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry'
+USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
+USAGE+='step-log-file|time-line-format|step-log-entry'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -365,6 +367,15 @@ rule_regex() {
     # design, boundary rules), and only the package is its entry point.
     fuzz-core-pure | fuzz-check-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
     fuzz-entry) printf 'tools[./]fuzzcheck[./][A-Za-z_]' ;;
+    # Only the Step sandbox spells the step log's file or folder (step-log
+    # R20).
+    step-log-file) printf 'steps[.]log|/work/logs' ;;
+    # Only the time line libraries and the Step sandbox spell a time line's
+    # printf (step-log R12): a printf line holding a start line's or a failed
+    # end line's text.
+    time-line-format) printf 'printf.*(\] start: |failed \(%%)' ;;
+    # Only scripts/step-log spells the summariser's awk program.
+    step-log-entry) printf 'summary[.]awk' ;;
     *) return 1 ;;
   esac
 }
@@ -626,6 +637,33 @@ rule_allowed() {
       case "$2" in
         tools/fuzzcheck/* | */tools/fuzzcheck/* | tests/fuzzcheck/* | \
           */tests/fuzzcheck/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The Step sandbox's own files and every comment.
+    step-log-file)
+      case "$2" in
+        docker/step-sandbox/* | */docker/step-sandbox/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The time line libraries and the Step sandbox, and every comment.
+    # Out of step-log's scope, so disabled for smoke-test.sh alone. Fix:
+    # smoke-test.sh prints its boot lines through step-times.sh.
+    time-line-format)
+      case "$2" in
+        scripts/step-times.sh | */scripts/step-times.sh | \
+          scripts/run-times.sh | */scripts/run-times.sh | \
+          scripts/smoke-test.sh | */scripts/smoke-test.sh | \
+          docker/step-sandbox/* | */docker/step-sandbox/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The summariser's own command and folder, and every comment.
+    step-log-entry)
+      case "$2" in
+        scripts/step-log | */scripts/step-log | scripts/lib/step-log/* | \
+          */scripts/lib/step-log/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;

@@ -1,0 +1,12 @@
+Rule: only the time line libraries and the Step sandbox print a time line
+Fails with: ==> only the time line libraries and the Step sandbox print a time line failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/lib/instance/internal/breach-time-line.bash b/scripts/lib/instance/internal/breach-time-line.bash
+new file mode 100644
+index 00000000..18d7a746
+--- /dev/null
++++ b/scripts/lib/instance/internal/breach-time-line.bash
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++# A breach: Instance prints a time line itself, not through step-times.sh.
++printf '[%s] start: %s\n' "$(date '+%F %T')" x

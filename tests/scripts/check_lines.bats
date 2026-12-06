@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry [<file>...]'
 }
 
 teardown() {
@@ -2448,4 +2448,80 @@ RULES
     --exclude=prune_checkouts.bats --exclude=readme.bats --exclude-dir=breaches \
     --exclude-dir=fuzz --exclude-dir=build
   [[ "${status}" -eq 1 ]]
+}
+
+# Covers: step-log R20
+@test "step-log-file finds a script or the Makefile naming the step log or its folder" {
+  each_line_gives step-log-file scripts/lib/instance/internal/runs.bash 1 \
+    'cat /work/logs/steps.log' 'x=logs/steps.log.1' 'ls /work/logs'
+  each_line_gives step-log-file Makefile 1 'cat steps.log'
+}
+
+# Covers: step-log R20
+@test "step-log-file passes the sandbox's own files and other lines" {
+  each_line_gives step-log-file docker/step-sandbox/step-sandbox 0 \
+    'log_file=/work/logs/steps.log'
+  each_line_gives step-log-file docker/step-sandbox/tests/sandbox.bats 0 \
+    'cat /work/logs/steps.log'
+  each_line_gives step-log-file scripts/lib/instance/internal/runs.bash 0 \
+    'step-sandbox log "${line}"' '# The step log is private.'
+}
+
+# Covers: step-log R12
+@test "time-line-format finds a printf of a start line or a failed end line" {
+  each_line_gives time-line-format scripts/lib/instance/internal/steplog.bash 1 \
+    "printf '[%s] start: %s'" "  printf '[%s] ==> %s failed (%d s)\\n' x" \
+    "printf '%s\\n' '[x] start: y'"
+  each_line_gives time-line-format scripts/audit 1 "printf '[%s] start: %s\\n'"
+}
+
+# Covers: step-log R12
+@test "time-line-format passes the files that print time lines and other lines" {
+  each_line_gives time-line-format scripts/step-times.sh 0 \
+    "printf '[%s] start: %s\\n' x y"
+  each_line_gives time-line-format scripts/run-times.sh 0 \
+    "printf '[%s] ==> %s failed (%d s)\\n' x"
+  each_line_gives time-line-format docker/step-sandbox/step-sandbox 0 \
+    "printf '[%s] start: %s\\n' x y"
+  each_line_gives time-line-format scripts/smoke-test.sh 0 \
+    "printf '[%s] start: boot %s\\n' x y"
+  each_line_gives time-line-format scripts/lib/instance/internal/steplog.bash 0 \
+    'step::start "${name}"' '# a line holding ] start: is a time line'
+}
+
+# Covers: step-log R12
+@test "time-line-format's pass for the smoke test names the fix" {
+  run grep -n 'smoke-test.sh' scripts/check-lines.sh
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *'step-times.sh'* ]]
+}
+
+# Covers: step-log R14
+@test "step-log-entry finds a line naming the summariser's awk program" {
+  each_line_gives step-log-entry scripts/check 1 \
+    'awk -f scripts/lib/step-log/summary.awk' 'x=summary.awk'
+  each_line_gives step-log-entry tests/scripts/x.bats 1 'awk -f summary.awk'
+}
+
+# Covers: step-log R14
+@test "step-log-entry passes the summariser, its own folder and comments" {
+  each_line_gives step-log-entry scripts/step-log 0 \
+    'awk -f "${dir}/lib/step-log/summary.awk"'
+  each_line_gives step-log-entry scripts/lib/step-log/summary.awk 0 \
+    '# summary.awk reads time lines.'
+  each_line_gives step-log-entry scripts/check 0 'scripts/step-log "${file}"'
+}
+
+# Covers: step-log R20, R12, R14
+@test "the gate runs the three step log rules over their files" {
+  local rule list
+  while read -r rule list; do
+    # shellcheck disable=SC2016 # The pattern names the gate's variable.
+    run grep -c "scripts/check-lines.sh ${rule} \"\${${list}\[@\]}\"" scripts/check
+    [[ "${output}" -eq 1 ]]
+  done <<'RULES'
+step-log-file log_files
+time-line-format time_files
+step-log-entry log_entry_files
+RULES
 }
