@@ -729,6 +729,61 @@ wait_for_pids_limit_hit() {
   [[ "${lines[1]}" -eq 120 ]]
 }
 
+# Covers: step-log R1
+@test "a step's start line is written before it runs, with the host's time, and its end line when it ends" {
+  run instance '
+    log=/work/logs/steps.log
+    s --log-name n1 --log-at 1764928800 --log-zone 3600 -- sleep 2 &
+    sleep 1
+    cat "${log}"
+    wait
+    cat "${log}"
+    s --log-name n2 --log-at 1764928800 --log-zone 0 -- false
+    tail -n 2 "${log}"'
+  [[ "${lines[0]}" == '[2025-12-05 11:00:00] start: n1' ]]
+  [[ "${lines[1]}" == '[2025-12-05 11:00:00] start: n1' ]]
+  [[ "${lines[2]}" =~ ^\[2025-12-05\ 11:00:0([2-3])\]\ ok:\ n1\ \(([2-3])\ s\)$ ]]
+  [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
+  [[ "${lines[3]}" == '[2025-12-05 10:00:00] start: n2' ]]
+  [[ "${lines[4]}" == '[2025-12-05 10:00:00] ==> n2 failed (0 s)' ]]
+}
+
+# Covers: step-log R6
+@test "a step ended by INT, TERM, HUP or its run's cgroup.kill gets a failed end line" {
+  run instance '
+    exec 2>/dev/null
+    log=/work/logs/steps.log
+    for sig in INT TERM HUP; do
+      timeout -s "${sig}" 1 step-sandbox run --run r --kind plain \
+        --tree copy:/work/scratch/tree --log-name "n-${sig}" \
+        --log-at 1764928800 --log-zone 0 -- sleep 30
+    done
+    step-sandbox run --run r --kind plain --tree copy:/work/scratch/tree \
+      --log-name n-kill --log-at 1764928800 --log-zone 0 -- sleep 30 &
+    sleep 1
+    step-sandbox end-run r
+    wait
+    sed "s/ ([0-9]* s)//" "${log}"'
+  [[ "${lines[0]}" == '[2025-12-05 10:00:00] start: n-INT' ]]
+  [[ "${lines[1]}" == *'==> n-INT failed' ]]
+  [[ "${lines[2]}" == '[2025-12-05 10:00:00] start: n-TERM' ]]
+  [[ "${lines[3]}" == *'==> n-TERM failed' ]]
+  [[ "${lines[4]}" == '[2025-12-05 10:00:00] start: n-HUP' ]]
+  [[ "${lines[5]}" == *'==> n-HUP failed' ]]
+  [[ "${lines[6]}" == '[2025-12-05 10:00:00] start: n-kill' ]]
+  [[ "${lines[7]}" == *'==> n-kill failed' ]]
+}
+
+# Covers: step-log R7
+@test "a step whose log line can't be written runs as it would unlogged, with its own status" {
+  run instance '
+    mkdir -p /work
+    echo not-a-folder >/work/logs
+    s --log-name n1 --log-at 1764928800 --log-zone 0 -- sh -c "echo out; exit 3"
+    echo "status $?"'
+  [[ "${output}" == $'out\nstatus 3' ]]
+}
+
 # Covers: step-log R13, R20
 @test "log-read prints steps.log.1 then steps.log, either missing, and nothing when neither exists" {
   run fresh '

@@ -156,6 +156,28 @@ check_tmp() {
   esac
 }
 
+# Fails unless the log name is one line of at most 3,900 bytes, which leaves
+# the time line it joins within the most a line may hold.
+check_log_name() {
+  case "$1" in
+    '' | *"${NL}"* | *"${CR}"*) die 'refused value for --log-name' ;;
+    *) ;;
+  esac
+  [ "$(printf '%s' "$1" | wc -c)" -le 3900 ] \
+    || die 'refused value for --log-name'
+}
+
+# Fails unless the value is a whole number with no leading zero, which
+# arithmetic would read as octal. Arguments: the option's name, the number, then
+# the value as given, which the refusal shows.
+check_epoch() {
+  is_number "$2" || die "refused value for $1: $3"
+  case "$2" in
+    0?*) die "refused value for $1: $3" ;;
+    *) ;;
+  esac
+}
+
 # Fails unless the vendor option is <package folder>=<folder name>.
 check_vendor() {
   check_relative "${1%%=*}"
@@ -246,6 +268,18 @@ read_option() {
       check_vendor "$2"
       vendors="${vendors}$2${NL}"
       ;;
+    --log-name)
+      check_log_name "$2"
+      log_name=$2
+      ;;
+    --log-at)
+      check_epoch --log-at "$2" "$2"
+      log_at=$2
+      ;;
+    --log-zone)
+      check_epoch --log-zone "${2#[+-]}" "$2"
+      log_zone=$2
+      ;;
     *) die "refused option: $1" ;;
   esac
 }
@@ -281,6 +315,12 @@ read_options() {
   [ "$#" -gt 1 ] || die 'no command'
   [ -n "${run}" ] || die 'no --run'
   [ -n "${kind}" ] || die 'no --kind'
+  case "${log_name:+n}${log_at:+a}${log_zone:+z}" in
+    '' | naz) ;;
+    *)
+      die 'refused log options: --log-name, --log-at and --log-zone go together'
+      ;;
+  esac
   command_words=$(($# - 1))
 }
 
@@ -473,6 +513,7 @@ print_dry_run() {
   set +f
   IFS="${_dr_ifs}"
   print_words "$@"
+  [ -z "${log_name}" ] || step_log_text 0 start
 }
 
 # Succeeds when the argument is made of digits only. Arguments: the text.
@@ -741,6 +782,7 @@ step_vendor_folders() {
 cmd_run() {
   run='' kind='' tree=checkout view=none os=rw obj=none store=none root=host
   cwd=/os user='' nnp='' pids='' cpus='' tmp='' tidy='' tbinds='' wbinds='' vendors='' dry='' command_words=0
+  log_name='' log_at='' log_zone='' log_began=''
   bounding="$(bounding_set default)"
   _run_count=$#
   read_options "$@"
@@ -765,6 +807,7 @@ check_mode_allows() {
     *) ;;
   esac
   if [ "${_cm_mode}" = shared ]; then
+    [ -z "${log_name}" ] || die 'the shared instance has no step log'
     [ "${tree}" = shared ] \
       || die "the shared instance's /os is its own: use --tree shared"
     [ "${root}" = memory ] \
@@ -815,9 +858,48 @@ cmd_drop() {
     --ambient-caps -all -- "$@"
 }
 
+# Prints the time line of the step the log options name, for the moment that
+# many whole seconds after it started, in the host's time: the host's clock
+# when it started plus the seconds this container's clock counted since.
+# Arguments: the seconds, then start, ok or failed.
+step_log_text() {
+  _slt_time="$(date -u -d "@$((log_at + log_zone + $1))" '+%F %T')"
+  case "$2" in
+    start) printf '[%s] start: %s\n' "${_slt_time}" "${log_name}" ;;
+    ok) printf '[%s] ok: %s (%s s)\n' "${_slt_time}" "${log_name}" "$1" ;;
+    *) printf '[%s] ==> %s failed (%s s)\n' "${_slt_time}" "${log_name}" "$1" ;;
+  esac
+}
+
+# Writes a line of the step to the step log, and drops it, saying nothing, when
+# it can't be written: a full disk never fails a step. Arguments: those of
+# step_log_text.
+write_step_log() {
+  { append_log "$(step_log_text "$@")"; } 2>/dev/null || true
+}
+
+# Writes the start line of the step, when it has log options, and notes when
+# it started by this container's clock.
+begin_step_log() {
+  [ -n "${log_name}" ] || return 0
+  log_began="$(date +%s)"
+  write_step_log 0 start
+}
+
+# Writes the end line of the step, if its start line was written: ok when the
+# status is 0, failed otherwise. Arguments: the step's exit status.
+end_step_log() {
+  [ -n "${log_began}" ] || return 0
+  _esl_state=failed
+  [ "$1" -ne 0 ] || _esl_state=ok
+  write_step_log "$(($(date +%s) - log_began))" "${_esl_state}"
+}
+
 # Removes what a step leaves: its record, its /tmp and root folders and its
 # cgroup. Each may be missing, as the step may end before it makes them.
 end_step() {
+  _end_status=$?
+  end_step_log "${_end_status}"
   rm -f "${step_record}"
   rm -rf "${step_tmp}" "${step_merged}" "${step_scratch}"
   rmdir "${CGROUP}/runs/${run}/${step}" 2>/dev/null || true
@@ -917,6 +999,7 @@ exec "$@"'
     bwrap ${_start_bwrap} setpriv $(priv_options) -- "$@"
   unset IFS
   set +f
+  begin_step_log
   _start_status=0
   "$@" || _start_status=$?
   return "${_start_status}"

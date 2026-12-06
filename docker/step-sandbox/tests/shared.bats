@@ -48,6 +48,13 @@ seed_step() {
 }
 
 # Covers: step-log R20
+@test "a seed step with log options is refused, so no way in writes a log here" {
+  run seed_step --log-name n --log-at 1764928800 --log-zone 0 -- true
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == 'step-sandbox: the shared instance has no step log' ]]
+}
+
+# Covers: step-log R20
 @test "log-read is refused in the shared instance" {
   run "${SANDBOX}" log-read
   [[ "${status}" -eq 125 ]]

@@ -70,6 +70,37 @@ refused() {
   refused 'usage: log <line>'
 }
 
+# Covers: step-log R1, R7
+@test "the three log options go together, and each is checked" {
+  run dry --log-name 'step a b'
+  refused 'refused log options: --log-name, --log-at and --log-zone go together'
+  run dry --log-name 'step a b' --log-at 100
+  refused 'refused log options: --log-name, --log-at and --log-zone go together'
+  run dry --log-at 100 --log-zone 0
+  refused 'refused log options: --log-name, --log-at and --log-zone go together'
+  run dry --log-name n --log-at 1.5 --log-zone 0
+  refused 'refused value for --log-at: 1.5'
+  run dry --log-name n --log-at 100 --log-zone 3600s
+  refused 'refused value for --log-zone: 3600s'
+  run dry --log-name n --log-at 100 --log-zone -
+  refused 'refused value for --log-zone: -'
+  run dry --log-name $'a\nb' --log-at 100 --log-zone 0
+  refused 'refused value for --log-name'
+}
+
+# Covers: step-log R1
+@test "a dry run with the log options prints, last, the start line it would write" {
+  run dry --log-name 'step 1.2 3-4 make make build' --log-at 1764928800 \
+    --log-zone 0
+  [[ "${status}" -eq 0 ]]
+  [[ "${#lines[@]}" -eq 4 ]]
+  [[ "${lines[3]}" == '[2025-12-05 10:00:00] start: step 1.2 3-4 make make build' ]]
+  run dry --log-name n --log-at 1764928800 --log-zone -18000
+  [[ "${lines[3]}" == '[2025-12-05 05:00:00] start: n' ]]
+  run dry --log-name n --log-at 1764928800 --log-zone 3600
+  [[ "${lines[3]}" == '[2025-12-05 11:00:00] start: n' ]]
+}
+
 # Covers: two-instances R21
 @test "capabilities are checked against a list of known names, whatever their case" {
   run dry --caps CHOWN,Setuid,cap_setgid
