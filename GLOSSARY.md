@@ -48,6 +48,18 @@ _Avoid:_ kill
 **Reopen:**
 The request to a running app with no windows to open one again.
 
+**Document:**
+A regular file as an app opens it, such as a text file in Text Editor,
+or the unsaved text of an untitled window; Files lists every regular file
+as one.
+_Avoid:_ file (for what an app has open), buffer
+
+**Text area:**
+A multi-line editable text in a window, which the scene worker lays out,
+scrolls and edits without the app, telling the app each change; the
+toolkit's `TextArea`.
+_Avoid:_ text view, text box, multi-line field
+
 ### Desktop
 
 **Desktop:**
@@ -90,7 +102,8 @@ _Avoid:_ menu entry, action
 **Shortcut:**
 A key combination with Super (the Command key on a Mac keyboard, the
 Windows key on a PC's), such as Super+Q, that picks an item without
-opening its menu. Ctrl is left to apps.
+opening its menu. Super also edits text in fields and text areas, when no
+shortcut takes the key; Ctrl is left to apps.
 _Avoid:_ accelerator, hotkey
 
 ### Users

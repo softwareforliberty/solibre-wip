@@ -1,0 +1,635 @@
+# Spec: text-editor
+
+## Summary
+
+The desktop gains Text Editor, a plain-text editor app, and the means it
+needs: a multi-line **text area** that the scene worker edits, as it edits
+single-line fields, so typing, selecting, scrolling and undoing go on while
+the app hangs; the toolkit's `TextArea`; and opening a document from Files,
+which asks the core to open it in the app whose manifest says it opens
+text. Text Editor has one window per document and a `File` menu to make,
+open, save and close documents. A document may be as large as memory
+allows. Fields and text areas edit with Mac-style keys, Super and Alt,
+leaving Ctrl to apps. gui.md changes first (R1). The users are the user,
+through `make run`; app authors, through the toolkit; and the developer,
+through `make smoke-test`. Task 8, `terminal`, comes next.
+
+## Scope
+
+**In scope:**
+
+- `docs/architecture/gui.md`, changed first (R1).
+- `src/org.solibre.display/`: the `app` and `worker` interfaces' version 4;
+  the worker's text area and its fields' keys; the core's routing of
+  `open-document`; the theme.
+- `src/org.solibre.toolkit/`: `TextArea`, opening documents and
+  `Window::Raise`.
+- A new bundle `src/org.solibre.text-editor/`; Files opening a document.
+- Component docs, `docs/README.md`, the Makefile, `scripts/check`,
+  `scripts/audit`, the smoke test, tests, references, fuzz seeds, the
+  README, and the edits to earlier specs R38 names.
+
+**Out of scope** (each goes on gui.md's Deferred list, R1):
+
+- The text clipboard (cut, copy, paste) and an Edit menu, which come in
+  their own task; drag and drop.
+- Find and replace, line numbers, a status bar, printing, autosave and
+  versions, reloading a file changed on disk, encodings other than UTF-8,
+  rich text, and syntax colouring.
+- Input methods (M2); horizontal scrolling and unwrapped lines.
+- In Files: opening a document in an app other than the one the core picks,
+  and opening a link or a folder's contents in an app.
+- Anything of task 8: Terminal, pseudo-terminals, escape codes, a
+  monospace grid and the shell's identity.
+
+## Definitions
+
+- **gui.md, the earlier specs and their terms** (core, worker, app
+  connection, window, protocol error, scale, unit, screen match, offline
+  match, boot 1 and 2, toolkit, found app, focused app, activating,
+  `core/apps`, Files, Files window, display name of a folder): as desktop
+  defines them; "desktop R55" is its R55.
+- **App, manifest, app menu, further menus, item, shortcut, quit, force
+  quit, reopen, home folder, text area, document:** as `GLOSSARY.md`
+  defines them, Text area and Document being added to it with this spec.
+- **Text Editor:** the app `org.solibre.text-editor`. **Document window:**
+  its window of one document. An **untitled** document has no file yet.
+- **Text:** valid UTF-8 holding no NUL byte.
+- **Can't hold:** a program can't hold a text, or a change to one, when
+  the memory it needs for it can't be allocated or mapped.
+- **Edited:** a document whose text differs from its file's as last read
+  or saved; an untitled one, while its text isn't empty.
+- **Display name of a file:** its last path segment, shown as Files shows
+  names (desktop's Files window: U+FFFD for each byte that isn't valid
+  UTF-8, then cut past 128 bytes to end in `…`).
+- **Visual line:** one line of a text area's wrapped layout. **Paragraph:**
+  the text between two line breaks (U+000A), or the text's start or end.
+- **Taken:** a key the worker handles and doesn't send the app as `key`,
+  its repeats and release included (toolkit-demo R26).
+
+## Requirements
+
+### Documents first
+
+- **R1:** The task's first commit changes only gui.md: Server-side
+  behaviours' text editing line covers text fields and multi-line text
+  areas, an area's edits reaching the app as changes and its undo running in
+  the worker; text is edited with Super and Alt as on a Mac, Ctrl being left
+  to apps (R42); Desktop says an app may open documents, Files asking the
+  core to open one in the found app whose manifest says it opens text;
+  Deferred drops Files' "opening files" and lists every Out of scope item
+  above but task 8's.
+
+### Text areas
+
+- **R2:** A `text-area` node ([Scene nodes](#scene-nodes)) holds a text as
+  large as memory allows, with no fixed limit (neither TextEdit nor Notepad
+  documents a current limit, and in practice both are bound by memory;
+  source: research/editor-size-limits.md), always clipped. It lays its
+  text out as a `text` node of `wrap` `words` (toolkit-demo R16 to R19) at
+  its width less its padding, with no horizontal scrolling, and scrolls
+  vertically as a `scroll` node does (toolkit-demo R38 to R41, R72 to R75),
+  its content's height being its visual lines' and its padding's.
+- **R45:** No frame, key, press or scroll of a text area costs time that
+  grows with its text's size outside the paragraphs it shows and edits
+  (see Q3): the content height of paragraphs not yet laid out may be estimated,
+  and as an estimate is replaced, the scroll bar's thumb may move and
+  resize, but the shown text moves only when the area scrolls.
+- **R3:** A U+0009 is drawn as a gap to the next tab stop, every 4 times the
+  advance of a space in the area's font from the start of its visual line.
+  Each C0 control other than U+0009 and U+000A, and U+007F, is one
+  grapheme, drawn as U+FFFD.
+- **R4:** A text area is a control (toolkit-demo's Definitions), so it has
+  the focus ring (toolkit-demo R24) and state colours (toolkit-demo R20).
+  A focused text area shows its caret and selection as a field does
+  (toolkit-demo R28, R29); a press on it focuses it (toolkit-demo R22), and
+  it is focusable while `enabled`. A disabled one takes no focus and no
+  edit, and still scrolls. The pointer over an enabled text area, but for
+  its scroll bar, is the I-beam, as toolkit-demo R50 says of a field; over
+  its scroll bar, or over a disabled one, the arrow.
+- **R5:** A focused text area takes printable text, inserting it at the
+  caret as toolkit-demo R30 does but with no length limit; Enter, inserting
+  U+000A; Tab, inserting U+0009; and the keys of [Text keys](#text-keys)
+  and [Area keys](#area-keys). Shift+Tab moves the focus back
+  (toolkit-demo R23). An edit the worker can't hold changes nothing.
+- **R6:** A left press puts the caret at the grapheme boundary nearest the
+  pointer; moving with the button held selects from there, and while the
+  pointer is held above or below the area, it scrolls one visual line
+  towards the pointer every 50 ms, extending the selection. The area counts
+  its own left presses as toolkit-demo R32 does a field's: a press within
+  500 ms (by desktop R73's event times) and 4 units of the last press on it
+  has that press's count plus 1, any other count 1. A press of count 2
+  selects the segment under it, and of count 3 or more the paragraph under
+  it, its line break included. Shift with a
+  press extends the selection to the boundary nearest the pointer.
+- **R7:** After each edit and caret move, the area scrolls the least it
+  must to show the caret's whole visual line inside its box less padding.
+- **R8:** Super+Z undoes the last undo step and Super+Shift+Z redoes the
+  last undone, each restoring the text, caret and selection, and each an
+  edit (R9). An undo step is one edit, but that printable insertions typed
+  one after another at the caret, with no other key, press or pause of 1
+  second between, make one step. A new edit drops every redo. An area
+  keeps at most 100 steps, dropping the oldest. With nothing to undo or
+  redo, the key does nothing.
+- **R9:** Each edit is shown in the next frame without the app, as
+  toolkit-demo R34 says of fields, and gets the area's next serial. The
+  worker then tells the app of it, in order, by `area-edited`. While the
+  connection can't take them, it keeps them up to [Limits](#limits)'
+  pending edits, then replaces all it keeps for that area by one
+  `area-edited` covering the range they changed: its `serial` is the
+  newest covered edit's, and its `start` and `end` are in the text as it
+  stood before the edits it covers, after every earlier `area-edited` and
+  `area-set`. So once the app has read
+  every message for an area, its copy of the text is the worker's,
+  whatever the app's pauses, and no message's size grows with the text
+  outside the range an edit changed.
+- **R10:** A `set-area-text` whose `seen` is the area's latest serial (or 0
+  before its first edit) sets its text, putting the caret at the start,
+  clearing the selection and the undo steps, and scrolling to the top, and
+  the worker sends `area-set`; a set takes no serial. With an older `seen`,
+  it changes nothing, and the worker sends `area-refused` `stale`. A newer
+  `seen`, or a text that isn't text, is a protocol error. A text the
+  worker can't hold changes nothing, and the worker sends `area-refused`
+  `memory`.
+- **R11:** While the app is not responding, stopped or gone, every
+  behaviour of R2 to R10 and R45 goes on, as toolkit-demo R49 says.
+
+### Text keys
+
+- **R42:** Fields and text areas take the keys of [Text keys](#text-keys)
+  in place of toolkit-demo's Field keys, as on a Mac: Super to undo, select
+  all and move to an end, Alt for words. A Ctrl combination is no longer
+  taken on a focused field or area, and goes to the app as `key`. This
+  changes toolkit-demo R26, R31 and Field keys.
+- **R43:** The core's keys come first: a Super press desktop R29 takes
+  (Super+Q, Super+W, Super+, and an enabled shortcut of the focused app's
+  items) acts as R29 says and never reaches a field or text area; every
+  other key of Text keys on a focused field or area is taken by the
+  worker. So an app with an item whose shortcut is Super+A, Super+Z or
+  Super+Shift+Z gives that key to the item in its windows, as a Mac menu's
+  key equivalent does. This changes desktop R29's last sentence to say
+  Ctrl stays the apps', and Super's text keys the fields' and areas'.
+- **R44:** A focused field undoes and redoes as R8 says of an area, its
+  undo steps cleared whenever the app sets its text, each undo and redo
+  sending `edited`.
+
+### Toolkit
+
+- **R12:** The toolkit gains `TextArea`, the opening calls and
+  `Window::Raise` of [Toolkit API](#toolkit-api). `TextArea::Text()` is the
+  toolkit's copy, which follows each `area-edited` before `OnEdited` is
+  called with its `start`, `end` (in the text before it) and inserted
+  bytes. `SetText` sends as `seen` the serial of the last `area-edited`
+  applied, or 0, and leaves `Text()` as it is until the worker answers: on
+  `area-set`, `Text()` becomes the set text, calling no `OnEdited`; on
+  `area-refused`, it stays, and `OnRefused` is called with the reason,
+  `kStale` or `kNoMemory`. When the toolkit can't hold an `area-edited`'s change, `Run` ends
+  with `LastFailure()` `out of memory`. On a new session (toolkit-demo
+  R54), the toolkit sends each area's text again in the replay's
+  transactions.
+
+### Opening documents
+
+- **R13:** A manifest may have `opens="text"`, the one value allowed; the
+  gate checks it as desktop R5 checks manifests.
+- **R14:** An app's `open-document` asks the core to open a path. A path
+  that isn't absolute, or is over 4,095 bytes, is a protocol error, and so
+  is an `open-document` from the desktop. The core gives it to the first
+  found app in dock order whose manifest has `opens="text"`:
+  - running, the app is sent `open` with the path;
+  - not running, the core activates it (desktop R17), and sends it `open`
+    once its first `environment` is sent;
+  - with its start pending, the `open` waits for that start.
+
+  An app's first `environment` has `opening` true when an `open` waits for
+  its start as it is sent, a start begun from its tile included.
+
+  With no such app, the core prints `display-core: no app opens <path>`; a
+  start that fails prints desktop R13's line.
+- **R15:** A busy or hung app keeps up to 8 `open`s in order, a later one
+  being dropped, as desktop R28 keeps `picked`.
+- **R16:** An app's `raise-window` raises its own normal window above every
+  other normal window and focuses it, as desktop R15 says; another window is
+  a protocol error. (This widens desktop's `raise-window` from the desktop
+  to every app.)
+
+### Files
+
+- **R17:** In Files, a second click on a selected document row, a click of
+  count 2 on one, or Enter with one selected, as desktop R55 opens a
+  folder, sends `open-document` with its path, replacing desktop R55's
+  "Opening a document does nothing". A path that isn't valid UTF-8, and a
+  link or other row, sends nothing.
+
+### Text Editor
+
+- **R18:** Text Editor is the program `text-editor` in the built-in app
+  bundle `/system/current/applications/text-editor.app/`, built from
+  `src/org.solibre.text-editor/` in the namespace `solibre::texteditor`,
+  linking the toolkit, using only its public API and meeting gui-toolchain
+  R40. Its manifest is
+  `app id="org.solibre.text-editor" name="Text Editor" entry="text-editor" icon="text-editor" opens="text"`.
+  It doesn't handle Settings.
+- **R19:** Started with `opening` false, Text Editor opens one untitled
+  document window; started with it true, only the windows of the documents
+  it is asked to open. On `reopen` it opens an untitled one.
+- **R20:** A document window is as [Document window](#document-window)
+  says, titled the display name of its file, or `Untitled`, then
+  `Untitled 2` and upwards, the lowest number no open untitled window has;
+  while edited, its title ends ` — Edited`.
+- **R21:** Its `File` menu is as [File menu](#file-menu) says. Close
+  Window, Save and Save As act on the document window that last had
+  keyboard focus, and are disabled while Text Editor has none.
+- **R22:** On `open`, and from Open… (R26), Text Editor opens the path:
+  - one a document window already holds (same device and inode) has that
+    window raised (R16);
+  - one that is a regular file of text, of any size, opened following no
+    symlink in its last segment and never waiting on a FIFO, gets a new
+    document window holding it, its line breaks as R23 reads them, the
+    window shown only once its `set-area-text` gets `area-set` (R10);
+  - one Text Editor can't hold, or whose `set-area-text` gets
+    `area-refused` (R10), shows the No memory alert, its window, if made,
+    closed; nothing is ever opened cut short;
+  - one that isn't a regular file, a symlink in its last segment, a
+    directory, a FIFO and a device included, shows Not a file;
+  - one that isn't text shows Not text;
+  - one whose open or read fails otherwise shows Open failed with that
+    failure's `strerror`.
+
+  When the display refuses a window, nothing opens and Text Editor carries
+  on, as desktop R53 says of Files.
+- **R23:** A file's CR LF pairs and lone CRs read as U+000A. A document
+  keeps its file's **ending**: CR LF when its first line break is CR LF, CR
+  when it is a lone CR, else LF; Save writes that ending at every U+000A.
+  An untitled document's ending is LF.
+- **R24:** Save writes the document's text as it stood at the pick, every
+  edit before the pick included, to its file, replacing it whole so a
+  failure leaves the file as it was, keeping its mode, and clears edited.
+  A failure shows the Save failed alert and leaves the document edited.
+  Save on an untitled document acts as Save As.
+- **R25:** Save As shows the [Save window](#save-and-open-windows). Its
+  Save writes the document's text as it stands at that press to the chosen
+  folder and name, as R24 writes, as a new file of mode 0600 or, after the
+  Replace alert's Replace, replacing one and keeping its mode; the
+  document's file becomes that one, its title following.
+- **R26:** Open… shows the [Open window](#save-and-open-windows); its Open
+  opens the selected document as R22 says.
+- **R27:** Closing an edited document window (its close button, Super+W or
+  Close Window) shows the Save changes alert instead: Save saves it as R24
+  says and closes it once saved; Don't Save closes it; Cancel keeps it.
+  When that Save doesn't finish (its Save window closed by Escape, Cancel,
+  its close button or Super+W, or its write failing with the Save failed
+  alert), the document window stays open, as Cancel keeps it. Replace's
+  Cancel shows the Save window again, so that Save goes on.
+- **R28:** Quitting Text Editor (desktop R19's `quit`) first closes every
+  shown Save window, Open window and alert as Escape does, then shows the
+  Save changes alert for each edited document in turn; Cancel, or a Save
+  that doesn't finish (R27), ends the quit. It quits once none is left. A
+  force quit loses every edit.
+- **R29:** Text Editor's failure lines are as Files' ([Messages](#messages)).
+
+### Theme
+
+- **R30:** The shipped theme gains [Theme additions](#theme-additions);
+  display-core's, scene-workers' and toolkit-demo's theme rules hold with
+  them.
+
+### Build, docs and documents
+
+- **R31:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout); `tests/build/edition_image.bats`
+  checks them.
+- **R32:** A no-change build runs no step of Text Editor or its icon;
+  editing a toolkit source relinks only what links it.
+- **R33:** `make run` ends showing the desktop with a Text Editor tile, and
+  every behaviour of R2 to R29 and R42 to R44 working under the host's
+  mouse and keyboard, a document opened from Files included, the Super
+  keys within QEMU's grab (desktop R62).
+- **R34:** The README says how to open a text file from Files and edit it,
+  and its layout section names `src/org.solibre.text-editor/`.
+- **R35:** `src/org.solibre.text-editor/docs/` holds `README.md`,
+  `tutorial.md`, `how-to.md`, `reference.md` and `explanation.md`, for its
+  users, as desktop's Component docs say of Files; the toolkit's, the
+  display's and Files' pages cover this task's changes, the new text keys
+  included; `docs/README.md` links the new pages and this spec's folder.
+- **R36:** The toolkit's `Doxyfile` covers its new public headers by
+  toolkit-demo R76's rules.
+- **R37:** gui.md's other sections hold: no Wayland or X11 path, no
+  exceptions, no new library in the core or the helpers, and the worker's
+  allow-list gains no call that opens a path (toolkit-demo's Constraints).
+- **R38:** Each earlier spec requirement or section this task changes gains
+  a `Now: text-editor R<n>` line and a change log row: toolkit-demo's Out of
+  scope, Definitions (Control), R23, R26, R31, R50, Field keys, Scene
+  nodes, Tree rules, Limits, Accessibility roles and Assumptions (the
+  `Now: desktop R29` line on Ctrl); desktop's R5, R29, R55, Manifest, App
+  interface (`raise-window`, `environment`), Toolkit API, Limits, Edition
+  layout, Reference cases and Smoke test; scene-workers' Scene nodes; and
+  each other the design finds.
+
+### Testing
+
+- **R39:** Native tests cover the text area (R2 to R11, R45) against fake
+  clocks, the text keys of fields and areas (R42 to R44), the toolkit's
+  additions against a fake worker, the core's routing and its limits (R13
+  to R16), Files' open (R17), and Text Editor's documents, menu, line
+  endings, saves and alerts (R18 to R28) against fakes of the toolkit and
+  the file system, failing allocations included.
+- **R40:** The gate runs [Reference cases](#reference-cases) natively;
+  `make update-references` rewrites them and the boxes files.
+- **R41:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
+  showing the dock is retaken with its new tile.
+
+## Interfaces
+
+### App interface
+
+`app`, version 4. Version 3's messages stay, with these changes. Byte
+offsets and `memfd` sizes in these messages are 64-bit, so no text is
+limited by the wire below memory.
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `node-add` | app | `kind` also `text-area` |
+| `set-text-area` | app | `window`, `node`, then [Scene nodes](#scene-nodes)' properties of a `text-area`, replacing all of the node's but its text |
+| `set-area-text` | app | `window`; `node`; `seen`; `text`, a `memfd` of any size (R10) |
+| `area-edited` | worker | `window`; `node`; `serial`; `start`, `end`: the byte range the edit replaced, in the text as it stood before the edits it covers, after every earlier `area-edited` and `area-set`; `text`, the bytes put there, inline up to 8,192 bytes, else a `memfd` |
+| `area-set` | worker | `window`; `node` (R10) |
+| `area-refused` | worker | `window`; `node`; `reason`, `stale` or `memory` (R10) |
+| `open-document` | app | `path`, 1 to 4,095 bytes (R14) |
+| `open` | worker | `path` |
+| `raise-window` | app | now from any app connection, for its own `normal` window (R16) |
+| `environment` | worker | version 3's, and `opening` (R14) |
+
+The `worker` interface's version 4 carries `open-document`, `open`,
+`raise-window` and `opening` between the worker and the core; the design
+names its messages.
+
+### Scene nodes
+
+| Kind | Properties | Children |
+| --- | --- | --- |
+| `text-area` | container less `clip` (always clipped); `font`; `colour`; `enabled`; `seen` | none |
+
+Its text is set only by `set-area-text`. Tree rules: a `text-area`'s
+parent rules are a `field`'s.
+
+### Text keys
+
+Replaces toolkit-demo's Field keys. Super is either Super key, Alt either
+Alt key (AltGr isn't Alt). Each moves the caret, or, with a selection and no
+Shift, collapses it to the selection's start (backward moves) or end; Shift
+with a move extends the selection from where it began. Moves go by
+graphemes in logical order; word moves and deletions pass over the segments
+that aren't words. In a field, its visual line is its whole text.
+
+| Key | Moves, or does |
+| --- | --- |
+| Left, Right | one grapheme back, forward |
+| Alt+Left, Alt+Right | to the start of this or the previous word, the end of this or the next |
+| Home, End; Super+Left, Super+Right | to the start, the end of the visual line |
+| Super+Up, Super+Down | to the start, the end of the text |
+| BackSpace, Delete | deletes the selection, else one grapheme back, forward |
+| Alt+BackSpace, Alt+Delete | deletes the selection, else to the word start back, the word end forward |
+| Super+A | selects the whole text |
+| Super+Z, Super+Shift+Z | undo, redo (R8, R44) |
+
+### Area keys
+
+A text area's keys beyond Text keys, moving as Text keys say. Up and Down
+keep the caret's horizontal place from the move before, if that was an Up
+or Down.
+
+| Key | Moves |
+| --- | --- |
+| Up, Down | to the visual line above, below, at the boundary nearest the caret's horizontal place; on the first line Up goes to the start, on the last Down to the end |
+| Page Up, Page Down | by the area's height less one visual line, as Up and Down do, scrolling as far |
+
+### Manifest
+
+desktop's [Manifest](../desktop/spec.md#manifest) gains `opens`:
+optional, `text` only (R13); another value is `invalid opens`.
+
+### Toolkit API
+
+Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
+
+| Class | Calls |
+| --- | --- |
+| `TextArea` | `SetText(text)`, giving `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`; `OnRefused(handler(reason))` (R10, R12). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
+| `Application` | `OnOpen(handler(path))`, the `open`s that came before it is set given at once; `StartedToOpen()`, `environment`'s `opening`; `OpenDocument(path)`, giving `kPathInvalid` for a path R14 refuses |
+| `Window` | `Raise()` (R16) |
+
+### Document window
+
+640 × 480 units, minimum 320 × 200, resizable; its content a `TextArea`
+filling the window, which takes the focus when the window is shown.
+
+### File menu
+
+`New` (Super+N), `Open…` (Super+O), a separator, `Close Window`, `Save`
+(Super+S), `Save As…` (Super+Shift+S). New opens an untitled document
+window.
+
+### Save and Open windows
+
+Ordinary windows of Text Editor, 600 × 440, not resizable, titled `Save`
+or `Open`: a Save window belongs to one document window, at most one at a
+time; the Open window is one for Text Editor, shown with or without
+document windows. Asking for a Save or Open window while it is shown
+raises it (R16). A column, padding `card.padding`, gap `card.gap`:
+
+- Save only: a row of `Save as:` and a field holding the name of the
+  document's file when it is valid UTF-8, else, for an untitled document or
+  a name that isn't valid UTF-8, `Untitled.txt`, its text
+  selected;
+- a row: Files' sidebar of seven places, and a list of the shown folder as
+  Files' list shows it, beginning at the folder of the document (for the
+  Open window, the document window that last had keyboard focus) when it
+  is below the home folder, else at `documents`; a click of count 2 or
+  Enter on a folder shows it, and on a document in the Open window opens
+  it;
+- a row aligned `end`: `Cancel`, then `Save` or `Open`.
+
+Save is enabled while the name is 1 to 255 bytes, not `.` or `..`, holds no
+`/` and doesn't start with `.`; Enter in the name field presses it while
+enabled. Open is enabled while a document row is selected. Escape and
+Cancel close the window, doing nothing.
+
+Pressing Save closes the Save window, then shows Replace if the name is
+taken, else writes (R25); Replace's Cancel shows the Save window again, as
+it was, and its Replace writes; a failed write shows Save failed. Opening
+a document from the Open window closes it, then opens as R22 says, an
+alert showing with the Open window closed. Any button of the Save changes
+alert closes it before it acts, so its Save on an untitled document shows
+the Save window in its place.
+
+A Save, Open or alert window's close button, and Super+W on it, act as
+Escape. While a document window's Save window or alert is shown, the
+document window still edits and scrolls, and its Save, Save As…, Close
+Window, close button and Super+W raise that window instead.
+
+### Alerts
+
+Ordinary windows of Text Editor, 420 × 160, not resizable, titled
+`Text Editor`: the text wrapping in `font.body`, then the buttons aligned
+`end`, the last the default, which Enter presses; Escape presses Cancel, or
+OK. `<name>` is a display name. Save failed, Replace and Save changes
+belong to a document window, at most one at a time; each failed open
+shows its own alert.
+
+| Alert | Text | Buttons |
+| --- | --- | --- |
+| Not a file | `“<name>” can't be opened because it isn't a file.` | OK |
+| No memory | `“<name>” can't be opened because there isn't enough memory.` | OK |
+| Not text | `“<name>” can't be opened because it isn't UTF-8 text.` | OK |
+| Open failed | `“<name>” can't be opened: <strerror>` | OK |
+| Save failed | `“<name>” couldn't be saved: <strerror>` | OK |
+| Replace | `“<name>” already exists. Replace it?` | Cancel, Replace |
+| Save changes | `Save changes to “<name>”?` | Don't Save, Cancel, Save |
+
+### Theme additions
+
+| Kind | New |
+| --- | --- |
+| Font | `font.mono`, a new token `mono`: JetBrains Mono (`com.jetbrains.mono`, `JetBrainsMono[wght].ttf`) 14, weight 400 |
+| Colour | `text-area.fill`, `text-area.fill.disabled` |
+
+Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
+`SetLabel` sets it.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| A text area's text | none but memory (R2); not counted in toolkit-demo's 256 KiB of a window's text |
+| Text areas | 4 per window |
+| Pending area edits kept by a worker | 256 per area, or 64 KiB of inserted text, then one `area-edited` covering them (R9) |
+| Undo steps | 100 per area or field (R8, R44) |
+| `open`s kept for a busy or hung app | 8 (R15) |
+
+### Messages
+
+| Program | Text | Then |
+| --- | --- | --- |
+| core | `display-core: no app opens <path>` | drops the request |
+| text-editor | `text-editor: cannot connect to the display` | exit 1 |
+| text-editor | `text-editor: cannot make the window` | exit 1 |
+| text-editor | `text-editor: <cause>` (`Application::LastFailure()`, such as `out of memory`, R12) | exit 1, after `Run` |
+
+### Edition layout
+
+Owned by uid and gid 0:
+
+```text
+applications/text-editor.app/                         dir 0755
+applications/text-editor.app/text-editor              file 0755
+applications/text-editor.app/manifest.kdl             file 0644
+applications/text-editor.app/icons/                   dir 0755
+applications/text-editor.app/icons/text-editor-1x.pam file 0644
+applications/text-editor.app/icons/text-editor-2x.pam file 0644
+```
+
+The icon is an original SVG holding no text, rasterised as desktop R43
+says.
+
+### Reference cases
+
+| Case | Draws |
+| --- | --- |
+| `text area` | 320 × 200 at scales 1 and 2: wrapped text with a tab, a right-to-left word and a control, a selection over two visual lines, the caret and the scroll bar |
+| `document window` | an edited document window |
+| `save window`, `open window` | each on a fake `documents` folder |
+| `alerts` | Save changes and Not text |
+| `files downloads` | Files' window on a fake `downloads` holding `notes.txt`; writes `files-boxes.txt`'s `notes.txt` row and sidebar `Downloads` too |
+| `desktop scale 2` | as before, with three tiles |
+
+### Smoke test
+
+Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
+`app:app` 0600, holding `Hello` LF `second line` LF. These rows follow
+`app about`, clicking by the boxes files:
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `editor open` | a click on Files' sidebar `Downloads`; a double click on `notes.txt` (as `files browse`'s) | `editor-notes` (titled `notes.txt`, both lines) within 30 seconds; `core/apps` Text Editor running, focused, 1 window |
+| `editor typing` | Super+Down, then `!` | `editor-typed` (the `!` on a third line, ` — Edited`) within 5 seconds |
+| `editor hung typing` | `SIGSTOP` to Text Editor; `?`; then `SIGCONT` | before `SIGCONT`, `editor-hung` (`!?`) within 5 seconds |
+| `editor save` | Super+S | within 5 seconds the file holds `Hello` LF `second line` LF `!?`, and `editor-saved` (no ` — Edited`) |
+| `editor quit` | Super+Q | within 5 seconds its window gone, Text Editor gone from `core/apps`, no `text-editor:` line in the kernel log |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered, as desktop Q1 says, over the new and changed C++.
+- **Q2:** The audit's harnesses cover version 4 of `app` and `worker`, by
+  seat-helper-split Q2's rules, and the manifest harness `opens`; two more
+  take any bytes of at most 64 KiB, one as a text area's text followed by
+  key and pointer events (R2 to R10, R42 to R44), one as a file Text
+  Editor reads (R22, R23).
+- **Q3:** In a native measurement the audit runs, with a text area at scale
+  2, 640 units wide, holding 128 MiB of wrapped prose in paragraphs of at
+  most 4 KiB but for a 1 MiB paragraph at its middle:
+  - the worker shows its first frame within 100 ms of the
+    `set-area-text`'s arrival;
+  - it lays out and draws each of 200 keys typed at the text's middle, and
+    each of a Super+Down and a Super+Up, with a p95 of at most 33.0 ms;
+  - the toolkit applies each of those 200 `area-edited` to its copy with a
+    p95 of at most 1.0 ms.
+
+  Each figure is printed, and a higher one fails. These targets cover
+  documents whose paragraphs are each at most 1 MiB; a longer paragraph,
+  such as a one-line minified file, edits as R2 to R10 say but has no speed
+  target.
+- **Q4:** desktop Q3, Q4 and Q8 hold, boot 2's with Text Editor's rows.
+- **Q5:** `make smoke-test` meets desktop Q5's 7 minutes.
+- **Q6:** Each helper still holds at most seat-helper-split Q3's 2,000
+  lines.
+- **Q7:** Every new or changed file passes its guide's linters; the
+  manifest, SVG and PAM files go on the scripts' `# No guide` lines.
+
+## Constraints
+
+- As desktop's Constraints say: C++23 on musl with `-fno-exceptions`,
+  `-fno-rtti` and `std::expected`; vendored code pristine; zero legacy
+  folders, with paths only from `config/paths.kdl`; incremental builds.
+- The worker gets an area's text only through `memfd`s, opening no path.
+- `font.mono` makes JetBrains Mono the theme's eighth distinct font file,
+  scene-workers R59's limit, so no later font can be added without one
+  going.
+
+## Assumptions
+
+- The text area is a new node kind rather than a `field` that takes several
+  lines, so a
+  field's 1,024-byte rules, whole-text `edited` and Enter's `submitted` stay
+  as they are.
+- An area's edits reach the app as changes, never as its whole text, since
+  a document may be as large as memory allows (R2); memfds carry large
+  insertions, such as an undone deletion.
+- The title's ` — Edited` follows the app's copy, so while Text Editor
+  hangs it lags the worker's text; the text itself is never lost (R9).
+- When Text Editor can't hold an edit, it exits as R12 says, losing edits
+  since the last save, as it would to the kernel's out-of-memory killer.
+- Text Editor opens any path it is given that the `app` identity can read,
+  since every app runs as `app`; Files and the Save and Open windows show
+  only the home folder and below.
+- A new file is mode 0600, as the home folder's folders are 0700.
+- A document is known by device and inode, so two paths to one file share
+  a window.
+- Text Editor, an app, has no `Doxyfile`, as Files and the desktop have
+  none: it has no public headers.
+- Super edits text and picks shortcuts, the core's shortcuts winning
+  (R43), and Alt moves by words; Ctrl edits no text and is left to apps,
+  such as Terminal's shell in task 8. Home, End, Page Up and Page Down keep
+  their meanings.
+- The 1 second that ends an undo step's typing, and the 50 ms auto-scroll,
+  are fixed until there are settings, as key repeat's are.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
