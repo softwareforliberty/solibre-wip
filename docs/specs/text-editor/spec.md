@@ -135,8 +135,12 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   toolkit-demo R34 says of fields, and gets the area's next serial. The
   worker then tells the app of it, in order, by `area-edited`. While the
   connection can't take them, it keeps them up to [Limits](#limits)'
-  pending edits, then replaces all it keeps for that area by one
-  `area-edited` covering the range they changed: its `serial` is the
+  pending edits, then replaces the edits it keeps for that area since the
+  last other message it keeps for that app connection (`area-set` and
+  `area-refused` included; a message it keeps only the newest of counts
+  where its newest copy was kept) by one
+  `area-edited` covering the range they changed, so no edit moves past
+  another kept message: its `serial` is the
   newest covered edit's, and its `start` and `end` are in the text as it
   stood before the edits it covers, after every earlier `area-edited` and
   `area-set`. So once the app has read
@@ -226,7 +230,10 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 - **R18:** Text Editor is the program `text-editor` in the built-in app
   bundle `/system/current/applications/text-editor.app/`, built from
   `src/org.solibre.text-editor/` in the namespace `solibre::texteditor`,
-  linking the toolkit, using only its public API and meeting gui-toolchain
+  linking the toolkit, using only its public API and the headers of
+  Files' folder list library (`browse/`, which this task splits out of
+  Files so the Save and Open windows show Files' list; its entry headers
+  are the design's), and meeting gui-toolchain
   R40. Its manifest is
   `app id="org.solibre.text-editor" name="Text Editor" entry="text-editor" icon="text-editor" opens="text"`.
   It doesn't handle Settings.
@@ -246,10 +253,12 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   - one that is a regular file of text, of any size, opened following no
     symlink in its last segment and never waiting on a FIFO, gets a new
     document window holding it, its line breaks as R23 reads them, the
-    window shown only once its `set-area-text` gets `area-set` (R10);
+    window first shown in the same transaction as its `set-area-text`
+    (R10), so, when the set takes, its first frame already holds the
+    whole text;
   - one Text Editor can't hold, or whose `set-area-text` gets
     `area-refused` (R10), shows the No memory alert, its window, if made,
-    closed; nothing is ever opened cut short;
+    closed at once; nothing is ever shown cut short;
   - one that isn't a regular file, a symlink in its last segment, a
     directory, a FIFO and a device included, shows Not a file;
   - one that isn't text shows Not text;
@@ -415,7 +424,7 @@ Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
 
 | Class | Calls |
 | --- | --- |
-| `TextArea` | `SetText(text)`, giving `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`; `OnRefused(handler(reason))` (R10, R12). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
+| `TextArea` | `SetText(text)`, giving the text `Text()` becomes on `area-set`, or `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`; `OnRefused(handler(reason))` (R10, R12). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
 | `Application` | `OnOpen(handler(path))`, the `open`s that came before it is set given at once; `StartedToOpen()`, `environment`'s `opening`; `OpenDocument(path)`, giving `kPathInvalid` for a path R14 refuses |
 | `Window` | `Raise()` (R16) |
 
@@ -503,7 +512,7 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 | --- | --- |
 | A text area's text | none but memory (R2); not counted in toolkit-demo's 256 KiB of a window's text |
 | Text areas | 4 per window |
-| Pending area edits kept by a worker | 256 per area, or 64 KiB of inserted text, then one `area-edited` covering them (R9) |
+| Pending area edits kept by a worker | 256 per area in each run between other kept messages, or 64 KiB of inserted text, then one `area-edited` covering that run (R9) |
 | Undo steps | 100 per area or field (R8, R44) |
 | `open`s kept for a busy or hung app | 8 (R15) |
 
@@ -633,3 +642,11 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-06 | R9, Limits | Kept edits are coalesced only among those kept since the app's last other kept message | design-1 architecture-reviewer 2: coalescing them all moved an edit made after a Save's pick before it, against R24 |
+| 2026-12-06 | R22 | The document window is first shown in its set's transaction, holding the whole text, and closed at once when the set is refused | design-1 architecture-reviewer 3: the toolkit has no hidden windows, so a window can't wait unshown for `area-set` |
+| 2026-12-06 | Toolkit API (`TextArea`) | `SetText` gives the text `Text()` becomes on `area-set` | design's unattended decision: Text Editor keeps it as the saved text without a call the API doesn't list |
+| 2026-12-06 | R18 | Text Editor may use the entry headers of Files' `browse/` library beside the toolkit's public API | design-1 project-docs-reviewer 2: the Save and Open windows show Files' shared folder list |
+| 2026-12-06 | R9 | Names the messages that split coalesced edits: any other kept on the app connection, `area-set` and `area-refused` included, a newest-only one where its newest copy was kept | spec-4 spec-reviewer 1 |
+| 2026-12-06 | Limits | The pending edits bound is per run between other kept messages | spec-4 spec-reviewer 2 |
+| 2026-12-06 | R22 | The first frame holds the whole text only when the set takes | spec-4 spec-reviewer 3 |
+| 2026-12-06 | R18 | Says `browse/` is Files' folder list library this task splits out, its entry headers the design's | spec-4 spec-reviewer 4 |

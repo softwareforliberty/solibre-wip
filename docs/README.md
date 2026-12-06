@@ -58,6 +58,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0008 Build trees are overlays mounted in the checkout's container](adr/0008-build-trees-are-overlays-mounted-in-the-checkouts-container.md)
 - [0009 Seed trees and amd64 root filesystems live in the store, not as entries](adr/0009-seed-trees-and-amd64-root-filesystems-live-in-the-store.md)
 - [0010 Fuzz corpora live in the store, replaced whole on each merge](adr/0010-fuzz-corpora-live-in-the-store-replaced-whole.md)
+- [0011 A text area's text is a persistent tree of chunks, not a string](adr/0011-text-area-text-is-a-persistent-chunk-tree.md)
 
 ## Specs
 
@@ -85,6 +86,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [smoke-until](specs/smoke-until/)
 - [step-log](specs/step-log/)
 - [test-scaffolding](specs/test-scaffolding/)
+- [text-editor](specs/text-editor/)
 - [toolkit-demo](specs/toolkit-demo/)
 - [two-instances](specs/two-instances/)
 - [vendor-sbom](specs/vendor-sbom/)
