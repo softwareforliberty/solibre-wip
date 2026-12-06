@@ -77,6 +77,32 @@ EOF
   exit "${_cleanup_status}"
 }
 
+# Makes a subshell, which runs no EXIT trap of its own, end through a function
+# when a signal ends it: the function is called with the status of the signal
+# (129 for HUP, 130 for INT, 143 for TERM), and is to end the subshell with it.
+# Arguments:
+#   The function.
+cleanup_on_signal() {
+  # shellcheck disable=SC2064 # The function's name is wanted now.
+  trap "$1 129" HUP
+  # shellcheck disable=SC2064 # The same.
+  trap "$1 130" INT
+  # shellcheck disable=SC2064 # The same.
+  trap "$1 143" TERM
+}
+
+# Makes a helper process outlive the signals that end its script and its
+# group, as a timer that must still print its last line.
+cleanup_ignore_signals() {
+  trap '' HUP INT TERM
+}
+
+# Makes a write to a pipe that nobody reads fail, with a status, in place of
+# ending the shell.
+cleanup_ignore_pipe() {
+  trap '' PIPE
+}
+
 # Removes one file or folder, and says on stderr when it is still there
 # afterwards. A path that was never made is no failure.
 # Arguments:

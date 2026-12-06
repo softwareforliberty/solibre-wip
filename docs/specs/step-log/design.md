@@ -331,4 +331,6 @@ in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Step sandbox | `run --log-*` refused in the shared instance | architecture-reviewer 4, design round 1 |
 | 2026-12-05 | Instance | Item id's pid field zero-padded to 7 digits | architecture-reviewer 5, design round 1 |
 | 2026-12-05 | Instance | A subshell's `item_begin` empties the inherited item list, so its traps end only its own items | architecture-reviewer 1, design round 2 |
+| 2026-12-06 | Instance, Time lines | The traps of a subshell's items, the timer's ignored signals and its ignored SIGPIPE are set by `cleanup_on_signal`, `cleanup_ignore_signals` and `cleanup_ignore_pipe`, new in `scripts/cleanup.sh`, as the rule `cleanup-trap` (shared-store R4) lets only that file set a trap | build, batch 3 entry 5 |
+| 2026-12-06 | Instance | The timer's pipe is inherited by the step's `docker exec`, not closed for it: a redirection that closes it is still in effect when a signal's trap runs, so the trap could not write to the timer. The timer's last line is the status the shell writes, or the end of file once every holder is gone | build, batch 3 entry 6 |
 | 2026-12-06 | Instance | `_instance::log_name` sets `_INSTANCE_LOG_NAME` instead of printing, as its count would be lost in the command substitution that read it; `_instance::log_clock` added | build, batch 3 entry 1 |
