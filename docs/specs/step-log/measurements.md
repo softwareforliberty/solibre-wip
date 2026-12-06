@@ -19,7 +19,10 @@ step's end line) and to the host's timer (no `date` for the start time).
 | 4 | 179 s | 182 s |
 | Median of 2 to 4 | 177 s | 182 s |
 
-The head takes 2.8% longer than the base, inside the 3% of Q1. The head's
+The head takes 2.8% longer than the base, inside the 3% of Q1. The warm
+runs span 175-179 s for the base and 180-186 s for the head, and an earlier
+base median was 193 s, so the margin is smaller than the run-to-run noise.
+The head's
 runs also include the task's own new test files (the base's do not), so the
 figure is conservative. Logs: `.vibes/step-log/q1-base-*.log` and
 `q1-head-*.log` (git-ignored).

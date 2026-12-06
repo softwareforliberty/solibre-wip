@@ -117,10 +117,9 @@ which is built first.
   log` says on stderr that the image has no step log and exits 3.
 - **R8:** Before a line would take `steps.log` past 4 MiB (4,194,304
   bytes), `steps.log` replaces `steps.log.1` and a new `steps.log` starts
-  with that line, so the step log holds at most 8 MiB and one line. The
-  end line of a logged step is not checked, to keep a step's cost small:
-  it may take `steps.log` past 4 MiB by its own length (at most 4,000
-  bytes), and the next line then rotates it. No line is lost or split by
+  with that line. The end lines of logged steps are not checked, to keep a
+  step's cost small: each may take `steps.log` past 4 MiB by its own
+  length (at most 4,000 bytes), and the next checked line then rotates it. No line is lost or split by
   this, however many write at once.
 - **R9:** The step log is in the work volume's `logs/` folder, which
   two-instances R26 gains: no run or command empties or holds it, nothing
@@ -177,7 +176,8 @@ which is built first.
   or replaces no container, builds nothing, runs no logged step and takes
   no hold. When the container is not running it prints `instance:
   <container> is not running; no step log to read` on stderr and exits 3;
-  when it belongs to another folder, two-instances R2's line and status.
+  when its image has no step log, `instance: <container>'s image has no
+  step log` on stderr and exits 3; when it belongs to another folder, two-instances R2's line and status.
 - **R14:** `scripts/step-log [--run <id>] [<file>...]` reads time lines
   from each file in turn (`-` for stdin), or with no file from
   `scripts/instance log`, ignoring every other line, so a saved gate or
@@ -280,7 +280,7 @@ waited: <count> x, <total> s: <what>
 
 Exit status: 0; 1 (R17); 2 (usage); `scripts/instance log`'s.
 
-**Messages:** R13's `is not running` line; R17's usage and `cannot read`
+**Messages:** R13's `is not running` and `image has no step log` lines; R17's usage and `cannot read`
 lines; R10's and R11's time lines on stderr. Nothing else changes where a
 test matches it.
 
@@ -359,6 +359,7 @@ None.
 | 2026-12-06 | R8 | A logged step's end line is not checked against the cap, so a step costs no size check at its end | performance-reviewer 1, rebuild round 1 |
 | 2026-12-06 | R10 | A shell killed by SIGKILL has its `failed` line printed once the step's `docker exec` ends too, as the timer's pipe is held by it | spec-reviewer 3, rebuild round 1 |
 | 2026-12-06 | R7, R13 | A container that runs an image from before this task gets no log options: its steps run unlogged, and `log` says its image has no step log | spec-reviewer 2, architecture-reviewer 1, test-reviewer 1, rebuild round 1 |
+| 2026-12-06 | R8, R13 | R13 and Messages give the exact `image has no step log` line; R8 no longer states a total bound, as several end lines may each pass the cap | spec-reviewer 1 and 2, rebuild round 2 |
 
 ## Glossary additions
 
