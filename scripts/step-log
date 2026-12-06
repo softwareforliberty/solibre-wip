@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+#
+# Summarise time lines: the step log of this checkout's instance, or the time
+# lines of any files, such as a saved gate or audit output (step-log spec
+# R14 to R18). Prints, leaving out each section with nothing in it, the
+# timed items with no end line, the ten slowest, the commands that took the
+# most time in all, and what waited longest.
+#
+# Usage: scripts/step-log [--run <id>] [<file>...]
+#
+# Guides: languages/BASH
+# Test: tests/scripts/step_log.bats
+
+set -euo pipefail
+
+SCRIPTS_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+readonly SCRIPTS_DIR
+
+#######################################
+# Summarise the lines of the files, or of standard input when it has none.
+# Arguments:
+#   The files.
+#######################################
+main() {
+  LC_ALL=C awk -f "${SCRIPTS_DIR}/lib/step-log/summary.awk" -- "$@"
+}
+
+main "$@"
