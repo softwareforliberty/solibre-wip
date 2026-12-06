@@ -233,3 +233,61 @@ section() {
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
 }
+
+# Covers: step-log R17
+@test "an unknown option prints the usage line and exits 2" {
+  run --separate-stderr scripts/step-log --bogus "${log}"
+
+  [[ "${status}" -eq 2 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == 'usage: step-log [--run <id>] [<file>...]' ]]
+}
+
+# Covers: step-log R17
+@test "--run with no value prints the usage line and exits 2" {
+  run --separate-stderr scripts/step-log --run
+
+  [[ "${status}" -eq 2 ]]
+  [[ "${stderr}" == 'usage: step-log [--run <id>] [<file>...]' ]]
+}
+
+# Covers: step-log R17
+@test "unreadable files name the first one, exit 1 and print nothing on stdout" {
+  write_log '[2026-12-05 10:00:09] ok: x (4 s)'
+
+  run --separate-stderr scripts/step-log "${log}" "${log}.no1" "${log}.no2"
+
+  [[ "${status}" -eq 1 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "step-log: cannot read ${log}.no1" ]]
+}
+
+# Writes an instance command that prints time lines, or fails, in place of
+# scripts/instance, and makes step-log use it.
+fake_instance() {
+  # shellcheck disable=SC2016 # The fake's own shell expands the $1.
+  printf '%s\n' '#!/bin/sh' '[ "$1" = log ] || exit 64' "$1" >"${BATS_TEST_TMPDIR}/instance"
+  chmod +x "${BATS_TEST_TMPDIR}/instance"
+  export INSTANCE_CLI="${BATS_TEST_TMPDIR}/instance"
+}
+
+# Covers: step-log R14
+@test "with no file it reads what scripts/instance log prints" {
+  fake_instance 'echo "[2026-12-05 10:00:09] ok: viaInstance (4 s)"'
+
+  run scripts/step-log
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == 'took: 4 s viaInstance' ]]
+}
+
+# Covers: step-log R17
+@test "when scripts/instance log fails it prints nothing on stdout and exits with its status" {
+  fake_instance 'echo "[2026-12-05 10:00:09] ok: partial (4 s)"; echo "instance: not running" >&2; exit 3'
+
+  run --separate-stderr scripts/step-log
+
+  [[ "${status}" -eq 3 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == 'instance: not running' ]]
+}

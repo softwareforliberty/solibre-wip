@@ -4,9 +4,12 @@
 # lines of any files, such as a saved gate or audit output (step-log spec
 # R14 to R18). Prints, leaving out each section with nothing in it, the
 # timed items with no end line, the ten slowest, the commands that took the
-# most time in all, and what waited longest.
+# most time in all, and what waited longest. A file of - is standard input.
 #
 # Usage: scripts/step-log [--run <id>] [<file>...]
+#
+# Exit status: 0; 1 when a file can't be read; 2 on a usage error; the status
+# of scripts/instance log when that fails.
 #
 # Guides: languages/BASH
 # Test: tests/scripts/step_log.bats
@@ -15,20 +18,66 @@ set -euo pipefail
 
 SCRIPTS_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 readonly SCRIPTS_DIR
+INSTANCE_CLI="${INSTANCE_CLI:-${SCRIPTS_DIR}/instance}"
+readonly INSTANCE_CLI
+readonly USAGE='usage: step-log [--run <id>] [<file>...]'
 
 #######################################
-# Summarise the lines of the files, or of standard input when it has none.
+# Print the summary of the time lines on standard input.
 # Arguments:
-#   Optionally --run and a run id, then the files.
+#   The run id to keep, or empty for every run.
 #######################################
+summarise() {
+  LC_ALL=C awk -v run="$1" -f "${SCRIPTS_DIR}/lib/step-log/summary.awk"
+}
+
+#######################################
+# Print the summary of the files, or of the step log with no file. Prints
+# nothing on stdout when a file can't be read or the step log can't be.
+# Arguments:
+#   The run id to keep, or empty for every run, then the files.
+# Returns:
+#   0, 1 when a file can't be read, or the status of scripts/instance log.
+#######################################
+summarise_files() {
+  local run="$1" file text
+  shift
+  for file in "$@"; do
+    if [[ "${file}" != - && ! -r "${file}" ]]; then
+      printf 'step-log: cannot read %s\n' "${file}" >&2
+      return 1
+    fi
+  done
+  if (($# == 0)); then
+    # Read whole before printing, so a failure leaves stdout empty.
+    text="$("${INSTANCE_CLI}" log)" || return "$?"
+    summarise "${run}" <<<"${text}"
+  else
+    cat -- "$@" | summarise "${run}"
+  fi
+}
+
 main() {
   local run=''
-  if [[ "${1:-}" == --run ]]; then
-    run="$2"
-    shift 2
-  fi
-  LC_ALL=C awk -v run="${run}" \
-    -f "${SCRIPTS_DIR}/lib/step-log/summary.awk" -- "$@"
+  while (($# > 0)); do
+    case "$1" in
+      --run)
+        if (($# < 2)); then
+          printf '%s\n' "${USAGE}" >&2
+          return 2
+        fi
+        run="$2"
+        shift 2
+        ;;
+      -) break ;;
+      -*)
+        printf '%s\n' "${USAGE}" >&2
+        return 2
+        ;;
+      *) break ;;
+    esac
+  done
+  summarise_files "${run}" "$@"
 }
 
 main "$@"
