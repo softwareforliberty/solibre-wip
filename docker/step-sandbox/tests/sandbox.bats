@@ -633,3 +633,41 @@ wait_for_pids_limit_hit() {
   [[ "${lines[0]}" == amd64-root ]]
   [[ "${lines[1]}" == "step-sandbox: no amd64 root /store/amd64/nothere" ]]
 }
+
+# Covers: step-log R5, R20
+@test "log appends a line to the step log, and makes its folder when missing" {
+  run fresh '
+    step-sandbox init --seed none
+    test ! -e /work/logs
+    step-sandbox log "[2026-12-05 10:00:00] start: a"
+    step-sandbox log "[2026-12-05 10:00:01] ok: a (1 s)"
+    cat /work/logs/steps.log'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == '[2026-12-05 10:00:00] start: a' ]]
+  [[ "${lines[1]}" == '[2026-12-05 10:00:01] ok: a (1 s)' ]]
+  [[ "${#lines[@]}" -eq 2 ]]
+}
+
+# Covers: step-log R5
+@test "six writers of 100 starts and ends each leave 1,200 whole lines" {
+  run fresh '
+    step-sandbox init --seed none
+    for w in 1 2 3 4 5 6; do
+      (
+        n=0
+        while [ "${n}" -lt 100 ]; do
+          n=$((n + 1))
+          step-sandbox log "[2026-12-05 10:00:00] start: w${w} ${n}"
+          step-sandbox log "[2026-12-05 10:00:00] ok: w${w} ${n} (0 s)"
+        done
+      ) &
+    done
+    wait
+    log=/work/logs/steps.log
+    wc -l <"${log}"
+    grep -c "^\[2026-12-05 10:00:00\] \(start: w[1-6] [0-9]*\|ok: w[1-6] [0-9]* (0 s)\)$" \
+      "${log}"'
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" -eq 1200 ]]
+  [[ "${lines[1]}" -eq 1200 ]]
+}

@@ -39,6 +39,14 @@ seed_step() {
   [[ "${lines[1]}" == *"Read-only file system" ]]
 }
 
+# Covers: step-log R20
+@test "log is refused in the shared instance, which has no step log" {
+  run "${SANDBOX}" log '[2026-12-05 10:00:00] start: a'
+  [[ "${status}" -eq 125 ]]
+  [[ "${output}" == 'step-sandbox: the shared instance has no step log' ]]
+  [[ ! -e /work/logs ]]
+}
+
 # Covers: two-instances R9
 @test "a seed step's root and /tmp are in memory, and its writes are gone when it ends" {
   run seed_step -- sh -c 'echo x >/root/leak; df -P / /tmp | tail -n +2 | cut -d" " -f1'

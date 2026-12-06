@@ -21,6 +21,7 @@ readonly CGROUP=/sys/fs/cgroup
 readonly WORK=/work
 CR="$(printf '\r')"
 readonly CR
+readonly LOG_DIR="${WORK}/logs"
 readonly LOG_LINE_MAX=4000
 readonly STORE=/store
 readonly STATE="${WORK}/.step-sandbox"
@@ -505,10 +506,22 @@ check_time_line() {
   esac
 }
 
+# Appends a line to the step log, under the lock that keeps concurrent writers'
+# lines whole. Arguments: the line.
+append_log() {
+  mkdir -p "${LOG_DIR}" || return 1
+  (
+    flock 9 || exit 1
+    printf '%s\n' "$1" >>"${LOG_DIR}/steps.log"
+  ) 9>"${LOG_DIR}/.lock"
+}
+
 # Appends one time line to the step log. Arguments: the line.
 cmd_log() {
   [ "$#" -eq 1 ] || die 'usage: log <line>'
   check_time_line "$1"
+  [ "$(mode)" = checkout ] || die 'the shared instance has no step log'
+  append_log "$1"
 }
 
 # Prints the instance's mode, or refuses when init has not run.
