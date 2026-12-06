@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from tools.store import entries, seeds, trim
+from tools.store import corpora, entries, seeds, trim
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.marks import mark_used
@@ -56,6 +56,10 @@ _SEED_USAGE = (
     "       seed abandon\n"
     "       seed prune [--keep <commit>]...\n"
     "       seed list"
+)
+_FUZZ_USAGE = (
+    "usage: fuzz path <harness>\n"
+    "       fuzz merge <harness> --inputs <dir> -- <command>"
 )
 _ROOTFS_USAGE = "usage: rootfs has|stage|commit|abandon|drop <name>"
 _TRIM_USAGE = "usage: trim [--cap-gb <n>]"
@@ -366,6 +370,33 @@ def _seed(store: Path, args: Sequence[str]) -> int:
     return handler(store, args[1:])
 
 
+def _fuzz_path(store: Path, args: Sequence[str]) -> int:
+    if len(args) != 1:
+        raise StoreError(_FUZZ_USAGE)
+    found = corpora.current(store, args[0])
+    if found is not None:
+        print(found)
+    return 0
+
+
+def _fuzz_merge(store: Path, args: Sequence[str]) -> int:
+    if not args or args[0].startswith("-"):
+        raise StoreError(_FUZZ_USAGE)
+    parsed = _parse(args[1:])
+    inputs = parsed.one("--inputs", _FUZZ_USAGE)
+    done = corpora.merge(store, args[0], inputs, parsed.command)
+    print(f"added {done.added} inputs {done.total} over {int(done.over)}")
+    return 0
+
+
+def _fuzz(store: Path, args: Sequence[str]) -> int:
+    if args and args[0] == "path":
+        return _fuzz_path(store, args[1:])
+    if args and args[0] == "merge":
+        return _fuzz_merge(store, args[1:])
+    raise StoreError(_FUZZ_USAGE)
+
+
 def _rootfs(store: Path, args: Sequence[str]) -> int:
     if len(args) != 2:
         raise StoreError(_ROOTFS_USAGE)
@@ -452,6 +483,7 @@ _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "records": _records,
     "vendor": _vendor,
     "seed": _seed,
+    "fuzz": _fuzz,
     "rootfs": _rootfs,
     "trim": _trim,
     "use": _use,

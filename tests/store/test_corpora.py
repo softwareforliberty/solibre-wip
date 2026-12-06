@@ -1,0 +1,170 @@
+"""The store's fuzz corpora: versions behind a link, merged by a command."""
+
+# Covers: fuzz-memory R9, R10, R11, R21
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from tools.store import corpora, trim
+from tools.store.errors import StoreError
+
+# A stand-in for libFuzzer's merge: copies the files of each later folder
+# that the first folder lacks into the first one, and logs its arguments.
+_FAKE_MERGE = """\
+import os
+import shutil
+import sys
+from pathlib import Path
+
+log = os.environ.get("FAKE_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as handle:
+        handle.write(" ".join(sys.argv[1:]) + "\\n")
+args = sys.argv[1:]
+at = args.index("-merge=1")
+first = Path(args[at + 1])
+for other in args[at + 2 :]:
+    for path in sorted(Path(other).iterdir()):
+        if not (first / path.name).exists():
+            shutil.copy(path, first / path.name)
+"""
+
+
+@pytest.fixture
+def merge_command(tmp_path: Path) -> list[str]:
+    """Return the command of a fake merge, which the store adds -merge=1 to."""
+    script = tmp_path / "fake_merge.py"
+    script.write_text(_FAKE_MERGE, encoding="utf-8")
+    return [sys.executable, str(script)]
+
+
+def make_inputs(folder: Path, **files: str) -> Path:
+    """Make a folder of inputs: each keyword is a file name and its text."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return folder
+
+
+def names(folder: Path | None) -> list[str]:
+    assert folder is not None
+    return sorted(path.name for path in folder.iterdir())
+
+
+def test_a_harness_with_no_corpus_has_no_current_version(tmp_path: Path) -> None:
+    assert corpora.current(tmp_path / "store", "fuzz_a") is None
+
+
+def test_the_first_merge_publishes_a_version_and_links_it(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store = tmp_path / "store"
+    inputs = make_inputs(tmp_path / "in", a="1", b="2")
+
+    done = corpora.merge(store, "fuzz_a", inputs, merge_command)
+
+    assert (done.added, done.total, done.over) == (2, 2, False)
+    link = store / "fuzz-corpus" / "fuzz_a"
+    assert link.is_symlink()
+    assert not link.readlink().is_absolute()
+    assert link.resolve().parent == (store / "fuzz-corpus" / ".versions").resolve()
+    assert names(corpora.current(store, "fuzz_a")) == ["a", "b"]
+
+
+def test_a_later_merge_adds_to_the_current_version_and_moves_the_link(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store = tmp_path / "store"
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "one", a="1"), merge_command)
+    first = corpora.current(store, "fuzz_a")
+
+    done = corpora.merge(
+        store, "fuzz_a", make_inputs(tmp_path / "two", a="1", c="3"), merge_command
+    )
+
+    assert (done.added, done.total) == (1, 2)
+    second = corpora.current(store, "fuzz_a")
+    assert second != first
+    assert names(second) == ["a", "c"]
+    assert first is not None
+    assert names(first) == ["a"]
+
+
+def test_the_command_gets_merge_the_stage_then_the_inputs(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = tmp_path / "store"
+    log = tmp_path / "log"
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    inputs = make_inputs(tmp_path / "in", a="1")
+
+    corpora.merge(store, "fuzz_a", inputs, [*merge_command, "-timeout=10"])
+
+    words = log.read_text(encoding="utf-8").split()
+    assert words[:2] == ["-timeout=10", "-merge=1"]
+    assert Path(words[2]).parent == store / "stage"
+    assert words[3] == str(inputs)
+
+
+def test_an_empty_inputs_folder_runs_no_command_and_publishes_nothing(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = tmp_path / "store"
+    log = tmp_path / "log"
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    inputs = make_inputs(tmp_path / "in")
+
+    done = corpora.merge(store, "fuzz_a", inputs, merge_command)
+
+    assert (done.added, done.total) == (0, 0)
+    assert not log.exists()
+    assert corpora.current(store, "fuzz_a") is None
+
+
+def test_a_merge_that_adds_nothing_keeps_the_current_version(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store = tmp_path / "store"
+    inputs = make_inputs(tmp_path / "in", a="1")
+    corpora.merge(store, "fuzz_a", inputs, merge_command)
+    before = corpora.current(store, "fuzz_a")
+
+    done = corpora.merge(store, "fuzz_a", inputs, merge_command)
+
+    assert (done.added, done.total) == (0, 1)
+    assert corpora.current(store, "fuzz_a") == before
+
+
+@pytest.mark.parametrize("name", ["", ".", "..", "a/b", ".hidden", "a.b", "a b"])
+def test_a_bad_harness_name_is_refused(
+    tmp_path: Path, merge_command: list[str], name: str
+) -> None:
+    inputs = make_inputs(tmp_path / "in", a="1")
+
+    with pytest.raises(StoreError, match="bad harness name"):
+        corpora.merge(tmp_path / "store", name, inputs, merge_command)
+    with pytest.raises(StoreError, match="bad harness name"):
+        corpora.current(tmp_path / "store", name)
+
+
+def test_fuzz_corpora_are_outside_the_trim_and_the_size(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store = tmp_path / "store"
+    corpora.merge(
+        store, "fuzz_a", make_inputs(tmp_path / "in", a="x" * 4096), merge_command
+    )
+    old = os.stat(store / "fuzz-corpus").st_mtime - 10 * 24 * 3600
+    for path in (store / "fuzz-corpus").rglob("*"):
+        if not path.is_symlink():
+            os.utime(path, (old, old))
+
+    assert trim.size(store) == 0
+    done = trim.trim(store, cap_gb=0)
+
+    assert done.removed == 0
+    assert names(corpora.current(store, "fuzz_a")) == ["a"]
