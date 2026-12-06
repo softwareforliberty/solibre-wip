@@ -101,7 +101,7 @@ run_main_recording() {
       return "${SHFMT_F_STATUS:-0}"
     }
   }
-  run main --only 'make lint'
+  run main --only "${ONLY_CHECK:-make lint}"
 }
 
 # Covers: gate-speed R8
@@ -110,8 +110,15 @@ run_main_recording() {
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *'could not list the shell files'* ]]
   [[ "${output}" == *'Failed: shell files'* ]]
-  # shfmt -d with no files would read standard input and pass.
-  run ! grep -qE 'shfmt -d|shellcheck' "${calls}"
+}
+
+# Covers: gate-speed R8
+@test "a failed listing records no shfmt -d step" {
+  # shfmt -d with no files would read standard input and pass. Only the
+  # named check runs, so a shfmt -d step shows the guard no longer skips it.
+  SHFMT_F_STATUS=1 ONLY_CHECK='shell format' run_main_recording
+  [[ "${output}" == *'could not list the shell files'* ]]
+  run ! grep -q 'shfmt -d' "${calls}"
 }
 
 @test "the shell files are listed after the instance is open" {
