@@ -1,12 +1,14 @@
 # shellcheck shell=sh
 #
-# The start and end lines a POSIX sh script prints around its whole run, on
-# stderr, in the format of the Bash scripts' step times (step-times.sh):
+# The start and end lines a POSIX sh script prints, on stderr, in the format
+# of the Bash scripts' step times (step-times.sh), in two ways:
 #
 #   [2026-12-02 02:34:05] start: prune-checkouts
 #   [2026-12-02 02:34:09] ok: prune-checkouts (4 s)
 #
-# A script sources this file and ends with run_timed <name> main "$@".
+# run_timed times a script's whole run: the script sources this file and ends
+# with run_timed <name> main "$@". step_timed times one command inside a
+# script and returns its status, as build-image.sh times each docker build.
 #
 # Guides: languages/SH
 # Test: tests/scripts/run_times.bats

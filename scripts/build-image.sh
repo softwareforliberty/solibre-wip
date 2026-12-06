@@ -27,6 +27,11 @@
 # docker's build checks, which lint the Dockerfile, run on the context, and
 # the status is theirs.
 #
+# Each docker build it runs prints a start and an end line on stderr (step-log
+# R11), named build <tag>, build <amd64 tag> root filesystem or check
+# Dockerfile, whether or not --quiet is given. A build it skips, and
+# --print-tag, print none.
+#
 # Usage: build-image.sh [--master] [--amd64] [--quiet]
 #        build-image.sh [--master] --amd64-rootfs
 #        build-image.sh [--master] --print-tag
