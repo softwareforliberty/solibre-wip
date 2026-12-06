@@ -130,16 +130,16 @@ run_logged() {
 
 # Covers: step-log R10
 @test "a long step's start line carries the time the step started, not the time of the limit" {
-  local start end seconds
-  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=3 run_inst 'instance::open command && instance::step make -- make build'
+  local start end
+  SOLIBRE_LONG_STEP=2 FAKE_EXEC_SLEEP=3 run_inst 'instance::open command && instance::step make -- make build'
   [[ "${status}" -eq 0 ]]
   [[ "${stderr}" =~ \[[0-9-]+\ ([0-9:]+)\]\ start:\ make\ build$'\n'\[[0-9-]+\ ([0-9:]+)\]\ ok:\ make\ build\ \(([0-9]+)\ s\) ]]
-  start="${BASH_REMATCH[1]}" end="${BASH_REMATCH[2]}" seconds="${BASH_REMATCH[3]}"
+  start="${BASH_REMATCH[1]}" end="${BASH_REMATCH[2]}"
   # The seconds of the day (a step does not run over midnight).
   start=$((10#${start:0:2} * 3600 + 10#${start:3:2} * 60 + 10#${start:6:2}))
   end=$((10#${end:0:2} * 3600 + 10#${end:3:2} * 60 + 10#${end:6:2}))
-  # A start stamped at the limit would be about 1 s before the end line.
-  [[ $((end - start)) -ge $((seconds - 1)) ]]
+  # A start stamped at the limit (2 s) would be at most 2 s before the end line.
+  [[ $((end - start)) -ge 3 ]]
 }
 
 # Covers: step-log R10

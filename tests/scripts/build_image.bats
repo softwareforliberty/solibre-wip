@@ -200,17 +200,22 @@ builds() {
 }
 
 # Covers: step-log R7
-@test "the image carries the step sandbox's interface as a label, and inputs without one have none" {
+@test "the image carries the step sandbox's interface as a label" {
   build
 
   [[ "$(builds)" == *" --label org.solibre.step-log=1 "* ]]
+}
+
+# Covers: step-log R7
+@test "inputs without the step sandbox's interface give an image with no such label" {
+  build
 
   git -C "${repo}" rm -q docker/instance/step-log
   : >"${DOCKER_LOG}"
   build
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(builds)" != *"org.solibre.sandbox"* ]]
+  [[ "$(builds)" != *"org.solibre.step-log"* ]]
   [[ "$(builds)" == *"org.solibre.capabilities"* ]]
 }
 
