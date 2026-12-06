@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from tools.fuzzcheck import core
@@ -99,3 +101,59 @@ def test_a_set_time_is_each_harness_s_time_whatever_the_budget(
     explored: int,
 ) -> None:
     assert core.seconds(_settings(budget=5000, time=7), explored) == 7
+
+
+# Covers: fuzz-memory R2
+@pytest.mark.parametrize(
+    ("day", "week"),
+    [
+        (date(2026, 12, 6), "2026-W49"),
+        (date(2026, 12, 31), "2026-W53"),
+        (date(2027, 1, 3), "2026-W53"),
+        (date(2027, 1, 4), "2027-W01"),
+        (date(2024, 12, 30), "2025-W01"),
+        (date(2026, 1, 5), "2026-W02"),
+    ],
+)
+def test_the_iso_week_is_the_iso_year_and_a_two_digit_week(
+    day: date, week: str
+) -> None:
+    assert core.iso_week(day) == week
+
+
+# Covers: fuzz-memory R2
+def test_the_pass_texts_hold_the_build_key_the_options_the_week_and_the_seeds() -> None:
+    texts = core.pass_texts("abc123", ["b", "a"], "2026-W49")
+    assert "build abc123" in texts
+    assert "week 2026-W49" in texts
+    assert f"options {' '.join(core.RUN_OPTIONS)}" in texts
+    assert "seed a" in texts
+    assert "seed b" in texts
+
+
+# Covers: fuzz-memory R2
+def test_the_run_options_are_the_per_input_timeout() -> None:
+    assert core.RUN_OPTIONS == ("-timeout=10",)
+
+
+# Covers: fuzz-memory R2
+def test_the_seed_names_come_sorted_whatever_their_order() -> None:
+    first = core.pass_texts("k", ["c", "a", "b"], "2026-W49")
+    second = core.pass_texts("k", ["b", "c", "a"], "2026-W49")
+    assert first == second
+    assert [t for t in first if t.startswith("seed ")] == [
+        "seed a",
+        "seed b",
+        "seed c",
+    ]
+
+
+# Covers: fuzz-memory R2
+@pytest.mark.parametrize(
+    ("build_key", "seeds", "week"),
+    [("k2", ["a"], "w"), ("k", ["a", "b"], "w"), ("k", ["a"], "w2"), ("k", [], "w")],
+)
+def test_each_part_of_the_pass_key_changes_its_texts(
+    build_key: str, seeds: list[str], week: str
+) -> None:
+    assert core.pass_texts(build_key, seeds, week) != core.pass_texts("k", ["a"], "w")

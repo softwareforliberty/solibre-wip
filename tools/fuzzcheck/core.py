@@ -6,12 +6,14 @@ the environment, the clock, a file or a process.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Final
 
 DEFAULT_BUDGET: Final = 600
 MIN_PASS_SECONDS: Final = 60
+RUN_OPTIONS: Final = ("-timeout=10",)
 
 
 class SettingsError(ValueError):
@@ -78,3 +80,28 @@ def seconds(settings: Settings, explored: int) -> int:
     if settings.time is not None:
         return settings.time
     return max(MIN_PASS_SECONDS, settings.budget // max(explored, 1))
+
+
+def iso_week(day: date) -> str:
+    """Return the ISO week of a day, such as 2026-W49."""
+    year, week, _ = day.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def pass_texts(build_key: str, seed_names: Iterable[str], week: str) -> list[str]:
+    """Return the texts of a harness's pass key, besides its seeds' bytes.
+
+    Args:
+        build_key: The key of the harness's program in the store.
+        seed_names: The names of the files of its seed corpus.
+        week: The ISO week, from iso_week.
+
+    Returns:
+        One text for each part of the key, the seed names in sorted order.
+    """
+    return [
+        f"build {build_key}",
+        f"options {' '.join(RUN_OPTIONS)}",
+        f"week {week}",
+        *(f"seed {name}" for name in sorted(seed_names)),
+    ]
