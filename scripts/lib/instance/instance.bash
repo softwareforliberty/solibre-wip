@@ -334,6 +334,17 @@ instance::collect_images() {
   _instance::unhold image exclusive
 }
 
+# Prints the step log of the line's checkout (R13): the sandbox's log-read, in
+# the checkout's container, which a gate copy or child worktree reaches through
+# its checkout or parent. Opens nothing, and creates, starts and holds nothing.
+# Returns:
+#   3 when the container is not running, 1 when it is another folder's (R2's
+#   line), else the sandbox's status.
+instance::log() {
+  _instance::start || return 1
+  _instance::log_read
+}
+
 # Runs the sandbox tests in the checkout's container, or with --shared in the
 # shared one. Arguments: --shared, or nothing, then the tests' options.
 instance::sandbox_tests() {

@@ -179,6 +179,69 @@ have_instance() {
   [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ -- df -Pk /$")" ]]
 }
 
+# Covers: step-log R13
+@test "log prints what the sandbox's log-read prints, from the checkout and from a gate copy of it, and starts and holds nothing" {
+  have_instance
+  : >"${fake}/log"
+
+  FAKE_LOG_READ=$'previous\ncurrent\n' cli log
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == $'previous\ncurrent' ]]
+  [[ -z "${stderr}" ]]
+  [[ "$(logged 'exec ')" == "exec ${container} ${sandbox} log-read" ]]
+  [[ -z "$(logged '(create|start|volume create|container rm) ')" ]]
+  [[ ! -e "${checkout}/.git/solibre-instance" || -z "$(ls "${checkout}/.git/solibre-instance" 2>/dev/null)" ]]
+
+  git -C "${checkout}" worktree add -q --detach "${work}/gate-copy"
+  : >"${fake}/log"
+  FAKE_LOG_READ=copy run --separate-stderr bash -c "cd '${work}/gate-copy' && VIBES_GATE_CHECKOUT='${checkout}' '${cli}' log"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == copy ]]
+  [[ "$(logged 'exec ')" == "exec ${container} ${sandbox} log-read" ]]
+}
+
+# Covers: step-log R13
+@test "log says there is no step log to read, with 3, when the container is not running" {
+  have_shared
+  have_volume "${container}" "${checkout}"
+
+  cli log
+  [[ "${status}" -eq 3 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "instance: ${container} is not running; no step log to read" ]]
+
+  have_container "${container}" false "${FAKE_TAG}" "${checkout}"
+  : >"${fake}/log"
+  cli log
+  [[ "${status}" -eq 3 ]]
+  [[ "${stderr}" == "instance: ${container} is not running; no step log to read" ]]
+  [[ -z "$(logged '(create|start|exec) ')" ]]
+}
+
+# Covers: step-log R13
+@test "log of a container labelled with another folder prints R2's line and fails with 1" {
+  have_instance
+  have_container "${container}" true "${FAKE_TAG}" "${work}/elsewhere"
+  : >"${fake}/log"
+
+  cli log
+
+  [[ "${status}" -eq 1 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "instance: ${container} belongs to ${work}/elsewhere; make prune-checkouts removes it once that folder is gone" ]]
+  [[ -z "$(logged 'exec ')" ]]
+}
+
+# Covers: step-log R13
+@test "the usage lists fifteen verbs, log among them" {
+  cli
+  [[ "${status}" -eq 2 ]]
+  verbs="${stderr#usage: instance }"
+  [[ "$(tr '|' '\n' <<<"${verbs}" | wc -l)" -eq 15 ]]
+  [[ "|${verbs}|" == *'|log|'* ]]
+}
+
 # Covers: two-instances R25
 @test "sandbox-tests runs the image's sandbox tests in the checkout's container, after opening a command" {
   have_instance

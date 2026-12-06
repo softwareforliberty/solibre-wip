@@ -100,6 +100,23 @@ _instance::log_line() {
 }
 
 #######################################
+# Prints the step log of the context's checkout, by the sandbox, when its
+# container runs and is this folder's (R13).
+# Returns:
+#   3 when the container is not running, 1 when it is another folder's, else
+#   the sandbox's status.
+#######################################
+_instance::log_read() {
+  if [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" != true* ]]; then
+    printf 'instance: %s is not running; no step log to read\n' \
+      "${INSTANCE_CONTAINER}" >&2
+    return 3
+  fi
+  _instance::check_belongs || return 1
+  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" log-read
+}
+
+#######################################
 # Makes the items of a subshell its own, once: a subshell, as in a command
 # substitution or a pipeline, inherits the items of the shell that began them,
 # which that shell ends, so it forgets them, and installs traps that end only
