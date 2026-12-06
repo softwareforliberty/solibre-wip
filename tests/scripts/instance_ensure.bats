@@ -40,6 +40,30 @@ setup() {
   [[ -n "$(logged "exec ${container} /usr/local/libexec/solibre/step-sandbox init --seed none")" ]]
 }
 
+# Covers: step-log R3
+@test "an image build is a timed item in the running checkout's step log, ok when it builds and failed when it fails" {
+  local sandbox=/usr/local/libexec/solibre/step-sandbox
+  have_volume "${container}" "${checkout}"
+  have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
+  rm -rf "${fake}/i/${FAKE_TAG}"
+
+  run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] start: build [0-9]+\.[0-9]+ [0-9]+-[0-9]+ --quiet$")" ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ok: build [0-9]+\.[0-9]+ [0-9]+-[0-9]+ --quiet \([0-9]+ s\)$")" ]]
+  # A call that only prints the tag is no item.
+  [[ -z "$(logged "exec .* log .*--print-tag")" ]]
+
+  : >"${fake}/log"
+  have_container "${container}" true "${NAME_PREFIX}-dev:stale" "${checkout}"
+  rm -rf "${fake}/i/${FAKE_TAG}"
+  FAKE_BUILD_FAILS=1 run_inst 'instance::open command'
+
+  [[ "${status}" -ne 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ==> build [0-9]+\.[0-9]+ [0-9]+-[0-9]+ --quiet failed \([0-9]+ s\)$")" ]]
+}
+
 # Covers: two-instances R17
 @test "the container's capabilities and profile come from its image's labels alone" {
   have_image "${FAKE_TAG}"

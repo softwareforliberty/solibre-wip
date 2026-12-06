@@ -271,6 +271,10 @@ case " $* " in
     ;;
 esac
 printf 'build-image %s\n' "$*" >>"${FAKE_DOCKER}/log"
+if [ -n "${FAKE_BUILD_FAILS:-}" ]; then
+  echo 'build failed' >&2
+  exit 1
+fi
 if [ -n "${master}" ] && [ -n "${FAKE_MASTER_BUILD_FAILS:-}" ]; then
   echo 'build failed' >&2
   exit 1

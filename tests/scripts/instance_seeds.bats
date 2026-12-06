@@ -280,6 +280,20 @@ seed_of() {
   [[ -n "$(logged 'exec .* seed prepare')" ]]
 }
 
+# Covers: step-log R1, R4
+@test "the seed step is a step of the checkout's log, written by the host while its container runs" {
+  make_master with with
+  have_image
+  have_volume "${container}" "${checkout}" "${commit}"
+  have_container "${container}" true "${NAME_PREFIX}-dev:cccccccccccc" "${checkout}"
+
+  run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] start: step [0-9]+\.[0-9]+ [0-9]+-[0-9]+ seed make _seed$")" ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ok: step [0-9]+\.[0-9]+ [0-9]+-[0-9]+ seed make _seed \([0-9]+ s\)$")" ]]
+}
+
 # Covers: two-instances R9
 @test "a stopped container's first setup gets the seed check too" {
   make_master with with

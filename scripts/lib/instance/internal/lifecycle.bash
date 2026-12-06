@@ -31,7 +31,18 @@ readonly _INSTANCE_SEED_LABEL=org.solibre.seed
 #   The builder's options.
 #######################################
 _instance::build_image() {
-  sh "${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}" "$@"
+  local status=0
+  # Naming the tag is no build, and may be read in a command substitution.
+  if [[ " $* " == *' --print-tag '* ]]; then
+    sh "${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}" "$@"
+    return
+  fi
+  _instance::log_name build '' "${@:--}"
+  _instance::item_begin "${_INSTANCE_LOG_NAME}"
+  sh "${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}" "$@" \
+    || status=$?
+  _instance::item_end "${status}"
+  return "${status}"
 }
 
 # Prints "<running> <image>" of a container, or nothing when there is none.

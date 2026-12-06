@@ -100,14 +100,19 @@ _instance::commit_vendor() {
 # network, the commit's vendor folders and the store as a make step sees them,
 # under this shell's id, which close ends.
 _instance::seed_step() {
-  local pair
+  local pair status=0
   local -a words=() vendor=()
   mapfile -t words < <(_instance::kind_options seed)
   for pair in ${_INSTANCE_COMMIT_VENDOR[@]+"${_INSTANCE_COMMIT_VENDOR[@]}"}; do
     vendor+=(--vendor "${pair}")
   done
   _INSTANCE_SHARED_USED=1
-  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" run --run "${INSTANCE_HOLD_ID}" --kind seed --tree shared "${words[@]}" ${vendor[@]+"${vendor[@]}"} -- make _seed
+  _instance::log_name step seed make _seed
+  _instance::item_begin "${_INSTANCE_LOG_NAME}"
+  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" run --run "${INSTANCE_HOLD_ID}" --kind seed --tree shared "${words[@]}" ${vendor[@]+"${vendor[@]}"} -- make _seed \
+    || status=$?
+  _instance::item_end "${status}"
+  return "${status}"
 }
 
 #######################################
