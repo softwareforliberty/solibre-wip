@@ -145,9 +145,19 @@ worktree, with its suffix's leading `-` dropped.
 
 **Work volume:**
 A checkout instance's volume, named as its container, holding the upper
-layer of its build tree, and fixed folders that each gate or audit run
-empties and reuses.
+layer of its build tree, fixed folders that each gate or audit run
+empties and reuses, and the step log, in `logs/`, which no run empties.
 _Avoid:_ build volume, objects volume
+
+**Time line:**
+A line `step::timed`, `step::run`, `run_timed` and the step log print:
+`[<date> <time>] start: <name>`, `ok: <name> (<n> s)` or
+`==> <name> failed (<n> s)`.
+
+**Step log:**
+A checkout instance's log of its steps, hold waits and image builds, one time
+line at each start and end, in its work volume's `logs/`, capped at two parts
+of 4 MiB.
 
 **Seed tree:**
 A build tree in the store, `seed/<commit>/`, of one commit of `master`,

@@ -293,6 +293,16 @@ every checkout.
   harness runs, and a run under 60 seconds records no pass. A failing input is
   saved in `build/fuzz-finds/`, in a folder for its harness that is emptied
   before the harness runs.
+- **The step log.** Each checkout instance keeps a log of its steps, hold
+  waits and image builds, one time line at each start and end, in its work
+  volume's `logs/steps.log`, which no run empties. It is capped at two parts
+  of 4 MiB (`steps.log.1` is the previous one), so it holds at most 8 MiB.
+  Lines are written only while the instance's container runs. A step still
+  running after 5 seconds prints its start and end lines on stderr, named by
+  its command (not for `make shell`). `scripts/instance log` prints the log,
+  and `scripts/step-log [--run <id>] [<file>...]` summarises it, or any saved
+  gate or audit output: the items with no end, the ten slowest, the commands
+  that took the most time and what waited longest.
 - **Memory.** Several kernel builds, or several QEMU guests of 2 GB each, at
   once can exhaust the memory of Docker Desktop's VM.
 
