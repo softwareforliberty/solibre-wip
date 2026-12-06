@@ -46,6 +46,59 @@ streamed_names() {
   [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ -- sh -c cd .* sh /var/tmp/solibre/[0-9.]+/1 ls$")" ]]
 }
 
+# Makes the checkout's instance, running, and sets container for the test.
+checkout_runs() {
+  container="$(instance_container "$(instance_context "${checkout}" | sed -n 2p)")"
+  have_image
+  have_volume "${container}" "${checkout}"
+  have_container "${container}" "${1:-true}" "${FAKE_TAG}" "${2:-${checkout}}"
+}
+
+# Covers: step-log R1, R4
+@test "a shared call logs its start and end to the checkout's container, around its command only" {
+  checkout_runs
+  run_inst 'instance::shared tools -- echo hi there'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}${stderr}" ]]
+  [[ "$(logged "exec ${SHARED_CONTAINER} ${sandbox} log ")" == '' ]]
+  start="$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] start: step [0-9]+\.[0-9]+ [0-9]+-[0-9]+ shared echo hi there$")"
+  end="$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ok: step [0-9]+\.[0-9]+ [0-9]+-[0-9]+ shared echo hi there \([0-9]+ s\)$")"
+  [[ -n "${start}" && -n "${end}" ]]
+  # In the log's order: the folder is made and filled before the start line,
+  # and removed after the end line.
+  order="$(grep -n -E "(drop .* -- mkdir|drop .* -- tar|drop .* sh -c cd|log \[.*(start|ok): step|drop .* -- rm)" "${fake}/log" | sed -E 's/^[0-9]+://; s/^exec (-i )?[^ ]+ [^ ]+ //; s/ .*//' | tr '\n' ' ')"
+  [[ "${order}" == 'drop drop log drop log drop ' ]]
+}
+
+# Covers: step-log R4
+@test "nothing is logged when the checkout's container is stopped, absent, or another folder's" {
+  run_inst 'instance::shared tools -- true'
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(logged "exec .* ${sandbox} log ")" ]]
+
+  checkout_runs false
+  run_inst 'instance::shared tools -- true'
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(logged "exec .* ${sandbox} log ")" ]]
+
+  checkout_runs true "${work}/elsewhere"
+  run_inst 'instance::shared tools -- true'
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(logged "exec .* ${sandbox} log ")" ]]
+}
+
+# Covers: step-log R7
+@test "a log line that can't be written changes no status and prints nothing" {
+  checkout_runs
+  FAKE_EXEC_FAILS=log run_inst 'instance::shared tools -- true'
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}${stderr}" ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} log ")" ]]
+  FAKE_EXEC_FAILS=log FAKE_EXIT_ON='sh=7' run_inst 'instance::shared tools -- true'
+  [[ "${status}" -eq 7 ]]
+}
+
 # Covers: two-instances R1, R5
 @test "shared removes the call's folder when the command has ended, whatever its status" {
   FAKE_EXEC_FAILS=failing run_inst 'instance::shared tools -- failing'

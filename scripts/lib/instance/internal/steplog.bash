@@ -55,3 +55,56 @@ _instance::log_clock() {
   offset="${offset#[+-]}"
   _INSTANCE_LOG_ZONE="${sign}$((10#${offset:0:2} * 3600 + 10#${offset:2:2} * 60))"
 }
+
+# The timed items this shell has begun and not ended, each with its name and
+# the SECONDS it began at, as parallel arrays, innermost last.
+declare -a _INSTANCE_ITEM_NAMES=() _INSTANCE_ITEM_STARTS=()
+# Whether this shell has found the checkout's container running and its own,
+# which it then does not ask again.
+_INSTANCE_LOG_OPEN=''
+
+#######################################
+# Writes a time line to the step log of the line's checkout, by the sandbox,
+# when its container runs and belongs to this folder (R4), and drops it
+# without a word when it can't (R7). It never creates or starts anything.
+# Globals:
+#   INSTANCE_CONTAINER, _INSTANCE_LOG_OPEN (set)
+# Arguments:
+#   The line.
+#######################################
+_instance::log_line() {
+  if [[ -z "${_INSTANCE_LOG_OPEN}" ]]; then
+    [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
+      || return 0
+    _instance::check_belongs 2>/dev/null || return 0
+    _INSTANCE_LOG_OPEN=1
+  fi
+  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" log "$1" \
+    >/dev/null 2>&1 || true
+}
+
+#######################################
+# Begins a timed item that Instance writes itself: writes its start line, and
+# keeps it until _instance::item_end.
+# Arguments:
+#   The item's name, as _instance::log_name formed it.
+#######################################
+_instance::item_begin() {
+  _INSTANCE_ITEM_NAMES+=("$1")
+  _INSTANCE_ITEM_STARTS+=("${SECONDS}")
+  _instance::log_line "$(step::start "$1")"
+}
+
+#######################################
+# Ends the innermost timed item: writes its end line, ok for status 0 and
+# failed for any other, with its seconds.
+# Arguments:
+#   The item's status.
+#######################################
+_instance::item_end() {
+  local last=$((${#_INSTANCE_ITEM_NAMES[@]} - 1))
+  ((last >= 0)) || return 0
+  _instance::log_line "$(step::end "${_INSTANCE_ITEM_NAMES[last]}" "$1" \
+    "${_INSTANCE_ITEM_STARTS[last]}")"
+  unset "_INSTANCE_ITEM_NAMES[last]" "_INSTANCE_ITEM_STARTS[last]"
+}

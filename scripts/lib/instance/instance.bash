@@ -23,6 +23,8 @@ readonly _INSTANCE_LIB INSTANCE_SCRIPTS
 source "${INSTANCE_SCRIPTS}/instance-name.sh"
 # shellcheck source=scripts/cleanup.sh
 source "${INSTANCE_SCRIPTS}/cleanup.sh"
+# shellcheck source=scripts/step-times.sh
+source "${INSTANCE_SCRIPTS}/step-times.sh"
 # shellcheck source=scripts/lib/instance/internal/kinds.bash
 source "${_INSTANCE_LIB}/internal/kinds.bash"
 # shellcheck source=scripts/lib/instance/internal/lifecycle.bash

@@ -175,10 +175,13 @@ _instance::call_run() {
     [[ -z "${_INSTANCE_CALL_IMAGE}" ]] \
       || flags+=(-e "SOLIBRE_IMAGE_ARCHIVE=${INSTANCE_SHARED_DIR}/image.tar")
     [[ -z "${_INSTANCE_CALL_WRITER}" ]] || flags+=(--store-writer)
+    _instance::log_name step shared "$@"
+    _instance::item_begin "${_INSTANCE_LOG_NAME}"
     # shellcheck disable=SC2016 # The container's shell expands these.
     _instance::drop ${flags[@]+"${flags[@]}"} -- sh -c \
       'cd "$1" && shift && exec "$@"' sh "${INSTANCE_SHARED_DIR}" "$@" \
       || status=$?
+    _instance::item_end "${status}"
   else
     status=1
   fi
