@@ -21,7 +21,7 @@
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
 #            docker-exec|shared-drop|instance-entry|host-tests|
 #            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
-#            fuzz-run
+#            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -49,7 +49,7 @@ USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
-USAGE+='store-writer|fuzz-run'
+USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -361,6 +361,10 @@ rule_regex() {
     # The options that run, replay or merge a fuzz corpus (fuzz-memory R10,
     # R11, R16).
     fuzz-run) printf -- '-max_total_time|-runs=0|-merge=1' ;;
+    # The runner's core and check import only what they may (fuzz-memory
+    # design, boundary rules), and only the package is its entry point.
+    fuzz-core-pure | fuzz-check-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
+    fuzz-entry) printf 'tools[./]fuzzcheck[./][A-Za-z_]' ;;
     *) return 1 ;;
   esac
 }
@@ -611,6 +615,26 @@ rule_allowed() {
       printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(hashlib|dataclasses|typing)'
       printf '[[:space:]]*$|from[[:space:]]+(__future__|hashlib|collections\\.abc|dataclasses|typing)'
       printf '[[:space:]]+import[[:space:]])'
+      ;;
+    # The standard modules that only describe types and values.
+    fuzz-core-pure)
+      printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(dataclasses|datetime|enum|typing)'
+      printf '[[:space:]]*$|from[[:space:]]+(__future__|collections\\.abc|dataclasses|datetime|enum|typing)'
+      printf '[[:space:]]+import[[:space:]])'
+      ;;
+    # Those, pathlib for the Path type, and the core.
+    fuzz-check-pure)
+      printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(dataclasses|datetime|enum|pathlib|typing)'
+      printf '[[:space:]]*$|from[[:space:]]+(__future__|collections\\.abc|dataclasses|datetime|enum|pathlib|typing'
+      printf '|tools\\.fuzzcheck\\.core)[[:space:]]+import[[:space:]])'
+      ;;
+    # Every line of the runner and its tests, and a comment elsewhere.
+    fuzz-entry)
+      case "$2" in
+        tools/fuzzcheck/* | */tools/fuzzcheck/* | tests/fuzzcheck/* | \
+          */tests/fuzzcheck/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
       ;;
     *) ;;
   esac

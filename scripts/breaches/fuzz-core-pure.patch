@@ -1,0 +1,13 @@
+Rule: the fuzz runner core imports only pure modules
+Fails with: ==> the fuzz runner core imports only pure modules failed (
+Reads: scripts/check-lines.sh
+diff --git a/tools/fuzzcheck/core.py b/tools/fuzzcheck/core.py
+index c8830f7f..326450a0 100644
+--- a/tools/fuzzcheck/core.py
++++ b/tools/fuzzcheck/core.py
+@@ -3,3 +3,5 @@
+ It imports only modules that describe types and values, so no rule here can read
+ the environment, the clock, a file or a process.
+ """
++
++import os

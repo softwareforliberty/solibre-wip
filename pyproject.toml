@@ -69,6 +69,7 @@ source = [
   "tools/imagecmp",
   "tools/icongen",
   "tools/sbom",
+  "tools/fuzzcheck",
 ]
 
 [tool.coverage.report]

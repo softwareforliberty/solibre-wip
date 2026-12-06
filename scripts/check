@@ -1093,6 +1093,7 @@ docs_pages() {
 boundary_rules() {
   local docker_files exec_files shared_files host_files
   local entry_files image_files name_files writer_files fuzz_run_files
+  local fuzz_entry_files fuzz_core_files fuzz_check_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance creates or starts a container or volume' \
@@ -1132,6 +1133,19 @@ boundary_rules() {
     ':!tests/scripts/check_lines.bats')
   check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
     scripts/check-lines.sh fuzz-run "${fuzz_run_files[@]}"
+  # The gate's own file spells the runner's paths to find them.
+  mapfile -t fuzz_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
+    ':!tests/scripts/check_lines.bats')
+  check 'only the fuzz runner package is its entry point' \
+    scripts/check-lines.sh fuzz-entry "${fuzz_entry_files[@]}"
+  mapfile -t fuzz_core_files < <(files 'tools/fuzz*/core.py')
+  check 'the fuzz runner core imports only pure modules' \
+    scripts/check-lines.sh fuzz-core-pure "${fuzz_core_files[@]}"
+  mapfile -t fuzz_check_files < <(files 'tools/fuzz*/check.py')
+  check 'the fuzz runner check imports only pure modules and its core' \
+    scripts/check-lines.sh fuzz-check-pure "${fuzz_check_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

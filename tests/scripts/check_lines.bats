@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry [<file>...]'
 }
 
 teardown() {
@@ -2349,6 +2349,70 @@ AT_test "a name; with, a ls command (and mktemp)" {
 # Covers: fuzz-memory R10, R16
 @test "the gate runs fuzz-run over the Makefile, the scripts, the tools and the tests" {
   run grep -c 'scripts/check-lines.sh fuzz-run "${fuzz_run_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+}
+
+# Covers: fuzz-memory R10, R11
+@test "fuzz-core-pure finds an import of anything but the pure modules" {
+  each_line_gives fuzz-core-pure tools/fuzzcheck/core.py 1 \
+    'import os' 'import subprocess' 'from pathlib import Path' \
+    'import time' 'from tools.fuzzcheck import check' '    import json' \
+    'import datetime, os' 'from os import path'
+}
+
+# Covers: fuzz-memory R10, R11
+@test "fuzz-core-pure passes the pure modules, the future and other lines" {
+  each_line_gives fuzz-core-pure tools/fuzzcheck/core.py 0 \
+    'from __future__ import annotations' 'import dataclasses' \
+    'from collections.abc import Mapping' 'from dataclasses import dataclass' \
+    'import datetime' 'from datetime import date' 'import enum' \
+    'from enum import Enum' 'from typing import Final' '# import os' \
+    'x = "import os"' 'important = 1'
+}
+
+# Covers: fuzz-memory R10, R11
+@test "fuzz-check-pure finds an edge, a process or a file module" {
+  each_line_gives fuzz-check-pure tools/fuzzcheck/check.py 1 \
+    'import os' 'import subprocess' 'from tools.fuzzcheck.store import corpus' \
+    'from tools.fuzzcheck import store' 'import tools.fuzzcheck.make' \
+    'from tools.store import cli' 'import time'
+}
+
+# Covers: fuzz-memory R10, R11
+@test "fuzz-check-pure passes the pure modules, pathlib, the core and other lines" {
+  each_line_gives fuzz-check-pure tools/fuzzcheck/check.py 0 \
+    'from __future__ import annotations' 'from pathlib import Path' \
+    'from typing import Protocol' 'from dataclasses import dataclass' \
+    'from tools.fuzzcheck.core import Outcome, seconds' \
+    'from tools.fuzzcheck.core import (' '# import subprocess' 'x = "import os"'
+}
+
+# Covers: fuzz-memory R16, R22
+@test "fuzz-entry finds a script or a test naming one of the runner's modules" {
+  each_line_gives fuzz-entry scripts/audit 1 \
+    'python -m tools.fuzzcheck.core' 'import tools.fuzzcheck.check' \
+    'x=tools/fuzzcheck/make.py'
+  each_line_gives fuzz-entry tests/scripts/x.bats 1 'python -m tools.fuzzcheck.__main__'
+}
+
+# Covers: fuzz-memory R16, R22
+@test "fuzz-entry passes the package, its command line, the runner's own files and comments" {
+  each_line_gives fuzz-entry scripts/audit 0 \
+    'python -m tools.fuzzcheck --store "${STORE}"' '"tools/fuzzcheck",' \
+    '# tools.fuzzcheck.core is pure.' 'tests/fuzzcheck'
+  each_line_gives fuzz-entry tools/fuzzcheck/check.py 0 \
+    'from tools.fuzzcheck.core import seconds'
+  each_line_gives fuzz-entry tests/fuzzcheck/test_core.py 0 \
+    'from tools.fuzzcheck import core' 'import tools.fuzzcheck.check'
+}
+
+# Covers: fuzz-memory R16, R22
+@test "the gate runs the three fuzz runner rules over their files" {
+  run grep -c 'scripts/check-lines.sh fuzz-core-pure "${fuzz_core_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  run grep -c 'scripts/check-lines.sh fuzz-check-pure "${fuzz_check_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  run grep -c 'scripts/check-lines.sh fuzz-entry "${fuzz_entry_files\[@\]}"' scripts/check
   [[ "${output}" -eq 1 ]]
 }
 
