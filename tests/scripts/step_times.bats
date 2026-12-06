@@ -87,7 +87,12 @@ seconds_are_the_steps() {
 
   run step::print_slowest
 
-  [[ "${lines[0]}" == 'took: 100 s in all' ]]
+  # The shell's clock runs on: a loaded machine can cross a second between the
+  # assignment and the print, but never more than the test's own seconds.
+  local shown
+  [[ "${lines[0]}" =~ ^took:\ ([0-9]+)\ s\ in\ all$ ]]
+  shown="${BASH_REMATCH[1]}"
+  ((shown >= 100 && shown <= SECONDS))
   [[ "${lines[1]}" == 'took: 12 s step 12' ]]
   [[ "${lines[2]}" == 'took: 11 s step 11' ]]
   [[ "${lines[10]}" == 'took: 3 s step 3' ]]
