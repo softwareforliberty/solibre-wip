@@ -104,6 +104,28 @@ records() {
   grep -qx "waiting for /work/scratch/checkout: in use by bash (pid $(cat "${work}/one.pid"))" "${work}/two.err"
 }
 
+# Covers: step-log R2
+@test "a wait for a held folder is a timed item, ok once the hold is taken, and a hold taken at once is none" {
+  local sandbox=/usr/local/libexec/solibre/step-sandbox
+  run_inst 'instance::open run; echo first'
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(logged "exec .* log .* wait ")" ]]
+
+  holder 'instance::open run' one
+  (
+    inst 'instance::open run; echo second' >"${work}/two.out" 2>"${work}/two.err"
+    echo $? >"${work}/two.status"
+  ) &
+  sleep 1
+  finish
+
+  [[ "$(cat "${work}/two.status")" -eq 0 ]]
+  pid="$(cat "${work}/one.pid")"
+  [[ "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] start: wait [0-9]+\.[0-9]+ [0-9]+-[0-9]+ /work/scratch/checkout held by bash pid ${pid}$" | wc -l)" -eq 1 ]]
+  [[ "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ok: wait [0-9]+\.[0-9]+ [0-9]+-[0-9]+ /work/scratch/checkout held by bash pid ${pid} \([0-9]+ s\)$" | wc -l)" -eq 1 ]]
+  grep -qx "waiting for /work/scratch/checkout: in use by bash (pid ${pid})" "${work}/two.err"
+}
+
 # Covers: two-instances R26
 @test "a command holds no fixed folder, so a run starts while one is open, without waiting" {
   holder 'instance::open command' shell

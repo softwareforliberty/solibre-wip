@@ -177,6 +177,7 @@ _instance::hold() {
     case "${status}" in
       0)
         _INSTANCE_HOLDS+=("${name}:${mode}")
+        [[ -z "${said}" ]] || _instance::item_end 0
         return 0
         ;;
       3)
@@ -185,10 +186,13 @@ _instance::hold() {
           printf 'waiting for %s: in use by %s (pid %s)\n' "${what}" \
             "${script}" "${pid}" >&2
           said=1
+          _instance::log_name wait '' "${what}" held by "${script}" pid "${pid}"
+          _instance::item_begin "${_INSTANCE_LOG_NAME}"
         fi
         sleep "${_INSTANCE_POLL}"
         ;;
       *)
+        [[ -z "${said}" ]] || _instance::item_end 1
         instance::err "cannot take the ${name} hold"
         return 1
         ;;
