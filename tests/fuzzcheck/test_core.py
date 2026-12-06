@@ -64,3 +64,38 @@ def test_a_bad_budget_is_an_error_even_when_the_time_is_set() -> None:
     assert str(raised.value) == (
         "FUZZ_BUDGET must be a whole number of seconds, not 'abc'"
     )
+
+
+def _settings(
+    *, budget: int = core.DEFAULT_BUDGET, time: int | None = None
+) -> core.Settings:
+    return core.Settings(explore_all=False, budget=budget, time=time)
+
+
+# Covers: fuzz-memory R5
+@pytest.mark.parametrize(
+    ("explored", "expected"), [(1, 600), (4, 150), (16, 60), (0, 600), (7, 85)]
+)
+def test_the_default_budget_is_shared_equally_and_rounded_down(
+    explored: int, expected: int
+) -> None:
+    assert core.seconds(_settings(), explored) == expected
+
+
+# Covers: fuzz-memory R5
+@pytest.mark.parametrize(
+    ("budget", "explored", "expected"),
+    [(30, 1, 60), (100, 4, 60), (120, 2, 60), (119, 2, 60), (121, 2, 60)],
+)
+def test_a_share_under_the_floor_is_the_floor(
+    budget: int, explored: int, expected: int
+) -> None:
+    assert core.seconds(_settings(budget=budget), explored) == expected
+
+
+# Covers: fuzz-memory R6
+@pytest.mark.parametrize("explored", [1, 4, 16])
+def test_a_set_time_is_each_harness_s_time_whatever_the_budget(
+    explored: int,
+) -> None:
+    assert core.seconds(_settings(budget=5000, time=7), explored) == 7

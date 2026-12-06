@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Final
 
 DEFAULT_BUDGET: Final = 600
+MIN_PASS_SECONDS: Final = 60
 
 
 class SettingsError(ValueError):
@@ -62,3 +63,18 @@ def parse_settings(env: Mapping[str, str]) -> Settings:
         budget=DEFAULT_BUDGET if budget is None else budget,
         time=_seconds_setting(env, "FUZZ_TIME"),
     )
+
+
+def seconds(settings: Settings, explored: int) -> int:
+    """Return the seconds each explored harness runs.
+
+    Args:
+        settings: The check's settings.
+        explored: The number of harnesses explored in this check.
+
+    Returns:
+        The set time, or an equal share of the budget, at least a minute.
+    """
+    if settings.time is not None:
+        return settings.time
+    return max(MIN_PASS_SECONDS, settings.budget // max(explored, 1))
