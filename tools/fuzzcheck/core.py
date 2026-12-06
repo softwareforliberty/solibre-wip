@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from enum import Enum
 from typing import Final
 
 DEFAULT_BUDGET: Final = 600
@@ -105,3 +106,105 @@ def pass_texts(build_key: str, seed_names: Iterable[str], week: str) -> list[str
         f"week {week}",
         *(f"seed {name}" for name in sorted(seed_names)),
     ]
+
+
+class Kind(Enum):
+    """What happened to a harness, in the order a result line prefers."""
+
+    NOT_BUILT = "not built"
+    FIND = "find"
+    FAILED = "failed"
+    NOT_KEPT = "corpus not kept"
+    EXPLORED = "explored"
+    REPLAYED = "replayed"
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """A harness's result, with the numbers its line needs."""
+
+    kind: Kind
+    seconds: int = 0
+    inputs: int = 0
+    new: int = 0
+    over: bool = False
+    commit: str = ""
+    find: str = ""
+    message: str = ""
+
+
+def outcome(
+    *,
+    built: bool,
+    explored: bool,
+    seconds: int,
+    status: int,
+    find: str | None,
+    merge_error: str | None,
+    inputs: int,
+    new: int,
+    over: bool,
+    commit: str | None,
+) -> Outcome:
+    """Choose a harness's outcome from what happened to it.
+
+    Args:
+        built: Whether the harness was built.
+        explored: Whether it was explored, not replayed.
+        seconds: Seconds it was explored for.
+        status: libFuzzer's exit status.
+        find: The name of the find file saved, if any.
+        merge_error: The store's message when it kept no corpus, if any.
+        inputs: Inputs of the seed corpus and fuzz corpus together.
+        new: Inputs the merge added.
+        over: Whether the fuzz corpus is over the cap after the merge.
+        commit: The commit its pass was recorded at, if replayed.
+
+    Returns:
+        The first that applies of: not built, a find, a failure with no
+        input saved, a corpus not kept, then explored or replayed.
+    """
+    if not built:
+        return Outcome(Kind.NOT_BUILT)
+    if find:
+        return Outcome(Kind.FIND, over=over, find=find)
+    if status != 0:
+        return Outcome(Kind.FAILED)
+    if merge_error is not None:
+        return Outcome(Kind.NOT_KEPT, seconds=seconds, message=merge_error)
+    if explored:
+        return Outcome(
+            Kind.EXPLORED, seconds=seconds, inputs=inputs, new=new, over=over
+        )
+    return Outcome(Kind.REPLAYED, inputs=inputs, commit=commit or "")
+
+
+_OVER_SUFFIX: Final = ", over 16 MiB"
+
+
+def result_line(harness: str, result: Outcome) -> str:
+    """Return the one line the fuzz check prints for a harness."""
+    suffix = _OVER_SUFFIX if result.over else ""
+    match result.kind:
+        case Kind.NOT_BUILT:
+            return f"{harness}: did not build"
+        case Kind.FIND:
+            where = f"build/fuzz-finds/{harness}/{result.find}"
+            return f"{harness}: found a failing input, kept at {where}{suffix}"
+        case Kind.FAILED:
+            return f"{harness}: failed with no input saved"
+        case Kind.NOT_KEPT:
+            return (
+                f"{harness}: fuzzed {result.seconds} s, "
+                f"could not keep its corpus: {result.message}"
+            )
+        case Kind.EXPLORED:
+            return (
+                f"{harness}: fuzzed {result.seconds} s, "
+                f"{result.inputs} inputs, {result.new} new{suffix}"
+            )
+        case Kind.REPLAYED:
+            return (
+                f"{harness}: replayed {result.inputs} inputs, "
+                f"unchanged since it passed at {result.commit}"
+            )

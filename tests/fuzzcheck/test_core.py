@@ -157,3 +157,124 @@ def test_each_part_of_the_pass_key_changes_its_texts(
     build_key: str, seeds: list[str], week: str
 ) -> None:
     assert core.pass_texts(build_key, seeds, week) != core.pass_texts("k", ["a"], "w")
+
+
+def _facts(**changes: object) -> core.Outcome:
+    facts: dict[str, object] = {
+        "built": True,
+        "explored": True,
+        "seconds": 150,
+        "status": 0,
+        "find": None,
+        "merge_error": None,
+        "inputs": 40,
+        "new": 3,
+        "over": False,
+        "commit": "abc123def456",
+    }
+    facts.update(changes)
+    return core.outcome(**facts)  # type: ignore[arg-type]
+
+
+# Covers: fuzz-memory R18
+def test_an_explored_harness_says_its_seconds_inputs_and_new_inputs() -> None:
+    line = core.result_line("fuzz_icon", _facts())
+    assert line == "fuzz_icon: fuzzed 150 s, 40 inputs, 3 new"
+
+
+# Covers: fuzz-memory R18, R4
+def test_a_replayed_harness_says_the_commit_it_passed_at() -> None:
+    line = core.result_line("fuzz_icon", _facts(explored=False, new=0))
+    assert line == (
+        "fuzz_icon: replayed 40 inputs, unchanged since it passed at abc123def456"
+    )
+
+
+# Covers: fuzz-memory R18
+def test_a_find_says_where_it_was_kept() -> None:
+    line = core.result_line("fuzz_icon", _facts(status=77, find="crash-0a1b"))
+    assert line == (
+        "fuzz_icon: found a failing input, "
+        "kept at build/fuzz-finds/fuzz_icon/crash-0a1b"
+    )
+
+
+# Covers: fuzz-memory R4, R18
+def test_a_find_of_a_replay_is_a_find() -> None:
+    outcome = _facts(explored=False, status=77, find="leak-0a1b")
+    assert outcome.kind is core.Kind.FIND
+
+
+# Covers: fuzz-memory R18, R22
+def test_a_failure_with_no_input_saved_says_so() -> None:
+    line = core.result_line("fuzz_icon", _facts(status=1))
+    assert line == "fuzz_icon: failed with no input saved"
+
+
+# Covers: fuzz-memory R14, R18
+def test_a_corpus_not_kept_says_the_stores_message() -> None:
+    line = core.result_line(
+        "fuzz_icon", _facts(merge_error="store: could not merge fuzz_icon's corpus: x")
+    )
+    assert line == (
+        "fuzz_icon: fuzzed 150 s, could not keep its corpus: "
+        "store: could not merge fuzz_icon's corpus: x"
+    )
+
+
+# Covers: fuzz-memory R18, R22
+def test_a_harness_that_did_not_build_says_so() -> None:
+    line = core.result_line("fuzz_icon", _facts(built=False))
+    assert line == "fuzz_icon: did not build"
+
+
+# Covers: fuzz-memory R12, R18
+def test_only_an_explored_or_find_line_takes_the_over_16_mib_suffix() -> None:
+    suffix = ", over 16 MiB"
+    assert core.result_line("h", _facts(over=True)).endswith(suffix)
+    find = _facts(over=True, status=1, find="crash-1")
+    assert core.result_line("h", find).endswith(suffix)
+    for other in (
+        _facts(over=True, explored=False),
+        _facts(over=True, status=1),
+        _facts(over=True, merge_error="m"),
+        _facts(over=True, built=False),
+    ):
+        assert not core.result_line("h", other).endswith(suffix)
+    assert not core.result_line("h", _facts()).endswith(suffix)
+
+
+_CONDITIONS: list[tuple[core.Kind, dict[str, object]]] = [
+    (core.Kind.NOT_BUILT, {"built": False}),
+    (core.Kind.FIND, {"status": 1, "find": "crash-1"}),
+    (core.Kind.FAILED, {"status": 1}),
+    (core.Kind.NOT_KEPT, {"merge_error": "m"}),
+]
+_PAIRS = [
+    (first, second)
+    for first in range(len(_CONDITIONS))
+    for second in range(first + 1, len(_CONDITIONS))
+]
+
+
+# Covers: fuzz-memory R18, R22
+@pytest.mark.parametrize(("first", "second"), _PAIRS)
+def test_of_two_outcomes_that_apply_the_first_in_the_order_is_chosen(
+    first: int, second: int
+) -> None:
+    changes = {**_CONDITIONS[second][1], **_CONDITIONS[first][1]}
+    assert _facts(**changes).kind is _CONDITIONS[first][0]
+
+
+# Covers: fuzz-memory R18
+@pytest.mark.parametrize(("kind", "changes"), _CONDITIONS)
+def test_each_outcome_is_chosen_alone(
+    kind: core.Kind, changes: dict[str, object]
+) -> None:
+    assert _facts(**changes).kind is kind
+
+
+# Covers: fuzz-memory R18
+def test_a_clean_run_is_explored_or_replayed() -> None:
+    assert _facts().kind is core.Kind.EXPLORED
+    assert _facts(explored=False).kind is core.Kind.REPLAYED
