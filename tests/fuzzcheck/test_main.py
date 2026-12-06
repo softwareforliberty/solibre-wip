@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
+import threading
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
@@ -251,3 +255,27 @@ def test_the_store_and_commit_arguments_are_needed(
     assert stopped.value.code == 2
     assert world.calls == []
     assert "--store" in capsys.readouterr().err
+
+
+# Covers: fuzz-memory R13
+def test_a_sigterm_ends_the_run_and_the_child_it_waits_for(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    world = World(["a"])
+
+    def build(_list_file: Path) -> set[str]:
+        threading.Timer(1.0, os.kill, [os.getpid(), signal.SIGTERM]).start()
+        subprocess.run(  # noqa: S603 - a fixed shell command
+            ["/bin/sh", "-c", f"echo $$ >{pid_file}; exec sleep 60"], check=False
+        )
+        return set()
+
+    wiring = entry.Wiring(world.harnesses, build, world.make_edges)
+    before = signal.getsignal(signal.SIGTERM)
+
+    with pytest.raises(SystemExit) as stopped:
+        entry.run(_ARGS, {}, _DAY, wiring)
+
+    assert stopped.value.code == 128 + signal.SIGTERM
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
+    assert signal.getsignal(signal.SIGTERM) == before

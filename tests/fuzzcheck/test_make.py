@@ -40,10 +40,10 @@ def fake_make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     script = bin_dir / "make"
-    script.write_text(_FAKE_MAKE)
+    script.write_text(_FAKE_MAKE, encoding="utf-8")
     script.chmod(0o755)
     listing = tmp_path / "listing"
-    listing.write_text(_LISTING)
+    listing.write_text(_LISTING, encoding="utf-8")
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_CALLS", str(tmp_path / "calls"))
     monkeypatch.setenv("FAKE_LISTING", str(listing))
@@ -73,7 +73,9 @@ def test_the_listing_gives_each_harness_in_order(fake_make: Path) -> None:
 
 # Covers: fuzz-memory R22
 def test_a_malformed_listing_line_is_an_error(fake_make: Path, tmp_path: Path) -> None:
-    (tmp_path / "listing").write_text("fuzz_a build/obj/fuzz/fuzz_a\n")
+    (tmp_path / "listing").write_text(
+        "fuzz_a build/obj/fuzz/fuzz_a\n", encoding="utf-8"
+    )
 
     with pytest.raises(make.MakeError, match="fuzz_a build/obj/fuzz/fuzz_a"):
         make.harnesses()

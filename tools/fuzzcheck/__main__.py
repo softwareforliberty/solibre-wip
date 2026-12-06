@@ -10,18 +10,27 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
+from types import FrameType
 
 from tools.fuzzcheck import make
 from tools.fuzzcheck.check import Edges, Harness, Result, run_check
-from tools.fuzzcheck.core import Settings, SettingsError, iso_week, parse_settings
+from tools.fuzzcheck.core import (
+    FuzzCheckError,
+    Settings,
+    SettingsError,
+    iso_week,
+    parse_settings,
+)
 from tools.fuzzcheck.fuzzer import Fuzzer
-from tools.fuzzcheck.store import Store, StoreToolError
+from tools.fuzzcheck.store import Store
 
 _FINDS_ROOT = Path("build/fuzz-finds")
 
@@ -57,6 +66,26 @@ class _Edges:
         self.replay = fuzzer.replay
 
 
+def _terminate(signum: int, _frame: FrameType | None) -> None:
+    raise SystemExit(128 + signum)
+
+
+@contextmanager
+def _ended_by_signals() -> Iterator[None]:
+    """End the block by SystemExit on SIGTERM or SIGHUP, as the store does.
+
+    The exit unwinds the runs in progress, which kill their children, and
+    removes the scratch folder; the handlers are put back after.
+    """
+    signals = (signal.SIGTERM, signal.SIGHUP)
+    previous = [signal.signal(number, _terminate) for number in signals]
+    try:
+        yield
+    finally:
+        for number, handler in zip(signals, previous, strict=True):
+            signal.signal(number, handler)
+
+
 def _make_edges(store: Path, scratch: Path) -> Edges:
     return _Edges(Store(store, scratch), Fuzzer(_FINDS_ROOT, scratch))
 
@@ -85,10 +114,10 @@ def run(
         print(f"fuzz: {err}", file=sys.stderr)
         return 2
     try:
-        with tempfile.TemporaryDirectory() as scratch:
+        with _ended_by_signals(), tempfile.TemporaryDirectory() as scratch:
             results = _check(settings, today, options, Path(scratch), wiring)
             _report(results)
-    except (make.MakeError, StoreToolError, OSError) as err:
+    except (FuzzCheckError, OSError) as err:
         print(f"fuzz: {err}", file=sys.stderr)
         return 1
     return 1 if any(result.failed for result in results) else 0

@@ -2353,7 +2353,6 @@ AT_test "a name; with, a ls command (and mktemp)" {
   [[ "${output}" -eq 1 ]]
 }
 
-# Covers: fuzz-memory R10, R11
 @test "fuzz-core-pure finds an import of anything but the pure modules" {
   each_line_gives fuzz-core-pure tools/fuzzcheck/core.py 1 \
     'import os' 'import subprocess' 'from pathlib import Path' \
@@ -2361,7 +2360,6 @@ AT_test "a name; with, a ls command (and mktemp)" {
     'import datetime, os' 'from os import path'
 }
 
-# Covers: fuzz-memory R10, R11
 @test "fuzz-core-pure passes the pure modules, the future and other lines" {
   each_line_gives fuzz-core-pure tools/fuzzcheck/core.py 0 \
     'from __future__ import annotations' 'import dataclasses' \
@@ -2371,7 +2369,6 @@ AT_test "a name; with, a ls command (and mktemp)" {
     'x = "import os"' 'important = 1'
 }
 
-# Covers: fuzz-memory R10, R11
 @test "fuzz-check-pure finds an edge, a process or a file module" {
   each_line_gives fuzz-check-pure tools/fuzzcheck/check.py 1 \
     'import os' 'import subprocess' 'from tools.fuzzcheck.store import corpus' \
@@ -2379,7 +2376,6 @@ AT_test "a name; with, a ls command (and mktemp)" {
     'from tools.store import cli' 'import time'
 }
 
-# Covers: fuzz-memory R10, R11
 @test "fuzz-check-pure passes the pure modules, pathlib, the core and other lines" {
   each_line_gives fuzz-check-pure tools/fuzzcheck/check.py 0 \
     'from __future__ import annotations' 'from pathlib import Path' \

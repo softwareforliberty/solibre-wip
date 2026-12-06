@@ -103,7 +103,7 @@ class Fuzzer:
 
 
 def _find(finds: Path) -> str | None:
-    saved = sorted(
-        path.name for path in finds.iterdir() if path.name.startswith(_FIND_PREFIXES)
+    return min(
+        (path.name for path in finds.iterdir() if path.name.startswith(_FIND_PREFIXES)),
+        default=None,
     )
-    return saved[0] if saved else None

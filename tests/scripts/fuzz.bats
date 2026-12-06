@@ -1,7 +1,7 @@
 # Covers: display-core Q2, R54, R55, scene-workers Q2, seat-helper-split Q2; config-server Q2, R45
 # shellcheck disable=SC2016 # The patterns hold make's variables.
 #
-# The fuzzers: private Makefile goals that build each harness with the
+# The harnesses: private Makefile goals that build each harness with the
 # fuzzer's instrumentation, link it the way libc++ needs, and list the harnesses
 # for the fuzz runner (tools/fuzzcheck), which runs them. Read from a dry run,
 # without building.
@@ -212,12 +212,12 @@ teardown() {
 
 # Covers: fuzz-memory R16, R22
 @test "_fuzz-programs builds every harness and lists each one it built, in the file FUZZ_BUILT names" {
-  run dry_run_fuzz _fuzz-programs FUZZ_BUILT=/tmp/built-list
+  run dry_run_fuzz _fuzz-programs FUZZ_BUILT="${BATS_TEST_TMPDIR}/built-list"
 
   [[ "${status}" -eq 0 ]]
   local harness
   for harness in "${harnesses[@]}"; do
-    [[ "${output}" == *"echo ${harness} >> /tmp/built-list"* ]]
+    [[ "${output}" == *"echo ${harness} >> ${BATS_TEST_TMPDIR}/built-list"* ]]
   done
 }
 

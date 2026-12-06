@@ -8,31 +8,49 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from tools.fuzzcheck.check import Harness, Merge
-from tools.fuzzcheck.core import RUN_OPTIONS, pass_texts
+from tools.fuzzcheck.core import RUN_OPTIONS, FuzzCheckError, pass_texts
 
 _ERROR_PREFIX = "store: "
 _COMMIT_FILE = "commit"
 
 
-class StoreToolError(RuntimeError):
+Runner = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
+
+
+class StoreToolError(FuzzCheckError):
     """The store's command line could not be run, or answered with an error."""
+
+
+def run_store_command(arguments: list[str]) -> subprocess.CompletedProcess[str]:
+    """Run `python -m tools.store` with the arguments and capture its output."""
+    return subprocess.run(  # noqa: S603 - the command is this module's own
+        [sys.executable, "-m", "tools.store", *arguments],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
 
 
 class Store:
     """The store's pass records and fuzz corpora."""
 
-    def __init__(self, store: Path, scratch: Path) -> None:
+    def __init__(
+        self, store: Path, scratch: Path, run: Runner = run_store_command
+    ) -> None:
         """Remember the store's folder and a folder for this check's files.
 
         Args:
             store: The store's folder.
             scratch: A folder the runner owns, for the files it hands the store.
+            run: Runs the store's command line, which tests replace.
         """
         self._store = store
         self._scratch = scratch
+        self._runner = run
 
     def pass_key(self, harness: Harness, week: str) -> str:
         """Return the key of the harness's fuzz pass record.
@@ -83,40 +101,41 @@ class Store:
         Returns:
             What the store added, or its message when it kept no corpus.
         """
-        fuzzer = [
+        command = [
             str(harness.program),
             *RUN_OPTIONS,
             f"-artifact_prefix={self._scratch / 'merge-'}",
         ]
         done = self._run(
-            ["fuzz", "merge", harness.name, "--inputs", str(inputs), "--", *fuzzer],
+            ["fuzz", "merge", harness.name, "--inputs", str(inputs), "--", *command],
             check=False,
         )
         sys.stderr.write(done.stderr)
         if done.returncode != 0:
             return Merge(added=0, over=False, error=_message(done.stderr))
-        words = done.stdout.split()
         try:
-            return Merge(added=int(words[1]), over=words[5] == "1", error=None)
-        except (IndexError, ValueError) as err:
+            added, over = _answer(done.stdout)
+        except (KeyError, ValueError) as err:
             raise StoreToolError(f"unexpected answer: '{done.stdout.strip()}'") from err
+        return Merge(added=added, over=over, error=None)
 
     def _run(
         self, command: list[str], *, check: bool = True
     ) -> subprocess.CompletedProcess[str]:
-        full = [sys.executable, "-m", "tools.store", "--store", str(self._store)]
         try:
-            done = subprocess.run(  # noqa: S603 - the command is this module's own
-                [*full, *command],
-                check=False,
-                text=True,
-                capture_output=True,
-            )
+            done = self._runner(["--store", str(self._store), *command])
         except OSError as err:
             raise StoreToolError(f"could not run the store: {err}") from err
         if check and done.returncode != 0:
             raise StoreToolError(_message(done.stderr))
         return done
+
+
+def _answer(stdout: str) -> tuple[int, bool]:
+    """Read `added <n> inputs <total> over <0 or 1>`, as `fuzz merge` prints."""
+    words = stdout.split()
+    fields = dict(zip(words[::2], words[1::2], strict=False))
+    return int(fields["added"]), fields["over"] == "1"
 
 
 def _message(stderr: str) -> str:

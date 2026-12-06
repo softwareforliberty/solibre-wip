@@ -288,7 +288,7 @@ def test_an_explored_pass_is_recorded_from_a_minute(
     seconds: int, recorded: bool
 ) -> None:
     result = _facts(seconds=seconds)
-    assert core.records_pass(result, seconds) is recorded
+    assert core.records_pass(result) is recorded
 
 
 # Covers: fuzz-memory R3, R4, R14
@@ -305,4 +305,4 @@ def test_an_explored_pass_is_recorded_from_a_minute(
 def test_no_pass_is_recorded_with_a_find_or_a_lost_corpus_or_a_replay(
     changes: dict[str, object],
 ) -> None:
-    assert core.records_pass(_facts(**changes), 600) is False
+    assert core.records_pass(_facts(**changes)) is False

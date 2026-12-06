@@ -11,9 +11,10 @@ import sys
 from pathlib import Path
 
 from tools.fuzzcheck.check import Harness
+from tools.fuzzcheck.core import FuzzCheckError
 
 
-class MakeError(RuntimeError):
+class MakeError(FuzzCheckError):
     """Make could not be run, or its listing could not be read."""
 
 
@@ -48,9 +49,9 @@ def build(list_file: Path) -> set[str]:
     Raises:
         MakeError: If make cannot be run.
     """
-    list_file.write_text("")
+    list_file.write_text("", encoding="utf-8")
     _run(["make", "-k", "-s", "_fuzz-programs", f"FUZZ_BUILT={list_file}"])
-    return set(list_file.read_text().split())
+    return set(list_file.read_text(encoding="utf-8").split())
 
 
 def _harness(line: str) -> Harness:

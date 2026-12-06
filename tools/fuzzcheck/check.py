@@ -155,13 +155,15 @@ def run_check(
     for harness in harnesses:
         log = None
         if harness.name not in built:
-            found = _outcome(built=False)
+            harness_outcome = _outcome(built=False)
         elif harness.name in explored:
-            found, log = _explore(harness, keys[harness.name], commit, time, edges)
+            harness_outcome, log = _explore(
+                harness, keys[harness.name], commit, time, edges
+            )
         else:
-            found, log = _replay(harness, passed[harness.name], edges)
-        line = result_line(harness.name, found)
-        results.append(Result(harness.name, found, line, log))
+            harness_outcome, log = _replay(harness, passed[harness.name], edges)
+        line = result_line(harness.name, harness_outcome)
+        results.append(Result(harness.name, harness_outcome, line, log))
     return results
 
 
@@ -198,8 +200,10 @@ def _replay(harness: Harness, commit: str | None, edges: Edges) -> tuple[Outcome
     finds = edges.empty_finds(harness.name)
     folders = _folders(harness, edges)
     run = edges.replay(harness, folders, finds)
-    found = _outcome(run=run, inputs=edges.count_inputs(folders), commit=commit)
-    return found, run.log
+    harness_outcome = _outcome(
+        run=run, inputs=edges.count_inputs(folders), commit=commit
+    )
+    return harness_outcome, run.log
 
 
 def _explore(
@@ -208,13 +212,15 @@ def _explore(
     finds = edges.empty_finds(harness.name)
     run = edges.explore(harness, time, _folders(harness, edges), finds)
     merge = edges.merge(harness, run.inputs) if run.inputs else None
-    found = _outcome(
+    # Asked again, after the merge, so the corpus counted is the merged one.
+    merged_folders = _folders(harness, edges)
+    harness_outcome = _outcome(
         explored=True,
         time=time,
         run=run,
         merge=merge,
-        inputs=edges.count_inputs(_folders(harness, edges)),
+        inputs=edges.count_inputs(merged_folders),
     )
-    if records_pass(found, time):
+    if records_pass(harness_outcome):
         edges.record_pass(key, commit)
-    return found, run.log
+    return harness_outcome, run.log

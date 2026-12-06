@@ -17,7 +17,11 @@ MIN_PASS_SECONDS: Final = 60
 RUN_OPTIONS: Final = ("-timeout=10",)
 
 
-class SettingsError(ValueError):
+class FuzzCheckError(Exception):
+    """The base of the errors the fuzz check reports as one `fuzz:` line."""
+
+
+class SettingsError(FuzzCheckError, ValueError):
     """A setting of the fuzz check that is not valid."""
 
 
@@ -210,15 +214,14 @@ def result_line(harness: str, result: Outcome) -> str:
             )
 
 
-def records_pass(result: Outcome, seconds: int) -> bool:
+def records_pass(result: Outcome) -> bool:
     """Say whether a harness's pass is recorded in the store.
 
     Args:
         result: The harness's outcome.
-        seconds: Seconds the harness was explored for.
 
     Returns:
         True for an explored run of at least a minute that found nothing and
         whose corpus was kept; replays and shorter runs record none.
     """
-    return result.kind is Kind.EXPLORED and seconds >= MIN_PASS_SECONDS
+    return result.kind is Kind.EXPLORED and result.seconds >= MIN_PASS_SECONDS

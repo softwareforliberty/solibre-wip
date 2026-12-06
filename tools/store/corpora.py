@@ -157,7 +157,7 @@ def merge(store: Path, harness: str, inputs: Path, command: Sequence[str]) -> Me
         store: The store's folder.
         harness: The harness's name.
         inputs: The folder of the run's new inputs.
-        command: The fuzzer's command and its fixed options.
+        command: The harness's command and its fixed options.
 
     Returns:
         The inputs added, the inputs in the corpus and whether it is over
