@@ -774,6 +774,21 @@ wait_for_pids_limit_hit() {
   [[ "${lines[7]}" == *'==> n-kill failed' ]]
 }
 
+# Covers: step-log R6
+@test "end-run returns only after the end lines of its steps are written" {
+  run instance '
+    exec 2>/dev/null
+    for n in 1 2 3; do
+      step-sandbox run --run r --kind plain --tree copy:/work/scratch/tree \
+        --log-name "n${n}" --log-at 1764928800 --log-zone 0 -- sleep 30 &
+    done
+    sleep 1
+    step-sandbox end-run r
+    grep -c "==> n. failed" /work/logs/steps.log
+    wait'
+  [[ "${lines[0]}" -eq 3 ]]
+}
+
 # Covers: step-log R7
 @test "a step whose log line can't be written runs as it would unlogged, with its own status" {
   run instance '

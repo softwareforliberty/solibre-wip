@@ -156,6 +156,15 @@ check_tmp() {
   esac
 }
 
+# Fails when the path of the work volume is the step log's folder or under it,
+# which no step sees. Arguments: the path, relative to the work volume.
+check_not_log() {
+  case "$1" in
+    logs | logs/*) die "refused path: $1" ;;
+    *) ;;
+  esac
+}
+
 # Fails unless the log name is one line of at most 3,900 bytes, which leaves
 # the time line it joins within the most a line may hold.
 check_log_name() {
@@ -262,6 +271,7 @@ read_option() {
       ;;
     --work-bind)
       check_bind "$2"
+      check_not_log "${2%%=*}"
       wbinds="${wbinds}$2${NL}"
       ;;
     --vendor)
@@ -724,6 +734,7 @@ cmd_empty() {
   check_under "$1" "${WORK}"
   case "$1" in
     "${WORK}" | "${WORK}/" | "${WORK}/obj" | "${WORK}/obj/"* | \
+      "${LOG_DIR}" | "${LOG_DIR}/"* | \
       "${STATE}" | "${STATE}/"*)
       die "refused path: $1"
       ;;
@@ -731,6 +742,31 @@ cmd_empty() {
   esac
   rm -rf "$1"
   mkdir -p "$1"
+}
+
+# Succeeds when a step of the run still has its setup running: its record, named
+# by the setup's start time and process, is there and the process runs. A setup
+# killed with SIGKILL leaves its record and is not waited for.
+# Arguments: the run id.
+setups_running() {
+  for _sr_record in "${RUN_DIR}/runs/$1/steps/"*; do
+    [ -e "${_sr_record}" ] || continue
+    if kill -0 "${_sr_record##*-}" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Waits up to 5 seconds for the setups of a run's steps to end, so each has
+# written its end line to the step log (a step's setup writes it before it
+# removes its record). Arguments: the run id.
+wait_for_setups() {
+  _wfs_tries=0
+  while setups_running "$1" && [ "${_wfs_tries}" -lt 50 ]; do
+    _wfs_tries=$((_wfs_tries + 1))
+    sleep 0.1
+  done
 }
 
 # Ends every process of a run, and drops its state and scratch folders, the
@@ -753,6 +789,7 @@ cmd_end_run() {
       sleep 0.1
     done
   fi
+  wait_for_setups "$1"
   rm -rf "${RUN_DIR:?}/runs/$1" "${WORK}/scratch/steps/$1" \
     "${WORK}/scratch/own/$1" "/var/tmp/solibre/$1"
 }

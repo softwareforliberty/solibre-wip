@@ -101,6 +101,22 @@ refused() {
   [[ "${lines[3]}" == '[2025-12-05 11:00:00] start: n' ]]
 }
 
+# Covers: step-log R9
+@test "no run empties the log's folder, and no step binds it or anything in it" {
+  run "${SANDBOX}" empty /work/logs
+  refused 'refused path: /work/logs'
+  run "${SANDBOX}" empty /work/logs/x
+  refused 'refused path: /work/logs/x'
+  run dry --work-bind logs=/os/logs
+  refused 'refused path: logs'
+  run dry --work-bind logs/x=/os/x
+  refused 'refused path: logs/x'
+  run dry --work-bind logs=/etc
+  refused 'refused path: /etc'
+  run dry --work-bind logsx=/os/x
+  [[ "${status}" -eq 0 ]]
+}
+
 # Covers: two-instances R21
 @test "capabilities are checked against a list of known names, whatever their case" {
   run dry --caps CHOWN,Setuid,cap_setgid
