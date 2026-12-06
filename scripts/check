@@ -1092,7 +1092,7 @@ docs_pages() {
 # check-lines.sh rule over the files it governs.
 boundary_rules() {
   local docker_files exec_files shared_files host_files
-  local entry_files image_files name_files writer_files
+  local entry_files image_files name_files writer_files fuzz_run_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance creates or starts a container or volume' \
@@ -1126,6 +1126,12 @@ boundary_rules() {
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance lets a command write the seeds' \
     scripts/check-lines.sh store-writer "${writer_files[@]}"
+  mapfile -t fuzz_run_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
+    ':!tests/scripts/check_lines.bats')
+  check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
+    scripts/check-lines.sh fuzz-run "${fuzz_run_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

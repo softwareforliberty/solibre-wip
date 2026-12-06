@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run [<file>...]'
 }
 
 teardown() {
@@ -2310,6 +2310,46 @@ AT_test "a name; with, a ls command (and mktemp)" {
   each_line_gives store-writes docker/step-sandbox/step-sandbox 0 \
     'mount --bind /store/seed "${root}/seed"' 'mkdir -p /store/x'
   each_line_gives store-writes scripts/x 1 'mount --bind /store/seed /seed'
+}
+
+# Covers: fuzz-memory R10, R16
+@test "fuzz-run finds the fuzzer's run options in a script, a recipe or a test outside the runner" {
+  each_line_gives fuzz-run scripts/audit 1 \
+    '  ./x -runs=0 corpus' '  ./x -max_total_time=60 corpus' \
+    '  ./x -merge=1 a b'
+  each_line_gives fuzz-run tests/scripts/x.bats 1 '  ./x -runs=0 corpus'
+  each_line_gives fuzz-run tools/store/cli.py 1 'run("-merge=1")'
+}
+
+# Covers: fuzz-memory R10, R16
+@test "fuzz-run passes a comment and the runner's own files" {
+  each_line_gives fuzz-run scripts/audit 0 \
+    '# Replays with -runs=0.' '    # -merge=1 is the store'"'"'s.'
+  each_line_gives fuzz-run tools/fuzzcheck/fuzzer.py 0 \
+    'OPTIONS = "-runs=0"' 'x = "-max_total_time=5"' 'y = "-merge=1"'
+  each_line_gives fuzz-run tests/fuzzcheck/test_fuzzer.py 0 'x = "-runs=0"'
+}
+
+# Covers: fuzz-memory R11, R16
+@test "fuzz-run lets the store's corpora module and its test spell -merge=1 and nothing else" {
+  each_line_gives fuzz-run tools/store/corpora.py 0 'cmd = [*command, "-merge=1"]'
+  each_line_gives fuzz-run tests/store/test_corpora.py 0 'assert "-merge=1" in args'
+  each_line_gives fuzz-run tools/store/corpora.py 1 'cmd = ["-runs=0"]' \
+    'cmd = ["-max_total_time=1"]'
+}
+
+# Covers: fuzz-memory R16
+@test "fuzz-run exempts the Makefile's old fuzz recipe until it goes" {
+  each_line_gives fuzz-run Makefile 0 \
+    "${tab}cd \$(FUZZ_OBJ) && ./\$(1) -max_total_time=\$(FUZZ_TIME) -timeout=10 corpus-\$(1)"
+  each_line_gives fuzz-run Makefile 1 "${tab}./x -runs=0 corpus" \
+    "${tab}./x -merge=1 a b"
+}
+
+# Covers: fuzz-memory R10, R16
+@test "the gate runs fuzz-run over the Makefile, the scripts, the tools and the tests" {
+  run grep -c 'scripts/check-lines.sh fuzz-run "${fuzz_run_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
 }
 
 # Covers: two-instances R5, R17, R20, R25, R33, R35, R38, R42

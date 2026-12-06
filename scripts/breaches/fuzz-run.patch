@@ -1,0 +1,13 @@
+Rule: only the fuzz runner runs, replays or merges a fuzz corpus
+Fails with: ==> only the fuzz runner runs, replays or merges a fuzz corpus failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/audit b/scripts/audit
+index 85d32708..88c410c8 100755
+--- a/scripts/audit
++++ b/scripts/audit
+@@ -734,3 +734,5 @@ main() {
+ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+   main "$@"
+ fi
++# A breach: the audit runs a harness itself.
++./fuzz_x -runs=0 corpus

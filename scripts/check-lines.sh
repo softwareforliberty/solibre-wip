@@ -20,7 +20,8 @@
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
 #            docker-exec|shared-drop|instance-entry|host-tests|
-#            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer
+#            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
+#            fuzz-run
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -48,7 +49,7 @@ USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
-USAGE+='store-writer'
+USAGE+='store-writer|fuzz-run'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -357,6 +358,9 @@ rule_regex() {
     # Only Instance's own seed and root file system calls let a command write
     # the store's seed trees and amd64 roots (two-instances R20).
     store-writer) printf -- '--store-writer' ;;
+    # The options that run, replay or merge a fuzz corpus (fuzz-memory R10,
+    # R11, R16).
+    fuzz-run) printf -- '-max_total_time|-runs=0|-merge=1' ;;
     *) return 1 ;;
   esac
 }
@@ -548,6 +552,26 @@ rule_allowed() {
     store-writer)
       case "$2" in
         scripts/lib/instance/* | */scripts/lib/instance/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # A comment anywhere, every line of the fuzz runner and its tests, the
+    # store's corpora module and its test for -merge=1, and, until
+    # fuzz-memory batch 3, entry 6 removes the old _fuzz-<harness> recipe
+    # (the breach this rule exists to stop) and the test that runs it, their
+    # -max_total_time lines.
+    fuzz-run)
+      case "$2" in
+        tools/fuzzcheck/* | */tools/fuzzcheck/* | tests/fuzzcheck/* | \
+          */tests/fuzzcheck/*) printf '.' ;;
+        tools/store/corpora.py | */tools/store/corpora.py | \
+          tests/store/test_corpora.py | */tests/store/test_corpora.py)
+          printf '%s|-merge=1' "${COMMENT_LINE}"
+          ;;
+        Makefile | */Makefile | tests/scripts/fuzz.bats | \
+          */tests/scripts/fuzz.bats)
+          printf '%s|-max_total_time=' "${COMMENT_LINE}"
+          ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
