@@ -48,6 +48,8 @@ INSTANCE_SCRIPTS="${HERE}"
 . "${HERE}/instance-name.sh"
 # shellcheck source=scripts/cleanup.sh
 . "${HERE}/cleanup.sh"
+# shellcheck source=scripts/run-times.sh
+. "${HERE}/run-times.sh"
 
 # Prints the SHA-256 of the file on stdin, as 64 hex digits.
 sha256_of() {
@@ -145,7 +147,8 @@ main() {
     return
   fi
   if [ -n "${check}" ]; then
-    docker build --provenance=false --quiet --check "${context}" >&2
+    step_timed 'check Dockerfile' \
+      docker build --provenance=false --quiet --check "${context}" >&2
     return
   fi
   # No provenance record: BuildKit's gives each build a new image id, which
@@ -153,17 +156,20 @@ main() {
   flags='--provenance=false'
   [ -z "${quiet}" ] || flags="${flags} --quiet"
   if [ -n "${rootfs}" ]; then
-    docker build --platform linux/amd64 --provenance=false \
+    step_timed "build $(amd64_image "${hash}") root filesystem" \
+      docker build --platform linux/amd64 --provenance=false \
       --output type=tar,dest=- "${context}"
     return
   fi
   tag=$(dev_image "${hash}")
   # shellcheck disable=SC2086 # The flags are words.
-  has_image "${tag}" || build_dev "${context}" "${tag}" ${flags}
+  has_image "${tag}" \
+    || step_timed "build ${tag}" build_dev "${context}" "${tag}" ${flags}
   amd64_tag=$(amd64_image "${hash}")
   if [ -n "${amd64}" ] && ! has_image "${amd64_tag}"; then
     # shellcheck disable=SC2086 # The flags are words.
-    docker build ${flags} --platform linux/amd64 --tag "${amd64_tag}" \
+    step_timed "build ${amd64_tag}" \
+      docker build ${flags} --platform linux/amd64 --tag "${amd64_tag}" \
       "${context}" >&2
   fi
   printf '%s\n' "${tag}"

@@ -19,7 +19,7 @@ setup() {
   mkdir -p "${work}/bin" "${work}/state" "${repo}/scripts" "${repo}/docker/instance" \
     "${repo}/docker/step-sandbox"
   cp "${scripts}/build-image.sh" "${scripts}/instance-name.sh" \
-    "${scripts}/cleanup.sh" "${repo}/scripts/"
+    "${scripts}/cleanup.sh" "${scripts}/run-times.sh" "${repo}/scripts/"
   cat >"${work}/bin/docker" <<'DOCKER'
 #!/bin/sh
 printf '%s\n' "$*" >>"${DOCKER_LOG}"
@@ -85,7 +85,10 @@ builds() {
   build
 
   [[ "${output}" != *$'\n'* ]]
-  [[ "${stderr}" == *"docker: "* || -z "${stderr}" ]]
+  # Its own output, and the time lines of step-log R11 around it.
+  local others
+  others="$(grep -vE '^\[[0-9-]{10} [0-9:]{8}\] ' <<<"${stderr}" || true)"
+  [[ "${others}" == *"docker: "* || -z "${others}" ]]
 }
 
 @test "--quiet passes docker build's own --quiet" {
@@ -272,4 +275,88 @@ builds() {
   [[ "${status}" -eq 2 ]]
   [[ "${stderr}" == usage:* ]]
   [[ -z "$(builds)" ]]
+}
+
+# The time lines of stderr, one per line, without docker's own output.
+time_lines() {
+  grep -E '^\[[0-9-]{10} [0-9:]{8}\] ' <<<"${stderr}" || true
+}
+
+# Succeeds when stderr holds a start line and then an ok line named so.
+# Arguments: the name.
+has_timed_lines() {
+  local lines
+  mapfile -t lines < <(time_lines)
+  [[ "${lines[0]}" =~ ^\[[0-9:\ -]+\]\ start:\ $1$ ]] \
+    && [[ "${lines[1]}" =~ ^\[[0-9:\ -]+\]\ ok:\ $1\ \([0-9]+\ s\)$ ]]
+}
+
+# Covers: step-log R11
+@test "a dev build prints start and ok lines named build and its tag on stderr" {
+  build
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" =~ ^${NAME_PREFIX}-dev:[0-9a-f]{12}$ ]]
+  [[ "$(time_lines | wc -l)" -eq 2 ]]
+  has_timed_lines "build ${output}"
+}
+
+# Covers: step-log R11
+@test "--quiet keeps the build's lines" {
+  build --quiet
+
+  [[ "$(time_lines | wc -l)" -eq 2 ]]
+}
+
+# Covers: step-log R11
+@test "--amd64 times the amd64 build as well" {
+  build --amd64
+  local amd64_tag
+  amd64_tag="$(amd64_image "${output#*:}")"
+
+  [[ "$(time_lines | wc -l)" -eq 4 ]]
+  [[ "$(time_lines)" == *"start: build ${amd64_tag}"* ]]
+  [[ "$(time_lines)" == *"ok: build ${amd64_tag} ("* ]]
+}
+
+# Covers: step-log R11
+@test "a build that finds the tag prints no time line" {
+  build
+  build
+
+  [[ -z "$(time_lines)" ]]
+}
+
+# Covers: step-log R11
+@test "--print-tag prints no time line" {
+  build --print-tag
+
+  [[ -z "$(time_lines)" ]]
+}
+
+# Covers: step-log R11
+@test "--amd64-rootfs times its build as root filesystem with the tar alone on stdout" {
+  build --print-tag
+  local amd64_tag
+  amd64_tag="$(amd64_image "${output#*:}")"
+  build --amd64-rootfs
+
+  [[ "${output}" == 'ROOTFS-TAR' ]]
+  has_timed_lines "build ${amd64_tag} root filesystem"
+}
+
+# Covers: step-log R11
+@test "--check times its build as check Dockerfile" {
+  build --check
+
+  [[ "${status}" -eq 0 ]]
+  has_timed_lines 'check Dockerfile'
+}
+
+# Covers: step-log R11
+@test "a failed build ends with a failed line and the build's status" {
+  BUILD_FAILS=7 build
+
+  [[ "${status}" -eq 7 ]]
+  [[ "$(time_lines)" == *"] ==> build ${NAME_PREFIX}-dev:"*" failed ("* ]]
 }
