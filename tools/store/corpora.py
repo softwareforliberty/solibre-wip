@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tools.store import entries
-from tools.store.errors import StoreError
+from tools.store.errors import CorpusError, StoreError
 
 CORPUS_FOLDER = "fuzz-corpus"
 VERSIONS = ".versions"
@@ -68,7 +68,12 @@ def _count(folder: Path) -> int:
 
 
 def _run(command: Sequence[str]) -> None:
-    """Run a command with its output sent to this process's stderr."""
+    """Run a command with its output sent to this process's stderr.
+
+    Raises:
+        OSError: If the command cannot be started.
+        CorpusError: If the command ends in a failure status or a signal.
+    """
     done = subprocess.run(  # noqa: S603
         command,
         check=False,
@@ -78,21 +83,30 @@ def _run(command: Sequence[str]) -> None:
     )
     sys.stderr.write(done.stdout.decode("utf-8", "replace"))
     sys.stderr.flush()
+    if done.returncode < 0:
+        raise CorpusError(f"the command was killed by signal {-done.returncode}")
+    if done.returncode:
+        raise CorpusError(f"the command exited with status {done.returncode}")
 
 
 def _publish(store: Path, harness: str, stage: Path) -> None:
     """Publish a finished stage as a new version and move the link to it."""
     target = store / CORPUS_FOLDER / VERSIONS / f"{harness}.{uuid.uuid4().hex[:12]}"
     if not entries.publish_at(target, stage):
-        raise StoreError(f"version {target.name} already exists")
-    entries.replace_link(_link(store, harness), Path(VERSIONS) / target.name)
+        raise CorpusError(f"version {target.name} already exists")
+    try:
+        entries.replace_link(_link(store, harness), Path(VERSIONS) / target.name)
+    except OSError:
+        entries.discard(store, target)
+        raise
 
 
 def merge(store: Path, harness: str, inputs: Path, command: Sequence[str]) -> Merged:
     """Merge a folder of inputs into a harness's corpus as a new version.
 
     The command, given ``-merge=1 <stage> <inputs>``, copies into the stage
-    (a copy of the current version) the inputs that add coverage.
+    (a copy of the current version) the inputs that add coverage. A merge
+    that fails publishes nothing and leaves the link where it was.
 
     Args:
         store: The store's folder.
@@ -106,19 +120,34 @@ def merge(store: Path, harness: str, inputs: Path, command: Sequence[str]) -> Me
 
     Raises:
         StoreError: If the name is not a harness name.
+        CorpusError: If the corpus could not be kept, with the reason.
     """
     _check_harness(harness)
-    with entries.locked(store, f"fuzz-{harness}"):
-        old = current(store, harness)
-        before = _count(old) if old else 0
-        if not inputs.is_dir() or not any(inputs.iterdir()):
-            return Merged(added=0, total=before, over=False)
-        with entries.staged(store, f"fuzz-{harness}") as stage:
-            if old:
-                shutil.copytree(old, stage, dirs_exist_ok=True)
-            _run([*command, "-merge=1", str(stage), str(inputs)])
-            total = _count(stage)
-            if total == before:
-                return Merged(added=0, total=total, over=False)
-            _publish(store, harness, stage)
-        return Merged(added=total - before, total=total, over=False)
+    try:
+        with entries.locked(store, f"fuzz-{harness}"):
+            return _merge_locked(store, harness, inputs, command)
+    except CorpusError as err:
+        raise CorpusError(f"could not merge {harness}'s corpus: {err}") from err
+    except OSError as err:
+        reason = err.strerror or str(err)
+        if isinstance(err, FileNotFoundError) and err.filename == command[0]:
+            reason = f"cannot run {command[0]}"
+        raise CorpusError(f"could not merge {harness}'s corpus: {reason}") from err
+
+
+def _merge_locked(
+    store: Path, harness: str, inputs: Path, command: Sequence[str]
+) -> Merged:
+    old = current(store, harness)
+    before = _count(old) if old else 0
+    if not inputs.is_dir() or not any(inputs.iterdir()):
+        return Merged(added=0, total=before, over=False)
+    with entries.staged(store, f"fuzz-{harness}") as stage:
+        if old:
+            shutil.copytree(old, stage, dirs_exist_ok=True)
+        _run([*command, "-merge=1", str(stage), str(inputs)])
+        total = _count(stage)
+        if total == before:
+            return Merged(added=0, total=total, over=False)
+        _publish(store, harness, stage)
+    return Merged(added=total - before, total=total, over=False)

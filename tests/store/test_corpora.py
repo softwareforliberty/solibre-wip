@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import os
+import shutil
+import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from tools.store import corpora, trim
-from tools.store.errors import StoreError
+from tools.store import corpora, entries, trim
+from tools.store.errors import CorpusError, StoreError
 
 # A stand-in for libFuzzer's merge: copies the files of each later folder
 # that the first folder lacks into the first one, and logs its arguments.
@@ -18,8 +22,16 @@ _FAKE_MERGE = """\
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
+mode = os.environ.get("FAKE_MODE")
+if mode == "fail":
+    sys.exit(3)
+if mode == "crash":
+    os.kill(os.getpid(), 11)
+if mode == "hang":
+    time.sleep(60)
 log = os.environ.get("FAKE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as handle:
@@ -168,3 +180,108 @@ def test_fuzz_corpora_are_outside_the_trim_and_the_size(
 
     assert done.removed == 0
     assert names(corpora.current(store, "fuzz_a")) == ["a"]
+
+
+def seeded(tmp_path: Path, command: list[str]) -> tuple[Path, Path, Path]:
+    """Merge one input, then return the store, the version and a new input."""
+    store = tmp_path / "store"
+    corpora.merge(store, "fuzz_a", make_inputs(tmp_path / "one", a="1"), command)
+    version = corpora.current(store, "fuzz_a")
+    assert version is not None
+    return store, version, make_inputs(tmp_path / "two", b="2")
+
+
+def assert_kept(store: Path, version: Path) -> None:
+    """Check a failed merge left the corpus, the versions and the stage as were."""
+    assert corpora.current(store, "fuzz_a") == version
+    assert names(version) == ["a"]
+    assert len(names(store / "fuzz-corpus" / ".versions")) == 1
+    assert list((store / "stage").iterdir()) == []
+
+
+# Covers: fuzz-memory R13, R14
+@pytest.mark.parametrize(
+    ("mode", "reason"),
+    [("fail", "exited with status 3"), ("crash", "was killed by signal 11")],
+)
+def test_a_command_that_fails_or_crashes_publishes_nothing(
+    tmp_path: Path,
+    merge_command: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    reason: str,
+) -> None:
+    store, version, inputs = seeded(tmp_path, merge_command)
+    monkeypatch.setenv("FAKE_MODE", mode)
+
+    with pytest.raises(CorpusError) as caught:
+        corpora.merge(store, "fuzz_a", inputs, merge_command)
+
+    assert str(caught.value) == f"could not merge fuzz_a's corpus: the command {reason}"
+    assert_kept(store, version)
+
+
+# Covers: fuzz-memory R14
+def test_a_command_that_does_not_exist_publishes_nothing(tmp_path: Path) -> None:
+    inputs = make_inputs(tmp_path / "in", a="1")
+
+    with pytest.raises(CorpusError, match="cannot run no-such-command-here"):
+        corpora.merge(tmp_path / "store", "fuzz_a", inputs, ["no-such-command-here"])
+
+    assert corpora.current(tmp_path / "store", "fuzz_a") is None
+
+
+# Covers: fuzz-memory R14
+def test_a_copy_that_fails_publishes_nothing(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, version, inputs = seeded(tmp_path, merge_command)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(shutil, "copytree", refuse)
+
+    with pytest.raises(CorpusError, match="No space left on device"):
+        corpora.merge(store, "fuzz_a", inputs, merge_command)
+
+    assert_kept(store, version)
+
+
+# Covers: fuzz-memory R13, R14
+def test_a_link_that_cannot_move_leaves_no_new_version(
+    tmp_path: Path, merge_command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, version, inputs = seeded(tmp_path, merge_command)
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise OSError(30, "Read-only file system")
+
+    monkeypatch.setattr(entries, "replace_link", refuse)
+
+    with pytest.raises(CorpusError, match="Read-only file system"):
+        corpora.merge(store, "fuzz_a", inputs, merge_command)
+
+    assert_kept(store, version)
+
+
+# Covers: fuzz-memory R13, R14
+@pytest.mark.subprocess
+def test_a_merge_killed_by_sigterm_leaves_the_corpus_and_no_stage(
+    tmp_path: Path, merge_command: list[str]
+) -> None:
+    store, version, inputs = seeded(tmp_path, merge_command)
+    env = {**os.environ, "FAKE_MODE": "hang"}
+    command = [sys.executable, "-m", "tools.store", "--store", str(store)]
+    command += ["fuzz", "merge", "fuzz_a", "--inputs", str(inputs), "--"]
+    process = subprocess.Popen([*command, *merge_command], env=env)  # noqa: S603
+    stage = store / "stage"
+    deadline = time.monotonic() + 20
+    while not (stage.is_dir() and any(stage.iterdir())):
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+
+    process.send_signal(signal.SIGTERM)
+
+    assert process.wait(timeout=20) == 143
+    assert_kept(store, version)

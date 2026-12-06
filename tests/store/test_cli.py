@@ -152,3 +152,23 @@ def test_fuzz_misuse_is_a_usage_error(
     usage_error: Callable[[Sequence[str]], None], args: list[str]
 ) -> None:
     usage_error(args)
+
+
+# Covers: fuzz-memory R14
+def test_a_failed_fuzz_merge_returns_1_with_the_reason(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    inputs = tmp_path / "in"
+    inputs.mkdir()
+    (inputs / "a").write_text("1", encoding="utf-8")
+
+    status = run_main(
+        tmp_path / "store",
+        "fuzz", "merge", "fuzz_a", "--inputs", str(inputs), "--",
+        sys.executable, "-c", "raise SystemExit(4)",
+    )  # fmt: skip
+
+    assert status == 1
+    assert capsys.readouterr().err == (
+        "store: could not merge fuzz_a's corpus: the command exited with status 4\n"
+    )

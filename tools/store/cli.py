@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tools.store import corpora, entries, seeds, trim
 from tools.store.builds import Build, build_entry
-from tools.store.errors import CommandNotFoundError, StoreError
+from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
 from tools.store.marks import mark_used
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
@@ -384,7 +384,11 @@ def _fuzz_merge(store: Path, args: Sequence[str]) -> int:
         raise StoreError(_FUZZ_USAGE)
     parsed = _parse(args[1:])
     inputs = parsed.one("--inputs", _FUZZ_USAGE)
-    done = corpora.merge(store, args[0], inputs, parsed.command)
+    try:
+        done = corpora.merge(store, args[0], inputs, parsed.command)
+    except CorpusError as err:
+        print(f"store: {err}", file=sys.stderr)
+        return 1
     print(f"added {done.added} inputs {done.total} over {int(done.over)}")
     return 0
 
