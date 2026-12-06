@@ -208,3 +208,17 @@ def result_line(harness: str, result: Outcome) -> str:
                 f"{harness}: replayed {result.inputs} inputs, "
                 f"unchanged since it passed at {result.commit}"
             )
+
+
+def records_pass(result: Outcome, seconds: int) -> bool:
+    """Say whether a harness's pass is recorded in the store.
+
+    Args:
+        result: The harness's outcome.
+        seconds: Seconds the harness was explored for.
+
+    Returns:
+        True for an explored run of at least a minute that found nothing and
+        whose corpus was kept; replays and shorter runs record none.
+    """
+    return result.kind is Kind.EXPLORED and seconds >= MIN_PASS_SECONDS

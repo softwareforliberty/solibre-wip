@@ -278,3 +278,31 @@ def test_each_outcome_is_chosen_alone(
 def test_a_clean_run_is_explored_or_replayed() -> None:
     assert _facts().kind is core.Kind.EXPLORED
     assert _facts(explored=False).kind is core.Kind.REPLAYED
+
+
+# Covers: fuzz-memory R3
+@pytest.mark.parametrize(
+    ("seconds", "recorded"), [(60, True), (59, False), (600, True)]
+)
+def test_an_explored_pass_is_recorded_from_a_minute(
+    seconds: int, recorded: bool
+) -> None:
+    result = _facts(seconds=seconds)
+    assert core.records_pass(result, seconds) is recorded
+
+
+# Covers: fuzz-memory R3, R4, R14
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": 1, "find": "crash-1"},
+        {"merge_error": "m"},
+        {"explored": False},
+        {"status": 1},
+        {"built": False},
+    ],
+)
+def test_no_pass_is_recorded_with_a_find_or_a_lost_corpus_or_a_replay(
+    changes: dict[str, object],
+) -> None:
+    assert core.records_pass(_facts(**changes), 600) is False
