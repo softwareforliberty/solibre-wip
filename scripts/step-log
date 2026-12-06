@@ -19,10 +19,16 @@ readonly SCRIPTS_DIR
 #######################################
 # Summarise the lines of the files, or of standard input when it has none.
 # Arguments:
-#   The files.
+#   Optionally --run and a run id, then the files.
 #######################################
 main() {
-  LC_ALL=C awk -f "${SCRIPTS_DIR}/lib/step-log/summary.awk" -- "$@"
+  local run=''
+  if [[ "${1:-}" == --run ]]; then
+    run="$2"
+    shift 2
+  fi
+  LC_ALL=C awk -v run="${run}" \
+    -f "${SCRIPTS_DIR}/lib/step-log/summary.awk" -- "$@"
 }
 
 main "$@"
