@@ -41,6 +41,8 @@ source "${_INSTANCE_LIB}/internal/vendor.bash"
 source "${_INSTANCE_LIB}/internal/seeds.bash"
 # shellcheck source=scripts/lib/instance/internal/images.bash
 source "${_INSTANCE_LIB}/internal/images.bash"
+# shellcheck source=scripts/lib/instance/internal/steplog.bash
+source "${_INSTANCE_LIB}/internal/steplog.bash"
 
 # What open sets, for the steps that follow: the context (the checkout's root,
 # name and container, the kind of tree and its folder), the image, the seed,

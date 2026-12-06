@@ -106,8 +106,11 @@ chosen: no wait, which leaves the lines a few milliseconds late.
 - **Depends on:** Time lines (`step-times.sh`), the Step sandbox (by
   `docker exec` only), Docker names.
 - **Interface,** internal (`internal/steplog.bash`, `_instance::`):
-  - `_instance::log_name <type> <kind or ''> <words>...`: prints `step|wait|
-    build <run id> <item id> ...`; the item id is `<epoch>-<BASHPID
+  - `_instance::log_name <type> <kind or ''> <words>...`: sets
+    `_INSTANCE_LOG_NAME` to `step|wait|build <run id> <item id> ...` and
+    prints nothing, so its count stays in the calling shell, and
+    `_instance::log_clock` sets `_INSTANCE_LOG_AT` and `_INSTANCE_LOG_ZONE`;
+    the item id is `<epoch>-<BASHPID
     zero-padded to 7 digits><n>`, `n` this shell's counter: 7 digits hold
     any pid of macOS (99,998) or Linux (`pid_max` at most 4,194,304), so
     the fixed-width pid field keeps ids distinct, and parallel subshells
@@ -328,3 +331,4 @@ in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Step sandbox | `run --log-*` refused in the shared instance | architecture-reviewer 4, design round 1 |
 | 2026-12-05 | Instance | Item id's pid field zero-padded to 7 digits | architecture-reviewer 5, design round 1 |
 | 2026-12-05 | Instance | A subshell's `item_begin` empties the inherited item list, so its traps end only its own items | architecture-reviewer 1, design round 2 |
+| 2026-12-06 | Instance | `_instance::log_name` sets `_INSTANCE_LOG_NAME` instead of printing, as its count would be lost in the command substitution that read it; `_instance::log_clock` added | build, batch 3 entry 1 |

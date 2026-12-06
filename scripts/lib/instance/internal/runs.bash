@@ -251,10 +251,14 @@ _instance::step() {
   if [[ "${INSTANCE_KIND}" == gate && "${kind}" != receive ]]; then
     words+=(--work-bind cppcheck=/os/build/cppcheck)
   fi
+  _instance::log_clock
+  _instance::log_name step "${kind}" "$@"
   docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
     "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
     --run "${INSTANCE_RUN}" --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
-    "${words[@]}" ${options[@]+"${options[@]}"} -- "$@"
+    "${words[@]}" ${options[@]+"${options[@]}"} \
+    --log-name "${_INSTANCE_LOG_NAME}" --log-at "${_INSTANCE_LOG_AT}" \
+    --log-zone "${_INSTANCE_LOG_ZONE}" -- "$@"
 }
 
 #######################################

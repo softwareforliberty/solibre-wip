@@ -32,7 +32,19 @@ options_of() {
   exec_line="$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind ${kind} ")"
   [[ "$(wc -l <<<"${exec_line}")" -eq 1 ]]
   line="${exec_line#*--tree checkout }"
-  printf '%s\n' "${line% -- true}"
+  line="${line% -- true}"
+  printf '%s\n' "${line%% --log-name *}"
+}
+
+# Runs a script and prints the logged exec of the sandbox's run, the first
+# line of it: a command with a newline in it logs more.
+# Arguments:
+#   The script.
+run_logged() {
+  : >"${fake}/log"
+  run_inst "$1"
+  [[ "${status}" -eq 0 ]]
+  logged "exec ${container} ${sandbox} run " | head -n 1
 }
 
 # Covers: two-instances R5, R20, R21, R22, R23, R28
@@ -72,7 +84,55 @@ options_of() {
   run_inst 'instance::open command && instance::step plain -- sh -c "echo hi there"'
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw -- sh -c echo hi there$")" != '' ]]
+  [[ "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw --log-name .* --log-at [0-9]+ --log-zone -?[0-9]+ -- sh -c echo hi there$")" != '' ]]
+}
+
+# Covers: step-log R1
+@test "a step carries its name, and the host's clock, for the sandbox to log" {
+  local line at zone re
+  line="$(run_logged 'instance::open command && instance::step make -- make build')"
+  re=' --run ([0-9.]+) .* --log-name step ([0-9.]+) ([0-9]+)-([0-9]{8,}) make make build --log-at ([0-9]+) --log-zone (-?[0-9]+) -- make build$'
+  [[ "${line}" =~ ${re} ]]
+  [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
+  at="${BASH_REMATCH[5]}"
+  zone="${BASH_REMATCH[6]}"
+  (($(date +%s) - at < 60))
+  # The zone is the host's UTC offset in seconds.
+  local sign=1 hhmm
+  hhmm="$(date +%z)"
+  [[ "${hhmm}" != -* ]] || sign=-1
+  hhmm="${hhmm#[+-]}"
+  [[ "${zone}" -eq $((sign * (10#${hhmm:0:2} * 3600 + 10#${hhmm:2:2} * 60))) ]]
+}
+
+# Covers: step-log R1
+@test "steps get different item ids, in a shell and in subshells that run at once" {
+  local line ids
+  : >"${fake}/log"
+  run_inst 'instance::open command
+    instance::step plain -- true
+    instance::step plain -- true
+    (instance::step plain -- true) &
+    (instance::step plain -- true) &
+    wait'
+  [[ "${status}" -eq 0 ]]
+  ids="$(logged "exec ${container} ${sandbox} run " | sed -E 's/.* --log-name step [0-9.]+ ([0-9]+-[0-9]+) .*/\1/')"
+  [[ "$(wc -l <<<"${ids}")" -eq 4 ]]
+  [[ "$(sort -u <<<"${ids}" | wc -l)" -eq 4 ]]
+}
+
+# Covers: step-log R1
+@test "a command's tabs, newlines and carriage returns are spaces in its name, and one over 300 characters ends in ..." {
+  local line long
+  line="$(run_logged $'instance::open command && instance::step plain -- printf "a\tb\nc\rd"')"
+  [[ "${line}" == *' --log-name step '*' plain printf a b c d --log-at '* ]]
+  printf -v long '%*s' 400 ''
+  long="${long// /x}"
+  line="$(run_logged "instance::open command && instance::step plain -- printf ${long}")"
+  line="${line#* --log-name step * plain }"
+  line="${line%% --log-at *}"
+  [[ "${#line}" -eq 300 ]]
+  [[ "${line}" == "printf ${long:0:290}..." ]]
 }
 
 # Covers: two-instances R5

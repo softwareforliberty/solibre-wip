@@ -59,8 +59,8 @@ in_folder() {
   [[ "${status}" -eq 0 ]]
   mapfile -t steps < <(logged "exec .*${sandbox} run ")
   [[ "${#steps[@]}" -eq 2 ]]
-  [[ "${steps[0]}" == "exec -i ${container} ${sandbox} run --run "*" --kind receive --tree copy:/work/scratch/gate/os --os rw --view gate -- tar -x -f - -C /os" ]]
-  [[ "${steps[1]}" == *"--kind plain --tree copy:/work/scratch/gate/os --os rw --view gate --work-bind cppcheck=/os/build/cppcheck -- true" ]]
+  [[ "${steps[0]}" == "exec -i ${container} ${sandbox} run --run "*" --kind receive --tree copy:/work/scratch/gate/os --os rw --view gate --log-name "*" --log-at "*" --log-zone "*" -- tar -x -f - -C /os" ]]
+  [[ "${steps[1]}" == *"--kind plain --tree copy:/work/scratch/gate/os --os rw --view gate --work-bind cppcheck=/os/build/cppcheck --log-name "*" --log-at "*" --log-zone "*" -- true" ]]
   [[ -n "$(logged "exec ${container} ${sandbox} open-view gate$")" ]]
   [[ -n "$(logged "exec ${container} ${sandbox} empty /work/scratch/gate/os$")" ]]
 }

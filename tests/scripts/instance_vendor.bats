@@ -50,7 +50,7 @@ fills() {
   run_inst 'instance::open command && instance::step make -- true'
 
   [[ "${status}" -eq 0 ]]
-  [[ "$(listings)" == *"--os ro --store rw -- ${python} -m tools.store --store /store vendor missing ${folder_a} ${folder_b}" ]]
+  [[ "$(listings)" == *"--os ro --store rw --log-name "*" --log-at "*" --log-zone "*" -- ${python} -m tools.store --store /store vendor missing ${folder_a} ${folder_b}" ]]
   # The listing is before the step itself.
   [[ "$(grep -n -E 'run --run [0-9.]+ --kind (store|make) ' "${fake}/log" | sed -E 's/.*--kind ([a-z]+) .*/\1/' | tr '\n' ' ')" == 'store make ' ]]
 }

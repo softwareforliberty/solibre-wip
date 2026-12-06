@@ -41,7 +41,7 @@ have_instance() {
   cli step plain --env A=1 -- sh -c 'exit 3'
 
   [[ "${status}" -eq 0 || "${status}" -eq 3 ]]
-  [[ -n "$(logged "exec -e A=1 ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw -- sh -c exit 3$")" ]]
+  [[ -n "$(logged "exec -e A=1 ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw --log-name .* --log-at [0-9]+ --log-zone -?[0-9]+ -- sh -c exit 3$")" ]]
 }
 
 # Covers: two-instances R5
@@ -162,7 +162,7 @@ have_instance() {
   : >"${fake}/log"
   cli floor-df
   [[ "${status}" -eq 0 ]]
-  [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw -- df -Pk /$")" ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw --log-name .* --log-at [0-9]+ --log-zone -?[0-9]+ -- df -Pk /$")" ]]
   [[ -z "$(logged "exec ${SHARED_CONTAINER}")" ]]
 }
 
