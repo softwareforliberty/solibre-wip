@@ -116,7 +116,7 @@ records() {
     inst 'instance::open run; echo second' >"${work}/two.out" 2>"${work}/two.err"
     echo $? >"${work}/two.status"
   ) &
-  sleep 1
+  wait_for_text two.err 'waiting for /work/scratch/checkout'
   finish
 
   [[ "$(cat "${work}/two.status")" -eq 0 ]]

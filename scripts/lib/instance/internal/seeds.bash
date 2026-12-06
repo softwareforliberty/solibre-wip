@@ -110,8 +110,9 @@ _instance::seed_step() {
   _instance::log_name step seed make _seed
   _instance::item_begin "${_INSTANCE_LOG_NAME}"
   _instance::timer_open '' make _seed
-  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" run --run "${INSTANCE_HOLD_ID}" --kind seed --tree shared "${words[@]}" ${vendor[@]+"${vendor[@]}"} -- make _seed \
-    || status=$?
+  docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
+    --run "${INSTANCE_HOLD_ID}" --kind seed --tree shared "${words[@]}" \
+    ${vendor[@]+"${vendor[@]}"} -- make _seed || status=$?
   _instance::timer_close "${status}"
   _instance::item_end "${status}"
   return "${status}"

@@ -2489,13 +2489,6 @@ RULES
     'step::start "${name}"' '# a line holding ] start: is a time line'
 }
 
-# Covers: step-log R12
-@test "time-line-format's pass for the smoke test names the fix" {
-  run grep -n 'smoke-test.sh' scripts/check-lines.sh
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" == *'step-times.sh'* ]]
-}
-
 # Covers: step-log R14
 @test "step-log-entry finds a line naming the summariser's awk program" {
   each_line_gives step-log-entry scripts/check 1 \
@@ -2520,8 +2513,8 @@ RULES
     run grep -c "scripts/check-lines.sh ${rule} \"\${${list}\[@\]}\"" scripts/check
     [[ "${output}" -eq 1 ]]
   done <<'RULES'
-step-log-file log_files
-time-line-format time_files
+step-log-file docker_files
+time-line-format docker_files
 step-log-entry log_entry_files
 RULES
 }

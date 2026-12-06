@@ -1094,7 +1094,7 @@ boundary_rules() {
   local docker_files exec_files shared_files host_files
   local entry_files image_files name_files writer_files fuzz_run_files
   local fuzz_entry_files fuzz_core_files fuzz_check_files
-  local log_files time_files log_entry_files
+  local log_entry_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance creates or starts a container or volume' \
@@ -1147,14 +1147,10 @@ boundary_rules() {
   mapfile -t fuzz_check_files < <(files 'tools/fuzz*/check.py')
   check 'the fuzz runner check imports only pure modules and its core' \
     scripts/check-lines.sh fuzz-check-pure "${fuzz_check_files[@]}"
-  mapfile -t log_files < <(files Makefile 'scripts/*' 'docker/*' \
-    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only the Step sandbox spells the step log' \
-    scripts/check-lines.sh step-log-file "${log_files[@]}"
-  mapfile -t time_files < <(files Makefile 'scripts/*' 'docker/*' \
-    ':!scripts/breaches/*' ':!scripts/check-lines.sh')
+    scripts/check-lines.sh step-log-file "${docker_files[@]}"
   check 'only the time line libraries and the Step sandbox print a time line' \
-    scripts/check-lines.sh time-line-format "${time_files[@]}"
+    scripts/check-lines.sh time-line-format "${docker_files[@]}"
   # The gate's own file spells the summariser's program to find it.
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \

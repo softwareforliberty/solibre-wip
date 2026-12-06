@@ -195,7 +195,7 @@ have_instance() {
 }
 
 # Covers: step-log R13
-@test "log prints what the sandbox's log-read prints, from the checkout and from a gate copy of it, and starts and holds nothing" {
+@test "log prints what the sandbox's log-read prints, and starts and holds nothing" {
   have_instance
   : >"${fake}/log"
 
@@ -207,7 +207,11 @@ have_instance() {
   [[ "$(logged 'exec ')" == "exec ${container} ${sandbox} log-read" ]]
   [[ -z "$(logged '(create|start|volume create|container rm) ')" ]]
   [[ ! -e "${checkout}/.git/solibre-instance" || -z "$(ls "${checkout}/.git/solibre-instance" 2>/dev/null)" ]]
+}
 
+# Covers: step-log R13
+@test "log from a gate copy prints the step log of its checkout" {
+  have_instance
   git -C "${checkout}" worktree add -q --detach "${work}/gate-copy"
   : >"${fake}/log"
   FAKE_LOG_READ=copy run --separate-stderr bash -c "cd '${work}/gate-copy' && VIBES_GATE_CHECKOUT='${checkout}' '${cli}' log"

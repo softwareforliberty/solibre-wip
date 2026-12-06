@@ -119,6 +119,9 @@ function count_ended(    detail) {
     add_to(step_count, step_total, step_max, detail, seconds)
   } else if (name ~ /^wait /) {
     sub(/ held by .* pid [0-9]+$/, "", detail)
+    if (!(detail in wait_count)) {
+      wait_kinds++
+    }
     add_to(wait_count, wait_total, wait_max, detail, seconds)
   }
 }
@@ -176,7 +179,7 @@ END {
     printf "command: %d x, %d s, at most %d s: %s\n", step_count[key], \
       step_total[key], step_max[key], key
   }
-  n = rank(wait_total, waits, length(wait_total))
+  n = rank(wait_total, waits, wait_kinds)
   for (i = 1; i <= n; i++) {
     key = waits[i]
     printf "waited: %d x, %d s: %s\n", wait_count[key], wait_total[key], key

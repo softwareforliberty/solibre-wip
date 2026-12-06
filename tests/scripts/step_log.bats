@@ -262,6 +262,28 @@ section() {
   [[ "${stderr}" == "step-log: cannot read ${log}.no1" ]]
 }
 
+# Covers: step-log R17
+@test "a folder named as a file is unreadable, as a missing file is" {
+  write_log '[2026-12-05 10:00:09] ok: x (4 s)'
+
+  run --separate-stderr scripts/step-log "${log}" "${BATS_TEST_TMPDIR}"
+
+  [[ "${status}" -eq 1 ]]
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == "step-log: cannot read ${BATS_TEST_TMPDIR}" ]]
+}
+
+# Covers: step-log R14
+@test "-- ends the options, so a file may be named like one" {
+  write_log '[2026-12-05 10:00:00] start: x'
+  cp "${log}" "${BATS_TEST_TMPDIR}/-odd"
+
+  run --separate-stderr scripts/step-log -- "${BATS_TEST_TMPDIR}/-odd"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *'no end: [2026-12-05 10:00:00] x'* ]]
+}
+
 # Writes an instance command that prints time lines, or fails, in place of
 # scripts/instance, and makes step-log use it.
 fake_instance() {

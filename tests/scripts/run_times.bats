@@ -45,10 +45,10 @@ write_script() {
   [[ -z "${output}" ]]
 }
 
-# shellcheck disable=SC2016 # The script's lines are in single quotes.
 # Writes a POSIX script that runs step_timed with the given arguments, then
 # prints the status and whether errexit is still on.
 write_step_script() {
+  # shellcheck disable=SC2016 # The script's lines are in single quotes.
   printf '%s\n' 'set -eu' ". '${PWD}/scripts/run-times.sh'" \
     'status=0' "$1 || status=\$?" \
     'case $- in *e*) echo "errexit on" ;; *) echo "errexit off" ;; esac' \

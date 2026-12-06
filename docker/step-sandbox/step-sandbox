@@ -24,6 +24,11 @@ readonly CR
 readonly LOG_DIR="${WORK}/logs"
 readonly LOG_CAP=4194304
 readonly LOG_LINE_MAX=4000
+# The most a step's name may hold, which leaves the time line it joins within
+# the most a line may hold.
+readonly LOG_NAME_MAX=$((LOG_LINE_MAX - 100))
+# The tenths of a second to wait for a run's setups to write their end lines.
+readonly SETUP_WAIT_TENTHS=50
 readonly STORE=/store
 readonly STATE="${WORK}/.step-sandbox"
 readonly KINDS=" plain obj make vendor tree store read-only scorer mutation \
@@ -157,32 +162,35 @@ check_tmp() {
 }
 
 # Fails when the path of the work volume is the step log's folder or under it,
-# which no step sees. Arguments: the path, relative to the work volume.
+# which no step sees, or names it by a . or empty component. Arguments: the
+# path, relative to the work volume.
 check_not_log() {
   case "$1" in
-    logs | logs/*) die "refused path: $1" ;;
+    [.] | ./* | */. | */./* | *//* | logs | logs/*) die "refused path: $1" ;;
     *) ;;
   esac
 }
 
-# Fails unless the log name is one line of at most 3,900 bytes, which leaves
-# the time line it joins within the most a line may hold.
+# Fails unless the log name is one line of at most LOG_NAME_MAX bytes. A
+# shell that counts characters, not bytes, would allow more.
 check_log_name() {
   case "$1" in
     '' | *"${NL}"* | *"${CR}"*) die 'refused value for --log-name' ;;
     *) ;;
   esac
-  [ "$(printf '%s' "$1" | wc -c)" -le 3900 ] \
-    || die 'refused value for --log-name'
+  [ "${#1}" -le "${LOG_NAME_MAX}" ] || die 'refused value for --log-name'
 }
 
 # Fails unless the value is a whole number with no leading zero, which
-# arithmetic would read as octal. Arguments: the option's name, the number, then
-# the value as given, which the refusal shows.
-check_epoch() {
-  is_number "$2" || die "refused value for $1: $3"
-  case "$2" in
-    0?*) die "refused value for $1: $3" ;;
+# arithmetic would read as octal, and with a sign first when the third
+# argument is signed. Arguments: the option's name, the value, then signed or
+# nothing.
+check_whole_number() {
+  _cw_digits=$2
+  [ "${3:-}" != signed ] || _cw_digits="${2#[+-]}"
+  is_number "${_cw_digits}" || die "refused value for $1: $2"
+  case "${_cw_digits}" in
+    0?*) die "refused value for $1: $2" ;;
     *) ;;
   esac
 }
@@ -283,11 +291,11 @@ read_option() {
       log_name=$2
       ;;
     --log-at)
-      check_epoch --log-at "$2" "$2"
+      check_whole_number --log-at "$2"
       log_at=$2
       ;;
     --log-zone)
-      check_epoch --log-zone "${2#[+-]}" "$2"
+      check_whole_number --log-zone "$2" signed
       log_zone=$2
       ;;
     *) die "refused option: $1" ;;
@@ -541,7 +549,7 @@ check_time_line() {
     *"${NL}"* | *"${CR}"*) die 'refused log line: newline or carriage return' ;;
     *) ;;
   esac
-  [ "$(printf '%s' "$1" | wc -c)" -le "${LOG_LINE_MAX}" ] \
+  [ "${#1}" -le "${LOG_LINE_MAX}" ] \
     || die "refused log line: over ${LOG_LINE_MAX} bytes"
   _tl_date='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
   _tl_time='[0-9][0-9]:[0-9][0-9]:[0-9][0-9]'
@@ -559,20 +567,26 @@ check_time_line() {
 }
 
 # Appends a line to the step log, under the lock that keeps concurrent writers'
-# lines whole. A line that would take the log past its cap first moves it over
-# steps.log.1, so the log holds at most two parts. Arguments: the line.
+# lines whole, taken in this shell, since each process a line starts costs
+# the step its time. A line that would take the log past its cap first moves
+# it over steps.log.1, so the log holds at most two parts, unless the second
+# argument is nocheck: a step's end line skips the size check, and may take
+# the log past its cap by its own length. Arguments: the line, then nocheck or
+# nothing.
 append_log() {
-  mkdir -p "${LOG_DIR}" || return 1
-  (
-    flock 9 || exit 1
-    _al_size=0
-    [ ! -f "${LOG_DIR}/steps.log" ] \
-      || _al_size="$(wc -c <"${LOG_DIR}/steps.log")"
-    if [ "$((_al_size + ${#1} + 1))" -gt "${LOG_CAP}" ]; then
-      mv -f "${LOG_DIR}/steps.log" "${LOG_DIR}/steps.log.1" || exit 1
+  [ -d "${LOG_DIR}" ] || mkdir -p "${LOG_DIR}" || return 1
+  {
+    flock 9 || return 1
+    if [ "${2:-}" != nocheck ]; then
+      _al_size=0
+      [ ! -f "${LOG_DIR}/steps.log" ] \
+        || _al_size="$(wc -c <"${LOG_DIR}/steps.log")"
+      if [ "$((_al_size + ${#1} + 1))" -gt "${LOG_CAP}" ]; then
+        mv -f "${LOG_DIR}/steps.log" "${LOG_DIR}/steps.log.1" || return 1
+      fi
     fi
     printf '%s\n' "$1" >>"${LOG_DIR}/steps.log"
-  ) 9>"${LOG_DIR}/.lock"
+  } 9>"${LOG_DIR}/.lock"
 }
 
 # Appends one time line to the step log. Arguments: the line.
@@ -593,9 +607,14 @@ check_has_log() {
 cmd_log_read() {
   [ "$#" -eq 0 ] || die 'usage: log-read'
   check_has_log
-  for _lr_file in "${LOG_DIR}/steps.log.1" "${LOG_DIR}/steps.log"; do
-    [ ! -f "${_lr_file}" ] || cat "${_lr_file}"
-  done
+  [ -d "${LOG_DIR}" ] || return 0
+  # Under the lock, so a rotation between the two parts loses neither.
+  {
+    flock -s 9 || return 1
+    for _lr_file in "${LOG_DIR}/steps.log.1" "${LOG_DIR}/steps.log"; do
+      [ ! -f "${_lr_file}" ] || cat "${_lr_file}"
+    done
+  } 9>"${LOG_DIR}/.lock"
 }
 
 # Prints the instance's mode, or refuses when init has not run.
@@ -733,6 +752,7 @@ cmd_open_view() {
 cmd_empty() {
   check_under "$1" "${WORK}"
   case "$1" in
+    */. | */./* | *//*) die "refused path: $1" ;;
     "${WORK}" | "${WORK}/" | "${WORK}/obj" | "${WORK}/obj/"* | \
       "${LOG_DIR}" | "${LOG_DIR}/"* | \
       "${STATE}" | "${STATE}/"*)
@@ -763,7 +783,8 @@ setups_running() {
 # removes its record). Arguments: the run id.
 wait_for_setups() {
   _wfs_tries=0
-  while setups_running "$1" && [ "${_wfs_tries}" -lt 50 ]; do
+  while setups_running "$1" \
+    && [ "${_wfs_tries}" -lt "${SETUP_WAIT_TENTHS}" ]; do
     _wfs_tries=$((_wfs_tries + 1))
     sleep 0.1
   done
@@ -897,7 +918,7 @@ cmd_drop() {
 
 # Prints the time line of the step the log options name, for the moment that
 # many whole seconds after it started, in the host's time: the host's clock
-# when it started plus the seconds this container's clock counted since.
+# when it started plus the seconds this container counted since.
 # Arguments: the seconds, then start, ok or failed.
 step_log_text() {
   _slt_time="$(date -u -d "@$((log_at + log_zone + $1))" '+%F %T')"
@@ -910,16 +931,25 @@ step_log_text() {
 
 # Writes a line of the step to the step log, and drops it, saying nothing, when
 # it can't be written: a full disk never fails a step. Arguments: those of
-# step_log_text.
+# step_log_text, then nocheck for an end line (append_log).
 write_step_log() {
-  { append_log "$(step_log_text "$@")"; } 2>/dev/null || true
+  { append_log "$(step_log_text "$1" "$2")" "${3:-}"; } 2>/dev/null || true
+}
+
+# Sets uptime_now to the whole seconds this container has been up, read by the
+# shell itself: a step's seconds are the difference of two of these, which no
+# change of the clock moves, and no process starts to read one.
+read_uptime() {
+  read -r uptime_now _ </proc/uptime || uptime_now=0
+  uptime_now="${uptime_now%%.*}"
 }
 
 # Writes the start line of the step, when it has log options, and notes when
-# it started by this container's clock.
+# it started.
 begin_step_log() {
   [ -n "${log_name}" ] || return 0
-  log_began="$(date +%s)"
+  read_uptime
+  log_began="${uptime_now}"
   write_step_log 0 start
 }
 
@@ -929,7 +959,8 @@ end_step_log() {
   [ -n "${log_began}" ] || return 0
   _esl_state=failed
   [ "$1" -ne 0 ] || _esl_state=ok
-  write_step_log "$(($(date +%s) - log_began))" "${_esl_state}"
+  read_uptime
+  write_step_log "$((uptime_now - log_began))" "${_esl_state}" nocheck
 }
 
 # Removes what a step leaves: its record, its /tmp and root folders and its

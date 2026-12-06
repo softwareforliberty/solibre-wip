@@ -115,14 +115,43 @@ run_logged() {
 }
 
 # Covers: step-log R10
-@test "a step that ends before the limit, and a step with --tty, print no time line" {
+@test "a step that ends before the limit prints no time line" {
   SOLIBRE_LONG_STEP=3 FAKE_EXEC_SLEEP=0 run_inst 'instance::open command && instance::step make -- make build'
   [[ "${status}" -eq 0 ]]
   [[ "${stderr}" != *'start: make build'* && "${stderr}" != *'ok: make build'* ]]
+}
 
+# Covers: step-log R10
+@test "a step with --tty prints no time line, however long it takes" {
   SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=2 run_inst 'instance::open command && instance::step make --tty -- make build'
   [[ "${status}" -eq 0 ]]
   [[ "${stderr}" != *'start: make build'* && "${stderr}" != *'ok: make build'* ]]
+}
+
+# Covers: step-log R10
+@test "a long step's start line carries the time the step started, not the time of the limit" {
+  local start end seconds
+  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=3 run_inst 'instance::open command && instance::step make -- make build'
+  [[ "${status}" -eq 0 ]]
+  [[ "${stderr}" =~ \[[0-9-]+\ ([0-9:]+)\]\ start:\ make\ build$'\n'\[[0-9-]+\ ([0-9:]+)\]\ ok:\ make\ build\ \(([0-9]+)\ s\) ]]
+  start="${BASH_REMATCH[1]}" end="${BASH_REMATCH[2]}" seconds="${BASH_REMATCH[3]}"
+  # The seconds of the day (a step does not run over midnight).
+  start=$((10#${start:0:2} * 3600 + 10#${start:3:2} * 60 + 10#${start:6:2}))
+  end=$((10#${end:0:2} * 3600 + 10#${end:3:2} * 60 + 10#${end:6:2}))
+  # A start stamped at the limit would be about 1 s before the end line.
+  [[ $((end - start)) -ge $((seconds - 1)) ]]
+}
+
+# Covers: step-log R10
+@test "a shell killed with SIGKILL during a long step has its failed line printed once the step's exec ends" {
+  SOLIBRE_LONG_STEP=1 FAKE_EXEC_SLEEP=3 inst_bg one 'instance::open command && instance::step make -- make build'
+  wait_for_text one.err 'start: make build'
+
+  # The shell alone: its step's docker exec runs on, holding the timer's pipe.
+  kill -KILL "$(cat "${work}/one.pid")"
+
+  wait_for_text one.err '==> make build failed ('
+  [[ "$(cat "${work}/one.err")" == *'start: make build'*'==> make build failed ('*' s)'* ]]
 }
 
 # Covers: step-log R10
@@ -193,7 +222,7 @@ run_logged() {
 
 # Covers: step-log R1
 @test "steps get different item ids, in a shell and in subshells that run at once" {
-  local line ids
+  local ids
   : >"${fake}/log"
   run_inst 'instance::open command
     instance::step plain -- true

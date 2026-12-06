@@ -42,7 +42,7 @@ refused() {
   refused 'option --os needs a value'
 }
 
-# Covers: step-log R7, R20
+# Covers: step-log R20
 @test "log refuses a line that is not a time line, before it touches anything" {
   local line
   for line in 'hello' '[2026-12-05 10:00:00] begin: x' '[2026-12-05 10:00:00] start:' \
@@ -54,7 +54,7 @@ refused() {
   done
 }
 
-# Covers: step-log R7, R20
+# Covers: step-log R20
 @test "log refuses a line with a newline or a carriage return, one over 4,000 bytes, and no line" {
   run "${SANDBOX}" log $'[2026-12-05 10:00:00] start: a\nb'
   refused 'refused log line: newline or carriage return'
@@ -70,7 +70,7 @@ refused() {
   refused 'usage: log <line>'
 }
 
-# Covers: step-log R1, R7
+# Covers: step-log R1
 @test "the three log options go together, and each is checked" {
   run dry --log-name 'step a b'
   refused 'refused log options: --log-name, --log-at and --log-zone go together'
@@ -115,6 +115,19 @@ refused() {
   refused 'refused path: /etc'
   run dry --work-bind logsx=/os/x
   [[ "${status}" -eq 0 ]]
+}
+
+# Covers: step-log R9, R20
+@test "the log's folder is no less refused for a . or an empty component in the path" {
+  local path
+  for path in /work/./logs /work//logs /work/logs/. /work/./logs/x; do
+    run "${SANDBOX}" empty "${path}"
+    refused "refused path: ${path}"
+  done
+  for path in ./logs ./logs/x .//logs . ./ x/./logs logs/. a//b; do
+    run dry --work-bind "${path}=/os/x"
+    refused "refused path: ${path}"
+  done
 }
 
 # Covers: two-instances R21

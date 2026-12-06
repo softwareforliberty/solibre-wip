@@ -117,8 +117,11 @@ which is built first.
   log` says on stderr that the image has no step log and exits 3.
 - **R8:** Before a line would take `steps.log` past 4 MiB (4,194,304
   bytes), `steps.log` replaces `steps.log.1` and a new `steps.log` starts
-  with that line, so the step log holds at most 8 MiB and one line. No line
-  is lost or split by this, however many write at once.
+  with that line, so the step log holds at most 8 MiB and one line. The
+  end line of a logged step is not checked, to keep a step's cost small:
+  it may take `steps.log` past 4 MiB by its own length (at most 4,000
+  bytes), and the next line then rotates it. No line is lost or split by
+  this, however many write at once.
 - **R9:** The step log is in the work volume's `logs/` folder, which
   two-instances R26 gains: no run or command empties or holds it, nothing
   waits for it, no step sees it (two-instances R20's paths are unchanged),
@@ -137,8 +140,12 @@ which is built first.
   each named with its command only (Interfaces); a step that ends sooner
   prints neither. A step run with `--tty` prints neither. These lines are
   the host's: when the shell that started a long step is ended by INT,
-  TERM or HUP, or dies otherwise, before the step ends, the host prints its
-  `failed` end line on stderr then; an end line the setup writes to the
+  TERM or HUP, before the step ends, the host prints its `failed` end line
+  on stderr then; when it dies otherwise (SIGKILL, or a subshell with no
+  trap killed by a signal), the host prints it once the step's own
+  `docker exec` has ended too, which is when the step ends, since R6 has a
+  killed shell's step run on, and the line reads `failed` even if the step
+  then passes. An end line the setup writes to the
   step log later (R6) prints nothing on stderr. R10's lines print
   whether or not R4 lets the step log take them. No time line
   Instance prints ever goes to stdout. Acceptance: inside a gate check,
@@ -349,6 +356,8 @@ None.
 | 2026-12-05 | R6 | Host-written items end `failed` in subshells too; a checkout step's end line is its sandbox setup's, written when the step or its run ends, so a joined command's or SIGKILLed shell's step still gets one | architecture-reviewer 1 and 2, design round 1 |
 | 2026-12-05 | R6, R10 | Ending a run writes no line itself, so a step whose setup alone was SIGKILLed keeps its start line alone; R10's stderr lines are the host's, its `failed` line printed when the starting shell is interrupted or dies, nothing for a later log end line | spec-reviewer 1 and 2, design round 2 |
 | 2026-12-05 | R19 | The two-instances row also names its Interfaces' work volume folders gaining `logs/` | project-docs-reviewer 3, spec round 1 |
+| 2026-12-06 | R8 | A logged step's end line is not checked against the cap, so a step costs no size check at its end | performance-reviewer 1, rebuild round 1 |
+| 2026-12-06 | R10 | A shell killed by SIGKILL has its `failed` line printed once the step's `docker exec` ends too, as the timer's pipe is held by it | spec-reviewer 3, rebuild round 1 |
 | 2026-12-06 | R7, R13 | A container that runs an image from before this task gets no log options: its steps run unlogged, and `log` says its image has no step log | spec-reviewer 2, architecture-reviewer 1, test-reviewer 1, rebuild round 1 |
 
 ## Glossary additions

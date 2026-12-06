@@ -29,8 +29,8 @@ Only the sandbox opens `logs/` (R20); it appends under `flock`, rotating at
 For a sandboxed step Instance passes the host's epoch seconds and its UTC
 offset in seconds, read with Bash's `printf '%(%s)T'` and `'%(%z)T'` (no
 fork); the setup prints `date -u -d @<epoch + offset + elapsed>`, where
-elapsed is the difference of the container's own `date +%s` between start
-and end. Only that difference comes from the VM's clock, so its offset from
+elapsed is the difference of the container's own uptime (`/proc/uptime`,
+read with the shell's `read`, so no process starts) between start and end. Only that difference comes from the VM's clock, so its offset from
 the host's never shows. Host-written lines use `step::start` and `step::end`
 of `scripts/step-times.sh`, the host's `date`.
 
@@ -41,7 +41,8 @@ file within 5 s means the step ended, and it prints nothing; on the timeout
 it prints the start line with the step's start time, then blocks on `read`
 and prints `ok` or `failed` from the status the shell writes when the step
 ends, or `failed` at end of file, which is what it reads when the shell dies
-by any signal without writing one. One fork per step, no sleep process, no
+by any signal without writing one, once the step's `docker exec`, which
+holds the pipe too, has ended. One fork per step, no sleep process, no
 polling loop, and nothing left behind.
 
 **POSIX sh form (R11):** `scripts/run-times.sh` gains `step_timed <name>
@@ -166,8 +167,8 @@ chosen: no wait, which leaves the lines a few milliseconds late.
   - `log-read`: prints `steps.log.1` then `steps.log`, each if it exists;
     refused in the shared instance.
   - A write takes `flock` on `/work/logs/.lock`, moves `steps.log` over
-    `steps.log.1` when the line would take it past 4,194,304 bytes, and
-    appends with one `printf`. A failed write ends `log` with 1 and is
+    `steps.log.1` when the line would take it past 4,194,304 bytes (not
+    checked for a step's end line, spec R8), and appends with one `printf`. A failed write ends `log` with 1 and is
     ignored by `run`.
   - `empty` refuses `/work/logs`; `--work-bind` refuses a source of `logs`
     or under it, so no step sees the log (R9).
@@ -344,3 +345,5 @@ in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-06 | Instance | The timer's pipe is inherited by the step's `docker exec`, not closed for it: a redirection that closes it is still in effect when a signal's trap runs, so the trap could not write to the timer. The timer's last line is the status the shell writes, or the end of file once every holder is gone | build, batch 3 entry 6 |
 | 2026-12-06 | Instance | `_instance::log_name` sets `_INSTANCE_LOG_NAME` instead of printing, as its count would be lost in the command substitution that read it; `_instance::log_clock` added | build, batch 3 entry 1 |
 | 2026-12-06 | Instance, Step sandbox, Image builder | Sandbox label `org.solibre.step-log`: Instance passes `--log-*` and uses `log` and `log-read` only for a container whose image has it | architecture-reviewer 1, rebuild round 1 |
+| 2026-12-06 | Time lines, Instance | The timer comment says the pipe is held by the shell and the step's `docker exec`; a SIGKILLed shell's `failed` line comes when the exec ends (spec R10) | architecture-reviewer 2, spec-reviewer 3, rebuild round 1 |
+| 2026-12-06 | Step sandbox | A step's elapsed seconds come from `/proc/uptime`, its lines are written under the lock in the current shell, the folder is made only when missing, and a step's end line skips the size check | performance-reviewer 1, rebuild round 1 |

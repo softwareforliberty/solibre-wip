@@ -179,7 +179,7 @@ SCRIPT
 }
 
 # Covers: step-log R6, R10
-@test "cleanup_on_signal calls a function with the signal's status, and cleanup_ignore_signals outlasts the same signals" {
+@test "cleanup_on_signal calls a function with the signal's status" {
   local signal
   cat >"${work}/ends.sh" <<SCRIPT
 . "${lib}"
@@ -191,32 +191,44 @@ cleanup_on_signal ended
 kill -"\$1" \$\$
 sleep 3
 SCRIPT
+  for signal in INT:130 TERM:143 HUP:129; do
+    run sh "${work}/ends.sh" "${signal%:*}"
+    [[ "${status}" -eq "${signal#*:}" ]]
+    [[ "${output}" == "ended ${signal#*:}" ]]
+  done
+}
+
+# Covers: step-log R6, R10
+@test "cleanup_ignore_signals outlasts the signals that end a shell" {
+  local signal
   cat >"${work}/outlasts.sh" <<SCRIPT
 . "${lib}"
 cleanup_ignore_signals
 kill -"\$1" \$\$
 printf 'still here\n'
 SCRIPT
-  for signal in INT:130 TERM:143 HUP:129; do
-    run sh "${work}/ends.sh" "${signal%:*}"
-    [[ "${status}" -eq "${signal#*:}" ]]
-    [[ "${output}" == "ended ${signal#*:}" ]]
-    run sh "${work}/outlasts.sh" "${signal%:*}"
+  for signal in INT TERM HUP; do
+    run sh "${work}/outlasts.sh" "${signal}"
     [[ "${output}" == 'still here' ]]
   done
 }
 
 # Covers: step-log R6
 @test "cleanup_ignore_pipe makes a write to a closed pipe a failed command, not the end of the shell" {
+  # It writes until the reader, which ends at once, is gone: without the
+  # trap, the write that finds it gone ends the shell before the last line.
   run_script <<'SCRIPT'
 {
   cleanup_ignore_pipe
-  sleep 0.3
-  printf 'x\n'
-  printf 'write status %s\n' "$?" >&2
+  count=0
+  while [ "${count}" -lt 100 ] && printf 'x\n'; do
+    count=$((count + 1))
+    sleep 0.05
+  done
+  printf 'write failed\n' >&2
 } | true
 SCRIPT
-  [[ "${stderr}" == *'write status 1' ]]
+  [[ "${stderr}" == *'write failed' ]]
 }
 
 @test "Bash, which the gate and the audit source it into, ends with the same statuses" {

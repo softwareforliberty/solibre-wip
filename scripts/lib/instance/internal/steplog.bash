@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034 # The globals are read by the files that source this.
+# shellcheck disable=SC2034 # The files that source this read the globals.
 #
 # The step log (step-log design, Instance): the names of the timed items a
 # checkout instance's step log holds, and the host's clock the sandbox times
@@ -33,8 +33,7 @@ _INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
 #######################################
 # Forms the name of a timed item, in _INSTANCE_LOG_NAME: its type, the run's id,
 # an item id no other timed item of the step log has, the kind when it has
-# one, and its words joined by single spaces, each tab, newline and carriage
-# return a space, and cut to 297 characters and ... when over 300. The item id
+# one, and its words as _instance::log_text forms them. The item id
 # is the epoch, then this shell's pid to 7 digits, then its count of names, so
 # parallel subshells, which have their own pids, never clash. It sets a
 # variable and prints nothing: its count must stay in the shell that calls it.
@@ -49,7 +48,8 @@ _instance::log_name() {
   _instance::log_text "$@"
   _INSTANCE_ITEM_COUNT=$((_INSTANCE_ITEM_COUNT + 1))
   printf -v id '%(%s)T-%07d%d' -1 "${BASHPID}" "${_INSTANCE_ITEM_COUNT}"
-  _INSTANCE_LOG_NAME="${type} ${INSTANCE_RUN} ${id}${kind:+ ${kind}} ${_INSTANCE_LOG_TEXT}"
+  _INSTANCE_LOG_NAME="${type} ${INSTANCE_RUN} ${id}${kind:+ ${kind}}"
+  _INSTANCE_LOG_NAME+=" ${_INSTANCE_LOG_TEXT}"
 }
 
 #######################################
@@ -81,7 +81,8 @@ _instance::log_clock() {
   printf -v offset '%(%z)T' -1
   [[ "${offset}" != -* ]] || sign=-
   offset="${offset#[+-]}"
-  _INSTANCE_LOG_ZONE="${sign}$((10#${offset:0:2} * 3600 + 10#${offset:2:2} * 60))"
+  offset=$((10#${offset:0:2} * 3600 + 10#${offset:2:2} * 60))
+  _INSTANCE_LOG_ZONE="${sign}${offset}"
 }
 
 #######################################
@@ -135,7 +136,9 @@ _instance::log_line() {
 #   it is another folder's, else the sandbox's status.
 #######################################
 _instance::log_read() {
-  if [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" != true* ]]; then
+  local state
+  state="$(_instance::container_state "${INSTANCE_CONTAINER}")"
+  if [[ "${state}" != true* ]]; then
     printf 'instance: %s is not running; no step log to read\n' \
       "${INSTANCE_CONTAINER}" >&2
     return 3
@@ -254,8 +257,10 @@ _instance::timer_open() {
   shift
   [[ -z "${tty}" ]] || return 0
   _instance::log_text "$@"
-  start="$(step::now)"
-  exec {_INSTANCE_TIMER_FD}> >(_instance::timer_run "${start}" "${_INSTANCE_LOG_TEXT}" >/dev/null)
+  # The format of step::now, read by the shell itself: no process starts.
+  printf -v start '%(%F %T)T' -1
+  exec {_INSTANCE_TIMER_FD}> \
+    >(_instance::timer_run "${start}" "${_INSTANCE_LOG_TEXT}" >/dev/null)
   _INSTANCE_TIMER_PID=$!
 }
 
@@ -267,14 +272,17 @@ _instance::timer_open() {
 #######################################
 _instance::timer_close() {
   [[ -n "${_INSTANCE_TIMER_FD}" ]] || return 0
+  local fd="${_INSTANCE_TIMER_FD}" pid="${_INSTANCE_TIMER_PID}"
+  # A signal that comes while this waits runs close again: it must find
+  # nothing left to write to or close, as the number may be another file's.
+  _INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
   # A timer that is gone has closed the pipe, which must not end this shell.
   (
     cleanup_ignore_pipe
-    printf '%s\n' "$1" >&"${_INSTANCE_TIMER_FD}"
+    printf '%s\n' "$1" >&"${fd}"
   ) 2>/dev/null || true
-  exec {_INSTANCE_TIMER_FD}>&-
-  if [[ -n "${_INSTANCE_TIMER_PID}" ]]; then
-    wait "${_INSTANCE_TIMER_PID}" 2>/dev/null || true
+  exec {fd}>&-
+  if [[ -n "${pid}" ]]; then
+    wait "${pid}" 2>/dev/null || true
   fi
-  _INSTANCE_TIMER_FD='' _INSTANCE_TIMER_PID=''
 }

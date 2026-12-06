@@ -34,16 +34,18 @@ readonly _INSTANCE_SANDBOX_LABEL=org.solibre.step-log
 #   The builder's options.
 #######################################
 _instance::build_image() {
-  local status=0
+  local status=0 arg
+  local builder="${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}"
   # Naming the tag is no build, and may be read in a command substitution.
-  if [[ " $* " == *' --print-tag '* ]]; then
-    sh "${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}" "$@"
-    return
-  fi
+  for arg in "$@"; do
+    if [[ "${arg}" == --print-tag ]]; then
+      sh "${builder}" "$@"
+      return
+    fi
+  done
   _instance::log_name build '' "${@:--}"
   _instance::item_begin "${_INSTANCE_LOG_NAME}"
-  sh "${INSTANCE_BUILD_IMAGE:-${INSTANCE_TREE_DIR:?}/scripts/build-image.sh}" "$@" \
-    || status=$?
+  sh "${builder}" "$@" || status=$?
   _instance::item_end "${status}"
   return "${status}"
 }

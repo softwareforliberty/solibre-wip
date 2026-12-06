@@ -66,6 +66,15 @@ setup() {
   [[ -n "$(logged "exec ${container} ${sandbox} log \[[0-9: -]+\] ==> build [0-9]+\.[0-9]+ [0-9]+-[0-9]+ --quiet failed \([0-9]+ s\)$")" ]]
 }
 
+# Covers: step-log R4
+@test "a run that creates its checkout's instance logs nothing before its container runs" {
+  run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged 'create ')" ]]
+  [[ -z "$(logged 'exec .* log ')" ]]
+}
+
 # Covers: two-instances R17
 @test "the container's capabilities and profile come from its image's labels alone" {
   have_image "${FAKE_TAG}"
