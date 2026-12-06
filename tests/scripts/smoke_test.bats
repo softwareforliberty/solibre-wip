@@ -3317,6 +3317,10 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
 
 # Covers: desktop R55, R70
 @test "files browse waits between the two clicks of its double click, since a press within 25 ms of a release is a bounce to the input library" {
+  # A sleep that logs what it was asked for, then sleeps.
+  printf '#!/bin/sh\necho "$*" >>"${FAKE_DIR}/sleeps"\nexec %s "$@"\n' \
+    "$(command -v sleep)" >"${work}/bin/sleep"
+  chmod +x "${work}/bin/sleep"
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
@@ -3335,11 +3339,12 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
     { run = "" }
     END { if (found != "") { print found } }' "${fake}/qmp2.log")"
   [[ -n "${gap}" ]]
-  # The script sleeps 30 ms. The fake stamps each line as it reads it, so the
-  # stamps can differ from the sends by a few ms either way. Without the sleep
-  # the gap is about 14 ms and with it over 40 ms, so 30 ms, over libinput's
-  # 25 ms bounce timeout, fails without the sleep and does not flake.
-  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.03) }' || {
+  # The script sleeps 30 ms, over libinput's 25 ms bounce timeout: checked
+  # from the sleep's own argument, not from the clock.
+  grep -qx '0.030' "${fake}/sleeps"
+  # The fake stamps each line as it reads it, so the stamps are loose: without
+  # the sleep the gap is about 14 ms, so 20 ms only shows some wait happened.
+  awk -v g="${gap}" 'BEGIN { exit !(g >= 0.02) }' || {
     printf 'the second click came %s s after the first was released\n' "${gap}" >&2
     return 1
   }
