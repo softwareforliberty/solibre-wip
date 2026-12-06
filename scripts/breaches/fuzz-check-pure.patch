@@ -2,12 +2,9 @@ Rule: the fuzz runner check imports only pure modules and its core
 Fails with: ==> the fuzz runner check imports only pure modules and its core failed (
 Reads: scripts/check-lines.sh
 diff --git a/tools/fuzzcheck/check.py b/tools/fuzzcheck/check.py
-index 2f542285..96283417 100644
 --- a/tools/fuzzcheck/check.py
 +++ b/tools/fuzzcheck/check.py
-@@ -3,3 +3,5 @@
- It reaches the world only through the edges it is given, so it imports no module
- that does.
- """
-+
+@@ -7,2 +7,3 @@
+ from __future__ import annotations
 +import subprocess
+
