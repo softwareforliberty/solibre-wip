@@ -559,11 +559,8 @@ rule_allowed() {
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
-    # A comment anywhere, every line of the fuzz runner and its tests, the
-    # store's corpora module and its test for -merge=1, and, until
-    # fuzz-memory batch 3, entry 6 removes the old _fuzz-<harness> recipe
-    # (the breach this rule exists to stop) and the test that runs it, their
-    # -max_total_time lines.
+    # A comment anywhere, every line of the fuzz runner and its tests, and the
+    # store's corpora module and its test for -merge=1.
     fuzz-run)
       case "$2" in
         tools/fuzzcheck/* | */tools/fuzzcheck/* | tests/fuzzcheck/* | \
@@ -571,10 +568,6 @@ rule_allowed() {
         tools/store/corpora.py | */tools/store/corpora.py | \
           tests/store/test_corpora.py | */tests/store/test_corpora.py)
           printf '%s|-merge=1' "${COMMENT_LINE}"
-          ;;
-        Makefile | */Makefile | tests/scripts/fuzz.bats | \
-          */tests/scripts/fuzz.bats)
-          printf '%s|-max_total_time=' "${COMMENT_LINE}"
           ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac

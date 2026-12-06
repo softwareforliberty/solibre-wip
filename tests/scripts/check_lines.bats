@@ -2339,11 +2339,12 @@ AT_test "a name; with, a ls command (and mktemp)" {
 }
 
 # Covers: fuzz-memory R16
-@test "fuzz-run exempts the Makefile's old fuzz recipe until it goes" {
-  each_line_gives fuzz-run Makefile 0 \
-    "${tab}cd \$(FUZZ_OBJ) && ./\$(1) -max_total_time=\$(FUZZ_TIME) -timeout=10 corpus-\$(1)"
-  each_line_gives fuzz-run Makefile 1 "${tab}./x -runs=0 corpus" \
-    "${tab}./x -merge=1 a b"
+@test "fuzz-run exempts nothing in the Makefile or the fuzz tests: no recipe runs a harness" {
+  each_line_gives fuzz-run Makefile 1 \
+    "${tab}cd \$(FUZZ_OBJ) && ./\$(1) -max_total_time=\$(FUZZ_TIME) -timeout=10 corpus-\$(1)" \
+    "${tab}./x -runs=0 corpus" "${tab}./x -merge=1 a b"
+  each_line_gives fuzz-run tests/scripts/fuzz.bats 1 \
+    '  [[ "${output}" == *"-max_total_time=60 -timeout=10 "* ]]'
 }
 
 # Covers: fuzz-memory R10, R16

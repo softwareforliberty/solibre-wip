@@ -66,7 +66,9 @@ instance::step() {
     display*) [ -z "${DISPLAY_FAILS:-}" ] || return 1 ;;
     make*-s\ _udev-imports*) [ -z "${UDEV_IMPORTS_FAIL:-}" ] || return 1 ;;
     make*_lint-gui-check*) [ -z "${CXX_EDGES_FAIL:-}" ] || return 1 ;;
-    make*_fuzz*) [ -z "${FUZZ_FAILS:-}" ] || return 1 ;;
+    make*tools.fuzzcheck*)
+      printf '%s' "${FUZZ_OUT:-}"
+      [ -z "${FUZZ_FAILS:-}" ] || return 1 ;;
     make*-imports*) [ -z "${HELPER_IMPORTS_FAIL:-}" ] || return 1 ;;
     vendor*) [ -z "${PRISTINE_FAILS:-}" ] || return 1 ;;
   esac
@@ -86,6 +88,7 @@ CLI
 case "$*" in
   'rev-parse HEAD^{tree}') printf '%s\n' "${HEAD_TREE:-the-tree}" ;;
   'status --porcelain') printf '%s' "${PORCELAIN:-}" ;;
+  'rev-parse --short=12 HEAD') printf '%s\n' "${HEAD_COMMIT:-0123456789ab}" ;;
   *) printf '%s\n' "${BATS_FILES:-tests/scripts/a.bats}" ;;
 esac
 GIT
@@ -727,30 +730,50 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${status}" -eq 1 ]]
 }
 
-# Covers: display-core Q2
-@test "fuzz runs the Makefile's _fuzz in a make step" {
+# Covers: fuzz-memory R8, R3
+@test "fuzz runs the fuzz runner in one make step, with the store and the short commit" {
+  export HEAD_COMMIT=abc123def456
   audit_function fuzz
   [[ "${status}" -eq 0 ]]
   run steps 'make'
-  [[ "${output}" == "step make -- make -s _fuzz " ]]
+  [[ "${output}" == "step make -- /opt/solibre-python/bin/python -m tools.fuzzcheck --store /store --commit abc123def456 " ]]
 }
 
-# Covers: two-instances R48
-@test "fuzz passes FUZZ_TIME to the make step when it is set" {
-  export FUZZ_TIME=10
+# Covers: fuzz-memory R8
+@test "fuzz passes each fuzz setting that is set, by --env, and no other" {
+  export FUZZ_ALL=1 FUZZ_BUDGET=300 FUZZ_TIME=10
   audit_function fuzz
   [[ "${status}" -eq 0 ]]
   run steps 'make'
-  [[ "${output}" == "step make -- make -s _fuzz FUZZ_TIME=10 " ]]
+  [[ "${output}" == "step make --env FUZZ_ALL=1 --env FUZZ_BUDGET=300 --env FUZZ_TIME=10 -- "* ]]
+  unset FUZZ_ALL FUZZ_TIME
+  audit_function fuzz
+  run steps 'make'
+  [[ "${lines[1]}" == "step make --env FUZZ_BUDGET=300 -- "* ]]
 }
 
-# Covers: two-instances R48
-@test "fuzz leaves the Makefile's FUZZ_TIME alone when it is empty" {
-  export FUZZ_TIME=
+# Covers: fuzz-memory R8, R7
+@test "fuzz leaves out a setting that is empty, which the runner reads as unset" {
+  export FUZZ_TIME='' FUZZ_ALL=''
   audit_function fuzz
   [[ "${status}" -eq 0 ]]
   run steps 'make'
-  [[ "${output}" == "step make -- make -s _fuzz " ]]
+  [[ "${output}" == "step make -- /opt/"* ]]
+}
+
+# Covers: fuzz-memory R18
+@test "fuzz puts the runner's result lines in the audit's results" {
+  export FUZZ_OUT=$'fuzz_a: replayed 3 inputs, unchanged since it passed at abc\n'
+  audit_function fuzz
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "fuzz_a: replayed 3 inputs, unchanged since it passed at abc" ]]
+}
+
+# Covers: fuzz-memory R16
+@test "fuzz makes no other step: the Makefile runs no harness" {
+  audit_function fuzz
+  run grep -c '^step' "${LOG}"
+  [[ "${output}" -eq 1 ]]
 }
 
 # Covers: display-core Q2

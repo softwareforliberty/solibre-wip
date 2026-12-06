@@ -2833,12 +2833,12 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # Placed after the native libraries it links: a harness reads its archives
     # when it is defined, so the native Unicode ones must be defined first.
     # Each harness is compiled with Clang's fuzzer instrumentation and the
-    # sanitizers, linked with the driver's libFuzzer archive, and run for
-    # FUZZ_TIME seconds from a fresh copy of its committed corpus. The archive
-    # is built against libstdc++, so the GNU C++ library comes after it: with
+    # sanitizers and linked with the driver's libFuzzer archive. The archive is
+    # built against libstdc++, so the GNU C++ library comes after it: with
     # -fsanitize=fuzzer alone the link against libc++ fails with undefined
-    # std::__cxx11 symbols. Only the audit runs it (the private goal _fuzz).
-    FUZZ_TIME    ?= 60
+    # std::__cxx11 symbols. Nothing here runs a harness: the audit's fuzz
+    # runner (tools/fuzzcheck) builds them through _fuzz-programs and lists them
+    # through _print-fuzz-harnesses.
     FUZZ_OBJ     := $(OBJ)/fuzz
     FUZZ_ARCH    := $(shell uname -m)
     FUZZ_RUNTIME  = $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
@@ -2871,13 +2871,6 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 	$$(call program_link,$$@,$(FUZZ_OBJ)/$(1)) $(TEST_CXX) $(FUZZ_FLAGS) $$($(1)_UNITS) \
 		$$($(1)_ARCHIVES) -fsanitize=address,undefined $(TEST_CXX_LINK) \
 		$(FUZZ_RUNTIME) $(FUZZ_STDCXX)
-
-    .PHONY: _fuzz-$(1)
-    _fuzz-$(1): $$(call stamped,fuzz-$(1)).key
-	rm -rf $(FUZZ_OBJ)/corpus-$(1)
-	mkdir -p $(FUZZ_OBJ)/corpus-$(1)
-	cp tests/$(strip $(4))/fuzz/corpus/$(1)/* $(FUZZ_OBJ)/corpus-$(1)/
-	cd $(FUZZ_OBJ) && ./$(1) -max_total_time=$(FUZZ_TIME) -timeout=10 corpus-$(1)
 
     # The fuzz runner builds every harness with `make -k _fuzz-programs`: a
     # harness whose link succeeds adds its name to the file FUZZ_BUILT names.
@@ -2975,12 +2968,6 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -Isrc/$(DISPLAY_BUNDLE) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
         src/$(TOOLKIT_BUNDLE)/core/icons.h src/$(TOOLKIT_BUNDLE)/core/ports.h \
         $(PROTOGEN_DIR)/app.h))
-
-    .PHONY: _fuzz
-    _fuzz: $(addprefix _fuzz-fuzz_,$(CODEC_FUZZERS)) _fuzz-fuzz_devices_open_path \
-        _fuzz-fuzz_property_values _fuzz-fuzz_text_layout \
-        _fuzz-fuzz_parse _fuzz-fuzz_kdl_round_trip \
-        _fuzz-fuzz_client_message _fuzz-fuzz_manifest _fuzz-fuzz_icon
 
     # The harnesses, in the order they run: both goals below use this one list.
     FUZZ_HARNESSES := $(addprefix fuzz_,$(CODEC_FUZZERS)) fuzz_devices_open_path \

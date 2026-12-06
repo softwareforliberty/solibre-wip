@@ -301,18 +301,24 @@ cxx_edges() {
   instance::step make -- make -s _lint-gui-check _lint-display
 }
 
-# Runs the libFuzzer harnesses over the six generated decoders, the helper's
-# path check and the KDL parser (Q2), 60 seconds each: the Makefile's
-# private goal builds them with the fuzzer's instrumentation and runs each from
-# a fresh copy of its corpus, in a make step with the vendor folders the native
-# C++ runtime's stamps read. A FUZZ_TIME in the environment, which a step
-# doesn't inherit, sets the seconds each runs (R48).
+# Runs the fuzz check (fuzz-memory): tools/fuzzcheck builds the Makefile's
+# harnesses, explores those whose pass key changed and replays the rest, and
+# merges what it finds into the store's fuzz corpora. It is one make step,
+# which has the store writable and the vendor folders the native C++ runtime's
+# stamps read; the step doesn't inherit the environment, so each fuzz setting
+# that is set and not empty goes in by --env (R8). The commit audited is the
+# short hash, read here since a child worktree's .git names a folder the step
+# can't see. The runner's result lines, one for each harness, are the check's.
 # Globals:
-#   FUZZ_TIME (optional), whole seconds per harness
+#   FUZZ_ALL, FUZZ_BUDGET, FUZZ_TIME (optional), the runner's settings
 fuzz() {
-  local time=()
-  [[ -z "${FUZZ_TIME:-}" ]] || time=("FUZZ_TIME=${FUZZ_TIME}")
-  instance::step make -- make -s _fuzz "${time[@]}"
+  local env=() name commit
+  for name in FUZZ_ALL FUZZ_BUDGET FUZZ_TIME; do
+    [[ -z "${!name:-}" ]] || env+=(--env "${name}=${!name}")
+  done
+  commit="$(git rev-parse --short=12 HEAD)" || return
+  instance::step make ${env[@]+"${env[@]}"} -- "${VENV}/python" -m tools.fuzzcheck \
+    --store "${STORE}" --commit "${commit}" >>"${RESULTS}"
 }
 
 # R7: every vendor source is still the pinned release, after a full build.
