@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1516,6 +1517,74 @@ void TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline() {
   Expect(rig.output.Count("app area-edited") >= 1);
 }
 
+// ----- A text area's bounds through the worker (text-editor R11, R45).
+
+// A text of `bytes` bytes of the same line over and over.
+std::shared_ptr<const std::string> RepeatedLines(std::size_t bytes) {
+  const std::string line = "the quick brown fox jumps over the lazy dog\n";
+  std::string text;
+  text.reserve(bytes);
+  while (text.size() + line.size() <= bytes) {
+    text += line;
+  }
+  return std::make_shared<const std::string>(std::move(text));
+}
+
+void SendKeyEvent(Rig &rig, std::uint32_t keysym, const std::string &text) {
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, false}).has_value());
+}
+
+// The bytes shaped for the same keys, presses, scrolls and frames over a text
+// of `bytes` bytes, with the app's connection full throughout.
+std::size_t ShapedForTheSameEvents(std::size_t bytes) {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaTextShared(RepeatedLines(bytes));
+  Apply(rig.worker, SetAreaTextOf(0));
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  FocusAndForget(rig);
+  rig.output.SetAppRoom(0);
+  rig.output.ForgetShaped();
+  // Typing, a press, a scroll with the pointer over the area, and undo.
+  SendKeyEvent(rig, 0x61, "a");
+  SendKeyEvent(rig, 0x62, "b");
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 30 * 256, 10 * 256,
+                                     1000})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 30 * 256, 10 * 256,
+                                     2000})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Scroll{1, worker::ScrollSource::kWheel, 0, -240,
+                                    false})
+             .has_value());
+  rig.output.Advance(300'000);
+  rig.worker.OnTime();
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
+  SendKeyEvent(rig, 0x7a, "");
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", false}).has_value());
+  rig.output.Advance(300'000);
+  rig.worker.OnTime();
+  return rig.output.ShapedBytes();
+}
+
+// Covers: text-editor R11, R45: typing, presses, scrolls and undo go on while
+// the app's connection is full, and what is laid out and shaped for them is
+// the same in a text of 1 MiB and one of 128 MiB.
+void TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB() {
+  const std::size_t small = ShapedForTheSameEvents(std::size_t{1} << 20);
+  const std::size_t large = ShapedForTheSameEvents(std::size_t{128} << 20);
+  Expect(small > 0);
+  Expect(small == large);
+}
+
 void TestADestroyedWindowIsGoneAndItsBuffersAreDropped() {
   Rig rig;
   MakeWindow(rig.worker);
@@ -2255,6 +2324,7 @@ int main() {
   TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited();
   TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder();
   TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline();
+  TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB();
   TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
   TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
   TestABufferThePortCannotMakeEndsTheWorker();

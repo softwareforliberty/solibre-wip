@@ -1750,10 +1750,43 @@ void TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled() {
   }
 }
 
+// Covers: text-editor R45: as paragraphs are laid and an estimate is replaced
+// by a measured height, the shown text moves only when the area scrolls.
+void TestTheShownTextMovesOnlyWhenTheAreaScrolls() {
+  Rig rig;
+  AddArea(rig);
+  std::string lines;
+  for (int i = 0; i < 2000; ++i) {
+    lines += "line " + std::to_string(i) + " of the text\n";
+  }
+  SetAreaTextOf(rig, lines);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 30,
+          30);
+  std::int64_t now = kNow;
+  for (int notch = 0; notch < 30; ++notch) {
+    ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, now);
+    now += 400 * kMs;
+    (void)rig.Frame(now);
+    const std::vector<solibre::display::AreaLineShown> before =
+        Resolved(rig, 5).area_lines;
+    now += 400 * kMs;
+    (void)rig.Frame(now);
+    const std::vector<solibre::display::AreaLineShown> after =
+        Resolved(rig, 5).area_lines;
+    Expect(!before.empty() && before.size() == after.size());
+    for (std::size_t i = 0; i < before.size() && i < after.size(); ++i) {
+      Expect(before.at(i).origin.y == after.at(i).origin.y);
+    }
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheShownTextMovesOnlyWhenTheAreaScrolls();
   TestTextTypedInAFocusedAreaIsAnEditOfItsText();
   TestTheShownLinesAreTheParagraphsOfTheText();
   TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere();

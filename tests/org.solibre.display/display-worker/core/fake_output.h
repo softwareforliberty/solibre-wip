@@ -189,12 +189,30 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (taken.bytes == 0) {
       return MappedText{};
     }
-    auto keeper = std::make_shared<const std::string>(area_text_);
-    const std::string_view bytes(*keeper);
-    return MappedText{std::move(keeper), bytes};
+    const std::string_view bytes(*area_text_);
+    return MappedText{area_text_, bytes};
   }
-  /// The text the next `MapAreaText`s give, whatever the memfd holds.
-  void SayAreaText(std::string text) { area_text_ = std::move(text); }
+  /// The text the next `MapAreaText`s give, whatever the memfd holds, which
+  /// they share and never copy.
+  void SayAreaText(std::string text) {
+    area_text_ = std::make_shared<const std::string>(std::move(text));
+  }
+  void SayAreaTextShared(std::shared_ptr<const std::string> text) {
+    area_text_ = std::move(text);
+  }
+  /// The bytes of text the shaper has been asked to shape, by `Shape` and by
+  /// `ShapeRun`, since it was last forgotten.
+  [[nodiscard]] std::size_t ShapedBytes() const {
+    std::size_t bytes = 0;
+    for (const auto &call : fake_shaper_.Calls()) {
+      bytes += call.second.size();
+    }
+    for (const auto &call : fake_shaper_.RunCalls()) {
+      bytes += call.text.size();
+    }
+    return bytes;
+  }
+  void ForgetShaped() { fake_shaper_.ForgetCalls(); }
   /// Makes `MapAreaText` refuse, as a memfd that isn't sealed.
   void RefuseAreaText(std::string problem) {
     area_text_problem_ = std::move(problem);
@@ -483,7 +501,8 @@ class FakeWorkerOutput final : public WorkerOutput {
 
   std::vector<std::string> log_;
   std::string text_ = SampleThemeText();
-  std::string area_text_;
+  std::shared_ptr<const std::string> area_text_ =
+      std::make_shared<const std::string>();
   std::string area_text_problem_;
   std::vector<TakenEdit> edited_;
   int seals_ = 0;
