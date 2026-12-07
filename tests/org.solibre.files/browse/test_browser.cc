@@ -1,4 +1,4 @@
-// Covers: desktop R54, R55, R56, R73
+// Covers: desktop R54, R55, R56, R73; text-editor R17
 //
 // One Files window's folder, history and selection: clicks with their counts,
 // keys, the sidebar's places, Back and Forward, the home folder as the top, and
@@ -24,6 +24,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::files::Activation;
 using solibre::files::Browser;
 using solibre::files::Entry;
 using solibre::files::Kind;
@@ -194,9 +195,9 @@ void TestAClickSelectsARow() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kATxt, 1));
+  Expect(!browser.Click(kATxt, 1).Shown());
   Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
-  Expect(!browser.Click(kPics, 1));
+  Expect(!browser.Click(kPics, 1).Shown());
   Expect(browser.Selected() == std::optional<std::size_t>(kPics));
 }
 
@@ -204,8 +205,8 @@ void TestAClickOfCount2OpensAFolderAndAddsItToTheHistory() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 1));
-  Expect(browser.Click(kDocs, 2));
+  Expect(!browser.Click(kDocs, 1).Shown());
+  Expect(browser.Click(kDocs, 2).Shown());
 
   Expect(browser.Path() == kHome + "/docs");
   Expect(NamesOf(browser) == Names{"deep", "x.txt"});
@@ -218,8 +219,8 @@ void TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 1));
-  Expect(!browser.Click(kDocs, 1));
+  Expect(!browser.Click(kDocs, 1).Shown());
+  Expect(!browser.Click(kDocs, 1).Shown());
 
   Expect(browser.Path() == kHome);
   Expect(browser.Selected() == std::optional<std::size_t>(kDocs));
@@ -229,8 +230,8 @@ void TestAClickOfAnotherCountOnlySelects() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 3));
-  Expect(!browser.Click(kDocs, 0));
+  Expect(!browser.Click(kDocs, 3).Shown());
+  Expect(!browser.Click(kDocs, 0).Shown());
 
   Expect(browser.Path() == kHome);
   Expect(browser.Selected() == std::optional<std::size_t>(kDocs));
@@ -240,22 +241,114 @@ void TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kDocs, 1));
-  Expect(browser.Click(kPics, 2));
+  Expect(!browser.Click(kDocs, 1).Shown());
+  Expect(browser.Click(kPics, 2).Shown());
 
   Expect(browser.Path() == kHome + "/pics");
 }
 
-void TestADocumentIsNotOpenedByTwoClicks() {
+void TestADocumentIsNotShownByTwoClicksButActivatedByTheSecond() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Click(kATxt, 1));
-  Expect(!browser.Click(kATxt, 2));
+  const Activation first = browser.Click(kATxt, 1);
+  const Activation second = browser.Click(kATxt, 2);
 
+  Expect(first.kind == Activation::Kind::kNone && first.path.empty());
+  Expect(second.kind == Activation::Kind::kDocument);
+  Expect(second.path == kHome + "/a.txt");
+  Expect(!second.Shown());
   Expect(browser.Path() == kHome);
   Expect(!browser.CanGoBack());
   Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
+}
+
+void TestAFolderActivationIsShownAndHasNoPath() {
+  Tree source;
+  Browser browser(kHome, source);
+  browser.Click(kDocs, 1);
+
+  const Activation opened = browser.Click(kDocs, 2);
+
+  Expect(opened.kind == Activation::Kind::kFolderShown);
+  Expect(opened.Shown() && opened.path.empty());
+}
+
+void TestACountOfOneOnTheSelectedDocumentOnlySelectsIt() {
+  Tree source;
+  Browser browser(kHome, source);
+
+  Expect(browser.Click(kATxt, 1).kind == Activation::Kind::kNone);
+  Expect(browser.Click(kATxt, 1).kind == Activation::Kind::kNone);
+  Expect(browser.Click(kATxt, 3).kind == Activation::Kind::kNone);
+}
+
+void TestEnterOnTheSelectedDocumentGivesItsPath() {
+  Tree source;
+  Browser browser(kHome, source);
+  browser.Click(kATxt, 1);
+
+  const Activation entered = browser.Enter();
+
+  Expect(entered.kind == Activation::Kind::kDocument);
+  Expect(entered.path == kHome + "/a.txt");
+  Expect(browser.Path() == kHome);
+}
+
+void TestALinkOrOtherRowIsNeverActivated() {
+  Tree source;
+  source.Set(kHome + "/pics",
+             {Entry{"ln", Kind::kLink, 0}, Entry{"pipe", Kind::kOther, 0}});
+  Browser browser(kHome, source);
+  OpenByClicks(browser, kPics);
+
+  for (const std::size_t row : {std::size_t{0}, std::size_t{1}}) {
+    Expect(browser.Click(row, 1).kind == Activation::Kind::kNone);
+    Expect(browser.Click(row, 2).kind == Activation::Kind::kNone);
+    Expect(browser.Enter().kind == Activation::Kind::kNone);
+  }
+}
+
+// The test is of the joined path: a name that isn't valid UTF-8 gives none,
+// and so does a valid name in a folder whose own name isn't.
+void TestAPathThatIsNotValidUtf8IsNeverActivated() {
+  Tree source;
+  source.Set(kHome + "/pics",
+             {Document("bad\xff.txt"), Document("good-\xc3\xa9.txt"),
+              Folder("d\xc3\x28")});
+  source.Set(kHome + "/pics/d\xc3\x28", {Document("fine.txt")});
+  Browser browser(kHome, source);
+  OpenByClicks(browser, kPics);
+  const std::vector<Row> &rows = browser.Rows();
+  const auto find = [&rows](const std::string &name) {
+    return static_cast<std::size_t>(std::ranges::find(rows, name, &Row::name) -
+                                    rows.begin());
+  };
+
+  const std::size_t bad = find("bad\xff.txt");
+  browser.Click(bad, 1);
+  Expect(browser.Click(bad, 2).kind == Activation::Kind::kNone);
+  Expect(browser.Enter().kind == Activation::Kind::kNone);
+
+  const std::size_t good = find("good-\xc3\xa9.txt");
+  browser.Click(good, 1);
+  const Activation activation = browser.Click(good, 2);
+  Expect(activation.kind == Activation::Kind::kDocument);
+  Expect(activation.path == kHome + "/pics/good-\xc3\xa9.txt");
+
+  OpenByClicks(browser, find("d\xc3\x28"));
+  Expect(browser.Path() == kHome + "/pics/d\xc3\x28");
+  browser.Click(0, 1);
+  Expect(browser.Click(0, 2).kind == Activation::Kind::kNone);
+  Expect(browser.Enter().kind == Activation::Kind::kNone);
+}
+
+void TestARowPastTheListIsNeverActivated() {
+  Tree source;
+  Browser browser(kHome, source);
+
+  Expect(browser.Click(99, 2).kind == Activation::Kind::kNone);
+  Expect(browser.Enter().kind == Activation::Kind::kNone);
 }
 
 void TestAClickOnNoRowChangesNothing() {
@@ -263,8 +356,8 @@ void TestAClickOnNoRowChangesNothing() {
   Browser browser(kHome, source);
   browser.Click(kATxt, 1);
 
-  Expect(!browser.Click(99, 1));
-  Expect(!browser.Click(99, 2));
+  Expect(!browser.Click(99, 1).Shown());
+  Expect(!browser.Click(99, 2).Shown());
 
   Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
 }
@@ -274,7 +367,7 @@ void TestEnterOpensTheSelectedFolder() {
   Browser browser(kHome, source);
   browser.Click(kPics, 1);
 
-  Expect(browser.Enter());
+  Expect(browser.Enter().Shown());
 
   Expect(browser.Path() == kHome + "/pics");
   Expect(browser.CanGoBack());
@@ -284,9 +377,9 @@ void TestEnterOnADocumentOrWithNoSelectionDoesNothing() {
   Tree source;
   Browser browser(kHome, source);
 
-  Expect(!browser.Enter());
+  Expect(!browser.Enter().Shown());
   browser.Click(kATxt, 1);
-  Expect(!browser.Enter());
+  Expect(!browser.Enter().Shown());
 
   Expect(browser.Path() == kHome);
   Expect(!browser.CanGoBack());
@@ -341,7 +434,7 @@ void TestTheRowOfMoreItemsIsNeverSelected() {
   Browser browser(kHome, source);
   Expect(browser.Rows().size() == 10001);
 
-  Expect(!browser.Click(10000, 1));
+  Expect(!browser.Click(10000, 1).Shown());
   Expect(!browser.Selected());
   Expect(browser.Up());
   Expect(browser.Selected() == std::optional<std::size_t>(9999));
@@ -553,7 +646,13 @@ int main() {
   TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain();
   TestAClickOfAnotherCountOnlySelects();
   TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected();
-  TestADocumentIsNotOpenedByTwoClicks();
+  TestADocumentIsNotShownByTwoClicksButActivatedByTheSecond();
+  TestAFolderActivationIsShownAndHasNoPath();
+  TestACountOfOneOnTheSelectedDocumentOnlySelectsIt();
+  TestEnterOnTheSelectedDocumentGivesItsPath();
+  TestALinkOrOtherRowIsNeverActivated();
+  TestAPathThatIsNotValidUtf8IsNeverActivated();
+  TestARowPastTheListIsNeverActivated();
   TestAClickOnNoRowChangesNothing();
   TestEnterOpensTheSelectedFolder();
   TestEnterOnADocumentOrWithNoSelectionDoesNothing();

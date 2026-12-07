@@ -22,6 +22,24 @@ inline constexpr std::size_t kPlaces = 7;
 /// the last one.
 [[nodiscard]] std::string PlaceName(std::size_t place);
 
+/// What a click or Enter on a row did (desktop R55, text-editor R17).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Activation {
+  enum class Kind : std::uint8_t {
+    kNone,         ///< Nothing but, at most, the selection.
+    kFolderShown,  ///< A folder was opened: the listing is another.
+    kDocument      ///< A document was asked for: `path` is its path.
+  };
+
+  Kind kind = Kind::kNone;
+  /// The document's path, valid UTF-8, when `kind` is `kDocument`.
+  std::string path;
+
+  /// Whether a folder was opened.
+  [[nodiscard]] bool Shown() const { return kind == Kind::kFolderShown; }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 class Browser {
  public:
   /// A browser on the home folder `home`, which it never goes above, showing
@@ -52,12 +70,13 @@ class Browser {
   [[nodiscard]] std::optional<std::size_t> Place() const;
 
   /// A click on a row, with its click count (desktop R73): selects it, and
-  /// the second of a double click, a count of 2, opens it if it is a folder.
-  /// Whether a folder was opened. A row past the list's end, and the row of
-  /// more items, are not clicked.
-  bool Click(std::size_t row, std::uint32_t count);
-  /// Enter: opens the selected folder. Whether a folder was opened.
-  bool Enter();
+  /// the second of a double click, a count of 2, opens it if it is a folder,
+  /// or gives the path of a document. A link or other row, a document whose
+  /// joined path isn't valid UTF-8, a row past the list's end and the row of
+  /// more items give nothing.
+  Activation Click(std::size_t row, std::uint32_t count);
+  /// Enter: as the second of a double click, on the selected row.
+  Activation Enter();
   /// Up and Down move the selection one row; Down with none selects the first
   /// row and Up the last, and each does nothing at its end. Whether the
   /// selection changed.

@@ -403,7 +403,7 @@ void FilesWindow::RowClicked(const std::shared_ptr<ListRecord> &record,
       record->listing != browser_.Shown()) {
     return;
   }
-  if (browser_.Click(at, count)) {
+  if (browser_.Click(at, count).Shown()) {
     RefreshAfter();
     return;
   }
@@ -442,7 +442,7 @@ void FilesWindow::OnKey(const toolkit::Key &key) {
   } else if (key.keysym == kDown) {
     static_cast<void>(browser_.Down());
   } else if (key.keysym == kReturn) {
-    if (browser_.Enter()) {
+    if (browser_.Enter().Shown()) {
       RefreshAfter();
     }
     return;

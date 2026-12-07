@@ -97,20 +97,30 @@ std::size_t Browser::Selectable() const {
   return !rows.empty() && rows.back().more ? rows.size() - 1 : rows.size();
 }
 
-bool Browser::Click(std::size_t row, std::uint32_t count) {
+Activation Browser::Click(std::size_t row, std::uint32_t count) {
   if (row >= Selectable()) {
-    return false;
+    return {};
   }
   selected_ = row;
-  return count == kOpeningClick && Enter();
+  return count == kOpeningClick ? Enter() : Activation{};
 }
 
-bool Browser::Enter() {
-  if (!selected_ || Rows()[*selected_].kind != Kind::kFolder) {
-    return false;
+Activation Browser::Enter() {
+  if (!selected_) {
+    return {};
   }
-  Show(Joined(Path(), Rows()[*selected_].name));
-  return true;
+  const Row &row = Rows()[*selected_];
+  std::string path = Joined(Path(), row.name);
+  if (row.kind == Kind::kFolder) {
+    Show(std::move(path));
+    return {.kind = Activation::Kind::kFolderShown, .path = {}};
+  }
+  // The whole path is tested, since the folders above the name may not be
+  // valid UTF-8 either.
+  if (row.kind == Kind::kDocument && Printable(path) == path) {
+    return {.kind = Activation::Kind::kDocument, .path = std::move(path)};
+  }
+  return {};
 }
 
 bool Browser::Up() {
