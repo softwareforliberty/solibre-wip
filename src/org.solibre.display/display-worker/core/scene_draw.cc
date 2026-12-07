@@ -60,6 +60,24 @@ void DrawText(DrawList &list, const ResolvedNode &node) {
   }
 }
 
+// The shown lines of a text area, each run from its place on the line's
+// baseline, which is the line's ascender below its top.
+void DrawAreaText(DrawList &list, const ResolvedNode &node) {
+  if (node.colour.alpha == 0) {
+    return;
+  }
+  for (const AreaLineShown &shown : node.area_lines) {
+    const TextLine &line = shown.layout->lines.at(shown.index);
+    for (const PlacedRun &placed : line.runs) {
+      list.emplace_back(DrawGlyphs{
+          placed.run,
+          {shown.origin.x + line.x + placed.x, shown.origin.y + line.ascender},
+          node.colour,
+          node.child_clip});
+    }
+  }
+}
+
 void DrawSurface(DrawList &list, const ResolvedNode &node) {
   if (node.pixels == nullptr) {
     return;
@@ -153,10 +171,15 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
       DrawBox(list, node);
       DrawPlaceholders(list, node);
       break;
+    case NodeKind::kTextArea:
+      DrawBox(list, node);
+      DrawSelection(list, node);
+      DrawAreaText(list, node);
+      DrawCaret(list, node);
+      break;
     case NodeKind::kBox:
     case NodeKind::kButton:
     case NodeKind::kScroll:
-    case NodeKind::kTextArea:
       DrawBox(list, node);
       break;
   }

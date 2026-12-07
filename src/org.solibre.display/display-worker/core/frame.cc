@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "area_layout.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -79,14 +80,14 @@ Colour WithOpacity(Colour colour, std::uint8_t opacity) {
 // Whether a node's children are always clipped to its box.
 bool AlwaysClips(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kField;
+         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea;
 }
 
 // Whether the node is a control, whose states its colours and its contents'
 // follow (R20).
 bool IsControl(const Node &node) {
   return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
-         node.kind == NodeKind::kList;
+         node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList;
 }
 
 // How a node's colours follow the innermost control it is or lies inside:
@@ -117,7 +118,8 @@ constexpr double kBarThumbInset = 2.0;
 constexpr int kThumbSlot = 3;
 
 bool Scrolls(const Node &node) {
-  return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList;
+  return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
+         node.kind == NodeKind::kTextArea;
 }
 
 // Resolves the nodes of one frame, in tree order, so that a node's parent is
@@ -182,6 +184,8 @@ class Resolver {
       out.enabled = button->enabled;
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.enabled = field->enabled;
+    } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
+      out.enabled = area->enabled;
     }
   }
 
@@ -225,6 +229,8 @@ class Resolver {
       ResolveText(*text, out);
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       ResolveField(*field, out);
+    } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
+      ResolveArea(*area, out);
     } else if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
       out.pixels = surface->pixels;
       out.pixel_width = surface->pixel_width;
@@ -273,7 +279,8 @@ class Resolver {
   // shows (R72), or the indicator while that shows (R40).
   void ResolveScrollParts(NodeId id, const ScrollShown &scroll,
                           ResolvedNode &out) const {
-    const std::optional<double> content = inputs_->layout->ContentHeight(id);
+    const std::optional<double> content =
+        scroll.content ? scroll.content : inputs_->layout->ContentHeight(id);
     if (!content || *content <= out.box.height) {
       return;
     }
@@ -353,6 +360,8 @@ class Resolver {
       look.states.disabled = look.states.disabled || !button->enabled;
     } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       look.states.disabled = look.states.disabled || !field->enabled;
+    } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
+      look.states.disabled = look.states.disabled || !area->enabled;
     }
     look.moves = node.kind != NodeKind::kList;
     return look;
@@ -513,6 +522,100 @@ class Resolver {
     if (out.text != nullptr) {
       out.text_origin = origin;
     }
+  }
+
+  // A text area: its text colour, and the lines, selection and caret the area
+  // shows between its paddings (R2, R7, R28, R29).
+  void ResolveArea(const AreaProps &props, ResolvedNode &out) const {
+    out.colour = WithOpacity(
+        ColourOf(out.id, Property::kColour, kColourSlot, props.colour),
+        out.opacity);
+    if (inputs_->areas == nullptr || !*inputs_->areas) {
+      return;
+    }
+    const Theme &theme = *inputs_->theme;
+    const Container &container = props.container;
+    const double left = ResolveSpacing(theme, container.padding.left);
+    const double right = ResolveSpacing(theme, container.padding.right);
+    const double top = ResolveSpacing(theme, container.padding.top);
+    const double bottom = ResolveSpacing(theme, container.padding.bottom);
+    const double inner_width = std::max(0.0, out.box.width - left - right);
+    const double inner_height = std::max(0.0, out.box.height - top - bottom);
+    const auto view =
+        (*inputs_->areas)(out.id, inner_width * scale_, inner_height * scale_);
+    if (!view) {
+      return;
+    }
+    const PointF origin{Clamped((out.box.x + left) * scale_),
+                        Clamped((out.box.y + top) * scale_ - view->offset)};
+    for (const AreaLine &line : view->lines) {
+      out.area_lines.push_back(
+          {line.layout, line.index, {origin.x, Clamped(origin.y + line.top)}});
+    }
+    ResolveAreaEditing(*view, origin, out);
+  }
+
+  // A text area's selection, one box on each line it covers, and its caret.
+  void ResolveAreaEditing(const AreaView &view, const PointF &origin,
+                          ResolvedNode &out) const {
+    const Theme &theme = *inputs_->theme;
+    if (view.selection) {
+      out.selection_colour =
+          WithOpacity(ResolveColour(theme, inputs_->variant, "field.selection"),
+                      out.opacity);
+      for (const AreaLine &line : view.lines) {
+        ResolveLineSelection(*view.selection, line, origin, out);
+      }
+    }
+    if (view.caret && look_.states.focus && view.caret_shown) {
+      out.caret_colour = WithOpacity(
+          ResolveColour(theme, inputs_->variant, "field.caret"), out.opacity);
+      const int width = std::max(1, Saturate(scale_));
+      const int x = std::min(Saturate(origin.x + view.caret->x),
+                             out.child_clip.Right() - width);
+      out.caret =
+          Intersect(PixelRect{x, Saturate(origin.y + view.caret->top), width,
+                              std::max(1, Saturate(view.caret->height))},
+                    out.child_clip);
+    }
+  }
+
+  // The boxes of the graphemes of one line inside `range`, joined where they
+  // touch.
+  static void ResolveLineSelection(
+      const std::pair<std::size_t, std::size_t> &range, const AreaLine &line,
+      const PointF &origin, ResolvedNode &out) {
+    const TextLayout &layout = *line.layout;
+    const int top = Saturate(origin.y + line.top);
+    const int height = std::max(1, Saturate(line.Line().height));
+    std::optional<PixelRect> run;
+    const auto flush = [&] {
+      if (run) {
+        const PixelRect cut = Intersect(*run, out.child_clip);
+        if (!cut.Empty()) {
+          out.selection.push_back(cut);
+        }
+        run.reset();
+      }
+    };
+    for (std::size_t i = 0; i + 1 < layout.stops.size(); ++i) {
+      const CaretStop &from = layout.stops.at(i);
+      const CaretStop &to = layout.stops.at(i + 1);
+      if (from.line != line.index || to.line != line.index ||
+          from.byte + line.base < range.first ||
+          to.byte + line.base > range.second) {
+        continue;
+      }
+      const int begin = Saturate(origin.x + std::min(from.x, to.x));
+      const int end = Saturate(origin.x + std::max(from.x, to.x));
+      if (run && begin <= run->Right()) {
+        run->width = std::max(run->width, end - run->x);
+      } else {
+        flush();
+        run = PixelRect{begin, top, std::max(0, end - begin), height};
+      }
+    }
+    flush();
   }
 
   // A field's selection and caret, from where its text is drawn (R28, R29).

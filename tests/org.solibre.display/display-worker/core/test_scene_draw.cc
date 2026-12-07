@@ -25,6 +25,7 @@
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
+#include "drawing/glyphs.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "placed.h"
@@ -746,10 +747,73 @@ void TestAFieldWithNoSelectionOrCaretDrawsNeither() {
   Expect(list.size() == 2);
 }
 
+// A text area of 100 by 40 at (20, 10) with a fill, two shown lines of one
+// run each, a selection box and a caret.
+ResolvedFrame FrameWithATextArea() {
+  ResolvedFrame frame;
+  frame.content = {0, 0, 200, 100};
+  ResolvedNode area;
+  area.id = 1;
+  area.kind = NodeKind::kTextArea;
+  area.device = {20, 10, 100, 40};
+  area.clip = frame.content;
+  area.visible = area.device;
+  area.child_clip = area.device;
+  area.fill = LightToken(3);
+  area.colour = LightToken(4);
+  for (const double top : {14.0, 30.0}) {
+    auto layout = std::make_shared<solibre::display::TextLayout>();
+    solibre::display::TextLine line;
+    line.ascender = 12;
+    line.height = 16;
+    line.x = 2;
+    line.runs.push_back({3, std::make_shared<solibre::display::GlyphRun>()});
+    layout->lines.push_back(line);
+    area.area_lines.push_back({layout, 0, {24, top}});
+  }
+  area.selection = {{30, 14, 20, 16}};
+  area.selection_colour = LightToken(5);
+  area.caret = {50, 14, 1, 16};
+  area.caret_colour = LightToken(6);
+  frame.nodes = {area};
+  return frame;
+}
+
+// Covers: text-editor R2, R28, R29
+void TestATextAreaDrawsItsBoxSelectionLinesAndCaretInThatOrder() {
+  const ResolvedFrame frame = FrameWithATextArea();
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 6);
+  Expect(At<FillRoundedRect>(list, 1).colour == LightToken(3));
+  Expect(At<FillRect>(list, 2).colour == LightToken(5));
+  const auto &first = At<DrawGlyphs>(list, 3);
+  // The line's left and the run's, from the place of the line, and the
+  // baseline the ascender below its top.
+  Expect(first.origin.x == 24 + 2 + 3);
+  Expect(first.origin.y == 14 + 12);
+  Expect(first.colour == LightToken(4));
+  Expect(first.clip == frame.nodes.at(0).child_clip);
+  Expect(At<DrawGlyphs>(list, 4).origin.y == 30 + 12);
+  Expect(At<FillRect>(list, 5).colour == LightToken(6));
+}
+
+void TestATextAreaWithNoLinesSelectionOrCaretDrawsItsBoxAlone() {
+  ResolvedFrame frame = FrameWithATextArea();
+  frame.nodes.at(0).area_lines.clear();
+  frame.nodes.at(0).selection.clear();
+  frame.nodes.at(0).caret = {};
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestATextAreaDrawsItsBoxSelectionLinesAndCaretInThatOrder();
+  TestATextAreaWithNoLinesSelectionOrCaretDrawsItsBoxAlone();
   TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold();
   TestAWindowWithNoLookIsItsBackgroundAlone();
   TestTheBackgroundIsOpaqueAndInTheVariant();

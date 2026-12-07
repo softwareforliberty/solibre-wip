@@ -502,6 +502,12 @@ class Placer {
       return {line.width / scale + padding.Horizontal(),
               line.height / scale + padding.Vertical()};
     }
+    if (const auto *area = std::get_if<AreaProps>(&node.props)) {
+      // Its text is laid out as it is shown: one line of its font.
+      const double line =
+          text_->LineHeight(ResolveFont(*theme_, area->font)) / text_->Scale();
+      return {padding.Horizontal(), line + padding.Vertical()};
+    }
     if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
       return {static_cast<double>(surface->pixel_width),
               static_cast<double>(surface->pixel_height)};

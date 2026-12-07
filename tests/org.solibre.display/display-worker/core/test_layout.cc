@@ -611,6 +611,22 @@ void TestAFieldsAutoSizeIsItsPlaceholderPlusPadding() {
   Expect(Is(fixture.Laid(), 1, {0, 0, 48, 24}));
 }
 
+// Covers: text-editor R4: a text area's box is a field's.
+void TestATextAreasAutoSizeIsALineOfItsFontPlusPadding() {
+  Fixture fixture;
+  Look padded;
+  padded.padding = "4";
+  fixture.Node(1, 0, app::NodeKind::kTextArea);
+  app::SetTextArea set;
+  set.window = 1;
+  set.node = 1;
+  set.container = ContainerOf(padded);
+  set.font = "font.body";
+  fixture.Add(set);
+  // No text to measure: the padding and one line of the font, 16 high.
+  Expect(Is(fixture.Laid(), 1, {0, 0, 8, 24}));
+}
+
 // ----- Frames: a scroll's content, a list's rows, offsets.
 
 // Node 1 is `scroll`, holding a column, node 2, of two regions, nodes 3 and 4,
@@ -805,6 +821,7 @@ int main() {
   TestATextsAutoSizeIsItsWidestLineByItsLinesHeight();
   TestAWrappedTextsHeightFollowsTheWidthItIsGiven();
   TestAFieldsAutoSizeIsItsPlaceholderPlusPadding();
+  TestATextAreasAutoSizeIsALineOfItsFontPlusPadding();
   TestAScrollsContentIsAtItsWidthAndItsContentsHeight();
   TestAListsRowsAreAtItsWidthAndRowHeight();
   TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin();

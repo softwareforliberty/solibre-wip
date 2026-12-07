@@ -19,11 +19,14 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/area_layout.h"
+#include "core/area_lines.h"
 #include "core/layout.h"
 #include "core/motion.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
 #include "core/tokens.h"
+#include "core/unicode.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
@@ -152,6 +155,12 @@ class Scene {
   // The states the controls are in from now on.
   void States(solibre::display::StatesOf f) { states_ = std::move(f); }
 
+  // What the text areas show from now on.
+  void ShowsAreas(solibre::display::AreasOf f) { areas_ = std::move(f); }
+
+  // The layouter the scene lays its text with, which a case lays lines with.
+  [[nodiscard]] TextLayouter &Layouter() { return layouter_; }
+
   // The committed tree resolved at `now`, its states' colours moved by the
   // animator this scene keeps.
   [[nodiscard]] ResolvedFrame ResolvedAt(std::int64_t now) {
@@ -187,7 +196,7 @@ class Scene {
         theme_, layouter_);
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, motion, now,
-                    &states_, &fields_, &scrolls_},
+                    &states_, &fields_, &scrolls_, &areas_},
         frame);
   }
 
@@ -201,6 +210,7 @@ class Scene {
   solibre::display::StatesOf states_;
   solibre::display::FieldsOf fields_;
   solibre::display::ScrollsOf scrolls_;
+  solibre::display::AreasOf areas_;
   std::set<std::uint32_t> added_;
 };
 
@@ -1104,10 +1114,230 @@ void TestTheEditorIsToldTheLayoutAndTheWidthBetweenThePaddings() {
   Expect(stops == 5);
 }
 
+// ----- A text area (text-editor R2, R4, R7).
+
+using solibre::display::AreaLine;
+using solibre::display::AreaView;
+using solibre::display::LinePlace;
+using solibre::display::ScrollShown;
+
+// An area 5 of the scene's tree, 100 by 40 at (20, 10) with a padding of 4
+// on every side.
+void AddArea(Scene &scene, bool enabled = true) {
+  scene.Add(5, 0, NodeKind::kTextArea);
+  auto area = Placed<app::SetTextArea>(5, 20, 10, 100, 40);
+  area.container.fill = "field.fill";
+  area.container.padding_top = "4";
+  area.container.padding_right = "4";
+  area.container.padding_bottom = "4";
+  area.container.padding_left = "4";
+  area.colour = "text.body";
+  area.font = "text.body";
+  area.enabled = enabled;
+  Expect(scene.Trees().Apply(area).has_value());
+}
+
+// The line of `text` as a paragraph laid out, 16 high, 10 a letter, starting
+// at content height `top`.
+AreaLine LineOf(Scene &scene, const std::string &text, std::size_t base,
+                double top) {
+  AreaLine line;
+  line.layout = scene.Layouter().LayParagraph(
+      text, solibre::display::testing::kSampleBodyId, 1000,
+      solibre::display::BaseDirection::kAuto,
+      solibre::display::TextMode::kArea);
+  line.top = top;
+  line.begin = base;
+  line.end = base + text.size();
+  line.index = 0;
+  line.base = base;
+  return line;
+}
+
+// What an area shows: "abcd" and then "ef", scrolled by `offset` pixels.
+AreaView TwoLines(Scene &scene, double offset = 0) {
+  AreaView view;
+  view.lines.push_back(LineOf(scene, "abcd", 0, 0));
+  view.lines.push_back(LineOf(scene, "ef", 5, 16));
+  view.offset = offset;
+  return view;
+}
+
+void TestATextAreaIsABoxAlwaysClippedAndAControl() {
+  Scene scene;
+  AddArea(scene);
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &area = Node(frame, 5);
+  Expect(area.kind == NodeKind::kTextArea);
+  Expect(area.device == (PixelRect{20, 10, 100, 40}));
+  Expect(area.fill == Light(ColourRole::kFieldFill));
+  Expect(area.child_clip == (PixelRect{20, 10, 100, 40}));
+  Expect(area.enabled);
+}
+
+void TestADisabledTextAreaIsDisabledInItsFrame() {
+  Scene scene;
+  AddArea(scene, false);
+  Expect(!Node(scene.Resolved(), 5).enabled);
+}
+
+void TestAFocusedTextAreaHasTheFocusRing() {
+  Scene scene;
+  AddArea(scene);
+  scene.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  Expect(!Node(scene.Resolved(), 5).ring.Empty());
+}
+
+void TestTheShownLinesAreAskedForTheWidthAndHeightBetweenThePaddings() {
+  Scene scene;
+  AddArea(scene);
+  double width = 0;
+  double height = 0;
+  scene.ShowsAreas(
+      [&](std::uint32_t id, double inner_width, double inner_height) {
+        Expect(id == 5);
+        width = inner_width;
+        height = inner_height;
+        return std::optional<AreaView>{};
+      });
+  (void)scene.Resolved();
+  Expect(width == 92);
+  Expect(height == 32);
+}
+
+void TestEachShownLineIsPlacedFromTheBoxLessItsPaddingAndMovedUpByTheOffset() {
+  Scene scene;
+  AddArea(scene);
+  scene.ShowsAreas([&scene](std::uint32_t, double, double) {
+    return std::optional(TwoLines(scene, 5));
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &area = Node(frame, 5);
+  Expect(area.area_lines.size() == 2);
+  // Left 20 + 4, top 10 + 4 - 5 for the offset.
+  Expect(area.area_lines.at(0).origin.x == 24);
+  Expect(area.area_lines.at(0).origin.y == 9);
+  Expect(area.area_lines.at(1).origin.y == 25);
+  Expect(area.area_lines.at(0).layout != nullptr);
+  Expect(area.colour == Light(ColourRole::kTextBody));
+}
+
+void TestAnAreaWithNoLinesOrNoShownViewDrawsNoText() {
+  Scene scene;
+  AddArea(scene);
+  Expect(Node(scene.Resolved(), 5).area_lines.empty());
+  scene.ShowsAreas(
+      [](std::uint32_t, double, double) { return std::optional(AreaView{}); });
+  Expect(Node(scene.Resolved(), 5).area_lines.empty());
+}
+
+void TestTheSelectionIsOneBoxOnEachLineItCoversAndIsCutToTheBox() {
+  Scene scene;
+  AddArea(scene);
+  scene.ShowsAreas([&scene](std::uint32_t, double, double) {
+    AreaView view = TwoLines(scene);
+    // From the b of "abcd" to the e of "ef" (the line break between them is
+    // byte 4).
+    view.selection = std::pair<std::size_t, std::size_t>{1, 6};
+    return std::optional(view);
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &area = Node(frame, 5);
+  Expect(area.selection.size() == 2);
+  Expect(area.selection.at(0) == (PixelRect{34, 14, 30, 16}));
+  Expect(area.selection.at(1) == (PixelRect{24, 30, 10, 16}));
+  Expect(area.selection_colour == Light(ColourRole::kFieldSelection));
+}
+
+void TestTheCaretIsAtItsPlaceInTheContentMovedUpByTheOffset() {
+  Scene scene;
+  AddArea(scene);
+  scene.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.ShowsAreas([&scene](std::uint32_t, double, double) {
+    AreaView view = TwoLines(scene, 4);
+    view.caret = LinePlace{20, 16, 16, 5, 7};
+    return std::optional(view);
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &area = Node(frame, 5);
+  Expect(area.caret == (PixelRect{44, 26, 1, 16}));
+  Expect(area.caret_colour == Light(ColourRole::kFieldCaret));
+}
+
+void TestACaretInItsHiddenHalfOrWithoutTheFocusIsLeftOut() {
+  Scene scene;
+  AddArea(scene);
+  scene.ShowsAreas([&scene](std::uint32_t, double, double) {
+    AreaView view = TwoLines(scene);
+    view.caret = LinePlace{0, 0, 16, 0, 4};
+    view.caret_shown = false;
+    return std::optional(view);
+  });
+  scene.States(
+      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  Expect(Node(scene.Resolved(), 5).caret.Empty());
+  scene.ShowsAreas([&scene](std::uint32_t, double, double) {
+    AreaView view = TwoLines(scene);
+    view.caret = LinePlace{0, 0, 16, 0, 4};
+    return std::optional(view);
+  });
+  scene.States([](std::uint32_t) { return ControlStates{}; });
+  Expect(Node(scene.Resolved(), 5).caret.Empty());
+}
+
+void TestAnAreasScrollBarComesFromTheContentTheScrollGives() {
+  Scene scene;
+  AddArea(scene);
+  scene.Scrolls([](std::uint32_t) {
+    ScrollShown shown;
+    shown.content = 200;
+    shown.offset = 20;
+    shown.bar = 1;
+    return std::optional(shown);
+  });
+  const ResolvedFrame frame = scene.Resolved();
+  const ResolvedNode &area = Node(frame, 5);
+  Expect(!area.band.Empty());
+  Expect(!area.thumb.Empty());
+  Expect(area.track_colour.alpha > 0);
+  scene.Scrolls([](std::uint32_t) {
+    ScrollShown shown;
+    shown.content = 30;
+    return std::optional(shown);
+  });
+  Expect(Node(scene.Resolved(), 5).band.Empty());
+}
+
+void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {
+  Scene scene;
+  AddArea(scene);
+  // The same layouts, as an area that keeps what it laid shows them.
+  AreaView view = TwoLines(scene);
+  scene.ShowsAreas(
+      [&view](std::uint32_t, double, double) { return std::optional(view); });
+  const ResolvedFrame first = scene.Resolved();
+  Expect(Diff(first, scene.Resolved()).Empty());
+  view.offset = 3;
+  Expect(!Diff(first, scene.Resolved()).Empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestATextAreaIsABoxAlwaysClippedAndAControl();
+  TestADisabledTextAreaIsDisabledInItsFrame();
+  TestAFocusedTextAreaHasTheFocusRing();
+  TestTheShownLinesAreAskedForTheWidthAndHeightBetweenThePaddings();
+  TestEachShownLineIsPlacedFromTheBoxLessItsPaddingAndMovedUpByTheOffset();
+  TestAnAreaWithNoLinesOrNoShownViewDrawsNoText();
+  TestTheSelectionIsOneBoxOnEachLineItCoversAndIsCutToTheBox();
+  TestTheCaretIsAtItsPlaceInTheContentMovedUpByTheOffset();
+  TestACaretInItsHiddenHalfOrWithoutTheFocusIsLeftOut();
+  TestAnAreasScrollBarComesFromTheContentTheScrollGives();
+  TestAChangedLineDamagesTheAreaAndASameFrameDoesNot();
   TestEveryNodeIsInTreeOrderWithItsBufferAndBackground();
   TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo();
   TestEdgesRoundHalvesUp();

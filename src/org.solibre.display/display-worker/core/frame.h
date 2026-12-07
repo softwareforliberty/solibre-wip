@@ -14,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+#include "area_layout.h"
+#include "area_lines.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -28,6 +30,17 @@ namespace solibre::display {
 
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the drawing and the hit tests read.
+/// One visual line of a text area as it is shown: its layout and which line of
+/// it, and the device pixels of its top-left, from which its runs are placed.
+struct AreaLineShown {
+  std::shared_ptr<const TextLayout> layout;
+  std::size_t index = 0;
+  PointF origin;
+
+  friend bool operator==(const AreaLineShown &,
+                         const AreaLineShown &) = default;
+};
+
 /// One node as it is shown. Every length is a plain value, and the text is a
 /// shared layout, so resolving a frame copies no string.
 struct ResolvedNode {
@@ -64,6 +77,8 @@ struct ResolvedNode {
   /// is in device pixels (fractional, as the layout gives it).
   std::shared_ptr<const TextLayout> text;
   PointF text_origin;
+  /// A text area's shown visual lines, in order (R2).
+  std::vector<AreaLineShown> area_lines;
   /// A list's rows that its app has not built, among the ones it shows: each
   /// one's box in device pixels, and the colour they are drawn in (R42).
   std::vector<PixelRect> placeholders;
@@ -155,12 +170,35 @@ struct ScrollShown {
   /// a drag holds it (R72).
   bool thumb_hover = false;
   bool thumb_pressed = false;
+  /// The content's height in units when the layout can't say, as for a text
+  /// area, whose text is laid out as it is shown.
+  std::optional<double> content = std::nullopt;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// What a scroll or list node shows, given its node; nothing for a node with
 /// no scroller.
 using ScrollsOf = std::function<std::optional<ScrollShown>(NodeId)>;
+
+/// What a text area shows (R2, R7, R28, R29), all in device pixels of the
+/// content: the visual lines the shown part has, the offset it is scrolled
+/// by, where the caret is, what is selected as bytes, and whether the caret
+/// is in its shown half.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that one resolve reads.
+struct AreaView {
+  std::vector<AreaLine> lines;
+  double offset = 0;
+  std::optional<LinePlace> caret;
+  std::optional<std::pair<std::size_t, std::size_t>> selection;
+  bool caret_shown = true;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a text area shows, given its node and the device pixels its text has
+/// between its paddings, across and down; nothing for an area that shows no
+/// text.
+using AreasOf = std::function<std::optional<AreaView>(NodeId, double, double)>;
 
 /// What a frame is resolved from.
 struct FrameInputs {
@@ -184,6 +222,8 @@ struct FrameInputs {
   /// shows its content from the top, with no indicator, when this is not
   /// given.
   const ScrollsOf *scrolls = nullptr;
+  /// What each text area shows; none shows any text when this is not given.
+  const AreasOf *areas = nullptr;
 };
 
 /// Resolves the frame into `frame`, which keeps its storage from the frame
