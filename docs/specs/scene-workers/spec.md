@@ -819,6 +819,9 @@ Now: seat-helper-split R9 (the process helper, claimed processes included).
 
 Now: toolkit-demo R10 (Scene nodes).
 
+Now: text-editor (Scene nodes): also a `text-area`, a childless kind with a
+text of any size set only by `set-area-text`.
+
 Each node has an `x`, `y`, `width` and `height` (0 to 8192 units)
 relative to its parent's top-left, a `role` (at most 32 bytes) and a
 `label` (at most 256 bytes), which aren't drawn. Only a `box` has
@@ -1351,3 +1354,4 @@ None.
 | 2026-11-30 | R29, Interfaces and messages | A `Now: desktop R73` note and fields: `pointer`'s `time` and `region`'s `count`, with the worker's click count. Both interfaces stay at version 3. | desktop R73 (rebuild-1 bug-reviewer 3, the user's decision). |
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-07 | Scene nodes | A `Now: text-editor` paragraph: the `text-area` kind, childless, its text set only by `set-area-text` | text-editor R38. |

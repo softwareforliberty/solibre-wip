@@ -45,6 +45,9 @@ desktop and later GUI tasks, and the developer through `make run` and
 - The declarative layer over the toolkit's widgets, a later task (R51).
 - M2: bindings, input methods and core crash survival.
 - Multi-line text areas, undo, rich text, and an app-controlled text model.
+  Now: text-editor R2 to R11, R44: multi-line text areas and undo, in the
+  worker, with the app told the changes; rich text and an app-controlled
+  text model stay out.
 - Horizontal scrolling and scroll bars, rubber-band overscroll, and
   selection of list rows.
 - Painting colour emoji (COLRv1), right-to-left mirroring of layouts, and
@@ -72,6 +75,8 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **Control:** a node of kind `button`, `field` or `list`
   ([Scene nodes](#scene-nodes)). **Focusable:** an enabled `button` or
   `field`.
+  Now: text-editor R4: a `text-area` is a control too, and focusable while
+  enabled.
 - **States:** a control is `disabled` while its `enabled` is false;
   `pressed` from a left press on it (for a button, also Space or Enter
   while it has focus) until the release; `hover` while the pointer is over its box and no other
@@ -265,6 +270,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   focus, its first field in tree order, if any, takes the focus. When the
   focused control is removed (a dropped list row included) or disabled,
   the window has no focused control until a press or Tab gives it one.
+  Now: text-editor R4, R5: a text area is focusable; Tab on a focused one
+  inserts U+0009, and Shift+Tab moves the focus back.
 - **R24:** A focused control has a ring drawn 2 units outside its box, 2
   units wide, in `focus.ring`, following its radius plus 2.
 - **R25:** Space or Enter on a focused button presses it until that key's
@@ -279,6 +286,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   focusable node; on a focused field, printable text (R30), Enter and
   [Field keys](#field-keys); on a focused button, Space and Enter. Every
   other key goes to the app.
+  Now: text-editor R5, R42, R43: a focused text area takes printable text,
+  Enter, Tab and the keys of Text keys, and a focused field takes Text keys
+  in place of Field keys; a Ctrl combination goes to the app.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.
@@ -301,6 +311,8 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R31:** The keys of [Field keys](#field-keys) act as that table says,
   each moving by graphemes in logical order; Shift with a move extends the
   selection from where it began.
+  Now: text-editor R42: Text keys replace Field keys, Super and Alt in
+  place of Ctrl, and Super+Z and Super+Shift+Z undo and redo (R44).
 - **R32:** A left press in a field puts the caret at the grapheme boundary
   nearest the pointer; moving with the button held selects from there to the
   boundary nearest the pointer; a second press within 500 ms and 4 units of
@@ -452,10 +464,14 @@ desktop and later GUI tasks, and the developer through `make run` and
   R31), every behaviour of R11 to R47 and R72 to R75 goes on in its
   windows, and its
   windows close as scene-workers R40 and R41 say.
+  Now: text-editor R11: the text area's behaviours of R2 to R10 and R45
+  also go on.
 - **R50:** The cursor is the arrow, but over a resize area the core draws
   the two-headed arrow of [Cursors](#cursors) for its edge or corner, kept
   during the resize, and over an enabled field the worker's `cursor` `text`
   makes it the I-beam.
+  Now: text-editor R4: also over an enabled text area but for its scroll
+  bar.
 
 ### Toolkit
 
@@ -680,6 +696,10 @@ after layout, not moving others), and the item properties of
 | `field` | container less `clip` (always clipped); `text` (at most 1,024 bytes); `placeholder` (at most 256 bytes, drawn in `field.placeholder` while empty); `font`; `colour`; `max-length` (1 to 1,024 code points); `enabled`; `seen` (R35) | none |
 | `surface`, `region` | version 1's | none |
 
+Now: text-editor (Scene nodes): also `text-area`: container less `clip`
+(always clipped); `font`; `colour`; `enabled`; no children; its text set
+only by `set-area-text`.
+
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
 (for node 0, the content box): its width for `offset-x`, its height for
@@ -717,9 +737,11 @@ scene-workers' [Tree rules](../scene-workers/spec.md#tree-rules) gain:
 
 | Change | Breaks the rule when |
 | --- | --- |
-| `node-add` | its parent is a `text`, `field`, `surface` or `region`; a control under a `button`; a second child under a `scroll`; under a list, a `row` not below its `rows` or held by another child, or a `before` other than 0; elsewhere, a `before` other than 0 that isn't a child of its parent |
+| `node-add` | its parent is a `text`, `field`, `text-area`, `surface` or `region`; a control under a `button`; a second child under a `scroll`; under a list, a `row` not below its `rows` or held by another child, or a `before` other than 0; elsewhere, a `before` other than 0 that isn't a child of its parent |
 | A `set-` | a `max-` below its `min-`; a list's `rows` dropping below a child's `row`; a field's `text` of more than its `max-length` code points, when its `seen` is the field's latest serial (R35) |
 | `set-transition`, `animate`, `stop-animation` | its window or node isn't in use |
+
+Now: text-editor (Tree rules): a `text-area`'s parent rules are a `field`'s.
 
 `set-transition`, `animate` and `stop-animation` are changes of the
 pending copy, as `set-` messages are: each counts in scene-workers' changes
@@ -738,9 +760,13 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | A `resized` | only answering the outstanding `resize`, at its size |
 | A `cursor` | naming one of the worker's windows that has had `window` and isn't gone |
 | A `pong` | its serial the outstanding ping's (R48) |
+| Text areas | 4 per window; a text area's text is not counted in the 256 KiB of a window's text (Now: text-editor, Limits) |
 | A window's buffers after `resized` | at most 2 of its new size, each checked as scene-workers' row says; the old-size ones the core still holds don't count towards the 2, are released by the core once it shows a frame of the new size, and may then be closed; all of them are closed when the window goes |
 
 ### Field keys
+
+Now: text-editor R42: replaced by Text keys, which use Super and Alt in
+place of Ctrl.
 
 Ctrl is either Control key. Each moves the caret, or, with a selection and
 no Shift, collapses it to the selection's start (backward moves) or end.
@@ -763,6 +789,8 @@ Word moves and deletions pass over the segments that aren't words.
 text, or for a field its placeholder.
 
 Now: desktop R67: also `menu-bar`, `menu`, `menu-item` and `toolbar`.
+
+Now: text-editor (Accessibility roles): also `text-area`.
 
 ### Tokens
 
@@ -1079,6 +1107,8 @@ are taken again with the bar and the dock on screen).
   later settings task can map Super.
   Now: desktop R29: Ctrl is the field keys', Command reaching the guest as
   Super within QEMU's grab, and desktop shortcuts use Super.
+  Now: text-editor R42: Ctrl edits no text and is left to apps; Super and
+  Alt are the text keys.
 - Key repeat's 500 ms and 33 ms are GNOME's defaults, fixed until there are
   settings.
 - Buttons don't take focus from a click, as on macOS; fields do.
@@ -1213,3 +1243,4 @@ None.
 | 2026-11-30 | R63, R64, R65, R71, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop, the README says so and names the new bundles, boot 1 runs with the desktop, and boot 2 opens the demo by its tile and gains `frozen-menu` and the `core/apps` check. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
 | 2026-11-30 | Toolkit API | A `Now: desktop R73` note on the `Button` row: `OnClicked` also takes a handler given the click count. | desktop R73 (rebuild-1 bug-reviewer 3, the user's decision). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-07 | Out of scope, Definitions (Control), R23, R26, R31, R49, R50, Field keys, Scene nodes, Tree rules, Limits, Accessibility roles, Assumptions | `Now: text-editor` lines: multi-line text areas and undo are built, a `text-area` is a control and a node kind with a field's parent rules and 4 per window, fields and areas take Text keys with Super and Alt in place of Field keys' Ctrl, the I-beam shows over an enabled area, an area's behaviours go on while the app hangs, and Ctrl is left to apps | text-editor R38 |

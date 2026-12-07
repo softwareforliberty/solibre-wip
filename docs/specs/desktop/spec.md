@@ -155,6 +155,7 @@ developer through `make run` and `make smoke-test`.
 - **R5:** An app bundle's `manifest.kdl` holds one node, as
   [Manifest](#manifest) says. The gate checks every shipped manifest by
   those rules, and that its `entry` and icon files are in the bundle.
+  Now: text-editor R13: a manifest may also have `opens="text"`.
 - **R6:** At its start, the core reads `/system/current/applications/`,
   then `/applications/`, each one's entries in byte order of their names,
   following no symlink. An entry whose name doesn't end in `.app` is
@@ -238,6 +239,8 @@ developer through `make run` and `make smoke-test`.
   the focused app, an unidentified connection's window making it none. One
   of the desktop's windows getting it, an About window or an open menu,
   leaves the focused app as it was, and so does a press over no window.
+  Now: text-editor R14, R16: an app's `raise-window` for its own window
+  also raises it and focuses it, so it too gets this rule.
 - **R16:** The focused app stays the last R15 or R17 set, its last window
   closing included, until it stops running. Then the topmost window whose
   app is running is focused, as R15 says; with none, the focused app
@@ -253,6 +256,10 @@ developer through `make run` and `make smoke-test`.
     keeping their order, and focuses its topmost;
   - running with none, having shown one, leaves no window focused, makes
     it the focused app and sends it `reopen`.
+
+  Now: text-editor R14: the core also activates a found app that opens text
+  when an app asks to open a document and it isn't running, and sends it
+  `open` once its first `environment` is sent.
 - **R72:** When the focused window goes, keyboard focus moves to the
   focused app's topmost remaining window, else to no window; an open
   menu's closing returns it as R26 says instead.
@@ -310,6 +317,8 @@ developer through `make run` and `make smoke-test`.
   `picked` or `settings` waits for the app. A busy or hung app keeps one
   each of `quit`, `reopen` and `settings`, and up to 32 `picked`, in order;
   a later pick is dropped, as is a second of the others.
+  Now: text-editor R15: a busy or hung app also keeps up to 8 `open`s, in
+  order, a later one being dropped.
 - **R29:** The core takes each of these key presses, with its repeats and
   release, before the focused window would get it, so they act on an app
   that is not responding: Super+Q, quitting the focused app; Super+W,
@@ -325,6 +334,10 @@ developer through `make run` and `make smoke-test`.
   (R26), then acts on the focused app and the window that had focus.
   Ctrl combinations are never taken, so Ctrl stays the apps'
   (toolkit-demo's field keys; Terminal's shell in task 8).
+  Now: text-editor R43: Ctrl stays the apps', and Super's text keys the
+  fields' and text areas'; the key presses taken here come first, so a
+  Super key of the focused app's enabled item never reaches a field or
+  text area.
 - **R30:** No app's key reaches its window while a menu is open (R26).
 
 ### The desktop
@@ -612,6 +625,7 @@ KDL v2: one node `app`, with no argument or child, and these properties:
 | `name` | required; 1 to 64 bytes of display text |
 | `entry` | required; 1 to 255 bytes, not `.` or `..`, no `/` |
 | `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
+| `opens` | optional, `text` only (Now: text-editor R13); another value is `invalid opens` |
 
 Problems: the read's `<strerror>`, `not a regular file`, `too large` (over 4 KiB), the KDL
 parser's message, `missing <property>`, `invalid <property>`,
@@ -640,7 +654,7 @@ unreadable (R37).
 | `remove-menu` | app | `menu`: removes it and every later one |
 | `set-app` | app | `settings` |
 | `set-title` | app | `window`; `title`, as `create-window`'s: the window's new title, in its title bar and the record, at the next `commit` |
-| `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection; `bundle`, the path of the bundle folder whose start made the connection (the desktop's service bundle for the desktop), empty for an unidentified connection, at most 255 bytes |
+| `environment` | worker | `scale` (in 1/256); `width`, `height` (the screen, in units); `desktop`, true on the desktop's connection; `bundle`, the path of the bundle folder whose start made the connection (the desktop's service bundle for the desktop), empty for an unidentified connection, at most 255 bytes. Now: text-editor R14: also `opening`, true when an `open` waits for the app's start as `environment` is sent |
 | `region` | worker | version 2's, and `count` (0 to 255): 0 for `pressed` and `released`, and for `clicked` the click count of R73 |
 | `hovered` | worker | `window`, `node`, `inside`: the pointer came onto (`inside` true) or left a button whose `hover-events` is true |
 | `picked` | worker | `item` |
@@ -657,7 +671,7 @@ The desktop's messages, which only its connection sends or gets (R34):
 | `dismiss` | worker | none: while a `menu` window is shown, a press outside the desktop's windows or on the `dock`, a change of keyboard focus the core would make, or a taken press (R26, R29) |
 | `activate`, `quit-app`, `open-settings` | desktop | `app` |
 | `pick` | desktop | `app`; `item` |
-| `raise-window` | desktop | `window`, a `normal` window of the desktop's own (else a protocol error): raised above every other normal window and focused, as R15 says (R39) |
+| `raise-window` | desktop | `window`, a `normal` window of the desktop's own (else a protocol error): raised above every other normal window and focused, as R15 says (R39). Now: text-editor R16: any app's connection may send it, for its own `normal` window |
 
 The `worker` interface's version 3 carries these between the worker and
 the core, and each app's menus and `set-app` to the core; the design names
@@ -811,6 +825,10 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), each first given what came before it (R51), and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; `RaiseWindow(window)` (`raise-window`, R39; a `bar`, `dock` or `menu` window gives `kOutOfRange`); `CreateWindow(kind, at, size)` making a `bar` or `dock` window at a place; `CreateMenuWindow(anchor)` making a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `kAnchorNotInBar` for a widget outside it; a second `bar` or `dock`, or a third `menu`, gives `kTooManyDesktopWindows` ([Limits](#limits)); each failing call making nothing |
 | `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyDesktopWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a `bar`, `dock` or unanchored `menu` window of width or height 0, or a normal one below its minimum size, R35) |
 
+Now: text-editor (Toolkit API): `TextArea`, `AreaText`, `Application`'s
+`OnOpen`, `StartedToOpen` and `OpenDocument`, and `Window::Raise` are added
+by text-editor's [Toolkit API](../text-editor/spec.md#toolkit-api).
+
 ### Theme additions
 
 | Kind | New roles |
@@ -828,6 +846,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | Item ids | unique among one app's menus, separators' 0 aside |
 | A shortcut | `Super+` or `Super+Shift+`, then `A` to `Z` or `0` to `9`; not `Super+Q` or `Super+W`; unique among one app's items |
 | Desktop windows | the desktop's only: one `bar`, one `dock`, at most 2 `menu` |
+| `open`s kept for a busy or hung app | Now: text-editor R15: 8 |
 | Found apps | 16 |
 | Unidentified connections | 8 of the core's 16 app connections (R8) |
 | The desktop's connection, worker and process | one each, counted in none of scene-workers' 16s, so the core holds 16 app connections and the helper 16 workers and 16 apps besides them (R7) |
@@ -1178,3 +1197,4 @@ None.
 | 2026-12-02 | Q1 | The audit's `image vulnerabilities` step is left out of Q1 for this task: its findings come from the base image's Ubuntu packages and are mostly on master (branch, after the pins were bumped to the archive's current versions: 1009 findings in 72 packages; master's dev image: 1263 in 74). Eight packages are vulnerable on the branch and not on master, all dependencies of `librsvg2-bin`, the one package the branch adds. A later task decides on them. Every other step must pass and no floor is lowered. User decision | The user, 2026-12-01 (rebuild-3 spec-reviewer, Q1; evidence in `.vibes/desktop/image-vulns-evidence.md`, re-run on 2026-12-02) |
 | 2026-12-02 | Q1 | Unattended decision: the exclusion of the `image vulnerabilities` step also covers the eight `librsvg2-bin` dependencies. They are only in the development container, never in the OS image, and the fix belongs to the dev image's pin-update routine (`scripts/apt-pin-versions`). Not chosen: pin or upgrade the eight packages on this branch. Master's 0126fed4 moved that scan out of `scripts/audit` into the scheduled `scripts/scan-dev-image`. Replaces "a later task decides on them" | Unattended decision, fix-q1-librsvg; evidence in `.vibes/desktop/image-vulns-evidence.md` |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-07 | R5, R15, R17, R28, R29, Manifest, App interface (`raise-window`, `environment`), Toolkit API, Limits | `Now: text-editor` lines: a manifest may have `opens="text"`; an app's `raise-window` raises its own window; the core opens a document in the found app that opens text, activating it when it isn't running, sending `open` after its first `environment`, whose `opening` says one waits, and keeping 8 `open`s for a busy or hung app; Ctrl stays the apps' and Super's text keys the fields'; the toolkit gains `TextArea` and the opening calls | text-editor R38 |
