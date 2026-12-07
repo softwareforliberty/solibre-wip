@@ -435,6 +435,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   // are made of, and `close`.
   static std::string DescribeDesktop(const protocol::app::FromWorker &message) {
     namespace app = protocol::app;
+    if (const auto *open = std::get_if<app::Open>(&message)) {
+      return "open " + open->path;
+    }
     if (const auto *picked = std::get_if<app::Picked>(&message)) {
       return "picked " + std::to_string(picked->item);
     }

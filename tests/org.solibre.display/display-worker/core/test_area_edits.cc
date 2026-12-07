@@ -85,6 +85,20 @@ void TestTheFirstEditOfAGroupStartsIt() {
   Expect(edits.Add(3, Edit(text, 2, 2, "c")));
 }
 
+void TestPopSaysWhenItDroppedTheLastEditOfAGroup() {
+  AreaEdits edits;
+  TextRope text = RopeOf("");
+  edits.Add(1, Edit(text, 0, 0, "a"));
+  edits.Add(2, Edit(text, 1, 1, "b"));
+  edits.Barrier();
+  edits.Add(3, Edit(text, 2, 2, "c"));
+  Expect(!edits.Pop());
+  Expect(edits.Pop());
+  Expect(edits.Pop());
+  Expect(edits.Empty());
+  Expect(!edits.Pop());
+}
+
 void TestABarrierWithNothingKeptStartsNothing() {
   AreaEdits edits;
   edits.Barrier();
@@ -221,6 +235,7 @@ void TestACoalesceThatCannotBeHeldLeavesTheGroupAndIsTriedAgain() {
 int main() {
   TestEditsAreKeptAsTheyWereMadeInOrderWithTheirSerials();
   TestTheFirstEditOfAGroupStartsIt();
+  TestPopSaysWhenItDroppedTheLastEditOfAGroup();
   TestABarrierWithNothingKeptStartsNothing();
   TestAGroupOf256EditsIsKeptWhole();
   TestThe257thEditMakesTheGroupOneChangeCoveringItsRange();

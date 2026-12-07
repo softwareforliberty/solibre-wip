@@ -33,18 +33,20 @@ const KeptEdit *AreaEdits::Front() const {
   return groups_.empty() ? nullptr : &groups_.front().edits.front();
 }
 
-void AreaEdits::Pop() {
+bool AreaEdits::Pop() {
   if (groups_.empty()) {
-    return;
+    return false;
   }
   Group &group = groups_.front();
   group.bytes -=
       std::min(group.bytes, group.edits.front().change.inserted.Size());
   group.edits.pop_front();
-  if (group.edits.empty()) {
-    groups_.pop_front();
-    open_ = open_ && !groups_.empty();
+  if (!group.edits.empty()) {
+    return false;
   }
+  groups_.pop_front();
+  open_ = open_ && !groups_.empty();
+  return true;
 }
 
 void AreaEdits::Coalesce(Group &group) const {

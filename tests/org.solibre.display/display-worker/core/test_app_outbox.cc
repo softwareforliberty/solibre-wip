@@ -7,21 +7,30 @@
 // message is dropped, and nothing is sent out of order.
 #include "core/app_outbox.h"
 
+#include <unistd.h>
+
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "core/area_editor.h"
 #include "fake_output.h"
 #include "protocol/app.h"
+#include "scene/text_rope.h"
 
 // The numbers are the cases' ids, serials and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 using solibre::display::AppOutbox;
+using solibre::display::AreaChange;
+using solibre::display::scene::TextRope;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
@@ -276,10 +285,259 @@ void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
            "app focused-menu 0 Edit", "app focused-menus-end", "app dismiss"}));
 }
 
+// ----- A text area's edits and answers (text-editor R9, R15, R24).
+
+TextRope RopeOf(std::string_view text) {
+  auto made = TextRope::FromBytes(text);
+  Expect(made.has_value());
+  return made.value_or(TextRope());
+}
+
+// The text an area holds as the cases edit it, which an edit replaces.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Area {
+  TextRope text;
+
+  // The edit that puts `put` over `[start, end)` of the text.
+  AreaChange Edit(std::size_t start, std::size_t end, std::string_view put) {
+    const auto after = text.Replace(start, end, put);
+    Expect(after.has_value());
+    AreaChange change{start, end, RopeOf(put), after.value_or(text)};
+    text = change.text;
+    return change;
+  }
+  // The edit that puts `put` at the end.
+  AreaChange Append(std::string_view put) {
+    return Edit(text.Size(), text.Size(), put);
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// The line the fake logs for an inline `area-edited` of area 5 of window 1.
+std::string Edited(std::uint32_t serial, std::size_t start, std::size_t end,
+                   const std::string &text) {
+  return "app area-edited 1 5 serial " + std::to_string(serial) + " [" +
+         std::to_string(start) + "," + std::to_string(end) + ") \"" + text +
+         "\"";
+}
+
+void TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  Area area;
+  outbox.SendAreaEdit(1, 5, 1, area.Append("ab"));
+  Expect(output.Log() == Log{Edited(1, 0, 0, "ab")});
+  Expect(!outbox.WantsWritable());
+  Expect(output.Seals() == 0);
+}
+
+void TestAnAreaEditIsKeptForAFullConnectionAndSentInOrder() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  Expect(full.outbox.WantsWritable());
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{Edited(1, 0, 0, "a"), Edited(2, 1, 1, "b")}));
+  Expect(!full.outbox.WantsWritable());
+}
+
+// Covers: text-editor R24: a `picked` kept after edits is sent after them,
+// and the edits made after it are sent after it.
+void TestAPickedKeptAfterEditsIsSentAfterThemAndBeforeLaterOnes() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  full.outbox.Send(app::Picked{7});
+  full.outbox.SendAreaEdit(1, 5, 3, area.Append("c"));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{Edited(1, 0, 0, "a"), Edited(2, 1, 1, "b"),
+                                   "app picked 7", Edited(3, 2, 2, "c")}));
+}
+
+// Covers: text-editor R9: any kept message is a barrier, a field's `edited`
+// among them.
+void TestAFieldsEditedKeptBetweenAreaEditsIsAlsoABarrier() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.Send(app::Edited{1, 6, 1, "f"});
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{Edited(1, 0, 0, "a"), "app edited 1 6 serial 1 f",
+              Edited(2, 1, 1, "b")}));
+}
+
+// Covers: text-editor R9: the answer kept for an area is the newest, in the
+// place it was kept, and a barrier.
+void TestTheNewestAnswerOfAnAreaIsKeptInPlaceAndIsABarrier() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.Send(app::AreaSet{1, 5});
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  full.outbox.Send(app::AreaRefused{1, 5, app::AreaRefusal::kStale});
+  full.outbox.Send(app::AreaSet{1, 6});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{Edited(1, 0, 0, "a"), Edited(2, 1, 1, "b"),
+              "app area-refused 1 5 stale", "app area-set 1 6"}));
+}
+
+void TestNothingGoesAheadOfAKeptAreaEdit() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.output.SetAppRoom(-1);
+  full.outbox.Send(app::Edited{1, 6, 1, "f"});
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  Expect(full.output.Log().empty());
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log().front() == Edited(1, 0, 0, "a"));
+}
+
+// Covers: text-editor R9, Limits: more than 256 edits are one `area-edited`
+// covering what they changed.
+void TestKeptEditsPast256AreSentAsOneCoveringChange() {
+  FullConnection full;
+  Area area;
+  for (std::uint32_t serial = 1; serial <= 300; ++serial) {
+    full.outbox.SendAreaEdit(1, 5, serial, area.Append("x"));
+  }
+  full.GiveRoomAndWrite();
+  // The 257th covers the first 257; the 43 after it are as they were.
+  Expect(full.output.Count("app area-edited") == 44U);
+  Expect(full.output.Log().front() == Edited(257, 0, 0, std::string(257, 'x')));
+  Expect(full.output.Log().back() == Edited(300, 299, 299, "x"));
+}
+
+// Covers: text-editor R9: text over 8,192 bytes goes in a sealed memfd made as
+// the message is sent, and closed after.
+void TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  Area area;
+  outbox.SendAreaEdit(1, 5, 1, area.Append(std::string(8192, 'a')));
+  Expect(output.Seals() == 0);
+  Expect(output.Log().back().ends_with("\"" + std::string(8192, 'a') + "\""));
+  outbox.SendAreaEdit(1, 5, 2, area.Append(std::string(8193, 'b')));
+  Expect(output.Seals() == 1);
+  Expect(output.Log().back() ==
+         "app area-edited 1 5 serial 2 [8192,8192) memfd 8193");
+  const auto &sent = output.TakenEdits().back();
+  Expect(sent.text.empty());
+  Expect(::lseek(sent.memfd, 0, SEEK_END) < 0);
+}
+
+// Covers: text-editor R9: a refused send keeps the change, never its memfd.
+void TestARefusedSendKeepsTheChangeAndSealsAgainWhenSentAgain() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append(std::string(9000, 'a')));
+  Expect(full.outbox.WantsWritable());
+  full.GiveRoomAndWrite();
+  Expect(full.output.Count("app area-edited 1 5 serial 1 [0,0) memfd 9000") ==
+         1U);
+  // One seal for the send that was refused, one for the one taken.
+  Expect(full.output.Seals() == 2);
+}
+
+// Covers: text-editor R9: a seal that fails stops the flush with its change
+// first, asks for no room, and tries again at 100 ms, doubling to 1 s.
+void TestAFailedSealWaitsForADeadlineThatDoublesToOneSecond() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  output.FailSeals(12);
+  Area area;
+  outbox.SendAreaEdit(1, 5, 1, area.Append(std::string(9000, 'a')));
+  outbox.Send(app::Picked{3});
+  Expect(output.Log().empty());
+  Expect(!outbox.WantsWritable());
+  const std::int64_t start = output.Now();
+  Expect(outbox.RetryDue() == std::optional<std::int64_t>(start + 100'000));
+  // Writable events do nothing before the deadline.
+  Expect(!outbox.OnWritable().has_value());
+  Expect(output.Seals() == 1);
+  const std::vector<std::int64_t> delays{200'000, 400'000, 800'000, 1'000'000,
+                                         1'000'000};
+  std::int64_t due = start + 100'000;
+  for (const std::int64_t delay : delays) {
+    output.Advance(due - output.Now());
+    outbox.OnTime();
+    due = output.Now() + delay;
+    Expect(outbox.RetryDue() == std::optional<std::int64_t>(due));
+    Expect(output.Log().empty());
+  }
+  output.FailSeals(0);
+  output.Advance(due - output.Now());
+  outbox.OnTime();
+  Expect(!outbox.RetryDue().has_value());
+  Expect(output.Log().size() == 2U);
+  Expect(output.Log().at(1) == "app picked 3");
+  Expect(!outbox.WantsWritable());
+}
+
+// Covers: text-editor R9: a seal that fails after other things are kept does
+// not pass them.
+void TestAFailedSealOfADirectSendKeepsTheChangeAndRetriesLater() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  output.FailSeals(12);
+  Area area;
+  outbox.SendAreaEdit(1, 5, 1, area.Append(std::string(9000, 'a')));
+  output.FailSeals(0);
+  outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  Expect(output.Log().empty());
+  output.Advance(100'000);
+  outbox.OnTime();
+  Expect(output.Log().size() == 2U);
+  Expect(output.Log().at(0).ends_with("memfd 9000"));
+  Expect(output.Log().at(1) == Edited(2, 9000, 9000, "b"));
+}
+
+void TestAClosedOutboxDropsItsAreaEdits() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.Close();
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  full.output.SetAppRoom(-1);
+  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.output.Log().empty());
+  Expect(!full.outbox.WantsWritable());
+}
+
+// Covers: text-editor R15: `open`s are kept in order with the rest and sent
+// after edits kept before them.
+void TestAnOpenKeptAfterEditsIsSentAfterThem() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.Send(app::Open{"/one"});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{Edited(1, 0, 0, "a"), "app open /one"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt();
+  TestAnAreaEditIsKeptForAFullConnectionAndSentInOrder();
+  TestAPickedKeptAfterEditsIsSentAfterThemAndBeforeLaterOnes();
+  TestAFieldsEditedKeptBetweenAreaEditsIsAlsoABarrier();
+  TestTheNewestAnswerOfAnAreaIsKeptInPlaceAndIsABarrier();
+  TestNothingGoesAheadOfAKeptAreaEdit();
+  TestKeptEditsPast256AreSentAsOneCoveringChange();
+  TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend();
+  TestARefusedSendKeepsTheChangeAndSealsAgainWhenSentAgain();
+  TestAFailedSealWaitsForADeadlineThatDoublesToOneSecond();
+  TestAFailedSealOfADirectSendKeepsTheChangeAndRetriesLater();
+  TestAClosedOutboxDropsItsAreaEdits();
+  TestAnOpenKeptAfterEditsIsSentAfterThem();
   TestMessagesTheConnectionTakesGoAtOnceInOrder();
   TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow();
   TestAFullConnectionDropsEveryOtherMessage();

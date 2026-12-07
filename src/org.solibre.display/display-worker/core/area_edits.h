@@ -43,8 +43,9 @@ class AreaEdits {
   /// The oldest edit kept, or none.
   [[nodiscard]] const KeptEdit *Front() const;
 
-  /// Drops the oldest edit kept, which was sent.
-  void Pop();
+  /// Drops the oldest edit kept, which was sent. Whether it was the last of
+  /// its group.
+  bool Pop();
 
   [[nodiscard]] bool Empty() const { return groups_.empty(); }
 

@@ -1,20 +1,33 @@
 #include "app_outbox.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "area_editor.h"
+#include "area_edits.h"
 #include "protocol/app.h"
 #include "scene/kept_messages.h"
+#include "scene/limits.h"
+#include "scene/text_rope.h"
 
 namespace solibre::display {
 namespace {
 
 namespace app = protocol::app;
+
+/// The first retry of a seal, and the longest wait between two, in
+/// microseconds (R9).
+constexpr std::int64_t kFirstRetry = 100'000;
+constexpr std::int64_t kLongestRetry = 1'000'000;
 
 // Whether the message is one of a focused set, which a `focused-app` starts.
 bool InFocusedSet(const app::FromWorker &message) {
@@ -60,8 +73,9 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
   return app::Picked{kept.item};
 }
 
-// Keeps the message again, after those kept.
-bool KeepAgain(scene::KeptMessages &messages, const scene::KeptMessage &kept) {
+// Keeps the message, as its kind says, after those kept.
+bool KeepMessage(scene::KeptMessages &messages,
+                 const scene::KeptMessage &kept) {
   return kept.kind == scene::MessageKind::kOpen
              ? messages.KeepOpen(kept.path)
              : messages.Keep(kept.kind, kept.item);
@@ -84,6 +98,24 @@ bool SameNode(const app::FromWorker &kept, const Kind &message) {
          other->node == message.node;
 }
 
+// Whether `kept` is an answer for the text area of `message`, a set or a
+// refusal, of which only the newest is kept.
+template <typename Answer>
+bool SameArea(const app::FromWorker &kept, const Answer &message) {
+  return SameNode(kept, app::AreaSet{message.window, message.node}) ||
+         SameNode(kept, app::AreaRefused{message.window, message.node,
+                                         app::AreaRefusal::kStale});
+}
+
+// The text of a rope.
+std::string TextOf(const scene::TextRope &rope) {
+  std::string text;
+  text.reserve(rope.Size());
+  rope.ForEachChunk(0, rope.Size(),
+                    [&text](std::string_view piece) { text.append(piece); });
+  return text;
+}
+
 }  // namespace
 
 std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
@@ -103,6 +135,8 @@ bool AppOutbox::Keeps(const app::FromWorker &message) {
   return std::holds_alternative<app::Edited>(message) ||
          std::holds_alternative<app::RowsWanted>(message) ||
          std::holds_alternative<app::Resized>(message) ||
+         std::holds_alternative<app::AreaSet>(message) ||
+         std::holds_alternative<app::AreaRefused>(message) ||
          std::holds_alternative<app::FoundApp>(message) ||
          std::holds_alternative<app::AppState>(message) ||
          std::holds_alternative<app::Dismiss>(message) || InFocusedSet(message);
@@ -115,6 +149,12 @@ bool AppOutbox::Same(const app::FromWorker &kept,
   }
   if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
     return SameNode(kept, *wanted);
+  }
+  if (const auto *set = std::get_if<app::AreaSet>(&message)) {
+    return SameArea(kept, *set);
+  }
+  if (const auto *refused = std::get_if<app::AreaRefused>(&message)) {
+    return SameArea(kept, *refused);
   }
   if (const auto *found = std::get_if<app::FoundApp>(&message)) {
     return SameKey(kept, *found, [](const auto &one) { return one.app; });
@@ -130,26 +170,109 @@ bool AppOutbox::Same(const app::FromWorker &kept,
          SameKey(kept, *resized, [](const auto &one) { return one.window; });
 }
 
-void AppOutbox::Keep(const app::FromWorker &message) {
-  // A `focused-app` starts a new focused set, which the one kept is not.
-  const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
-  std::erase_if(kept_, [&](const app::FromWorker &older) {
-    return starts_set ? InFocusedSet(older) : Same(older, message);
-  });
-  if (auto copy = CopyOf(message)) {
-    kept_.push_back(*std::move(copy));
+void AppOutbox::Barrier() {
+  for (auto &[key, edits] : areas_) {
+    edits.Barrier();
   }
 }
 
-bool AppOutbox::SendMessages() {
-  const std::vector<scene::KeptMessage> waiting = messages_.Take();
-  for (std::size_t sent = 0; sent < waiting.size(); ++sent) {
-    if (!output_->ToApp(MessageOf(waiting.at(sent)))) {
-      for (std::size_t rest = sent; rest < waiting.size(); ++rest) {
-        static_cast<void>(KeepAgain(messages_, waiting.at(rest)));
-      }
+void AppOutbox::Keep(const app::FromWorker &message) {
+  // A `focused-app` starts a new focused set, which the one kept is not.
+  const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
+  std::erase_if(queue_, [&](const Entry &older) {
+    return older.kind == Entry::Kind::kMessage &&
+           (starts_set ? InFocusedSet(*older.message)
+                       : Same(*older.message, message));
+  });
+  if (auto copy = CopyOf(message)) {
+    queue_.push_back({Entry::Kind::kMessage, std::move(copy), {}});
+    Barrier();
+  }
+}
+
+bool AppOutbox::SendEntry(const Entry &entry) {
+  if (entry.message.has_value()) {
+    return output_->ToApp(*entry.message);
+  }
+  const scene::KeptMessage *kept = messages_.Front();
+  if (kept == nullptr) {
+    return true;
+  }
+  if (!output_->ToApp(MessageOf(*kept))) {
+    return false;
+  }
+  messages_.Pop();
+  return true;
+}
+
+AppOutbox::Sent AppOutbox::SendEdit(const AreaKey &area, std::uint32_t serial,
+                                    const AreaChange &change) {
+  app::AreaEditedOut edited;
+  edited.window = area.first;
+  edited.node = area.second;
+  edited.serial = serial;
+  edited.start = change.start;
+  edited.end = change.end;
+  if (change.inserted.Size() <= scene::kMaxAreaEditInlineBytes) {
+    edited.text = TextOf(change.inserted);
+    return output_->ToApp(edited) ? Sent::kTaken : Sent::kRefused;
+  }
+  // The memfd lives only as long as this send, taken or not.
+  const auto sealed = output_->SealAreaText(change.inserted);
+  if (!sealed) {
+    return Sent::kSealFailed;
+  }
+  retry_delay_ = 0;
+  edited.text_memfd = app::BorrowedMemfd{sealed->fd.Get(), sealed->bytes};
+  return output_->ToApp(edited) ? Sent::kTaken : Sent::kRefused;
+}
+
+void AppOutbox::SealFailed() {
+  retry_delay_ = retry_delay_ == 0 ? kFirstRetry
+                                   : std::min(retry_delay_ * 2, kLongestRetry);
+  retry_at_ = output_->Now() + retry_delay_;
+}
+
+void AppOutbox::KeepEdit(const AreaKey &area, std::uint32_t serial,
+                         const AreaChange &change) {
+  if (areas_[area].Add(serial, change)) {
+    queue_.push_back({Entry::Kind::kEdits, std::nullopt, area});
+  }
+}
+
+bool AppOutbox::FlushEdits(const AreaKey &area) {
+  const auto found = areas_.find(area);
+  if (found == areas_.end()) {
+    return true;
+  }
+  AreaEdits &edits = found->second;
+  while (const KeptEdit *edit = edits.Front()) {
+    const Sent sent = SendEdit(area, edit->serial, edit->change);
+    if (sent == Sent::kSealFailed) {
+      SealFailed();
+    }
+    if (sent != Sent::kTaken) {
       return false;
     }
+    if (edits.Pop()) {
+      break;
+    }
+  }
+  if (edits.Empty()) {
+    areas_.erase(found);
+  }
+  return true;
+}
+
+bool AppOutbox::Flush() {
+  while (!queue_.empty()) {
+    const Entry &front = queue_.front();
+    const bool went = front.kind == Entry::Kind::kEdits ? FlushEdits(front.area)
+                                                        : SendEntry(front);
+    if (!went) {
+      return false;
+    }
+    queue_.pop_front();
   }
   return true;
 }
@@ -160,20 +283,44 @@ void AppOutbox::Send(const app::FromWorker &message) {
   }
   gave_ = true;
   // A message never goes ahead of one kept before it.
-  if (WantsWritable() || !output_->ToApp(message)) {
-    if (const auto kept = KeptOf(message)) {
-      static_cast<void>(KeepAgain(messages_, *kept));
-    } else if (Keeps(message)) {
-      Keep(message);
+  if (!ping_.has_value() && queue_.empty() && output_->ToApp(message)) {
+    return;
+  }
+  if (const auto kept = KeptOf(message)) {
+    if (KeepMessage(messages_, *kept)) {
+      queue_.push_back({Entry::Kind::kKept, std::nullopt, {}});
+      Barrier();
+    }
+  } else if (Keeps(message)) {
+    Keep(message);
+  }
+}
+
+void AppOutbox::SendAreaEdit(std::uint32_t window, std::uint32_t node,
+                             std::uint32_t serial, const AreaChange &change) {
+  if (closed_) {
+    return;
+  }
+  gave_ = true;
+  const AreaKey area{window, node};
+  if (!ping_.has_value() && queue_.empty()) {
+    const Sent sent = SendEdit(area, serial, change);
+    if (sent == Sent::kTaken) {
+      return;
+    }
+    if (sent == Sent::kSealFailed) {
+      SealFailed();
     }
   }
+  KeepEdit(area, serial, change);
 }
 
 std::optional<std::uint32_t> AppOutbox::SendPing(std::uint32_t serial) {
   if (closed_) {
     return std::nullopt;
   }
-  if (!WantsWritable() && output_->ToApp(app::Ping{serial})) {
+  if (queue_.empty() && !ping_.has_value() &&
+      output_->ToApp(app::Ping{serial})) {
     return serial;
   }
   ping_ = serial;
@@ -189,24 +336,30 @@ std::optional<std::uint32_t> AppOutbox::OnWritable() {
     taken = ping_;
     ping_.reset();
   }
-  if (!SendMessages()) {
-    return taken;
+  // A failed seal is tried again at its deadline, whatever the room.
+  if (!retry_at_) {
+    static_cast<void>(Flush());
   }
-  std::size_t sent = 0;
-  while (sent < kept_.size() && output_->ToApp(kept_.at(sent))) {
-    ++sent;
-  }
-  kept_.erase(kept_.begin(), kept_.begin() + static_cast<std::ptrdiff_t>(sent));
   return taken;
+}
+
+void AppOutbox::OnTime() {
+  if (closed_ || !retry_at_ || output_->Now() < *retry_at_) {
+    return;
+  }
+  retry_at_.reset();
+  static_cast<void>(Flush());
 }
 
 bool AppOutbox::TakeGave() { return std::exchange(gave_, false); }
 
 void AppOutbox::Close() {
   closed_ = true;
-  kept_.clear();
+  queue_.clear();
+  areas_.clear();
   static_cast<void>(messages_.Take());
   ping_.reset();
+  retry_at_.reset();
 }
 
 }  // namespace solibre::display

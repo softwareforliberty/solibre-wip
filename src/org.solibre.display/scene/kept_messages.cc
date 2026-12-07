@@ -56,6 +56,12 @@ bool KeptMessages::Keep(MessageKind kind, std::uint32_t item) {
   return room;
 }
 
+void KeptMessages::Pop() {
+  if (!kept_.empty()) {
+    kept_.erase(kept_.begin());
+  }
+}
+
 std::vector<KeptMessage> KeptMessages::Take() {
   return std::exchange(kept_, {});
 }

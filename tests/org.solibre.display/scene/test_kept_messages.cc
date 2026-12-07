@@ -165,10 +165,33 @@ void TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain() {
   Expect(kept.Take().size() == 2);
 }
 
+// Covers: text-editor R9: a queue that holds more than these messages sends
+// them one at a time, the oldest first.
+void TestTheOldestMessageIsGivenAndDroppedOneAtATime() {
+  KeptMessages kept;
+  Expect(kept.Front() == nullptr);
+  Expect(kept.Keep(MessageKind::kQuit));
+  Expect(kept.KeepOpen("/a"));
+  Expect(kept.Keep(MessageKind::kPicked, 7));
+  Expect(kept.Front() != nullptr && kept.Front()->kind == MessageKind::kQuit);
+  kept.Pop();
+  Expect(kept.Front() != nullptr && kept.Front()->path == "/a");
+  kept.Pop();
+  Expect(kept.Front() != nullptr && kept.Front()->item == 7U);
+  // What went is no longer held against the limits.
+  Expect(kept.Keep(MessageKind::kQuit));
+  kept.Pop();
+  kept.Pop();
+  Expect(kept.Empty());
+  kept.Pop();
+  Expect(kept.Empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheOldestMessageIsGivenAndDroppedOneAtATime();
   TestNothingIsKeptAtFirst();
   TestOneOfEachOfQuitReopenAndSettingsIsKept();
   TestThePickedAreKeptInOrderWithTheirItems();

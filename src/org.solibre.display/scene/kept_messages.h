@@ -61,6 +61,14 @@ class KeptMessages {
   /// Gives everything kept, in the order it was kept, and keeps nothing.
   [[nodiscard]] std::vector<KeptMessage> Take();
 
+  /// The oldest message kept, or none.
+  [[nodiscard]] const KeptMessage *Front() const {
+    return kept_.empty() ? nullptr : &kept_.front();
+  }
+
+  /// Drops the oldest message kept, which was sent.
+  void Pop();
+
   /// Whether an `open` is kept.
   [[nodiscard]] bool HasOpen() const;
 
