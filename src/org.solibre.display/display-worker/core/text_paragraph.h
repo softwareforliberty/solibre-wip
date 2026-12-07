@@ -27,6 +27,11 @@ struct TextContext {
   UnicodeText *unicode = nullptr;
   FontId font = 0;
   FontMetrics metrics;
+  /// How the text is read, the base direction its paragraphs take, and in a
+  /// text area the distance between tab stops (0 elsewhere).
+  TextMode mode = TextMode::kText;
+  BaseDirection base = BaseDirection::kAuto;
+  double tab_stop = 0;
   std::string_view text;
   std::vector<LineBreak> breaks;
   std::vector<bool> graphemes;
@@ -83,12 +88,18 @@ class TextParagraph {
   /// The byte the paragraph ends at, its terminator included.
   [[nodiscard]] std::size_t End() const { return range_.end; }
 
-  /// The sum of the advances of graphemes before `g`, in logical order.
+  /// The sum of the advances of graphemes before `g`, in logical order, each
+  /// tab counted as no advance.
   [[nodiscard]] double Pos(std::size_t g) const { return positions_.at(g); }
 
-  /// The largest `g` in `(first, Count()]` with `Pos(g) <= limit`, else
-  /// `first + 1`: where a run wider than its line is cut.
-  [[nodiscard]] std::size_t CutAt(std::size_t first, double limit) const;
+  /// The width of graphemes `[first, last)` as a line that starts at `first`
+  /// has them: the advances' sum, each tab being the gap from where it falls
+  /// from the line's start to the next stop.
+  [[nodiscard]] double Extent(std::size_t first, std::size_t last) const;
+
+  /// The largest `g` in `(first, Count()]` with `Extent(first, g) <= room`,
+  /// else `first + 1`: where a run wider than its line is cut.
+  [[nodiscard]] std::size_t CutAt(std::size_t first, double room) const;
 
   /// `g` less the spaces and tabs just before it.
   [[nodiscard]] std::size_t TrimmedEnd(std::size_t g) const {
@@ -109,10 +120,14 @@ class TextParagraph {
                                  const EndMark *mark) const;
 
  private:
+  /// What an item holds: shaped text, or in a text area a control drawn as
+  /// U+FFFD, or a tab, which is no glyph and a gap a line resolves.
+  enum class Kind : std::uint8_t { kText, kReplaced, kTab };
   /// A run of graphemes of one face, script and level, shaped once.
   struct Item {
     std::size_t first = 0;
     std::size_t last = 0;
+    Kind kind = Kind::kText;
     FaceRef face;
     ScriptTag script = 0;
     std::uint8_t level = 0;
@@ -128,6 +143,16 @@ class TextParagraph {
   };
 
   void ReadGraphemes(const TextContext &context);
+  [[nodiscard]] Kind KindOf(const TextContext &context, std::size_t g) const;
+  /// The gap a tab makes when it falls `x` from its line's start.
+  [[nodiscard]] double TabGap(double x) const;
+  /// The face that maps `needed`, as `FaceOf` finds it for a grapheme.
+  [[nodiscard]] static FaceRef FaceMapping(const TextContext &context,
+                                           const std::vector<char32_t> &needed);
+  /// The gap of each tab among graphemes `[first, last)` as a line that
+  /// starts at `first` has them, by grapheme from `first` (0 for the rest).
+  [[nodiscard]] std::vector<double> TabGaps(std::size_t first,
+                                            std::size_t last) const;
   void MakeItems(const TextContext &context);
   void ShapeItem(Item &item) const;
   [[nodiscard]] std::vector<double> ClusterWidths(const Item &item) const;
@@ -159,6 +184,9 @@ class TextParagraph {
   std::vector<std::size_t> trimmed_;
   std::vector<double> positions_;
   std::vector<Item> items_;
+  /// The graphemes that are tabs, in order, and the distance between stops.
+  std::vector<std::size_t> tabs_;
+  double tab_stop_ = 0;
 };
 
 }  // namespace solibre::display

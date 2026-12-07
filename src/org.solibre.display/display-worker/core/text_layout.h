@@ -10,10 +10,12 @@
 
 #include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <list>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -37,6 +39,10 @@ struct TextSpec {
 
   friend auto operator<=>(const TextSpec &, const TextSpec &) = default;
 };
+
+/// How a text is read: as `text` nodes are (toolkit-demo R13), or as a text
+/// area's paragraph (text-editor R2, R3).
+enum class TextMode : std::uint8_t { kText, kArea };
 
 /// A shaped run placed on a line, `x` device pixels from the line's left.
 struct PlacedRun {
@@ -115,6 +121,18 @@ class TextLayouter {
   /// infinity.
   [[nodiscard]] std::shared_ptr<const TextLayout> Lay(const TextSpec &spec,
                                                       double width);
+
+  /// One paragraph, or one span of one, of a text area (text-editor R2, R3),
+  /// `text` being just its bytes with no line break: laid out in `width`
+  /// device pixels wrapped at words, in `base` direction (kAuto: that of its
+  /// first strong character), uncached since the caller keeps what it lays.
+  /// `TextMode::kArea` draws each tab as a gap to the next stop, every 4
+  /// advances of a space from its visual line's start, resolved as the line
+  /// fills, and each other C0 control and U+007F as one grapheme drawn as
+  /// U+FFFD, a carriage return, vertical tab and form feed breaking no line.
+  [[nodiscard]] std::shared_ptr<const TextLayout> LayParagraph(
+      std::string_view text, FontId font, double width, BaseDirection base,
+      TextMode mode);
 
   /// R13's content size of a text: its widest line unwrapped by the lines it
   /// shows, and their total height.

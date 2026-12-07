@@ -13,12 +13,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/unicode.h"
 #include "drawing/glyphs.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
@@ -29,11 +31,13 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::BaseDirection;
 using solibre::display::Direction;
 using solibre::display::FaceRef;
 using solibre::display::TextLayout;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::TextLayouter;
+using solibre::display::TextMode;
 using solibre::display::TextSpec;
 using solibre::display::protocol::app::Overflow;
 using solibre::display::protocol::app::TextAlign;
@@ -674,10 +678,125 @@ void TestTheScaleIsTheShapersAndIsKept() {
   Expect(layout->lines.at(0).height == 32);
 }
 
+// Covers: text-editor R3, R2: one paragraph or span laid out for a text area.
+std::shared_ptr<const TextLayout> LayArea(
+    Fixture &f, std::string_view text, double width = 1000,
+    BaseDirection base = BaseDirection::kAuto) {
+  return f.layouter.LayParagraph(text, kSampleBodyId, width, base,
+                                 TextMode::kArea);
+}
+
+void TestATabIsAGapToTheNextStopEveryFourSpaceAdvances() {
+  Fixture f;
+  const auto layout = LayArea(f, "a\tb");
+  Expect(layout->lines.size() == 1);
+  Expect(layout->lines.at(0).width == 50);
+  ExpectStops(*layout, {{0, 0}, {1, 10}, {2, 40}, {3, 50}});
+  // The gap draws nothing: one glyph for each of the two letters.
+  Expect(GlyphsOf(layout->lines.at(0)) == 2);
+}
+
+void TestATabOnAStopGoesToTheNextStop() {
+  Fixture f;
+  const auto layout = LayArea(f, "abcd\te");
+  ExpectStops(*layout,
+              {{0, 0}, {1, 10}, {2, 20}, {3, 30}, {4, 40}, {5, 80}, {6, 90}});
+}
+
+void TestATabsGapIsResolvedAsItsLineFills() {
+  Fixture f;
+  const auto layout = LayArea(f, "abc\tde fg", 60);
+  Expect(layout->lines.size() == 2);
+  Expect(layout->lines.at(0).begin == 0);
+  Expect(layout->lines.at(0).end == 7);
+  Expect(layout->lines.at(0).width == 60);
+  Expect(layout->lines.at(1).begin == 7);
+  Expect(layout->lines.at(1).width == 20);
+}
+
+void TestATabCountsFromItsOwnVisualLinesStart() {
+  Fixture f;
+  const auto layout = LayArea(f, "ab cd\tef", 45);
+  Expect(layout->lines.size() == 3);
+  Expect(layout->lines.at(1).begin == 3);
+  Expect(layout->lines.at(2).begin == 6);
+  // "cd" then a tab to the stop at 40, hanging, as a trailing space does.
+  Expect(layout->lines.at(1).width == 20);
+  Expect(layout->lines.at(2).width == 20);
+}
+
+void TestATabInTextModeIsAnOrdinaryGlyph() {
+  Fixture f;
+  const auto layout = f.layouter.LayParagraph(
+      "a\tb", kSampleBodyId, 1000, BaseDirection::kAuto, TextMode::kText);
+  Expect(layout->lines.at(0).width == 30);
+}
+
+void TestAControlOtherThanATabIsOneGraphemeDrawnAsTheReplacement() {
+  Fixture f;
+  for (const std::string &text : {std::string("a\x01"
+                                              "b"),
+                                  std::string("a\x7f"
+                                              "b"),
+                                  std::string("a\r"
+                                              "b")}) {
+    f.shaper.ForgetCalls();
+    const auto layout = LayArea(f, text);
+    Expect(layout->lines.size() == 1);
+    Expect(layout->lines.at(0).width == 30);
+    ExpectStops(*layout, {{0, 0}, {1, 10}, {2, 20}, {3, 30}});
+    Expect(GlyphsOf(layout->lines.at(0)) == 3);
+    bool replaced = false;
+    for (const auto &call : f.shaper.RunCalls()) {
+      Expect(call.text.find(text[1]) == std::string::npos);
+      replaced = replaced || call.text == "\xEF\xBF\xBD";
+    }
+    Expect(replaced);
+  }
+}
+
+void TestACarriageReturnIsNotALineBreakInAreaModeButIsInTextMode() {
+  Fixture f;
+  Expect(LayArea(f, "a\rb")->lines.size() == 1);
+  Expect(f.Lay(Spec("a\rb", TextWrap::kWords), 1000)->lines.size() == 2);
+}
+
+void TestTheBaseDirectionIsTheCallers() {
+  Fixture f;
+  Expect(LayArea(f, "abc", 100)->lines.at(0).x == 0);
+  Expect(LayArea(f, "abc", 100, BaseDirection::kRightToLeft)->lines.at(0).x ==
+         70);
+  Expect(LayArea(f, kAlef + kBet, 100, BaseDirection::kLeftToRight)
+             ->lines.at(0)
+             .x == 0);
+}
+
+void TestAParagraphIsLaidUncached() {
+  Fixture f;
+  const auto first = LayArea(f, "abc");
+  const auto second = LayArea(f, "abc");
+  Expect(first != second);
+  Expect(f.layouter.CachedCount() == 0);
+  std::size_t shaped = 0;
+  for (const auto &call : f.shaper.RunCalls()) {
+    shaped += call.text == "abc" ? 1 : 0;
+  }
+  Expect(shaped == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestATabIsAGapToTheNextStopEveryFourSpaceAdvances();
+  TestATabOnAStopGoesToTheNextStop();
+  TestATabsGapIsResolvedAsItsLineFills();
+  TestATabCountsFromItsOwnVisualLinesStart();
+  TestATabInTextModeIsAnOrdinaryGlyph();
+  TestAControlOtherThanATabIsOneGraphemeDrawnAsTheReplacement();
+  TestACarriageReturnIsNotALineBreakInAreaModeButIsInTextMode();
+  TestTheBaseDirectionIsTheCallers();
+  TestAParagraphIsLaidUncached();
   TestALineOfOnlyBlanksIsLaidOutEmpty();
   TestAnEmptyTextIsOneLineHighAndNoWidth();
   TestOneLineHasItsRunItsWidthAndItsStops();

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -11,12 +12,17 @@
 #include <vector>
 
 #include "drawing/glyphs.h"
+#include "text_layout.h"
 #include "unicode.h"
 
 namespace solibre::display {
 namespace {
 
 constexpr char32_t kReplacement = 0xFFFD;
+constexpr std::string_view kReplacementText = "\xEF\xBF\xBD";
+// The C0 controls end before the first printable byte; U+007F follows ASCII.
+constexpr unsigned char kFirstPrintable = 0x20;
+constexpr unsigned char kDeleteByte = 0x7F;
 // UTF-8: a byte below 0x80 is a code point of its own; 0xC0 and over lead a
 // sequence of 2 (from 0xC0), 3 (0xE0) or 4 (0xF0) bytes, and 0xF8 and over
 // lead none; every later byte is 10xxxxxx and takes 6 bits.
@@ -98,11 +104,11 @@ bool NeedsNoGlyph(char32_t c) {
 
 TextParagraph::TextParagraph(const TextContext &context,
                              const ParagraphRange &range)
-    : context_(&context), range_(range) {
+    : context_(&context), range_(range), tab_stop_(context.tab_stop) {
   const std::string_view content =
       context.text.substr(range.begin, range.content_end - range.begin);
   if (!content.empty()) {
-    bidi_ = context.unicode->Bidi(content, BaseDirection::kAuto);
+    bidi_ = context.unicode->Bidi(content, context.base);
     base_level_ = bidi_.base_level;
     bidi_.levels.resize(content.size(), base_level_);
   }
@@ -134,7 +140,6 @@ void TextParagraph::ReadGraphemes(const TextContext &context) {
 }
 
 FaceRef TextParagraph::FaceOf(const TextContext &context, std::size_t g) const {
-  const FaceRef own{context.font, std::nullopt};
   std::vector<char32_t> needed;
   const std::size_t end = ByteOf(g + 1);
   for (std::size_t at = ByteOf(g); at < end;) {
@@ -144,6 +149,12 @@ FaceRef TextParagraph::FaceOf(const TextContext &context, std::size_t g) const {
     }
     at += point.length;
   }
+  return FaceMapping(context, needed);
+}
+
+FaceRef TextParagraph::FaceMapping(const TextContext &context,
+                                   const std::vector<char32_t> &needed) {
+  const FaceRef own{context.font, std::nullopt};
   const auto maps_all = [&](const FaceRef &face) {
     return std::ranges::all_of(
         needed, [&](char32_t c) { return context.shaper->Covers(face, c); });
@@ -160,16 +171,39 @@ FaceRef TextParagraph::FaceOf(const TextContext &context, std::size_t g) const {
   return own;
 }
 
+// What a grapheme is in a text area (R3): a tab, a control drawn as U+FFFD, or
+// text. Each control is a grapheme of its own, one byte long.
+TextParagraph::Kind TextParagraph::KindOf(const TextContext &context,
+                                          std::size_t g) const {
+  if (context.mode != TextMode::kArea) {
+    return Kind::kText;
+  }
+  const auto first = static_cast<unsigned char>(context.text[ByteOf(g)]);
+  if (first == '\t') {
+    return Kind::kTab;
+  }
+  return first < kFirstPrintable || first == kDeleteByte ? Kind::kReplaced
+                                                         : Kind::kText;
+}
+
 void TextParagraph::MakeItems(const TextContext &context) {
   for (std::size_t g = 0; g < Count(); ++g) {
-    const FaceRef face = FaceOf(context, g);
+    const Kind kind = KindOf(context, g);
+    const FaceRef face = kind == Kind::kReplaced
+                             ? FaceMapping(context, {kReplacement})
+                             : FaceOf(context, g);
     const ScriptTag script = context.scripts[ByteOf(g)];
     const std::uint8_t level = bidi_.levels.at(starts_.at(g));
-    if (items_.empty() || items_.back().face != face ||
-        items_.back().script != script || items_.back().level != level) {
-      items_.push_back({g, g, face, script, level, {}, {}});
+    const bool alone = kind != Kind::kText;
+    if (items_.empty() || alone || items_.back().kind != Kind::kText ||
+        items_.back().face != face || items_.back().script != script ||
+        items_.back().level != level) {
+      items_.push_back({g, g, kind, face, script, level, {}, {}});
     }
     items_.back().last = g + 1;
+    if (kind == Kind::kTab) {
+      tabs_.push_back(g);
+    }
   }
   for (Item &item : items_) {
     ShapeItem(item);
@@ -177,9 +211,17 @@ void TextParagraph::MakeItems(const TextContext &context) {
 }
 
 void TextParagraph::ShapeItem(Item &item) const {
+  if (item.kind == Kind::kTab) {
+    item.bound.assign(2, 0);
+    return;
+  }
   const std::size_t begin = ByteOf(item.first);
+  // A control is shaped as the replacement, which the grapheme's one byte
+  // stands for.
   const std::string_view text =
-      context_->text.substr(begin, ByteOf(item.last) - begin);
+      item.kind == Kind::kReplaced
+          ? std::string_view(kReplacementText)
+          : context_->text.substr(begin, ByteOf(item.last) - begin);
   item.shaped = context_->shaper->ShapeRun(
       item.face, text,
       RightToLeftItem(item) ? Direction::kRightToLeft : Direction::kLeftToRight,
@@ -248,11 +290,68 @@ void TextParagraph::SumPositions() {
   }
 }
 
-std::size_t TextParagraph::CutAt(std::size_t first, double limit) const {
-  const auto from = positions_.begin() + static_cast<std::ptrdiff_t>(first + 1);
-  const auto past = std::upper_bound(from, positions_.end(), limit);
-  const auto cut = static_cast<std::size_t>(past - positions_.begin()) - 1;
-  return std::max(cut, first + 1);
+// The gap a tab makes when it falls `x` from its line's start: to the next
+// stop, a whole stop when it falls on one.
+double TextParagraph::TabGap(double x) const {
+  constexpr double kOnAStop = 1e-6;
+  if (tab_stop_ <= 0) {
+    return 0;
+  }
+  const double gap = tab_stop_ - std::fmod(x, tab_stop_);
+  return gap < kOnAStop ? gap + tab_stop_ : gap;
+}
+
+double TextParagraph::Extent(std::size_t first, std::size_t last) const {
+  const auto from = std::lower_bound(tabs_.begin(), tabs_.end(), first);
+  const auto to = std::lower_bound(tabs_.begin(), tabs_.end(), last);
+  double x = 0;
+  std::size_t at = first;
+  for (auto tab = from; tab != to; ++tab) {
+    x += Pos(*tab) - Pos(at);
+    x += TabGap(x);
+    at = *tab + 1;
+  }
+  return x + Pos(last) - Pos(at);
+}
+
+std::vector<double> TextParagraph::TabGaps(std::size_t first,
+                                           std::size_t last) const {
+  std::vector<double> gaps(last - first, 0);
+  const auto from = std::lower_bound(tabs_.begin(), tabs_.end(), first);
+  const auto to = std::lower_bound(tabs_.begin(), tabs_.end(), last);
+  double x = 0;
+  std::size_t at = first;
+  for (auto tab = from; tab != to; ++tab) {
+    x += Pos(*tab) - Pos(at);
+    const double gap = TabGap(x);
+    gaps.at(*tab - first) = gap;
+    x += gap;
+    at = *tab + 1;
+  }
+  return gaps;
+}
+
+std::size_t TextParagraph::CutAt(std::size_t first, double room) const {
+  if (tabs_.empty()) {
+    const auto from =
+        positions_.begin() + static_cast<std::ptrdiff_t>(first + 1);
+    const auto past =
+        std::upper_bound(from, positions_.end(), Pos(first) + room);
+    const auto cut = static_cast<std::size_t>(past - positions_.begin()) - 1;
+    return std::max(cut, first + 1);
+  }
+  // A tab's gap depends on the line's start, so measure each candidate.
+  std::size_t low = first + 1;
+  std::size_t high = Count();
+  while (low < high) {
+    const std::size_t middle = low + (high - low + 1) / 2;
+    if (Extent(first, middle) <= room) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return low;
 }
 
 std::size_t TextParagraph::GraphemeAt(std::size_t byte) const {
@@ -360,12 +459,20 @@ PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
   PlacedLine line;
   line.edges.assign(last - first, {});
   const std::vector<Piece> parts = PiecesIn(first, last);
+  const std::vector<double> gaps = TabGaps(first, last);
   double x = mark != nullptr && RightToLeft() ? mark->advance : 0;
   if (mark != nullptr && RightToLeft()) {
     line.runs.push_back({0, mark->run});
   }
   for (const Piece &piece : parts) {
     const Item &item = *piece.item;
+    if (item.kind == Kind::kTab) {
+      const double gap = gaps.at(piece.first - first);
+      line.edges.at(piece.first - first) = {x, x + gap, true,
+                                            RightToLeftItem(item)};
+      x += gap;
+      continue;
+    }
     const std::size_t a = piece.first - item.first;
     const std::size_t b = piece.last - item.first;
     if (std::shared_ptr<const GlyphRun> run = Slice(piece);

@@ -27,6 +27,11 @@ using protocol::app::TextWrap;
 constexpr char32_t kEllipsis = 0x2026;
 constexpr std::string_view kEllipsisText = "\xE2\x80\xA6";
 constexpr double kEpsilon = 1e-9;
+// The C0 controls end before the first printable byte; U+007F follows ASCII.
+constexpr unsigned char kFirstPrintable = 0x20;
+constexpr unsigned char kDeleteByte = 0x7F;
+// R3: a tab stop is this many advances of a space from its line's start.
+constexpr double kTabStopSpaces = 4;
 
 // Graphemes `[first, last)` of paragraph `paragraph` make a line; `ends` says
 // the line ends its paragraph.
@@ -80,6 +85,16 @@ void Analyse(TextContext &context) {
   const std::size_t size = context.text.size();
   context.breaks = context.unicode->LineBreaks(context.text);
   context.breaks.resize(size, LineBreak::kNone);
+  if (context.mode == TextMode::kArea) {
+    // A text area's controls but the tab are graphemes drawn as U+FFFD, which
+    // end no line: only the text's own end does.
+    for (std::size_t i = 0; i < size; ++i) {
+      const auto byte = static_cast<unsigned char>(context.text[i]);
+      if (byte != '\t' && (byte < kFirstPrintable || byte == kDeleteByte)) {
+        context.breaks[i] = LineBreak::kNone;
+      }
+    }
+  }
   if (size > 0) {
     context.breaks.back() = LineBreak::kMandatory;
   }
@@ -100,16 +115,33 @@ struct Slot {
   double trail = 0;
 };
 
+// The advance of a space in the font's own face, in device pixels.
+double SpaceAdvance(TextShaper &shaper, FontId font) {
+  const ShapedRun space = shaper.ShapeRun(FaceRef{font, std::nullopt}, " ",
+                                          Direction::kLeftToRight, 0);
+  double advance = 0;
+  for (const ShapedGlyph &glyph : space.glyphs) {
+    advance += glyph.advance;
+  }
+  return advance;
+}
+
 // What the layout of one text and width is built from.
 class Builder {
  public:
   Builder(TextShaper &shaper, UnicodeText &unicode, const TextSpec &spec,
-          double width)
+          double width, TextMode mode = TextMode::kText,
+          BaseDirection base = BaseDirection::kAuto)
       : spec_(&spec), width_(width) {
     context_.shaper = &shaper;
     context_.unicode = &unicode;
     context_.font = spec.font;
     context_.metrics = shaper.Metrics(spec.font);
+    context_.mode = mode;
+    context_.base = base;
+    if (mode == TextMode::kArea) {
+      context_.tab_stop = kTabStopSpaces * SpaceAdvance(shaper, spec.font);
+    }
     context_.text = spec.text;
   }
 
@@ -212,18 +244,18 @@ std::vector<LineSpan> Builder::FillLines(const TextParagraph &paragraph,
 // which what shows (its trailing spaces hanging) fits, else between graphemes.
 std::size_t Builder::LineEnd(const TextParagraph &paragraph,
                              std::size_t first) const {
-  const double limit = paragraph.Pos(first) + width_ + kEpsilon;
+  const double room = width_ + kEpsilon;
   const std::vector<std::size_t> &opportunities = paragraph.Opportunities();
   auto next =
       std::upper_bound(opportunities.begin(), opportunities.end(), first);
   std::size_t best = 0;
   for (; next != opportunities.end(); ++next) {
-    if (paragraph.Pos(paragraph.TrimmedEnd(*next)) > limit) {
+    if (paragraph.Extent(first, paragraph.TrimmedEnd(*next)) > room) {
       break;
     }
     best = *next;
   }
-  return best > first ? best : paragraph.CutAt(first, limit);
+  return best > first ? best : paragraph.CutAt(first, room);
 }
 
 // Where what a line shows ends: its end less the spaces and tabs before it,
@@ -238,7 +270,7 @@ std::size_t Builder::ShownEnd(const LineSpan &span) const {
 
 double Builder::VisibleWidth(const LineSpan &span) const {
   const TextParagraph &paragraph = *paragraphs_.at(span.paragraph);
-  return paragraph.Pos(ShownEnd(span)) - paragraph.Pos(span.first);
+  return paragraph.Extent(span.first, ShownEnd(span));
 }
 
 // Whether the line ends with the ellipsis: the last line shown of a text that
@@ -263,10 +295,9 @@ std::size_t Builder::MarkedEnd(const LineSpan &span,
   if (!Bounded()) {
     return shown;
   }
-  const double room =
-      paragraph.Pos(span.first) + width_ - mark.advance + kEpsilon;
+  const double room = width_ - mark.advance + kEpsilon;
   std::size_t end = span.first;
-  while (end < shown && paragraph.Pos(end + 1) <= room) {
+  while (end < shown && paragraph.Extent(span.first, end + 1) <= room) {
     ++end;
   }
   return end;
@@ -456,6 +487,19 @@ std::shared_ptr<const TextLayout> TextLayouter::Lay(const TextSpec &spec,
     recent_.pop_back();
   }
   return recent_.front().second;
+}
+
+std::shared_ptr<const TextLayout> TextLayouter::LayParagraph(
+    std::string_view text, FontId font, double width, BaseDirection base,
+    TextMode mode) {
+  TextSpec spec;
+  spec.text = std::string(text);
+  spec.font = font;
+  spec.wrap = TextWrap::kWords;
+  const double bounded = std::isnan(width)
+                             ? std::numeric_limits<double>::infinity()
+                             : std::max(width, 0.0);
+  return Builder(*shaper_, *unicode_, spec, bounded, mode, base).Build();
 }
 
 TextExtent TextLayouter::MaxContent(const TextSpec &spec) {
