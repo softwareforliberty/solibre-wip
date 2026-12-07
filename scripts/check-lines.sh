@@ -458,7 +458,8 @@ rule_allowed() {
     cxx-system-include)
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
-          */org.solibre.files/sys/*)
+          */org.solibre.files/sys/* | */org.solibre.files/browse/sys/* | \
+          */org.solibre.text-editor/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         *) printf 'include[[:space:]]+<solibre/' ;;
@@ -702,29 +703,37 @@ toolkit_allowed() {
   esac
 }
 
-# Prints the regex of the includes a file of an app (the demo, the desktop or
-# Files) may make, by where it is. A test names anything its bundle may,
-# and app_denied takes out main.cc. A source file in core/ names standard
-# headers; one in sys/ also system headers, <solibre/paths.h> and core/;
-# main.cc the public API, core/ and sys/; any other the public API and core/.
-# A quoted name with no folder is the bundle's own.
+# Prints the regex of the includes a file of an app (the demo, the desktop,
+# Files or Text Editor) may make, by where it is. A test names anything its
+# bundle may, and app_denied takes out main.cc. A source file in core/ names
+# standard headers; one in sys/ also system headers, <solibre/paths.h>, core/
+# and Files' browse/sys/folders.h; main.cc the public API, core/, sys/, the
+# browse entry headers and browse/sys/folders.h; Files' browse/ folder list
+# the public API and its own core/; any other the public API, core/ and the
+# browse entry headers. A quoted name with no folder is the bundle's own.
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
+  local browse='"browse/(core/(browser|listing|files_ports)|folder_view)\.h"'
+  local folders='"browse/sys/folders\.h"'
   case "$1" in
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
-      printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
+      printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*")' \
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${folders}"
+      ;;
+    */browse/*)
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
         "${std}" "${own}" "${toolkit}"
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
-        "${std}" "${own}" "${toolkit}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}"
       ;;
   esac
 }

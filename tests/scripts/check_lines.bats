@@ -1625,6 +1625,164 @@ check_line_at() {
   done
 }
 
+# Covers: text-editor R18, R37
+@test "app-include lets Files' views and Text Editor's views and main.cc name Files' browse entry headers" {
+  local app file header
+  for app in files text-editor; do
+    for file in view.cc main.cc; do
+      for header in browse/core/browser.h browse/core/listing.h \
+        browse/core/files_ports.h browse/folder_view.h; do
+        check_line_at app-include "src/org.solibre.${app}/${file}" "#include \"${header}\""
+        [[ "${status}" -eq 0 ]]
+      done
+      for header in browse/core/other.h browse/sys/other.h browse/other.h \
+        ../files/browse/core/browser.h; do
+        check_line_at app-include "src/org.solibre.${app}/${file}" "#include \"${header}\""
+        [[ "${status}" -eq 1 ]]
+      done
+    done
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "app-include lets only sys, main.cc and tests name browse/sys/folders.h" {
+  local app line='#include "browse/sys/folders.h"'
+  for app in files text-editor; do
+    for file in sys/a.cc main.cc; do
+      check_line_at app-include "src/org.solibre.${app}/${file}" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for file in view.cc core/a.cc core/a.h; do
+      check_line_at app-include "src/org.solibre.${app}/${file}" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
+    check_line_at app-include "tests/org.solibre.${app}/core/a.cc" "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "app-include keeps Text Editor's core to standard headers and its own files" {
+  local line
+  for line in '#include "a.h"' '#include <vector>'; do
+    check_line_at app-include src/org.solibre.text-editor/core/a.cc "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include <solibre/toolkit/toolkit.h>' '#include "browse/core/browser.h"' \
+    '#include "browse/core/files_ports.h"' '#include "browse/sys/folders.h"' \
+    '#include <unistd.h>' '#include "../a.h"'; do
+    check_line_at app-include src/org.solibre.text-editor/core/a.cc "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "app-include keeps Files' browse core to standard headers and its own files" {
+  local line
+  for line in '#include "a.h"' '#include <vector>'; do
+    check_line_at app-include src/org.solibre.files/browse/core/a.cc "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include <solibre/toolkit/toolkit.h>' '#include "core/a.h"' \
+    '#include "../sys/a.h"' '#include <unistd.h>' '#include <solibre/paths.h>'; do
+    check_line_at app-include src/org.solibre.files/browse/core/a.cc "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "app-include lets browse/sys and Text Editor's sys name system headers, paths.h and their core" {
+  local file line
+  for file in src/org.solibre.files/browse/sys/a.cc src/org.solibre.text-editor/sys/a.cc; do
+    for line in '#include "a.h"' '#include <vector>' '#include <sys/stat.h>' \
+      '#include <fcntl.h>' '#include <solibre/paths.h>' '#include "core/a.h"'; do
+      check_line_at app-include "${file}" "${line}"
+      [[ "${status}" -eq 0 ]]
+    done
+    for line in '#include <solibre/toolkit/toolkit.h>' '#include "protocol/app.h"' \
+      '#include "../a.h"' '#include <solibre/other.h>'; do
+      check_line_at app-include "${file}" "${line}"
+      [[ "${status}" -eq 1 ]]
+    done
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "app-include lets folder_view name the toolkit's public headers and its own core" {
+  local line
+  for line in '#include <solibre/toolkit/list.h>' '#include "core/browser.h"' \
+    '#include "folder_view.h"' '#include <vector>'; do
+    check_line_at app-include src/org.solibre.files/browse/folder_view.cc "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "sys/folders.h"' '#include <sys/stat.h>' \
+    '#include "protocol/app.h"' '#include "../files_window.h"'; do
+    check_line_at app-include src/org.solibre.files/browse/folder_view.cc "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "app-include lets Text Editor's tests name its bundle and Files' browse headers, not main.cc or Files' views" {
+  local line
+  for line in '#include "core/a.h"' '#include "browse/core/files_ports.h"' \
+    '#include "browse/sys/folders.h"' '#include <vector>'; do
+    check_line_at app-include tests/org.solibre.text-editor/core/a.cc "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  for line in '#include "main.cc"' '#include "files_window.h"' '#include "files_main.h"'; do
+    check_line_at app-include tests/org.solibre.text-editor/core/a.cc "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "cxx-system-include lets Text Editor's sys and Files' browse sys name system headers, nothing else of them" {
+  local folder
+  for folder in org.solibre.text-editor/sys org.solibre.files/browse/sys; do
+    check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
+    [[ "${status}" -eq 0 ]]
+  done
+  for folder in org.solibre.text-editor org.solibre.text-editor/core \
+    org.solibre.files/browse org.solibre.files/browse/core; do
+    check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "program-protocol and no-foreign-display find an include in Text Editor's and browse's files" {
+  local folder
+  for folder in org.solibre.text-editor/core org.solibre.text-editor \
+    org.solibre.files/browse/core org.solibre.files/browse; do
+    check_line_in program-protocol "${folder}" '#include "protocol/app.h"'
+    [[ "${status}" -eq 1 ]]
+    check_line_in no-foreign-display "${folder}" '#include <wayland-client.h>'
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R18, R37
+@test "the gate runs the app rules over Text Editor's bundle and tests, and formats and lints them" {
+  local folder
+  for folder in src/org.solibre.text-editor tests/org.solibre.text-editor; do
+    run grep -cE "^  .*${folder}([ )]|$)" scripts/check
+    [[ "${output}" -ge 1 ]]
+    [[ -L "${folder}/.clang-format" ]]
+    [[ "$(cd "${folder}" && readlink -f .clang-format)" == "${PWD}/src/org.solibre.udev/.clang-format" ]]
+  done
+  tidy_reports org.solibre.text-editor
+  grep -qx 'filter = src/org.solibre.text-editor/' gcovr.cfg
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'TEXT_EDITOR_DIR}/\*' scripts/check
+  [[ "${output}" -ge 1 ]]
+  # shellcheck disable=SC2016 # The pattern names the gate's variable.
+  run grep -c 'text_editor_files\[@\]' scripts/check
+  [[ "${output}" -ge 3 ]]
+  run grep -c "tests/org.solibre.text-editor/\*.cc" scripts/check
+  [[ "${output}" -ge 1 ]]
+}
+
 # Covers: toolkit-demo R67, Q7
 @test "no-foreign-display finds a Wayland, X11 or xcb include" {
   local line

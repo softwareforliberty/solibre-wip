@@ -1,0 +1,12 @@
+Rule: no source of a bundle, Text Editor's included by the glob, writes a path that begins with a slash
+Fails with: ==> opengrep failed (
+Reads: .opengrep/*
+diff --git a/src/org.solibre.files/run_files.cc b/src/org.solibre.files/run_files.cc
+index aac8b650..66a548e6 100644
+--- a/src/org.solibre.files/run_files.cc
++++ b/src/org.solibre.files/run_files.cc
+@@ -33,3 +33,4 @@ int RunFiles(toolkit::Application &application, FolderSource &source,
+ }
+
+ }  // namespace solibre::files
++const char *const kBreach = "/applications";

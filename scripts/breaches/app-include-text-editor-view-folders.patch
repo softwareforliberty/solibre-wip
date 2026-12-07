@@ -1,0 +1,10 @@
+Rule: Text Editor's views name browse/sys/folders.h only from sys, main.cc and tests
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/org.solibre.text-editor/breach.h b/src/org.solibre.text-editor/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/org.solibre.text-editor/breach.h
+@@ -0,0 +1 @@
++#include "browse/sys/folders.h"

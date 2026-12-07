@@ -70,12 +70,12 @@ readonly C_FLAGS=(-Wall -Wextra -Wvla -Werror -fanalyzer)
 readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   src/org.solibre.kdl src/org.solibre.display src/org.solibre.config
   src/org.solibre.service-kit src/org.solibre.toolkit src/org.solibre.demo
-  src/org.solibre.desktop src/org.solibre.files
+  src/org.solibre.desktop src/org.solibre.files src/org.solibre.text-editor
   tests/org.solibre.udev tests/org.solibre.gui-check
   tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
   tests/org.solibre.service-kit tests/org.solibre.toolkit
   tests/org.solibre.demo tests/org.solibre.desktop tests/org.solibre.files
-  tests/support/cxx)
+  tests/org.solibre.text-editor tests/support/cxx)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -104,11 +104,13 @@ readonly CONFIG_DIR='src/org.solibre.config'
 readonly KIT_DIR='src/org.solibre.service-kit'
 # The toolkit's bundle and the apps': the toolkit's public headers are in
 # include/, and its layers core/, api/ and sys/; an app's core is core/, and
-# the desktop's and Files' also have sys/.
+# the desktop's, Files' and Text Editor's also have sys/. Files' folder list
+# is its browse/ (with its own core/ and sys/), which Text Editor also names.
 readonly TOOLKIT_DIR='src/org.solibre.toolkit'
 readonly DEMO_DIR='src/org.solibre.demo'
 readonly DESKTOP_DIR='src/org.solibre.desktop'
 readonly FILES_DIR='src/org.solibre.files'
+readonly TEXT_EDITOR_DIR='src/org.solibre.text-editor'
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
   "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc"
   "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
@@ -960,7 +962,7 @@ cxx_lint() {
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
-    "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}"; do
+    "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
@@ -970,7 +972,8 @@ cxx_lint() {
           "${file}" != */"${CONFIG_DIR##*/}"/* &&
           "${file}" != */"${DEMO_DIR##*/}"/* &&
           "${file}" != */"${DESKTOP_DIR##*/}"/* &&
-          "${file}" != */"${FILES_DIR##*/}"/* ]] && group+=("${file}")
+          "${file}" != */"${FILES_DIR##*/}"/* &&
+          "${file}" != */"${TEXT_EDITOR_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
       fi
@@ -984,15 +987,15 @@ cxx_lint() {
       cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
     elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
-      "${program}" == "${FILES_DIR}" ]]; then
-      # The demo's, the desktop's and Files' render tests read the toolkit's
+      "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ]]; then
+      # The demo's, the desktop's, Files' and Text Editor's render tests read the toolkit's
       # test fakes, which name the toolkit's layers from its folder, and run
       # the whole worker, whose folder comes after the toolkit's as both have
       # a core/, and their programs include the toolkit's public headers. The
       # desktop's `desktop scale 2` case also draws Files' window.
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
-        "-I${FILES_DIR}" -- "${group[@]}" || status=1
+        "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" -- "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
         || status=1
@@ -1211,7 +1214,7 @@ main() {
   local config_lib_folders config_header config_top_files kit_files
   local docs_files scene_files unicode_files toolkit_public_files
   local toolkit_layer_files toolkit_files app_files foreign_files
-  local demo_files desktop_files files_app_files
+  local demo_files desktop_files files_app_files text_editor_files
   local lint_files cleanup_files
   mapfile -t all_files < <(files)
   mapfile -t docs_files < <(api_docs_files)
@@ -1325,14 +1328,17 @@ main() {
   mapfile -t demo_files < <(files "${DEMO_DIR}/*")
   mapfile -t desktop_files < <(files "${DESKTOP_DIR}/*")
   mapfile -t files_app_files < <(files "${FILES_DIR}/*")
+  mapfile -t text_editor_files < <(files "${TEXT_EDITOR_DIR}/*")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
-    "${desktop_files[@]}" "${files_app_files[@]}")
+    "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}")
   # The apps' sources and the tests of them (the sources of the tests only).
   mapfile -t app_files < <(files 'tests/org.solibre.demo/*.cc' \
     'tests/org.solibre.demo/*.h' 'tests/org.solibre.desktop/*.cc' \
     'tests/org.solibre.desktop/*.h' 'tests/org.solibre.files/*.cc' \
-    'tests/org.solibre.files/*.h')
-  app_files+=("${demo_files[@]}" "${desktop_files[@]}" "${files_app_files[@]}")
+    'tests/org.solibre.files/*.h' 'tests/org.solibre.text-editor/*.cc' \
+    'tests/org.solibre.text-editor/*.h')
+  app_files+=("${demo_files[@]}" "${desktop_files[@]}" "${files_app_files[@]}"
+    "${text_editor_files[@]}")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
@@ -1467,7 +1473,7 @@ main() {
   protocol_files=("${device_files[@]}" "${process_files[@]}"
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
-    "${files_app_files[@]}")
+    "${files_app_files[@]}" "${text_editor_files[@]}")
   check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
   check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \

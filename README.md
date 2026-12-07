@@ -369,6 +369,9 @@ every checkout.
   Their icons, and the demo's, are SVG files in `icons/`, which the build
   rasterises on the host with `rsvg-convert` and `tools/icongen/` into the PAM
   files the toolkit reads.
+- `src/org.solibre.text-editor/` is Text Editor, which edits text files in
+  windows of the toolkit's multi-line text area and shows Files' folder list in
+  its Save and Open windows (the spec in `docs/specs/text-editor/`).
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,
