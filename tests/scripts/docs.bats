@@ -1,4 +1,4 @@
-# Covers: config-server R77, toolkit-demo R76
+# Covers: config-server R77, toolkit-demo R76, text-editor R35, R36
 #
 # scripts/docs.sh builds each bundle's API pages with Doxygen, from a scratch
 # tree that holds a bundle's Doxyfile and the headers it covers.
@@ -173,6 +173,46 @@ toolkit_tree() {
   [[ "${status}" -eq 0 ]]
   [[ -z "${output}" ]]
   [[ -s build/docs/org.solibre.toolkit/html/index.html ]]
+}
+
+@test "the toolkit's API pages hold AreaText and TextArea" {
+  toolkit_tree
+  cd "${work}"
+  run sh "${repo}/scripts/docs.sh"
+
+  [[ "${status}" -eq 0 ]]
+  [[ -s build/docs/org.solibre.toolkit/html/classsolibre_1_1toolkit_1_1AreaText.html ]]
+  [[ -s build/docs/org.solibre.toolkit/html/classsolibre_1_1toolkit_1_1TextArea.html ]]
+}
+
+@test "the toolkit's reference page names every class of its public headers" {
+  local page="${repo}/src/org.solibre.toolkit/docs/reference.md"
+  local class missing=''
+  while read -r class; do
+    grep -q "\`${class}\`" "${page}" || missing+=" ${class}"
+  done < <(grep -h -o 'class SOLIBRE_TOOLKIT_EXPORT [A-Za-z]*' \
+    "${repo}"/src/org.solibre.toolkit/include/solibre/toolkit/*.h | cut -d' ' -f3)
+
+  [[ -z "${missing}" ]] || {
+    echo "missing:${missing}"
+    false
+  }
+}
+
+@test "toolkit.h includes every public header of the toolkit but its export macros" {
+  local header name missing=''
+  for header in "${repo}"/src/org.solibre.toolkit/include/solibre/toolkit/*.h; do
+    name="${header##*/}"
+    [[ "${name}" == toolkit.h || "${name}" == export.h ]] && continue
+    grep -q "<solibre/toolkit/${name}>" \
+      "${repo}/src/org.solibre.toolkit/include/solibre/toolkit/toolkit.h" \
+      || missing+=" ${name}"
+  done
+
+  [[ -z "${missing}" ]] || {
+    echo "missing:${missing}"
+    false
+  }
 }
 
 @test "the docs script fails on an undocumented declaration of a nested toolkit header" {

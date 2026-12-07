@@ -3,6 +3,7 @@
 #define SOLIBRE_TOOLKIT_TOOLKIT_H_
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/box.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
@@ -16,6 +17,7 @@
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
+#include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>

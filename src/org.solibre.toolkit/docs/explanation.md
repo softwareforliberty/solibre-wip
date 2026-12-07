@@ -47,6 +47,17 @@ worker's scene nodes. A declarative layer, where the app describes the whole
 tree again and the toolkit works out the changes, is to come in a later task,
 on top of the same objects.
 
+## A text area's text lives in the worker
+
+A text area is the one widget whose text the app does not hold. The worker
+edits it, lays out only the paragraphs it shows, and tells the app of each edit
+as a change: which bytes were replaced and by what. The toolkit keeps a copy
+that follows those changes, sharing its bytes with every `AreaText` handle, so
+a text of any size is neither copied nor re-sent. The app's own `SetText` is
+asked of the worker and answered, one at a time, because an edit may come
+first: then the worker refuses it as stale and the app's copy is never ahead of
+the worker's. A new session sends the toolkit's copy again.
+
 ## Not done yet
 
 The text clipboard, a toolkit manifest format, wrapping containers and grids,

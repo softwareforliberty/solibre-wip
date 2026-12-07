@@ -103,3 +103,35 @@ window->get().OnClose([] { return Saved(); });   // false keeps the window
 ```
 
 With no handler the window closes. `Window::Close` closes it without asking.
+
+## Show and edit a text of any size
+
+A `TextArea` is made with the `Application`, set a text, and told of each edit
+the scene worker made, since the worker does the editing:
+
+```cpp
+auto area = std::make_unique<TextArea>(application);
+area->OnEdited([&](std::size_t start, std::size_t end, const AreaText &text) {
+  // The bytes [start, end) of the text before this edit became `text`;
+  // area->Text() already holds the result.
+});
+area->OnRefused([](AreaRefusal reason) { /* kStale or kNoMemory */ });
+const auto set = area->SetText(contents);   // kTextInvalid if not text
+```
+
+`SetText` checks the text once and gives the `AreaText` that `Text()` becomes
+when the worker answers; until then `Text()` is as it was. Read an `AreaText`
+chunk by chunk with `ForEachChunk` rather than copying a large text, and keep
+a handle for as long as you need the bytes.
+
+## Open a document in another app
+
+```cpp
+application.OnOpen([&](const std::string &path) { Open(path); });
+if (application.StartedToOpen()) { /* an open waits: make no window of your own */ }
+const auto asked = application.OpenDocument("/home/user/notes.txt");
+```
+
+`OnOpen` is given the paths that came before it was set, up to 8. A window
+that should come to the front when its document is already open calls
+`Window::Raise`.

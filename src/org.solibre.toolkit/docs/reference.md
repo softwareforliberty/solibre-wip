@@ -9,13 +9,15 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `OnEnvironment`; `AddMenu(title) → Menu`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
-| `Window` | `SetContent`; `SetTitle(title)`; `Close`; `OnClose(→ bool)`; `OnResized(size)`; `OnKey(key)` (each key the desktop does not take, while the window has keyboard focus); `OnFocused(focused)` |
+| `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `StartedToOpen()` (the latest `environment`'s `opening`: an `open` waited for this start); `OnOpen(path)` (the documents the display asks the app to open, the up to 8 that came before it was set given at once, a ninth dropped); `OpenDocument(path)` (asks the display to open a document, `kPathInvalid` for a path that is empty, not absolute or over 4,095 bytes); `OnEnvironment`; `AddMenu(title) → Menu`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
+| `Window` | `SetContent`; `SetTitle(title)`; `Raise()` (raises the window above the app's other windows and focuses it); `Close`; `OnClose(→ bool)`; `OnResized(size)`; `OnKey(key)` (each key the desktop does not take, while the window has keyboard focus); `OnFocused(focused)` |
 | `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
 | `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked(handler)` or `OnClicked(handler(count))`, which is given the click count (1 for a click, 2 for the second of a double click, up to 255; each click is delivered at once), the handler set last being the one that runs; `OnHovered(inside)`; `SetFill`, `SetRadius`, `SetPadding`; `SetContent(widget)` (replaces the text, which `SetText` brings back; a control anywhere in it gives `kControlUnderButton`) |
 | `TextField` | `Text`, `SetText`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional text`; `OnSubmitted` |
+| `TextArea` | made with the `Application`; `SetText(text) → AreaText` (checks the text once, `kTextInvalid` for bytes that are not text, `kNoMemory` for text it cannot hold; sent as one `set-area-text`, the newest only, never before the last is answered); `Text() → AreaText` (the toolkit's copy, which follows each edit the worker made); `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(start, end, inserted)` (once for each edit, `Text()` already following it); `OnRefused(reason)` (`kStale` or `kNoMemory`, `Text()` left as it was) |
+| `AreaText` | a text area's text, read only: `Size()`; `ForEachChunk(visit)` (the views live as long as any handle to the text); `Copy(begin, end) → string` (`kOutOfRange`, `kNoMemory`); `==`. Copying a handle costs nothing |
 | `ScrollView` | `SetContent` |
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)`; `OnRowDropped(row)` (a row's widget is about to be destroyed: the worker stops wanting it, a smaller count takes it, or the list could not place it; not for the list's own destruction) |
 | `ProgressBar` | an indeterminate bar animated by the scene worker |
@@ -39,7 +41,7 @@ Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
 `kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
 `kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`,
 the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
-`kIconUnreadable`, the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and
+`kIconUnreadable`, a text area's `kTextInvalid`, `kNoMemory` and `kTooManyTextAreas`, `kPathInvalid` for a document path, the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and
 `kTooManyDesktopWindows`, and the rest of `error.h`.
 
 ## Limits
@@ -52,6 +54,7 @@ the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
 | Changes before one commit | 4,096 |
 | Text in one widget | 4,096 bytes; 256 KiB in a window |
 | A field's text | 1,024 bytes and its maximum length in code points |
+| Text areas | 4 per window; each holds a text as large as memory allows, not counted in a window's 256 KiB of text |
 | List rows | 0 to 1,000,000, each 1 to 1,024 units high |
 | Transitions and running animations in a window | 256 |
 | A widget's size and position | 0 to 8,192 units |
