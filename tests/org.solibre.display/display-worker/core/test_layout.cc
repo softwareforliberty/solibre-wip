@@ -175,7 +175,7 @@ class Fixture {
     app::SetSurface surface;
     surface.window = 1;
     surface.node = node;
-    surface.pixels.bytes = w * h * 4;
+    surface.pixels.bytes = std::uint64_t{w} * h * 4;
     surface.pixel_width = w;
     surface.pixel_height = h;
     surface.stride = w * 4;

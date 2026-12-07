@@ -110,6 +110,59 @@ def test_a_memfd_takes_a_min_that_defaults_to_one() -> None:
     assert fields[0].type == MemfdType()
 
 
+# Covers: text-editor R9, R10
+def test_a_memfd_may_hold_up_to_two_to_the_63_minus_1_bytes() -> None:
+    top = 2**63 - 1
+
+    field = first_field(message(f'field "a" "memfd" max={top}'))
+
+    assert (field.min, field.max) == (1, top)
+    assert problem(schema(message(f'field "a" "memfd" max={top + 1}'))) == (
+        "a",
+        "out of range",
+    )
+
+
+# Covers: text-editor R9, R10
+def test_an_optional_memfd_may_have_no_bytes() -> None:
+    fields = (
+        check(
+            parse(
+                schema(
+                    message(
+                        'field "a" "memfd" max=9 optional=#true',
+                        'field "b" "memfd" min=3 max=9 optional=#true',
+                        'field "c" "memfd" max=9 optional=#false',
+                    )
+                )
+            )
+        )
+        .messages[1]
+        .fields
+    )
+
+    assert [(f.min, f.max) for f in fields] == [(0, 9), (3, 9), (1, 9)]
+    assert [f.type for f in fields] == [
+        MemfdType(optional=True),
+        MemfdType(optional=True),
+        MemfdType(),
+    ]
+
+
+# Covers: text-editor R9, R10
+@pytest.mark.parametrize(
+    "field",
+    [
+        'field "f" "u8" optional=#true',
+        'field "f" "string" max=4 optional=#true',
+        'field "f" "fd" optional=#true',
+        'field "f" "memfd" max=4 optional=1',
+    ],
+)
+def test_optional_is_for_a_memfd_and_is_a_bool(field: str) -> None:
+    assert problem(schema(message(field))) == ("f", "malformed node")
+
+
 # Covers: scene-workers R3
 @pytest.mark.parametrize(
     ("body", "expected"),
@@ -292,7 +345,7 @@ def test_sizes_count_the_id_byte_the_lists_and_the_descriptors() -> None:
     interface = check(parse(text))
     target = interface.messages[1]
 
-    assert largest_size(target, interface.structs) == 1 + (2 + 2 * 7) + 4 + 1
+    assert largest_size(target, interface.structs) == 1 + (2 + 2 * 7) + 8 + 1
     assert descriptor_count(target) == 2
 
 

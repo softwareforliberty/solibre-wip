@@ -555,7 +555,7 @@ void WindowModel::Describe(const NodeState &node,
         set.pixel_height = p.pixel_height;
         set.alpha = p.alpha;
         set.stride = p.pixel_width * scene::kBytesPerPixel;
-        set.pixels = {-1, set.stride * p.pixel_height};
+        set.pixels = {-1, std::uint64_t{set.stride} * p.pixel_height};
         out.push_back({std::move(set), p.pixels});
       }
       break;

@@ -1358,7 +1358,7 @@ void TestASurfacesPixelsComeThroughThePort() {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(5, app::NodeKind::kSurface));
   auto surface = Placed<app::SetSurface>(5, 0, 0, 8, 8);
-  surface.pixels.bytes = 4 * 2 * 4;
+  surface.pixels.bytes = std::uint64_t{4} * 2 * 4;
   surface.pixel_width = 2;
   surface.pixel_height = 2;
   surface.stride = 8;

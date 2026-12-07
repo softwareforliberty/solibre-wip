@@ -30,7 +30,7 @@ _NAME = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _MAX_DESCRIPTORS = 4
 _SCALARS = ("bool", "string", "list", "struct", "fd", "memfd", "enum")
 _U16_MAX = 0xFFFF
-_U32_MAX = 0xFFFFFFFF
+_I64_MAX = (1 << 63) - 1
 _HELLO = Message(
     "hello",
     0,
@@ -286,7 +286,11 @@ def _field(
 ) -> Field:
     name = _valid_name(node.args[0], "field")
     kind = _kind(node, name, in_struct)
-    _only_props(node, ("min", "max", "of", "default"), name)
+    _only_props(node, ("min", "max", "of", "default", "optional"), name)
+    if "optional" in node.props and (
+        kind != "memfd" or not isinstance(node.props["optional"], bool)
+    ):
+        raise SchemaError(name, "malformed node")
     low = _opt_int(node, "min", name)
     high = _opt_int(node, "max", name)
     if kind in INTEGER_BITS:
@@ -391,11 +395,14 @@ def _sized(
     if kind == "struct":
         return _struct_field(node, name, low, high, structs)
     field_type = _sized_type(name, kind, reference, structs)
+    optional = node.props.get("optional") is True
+    if optional:
+        field_type = MemfdType(optional=True)
     if high is None:
         raise SchemaError(name, "missing max")
-    default_low = 1 if kind == "memfd" else 0
+    default_low = 1 if kind == "memfd" and not optional else 0
     low = default_low if low is None else low
-    limit = _U32_MAX if kind == "memfd" else _U16_MAX
+    limit = _I64_MAX if kind == "memfd" else _U16_MAX
     if not default_low <= low <= high <= limit:
         raise SchemaError(name, "out of range")
     return Field(name, field_type, low, high)

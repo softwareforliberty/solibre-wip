@@ -21,13 +21,13 @@ inline constexpr std::size_t kMaxSize = 1000;
 /// A received memfd and the byte count its message stated.
 struct Memfd {
   kit::UniqueFd fd;
-  std::uint32_t bytes = 0;
+  std::uint64_t bytes = 0;
 };
 
 /// A memfd to send, borrowed until `Send` returns.
 struct BorrowedMemfd {
   int fd = -1;
-  std::uint32_t bytes = 0;
+  std::uint64_t bytes = 0;
 };
 
 /// The inclusive range a field takes: its value for an integer, its byte count
@@ -68,6 +68,7 @@ inline constexpr Bounds kAllTypesD{1, 2147483647};
 inline constexpr Bounds kAllTypesH{1, 8};
 inline constexpr Bounds kAllTypesI{0, 3};
 inline constexpr Bounds kAllTypesK{1, 100};
+inline constexpr Bounds kAllTypesP{0, 5000000000};
 
 struct AllTypes {
   std::uint8_t a = 9;
@@ -81,6 +82,7 @@ struct AllTypes {
   std::vector<Rect> i;
   kit::UniqueFd j;
   Memfd k;
+  Memfd p;
   Rect l;
   bool m = true;
   Mode n = Mode::kOff;
@@ -99,6 +101,7 @@ struct AllTypesOut {
   std::vector<Rect> i;
   int j = -1;
   BorrowedMemfd k;
+  BorrowedMemfd p;
   Rect l;
   bool m = true;
   Mode n = Mode::kOff;

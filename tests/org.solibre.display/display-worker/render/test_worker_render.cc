@@ -287,7 +287,7 @@ void TestTheAlphaSurfaceCaseMatchesItsReference() {
   }
   Expect(trees.Apply(Added(3, app::NodeKind::kSurface)).has_value());
   auto surface = Placed<app::SetSurface>(3, 32, 16, 64, 32);
-  surface.pixels.bytes = kIconWidth * kIconHeight * 4;
+  surface.pixels.bytes = std::uint64_t{kIconWidth} * kIconHeight * 4;
   surface.pixel_width = kIconWidth;
   surface.pixel_height = kIconHeight;
   surface.stride = kIconWidth * 4;

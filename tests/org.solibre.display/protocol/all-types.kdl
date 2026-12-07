@@ -40,4 +40,13 @@ interface "all-types" version=3 max-size=1024 {
     field "mode" "enum" of="mode" default="off"
     field "offset" "i32" min=-9 max=9 default=-1
   }
+  // An optional memfd, which brings no descriptor when it has no bytes, and a
+  // memfd as large as a count allows (text-editor R9, R10).
+  message "chunk" id=6 from="left" {
+    field "tag" "u8"
+    field "body" "memfd" min=2 max=100 optional=#true
+  }
+  message "huge-file" id=7 from="left" {
+    field "file" "memfd" max=9223372036854775807
+  }
 }

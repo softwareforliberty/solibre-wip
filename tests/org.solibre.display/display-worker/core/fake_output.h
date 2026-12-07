@@ -66,7 +66,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   void UsePixels(SurfacePixels pixels) { next_pixels_ = std::move(pixels); }
 
   [[nodiscard]] int Maps() const { return maps_; }
-  [[nodiscard]] std::uint32_t SeenBytes() const { return seen_bytes_; }
+  [[nodiscard]] std::uint64_t SeenBytes() const { return seen_bytes_; }
   [[nodiscard]] double Scale() const { return scale_; }
   [[nodiscard]] std::size_t FontsGiven() const { return fonts_; }
   /// How many runs the shaper has been asked to shape.
@@ -391,7 +391,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   int app_room_ = -1;
   int core_room_ = -1;
   int maps_ = 0;
-  std::uint32_t seen_bytes_ = 0;
+  std::uint64_t seen_bytes_ = 0;
   double scale_ = 0;
   std::size_t fonts_ = 0;
   BufferId next_ = 1;

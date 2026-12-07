@@ -36,13 +36,13 @@ _MEMFDS = """\
 /// A received memfd and the byte count its message stated.
 struct Memfd {
   kit::UniqueFd fd;
-  std::uint32_t bytes = 0;
+  std::uint64_t bytes = 0;
 };
 
 /// A memfd to send, borrowed until `Send` returns.
 struct BorrowedMemfd {
   int fd = -1;
-  std::uint32_t bytes = 0;
+  std::uint64_t bytes = 0;
 };
 
 """
@@ -410,6 +410,14 @@ def _count_test(field: Field, expression: str) -> str:
     return " || ".join(tests)
 
 
+def _memfd_count_test(kind: MemfdType, field: Field, expression: str) -> str:
+    """The test for a memfd's byte count; an optional one's 0 is in range."""
+    test = _count_test(field, expression)
+    if kind.optional and field.min > 0:
+        return f"{expression} != 0U && ({test})"
+    return test
+
+
 def _guard(test: str, problem: str) -> str:
     return f"if ({test}) {{ return {problem}; }}"
 
@@ -503,9 +511,9 @@ def _read_memfd(
     item: _Item, field: Field, kind: MemfdType, target: str, fail: str
 ) -> list[str]:
     return [
-        "const auto count = reader.Int<std::uint32_t>();",
+        "const auto count = reader.Int<std::uint64_t>();",
         fail,
-        _guard(_count_test(field, "count"), _bad(item, field)),
+        _guard(_memfd_count_test(kind, field, "count"), _bad(item, field)),
         f"{target}.bytes = count;",
     ]
 
@@ -575,11 +583,25 @@ def _check_field(item: _Item, field: Field) -> str:
     elif isinstance(kind, FdType):
         lines.append(_guard(f"{source} < 0", _bad(item, field, "is not a descriptor")))
     elif isinstance(kind, MemfdType):
-        lines.append(
-            _guard(f"{source}.fd < 0", _bad(item, field, "is not a descriptor"))
-        )
-        lines.append(_guard(_count_test(field, source + ".bytes"), _bad(item, field)))
+        lines += _check_memfd(item, field, kind, source)
     return "".join(f"  {line}\n" for line in lines)
+
+
+def _check_memfd(item: _Item, field: Field, kind: MemfdType, source: str) -> list[str]:
+    problem = _bad(item, field, "is not a descriptor")
+    lines = []
+    if kind.optional:
+        lines.append(_guard(f"{source}.bytes != 0U && {source}.fd < 0", problem))
+        lines.append(
+            _guard(
+                f"{source}.bytes == 0U && {source}.fd >= 0",
+                _bad(item, field, "is a descriptor with no bytes"),
+            )
+        )
+    else:
+        lines.append(_guard(f"{source}.fd < 0", problem))
+    count = _memfd_count_test(kind, field, source + ".bytes")
+    return [*lines, _guard(count, _bad(item, field))]
 
 
 def _fixed_size(field: Field) -> int:
@@ -590,7 +612,7 @@ def _fixed_size(field: Field) -> int:
         return 1
     if isinstance(kind, (StringType, ListType)):
         return 2
-    return 4 if isinstance(kind, MemfdType) else 0
+    return 8 if isinstance(kind, MemfdType) else 0
 
 
 def _sizer(item: _Item) -> str:
@@ -652,20 +674,39 @@ def _write_field(field: Field) -> str:
     if isinstance(kind, StructType):
         return f"  Write{camel(kind.struct)}(writer, {source});\n"
     if isinstance(kind, MemfdType):
-        return f"  writer.Int<std::uint32_t>({source}.bytes);\n"
+        return f"  writer.Int<std::uint64_t>({source}.bytes);\n"
     return ""
+
+
+def _is_optional(field: Field) -> bool:
+    return isinstance(field.type, MemfdType) and field.type.optional
+
+
+def _descriptor_member(field: Field) -> str:
+    member = snake(field.name)
+    return member + (".fd" if isinstance(field.type, MemfdType) else "")
+
+
+def _expected_descriptors(message: Message) -> str:
+    """A C++ expression for how many descriptors the decoded message brings."""
+    terms = [
+        f"(message.{snake(f.name)}.bytes == 0U ? 0U : 1U)" if _is_optional(f) else "1U"
+        for f in _descriptors(message)
+    ]
+    return " + ".join(terms) or "0U"
+
+
+def _take(field: Field) -> str:
+    take = f"message.{_descriptor_member(field)} = std::move(incoming.fds[next++]);"
+    if _is_optional(field):
+        take = f"if (message.{snake(field.name)}.bytes != 0U) {{ {take} }}"
+    return f"  {take}\n"
 
 
 def _decoder(message: Message) -> str:
     name = camel(message.name)
-    targets = [
-        f"{snake(f.name)}{'.fd' if isinstance(f.type, MemfdType) else ''}"
-        for f in _descriptors(message)
-    ]
-    take = "".join(
-        f"  message.{target} = std::move(incoming.fds[{index}]);\n"
-        for index, target in enumerate(targets)
-    )
+    take = "".join(_take(f) for f in _descriptors(message))
+    start = "  std::size_t next = 0;\n" if take else ""
     return (
         f"std::expected<{name}, DecodeError> Decode{name}(Incoming &incoming) {{\n"
         "  WireReader reader(std::span<const std::byte>(incoming.bytes).subspan(1));\n"
@@ -673,10 +714,10 @@ def _decoder(message: Message) -> str:
         f"  const auto problem = Read{name}(reader, message);\n"
         "  if (!problem.empty()) {\n    return Reject(incoming, problem);\n  }\n"
         "  if (!reader.AtEnd()) {\n    return Reject(incoming, kBadLength);\n  }\n"
-        f"  if (incoming.fds.size() != {len(targets)}U) {{\n"
+        f"  if (incoming.fds.size() != {_expected_descriptors(message)}) {{\n"
         f'    return Reject(incoming, "{message.name}: wrong number of '
         'descriptors");\n  }\n'
-        f"{take}  return message;\n}}\n\n"
+        f"{start}{take}  return message;\n}}\n\n"
     )
 
 
@@ -759,13 +800,16 @@ def _borrow(message: Message) -> str:
     )
 
 
+def _push(field: Field) -> str:
+    push = f"out.fds.push_back(message.{_descriptor_member(field)});"
+    if _is_optional(field):
+        push = f"if (message.{snake(field.name)}.bytes != 0U) {{ {push} }}"
+    return f"  {push}\n"
+
+
 def _encoder(message: Message) -> str:
     name = _encoded(message)
-    pushes = "".join(
-        f"  out.fds.push_back(message.{snake(f.name)}"
-        f"{'.fd' if isinstance(f.type, MemfdType) else ''});\n"
-        for f in _descriptors(message)
-    )
+    pushes = "".join(_push(f) for f in _descriptors(message))
     return (
         f"std::expected<Outgoing, EncodeError> Encode(const {name} &message) {{\n"
         f"  const auto problem = Check{name}(message);\n"

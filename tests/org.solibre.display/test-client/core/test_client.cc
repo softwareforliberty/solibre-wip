@@ -235,7 +235,7 @@ void TestTheSwatchBorrowsItsDescriptorAndHasItsPixelSize() {
   Expect(swatch.item.width == 64);
   Expect(swatch.item.height == 32);
   Expect(swatch.pixels.fd == kSwatchFd);
-  Expect(swatch.pixels.bytes == 64 * 32 * 4);
+  Expect(swatch.pixels.bytes == std::uint64_t{64} * 32 * 4);
   Expect(swatch.pixel_width == 64);
   Expect(swatch.pixel_height == 32);
   Expect(swatch.stride == 256);

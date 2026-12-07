@@ -70,7 +70,12 @@ class FdType:
 
 @dataclass(frozen=True)
 class MemfdType:
-    """A descriptor and a `u32` byte count."""
+    """A descriptor and a `u64` byte count.
+
+    An optional one sends no descriptor when its count is 0.
+    """
+
+    optional: bool = False
 
 
 FieldType = (

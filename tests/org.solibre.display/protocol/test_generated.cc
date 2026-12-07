@@ -200,7 +200,7 @@ void TestTextsAndListsDecode() {
 
 // A `files` packet, with the read ends of two pipes, whose write ends are set.
 Incoming FilesPacket(UniqueFd *first_write, UniqueFd *second_write) {
-  Incoming incoming = Packet(Raw({3, 9, 0, 0, 0}));
+  Incoming incoming = Packet(Raw({3, 9, 0, 0, 0, 0, 0, 0, 0}));
   incoming.fds.push_back(Pipe(first_write));
   incoming.fds.push_back(Pipe(second_write));
   return incoming;
@@ -352,7 +352,7 @@ void TestAListElementIsCheckedLikeAField() {
 
 void TestAMemfdSizeOutsideItsRangeIsRejected() {
   for (const int stated : {1, 101}) {
-    Incoming incoming = Packet(Raw({3, stated, 0, 0, 0}));
+    Incoming incoming = Packet(Raw({3, stated, 0, 0, 0, 0, 0, 0, 0}));
     UniqueFd first_write;
     UniqueFd second_write;
     incoming.fds.push_back(Pipe(&first_write));
@@ -367,9 +367,9 @@ void TestAMemfdSizeOutsideItsRangeIsRejected() {
 
 void TestTheWrongNumberOfDescriptorsIsRejected() {
   UniqueFd write_end;
-  Incoming one = Packet(Raw({3, 9, 0, 0, 0}));
+  Incoming one = Packet(Raw({3, 9, 0, 0, 0, 0, 0, 0, 0}));
   one.fds.push_back(Pipe(&write_end));
-  Incoming none = Packet(Raw({3, 9, 0, 0, 0}));
+  Incoming none = Packet(Raw({3, 9, 0, 0, 0, 0, 0, 0, 0}));
   Incoming extra = Packet(Raw({4}));
   UniqueFd extra_write;
   extra.fds.push_back(Pipe(&extra_write));
@@ -396,7 +396,7 @@ void TestEveryRejectionClosesTheDescriptors() {
     CHECK(ReaderIsClosed(write_end));
   }
   UniqueFd truncated_write;
-  Incoming truncated = Packet(Raw({3, 9, 0, 0, 0}));
+  Incoming truncated = Packet(Raw({3, 9, 0, 0, 0, 0, 0, 0, 0}));
   truncated.truncated = true;
   truncated.fds.push_back(Pipe(&truncated_write));
   CHECK(!proto::DecodeFromRight(std::move(truncated)).has_value());
@@ -438,7 +438,8 @@ void TestPeekIdNamesKnownIds() {
   CHECK(proto::PeekId(Raw({1, 9, 9})) == proto::MessageId::kScalars);
   CHECK(proto::PeekId(Raw({4})) == proto::MessageId::kEmpty);
   CHECK(proto::PeekId(Raw({5})) == proto::MessageId::kFramed);
-  CHECK(!proto::PeekId(Raw({6})).has_value());
+  CHECK(proto::PeekId(Raw({7})) == proto::MessageId::kHugeFile);
+  CHECK(!proto::PeekId(Raw({8})).has_value());
 }
 
 void TestAgreeGivesTheVersionBothSpeak() {
@@ -577,7 +578,7 @@ void TestAnOutgoingMessageBorrowsItsDescriptors() {
   if (!sent.has_value()) {
     return;
   }
-  CHECK(sent->bytes == Raw({3, 9, 0, 0, 0}));
+  CHECK(sent->bytes == Raw({3, 9, 0, 0, 0, 0, 0, 0, 0}));
   CHECK(sent->fds == (std::vector<int>{plain.Get(), pages.Get()}));
   CHECK(!ReaderIsClosed(plain_write));
 }
@@ -618,7 +619,7 @@ void TestBorrowEncodesAsTheDecodedMessage() {
 
   CHECK(sent.has_value());
   if (sent.has_value()) {
-    CHECK(sent->bytes == Raw({3, 9, 0, 0, 0}));
+    CHECK(sent->bytes == Raw({3, 9, 0, 0, 0, 0, 0, 0, 0}));
     CHECK(sent->fds ==
           (std::vector<int>{files->plain.Get(), files->pages.fd.Get()}));
   }
@@ -679,6 +680,151 @@ void TestAStructFieldIsCheckedLikeTheStructsOwnFields() {
   Expect(!proto::Encode(sent).has_value());
 }
 
+// A `chunk` packet: its tag, then the byte count of its optional `body`.
+Bytes ChunkPacket(int tag, std::uint64_t body_bytes) {
+  Bytes bytes = Raw({6, tag});
+  for (int shift = 0; shift < 64; shift += 8) {
+    bytes.push_back(static_cast<std::byte>((body_bytes >> shift) & 0xFFU));
+  }
+  return bytes;
+}
+
+// Covers: text-editor R9, R10
+void TestAMemfdCountIsSixtyFourBitsUpToTwoToTheSixtyThreeMinusOne() {
+  const std::uint64_t large = std::uint64_t{1} << 40;
+  const std::uint64_t top = (std::uint64_t{1} << 63) - 1;
+  for (const std::uint64_t bytes : {large, top}) {
+    Bytes packet = Raw({7});
+    for (int shift = 0; shift < 64; shift += 8) {
+      packet.push_back(static_cast<std::byte>((bytes >> shift) & 0xFFU));
+    }
+    UniqueFd write_end;
+    Incoming incoming = Packet(packet);
+    incoming.fds.push_back(Pipe(&write_end));
+
+    const auto decoded = proto::DecodeFromLeft(std::move(incoming));
+
+    const auto *file = Get<proto::HugeFile>(decoded);
+    if (file == nullptr) {
+      return;
+    }
+    CHECK(file->file.bytes == bytes);
+  }
+  const Bytes beyond = Raw({7, 0, 0, 0, 0, 0, 0, 0, 0x80});
+  UniqueFd write_end;
+  Incoming incoming = Packet(beyond);
+  incoming.fds.push_back(Pipe(&write_end));
+  CHECK(Problem(proto::DecodeFromLeft(std::move(incoming))) ==
+        "huge-file: file out of range");
+  CHECK(ReaderIsClosed(write_end));
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdWithNoBytesBringsNoDescriptor() {
+  const auto decoded = proto::DecodeFromLeft(Packet(ChunkPacket(5, 0)));
+
+  const auto *chunk = Get<proto::Chunk>(decoded);
+  if (chunk == nullptr) {
+    return;
+  }
+  CHECK(chunk->tag == 5);
+  CHECK(chunk->body.bytes == 0);
+  CHECK(!chunk->body.fd.Valid());
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdWithBytesBringsItsDescriptor() {
+  UniqueFd write_end;
+  Incoming incoming = Packet(ChunkPacket(5, 9));
+  incoming.fds.push_back(Pipe(&write_end));
+  const int read_end = incoming.fds[0].Get();
+
+  const auto decoded = proto::DecodeFromLeft(std::move(incoming));
+
+  const auto *chunk = Get<proto::Chunk>(decoded);
+  if (chunk == nullptr) {
+    return;
+  }
+  CHECK(chunk->body.bytes == 9);
+  CHECK(chunk->body.fd.Get() == read_end);
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdsDescriptorMustMatchItsBytes() {
+  UniqueFd first_write;
+  Incoming with_none = Packet(ChunkPacket(5, 0));
+  with_none.fds.push_back(Pipe(&first_write));
+  Incoming without = Packet(ChunkPacket(5, 9));
+
+  CHECK(Problem(proto::DecodeFromLeft(std::move(with_none))) ==
+        "chunk: wrong number of descriptors");
+  CHECK(ReaderIsClosed(first_write));
+  CHECK(Problem(proto::DecodeFromLeft(std::move(without))) ==
+        "chunk: wrong number of descriptors");
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdWithBytesStillHasItsRange() {
+  UniqueFd write_end;
+  Incoming incoming = Packet(ChunkPacket(5, 1));
+  incoming.fds.push_back(Pipe(&write_end));
+
+  CHECK(Problem(proto::DecodeFromLeft(std::move(incoming))) ==
+        "chunk: body out of range");
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdWithNoBytesIsEncodedWithoutADescriptor() {
+  const auto sent = proto::Encode(proto::ChunkOut{5, {-1, 0}});
+
+  CHECK(sent.has_value());
+  if (sent.has_value()) {
+    CHECK(sent->bytes == ChunkPacket(5, 0));
+    CHECK(sent->fds.empty());
+  }
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdWithBytesIsEncodedWithItsDescriptor() {
+  UniqueFd write_end;
+  const UniqueFd read_end = Pipe(&write_end);
+
+  const auto sent = proto::Encode(proto::ChunkOut{5, {read_end.Get(), 9}});
+
+  CHECK(sent.has_value());
+  if (sent.has_value()) {
+    CHECK(sent->bytes == ChunkPacket(5, 9));
+    CHECK(sent->fds == (std::vector<int>{read_end.Get()}));
+  }
+}
+
+// Covers: text-editor R9, R10
+void TestAnOptionalMemfdIsRefusedForADescriptorWithNoBytesOrNoDescriptor() {
+  UniqueFd write_end;
+  const UniqueFd read_end = Pipe(&write_end);
+
+  CHECK(!proto::Encode(proto::ChunkOut{5, {read_end.Get(), 0}}).has_value());
+  CHECK(!proto::Encode(proto::ChunkOut{5, {-1, 9}}).has_value());
+  CHECK(!proto::Encode(proto::ChunkOut{5, {read_end.Get(), 1}}).has_value());
+}
+
+// Covers: text-editor R9, R10
+void TestABorrowedOptionalMemfdEncodesAsTheDecodedMessage() {
+  const auto decoded = proto::DecodeFromLeft(Packet(ChunkPacket(5, 0)));
+  const auto *chunk = Get<proto::Chunk>(decoded);
+  if (chunk == nullptr) {
+    return;
+  }
+
+  const auto sent = proto::Encode(proto::Borrow(*chunk));
+
+  CHECK(sent.has_value());
+  if (sent.has_value()) {
+    CHECK(sent->bytes == ChunkPacket(5, 0));
+    CHECK(sent->fds.empty());
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
@@ -723,5 +869,14 @@ int main() {
   TestAFieldsDefaultIsItsMembersInitialValue();
   TestAStructFieldIsEncodedInPlaceAndDecodedBack();
   TestAStructFieldIsCheckedLikeTheStructsOwnFields();
+  TestAMemfdCountIsSixtyFourBitsUpToTwoToTheSixtyThreeMinusOne();
+  TestAnOptionalMemfdWithNoBytesBringsNoDescriptor();
+  TestAnOptionalMemfdWithBytesBringsItsDescriptor();
+  TestAnOptionalMemfdsDescriptorMustMatchItsBytes();
+  TestAnOptionalMemfdWithBytesStillHasItsRange();
+  TestAnOptionalMemfdWithNoBytesIsEncodedWithoutADescriptor();
+  TestAnOptionalMemfdWithBytesIsEncodedWithItsDescriptor();
+  TestAnOptionalMemfdIsRefusedForADescriptorWithNoBytesOrNoDescriptor();
+  TestABorrowedOptionalMemfdEncodesAsTheDecodedMessage();
   return check_status();
 }

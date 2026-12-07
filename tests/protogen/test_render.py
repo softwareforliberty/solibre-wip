@@ -34,6 +34,7 @@ interface "every" version=1 max-size=1000 {
     field "i" "list" of="rect" max=3
     field "j" "fd"
     field "k" "memfd" max=100
+    field "p" "memfd" max=5000000000 optional=#true
     field "l" "struct" of="rect"
     field "m" "bool" default=#true
     field "n" "enum" of="mode" default="off"
@@ -127,6 +128,7 @@ def test_each_bounded_field_has_its_range_as_a_constant() -> None:
         "inline constexpr Bounds kAllTypesH{1, 8};",
         "inline constexpr Bounds kAllTypesI{0, 3};",
         "inline constexpr Bounds kAllTypesK{1, 100};",
+        "inline constexpr Bounds kAllTypesP{0, 5000000000};",
     ):
         assert expected in header, expected
     # A field whose range is its type's, and one that has no range, have none.
@@ -228,3 +230,32 @@ def test_a_default_is_the_members_initial_value() -> None:
         "  std::uint64_t e = 0;\n",
     ):
         assert expected in header, expected
+
+
+# Covers: text-editor R9, R10
+def test_a_memfd_count_is_64_bits_on_the_wire() -> None:
+    interface = interface_of(EVERY)
+    header = render.render_header(interface)
+    source = render.render_source(interface)
+
+    assert header.count("std::uint64_t bytes = 0;") == 2
+    assert "std::uint32_t bytes" not in header
+    assert "writer.Int<std::uint64_t>(value.k.bytes);" in source
+    assert "const auto count = reader.Int<std::uint64_t>();" in source
+
+
+# Covers: text-editor R9, R10
+def test_an_optional_memfd_sends_and_expects_a_descriptor_only_with_bytes() -> None:
+    source = render.render_source(interface_of(EVERY))
+
+    for expected in (
+        "if (message.p.bytes != 0U) { out.fds.push_back(message.p.fd); }",
+        "if (message.p.bytes != 0U) {"
+        " message.p.fd = std::move(incoming.fds[next++]); }",
+        "incoming.fds.size() != 1U + 1U + (message.p.bytes == 0U ? 0U : 1U)",
+        "all-types: p is a descriptor with no bytes",
+    ):
+        assert expected in source, expected
+    # A required memfd is always checked for its descriptor.
+    assert "if (value.k.fd < 0) {" in source
+    assert "if (value.p.bytes != 0U && value.p.fd < 0) {" in source

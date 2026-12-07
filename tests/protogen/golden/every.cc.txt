@@ -300,10 +300,16 @@ std::expected<Variant, DecodeError> Wrap(
     }
   }
   {
-    const auto count = reader.Int<std::uint32_t>();
+    const auto count = reader.Int<std::uint64_t>();
     if (reader.Failed()) { return kBadLength; }
     if (count < 1U || count > 100U) { return "all-types: k out of range"; }
     out.k.bytes = count;
+  }
+  {
+    const auto count = reader.Int<std::uint64_t>();
+    if (reader.Failed()) { return kBadLength; }
+    if (count > 5000000000U) { return "all-types: p out of range"; }
+    out.p.bytes = count;
   }
   {
     const auto problem = ReadRect(reader, out.l);
@@ -343,13 +349,16 @@ std::expected<Variant, DecodeError> Wrap(
   if (value.j < 0) { return "all-types: j is not a descriptor"; }
   if (value.k.fd < 0) { return "all-types: k is not a descriptor"; }
   if (value.k.bytes < 1U || value.k.bytes > 100U) { return "all-types: k out of range"; }
+  if (value.p.bytes != 0U && value.p.fd < 0) { return "all-types: p is not a descriptor"; }
+  if (value.p.bytes == 0U && value.p.fd >= 0) { return "all-types: p is a descriptor with no bytes"; }
+  if (value.p.bytes > 5000000000U) { return "all-types: p out of range"; }
   if (const auto problem = CheckRect(value.l); !problem.empty()) { return problem; }
   if (!ValidMode(static_cast<std::uint8_t>(value.n))) { return "all-types: n out of range"; }
   return {};
 }
 
 [[maybe_unused]] std::size_t SizeAllTypesOut([[maybe_unused]] const AllTypesOut &value) {
-  std::size_t size = 35;
+  std::size_t size = 47;
   size += value.h.size();
   for (const auto &element : value.i) {
     size += SizeRect(element);
@@ -372,7 +381,8 @@ std::expected<Variant, DecodeError> Wrap(
   for (const auto &element : value.i) {
     WriteRect(writer, element);
   }
-  writer.Int<std::uint32_t>(value.k.bytes);
+  writer.Int<std::uint64_t>(value.k.bytes);
+  writer.Int<std::uint64_t>(value.p.bytes);
   WriteRect(writer, value.l);
   writer.Int<std::uint8_t>(static_cast<std::uint8_t>(value.m ? 1 : 0));
   writer.Int<std::uint8_t>(static_cast<std::uint8_t>(value.n));
@@ -421,11 +431,13 @@ std::expected<AllTypes, DecodeError> DecodeAllTypes(Incoming &incoming) {
   if (!reader.AtEnd()) {
     return Reject(incoming, kBadLength);
   }
-  if (incoming.fds.size() != 2U) {
+  if (incoming.fds.size() != 1U + 1U + (message.p.bytes == 0U ? 0U : 1U)) {
     return Reject(incoming, "all-types: wrong number of descriptors");
   }
-  message.j = std::move(incoming.fds[0]);
-  message.k.fd = std::move(incoming.fds[1]);
+  std::size_t next = 0;
+  message.j = std::move(incoming.fds[next++]);
+  message.k.fd = std::move(incoming.fds[next++]);
+  if (message.p.bytes != 0U) { message.p.fd = std::move(incoming.fds[next++]); }
   return message;
 }
 
@@ -527,6 +539,7 @@ AllTypesOut Borrow(const AllTypes &message) {
   out.i = message.i;
   out.j = message.j.Get();
   out.k = BorrowedMemfd{message.k.fd.Get(), message.k.bytes};
+  out.p = BorrowedMemfd{message.p.fd.Get(), message.p.bytes};
   out.l = message.l;
   out.m = message.m;
   out.n = message.n;
@@ -559,6 +572,7 @@ std::expected<Outgoing, EncodeError> Encode(const AllTypesOut &message) {
   WriteAllTypesOut(writer, message);
   out.fds.push_back(message.j);
   out.fds.push_back(message.k.fd);
+  if (message.p.bytes != 0U) { out.fds.push_back(message.p.fd); }
   return out;
 }
 
