@@ -11,6 +11,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "../../../support/check.h"
@@ -25,6 +26,7 @@
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
+#include "protocol/worker.h"
 #include "render/cpu_renderer.h"
 #include "sys/unicode.h"
 #include "text/fonts.h"
@@ -36,6 +38,7 @@ namespace {
 using solibre::display::CpuRenderer;
 using solibre::display::DrawList;
 using solibre::display::Fonts;
+using solibre::display::MappedText;
 using solibre::display::PixelTarget;
 using solibre::display::Region;
 using solibre::display::SceneTrees;
@@ -78,12 +81,12 @@ struct Look {
 // fonts at scale 1, with the real Unicode edge.
 class Window {
  public:
-  Window(int width, int height)
-      : trees_(1),
+  Window(int width, int height, double scale = 1)
+      : trees_(scale),
         theme_(ShippedTheme()),
         files_(MemoryFonts::Vendored(theme_)),
-        fonts_(Open(theme_, files_)),
-        layouter_(fonts_, unicode_, 1) {
+        fonts_(Open(theme_, files_, scale)),
+        layouter_(fonts_, unicode_, scale) {
     Expect(trees_.Apply(app::CreateWindow{1, "t", width, height, 64, 64, false})
                .has_value());
     (void)trees_.Commit();
@@ -169,6 +172,51 @@ class Window {
 
   [[nodiscard]] SceneTrees &Trees() { return trees_; }
 
+  // A text area, node 1, of `width` by `height` at (`x`, `y`) in the mono
+  // font, holding `text`, shown and focused, with a frame drawn.
+  void TextArea(int x, int y, int width, int height, const std::string &text) {
+    Add(app::NodeAdd{1, 1, 0, app::NodeKind::kTextArea, 0, 0});
+    app::SetTextArea area;
+    area.window = 1;
+    area.node = 1;
+    area.item.x = x;
+    area.item.y = y;
+    area.item.width = width;
+    area.item.height = height;
+    area.container.fill = "field.fill";
+    area.container.border = "field.border";
+    area.container.border_width = 1;
+    area.container.radius = "4";
+    area.container.padding_left = "8";
+    area.container.padding_top = "8";
+    area.container.padding_right = "8";
+    area.container.padding_bottom = "8";
+    area.font = "font.mono";
+    area.colour = "text.body";
+    area.enabled = true;
+    Add(area);
+    auto keeper = std::make_shared<const std::string>(text);
+    const std::string_view bytes(*keeper);
+    app::SetAreaText set;
+    set.window = 1;
+    set.node = 1;
+    Expect(trees_.Apply(std::move(set), {}, MappedText{keeper, bytes})
+               .has_value());
+    Commit(0);
+    (void)scene_->Frame(0, Style());
+    scene_->OnFocus(true, 0);
+    (void)scene_->Frame(0, Style());
+  }
+
+  // The pointer, at (`x`, `y`) device pixels, with the left button.
+  void Pointer(solibre::display::protocol::worker::PointerKind kind, int x,
+               int y) {
+    scene_->OnPointer(
+        {1, kind, solibre::display::protocol::worker::Button::kLeft, x * 256,
+         y * 256, 0},
+        0, Style());
+  }
+
  private:
   template <typename Message>
   void Add(Message message) {
@@ -180,10 +228,10 @@ class Window {
   [[nodiscard]] bool Added(std::uint32_t node) const {
     return seen_.contains(node);
   }
-  Styling Style() { return {&theme_, &layouter_}; }
+  Styling Style() { return {&theme_, &layouter_, &unicode_}; }
 
-  static Fonts Open(const Theme &theme, MemoryFonts &files) {
-    auto fonts = Fonts::Load(theme, 1, files);
+  static Fonts Open(const Theme &theme, MemoryFonts &files, double scale) {
+    auto fonts = Fonts::Load(theme, scale, files);
     Expect(fonts.has_value());
     return std::move(*fonts);
   }
@@ -354,10 +402,36 @@ void TestTheAnimationCaseMatchesItsReference() {
   Expect(MatchesReference("animation", window.Drawn(1000 * kMs)));
 }
 
+// A text area of mono text with a tab, a line that wraps, a selection across
+// two lines, the caret and the scroll bar, at scales 1 and 2.
+void TestTheTextAreaCasesMatchTheirReferences() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  std::string text =
+      "Text area\n\tA tab, then a line that is long enough to wrap onto a "
+      "second visual line.\n";
+  for (int i = 1; i <= 12; ++i) {
+    text += "Line " + std::to_string(i) + "\n";
+  }
+  for (const double scale : {1.0, 2.0}) {
+    Window window(240, 160, scale);
+    window.Box(0, 0, {});
+    window.TextArea(16, 16, 208, 128, text);
+    const auto at = [scale](int units) {
+      return static_cast<int>(units * scale);
+    };
+    window.Pointer(Kind::kPress, at(30), at(50));
+    window.Pointer(Kind::kMotion, at(110), at(66));
+    window.Pointer(Kind::kRelease, at(110), at(66));
+    Expect(MatchesReference(scale == 1.0 ? "text-area" : "text-area-2",
+                            window.Drawn()));
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheTextAreaCasesMatchTheirReferences();
   TestTheLayoutCaseMatchesItsReference();
   TestTheTextWrapCaseMatchesItsReference();
   TestTheTextScriptsCaseMatchesItsReference();
