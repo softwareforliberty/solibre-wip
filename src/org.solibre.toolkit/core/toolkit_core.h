@@ -108,6 +108,9 @@ class ToolkitCore {
   /// Fails the connection when the display's version is not one the
   /// toolkit speaks.
   void CheckHello(const display::protocol::app::Hello &hello);
+  /// Fails the connection when a window could not seal a text area's copy
+  /// again.
+  void CheckTextKept(WindowModel &model);
   /// The display's request that the app quit: it does when the app says
   /// so.
   void OnQuitRequest();

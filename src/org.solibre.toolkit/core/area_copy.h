@@ -73,6 +73,14 @@ class AreaCopy {
   /// kept then.
   [[nodiscard]] std::expected<std::shared_ptr<const AreaTextBody>, Error> Set(
       std::string_view text, TextMemory &memory);
+  /// A new session: the worker knows nothing of the text. Seals the current
+  /// copy, never the last set's text, to send with `seen` 0 and makes it the
+  /// outstanding set, and resets the last serial applied to 0. A set that was
+  /// outstanding is kept to be sent after the answer, unless a newer one
+  /// waits; a set that waits keeps waiting. None to send for an empty copy.
+  /// `kNoMemory`, with nothing changed, when the copy cannot be sealed.
+  [[nodiscard]] std::expected<std::optional<OutgoingSet>, Error> Replay(
+      TextMemory &memory);
   /// Whether a set has not been sent yet.
   [[nodiscard]] bool HasUnsent() const { return waiting_.has_value(); }
   /// The set that waits, to be sent now, when none is outstanding: it is

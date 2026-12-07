@@ -93,6 +93,34 @@ std::optional<OutgoingSet> AreaCopy::TakeToSend() {
   return outgoing;
 }
 
+std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
+    TextMemory &memory) {
+  std::optional<KeptSet> replayed;
+  if (body_->Size() > 0) {
+    // The copy is one text to the memory that seals it.
+    const auto text = body_->Copy(0, body_->Size());
+    if (!text) {
+      return std::unexpected(text.error());
+    }
+    auto sealed = memory.Seal(*text);
+    if (!sealed) {
+      return std::unexpected(sealed.error());
+    }
+    replayed = KeptSet{std::move(sealed->memory), text->size(), body_};
+  }
+  if (outstanding_ && !waiting_) {
+    waiting_ = std::move(outstanding_);
+  }
+  outstanding_.reset();
+  serial_ = 0;
+  if (!replayed) {
+    return std::optional<OutgoingSet>();
+  }
+  OutgoingSet outgoing{replayed->memory, 0, replayed->bytes};
+  outstanding_ = std::move(replayed);
+  return outgoing;
+}
+
 bool AreaCopy::Answered(std::optional<AreaRefusal> refusal) {
   if (!outstanding_) {
     return false;

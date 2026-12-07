@@ -53,6 +53,7 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       requests_(changes_) {}
 
 void ToolkitCore::Register(WindowModel &model) {
+  model.SetTextMemory(platform_->Text());
   windows_[model.Id()] = &model;
 }
 
@@ -168,6 +169,7 @@ void ToolkitCore::OnSession(const app::Session &session) {
       continue;
     }
     std::ranges::move(model->Replay(), std::back_inserter(replay));
+    CheckTextKept(*model);
   }
   // The menus join the windows' messages before the split (R50).
   std::ranges::move(app_->ReplayMenus(), std::back_inserter(replay));
@@ -175,6 +177,14 @@ void ToolkitCore::OnSession(const app::Session &session) {
   joined_ = true;
   changes_.Reset();
   [[maybe_unused]] const bool sent = SendAll(answer);
+}
+
+void ToolkitCore::CheckTextKept(WindowModel &model) {
+  if (model.TakeTextLost()) {
+    // A text area's copy could not be sealed again: the worker would show it
+    // empty (text-editor R12).
+    Fail("out of memory");
+  }
 }
 
 void ToolkitCore::CheckHello(const app::Hello &hello) {
@@ -240,6 +250,7 @@ void ToolkitCore::Flush() {
   for (const auto &[id, model] : windows_) {
     if (!closing_.contains(id)) {
       std::ranges::move(model->Flush(), std::back_inserter(transaction));
+      CheckTextKept(*model);
     }
   }
   std::ranges::move(app_->FlushMenus(), std::back_inserter(transaction));

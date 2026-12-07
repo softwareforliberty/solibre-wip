@@ -310,6 +310,67 @@ void TestAnEditTheToolkitCannotHoldEndsRunWithOutOfMemory() {
   Expect(harness.App().LastFailure() == "out of memory");
 }
 
+// The worker's hello and session that start a new session.
+app::Session NewSession() { return app::Session{1}; }
+
+void TestANewSessionSendsAnEditedAreasCopyAgainAtSerialZero() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+
+  Expect(harness.Run({Messages(Edited(3, 0, 0, "hello")),
+                      Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                               NewSession())}) == 1);
+
+  const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
+  Expect(sent.size() == 1);
+  Expect(sent.at(0).seen == 0 && sent.at(0).text.bytes == 5);
+  Expect(harness.Platform().text.sealed.back() == "hello");
+  Expect(Joined(area.Text()) == "hello");
+}
+
+void TestTheReplayedTextIsAnsweredAndEditsGoOnFromSerialOne() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::vector<std::string> inserted;
+  area.OnEdited([&inserted](std::size_t, std::size_t, const AreaText &text) {
+    inserted.push_back(Joined(text));
+  });
+
+  Expect(harness.Run({Messages(Edited(3, 0, 0, "hello")),
+                      Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                               NewSession()),
+                      Messages(app::AreaSet{1, 1}),
+                      Messages(Edited(1, 5, 5, "!"))}) == 1);
+
+  Expect(Joined(area.Text()) == "hello!");
+  Expect(inserted.size() == 2 && inserted.at(1) == "!");
+}
+
+void TestASetNotAnsweredBeforeANewSessionIsSentAgain() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  Expect(area.SetText("not answered").has_value());
+
+  Expect(harness.Run({Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                               NewSession())}) == 1);
+
+  const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
+  Expect(sent.size() == 2);
+  Expect(sent.at(1).seen == 0 && sent.at(1).text.bytes == 12);
+}
+
+void TestACopyThatCannotBeSealedAgainEndsRunWithOutOfMemory() {
+  Harness harness;
+  (void)ContentOf<TextArea>(harness, harness.App());
+  harness.Platform().text.fail_seal = true;
+
+  Expect(harness.Run({Messages(Edited(1, 0, 0, "lost")),
+                      Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                               NewSession())}) == 1);
+
+  Expect(harness.App().LastFailure() == "out of memory");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -332,5 +393,9 @@ int main() {
   TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit();
   TestAnEditInsertedFromAMemfdIsReadWithoutCopying();
   TestAnEditTheToolkitCannotHoldEndsRunWithOutOfMemory();
+  TestANewSessionSendsAnEditedAreasCopyAgainAtSerialZero();
+  TestTheReplayedTextIsAnsweredAndEditsGoOnFromSerialOne();
+  TestASetNotAnsweredBeforeANewSessionIsSentAgain();
+  TestACopyThatCannotBeSealedAgainEndsRunWithOutOfMemory();
   return check_status();
 }

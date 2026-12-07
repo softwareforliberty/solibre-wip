@@ -671,6 +671,10 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   area in tree order (R4), so the document window's area has it when the
   window is shown. Not chosen: the first field only, which leaves the area
   without it.
+- Unattended decision: a `SetText` that no answer reached when a new session
+  begins is sent again after the replayed copy's answer, unless a newer set
+  waits (R12). Not chosen: dropping it, which loses the text the app set while
+  its `Text()` never becomes it.
 - A tab in a right-to-left visual line is measured in logical order from the
   line's start, as in a left-to-right one (R3).
 
@@ -708,3 +712,4 @@ None.
 | 2026-12-07 | Definitions (Anchor) | An anchor is found by UAX #14 run from 64 bytes before its 8 KiB multiple, as if the text began there, and a multiple finding no opportunity before the paragraph's end gives none | spike-2 bug-reviewer 1, spec-reviewer 4: UAX #14 rules such as LB30a and LB14 to LB17 have unbounded context, so an anchor defined over the whole paragraph can't be found by a bounded scan, and scans begun from different places could disagree |
 | 2026-12-07 | R2 | Each span between anchors wraps as a `text` node holding just that span's text; "near an anchor" dropped | spec-7 spec-reviewer 1: a span's breaks, such as LB30a's flag pairing, may differ from the whole paragraph's all the way to the next anchor, and a test needs one expected answer |
 | 2026-12-07 | R4 | A text area counts with fields as a window's first focus | batch 2: the document window's area takes the focus when the window is shown (Document window), which toolkit-demo R23's "first field" didn't give it. Unattended decision: the first field or area in tree order |
+| 2026-12-07 | R12 | On a new session a set the old worker never answered is sent again after the replayed copy's answer, unless a newer set waits | batch 4: the replay sends the current copy, never the last `SetText`'s, so the unanswered set would otherwise be lost silently |

@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <solibre/toolkit/error.h>
@@ -154,6 +155,13 @@ class WindowModel {
   /// field's `seen` back to 0. Nothing is dirty after it.
   [[nodiscard]] std::vector<Outbound> Replay();
 
+  /// Gives the window the memory that seals a text area's copy again when the
+  /// worker needs it (text-editor R12): for a new session, and for a text area
+  /// that joins the window again. Without it a copy is not sent again.
+  void SetTextMemory(TextMemory &memory) { memory_ = &memory; }
+  /// Whether a copy could not be sealed again since the last call, which
+  /// loses its text on the worker: the loop ends with `out of memory`.
+  [[nodiscard]] bool TakeTextLost() { return std::exchange(text_lost_, false); }
   /// The message that destroys the window.
   [[nodiscard]] Message Destroy() const;
 
@@ -199,6 +207,9 @@ class WindowModel {
   void EmitAll(NodeState &node, std::vector<Outbound> &out);
   // The set of a text area's text that waits and may go, if any.
   void EmitAreaSet(NodeState &node, std::vector<Outbound> &out) const;
+  // The copy of a text area's text, sealed again for a worker that knows
+  // none of it.
+  void EmitAreaCopy(NodeState &node, std::vector<Outbound> &out);
   [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
   void Describe(const NodeState &node, std::vector<Outbound> &out) const;
   // The message that makes the window, at the latest size.
@@ -223,6 +234,8 @@ class WindowModel {
   std::vector<std::uint32_t> removed_;
   std::vector<std::uint32_t> release_after_flush_;
   bool created_ = false;
+  TextMemory *memory_ = nullptr;
+  bool text_lost_ = false;
   // Whether the title changed since the worker was told of it.
   bool title_dirty_ = false;
 };

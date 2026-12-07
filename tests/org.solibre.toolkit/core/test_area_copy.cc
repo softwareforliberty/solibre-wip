@@ -302,6 +302,104 @@ void TestAnAnswerWithNoOutstandingSetChangesNothing() {
   Expect(TextOf(copy).empty());
 }
 
+void TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
+  Expect(copy.Set("older set", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+
+  const auto replayed = copy.Replay(memory);
+
+  Expect(replayed.has_value());
+  if (!replayed) {
+    return;
+  }
+  const auto &set = *replayed;
+  Expect(set.has_value());
+  if (!set) {
+    return;
+  }
+  Expect(set->seen == 0 && set->bytes == 5);
+  Expect(set->memory != nullptr);
+  Expect(memory.sealed.back() == "typed");
+  Expect(copy.Serial() == 0);
+  Expect(TextOf(copy) == "typed");
+}
+
+void TestTheReplayedSetIsOutstandingAndTheOldOneFollowsItsAnswer() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
+  Expect(copy.Set("older set", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+  Expect(copy.Replay(memory).has_value());
+
+  Expect(copy.HasUnsent());
+  Expect(!copy.TakeToSend().has_value());
+  Expect(copy.Answered(std::nullopt));
+  Expect(TextOf(copy) == "typed");
+  const auto next = copy.TakeToSend();
+  Expect(next.has_value());
+  if (!next) {
+    return;
+  }
+  Expect(next->seen == 0 && next->bytes == 9);
+}
+
+void TestAWaitingSetStillFollowsTheReplayedOne() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(2, 0, 0, "kept"), memory).has_value());
+  Expect(copy.Set("first", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+  Expect(copy.Set("newest", memory).has_value());
+  Expect(copy.Replay(memory).has_value());
+
+  Expect(copy.Answered(std::nullopt));
+  const auto next = copy.TakeToSend();
+
+  Expect(next.has_value() && next->bytes == 6);
+}
+
+void TestAReplayOfAnEmptyCopyWithNoSetSendsNothing() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+
+  const auto replayed = copy.Replay(memory);
+
+  Expect(replayed.has_value() && !replayed->has_value());
+  Expect(memory.sealed.empty());
+}
+
+void TestAnOutstandingSetOfAnEmptyCopyIsSentAgain() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Set("not answered", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+
+  const auto replayed = copy.Replay(memory);
+
+  Expect(replayed.has_value() && !replayed->has_value());
+  const auto again = copy.TakeToSend();
+  Expect(again.has_value() && again->bytes == 12 && again->seen == 0);
+}
+
+void TestAReplayThatCannotSealChangesNothing() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
+  Expect(copy.Set("older set", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+  memory.fail_seal = true;
+
+  const auto replayed = copy.Replay(memory);
+
+  Expect(!replayed.has_value() && replayed.error() == Error::kNoMemory);
+  Expect(copy.Serial() == 5);
+  Expect(!copy.HasUnsent());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -321,5 +419,11 @@ int main() {
   TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet();
   TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet();
   TestAnAnswerWithNoOutstandingSetChangesNothing();
+  TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero();
+  TestTheReplayedSetIsOutstandingAndTheOldOneFollowsItsAnswer();
+  TestAWaitingSetStillFollowsTheReplayedOne();
+  TestAReplayOfAnEmptyCopyWithNoSetSendsNothing();
+  TestAnOutstandingSetOfAnEmptyCopyIsSentAgain();
+  TestAReplayThatCannotSealChangesNothing();
   return check_status();
 }

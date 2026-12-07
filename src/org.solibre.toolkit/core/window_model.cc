@@ -611,11 +611,29 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
 // The node's record and its motions as they stand, once it is announced.
 void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   Describe(node, out);
+  EmitAreaCopy(node, out);
   EmitAreaSet(node, out);
   for (const MotionMessage &motion : node.motions_) {
     out.push_back({MotionFor(motion, id_, node), nullptr});
   }
   node.announced_ = true;
+}
+
+void WindowModel::EmitAreaCopy(NodeState &node, std::vector<Outbound> &out) {
+  AreaCopy *area = node.Area();
+  if (area == nullptr || memory_ == nullptr) {
+    return;
+  }
+  auto replayed = area->Replay(*memory_);
+  if (!replayed) {
+    text_lost_ = true;
+    return;
+  }
+  if (auto &set = *replayed) {
+    out.push_back({app::SetAreaTextOut{id_, node.Id(), set->seen,
+                                       app::BorrowedMemfd{-1, set->bytes}},
+                   std::move(set->memory)});
+  }
 }
 
 void WindowModel::EmitAreaSet(NodeState &node,

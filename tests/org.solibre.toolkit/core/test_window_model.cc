@@ -258,6 +258,63 @@ void TestAnAreaSetBeforeItJoinsIsSentWithItsAdd() {
   Expect(CountOf<app::SetAreaTextOut>(out) == 1);
 }
 
+// A text area with `text` typed into it, in a window that can seal it again.
+Node EditedArea(Window &window, FakeTextMemory &memory,
+                const std::string &text) {
+  window.model.SetTextMemory(memory);
+  Node area = Add(window.model.Root(), Kind::kTextArea);
+  app::AreaEdited edited;
+  edited.serial = 4;
+  edited.text = text;
+  Expect(area->Area()->Apply(edited, memory).has_value());
+  (void)window.Send();
+  return area;
+}
+
+void TestAReplayGivesAnEditedAreaItsCopyAtSerialZero() {
+  Window window;
+  FakeTextMemory memory;
+  const Node area = EditedArea(window, memory, "typed text");
+
+  const auto out = window.model.Replay();
+
+  Expect(CountOf<app::SetTextArea>(out) == 1);
+  Expect(CountOf<app::SetAreaTextOut>(out) == 1);
+  const auto &set = As<app::SetAreaTextOut>(out.at(out.size() - 1));
+  Expect(set.node == area->Id() && set.seen == 0 && set.text.bytes == 10);
+  Expect(memory.sealed.back() == "typed text");
+  Expect(area->Area()->Serial() == 0);
+  Expect(!window.model.TakeTextLost());
+}
+
+void TestAnAreaThatLeavesAndJoinsAgainSendsItsCopyAgain() {
+  Window window;
+  FakeTextMemory memory;
+  Node area = EditedArea(window, memory, "kept text");
+  window.model.Root().Release(*area);
+  (void)window.Send();
+  Expect(window.model.Root().Adopt(*area).has_value());
+
+  const auto out = window.Send();
+
+  Expect(CountOf<app::NodeAdd>(out) == 1);
+  Expect(CountOf<app::SetAreaTextOut>(out) == 1);
+  Expect(As<app::SetAreaTextOut>(out.at(out.size() - 1)).text.bytes == 9);
+}
+
+void TestACopyThatCannotBeSealedAgainIsLostAndSaid() {
+  Window window;
+  FakeTextMemory memory;
+  const Node area = EditedArea(window, memory, "typed");
+  memory.fail_seal = true;
+
+  const auto out = window.model.Replay();
+
+  Expect(CountOf<app::SetAreaTextOut>(out) == 0);
+  Expect(window.model.TakeTextLost());
+  Expect(!window.model.TakeTextLost());
+}
+
 void TestAnAreaSetCountsAsAChange() {
   Window window;
   FakeTextMemory memory;
@@ -1480,6 +1537,9 @@ int main() {
   TestASetWhileOneIsOutstandingWaitsForTheAnswer();
   TestAnAreaSetBeforeItJoinsIsSentWithItsAdd();
   TestAnAreaSetCountsAsAChange();
+  TestAReplayGivesAnEditedAreaItsCopyAtSerialZero();
+  TestAnAreaThatLeavesAndJoinsAgainSendsItsCopyAgain();
+  TestACopyThatCannotBeSealedAgainIsLostAndSaid();
   TestAButtonIsSentWithItsHoverEvents();
   TestASurfaceIsSentWithItsSealedPixels();
   TestASurfaceIsSentWithItsAlpha();
