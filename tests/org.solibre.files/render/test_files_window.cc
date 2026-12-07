@@ -80,7 +80,7 @@ const std::array<const char *, 7> kPlaces = {
     "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"};
 
 // What the fake home folder is: listed, empty, or one that can't be read.
-enum class Home : std::uint8_t { kListed, kEmpty, kUnreadable };
+enum class Home : std::uint8_t { kListed, kEmpty, kUnreadable, kDownloads };
 
 // Files over a worker: a window on the fake home folder, which holds the six
 // places as folders, more folders and some documents.
@@ -110,7 +110,11 @@ struct Rig : JoinedRig {
       folders.Fail(kHome, EACCES);
     }
     folders.Set(kHome + "/desktop", {});
-    folders.Fail(kHome + "/downloads", EACCES);
+    if (shown == Home::kDownloads) {
+      folders.Set(kHome + "/downloads", {Document("notes.txt", 12)});
+    } else {
+      folders.Fail(kHome + "/downloads", EACCES);
+    }
     std::vector<Entry> documents;
     documents.reserve(40);
     for (int each = 0; each < 40; ++each) {
@@ -675,10 +679,11 @@ std::string BoxLine(const std::string &name,
   return BoxFileLine(name, placed.x, placed.y, placed.width, placed.height);
 }
 
-// Covers: desktop R54, R55, Reference cases, Smoke test (files-boxes.txt): the
-// `documents` row, the Back button and the sidebar's `Documents`, which
-// `files browse` clicks, are written by name in screen pixels at scale 2, and
-// each is a box that has a size.
+// Covers: desktop R54, R55, text-editor R40, Reference cases, Smoke test
+// (files-boxes.txt): the `documents` row, the Back button and the sidebar's
+// `Documents` and `Downloads`, and `notes.txt`'s row in `downloads`, which
+// `files browse` and `editor open` click, are written by name in screen pixels
+// at scale 2, and each is a box that has a size.
 void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
   Rig rig;
   Expect(rig.Run() == 1);
@@ -691,6 +696,13 @@ void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
                     Placed(rig, layout, ButtonHolding(scene, "\xE2\x80\xB9")));
   wanted += BoxLine("sidebar-documents",
                     Placed(rig, layout, ButtonHolding(scene, "Documents")));
+  wanted += BoxLine("sidebar-downloads",
+                    Placed(rig, layout, ButtonHolding(scene, "Downloads")));
+  Rig downloads(Home::kDownloads);
+  downloads.Loop().Then([&downloads] { ClickPlace(downloads, "Downloads"); });
+  Expect(downloads.Run() == 1);
+  wanted += BoxLine("row-notes", Placed(downloads, downloads.LaidOut(),
+                                        RowButton(downloads.Scene(), 0)));
   if (const std::optional<std::string> folder = FolderToWrite()) {
     std::ofstream(*folder + "/files-boxes.txt") << wanted;
     return;
@@ -699,6 +711,18 @@ void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
   const std::string held((std::istreambuf_iterator<char>(file)),
                          std::istreambuf_iterator<char>());
   Expect(held == wanted);
+}
+
+// Covers: text-editor R40, Reference cases (`files downloads`): Files' window
+// on a `downloads` folder holding `notes.txt`.
+void TestFilesDownloadsMatchesItsReference() {
+  Rig rig(Home::kDownloads);
+  rig.Loop().Then([&rig] { ClickPlace(rig, "Downloads"); });
+  Expect(rig.Run() == 1);
+  Expect(ToolbarShows(rig, "Downloads"));
+  Expect(MatchesReference(
+      "files-downloads", rig.Worker().Drawn(rig.Scene(), SizeD{kWidth, kHeight},
+                                            Variant::kLight)));
 }
 
 // Covers: desktop R52: the window tells its owner when it has the focus and
@@ -814,10 +838,81 @@ void TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing() {
   rig.RunWithNothingRejected();
 }
 
+// The paths the app has asked the core to open, in order.
+std::vector<std::string> Opened(const Rig &rig) {
+  std::vector<std::string> paths;
+  for (const auto &message : rig.Loop().Sent()) {
+    if (const auto *open = std::get_if<app::OpenDocument>(&message)) {
+      paths.push_back(open->path);
+    }
+  }
+  return paths;
+}
+
+constexpr std::uint32_t kBadNameRow = 7;
+constexpr std::uint32_t kNotesRow = 8;
+
+// Covers: text-editor R17: a second click, of count 2, on a document row sends
+// `open-document` with its path and leaves the folder shown.
+void TestADoubleClickOnADocumentSendsItsPath() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, kNotesRow, 1000);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(Opened(rig).empty());
+    ClickRow(rig, kNotesRow, 1017);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(Opened(rig) == std::vector<std::string>{kHome + "/notes.txt"});
+    Expect(ToolbarShows(rig, "Home"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: text-editor R17: Enter on a selected document sends its path.
+void TestEnterOnADocumentSendsItsPath() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, kNotesRow, 1000);
+  });
+  rig.Loop().Then([&rig] { Press(rig, kReturn); });
+  rig.Loop().Then([&rig] {
+    Expect(Opened(rig) == std::vector<std::string>{kHome + "/notes.txt"});
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: text-editor R17: a name that isn't valid UTF-8 and a folder send
+// nothing.
+void TestABadNameAndAFolderSendNothing() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, kBadNameRow, 1000);
+    ClickRow(rig, kBadNameRow, 1017);
+  });
+  rig.Loop().Then([&rig] {
+    Press(rig, kReturn);
+    ClickRow(rig, 3, 5000);
+    ClickRow(rig, 3, 5017);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(Opened(rig).empty());
+    ExpectMusicIsOpen(rig);
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestADoubleClickOnADocumentSendsItsPath();
+  TestEnterOnADocumentSendsItsPath();
+  TestABadNameAndAFolderSendNothing();
   TestTheWindowIsTitledAndSizedAsTheSpecSays();
   TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne();
   TestEachFolderChangeLeavesOneHeaderRowAndOneListOrMessage();
@@ -829,6 +924,7 @@ int main() {
   TestARowsWantedForTheOldListAfterAFolderChangeGivesItsRows();
   TestHomeEmptyAndErrorMatchTheirReferences();
   TestTheSmokeTestsFilesBoxesAreThoseItClicks();
+  TestFilesDownloadsMatchesItsReference();
   TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing();
   TestAWindowClosedTwiceTellsItsOwnerOnce();
   TestAKeyAfterTheCloseOpensNothing();

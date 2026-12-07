@@ -906,6 +906,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(FILES_BUNDLE)/files_window.cc
     TEST_SUBJECT_files-render/test_files_main := \
         src/$(FILES_BUNDLE)/files_main.cc
+    TEST_SUBJECT_files-render/test_folder_view := \
+        src/$(FILES_BUNDLE)/browse/folder_view.cc
     TEST_SUBJECT_files-render/test_run_files := \
         src/$(FILES_BUNDLE)/run_files.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\

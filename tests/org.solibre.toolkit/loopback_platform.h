@@ -370,14 +370,15 @@ class Loopback final : public detail::Platform,
     }
   }
 
-  // Whether the message is the desktop's request of the core, which no scene
-  // holds.
+  // Whether the message is a request of the core, the desktop's or a
+  // document's, which no scene holds.
   static bool IsRequest(const app::FromApp &message) {
     return std::holds_alternative<app::Activate>(message) ||
            std::holds_alternative<app::QuitApp>(message) ||
            std::holds_alternative<app::OpenSettings>(message) ||
            std::holds_alternative<app::Pick>(message) ||
-           std::holds_alternative<app::RaiseWindow>(message);
+           std::holds_alternative<app::RaiseWindow>(message) ||
+           std::holds_alternative<app::OpenDocument>(message);
   }
 
   // The same scene messages into a copy of the trees, to lay it out.
