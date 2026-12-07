@@ -5,7 +5,10 @@
 // what it draws.
 #include "sys/output.h"
 
+#include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
+#include <unistd.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -27,6 +30,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/text_rope.h"
 #include "script.h"
 #include "shared/sealed.h"
 #include "sys/buffers.h"
@@ -88,6 +92,72 @@ void TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites() {
   Expect(text.has_value() && *text == "abc");
   const auto unsealed = rig.output.MapText(TextOf("abc", false));
   Expect(!unsealed.has_value());
+}
+
+// An app's text memfd holding `text`, sealed against writing when asked.
+app::Memfd AreaTextOf(const std::string &text, bool write_sealed) {
+  app::Memfd memfd;
+  if (write_sealed) {
+    auto sealed = solibre::display::SealText(text);
+    Expect(sealed.has_value());
+    memfd.fd = *std::move(sealed);
+  } else {
+    memfd.fd = MemfdOf({text.begin(), text.end()});
+  }
+  memfd.bytes = text.size();
+  return memfd;
+}
+
+// Covers: text-editor R2, R10: the text is mapped where it is, never copied,
+// and the memfd must be sealed against writing.
+void TestAnAreasTextIsMappedInPlaceAndOnlyWhenSealedAgainstWrites() {
+  Rig rig;
+  const auto mapped = rig.output.MapAreaText(AreaTextOf("abc\ndef", true));
+  Expect(mapped.has_value());
+  if (!mapped) {
+    return;
+  }
+  Expect(mapped->bytes == "abc\ndef");
+  Expect(mapped->keeper != nullptr);
+  // A mapping starts on a page, which a copy of the bytes doesn't.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const auto place = reinterpret_cast<std::uintptr_t>(mapped->bytes.data());
+  Expect(place % 4096 == 0);
+  Expect(!rig.output.MapAreaText(AreaTextOf("abc", false)).has_value());
+}
+
+// Covers: text-editor R10: an empty text has no memfd to map.
+void TestAnEmptyAreaTextMapsNothing() {
+  Rig rig;
+  const auto mapped = rig.output.MapAreaText(app::Memfd{});
+  Expect(mapped.has_value() && mapped->bytes.empty());
+}
+
+// Covers: text-editor R2, R10, R45: a sparse memfd declaring 16 GiB is mapped
+// without being copied, and IsText refuses it at its first hole.
+void TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole() {
+  constexpr std::uint64_t kBytes = std::uint64_t{16} << 30;
+  UniqueFd fd(::memfd_create("sparse", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+  Expect(fd.Valid());
+  Expect(::write(fd.Get(), "abc", 3) == 3);
+  Expect(::ftruncate(fd.Get(), static_cast<off_t>(kBytes)) == 0);
+  // fcntl is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  Expect(::fcntl(fd.Get(), F_ADD_SEALS,
+                 F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE) ==
+         0);
+  app::Memfd memfd;
+  memfd.fd = std::move(fd);
+  memfd.bytes = kBytes;
+  Rig rig;
+  const auto mapped = rig.output.MapAreaText(std::move(memfd));
+  Expect(mapped.has_value());
+  if (!mapped) {
+    return;
+  }
+  Expect(mapped->bytes.size() == kBytes);
+  Expect(mapped->bytes.substr(0, 3) == "abc");
+  Expect(!solibre::display::scene::IsText(mapped->bytes));
 }
 
 // A memfd of the app's of a surface 3 pixels wide and 2 high, whose rows are
@@ -266,6 +336,9 @@ void TestAMenuMessageToAFullCoreChannelIsNotTaken() {
 
 int main() {
   TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites();
+  TestAnAreasTextIsMappedInPlaceAndOnlyWhenSealedAgainstWrites();
+  TestAnEmptyAreaTextMapsNothing();
+  TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole();
   TestASurfacesRowsAreCopiedWithoutTheirPadding();
   TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem();
   TestASurfaceAsSmallAsItsSizeSaysIsTaken();

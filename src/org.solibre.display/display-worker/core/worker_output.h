@@ -6,7 +6,9 @@
 
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -35,6 +37,13 @@ using ToCoreMessage =
                  protocol::worker::QuitApp, protocol::worker::OpenSettings,
                  protocol::worker::Pick, protocol::worker::RaiseWindow,
                  protocol::worker::WindowTitle>;
+
+/// A text area's text in memory the worker maps and never copies: `keeper`
+/// keeps the mapping, which `bytes` lies in, alive (R10).
+struct MappedText {
+  std::shared_ptr<const void> keeper;
+  std::string_view bytes;
+};
 
 class WorkerOutput {
  public:
@@ -67,6 +76,12 @@ class WorkerOutput {
   /// with no padding.
   [[nodiscard]] virtual std::expected<SurfacePixels, std::string> MapPixels(
       protocol::app::Memfd &&pixels, int width, int height, int stride) = 0;
+
+  /// A `set-area-text`'s text: the same checks as `MapText`, the write seal
+  /// required, but the memfd is mapped where it is and no byte is copied. A
+  /// memfd of no bytes gives an empty text.
+  [[nodiscard]] virtual std::expected<MappedText, std::string> MapAreaText(
+      protocol::app::Memfd &&text) = 0;
 
   /// Opens the theme's fonts, from the descriptors in `FontFiles` order, at
   /// the scale; the problem to print as the core's.

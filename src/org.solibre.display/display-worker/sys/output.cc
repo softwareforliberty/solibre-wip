@@ -169,6 +169,24 @@ std::expected<SurfacePixels, std::string> Output::MapPixels(
   return SurfacePixels(std::move(copy));
 }
 
+std::expected<MappedText, std::string> Output::MapAreaText(
+    protocol::app::Memfd &&text) {
+  // The descriptor closes once the text is mapped; the mapping stays.
+  const protocol::app::Memfd taken = std::move(text);
+  if (taken.bytes == 0) {
+    return MappedText{};
+  }
+  auto mapped = MapSealed(taken.fd.Get(), static_cast<std::size_t>(taken.bytes),
+                          Protection::kRead, kSealWrite);
+  if (!mapped) {
+    return std::unexpected(mapped.error());
+  }
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const std::string_view bytes(reinterpret_cast<const char *>(mapped->Data()),
+                               mapped->Size());
+  return MappedText{std::make_shared<const Mapping>(*std::move(mapped)), bytes};
+}
+
 std::expected<void, std::string> Output::UseTheme(
     const Theme &theme, double scale, std::vector<kit::UniqueFd> &&fonts) {
   // The old fonts read the old files, so they go first.

@@ -36,6 +36,8 @@ class Output final : public WorkerOutput {
   [[nodiscard]] std::expected<SurfacePixels, std::string> MapPixels(
       protocol::app::Memfd &&pixels, int width, int height,
       int stride) override;
+  [[nodiscard]] std::expected<MappedText, std::string> MapAreaText(
+      protocol::app::Memfd &&text) override;
   [[nodiscard]] std::expected<void, std::string> UseTheme(
       const Theme &theme, double scale,
       std::vector<kit::UniqueFd> &&fonts) override;

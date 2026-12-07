@@ -129,6 +129,25 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     return text_;
   }
+  std::expected<MappedText, std::string> MapAreaText(
+      protocol::app::Memfd &&text) override {
+    const protocol::app::Memfd taken(std::move(text));
+    if (!area_text_problem_.empty()) {
+      return std::unexpected(area_text_problem_);
+    }
+    if (taken.bytes == 0) {
+      return MappedText{};
+    }
+    auto keeper = std::make_shared<const std::string>(area_text_);
+    const std::string_view bytes(*keeper);
+    return MappedText{std::move(keeper), bytes};
+  }
+  /// The text the next `MapAreaText`s give, whatever the memfd holds.
+  void SayAreaText(std::string text) { area_text_ = std::move(text); }
+  /// Makes `MapAreaText` refuse, as a memfd that isn't sealed.
+  void RefuseAreaText(std::string problem) {
+    area_text_problem_ = std::move(problem);
+  }
   std::expected<SurfacePixels, std::string> MapPixels(
       protocol::app::Memfd &&pixels, int width, int height,
       int /*stride*/) override {
@@ -386,6 +405,8 @@ class FakeWorkerOutput final : public WorkerOutput {
 
   std::vector<std::string> log_;
   std::string text_ = SampleThemeText();
+  std::string area_text_;
+  std::string area_text_problem_;
   std::string map_problem_;
   std::string theme_problem_;
   std::string pixels_problem_;
