@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -11,6 +12,11 @@
 #include "limits.h"  // NOLINT(modernize-deprecated-headers)
 
 namespace solibre::display::scene {
+
+bool IsOpenablePath(std::string_view path) {
+  return !path.empty() && path.size() <= kMaxOpenPathBytes &&
+         path.front() == '/';
+}
 
 bool KeptMessages::KeepOpen(std::string path) {
   const auto held = static_cast<std::size_t>(

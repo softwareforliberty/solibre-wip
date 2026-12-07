@@ -277,10 +277,15 @@ class WorkerState {
   /// Limits, and a `menus-end` counts the set's menus.
   [[nodiscard]] std::optional<std::string> CheckMenu(
       const protocol::worker::Menu &menu) const;
-  /// Desktop R34, R39: a request of the desktop's, and a `raise-window`'s
-  /// window.
-  [[nodiscard]] std::optional<std::string> CheckRequest(
-      const protocol::worker::FromWorker &message) const;
+  /// Desktop R34: a request of the desktop's comes from the desktop.
+  [[nodiscard]] std::optional<std::string> CheckRequest() const;
+  /// Desktop R39, text-editor R16: a `raise-window`'s window is a normal
+  /// window of this connection.
+  [[nodiscard]] std::optional<std::string> CheckRaise(
+      const protocol::worker::RaiseWindow &raise) const;
+  /// Text-editor R14: an `open-document` is an app's, of an absolute path.
+  [[nodiscard]] std::optional<std::string> CheckOpenDocument(
+      const protocol::worker::OpenDocument &open) const;
   [[nodiscard]] std::optional<std::string> CheckOther(
       const protocol::worker::FromWorker &message) const;
   /// The window is open, or the problem, which is its number between the

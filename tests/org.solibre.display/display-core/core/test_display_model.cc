@@ -583,7 +583,8 @@ void StartOneTestClient(Rig &rig, processes::ReplyStatus status,
 }
 
 // The found apps `org.a.0` to `org.a.<count - 1>`, in that dock order.
-FoundApps Found(std::size_t count) {
+FoundApps Found(std::size_t count,
+                std::optional<std::size_t> opener = std::nullopt) {
   std::vector<FoundApp> apps;
   for (std::size_t index = 0; index < count; ++index) {
     FoundApp app;
@@ -593,6 +594,7 @@ FoundApps Found(std::size_t count) {
     app.folder = "a" + std::to_string(index) + ".app";
     app.path = "/applications/" + app.folder;
     app.root = BundleRoot::kMachine;
+    app.opens_text = opener == index;
     apps.push_back(std::move(app));
   }
   return FoundApps(std::move(apps));
@@ -2786,7 +2788,8 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
   return {id, connection};
 }
 
-World StartWorld(Rig &rig, std::size_t apps, bool desktop = true) {
+World StartWorld(Rig &rig, std::size_t apps, bool desktop = true,
+                 std::optional<std::size_t> opener = std::nullopt) {
   std::vector<StartupEntry> nodes;
   if (desktop) {
     nodes.push_back(Node(StartupEntry::Kind::kDesktop));
@@ -2795,7 +2798,7 @@ World StartWorld(Rig &rig, std::size_t apps, bool desktop = true) {
     nodes.push_back(
         Node(StartupEntry::Kind::kApp, "org.a." + std::to_string(index)));
   }
-  rig.model.SetApps(Found(apps));
+  rig.model.SetApps(Found(apps, opener));
   rig.model.SetStartup(std::move(nodes), "/startup.kdl");
   World world;
   std::int64_t now = 0;
@@ -3302,19 +3305,96 @@ void TestARequestOfTheDesktopFromAnotherAppIsAProtocolError() {
   ExpectAnAppsRequestIsRefused(worker::QuitApp{0});
   ExpectAnAppsRequestIsRefused(worker::OpenSettings{0});
   ExpectAnAppsRequestIsRefused(worker::Pick{0, 1});
-  ExpectAnAppsRequestIsRefused(worker::RaiseWindow{1});
 }
 
-// Covers: text-editor R14: an `open-document` is a protocol error until the
-// core takes it.
-void TestAnOpenDocumentIsAProtocolErrorUntilTheCoreTakesIt() {
+// Covers: text-editor R14: an app's `open-document` is sent as an `open` to a
+// running app that opens text.
+void TestAnOpenDocumentIsSentToARunningOpener() {
   Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.Open(id, 1);
-  rig.model.OnWorker(id, worker::OpenDocument{"/users/user/a.txt"}, 0);
+  const World world = StartWorld(rig, 2, true, 1);
+  rig.model.OnWorker(world.apps.at(0).worker,
+                     worker::OpenDocument{"/users/user/a.txt"}, 0);
+  const auto opens = rig.output.Of<worker::Open>();
+  CHECK(opens.size() == 1);
+  CHECK(opens.at(0).path == "/users/user/a.txt");
+  CHECK(rig.output.printed.empty());
+}
+
+// Checks that the one `open` sent so far is of the path, and nothing printed.
+void ExpectOneOpenOf(const Rig &rig, const std::string &path) {
+  const auto opens = rig.output.Of<worker::Open>();
+  CHECK(opens.size() == 1);
+  CHECK(opens.at(0).path == path);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: text-editor R14: with the opener stopped, its start is begun and its
+// `start` says `opening`, then the `open` follows.
+void TestAnOpenDocumentStartsAStoppedOpenerWhoseStartSaysOpening() {
+  Rig rig;
+  rig.model.SetApps(Found(2, 1));
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.a.0")},
+                       "/startup.kdl");
+  rig.model.OnTime(0);
+  const Connected first =
+      ConnectStarted(rig, StartsBundle{0}, rig.output.bundles.back().app, 500);
+  CHECK(rig.output.bundles.size() == 1);
+  rig.model.OnWorker(first.worker, worker::OpenDocument{"/users/user/a.txt"},
+                     10);
+  CHECK(rig.output.bundles.size() == 2);
+  CHECK(rig.output.bundles.at(1).index == 1);
+  static_cast<void>(
+      ConnectStarted(rig, StartsBundle{1}, rig.output.bundles.back().app, 501));
+  const auto starts = rig.output.Of<worker::Start>();
+  CHECK(starts.size() == 2);
+  CHECK(starts.at(1).opening);
+  CHECK(!starts.at(0).opening);
+  ExpectOneOpenOf(rig, "/users/user/a.txt");
+}
+
+// Covers: text-editor R14: with no app that opens text, the core prints a line.
+void TestAnOpenDocumentWithNoOpenerPrintsItsLine() {
+  Rig rig;
+  const World world = StartWorld(rig, 1);
+  rig.model.OnWorker(world.apps.at(0).worker,
+                     worker::OpenDocument{"/users/user/a.txt"}, 0);
   CHECK(rig.output.printed.size() == 1);
-  CHECK(rig.output.printed.at(0).find("open-document is not taken here") !=
-        std::string::npos);
+  CHECK(rig.output.printed.at(0) ==
+        "display-core: no app opens /users/user/a.txt");
+  CHECK(rig.output.requests.empty());
+}
+
+// Covers: text-editor R14: an `open-document` of the desktop's, or of a path
+// that is not absolute or is over 4,095 bytes, is a protocol error.
+void TestABadOpenDocumentIsAProtocolError() {
+  Rig rig;
+  const World world = StartWorld(rig, 2, true, 1);
+  rig.model.OnWorker(world.desktop.worker, worker::OpenDocument{"/a"}, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.requests.size() == 1);
+  rig.model.OnWorker(world.apps.at(0).worker, worker::OpenDocument{"a/b"}, 0);
+  CHECK(rig.output.printed.size() == 2);
+  rig.model.OnWorker(world.apps.at(1).worker,
+                     worker::OpenDocument{"/" + std::string(4095, 'a')}, 0);
+  CHECK(rig.output.printed.size() == 3);
+  CHECK(rig.output.Of<worker::Open>().empty());
+}
+
+// Covers: text-editor R16: an app's `raise-window` raises its own normal
+// window above the others and focuses it.
+void TestAnAppsRaiseWindowRaisesAndFocusesItsOwnNormalWindow() {
+  Rig rig;
+  const World world = StartWorld(rig, 2);
+  const WindowKey first = OpenOf(rig, world.apps.at(0), 1);
+  const WindowKey second = OpenOf(rig, world.apps.at(1), 1);
+  CHECK(rig.model.Windows().Focused() == std::optional(second));
+  rig.model.OnWorker(world.apps.at(0).worker, worker::RaiseWindow{1}, 0);
+  CHECK(rig.model.Windows().Focused() == std::optional(first));
+  CHECK(rig.model.Windows().BottomToTop().back().key == first);
+  CHECK(rig.output.printed.empty());
+  // Another app's window is not its own.
+  rig.model.OnWorker(world.apps.at(0).worker, worker::RaiseWindow{2}, 0);
+  CHECK(rig.output.printed.size() == 1);
 }
 
 // Covers: desktop R34: a request that names an app past the found apps is a
@@ -3546,7 +3626,11 @@ int main() {
   TestAMenuSetFromAWorkerIsTakenWithNoError();
   TestAMenuOutsideItsSetIsAProtocolError();
   TestARequestOfTheDesktopFromAnotherAppIsAProtocolError();
-  TestAnOpenDocumentIsAProtocolErrorUntilTheCoreTakesIt();
+  TestAnOpenDocumentIsSentToARunningOpener();
+  TestAnOpenDocumentStartsAStoppedOpenerWhoseStartSaysOpening();
+  TestAnOpenDocumentWithNoOpenerPrintsItsLine();
+  TestABadOpenDocumentIsAProtocolError();
+  TestAnAppsRaiseWindowRaisesAndFocusesItsOwnNormalWindow();
   TestADesktopRequestPastTheFoundAppsIsAProtocolError();
   TestTheDesktopsActivateStartsAStoppedApp();
   TestARequestThatNamesNothingItCanActOnIsIgnored();

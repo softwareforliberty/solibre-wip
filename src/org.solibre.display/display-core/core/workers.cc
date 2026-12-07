@@ -15,6 +15,7 @@
 #include "drawing/geometry.h"
 #include "pixels.h"
 #include "protocol/worker.h"
+#include "scene/kept_messages.h"
 #include "scene/menus.h"
 #include "windows.h"
 
@@ -39,8 +40,7 @@ bool IsDesktopRequest(const worker::FromWorker &message) {
   return std::holds_alternative<worker::Activate>(message) ||
          std::holds_alternative<worker::QuitApp>(message) ||
          std::holds_alternative<worker::OpenSettings>(message) ||
-         std::holds_alternative<worker::Pick>(message) ||
-         std::holds_alternative<worker::RaiseWindow>(message);
+         std::holds_alternative<worker::Pick>(message);
 }
 
 }  // namespace
@@ -320,20 +320,36 @@ std::optional<std::string> WorkerState::Check(
   return CheckOther(message);
 }
 
-// Desktop R34, R39: a request is the desktop's alone, and a `raise-window`
-// names a normal window it holds.
-std::optional<std::string> WorkerState::CheckRequest(
-    const worker::FromWorker &message) const {
+// Desktop R34: a request is the desktop's alone.
+std::optional<std::string> WorkerState::CheckRequest() const {
   if (!desktop_) {
     return "a request of the desktop, from an app that is not the desktop";
   }
-  if (const auto *raise = std::get_if<worker::RaiseWindow>(&message)) {
-    const auto open = windows_.find(raise->window);
-    if (open == windows_.end() ||
-        open->second.kind != worker::WindowKind::kNormal) {
-      return "raise-window names window " + Number(raise->window) +
-             ", which is not one of its normal windows";
-    }
+  return std::nullopt;
+}
+
+// Desktop R39, text-editor R16: a `raise-window` names a normal window of
+// the worker's connection.
+std::optional<std::string> WorkerState::CheckRaise(
+    const worker::RaiseWindow &raise) const {
+  const auto open = windows_.find(raise.window);
+  if (open == windows_.end() ||
+      open->second.kind != worker::WindowKind::kNormal) {
+    return "raise-window names window " + Number(raise.window) +
+           ", which is not one of its normal windows";
+  }
+  return std::nullopt;
+}
+
+// Text-editor R14: an `open-document` is not the desktop's, and its path is
+// absolute and of 1 to 4,095 bytes.
+std::optional<std::string> WorkerState::CheckOpenDocument(
+    const worker::OpenDocument &open) const {
+  if (desktop_) {
+    return "open-document from the desktop";
+  }
+  if (!scene::IsOpenablePath(open.path)) {
+    return "open-document's path is not absolute, or is not 1 to 4,095 bytes";
   }
   return std::nullopt;
 }
@@ -342,7 +358,13 @@ std::optional<std::string> WorkerState::CheckRequest(
 std::optional<std::string> WorkerState::CheckOther(
     const worker::FromWorker &message) const {
   if (IsDesktopRequest(message)) {
-    return CheckRequest(message);
+    return CheckRequest();
+  }
+  if (const auto *raise = std::get_if<worker::RaiseWindow>(&message)) {
+    return CheckRaise(*raise);
+  }
+  if (const auto *open = std::get_if<worker::OpenDocument>(&message)) {
+    return CheckOpenDocument(*open);
   }
   if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
     return CheckOpen(gone->window, "window ", " is not open");

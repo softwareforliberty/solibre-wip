@@ -735,7 +735,6 @@ void TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection() {
   Expect(app.Check(worker::QuitApp{0}).has_value());
   Expect(app.Check(worker::OpenSettings{0}).has_value());
   Expect(app.Check(worker::Pick{0, 1}).has_value());
-  Expect(app.Check(worker::RaiseWindow{1}).has_value());
   const WorkerState desktop(2, 2, 1.0, true);
   Expect(!desktop.Check(worker::Activate{15}).has_value());
   Expect(!desktop.Check(worker::QuitApp{15}).has_value());
@@ -755,6 +754,31 @@ void TestARaiseNamesANormalWindowOfTheDesktopsOwn() {
   Expect(!desktop.Check(worker::RaiseWindow{1}).has_value());
   Expect(desktop.Check(worker::RaiseWindow{2}).has_value());
   Expect(desktop.Check(worker::RaiseWindow{3}).has_value());
+}
+
+// Covers: text-editor R16: any worker may `raise-window`, for a normal window
+// of its own connection.
+void TestAnAppRaisesOnlyItsOwnNormalWindow() {
+  WorkerState app(1, 1, 1.0);
+  Expect(app.Check(worker::RaiseWindow{1}).has_value());
+  app.OnWindow(std::get<worker::Window>(Window(1)));
+  Expect(!app.Check(worker::RaiseWindow{1}).has_value());
+  Expect(app.Check(worker::RaiseWindow{2}).has_value());
+}
+
+// Covers: text-editor R14: an `open-document` is not the desktop's, and its
+// path is absolute and 1 to 4,095 bytes.
+void TestAnOpenDocumentIsAnAbsolutePathOfAnApp() {
+  const WorkerState app(1, 1, 1.0);
+  Expect(!app.Check(worker::OpenDocument{"/"}).has_value());
+  Expect(!app.Check(worker::OpenDocument{"/" + std::string(4094, 'a')})
+              .has_value());
+  Expect(app.Check(worker::OpenDocument{"/" + std::string(4095, 'a')})
+             .has_value());
+  Expect(app.Check(worker::OpenDocument{""}).has_value());
+  Expect(app.Check(worker::OpenDocument{"a.txt"}).has_value());
+  const WorkerState desktop(2, 2, 1.0, true);
+  Expect(desktop.Check(worker::OpenDocument{"/a"}).has_value());
 }
 
 }  // namespace
@@ -817,5 +841,7 @@ int main() {
   TestASetCutOffPartwayThenSentWholeIsTakenWithNoError();
   TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection();
   TestARaiseNamesANormalWindowOfTheDesktopsOwn();
+  TestAnAppRaisesOnlyItsOwnNormalWindow();
+  TestAnOpenDocumentIsAnAbsolutePathOfAnApp();
   return check_status();
 }

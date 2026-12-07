@@ -18,6 +18,7 @@
 namespace {
 
 namespace scene = solibre::display::scene;
+using scene::IsOpenablePath;
 using scene::KeptMessage;
 using scene::KeptMessages;
 using scene::MessageKind;
@@ -129,6 +130,17 @@ void TestDroppingTheOpensKeepsTheOtherMessages() {
   }
 }
 
+// Covers: text-editor R14
+void TestAnOpenablePathIsAbsoluteAndOneToFourThousandNinetyFiveBytes() {
+  Expect(IsOpenablePath("/"));
+  Expect(IsOpenablePath("/users/user/a.txt"));
+  Expect(IsOpenablePath("/" + std::string(4094, 'a')));
+  Expect(!IsOpenablePath("/" + std::string(4095, 'a')));
+  Expect(!IsOpenablePath(""));
+  Expect(!IsOpenablePath("a.txt"));
+  Expect(!IsOpenablePath("./a"));
+}
+
 void TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake() {
   KeptMessages kept;
   Expect(kept.Empty());
@@ -165,6 +177,7 @@ int main() {
   TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped();
   TestItSaysWhetherAnOpenIsKept();
   TestDroppingTheOpensKeepsTheOtherMessages();
+  TestAnOpenablePathIsAbsoluteAndOneToFourThousandNinetyFiveBytes();
   TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake();
   TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain();
   return check_status();

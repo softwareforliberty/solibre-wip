@@ -206,6 +206,13 @@ std::string DisplayModel::BundleOf(AppId app) const {
   return "";
 }
 
+// Whether an `open` waits for the found app's start (text-editor R14).
+bool DisplayModel::OpeningOf(AppId app) const {
+  const AppState *state = apps_.Find(app);
+  return state != nullptr && state->kind == Connection::kFoundApp &&
+         sessions_.Opening(state->index);
+}
+
 void DisplayModel::StartWorkerFor(AppId app) {
   const bool desktop = apps_.Find(app)->kind == Connection::kDesktop;
   const WorkerId id = workers_.Add(app, screen_.scale, desktop).Id();
@@ -293,8 +300,9 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   }
   // The opening messages are one send for the sync.
   output_->Send(id, worker::Hello{worker::kMinVersion, worker::kMaxVersion});
-  output_->Send(id, worker::Start{apps_.NextSession(state->App()),
-                                  state->Desktop(), BundleOf(state->App())});
+  output_->Send(id,
+                worker::Start{apps_.NextSession(state->App()), state->Desktop(),
+                              BundleOf(state->App()), OpeningOf(state->App())});
   output_->Send(
       id, worker::Screen{screen_.LogicalWidth(), screen_.LogicalHeight()});
   output_->SendTheme(id, CurrentVariant());
@@ -556,8 +564,8 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
             Answer(state, sessions_.Pick(pick.app, pick.item));
           },
           [&](const worker::RaiseWindow &raise) { Handle(state, raise); },
-          [&](const worker::OpenDocument &) {
-            OnProtocolError(state.Id(), "open-document is not taken here");
+          [&](const worker::OpenDocument &open) {
+            sessions_.OpenDocument(open.path, now_);
           },
       },
       message);

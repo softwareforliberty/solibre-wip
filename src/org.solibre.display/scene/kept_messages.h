@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,10 @@ struct KeptMessage {
   friend bool operator==(const KeptMessage &, const KeptMessage &) = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// Whether the path may be opened (text-editor R14): absolute, and 1 to 4,095
+/// bytes.
+[[nodiscard]] bool IsOpenablePath(std::string_view path);
 
 /// What waits for one app.
 class KeptMessages {
