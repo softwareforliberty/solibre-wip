@@ -37,6 +37,8 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   versions, reloading a file changed on disk, encodings other than UTF-8,
   rich text, and syntax colouring.
 - Input methods (M2); horizontal scrolling and unwrapped lines.
+- Limiting `raise-window` to an app the user has just acted on, such as
+  by an activation token.
 - In Files: opening a document in an app other than the one the core picks,
   and opening a link or a folder's contents in an app.
 - Anything of task 8: Terminal, pseudo-terminals, escape codes, a
@@ -64,6 +66,13 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   UTF-8, then cut past 128 bytes to end in `…`).
 - **Visual line:** one line of a text area's wrapped layout. **Paragraph:**
   the text between two line breaks (U+000A), or the text's start or end.
+- **Anchor:** in a paragraph over 16 KiB, for each positive multiple of
+  8 KiB of bytes from the paragraph's start, the first line break
+  opportunity at or after it and before the paragraph's end, found by
+  UAX #14 run on the paragraph's text as if it began at the first
+  character start at or after 64 bytes before that multiple; a multiple
+  finding none gives none, and two multiples finding one opportunity give
+  one anchor. Anchors depend only on the paragraph's text.
 - **Taken:** a key the worker handles and doesn't send the app as `key`,
   its repeats and release included (toolkit-demo R26).
 
@@ -71,7 +80,8 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 
 ### Documents first
 
-- **R1:** The task's first commit changes only gui.md: Server-side
+- **R1:** The task's first commit after its spec and design changes only
+  gui.md: Server-side
   behaviours' text editing line covers text fields and multi-line text
   areas, an area's edits reaching the app as changes and its undo running in
   the worker; text is edited with Super and Alt as on a Mac, Ctrl being left
@@ -87,14 +97,27 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   documents a current limit, and in practice both are bound by memory;
   source: research/editor-size-limits.md), always clipped. It lays its
   text out as a `text` node of `wrap` `words` (toolkit-demo R16 to R19) at
-  its width less its padding, with no horizontal scrolling, and scrolls
+  its width less its padding, but that a visual line also starts at each
+  anchor: each span of a paragraph from one anchor to the next (from the
+  paragraph's start for the first, to its end for the last) wraps as a
+  `text` node holding just that span's text, the line before an anchor
+  ending short. It has no
+  horizontal scrolling, and scrolls
   vertically as a `scroll` node does (toolkit-demo R38 to R41, R72 to R75),
   its content's height being its visual lines' and its padding's.
-- **R45:** No frame, key, press or scroll of a text area costs time that
-  grows with its text's size outside the paragraphs it shows and edits
-  (see Q3): the content height of paragraphs not yet laid out may be estimated,
-  and as an estimate is replaced, the scroll bar's thumb may move and
-  resize, but the shown text moves only when the area scrolls.
+- **R45:** No frame, key, press or scroll of a text area lays out, shapes
+  or copies any of its text outside the paragraphs it shows and edits
+  (see Q3); finding a place in the text may cost time growing with the
+  text's size only as its logarithm, never linearly. A test sees it by
+  counting the bytes laid out and shaped for the same keys, presses,
+  scrolls and frames over the same shown paragraphs in a 1 MiB and a
+  128 MiB text: the counts are equal. The content height of paragraphs not
+  yet laid out may be estimated, and as an estimate is replaced, the scroll
+  bar's thumb may move and resize, but the shown text moves only when the
+  area scrolls. This holds at any size memory allows, not only Q3's. A
+  paragraph with no anchors is laid out whole; an edit may move the
+  anchors after it in its paragraph, rewrapping that paragraph's lines
+  past the edit, as any wrapping does.
 - **R3:** A U+0009 is drawn as a gap to the next tab stop, every 4 times the
   advance of a space in the area's font from the start of its visual line.
   Each C0 control other than U+0009 and U+000A, and U+007F, is one
@@ -147,12 +170,15 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   every message for an area, its copy of the text is the worker's,
   whatever the app's pauses, and no message's size grows with the text
   outside the range an edit changed.
-- **R10:** A `set-area-text` whose `seen` is the area's latest serial (or 0
-  before its first edit) sets its text, putting the caret at the start,
+- **R10:** A `set-area-text` is decided as its transaction commits: one
+  whose `seen` is then the area's latest serial (or 0 before its first
+  edit) sets its text, putting the caret at the start,
   clearing the selection and the undo steps, and scrolling to the top, and
   the worker sends `area-set`; a set takes no serial. With an older `seen`,
-  it changes nothing, and the worker sends `area-refused` `stale`. A newer
-  `seen`, or a text that isn't text, is a protocol error. A text the
+  an edit made between its arrival and its commit included, it changes
+  nothing, and the worker sends `area-refused` `stale`. A `seen` newer than
+  the latest serial as it arrives, or a text that isn't text, is a protocol
+  error. A text the
   worker can't hold changes nothing, and the worker sends `area-refused`
   `memory`.
 - **R11:** While the app is not responding, stopped or gone, every
@@ -182,8 +208,8 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 - **R12:** The toolkit gains `TextArea`, the opening calls and
   `Window::Raise` of [Toolkit API](#toolkit-api). `TextArea::Text()` is the
   toolkit's copy, which follows each `area-edited` before `OnEdited` is
-  called with its `start`, `end` (in the text before it) and inserted
-  bytes. `SetText` sends as `seen` the serial of the last `area-edited`
+  called, once for that message, with its `start`, `end` (in the text
+  before it) and inserted bytes. `SetText` sends as `seen` the serial of the last `area-edited`
   applied, or 0, and leaves `Text()` as it is until the worker answers: on
   `area-set`, `Text()` becomes the set text, calling no `OnEdited`; on
   `area-refused`, it stays, and `OnRefused` is called with the reason,
@@ -361,7 +387,7 @@ limited by the wire below memory.
 | `node-add` | app | `kind` also `text-area` |
 | `set-text-area` | app | `window`, `node`, then [Scene nodes](#scene-nodes)' properties of a `text-area`, replacing all of the node's but its text |
 | `set-area-text` | app | `window`; `node`; `seen`; `text`, a `memfd` of any size (R10) |
-| `area-edited` | worker | `window`; `node`; `serial`; `start`, `end`: the byte range the edit replaced, in the text as it stood before the edits it covers, after every earlier `area-edited` and `area-set`; `text`, the bytes put there, inline up to 8,192 bytes, else a `memfd` |
+| `area-edited` | worker | `window`; `node`; `serial`; `start`, `end`: the byte range the edit replaced, in the text as it stood before the edits it covers, after every earlier `area-edited` and `area-set`; `text`, the bytes put there, inline up to 8,192 bytes; `text-memfd`, a sealed memfd holding them instead when there are more, else none |
 | `area-set` | worker | `window`; `node` (R10) |
 | `area-refused` | worker | `window`; `node`; `reason`, `stale` or `memory` (R10) |
 | `open-document` | app | `path`, 1 to 4,095 bytes (R14) |
@@ -377,7 +403,7 @@ names its messages.
 
 | Kind | Properties | Children |
 | --- | --- | --- |
-| `text-area` | container less `clip` (always clipped); `font`; `colour`; `enabled`; `seen` | none |
+| `text-area` | container less `clip` (always clipped); `font`; `colour`; `enabled` | none |
 
 Its text is set only by `set-area-text`. Tree rules: a `text-area`'s
 parent rules are a `field`'s.
@@ -404,9 +430,11 @@ that aren't words. In a field, its visual line is its whole text.
 
 ### Area keys
 
-A text area's keys beyond Text keys, moving as Text keys say. Up and Down
-keep the caret's horizontal place from the move before, if that was an Up
-or Down.
+A text area's keys beyond Text keys, moving as Text keys say, but that
+with a selection and no Shift, each moves from the selection's start (Up,
+Page Up) or end (Down, Page Down), as on a Mac, rather than collapsing to
+it. Up and Down keep the caret's horizontal place from the move before, if
+that was an Up or Down.
 
 | Key | Moves |
 | --- | --- |
@@ -424,8 +452,9 @@ Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
 
 | Class | Calls |
 | --- | --- |
-| `TextArea` | `SetText(text)`, giving the text `Text()` becomes on `area-set`, or `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`; `OnRefused(handler(reason))` (R10, R12). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
-| `Application` | `OnOpen(handler(path))`, the `open`s that came before it is set given at once; `StartedToOpen()`, `environment`'s `opening`; `OpenDocument(path)`, giving `kPathInvalid` for a path R14 refuses |
+| `AreaText` | a text area's text, read-only, sharing its bytes with the toolkit's copy: `Size()`; `ForEachChunk(visit)`, calling `visit` with each chunk's bytes in order; `Copy(begin, end)`, giving those bytes as a `std::string`, `kOutOfRange` for a range past `Size()` or `begin` after `end`, or `kNoMemory`; `==` |
+| `TextArea` | constructed with the `Application`, as `Image` is; `SetText(text)`, giving the `AreaText` that `Text()` becomes on `area-set`, or `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`, an `AreaText`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`, `text` an `AreaText`; `OnRefused(handler(reason))` (R10, R12). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
+| `Application` | `OnOpen(handler(path))`, the `open`s that came before it is set, up to 8, a later one dropped, given at once; `StartedToOpen()`, `environment`'s `opening`; `OpenDocument(path)`, giving `kPathInvalid` for a path R14 refuses |
 | `Window` | `Raise()` (R16) |
 
 ### Document window
@@ -520,7 +549,7 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 
 | Program | Text | Then |
 | --- | --- | --- |
-| core | `display-core: no app opens <path>` | drops the request |
+| core | `display-core: no app opens <path>`, `<path>`'s control and C1 bytes written as gui-toolchain's `\xNN` (as toolkit-demo's problem lines quote app text) | drops the request |
 | text-editor | `text-editor: cannot connect to the display` | exit 1 |
 | text-editor | `text-editor: cannot make the window` | exit 1 |
 | text-editor | `text-editor: <cause>` (`Application::LastFailure()`, such as `out of memory`, R12) | exit 1, after `Run` |
@@ -650,3 +679,20 @@ None.
 | 2026-12-06 | Limits | The pending edits bound is per run between other kept messages | spec-4 spec-reviewer 2 |
 | 2026-12-06 | R22 | The first frame holds the whole text only when the set takes | spec-4 spec-reviewer 3 |
 | 2026-12-06 | R18 | Says `browse/` is Files' folder list library this task splits out, its entry headers the design's | spec-4 spec-reviewer 4 |
+| 2026-12-07 | App interface (`area-edited`) | `text` is inline only, up to 8,192 bytes; a longer insertion is a run of `area-edited`s | spike: a worker-to-app message holding a descriptor can't be kept in `AppOutbox`'s copyable `FromWorker`, so `text-memfd` isn't built; a run of pieces keeps R9's ordering and size bounds |
+| 2026-12-07 | App interface (`area-edited`), R12 | Reverts the row above: an insertion over 8,192 bytes goes in `text-memfd`, so each `area-edited` is one edit and `OnEdited` is called once for it. Unattended decision: the memfd, made only as the message is sent. Not chosen: runs of inline pieces with a `more` flag, which needs gui.md's Transport line changed and sends a 100 MiB undo as 12,800 messages | spike-1 project-docs-reviewer 1, spec-reviewer 1, 2, architecture-reviewer 4, 5, performance-reviewer 7: gui.md sends long text in memfds; the outbox need not keep a descriptor |
+| 2026-12-07 | Definitions (Anchor), R2, R45 | A paragraph over 16 KiB starts a visual line at each anchor, a pure function of its text, so it may wrap differently from the `text` node near one; R45 holds at any size | spike-1 spec-reviewer 4, architecture-reviewer 1: a long paragraph's true line starts can't be known without laying it from its start, and anchors found from what was laid before wrap differently from visit to visit |
+| 2026-12-07 | R10 | A set is decided at its commit, an edit between its arrival and commit making it stale | spike-1 bug-reviewer 1: a set decided on arrival and overwritten by an edit before commit splits the app's copy from the worker's |
+| 2026-12-07 | Toolkit API (`AreaText`, `TextArea`) | `AreaText` specified, read by `ForEachChunk`; `TextArea` is constructed with the `Application` | spike-1 spec-reviewer 3, architecture-reviewer 8: public types must be specified, and a span of chunks costs a view array growing with the text |
+| 2026-12-07 | Toolkit API (`OnOpen`) | Keeps at most 8 `open`s until `OnOpen` is set | spike-1 resource-leak-reviewer 8 |
+| 2026-12-07 | Area keys | Unattended decision: with a selection and no Shift, Up and Page Up move from its start, Down and Page Down from its end, as on a Mac. Not chosen: collapsing to the selection's edge, which on a Mac only Left and Right do | spike-1 bug-reviewer 8 |
+| 2026-12-07 | Scene nodes | `text-area` has no `seen` property; `set-area-text` carries its own | spike-1 spec-reviewer 16 |
+| 2026-12-07 | Messages | The core's `no app opens` line escapes the path's control bytes | spike-1 security-reviewer 2: an app's path could forge log lines |
+| 2026-12-07 | Out of scope | Limiting `raise-window` to an app the user just acted on is deferred | spike-1 security-reviewer 5 |
+| 2026-12-07 | R1 | The first commit after the spec and design | spike-1 spec-reviewer 15 |
+| 2026-12-07 | R45 | Nothing outside the shown and edited paragraphs is laid out, shaped or copied; finding a place may grow only logarithmically with the text's size; tested by equal byte counts at 1 MiB and 128 MiB. Unattended decision: this is the reading of the user's "no slowdown as files grow"; Q3's fixed targets still hold. A paragraph with no anchors is laid out whole | spec-5 spec-reviewer 1, 2: no structure finds a place in an edited text of any size in constant time, and the anchor sentence promised a bound unbroken paragraphs don't have |
+| 2026-12-07 | Toolkit API (`AreaText`, `TextArea`) | `Text()`, `SetText` and `OnEdited`'s `text` are `AreaText`s; `Copy` gives `kOutOfRange` for a bad range | spec-5 spec-reviewer 3, 4 |
+| 2026-12-07 | R2 | Wording: the anchor clause ends its sentence | spec-5 spec-reviewer 5 |
+| 2026-12-07 | R45 (change log) | Wording: the R45 row's unsourced claim about TextEdit's structures dropped | spec-6 spec-reviewer 1 |
+| 2026-12-07 | Definitions (Anchor) | An anchor is found by UAX #14 run from 64 bytes before its 8 KiB multiple, as if the text began there, and a multiple finding no opportunity before the paragraph's end gives none | spike-2 bug-reviewer 1, spec-reviewer 4: UAX #14 rules such as LB30a and LB14 to LB17 have unbounded context, so an anchor defined over the whole paragraph can't be found by a bounded scan, and scans begun from different places could disagree |
+| 2026-12-07 | R2 | Each span between anchors wraps as a `text` node holding just that span's text; "near an anchor" dropped | spec-7 spec-reviewer 1: a span's breaks, such as LB30a's flag pairing, may differ from the whole paragraph's all the way to the next anchor, and a test needs one expected answer |
