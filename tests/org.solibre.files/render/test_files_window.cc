@@ -26,7 +26,7 @@
 #include "../../org.solibre.toolkit/loopback_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
-#include "core/files_ports.h"
+#include "browse/core/files_ports.h"
 #include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"

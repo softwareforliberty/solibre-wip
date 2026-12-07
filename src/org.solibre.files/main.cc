@@ -6,8 +6,8 @@
 
 #include <solibre/toolkit/application.h>
 
+#include "browse/sys/folders.h"
 #include "run_files.h"
-#include "sys/folders.h"
 
 int main() {
   solibre::toolkit::Application application;

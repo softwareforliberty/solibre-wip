@@ -192,7 +192,7 @@ declare -grA SLOW_BATS=(
     :(exclude,glob)src/org.solibre.desktop/*.cc
     :(exclude,glob)src/org.solibre.desktop/*.h
     :(exclude)src/org.solibre.files/core
-    :(exclude)src/org.solibre.files/sys
+    :(exclude)src/org.solibre.files/browse
     :(exclude,glob)src/org.solibre.files/*.cc
     :(exclude,glob)src/org.solibre.files/*.h
     :(exclude)src/org.solibre.gui-check/core
@@ -995,7 +995,8 @@ cxx_lint() {
       # desktop's `desktop scale 2` case also draws Files' window.
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
-        "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" -- "${group[@]}" || status=1
+        "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${FILES_DIR}/browse" -- \
+        "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
         || status=1

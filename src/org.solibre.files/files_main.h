@@ -10,8 +10,8 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/menu.h>
 
+#include "browse/core/files_ports.h"
 #include "core/files_app.h"
-#include "core/files_ports.h"
 #include "files_window.h"
 
 namespace solibre::files {

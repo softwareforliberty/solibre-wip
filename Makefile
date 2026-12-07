@@ -468,9 +468,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_desktop-core   := core
     # Its views over the toolkit and the whole worker, as the demo's window.
     CXX_LAYERS_desktop-render := core
-    # Files' pure layer, and its system layer over a real folder.
+    # Files' pure layer, and its folder list (browse/), which Text Editor also
+    # links: its pure layer and its system layer over a real folder, tested
+    # together from tests/<bundle>/browse/.
     CXX_LAYERS_files-core     := core
-    CXX_LAYERS_files-sys      := core sys
+    CXX_LAYERS_files-browse   := browse/sys browse/core
+    CXX_TESTS_files-browse    := tests/$(FILES_BUNDLE)/browse
     # Its views over the toolkit and the whole worker, as the desktop's.
     CXX_LAYERS_files-render   := core
     CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
@@ -517,7 +520,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_desktop-core   := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_desktop-render := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
-    CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
+    CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
@@ -533,14 +536,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
-        demo-core demo-render desktop-core desktop-render files-core files-sys \
+        demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
-    # Files' sys layer names the built-in user's home folder from the user's
-    # name, which the program takes from the same variable.
-    CXX_INCLUDES_files-sys    := -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
+    # browse/'s sys layer names the built-in user's home folder from the user's
+    # name, which the program takes from the same variable, and its files name
+    # their own core/ from the folder browse/.
+    CXX_INCLUDES_files-browse := -Isrc/$(FILES_BUNDLE)/browse \
+        -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
+    TEST_SUBJECT_files-browse/test_folders := \
+        src/$(FILES_BUNDLE)/browse/sys/folders.cc
     # The library's sys layer names its server's socket from the bundle id, so
     # this variable holds a preprocessor define as well as include flags.
     CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE) \
@@ -679,14 +686,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files' views and core, whose headers it names from Files' folder.
     CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -Isrc/$(FILES_BUNDLE)
     CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
-        $(wildcard src/$(FILES_BUNDLE)/core/*.cc) $(CXX_ALSO_RENDER)
+        $(FILES_BROWSE_SOURCES) $(wildcard src/$(FILES_BUNDLE)/core/*.cc) \
+        $(CXX_ALSO_RENDER)
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render)
+    # Files' folder list, which Files and the desktop's render tests link.
+    FILES_BROWSE_SOURCES      = $(wildcard src/$(FILES_BUNDLE)/browse/*.cc \
+        src/$(FILES_BUNDLE)/browse/core/*.cc)
     # Files' views and its run, over the same.
     FILES_VIEW_SOURCES        = $(addprefix src/$(FILES_BUNDLE)/,files_main.cc \
         files_window.cc run_files.cc)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render)
-    CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
+        $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render)
     CXX_DEPS_files-render     = $(CXX_DEPS_demo-render)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
@@ -3765,9 +3777,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
     FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
-    FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc $(FILES_SRC_DIR)/sys/*.cc)
+    FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
+        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
-    FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+    FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     FILES_FLAGS_FILE  := $(OBJ)/files-flags
     FILES_LINK_LIBS   ?= -nostdlib++ -lc++
@@ -3782,7 +3796,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(FILES_WORK)/%.key: $(FILES_SRC_DIR)/%.cc $(FILES_OBJECT_DEPS) | $(PATHS_H)
 	$(unit_compile) $(CXX_TARGET) $(FILES_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    -include $(wildcard $(FILES_WORK)/*.d $(FILES_WORK)/*/*.d)
+    -include $(wildcard $(FILES_WORK)/*.d $(FILES_WORK)/*/*.d $(FILES_WORK)/*/*/*.d)
 
     $(FILES_FILE): $(call stamped,files)
 	$(NO_COMMAND)

@@ -3,7 +3,7 @@
 // One Files window's folder, history and selection: clicks with their counts,
 // keys, the sidebar's places, Back and Forward, the home folder as the top, and
 // what takes the list's place when a folder can't be read or is empty.
-#include "core/browser.h"
+#include "browse/core/browser.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -17,8 +17,8 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../render/fakes.h"
-#include "core/files_ports.h"
-#include "core/listing.h"
+#include "browse/core/files_ports.h"
+#include "browse/core/listing.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

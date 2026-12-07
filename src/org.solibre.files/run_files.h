@@ -9,7 +9,7 @@
 
 #include <solibre/toolkit/application.h>
 
-#include "core/files_ports.h"
+#include "browse/core/files_ports.h"
 
 namespace solibre::files {
 

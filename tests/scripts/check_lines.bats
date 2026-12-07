@@ -1871,14 +1871,14 @@ check_line_at() {
 @test "cxx-system-include allows system headers in the toolkit's, the desktop's and Files' sys folders alone" {
   local folder
   for folder in org.solibre.toolkit/sys/a org.solibre.toolkit/sys \
-    org.solibre.desktop/sys org.solibre.files/sys/a; do
+    org.solibre.desktop/sys org.solibre.files/browse/sys/a; do
     check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
     [[ "${status}" -eq 0 ]]
   done
   for folder in org.solibre.toolkit/core org.solibre.toolkit/api \
     org.solibre.toolkit org.solibre.demo org.solibre.display/display-core/sys \
     org.solibre.desktop org.solibre.desktop/core org.solibre.files \
-    org.solibre.files/core; do
+    org.solibre.files/core org.solibre.files/sys; do
     check_line_in cxx-system-include "${folder}" '#include <sys/socket.h>'
     [[ "${status}" -eq 1 ]]
   done
@@ -1929,7 +1929,7 @@ check_line_at() {
 }
 
 # Covers: desktop R68
-@test "the gate formats and lints Files' bundle and its pure and system layers' tests run as the files-core and files-sys kinds" {
+@test "the gate formats and lints Files' bundle and its pure and system layers' tests run as the files-core and files-browse kinds" {
   local folder
   for folder in src/org.solibre.files tests/org.solibre.files; do
     run grep -cE "^  .*${folder}([ )]|$)" scripts/check
@@ -1940,12 +1940,12 @@ check_line_at() {
   tidy_reports org.solibre.files
   grep -qx 'filter = src/org.solibre.files/' gcovr.cfg
   grep -qx '    CXX_LAYERS_files-core     := core' Makefile
-  grep -qx '    CXX_LAYERS_files-sys      := core sys' Makefile
+  grep -qx '    CXX_LAYERS_files-browse   := browse/sys browse/core' Makefile
   # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
   grep -qx '    CXX_BUNDLE_files-core     := $(FILES_BUNDLE)' Makefile
   # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.
-  grep -qx '    CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)' Makefile
-  grep -qE '^        demo-core demo-render desktop-core desktop-render files-core files-sys \\$' Makefile
+  grep -qx '    CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)' Makefile
+  grep -qE '^        demo-core demo-render desktop-core desktop-render files-core files-browse \\$' Makefile
   grep -qE '^        files-render$' Makefile
   grep -qx '    CXX_LAYERS_files-render   := core' Makefile
   # shellcheck disable=SC2016 # The Makefile's variable, not the shell's.

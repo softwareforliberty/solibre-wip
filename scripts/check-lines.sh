@@ -458,7 +458,7 @@ rule_allowed() {
     cxx-system-include)
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
-          */org.solibre.files/sys/* | */org.solibre.files/browse/sys/* | \
+          */org.solibre.files/browse/sys/* | \
           */org.solibre.text-editor/sys/*)
           printf 'include[[:space:]]+<'
           ;;

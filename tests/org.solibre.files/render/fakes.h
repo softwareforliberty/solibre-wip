@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/files_ports.h"
+#include "browse/core/files_ports.h"
 
 // The fakes keep what the tests read and set.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)

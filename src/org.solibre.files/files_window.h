@@ -25,9 +25,9 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
-#include "core/browser.h"
-#include "core/files_ports.h"
-#include "core/listing.h"
+#include "browse/core/browser.h"
+#include "browse/core/files_ports.h"
+#include "browse/core/listing.h"
 
 namespace solibre::files {
 

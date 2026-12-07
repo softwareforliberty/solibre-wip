@@ -25,9 +25,9 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
-#include "core/browser.h"
-#include "core/files_ports.h"
-#include "core/listing.h"
+#include "browse/core/browser.h"
+#include "browse/core/files_ports.h"
+#include "browse/core/listing.h"
 
 // The sizes and names are the spec's Files window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

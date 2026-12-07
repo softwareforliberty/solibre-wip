@@ -590,7 +590,7 @@ image_remade() {
   [[ "$(probe src/org.solibre.desktop/bar_view.cc)" == "desktop " ]]
   [[ "$(probe src/org.solibre.desktop/core/desktop_state.cc)" == "desktop " ]]
   [[ "$(probe src/org.solibre.files/files_window.cc)" == "files " ]]
-  [[ "$(probe src/org.solibre.files/core/browser.cc)" == "files " ]]
+  [[ "$(probe src/org.solibre.files/browse/core/browser.cc)" == "files " ]]
   [[ "$(probe src/org.solibre.desktop/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.solibre.files/manifest.kdl)" == "" ]]
 }

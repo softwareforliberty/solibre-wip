@@ -453,7 +453,7 @@ result for core/test_b" ]]
   output=$'\n'"${output}"$'\n'
   [[ "${output}" == *$'\ntoolkit-api/test_menus src/org.solibre.toolkit/api/menu.cc\n'* ]]
   [[ "${output}" == *$'\ntoolkit-api/test_images src/org.solibre.toolkit/api/image.cc\n'* ]]
-  [[ "${output}" == *$'\nfiles-core/test_browser src/org.solibre.files/core/browser.cc\n'* ]]
+  [[ "${output}" == *$'\nfiles-browse/test_browser src/org.solibre.files/browse/core/browser.cc\n'* ]]
   [[ "${output}" == *$'\ndesktop-core/test_desktop_state src/org.solibre.desktop/core/desktop_state.cc\n'* ]]
   [[ "${output}" == *$'\ndesktop-render/test_run_desktop src/org.solibre.desktop/run_desktop.cc\n'* ]]
   [[ "${output}" == *$'\nfiles-render/test_run_files src/org.solibre.files/run_files.cc\n'* ]]

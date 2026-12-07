@@ -5,7 +5,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
 
-#include "core/files_ports.h"
+#include "browse/core/files_ports.h"
 #include "files_main.h"
 
 namespace solibre::files {

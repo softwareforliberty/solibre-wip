@@ -3,7 +3,7 @@
 // What a folder's listing shows: the entries left out, their order, their kinds
 // and sizes as text, the 10,000 cap, and the names as Files shows them.
 #include "../render/fakes.h"
-#include "core/listing.h"
+#include "browse/core/listing.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
-#include "core/files_ports.h"
+#include "browse/core/files_ports.h"
 
 // The sizes, counts and byte values are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

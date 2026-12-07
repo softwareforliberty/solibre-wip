@@ -3,7 +3,7 @@
 // The entries of a real folder, read with no symlink followed: each kind, the
 // stop after 10,001 entries counted before any filter, a folder that can't be
 // read, and the home folder's path.
-#include "sys/folders.h"
+#include "browse/sys/folders.h"
 
 #include <cerrno>
 #include <cstddef>
@@ -15,7 +15,7 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../../support/cxx/scratch_tree.h"
-#include "core/files_ports.h"
+#include "browse/core/files_ports.h"
 
 // The counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
