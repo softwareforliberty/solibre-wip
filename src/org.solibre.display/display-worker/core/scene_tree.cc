@@ -63,8 +63,7 @@ scene::Kind RuleKind(NodeKind kind) {
     case NodeKind::kList:
       return scene::Kind::kList;
     case NodeKind::kTextArea:
-      // Not reached: a text area is refused before it is placed.
-      return scene::Kind::kField;
+      return scene::Kind::kTextArea;
   }
   return scene::Kind::kBox;
 }

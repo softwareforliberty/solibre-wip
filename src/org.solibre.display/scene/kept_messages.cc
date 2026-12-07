@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -10,6 +11,18 @@
 #include "limits.h"  // NOLINT(modernize-deprecated-headers)
 
 namespace solibre::display::scene {
+
+bool KeptMessages::KeepOpen(std::string path) {
+  const auto held = static_cast<std::size_t>(
+      std::ranges::count_if(kept_, [](const KeptMessage &message) {
+        return message.kind == MessageKind::kOpen;
+      }));
+  const bool room = held < kMaxKeptOpens;
+  if (room) {
+    kept_.emplace_back(MessageKind::kOpen, 0, std::move(path));
+  }
+  return room;
+}
 
 bool KeptMessages::Keep(MessageKind kind, std::uint32_t item) {
   const auto same_kind = [kind](const KeptMessage &message) {
@@ -20,7 +33,7 @@ bool KeptMessages::Keep(MessageKind kind, std::uint32_t item) {
   const bool room =
       kind == MessageKind::kPicked ? held < kMaxKeptPicked : held == 0;
   if (room) {
-    kept_.push_back({kind, kind == MessageKind::kPicked ? item : 0});
+    kept_.emplace_back(kind, kind == MessageKind::kPicked ? item : 0);
   }
   return room;
 }

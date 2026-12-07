@@ -142,6 +142,8 @@ CoreMessage WireOf(const scene::KeptMessage &message) {
       return worker::Reopen{};
     case scene::MessageKind::kSettings:
       return worker::Settings{};
+    case scene::MessageKind::kOpen:
+      return worker::Open{message.path};
     case scene::MessageKind::kPicked:
       break;
   }

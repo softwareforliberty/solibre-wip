@@ -1,10 +1,13 @@
 // Covers: desktop R28
+// Covers: text-editor R15
 //
 // The messages kept for an app that cannot take them: one each of `quit`,
 // `reopen` and `settings`, up to 32 `picked`, in the order they came.
 #include "scene/kept_messages.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "../../support/check.h"
@@ -80,6 +83,26 @@ void TestA33rdPickedIsDropped() {
   Expect(taken.at(32).kind == MessageKind::kQuit);
 }
 
+void TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped() {
+  KeptMessages kept;
+  for (int index = 1; index <= 8; ++index) {
+    Expect(kept.KeepOpen("/users/user/" + std::to_string(index)));
+  }
+  Expect(!kept.KeepOpen("/users/user/9"));
+  // The others are not limited by the opens, nor the opens by the others.
+  Expect(kept.Keep(MessageKind::kQuit));
+  Expect(kept.Keep(MessageKind::kPicked, 3));
+  const std::vector<KeptMessage> taken = kept.Take();
+  Expect(taken.size() == 10);
+  for (std::size_t index = 0; index < 8; ++index) {
+    Expect(taken.at(index).kind == MessageKind::kOpen);
+    Expect(taken.at(index).path == "/users/user/" + std::to_string(index + 1));
+  }
+  Expect(taken.at(8).kind == MessageKind::kQuit);
+  Expect(taken.at(9) == KeptMessage{MessageKind::kPicked, 3});
+  Expect(kept.KeepOpen("/again"));
+}
+
 void TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake() {
   KeptMessages kept;
   Expect(kept.Empty());
@@ -113,6 +136,7 @@ int main() {
   TestThePickedAreKeptInOrderWithTheirItems();
   TestTheKindsComeOutInTheOrderTheyWereKept();
   TestA33rdPickedIsDropped();
+  TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped();
   TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake();
   TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain();
   return check_status();

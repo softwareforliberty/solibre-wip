@@ -37,6 +37,9 @@ std::optional<scene::KeptMessage> KeptOf(const app::FromWorker &message) {
   if (const auto *picked = std::get_if<app::Picked>(&message)) {
     return scene::KeptMessage{scene::MessageKind::kPicked, picked->item};
   }
+  if (const auto *open = std::get_if<app::Open>(&message)) {
+    return scene::KeptMessage{scene::MessageKind::kOpen, 0, open->path};
+  }
   return std::nullopt;
 }
 
@@ -49,10 +52,19 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
       return app::Reopen{};
     case scene::MessageKind::kSettings:
       return app::Settings{};
+    case scene::MessageKind::kOpen:
+      return app::Open{kept.path};
     case scene::MessageKind::kPicked:
       break;
   }
   return app::Picked{kept.item};
+}
+
+// Keeps the message again, after those kept.
+bool KeepAgain(scene::KeptMessages &messages, const scene::KeptMessage &kept) {
+  return kept.kind == scene::MessageKind::kOpen
+             ? messages.KeepOpen(kept.path)
+             : messages.Keep(kept.kind, kept.item);
 }
 
 // Whether `kept` is a message of type `Kind` that `message` is too, for the
@@ -134,8 +146,7 @@ bool AppOutbox::SendMessages() {
   for (std::size_t sent = 0; sent < waiting.size(); ++sent) {
     if (!output_->ToApp(MessageOf(waiting.at(sent)))) {
       for (std::size_t rest = sent; rest < waiting.size(); ++rest) {
-        static_cast<void>(
-            messages_.Keep(waiting.at(rest).kind, waiting.at(rest).item));
+        static_cast<void>(KeepAgain(messages_, waiting.at(rest)));
       }
       return false;
     }
@@ -151,7 +162,7 @@ void AppOutbox::Send(const app::FromWorker &message) {
   // A message never goes ahead of one kept before it.
   if (WantsWritable() || !output_->ToApp(message)) {
     if (const auto kept = KeptOf(message)) {
-      static_cast<void>(messages_.Keep(kept->kind, kept->item));
+      static_cast<void>(KeepAgain(messages_, *kept));
     } else if (Keeps(message)) {
       Keep(message);
     }

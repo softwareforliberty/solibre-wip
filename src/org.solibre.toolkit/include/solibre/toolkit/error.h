@@ -58,6 +58,8 @@ enum class Error : std::uint8_t {
   kWindowTextTooLong,
   /// More than 256 transitions and animations in one window.
   kTooManyMotions,
+  /// More than 4 text areas in one window.
+  kTooManyTextAreas,
   /// A role that is not an accessibility role.
   kUnknownRole,
   /// A value outside what the scene takes: a title that is empty or longer

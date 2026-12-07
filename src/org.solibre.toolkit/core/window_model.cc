@@ -56,6 +56,8 @@ app::NodeKind NodeKindOf(scene::Kind kind) {
       return app::NodeKind::kText;
     case scene::Kind::kField:
       return app::NodeKind::kField;
+    case scene::Kind::kTextArea:
+      return app::NodeKind::kTextArea;
     case scene::Kind::kSurface:
       return app::NodeKind::kSurface;
     case scene::Kind::kRegion:
@@ -174,7 +176,7 @@ Error ErrorFor(scene::Rule rule) {
     scene::Rule rule;
     Error error;
   };
-  static constexpr std::array<Mapping, 29> kMappings{{
+  static constexpr std::array<Mapping, 30> kMappings{{
       {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
       {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
       {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
@@ -195,6 +197,7 @@ Error ErrorFor(scene::Rule rule) {
       {scene::Rule::kTextTooLong, Error::kTextTooLong},
       {scene::Rule::kWindowTextTooLong, Error::kWindowTextTooLong},
       {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
+      {scene::Rule::kTooManyTextAreas, Error::kTooManyTextAreas},
       {scene::Rule::kUnknownRole, Error::kUnknownRole},
       {scene::Rule::kTooManyMenus, Error::kTooManyMenus},
       {scene::Rule::kMenuTitleInvalid, Error::kMenuTitleInvalid},
@@ -544,6 +547,9 @@ void WindowModel::Describe(const NodeState &node,
       break;
     case scene::Kind::kField:
       out.push_back({FieldOf(id_, node), nullptr});
+      break;
+    case scene::Kind::kTextArea:
+      // No widget makes one yet.
       break;
     case scene::Kind::kRegion:
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});

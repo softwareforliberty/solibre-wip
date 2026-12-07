@@ -1,11 +1,14 @@
 // The messages kept for an app that cannot take them (desktop R28): one each
-// of `quit`, `reopen` and `settings`, and up to 32 `picked`, in the order they
-// came. One policy, over a plain message kind and item id, for the worker's
-// outbox and the core's sessions alike. Pure.
+// of `quit`, `reopen` and `settings`, up to 32 `picked` and up to 8 `open`s
+// with their paths (text-editor R15), in the order they came. One policy, over
+// a plain message kind and item id, for the worker's outbox and the core's
+// sessions alike. Pure.
 #ifndef SOLIBRE_DISPLAY_SCENE_KEPT_MESSAGES_H_
 #define SOLIBRE_DISPLAY_SCENE_KEPT_MESSAGES_H_
 
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace solibre::display::scene {
@@ -16,14 +19,22 @@ enum class MessageKind : std::uint8_t {
   kReopen,
   kSettings,
   kPicked,
+  kOpen,
 };
 
-/// A kept message. `item` is the picked item's id, and 0 for the others.
+/// A kept message. `item` is the picked item's id, and 0 for the others; `path`
+/// is an `open`'s, and empty for the others.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that callers read.
 struct KeptMessage {
+  KeptMessage() = default;
+  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
+  KeptMessage(MessageKind of, std::uint32_t picked = 0, std::string opened = {})
+      : kind(of), item(picked), path(std::move(opened)) {}
+
   MessageKind kind = MessageKind::kQuit;
   std::uint32_t item = 0;
+  std::string path;
   friend bool operator==(const KeptMessage &, const KeptMessage &) = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -34,6 +45,10 @@ class KeptMessages {
   /// Keeps a message after those kept. Returns false, keeping nothing, for a
   /// `quit`, `reopen` or `settings` already kept, and for a 33rd `picked`.
   [[nodiscard]] bool Keep(MessageKind kind, std::uint32_t item = 0);
+
+  /// Keeps an `open` of `path` after those kept. Returns false, keeping
+  /// nothing, for a 9th.
+  [[nodiscard]] bool KeepOpen(std::string path);
 
   /// Gives everything kept, in the order it was kept, and keeps nothing.
   [[nodiscard]] std::vector<KeptMessage> Take();

@@ -21,6 +21,7 @@ enum class Kind : std::uint8_t {
   kList,
   kText,
   kField,
+  kTextArea,
   kSurface,
   kRegion,
 };
@@ -47,6 +48,7 @@ enum class Rule : std::uint8_t {
   kTextTooLong,
   kWindowTextTooLong,
   kTooManyMotions,
+  kTooManyTextAreas,
   kUnknownRole,
   kTooManyMenus,
   kMenuTitleInvalid,
@@ -138,6 +140,8 @@ struct WindowCounts {
   std::size_t text_bytes = 0;
   /// Transitions and running animations.
   std::size_t motions = 0;
+  /// Text areas.
+  std::size_t text_areas = 0;
 
   /// Whether one more node fits.
   [[nodiscard]] Check CheckNode() const;
@@ -145,6 +149,8 @@ struct WindowCounts {
   [[nodiscard]] Check CheckText(std::size_t added) const;
   /// Whether one more transition or animation fits.
   [[nodiscard]] Check CheckMotion() const;
+  /// Whether one more text area fits.
+  [[nodiscard]] Check CheckTextArea() const;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

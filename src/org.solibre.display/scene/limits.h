@@ -27,6 +27,23 @@ inline constexpr std::size_t kMaxChanges = 4096;
 inline constexpr std::size_t kMaxTextBytes = 4096;
 /// Text bytes in one window's committed tree: 256 KiB.
 inline constexpr std::size_t kMaxWindowTextBytes = std::size_t{256} * 1024;
+/// Text areas in one window (text-editor R4's Limits). A text area's text has
+/// no limit but memory, and counts in none of the window's text.
+inline constexpr std::size_t kMaxTextAreas = 4;
+/// The edits of one text area that a worker keeps between other kept messages
+/// for an app that can't take them: this many, or this many bytes of inserted
+/// text, and then one `area-edited` covers the run (R9).
+inline constexpr std::size_t kMaxPendingAreaEdits = 256;
+inline constexpr std::size_t kMaxPendingAreaEditBytes = std::size_t{64} * 1024;
+/// The most bytes of an `area-edited`'s inserted text that go inline; more go
+/// in a memfd.
+inline constexpr std::size_t kMaxAreaEditInlineBytes = 8192;
+/// A text area's or a field's undo steps (R8, R44).
+inline constexpr std::size_t kMaxUndoSteps = 100;
+/// The `open`s kept for an app that can't take them (R15).
+inline constexpr std::size_t kMaxKeptOpens = 8;
+/// The longest path an `open-document` and an `open` hold, in bytes (R14).
+inline constexpr std::size_t kMaxOpenPathBytes = 4095;
 /// Transitions and running animations of one window.
 inline constexpr std::size_t kMaxMotions = 256;
 /// A list's rows, and the highest row a child can hold below them.

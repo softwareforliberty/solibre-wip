@@ -1,4 +1,5 @@
 // Covers: toolkit-demo R10, R27, R56
+// Covers: text-editor R4, R15
 //
 // The scene's rules and limits as predicates, each at and past its bound.
 #include "scene/rules.h"
@@ -10,6 +11,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "scene/limits.h"
 
 // The numbers are the spec's limits.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -91,15 +93,16 @@ void TestOnlyAContainerHoldsChildren() {
        {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList}) {
     Expect(Passes(scene::CheckChild(parent, Kind::kText, 0)));
   }
-  for (const Kind parent :
-       {Kind::kText, Kind::kField, Kind::kSurface, Kind::kRegion}) {
+  for (const Kind parent : {Kind::kText, Kind::kField, Kind::kTextArea,
+                            Kind::kSurface, Kind::kRegion}) {
     Expect(Fails(scene::CheckChild(parent, Kind::kBox, 0),
                  Rule::kParentHoldsNothing));
   }
 }
 
 void TestAControlIsNotUnderAButton() {
-  for (const Kind control : {Kind::kButton, Kind::kField, Kind::kList}) {
+  for (const Kind control :
+       {Kind::kButton, Kind::kField, Kind::kTextArea, Kind::kList}) {
     Expect(Fails(scene::CheckChild(Kind::kButton, control, 0),
                  Rule::kControlUnderButton));
     Expect(Passes(scene::CheckChild(Kind::kBox, control, 0)));
@@ -171,6 +174,24 @@ void TestATextNodesTextIsAtMost4096Bytes() {
   Expect(Fails(scene::CheckText(std::string(4097, 'a')), Rule::kTextTooLong));
 }
 
+void TestAWindowHoldsFourTextAreas() {
+  scene::WindowCounts counts;
+  counts.text_areas = 3;
+  Expect(Passes(counts.CheckTextArea()));
+  counts.text_areas = 4;
+  Expect(Fails(counts.CheckTextArea(), Rule::kTooManyTextAreas));
+}
+
+void TestTheLimitsOfTextAreasAndOpensAreTheSpecs() {
+  Expect(scene::kMaxTextAreas == 4);
+  Expect(scene::kMaxPendingAreaEdits == 256);
+  Expect(scene::kMaxPendingAreaEditBytes == std::size_t{64} * 1024);
+  Expect(scene::kMaxAreaEditInlineBytes == 8192);
+  Expect(scene::kMaxUndoSteps == 100);
+  Expect(scene::kMaxKeptOpens == 8);
+  Expect(scene::kMaxOpenPathBytes == 4095);
+}
+
 void TestAWindowHolds256KiBOfTextAnd256Motions() {
   scene::WindowCounts counts;
   Expect(Passes(counts.CheckText(kWindowText)));
@@ -189,10 +210,10 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
 }
 
 // Covers: desktop R68: the four roles the desktop adds to toolkit-demo's nine.
-void TestTheAccessibilityRolesAreTheSpecsThirteen() {
-  for (const char *role :
-       {"window", "group", "button", "text-field", "label", "list", "list-item",
-        "image", "progress", "menu-bar", "menu", "menu-item", "toolbar"}) {
+void TestTheAccessibilityRolesAreTheSpecsFourteen() {
+  for (const char *role : {"window", "group", "button", "text-field", "label",
+                           "list", "list-item", "image", "progress", "menu-bar",
+                           "menu", "menu-item", "toolbar", "text-area"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
   for (const char *role : {"", "Window", "text", "checkbox", "button ",
@@ -206,6 +227,7 @@ void TestARoleIsAnAccessibilityRoleOrEmpty() {
   Expect(scene::CheckRole("").has_value());
   Expect(scene::CheckRole("progress").has_value());
   Expect(scene::CheckRole("list-item").has_value());
+  Expect(scene::CheckRole("text-area").has_value());
   const auto bad = scene::CheckRole("checkbox");
   Expect(!bad.has_value() && bad.error() == Rule::kUnknownRole);
   Expect(!scene::CheckRole("Window").has_value());
@@ -239,8 +261,10 @@ int main() {
   TestAMaximumIsNotBelowItsMinimum();
   TestAFieldsTextIsNoLongerThanItsMaximumInCodePoints();
   TestATextNodesTextIsAtMost4096Bytes();
+  TestAWindowHoldsFourTextAreas();
+  TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsThirteen();
+  TestTheAccessibilityRolesAreTheSpecsFourteen();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryRuleHasAProblemText();
   return check_status();

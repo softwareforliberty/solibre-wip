@@ -49,9 +49,10 @@ using CoreMessage = std::variant<
     protocol::worker::Close, protocol::worker::Sync, protocol::worker::Release,
     protocol::worker::Quit, protocol::worker::Reopen,
     protocol::worker::Settings, protocol::worker::Picked,
-    protocol::worker::FoundApp, protocol::worker::AppState,
-    protocol::worker::FocusedApp, protocol::worker::FocusedMenu,
-    protocol::worker::FocusedMenusEnd, protocol::worker::Dismiss>;
+    protocol::worker::Open, protocol::worker::FoundApp,
+    protocol::worker::AppState, protocol::worker::FocusedApp,
+    protocol::worker::FocusedMenu, protocol::worker::FocusedMenusEnd,
+    protocol::worker::Dismiss>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the

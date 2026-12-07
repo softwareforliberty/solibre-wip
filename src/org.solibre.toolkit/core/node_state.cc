@@ -90,6 +90,7 @@ Result CheckRecord(scene::Kind kind, const Properties &record) {
     case scene::Kind::kButton:
     case scene::Kind::kScroll:
     case scene::Kind::kList:
+    case scene::Kind::kTextArea:
     case scene::Kind::kSurface:
     case scene::Kind::kRegion:
       break;
