@@ -24,6 +24,7 @@
 #include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/limits.h"
 #include "scene/menus.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
@@ -148,6 +149,7 @@ std::expected<void, std::string> Worker::TakeHandshake(
   if (!ready_) {
     role_.SetDesktop(handshake.desktop);
     bundle_ = std::move(handshake.bundle);
+    opening_ = handshake.opening;
   }
   if (handshake.screen_width > 0) {
     screen_width_ = handshake.screen_width;
@@ -198,8 +200,24 @@ void Worker::SendEnvironment() {
       std::max(1.0, std::round(scale_ * kScaleSteps)));
   // Like the handshake, no event of R48's: nothing is kept of it and no ping
   // follows it.
+  // The first one says whether an `open` waits (text-editor R14).
+  const bool opening = !environment_sent_ && (opening_ || !held_opens_.empty());
   std::ignore = output_->ToApp(app::Environment{
-      scale, screen_width_, screen_height_, role_.Desktop(), bundle_});
+      scale, screen_width_, screen_height_, role_.Desktop(), bundle_, opening});
+  environment_sent_ = true;
+  for (const std::string &path : std::exchange(held_opens_, {})) {
+    ToApp(app::Open{path});
+  }
+}
+
+void Worker::OnOpen(const std::string &path) {
+  if (environment_sent_) {
+    if (!app_gone_) {
+      ToApp(app::Open{path});
+    }
+  } else if (held_opens_.size() < scene::kMaxKeptOpens) {
+    held_opens_.push_back(path);
+  }
 }
 
 void Worker::SendPing(std::optional<std::uint32_t> serial) {
@@ -276,6 +294,10 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
   if (OnInput(message) || OnState(message)) {
     return {};
   }
+  if (const auto *open = std::get_if<worker::Open>(&message)) {
+    OnOpen(open->path);
+    return {};
+  }
   const auto relayed = RelayToApp(message);
   if (!relayed) {
     return Problem(relayed.error());
@@ -314,6 +336,16 @@ std::expected<bool, std::string> Worker::RelayToCore(
   const std::optional<DesktopRequest> &asked = *request;
   if (!asked) {
     return false;
+  }
+  // An app raises its own normal windows, and no other (text-editor R16).
+  if (const auto *raise = std::get_if<worker::RaiseWindow>(&*asked);
+      raise != nullptr && !role_.Desktop()) {
+    const Window *own = trees_.Committed(raise->window);
+    if (own == nullptr || own->kind != app::WindowKind::kNormal) {
+      return std::unexpected(
+          "a raise-window of a window that is not the "
+          "app's own normal window");
+    }
   }
   std::visit([this](const auto &sent) { Announce(sent); }, *asked);
   return true;

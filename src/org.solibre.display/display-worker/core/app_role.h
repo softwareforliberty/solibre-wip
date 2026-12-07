@@ -16,11 +16,13 @@
 
 namespace solibre::display {
 
-/// What the desktop asks the core for.
+/// What an app asks the core for: the desktop's four requests, and any app's
+/// `raise-window` and any app but the desktop's `open-document` (text-editor
+/// R14, R16).
 using DesktopRequest =
     std::variant<protocol::worker::Activate, protocol::worker::QuitApp,
                  protocol::worker::OpenSettings, protocol::worker::Pick,
-                 protocol::worker::RaiseWindow>;
+                 protocol::worker::RaiseWindow, protocol::worker::OpenDocument>;
 
 class AppRole {
  public:

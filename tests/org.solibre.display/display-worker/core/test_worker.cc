@@ -47,12 +47,14 @@ using Log = std::vector<std::string>;
 void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                std::uint32_t session = 3, int fonts = 3, bool hello = true,
                int screen_width = 1920, int screen_height = 1080,
-               bool desktop = false, const std::string &bundle = "") {
+               bool desktop = false, const std::string &bundle = "",
+               bool opening = false) {
   if (hello) {
     Expect(worker.OnCore(worker::Hello{4, 4}).has_value());
   }
   if (first) {
-    Expect(worker.OnCore(worker::Start{session, desktop, bundle}).has_value());
+    Expect(worker.OnCore(worker::Start{session, desktop, bundle, opening})
+               .has_value());
   }
   if (screen_width > 0) {
     Expect(
@@ -180,15 +182,6 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
   const auto problem = rig.worker.OnCore(worker::Hello{4, 4});
-  Expect(!problem.has_value());
-  Expect(problem.error() == "unexpected message");
-}
-
-// Covers: text-editor R14: an `open` of the core's is a problem until the
-// worker takes it.
-void TestAnOpenOfTheCoresIsAProblemUntilTheWorkerTakesIt() {
-  Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Open{"/users/user/a.txt"});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -1845,6 +1838,111 @@ void TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown() {
   Expect(output.Log() == Log{"app environment 256 1920x1080"});
 }
 
+// ----- Opening documents and raising a window (text-editor R14 to R16).
+
+// Covers: text-editor R14: the first environment says `opening` when the
+// core's start did.
+void TestTheFirstEnvironmentSaysOpeningWhenTheStartDid() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", true);
+  output.ForgetLog();
+  Join(worker);
+  Expect(output.Log() == Log{"app environment 256 1920x1080 opening"});
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1024, 768}).has_value());
+  Expect(output.Log() == Log{"app environment 256 1024x768"});
+}
+
+// The log less the pings the events make due.
+Log NoPings(Log log) {
+  std::erase_if(log, [](const std::string &line) {
+    return line.starts_with("app ping");
+  });
+  return log;
+}
+
+// Covers: text-editor R14, R15: an `open` that comes before the first
+// environment is held, and the environment says `opening`.
+void TestAnOpenBeforeTheFirstEnvironmentIsHeldAndSentAfterIt() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0);
+  Join(worker);
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Open{"/a"}).has_value());
+  Expect(worker.OnCore(worker::Open{"/b"}).has_value());
+  Expect(output.Log().empty());
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(NoPings(output.Log()) == (Log{"app environment 256 1920x1080 opening",
+                                       "app open /a", "app open /b"}));
+}
+
+// Covers: text-editor R15: at most 8 are held, a ninth dropped.
+void TestANinthOpenBeforeTheFirstEnvironmentIsDropped() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0);
+  Join(worker);
+  for (int i = 1; i <= 9; ++i) {
+    Expect(worker.OnCore(worker::Open{"/" + std::to_string(i)}).has_value());
+  }
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(output.Count("app open") == 8U);
+  Expect(!Logged(output, "app open /9"));
+}
+
+// Covers: text-editor R14: after the environment an `open` goes at once, and
+// is kept for a full connection like `picked`.
+void TestAnOpenAfterTheEnvironmentGoesAtOnceOrWaitsForAFullConnection() {
+  Rig rig;
+  Expect(rig.worker.OnCore(worker::Open{"/c"}).has_value());
+  Expect(Logged(rig.output, "app open /c"));
+  rig.output.ForgetLog();
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Open{"/d"}).has_value());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(Logged(rig.output, "app open /d"));
+}
+
+// Covers: text-editor R14: any app but the desktop may ask to open a path,
+// which goes to the core.
+void TestAnOpenDocumentGoesToTheCore() {
+  Rig rig;
+  Apply(rig.worker, app::OpenDocument{"/home/a.txt"});
+  Expect(rig.output.Log() == Log{"core open-document /home/a.txt"});
+}
+
+// Covers: text-editor R14: a path that isn't absolute, or the desktop's own
+// request, is a protocol error.
+void TestAnOpenDocumentOfARelativePathOrFromTheDesktopIsAProblem() {
+  Rig rig;
+  Expect(!rig.worker.OnApp(app::OpenDocument{"a.txt"}).has_value());
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker desktop(output, unicode);
+  Handshake(desktop, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+  Join(desktop);
+  Expect(!desktop.OnApp(app::OpenDocument{"/a.txt"}).has_value());
+}
+
+// Covers: text-editor R16: an app raises its own normal window, and no other.
+void TestAnAppRaisesItsOwnNormalWindowOnly() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::RaiseWindow{1});
+  Expect(rig.output.Log().back() == "core raise-window 1");
+  rig.output.ForgetLog();
+  Expect(!rig.worker.OnApp(app::RaiseWindow{9}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
 void TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds() {
   Rig rig;
   const auto problem = rig.worker.OnApp(app::CreateWindow{
@@ -1986,7 +2084,6 @@ void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
   const auto request = rig.worker.OnApp(app::Activate{0});
   Expect(!request.has_value());
   Expect(request.error().find("not the desktop") != std::string::npos);
-  Expect(!rig.worker.OnApp(app::RaiseWindow{1}).has_value());
   const auto sent = rig.worker.OnCore(worker::Dismiss{});
   Expect(!sent.has_value());
   Expect(rig.output.Log().empty());
@@ -2005,6 +2102,13 @@ int main() {
   TestANewScreenSizeIsSentOnAsANewEnvironment();
   TestANewScaleOnAReconnectIsSentOnAsANewEnvironment();
   TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown();
+  TestTheFirstEnvironmentSaysOpeningWhenTheStartDid();
+  TestAnOpenBeforeTheFirstEnvironmentIsHeldAndSentAfterIt();
+  TestANinthOpenBeforeTheFirstEnvironmentIsDropped();
+  TestAnOpenAfterTheEnvironmentGoesAtOnceOrWaitsForAFullConnection();
+  TestAnOpenDocumentGoesToTheCore();
+  TestAnOpenDocumentOfARelativePathOrFromTheDesktopIsAProblem();
+  TestAnAppRaisesItsOwnNormalWindowOnly();
   TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds();
   TestTheCoreIsToldAWindowsKindAndPlace();
   TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar();
@@ -2024,7 +2128,6 @@ int main() {
   TestAHandshakeProblemIsTheCoresProblem();
   TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding();
   TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem();
-  TestAnOpenOfTheCoresIsAProblemUntilTheWorkerTakesIt();
   TestANewWindowIsToldBeforeItsBuffersAndFramedAfterThem();
   TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer();
   TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease();

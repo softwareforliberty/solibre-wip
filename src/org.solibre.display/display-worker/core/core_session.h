@@ -32,6 +32,8 @@ struct CoreHandshake {
   /// R34, R42).
   bool desktop = false;
   std::string bundle;
+  /// Whether an `open` waits for this start, from `start` (text-editor R14).
+  bool opening = false;
   int screen_width = 0;
   int screen_height = 0;
 };

@@ -74,7 +74,42 @@ void TestAnAppThatIsNotTheDesktopMayNotMakeTheDesktopsRequests() {
   Expect(!role.ToCore(app::QuitApp{3}).has_value());
   Expect(!role.ToCore(app::OpenSettings{3}).has_value());
   Expect(!role.ToCore(app::Pick{3, 1}).has_value());
-  Expect(!role.ToCore(app::RaiseWindow{1}).has_value());
+}
+
+// Covers: text-editor R16: every app may raise a window (which the worker
+// checks is its own).
+void TestAnyAppMayRaiseAWindow() {
+  for (const bool desktop : {false, true}) {
+    const AppRole role(desktop);
+    Expect(std::get<worker::RaiseWindow>(Request(role, app::RaiseWindow{4}))
+               .window == 4);
+  }
+}
+
+// Covers: text-editor R14: an app that isn't the desktop asks to open a
+// path, which goes to the core as it is.
+void TestAnAppThatIsNotTheDesktopMayOpenADocument() {
+  const AppRole role;
+  Expect(std::get<worker::OpenDocument>(
+             Request(role, app::OpenDocument{"/home/a.txt"}))
+             .path == "/home/a.txt");
+}
+
+// Covers: text-editor R14: the desktop's `open-document` is a protocol error.
+void TestTheDesktopMayNotOpenADocument() {
+  const AppRole role(true);
+  Expect(!role.ToCore(app::OpenDocument{"/home/a.txt"}).has_value());
+}
+
+// Covers: text-editor R14: the path is absolute and at most 4,095 bytes.
+void TestTheDocumentsPathIsAbsoluteAndAtMost4095Bytes() {
+  const AppRole role;
+  Expect(!role.ToCore(app::OpenDocument{"a.txt"}).has_value());
+  Expect(!role.ToCore(app::OpenDocument{""}).has_value());
+  Expect(
+      role.ToCore(app::OpenDocument{"/" + std::string(4094, 'a')}).has_value());
+  Expect(!role.ToCore(app::OpenDocument{"/" + std::string(4095, 'a')})
+              .has_value());
 }
 
 void TestAnyOtherMessageOfTheAppIsNotARequest() {
@@ -153,6 +188,10 @@ void TestAnyOtherMessageOfTheCoreIsNotRelayed() {
 int main() {
   TestTheDesktopsRequestsGoToTheCoreAsTheCoresOwn();
   TestAnAppThatIsNotTheDesktopMayNotMakeTheDesktopsRequests();
+  TestAnyAppMayRaiseAWindow();
+  TestAnAppThatIsNotTheDesktopMayOpenADocument();
+  TestTheDesktopMayNotOpenADocument();
+  TestTheDocumentsPathIsAbsoluteAndAtMost4095Bytes();
   TestAnyOtherMessageOfTheAppIsNotARequest();
   TestAnyAppIsSentQuitReopenSettingsAndPicked();
   TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn();

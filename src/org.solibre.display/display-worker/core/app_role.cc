@@ -8,6 +8,7 @@
 
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/kept_messages.h"
 
 namespace solibre::display {
 namespace {
@@ -41,7 +42,16 @@ std::optional<DesktopRequest> RequestOf(const app::FromApp &message) {
   if (const auto *raise = std::get_if<app::RaiseWindow>(&message)) {
     return worker::RaiseWindow{raise->window};
   }
+  if (const auto *open = std::get_if<app::OpenDocument>(&message)) {
+    return worker::OpenDocument{open->path};
+  }
   return std::nullopt;
+}
+
+// Whether any app may make the request, not the desktop alone.
+bool OfAnyApp(const DesktopRequest &request) {
+  return std::holds_alternative<worker::RaiseWindow>(request) ||
+         std::holds_alternative<worker::OpenDocument>(request);
 }
 
 // The app's message for one of the core's that only the desktop is sent.
@@ -92,7 +102,17 @@ std::optional<app::FromWorker> AppMessageOf(const worker::FromCore &message) {
 std::expected<std::optional<DesktopRequest>, std::string> AppRole::ToCore(
     const app::FromApp &message) const {
   std::optional<DesktopRequest> request = RequestOf(message);
-  if (request && !desktop_) {
+  if (const auto *open = std::get_if<app::OpenDocument>(&message)) {
+    if (desktop_) {
+      return std::unexpected("an open-document from the desktop");
+    }
+    if (!scene::IsOpenablePath(open->path)) {
+      return std::unexpected(
+          "an open-document of a path that is not absolute or is over 4095 "
+          "bytes");
+    }
+  }
+  if (request && !desktop_ && !OfAnyApp(*request)) {
     return std::unexpected(
         "a request of the desktop, from an app that is not the desktop");
   }

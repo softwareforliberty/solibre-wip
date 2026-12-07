@@ -117,6 +117,9 @@ class Worker {
       const protocol::worker::FromCore &message);
   std::expected<bool, std::string> RelayToCore(
       const protocol::app::FromApp &message);
+  /// The core's `open`: held until the first `environment` is sent, at most
+  /// 8, then sent to the app as `picked` is (text-editor R14, R15).
+  void OnOpen(const std::string &path);
   /// The event that is ending sent the app its messages: any ping it makes
   /// due goes after them (R48).
   void EndEvent();
@@ -204,6 +207,11 @@ class Worker {
   double scale_ = 1;
   bool ready_ = false;
   bool app_gone_ = false;
+  /// Whether the core's `start` said an `open` waits for it, whether the
+  /// first `environment` has been sent, and the `open`s that came before it.
+  bool opening_ = false;
+  bool environment_sent_ = false;
+  std::vector<std::string> held_opens_;
   /// The bundle folder that started the app, and the screen's size in
   /// units; 0 until the core has said (desktop R42).
   std::string bundle_;

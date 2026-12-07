@@ -175,6 +175,18 @@ void TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen() {
   Expect(handed.screen_width == 1920 && handed.screen_height == 1080);
 }
 
+// Covers: text-editor R14: `start`'s `opening` reaches the worker.
+void TestTheHandshakeGivesWhetherAnOpenWaitsForTheStart() {
+  FakeOutput output;
+  CoreSession session(output, true);
+  ExpectMore(session, Hello(), worker::Start{3, false, "", true}, Theme(),
+             Font(), Font());
+  Expect(FinishWithTheLastFont(session).opening);
+  CoreSession other(output, true);
+  ExpectMore(other, Hello(), Start(3), Theme(), Font(), Font());
+  Expect(!FinishWithTheLastFont(other).opening);
+}
+
 void TestAnAppThatIsNotTheDesktopHasNoScreenUntilOneComes() {
   FakeOutput output;
   CoreSession session(output, true);
@@ -318,6 +330,7 @@ int main() {
   TestAReconnectHasNoStart();
   TestAStartOnAReconnectIsAProblem();
   TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen();
+  TestTheHandshakeGivesWhetherAnOpenWaitsForTheStart();
   TestAnAppThatIsNotTheDesktopHasNoScreenUntilOneComes();
   TestAScreenBeforeTheStartOrAfterTheThemeIsAProblem();
   TestTheFirstMessageHasToBeAHello();

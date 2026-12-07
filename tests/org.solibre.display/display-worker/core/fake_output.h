@@ -330,6 +330,9 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *raise = std::get_if<worker::RaiseWindow>(&message)) {
       return "raise-window " + std::to_string(raise->window);
     }
+    if (const auto *opened = std::get_if<worker::OpenDocument>(&message)) {
+      return "open-document " + opened->path;
+    }
     if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
       return "window-title " + std::to_string(titled->window) + " \"" +
              titled->title + "\"";
@@ -356,7 +359,7 @@ class FakeWorkerOutput final : public WorkerOutput {
            " at " + std::to_string(window.x) + "," + std::to_string(window.y);
   }
 
-  // The messages of a text area's answers, when the message is one.
+  // A text area's answers and the environment, when the message is one.
   static std::optional<std::string> DescribeArea(
       const protocol::app::FromWorker &message) {
     namespace app = protocol::app;
@@ -369,6 +372,14 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(refused->node) +
              (refused->reason == app::AreaRefusal::kStale ? " stale"
                                                           : " memory");
+    }
+    if (const auto *environment = std::get_if<app::Environment>(&message)) {
+      return "environment " + std::to_string(environment->scale) + " " +
+             std::to_string(environment->width) + "x" +
+             std::to_string(environment->height) +
+             (environment->desktop ? " desktop" : "") +
+             (environment->bundle.empty() ? "" : " " + environment->bundle) +
+             (environment->opening ? " opening" : "");
     }
     return std::nullopt;
   }
@@ -420,13 +431,6 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *hovered = std::get_if<app::Hovered>(&message)) {
       return "hovered " + std::to_string(hovered->window) + " " +
              std::to_string(hovered->node) + (hovered->inside ? " in" : " out");
-    }
-    if (const auto *environment = std::get_if<app::Environment>(&message)) {
-      return "environment " + std::to_string(environment->scale) + " " +
-             std::to_string(environment->width) + "x" +
-             std::to_string(environment->height) +
-             (environment->desktop ? " desktop" : "") +
-             (environment->bundle.empty() ? "" : " " + environment->bundle);
     }
     return DescribeDesktop(message);
   }
