@@ -304,15 +304,21 @@ std::expected<void, std::string> SceneTrees::Handle(const Other & /*message*/) {
 }
 
 std::expected<void, std::string> SceneTrees::Apply(
-    const protocol::app::FromApp &message, const SurfacePixels &pixels) {
+    const protocol::app::FromApp &message, const SurfacePixels &pixels,
+    const MappedText &text) {
   if (const auto room = scene::CheckChanges(changes_); !room) {
     return Broke(room.error());
   }
   const auto *surface = std::get_if<protocol::app::SetSurface>(&message);
-  auto done = surface != nullptr
-                  ? Handle(*surface, pixels)
-                  : std::visit([this](const auto &one) { return Handle(one); },
-                               message);
+  const auto *set = std::get_if<protocol::app::SetAreaText>(&message);
+  std::expected<void, std::string> done;
+  if (surface != nullptr) {
+    done = Handle(*surface, pixels);
+  } else if (set != nullptr) {
+    done = Handle(*set, text);
+  } else {
+    done = std::visit([this](const auto &one) { return Handle(one); }, message);
+  }
   if (done) {
     ++changes_;
   }
@@ -794,18 +800,86 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!common) {
     return Problem(common.error());
   }
-  const AreaProps &was = std::get<AreaProps>((*target)->props);
+  // The look is replaced; the text, its serial and a set waiting stay.
+  AreaProps area = std::get<AreaProps>((*target)->props);
   // A text area is always clipped (Scene nodes).
   common->container.clip = true;
-  AreaProps area{std::move(common->container),
-                 was.text,
-                 was.serial,
-                 m.font,
-                 m.colour,
-                 m.enabled};
+  area.container = std::move(common->container);
+  area.font = m.font;
+  area.colour = m.colour;
+  area.enabled = m.enabled;
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(area);
   return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetAreaText &m, const MappedText &text) {
+  auto target = Target(m.window, m.node, NodeKind::kTextArea);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto &area = std::get<AreaProps>((*target)->props);
+  if (m.seen > area.serial) {
+    return Problem("seen is newer than the text area's latest edit");
+  }
+  if (!scene::IsText(text.bytes)) {
+    return Problem("the text is not text");
+  }
+  area.pending = PendingSet{m.seen, text};
+  return {};
+}
+
+std::optional<std::uint32_t> SceneTrees::ApplyAreaEdit(
+    WindowId window, NodeId node, const scene::TextRope &after) {
+  // The text area a tree's node is, when it is one.
+  const auto area_of = [](Tree &tree, NodeId id) -> AreaProps * {
+    Node *found = tree.Mutable(id);
+    return found == nullptr ? nullptr : std::get_if<AreaProps>(&found->props);
+  };
+  const auto shown = committed_.find(window);
+  if (shown == committed_.end()) {
+    return std::nullopt;
+  }
+  AreaProps *area = area_of(shown->second.tree, node);
+  if (area == nullptr) {
+    return std::nullopt;
+  }
+  area->text = after;
+  const std::uint32_t serial = ++area->serial;
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    if (AreaProps *copy = area_of(pending->second.window.tree, node)) {
+      copy->text = after;
+      copy->serial = serial;
+    }
+  }
+  return serial;
+}
+
+void SceneTrees::DecideSets(CommitResult &result) {
+  for (auto &[id, pending] : pending_) {
+    for (const NodeId node : pending.touched) {
+      Node *found = pending.window.tree.Mutable(node);
+      auto *area =
+          found == nullptr ? nullptr : std::get_if<AreaProps>(&found->props);
+      if (area == nullptr || !area->pending) {
+        continue;
+      }
+      const PendingSet set = *area->pending;
+      area->pending.reset();
+      AreaAnswer answer{id, node, std::nullopt};
+      if (set.seen != area->serial) {
+        answer.refusal = protocol::app::AreaRefusal::kStale;
+      } else if (auto rope = scene::TextRope::FromMapping(
+                     set.text.keeper, set.text.bytes, *allocator_)) {
+        area->text = *std::move(rope);
+        ++area->sets;
+      } else {
+        answer.refusal = protocol::app::AreaRefusal::kMemory;
+      }
+      result.areas.push_back(answer);
+    }
+  }
 }
 
 const scene::TextRope &SceneTrees::Text(WindowId window, NodeId node) const {
@@ -1112,8 +1186,8 @@ struct TextKey {
   std::string text;
   std::string placeholder;
   std::string font;
-  /// A text area's text, which the two copies of the node share.
-  scene::TextRope rope;
+  /// How many sets a text area's text has had.
+  std::uint32_t sets = 0;
   friend bool operator==(const TextKey &, const TextKey &) = default;
 };
 
@@ -1152,21 +1226,21 @@ void AddProps(Keys &keys, const TextProps &p) {
   keys.layout.overflow = p.overflow;
   keys.paint.colour = p.colour;
   keys.paint.align = p.align;
-  keys.text = {p.text, "", p.font, {}};
+  keys.text = {p.text, "", p.font, 0};
 }
 void AddProps(Keys &keys, const FieldProps &p) {
   keys.layout.padding = p.container.padding;
   keys.paint.container = p.container;
   keys.paint.enabled = p.enabled;
   keys.paint.colour = p.colour;
-  keys.text = {p.text, p.placeholder, p.font, {}};
+  keys.text = {p.text, p.placeholder, p.font, 0};
 }
 void AddProps(Keys &keys, const AreaProps &p) {
   keys.layout.padding = p.container.padding;
   keys.paint.container = p.container;
   keys.paint.enabled = p.enabled;
   keys.paint.colour = p.colour;
-  keys.text = {"", "", p.font, p.text};
+  keys.text = {"", "", p.font, p.sets};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;
@@ -1345,6 +1419,7 @@ void SceneTrees::CommitKept(WindowId id, Pending &pending,
 
 CommitResult SceneTrees::Commit() {
   CommitResult result;
+  DecideSets(result);
   for (const auto &[id, window] : committed_) {
     const auto found = pending_.find(id);
     if (found == pending_.end() || found->second.fresh) {

@@ -1393,6 +1393,72 @@ void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
   Expect(problem.error() == "not sealed");
 }
 
+// A text area 5 in window 1, shown.
+void AddArea(Worker &worker) {
+  Apply(worker, Added(5, app::NodeKind::kTextArea));
+  Apply(worker, Placed<app::SetTextArea>(5, 0, 0, 80, 40));
+  Apply(worker, app::Commit{});
+}
+
+app::SetAreaText SetAreaTextOf(std::uint32_t seen) {
+  app::SetAreaText set;
+  set.window = 1;
+  set.node = 5;
+  set.seen = seen;
+  set.text.bytes = 5;
+  return set;
+}
+
+// Covers: text-editor R10: a set is mapped, decided at the commit and
+// answered with `area-set`.
+void TestASetAreaTextIsMappedAndAnsweredAtTheCommit() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaText("hello");
+  rig.output.ForgetLog();
+  Apply(rig.worker, SetAreaTextOf(0));
+  Expect(rig.output.Count("app area-set") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app area-set 1 5") == 1);
+}
+
+// Covers: text-editor R10: a newer seen is a protocol error.
+void TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaText("hello");
+  Apply(rig.worker, SetAreaTextOf(0));
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  // Not one the worker could have: a newer seen is a protocol error.
+  const auto newer = rig.worker.OnApp(SetAreaTextOf(1));
+  Expect(!newer.has_value());
+}
+
+// Covers: text-editor R10: a text that isn't text is a protocol error.
+void TestASetOfBytesThatAreNoTextIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaText(std::string("a\0b", 3));
+  const auto problem = rig.worker.OnApp(SetAreaTextOf(0));
+  Expect(!problem.has_value());
+  Expect(problem.error() == "the text is not text");
+}
+
+// Covers: text-editor R10: a memfd the port refuses is a problem of the app.
+void TestASetTheWorkerCannotMapIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.RefuseAreaText("not sealed");
+  const auto problem = rig.worker.OnApp(SetAreaTextOf(0));
+  Expect(!problem.has_value());
+  Expect(problem.error() == "not sealed");
+}
+
 void TestADestroyedWindowIsGoneAndItsBuffersAreDropped() {
   Rig rig;
   MakeWindow(rig.worker);
@@ -2015,6 +2081,10 @@ int main() {
   TestARejectedSceneMessageIsTheAppsProblem();
   TestASurfacesPixelsComeThroughThePort();
   TestASurfaceThePortCannotMapIsAProblemOfTheApp();
+  TestASetAreaTextIsMappedAndAnsweredAtTheCommit();
+  TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp();
+  TestASetOfBytesThatAreNoTextIsAProblemOfTheApp();
+  TestASetTheWorkerCannotMapIsAProblemOfTheApp();
   TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
   TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
   TestABufferThePortCannotMakeEndsTheWorker();

@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -139,6 +140,22 @@ struct FieldProps {
   bool enabled = false;
   friend bool operator==(const FieldProps &, const FieldProps &) = default;
 };
+/// A text area's text in memory the worker maps and never copies: `keeper`
+/// keeps the mapping, which `bytes` lies in, alive (R10).
+struct MappedText {
+  std::shared_ptr<const void> keeper;
+  std::string_view bytes;
+  friend bool operator==(const MappedText &, const MappedText &) = default;
+};
+
+/// A `set-area-text` that waits for its commit: the serial the app had seen
+/// and the text, which is checked as text (R10).
+struct PendingSet {
+  std::uint32_t seen = 0;
+  MappedText text;
+  friend bool operator==(const PendingSet &, const PendingSet &) = default;
+};
+
 /// A text area: the look of a field, and the text it keeps for the app, which
 /// the pending and committed copies of the node share (R2); a copy of the
 /// node copies no text.
@@ -150,6 +167,12 @@ struct AreaProps {
   std::string font;
   std::string colour;
   bool enabled = false;
+  /// The set kept for the commit, in the pending copy alone; no edit writes
+  /// over it.
+  std::optional<PendingSet> pending;
+  /// How many sets the text has had, which a commit reports as a change of
+  /// the text even when a set leaves it equal (R10).
+  std::uint32_t sets = 0;
   friend bool operator==(const AreaProps &, const AreaProps &) = default;
 };
 struct SurfaceProps {
@@ -296,6 +319,14 @@ struct ChangedWindow {
   std::vector<NodeChange> nodes;
 };
 
+/// What a commit decided of a text area's `set-area-text`: the set, or why it
+/// was refused (R10).
+struct AreaAnswer {
+  WindowId window = 0;
+  NodeId node = 0;
+  std::optional<protocol::app::AreaRefusal> refusal;
+};
+
 /// What `Commit` made visible, by ascending window id. A window destroyed and
 /// created again in one transaction is in both `destroyed` and `created`.
 struct CommitResult {
@@ -308,6 +339,8 @@ struct CommitResult {
   /// The windows already shown whose title a `set-title` changed, with the
   /// new title (desktop R54).
   std::vector<std::pair<WindowId, std::string>> retitled;
+  /// The text areas' sets this commit decided, by window and node.
+  std::vector<AreaAnswer> areas;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -335,7 +368,20 @@ class SceneTrees {
   /// `scene/values.h`. `pixels` are a `set-surface`'s, copied out of its
   /// memfd.
   [[nodiscard]] std::expected<void, std::string> Apply(
-      const protocol::app::FromApp &message, const SurfacePixels &pixels = {});
+      const protocol::app::FromApp &message, const SurfacePixels &pixels = {},
+      const MappedText &text = {});
+
+  /// Makes the ropes of the sets the commit decides through `allocator`,
+  /// which outlives the trees.
+  void SetRopeAllocator(scene::RopeAllocator &allocator) {
+    allocator_ = &allocator;
+  }
+
+  /// The worker's edit of a text area (R9): the text it is now, written into
+  /// the pending and committed copies and never over a pending set. It gives
+  /// the edit's serial, or nothing when the window or node isn't a text area.
+  [[nodiscard]] std::optional<std::uint32_t> ApplyAreaEdit(
+      WindowId window, NodeId node, const scene::TextRope &after);
 
   /// Throws away every pending change, and every window created since the
   /// last commit: the pending trees are the committed ones again.
@@ -422,6 +468,10 @@ class SceneTrees {
   std::expected<void, std::string> Handle(
       const protocol::app::SetSurface &message, const SurfacePixels &pixels);
   std::expected<void, std::string> Handle(
+      const protocol::app::SetAreaText &message, const MappedText &text);
+  /// Decides each pending set against the serial as it stands now (R10).
+  void DecideSets(CommitResult &result);
+  std::expected<void, std::string> Handle(
       const protocol::app::SetTransition &message);
   std::expected<void, std::string> Handle(
       const protocol::app::Animate &message);
@@ -465,6 +515,7 @@ class SceneTrees {
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   double scale_;
+  scene::RopeAllocator *allocator_ = &scene::DefaultRopeAllocator();
   const AppRole *role_ = nullptr;
   /// Changes applied since the last commit.
   std::size_t changes_ = 0;

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -305,6 +306,23 @@ class FakeWorkerOutput final : public WorkerOutput {
            " at " + std::to_string(window.x) + "," + std::to_string(window.y);
   }
 
+  // The messages of a text area's answers, when the message is one.
+  static std::optional<std::string> DescribeArea(
+      const protocol::app::FromWorker &message) {
+    namespace app = protocol::app;
+    if (const auto *set = std::get_if<app::AreaSet>(&message)) {
+      return "area-set " + std::to_string(set->window) + " " +
+             std::to_string(set->node);
+    }
+    if (const auto *refused = std::get_if<app::AreaRefused>(&message)) {
+      return "area-refused " + std::to_string(refused->window) + " " +
+             std::to_string(refused->node) +
+             (refused->reason == app::AreaRefusal::kStale ? " stale"
+                                                          : " memory");
+    }
+    return std::nullopt;
+  }
+
   static std::string Describe(const protocol::app::FromWorker &message) {
     namespace app = protocol::app;
     if (std::holds_alternative<app::Hello>(message)) {
@@ -330,6 +348,9 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "edited " + std::to_string(edited->window) + " " +
              std::to_string(edited->node) + " serial " +
              std::to_string(edited->serial) + " " + edited->text;
+    }
+    if (auto area = DescribeArea(message)) {
+      return *area;
     }
     if (const auto *submitted = std::get_if<app::Submitted>(&message)) {
       return "submitted " + std::to_string(submitted->window) + " " +

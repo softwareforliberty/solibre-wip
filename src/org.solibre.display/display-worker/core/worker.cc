@@ -507,6 +507,13 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
 }
 
 std::expected<void, std::string> Worker::OnScene(app::FromApp message) {
+  if (auto *set = std::get_if<app::SetAreaText>(&message)) {
+    auto text = output_->MapAreaText(std::move(set->text));
+    if (!text) {
+      return Problem(text.error());
+    }
+    return trees_.Apply(message, {}, *text);
+  }
   auto *surface = std::get_if<app::SetSurface>(&message);
   if (surface == nullptr) {
     return trees_.Apply(message);
@@ -554,6 +561,13 @@ void Worker::Commit() {
   }
   for (const auto &[id, title] : result.retitled) {
     Announce(worker::WindowTitle{id, title});
+  }
+  for (const AreaAnswer &answer : result.areas) {
+    if (answer.refusal) {
+      ToApp(app::AreaRefused{answer.window, answer.node, *answer.refusal});
+    } else {
+      ToApp(app::AreaSet{answer.window, answer.node});
+    }
   }
   if (result.menus) {
     SendMenus();

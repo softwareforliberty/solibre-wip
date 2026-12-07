@@ -38,13 +38,6 @@ using ToCoreMessage =
                  protocol::worker::Pick, protocol::worker::RaiseWindow,
                  protocol::worker::WindowTitle>;
 
-/// A text area's text in memory the worker maps and never copies: `keeper`
-/// keeps the mapping, which `bytes` lies in, alive (R10).
-struct MappedText {
-  std::shared_ptr<const void> keeper;
-  std::string_view bytes;
-};
-
 class WorkerOutput {
  public:
   WorkerOutput() = default;
