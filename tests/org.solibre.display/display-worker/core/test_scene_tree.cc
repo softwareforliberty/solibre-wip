@@ -28,6 +28,7 @@
 namespace {
 
 using solibre::display::AppRole;
+using solibre::display::AreaProps;
 using solibre::display::BoxProps;
 using solibre::display::ChangedWindow;
 using solibre::display::CommitResult;
@@ -989,14 +990,11 @@ void TestAMessageThatIsNoChangeOfASceneIsAProblem() {
 }
 
 // Covers: text-editor R14: the messages of version 4 that the worker doesn't
-// build yet are protocol errors.
+// build as scene changes are protocol errors.
 void TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem() {
   SceneTrees trees = Shown();
-  Expect(Says(trees, app::SetTextArea{}) == "not a change of a scene");
   Expect(Says(trees, app::SetAreaText{}) == "not a change of a scene");
   Expect(Says(trees, app::OpenDocument{"/a"}) == "not a change of a scene");
-  Expect(Says(trees, app::NodeAdd{1, 2, 0, app::NodeKind::kTextArea}) ==
-         "a text area is not taken here");
 }
 
 // ----- Version 2: the kinds, the rules and the parsed values.
@@ -1227,6 +1225,143 @@ void TestAnEditSurvivesACommitOfAnOtherChange() {
   Expect(PropsOf<FieldProps>(trees, 1, 5).text == "typed");
   Expect(trees.ApplyEdit(1, 6, "x") == std::nullopt);
   Expect(trees.ApplyEdit(2, 5, "x") == std::nullopt);
+}
+
+// ----- Text areas (text-editor R2, R4).
+
+app::SetTextArea Area(std::uint32_t node, std::string font = "mono",
+                      bool enabled = true) {
+  app::SetTextArea message;
+  message.window = 1;
+  message.node = node;
+  message.font = std::move(font);
+  message.colour = "text";
+  message.enabled = enabled;
+  message.container.fill = "field";
+  message.container.padding_left = "4";
+  message.item.width = 200;
+  message.item.height = 100;
+  return message;
+}
+
+// Covers: text-editor R4, Scene nodes
+void TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
+  Expect(Takes(trees, Area(5)));
+  Expect(!Has(trees, 1, 5));
+  (void)trees.Commit();
+  const auto area = PropsOf<AreaProps>(trees, 1, 5);
+  Expect(area.font == "mono");
+  Expect(area.colour == "text");
+  Expect(area.enabled);
+  Expect(area.serial == 0U);
+  Expect(area.container.fill == "field");
+  Expect(Shown(trees, 1, 5).item.width == 200);
+  Expect(Shown(trees, 1, 5).kind == NodeKind::kTextArea);
+  Expect(trees.Text(1, 5).Size() == 0U);
+}
+
+// Covers: text-editor R2: a node of another kind, or none, has no text.
+void TestOnlyATextAreaHasAText() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  (void)trees.Commit();
+  Expect(trees.Text(1, 5).Size() == 0U);
+  Expect(trees.Text(1, 9).Size() == 0U);
+  Expect(trees.Text(2, 5).Size() == 0U);
+}
+
+// Covers: text-editor R4: a text area's parent rules are a field's.
+void TestATextAreaFollowsTheTreeRulesOfAField() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Says(trees, Add(1, 10, 1, NodeKind::kTextArea)) ==
+         "a control is under a button");
+  Expect(Takes(trees, Add(1, 11, 0, NodeKind::kTextArea)));
+  Expect(Says(trees, Add(1, 12, 11)) ==
+         "parent is a text, field, surface or region");
+  Expect(Says(trees, Add(1, 12, 11, NodeKind::kTextArea)) ==
+         "parent is a text, field, surface or region");
+  Expect(Takes(trees, Add(1, 13, 2, NodeKind::kTextArea)));
+  Expect(Takes(trees, Add(1, 14, 3, NodeKind::kTextArea)));
+}
+
+// Covers: text-editor R4, Limits
+void TestAWindowHoldsFourTextAreas() {
+  SceneTrees trees = Shown();
+  for (std::uint32_t node = 1; node <= 4; ++node) {
+    Expect(Takes(trees, Add(1, node, 0, NodeKind::kTextArea)));
+  }
+  Expect(Says(trees, Add(1, 5, 0, NodeKind::kTextArea)) ==
+         "more than 4 text areas in a window");
+  (void)trees.Commit();
+  Expect(Says(trees, Add(1, 5, 0, NodeKind::kTextArea)) ==
+         "more than 4 text areas in a window");
+  Expect(Takes(trees, Remove(1, 2)));
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
+  trees.DropPending();
+  Expect(Says(trees, Add(1, 6, 0, NodeKind::kTextArea)) ==
+         "more than 4 text areas in a window");
+}
+
+// Covers: text-editor R4: a window's text areas are counted by the window.
+void TestEachWindowCountsItsOwnTextAreas() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Create(2)));
+  for (std::uint32_t node = 1; node <= 4; ++node) {
+    Expect(Takes(trees, Add(1, node, 0, NodeKind::kTextArea)));
+    Expect(Takes(trees, Add(2, node, 0, NodeKind::kTextArea)));
+  }
+}
+
+// Covers: text-editor R2: a text area's text counts in no window text.
+void TestATextAreaLeavesTheWindowsTextBytesFree() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
+  Expect(Takes(trees, Area(5)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kText)));
+  Expect(Takes(trees, Text(1, 6, std::string(4096, 'a'))));
+}
+
+void TestASetTextAreaNeedsANodeOfItsKind() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Says(trees, Area(5)) == "node 5 is of another kind");
+  Expect(Says(trees, Area(9)) == "node 9 is not in use");
+}
+
+// Covers: text-editor R4: its look is a field's (toolkit-demo R44).
+void TestATextAreaTakesTheCommonRulesAndParsesItsLook() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
+  app::SetTextArea bad = Area(5);
+  bad.item.role = "button-ish";
+  Expect(Says(trees, bad) != "ok");
+  bad = Area(5);
+  bad.container.padding_top = "-5";
+  Expect(Says(trees, bad) != "ok");
+  bad = Area(5);
+  bad.item.min_width = 10;
+  bad.item.max_width = 5;
+  Expect(Says(trees, bad) != "ok");
+}
+
+// Covers: text-editor R4
+void TestAChangedTextAreaIsReportedLikeAField() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
+  Expect(Takes(trees, Area(5)));
+  (void)trees.Commit();
+  Expect(Takes(trees, Area(5)));
+  Expect(trees.Commit().changed.empty());
+  Expect(Takes(trees, Area(5, "mono", false)));
+  const CommitResult result = trees.Commit();
+  const NodeChange *change = NodeOf(result, 1, 5);
+  Expect(change != nullptr && change->paint && !change->layout);
+  Expect(Takes(trees, Area(5, "sans", false)));
+  const CommitResult fonted = trees.Commit();
+  const NodeChange *refont = NodeOf(fonted, 1, 5);
+  Expect(refont != nullptr && refont->text);
 }
 
 void TestATransitionAndAnAnimationAreChangesOfTheNodeInUse() {
@@ -1617,6 +1752,15 @@ int main() {
   TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
   TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
   TestAnEditSurvivesACommitOfAnOtherChange();
+  TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit();
+  TestOnlyATextAreaHasAText();
+  TestATextAreaFollowsTheTreeRulesOfAField();
+  TestAWindowHoldsFourTextAreas();
+  TestEachWindowCountsItsOwnTextAreas();
+  TestATextAreaLeavesTheWindowsTextBytesFree();
+  TestASetTextAreaNeedsANodeOfItsKind();
+  TestATextAreaTakesTheCommonRulesAndParsesItsLook();
+  TestAChangedTextAreaIsReportedLikeAField();
   TestATransitionAndAnAnimationAreChangesOfTheNodeInUse();
   TestAnAnimationsEndsAreOfItsPropertysKind();
   TestTheMotionMessagesAreCountedAsChangesBeforeACommit();

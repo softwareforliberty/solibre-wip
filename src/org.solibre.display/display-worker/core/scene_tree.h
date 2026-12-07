@@ -22,6 +22,7 @@
 #include "protocol/app.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
+#include "scene/text_rope.h"
 #include "scene/values.h"
 
 namespace solibre::display {
@@ -138,6 +139,19 @@ struct FieldProps {
   bool enabled = false;
   friend bool operator==(const FieldProps &, const FieldProps &) = default;
 };
+/// A text area: the look of a field, and the text it keeps for the app, which
+/// the pending and committed copies of the node share (R2); a copy of the
+/// node copies no text.
+struct AreaProps {
+  Container container;
+  scene::TextRope text;
+  /// The latest edit's serial; 0 before any (R9).
+  std::uint32_t serial = 0;
+  std::string font;
+  std::string colour;
+  bool enabled = false;
+  friend bool operator==(const AreaProps &, const AreaProps &) = default;
+};
 struct SurfaceProps {
   SurfacePixels pixels;
   int pixel_width = 0;
@@ -151,8 +165,9 @@ struct RegionProps {
 };
 
 /// The properties of a node's kind.
-using Props = std::variant<BoxProps, ButtonProps, ScrollProps, ListProps,
-                           TextProps, FieldProps, SurfaceProps, RegionProps>;
+using Props =
+    std::variant<BoxProps, ButtonProps, ScrollProps, ListProps, TextProps,
+                 FieldProps, AreaProps, SurfaceProps, RegionProps>;
 
 /// A transition of one property (`set-transition`): its duration and easing.
 struct Transition {
@@ -346,6 +361,10 @@ class SceneTrees {
   void EndAnimation(WindowId window, NodeId node,
                     protocol::app::Property property);
 
+  /// The text of the committed text area, which is empty when the window or
+  /// node isn't one (R2).
+  [[nodiscard]] const scene::TextRope &Text(WindowId window, NodeId node) const;
+
   /// The worker's edit of a field's text (R35), written into the pending and
   /// committed copies so a commit never loses it. It gives the edit's serial,
   /// or nothing when the window or node isn't a field.
@@ -396,6 +415,8 @@ class SceneTrees {
       const protocol::app::SetText &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetField &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetTextArea &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetRegion &message);
   std::expected<void, std::string> Handle(

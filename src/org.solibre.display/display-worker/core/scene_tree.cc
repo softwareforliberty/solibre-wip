@@ -20,6 +20,7 @@
 #include "scene/limits.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
+#include "scene/text_rope.h"
 #include "scene/values.h"
 
 namespace solibre::display {
@@ -88,8 +89,7 @@ Props StartingProps(NodeKind kind) {
     case NodeKind::kList:
       return ListProps{};
     case NodeKind::kTextArea:
-      // Not reached: a text area is refused before it is made.
-      return FieldProps{};
+      return AreaProps{};
   }
   return BoxProps{};
 }
@@ -216,6 +216,7 @@ scene::WindowCounts CountsOf(const Tree &tree) {
     const Node &node = *tree.Find(id);
     counts.text_bytes += TextBytesOf(node);
     counts.motions += MotionsOf(node);
+    counts.text_areas += node.kind == NodeKind::kTextArea ? 1 : 0;
   }
   return counts;
 }
@@ -489,9 +490,6 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   Pending &window = **found;
   Tree &tree = window.window.tree;
-  if (message.kind == NodeKind::kTextArea) {
-    return Problem("a text area is not taken here");
-  }
   if (message.node == 0 || tree.Find(message.node) != nullptr) {
     return Problem("node " + Number(message.node) + " is in use");
   }
@@ -514,6 +512,11 @@ std::expected<void, std::string> SceneTrees::Handle(
               [&] { return scene::CheckDepth(tree.DepthOf(message.parent)); })
           .and_then([&] {
             return scene::CheckBefore(message.before, parent_kind, is_child);
+          })
+          .and_then([&] {
+            return message.kind == NodeKind::kTextArea
+                       ? window.counts.CheckTextArea()
+                       : std::expected<void, scene::Rule>();
           });
   if (const auto *list = std::get_if<ListProps>(&parent->props)) {
     const bool held = std::ranges::any_of(parent->children, [&](NodeId id) {
@@ -534,6 +537,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   tree.nodes_.emplace(message.node, std::move(node));
   window.touched.insert({message.node, message.parent});
   window.counts.nodes = tree.Size();
+  window.counts.text_areas += message.kind == NodeKind::kTextArea ? 1 : 0;
   return {};
 }
 
@@ -556,6 +560,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     (*pending)->touched.insert(id);
     counts.text_bytes -= TextBytesOf(*tree.Find(id));
     counts.motions -= MotionsOf(*tree.Find(id));
+    counts.text_areas -= tree.Find(id)->kind == NodeKind::kTextArea ? 1 : 0;
     tree.nodes_.erase(id);
   }
   counts.nodes = tree.Size();
@@ -777,6 +782,40 @@ std::expected<void, std::string> SceneTrees::Handle(
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(field);
   return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetTextArea &m) {
+  auto target = Target(m.window, m.node, NodeKind::kTextArea);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
+  }
+  const AreaProps &was = std::get<AreaProps>((*target)->props);
+  // A text area is always clipped (Scene nodes).
+  common->container.clip = true;
+  AreaProps area{std::move(common->container),
+                 was.text,
+                 was.serial,
+                 m.font,
+                 m.colour,
+                 m.enabled};
+  (*target)->item = std::move(common->item);
+  (*target)->props = std::move(area);
+  return {};
+}
+
+const scene::TextRope &SceneTrees::Text(WindowId window, NodeId node) const {
+  static const scene::TextRope kNothing;
+  const auto shown = committed_.find(window);
+  const Node *found =
+      shown == committed_.end() ? nullptr : shown->second.tree.Find(node);
+  const auto *area =
+      found == nullptr ? nullptr : std::get_if<AreaProps>(&found->props);
+  return area == nullptr ? kNothing : area->text;
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -1073,6 +1112,8 @@ struct TextKey {
   std::string text;
   std::string placeholder;
   std::string font;
+  /// A text area's text, which the two copies of the node share.
+  scene::TextRope rope;
   friend bool operator==(const TextKey &, const TextKey &) = default;
 };
 
@@ -1111,14 +1152,21 @@ void AddProps(Keys &keys, const TextProps &p) {
   keys.layout.overflow = p.overflow;
   keys.paint.colour = p.colour;
   keys.paint.align = p.align;
-  keys.text = {p.text, "", p.font};
+  keys.text = {p.text, "", p.font, {}};
 }
 void AddProps(Keys &keys, const FieldProps &p) {
   keys.layout.padding = p.container.padding;
   keys.paint.container = p.container;
   keys.paint.enabled = p.enabled;
   keys.paint.colour = p.colour;
-  keys.text = {p.text, p.placeholder, p.font};
+  keys.text = {p.text, p.placeholder, p.font, {}};
+}
+void AddProps(Keys &keys, const AreaProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.paint.container = p.container;
+  keys.paint.enabled = p.enabled;
+  keys.paint.colour = p.colour;
+  keys.text = {"", "", p.font, p.text};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;
