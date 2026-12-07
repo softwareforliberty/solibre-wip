@@ -149,6 +149,12 @@ class AppSessions {
   void StartDesktop(Millis now);
   /// R17: activating an app.
   [[nodiscard]] Problem Activate(std::size_t app, Millis now);
+  /// text-editor R14: opens the path in the first app that opens text: sent
+  /// to it while it runs, else kept for it, starting it unfocused when it is
+  /// stopped. With no such app the core prints a line.
+  void OpenDocument(const std::string &path, Millis now);
+  /// Whether an `open` waits for the app's start, which its `start` says.
+  [[nodiscard]] bool Opening(std::size_t app) const;
   /// R19: quitting.
   [[nodiscard]] Problem Quit(std::size_t app);
   /// R25: the app's Settings.
@@ -206,6 +212,7 @@ class AppSessions {
   [[nodiscard]] Problem Past(std::size_t app) const;
   [[nodiscard]] AppsView ViewOf(const WindowSnapshot &snapshot) const;
   void Send(std::size_t app, scene::MessageKind kind, std::uint32_t item = 0);
+  void KeepAgain(std::size_t app, const scene::KeptMessage &message);
   [[nodiscard]] bool FlushKept(std::size_t app);
   void ForceQuit(std::size_t app);
   void OnAppEnded(std::size_t app);

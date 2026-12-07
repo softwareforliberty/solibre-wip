@@ -1,5 +1,5 @@
 // Covers: display-core R9, R10, R11, R14, R17, R20; scene-workers R59
-// Covers: seat-helper-split R15, R16, R20
+// Covers: seat-helper-split R15, R16, R20, text-editor R14
 //
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"
@@ -14,6 +14,7 @@ namespace {
 
 using solibre::display::CannotReachHelperMessage;
 using solibre::display::KeepsFailingMessage;
+using solibre::display::NoAppOpensMessage;
 using solibre::display::WorkerEndedMessage;
 using EndedHow = solibre::display::protocol::processes::EndedHow;
 using solibre::display::AppNotRespondingMessage;
@@ -130,9 +131,21 @@ void TestTheDesktopAndFoundAppMessages() {
         "display-core: the desktop keeps failing");
 }
 
+// Covers: text-editor R14
+void TestNoAppOpensQuotesThePathWithItsControlBytesEscaped() {
+  CHECK(NoAppOpensMessage("/home/a.txt") ==
+        "display-core: no app opens /home/a.txt");
+  CHECK(NoAppOpensMessage("/a\nb\x1b[2Jc\x7f") ==
+        "display-core: no app opens /a\\x0ab\\x1b[2Jc\\x7f");
+  // A C1 control, U+0085, is two bytes; other text is left as it is.
+  CHECK(NoAppOpensMessage("/\xc2\x85x/\xc3\xa9") ==
+        "display-core: no app opens /\\xc2\\x85x/\xc3\xa9");
+}
+
 }  // namespace
 
 int main() {
+  TestNoAppOpensQuotesThePathWithItsControlBytesEscaped();
   TestTheMessagesWithNoReason();
   TestTheMessagesThatGiveAReason();
   TestHowAWorkerEnded();

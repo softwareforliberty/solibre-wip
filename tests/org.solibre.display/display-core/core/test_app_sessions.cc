@@ -1,4 +1,5 @@
 // Covers: desktop R13, R16, R17, R18, R19, R20, R21, R28, R29, R33, R34
+// Covers: text-editor R14
 //
 // The app lifecycle over fakes of its two ports: activation and starts, ends,
 // quit and force quit, the shortcuts' actions, the desktop's start, restart
@@ -184,6 +185,7 @@ struct Rig {
     std::vector<FoundApp> apps(3);
     apps[0] = {"org.a.one", "One", "one", "", {}, "one.app", "/p/one.app"};
     apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app"};
+    apps[1].opens_text = true;
     apps[2] = {"org.a.three", "Three",       "three", "", {},
                "three.app",   "/p/three.app"};
     sessions.SetApps(FoundApps(std::move(apps)));
@@ -588,6 +590,65 @@ void TestWhatWasKeptForAnAppIsDroppedWhenItStops() {
   Expect(rig.output.sent.empty());
 }
 
+// The `open` messages that were sent, as their paths.
+std::vector<std::string> OpenPaths(const Rig &rig) {
+  std::vector<std::string> paths;
+  for (const auto &[app, message] : rig.output.sent) {
+    if (message.kind == MessageKind::kOpen) {
+      paths.push_back(std::to_string(app) + " " + message.path);
+    }
+  }
+  return paths;
+}
+
+void TestAnOpenIsSentToARunningOpener() {
+  Rig rig;
+  rig.Run(1, 41);
+  rig.Clear();
+  rig.sessions.OpenDocument("/users/u/a.txt", 0);
+  Expect(OpenPaths(rig) == std::vector<std::string>{"1 /users/u/a.txt"});
+  Expect(rig.output.log.empty());
+}
+
+void TestAnOpenForAStoppedOpenerStartsItWithoutActivatingIt() {
+  Rig rig;
+  rig.output.apps_take = false;
+  rig.sessions.OpenDocument("/users/u/a.txt", 0);
+  Expect(LogOf(rig) == "start 1 org.a.two\n");
+  Expect(rig.sessions.Opening(1));
+  Expect(!rig.sessions.Opening(0));
+  rig.sessions.OnBundleReply(1, 41, 0);
+  rig.output.apps_take = true;
+  rig.sessions.OnTime(16);
+  Expect(OpenPaths(rig) == std::vector<std::string>{"1 /users/u/a.txt"});
+  // Nothing was raised or focused, and the app is not the focused one.
+  Expect(LogOf(rig) == "start 1 org.a.two\n");
+  Expect(!rig.sessions.FocusedApp().has_value());
+}
+
+void TestAnOpenWhileTheStartIsPendingWaitsForTheStart() {
+  Rig rig;
+  rig.output.apps_take = false;
+  static_cast<void>(rig.sessions.Activate(1, 0));
+  Expect(!rig.sessions.Opening(1));
+  rig.sessions.OpenDocument("/users/u/a.txt", 0);
+  Expect(LogOf(rig) == "start 1 org.a.two\n");
+  Expect(rig.sessions.Opening(1));
+  rig.output.apps_take = true;
+  rig.sessions.OnBundleReply(1, 41, 0);
+  Expect(OpenPaths(rig) == std::vector<std::string>{"1 /users/u/a.txt"});
+  Expect(!rig.sessions.Opening(1));
+}
+
+void TestAnOpenWithNoOpenerPrintsItsLineWithTheEscapedPath() {
+  Rig rig;
+  rig.sessions.SetApps(FoundApps(std::vector<FoundApp>(2)));
+  rig.sessions.OpenDocument("/users/u/a\nb", 0);
+  Expect(rig.output.lines.size() == 1);
+  Expect(LineAt(rig, 0) == "display-core: no app opens /users/u/a\\x0ab");
+  Expect(rig.output.log.empty() && rig.output.sent.empty());
+}
+
 void TestTheDesktopIsStartedOnceAndRestartedOneSecondAfterAnEnd() {
   Rig rig;
   rig.sessions.StartDesktop(0);
@@ -753,6 +814,10 @@ void TestAFailedRecordWriteIsTriedAgainAfterASecond() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAnOpenIsSentToARunningOpener();
+  TestAnOpenForAStoppedOpenerStartsItWithoutActivatingIt();
+  TestAnOpenWhileTheStartIsPendingWaitsForTheStart();
+  TestAnOpenWithNoOpenerPrintsItsLineWithTheEscapedPath();
   TestActivatingAStoppedAppStartsItOnce();
   TestAtTheAppLimitNothingStartsAndTheLineSaysWhy();
   TestTheRepliesPidIsTheAppsAndAFailureEndsItsConnection();

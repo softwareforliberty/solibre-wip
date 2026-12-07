@@ -103,6 +103,17 @@ void TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped() {
   Expect(kept.KeepOpen("/again"));
 }
 
+void TestItSaysWhetherAnOpenIsKept() {
+  KeptMessages kept;
+  Expect(!kept.HasOpen());
+  Expect(kept.Keep(MessageKind::kQuit));
+  Expect(!kept.HasOpen());
+  Expect(kept.KeepOpen("/a"));
+  Expect(kept.HasOpen());
+  static_cast<void>(kept.Take());
+  Expect(!kept.HasOpen());
+}
+
 void TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake() {
   KeptMessages kept;
   Expect(kept.Empty());
@@ -137,6 +148,7 @@ int main() {
   TestTheKindsComeOutInTheOrderTheyWereKept();
   TestA33rdPickedIsDropped();
   TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped();
+  TestItSaysWhetherAnOpenIsKept();
   TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake();
   TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain();
   return check_status();

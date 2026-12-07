@@ -24,6 +24,12 @@ bool KeptMessages::KeepOpen(std::string path) {
   return room;
 }
 
+bool KeptMessages::HasOpen() const {
+  return std::ranges::any_of(kept_, [](const KeptMessage &message) {
+    return message.kind == MessageKind::kOpen;
+  });
+}
+
 bool KeptMessages::Keep(MessageKind kind, std::uint32_t item) {
   const auto same_kind = [kind](const KeptMessage &message) {
     return message.kind == kind;

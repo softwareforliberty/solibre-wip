@@ -53,6 +53,9 @@ class KeptMessages {
   /// Gives everything kept, in the order it was kept, and keeps nothing.
   [[nodiscard]] std::vector<KeptMessage> Take();
 
+  /// Whether an `open` is kept.
+  [[nodiscard]] bool HasOpen() const;
+
   /// Whether nothing is kept.
   [[nodiscard]] bool Empty() const { return kept_.empty(); }
 

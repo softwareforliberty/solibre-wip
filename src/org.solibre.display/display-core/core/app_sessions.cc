@@ -111,6 +111,43 @@ AppSessions::Problem AppSessions::Activate(std::size_t app, Millis now) {
   return std::nullopt;
 }
 
+// text-editor R14: an `open` for the first app that opens text.
+void AppSessions::OpenDocument(const std::string &path, Millis now) {
+  const std::optional<std::size_t> opener = model_.Opener();
+  if (!opener) {
+    output_->Print(NoAppOpensMessage(path));
+    return;
+  }
+  const std::size_t app = *opener;
+  const scene::KeptMessage message{scene::MessageKind::kOpen, 0, path};
+  if (model_.Running(app)) {
+    if (!output_->SendToApp(app, message)) {
+      static_cast<void>(kept_[app].KeepOpen(path));
+    }
+  } else {
+    switch (model_.Activate(app, 0, view_->AtAppLimit())) {
+      case Activation::kStart:
+        model_.StartSent(app);
+        output_->StartBundle(app, model_.Apps().At(app));
+        static_cast<void>(kept_[app].KeepOpen(path));
+        break;
+      case Activation::kAtLimit:
+        output_->Print(CannotStartFoundAppMessage(model_.Apps().At(app).id,
+                                                  output_->Reason(EMFILE)));
+        break;
+      default:
+        // The start is pending: the open waits for it.
+        static_cast<void>(kept_[app].KeepOpen(path));
+        break;
+    }
+  }
+  Pump(now);
+}
+
+bool AppSessions::Opening(std::size_t app) const {
+  return app < kept_.size() && kept_[app].HasOpen();
+}
+
 // R19: quitting.
 AppSessions::Problem AppSessions::Quit(std::size_t app) {
   if (Problem past = Past(app)) {
@@ -172,6 +209,16 @@ void AppSessions::Send(std::size_t app, scene::MessageKind kind,
   }
 }
 
+// Keeps a message that was taken and not sent, an `open` with its path.
+void AppSessions::KeepAgain(std::size_t app,
+                            const scene::KeptMessage &message) {
+  if (message.kind == scene::MessageKind::kOpen) {
+    static_cast<void>(kept_[app].KeepOpen(message.path));
+  } else {
+    static_cast<void>(kept_[app].Keep(message.kind, message.item));
+  }
+}
+
 // Sends what was kept, in order, until the worker refuses one; that and what
 // follows stay kept. Whether any stays.
 bool AppSessions::FlushKept(std::size_t app) {
@@ -179,8 +226,7 @@ bool AppSessions::FlushKept(std::size_t app) {
   for (std::size_t each = 0; each < waiting.size(); ++each) {
     if (!output_->SendToApp(app, waiting[each])) {
       for (std::size_t rest = each; rest < waiting.size(); ++rest) {
-        static_cast<void>(
-            kept_[app].Keep(waiting[rest].kind, waiting[rest].item));
+        KeepAgain(app, waiting[rest]);
       }
       return true;
     }

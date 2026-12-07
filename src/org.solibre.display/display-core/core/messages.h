@@ -93,6 +93,14 @@ namespace solibre::display {
                                                      std::string_view reason);
 [[nodiscard]] std::string CannotStartDesktopMessage(std::string_view reason);
 
+/// `display-core: no app opens <path>` (text-editor R14), the path's control
+/// and C1 bytes escaped as `\xNN`.
+[[nodiscard]] std::string NoAppOpensMessage(std::string_view path);
+
+/// The text with each byte below 0x20, 0x7f and each C1 control as `\xNN`,
+/// so that no line of the log holds what a terminal takes for commands.
+[[nodiscard]] std::string EscapedText(std::string_view text);
+
 /// `display-core: the desktop keeps failing` (desktop R33).
 [[nodiscard]] std::string DesktopKeepsFailingMessage();
 
