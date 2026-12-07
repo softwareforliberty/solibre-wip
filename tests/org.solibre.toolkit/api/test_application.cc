@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R51, R52, R54, R55, R56, R57, desktop R46, R47, R48,
-// R51, R67, text-editor R14
+// R51, R67, text-editor R14, R16
 //
 // The application and its windows through the public API, over a fake
 // platform: the connection, the one window factory and the errors it gives,
@@ -343,6 +343,81 @@ void TestAnApplicationKnowsWhetherItWasStartedToOpenADocument() {
   Expect(harness.App().StartedToOpen());
 }
 
+// Covers: text-editor R14: the `open`s that came before `OnOpen` is set are
+// given at once, up to 8, and later ones as they come.
+void TestOpensBeforeTheHandlerAreGivenAtOnceAndLaterOnesAsTheyCome() {
+  Harness harness;
+  Window &window = harness.MakeWindow();
+  std::vector<std::string> heard;
+  window.OnResized([&](Size) {
+    harness.App().OnOpen(
+        [&heard](const std::string &path) { heard.push_back(path); });
+  });
+  std::vector<solibre::toolkit::testing::Batch> batches;
+  solibre::toolkit::detail::Received opens;
+  for (int each = 0; each < 9; ++each) {
+    opens.messages.emplace_back(app::Open{"/" + std::to_string(each)});
+  }
+  batches.emplace_back(std::move(opens));
+  batches.emplace_back(Messages(app::Resized{1, 400, 500}));
+  batches.emplace_back(Messages(app::Open{"/later"}));
+
+  Expect(harness.Run(batches) == 1);
+
+  Expect(heard.size() == 9);
+  Expect(heard.size() == 9 && heard.front() == "/0" && heard.at(7) == "/7");
+  Expect(heard.size() == 9 && heard.back() == "/later");
+}
+
+void TestANewOnOpenHandlerTakesTheOpensThatFollow() {
+  Harness harness;
+  std::vector<std::string> first;
+  std::vector<std::string> second;
+  harness.App().OnOpen([&](const std::string &path) {
+    first.push_back(path);
+    harness.App().OnOpen(
+        [&second](const std::string &next) { second.push_back(next); });
+  });
+
+  Expect(harness.Run({Messages(app::Open{"/a"}), Messages(app::Open{"/b"})}) ==
+         1);
+
+  Expect(first == std::vector<std::string>{"/a"});
+  Expect(second == std::vector<std::string>{"/b"});
+}
+
+// Covers: text-editor R14: `OpenDocument` sends the request, or gives
+// `kPathInvalid` for a path the core refuses.
+void TestOpenDocumentSendsTheRequestAndRefusesABadPath() {
+  Harness harness;
+  Expect(Is(harness.App().OpenDocument("relative"), Error::kPathInvalid));
+  Expect(Is(harness.App().OpenDocument(""), Error::kPathInvalid));
+
+  Expect(harness.App().OpenDocument("/home/user/a.txt").has_value());
+  Expect(harness.Run() == 1);
+
+  const auto sent = SentOf<app::OpenDocument>(harness.Platform());
+  Expect(sent.size() == 1 && sent.at(0).path == "/home/user/a.txt");
+}
+
+void TestOpenDocumentBeforeConnectingIsNotConnected() {
+  Application application;
+
+  Expect(Is(application.OpenDocument("/a"), Error::kNotConnected));
+}
+
+// Covers: text-editor R16: `Raise` asks the core to raise the window.
+void TestRaiseSendsTheRequestForTheWindow() {
+  Harness harness;
+  Window &window = harness.MakeWindow();
+
+  Expect(window.Raise().has_value());
+  Expect(harness.Run() == 1);
+
+  const auto sent = SentOf<app::RaiseWindow>(harness.Platform());
+  Expect(sent.size() == 1 && sent.at(0).window == 1);
+}
+
 // Covers: desktop R51: before any `environment` the screen is the unit one.
 void TestTheEnvironmentIsUnitUntilOneComes() {
   Harness harness;
@@ -544,6 +619,11 @@ int main() {
   TestSettingTheSettingsHandlerSendsSetAppWithSettingsTrue();
   TestTheEnvironmentCallsGiveTheLatestEnvironment();
   TestTheEnvironmentIsUnitUntilOneComes();
+  TestOpensBeforeTheHandlerAreGivenAtOnceAndLaterOnesAsTheyCome();
+  TestANewOnOpenHandlerTakesTheOpensThatFollow();
+  TestOpenDocumentSendsTheRequestAndRefusesABadPath();
+  TestOpenDocumentBeforeConnectingIsNotConnected();
+  TestRaiseSendsTheRequestForTheWindow();
   TestAnApplicationKnowsWhetherItWasStartedToOpenADocument();
   TestConnectReturnsOnceTheFirstEnvironmentHasCome();
   TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment();

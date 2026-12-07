@@ -224,6 +224,11 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     app_->OnSettings();
   } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
     app_->Picked(picked->item);
+  } else if (const auto *open = std::get_if<app::Open>(&message)) {
+    // Kept until the app has a handler, a ninth dropped (text-editor R15).
+    if (!app_->OnOpen(open->path) && opens_.size() < scene::kMaxKeptOpens) {
+      opens_.push_back(open->path);
+    }
   } else if (!desktop_.Handle(message) && !dispatch_.Handle(message)) {
     // An edit of a text area the copy cannot hold (text-editor R12).
     Fail("out of memory");

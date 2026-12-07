@@ -38,6 +38,9 @@ class WindowNode final : public WindowEvents {
   /// The window's content, which it owns.
   [[nodiscard]] std::unique_ptr<Widget> &Content() { return content_; }
 
+  /// What takes the window's requests to the desktop.
+  [[nodiscard]] DesktopPort &Requests() { return core_->DesktopRequests(); }
+
   /// Asks the loop to close the window at the end of the turn.
   void RequestClose() { core_->CloseWindow(model_.Id()); }
   /// Sets what decides whether the close button closes the window.

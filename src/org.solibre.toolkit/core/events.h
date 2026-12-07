@@ -113,6 +113,10 @@ class AppEvents {
 
   /// The desktop picked the item, by the pointer or its shortcut.
   virtual void Picked(std::uint32_t item) = 0;
+
+  /// The core asks the app to open the document at `path` (text-editor R14).
+  /// False when the app has no handler yet, which keeps the request.
+  [[nodiscard]] virtual bool OnOpen(const std::string &path) = 0;
 };
 
 }  // namespace solibre::toolkit::detail

@@ -62,7 +62,7 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 30> kNames{
+constexpr std::array<std::string_view, 31> kNames{
     "hello",         "join",           "create-window", "destroy-window",
     "node-add",      "set-box",        "set-text",      "set-surface",
     "set-region",    "node-remove",    "commit",        "set-button",
@@ -70,7 +70,7 @@ constexpr std::array<std::string_view, 30> kNames{
     "animate",       "stop-animation", "pong",          "set-app",
     "set-menu",      "remove-menu",    "set-title",     "activate",
     "quit-app",      "open-settings",  "pick",          "raise-window",
-    "set-text-area", "set-area-text"};
+    "set-text-area", "set-area-text",  "open-document"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -110,12 +110,18 @@ class FakeApp final : public AppEvents {
     return replayed_menus;
   }
   void Picked(std::uint32_t item) override { picked.push_back(item); }
+  [[nodiscard]] bool OnOpen(const std::string &path) override {
+    opened.push_back(path);
+    return takes_opens;
+  }
 
   // What the menus have waiting for the next flush, and what they replay.
   std::vector<Outbound> waiting_menus;
   std::vector<Outbound> replayed_menus;
   int menu_replays = 0;
   std::vector<std::uint32_t> picked;
+  std::vector<std::string> opened;
+  bool takes_opens = false;
   std::vector<std::uint32_t> destroyed;
   std::vector<Environment> environments;
   bool allow_quit = true;
@@ -449,6 +455,34 @@ void TestAnAreaEditTheToolkitCannotHoldEndsTheLoopWithOutOfMemory() {
   Expect(status == 1);
   Expect(loop.core.Failure() == "out of memory");
   Expect(area->Area()->Serial() == 1);
+}
+
+// Covers: text-editor R14: an `open` goes to the app when it takes opens; until
+// it does the core keeps up to 8 and drops a ninth.
+void TestAnOpenTheAppTakesIsNotKept() {
+  Loop loop;
+  loop.app.takes_opens = true;
+
+  Expect(
+      !loop.core.Turn(Messages(app::Open{"/a"}, app::Open{"/b"})).has_value());
+
+  Expect(loop.app.opened.size() == 2);
+  Expect(loop.core.TakeOpens().empty());
+}
+
+void TestOpensTheAppDoesNotTakeAreKeptUpToEightInOrder() {
+  Loop loop;
+  solibre::toolkit::detail::Received opens;
+  for (int each = 0; each < 9; ++each) {
+    opens.messages.emplace_back(app::Open{"/" + std::to_string(each)});
+  }
+
+  Expect(!loop.core.Turn(opens).has_value());
+
+  const std::vector<std::string> kept = loop.core.TakeOpens();
+  Expect(kept.size() == 8);
+  Expect(kept.size() == 8 && kept.front() == "/0" && kept.back() == "/7");
+  Expect(loop.core.TakeOpens().empty());
 }
 
 void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
@@ -993,6 +1027,8 @@ int main() {
   TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
   TestAHelloNoVersionAgreesWithEndsTheLoop();
+  TestAnOpenTheAppTakesIsNotKept();
+  TestOpensTheAppDoesNotTakeAreKeptUpToEightInOrder();
   TestAnAreaEditTheToolkitCannotHoldEndsTheLoopWithOutOfMemory();
   TestTheFirstTransactionIsHeldUntilTheSession();
   TestChangesAfterTheSessionAreOneTransactionWithOneCommit();

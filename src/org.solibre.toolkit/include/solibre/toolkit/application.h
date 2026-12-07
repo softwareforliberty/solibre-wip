@@ -77,6 +77,17 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// `environment`'s `opening` (text-editor R14), which is true when an `open`
   /// waits for the start.
   [[nodiscard]] bool StartedToOpen() const;
+  /// Sets what runs, on the thread of `Run`, for each document the display
+  /// asks the app to open, given its path (text-editor R14). The `open`s that
+  /// came before a handler was set, at most 8 in the order they came, are
+  /// given to it at once; a ninth was dropped.
+  void OnOpen(std::function<void(const std::string &path)> handler);
+  /// Asks the display to open the document at `path` in the app that opens
+  /// such documents, which starts it if it is stopped. `Error::kPathInvalid`
+  /// for a path that is not absolute, or is empty or over 4,095 bytes, and
+  /// `Error::kNotConnected` before `Connect`; nothing is sent then.
+  [[nodiscard]] std::expected<void, Error> OpenDocument(
+      const std::string &path);
   /// Sets what runs, on the thread of `Run`, at each `environment` that comes
   /// once it is set.
   void OnEnvironment(std::function<void(const Environment &)> handler);

@@ -54,6 +54,13 @@ std::expected<void, Error> Window::SetTitle(std::string title) {
   return node_->Model().SetTitle(std::move(title));
 }
 
+std::expected<void, Error> Window::Raise() {
+  if (node_->Model().Kind() != detail::WindowKind::kNormal) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  return node_->Requests().RaiseWindow(node_->Model().Id());
+}
+
 void Window::Close() { node_->RequestClose(); }
 
 void Window::OnClose(std::function<bool()> handler) {

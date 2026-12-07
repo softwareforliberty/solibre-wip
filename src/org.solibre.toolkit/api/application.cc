@@ -93,6 +93,16 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
 
   void Picked(std::uint32_t item) override { menus.Picked(item); }
 
+  [[nodiscard]] bool OnOpen(const std::string &path) override {
+    if (!on_open) {
+      return false;
+    }
+    // A copy, as the handler may set another in its place.
+    const auto handler = on_open;
+    handler(path);
+    return true;
+  }
+
   std::unique_ptr<detail::Platform> platform;
   std::unique_ptr<detail::ToolkitCore> core;
   Environment environment;
@@ -100,6 +110,7 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   std::function<void()> on_reopen;
   std::function<void()> on_settings;
   std::function<void(const Environment &)> on_environment;
+  std::function<void(const std::string &)> on_open;
   detail::MenuModel menus;
   std::vector<std::unique_ptr<Menu>> menu_objects;
   detail::IconCache icons;
@@ -245,6 +256,25 @@ bool Application::StartedToOpen() const { return impl_->environment.opening; }
 void Application::OnEnvironment(
     std::function<void(const Environment &)> handler) {
   impl_->on_environment = std::move(handler);
+}
+
+void Application::OnOpen(std::function<void(const std::string &)> handler) {
+  impl_->on_open = std::move(handler);
+  if (!impl_->core) {
+    return;
+  }
+  for (const std::string &path : impl_->core->TakeOpens()) {
+    if (!impl_->OnOpen(path)) {
+      return;
+    }
+  }
+}
+
+std::expected<void, Error> Application::OpenDocument(const std::string &path) {
+  if (!impl_->core) {
+    return std::unexpected(Error::kNotConnected);
+  }
+  return impl_->core->DesktopRequests().OpenDocument(path);
 }
 
 std::expected<std::reference_wrapper<Menu>, Error> Application::AddMenu(

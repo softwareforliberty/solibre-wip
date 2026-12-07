@@ -54,6 +54,10 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   /// Sets the window's title, 1 to 128 bytes, in its title bar and the
   /// display's record; `kOutOfRange` for any other, which changes nothing.
   [[nodiscard]] std::expected<void, Error> SetTitle(std::string title);
+  /// Asks the display to raise the window above every other normal window and
+  /// focus it (text-editor R16). `Error::kOutOfRange` for a window that is
+  /// not a normal one. The request goes with the turn's other changes.
+  [[nodiscard]] std::expected<void, Error> Raise();
   /// Closes the window at the end of the event loop's turn, as its close
   /// button does, without asking `OnClose`.
   void Close();

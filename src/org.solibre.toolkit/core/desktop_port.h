@@ -1,13 +1,14 @@
 // What the desktop asks of the core (desktop R51, R65): `activate`,
-// `quit-app`, `open-settings`, `pick` and `raise-window`, checked against the
-// worker's bounds, counted in the turn's transaction and sent with the
-// turn's other messages. Pure.
+// `quit-app`, `open-settings`, `pick`, `raise-window` and `open-document`,
+// checked against the worker's bounds, counted in the turn's transaction and
+// sent with the turn's other messages. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_DESKTOP_PORT_H_
 #define SOLIBRE_TOOLKIT_CORE_DESKTOP_PORT_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <string>
 #include <vector>
 
 #include <solibre/toolkit/error.h>
@@ -38,6 +39,13 @@ class DesktopPort {
   /// `Activate` is checked, with `Error::kOutOfRange` for a window id the
   /// worker does not take.
   [[nodiscard]] std::expected<void, Error> RaiseWindow(std::uint32_t window);
+
+  /// Asks the core to open the document at `path` in the app that opens such
+  /// documents (text-editor R14). `Error::kPathInvalid` for a path that is
+  /// empty, not absolute or over 4,095 bytes, and `Error::kTooManyChanges`
+  /// when the transaction is full: nothing is queued then.
+  [[nodiscard]] std::expected<void, Error> OpenDocument(
+      const std::string &path);
 
   /// The requests waiting, in order, then none.
   [[nodiscard]] std::vector<Outbound> Flush();

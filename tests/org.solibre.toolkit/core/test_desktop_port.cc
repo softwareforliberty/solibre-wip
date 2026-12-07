@@ -1,4 +1,4 @@
-// Covers: desktop R51
+// Covers: desktop R51, text-editor R14
 //
 // The desktop's requests: each queued as its message, in order, checked
 // against the worker's bounds and the transaction's room before anything is
@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <string>
 #include <vector>
 
 #include "../../support/check.h"
@@ -113,6 +114,42 @@ void TestAFullTransactionRefusesTheRequestAndQueuesNothing() {
   Expect(pending.Count() == scene::kMaxChanges);
 }
 
+void TestAnAbsolutePathIsQueuedAsAnOpenDocument() {
+  PendingChanges pending;
+  DesktopPort port(pending);
+
+  Expect(port.OpenDocument("/home/user/notes.txt").has_value());
+  Expect(port.OpenDocument("/" + std::string(4094, 'x')).has_value());
+
+  const std::vector<Outbound> sent = port.Flush();
+  Expect(sent.size() == 2);
+  Expect(sent.size() == 2 && Is<app::OpenDocument>(sent.at(0)) &&
+         As<app::OpenDocument>(sent.at(0)).path == "/home/user/notes.txt");
+  Expect(pending.Count() == 2);
+}
+
+void TestAPathR14RefusesIsPathInvalidAndQueuesNothing() {
+  PendingChanges pending;
+  DesktopPort port(pending);
+
+  Expect(Gives(port.OpenDocument(""), Error::kPathInvalid));
+  Expect(Gives(port.OpenDocument("relative/path"), Error::kPathInvalid));
+  Expect(Gives(port.OpenDocument("/" + std::string(4095, 'x')),
+               Error::kPathInvalid));
+
+  Expect(port.Flush().empty());
+  Expect(pending.Count() == 0);
+}
+
+void TestAnOpenDocumentInAFullTransactionIsRefused() {
+  PendingChanges pending;
+  DesktopPort port(pending);
+  pending.Add(scene::kMaxChanges);
+
+  Expect(Gives(port.OpenDocument("/a"), Error::kTooManyChanges));
+  Expect(port.Flush().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -122,5 +159,8 @@ int main() {
   TestEachRequestCountsInTheTransaction();
   TestAPlaceOrItemOrWindowOutsideTheBoundsGivesOutOfRange();
   TestAFullTransactionRefusesTheRequestAndQueuesNothing();
+  TestAnAbsolutePathIsQueuedAsAnOpenDocument();
+  TestAPathR14RefusesIsPathInvalidAndQueuesNothing();
+  TestAnOpenDocumentInAFullTransactionIsRefused();
   return check_status();
 }

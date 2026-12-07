@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "desktop_events.h"
@@ -93,6 +94,12 @@ class ToolkitCore {
   /// (desktop R46).
   [[nodiscard]] int Run();
 
+  /// The `open`s kept while the app took none, at most 8 in the order they
+  /// came, then none (text-editor R15).
+  [[nodiscard]] std::vector<std::string> TakeOpens() {
+    return std::exchange(opens_, {});
+  }
+
   /// Why the connection failed, when it did: the cause the platform gave, in a
   /// line with no newline. Empty while it has not, and when it ended in order.
   [[nodiscard]] const std::string &Failure() const { return failure_; }
@@ -129,6 +136,7 @@ class ToolkitCore {
   PendingChanges changes_;
   WindowMap windows_;
   std::set<std::uint32_t> closing_;
+  std::vector<std::string> opens_;
   Dispatch dispatch_;
   DesktopEvents desktop_;
   DesktopPort requests_;

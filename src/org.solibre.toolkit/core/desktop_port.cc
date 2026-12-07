@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -59,6 +60,13 @@ std::expected<void, Error> DesktopPort::RaiseWindow(std::uint32_t window) {
     return std::unexpected(Error::kOutOfRange);
   }
   return Queue(app::RaiseWindow{window});
+}
+
+std::expected<void, Error> DesktopPort::OpenDocument(const std::string &path) {
+  if (!Within(app::kOpenDocumentPath, path.size()) || path.front() != '/') {
+    return std::unexpected(Error::kPathInvalid);
+  }
+  return Queue(app::OpenDocument{path});
 }
 
 std::vector<Outbound> DesktopPort::Flush() {
