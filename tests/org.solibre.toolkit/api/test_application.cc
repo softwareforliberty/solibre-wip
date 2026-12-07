@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R51, R52, R54, R55, R56, R57, desktop R46, R47, R48,
-// R51, R67
+// R51, R67, text-editor R14
 //
 // The application and its windows through the public API, over a fake
 // platform: the connection, the one window factory and the errors it gives,
@@ -331,6 +331,18 @@ void TestTheEnvironmentCallsGiveTheLatestEnvironment() {
   Expect(heard.at(1).screen == (Size{800, 600}));
 }
 
+// Covers: text-editor R14: `StartedToOpen` is the latest `environment`'s
+// `opening`.
+void TestAnApplicationKnowsWhetherItWasStartedToOpenADocument() {
+  Harness harness;
+  Expect(!harness.App().StartedToOpen());
+
+  Expect(harness.Run({Messages(
+             app::Environment{256, 800, 600, false, "", true})}) == 1);
+
+  Expect(harness.App().StartedToOpen());
+}
+
 // Covers: desktop R51: before any `environment` the screen is the unit one.
 void TestTheEnvironmentIsUnitUntilOneComes() {
   Harness harness;
@@ -532,6 +544,7 @@ int main() {
   TestSettingTheSettingsHandlerSendsSetAppWithSettingsTrue();
   TestTheEnvironmentCallsGiveTheLatestEnvironment();
   TestTheEnvironmentIsUnitUntilOneComes();
+  TestAnApplicationKnowsWhetherItWasStartedToOpenADocument();
   TestConnectReturnsOnceTheFirstEnvironmentHasCome();
   TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment();
   TestRunReturnsWithWindowsHoldingImages();

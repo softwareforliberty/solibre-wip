@@ -73,6 +73,10 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// The path of the bundle folder whose start made the connection, from the
   /// latest `environment`; empty when none did.
   [[nodiscard]] std::string BundleFolder() const;
+  /// Whether the app was started to open a document: the latest
+  /// `environment`'s `opening` (text-editor R14), which is true when an `open`
+  /// waits for the start.
+  [[nodiscard]] bool StartedToOpen() const;
   /// Sets what runs, on the thread of `Run`, at each `environment` that comes
   /// once it is set.
   void OnEnvironment(std::function<void(const Environment &)> handler);

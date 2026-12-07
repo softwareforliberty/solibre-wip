@@ -235,6 +235,8 @@ std::string Application::BundleFolder() const {
   return impl_->environment.bundle;
 }
 
+bool Application::StartedToOpen() const { return impl_->environment.opening; }
+
 void Application::OnEnvironment(
     std::function<void(const Environment &)> handler) {
   impl_->on_environment = std::move(handler);

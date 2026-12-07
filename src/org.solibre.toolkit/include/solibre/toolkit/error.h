@@ -92,6 +92,14 @@ enum class Error : std::uint8_t {
   kAnchorNotInBar,
   /// A second bar or dock window, or a third menu window.
   kTooManyDesktopWindows,
+  /// A text that is not text: not valid UTF-8, or holding a NUL (text-editor
+  /// R2).
+  kTextInvalid,
+  /// A text the toolkit cannot hold, for want of memory.
+  kNoMemory,
+  /// A path that is not absolute, or is empty or over 4,095 bytes (text-editor
+  /// R14).
+  kPathInvalid,
 };
 
 }  // namespace solibre::toolkit

@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R51, R56
+// Covers: toolkit-demo R51, R56, text-editor R12, R14
 //
 // The public plain values: a length is `auto` or units, an offset is units or
 // a percentage, a duration is a role or milliseconds.
@@ -14,7 +14,9 @@
 namespace {
 
 using solibre::testing::Expect;
+using solibre::toolkit::AreaRefusal;
 using solibre::toolkit::Duration;
+using solibre::toolkit::Environment;
 using solibre::toolkit::Error;
 using solibre::toolkit::Keyframe;
 using solibre::toolkit::Length;
@@ -82,6 +84,20 @@ void TestTheConnectionErrorsAreTwoValuesOfTheErrorType() {
   Expect(Error::kNotConnected != Error::kAlreadyConnected);
 }
 
+void TestTheDocumentErrorsAreValuesOfTheErrorType() {
+  Expect(Error::kTextInvalid != Error::kNoMemory);
+  Expect(Error::kNoMemory != Error::kPathInvalid);
+  Expect(Error::kPathInvalid != Error::kTextInvalid);
+}
+
+void TestAnAreaIsRefusedAsStaleOrForMemory() {
+  Expect(AreaRefusal::kStale != AreaRefusal::kNoMemory);
+}
+
+void TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo() {
+  Expect(!Environment{}.opening);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -93,5 +109,8 @@ int main() {
   TestAKeyframeHoldsTheValueOfItsKind();
   TestASizeComparesBothSides();
   TestTheConnectionErrorsAreTwoValuesOfTheErrorType();
+  TestTheDocumentErrorsAreValuesOfTheErrorType();
+  TestAnAreaIsRefusedAsStaleOrForMemory();
+  TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo();
   return check_status();
 }

@@ -391,6 +391,17 @@ struct Environment {
   /// The path of the bundle folder whose start made the connection; empty
   /// when none did.
   std::string bundle;
+  /// Whether an `open` waits for this start (text-editor R14): the app was
+  /// started to open a document, which `Application::OnOpen` gives it.
+  bool opening = false;
+};
+
+/// Why the worker did not set a text area's text (text-editor R10).
+enum class AreaRefusal : std::uint8_t {
+  /// An edit was made first: the text was set from an older copy.
+  kStale,
+  /// The worker could not hold the text.
+  kNoMemory,
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)

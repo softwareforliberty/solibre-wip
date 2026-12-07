@@ -202,10 +202,10 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
   } else if (const auto *environment =
                  std::get_if<app::Environment>(&message)) {
     environment_seen_ = true;
-    app_->OnEnvironment(
-        Environment{environment->scale / kScaleSteps,
-                    Size{environment->width, environment->height},
-                    environment->desktop, environment->bundle});
+    app_->OnEnvironment(Environment{
+        environment->scale / kScaleSteps,
+        Size{environment->width, environment->height}, environment->desktop,
+        environment->bundle, environment->opening});
   } else if (std::holds_alternative<app::Quit>(message)) {
     OnQuitRequest();
   } else if (std::holds_alternative<app::Reopen>(message)) {
