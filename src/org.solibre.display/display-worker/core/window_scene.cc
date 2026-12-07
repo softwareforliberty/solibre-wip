@@ -380,10 +380,7 @@ std::optional<protocol::worker::CursorShape> WindowScene::TakeCursor() {
   using Shape = protocol::worker::CursorShape;
   const std::optional<NodeId> hovered = interaction_.Hovered();
   const ResolvedNode *node = hovered ? ShownNode(shown_, *hovered) : nullptr;
-  const Shape shape =
-      node != nullptr && node->kind == protocol::app::NodeKind::kField
-          ? Shape::kText
-          : Shape::kArrow;
+  const Shape shape = CursorOver(node);
   if (shape == cursor_) {
     return std::nullopt;
   }

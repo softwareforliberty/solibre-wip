@@ -47,8 +47,10 @@ using solibre::display::NodeId;
 using solibre::display::NodeState;
 using solibre::display::TextCommand;
 // jscpd:ignore-start (each file names the symbols it uses)
+using solibre::display::AreaEdit;
 using solibre::display::PixelRect;
 using solibre::display::ResolvedFrame;
+using solibre::display::ResolvedNode;
 using solibre::display::SceneTrees;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
@@ -1541,6 +1543,312 @@ void TestAPressOnAButtonOrARegionMakesNoEdit() {
              .edits.empty());
 }
 
+// Text areas, which the scene's trees don't hold yet: the fixture's frame with
+// an enabled area 30 at (100, 80) of 80 by 20 whose scroll bar band is its
+// right 5 pixels, and a disabled area 31 at (180, 0) of 20 by 10.
+constexpr std::uint32_t kArea = 30;
+constexpr std::uint32_t kDisabledArea = 31;
+
+ResolvedNode AreaNode(std::uint32_t id, PixelRect box, bool enabled) {
+  ResolvedNode node;
+  node.id = id;
+  node.kind = app::NodeKind::kTextArea;
+  node.enabled = enabled;
+  node.device = box;
+  node.visible = box;
+  node.clip = box;
+  return node;
+}
+
+ResolvedFrame WithAreas(ResolvedFrame frame) {
+  ResolvedNode area = AreaNode(kArea, {100, 80, 80, 20}, true);
+  area.band = {175, 80, 5, 20};
+  area.thumb = {175, 80, 5, 10};
+  frame.nodes.push_back(area);
+  frame.nodes.push_back(AreaNode(kDisabledArea, {180, 0, 20, 10}, false));
+  return frame;
+}
+
+// The area focused by a press on it, and the pointer released.
+void FocusTheArea(Interaction &interaction, const ResolvedFrame &frame) {
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 120, 90), frame);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 120, 90),
+                              frame);
+  Expect(interaction.Focused() == kArea);
+}
+
+// The one area edit of an effect, a failed check for another count.
+AreaEdit OnlyAreaEdit(const Effects &effects) {
+  Expect(effects.area_edits.size() == 1);
+  return effects.area_edits.empty() ? AreaEdit{} : effects.area_edits.front();
+}
+
+void TestAPressOnAnEnabledTextAreaFocusesItAndGivesAPressEdit() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  const Effects effects = interaction.OnPointer(
+      At(worker::PointerKind::kPress, 120, 90, worker::Button::kLeft, 7000),
+      frame);
+  Expect(interaction.Focused() == kArea);
+  Expect(effects.events.empty() && effects.edits.empty());
+  const AreaEdit edit = OnlyAreaEdit(effects);
+  Expect(edit.kind == AreaEdit::Kind::kPress && edit.node == kArea);
+  Expect(edit.x == 120 && edit.y == 90 && edit.time == 7000);
+  Expect(!edit.shift);
+}
+
+void TestAPressWithShiftSaysSo() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  const Effects effects =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 120, 90), frame);
+  Expect(OnlyAreaEdit(effects).shift);
+}
+
+void TestMotionWithTheAreaPressedDragsAndTheReleaseEndsIt() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 120, 90), frame);
+  const AreaEdit drag = OnlyAreaEdit(
+      interaction.OnPointer(At(worker::PointerKind::kMotion, 50, 95), frame));
+  Expect(drag.kind == AreaEdit::Kind::kDrag && drag.node == kArea);
+  Expect(drag.x == 50 && drag.y == 95);
+  const AreaEdit release = OnlyAreaEdit(
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 50, 95), frame));
+  Expect(release.kind == AreaEdit::Kind::kRelease && release.node == kArea);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 60, 95), frame)
+             .area_edits.empty());
+}
+
+void TestADisabledTextAreaTakesNoPressAndNoFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  const Effects effects =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 190, 5), frame);
+  Expect(effects.area_edits.empty());
+  Expect(interaction.Focused() != kDisabledArea);
+}
+
+void TestAPressOnTheAreasScrollBarIsTheBarsAndNotTheAreas() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  const Effects effects =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 177, 85), frame);
+  Expect(effects.area_edits.empty());
+  Expect(!effects.bars.empty() && effects.bars.back().node == kArea);
+  Expect(effects.bars.back().kind == BarCall::Kind::kDragBegin);
+  Expect(interaction.Focused() != kArea);
+}
+
+void TestTheAreaIsHoveredButNotOverItsScrollBar() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 120, 90), frame);
+  Expect(interaction.Hovered() == kArea);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 177, 90), frame);
+  Expect(!interaction.Hovered().has_value());
+}
+
+void TestTheCursorIsTheIBeamOverAFieldOrAnEnabledAreaAndTheArrowOtherwise() {
+  using solibre::display::CursorOver;
+  using Shape = worker::CursorShape;
+  const ResolvedNode enabled = AreaNode(kArea, {0, 0, 10, 10}, true);
+  const ResolvedNode disabled = AreaNode(kArea, {0, 0, 10, 10}, false);
+  ResolvedNode field = enabled;
+  field.kind = app::NodeKind::kField;
+  ResolvedNode button = enabled;
+  button.kind = app::NodeKind::kButton;
+  Expect(CursorOver(&enabled) == Shape::kText);
+  Expect(CursorOver(&field) == Shape::kText);
+  Expect(CursorOver(&disabled) == Shape::kArrow);
+  Expect(CursorOver(&button) == Shape::kArrow);
+  Expect(CursorOver(nullptr) == Shape::kArrow);
+}
+
+void TestTextAreasAreScrollTargetsUnderThePointer() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 120, 90), frame);
+  Expect(interaction.ScrollTargets(frame) == std::vector<std::uint32_t>{kArea});
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 177, 90), frame);
+  Expect(interaction.ScrollTargets(frame).front() == kArea);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 190, 5), frame);
+  Expect(interaction.ScrollTargets(frame) ==
+         std::vector<std::uint32_t>{kDisabledArea});
+}
+
+void TestAWindowsFirstFocusGoesToItsFirstFieldOrTextArea() {
+  ResolvedFrame only;
+  only.scale = 1;
+  only.nodes.push_back(AreaNode(kArea, {0, 0, 100, 100}, true));
+  Interaction interaction(1);
+  Gain(interaction, only);
+  Expect(interaction.Focused() == kArea);
+  ResolvedFrame disabled;
+  disabled.scale = 1;
+  disabled.nodes.push_back(AreaNode(kArea, {0, 0, 100, 100}, false));
+  Interaction other(1);
+  Gain(other, disabled);
+  Expect(!other.Focused().has_value());
+}
+
+void TestAreaKeysOnAFocusedAreaAreTakenAndBecomeEdits() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  const std::vector<std::pair<std::uint32_t, TextCommand>> table = {
+      {keys::kLeft, TextCommand::kLeft},
+      {keys::kRight, TextCommand::kRight},
+      {keys::kUp, TextCommand::kUp},
+      {keys::kDown, TextCommand::kDown},
+      {keys::kPageUp, TextCommand::kPageUp},
+      {keys::kPageDown, TextCommand::kPageDown},
+      {keys::kHome, TextCommand::kLineStart},
+      {keys::kEnd, TextCommand::kLineEnd},
+      {keys::kBackSpace, TextCommand::kBackspace},
+      {keys::kDelete, TextCommand::kDelete}};
+  for (const auto &[keysym, command] : table) {
+    const Effects effects = interaction.OnKey(Key(keysym), frame);
+    Expect(effects.taken && effects.edits.empty());
+    const AreaEdit edit = OnlyAreaEdit(effects);
+    Expect(edit.kind == AreaEdit::Kind::kKey && edit.node == kArea);
+    Expect(edit.key == command && !edit.shift);
+    // A key's repeat and its release are the worker's too.
+    Expect(interaction.OnKey(Key(keysym), frame).taken);
+    Expect(interaction.OnKey(Key(keysym, false), frame).taken);
+  }
+}
+
+void TestSuperAltAndShiftSelectTheAreasKey() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSuperRight), frame);
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kUp), frame)).key ==
+         TextCommand::kTextStart);
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kLowerA), frame)).key ==
+         TextCommand::kSelectAll);
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kLowerZ), frame)).key ==
+         TextCommand::kUndo);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  const AreaEdit redo =
+      OnlyAreaEdit(interaction.OnKey(Key(keys::kUpperZ), frame));
+  Expect(redo.key == TextCommand::kRedo && redo.shift);
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kSuperRight, false), frame);
+  (void)interaction.OnKey(Key(keys::kAltLeft), frame);
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kLeft), frame)).key ==
+         TextCommand::kWordLeft);
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kBackSpace), frame)).key ==
+         TextCommand::kWordBackspace);
+  (void)interaction.OnKey(Key(keys::kAltLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kDown), frame)).shift);
+}
+
+void TestEnterAndTabInsertTextInAnAreaAndItNeverSubmits() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  Effects effects = interaction.OnKey(Key(keys::kReturn), frame);
+  Expect(effects.taken && effects.submitted.empty());
+  AreaEdit edit = OnlyAreaEdit(effects);
+  Expect(edit.kind == AreaEdit::Kind::kInsert && edit.text == "\n");
+  Expect(OnlyAreaEdit(interaction.OnKey(Key(keys::kKeypadEnter), frame)).text ==
+         "\n");
+  effects = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(effects.taken);
+  edit = OnlyAreaEdit(effects);
+  Expect(edit.kind == AreaEdit::Kind::kInsert && edit.text == "\t");
+  Expect(interaction.Focused() == kArea);
+  Expect(interaction.OnKey(Key(keys::kTab, false), frame).taken);
+}
+
+void TestShiftTabInAnAreaMovesTheFocusBack() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  const Effects effects = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(effects.taken && effects.area_edits.empty());
+  Expect(interaction.Focused() != kArea && interaction.Focused().has_value());
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  FocusTheArea(interaction, frame);
+  const Effects iso = interaction.OnKey(Key(keys::kIsoLeftTab), frame);
+  Expect(iso.taken && iso.area_edits.empty());
+  Expect(interaction.Focused() != kArea);
+}
+
+void TestPrintableTextOnAFocusedAreaIsInsertedAndTaken() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  const Effects effects = interaction.OnKey(Typed(keys::kLowerA, "a"), frame);
+  Expect(effects.taken && effects.edits.empty());
+  const AreaEdit edit = OnlyAreaEdit(effects);
+  Expect(edit.kind == AreaEdit::Kind::kInsert && edit.text == "a");
+  Expect(interaction.OnKey(Key(keys::kLowerA, false), frame).taken);
+  Expect(OnlyAreaEdit(interaction.OnKey(Typed(0xe9, "\xC3\xA9"), frame)).text ==
+         "\xC3\xA9");
+}
+
+void TestAControlKeyOrTextWithSuperOrAltGoesToTheAppFromAnArea() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kControlLeft), frame);
+  for (const std::uint32_t keysym :
+       {keys::kLeft, keys::kUp, keys::kLowerA, keys::kBackSpace}) {
+    const Effects effects = interaction.OnKey(Key(keysym), frame);
+    Expect(!effects.taken && effects.area_edits.empty());
+  }
+  Expect(!interaction.OnKey(Typed(0x78, "\x18"), frame).taken);
+  (void)interaction.OnKey(Key(keys::kControlLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
+  Expect(!interaction.OnKey(Typed(0x78, "x"), frame).taken);
+  (void)interaction.OnKey(Key(keys::kSuperLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kAltRight), frame);
+  Expect(!interaction.OnKey(Typed(0x78, "x"), frame).taken);
+  Expect(!interaction.OnKey(Key(0xffbe), frame).taken);
+}
+
+void TestAFocusedFieldDoesNotTakeTheAreaKeys() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  Expect(interaction.Focused() == 13);
+  for (const std::uint32_t keysym :
+       {keys::kUp, keys::kDown, keys::kPageUp, keys::kPageDown}) {
+    const Effects effects = interaction.OnKey(Key(keysym), frame);
+    Expect(!effects.taken && effects.edits.empty() &&
+           effects.area_edits.empty());
+  }
+}
+
+void TestAnAreaThatIsDisabledOrGoneLosesTheFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithAreas(fixture.Frame());
+  Interaction interaction(1);
+  FocusTheArea(interaction, frame);
+  interaction.Retain(Says(kArea, NodeState::kDisabled));
+  Expect(!interaction.Focused().has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1628,5 +1936,22 @@ int main() {
   TestAPressOnAFieldIsAnEditAtItsPointAndAShiftPressSaysSo();
   TestMotionWithAFieldPressedDragsEvenOutsideItAndStopsAtTheRelease();
   TestAPressOnAButtonOrARegionMakesNoEdit();
+  TestAPressOnAnEnabledTextAreaFocusesItAndGivesAPressEdit();
+  TestAPressWithShiftSaysSo();
+  TestMotionWithTheAreaPressedDragsAndTheReleaseEndsIt();
+  TestADisabledTextAreaTakesNoPressAndNoFocus();
+  TestAPressOnTheAreasScrollBarIsTheBarsAndNotTheAreas();
+  TestTheAreaIsHoveredButNotOverItsScrollBar();
+  TestTheCursorIsTheIBeamOverAFieldOrAnEnabledAreaAndTheArrowOtherwise();
+  TestTextAreasAreScrollTargetsUnderThePointer();
+  TestAWindowsFirstFocusGoesToItsFirstFieldOrTextArea();
+  TestAreaKeysOnAFocusedAreaAreTakenAndBecomeEdits();
+  TestSuperAltAndShiftSelectTheAreasKey();
+  TestEnterAndTabInsertTextInAnAreaAndItNeverSubmits();
+  TestShiftTabInAnAreaMovesTheFocusBack();
+  TestPrintableTextOnAFocusedAreaIsInsertedAndTaken();
+  TestAControlKeyOrTextWithSuperOrAltGoesToTheAppFromAnArea();
+  TestAFocusedFieldDoesNotTakeTheAreaKeys();
+  TestAnAreaThatIsDisabledOrGoneLosesTheFocus();
   return check_status();
 }

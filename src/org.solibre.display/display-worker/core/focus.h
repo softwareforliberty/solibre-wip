@@ -23,7 +23,7 @@ namespace solibre::display {
 [[nodiscard]] std::optional<NodeId> PreviousFocusable(
     const ResolvedFrame &frame, std::optional<NodeId> current);
 
-/// The first enabled field in tree order, if any.
+/// The first enabled field or text area in tree order, if any.
 [[nodiscard]] std::optional<NodeId> FirstField(const ResolvedFrame &frame);
 
 /// Whether the node is there and focusable.

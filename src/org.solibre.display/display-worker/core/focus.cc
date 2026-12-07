@@ -71,7 +71,8 @@ std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
 }  // namespace
 
 bool Focusable(const ResolvedNode &node) {
-  return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField) &&
+  return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
+          node.kind == NodeKind::kTextArea) &&
          node.enabled;
 }
 
@@ -87,7 +88,8 @@ std::optional<NodeId> PreviousFocusable(const ResolvedFrame &frame,
 
 std::optional<NodeId> FirstField(const ResolvedFrame &frame) {
   for (const ResolvedNode &node : frame.nodes) {
-    if (node.kind == NodeKind::kField && node.enabled) {
+    if ((node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea) &&
+        node.enabled) {
       return node.id;
     }
   }

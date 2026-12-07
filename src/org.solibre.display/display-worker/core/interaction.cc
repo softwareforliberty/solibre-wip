@@ -34,7 +34,7 @@ bool Holds(const PixelRect &rect, double x, double y) {
 
 bool Takes(const ResolvedNode &node) {
   return node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
-         node.kind == NodeKind::kField;
+         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea;
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -135,7 +135,8 @@ std::vector<NodeId> Interaction::ScrollTargets(
     targets.push_back(*band);
   }
   for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
-    if ((node.kind == NodeKind::kScroll || node.kind == NodeKind::kList) &&
+    if ((node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
+         node.kind == NodeKind::kTextArea) &&
         node.id != band && Holds(node.visible, pointer_->x, pointer_->y)) {
       targets.push_back(node.id);
     }
@@ -267,6 +268,16 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
     edit.shift = Shift();
     edit.x = x;
     effects.edits.push_back(edit);
+  } else if (node->kind == NodeKind::kTextArea) {
+    MoveFocus(hit, frame, effects);
+    AreaEdit edit;
+    edit.kind = AreaEdit::Kind::kPress;
+    edit.node = *hit;
+    edit.shift = Shift();
+    edit.x = x;
+    edit.y = y;
+    edit.time = time;
+    effects.area_edits.push_back(edit);
   }
   if (SendsEvents(*node)) {
     effects.events.push_back({window_, *hit, RegionKind::kPressed, 0});
@@ -284,6 +295,12 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   pressed_over_ = false;
   effects.redraw = Visual(frame, id);
   const ResolvedNode *node = FindEnabled(frame, id);
+  if (node != nullptr && node->kind == NodeKind::kTextArea) {
+    AreaEdit edit;
+    edit.kind = AreaEdit::Kind::kRelease;
+    edit.node = id;
+    effects.area_edits.push_back(edit);
+  }
   if (node == nullptr || !SendsEvents(*node)) {
     return effects;
   }
@@ -361,6 +378,13 @@ Effects Interaction::Motion(const ResolvedFrame &frame, double x, double y) {
       drag.node = node->id;
       drag.x = x;
       effects.edits.push_back(drag);
+    } else if (node != nullptr && node->kind == NodeKind::kTextArea) {
+      AreaEdit drag;
+      drag.kind = AreaEdit::Kind::kDrag;
+      drag.node = node->id;
+      drag.x = x;
+      drag.y = y;
+      effects.area_edits.push_back(drag);
     }
   }
   return effects;
@@ -459,6 +483,41 @@ std::optional<FieldEdit> Interaction::EditOf(const KeyInput &key,
   return std::nullopt;
 }
 
+std::optional<AreaEdit> Interaction::AreaEditOf(const KeyInput &key,
+                                                NodeId area) const {
+  const Modifiers held{Shift(), Control(), Super(), Alt()};
+  AreaEdit edit;
+  edit.node = area;
+  if (const std::optional<TextCommand> command =
+          TextCommandOf(key.keysym, held, TextTarget::kArea)) {
+    edit.kind = AreaEdit::Kind::kKey;
+    edit.key = *command;
+    edit.shift = Shift();
+    return edit;
+  }
+  if (Control() || Super() || Alt()) {
+    return std::nullopt;
+  }
+  edit.kind = AreaEdit::Kind::kInsert;
+  if (IsEnter(key.keysym)) {
+    edit.text = "\n";
+  } else if (key.keysym == keysym::kTab) {
+    edit.text = "\t";
+  } else if (IsPrintable(key.text)) {
+    edit.text = std::string(key.text);
+  } else {
+    return std::nullopt;
+  }
+  return edit;
+}
+
+protocol::worker::CursorShape CursorOver(const ResolvedNode *node) {
+  const bool text =
+      node != nullptr && (node->kind == NodeKind::kField ||
+                          (node->kind == NodeKind::kTextArea && node->enabled));
+  return text ? worker::CursorShape::kText : worker::CursorShape::kArrow;
+}
+
 bool Interaction::Shift() const {
   return (modifiers_ & (kShiftLeftBit | kShiftRightBit)) != 0;
 }
@@ -485,8 +544,12 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
   }
   const bool tab =
       key.keysym == keysym::kTab || key.keysym == keysym::kIsoLeftTab;
-  if (tab && NextFocusable(frame, std::nullopt)) {
-    const bool back = key.keysym == keysym::kIsoLeftTab || Shift();
+  const bool back = key.keysym == keysym::kIsoLeftTab || Shift();
+  // Tab is text in a text area (R5), Shift+Tab alone moves the focus.
+  const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
+  const bool in_area =
+      focused != nullptr && focused->kind == NodeKind::kTextArea;
+  if (tab && NextFocusable(frame, std::nullopt) && (back || !in_area)) {
     MoveFocus(
         back ? PreviousFocusable(frame, focus_) : NextFocusable(frame, focus_),
         frame, effects);
@@ -521,6 +584,12 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
       return;
     }
     effects.edits.push_back(*edit);
+  } else if (focused->kind == NodeKind::kTextArea) {
+    const std::optional<AreaEdit> edit = AreaEditOf(key, focused->id);
+    if (!edit) {
+      return;
+    }
+    effects.area_edits.push_back(*edit);
   } else {
     return;
   }

@@ -44,6 +44,33 @@ struct FieldEdit {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// An edit of a text area that the window's owner makes through the area's
+/// `AreaEditor` (text-editor R5, R6). Pointer places are device pixels in the
+/// window, and `time` is the pointer event's, in microseconds (desktop R73).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct AreaEdit {
+  enum class Kind : std::uint8_t { kKey, kInsert, kPress, kDrag, kRelease };
+  Kind kind = Kind::kKey;
+  NodeId node = 0;
+  /// A key's, and whether Shift was held (a key or a press).
+  TextCommand key = TextCommand::kLeft;
+  bool shift = false;
+  /// Typed text, Enter's U+000A or Tab's U+0009.
+  std::string text;
+  /// A press's or a drag's place.
+  double x = 0;
+  double y = 0;
+  /// A press's time.
+  std::uint64_t time = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The cursor over a node (text-editor R4): the I-beam over a field or an
+/// enabled text area, else the arrow. `node` is null over nothing.
+[[nodiscard]] protocol::worker::CursorShape CursorOver(
+    const ResolvedNode *node);
+
 /// What the owner does to a node's scroller for the scroll bar (R72, R74,
 /// R75): the pointer is over the node's band or has left it, a drag of the
 /// thumb or a press in the track begins, follows the pointer, or ends. `y` is
@@ -75,6 +102,8 @@ struct Effects {
   std::vector<protocol::app::Region> events;
   /// Edits of fields, in order.
   std::vector<FieldEdit> edits;
+  /// Edits of text areas, in order.
+  std::vector<AreaEdit> area_edits;
   /// `submitted` for the app, in order (R25).
   std::vector<protocol::app::Submitted> submitted;
   /// Whether what is shown changed, so a frame is wanted.
@@ -206,6 +235,11 @@ class Interaction {
   [[nodiscard]] bool Super() const;
   [[nodiscard]] bool Alt() const;
   /// The edit a key press makes of the focused field, if it is one.
+  /// The edit a key press makes of the focused text area: a key of the Text
+  /// keys and Area keys, Enter or Tab as text, or typed text; none for a key
+  /// that goes to the app, which is any with Control held.
+  [[nodiscard]] std::optional<AreaEdit> AreaEditOf(const KeyInput &key,
+                                                   NodeId area) const;
   [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
                                                 NodeId field) const;
 
