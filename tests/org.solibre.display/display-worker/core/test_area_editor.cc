@@ -7,6 +7,7 @@
 // changing nothing.
 #include "core/area_editor.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -89,6 +90,9 @@ class Rig {
     Expect(made.has_value());
     rope_ = made.value_or(TextRope());
     editor_.Select(0, 0);
+    // Every line is laid out, as the shown ones are, so that the places are
+    // measured, not estimated.
+    (void)area_.LinesIn(rope_, 0, 1e9);
   }
 
   [[nodiscard]] AreaEditor &Editor() { return editor_; }
@@ -112,6 +116,31 @@ class Rig {
   std::optional<AreaChange> Insert(std::string_view typed) {
     return Applied(editor_.Insert(typed, clock_, rope_));
   }
+
+  void Press(double x, double y, bool shift = false, std::int64_t time = 0) {
+    AreaLayoutLines lines(area_, rope_);
+    editor_.PressAt({x, y}, shift, time, 1, lines);
+  }
+
+  void Drag(double x, double y, std::int64_t now = 0, double top = kViewTop,
+            double height = kViewHeight) {
+    AreaLayoutLines lines(area_, rope_);
+    editor_.DragTo({x, y}, top, height, now, lines);
+  }
+
+  std::optional<double> AutoScroll(std::int64_t now, double top = kViewTop) {
+    AreaLayoutLines lines(area_, rope_);
+    return editor_.AutoScroll(now, top, kViewHeight, lines);
+  }
+
+  std::optional<double> Reveal(double offset, double view_height) {
+    AreaLayoutLines lines(area_, rope_);
+    return editor_.Reveal(offset, view_height, lines);
+  }
+
+  // The area shows three lines, the fourth to the sixth.
+  static constexpr double kViewTop = 48;
+  static constexpr double kViewHeight = 48;
 
  private:
   std::optional<AreaChange> Applied(std::optional<AreaChange> change) {
@@ -507,6 +536,171 @@ void TestAnEditTheMemoryCantHoldChangesNothing() {
   Expect(rig.Text() == "abcd" && rig.Caret() == 2);
 }
 
+// "foo bar" and "baz": 10 pixels a code point; the first line is y 0 to 16.
+constexpr std::string_view kWords = "foo bar\nbaz";
+
+void TestAPressPutsTheCaretAtTheNearestBoundary() {
+  Rig rig(kWords);
+  rig.Press(24, 5);
+  Expect(rig.Caret() == 2 && !rig.Editor().Selection().has_value());
+  rig.Press(26, 5, false, kSecond);
+  Expect(rig.Caret() == 3);
+  rig.Press(4, 20, false, 2 * kSecond);
+  Expect(rig.Caret() == 8);
+}
+
+void TestAPressWithShiftExtendsTheSelectionToTheNearestBoundary() {
+  Rig rig(kWords);
+  rig.Press(24, 5);
+  rig.Press(54, 5, true, kSecond);
+  Expect(rig.Selected(2, 5) && rig.Caret() == 5);
+  rig.Press(4, 5, true, 2 * kSecond);
+  Expect(rig.Selected(0, 2) && rig.Caret() == 0);
+}
+
+void TestASecondPressSelectsTheSegmentUnderItAWordOrNot() {
+  Rig rig(kWords);
+  rig.Press(55, 5, false, 0);
+  rig.Press(55, 5, false, 100 * kMs);
+  Expect(rig.Selected(4, 7) && rig.Caret() == 7);
+  Rig blank(kWords);
+  blank.Press(35, 5, false, 0);
+  blank.Press(35, 5, false, 100 * kMs);
+  Expect(blank.Selected(3, 4));
+}
+
+void TestAThirdPressSelectsTheParagraphWithItsLineBreak() {
+  Rig rig(kWords);
+  rig.Press(55, 5, false, 0);
+  rig.Press(55, 5, false, 100 * kMs);
+  rig.Press(55, 5, false, 200 * kMs);
+  Expect(rig.Selected(0, 8) && rig.Caret() == 8);
+  rig.Press(55, 5, false, 300 * kMs);
+  Expect(rig.Selected(0, 8));
+  Rig last(kWords);
+  last.Press(15, 20, false, 0);
+  last.Press(15, 20, false, 100 * kMs);
+  last.Press(15, 20, false, 200 * kMs);
+  Expect(last.Selected(8, 11));
+}
+
+void TestAPressTooLateOrTooFarCountsOneAgain() {
+  Rig late(kWords);
+  late.Press(55, 5, false, 0);
+  late.Press(55, 5, false, 501 * kMs);
+  Expect(late.Caret() == 5 && !late.Editor().Selection().has_value());
+  Rig far(kWords);
+  far.Press(55, 5, false, 0);
+  far.Press(61, 5, false, 100 * kMs);
+  Expect(!far.Editor().Selection().has_value());
+  Rig other_line(kWords);
+  other_line.Press(5, 5, false, 0);
+  other_line.Press(5, 20, false, 100 * kMs);
+  Expect(!other_line.Editor().Selection().has_value());
+}
+
+void TestAPressWithShiftIsASinglePressWhateverItsCount() {
+  Rig rig(kWords);
+  rig.Press(55, 5, false, 0);
+  rig.Press(56, 5, true, 100 * kMs);
+  Expect(rig.Selected(5, 6) && rig.Caret() == 6);
+}
+
+void TestDraggingSelectsFromThePressToTheNearestBoundary() {
+  Rig rig(kWords);
+  rig.Press(24, 5);
+  rig.Drag(64, 5, 0, 0, 48);
+  Expect(rig.Selected(2, 6) && rig.Caret() == 6);
+  rig.Drag(-100, 5, 0, 0, 48);
+  Expect(rig.Selected(0, 2) && rig.Caret() == 0);
+  rig.Drag(40, 20, 0, 0, 48);
+  Expect(rig.Selected(2, 11) && rig.Caret() == 11);
+}
+
+// Ten one line paragraphs again, three of them shown (y 48 to 96).
+void TestHoldingAboveTheShownLinesScrollsALineEvery50Milliseconds() {
+  Rig rig(kTen);
+  rig.Press(0, 72, false, 0);
+  Expect(rig.Caret() == 12);
+  rig.Drag(0, 10, 1000 * kMs);
+  Expect(rig.Caret() == 9);
+  Expect(rig.Editor().NextDeadline() == 1050 * kMs);
+  Expect(!rig.AutoScroll(1049 * kMs).has_value());
+  Expect(rig.AutoScroll(1050 * kMs) == -16);
+  Expect(rig.Caret() == 6);
+  Expect(rig.Editor().NextDeadline() == 1100 * kMs);
+  Expect(rig.Selected(6, 12));
+  Expect(!rig.AutoScroll(1099 * kMs, 32).has_value());
+  // The area has scrolled a line, so its first shown line is one higher.
+  Expect(rig.AutoScroll(1100 * kMs, 32) == -16);
+  Expect(rig.Caret() == 3);
+}
+
+void TestHoldingBelowTheShownLinesScrollsDown() {
+  Rig rig(kTen);
+  rig.Press(0, 72, false, 0);
+  rig.Drag(0, 200, 1000 * kMs);
+  Expect(rig.Caret() == 15);
+  Expect(rig.AutoScroll(1050 * kMs) == 16);
+  Expect(rig.Caret() == 18);
+  Expect(rig.Selected(12, 18));
+}
+
+void TestMovingBackInsideOrReleasingStopsTheScroll() {
+  Rig rig(kTen);
+  rig.Press(0, 72, false, 0);
+  rig.Drag(0, 10, 1000 * kMs);
+  Expect(rig.Editor().NextDeadline().has_value());
+  rig.Drag(0, 60, 1010 * kMs);
+  Expect(!rig.Editor().NextDeadline().has_value());
+  Expect(!rig.AutoScroll(2000 * kMs).has_value());
+  rig.Drag(0, 10, 1020 * kMs);
+  rig.Editor().Release();
+  Expect(!rig.Editor().NextDeadline().has_value());
+  Expect(!rig.AutoScroll(2000 * kMs).has_value());
+  const std::size_t caret = rig.Caret();
+  rig.Drag(0, 200, 3000 * kMs);
+  Expect(rig.Caret() == caret);
+}
+
+void TestEnteringAndLeavingTheShownLinesTimesTheScrollFromTheMoveOut() {
+  Rig rig(kTen);
+  rig.Press(0, 72, false, 0);
+  rig.Drag(0, 10, 1000 * kMs);
+  rig.Drag(0, 5, 1030 * kMs);
+  Expect(rig.Editor().NextDeadline() == 1050 * kMs);
+}
+
+// Whether a scroll is `expected`, give or take what estimates add up to.
+bool Scrolls(const std::optional<double> &scroll, double expected) {
+  return scroll.has_value() && std::abs(*scroll - expected) < 1e-6;
+}
+
+void TestRevealScrollsTheLeastToShowTheCaretsWholeLine() {
+  Rig rig(kTen);
+  rig.At(15);
+  Expect(Scrolls(rig.Reveal(0, 48), 48));
+  Expect(rig.Reveal(48, 48) == std::nullopt);
+  Expect(Scrolls(rig.Reveal(40, 48), 48));
+  rig.At(3);
+  Expect(Scrolls(rig.Reveal(32, 48), 16));
+  Expect(!rig.Reveal(0, 48).has_value());
+  rig.At(27);
+  Expect(Scrolls(rig.Reveal(0, 100), 60));
+}
+
+void TestTheCaretBlinksAsAFieldsDoes() {
+  Rig rig("a");
+  rig.Editor().TakeFocus(2 * kSecond);
+  Expect(rig.Editor().CaretShown(2 * kSecond, true));
+  Expect(!rig.Editor().CaretShown(2 * kSecond + 500 * kMs, true));
+  Expect(!rig.Editor().CaretShown(2 * kSecond, false));
+  Expect(rig.Editor().NextBlink(2 * kSecond, true) == 2 * kSecond + 500 * kMs);
+  rig.Editor().Touch(3 * kSecond);
+  Expect(rig.Editor().CaretShown(13 * kSecond, true));
+  Expect(!rig.Editor().NextBlink(13 * kSecond, true).has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -540,5 +734,18 @@ int main() {
   TestANewEditDropsTheRedoAndAHundredStepsAreKept();
   TestATextSetByTheAppPutsTheCaretAtTheStartAndForgetsTheSteps();
   TestAnEditTheMemoryCantHoldChangesNothing();
+  TestAPressPutsTheCaretAtTheNearestBoundary();
+  TestAPressWithShiftExtendsTheSelectionToTheNearestBoundary();
+  TestASecondPressSelectsTheSegmentUnderItAWordOrNot();
+  TestAThirdPressSelectsTheParagraphWithItsLineBreak();
+  TestAPressTooLateOrTooFarCountsOneAgain();
+  TestAPressWithShiftIsASinglePressWhateverItsCount();
+  TestDraggingSelectsFromThePressToTheNearestBoundary();
+  TestHoldingAboveTheShownLinesScrollsALineEvery50Milliseconds();
+  TestHoldingBelowTheShownLinesScrollsDown();
+  TestMovingBackInsideOrReleasingStopsTheScroll();
+  TestEnteringAndLeavingTheShownLinesTimesTheScrollFromTheMoveOut();
+  TestRevealScrollsTheLeastToShowTheCaretsWholeLine();
+  TestTheCaretBlinksAsAFieldsDoes();
   return check_status();
 }
