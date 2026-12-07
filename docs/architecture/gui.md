@@ -82,9 +82,11 @@ The worker runs these for its app with no round trip to the app:
   in more content on demand, such as the rows of a long list.
 - **Animations:** transitions and timed animations the app declares.
 - **Text editing:** caret, selection, typing and input methods in text
-  fields. Edits apply at once, and the app is told the new text. The app
-  can amend or reject an edit afterwards, such as a number field that
-  refuses letters.
+  fields and multi-line text areas. Edits apply at once, and the app is
+  told the change: a text area's edits reach the app as changes, and its
+  undo runs in the worker. The app can amend or reject an edit afterwards,
+  such as a number field that refuses letters. Text is edited with Super
+  and Alt as on a Mac, Ctrl being left to apps.
 
 Actions still need the app. What a click does, such as saving a file, is
 the app's job, so a hung app's button lights up but does nothing.
@@ -267,6 +269,9 @@ no protocol change.
   them, and they're drawn without it, so they open while it hangs.
 - **A dock** shows every app.
 - **Desktop shortcuts use Super,** leaving Ctrl to apps.
+- **Apps may open documents:** an app asks the core to open one, and the
+  core opens it in the found app whose manifest says it opens text. Files
+  asks the core this way to open a text file.
 - **Icons are SVG files,** rasterised on the host at build time at 1× and
   2×, and shown through surface nodes.
 
@@ -381,5 +386,13 @@ before 5 merged.
   menus, submenus, checked items, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
-- In Files: opening files, dates, live updates, going above the home
-  folder, copying, moving, renaming, deleting, and icon and column views.
+- In Files: dates, live updates, going above the home folder, copying,
+  moving, renaming, deleting, and icon and column views, opening a
+  document in an app other than the one the core picks, and opening a link
+  or a folder's contents in an app.
+- In text editing: the text clipboard (cut, copy, paste) and an Edit menu,
+  drag and drop; find and replace, line numbers, a status bar, printing,
+  autosave and versions, reloading a file changed on disk, encodings other
+  than UTF-8, rich text and syntax colouring; input methods; horizontal
+  scrolling and unwrapped lines; limiting `raise-window` to an app the user
+  has just acted on, such as by an activation token.

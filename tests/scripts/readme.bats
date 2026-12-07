@@ -422,7 +422,8 @@ setup() {
   [[ "${text}" == *"Logins, accounts, more than one user"* ]]
   [[ "${text}" == *"Minimising and hiding apps"* ]]
   [[ "${text}" == *"Arranging, pinning or removing tiles"* ]]
-  [[ "${text}" == *"In Files: opening files"* ]]
+  [[ "${text}" == *"In Files: dates, live updates"* ]]
+  [[ "${text}" != *"In Files: opening files"* ]]
   [[ "${text}" != *"there's no login and no home folder"* ]]
 }
 
