@@ -11,6 +11,15 @@
 
 namespace solibre::display {
 
+std::optional<std::size_t> AppModel::Opener() const {
+  for (std::size_t index = 0; index < apps_.Size(); ++index) {
+    if (apps_.At(index).opens_text) {
+      return index;
+    }
+  }
+  return std::nullopt;
+}
+
 Activation AppModel::Activate(std::size_t index, std::size_t windows,
                               bool at_app_limit) const {
   switch (runs_.at(index).run) {

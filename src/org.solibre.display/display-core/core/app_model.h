@@ -80,6 +80,10 @@ class AppModel {
   [[nodiscard]] const FoundApps &Apps() const { return apps_; }
   [[nodiscard]] std::size_t Size() const { return apps_.Size(); }
 
+  /// The first found app in dock order whose manifest has `opens="text"`, or
+  /// none (text-editor R14).
+  [[nodiscard]] std::optional<std::size_t> Opener() const;
+
   /// R17: what activating the app does, given its window count now and
   /// whether the core holds the most app connections (R13).
   [[nodiscard]] Activation Activate(std::size_t index, std::size_t windows,

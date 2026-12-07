@@ -1,4 +1,4 @@
-// Covers: desktop R9, R13, R14, R17, R19, R20, R21
+// Covers: desktop R9, R13, R14, R17, R19, R20, R21, text-editor R14
 //
 // What the core keeps of each found app: its one run state, its pid from the
 // helper's reply, each `Activate` case, quitting, the snapshot, and the apps
@@ -219,7 +219,26 @@ void TestTheRecordHasNoLineForAPendingStartOrAStoppedApp() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+void TestTheOpenerIsTheFirstAppInDockOrderThatOpensText() {
+  std::vector<FoundApp> apps(3);
+  apps[0].id = "org.a.one";
+  apps[1].id = "org.a.two";
+  apps[1].opens_text = true;
+  apps[2].id = "org.a.three";
+  apps[2].opens_text = true;
+  const AppModel model{FoundApps(std::move(apps))};
+  Expect(model.Opener() == std::optional<std::size_t>(1));
+}
+
+void TestThereIsNoOpenerWhenNoAppOpensText() {
+  const AppModel model(Three());
+  Expect(!model.Opener().has_value());
+  Expect(!AppModel(FoundApps{}).Opener().has_value());
+}
+
 int main() {
+  TestTheOpenerIsTheFirstAppInDockOrderThatOpensText();
+  TestThereIsNoOpenerWhenNoAppOpensText();
   TestAStoppedAppIsStartedUnlessTheCoreIsAtItsLimit();
   TestAnAppWithItsStartPendingIsLeftAlone();
   TestAnAppRunningWithNoWindowShownYetIsLeftAlone();
