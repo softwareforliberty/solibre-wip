@@ -116,7 +116,7 @@ struct Slot {
 };
 
 // The advance of a space in the font's own face, in device pixels.
-double SpaceAdvance(TextShaper &shaper, FontId font) {
+double SpaceAdvanceOf(TextShaper &shaper, FontId font) {
   const ShapedRun space = shaper.ShapeRun(FaceRef{font, std::nullopt}, " ",
                                           Direction::kLeftToRight, 0);
   double advance = 0;
@@ -140,7 +140,7 @@ class Builder {
     context_.mode = mode;
     context_.base = base;
     if (mode == TextMode::kArea) {
-      context_.tab_stop = kTabStopSpaces * SpaceAdvance(shaper, spec.font);
+      context_.tab_stop = kTabStopSpaces * SpaceAdvanceOf(shaper, spec.font);
     }
     context_.text = spec.text;
   }
@@ -500,6 +500,15 @@ std::shared_ptr<const TextLayout> TextLayouter::LayParagraph(
                              ? std::numeric_limits<double>::infinity()
                              : std::max(width, 0.0);
   return Builder(*shaper_, *unicode_, spec, bounded, mode, base).Build();
+}
+
+double TextLayouter::LineHeight(FontId font) {
+  const FontMetrics metrics = shaper_->Metrics(font);
+  return metrics.ascender - metrics.descender;
+}
+
+double TextLayouter::SpaceAdvance(FontId font) {
+  return SpaceAdvanceOf(*shaper_, font);
 }
 
 TextExtent TextLayouter::MaxContent(const TextSpec &spec) {

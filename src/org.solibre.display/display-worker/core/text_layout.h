@@ -134,6 +134,11 @@ class TextLayouter {
       std::string_view text, FontId font, double width, BaseDirection base,
       TextMode mode);
 
+  /// The height of a line of `font` and the advance of a space in it, in
+  /// device pixels, which a text area's estimates of text not laid out use.
+  [[nodiscard]] double LineHeight(FontId font);
+  [[nodiscard]] double SpaceAdvance(FontId font);
+
   /// R13's content size of a text: its widest line unwrapped by the lines it
   /// shows, and their total height.
   [[nodiscard]] TextExtent MaxContent(const TextSpec &spec);

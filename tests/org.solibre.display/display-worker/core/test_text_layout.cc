@@ -771,6 +771,13 @@ void TestTheBaseDirectionIsTheCallers() {
              .x == 0);
 }
 
+void TestTheLineHeightAndTheSpaceAdvanceAreTheFontsOwn() {
+  Fixture f;
+  Expect(f.layouter.LineHeight(kSampleBodyId) == 16);
+  Expect(f.layouter.LineHeight(kSampleTitleId) == 20);
+  Expect(f.layouter.SpaceAdvance(kSampleBodyId) == 10);
+}
+
 void TestAParagraphIsLaidUncached() {
   Fixture f;
   const auto first = LayArea(f, "abc");
@@ -797,6 +804,7 @@ int main() {
   TestACarriageReturnIsNotALineBreakInAreaModeButIsInTextMode();
   TestTheBaseDirectionIsTheCallers();
   TestAParagraphIsLaidUncached();
+  TestTheLineHeightAndTheSpaceAdvanceAreTheFontsOwn();
   TestALineOfOnlyBlanksIsLaidOutEmpty();
   TestAnEmptyTextIsOneLineHighAndNoWidth();
   TestOneLineHasItsRunItsWidthAndItsStops();
