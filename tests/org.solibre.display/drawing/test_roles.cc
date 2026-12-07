@@ -65,13 +65,13 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 64);
+  CHECK(kColourRoleNames.size() == 66);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
-  CHECK(kFontRoleNames.size() == 5);
+  CHECK(kFontRoleNames.size() == 6);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kListRowTextSelected) ==
+  CHECK(IndexOf(ColourRole::kTextAreaFillDisabled) ==
         kColourRoleNames.size() - 1);
 }
 
@@ -151,6 +151,21 @@ void TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder() {
   Expect(IndexOf(FontRole::kMenu) == IndexOf(FontRole::kWindowTitle) + 1);
 }
 
+// Covers: text-editor R30: the text area's two colours and the mono font follow
+// the desktop's roles.
+void TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder() {
+  CHECK(IndexOf(ColourRole::kTextAreaFill) ==
+        IndexOf(ColourRole::kListRowTextSelected) + 1);
+  CHECK(IndexOf(ColourRole::kTextAreaFillDisabled) ==
+        IndexOf(ColourRole::kTextAreaFill) + 1);
+  CHECK(kColourRoleNames.at(IndexOf(ColourRole::kTextAreaFill)) ==
+        "text-area.fill");
+  CHECK(kColourRoleNames.at(IndexOf(ColourRole::kTextAreaFillDisabled)) ==
+        "text-area.fill.disabled");
+  CHECK(IndexOf(FontRole::kMono) == IndexOf(FontRole::kMenuApp) + 1);
+  CHECK(kFontRoleNames.at(IndexOf(FontRole::kMono)) == "font.mono");
+}
+
 }  // namespace
 
 int main() {
@@ -159,5 +174,6 @@ int main() {
   TestTheListsHoldEveryRoleOfTheScene();
   TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder();
   TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
+  TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();
   return check_status();
 }

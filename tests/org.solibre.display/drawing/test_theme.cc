@@ -944,7 +944,7 @@ void TestTheShippedThemeHasTheDesktopsRoles() {
          light.At(ColourRole::kMenuTextDisabled));
 }
 
-// Covers: toolkit-demo R60
+// Covers: toolkit-demo R60, text-editor R30
 void TestTheShippedThemeHasTheAdditions() {
   const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
   Expect(theme.has_value());
@@ -973,8 +973,46 @@ void TestTheShippedThemeHasTheAdditions() {
     fallbacks.push_back(ref.bundle + "/" + ref.file);
   }
   Expect(fallbacks == wanted);
-  // One file for the tokens, and the six fallbacks after it.
-  Expect(FontFiles(*theme).size() == 7);
+  // Two files for the tokens, Inter's and the mono font's, and the six
+  // fallbacks after them: scene-workers R59's eight.
+  Expect(FontFiles(*theme).size() == 8);
+}
+
+// Covers: text-editor R30
+void TestEachOfTheTextEditorsRolesIsRequired() {
+  for (const std::string_view role :
+       {"text-area.fill", "text-area.fill.disabled"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+  ExpectSays("font.mono", Lacking({RoleLine("font.mono", "plain")}),
+             "font.mono: missing role");
+}
+
+// Covers: text-editor R30
+void TestTheShippedThemeHasTheTextEditorsRoles() {
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  // The `mono` token: JetBrains Mono 14, weight 400.
+  Expect(theme->fonts.contains("mono"));
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  const auto &mono = light.At(FontRole::kMono);
+  Expect(mono.name == "mono");
+  Expect(mono.ref.bundle == "com.jetbrains.mono");
+  Expect(mono.ref.file == "JetBrainsMono[wght].ttf");
+  Expect(mono.size == 14);
+  Expect(mono.weight == 400);
+  // A text area is filled as a field is, and disabled the same.
+  for (const auto *variant : {&light, &dark}) {
+    Expect(variant->At(ColourRole::kTextAreaFill) ==
+           variant->At(ColourRole::kFieldFill));
+    Expect(variant->At(ColourRole::kTextAreaFillDisabled) ==
+           variant->At(ColourRole::kFieldFillDisabled));
+  }
 }
 
 }  // namespace
@@ -983,6 +1021,8 @@ void TestTheShippedThemeHasTheAdditions() {
 int main() {
   TestTheShippedThemeHasTheAdditions();
   TestTheShippedThemeHasTheDesktopsRoles();
+  TestEachOfTheTextEditorsRolesIsRequired();
+  TestTheShippedThemeHasTheTextEditorsRoles();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

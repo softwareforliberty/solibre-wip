@@ -36,7 +36,8 @@ inline Theme ThemeOfFonts(const std::vector<FontToken> &tokens,
 /// Where the vendored copy of a font file is, from the repository's root. A
 /// bundle that gathers files of several packages (Noto Sans) keeps each below
 /// its own package's sources, so the file is looked for there when it isn't
-/// directly under the bundle's own.
+/// directly under the bundle's own: in an `unhinted/variable` folder, or the
+/// `fonts/variable` one that JetBrains Mono keeps its variable fonts in.
 inline std::string VendoredPath(const FontRef &ref) {
   std::string direct = "vendor/fonts/" + ref.bundle + "/src/" + ref.file;
   std::error_code ignored;
@@ -48,7 +49,8 @@ inline std::string VendoredPath(const FontRef &ref) {
     const std::string path = entry.path().string();
     if (entry.path().filename() == ref.file &&
         path.find("/src/") != std::string::npos &&
-        path.find("/unhinted/variable") != std::string::npos) {
+        (path.find("/unhinted/variable") != std::string::npos ||
+         path.find("/fonts/variable/") != std::string::npos)) {
       return path;
     }
   }

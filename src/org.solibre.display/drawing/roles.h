@@ -80,6 +80,9 @@ enum class ColourRole : std::size_t {
   kSidebarItemFillSelected,
   kListRowFillSelected,
   kListRowTextSelected,
+  // The text area's Theme additions, in the table's order.
+  kTextAreaFill,
+  kTextAreaFillDisabled,
 };
 
 enum class RadiusRole : std::size_t {
@@ -108,10 +111,12 @@ enum class FontRole : std::size_t {
   // The desktop's.
   kMenu,
   kMenuApp,
+  // The text area's.
+  kMono,
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 64> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 66> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -175,7 +180,9 @@ inline constexpr std::array<std::string_view, 64> kColourRoleNames = {
     "sidebar.fill",
     "sidebar.item.fill.selected",
     "list.row.fill.selected",
-    "list.row.text.selected"};
+    "list.row.text.selected",
+    "text-area.fill",
+    "text-area.fill.disabled"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {
@@ -188,9 +195,9 @@ inline constexpr std::array<std::string_view, 4> kDurationRoleNames = {
 /// order of toolkit-demo's table.
 inline constexpr std::size_t kSceneColourRoles = 23;
 inline constexpr std::size_t kSceneSpacingRoles = 2;
-inline constexpr std::array<std::string_view, 5> kFontRoleNames = {
-    "font.title", "font.body", "font.window.title", "font.menu",
-    "font.menu.app"};
+inline constexpr std::array<std::string_view, 6> kFontRoleNames = {
+    "font.title", "font.body",     "font.window.title",
+    "font.menu",  "font.menu.app", "font.mono"};
 
 /// A role's place in its kind's array.
 template <typename Role>

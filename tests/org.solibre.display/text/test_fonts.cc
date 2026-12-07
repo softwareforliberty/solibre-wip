@@ -106,6 +106,17 @@ void ExpectSays(const Theme &theme, MemoryFonts &files,
   CHECK(got == wanted);
 }
 
+// Covers: text-editor R30: the vendored JetBrains Mono is found as the
+// theme's `mono` names it, and loads as a font with 14 at weight 400.
+void TestTheVendoredMonoFontIsFoundAndLoads() {
+  const FontRef mono{"com.jetbrains.mono", "JetBrainsMono[wght].ttf"};
+  const Theme theme = ThemeOfFonts({FontToken{"mono", mono, 14, 400}});
+  const std::vector<std::uint8_t> bytes = ReadVendored(mono);
+  CHECK(!bytes.empty());
+  MemoryFonts files({{"mono", bytes}});
+  CHECK(Fonts::Load(theme, 1, files).has_value());
+}
+
 void TestEachFileIsReadOnceUpFrontInTheOrderOfFontFiles() {
   // The title and the window title name one file, the body another: two
   // files, in the order the tokens first name them.
@@ -479,6 +490,7 @@ void TestARightToLeftRunOfAFaceIsShapedRightToLeft() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheVendoredMonoFontIsFoundAndLoads();
   TestEachFileIsReadOnceUpFrontInTheOrderOfFontFiles();
   TestAFileThatIsNotAFontNamesTheTokenThePathAndTheReason();
   TestAFileThatIsEmptyOrMissingFailsWithItsTokenAndPath();

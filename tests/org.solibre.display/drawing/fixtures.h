@@ -75,7 +75,10 @@ inline std::string SampleThemeText() {
          "font \"x-menu-bold\" bundle=\"org.example.fonts\" file=\"b.ttf\" "
          "size=13 weight=700\n"
          "role \"font.menu\" \"x-menu\"\n"
-         "role \"font.menu.app\" \"x-menu-bold\"\n";
+         "role \"font.menu.app\" \"x-menu-bold\"\n"
+         "font \"x-mono\" bundle=\"org.example.fonts\" file=\"b.ttf\" size=14 "
+         "weight=400\n"
+         "role \"font.mono\" \"x-mono\"\n";
 }
 
 /// The text of `SampleThemeText` loaded; its load is a test of its own.

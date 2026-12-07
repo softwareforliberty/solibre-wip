@@ -74,6 +74,7 @@ font "body" bundle="me.rsms.inter" file="InterVariable.ttf" size=16 weight=400
 font "window-title" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=600
 font "menu" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=400
 font "menu-bold" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=700
+font "mono" bundle="com.jetbrains.mono" file="JetBrainsMono[wght].ttf" size=14 weight=400
 duration "quick" 120
 duration "scroll" 160
 duration "fade" 200
@@ -166,3 +167,6 @@ role "list.row.fill.selected" "accent"
 role "list.row.text.selected" "on-accent"
 role "font.menu" "menu"
 role "font.menu.app" "menu-bold"
+role "font.mono" "mono"
+role "text-area.fill" "input"
+role "text-area.fill.disabled" "surface"
