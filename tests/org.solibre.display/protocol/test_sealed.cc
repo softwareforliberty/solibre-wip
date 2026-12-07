@@ -36,6 +36,7 @@ using solibre::display::Mapping;
 using solibre::display::MapSealed;
 using solibre::display::Protection;
 using solibre::display::SealedBuffer;
+using solibre::display::SealPieces;
 using solibre::display::SealText;
 using solibre::kit::UniqueFd;
 
@@ -260,6 +261,64 @@ void TestSealTextOfNothingIsAnEmptySealedMemfd() {
   }
 }
 
+// Covers: text-editor R9: the pieces of a long text go into one write-sealed
+// memfd in order, without being joined first.
+void TestSealPiecesHoldsThePiecesInOrderUnderEverySeal() {
+  const std::array<std::string_view, 4> pieces{"one ", "", "two ", "three"};
+
+  const auto sealed = SealPieces(pieces);
+
+  CHECK(sealed.has_value());
+  if (!sealed.has_value()) {
+    return;
+  }
+  const auto mapped =
+      MapSealed(sealed->Get(), 13, Protection::kRead, kSealWrite);
+  CHECK(mapped.has_value());
+  if (mapped.has_value()) {
+    CHECK(TextOf(*mapped) == "one two three");
+  }
+}
+
+void TestSealPiecesIsSealedAgainstEveryChange() {
+  const std::array<std::string_view, 2> pieces{"one ", "two"};
+  const auto sealed = SealPieces(pieces);
+  CHECK(sealed.has_value());
+  if (!sealed.has_value()) {
+    return;
+  }
+
+  const int seals = SealsOf(sealed->Get());
+  CHECK((seals & F_SEAL_WRITE) != 0);
+  CHECK((seals & F_SEAL_SHRINK) != 0);
+  CHECK((seals & F_SEAL_GROW) != 0);
+  CHECK((seals & F_SEAL_SEAL) != 0);
+  CHECK(::write(sealed->Get(), "x", 1) < 0);
+}
+
+void TestSealPiecesOfNoPiecesIsAnEmptySealedMemfd() {
+  const auto sealed = SealPieces({});
+
+  CHECK(sealed.has_value());
+  if (sealed.has_value()) {
+    CHECK(::lseek(sealed->Get(), 0, SEEK_END) == 0);
+    CHECK((SealsOf(sealed->Get()) & F_SEAL_WRITE) != 0);
+  }
+}
+
+void TestSealPiecesTakesPiecesLongerThanAPipe() {
+  const std::string big(3 << 20, 'z');
+  const std::array<std::string_view, 2> pieces{big, big};
+
+  const auto sealed = SealPieces(pieces);
+
+  CHECK(sealed.has_value());
+  if (sealed.has_value()) {
+    CHECK(::lseek(sealed->Get(), 0, SEEK_END) ==
+          static_cast<off_t>(big.size() * 2));
+  }
+}
+
 void TestRequiredSealsAreMetBySealText() {
   const auto sealed = SealText("abc");
   CHECK(sealed.has_value());
@@ -396,6 +455,10 @@ int main() {
   TestSealTextIsSealedAgainstEveryChange();
   TestNoHolderCanChangeSealedText();
   TestSealTextOfNothingIsAnEmptySealedMemfd();
+  TestSealPiecesHoldsThePiecesInOrderUnderEverySeal();
+  TestSealPiecesIsSealedAgainstEveryChange();
+  TestSealPiecesOfNoPiecesIsAnEmptySealedMemfd();
+  TestSealPiecesTakesPiecesLongerThanAPipe();
   TestRequiredSealsAreMetBySealText();
   TestAMovedFromMappingIsEmpty();
   TestADestroyedMappingIsUnmapped();

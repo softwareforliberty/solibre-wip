@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -58,6 +59,11 @@ struct SealedBuffer {
 /// A memfd holding `text`, sealed against writing, shrinking, growing and
 /// further sealing, so no holder of the descriptor can change it.
 [[nodiscard]] std::expected<kit::UniqueFd, int> SealText(std::string_view text);
+
+/// A memfd holding the pieces one after another, sealed as `SealText` seals
+/// it, which are written one at a time and never joined.
+[[nodiscard]] std::expected<kit::UniqueFd, int> SealPieces(
+    std::span<const std::string_view> pieces);
 
 /// Maps the first `bytes` of `fd` after checking (R6) that it is a memfd
 /// sealed against shrinking and with the `required` seals, and holds at least

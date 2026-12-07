@@ -12,11 +12,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <expected>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../support/check.h"
@@ -158,6 +161,69 @@ void TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole() {
   Expect(mapped->bytes.size() == kBytes);
   Expect(mapped->bytes.substr(0, 3) == "abc");
   Expect(!solibre::display::scene::IsText(mapped->bytes));
+}
+
+// A text of several chunks: pieces inserted one after another.
+solibre::display::scene::TextRope PiecedText() {
+  auto rope = solibre::display::scene::TextRope();
+  for (const char *piece : {"alpha ", "beta ", "gamma ", "delta"}) {
+    const auto next = rope.Replace(rope.Size(), rope.Size(), piece);
+    Expect(next.has_value());
+    rope = next.value_or(rope);
+  }
+  return rope;
+}
+
+// Covers: text-editor R9: a rope's text is sealed into a memfd the app can
+// map, whole and in order.
+void TestARopesTextIsSealedIntoAMemfdTheAppCanMap() {
+  Rig rig;
+  const auto rope = PiecedText();
+  auto memfd = rig.output.SealAreaText(rope);
+  Expect(memfd.has_value());
+  if (!memfd) {
+    return;
+  }
+  Expect(memfd->bytes == rope.Size());
+  const auto mapped = solibre::display::MapSealed(
+      memfd->fd.Get(), rope.Size(), solibre::display::Protection::kRead,
+      solibre::display::kSealWrite);
+  Expect(mapped.has_value());
+  if (mapped) {
+    const std::string_view bytes(
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        reinterpret_cast<const char *>(mapped->Data()), mapped->Size());
+    Expect(bytes == "alpha beta gamma delta");
+  }
+}
+
+// Covers: text-editor R9: a message that borrows its descriptor is sent with
+// it, and the borrowed descriptor stays the sender's.
+void TestAnAreaEditedIsSentWithItsBorrowedMemfd() {
+  Rig rig;
+  const auto rope = PiecedText();
+  auto memfd = rig.output.SealAreaText(rope);
+  Expect(memfd.has_value());
+  if (!memfd) {
+    return;
+  }
+  app::AreaEditedOut edited;
+  edited.window = 1;
+  edited.node = 5;
+  edited.serial = 3;
+  edited.start = 2;
+  edited.end = 4;
+  edited.text_memfd = app::BorrowedMemfd{memfd->fd.Get(), memfd->bytes};
+  Expect(rig.output.ToApp(edited));
+  const auto got = NextToApp(rig.app.peer.Get());
+  Expect(Is<app::AreaEdited>(got));
+  if (const auto *seen = got ? std::get_if<app::AreaEdited>(&*got) : nullptr) {
+    Expect(seen->serial == 3U && seen->start == 2U && seen->end == 4U);
+    Expect(seen->text_memfd.bytes == rope.Size());
+    Expect(seen->text_memfd.fd.Valid());
+  }
+  // Still the sender's to close.
+  Expect(::lseek(memfd->fd.Get(), 0, SEEK_END) >= 0);
 }
 
 // A memfd of the app's of a surface 3 pixels wide and 2 high, whose rows are
@@ -337,6 +403,8 @@ void TestAMenuMessageToAFullCoreChannelIsNotTaken() {
 int main() {
   TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites();
   TestAnAreasTextIsMappedInPlaceAndOnlyWhenSealedAgainstWrites();
+  TestARopesTextIsSealedIntoAMemfdTheAppCanMap();
+  TestAnAreaEditedIsSentWithItsBorrowedMemfd();
   TestAnEmptyAreaTextMapsNothing();
   TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole();
   TestASurfacesRowsAreCopiedWithoutTheirPadding();

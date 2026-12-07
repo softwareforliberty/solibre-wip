@@ -27,6 +27,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/text_rope.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
 #include "sys/fonts.h"
@@ -106,20 +107,41 @@ bool Output::ToCore(const ToCoreMessage &message) {
       message);
 }
 
+bool Output::SendToApp(const std::optional<Outgoing> &packet) {
+  // A message for an app that is gone, or one our own encoder refused, is
+  // dropped, with nothing to wait for. A full connection is the one case of a
+  // message not taken: `AppOutbox` decides what to keep (R6).
+  if (!packet || !app_.Valid()) {
+    return true;
+  }
+  const auto sent = Send(app_.Get(), *packet);
+  return sent.has_value() || sent.error() != EAGAIN;
+}
+
 bool Output::ToApp(const protocol::app::FromWorker &message) {
   return std::visit(
-      [this](const auto &concrete) {
-        const auto packet = Packet(concrete);
-        // A message for an app that is gone, or one our own encoder refused,
-        // is dropped, with nothing to wait for. A full connection is the one
-        // case of a message not taken: `AppOutbox` decides what to keep (R6).
-        if (!packet || !app_.Valid()) {
-          return true;
-        }
-        const auto sent = Send(app_.Get(), *packet);
-        return sent.has_value() || sent.error() != EAGAIN;
-      },
+      [this](const auto &concrete) { return SendToApp(Packet(concrete)); },
       message);
+}
+
+bool Output::ToApp(const protocol::app::AreaEditedOut &message) {
+  return SendToApp(Packet(message));
+}
+
+std::expected<protocol::app::Memfd, int> Output::SealAreaText(
+    const scene::TextRope &text) {
+  std::vector<std::string_view> pieces;
+  text.ForEachChunk(0, text.Size(), [&pieces](std::string_view piece) {
+    pieces.push_back(piece);
+  });
+  auto sealed = SealPieces(pieces);
+  if (!sealed) {
+    return std::unexpected(sealed.error());
+  }
+  protocol::app::Memfd memfd;
+  memfd.fd = *std::move(sealed);
+  memfd.bytes = text.Size();
+  return memfd;
 }
 
 std::expected<std::string, std::string> Output::MapText(

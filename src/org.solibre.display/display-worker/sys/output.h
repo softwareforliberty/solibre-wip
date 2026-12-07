@@ -31,6 +31,10 @@ class Output final : public WorkerOutput {
 
   bool ToCore(const ToCoreMessage &message) override;
   [[nodiscard]] bool ToApp(const protocol::app::FromWorker &message) override;
+  [[nodiscard]] bool ToApp(
+      const protocol::app::AreaEditedOut &message) override;
+  [[nodiscard]] std::expected<protocol::app::Memfd, int> SealAreaText(
+      const scene::TextRope &text) override;
   [[nodiscard]] std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) override;
   [[nodiscard]] std::expected<SurfacePixels, std::string> MapPixels(
@@ -61,6 +65,9 @@ class Output final : public WorkerOutput {
   [[nodiscard]] std::optional<int> ExitStatus() const { return exit_; }
 
  private:
+  /// Sends the packet to the app, as `ToApp` says.
+  bool SendToApp(const std::optional<Outgoing> &packet);
+
   kit::UniqueFd app_;
   CoreChannel *core_;
   Buffers *buffers_;

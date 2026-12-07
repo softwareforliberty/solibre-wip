@@ -7,6 +7,7 @@
 
 #include <cerrno>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -86,26 +87,33 @@ std::expected<SealedBuffer, int> MakeSealed(std::size_t bytes) {
   return SealedBuffer{std::move(*fd), std::move(mapping)};
 }
 
-std::expected<kit::UniqueFd, int> SealText(std::string_view text) {
+std::expected<kit::UniqueFd, int> SealPieces(
+    std::span<const std::string_view> pieces) {
   auto fd = MakeMemfd(0);
   if (!fd.has_value()) {
     return fd;
   }
   // Written with `write`, never mapped, so the write seal can be added.
-  while (!text.empty()) {
-    const ssize_t put = ::write(fd->Get(), text.data(), text.size());
-    if (put < 0) {
-      if (errno == EINTR) {
-        continue;
+  for (std::string_view text : pieces) {
+    while (!text.empty()) {
+      const ssize_t put = ::write(fd->Get(), text.data(), text.size());
+      if (put < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        return std::unexpected(errno);
       }
-      return std::unexpected(errno);
+      text.remove_prefix(static_cast<std::size_t>(put));
     }
-    text.remove_prefix(static_cast<std::size_t>(put));
   }
   if (!AddSeals(fd->Get(), kFixedSeals | F_SEAL_WRITE)) {
     return std::unexpected(errno);
   }
   return fd;
+}
+
+std::expected<kit::UniqueFd, int> SealText(std::string_view text) {
+  return SealPieces(std::span<const std::string_view>(&text, 1));
 }
 
 std::expected<Mapping, std::string> MapSealed(int fd, std::size_t bytes,

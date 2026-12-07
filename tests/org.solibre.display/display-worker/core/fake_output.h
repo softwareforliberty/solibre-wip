@@ -3,6 +3,8 @@
 #ifndef TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FAKE_OUTPUT_H_
 #define TESTS_ORG_SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FAKE_OUTPUT_H_
 
+#include <sys/mman.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +19,8 @@
 #include "../../drawing/fixtures.h"
 #include "core/app_outbox.h"
 #include "core/worker_output.h"
+#include "kit/unique_fd.h"
+#include "scene/text_rope.h"
 
 // The fake's numbers are the sample's.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -112,6 +116,52 @@ class FakeWorkerOutput final : public WorkerOutput {
       to_app_.push_back(*std::move(copy));
     }
     return true;
+  }
+  /// An `area-edited` sent in its `Out` form: the connection takes it when it
+  /// has room, as any message, and it is logged as `app area-edited <window>
+  /// <node> serial <serial> [<start>,<end>) "<inline text>"` or `... memfd
+  /// <bytes>`. Its descriptor is only borrowed.
+  bool ToApp(const protocol::app::AreaEditedOut &message) override {
+    if (app_room_ == 0) {
+      return false;
+    }
+    app_room_ = app_room_ > 0 ? app_room_ - 1 : app_room_;
+    std::string line = "app area-edited " + std::to_string(message.window) +
+                       " " + std::to_string(message.node) + " serial " +
+                       std::to_string(message.serial) + " [" +
+                       std::to_string(message.start) + "," +
+                       std::to_string(message.end) + ") ";
+    line += message.text_memfd.bytes == 0
+                ? "\"" + message.text + "\""
+                : "memfd " + std::to_string(message.text_memfd.bytes);
+    log_.push_back(line);
+    edited_.push_back(
+        {message.text, message.text_memfd.fd, message.text_memfd.bytes});
+    return true;
+  }
+  /// An `area-edited` the connection took: its inline text, the descriptor
+  /// it borrowed and the bytes in it.
+  struct TakenEdit {
+    std::string text;
+    int memfd = -1;
+    std::uint64_t memfd_bytes = 0;
+  };
+  [[nodiscard]] const std::vector<TakenEdit> &TakenEdits() const {
+    return edited_;
+  }
+  /// Seals made so far, and the `errno` the next ones fail with (0: none).
+  [[nodiscard]] int Seals() const { return seals_; }
+  void FailSeals(int error) { seal_error_ = error; }
+  std::expected<protocol::app::Memfd, int> SealAreaText(
+      const scene::TextRope &text) override {
+    ++seals_;
+    if (seal_error_ != 0) {
+      return std::unexpected(seal_error_);
+    }
+    protocol::app::Memfd memfd;
+    memfd.fd = kit::UniqueFd(::memfd_create("fake", MFD_CLOEXEC));
+    memfd.bytes = text.Size();
+    return memfd;
   }
   /// The messages the app's connection took since the last call, which a test
   /// that joins an app to the worker hands to it.
@@ -428,6 +478,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string text_ = SampleThemeText();
   std::string area_text_;
   std::string area_text_problem_;
+  std::vector<TakenEdit> edited_;
+  int seals_ = 0;
+  int seal_error_ = 0;
   std::string map_problem_;
   std::string theme_problem_;
   std::string pixels_problem_;

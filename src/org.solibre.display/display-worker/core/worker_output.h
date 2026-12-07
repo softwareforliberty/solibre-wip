@@ -19,6 +19,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/text_rope.h"
 #include "scene_tree.h"
 #include "window_buffers.h"
 
@@ -59,6 +60,16 @@ class WorkerOutput {
   /// R6).
   [[nodiscard]] virtual bool ToApp(
       const protocol::app::FromWorker &message) = 0;
+
+  /// Sends an `area-edited` whose `text-memfd` is borrowed, which its
+  /// receive form can't lend: the same as the other `ToApp`. The sender
+  /// still owns the descriptor.
+  [[nodiscard]] virtual bool ToApp(
+      const protocol::app::AreaEditedOut &message) = 0;
+  /// A memfd holding the rope's text, sealed against writing and written
+  /// chunk by chunk without joining them; the `errno` when it can't be made.
+  [[nodiscard]] virtual std::expected<protocol::app::Memfd, int> SealAreaText(
+      const scene::TextRope &text) = 0;
 
   /// The text of the core's `theme` buffer: R6's checks through `MapSealed`,
   /// the write seal required (R28), then the bytes copied out. The problem
