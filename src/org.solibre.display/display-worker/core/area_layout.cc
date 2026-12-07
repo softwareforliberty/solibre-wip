@@ -20,6 +20,22 @@
 namespace solibre::display {
 namespace {
 
+// The spec's Anchor: a paragraph over 16 KiB is laid out in spans from one
+// anchor to the next, an anchor being the first opportunity at or after each
+// multiple of 8 KiB, found by a scan begun 64 bytes before it.
+constexpr std::size_t kSpanLimit = 16384;
+constexpr std::size_t kGrid = 8192;
+constexpr std::size_t kScanBack = 64;
+// A scan reads this many bytes at first, and twice as many each time it finds
+// no opportunity; an opportunity this close to its end isn't trusted, as what
+// follows it may change it.
+constexpr std::size_t kFirstWindow = 16384;
+constexpr std::size_t kLookAhead = 1024;
+// The most bytes of a paragraph its base direction is read from.
+constexpr std::size_t kDirectionBytes = 8192;
+// The most anchors kept before they are forgotten.
+constexpr std::size_t kMostAnchors = 4096;
+
 // How many code points of a space's width a line of `width` holds, at least 1.
 double CharsPerLine(double space, double width) {
   return space > 0 ? std::max(1.0, width / space) : 1.0;
@@ -33,6 +49,16 @@ std::string Copy(const scene::TextRope &text, std::size_t start,
   text.ForEachChunk(start, end,
                     [&bytes](std::string_view piece) { bytes.append(piece); });
   return bytes;
+}
+
+// UTF-8: a byte 10xxxxxx continues a character, and one from 0xC0 starts a
+// sequence of several.
+constexpr unsigned char kContinuationMask = 0xC0;
+constexpr unsigned char kContinuationBits = 0x80;
+constexpr unsigned char kSequenceLead = 0xC0;
+
+bool IsContinuation(unsigned char byte) {
+  return (byte & kContinuationMask) == kContinuationBits;
 }
 
 }  // namespace
@@ -53,6 +79,7 @@ void AreaLayout::Note(const scene::TextRope &text) {
 
 void AreaLayout::SetText(const scene::TextRope &text) {
   items_.clear();
+  anchors_.clear();
   Note(text);
 }
 
@@ -108,29 +135,162 @@ double AreaLayout::ContentHeight(const scene::TextRope &text) {
   return height;
 }
 
-AreaLayout::Item &AreaLayout::Laid(const scene::TextRope &text,
-                                   std::size_t paragraph) {
+BaseDirection AreaLayout::BaseOf(const scene::TextRope &text, std::size_t start,
+                                 std::size_t length) {
+  std::string bytes =
+      Copy(text, start, start + std::min(length, kDirectionBytes));
+  if (bytes.size() < length) {
+    // A character the cut may have divided goes.
+    while (!bytes.empty() &&
+           IsContinuation(static_cast<unsigned char>(bytes.back()))) {
+      bytes.pop_back();
+    }
+    if (!bytes.empty() &&
+        static_cast<unsigned char>(bytes.back()) >= kSequenceLead) {
+      bytes.pop_back();
+    }
+  }
+  return unicode_->Bidi(bytes, BaseDirection::kAuto).base_level % 2 == 1
+             ? BaseDirection::kRightToLeft
+             : BaseDirection::kLeftToRight;
+}
+
+std::optional<std::size_t> AreaLayout::AnchorOf(const scene::TextRope &text,
+                                                std::size_t start,
+                                                std::size_t length,
+                                                std::size_t multiple) {
+  const auto key = std::pair{start, multiple};
+  if (const auto found = anchors_.find(key); found != anchors_.end()) {
+    return found->second;
+  }
+  const std::size_t grid = multiple * kGrid;
+  // The first character start at or after 64 bytes before the multiple.
+  std::size_t from = grid - kScanBack;
+  while (from < length && IsContinuation(static_cast<unsigned char>(
+                              Copy(text, start + from, start + from + 1)[0]))) {
+    ++from;
+  }
+  std::optional<std::size_t> anchor;
+  for (std::size_t window = kFirstWindow;; window *= 2) {
+    const std::size_t to = std::min(length, from + window);
+    const std::string bytes = Copy(text, start + from, start + to);
+    std::vector<LineBreak> breaks = unicode_->LineBreaks(bytes);
+    breaks.resize(bytes.size(), LineBreak::kNone);
+    const bool whole = to == length;
+    // The paragraph's end is no opportunity; an opportunity near the end of
+    // a window that isn't the paragraph's may not stand.
+    std::size_t limit = bytes.size() - 1;
+    if (!whole) {
+      limit = bytes.size() > kLookAhead ? bytes.size() - kLookAhead : 0;
+    }
+    for (std::size_t i = grid - from - 1; i < limit; ++i) {
+      if (breaks.at(i) != LineBreak::kNone &&
+          !IsAreaControlByte(static_cast<unsigned char>(bytes.at(i)))) {
+        anchor = from + i + 1;
+        break;
+      }
+    }
+    if (anchor || whole) {
+      break;
+    }
+  }
+  if (anchors_.size() >= kMostAnchors) {
+    anchors_.clear();
+  }
+  anchors_.emplace(key, anchor);
+  return anchor;
+}
+
+std::pair<std::size_t, std::size_t> AreaLayout::SpanOf(
+    const scene::TextRope &text, std::size_t byte) {
+  const std::size_t paragraph = text.ParagraphOf(std::min(byte, text.Size()));
   const std::size_t start = text.ParagraphStart(paragraph);
   const std::size_t end = text.ParagraphEnd(paragraph);
+  const std::size_t length = end - start;
+  if (length <= kSpanLimit) {
+    return {start, end};
+  }
+  const std::size_t at = std::min(byte, end) - start;
+  // The multiples of 8 KiB inside the paragraph.
+  const std::size_t most = (length - 1) / kGrid;
+  std::size_t multiple = std::min(at / kGrid, most);
+  std::size_t from = 0;
+  for (; multiple > 0; --multiple) {
+    const std::optional<std::size_t> anchor =
+        AnchorOf(text, start, length, multiple);
+    if (anchor && *anchor <= at) {
+      from = *anchor;
+      break;
+    }
+  }
+  std::size_t to = length;
+  for (std::size_t next = multiple + 1; next <= most; ++next) {
+    const std::optional<std::size_t> anchor =
+        AnchorOf(text, start, length, next);
+    if (anchor && *anchor > from) {
+      to = *anchor;
+      break;
+    }
+  }
+  return {start + from, start + to};
+}
+
+AreaLayout::Item &AreaLayout::Laid(const scene::TextRope &text,
+                                   std::size_t start, std::size_t end) {
   auto found = items_.find(start);
   if (found != items_.end() && found->second.end != end) {
     items_.erase(found);
     found = items_.end();
   }
   if (found == items_.end()) {
+    const std::size_t paragraph = text.ParagraphOf(start);
+    const std::size_t first = text.ParagraphStart(paragraph);
+    const std::size_t last = text.ParagraphEnd(paragraph);
+    const BaseDirection base = last - first > kSpanLimit
+                                   ? BaseOf(text, first, last - first)
+                                   : BaseDirection::kAuto;
     Item item;
     item.end = end;
-    item.layout =
-        layouter_->LayParagraph(Copy(text, start, end), font_, width_,
-                                BaseDirection::kAuto, TextMode::kArea);
+    item.layout = layouter_->LayParagraph(Copy(text, start, end), font_, width_,
+                                          base, TextMode::kArea);
     item.height = item.layout->height;
+    // A paragraph's line is counted with its last span.
     const double estimate =
-        line_height_ * (1 + static_cast<double>(end - start) / chars_per_line_);
+        line_height_ * ((end == last ? 1.0 : 0.0) +
+                        static_cast<double>(end - start) / chars_per_line_);
     item.correction = item.height - estimate;
     found = items_.emplace(start, std::move(item)).first;
   }
   found->second.used = ++clock_;
   return found->second;
+}
+
+std::pair<std::size_t, std::size_t> AreaLayout::SpanAt(
+    const scene::TextRope &text, std::size_t paragraph, double y) {
+  const std::size_t start = text.ParagraphStart(paragraph);
+  const std::size_t end = text.ParagraphEnd(paragraph);
+  if (end - start <= kSpanLimit) {
+    return {start, end};
+  }
+  std::size_t at = start;
+  double top = TopOf(text, start);
+  for (auto item = items_.lower_bound(start);
+       item != items_.end() && item->first < end; ++item) {
+    const double gap =
+        line_height_ * static_cast<double>(item->first - at) / chars_per_line_;
+    if (y < top + gap) {
+      break;
+    }
+    top += gap;
+    if (y < top + item->second.height) {
+      return {item->first, item->second.end};
+    }
+    top += item->second.height;
+    at = item->second.end;
+  }
+  const double bytes = std::max(0.0, y - top) * chars_per_line_ / line_height_;
+  const std::size_t byte = std::min(end, at + static_cast<std::size_t>(bytes));
+  return SpanOf(text, byte);
 }
 
 double AreaLayout::Trim(const std::vector<std::size_t> &keep, std::size_t top) {
@@ -161,10 +321,10 @@ AreaShown AreaLayout::LinesIn(const scene::TextRope &text, double offset,
   std::vector<std::size_t> keep;
   const double bottom = offset + height;
   std::size_t paragraph = ParagraphAt(text, offset);
-  double top = TopOf(text, text.ParagraphStart(paragraph));
-  for (; paragraph <= text.Breaks() && top < bottom; ++paragraph) {
-    const std::size_t start = text.ParagraphStart(paragraph);
-    const Item &item = Laid(text, paragraph);
+  auto [start, end] = SpanAt(text, paragraph, offset);
+  double top = TopOf(text, start);
+  while (top < bottom) {
+    const Item &item = Laid(text, start, end);
     keep.push_back(start);
     for (std::size_t i = 0; i < item.layout->lines.size(); ++i) {
       const TextLine &line = item.layout->lines.at(i);
@@ -175,12 +335,22 @@ AreaShown AreaLayout::LinesIn(const scene::TextRope &text, double offset,
       }
     }
     top += item.height;
+    if (end < text.ParagraphEnd(paragraph)) {
+      start = end;
+      end = SpanOf(text, start).second;
+    } else if (paragraph < text.Breaks()) {
+      start = text.ParagraphStart(++paragraph);
+      end = SpanOf(text, start).second;
+    } else {
+      break;
+    }
   }
   const std::size_t first = keep.empty() ? 0 : keep.front();
   if (caret) {
-    const std::size_t at = text.ParagraphOf(std::min(*caret, text.Size()));
-    (void)Laid(text, at);
-    keep.push_back(text.ParagraphStart(at));
+    const auto [caret_start, caret_end] =
+        SpanOf(text, std::min(*caret, text.Size()));
+    (void)Laid(text, caret_start, caret_end);
+    keep.push_back(caret_start);
   }
   std::ranges::sort(keep);
   shown.shift = Trim(keep, first);
@@ -191,13 +361,21 @@ AreaShown AreaLayout::LinesIn(const scene::TextRope &text, double offset,
 double AreaLayout::Edited(const scene::TextRope &after, std::size_t start,
                           std::size_t end, std::size_t inserted,
                           double offset) {
-  const std::size_t from =
-      after.ParagraphStart(after.ParagraphOf(std::min(start, after.Size())));
+  // The span the edit touches is dropped, and every span after it in its
+  // paragraph, as anchors after it may move, and those of paragraphs it joins.
+  const std::size_t edit = std::min(start, after.Size());
+  std::size_t from = SpanOf(after, edit).first;
+  if (from == edit && from > after.ParagraphStart(after.ParagraphOf(edit))) {
+    from = SpanOf(after, from - 1).first;
+  }
+  const std::size_t last = std::min(start + inserted, after.Size());
+  const std::size_t old_end =
+      after.ParagraphEnd(after.ParagraphOf(last)) + (end - start) - inserted;
   const double top = TopOf(after, from);
   double removed = 0;
   std::vector<std::map<std::size_t, Item>::node_type> moved;
   for (auto item = items_.lower_bound(from); item != items_.end();) {
-    if (item->first <= end) {
+    if (item->first <= old_end) {
       removed += item->second.correction;
       item = items_.erase(item);
     } else {
@@ -211,6 +389,7 @@ double AreaLayout::Edited(const scene::TextRope &after, std::size_t start,
     node.mapped().end = node.mapped().end + inserted - (end - start);
     items_.insert(std::move(node));
   }
+  anchors_.clear();
   const double change = Estimate(after.Breaks(), after.Size()) -
                         Estimate(breaks_, size_) - removed;
   Note(after);

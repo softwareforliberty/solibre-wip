@@ -27,9 +27,6 @@ using protocol::app::TextWrap;
 constexpr char32_t kEllipsis = 0x2026;
 constexpr std::string_view kEllipsisText = "\xE2\x80\xA6";
 constexpr double kEpsilon = 1e-9;
-// The C0 controls end before the first printable byte; U+007F follows ASCII.
-constexpr unsigned char kFirstPrintable = 0x20;
-constexpr unsigned char kDeleteByte = 0x7F;
 // R3: a tab stop is this many advances of a space from its line's start.
 constexpr double kTabStopSpaces = 4;
 
@@ -90,7 +87,7 @@ void Analyse(TextContext &context) {
     // end no line: only the text's own end does.
     for (std::size_t i = 0; i < size; ++i) {
       const auto byte = static_cast<unsigned char>(context.text[i]);
-      if (byte != '\t' && (byte < kFirstPrintable || byte == kDeleteByte)) {
+      if (IsAreaControlByte(byte)) {
         context.breaks[i] = LineBreak::kNone;
       }
     }

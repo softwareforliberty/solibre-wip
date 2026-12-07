@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "drawing/glyphs.h"
@@ -85,6 +86,13 @@ class AreaLayout {
                               std::size_t end, std::size_t inserted,
                               double offset);
 
+  /// The span that holds `byte`: `[start, end)` of the text laid out as one,
+  /// which is the paragraph, its line break left out, or for a paragraph over
+  /// 16 KiB the text from one anchor to the next (the spec's Anchor). It
+  /// depends only on the text.
+  [[nodiscard]] std::pair<std::size_t, std::size_t> SpanOf(
+      const scene::TextRope &text, std::size_t byte);
+
   /// How many paragraphs are laid out.
   [[nodiscard]] std::size_t LaidCount() const { return items_.size(); }
 
@@ -108,9 +116,23 @@ class AreaLayout {
   /// The paragraph that holds content height `y`.
   [[nodiscard]] std::size_t ParagraphAt(const scene::TextRope &text,
                                         double y) const;
-  /// The laid out paragraph that starts at `start`, laying it if need be.
-  Item &Laid(const scene::TextRope &text, std::size_t paragraph);
-  void Forget(std::map<std::size_t, Item>::iterator item);
+  /// The span `[start, end)` laid out, laying it if need be.
+  Item &Laid(const scene::TextRope &text, std::size_t start, std::size_t end);
+  /// The span that holds content height `y` in paragraph `paragraph`: the
+  /// whole paragraph, or in a long one the laid spans' own heights and the
+  /// others' estimates walked from its start.
+  [[nodiscard]] std::pair<std::size_t, std::size_t> SpanAt(
+      const scene::TextRope &text, std::size_t paragraph, double y);
+  /// The anchor of the `multiple`th 8 KiB of the paragraph of `length` bytes
+  /// from `start`, as bytes from its start.
+  [[nodiscard]] std::optional<std::size_t> AnchorOf(const scene::TextRope &text,
+                                                    std::size_t start,
+                                                    std::size_t length,
+                                                    std::size_t multiple);
+  /// The base direction a long paragraph's spans take: that of its first
+  /// strong character in its first 8 KiB.
+  [[nodiscard]] BaseDirection BaseOf(const scene::TextRope &text,
+                                     std::size_t start, std::size_t length);
   /// Drops the paragraphs past the limit, the least recently used first, but
   /// those starting in `keep`; the correction of those above `top` is the
   /// result.
@@ -124,6 +146,10 @@ class AreaLayout {
   double line_height_;
   double chars_per_line_;
   std::map<std::size_t, Item> items_;
+  /// Anchors found, by paragraph start and multiple, which an edit or a new
+  /// text forgets.
+  std::map<std::pair<std::size_t, std::size_t>, std::optional<std::size_t>>
+      anchors_;
   std::uint64_t clock_ = 0;
   /// The size and line breaks of the text as last read, for what an edit
   /// changes of the estimate.

@@ -44,6 +44,14 @@ struct TextSpec {
 /// area's paragraph (text-editor R2, R3).
 enum class TextMode : std::uint8_t { kText, kArea };
 
+/// Whether a byte is a control a text area draws as U+FFFD (R3): a C0 control
+/// but the tab, or U+007F.
+[[nodiscard]] constexpr bool IsAreaControlByte(unsigned char byte) {
+  constexpr unsigned char kFirstPrintableByte = 0x20;
+  constexpr unsigned char kDeleteControl = 0x7F;
+  return byte != '\t' && (byte < kFirstPrintableByte || byte == kDeleteControl);
+}
+
 /// A shaped run placed on a line, `x` device pixels from the line's left.
 struct PlacedRun {
   double x = 0;
