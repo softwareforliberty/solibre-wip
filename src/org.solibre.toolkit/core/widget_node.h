@@ -9,6 +9,9 @@
 #include <optional>
 #include <string>
 
+#include <solibre/toolkit/types.h>
+
+#include "area_copy.h"
 #include "events.h"
 #include "node_state.h"
 #include "protocol/app.h"
@@ -59,6 +62,15 @@ class WidgetNode final : public NodeEvents {
   void OnHovered(std::function<void(bool)> handler);
   /// Runs the hover handler.
   void Hovered(bool inside) override;
+  /// Sets what runs after each edit the worker made to a text area, which the
+  /// area's copy already holds.
+  void OnAreaEdited(std::function<void(const AppliedEdit &)> handler);
+  /// Sets what runs when the worker refuses a text area's set.
+  void OnAreaRefused(std::function<void(AreaRefusal)> handler);
+  /// Runs the area edit handler.
+  void AreaEdited(const AppliedEdit &edit) override;
+  /// Runs the area refusal handler.
+  void AreaRefused(AreaRefusal reason) override;
 
  private:
   NodeState state_;
@@ -67,6 +79,8 @@ class WidgetNode final : public NodeEvents {
   std::function<void()> on_submitted_;
   std::function<void(const RowsChange &)> on_rows_wanted_;
   std::function<void(bool)> on_hovered_;
+  std::function<void(const AppliedEdit &)> on_area_edited_;
+  std::function<void(AreaRefusal)> on_area_refused_;
 };
 
 }  // namespace solibre::toolkit::detail

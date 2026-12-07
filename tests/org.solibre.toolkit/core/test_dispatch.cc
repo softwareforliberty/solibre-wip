@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R35, R42, R47, R57
+// Covers: toolkit-demo R35, R42, R47, R57, text-editor R10, R12
 //
 // Each worker message reaches the events of the node or the window it names:
 // a region, an edit (accepted or amended with its serial), a submit, the rows
@@ -11,6 +11,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../support/check.h"
@@ -29,6 +30,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
+using solibre::toolkit::AreaRefusal;
 using solibre::toolkit::Key;
 using solibre::toolkit::Size;
 // jscpd:ignore-start (each file names the symbols it uses)
@@ -42,6 +44,7 @@ using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
+using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
@@ -57,7 +60,8 @@ struct Fixture {
                     &window_events, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   std::set<std::uint32_t> closing;
-  Dispatch dispatch{windows, closing};
+  FakeTextMemory memory;
+  Dispatch dispatch{windows, closing, memory};
   FakeNodeEvents events;
   std::unique_ptr<NodeState> node;
 
@@ -75,7 +79,8 @@ struct Bare {
                     nullptr, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   std::set<std::uint32_t> closing;
-  Dispatch dispatch{windows, closing};
+  FakeTextMemory memory;
+  Dispatch dispatch{windows, closing, memory};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -360,6 +365,132 @@ void TestTheSessionsOwnMessagesAreLeftAlone() {
   Expect(fixture.closing.empty());
 }
 
+std::string AreaText(const Fixture &fixture) {
+  const auto &body = fixture.node->Area()->Body();
+  return body->Copy(0, body->Size()).value();
+}
+
+app::AreaEdited AreaEdit(const Fixture &fixture, std::uint32_t serial,
+                         std::uint64_t start, std::uint64_t end,
+                         std::string text) {
+  app::AreaEdited edited;
+  edited.window = 1;
+  edited.node = fixture.node->Id();
+  edited.serial = serial;
+  edited.start = start;
+  edited.end = end;
+  edited.text = std::move(text);
+  return edited;
+}
+
+void TestAnAreaEditFollowsTheCopyBeforeTheAppHearsOfIt() {
+  Fixture fixture(Kind::kTextArea);
+
+  Expect(fixture.dispatch.Handle(
+      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "hello"))));
+  Expect(fixture.dispatch.Handle(
+      app::FromWorker(AreaEdit(fixture, 2, 1, 3, "ipp"))));
+
+  Expect(AreaText(fixture) == "hipplo");
+  Expect(fixture.node->Area()->Serial() == 2);
+  Expect(fixture.events.area_edits.size() == 2);
+  const auto &second = fixture.events.area_edits.at(1);
+  Expect(second.start == 1 && second.end == 3);
+  Expect(second.inserted->Copy(0, 3).value() == "ipp");
+}
+
+void TestAnAreaEditFromAMemfdIsMappedThroughTheMemory() {
+  Fixture fixture(Kind::kTextArea);
+  app::AreaEdited edited = AreaEdit(fixture, 1, 0, 0, "");
+  edited.text_memfd = fixture.memory.Provide("from the memfd");
+
+  Expect(fixture.dispatch.Handle(app::FromWorker(std::move(edited))));
+
+  Expect(AreaText(fixture) == "from the memfd");
+  Expect(fixture.memory.maps == 1);
+}
+
+void TestAnAreaEditTheCopyCannotHoldIsReportedAndChangesNothing() {
+  Fixture fixture(Kind::kTextArea);
+  Expect(fixture.dispatch.Handle(
+      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "kept"))));
+  app::AreaEdited edited = AreaEdit(fixture, 2, 0, 4, "");
+  edited.text_memfd = fixture.memory.Provide("replacement");
+  fixture.memory.fail_map = true;
+
+  Expect(!fixture.dispatch.Handle(app::FromWorker(std::move(edited))));
+
+  Expect(AreaText(fixture) == "kept");
+  Expect(fixture.events.area_edits.size() == 1);
+}
+
+void TestAnAreaEditForANodeThatIsNoAreaIsIgnored() {
+  Fixture fixture(Kind::kField);
+
+  Expect(fixture.dispatch.Handle(
+      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "x"))));
+  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
+  fixture.dispatch.Handle(
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kStale});
+
+  Expect(fixture.events.area_edits.empty());
+  Expect(fixture.events.area_refusals.empty());
+}
+
+void TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler() {
+  Fixture fixture(Kind::kTextArea);
+  Expect(fixture.node->Area()->Set("the set text", fixture.memory).has_value());
+  Expect(fixture.node->Area()->TakeToSend().has_value());
+
+  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
+
+  Expect(AreaText(fixture) == "the set text");
+  Expect(fixture.events.area_edits.empty());
+  Expect(fixture.events.area_refusals.empty());
+}
+
+void TestARefusedSetKeepsTheCopyAndTellsTheAppWhy() {
+  Fixture fixture(Kind::kTextArea);
+  Expect(fixture.dispatch.Handle(
+      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "old"))));
+  Expect(fixture.node->Area()->Set("new", fixture.memory).has_value());
+  Expect(fixture.node->Area()->TakeToSend().has_value());
+
+  fixture.dispatch.Handle(
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kStale});
+
+  Expect(AreaText(fixture) == "old");
+  Expect(fixture.events.area_refusals.size() == 1);
+  Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kStale);
+}
+
+void TestAnAnswerNoSetWaitsForTellsTheAppNothing() {
+  Fixture fixture(Kind::kTextArea);
+
+  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
+  fixture.dispatch.Handle(
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
+
+  Expect(fixture.events.area_refusals.empty());
+  Expect(AreaText(fixture).empty());
+}
+
+void TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet() {
+  Fixture fixture(Kind::kTextArea);
+  Expect(fixture.node->Area()->Set("first", fixture.memory).has_value());
+  Expect(fixture.node->Area()->TakeToSend().has_value());
+  Expect(fixture.node->Area()->Set("second", fixture.memory).has_value());
+
+  fixture.dispatch.Handle(
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
+
+  Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kNoMemory);
+  const auto out = fixture.model.Flush();
+  Expect(out.size() == 1);
+  Expect(Is<app::SetAreaTextOut>(out.at(0)));
+  Expect(As<app::SetAreaTextOut>(out.at(0)).text.bytes == 6);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -388,5 +519,13 @@ int main() {
   TestAKeyAndAFocusReachTheWindowTheyName();
   TestAWindowWithNoEventsHearsNoKeyOrFocus();
   TestTheSessionsOwnMessagesAreLeftAlone();
+  TestAnAreaEditFollowsTheCopyBeforeTheAppHearsOfIt();
+  TestAnAreaEditFromAMemfdIsMappedThroughTheMemory();
+  TestAnAreaEditTheCopyCannotHoldIsReportedAndChangesNothing();
+  TestAnAreaEditForANodeThatIsNoAreaIsIgnored();
+  TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler();
+  TestARefusedSetKeepsTheCopyAndTellsTheAppWhy();
+  TestAnAnswerNoSetWaitsForTellsTheAppNothing();
+  TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet();
   return check_status();
 }

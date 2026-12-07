@@ -6,6 +6,9 @@
 #include <string>
 #include <utility>
 
+#include <solibre/toolkit/types.h>
+
+#include "area_copy.h"
 #include "node_state.h"
 #include "protocol/app.h"
 #include "rows.h"
@@ -87,6 +90,31 @@ void WidgetNode::Hovered(bool inside) {
   }
   const auto handler = on_hovered_;
   handler(inside);
+}
+
+void WidgetNode::OnAreaEdited(
+    std::function<void(const AppliedEdit &)> handler) {
+  on_area_edited_ = std::move(handler);
+}
+
+void WidgetNode::OnAreaRefused(std::function<void(AreaRefusal)> handler) {
+  on_area_refused_ = std::move(handler);
+}
+
+void WidgetNode::AreaEdited(const AppliedEdit &edit) {
+  if (!on_area_edited_) {
+    return;
+  }
+  const auto handler = on_area_edited_;
+  handler(edit);
+}
+
+void WidgetNode::AreaRefused(AreaRefusal reason) {
+  if (!on_area_refused_) {
+    return;
+  }
+  const auto handler = on_area_refused_;
+  handler(reason);
 }
 
 }  // namespace solibre::toolkit::detail

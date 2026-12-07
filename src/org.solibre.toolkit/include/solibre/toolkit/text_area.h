@@ -4,7 +4,9 @@
 #define SOLIBRE_TOOLKIT_TEXT_AREA_H_
 
 // jscpd:ignore-start (each header names what it uses)
+#include <cstddef>
 #include <expected>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -54,6 +56,16 @@ class SOLIBRE_TOOLKIT_EXPORT TextArea final : public Widget {
   [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets the space kept round the text, on every side.
   [[nodiscard]] std::expected<void, Error> SetPadding(const Metric &all);
+  /// Sets what runs, on the thread of the event loop, once for each edit the
+  /// worker made to the text, after `Text()` follows it: the bytes
+  /// `[start, end)` of the text before the edit were replaced by `inserted`.
+  void OnEdited(std::function<void(std::size_t start, std::size_t end,
+                                   const AreaText &inserted)>
+                    handler);
+  /// Sets what runs, on the thread of the event loop, when the worker refuses
+  /// a text `SetText` gave, which leaves `Text()` as it was: `kStale` when an
+  /// edit came first, `kNoMemory` when the worker could not hold the text.
+  void OnRefused(std::function<void(AreaRefusal reason)> handler);
 
  private:
   Application *application_;

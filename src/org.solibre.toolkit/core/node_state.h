@@ -214,7 +214,8 @@ class NodeState {
   void AreaSetQueued();
   /// The worker answered the outstanding set of the text area's text, as
   /// `AreaCopy::Answered` says, and a set that waited is queued to go next.
-  void AnswerArea(std::optional<AreaRefusal> refusal);
+  /// False when no set was outstanding.
+  bool AnswerArea(std::optional<AreaRefusal> refusal);
 
   /// Sets a field to `text`, an amendment of the latest edit, which is sent
   /// with that edit's serial. False, and nothing changes, when the text breaks

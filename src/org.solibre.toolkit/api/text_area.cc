@@ -1,6 +1,8 @@
 #include <solibre/toolkit/text_area.h>
 
+#include <cstddef>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -13,6 +15,7 @@
 #include <solibre/toolkit/widget.h>
 
 #include "area_text_access.h"
+#include "core/area_copy.h"
 #include "core/edits.h"
 #include "core/looks.h"
 #include "core/node_state.h"
@@ -63,6 +66,18 @@ std::expected<void, Error> TextArea::SetEnabled(bool enabled) {
 
 std::expected<void, Error> TextArea::SetPadding(const Metric &all) {
   return detail::edit::SetPadding(Node().State(), all, all, all, all);
+}
+
+void TextArea::OnEdited(
+    std::function<void(std::size_t, std::size_t, const AreaText &)> handler) {
+  Node().OnAreaEdited([handler = std::move(handler)](
+                          const detail::AppliedEdit &edit) {
+    handler(edit.start, edit.end, detail::AreaTextAccess::Make(edit.inserted));
+  });
+}
+
+void TextArea::OnRefused(std::function<void(AreaRefusal)> handler) {
+  Node().OnAreaRefused(std::move(handler));
 }
 
 }  // namespace solibre::toolkit

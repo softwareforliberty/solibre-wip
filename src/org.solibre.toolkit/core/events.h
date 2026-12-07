@@ -10,6 +10,7 @@
 
 #include <solibre/toolkit/types.h>
 
+#include "area_copy.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
@@ -45,6 +46,13 @@ class NodeEvents {
   /// The pointer came onto a button that asked for it (`inside` true) or left
   /// it (desktop R26).
   virtual void Hovered(bool inside) = 0;
+
+  /// An `area-edited` was applied to a text area's copy, which already holds
+  /// the edit (text-editor R12).
+  virtual void AreaEdited(const AppliedEdit &edit) = 0;
+
+  /// The worker refused the text area's set, which left its text as it was.
+  virtual void AreaRefused(AreaRefusal reason) = 0;
 };
 
 /// What the worker tells a window.

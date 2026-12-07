@@ -49,7 +49,7 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       app_(&app),
       timers_(platform.Time()),
       posts_(platform.Wakeup()),
-      dispatch_(windows_, closing_),
+      dispatch_(windows_, closing_, platform.Text()),
       requests_(changes_) {}
 
 void ToolkitCore::Register(WindowModel &model) {
@@ -214,8 +214,9 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     app_->OnSettings();
   } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
     app_->Picked(picked->item);
-  } else if (!desktop_.Handle(message)) {
-    dispatch_.Handle(message);
+  } else if (!desktop_.Handle(message) && !dispatch_.Handle(message)) {
+    // An edit of a text area the copy cannot hold (text-editor R12).
+    Fail("out of memory");
   }
 }
 

@@ -300,10 +300,14 @@ void NodeState::AreaSetQueued() {
   }
 }
 
-void NodeState::AnswerArea(std::optional<AreaRefusal> refusal) {
-  if (area_ && area_->Answered(refusal) && area_->HasUnsent()) {
+bool NodeState::AnswerArea(std::optional<AreaRefusal> refusal) {
+  if (!area_ || !area_->Answered(refusal)) {
+    return false;
+  }
+  if (area_->HasUnsent()) {
     AreaSetQueued();
   }
+  return true;
 }
 
 bool NodeState::Amend(const std::string &text) {

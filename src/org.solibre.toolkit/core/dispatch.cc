@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <variant>
 
@@ -15,8 +16,10 @@
 
 namespace solibre::toolkit::detail {
 
-void Dispatch::Handle(const display::protocol::app::FromWorker &message) {
+bool Dispatch::Handle(const display::protocol::app::FromWorker &message) {
+  held_ = true;
   std::visit([this](const auto &one) { On(one); }, message);
+  return held_;
 }
 
 WindowModel *Dispatch::FindWindow(std::uint32_t window) const {
@@ -115,6 +118,40 @@ void Dispatch::On(const display::protocol::app::Focus &focus) {
   const WindowModel *window = FindWindow(focus.window);
   if (window != nullptr && window->Events() != nullptr) {
     window->Events()->Focused(focus.focused);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::AreaEdited &edited) {
+  NodeState *node = FindNode(edited.window, edited.node);
+  if (node == nullptr || node->Area() == nullptr) {
+    return;
+  }
+  // The copy follows the edit first, so the app's callback reads it.
+  const auto applied = node->Area()->Apply(edited, *memory_);
+  if (!applied) {
+    held_ = false;
+    return;
+  }
+  node->Events()->AreaEdited(*applied);
+}
+
+void Dispatch::On(const display::protocol::app::AreaSet &set) {
+  if (NodeState *node = FindNode(set.window, set.node)) {
+    node->AnswerArea(std::nullopt);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
+  NodeState *node = FindNode(refused.window, refused.node);
+  if (node == nullptr) {
+    return;
+  }
+  const AreaRefusal reason =
+      refused.reason == display::protocol::app::AreaRefusal::kStale
+          ? AreaRefusal::kStale
+          : AreaRefusal::kNoMemory;
+  if (node->AnswerArea(reason)) {
+    node->Events()->AreaRefused(reason);
   }
 }
 

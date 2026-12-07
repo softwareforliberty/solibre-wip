@@ -24,6 +24,7 @@
 #include "../../support/cxx/expect.h"
 #include "../fake_platform.h"
 #include "../support.h"
+#include "core/area_copy.h"
 #include "core/events.h"
 #include "core/node_state.h"
 #include "core/ports.h"
@@ -51,6 +52,7 @@ using solibre::toolkit::detail::ToolkitCore;
 using solibre::toolkit::detail::WindowKind;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
+using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Handshake;
@@ -398,6 +400,9 @@ class QuietEvents : public solibre::toolkit::detail::NodeEvents {
   void RowsWanted(
       const solibre::toolkit::detail::RowsChange & /*change*/) override {}
   void Hovered(bool /*inside*/) override {}
+  void AreaEdited(
+      const solibre::toolkit::detail::AppliedEdit & /*edit*/) override {}
+  void AreaRefused(solibre::toolkit::AreaRefusal /*reason*/) override {}
 };
 
 // A node's events that note how many pongs had been sent when each message
@@ -414,6 +419,37 @@ class PongWatcher final : public QuietEvents {
  private:
   const FakePlatform *platform_;
 };
+
+// Covers: text-editor R12: an `area-edited` the toolkit cannot hold ends `Run`
+// with `out of memory`, and one it can hold changes the copy.
+void TestAnAreaEditTheToolkitCannotHoldEndsTheLoopWithOutOfMemory() {
+  Loop loop;
+  Win win(loop.core);
+  FakeNodeEvents events;
+  const auto area = std::make_unique<solibre::toolkit::detail::NodeState>(
+      Kind::kTextArea, Properties{}, &events);
+  Expect(win.model.Root().Adopt(*area).has_value());
+  (void)loop.Connect();
+  app::AreaEdited held;
+  held.window = win.model.Id();
+  held.node = area->Id();
+  held.serial = 1;
+  held.text = "kept";
+  Expect(!loop.core.Turn(Messages(std::move(held))).has_value());
+  Expect(area->Area()->Serial() == 1);
+  app::AreaEdited lost;
+  lost.window = win.model.Id();
+  lost.node = area->Id();
+  lost.serial = 2;
+  lost.text_memfd = loop.platform.text.Provide("lost");
+  loop.platform.text.fail_map = true;
+
+  const auto status = loop.core.Turn(Messages(std::move(lost)));
+
+  Expect(status == 1);
+  Expect(loop.core.Failure() == "out of memory");
+  Expect(area->Area()->Serial() == 1);
+}
 
 void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
   Loop loop;
@@ -957,6 +993,7 @@ int main() {
   TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
   TestAHelloNoVersionAgreesWithEndsTheLoop();
+  TestAnAreaEditTheToolkitCannotHoldEndsTheLoopWithOutOfMemory();
   TestTheFirstTransactionIsHeldUntilTheSession();
   TestChangesAfterTheSessionAreOneTransactionWithOneCommit();
   TestATurnWithNothingChangedSendsNothing();

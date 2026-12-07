@@ -1,4 +1,4 @@
-// Covers: text-editor R4, R10, R12
+// Covers: text-editor R4, R10, R12, R39
 //
 // A text area through the public API over a fake platform: its default look
 // and role, the setters, and `SetText`, which checks the text once, seals it
@@ -6,8 +6,12 @@
 // is answered.
 #include "solibre/toolkit/text_area.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
@@ -25,12 +29,15 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
+using solibre::toolkit::AreaRefusal;
+using solibre::toolkit::AreaText;
 using solibre::toolkit::Error;
 using solibre::toolkit::Metric;
 using solibre::toolkit::TextArea;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 
 void TestATextAreaStartsWithTheDefaultLookAndRole() {
@@ -174,6 +181,135 @@ void TestASetWaitsWhileAnEarlierOneIsNotAnswered() {
   Expect(SentOf<app::SetAreaTextOut>(harness.Platform()).size() == 1);
 }
 
+// An `area-edited` for the first node of the window, of the text area.
+app::AreaEdited Edited(std::uint32_t serial, std::uint64_t start,
+                       std::uint64_t end, std::string text) {
+  app::AreaEdited edited;
+  edited.window = 1;
+  edited.node = 1;
+  edited.serial = serial;
+  edited.start = start;
+  edited.end = end;
+  edited.text = std::move(text);
+  return edited;
+}
+
+std::string Joined(const AreaText &text) {
+  return text.Copy(0, text.Size()).value();
+}
+
+void TestEachAreaEditFollowsTheCopyAndCallsOnEditedOnce() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  struct Heard {
+    std::size_t start;
+    std::size_t end;
+    std::string inserted;
+    std::string text_then;
+  };
+  std::vector<Heard> heard;
+  area.OnEdited([&](std::size_t start, std::size_t end, const AreaText &text) {
+    heard.push_back({start, end, Joined(text), Joined(area.Text())});
+  });
+
+  Expect(harness.Run({Messages(Edited(1, 0, 0, "hello")),
+                      Messages(Edited(2, 1, 3, "ipp"))}) == 1);
+
+  Expect(heard.size() == 2);
+  Expect(heard.at(0).start == 0 && heard.at(0).end == 0);
+  Expect(heard.at(0).inserted == "hello" && heard.at(0).text_then == "hello");
+  Expect(heard.at(1).start == 1 && heard.at(1).end == 3);
+  Expect(heard.at(1).inserted == "ipp" && heard.at(1).text_then == "hipplo");
+  Expect(Joined(area.Text()) == "hipplo");
+}
+
+void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  int edits = 0;
+  area.OnEdited(
+      [&edits](std::size_t, std::size_t, const AreaText &) { ++edits; });
+  const auto set = area.SetText("the set text");
+  Expect(set.has_value());
+
+  Expect(harness.Run({Messages(app::AreaSet{1, 1})}) == 1);
+
+  Expect(area.Text() == *set);
+  Expect(Joined(area.Text()) == "the set text");
+  Expect(edits == 0);
+}
+
+void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::vector<AreaRefusal> refused;
+  area.OnRefused([&refused](AreaRefusal reason) { refused.push_back(reason); });
+  Expect(area.SetText("never held").has_value());
+
+  Expect(harness.Run({Messages(Edited(1, 0, 0, "mine")),
+                      Messages(app::AreaRefused{
+                          1, 1, app::AreaRefusal::kStale})}) == 1);
+
+  Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kStale);
+  Expect(Joined(area.Text()) == "mine");
+}
+
+void TestAMemoryRefusalIsNoMemory() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::vector<AreaRefusal> refused;
+  area.OnRefused([&refused](AreaRefusal reason) { refused.push_back(reason); });
+  Expect(area.SetText("too big").has_value());
+
+  Expect(harness.Run({Messages(
+             app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) == 1);
+
+  Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kNoMemory);
+}
+
+void TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  Expect(area.SetText("first").has_value());
+  harness.App().Post([&area] { Expect(area.SetText("second").has_value()); });
+
+  Expect(harness.Run({Messages(Edited(7, 0, 0, "typed")),
+                      Messages(app::AreaSet{1, 1})}) == 1);
+
+  const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
+  Expect(sent.size() == 2);
+  Expect(sent.at(0).seen == 0 && sent.at(0).text.bytes == 5);
+  Expect(sent.at(1).seen == 7 && sent.at(1).text.bytes == 6);
+}
+
+void TestAnEditInsertedFromAMemfdIsReadWithoutCopying() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::string heard;
+  area.OnEdited([&heard](std::size_t, std::size_t, const AreaText &text) {
+    heard = Joined(text);
+  });
+  app::AreaEdited edited = Edited(1, 0, 0, "");
+  edited.text_memfd = harness.Platform().text.Provide("a long insertion");
+
+  Expect(harness.Run({Messages(std::move(edited))}) == 1);
+
+  Expect(heard == "a long insertion");
+  Expect(Joined(area.Text()) == "a long insertion");
+}
+
+void TestAnEditTheToolkitCannotHoldEndsRunWithOutOfMemory() {
+  Harness harness;
+  (void)ContentOf<TextArea>(harness, harness.App());
+  app::AreaEdited edited = Edited(1, 0, 0, "");
+  edited.text_memfd = harness.Platform().text.Provide("lost");
+  harness.Platform().text.fail_map = true;
+
+  Expect(harness.Run({Messages(std::move(edited))}) == 1);
+
+  Expect(harness.App().LastFailure() == "out of memory");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -189,5 +325,12 @@ int main() {
   TestSetTextBeforeTheApplicationIsConnectedIsNotConnected();
   TestOnlyTheNewestSetOfATurnIsSent();
   TestASetWaitsWhileAnEarlierOneIsNotAnswered();
+  TestEachAreaEditFollowsTheCopyAndCallsOnEditedOnce();
+  TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled();
+  TestARefusedSetCallsOnRefusedAndKeepsTheText();
+  TestAMemoryRefusalIsNoMemory();
+  TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit();
+  TestAnEditInsertedFromAMemfdIsReadWithoutCopying();
+  TestAnEditTheToolkitCannotHoldEndsRunWithOutOfMemory();
   return check_status();
 }

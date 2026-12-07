@@ -18,6 +18,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/area_copy.h"
 #include "core/events.h"
 #include "core/node_state.h"
 #include "core/ports.h"
@@ -217,6 +218,16 @@ class FakeNodeEvents final : public detail::NodeEvents {
     wanted.push_back(change);
   }
   void Hovered(bool inside) override { hovers.push_back(inside); }
+  void AreaEdited(const detail::AppliedEdit &edit) override {
+    area_edits.push_back(edit);
+  }
+  void AreaRefused(AreaRefusal reason) override {
+    area_refusals.push_back(reason);
+  }
+
+  /// The edits of a text area, as applied, and the sets refused.
+  std::vector<detail::AppliedEdit> area_edits;
+  std::vector<AreaRefusal> area_refusals;
 
   std::vector<bool> hovers;
   std::optional<std::string> amended;

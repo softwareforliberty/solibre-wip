@@ -10,6 +10,7 @@
 #include <set>
 
 #include "node_state.h"
+#include "ports.h"
 #include "protocol/app.h"
 #include "window_model.h"
 
@@ -21,13 +22,17 @@ using WindowMap = std::map<std::uint32_t, WindowModel *>;
 class Dispatch {
  public:
   /// A dispatch over `windows` that puts into `closing` each window whose
-  /// close the app allows. Both outlive it.
-  Dispatch(const WindowMap &windows, std::set<std::uint32_t> &closing)
-      : windows_(&windows), closing_(&closing) {}
+  /// close the app allows, and maps the memory of text areas' edits through
+  /// `memory`. All three outlive it.
+  Dispatch(const WindowMap &windows, std::set<std::uint32_t> &closing,
+           TextMemory &memory)
+      : windows_(&windows), closing_(&closing), memory_(&memory) {}
 
   /// Gives `message` to the events it names; a message that names nothing the
-  /// toolkit holds, or that is not one of these, changes nothing.
-  void Handle(const display::protocol::app::FromWorker &message);
+  /// toolkit holds, or that is not one of these, changes nothing. False when
+  /// the toolkit could not hold a text area's edit, which it left out of its
+  /// copy.
+  bool Handle(const display::protocol::app::FromWorker &message);
 
  private:
   [[nodiscard]] WindowModel *FindWindow(std::uint32_t window) const;
@@ -44,11 +49,18 @@ class Dispatch {
   void On(const display::protocol::app::Hovered &hovered);
   void On(const display::protocol::app::Key &key);
   void On(const display::protocol::app::Focus &focus);
+  void On(const display::protocol::app::AreaEdited &edited);
+  void On(const display::protocol::app::AreaSet &set);
+  void On(const display::protocol::app::AreaRefused &refused);
   template <typename Other>
   void On(const Other & /*message*/) {}
 
   const WindowMap *windows_;
   std::set<std::uint32_t> *closing_;
+  TextMemory *memory_;
+  // Whether the message just handled was held: false for an edit that could
+  // not be.
+  bool held_ = true;
 };
 
 }  // namespace solibre::toolkit::detail
