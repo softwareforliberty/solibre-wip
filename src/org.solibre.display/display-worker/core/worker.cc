@@ -378,6 +378,19 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       ToApp(app::Edited{window, change.node, *serial, change.text});
     }
   }
+  // An area's edit is written into the trees, which give its serial, and
+  // then sent in order, or kept in groups (R9).
+  for (const AreaChangeOf &made : scene.TakeAreaChanges()) {
+    const auto serial =
+        trees_.ApplyAreaEdit(window, made.node, made.change.text);
+    if (!serial) {
+      continue;
+    }
+    scene.AreaEdited(made.node, made.change, output_->Now(), Styled());
+    if (!app_gone_) {
+      outbox_.SendAreaEdit(window, made.node, *serial, made.change);
+    }
+  }
   for (const app::Region &event : scene.TakeEvents()) {
     if (!app_gone_) {
       ToApp(event);
@@ -853,6 +866,7 @@ void Worker::Flush() {
 std::optional<std::int64_t> Worker::NextDeadline() {
   // The outstanding ping's 5 seconds are the one timer an idle worker has.
   std::optional<std::int64_t> deadline = Earlier(pings_.Deadline(), menus_due_);
+  deadline = Earlier(deadline, outbox_.RetryDue());
   if (Handshaking() || layouter_ == nullptr) {
     return deadline;
   }
@@ -888,6 +902,7 @@ void Worker::OnTime() {
   if (menus_due_ && *menus_due_ <= output_->Now()) {
     SendMenus();
   }
+  outbox_.OnTime();
   for (auto &entry : shown_) {
     entry.second.scene.OnTime(output_->Now());
   }
@@ -895,7 +910,7 @@ void Worker::OnTime() {
   EndEvent();
 }
 
-Styling Worker::Styled() { return {&theme_, layouter_.get()}; }
+Styling Worker::Styled() { return {&theme_, layouter_.get(), text_}; }
 
 // The theme or the scale changed: every window is laid out again.
 void Worker::Restyle() {

@@ -65,6 +65,15 @@ class Scroller {
   /// on within the new range.
   void SetExtent(double node_height, double content_height, std::int64_t now);
 
+  /// Scrolls the content by `units` at once, within the range (a text area's
+  /// auto-scroll while a press is held outside it).
+  void ScrollBy(double units, std::int64_t now);
+
+  /// The content above what is shown changed height by `units` (text-editor
+  /// R45): the offset, and the target of an ease or a glide under way, move
+  /// with it, so the shown text stays put, whatever the range allows now.
+  void Shift(double units, std::int64_t now);
+
   /// The theme's durations.
   void SetTiming(const ScrollTiming &timing);
 

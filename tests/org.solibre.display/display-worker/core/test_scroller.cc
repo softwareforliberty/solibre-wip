@@ -106,6 +106,38 @@ void TestTheOffsetStartsAtZeroAndTheMaximumIsTheContentLessTheNode() {
   Expect(Over(100, 100).MaxOffset() == 0);
 }
 
+// Covers: text-editor R45: a text area moves the offset with the text above
+// the shown lines, so the shown text stays where it is.
+void TestShiftMovesTheOffsetAtOnceAndNeverBelowZero() {
+  Scroller scroller = Over(100, 1000);
+  scroller.ScrollBy(300, Ms(10));
+  Expect(Near(scroller.Offset(Ms(10)), 300));
+  scroller.Shift(30, Ms(20));
+  Expect(Near(scroller.Offset(Ms(20)), 330));
+  scroller.Shift(-30, Ms(30));
+  Expect(Near(scroller.Offset(Ms(30)), 300));
+  scroller.Shift(-400, Ms(40));
+  Expect(Near(scroller.Offset(Ms(40)), 0));
+}
+
+void TestShiftCarriesAnEaseToItsShiftedTarget() {
+  Scroller scroller = Over(100, 1000);
+  scroller.OnScroll(Source::kWheel, 120, false, Ms(1000));
+  scroller.Shift(100, Ms(1080));
+  Expect(Near(scroller.Offset(Ms(1160)), 148));
+  Expect(Near(scroller.Offset(Ms(5000)), 148));
+}
+
+void TestScrollByMovesTheContentAtOnceWithinTheRange() {
+  Scroller scroller = Over(100, 400);
+  scroller.ScrollBy(25, Ms(5));
+  Expect(Near(scroller.Offset(Ms(5)), 25));
+  scroller.ScrollBy(1000, Ms(6));
+  Expect(Near(scroller.Offset(Ms(6)), 300));
+  scroller.ScrollBy(-1000, Ms(7));
+  Expect(Near(scroller.Offset(Ms(7)), 0));
+}
+
 void TestANotchMovesTheContent48UnitsEasedOutOver160Milliseconds() {
   Scroller scroller = Over(100, 400);
   scroller.OnScroll(Source::kWheel, 120, false, Ms(1000));
@@ -831,5 +863,8 @@ int main() {
   TestTheSameExtentAgainChangesNothing();
   TestAnEaseCarriesOnWithinANewRange();
   TestAGlideCarriesOnWithinANewRange();
+  TestShiftMovesTheOffsetAtOnceAndNeverBelowZero();
+  TestShiftCarriesAnEaseToItsShiftedTarget();
+  TestScrollByMovesTheContentAtOnceWithinTheRange();
   return check_status();
 }

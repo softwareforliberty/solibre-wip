@@ -1389,7 +1389,10 @@ void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
 // A text area 5 in window 1, shown.
 void AddArea(Worker &worker) {
   Apply(worker, Added(5, app::NodeKind::kTextArea));
-  Apply(worker, Placed<app::SetTextArea>(5, 0, 0, 80, 40));
+  auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
+  area.font = "font.body";
+  area.enabled = true;
+  Apply(worker, area);
   Apply(worker, app::Commit{});
 }
 
@@ -1450,6 +1453,67 @@ void TestASetTheWorkerCannotMapIsAProblemOfTheApp() {
   const auto problem = rig.worker.OnApp(SetAreaTextOf(0));
   Expect(!problem.has_value());
   Expect(problem.error() == "not sealed");
+}
+
+// A shown text area 5, focused, and a log that starts anew.
+void FocusedArea(Rig &rig) {
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  LetTheBuffersGo(rig);
+  FocusAndForget(rig);
+}
+
+// Covers: text-editor R5, R9: typed text in a focused area is sent to the app
+// as an `area-edited` with the area's next serial, and no `key`.
+void TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited() {
+  Rig rig;
+  FocusedArea(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
+  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.output.Log().size() >= 2);
+  Expect(rig.output.Count("app area-edited 1 5 serial 1 [0,0) \"a\"") == 1);
+  Expect(rig.output.Count("app area-edited 1 5 serial 2 [1,1) \"b\"") == 1);
+}
+
+// Covers: text-editor R9, R11: edits go on while the connection is full, and
+// are sent in order when it can take them.
+void TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Index("app area-edited 1 5 serial 1") <
+         rig.output.Index("app area-edited 1 5 serial 2"));
+  Expect(rig.output.Count("app area-edited") == 2);
+}
+
+// Covers: text-editor R9: a seal that fails is tried again at the worker's
+// deadline.
+void TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  const std::string thirty_two(32, 'x');
+  for (int i = 0; i < 257; ++i) {
+    Expect(
+        rig.worker.OnCore(worker::Key{1, 0x78, thirty_two, true}).has_value());
+  }
+  rig.output.SetAppRoom(-1);
+  rig.output.FailSeals(12);
+  rig.output.ForgetLog();
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app area-edited") == 0);
+  const auto due = rig.worker.NextDeadline();
+  Expect(due.has_value());
+  rig.output.FailSeals(0);
+  rig.output.Advance(200'000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("app area-edited") >= 1);
 }
 
 void TestADestroyedWindowIsGoneAndItsBuffersAreDropped() {
@@ -2188,6 +2252,9 @@ int main() {
   TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp();
   TestASetOfBytesThatAreNoTextIsAProblemOfTheApp();
   TestASetTheWorkerCannotMapIsAProblemOfTheApp();
+  TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited();
+  TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder();
+  TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline();
   TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
   TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
   TestABufferThePortCannotMakeEndsTheWorker();

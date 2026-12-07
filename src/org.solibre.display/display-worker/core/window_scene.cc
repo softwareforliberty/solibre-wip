@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -12,9 +13,13 @@
 #include <vector>
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
+#include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "frame.h"
 
+#include "area_editor.h"
+#include "area_layout.h"
+#include "area_layout_lines.h"
 #include "field_editor.h"
 #include "interaction.h"
 #include "layout.h"
@@ -43,6 +48,8 @@ NodeState StateOf(const Tree &tree, NodeId id) {
     enabled = button->enabled;
   } else if (const auto *field = std::get_if<FieldProps>(&node->props)) {
     enabled = field->enabled;
+  } else if (const auto *area = std::get_if<AreaProps>(&node->props)) {
+    enabled = area->enabled;
   }
   return enabled ? NodeState::kEnabled : NodeState::kDisabled;
 }
@@ -170,6 +177,9 @@ void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
   for (const FieldEdit &edit : effects.edits) {
     EditField(edit, now, styling);
   }
+  for (const AreaEdit &edit : effects.area_edits) {
+    EditArea(edit, now, styling);
+  }
   Apply(effects, now);
 }
 
@@ -252,6 +262,31 @@ void WindowScene::OnTime(std::int64_t now) {
   for (auto &entry : scrollers_) {
     entry.second.OnTime(now);
   }
+  AutoScrollAreas(now);
+}
+
+// R6: a press held above or below an area scrolls it a line every 50 ms.
+void WindowScene::AutoScrollAreas(std::int64_t now) {
+  for (auto &[id, state] : areas_) {
+    const auto due = state.editor.NextDeadline();
+    const auto scroller = scrollers_.find(id);
+    const Node *node = tree_->Find(id);
+    const ResolvedNode *shown = ShownNode(shown_, id);
+    if (!due || *due > now || state.layout == nullptr ||
+        scroller == scrollers_.end() || node == nullptr || shown == nullptr) {
+      continue;
+    }
+    const auto &props = std::get<AreaProps>(node->props);
+    const double scale = state.scale;
+    const double height = state.view_height;
+    AreaLayoutLines lines(*state.layout, props.text);
+    const double offset = scroller->second.Offset(now) * scale;
+    if (const auto delta =
+            state.editor.AutoScroll(now, offset, height, lines)) {
+      scroller->second.ScrollBy(*delta / scale, now);
+    }
+    stale_ = true;
+  }
 }
 
 // Does what one event asked of the scroller of a node's scroll bar (R72,
@@ -319,6 +354,11 @@ std::optional<std::int64_t> WindowScene::NextDeadline(std::int64_t now) const {
       next = next ? std::min(*next, *due) : *due;
     }
   }
+  for (const auto &entry : areas_) {
+    if (const auto due = entry.second.editor.NextDeadline()) {
+      next = next ? std::min(*next, *due) : *due;
+    }
+  }
   return next;
 }
 
@@ -345,24 +385,35 @@ const FieldEditor *WindowScene::FocusedEditor() const {
 void WindowScene::NoteEvent(std::int64_t now, bool event) {
   std::optional<NodeId> field = interaction_.Focused();
   const FieldProps *props = nullptr;
+  const AreaProps *area = nullptr;
   if (field) {
     const Node *node = tree_->Find(*field);
     props = node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
+    area = node == nullptr ? nullptr : std::get_if<AreaProps>(&node->props);
   }
-  if (props == nullptr) {
+  if (props == nullptr && area == nullptr) {
     field.reset();
   }
   const bool keyboard = interaction_.KeyboardFocus();
-  if (field && keyboard && (field != blinking_ || !blinking_keyboard_)) {
+  const bool takes =
+      field && keyboard && (field != blinking_ || !blinking_keyboard_);
+  if (props != nullptr && takes) {
     EditorOf(*field, *props).TakeFocus(now);
-  } else if (field && event) {
+  } else if (props != nullptr && field && event) {
     EditorOf(*field, *props).Touch(now);
+  } else if (area != nullptr && takes) {
+    AreaOf(*field, *area).editor.TakeFocus(now);
+  } else if (area != nullptr && field && event) {
+    AreaOf(*field, *area).editor.Touch(now);
   }
   blinking_ = field;
   blinking_keyboard_ = keyboard;
 }
 
 std::optional<std::int64_t> WindowScene::NextBlink(std::int64_t now) const {
+  if (const AreaState *area = FocusedArea()) {
+    return area->editor.NextBlink(now, interaction_.KeyboardFocus());
+  }
   const FieldEditor *editor = FocusedEditor();
   if (editor == nullptr) {
     return std::nullopt;
@@ -371,6 +422,10 @@ std::optional<std::int64_t> WindowScene::NextBlink(std::int64_t now) const {
 }
 
 bool WindowScene::CaretDue(std::int64_t now) const {
+  if (const AreaState *area = FocusedArea()) {
+    return area->editor.CaretShown(now, interaction_.KeyboardFocus()) !=
+           caret_drawn_;
+  }
   const FieldEditor *editor = FocusedEditor();
   return editor != nullptr &&
          editor->CaretShown(now, interaction_.KeyboardFocus()) != caret_drawn_;
@@ -449,7 +504,8 @@ void WindowScene::TrackScrollers() {
   for (const NodeId id : tree_->Ids()) {
     const protocol::app::NodeKind kind = tree_->Find(id)->kind;
     if (kind == protocol::app::NodeKind::kScroll ||
-        kind == protocol::app::NodeKind::kList) {
+        kind == protocol::app::NodeKind::kList ||
+        kind == protocol::app::NodeKind::kTextArea) {
       const auto before = scrollers_.find(id);
       kept.emplace(id, before == scrollers_.end() ? Scroller{}
                                                   : std::move(before->second));
@@ -461,16 +517,263 @@ void WindowScene::TrackScrollers() {
   }
 }
 
-void WindowScene::UpdateScrollers(std::int64_t now, const Theme &theme) {
+void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
+  const Theme &theme = *styling.theme;
   const ScrollTiming timing{
       ResolveDuration(theme, scene::Quantity{"motion.scroll", 0}),
       ResolveDuration(theme, scene::Quantity{"motion.fade", 0})};
   for (auto &[id, scroller] : scrollers_) {
     scroller.SetTiming(timing);
     const std::optional<RectF> box = layout_.Box(id);
-    const std::optional<double> content = layout_.ContentHeight(id);
-    if (box && content) {
+    if (!box) {
+      continue;
+    }
+    const Node *node = tree_->Find(id);
+    const auto *area =
+        node == nullptr ? nullptr : std::get_if<AreaProps>(&node->props);
+    if (area != nullptr) {
+      if (styling.unicode != nullptr) {
+        const AreaGeometry geometry =
+            GeometryOf(*area, *box, theme, styling.text->Scale());
+        AreaState &state = AreaOf(id, *area);
+        LayoutOf(state, *area, geometry, styling);
+        UpdateAreaExtent(id, state, *area, geometry, box->height, now);
+      }
+    } else if (const std::optional<double> content =
+                   layout_.ContentHeight(id)) {
       scroller.SetExtent(box->height, *content, now);
+    }
+  }
+}
+
+// ----- Text areas (R2 to R10, R45).
+
+WindowScene::AreaState &WindowScene::AreaOf(NodeId id, const AreaProps &props) {
+  const auto [found, made] = areas_.try_emplace(id);
+  if (made) {
+    found->second.sets = props.sets;
+  }
+  return found->second;
+}
+
+WindowScene::AreaGeometry WindowScene::GeometryOf(const AreaProps &props,
+                                                  const RectF &box,
+                                                  const Theme &theme,
+                                                  double scale) {
+  const Container &container = props.container;
+  const double left = ResolveSpacing(theme, container.padding.left);
+  const double right = ResolveSpacing(theme, container.padding.right);
+  const double top = ResolveSpacing(theme, container.padding.top);
+  const double bottom = ResolveSpacing(theme, container.padding.bottom);
+  AreaGeometry geometry;
+  geometry.origin = {(box.x + left) * scale, (box.y + top) * scale};
+  geometry.inner_width = std::max(0.0, box.width - left - right) * scale;
+  geometry.inner_height = std::max(0.0, box.height - top - bottom) * scale;
+  geometry.padding = top + bottom;
+  geometry.scale = scale;
+  return geometry;
+}
+
+AreaLayout &WindowScene::LayoutOf(AreaState &state, const AreaProps &props,
+                                  const AreaGeometry &geometry,
+                                  const Styling &styling) {
+  const FontId font = ResolveFont(*styling.theme, props.font);
+  state.view_height = geometry.inner_height;
+  state.scale = geometry.scale;
+  if (state.layout == nullptr || state.font != font) {
+    state.layout = std::make_unique<AreaLayout>(*styling.text, *styling.unicode,
+                                                font, geometry.inner_width);
+    state.font = font;
+    state.width = geometry.inner_width;
+  } else if (state.width != geometry.inner_width) {
+    state.layout->SetWidth(geometry.inner_width);
+    state.width = geometry.inner_width;
+  }
+  return *state.layout;
+}
+
+void WindowScene::UpdateAreaExtent(NodeId id, AreaState &state,
+                                   const AreaProps &props,
+                                   const AreaGeometry &geometry,
+                                   double box_height, std::int64_t now) {
+  state.content = state.layout->ContentHeight(props.text) / geometry.scale +
+                  geometry.padding;
+  if (const auto scroller = scrollers_.find(id); scroller != scrollers_.end()) {
+    scroller->second.SetExtent(box_height, state.content, now);
+  }
+}
+
+void WindowScene::RevealCaret(NodeId id, AreaState &state,
+                              const AreaProps &props,
+                              const AreaGeometry &geometry, std::int64_t now) {
+  const auto scroller = scrollers_.find(id);
+  if (state.layout == nullptr || scroller == scrollers_.end()) {
+    return;
+  }
+  AreaLayoutLines lines(*state.layout, props.text);
+  const double offset = scroller->second.Offset(now) * geometry.scale;
+  if (const auto target =
+          state.editor.Reveal(offset, geometry.inner_height, lines)) {
+    scroller->second.ScrollBy((*target - offset) / geometry.scale, now);
+  }
+  stale_ = true;
+}
+
+void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
+                           const Styling &styling) {
+  const Node *node = tree_->Find(edit.node);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<AreaProps>(&node->props);
+  const ResolvedNode *shown = ShownNode(shown_, edit.node);
+  const auto scroller = scrollers_.find(edit.node);
+  if (props == nullptr || shown == nullptr || styling.unicode == nullptr ||
+      scroller == scrollers_.end()) {
+    return;
+  }
+  const AreaGeometry geometry =
+      GeometryOf(*props, shown->box, *styling.theme, shown_.scale);
+  AreaState &state = AreaOf(edit.node, *props);
+  AreaLayoutLines lines(LayoutOf(state, *props, geometry, styling),
+                        props->text);
+  const double offset = scroller->second.Offset(now) * geometry.scale;
+  const PointF at{edit.x - geometry.origin.x,
+                  edit.y - geometry.origin.y + offset};
+  std::optional<AreaChange> change;
+  switch (edit.kind) {
+    case AreaEdit::Kind::kKey:
+      change = state.editor.Key(edit.key, edit.shift, now, props->text, lines,
+                                geometry.inner_height);
+      break;
+    case AreaEdit::Kind::kInsert:
+      change = state.editor.Insert(edit.text, now, props->text);
+      break;
+    case AreaEdit::Kind::kPress:
+      state.editor.PressAt(at, edit.shift, static_cast<std::int64_t>(edit.time),
+                           geometry.scale, lines);
+      break;
+    case AreaEdit::Kind::kDrag:
+      state.editor.DragTo(at, offset, geometry.inner_height, now, lines);
+      break;
+    case AreaEdit::Kind::kRelease:
+      state.editor.Release();
+      break;
+  }
+  if (change) {
+    area_changes_.push_back({edit.node, *std::move(change)});
+  } else {
+    RevealCaret(edit.node, state, *props, geometry, now);
+  }
+  stale_ = true;
+}
+
+std::vector<AreaChangeOf> WindowScene::TakeAreaChanges() {
+  return std::exchange(area_changes_, {});
+}
+
+void WindowScene::AreaEdited(NodeId node, const AreaChange &change,
+                             std::int64_t now, const Styling &styling) {
+  const Node *found = tree_->Find(node);
+  const auto *props =
+      found == nullptr ? nullptr : std::get_if<AreaProps>(&found->props);
+  const ResolvedNode *shown = ShownNode(shown_, node);
+  const auto scroller = scrollers_.find(node);
+  if (props == nullptr || shown == nullptr || styling.unicode == nullptr ||
+      scroller == scrollers_.end()) {
+    return;
+  }
+  const AreaGeometry geometry =
+      GeometryOf(*props, shown->box, *styling.theme, shown_.scale);
+  AreaState &state = AreaOf(node, *props);
+  AreaLayout &layout = LayoutOf(state, *props, geometry, styling);
+  const double offset = scroller->second.Offset(now) * geometry.scale;
+  const double shift = layout.Edited(props->text, change.start, change.end,
+                                     change.inserted.Size(), offset);
+  if (shift != 0) {
+    scroller->second.Shift(shift / geometry.scale, now);
+  }
+  UpdateAreaExtent(node, state, *props, geometry, shown->box.height, now);
+  RevealCaret(node, state, *props, geometry, now);
+}
+
+const WindowScene::AreaState *WindowScene::FocusedArea() const {
+  const std::optional<NodeId> focused = interaction_.Focused();
+  const auto found = focused ? areas_.find(*focused) : areas_.end();
+  return found == areas_.end() ? nullptr : &found->second;
+}
+
+std::optional<AreaView> WindowScene::ShownArea(NodeId id, double width,
+                                               double height, std::int64_t now,
+                                               const Styling &styling) {
+  const Node *node = tree_->Find(id);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<AreaProps>(&node->props);
+  const auto scroller = scrollers_.find(id);
+  if (props == nullptr || styling.unicode == nullptr ||
+      scroller == scrollers_.end()) {
+    return std::nullopt;
+  }
+  AreaGeometry geometry;
+  geometry.inner_width = width;
+  geometry.inner_height = height;
+  geometry.scale = shown_.scale > 0 ? shown_.scale : styling.text->Scale();
+  AreaState &state = AreaOf(id, *props);
+  AreaLayout &layout = LayoutOf(state, *props, geometry, styling);
+  const bool focused = interaction_.Focused() == id;
+  const double scale = styling.text->Scale();
+  double offset = scroller->second.Offset(now) * scale;
+  AreaShown laid = layout.LinesIn(
+      props->text, offset, height,
+      focused ? std::optional(state.editor.Caret()) : std::nullopt);
+  if (laid.shift != 0) {
+    scroller->second.Shift(laid.shift / scale, now);
+    offset = scroller->second.Offset(now) * scale;
+  }
+  AreaView view;
+  view.lines = std::move(laid.lines);
+  view.offset = offset;
+  view.selection = state.editor.Selection();
+  if (focused) {
+    AreaLayoutLines lines(layout, props->text);
+    view.caret = lines.PlaceOf(state.editor.Caret());
+    view.caret_shown =
+        state.editor.CaretShown(now, interaction_.KeyboardFocus());
+    caret_drawn_ = view.caret_shown;
+  }
+  return view;
+}
+
+void WindowScene::NoteAreas(const ChangedWindow &changed, std::int64_t now) {
+  std::erase_if(areas_, [this](const auto &entry) {
+    const Node *node = tree_->Find(entry.first);
+    return node == nullptr || node->kind != protocol::app::NodeKind::kTextArea;
+  });
+  for (auto &[id, state] : areas_) {
+    const auto &props = std::get<AreaProps>(tree_->Find(id)->props);
+    if (!props.enabled) {
+      // Its press is let go of, with the button up (R4).
+      state.editor.Release();
+    }
+  }
+  for (const NodeChange &change : changed.nodes) {
+    const auto found = areas_.find(change.node);
+    if (!change.text || found == areas_.end()) {
+      continue;
+    }
+    const auto &props = std::get<AreaProps>(tree_->Find(change.node)->props);
+    AreaState &state = found->second;
+    if (props.sets == state.sets) {
+      continue;
+    }
+    // The app set the text: the caret goes to its start, the undo steps go
+    // and the area scrolls to the top (R10).
+    state.sets = props.sets;
+    state.editor.TextSet();
+    if (state.layout != nullptr) {
+      state.layout->SetText(props.text);
+    }
+    if (const auto scroller = scrollers_.find(change.node);
+        scroller != scrollers_.end()) {
+      scroller->second.ScrollBy(-std::numeric_limits<double>::max(), now);
     }
   }
 }
@@ -531,6 +834,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   NoteSetTexts(changed);
   TrackRows();
   TrackScrollers();
+  NoteAreas(changed, now);
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
 }
 
@@ -599,7 +903,7 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
 
 Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   layout_ = LayOut(*tree_, size_, *styling.theme, *styling.text);
-  UpdateScrollers(now, *styling.theme);
+  UpdateScrollers(now, styling);
   const StatesOf states = [this](NodeId node) {
     return interaction_.States(node);
   };
@@ -616,13 +920,21 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
       return std::nullopt;
     }
     const Scroller &scroller = found->second;
-    return ScrollShown{scroller.Offset(now), scroller.IndicatorOpacity(now),
-                       scroller.BarOpacity(now), interaction_.ThumbHovered(id),
-                       scroller.Dragging()};
+    ScrollShown shown{scroller.Offset(now), scroller.IndicatorOpacity(now),
+                      scroller.BarOpacity(now), interaction_.ThumbHovered(id),
+                      scroller.Dragging()};
+    if (const auto area = areas_.find(id); area != areas_.end()) {
+      shown.content = area->second.content;
+    }
+    return shown;
+  };
+  const AreasOf areas = [this, now, &styling](NodeId id, double width,
+                                              double height) {
+    return ShownArea(id, width, height, now, styling);
   };
   ResolveFrame(
       FrameInputs{tree_, &layout_, styling.theme, variant_, styling.text,
-                  &motion_, now, &states, &fields, &scrolls},
+                  &motion_, now, &states, &fields, &scrolls, &areas},
       next_);
   // What ended is shown at its committed value from the next frame on.
   for (const EndedMotion &ended : motion_.Ended(now)) {

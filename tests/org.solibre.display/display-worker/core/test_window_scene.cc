@@ -15,10 +15,14 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/area_editor.h"
 #include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -67,7 +71,7 @@ class Rig {
       : trees_(1),
         layouter_(shaper_, unicode_, 1),
         theme_(SampleTheme()),
-        styling_{&theme_, &layouter_} {
+        styling_{&theme_, &layouter_, &unicode_} {
     Expect(trees_.Apply(app::CreateWindow{1, "t", 100, 80, 64, 64, false})
                .has_value());
     (void)trees_.Commit();
@@ -1593,10 +1597,170 @@ void TestHoveredIsOnlyForButtonsThatAskedAndEndsWithTheButton() {
   Expect(Told(rig) == "1:7- ");
 }
 
+// ----- Text areas (text-editor R2 to R10, R45).
+
+using solibre::display::AreaChange;
+using solibre::display::MappedText;
+using KeyMessage = solibre::display::protocol::worker::Key;
+
+// An area 5 at (10, 10) of 60 by 40, which holds six letters a line at 10
+// pixels each and shows two and a half lines of 16.
+void AddArea(Rig &rig, bool enabled = true) {
+  Expect(rig.Trees().Apply(Added(5, app::NodeKind::kTextArea)).has_value());
+  auto area = Placed<app::SetTextArea>(5, 10, 10, 60, 40);
+  area.font = "font.body";
+  area.colour = "text.body";
+  area.enabled = enabled;
+  Expect(rig.Trees().Apply(area).has_value());
+}
+
+// The text the app sets in area 5, seen having seen `seen`.
+void SetAreaTextOf(Rig &rig, const std::string &text, std::uint32_t seen = 0) {
+  auto keeper = std::make_shared<const std::string>(text);
+  const std::string_view bytes(*keeper);
+  app::SetAreaText set;
+  set.window = 1;
+  set.node = 5;
+  set.seen = seen;
+  Expect(rig.Trees()
+             .Apply(std::move(set), {}, MappedText{keeper, bytes})
+             .has_value());
+}
+
+// A window of an area holding `text`, shown and focused, with a frame drawn.
+void ShownArea(Rig &rig, const std::string &text, bool enabled = true) {
+  AddArea(rig, enabled);
+  SetAreaTextOf(rig, text);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().OnFocus(true, kNow);
+  (void)rig.Frame();
+}
+
+// What the worker does with the edits the scene gives: writes each into the
+// trees and tells the scene. The changes made.
+std::vector<AreaChange> Played(Rig &rig) {
+  std::vector<AreaChange> made;
+  for (auto &taken : rig.Scene().TakeAreaChanges()) {
+    Expect(taken.node == 5);
+    Expect(rig.Trees()
+               .ApplyAreaEdit(1, taken.node, taken.change.text)
+               .has_value());
+    rig.Scene().AreaEdited(taken.node, taken.change, kNow, rig.Styled());
+    made.push_back(std::move(taken.change));
+  }
+  return made;
+}
+
+bool Typed(Rig &rig, const std::string &text, std::uint32_t keysym = 0x61) {
+  return rig.Scene().OnKey(KeyMessage{1, keysym, text, true}, kNow,
+                           rig.Styled());
+}
+
+// Covers: text-editor R5, R9: text typed in a focused area is an edit the
+// worker writes into the trees.
+void TestTextTypedInAFocusedAreaIsAnEditOfItsText() {
+  Rig rig;
+  ShownArea(rig, "");
+  Expect(Typed(rig, "a"));
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1);
+  Expect(made.at(0).start == 0 && made.at(0).end == 0);
+  Expect(made.at(0).inserted.Size() == 1);
+  Expect(rig.Trees().Text(1, 5).Size() == 1);
+}
+
+// Covers: text-editor R2: the shown lines are the paragraphs of the text.
+void TestTheShownLinesAreTheParagraphsOfTheText() {
+  Rig rig;
+  ShownArea(rig, "ab\ncd");
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).area_lines.size() == 2);
+  Expect(Resolved(rig, 5).area_lines.at(1).origin.y == 10 + 16);
+}
+
+// Covers: text-editor R6: a press puts the caret at the boundary nearest it,
+// where typing then goes.
+void TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere() {
+  Rig rig;
+  ShownArea(rig, "abcd");
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kPress, 31, 15);
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kRelease, 31,
+          15);
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1);
+  Expect(made.at(0).start == 2);
+}
+
+// Covers: text-editor R7: after an edit the area scrolls the least that shows
+// the caret's line.
+void TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit() {
+  Rig rig;
+  ShownArea(rig, "");
+  for (int i = 0; i < 6; ++i) {
+    (void)Typed(rig, "\n", kReturn);
+    (void)Played(rig);
+  }
+  (void)rig.Frame();
+  const solibre::display::ResolvedNode &area = Resolved(rig, 5);
+  Expect(!area.caret.Empty());
+  Expect(area.caret.y >= 10);
+  Expect(area.caret.y + area.caret.height <= 50);
+}
+
+// Covers: text-editor R10: a set puts the caret at the start.
+void TestASetPutsTheCaretAtTheStart() {
+  Rig rig;
+  ShownArea(rig, "abc");
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kPress, 50, 15);
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kRelease, 50,
+          15);
+  SetAreaTextOf(rig, "xyz");
+  rig.Commit();
+  (void)rig.Frame();
+  (void)Typed(rig, "Q");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1);
+  Expect(made.at(0).start == 0);
+}
+
+// Covers: text-editor R4: a disabled area takes no edit.
+void TestADisabledAreaTakesNoEdit() {
+  Rig rig;
+  ShownArea(rig, "abc", false);
+  (void)Typed(rig, "a");
+  Expect(rig.Scene().TakeAreaChanges().empty());
+}
+
+// Covers: text-editor R2, R4: a tall text scrolls by the wheel, and a disabled
+// area still scrolls.
+void TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled() {
+  for (const bool enabled : {true, false}) {
+    Rig rig;
+    ShownArea(rig, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10", enabled);
+    Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 30,
+            30);
+    (void)rig.Frame();
+    const double before = Resolved(rig, 5).area_lines.at(0).origin.y;
+    ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+    (void)rig.Frame(kNow + 200 * kMs);
+    Expect(Resolved(rig, 5).area_lines.at(0).origin.y < before);
+    Expect(!Resolved(rig, 5).band.Empty());
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTextTypedInAFocusedAreaIsAnEditOfItsText();
+  TestTheShownLinesAreTheParagraphsOfTheText();
+  TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere();
+  TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit();
+  TestASetPutsTheCaretAtTheStart();
+  TestADisabledAreaTakesNoEdit();
+  TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled();
   TestANewSceneWantsItsFirstFrameWhichDamagesTheWholeBuffer();
   TestANewFrameIsWantedByACommitAndDamagesWhatItChanged();
   TestACommitThatChangesNothingDamagesNothing();

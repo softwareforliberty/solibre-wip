@@ -164,6 +164,25 @@ void Scroller::StartGlide(double from, double speed, std::int64_t now) {
   activity_end_ = end;
 }
 
+void Scroller::ScrollBy(double units, std::int64_t now) {
+  Settle(now);
+  MoveBy(units, now);
+}
+
+void Scroller::Shift(double units, std::int64_t now) {
+  offset_ = std::max(0.0, offset_ + units);
+  if (ease_) {
+    ease_->from = std::max(0.0, ease_->from + units);
+    ease_->target = std::max(0.0, ease_->target + units);
+  }
+  if (glide_) {
+    glide_->from = std::max(0.0, glide_->from + units);
+  }
+  if (units != 0) {
+    activity_end_ = now;
+  }
+}
+
 void Scroller::MoveBy(double units, std::int64_t now) {
   const double moved = Clamped(offset_ + units, MaxOffset());
   if (moved != offset_) {

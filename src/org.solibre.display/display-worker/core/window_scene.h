@@ -6,10 +6,13 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "area_editor.h"
+#include "area_layout.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -24,6 +27,7 @@
 #include "scene_tree.h"
 #include "scroller.h"
 #include "text_layout.h"
+#include "unicode.h"
 
 namespace solibre::display {
 
@@ -34,6 +38,9 @@ namespace solibre::display {
 struct Styling {
   const Theme *theme = nullptr;
   TextLayouter *text = nullptr;
+  /// What a text area's paragraphs are analysed with; none gives the areas no
+  /// layout.
+  UnicodeText *unicode = nullptr;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -43,6 +50,16 @@ struct Styling {
 struct FieldChange {
   NodeId node = 0;
   std::string text;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// An edit of a text area's text that an event made: the area's node and the
+/// change, which the owner writes into the trees before `AreaEdited` (R9).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct AreaChangeOf {
+  NodeId node = 0;
+  AreaChange change;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -98,6 +115,18 @@ class WindowScene {
   /// The new texts of the fields that edits changed since the last call, in
   /// order (R30, R31). The owner writes each into the tree.
   [[nodiscard]] std::vector<FieldChange> TakeChanges();
+
+  /// The edits of the text areas that events made since the last call, in
+  /// order (R9). The owner writes each into the trees (`ApplyAreaEdit`), then
+  /// gives it to `AreaEdited`.
+  [[nodiscard]] std::vector<AreaChangeOf> TakeAreaChanges();
+
+  /// The owner wrote `change` into the committed tree's text of area `node`:
+  /// the area's layout follows it, the scroll offset moves with what its
+  /// paragraphs above the shown text changed in height, and the area scrolls
+  /// the least that shows the caret's line (R7, R45).
+  void AreaEdited(NodeId node, const AreaChange &change, std::int64_t now,
+                  const Styling &styling);
 
   /// The cursor shape the pointer is over, when it is not the one given the
   /// last time: `text` over an enabled field, `arrow` elsewhere (R50). The
@@ -176,7 +205,7 @@ class WindowScene {
 
   /// Gives each scroller the extent the layout just gave its node and the
   /// theme's durations.
-  void UpdateScrollers(std::int64_t now, const Theme &theme);
+  void UpdateScrollers(std::int64_t now, const Styling &styling);
 
   /// Whether any scroller moves or fades at `now`.
   [[nodiscard]] bool ScrollersAnimating(std::int64_t now) const;
@@ -252,7 +281,74 @@ class WindowScene {
   void EditField(const FieldEdit &edit, std::int64_t now,
                  const Styling &styling);
 
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // A plain record that the scene alone reads.
+  /// A text area's editor, its layout once it has one, and what it was laid
+  /// out for: the font, the width in device pixels, and the number of sets
+  /// its text has had.
+  struct AreaState {
+    AreaEditor editor;
+    std::unique_ptr<AreaLayout> layout;
+    FontId font = 0;
+    double width = 0;
+    std::uint32_t sets = 0;
+    /// The content's height, with the paddings, in units, as the scroller
+    /// was last given it.
+    double content = 0;
+    /// The height of the shown part in device pixels and the scale, as last
+    /// laid out, which a timer's scroll uses.
+    double view_height = 0;
+    double scale = 1;
+  };
+  /// Where an area's text goes in the window, in device pixels, and how tall
+  /// the box's paddings are, in units.
+  struct AreaGeometry {
+    PointF origin;
+    double inner_width = 0;
+    double inner_height = 0;
+    double padding = 0;
+    double scale = 1;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  /// The area's state, made with its editor when it has none.
+  AreaState &AreaOf(NodeId id, const AreaProps &props);
+  /// The geometry of an area whose box is `box` units from the window's top
+  /// left.
+  [[nodiscard]] static AreaGeometry GeometryOf(const AreaProps &props,
+                                               const RectF &box,
+                                               const Theme &theme,
+                                               double scale);
+  /// The area's layout for its font and width, made or changed as it needs.
+  static AreaLayout &LayoutOf(AreaState &state, const AreaProps &props,
+                              const AreaGeometry &geometry,
+                              const Styling &styling);
+  /// Gives the area's scroller the height of its box and of its content.
+  void UpdateAreaExtent(NodeId id, AreaState &state, const AreaProps &props,
+                        const AreaGeometry &geometry, double box_height,
+                        std::int64_t now);
+  /// Makes one edit through the area's editor.
+  void EditArea(const AreaEdit &edit, std::int64_t now, const Styling &styling);
+  /// Scrolls the area the least that shows its caret's line (R7).
+  void RevealCaret(NodeId id, AreaState &state, const AreaProps &props,
+                   const AreaGeometry &geometry, std::int64_t now);
+  /// What the area shows between its paddings, which are `width` by `height`
+  /// device pixels (R2).
+  [[nodiscard]] std::optional<AreaView> ShownArea(NodeId id, double width,
+                                                  double height,
+                                                  std::int64_t now,
+                                                  const Styling &styling);
+  /// The areas the commit changed: a set resets the editor, the layout and
+  /// the scroll; one gone or disabled lets go of its press.
+  void NoteAreas(const ChangedWindow &changed, std::int64_t now);
+  /// Scrolls each area whose held press is outside its lines and due (R6).
+  void AutoScrollAreas(std::int64_t now);
+  /// The focused area, once it has an editor.
+  [[nodiscard]] const AreaState *FocusedArea() const;
+
   Interaction interaction_;
+  std::map<NodeId, AreaState> areas_;
+  std::vector<AreaChangeOf> area_changes_;
   /// The layout of a text of no bytes, which a field with no text is edited
   /// by. A member, because a function's static would take a guard's call to
   /// the kernel when first used, which the worker's filter does not allow.
