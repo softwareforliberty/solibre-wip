@@ -1,13 +1,15 @@
 #include "editor_state.h"
 
 #include <algorithm>
-#include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "editor_ports.h"
+#include "save_name.h"
 #include "titles.h"
 
 namespace solibre::texteditor {
@@ -26,6 +28,19 @@ AlertKind AlertOf(const ReadFailure &failure) {
       break;
   }
   return AlertKind::kOpenFailed;
+}
+
+// The path of the file `name` in `folder`.
+std::string Joined(const std::string &folder, const std::string &name) {
+  return folder.ends_with('/') ? folder + name : folder + '/' + name;
+}
+
+Effect Retitled(DocId doc, std::string title) {
+  Effect effect;
+  effect.kind = Kind::kRetitle;
+  effect.doc = doc;
+  effect.name = std::move(title);
+  return effect;
 }
 
 }  // namespace
@@ -117,22 +132,151 @@ void EditorState::Focused(DocId doc) {
   }
 }
 
-Effects EditorState::Pressed(DialogId dialog, Button button) {
-  static_cast<void>(button);
-  const auto shown = std::ranges::find_if(
-      alerts_, [dialog](const Alert &each) { return each.dialog == dialog; });
-  if (shown == alerts_.end()) {
+Effects EditorState::Edited(DocId doc, bool edited) {
+  Document *document = FindDocument(doc);
+  if (document == nullptr || document->edited == edited) {
     return {};
   }
-  alerts_.erase(shown);
-  Effect close;
-  close.kind = Kind::kCloseDialog;
-  close.dialog = dialog;
-  return {close};
+  document->edited = edited;
+  return {Retitled(doc, Title(doc))};
+}
+
+Effects EditorState::Save(DocId doc) {
+  Document *document = FindDocument(doc);
+  if (document == nullptr) {
+    return {};
+  }
+  if (document->path.empty() || DialogOf(doc)) {
+    return SaveAs(doc);
+  }
+  return {WriteTo(*document, document->path, true)};
+}
+
+Effects EditorState::SaveAs(DocId doc) {
+  Document *document = FindDocument(doc);
+  if (document == nullptr) {
+    return {};
+  }
+  if (const auto shown = DialogOf(doc)) {
+    Effect raise;
+    raise.kind = Kind::kRaiseDialog;
+    raise.dialog = *shown;
+    return {raise};
+  }
+  return {ShowSave(*document, "", SuggestedName(document->path))};
+}
+
+Effects EditorState::SaveChosen(DialogId dialog, const std::string &folder,
+                                const std::string &name, bool taken) {
+  const Dialog *shown = FindDialog(dialog);
+  if (shown == nullptr || shown->kind != Dialog::Kind::kSave) {
+    return {};
+  }
+  const DocId doc = shown->doc;
+  Effects effects{Close(dialog)};
+  Document *document = FindDocument(doc);
+  if (document == nullptr) {
+    return effects;
+  }
+  const std::string path = Joined(folder, name);
+  if (taken) {
+    effects.push_back(ShowAlert(AlertKind::kReplace, NameOf(path, 1), 0, doc));
+    dialogs_.back().folder = folder;
+    dialogs_.back().name = name;
+    return effects;
+  }
+  effects.push_back(WriteTo(*document, path, false));
+  return effects;
+}
+
+Effects EditorState::Written(DocId doc,
+                             const std::expected<FileId, int> &result) {
+  const auto pending = std::ranges::find_if(
+      writes_, [doc](const Pending &each) { return each.doc == doc; });
+  Document *document = FindDocument(doc);
+  if (pending == writes_.end() || document == nullptr) {
+    std::erase_if(writes_,
+                  [doc](const Pending &each) { return each.doc == doc; });
+    return {};
+  }
+  const std::string path = pending->path;
+  writes_.erase(pending);
+  if (!result) {
+    return {ShowAlert(AlertKind::kSaveFailed, NameOf(path, 1), result.error(),
+                      doc)};
+  }
+  const std::string before = Title(doc);
+  document->path = path;
+  document->file = *result;
+  document->edited = false;
+  const std::string after = Title(doc);
+  return before == after ? Effects{} : Effects{Retitled(doc, after)};
+}
+
+Effects EditorState::OpenWindow() {
+  if (const auto shown = OpenDialog()) {
+    Effect raise;
+    raise.kind = Kind::kRaiseDialog;
+    raise.dialog = *shown;
+    return {raise};
+  }
+  Dialog dialog;
+  dialog.id = next_dialog_++;
+  dialog.kind = Dialog::Kind::kOpen;
+  dialogs_.push_back(dialog);
+  Effect effect;
+  effect.kind = Kind::kShowOpen;
+  effect.dialog = dialog.id;
+  if (const auto focused = FocusedDocument()) {
+    effect.path = Find(*focused)->path;
+  }
+  return {effect};
+}
+
+Effects EditorState::OpenChosen(DialogId dialog, const std::string &path) {
+  const Dialog *shown = FindDialog(dialog);
+  if (shown == nullptr || shown->kind != Dialog::Kind::kOpen) {
+    return {};
+  }
+  Effects effects{Close(dialog)};
+  effects.push_back(Open(path).front());
+  return effects;
+}
+
+Effects EditorState::Pressed(DialogId dialog, Button button) {
+  const Dialog *shown = FindDialog(dialog);
+  if (shown == nullptr || shown->kind != Dialog::Kind::kAlert) {
+    return {};
+  }
+  if (shown->alert != AlertKind::kReplace) {
+    return {Close(dialog)};
+  }
+  const DocId doc = shown->doc;
+  const std::string folder = shown->folder;
+  const std::string name = shown->name;
+  Effects effects{Close(dialog)};
+  Document *document = FindDocument(doc);
+  if (document == nullptr) {
+    return effects;
+  }
+  if (button == Button::kReplace) {
+    effects.push_back(WriteTo(*document, Joined(folder, name), true));
+  } else {
+    effects.push_back(ShowSave(*document, folder, name));
+  }
+  return effects;
 }
 
 Effects EditorState::Escaped(DialogId dialog) {
-  return Pressed(dialog, Button::kOk);
+  const Dialog *shown = FindDialog(dialog);
+  if (shown == nullptr) {
+    return {};
+  }
+  if (shown->kind == Dialog::Kind::kAlert) {
+    return Pressed(dialog, shown->alert == AlertKind::kReplace ? Button::kCancel
+                                                               : Button::kOk);
+  }
+  return {Close(dialog)};
 }
 
 const Document *EditorState::Find(DocId doc) const {
@@ -155,30 +299,111 @@ std::optional<DocId> EditorState::FocusedDocument() const {
   return recent_.front();
 }
 
-MenuState EditorState::Menu() const { return {.close = !documents_.empty()}; }
+MenuState EditorState::Menu() const {
+  const bool any = !documents_.empty();
+  return {.close = any, .save = any, .save_as = any};
+}
 
 std::vector<DialogId> EditorState::Alerts() const {
   std::vector<DialogId> shown;
-  shown.reserve(alerts_.size());
-  for (const Alert &alert : alerts_) {
-    shown.push_back(alert.dialog);
+  for (const Dialog &dialog : dialogs_) {
+    if (dialog.kind == Dialog::Kind::kAlert) {
+      shown.push_back(dialog.id);
+    }
   }
   return shown;
 }
 
+std::optional<DialogId> EditorState::DialogOf(DocId doc) const {
+  const auto found = std::ranges::find_if(dialogs_, [doc](const Dialog &each) {
+    return each.doc == doc && each.kind != Dialog::Kind::kOpen;
+  });
+  if (found == dialogs_.end()) {
+    return std::nullopt;
+  }
+  return found->id;
+}
+
+std::optional<DialogId> EditorState::OpenDialog() const {
+  const auto found = std::ranges::find_if(dialogs_, [](const Dialog &each) {
+    return each.kind == Dialog::Kind::kOpen;
+  });
+  if (found == dialogs_.end()) {
+    return std::nullopt;
+  }
+  return found->id;
+}
+
 Effect EditorState::ShowAlert(AlertKind kind, const std::string &name,
-                              int error) {
-  Alert alert;
-  alert.dialog = next_dialog_++;
-  alert.kind = kind;
-  alerts_.push_back(alert);
+                              int error, DocId doc) {
+  Dialog dialog;
+  dialog.id = next_dialog_++;
+  dialog.kind = Dialog::Kind::kAlert;
+  dialog.alert = kind;
+  dialog.doc = doc;
+  dialogs_.push_back(dialog);
   Effect effect;
   effect.kind = Kind::kShowAlert;
-  effect.dialog = alert.dialog;
+  effect.dialog = dialog.id;
   effect.alert = kind;
   effect.name = name;
   effect.error = error;
   return effect;
+}
+
+// Shows `document`'s Save window with the name field and folder given.
+Effect EditorState::ShowSave(Document &document, const std::string &folder,
+                             const std::string &name) {
+  Dialog dialog;
+  dialog.id = next_dialog_++;
+  dialog.kind = Dialog::Kind::kSave;
+  dialog.doc = document.id;
+  dialogs_.push_back(dialog);
+  Effect effect;
+  effect.kind = Kind::kShowSave;
+  effect.dialog = dialog.id;
+  effect.doc = document.id;
+  effect.path = document.path;
+  effect.folder = folder;
+  effect.name = name;
+  return effect;
+}
+
+// Begins writing `document` to `path`, which `Written` ends.
+Effect EditorState::WriteTo(const Document &document, std::string path,
+                            bool replace) {
+  const DocId doc = document.id;
+  std::erase_if(writes_,
+                [doc](const Pending &each) { return each.doc == doc; });
+  Effect effect;
+  effect.kind = Kind::kWrite;
+  effect.doc = doc;
+  effect.path = path;
+  effect.replace = replace;
+  writes_.push_back({doc, std::move(path)});
+  return effect;
+}
+
+// Closes the dialog or alert, which is forgotten.
+Effect EditorState::Close(DialogId dialog) {
+  std::erase_if(dialogs_,
+                [dialog](const Dialog &each) { return each.id == dialog; });
+  Effect effect;
+  effect.kind = Kind::kCloseDialog;
+  effect.dialog = dialog;
+  return effect;
+}
+
+EditorState::Dialog *EditorState::FindDialog(DialogId id) {
+  const auto found = std::ranges::find_if(
+      dialogs_, [id](const Dialog &each) { return each.id == id; });
+  return found == dialogs_.end() ? nullptr : &*found;
+}
+
+Document *EditorState::FindDocument(DocId doc) {
+  const auto found = std::ranges::find_if(
+      documents_, [doc](const Document &each) { return each.id == doc; });
+  return found == documents_.end() ? nullptr : &*found;
 }
 
 // Forgets `doc`, which is closed.

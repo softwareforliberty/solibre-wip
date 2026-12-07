@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <vector>
@@ -45,10 +46,12 @@ enum class AlertKind : std::uint8_t {
   kNoMemory,
   kNotText,
   kOpenFailed,
+  kSaveFailed,
+  kReplace,
 };
 
 /// The buttons of an alert.
-enum class Button : std::uint8_t { kOk };
+enum class Button : std::uint8_t { kOk, kCancel, kReplace };
 
 /// Something for the views to do.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -63,11 +66,27 @@ struct Effect {
     kRaiseDocument,
     /// Close `doc`'s window.
     kCloseDocument,
+    /// Set `doc`'s window's title to `name`.
+    kRetitle,
+    /// Show the Save window `dialog` of `doc`, its name field holding `name`.
+    /// It begins in `folder` when that isn't empty, else in the folder of
+    /// `path`, the document's file, when that is below the home folder, else
+    /// in `documents`.
+    kShowSave,
+    /// Show the Open window `dialog`, beginning in the folder of `path`, the
+    /// focused document's file, as the Save window does.
+    kShowOpen,
     /// Show an alert `dialog` of `alert` for `name`; `error` is the system's
-    /// for `kOpenFailed`.
+    /// for `kOpenFailed` and `kSaveFailed`.
     kShowAlert,
     /// Close the dialog or alert `dialog`.
     kCloseDialog,
+    /// Raise the dialog or alert `dialog`.
+    kRaiseDialog,
+    /// Write `doc`'s text as it stands to `path`, replacing the file when
+    /// `replace` is true, which keeps its mode, else making a new one; then
+    /// tell the state with `Written`.
+    kWrite,
   };
 
   Kind kind = Kind::kRead;
@@ -75,8 +94,10 @@ struct Effect {
   DialogId dialog = 0;
   AlertKind alert = AlertKind::kNotAFile;
   std::string path;
+  std::string folder;
   std::string name;
   int error = 0;
+  bool replace = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -85,6 +106,8 @@ using Effects = std::vector<Effect>;
 /// Which of the File menu's items that act on a document window are enabled.
 struct MenuState {
   bool close = false;
+  bool save = false;
+  bool save_as = false;
 };
 
 class EditorState {
@@ -110,10 +133,36 @@ class EditorState {
   /// `doc`'s window has the keyboard focus. A window that isn't open is
   /// ignored.
   void Focused(DocId doc);
+  /// Whether `doc`'s text differs from what is saved (R20): its title follows.
+  [[nodiscard]] Effects Edited(DocId doc, bool edited);
+
+  /// File ▸ Save for `doc` (R24): writes its file, or on an untitled
+  /// document acts as Save As. While `doc` has a Save window or an alert,
+  /// raises that instead.
+  [[nodiscard]] Effects Save(DocId doc);
+  /// File ▸ Save As… for `doc` (R25): shows its Save window, or raises it.
+  [[nodiscard]] Effects SaveAs(DocId doc);
+  /// The Save window `dialog` was pressed Save with the file `name` in
+  /// `folder`, which `taken` says already exists: it closes, then Replace
+  /// shows, or the write begins.
+  [[nodiscard]] Effects SaveChosen(DialogId dialog, const std::string &folder,
+                                   const std::string &name, bool taken);
+  /// How a `kWrite` of `doc` ended: the file's identity, or the system's
+  /// error. A document no longer open is ignored.
+  [[nodiscard]] Effects Written(DocId doc,
+                                const std::expected<FileId, int> &result);
+
+  /// File ▸ Open… (R26): shows the Open window, or raises it.
+  [[nodiscard]] Effects OpenWindow();
+  /// The Open window `dialog` was pressed Open on `path`: it closes, then
+  /// `path` is opened as R22 says.
+  [[nodiscard]] Effects OpenChosen(DialogId dialog, const std::string &path);
+
   /// The button of the alert `dialog` was pressed.
   [[nodiscard]] Effects Pressed(DialogId dialog, Button button);
-  /// The alert `dialog` was escaped, closed by its close button or Super+W:
-  /// as pressing its Cancel, or its OK.
+  /// The dialog or alert `dialog` was escaped, closed by its close button or
+  /// Super+W: a Save or Open window closes, an alert is as pressing its
+  /// Cancel, or its OK.
   [[nodiscard]] Effects Escaped(DialogId dialog);
 
   /// The document, or null when none is open with that id.
@@ -130,21 +179,47 @@ class EditorState {
   [[nodiscard]] MenuState Menu() const;
   /// The alerts shown, as dialog ids in the order they were shown.
   [[nodiscard]] std::vector<DialogId> Alerts() const;
+  /// The Save window or alert `doc` has shown, if one.
+  [[nodiscard]] std::optional<DialogId> DialogOf(DocId doc) const;
+  /// The Open window shown, if it is.
+  [[nodiscard]] std::optional<DialogId> OpenDialog() const;
 
  private:
-  struct Alert {
-    DialogId dialog = 0;
-    AlertKind kind = AlertKind::kNotAFile;
+  // A dialog or alert shown: its owner, and for a Save window or a Replace
+  // alert what was typed, which Replace's Cancel shows again.
+  struct Dialog {
+    enum class Kind : std::uint8_t { kSave, kOpen, kAlert };
+
+    DialogId id = 0;
+    Kind kind = Kind::kAlert;
+    AlertKind alert = AlertKind::kNotAFile;
+    DocId doc = 0;
+    std::string folder;
+    std::string name;
+  };
+  // A write in progress for a document: where it goes, as `Written` says it
+  // ended.
+  struct Pending {
+    DocId doc = 0;
+    std::string path;
   };
 
   Effects ShowUntitled();
-  Effect ShowAlert(AlertKind kind, const std::string &name, int error);
+  Effect ShowAlert(AlertKind kind, const std::string &name, int error,
+                   DocId doc = 0);
+  Effect ShowSave(Document &document, const std::string &folder,
+                  const std::string &name);
+  Effect WriteTo(const Document &document, std::string path, bool replace);
+  Effect Close(DialogId dialog);
+  [[nodiscard]] Dialog *FindDialog(DialogId id);
+  [[nodiscard]] Document *FindDocument(DocId doc);
   void Remove(DocId doc);
 
   std::vector<Document> documents_;
   // The documents by when they last had the focus, the latest first.
   std::vector<DocId> recent_;
-  std::vector<Alert> alerts_;
+  std::vector<Dialog> dialogs_;
+  std::vector<Pending> writes_;
   DocId next_doc_ = 1;
   DialogId next_dialog_ = 1;
 };
