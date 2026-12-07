@@ -13,7 +13,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -558,6 +560,83 @@ void TestEveryFailingAllocationLeavesTheTextAsItWas() {
   Expect(allocator.Live() == 0);
 }
 
+/// Says when it is destroyed, standing for the mapping that a text's bytes are
+/// in.
+class Keeper {
+ public:
+  explicit Keeper(bool *alive) : alive_(alive) { *alive_ = true; }
+  Keeper(const Keeper &) = delete;
+  Keeper &operator=(const Keeper &) = delete;
+  Keeper(Keeper &&) = delete;
+  Keeper &operator=(Keeper &&) = delete;
+  ~Keeper() { *alive_ = false; }
+
+ private:
+  bool *alive_;
+};
+
+// Covers: text-editor R2, R10
+void TestAMappedTextIsViewedNotCopiedAndKeptAliveByItsKeeper() {
+  CountingAllocator allocator;
+  const std::string mapped = Prose(4 * kMiB, 20);
+  bool alive = false;
+  std::optional<TextRope> text;
+  {
+    const std::shared_ptr<const void> keeper = std::make_shared<Keeper>(&alive);
+    allocator.ResetCounts();
+    auto made = TextRope::FromMapping(keeper, mapped, allocator);
+    Expect(made.has_value());
+    if (!made.has_value()) {
+      return;
+    }
+    text = *made;
+  }
+  Expect(allocator.Bytes() < std::size_t{64} * 1024);
+  Expect(alive);
+  Expect(Holds(*text, mapped));
+  const char *first = nullptr;
+  text->ForEachChunk(
+      0, 1, [&first](std::string_view piece) { first = piece.data(); });
+  Expect(first == mapped.data());
+
+  auto edited = text->Replace(100, 110, "edited", allocator);
+  Expect(edited.has_value());
+  text.reset();
+  Expect(alive);
+  edited = std::unexpected(NoMemory{});
+  Expect(!alive);
+  Expect(allocator.Live() == 0);
+}
+
+// Covers: text-editor R2, R10
+void TestAMappedTextOfNothingIsTheEmptyTextAndLetsGoOfItsKeeper() {
+  CountingAllocator allocator;
+  bool alive = false;
+
+  auto made =
+      TextRope::FromMapping(std::make_shared<Keeper>(&alive), "", allocator);
+
+  Expect(made.has_value() && made->Size() == 0);
+  Expect(!alive);
+  Expect(allocator.Live() == 0);
+}
+
+// Covers: text-editor R2, R10
+void TestEveryFailingAllocationOfAMappedTextLeavesNothingBehind() {
+  CountingAllocator allocator;
+  const std::string mapped = Prose(3 * kChunk + 5, 21);
+  bool alive = false;
+  {
+    ExpectEveryFailureLeavesTheTextAsItWas(
+        TextRope(), allocator, [&](RopeAllocator &a) {
+          return TextRope::FromMapping(std::make_shared<Keeper>(&alive), mapped,
+                                       a);
+        });
+  }
+  Expect(!alive);
+  Expect(allocator.Live() == 0);
+}
+
 void TestTheDefaultAllocatorHoldsATextToo() {
   auto made = TextRope::FromBytes("héllo\nthere");
 
@@ -591,6 +670,9 @@ int main() {
   TestTwoTextsOfTheSameSizeAndBreaksDifferByOneByte();
   TestEqualityReadsNoNodeTheTwoTextsShare();
   TestEveryFailingAllocationLeavesTheTextAsItWas();
+  TestAMappedTextIsViewedNotCopiedAndKeptAliveByItsKeeper();
+  TestAMappedTextOfNothingIsTheEmptyTextAndLetsGoOfItsKeeper();
+  TestEveryFailingAllocationOfAMappedTextLeavesNothingBehind();
   TestTheDefaultAllocatorHoldsATextToo();
   return check_status();
 }

@@ -9,6 +9,7 @@
 #define SOLIBRE_DISPLAY_SCENE_TEXT_ROPE_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <string_view>
@@ -42,6 +43,27 @@ class RopeAllocator {
 
 /// The process's heap, which gives null when it is out of memory.
 [[nodiscard]] RopeAllocator &DefaultRopeAllocator();
+
+/// The ways to check that bytes are a text: one byte at a time, by the lookup
+/// validator over plain C++ (which any machine runs, slowly, so that its
+/// algorithm is tested wherever it is), and by NEON or SSSE3 instructions.
+enum class TextCheckPath : std::uint8_t {
+  kScalar,
+  kPlainLookup,
+  kNeon,
+  kSsse3,
+};
+
+/// Whether this machine can run the path.
+[[nodiscard]] bool TextCheckRuns(TextCheckPath path);
+
+/// Whether the bytes are a text (the spec's Definitions): valid UTF-8, with no
+/// NUL, by the quickest path this machine runs.
+[[nodiscard]] bool IsText(std::string_view bytes);
+
+/// The same by a path, which `TextCheckRuns` says the machine can run: a path
+/// it can't run gives false.
+[[nodiscard]] bool IsText(std::string_view bytes, TextCheckPath path);
 
 namespace rope_detail {
 
@@ -99,6 +121,12 @@ class TextRope {
   TextRope() = default;
   /// The text a tree holds; for this file's functions that build one.
   explicit TextRope(rope_detail::Ref root) : root_(std::move(root)) {}
+
+  /// A text of the bytes, which `keeper` keeps alive, such as a mapping: no
+  /// byte is copied, and the bytes are not checked for being text.
+  [[nodiscard]] static Result FromMapping(
+      std::shared_ptr<const void> keeper, std::string_view bytes,
+      RopeAllocator &allocator = DefaultRopeAllocator());
 
   /// A copy of `bytes`, which are not checked for being text.
   [[nodiscard]] static Result FromBytes(
