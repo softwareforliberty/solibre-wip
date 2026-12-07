@@ -310,3 +310,28 @@ toolkit_tree() {
   grep -qF '256' "${repo}/src/org.solibre.files/docs/reference.md"
   grep -qF '64 MiB' "${repo}/src/org.solibre.files/docs/reference.md"
 }
+
+# Covers: text-editor R35, R38
+# shellcheck disable=SC2016 # The pattern holds backticks, which the page does.
+@test "Files' docs say a document opens in Text Editor, and its explanation covers browse/" {
+  local page
+  for page in README how-to reference; do
+    grep -qF 'Text Editor' "${repo}/src/org.solibre.files/docs/${page}.md"
+  done
+  run grep -rnE 'Opening a document does nothing|opens folders, not documents|only looks' \
+    "${repo}/src/org.solibre.files/docs"
+  [[ "${status}" -eq 1 ]]
+  grep -qF '`browse/`' "${repo}/src/org.solibre.files/docs/explanation.md"
+  grep -qF 'FolderView' "${repo}/src/org.solibre.files/docs/explanation.md"
+  grep -qF 'Save and Open windows' "${repo}/src/org.solibre.files/docs/explanation.md"
+}
+
+# Covers: text-editor R38
+@test "desktop's R55 and Files window carry their Now: text-editor lines and a change log row" {
+  local spec="${repo}/docs/specs/desktop/spec.md"
+  run grep -c 'Now: text-editor R17' "${spec}"
+  [[ "${output}" -ge 2 ]]
+  grep -qE '^\| 2026-12-07 \| R55, Files window \|' "${spec}"
+  run grep -nF 'Opening a document does nothing' "${spec}"
+  [[ "${status}" -eq 1 ]]
+}

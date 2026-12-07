@@ -5,6 +5,13 @@
 Press Down to select the first row, or Up for the last; Up and Down move one row
 and stop at the ends. Press Enter to open the selected folder in the same window.
 
+## Open a text file
+
+Double click a document's row, or select it and press Enter. Files asks the system to
+open it, and Text Editor opens it in a window of its own; if Text Editor is not running,
+it starts. A name that is not valid UTF-8, a link and anything that is not a document
+open nothing. What happens next is Text Editor's, which has docs of its own.
+
 ## Go back to where you were
 
 Click `‹` for Back and `›` for Forward. Each window has its own history, and a

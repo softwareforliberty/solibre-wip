@@ -32,13 +32,13 @@ valid UTF-8 shows as U+FFFD. 720 by 480 units, at least 480 by 320, resizable.
 | Input | Does |
 | --- | --- |
 | a click on a row | selects it |
-| a second click on it within 500 ms of the first, or Enter | opens the selected folder in that window |
+| a second click on it within 500 ms of the first, or Enter | opens the selected folder in that window, or asks for the selected document to be opened in Text Editor |
 | Up, Down | move the selection one row; with none selected, Down takes the first row and Up the last |
 | a click on a sidebar place | shows that place |
 | `‹`, `›` | Back and Forward, each disabled at its end |
 
-Files shows only the home folder and the folders below it. Opening a document does
-nothing in this version.
+Files shows only the home folder and the folders below it. A document whose full path
+is not valid UTF-8, a link and any other row open nothing.
 
 ## The menus
 

@@ -498,8 +498,11 @@ developer through `make run` and `make smoke-test`.
   A click on a sidebar place shows it, adding it to the history. A folder
   or place added to the history goes after the shown one, dropping every
   later one. Back and Forward move through the history, each disabled at
-  its end. Opening a document does nothing
-  in this task.
+  its end.
+  Now: text-editor R17: a second click on a selected document row, a click
+  of count 2 on one, or Enter with one selected sends `open-document` with
+  its path, and a path that isn't valid UTF-8, a link and any other row send
+  nothing.
 - **R56:** In place of the list, a folder that can't be read shows
   `This folder can't be opened: <strerror>`, and an empty one
   `This folder is empty`.
@@ -807,6 +810,12 @@ the order the file system gives them, names starting with `.` counted
 among them; a folder with more ends its list with the row
 `More items not shown`. The selected row's fill is
 `list.row.fill.selected` and its texts `list.row.text.selected`.
+
+Now: text-editor R17: a document row activated as R55 says sends the
+document's path to the core, and Files' folder list is the `browse/`
+library, its `FolderView` the sidebar and the column beside it, which Text
+Editor's Save and Open windows show too; the window is the toolbar and the
+title around it.
 
 ### Toolkit API
 
@@ -1198,3 +1207,4 @@ None.
 | 2026-12-02 | Q1 | Unattended decision: the exclusion of the `image vulnerabilities` step also covers the eight `librsvg2-bin` dependencies. They are only in the development container, never in the OS image, and the fix belongs to the dev image's pin-update routine (`scripts/apt-pin-versions`). Not chosen: pin or upgrade the eight packages on this branch. Master's 0126fed4 moved that scan out of `scripts/audit` into the scheduled `scripts/scan-dev-image`. Replaces "a later task decides on them" | Unattended decision, fix-q1-librsvg; evidence in `.vibes/desktop/image-vulns-evidence.md` |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | R5, R15, R17, R28, R29, Manifest, App interface (`raise-window`, `environment`), Toolkit API, Limits | `Now: text-editor` lines: a manifest may have `opens="text"`; an app's `raise-window` raises its own window; the core opens a document in the found app that opens text, activating it when it isn't running, sending `open` after its first `environment`, whose `opening` says one waits, and keeping 8 `open`s for a busy or hung app; Ctrl stays the apps' and Super's text keys the fields'; the toolkit gains `TextArea` and the opening calls | text-editor R38 |
+| 2026-12-07 | R55, Files window | `Now: text-editor R17` lines: a document row activated by a second click, a click of count 2 or Enter sends `open-document` with its path where R55 said a document does nothing; Files' folder list is the `browse/` library | text-editor R38 |

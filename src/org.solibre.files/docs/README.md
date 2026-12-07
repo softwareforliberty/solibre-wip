@@ -5,15 +5,15 @@ a folder's folders and documents, a sidebar of your
 places, and Back and Forward buttons. It starts from its tile in the dock and
 shows your home folder.
 
-This version only looks: it opens folders, not documents (a text editor comes in
-a later task), and it doesn't copy, move, rename or delete anything.
+It opens folders in its own window and a text file in Text Editor, and it doesn't
+copy, move, rename or delete anything.
 
 ## The pages
 
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | open Files and browse your folders, step by step |
-| [How-to guides](how-to.md) | open another window, go back, read a folder's size column, understand a message in the list |
+| [How-to guides](how-to.md) | open a text file, open another window, go back, read a folder's size column, understand a message in the list |
 | [Reference](reference.md) | look up the window, the list's columns, the menus, the keys and the limits |
 | [Explanation](explanation.md) | understand what Files shows and leaves out, and why |
 

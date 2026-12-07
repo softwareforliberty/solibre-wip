@@ -24,8 +24,9 @@ exist, and Files, carry on. (The user chose this over a count limit of Files' ow
 Files shows the home folder and what is below it, and cannot go above it. The
 built-in user's folders are owned by the `app` identity with mode 0700, so only the
 apps can read them, and the rest of the file system is not Files' business. Going
-above the home folder, copying, moving, renaming, deleting and opening a document
-are left for later tasks (the text editor opens a text file from Files).
+above the home folder, copying, moving, renaming and deleting are left for later
+tasks. Opening a document is Text Editor's: Files sends the document's path to the
+system, which finds the app that opens text.
 
 ## Why the list builds only the rows it shows
 
@@ -40,3 +41,13 @@ gives them, and says so when there are more.
 Folders first, then everything else, each by name with ASCII letters lowered and
 compared by code point, then by the name itself. It is the order the dock uses for
 apps, and it needs no locale, which the OS does not have yet.
+
+## Why the folder list is a library of its own
+
+Files' sidebar and list of a folder live in `browse/`, apart from the window around
+them: a `Browser` (the folder, the history and the selection), a `Listing` (the rows),
+the place and display names, `SysFolders` (reading a real folder), and `FolderView`,
+which draws the sidebar and the list over a `Browser` and tells its owner when a
+document is activated. Text Editor's Save and Open windows show the same folder list,
+so both link `browse/` instead of copying it, and each names only its entry headers.
+Files' window is the toolbar and the title around a `FolderView`.
