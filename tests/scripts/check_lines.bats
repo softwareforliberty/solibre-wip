@@ -1454,6 +1454,63 @@ tidy_reports() {
   done
 }
 
+# Covers: text-editor R37
+@test "scene-include lets text_rope.cc alone name the compiler's intrinsic headers" {
+  local line scene=src/org.solibre.display/scene
+  for line in '#include <arm_neon.h>' '#include <tmmintrin.h>' '#include <cpuid.h>'; do
+    check_line_at scene-include "${scene}/text_rope.cc" "${line}"
+    [[ "${status}" -eq 0 ]]
+    check_line_at scene-include "${scene}/text_rope.h" "${line}"
+    [[ "${status}" -eq 1 ]]
+    check_line_at scene-include "${scene}/values.cc" "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+  for line in '#include <immintrin.h>' '#include <unistd.h>' '#include <sys/auxv.h>'; do
+    check_line_at scene-include "${scene}/text_rope.cc" "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R37
+@test "toolkit-escape lets core and sys name scene/text_rope.h, never api" {
+  local line='#include "scene/text_rope.h"' layer
+  for layer in core sys; do
+    check_line_in toolkit-escape "${layer}" "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+  check_line_in toolkit-escape api "${line}"
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: text-editor R37
+@test "toolkit-public-include finds the rope and the scene namespace by name" {
+  local line
+  for line in 'solibre::display::scene::TextRope rope_;' 'TextRope rope_;' \
+    'std::shared_ptr<const scene::TextRope> text_;' '#include "scene/text_rope.h"'; do
+    check_line toolkit-public-include "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
+# Covers: text-editor R37
+@test "toolkit-public-include passes a text kept as a detail:: declaration" {
+  local line
+  for line in 'std::shared_ptr<const detail::AreaRope> text_;' \
+    'namespace detail { class AreaRope; }' '#include <solibre/toolkit/area_text.h>'; do
+    check_line toolkit-public-include "${line}"
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: text-editor R37
+@test "display-escape never lets the core name scene/text_rope.h" {
+  local line
+  for line in '#include "scene/text_rope.h"' '#include "../scene/text_rope.h"'; do
+    check_line display-escape "${line}"
+    [[ "${status}" -eq 1 ]]
+  done
+}
+
 # Writes the line to a file at the given path under the work folder, and runs
 # the rule over it.
 check_line_at() {

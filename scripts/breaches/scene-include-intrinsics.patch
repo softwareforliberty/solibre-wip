@@ -1,0 +1,10 @@
+Rule: the scene rules name no intrinsic header outside text_rope.cc
+Fails with: ==> scene rules include standard headers and the app interface only failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/org.solibre.display/scene/breach.cc b/src/org.solibre.display/scene/breach.cc
+new file mode 100644
+index 00000000..d432f6b0
+--- /dev/null
++++ b/src/org.solibre.display/scene/breach.cc
+@@ -0,0 +1 @@
++#include <arm_neon.h>

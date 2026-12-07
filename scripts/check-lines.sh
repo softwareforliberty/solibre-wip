@@ -278,9 +278,11 @@ rule_regex() {
       ;;
     # A public header of the toolkit includes standard names and its own
     # headers, and names nothing of the protocol or the display.
+    # A text's rope, which the display's scene rules own, is named by no public
+    # header: AreaText holds it through a detail:: declaration.
     toolkit-public-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
-      printf '|protocol::|solibre::display'
+      printf '|protocol::|solibre::display|scene::|TextRope'
       ;;
     # The toolkit's layers include a quoted name with a folder or one of our
     # angle names only as the layer's list allows.
@@ -462,8 +464,15 @@ rule_allowed() {
         *) printf 'include[[:space:]]+<solibre/' ;;
       esac
       ;;
+    # Standard names, the app interface, and, in text_rope.cc alone, the
+    # compiler's own intrinsic headers for the text validator's vector paths.
     scene-include)
-      printf 'include[[:space:]]+(<[a-z0-9_]+>|"protocol/app\\.h")'
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"protocol/app\\.h"'
+      case "$2" in
+        */scene/text_rope.cc) printf '|<(arm_neon|tmmintrin|cpuid)\\.h>' ;;
+        *) ;;
+      esac
+      printf ')'
       ;;
     toolkit-public-include)
       printf '^[^:]*:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+'
