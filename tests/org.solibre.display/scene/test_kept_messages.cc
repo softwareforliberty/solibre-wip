@@ -114,6 +114,21 @@ void TestItSaysWhetherAnOpenIsKept() {
   Expect(!kept.HasOpen());
 }
 
+void TestDroppingTheOpensKeepsTheOtherMessages() {
+  KeptMessages kept;
+  Expect(kept.KeepOpen("/a"));
+  Expect(kept.Keep(MessageKind::kQuit));
+  Expect(kept.KeepOpen("/b"));
+  kept.DropOpens();
+  Expect(!kept.HasOpen());
+  const std::vector<KeptMessage> taken = kept.Take();
+  Expect(taken.size() == 1 && taken.at(0).kind == MessageKind::kQuit);
+  // Room for 8 again.
+  for (int index = 0; index < 8; ++index) {
+    Expect(kept.KeepOpen("/c"));
+  }
+}
+
 void TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake() {
   KeptMessages kept;
   Expect(kept.Empty());
@@ -149,6 +164,7 @@ int main() {
   TestA33rdPickedIsDropped();
   TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped();
   TestItSaysWhetherAnOpenIsKept();
+  TestDroppingTheOpensKeepsTheOtherMessages();
   TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake();
   TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain();
   return check_status();

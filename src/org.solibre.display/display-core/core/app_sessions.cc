@@ -96,6 +96,7 @@ AppSessions::Problem AppSessions::Activate(std::size_t app, Millis now) {
     case Activation::kAtLimit:
       output_->Print(
           CannotStartFoundAppMessage(found.id, output_->Reason(EMFILE)));
+      kept_[app].DropOpens();
       break;
     case Activation::kRaise:
       output_->RaiseAndFocus(KeysOf(snapshot, app));
@@ -134,6 +135,7 @@ void AppSessions::OpenDocument(const std::string &path, Millis now) {
       case Activation::kAtLimit:
         output_->Print(CannotStartFoundAppMessage(model_.Apps().At(app).id,
                                                   output_->Reason(EMFILE)));
+        kept_[app].DropOpens();
         break;
       default:
         // The start is pending: the open waits for it.
@@ -246,6 +248,7 @@ void AppSessions::OnBundleReply(std::size_t app, const Reply &reply,
     output_->Print(CannotStartFoundAppMessage(model_.Apps().At(app).id,
                                               output_->Reason(reply.error())));
     model_.StartFailed(app);
+    kept_[app].DropOpens();
     output_->EndFoundApp(app);
   }
   Pump(now);

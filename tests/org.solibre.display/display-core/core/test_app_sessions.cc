@@ -1,5 +1,5 @@
 // Covers: desktop R13, R16, R17, R18, R19, R20, R21, R28, R29, R33, R34
-// Covers: text-editor R14
+// Covers: text-editor R14, R15
 //
 // The app lifecycle over fakes of its two ports: activation and starts, ends,
 // quit and force quit, the shortcuts' actions, the desktop's start, restart
@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <utility>
@@ -640,6 +641,48 @@ void TestAnOpenWhileTheStartIsPendingWaitsForTheStart() {
   Expect(!rig.sessions.Opening(1));
 }
 
+void TestAtMostEightOpensAreKeptInOrderAndANinthIsDropped() {
+  Rig rig;
+  rig.output.apps_take = false;
+  for (int index = 1; index <= 9; ++index) {
+    rig.sessions.OpenDocument("/f" + std::to_string(index), 0);
+  }
+  // One start only.
+  Expect(LogOf(rig) == "start 1 org.a.two\n");
+  rig.sessions.OnBundleReply(1, 41, 0);
+  rig.output.apps_take = true;
+  rig.sessions.OnTime(16);
+  const std::vector<std::string> expected{"1 /f1", "1 /f2", "1 /f3", "1 /f4",
+                                          "1 /f5", "1 /f6", "1 /f7", "1 /f8"};
+  Expect(OpenPaths(rig) == expected);
+}
+
+void TestAStartThatFailsDropsItsKeptOpensSoALaterStartIsNotOpening() {
+  Rig rig;
+  rig.output.apps_take = false;
+  rig.sessions.OpenDocument("/f1", 0);
+  Expect(rig.sessions.Opening(1));
+  rig.sessions.OnBundleReply(1, std::unexpected(EMFILE), 0);
+  Expect(!rig.sessions.Opening(1));
+  static_cast<void>(rig.sessions.Activate(1, 0));
+  Expect(!rig.sessions.Opening(1));
+  rig.sessions.OnBundleReply(1, 41, 0);
+  rig.output.apps_take = true;
+  rig.sessions.OnTime(16);
+  Expect(OpenPaths(rig).empty());
+}
+
+void TestAnOpenAtTheAppLimitKeepsNothingSoALaterStartIsNotOpening() {
+  Rig rig;
+  rig.view.at_limit = true;
+  rig.sessions.OpenDocument("/f1", 0);
+  Expect(LineAt(rig, 0) == "display-core: cannot start org.a.two: errno 24");
+  Expect(!rig.sessions.Opening(1));
+  rig.view.at_limit = false;
+  static_cast<void>(rig.sessions.Activate(1, 0));
+  Expect(!rig.sessions.Opening(1));
+}
+
 void TestAnOpenWithNoOpenerPrintsItsLineWithTheEscapedPath() {
   Rig rig;
   rig.sessions.SetApps(FoundApps(std::vector<FoundApp>(2)));
@@ -817,6 +860,9 @@ int main() {
   TestAnOpenIsSentToARunningOpener();
   TestAnOpenForAStoppedOpenerStartsItWithoutActivatingIt();
   TestAnOpenWhileTheStartIsPendingWaitsForTheStart();
+  TestAtMostEightOpensAreKeptInOrderAndANinthIsDropped();
+  TestAStartThatFailsDropsItsKeptOpensSoALaterStartIsNotOpening();
+  TestAnOpenAtTheAppLimitKeepsNothingSoALaterStartIsNotOpening();
   TestAnOpenWithNoOpenerPrintsItsLineWithTheEscapedPath();
   TestActivatingAStoppedAppStartsItOnce();
   TestAtTheAppLimitNothingStartsAndTheLineSaysWhy();

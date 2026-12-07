@@ -50,6 +50,9 @@ class KeptMessages {
   /// nothing, for a 9th.
   [[nodiscard]] bool KeepOpen(std::string path);
 
+  /// Drops every `open` kept, and nothing else.
+  void DropOpens();
+
   /// Gives everything kept, in the order it was kept, and keeps nothing.
   [[nodiscard]] std::vector<KeptMessage> Take();
 

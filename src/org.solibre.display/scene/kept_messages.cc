@@ -30,6 +30,12 @@ bool KeptMessages::HasOpen() const {
   });
 }
 
+void KeptMessages::DropOpens() {
+  std::erase_if(kept_, [](const KeptMessage &message) {
+    return message.kind == MessageKind::kOpen;
+  });
+}
+
 bool KeptMessages::Keep(MessageKind kind, std::uint32_t item) {
   const auto same_kind = [kind](const KeptMessage &message) {
     return message.kind == kind;
