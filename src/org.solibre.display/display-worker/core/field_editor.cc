@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -242,36 +241,17 @@ std::size_t CodePoints(std::string_view text) {
   return Count(text, false).value_or(0);
 }
 
-void FieldEditor::TakeFocus(std::int64_t now) {
-  focus_time_ = now;
-  event_time_ = now;
-}
+void FieldEditor::TakeFocus(std::int64_t now) { blink_.TakeFocus(now); }
 
-void FieldEditor::Touch(std::int64_t now) {
-  event_time_ = std::max(event_time_, now);
-}
+void FieldEditor::Touch(std::int64_t now) { blink_.Touch(now); }
 
 bool FieldEditor::CaretShown(std::int64_t now, bool focused) const {
-  if (!focused) {
-    return false;
-  }
-  if (now >= event_time_ + kCaretSettles) {
-    return true;
-  }
-  return std::max<std::int64_t>(now - focus_time_, 0) % (2 * kCaretHalfPeriod) <
-         kCaretHalfPeriod;
+  return blink_.Shown(now, focused);
 }
 
 std::optional<std::int64_t> FieldEditor::NextBlink(std::int64_t now,
                                                    bool focused) const {
-  const std::int64_t settles = event_time_ + kCaretSettles;
-  if (!focused || now >= settles) {
-    return std::nullopt;
-  }
-  const std::int64_t since = std::max<std::int64_t>(now - focus_time_, 0);
-  const std::int64_t toggle =
-      focus_time_ + (since / kCaretHalfPeriod + 1) * kCaretHalfPeriod;
-  return std::min(toggle, settles);
+  return blink_.NextChange(now, focused);
 }
 
 std::optional<std::pair<std::size_t, std::size_t>> FieldEditor::Selection()
@@ -297,7 +277,7 @@ void FieldEditor::Settle(const FieldView &view) { Snap(view); }
 void FieldEditor::TextChanged(const FieldView &view) {
   caret_ = view.text.size();
   anchor_ = caret_;
-  press_time_.reset();
+  presses_.Reset();
   Snap(view);
 }
 
@@ -369,22 +349,18 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
 void FieldEditor::PressAt(double x, bool shift, std::int64_t now,
                           const FieldView &view) {
   Snap(view);
-  const bool again = !shift && press_time_ &&
-                     now - *press_time_ <= kDoublePressMicroseconds &&
-                     std::abs(x - press_x_) <= kDoublePressUnits * view.scale;
-  if (again) {
+  const std::uint8_t count = presses_.Press({x, 0}, now, view.scale);
+  if (!shift && count >= 2) {
     const auto [first, last] = SegmentAt(view, x);
     anchor_ = first;
     caret_ = last;
-    press_time_.reset();
+    presses_.Reset();
     return;
   }
   caret_ = view.layout->HitTest(x);
   if (!shift) {
     anchor_ = caret_;
   }
-  press_time_ = now;
-  press_x_ = x;
 }
 
 void FieldEditor::DragTo(double x, const FieldView &view) {

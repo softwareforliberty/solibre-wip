@@ -15,6 +15,8 @@
 #include <string_view>
 #include <utility>
 
+#include "caret_blink.h"
+#include "press_counter.h"
 #include "text_layout.h"
 
 namespace solibre::display {
@@ -49,13 +51,6 @@ struct FieldView {
 
 /// The most bytes a field holds (Limits).
 inline constexpr std::size_t kFieldMaxBytes = 1024;
-/// R32's double press: within this many microseconds and units.
-inline constexpr std::int64_t kDoublePressMicroseconds = 500'000;
-inline constexpr double kDoublePressUnits = 4.0;
-/// R28's caret: shown for 500 ms and hidden for 500 ms in turn, and shown for
-/// good this long after the last event.
-inline constexpr std::int64_t kCaretHalfPeriod = 500'000;
-inline constexpr std::int64_t kCaretSettles = 10'000'000;
 
 /// Whether `text` is printable (display-core R23's rule): well-formed UTF-8
 /// with no code point below U+0020 and none from U+007F to U+009F, and not
@@ -144,13 +139,9 @@ class FieldEditor {
   std::size_t caret_ = 0;
   std::size_t anchor_ = 0;
   double scroll_ = 0;
-  /// The last press, for a double press.
-  std::optional<std::int64_t> press_time_;
-  double press_x_ = 0;
-  /// When the field took the focus, and the later of that and the last key or
-  /// pointer event, in microseconds.
-  std::int64_t focus_time_ = 0;
-  std::int64_t event_time_ = 0;
+  /// The presses' count, for a double press, and the caret's blink.
+  PressCounter presses_;
+  CaretBlink blink_;
 };
 
 }  // namespace solibre::display
