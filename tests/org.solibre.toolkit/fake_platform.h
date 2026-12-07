@@ -38,6 +38,7 @@ class FakePlatform final : public detail::Platform {
   [[nodiscard]] detail::Waker &Wakeup() override { return waker_; }
   [[nodiscard]] detail::PixelSealer &Sealer() override { return sealer_; }
   [[nodiscard]] detail::IconFiles &Icons() override { return icons; }
+  [[nodiscard]] detail::TextMemory &Text() override { return text; }
 
   // The scripted waits in order; once they are used up the connection ends.
   [[nodiscard]] Received Wait(std::optional<TimePoint> deadline) override {
@@ -89,6 +90,7 @@ class FakePlatform final : public detail::Platform {
   std::deque<Received> script;
   std::vector<std::optional<TimePoint>> deadlines;
   FakeIconFiles icons;
+  FakeTextMemory text;
 
  private:
   struct FakeTransport final : detail::Transport {

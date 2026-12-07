@@ -1,5 +1,6 @@
 // The toolkit's platform over a socket to the scene worker: the connection,
-// the clock, the `eventfd` wake, the memfd sealer and the `poll` wait
+// the clock, the `eventfd` wake, the memfd sealer, the memfd text and the
+// `poll` wait
 // (toolkit-demo R55). It holds no rule of the loop.
 #ifndef SOLIBRE_TOOLKIT_SYS_SOCKET_PLATFORM_H_
 #define SOLIBRE_TOOLKIT_SYS_SOCKET_PLATFORM_H_
@@ -16,6 +17,7 @@
 #include "file_icons.h"
 #include "kit/unique_fd.h"
 #include "memfd_sealer.h"
+#include "memfd_text.h"
 #include "socket_transport.h"
 #include "steady_clock.h"
 
@@ -31,6 +33,7 @@ class SocketPlatform final : public Platform {
   [[nodiscard]] Waker &Wakeup() override { return waker_; }
   [[nodiscard]] PixelSealer &Sealer() override { return sealer_; }
   [[nodiscard]] IconFiles &Icons() override { return icons_; }
+  [[nodiscard]] TextMemory &Text() override { return text_; }
 
   /// Polls the socket and the wake, with a timeout that never ends before
   /// `deadline`, then reads every whole message that came. The connection has
@@ -44,6 +47,7 @@ class SocketPlatform final : public Platform {
   SteadyClock clock_;
   EventFdWaker waker_;
   MemfdSealer sealer_;
+  MemfdText text_;
   FileIcons icons_;
 };
 

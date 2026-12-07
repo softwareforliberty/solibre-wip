@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -42,8 +43,8 @@ using Message = std::variant<
 /// A point of the steady clock.
 using TimePoint = std::chrono::steady_clock::time_point;
 
-/// A surface's pixels in memory the worker may map, which a transport sends
-/// by its descriptor.
+/// Memory the worker may map, which a transport sends by its descriptor: a
+/// surface's pixels, or a text area's text.
 class SealedPixels {
  public:
   SealedPixels() = default;
@@ -82,6 +83,24 @@ struct Received {
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// A text mapped for reading, which the mapping's keeper holds for as long as
+/// any copy of the keeper lives.
+struct MappedText {
+  /// What unmaps the bytes when the last copy goes; null for no bytes.
+  std::shared_ptr<const void> keeper;
+  /// The bytes.
+  std::string_view bytes;
+};
+
+/// A text sealed against writing, and its mapping.
+struct SealedText {
+  /// The sealed memory the worker may map; null for an empty text, which
+  /// travels as no memory at all.
+  std::shared_ptr<const SealedPixels> memory;
+  /// The same bytes, mapped for reading.
+  MappedText mapped;
+};
 
 /// The connection to the worker, for sending.
 class Transport {
@@ -149,6 +168,28 @@ class PixelSealer {
   Seal(std::span<const std::uint32_t> pixels, int width, int height) = 0;
 };
 
+/// What seals and maps the text of a text area (text-editor R12).
+class TextMemory {
+ public:
+  TextMemory() = default;
+  TextMemory(const TextMemory &) = delete;
+  TextMemory &operator=(const TextMemory &) = delete;
+  TextMemory(TextMemory &&) = delete;
+  TextMemory &operator=(TextMemory &&) = delete;
+  virtual ~TextMemory() = default;
+
+  /// Copies `text` into memory sealed against writing, shrinking and growing,
+  /// and maps it for reading. `Error::kNoMemory` when there is none.
+  [[nodiscard]] virtual std::expected<SealedText, Error> Seal(
+      std::string_view text) = 0;
+  /// Maps the worker's `memfd` for reading, after checking that it is sealed
+  /// against writing, shrinking and growing and holds the bytes it says;
+  /// nothing is mapped for 0 bytes. `Error::kNoMemory` for a memfd that fails
+  /// a check or cannot be mapped.
+  [[nodiscard]] virtual std::expected<MappedText, Error> Map(
+      const display::protocol::app::Memfd &memfd) = 0;
+};
+
 /// What reads an icon file of an app bundle (Icon files).
 class IconFiles {
  public:
@@ -167,7 +208,7 @@ class IconFiles {
       const std::string &path) = 0;
 };
 
-/// The five ports, and the wait that joins them.
+/// The six ports, and the wait that joins them.
 class Platform {
  public:
   Platform() = default;
@@ -187,6 +228,8 @@ class Platform {
   [[nodiscard]] virtual PixelSealer &Sealer() = 0;
   /// The reader of icon files.
   [[nodiscard]] virtual IconFiles &Icons() = 0;
+  /// The sealer and mapper of text areas' text.
+  [[nodiscard]] virtual TextMemory &Text() = 0;
 
   /// Returns at a message, at a wake or at `deadline`, never before it when
   /// it is what ends the wait, with every whole message read.

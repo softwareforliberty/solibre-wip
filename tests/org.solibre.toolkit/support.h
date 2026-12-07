@@ -3,13 +3,17 @@
 #ifndef TESTS_ORG_SOLIBRE_TOOLKIT_SUPPORT_H_
 #define TESTS_ORG_SOLIBRE_TOOLKIT_SUPPORT_H_
 
+#include <fcntl.h>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -17,6 +21,7 @@
 #include "core/events.h"
 #include "core/node_state.h"
 #include "core/ports.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/types.h"
@@ -94,7 +99,61 @@ inline constexpr std::uint32_t kIconColour = 0x80FF0000U;
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 // The fakes' records and answers are read and set by the tests.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+/// Text memory held in the process: what is sealed is kept, and a worker's
+/// memfd is a descriptor of `/dev/null` that `Provide` gave, whose text is
+/// what it maps.
+class FakeTextMemory final : public detail::TextMemory {
+ public:
+  [[nodiscard]] std::expected<detail::SealedText, Error> Seal(
+      std::string_view text) override {
+    if (fail_seal) {
+      return std::unexpected(Error::kNoMemory);
+    }
+    sealed.emplace_back(text);
+    if (text.empty()) {
+      return detail::SealedText{};
+    }
+    const auto keeper = std::make_shared<const std::string>(text);
+    return detail::SealedText{
+        std::make_shared<const FakePixels>(static_cast<int>(sealed.size())),
+        detail::MappedText{keeper, *keeper}};
+  }
+
+  [[nodiscard]] std::expected<detail::MappedText, Error> Map(
+      const app::Memfd &memfd) override {
+    ++maps;
+    if (memfd.bytes == 0) {
+      return detail::MappedText{};
+    }
+    const auto found = provided_.find(memfd.fd.Get());
+    if (fail_map || found == provided_.end()) {
+      return std::unexpected(Error::kNoMemory);
+    }
+    return detail::MappedText{found->second, *found->second};
+  }
+
+  /// A memfd as the worker would send it, which maps to `text`.
+  [[nodiscard]] app::Memfd Provide(std::string_view text) {
+    app::Memfd memfd;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+    memfd.fd = kit::UniqueFd(::open("/dev/null", O_RDONLY | O_CLOEXEC));
+    memfd.bytes = text.size();
+    provided_[memfd.fd.Get()] = std::make_shared<const std::string>(text);
+    return memfd;
+  }
+
+  /// The texts sealed, in order.
+  std::vector<std::string> sealed;
+  /// How many memfds were mapped.
+  int maps = 0;
+  bool fail_seal = false;
+  bool fail_map = false;
+
+ private:
+  std::map<int, std::shared_ptr<const std::string>> provided_;
+};
 
 /// Icon files held in memory, which keep the paths that were read.
 class FakeIconFiles final : public detail::IconFiles {
@@ -172,7 +231,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
   std::vector<detail::RowsChange> wanted;
 };
 
-// NOLINTEND(misc-non-private-member-variables-in-classes)
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 }  // namespace solibre::toolkit::testing
 
