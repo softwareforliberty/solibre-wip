@@ -52,6 +52,9 @@ class CoreAccess {
   static void RemoveMenu(Application &application, Menu &menu);
   /// The application's pixel sealer; null before it is connected.
   [[nodiscard]] static PixelSealer *Sealer(const Application &application);
+  /// The application's sealer and mapper of text; null before it is
+  /// connected.
+  [[nodiscard]] static TextMemory *Memory(const Application &application);
   /// The application's reader of icon files; null before it is connected.
   [[nodiscard]] static IconFiles *Files(const Application &application);
   /// The icons the application has read.

@@ -10,13 +10,16 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
 
+#include "area_copy.h"
 #include "events.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -205,6 +208,14 @@ class NodeState {
   /// sending it back (R35). Of a field.
   void Accept(const std::string &text, std::uint32_t serial);
 
+  /// A text area's copy of its text; null for any other kind of node.
+  [[nodiscard]] AreaCopy *Area() const { return area_.get(); }
+  /// Tells the window that a set of the text area's text waits to be sent.
+  void AreaSetQueued();
+  /// The worker answered the outstanding set of the text area's text, as
+  /// `AreaCopy::Answered` says, and a set that waited is queued to go next.
+  void AnswerArea(std::optional<AreaRefusal> refusal);
+
   /// Sets a field to `text`, an amendment of the latest edit, which is sent
   /// with that edit's serial. False, and nothing changes, when the text breaks
   /// a rule.
@@ -226,6 +237,8 @@ class NodeState {
   NodeState *parent_ = nullptr;
   std::vector<NodeState *> children_;
   std::uint32_t row_ = 0;
+  // A text area's copy of its text; null for any other kind.
+  std::unique_ptr<AreaCopy> area_;
   // Whether the worker knows of the node, and whether its record changed
   // since it was told.
   bool announced_ = false;

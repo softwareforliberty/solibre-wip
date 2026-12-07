@@ -33,6 +33,9 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties ButtonTextLook(std::string_view text);
 /// A field, 36 units high, in the field fill and border.
 [[nodiscard]] Properties FieldLook();
+/// A text area, in the text area fill with no border, its text in the mono
+/// font.
+[[nodiscard]] Properties TextAreaLook();
 /// A scroll view, whose role is a group.
 [[nodiscard]] Properties ScrollLook();
 /// A list.

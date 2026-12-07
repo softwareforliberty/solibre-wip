@@ -4,6 +4,12 @@
 #include <cstddef>
 #include <expected>
 #include <memory>
+#include <optional>
+#include <string_view>
+#include <utility>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
 
 #include "area_text_body.h"
 #include "ports.h"
@@ -54,6 +60,48 @@ std::expected<AppliedEdit, scene::NoMemory> AreaCopy::Apply(
   serial_ = edited.serial;
   return AppliedEdit{start, end,
                      std::make_shared<const AreaTextBody>(*inserted)};
+}
+
+std::expected<std::shared_ptr<const AreaTextBody>, Error> AreaCopy::Set(
+    std::string_view text, TextMemory &memory) {
+  if (!scene::IsText(text)) {
+    return std::unexpected(Error::kTextInvalid);
+  }
+  auto sealed = memory.Seal(text);
+  if (!sealed) {
+    return std::unexpected(sealed.error());
+  }
+  // The rope shares the sealed copy: the text is held once.
+  const auto rope = scene::TextRope::FromMapping(
+      sealed->mapped.keeper, sealed->mapped.bytes, *allocator_);
+  if (!rope) {
+    return std::unexpected(Error::kNoMemory);
+  }
+  auto body = std::make_shared<const AreaTextBody>(*rope);
+  waiting_ = KeptSet{std::move(sealed->memory), text.size(), body};
+  return body;
+}
+
+std::optional<OutgoingSet> AreaCopy::TakeToSend() {
+  if (outstanding_ || !waiting_) {
+    return std::nullopt;
+  }
+  KeptSet kept = std::move(*waiting_);
+  waiting_.reset();
+  OutgoingSet outgoing{kept.memory, serial_, kept.bytes};
+  outstanding_ = std::move(kept);
+  return outgoing;
+}
+
+bool AreaCopy::Answered(std::optional<AreaRefusal> refusal) {
+  if (!outstanding_) {
+    return false;
+  }
+  if (!refusal) {
+    body_ = outstanding_->text;
+  }
+  outstanding_.reset();
+  return true;
 }
 
 }  // namespace solibre::toolkit::detail

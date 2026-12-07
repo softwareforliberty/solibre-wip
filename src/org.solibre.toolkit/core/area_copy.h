@@ -9,6 +9,11 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
+#include <string_view>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
 
 #include "area_text_body.h"
 #include "ports.h"
@@ -27,6 +32,16 @@ struct AppliedEdit {
   std::size_t end = 0;
   /// The bytes it put there.
   std::shared_ptr<const AreaTextBody> inserted;
+};
+
+/// A set of the text as it goes to the worker.
+struct OutgoingSet {
+  /// The sealed memory that holds the text; null for an empty text.
+  std::shared_ptr<const SealedPixels> memory;
+  /// The serial of the last edit the copy has applied.
+  std::uint32_t seen = 0;
+  /// The text's size in bytes.
+  std::uint64_t bytes = 0;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -51,10 +66,37 @@ class AreaCopy {
   [[nodiscard]] std::expected<AppliedEdit, display::scene::NoMemory> Apply(
       const display::protocol::app::AreaEdited &edited, TextMemory &memory);
 
+  /// Checks `text` once, seals it through `memory` and keeps it as the set
+  /// to send, in place of any set that waits: the text the copy becomes when
+  /// the worker answers `area-set`. `kTextInvalid` for bytes that are not a
+  /// text, `kNoMemory` for a text that cannot be sealed or held; nothing is
+  /// kept then.
+  [[nodiscard]] std::expected<std::shared_ptr<const AreaTextBody>, Error> Set(
+      std::string_view text, TextMemory &memory);
+  /// Whether a set has not been sent yet.
+  [[nodiscard]] bool HasUnsent() const { return waiting_.has_value(); }
+  /// The set that waits, to be sent now, when none is outstanding: it is
+  /// then the outstanding one, until the worker answers.
+  [[nodiscard]] std::optional<OutgoingSet> TakeToSend();
+  /// The worker answered the outstanding set: `area-set` when `refusal` is
+  /// none, which makes its text the copy's, else `area-refused`. False, and
+  /// nothing changes, when no set was outstanding.
+  bool Answered(std::optional<AreaRefusal> refusal);
+
  private:
+  // A set kept until the worker has answered it.
+  struct KeptSet {
+    std::shared_ptr<const SealedPixels> memory;
+    std::uint64_t bytes = 0;
+    std::shared_ptr<const AreaTextBody> text;
+  };
+
   display::scene::RopeAllocator *allocator_;
   std::shared_ptr<const AreaTextBody> body_;
   std::uint32_t serial_ = 0;
+  // The set sent and not yet answered, and the newest one that waits.
+  std::optional<KeptSet> outstanding_;
+  std::optional<KeptSet> waiting_;
 };
 
 }  // namespace solibre::toolkit::detail

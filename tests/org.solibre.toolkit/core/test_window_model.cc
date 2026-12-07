@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49, R67
+// Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49, R67; text-editor
+// R4, R10, R12
 //
 // One window's nodes as the toolkit holds them: ids from a free list, each
 // node's record, the order of its children, what a flush sends, what a replay
@@ -9,6 +10,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,6 +48,7 @@ using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::CountOf;
 // jscpd:ignore-end
 using solibre::toolkit::testing::FakePixels;
+using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
@@ -191,6 +194,80 @@ void TestEachKindIsSetWithItsOwnMessage() {
   Expect(set_field.max_length == 10 && set_field.seen == 0);
   const auto &set_list = As<app::SetList>(out.at(7));
   Expect(set_list.rows == 5 && set_list.row_height == 30);
+}
+
+void TestATextAreaIsAddedSetAndItsTextSentOnce() {
+  Window window;
+  FakeTextMemory memory;
+  (void)window.Send();
+  Node area = Add(window.model.Root(), Kind::kTextArea);
+  Expect(area->Edit([](Properties &p) {
+               p.item.role = "text-area";
+               p.container.fill = "text-area.fill";
+               p.font = "font.mono";
+               p.colour = "text.body";
+               p.enabled = false;
+             })
+             .has_value());
+  Expect(edit::SetAreaText(*area, "hello", memory).has_value());
+
+  const auto out = window.Send();
+
+  Expect(out.size() == 3);
+  Expect(As<app::NodeAdd>(out.at(0)).kind == app::NodeKind::kTextArea);
+  const auto &set = As<app::SetTextArea>(out.at(1));
+  Expect(set.node == area->Id() && set.item.role == "text-area");
+  Expect(set.container.fill == "text-area.fill" && set.font == "font.mono");
+  Expect(set.colour == "text.body" && !set.enabled);
+  const auto &text = As<app::SetAreaTextOut>(out.at(2));
+  Expect(text.node == area->Id() && text.seen == 0 && text.text.bytes == 5);
+  Expect(out.at(2).pixels != nullptr);
+  Expect(window.Send().empty());
+}
+
+void TestASetWhileOneIsOutstandingWaitsForTheAnswer() {
+  Window window;
+  FakeTextMemory memory;
+  Node area = Add(window.model.Root(), Kind::kTextArea);
+  Expect(edit::SetAreaText(*area, "first", memory).has_value());
+  Expect(CountOf<app::SetAreaTextOut>(window.Send()) == 1);
+
+  Expect(edit::SetAreaText(*area, "second", memory).has_value());
+  Expect(edit::SetAreaText(*area, "third", memory).has_value());
+  Expect(window.Send().empty());
+  area->AnswerArea(std::nullopt);
+  const auto out = window.Send();
+
+  Expect(out.size() == 1);
+  Expect(As<app::SetAreaTextOut>(out.at(0)).text.bytes == 5);
+  Expect(window.Send().empty());
+}
+
+void TestAnAreaSetBeforeItJoinsIsSentWithItsAdd() {
+  Window window;
+  FakeTextMemory memory;
+  Node area = MakeNode(Kind::kTextArea);
+  Expect(edit::SetAreaText(*area, "ahead", memory).has_value());
+  (void)window.Send();
+  Expect(window.model.Root().Adopt(*area).has_value());
+
+  const auto out = window.Send();
+
+  Expect(CountOf<app::NodeAdd>(out) == 1);
+  Expect(CountOf<app::SetTextArea>(out) == 1);
+  Expect(CountOf<app::SetAreaTextOut>(out) == 1);
+}
+
+void TestAnAreaSetCountsAsAChange() {
+  Window window;
+  FakeTextMemory memory;
+  Node area = Add(window.model.Root(), Kind::kTextArea);
+  (void)window.Send();
+  const std::size_t before = window.pending.Count();
+
+  Expect(edit::SetAreaText(*area, "x", memory).has_value());
+
+  Expect(window.pending.Count() == before + 1);
 }
 
 // The `hover-events` of each `set-button` among the messages.
@@ -1399,6 +1476,10 @@ int main() {
   TestAParentIsAnnouncedBeforeItsChildren();
   TestOnlyAChangedNodeIsSetAgain();
   TestEachKindIsSetWithItsOwnMessage();
+  TestATextAreaIsAddedSetAndItsTextSentOnce();
+  TestASetWhileOneIsOutstandingWaitsForTheAnswer();
+  TestAnAreaSetBeforeItJoinsIsSentWithItsAdd();
+  TestAnAreaSetCountsAsAChange();
   TestAButtonIsSentWithItsHoverEvents();
   TestASurfaceIsSentWithItsSealedPixels();
   TestASurfaceIsSentWithItsAlpha();

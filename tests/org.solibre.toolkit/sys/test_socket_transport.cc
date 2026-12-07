@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R55, R3
+// Covers: toolkit-demo R55, R3, text-editor R10
 //
 // The toolkit's sending over a real socket pair: a message arrives as one
 // packet the worker decodes, a surface's pixels travel by their descriptor, a
@@ -105,6 +105,63 @@ void TestASurfaceCarriesItsSealedPixelsByDescriptor() {
   Expect(set != nullptr && set->pixels.fd.Valid());
 }
 
+void TestAnAreaTextCarriesItsSealedMemoryByDescriptor() {
+  const Ends ends = MakeEnds();
+  SocketTransport transport(ends.app_end.Get());
+  auto sealed = solibre::display::MakeSealed(64);
+  Expect(sealed.has_value());
+  const FakePixels memory(sealed->fd.Get());
+  app::SetAreaTextOut set;
+  set.window = 1;
+  set.node = 2;
+  set.seen = 5;
+  set.text = {-1, 64};
+
+  Expect(transport.Send(Message{set}, &memory));
+  auto packet = Receive(ends.worker_end.Get(), app::kMaxSize, MSG_DONTWAIT);
+  Expect(packet.has_value());
+  if (!packet) {
+    return;
+  }
+  std::optional<Incoming> incoming = *std::move(packet);
+  Expect(incoming.has_value());
+  if (!incoming) {
+    return;
+  }
+  Expect(incoming->fds.size() == 1);
+  auto message = app::DecodeFromApp(*std::move(incoming));
+  const auto *got =
+      message ? std::get_if<app::SetAreaText>(&*message) : nullptr;
+  Expect(got != nullptr);
+  Expect(got != nullptr && got->seen == 5 && got->text.bytes == 64);
+  Expect(got != nullptr && got->text.fd.Valid());
+}
+
+void TestAnEmptyAreaTextCarriesNoDescriptor() {
+  const Ends ends = MakeEnds();
+  SocketTransport transport(ends.app_end.Get());
+  app::SetAreaTextOut set;
+  set.window = 1;
+  set.node = 2;
+
+  Expect(transport.Send(Message{set}, nullptr));
+  auto packet = Receive(ends.worker_end.Get(), app::kMaxSize, MSG_DONTWAIT);
+  Expect(packet.has_value());
+  if (!packet) {
+    return;
+  }
+  std::optional<Incoming> incoming = *std::move(packet);
+  Expect(incoming.has_value());
+  if (!incoming) {
+    return;
+  }
+  Expect(incoming->fds.empty());
+  auto message = app::DecodeFromApp(*std::move(incoming));
+  const auto *got =
+      message ? std::get_if<app::SetAreaText>(&*message) : nullptr;
+  Expect(got != nullptr && got->text.bytes == 0 && !got->text.fd.Valid());
+}
+
 void TestAMessageTheEncoderRefusesIsNotSent() {
   const Ends ends = MakeEnds();
   SocketTransport transport(ends.app_end.Get());
@@ -173,6 +230,8 @@ void TestAFullSocketMakesTheSenderWaitUntilTheWorkerReads() {
 int main() {
   TestAMessageArrivesAsOnePacketTheWorkerDecodes();
   TestASurfaceCarriesItsSealedPixelsByDescriptor();
+  TestAnAreaTextCarriesItsSealedMemoryByDescriptor();
+  TestAnEmptyAreaTextCarriesNoDescriptor();
   TestAMessageTheEncoderRefusesIsNotSent();
   TestAConnectionThatHasGoneFailsTheSend();
   TestAFullSocketMakesTheSenderWaitUntilTheWorkerReads();

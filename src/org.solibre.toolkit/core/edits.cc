@@ -11,6 +11,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
+#include "area_text_body.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -296,6 +297,21 @@ Result SetButtonLabel(NodeState &node, std::string_view text) {
 
 Result SetFieldText(NodeState &node, std::string text) {
   return node.Edit([&](Properties &record) { record.text = std::move(text); });
+}
+
+std::expected<std::shared_ptr<const AreaTextBody>, Error> SetAreaText(
+    NodeState &node, std::string_view text, TextMemory &memory) {
+  if (node.Area() == nullptr) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (const auto room = node.CheckRoom(1); !room) {
+    return std::unexpected(room.error());
+  }
+  auto body = node.Area()->Set(text, memory);
+  if (body) {
+    node.AreaSetQueued();
+  }
+  return body;
 }
 
 Result SetPlaceholder(NodeState &node, std::string text) {

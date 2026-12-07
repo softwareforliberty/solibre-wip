@@ -1,0 +1,68 @@
+#include <solibre/toolkit/text_area.h>
+
+#include <expected>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/area_text.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
+#include <solibre/toolkit/widget.h>
+
+#include "area_text_access.h"
+#include "core/edits.h"
+#include "core/looks.h"
+#include "core/node_state.h"
+#include "core/ports.h"
+#include "core/widget_node.h"
+#include "core_access.h"
+
+namespace solibre::toolkit {
+
+TextArea::TextArea(Application &application)
+    : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kTextArea,
+                                                  detail::TextAreaLook())),
+      application_(&application) {}
+
+TextArea::~TextArea() = default;
+
+std::expected<AreaText, Error> TextArea::SetText(std::string_view text) {
+  detail::TextMemory *memory = detail::CoreAccess::Memory(*application_);
+  if (memory == nullptr) {
+    return std::unexpected(Error::kNotConnected);
+  }
+  auto body = detail::edit::SetAreaText(Node().State(), text, *memory);
+  if (!body) {
+    return std::unexpected(body.error());
+  }
+  return detail::AreaTextAccess::Make(*std::move(body));
+}
+
+const AreaText &TextArea::Text() const {
+  const auto &body = Node().State().Area()->Body();
+  if (detail::AreaTextAccess::Body(text_) != body) {
+    text_ = detail::AreaTextAccess::Make(body);
+  }
+  return text_;
+}
+
+std::expected<void, Error> TextArea::SetFont(const std::string &font) {
+  return detail::edit::SetFont(Node().State(), font);
+}
+
+std::expected<void, Error> TextArea::SetColour(const std::string &colour) {
+  return detail::edit::SetColour(Node().State(), colour);
+}
+
+std::expected<void, Error> TextArea::SetEnabled(bool enabled) {
+  return detail::edit::SetEnabled(Node().State(), enabled);
+}
+
+std::expected<void, Error> TextArea::SetPadding(const Metric &all) {
+  return detail::edit::SetPadding(Node().State(), all, all, all, all);
+}
+
+}  // namespace solibre::toolkit

@@ -14,6 +14,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
+#include "area_text_body.h"
 #include "node_state.h"
 #include "ports.h"
 
@@ -81,6 +82,12 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetPlaceholder(NodeState &node, std::string text);
 [[nodiscard]] Result SetMaxLength(NodeState &node, int length);
 
+/// Checks `text` once, seals it through `memory` and queues it as the text
+/// area's next set, as `AreaCopy::Set` says, and gives the text the area
+/// becomes when the worker answers. `kTooManyChanges` when the window has no
+/// room for the message.
+[[nodiscard]] std::expected<std::shared_ptr<const AreaTextBody>, Error>
+SetAreaText(NodeState &node, std::string_view text, TextMemory &memory);
 // A list's and an image's own properties.
 [[nodiscard]] Result SetRowCount(NodeState &node, int rows);
 [[nodiscard]] Result SetRowHeight(NodeState &node, int height);

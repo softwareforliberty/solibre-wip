@@ -167,6 +167,11 @@ detail::PixelSealer *detail::CoreAccess::Sealer(
                                      : nullptr;
 }
 
+detail::TextMemory *detail::CoreAccess::Memory(const Application &application) {
+  return application.impl_->platform ? &application.impl_->platform->Text()
+                                     : nullptr;
+}
+
 detail::IconFiles *detail::CoreAccess::Files(const Application &application) {
   return application.impl_->platform ? &application.impl_->platform->Icons()
                                      : nullptr;

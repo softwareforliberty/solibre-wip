@@ -99,6 +99,16 @@ app::SetText TextOf(std::uint32_t window, const NodeState &node) {
   return set;
 }
 
+app::SetTextArea TextAreaOf(std::uint32_t window, const NodeState &node) {
+  const Properties &p = node.Props();
+  auto set = SetOf<app::SetTextArea>(window, node);
+  set.container = p.container;
+  set.font = p.font;
+  set.colour = p.colour;
+  set.enabled = p.enabled;
+  return set;
+}
+
 app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
   const Properties &p = node.Props();
   auto set = SetOf<app::SetField>(window, node);
@@ -364,6 +374,7 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
   std::size_t size = 0;
   std::size_t text = 0;
   std::size_t motions = 0;
+  std::size_t sets = 0;
   for (const NodeState *node : subtree.Subtree()) {
     // A record built outside a window is tested whole as it joins one.
     if (const auto record = CheckRecord(node->NodeKind(), node->Props());
@@ -373,6 +384,7 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
     ++size;
     text += TextBytesOf(node->NodeKind(), node->Props());
     motions += node->motions_.size();
+    sets += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
   const scene::WindowCounts counts = CountsWithout(leaving);
   if (const auto fits = Mapped(scene::CheckNodeCount(counts.nodes + size - 1));
@@ -396,7 +408,7 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
   }
   // The leaving subtree's one `node-remove` is sent in the same transaction.
   const std::size_t removal = leaving != nullptr && leaving->announced_ ? 1 : 0;
-  return pending_->Room(size * kMessagesPerNode + motions + removal);
+  return pending_->Room(size * kMessagesPerNode + motions + sets + removal);
 }
 
 void WindowModel::Join(NodeState &subtree) {
@@ -416,6 +428,7 @@ void WindowModel::Join(NodeState &subtree) {
     counts_.text_bytes += node->counted_text_;
     counts_.motions += node->motions_.size();
     messages += kMessagesPerNode + node->motions_.size();
+    messages += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
   pending_->Add(messages);
 }
@@ -471,6 +484,11 @@ void WindowModel::RecordChanged(NodeState &node) {
     pending_->Add(1);
   }
   node.props_dirty_ = true;
+  dirty_.insert(node.id_);
+}
+
+void WindowModel::AreaQueued(NodeState &node) {
+  pending_->Add(1);
   dirty_.insert(node.id_);
 }
 
@@ -549,7 +567,7 @@ void WindowModel::Describe(const NodeState &node,
       out.push_back({FieldOf(id_, node), nullptr});
       break;
     case scene::Kind::kTextArea:
-      // No widget makes one yet.
+      out.push_back({TextAreaOf(id_, node), nullptr});
       break;
     case scene::Kind::kRegion:
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
@@ -573,6 +591,7 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
     if (node.props_dirty_) {
       Describe(node, out);
     }
+    EmitAreaSet(node, out);
     for (const MotionMessage &motion : node.motions_out_) {
       out.push_back({MotionFor(motion, id_, node), nullptr});
     }
@@ -592,10 +611,24 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
 // The node's record and its motions as they stand, once it is announced.
 void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   Describe(node, out);
+  EmitAreaSet(node, out);
   for (const MotionMessage &motion : node.motions_) {
     out.push_back({MotionFor(motion, id_, node), nullptr});
   }
   node.announced_ = true;
+}
+
+void WindowModel::EmitAreaSet(NodeState &node,
+                              std::vector<Outbound> &out) const {
+  AreaCopy *area = node.Area();
+  if (area == nullptr) {
+    return;
+  }
+  if (auto set = area->TakeToSend()) {
+    out.push_back({app::SetAreaTextOut{id_, node.Id(), set->seen,
+                                       app::BorrowedMemfd{-1, set->bytes}},
+                   std::move(set->memory)});
+  }
 }
 
 std::vector<Outbound> WindowModel::Flush() {

@@ -20,7 +20,8 @@ namespace {
 namespace app = display::protocol::app;
 
 // The message as a packet. A surface's descriptor is the one of its sealed
-// pixels, which the message itself does not hold.
+// pixels, and a set text's the one of its sealed text, which the message
+// itself does not hold.
 std::expected<display::Outgoing, display::EncodeError> Encoded(
     const Message &message, const SealedPixels *pixels) {
   if (const auto *surface = std::get_if<app::SetSurfaceOut>(&message)) {
@@ -29,6 +30,13 @@ std::expected<display::Outgoing, display::EncodeError> Encoded(
       with_pixels.pixels.fd = pixels->Descriptor();
     }
     return app::Encode(with_pixels);
+  }
+  if (const auto *set = std::get_if<app::SetAreaTextOut>(&message)) {
+    app::SetAreaTextOut with_text = *set;
+    if (pixels != nullptr) {
+      with_text.text.fd = pixels->Descriptor();
+    }
+    return app::Encode(with_text);
   }
   return std::visit([](const auto &one) { return app::Encode(one); }, message);
 }

@@ -1,4 +1,4 @@
-// Covers: text-editor R12, R39, Q3
+// Covers: text-editor R10, R12, R39, Q3
 //
 // The toolkit's copy of a text area's text: each `area-edited` applied to it,
 // inline or from a memfd the worker sealed, mapped and never copied, with the
@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,8 +17,11 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../support.h"
+#include "core/area_text_body.h"
 #include "protocol/app.h"
 #include "scene/text_rope.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/types.h"
 
 // The offsets, serials and bytes below are test data.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -26,7 +30,10 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
+using solibre::toolkit::AreaRefusal;
+using solibre::toolkit::Error;
 using solibre::toolkit::detail::AreaCopy;
+using solibre::toolkit::detail::AreaTextBody;
 using solibre::toolkit::testing::FakeTextMemory;
 
 // An allocator that gives out the heap's memory until its failing call.
@@ -160,6 +167,141 @@ void TestEveryAllocationThatFailsLeavesTheCopyAsItWas() {
   Expect(failures > 0);
 }
 
+std::string Chars(const AreaTextBody &body) {
+  return body.Copy(0, body.Size()).value();
+}
+
+void TestASetIsCheckedOnceSealedAndGivenTheTextItWillBecome() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+
+  const auto set = copy.Set("one\ntwo", memory);
+
+  Expect(set.has_value());
+  Expect(Chars(**set) == "one\ntwo");
+  Expect(memory.sealed.size() == 1 && memory.sealed.at(0) == "one\ntwo");
+  Expect(TextOf(copy).empty());
+}
+
+void TestASetThatIsNotTextIsRefusedAndKeptNowhere() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+
+  const auto bad_bytes = copy.Set("a\xffz", memory);
+  const auto nul = copy.Set(std::string_view("a\0b", 3), memory);
+
+  Expect(!bad_bytes.has_value() && bad_bytes.error() == Error::kTextInvalid);
+  Expect(!nul.has_value() && nul.error() == Error::kTextInvalid);
+  Expect(memory.sealed.empty());
+  Expect(!copy.HasUnsent());
+}
+
+void TestASetThatCannotBeSealedOrHeldIsNoMemoryAndKeptNowhere() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  memory.fail_seal = true;
+
+  const auto unsealed = copy.Set("text", memory);
+
+  Expect(!unsealed.has_value() && unsealed.error() == Error::kNoMemory);
+  Expect(!copy.HasUnsent());
+  memory.fail_seal = false;
+  for (std::size_t fail_at = 0; fail_at < 8; ++fail_at) {
+    FailingAllocator allocator(fail_at);
+    AreaCopy failing(allocator);
+    const auto set = failing.Set("text", memory);
+    Expect(set.has_value() == failing.HasUnsent());
+  }
+}
+
+void TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(7, 0, 0, "abc"), memory).has_value());
+  Expect(copy.Set("replacement", memory).has_value());
+  Expect(copy.HasUnsent());
+
+  const auto sent = copy.TakeToSend();
+
+  Expect(sent.has_value());
+  if (!sent) {
+    return;
+  }
+  Expect(sent->seen == 7);
+  Expect(sent->bytes == 11);
+  Expect(sent->memory != nullptr);
+  Expect(!copy.HasUnsent());
+  Expect(!copy.TakeToSend().has_value());
+}
+
+void TestAnEmptySetIsSentWithNoMemory() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Set("", memory).has_value());
+
+  const auto sent = copy.TakeToSend();
+
+  Expect(sent.has_value());
+  if (!sent) {
+    return;
+  }
+  Expect(sent->bytes == 0 && sent->memory == nullptr);
+}
+
+void TestOnlyOneSetIsOutstandingAndTheNewestWaits() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Set("first", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+
+  Expect(copy.Set("second", memory).has_value());
+  Expect(copy.Set("third", memory).has_value());
+
+  Expect(copy.HasUnsent());
+  Expect(!copy.TakeToSend().has_value());
+  Expect(copy.Answered(std::nullopt));
+  const auto next = copy.TakeToSend();
+  Expect(next.has_value() && next->bytes == 5);
+  Expect(copy.Answered(std::nullopt));
+  Expect(TextOf(copy) == "third");
+}
+
+void TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(3, 0, 0, "old"), memory).has_value());
+  const auto set = copy.Set("new", memory);
+  Expect(set.has_value() && copy.TakeToSend().has_value());
+  Expect(TextOf(copy) == "old");
+
+  Expect(copy.Answered(std::nullopt));
+
+  Expect(TextOf(copy) == "new");
+  Expect(copy.Body() == *set);
+  Expect(copy.Serial() == 3);
+}
+
+void TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(3, 0, 0, "old"), memory).has_value());
+  Expect(copy.Set("new", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+
+  Expect(copy.Answered(AreaRefusal::kStale));
+  Expect(TextOf(copy) == "old");
+  Expect(copy.Set("again", memory).has_value());
+  Expect(copy.TakeToSend().has_value());
+}
+
+void TestAnAnswerWithNoOutstandingSetChangesNothing() {
+  AreaCopy copy;
+
+  Expect(!copy.Answered(std::nullopt));
+  Expect(!copy.Answered(AreaRefusal::kNoMemory));
+  Expect(TextOf(copy).empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -170,5 +312,14 @@ int main() {
   TestAnEditFromAMemfdIsMappedNotCopied();
   TestAMemfdThatCannotBeMappedChangesNothing();
   TestEveryAllocationThatFailsLeavesTheCopyAsItWas();
+  TestASetIsCheckedOnceSealedAndGivenTheTextItWillBecome();
+  TestASetThatIsNotTextIsRefusedAndKeptNowhere();
+  TestASetThatCannotBeSealedOrHeldIsNoMemoryAndKeptNowhere();
+  TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory();
+  TestAnEmptySetIsSentWithNoMemory();
+  TestOnlyOneSetIsOutstandingAndTheNewestWaits();
+  TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet();
+  TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet();
+  TestAnAnswerWithNoOutstandingSetChangesNothing();
   return check_status();
 }

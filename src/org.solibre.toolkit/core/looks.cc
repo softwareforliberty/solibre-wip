@@ -105,6 +105,15 @@ Properties FieldLook() {
   return properties;
 }
 
+Properties TextAreaLook() {
+  Properties properties = WithRole("text-area");
+  properties.container.fill = "text-area.fill";
+  PadAll(properties, kFieldPadding, kFieldPadding);
+  properties.font = "font.mono";
+  properties.colour = "text.body";
+  return properties;
+}
+
 Properties ScrollLook() { return WithRole(kGroup); }
 
 Properties ListLook() { return WithRole("list"); }

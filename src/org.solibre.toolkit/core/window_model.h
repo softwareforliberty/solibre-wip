@@ -187,6 +187,8 @@ class WindowModel {
       const NodeState &node, std::size_t text_bytes) const;
   void Recount(NodeState &node, std::size_t text_bytes);
   void RecordChanged(NodeState &node);
+  // A set of the text area's text waits to be sent.
+  void AreaQueued(NodeState &node);
   [[nodiscard]] std::expected<void, Error> CheckMotion(
       const NodeState &node, std::size_t motions_after) const;
   void MotionChanged(NodeState &node, std::size_t before, bool queued);
@@ -195,6 +197,8 @@ class WindowModel {
   [[nodiscard]] std::vector<NodeState *> Walk() { return root_.Subtree(); }
   void Emit(NodeState &node, std::vector<Outbound> &out);
   void EmitAll(NodeState &node, std::vector<Outbound> &out);
+  // The set of a text area's text that waits and may go, if any.
+  void EmitAreaSet(NodeState &node, std::vector<Outbound> &out) const;
   [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
   void Describe(const NodeState &node, std::vector<Outbound> &out) const;
   // The message that makes the window, at the latest size.

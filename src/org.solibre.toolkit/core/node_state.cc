@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -11,7 +12,9 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
 
+#include "area_copy.h"
 #include "events.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -142,7 +145,11 @@ std::size_t TextBytesOf(scene::Kind kind, const Properties &properties) {
 
 NodeState::NodeState(scene::Kind kind, Properties properties,
                      NodeEvents *events)
-    : kind_(kind), props_(std::move(properties)), events_(events) {}
+    : kind_(kind),
+      props_(std::move(properties)),
+      events_(events),
+      area_(kind == scene::Kind::kTextArea ? std::make_unique<AreaCopy>()
+                                           : nullptr) {}
 
 NodeState::~NodeState() {
   if (parent_ != nullptr) {
@@ -284,6 +291,18 @@ void NodeState::Accept(const std::string &text, std::uint32_t serial) {
   props_.seen = serial;
   if (window_ != nullptr) {
     window_->Recount(*this, TextBytesOf(kind_, props_));
+  }
+}
+
+void NodeState::AreaSetQueued() {
+  if (window_ != nullptr) {
+    window_->AreaQueued(*this);
+  }
+}
+
+void NodeState::AnswerArea(std::optional<AreaRefusal> refusal) {
+  if (area_ && area_->Answered(refusal) && area_->HasUnsent()) {
+    AreaSetQueued();
   }
 }
 

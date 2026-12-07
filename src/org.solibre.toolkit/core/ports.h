@@ -23,7 +23,8 @@ namespace solibre::toolkit::detail {
 
 /// What the toolkit sends the worker, after `hello` and `join`: a message of
 /// the `app` interface. A surface's descriptor is the one of its sealed
-/// pixels, which travel beside the message.
+/// pixels, and a text area's set text the one of its sealed text, which travel
+/// beside the message.
 using Message = std::variant<
     display::protocol::app::Hello, display::protocol::app::Join,
     display::protocol::app::CreateWindow, display::protocol::app::DestroyWindow,
@@ -38,7 +39,9 @@ using Message = std::variant<
     display::protocol::app::SetMenu, display::protocol::app::RemoveMenu,
     display::protocol::app::SetTitle, display::protocol::app::Activate,
     display::protocol::app::QuitApp, display::protocol::app::OpenSettings,
-    display::protocol::app::Pick, display::protocol::app::RaiseWindow>;
+    display::protocol::app::Pick, display::protocol::app::RaiseWindow,
+    display::protocol::app::SetTextArea,
+    display::protocol::app::SetAreaTextOut>;
 
 /// A point of the steady clock.
 using TimePoint = std::chrono::steady_clock::time_point;
