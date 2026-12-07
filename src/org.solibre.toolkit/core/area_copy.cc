@@ -1,0 +1,59 @@
+#include "area_copy.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <expected>
+#include <memory>
+
+#include "area_text_body.h"
+#include "ports.h"
+#include "protocol/app.h"
+#include "scene/text_rope.h"
+
+namespace solibre::toolkit::detail {
+namespace {
+
+namespace scene = display::scene;
+using Rope = std::expected<scene::TextRope, scene::NoMemory>;
+
+// The bytes an edit inserts as a rope: shared with the worker's memfd when it
+// has one, else copied from the message.
+Rope InsertedBy(const display::protocol::app::AreaEdited &edited,
+                TextMemory &memory, scene::RopeAllocator &allocator) {
+  if (edited.text_memfd.bytes == 0) {
+    return scene::TextRope::FromBytes(edited.text, allocator);
+  }
+  const auto mapped = memory.Map(edited.text_memfd);
+  if (!mapped) {
+    return std::unexpected(scene::NoMemory{});
+  }
+  return scene::TextRope::FromMapping(mapped->keeper, mapped->bytes, allocator);
+}
+
+}  // namespace
+
+AreaCopy::AreaCopy(scene::RopeAllocator &allocator)
+    : allocator_(&allocator),
+      body_(std::make_shared<const AreaTextBody>(scene::TextRope())) {}
+
+std::expected<AppliedEdit, scene::NoMemory> AreaCopy::Apply(
+    const display::protocol::app::AreaEdited &edited, TextMemory &memory) {
+  const scene::TextRope &text = body_->Rope();
+  const std::size_t size = text.Size();
+  const std::size_t end = std::min<std::size_t>(edited.end, size);
+  const std::size_t start = std::min<std::size_t>(edited.start, end);
+  const Rope inserted = InsertedBy(edited, memory, *allocator_);
+  if (!inserted) {
+    return std::unexpected(scene::NoMemory{});
+  }
+  const Rope next = text.Replace(start, end, *inserted, *allocator_);
+  if (!next) {
+    return std::unexpected(scene::NoMemory{});
+  }
+  body_ = std::make_shared<const AreaTextBody>(*next);
+  serial_ = edited.serial;
+  return AppliedEdit{start, end,
+                     std::make_shared<const AreaTextBody>(*inserted)};
+}
+
+}  // namespace solibre::toolkit::detail
