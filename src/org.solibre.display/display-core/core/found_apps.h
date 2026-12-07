@@ -56,6 +56,8 @@ struct FoundApp {
   std::string folder;
   /// The bundle folder's path.
   std::string path;
+  /// Whether the manifest says `opens="text"` (text-editor R13).
+  bool opens_text = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

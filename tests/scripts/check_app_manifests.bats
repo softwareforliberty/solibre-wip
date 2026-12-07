@@ -1,4 +1,4 @@
-# Covers: desktop R5
+# Covers: desktop R5, text-editor R13
 
 # A tree of one bundle whose Makefile builds the command `thing`, and a
 # manifest in it; the script reads the Makefile from where it runs.
@@ -110,4 +110,18 @@ app id="org.example.other" name="Other" entry="thing"'
   check 'app "thing" id="org.example.thing" name="Thing" entry="thing"'
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *": malformed node" ]]
+}
+
+@test "opens=\"text\" passes" {
+  check 'app id="org.example.thing" name="Thing" entry="thing" opens="text"'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+}
+
+@test "any other value of opens is invalid" {
+  check 'app id="org.example.thing" name="Thing" entry="thing" opens="image"'
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *": invalid opens" ]]
 }

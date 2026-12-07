@@ -1,4 +1,4 @@
-// Covers: desktop R6
+// Covers: desktop R6, text-editor R13
 //
 // The finding of apps: R6's lines one case each, byte order from unsorted
 // entries, precedence, duplicates, the limit of 16 and the dock order.
@@ -50,6 +50,23 @@ BundleEntry Bundle(BundleRoot root, const std::string &name,
 BundleEntry Edition(const std::string &name, const std::string &id,
                     const std::string &app_name) {
   return Bundle(BundleRoot::kEdition, name, id, app_name);
+}
+
+void TestAnAppRemembersWhetherItOpensText() {
+  const BundleEntry opener{
+      BundleRoot::kEdition, "a.app", true,
+      std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
+                  "opens=\"text\"\n")};
+  const Found found =
+      FindApps({opener, Edition("b.app", "org.a.two", "Two")}, kRoots);
+  Expect(found.apps.Size() == 2);
+  Expect(found.apps.At(0).opens_text && !found.apps.At(1).opens_text);
+  const BundleEntry bad{BundleRoot::kEdition, "c.app", true,
+                        std::string("app id=\"org.a.c\" name=\"C\" entry=\"x\" "
+                                    "opens=\"image\"\n")};
+  const Found refused = FindApps({bad}, kRoots);
+  Expect(refused.apps.Size() == 0 && refused.lines.size() == 1);
+  Expect(Line(refused, 0) == kEdition + "c.app/manifest.kdl: invalid opens");
 }
 
 void TestEachSkippedEntryPrintsOneLineInByteOrder() {
@@ -201,6 +218,7 @@ void TestIndexOfFindsAnIdOrNothing() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAnAppRemembersWhetherItOpensText();
   TestEachSkippedEntryPrintsOneLineInByteOrder();
   TestAnEntryThatIsNotNamedAppIsSkippedInSilence();
   TestANameOver128BytesIsTooLong();

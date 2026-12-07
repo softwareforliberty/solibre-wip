@@ -22,12 +22,15 @@ struct Manifest {
   std::string entry;
   /// Empty for none.
   std::string icon;
+  /// `opens="text"` (text-editor R13).
+  bool opens_text = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// Reads the manifest, or gives the problem as the spec words it: `too
 /// large`, the KDL parser's message, `missing <property>`, `invalid
-/// <property>`, `unknown property <name>` or `malformed node`.
+/// <property>` (`invalid opens` for a value but `text`), `unknown property
+/// <name>` or `malformed node`.
 [[nodiscard]] std::expected<Manifest, std::string> ParseManifest(
     std::string_view text);
 

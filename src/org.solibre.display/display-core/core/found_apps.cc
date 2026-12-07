@@ -66,7 +66,8 @@ std::optional<FoundApp> Read(const BundleEntry &entry, const std::string &root,
                   std::move(parsed->icon),
                   entry.root,
                   entry.name,
-                  path};
+                  path,
+                  parsed->opens_text};
 }
 
 // An app and what dock order sorts it by, each name lowered once.

@@ -1,4 +1,4 @@
-// Covers: desktop R5
+// Covers: desktop R5, text-editor R13
 //
 // An app's manifest: each property's rule and each problem's words.
 #include "core/manifest.h"
@@ -84,6 +84,20 @@ void TestTheIconIsOptional() {
   Expect(manifest.has_value() && manifest->icon.empty());
 }
 
+void TestOpensIsOptionalAndTextIsTheOneValue() {
+  const auto none = ParseManifest(Node(With("", "")));
+  Expect(none.has_value() && !none->opens_text);
+  Properties text = With("", "");
+  text.emplace_back("opens", "text");
+  const auto opens = ParseManifest(Node(text));
+  Expect(opens.has_value() && opens->opens_text);
+  for (const std::string bad : {"", "Text", "image", "text "}) {
+    Properties other = With("", "");
+    other.emplace_back("opens", bad);
+    Expect(Problem(Node(other)) == "invalid opens");
+  }
+}
+
 void TestEachRequiredPropertyIsNamedWhenMissing() {
   Expect(Problem(Node(Without("id"))) == "missing id");
   Expect(Problem(Node(Without("name"))) == "missing name");
@@ -157,6 +171,7 @@ void TestAManifestIsAtMost4KiB() {
 int main() {
   TestAManifestHoldsOneAppNodeWithItsProperties();
   TestTheIconIsOptional();
+  TestOpensIsOptionalAndTextIsTheOneValue();
   TestEachRequiredPropertyIsNamedWhenMissing();
   TestTheIdIsABundleId();
   TestTheNameIsOneToSixtyFourBytesOfDisplayText();
