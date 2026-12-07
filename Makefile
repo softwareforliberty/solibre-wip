@@ -288,6 +288,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DEMO_BUNDLE       := org.solibre.demo
     DESKTOP_BUNDLE    := org.solibre.desktop
     FILES_BUNDLE      := org.solibre.files
+    TEXT_EDITOR_BUNDLE := org.solibre.text-editor
     # The built-in user's name (desktop R3), which init and Files are built with.
     BUILT_IN_USER     := user
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
@@ -476,6 +477,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_files-browse    := tests/$(FILES_BUNDLE)/browse
     # Its views over the toolkit and the whole worker, as the desktop's.
     CXX_LAYERS_files-render   := core
+    # Text Editor's pure layer: its documents' text, titles and state.
+    CXX_LAYERS_text-editor-core := core
     CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
     CXX_TESTS_files-render    := tests/$(FILES_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
@@ -522,6 +525,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
+    CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -538,6 +542,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
+    CXX_TEST_KINDS += text-editor-core
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
