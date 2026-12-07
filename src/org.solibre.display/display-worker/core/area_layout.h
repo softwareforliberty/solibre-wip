@@ -93,6 +93,21 @@ class AreaLayout {
   [[nodiscard]] std::pair<std::size_t, std::size_t> SpanOf(
       const scene::TextRope &text, std::size_t byte);
 
+  /// A span laid out: its bytes, its layout and the top of the layout in the
+  /// content.
+  struct LaidSpan {
+    std::size_t start = 0;
+    std::size_t end = 0;
+    std::shared_ptr<const TextLayout> layout;
+    double top = 0;
+  };
+
+  /// The span that holds `byte`, or content height `y`, laid out if need be.
+  /// The set is trimmed only by `LinesIn`.
+  [[nodiscard]] LaidSpan LaidSpanOf(const scene::TextRope &text,
+                                    std::size_t byte);
+  [[nodiscard]] LaidSpan LaidSpanAt(const scene::TextRope &text, double y);
+
   /// How many paragraphs are laid out.
   [[nodiscard]] std::size_t LaidCount() const { return items_.size(); }
 

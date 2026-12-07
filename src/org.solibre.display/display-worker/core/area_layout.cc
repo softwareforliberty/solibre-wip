@@ -293,6 +293,20 @@ std::pair<std::size_t, std::size_t> AreaLayout::SpanAt(
   return SpanOf(text, byte);
 }
 
+AreaLayout::LaidSpan AreaLayout::LaidSpanOf(const scene::TextRope &text,
+                                            std::size_t byte) {
+  const auto [start, end] = SpanOf(text, std::min(byte, text.Size()));
+  const Item &item = Laid(text, start, end);
+  return {start, end, item.layout, TopOf(text, start)};
+}
+
+AreaLayout::LaidSpan AreaLayout::LaidSpanAt(const scene::TextRope &text,
+                                            double y) {
+  const auto [start, end] = SpanAt(text, ParagraphAt(text, y), y);
+  const Item &item = Laid(text, start, end);
+  return {start, end, item.layout, TopOf(text, start)};
+}
+
 double AreaLayout::Trim(const std::vector<std::size_t> &keep, std::size_t top) {
   std::vector<std::pair<std::uint64_t, std::size_t>> others;
   for (const auto &[start, item] : items_) {
