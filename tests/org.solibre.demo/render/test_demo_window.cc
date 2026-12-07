@@ -18,7 +18,6 @@
 #include "../../org.solibre.toolkit/fake_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
-#include "core/ports.h"
 #include "protocol/app.h"
 #include "run_demo.h"
 #include "solibre/toolkit/application.h"
@@ -269,7 +268,7 @@ void TestEachClickOnTheCountButtonShowsTheCount() {
 
   Demo second;
   const app::Region click{kWindow, count, app::RegionKind::kClicked, 1};
-  Expect(second.harness.Run({Messages({click}), Messages({click})}) == 1);
+  Expect(second.harness.Run({Messages(click), Messages(click)}) == 1);
 
   const auto texts = SentOf<app::SetText>(second.harness.Platform());
   std::vector<std::string> shown;
@@ -292,8 +291,8 @@ void TestTheEchoFollowsTheFieldsText() {
 
   Demo second;
   Expect(second.harness.Run(
-             {Messages({app::Edited{kWindow, field, 1, "he"}}),
-              Messages({app::Edited{kWindow, field, 2, "hello"}})}) == 1);
+             {Messages(app::Edited{kWindow, field, 1, "he"}),
+              Messages(app::Edited{kWindow, field, 2, "hello"})}) == 1);
 
   std::vector<std::string> shown;
   for (const auto &set : SentOf<app::SetText>(second.harness.Platform())) {
@@ -315,7 +314,7 @@ void TestTheDigitsFieldIsAmendedToItsDigitsWithTheEditsSerial() {
 
   Demo second;
   Expect(second.harness.Run(
-             {Messages({app::Edited{kWindow, digits, 5, "12ab3"}})}) == 1);
+             {Messages(app::Edited{kWindow, digits, 5, "12ab3"})}) == 1);
 
   std::vector<app::SetField> sets;
   for (const auto &set : SentOf<app::SetField>(second.harness.Platform())) {
@@ -335,7 +334,7 @@ void TestTheFreezeButtonSleepsTenSecondsOnceForEachClick() {
 
   Demo second;
   const app::Region click{kWindow, freeze, app::RegionKind::kClicked, 1};
-  Expect(second.harness.Run({Messages({click}), Messages({click})}) == 1);
+  Expect(second.harness.Run({Messages(click), Messages(click)}) == 1);
 
   Expect(second.slept == (std::vector<seconds>{seconds{10}, seconds{10}}));
 }
@@ -348,8 +347,8 @@ void TestTheListRowsAreTheLabelsTheWorkerWants() {
 
   Demo second;
   Expect(second.harness.Run(
-             {Messages({app::RowsWanted{kWindow, list, 0, 2}}),
-              Messages({app::RowsWanted{kWindow, list, 998, 999}})}) == 1);
+             {Messages(app::RowsWanted{kWindow, list, 0, 2}),
+              Messages(app::RowsWanted{kWindow, list, 998, 999})}) == 1);
 
   const FakePlatform &platform = second.harness.Platform();
   for (const char *row : {"Row 1", "Row 2", "Row 3", "Row 999", "Row 1000"}) {
@@ -366,7 +365,7 @@ void TestTheListRowsAreTheLabelsTheWorkerWants() {
 void TestClosingTheWindowDoesNotEndTheLoop() {
   Demo demo;
 
-  const int status = demo.harness.Run({Messages({app::Close{kWindow}})});
+  const int status = demo.harness.Run({Messages(app::Close{kWindow})});
 
   Expect(status == 1);
   Expect(demo.harness.Platform().Count<app::DestroyWindow>() == 1);
@@ -456,8 +455,8 @@ void TestTheDemoSaysNothingWhenTheConnectionEndsInOrder() {
 void TestClosingTheDemoWindowDoesNotExitItAndSaysNothing() {
   Harness closed;
   closed.Platform().script.push_back(Handshake());
-  closed.Platform().script.push_back(Messages({app::Close{kWindow}}));
-  closed.Platform().script.push_back(Messages({}));
+  closed.Platform().script.push_back(Messages(app::Close{kWindow}));
+  closed.Platform().script.push_back(Messages());
 
   const Outcome outcome = RunTheDemo(closed.App());
 
@@ -468,9 +467,10 @@ void TestClosingTheDemoWindowDoesNotExitItAndSaysNothing() {
 
 // Runs the demo over the handshake and then `later`, and expects it to end
 // with the status 1 and say nothing.
-void RunTheDemoQuietly(Harness &harness,
-                       std::vector<solibre::toolkit::detail::Received> later) {
-  harness.Script(std::move(later));
+void RunTheDemoQuietly(
+    Harness &harness,
+    const std::vector<solibre::toolkit::testing::Batch> &later) {
+  harness.Script(later);
   const Outcome outcome = RunTheDemo(harness.App());
   Expect(outcome.status == 1 && outcome.lines.empty());
 }
@@ -485,8 +485,8 @@ void TestReopenOpensTheWindowAgainInItsInitialState() {
   const app::Region click{kWindow, count, app::RegionKind::kClicked, 1};
   Harness harness;
   RunTheDemoQuietly(harness,
-                    {Messages({click, click}), Messages({app::Close{kWindow}}),
-                     Messages({app::Reopen{}}), Messages({})});
+                    {Messages(click, click), Messages(app::Close{kWindow}),
+                     Messages(app::Reopen{}), Messages()});
   const auto creates = SentOf<app::CreateWindow>(harness.Platform());
   Expect(creates.size() == 2);
   if (creates.size() == 2) {
@@ -513,7 +513,7 @@ void TestReopenWithNoRoomForAWindowSaysNothing() {
   for (int window = 0; window < kWindowsToFill; ++window) {
     (void)harness.MakeWindow({64, 64}, {64, 64});
   }
-  RunTheDemoQuietly(harness, {Messages({app::Reopen{}}), Messages({})});
+  RunTheDemoQuietly(harness, {Messages(app::Reopen{}), Messages()});
   Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 256);
 }
 

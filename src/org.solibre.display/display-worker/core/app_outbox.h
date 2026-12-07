@@ -19,6 +19,12 @@
 
 namespace solibre::display {
 
+/// A copy of the message, or none for one that holds a descriptor of its own
+/// (`area-edited`'s `text-memfd`), which is sent in its `Out` form and never
+/// kept.
+[[nodiscard]] std::optional<protocol::app::FromWorker> CopyOf(
+    const protocol::app::FromWorker &message);
+
 class AppOutbox {
  public:
   /// An outbox over `output`, which outlives it.

@@ -175,7 +175,7 @@ void TestChangesInOneTurnAreOneTransactionAndNoChangeSendsNone() {
     Expect(label.SetText("three").has_value());
   });
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
 
   // The window's replay, then the content in the posted turn: two commits,
   // and the idle turns after them send none.
@@ -195,7 +195,7 @@ void TestTheCloseButtonClosesTheWindowAndRunGoesOn() {
     return true;
   });
 
-  const int status = harness.Run({Messages({app::Close{1}})});
+  const int status = harness.Run({Messages(app::Close{1})});
 
   // Only the connection's end ended it.
   Expect(status == 1);
@@ -207,7 +207,7 @@ void TestAWindowWithNoCloseHandlerClosesOnTheCloseButton() {
   Harness harness;
   (void)harness.MakeWindow();
 
-  Expect(harness.Run({Messages({app::Close{1}})}) == 1);
+  Expect(harness.Run({Messages(app::Close{1})}) == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
@@ -220,7 +220,7 @@ void TestACloseHandlerThatSaysNoKeepsTheWindow() {
     return false;
   });
 
-  const int status = harness.Run({Messages({app::Close{1}})});
+  const int status = harness.Run({Messages(app::Close{1})});
 
   Expect(status == 1);
   Expect(closes == 1);
@@ -243,7 +243,7 @@ void TestAQuitWithNoHandlerClosesEveryWindowAndRunGivesZero() {
   (void)harness.MakeWindow();
   (void)harness.MakeWindow();
 
-  Expect(harness.Run({Messages({app::Quit{}})}) == 0);
+  Expect(harness.Run({Messages(app::Quit{})}) == 0);
 
   Expect(harness.Platform().Count<app::DestroyWindow>() == 2);
 }
@@ -257,7 +257,7 @@ void TestAQuitTheHandlerAllowsClosesEveryWindow() {
     return true;
   });
 
-  Expect(harness.Run({Messages({app::Quit{}})}) == 0);
+  Expect(harness.Run({Messages(app::Quit{})}) == 0);
 
   Expect(asked == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
@@ -268,7 +268,7 @@ void TestAQuitTheHandlerRefusesChangesNothing() {
   (void)harness.MakeWindow();
   harness.App().OnQuit([] { return false; });
 
-  Expect(harness.Run({Messages({app::Quit{}})}) == 1);
+  Expect(harness.Run({Messages(app::Quit{})}) == 1);
 
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
 }
@@ -282,8 +282,8 @@ void TestReopenAndSettingsCallTheirHandlers() {
   harness.App().OnReopen([&reopened] { ++reopened; });
   harness.App().OnSettings([&settings] { ++settings; });
 
-  Expect(harness.Run({Messages(
-             {app::Reopen{}, app::Settings{}, app::Settings{}})}) == 1);
+  Expect(harness.Run(
+             {Messages(app::Reopen{}, app::Settings{}, app::Settings{})}) == 1);
 
   Expect(reopened == 1);
   Expect(settings == 2);
@@ -292,7 +292,7 @@ void TestReopenAndSettingsCallTheirHandlers() {
 void TestReopenAndSettingsWithNoHandlerChangeNothing() {
   Harness harness;
 
-  Expect(harness.Run({Messages({app::Reopen{}, app::Settings{}})}) == 1);
+  Expect(harness.Run({Messages(app::Reopen{}, app::Settings{})}) == 1);
 
   Expect(harness.Platform().Count<app::SetApp>() == 0);
   Expect(harness.Platform().Count<app::Commit>() == 0);
@@ -304,7 +304,7 @@ void TestSettingTheSettingsHandlerSendsSetAppWithSettingsTrue() {
   Harness harness;
   harness.App().OnSettings([] {});
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
 
   const auto sent = SentOf<app::SetApp>(harness.Platform());
   Expect(sent.size() == 1);
@@ -319,8 +319,8 @@ void TestTheEnvironmentCallsGiveTheLatestEnvironment() {
   harness.App().OnEnvironment(
       [&heard](const Environment &next) { heard.push_back(next); });
 
-  Expect(harness.Run({Messages(
-             {app::Environment{384, 800, 600, true, "/a.app"}})}) == 1);
+  Expect(harness.Run(
+             {Messages(app::Environment{384, 800, 600, true, "/a.app"})}) == 1);
 
   Expect(harness.App().Scale() == 1.5);
   Expect(harness.App().ScreenSize() == (Size{800, 600}));
@@ -344,7 +344,7 @@ void TestTheEnvironmentIsUnitUntilOneComes() {
 std::unique_ptr<FakePlatform> WorkerAfterTheHello() {
   auto fake = std::make_unique<FakePlatform>();
   fake->script.push_back(Messages(
-      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
   return fake;
 }
 
@@ -353,7 +353,7 @@ std::unique_ptr<FakePlatform> WorkerAfterTheHello() {
 void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
   Application application;
   auto fake = WorkerAfterTheHello();
-  fake->script.push_back(Messages({FirstEnvironment()}));
+  fake->script.push_back(Messages(FirstEnvironment()));
 
   Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application,
                                                               std::move(fake))
@@ -384,7 +384,7 @@ void TestRunReturnsWithWindowsHoldingImages() {
     const std::vector<std::uint32_t> pixels(4, 0xff00ff00U);
     Expect(content->get().SetPixels(pixels, 2, 2).has_value());
 
-    Expect(harness.Run({Messages({app::Close{99}})}) == 1);
+    Expect(harness.Run({Messages(app::Close{99})}) == 1);
 
     Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
   }
@@ -409,12 +409,12 @@ void TestPostedFunctionsRunInOrderAndTimersWhenDue() {
   harness.App().After(milliseconds{50}, [&order] { order.push_back(3); });
 
   harness.Platform().script.push_back(solibre::toolkit::testing::Handshake());
-  harness.Platform().script.push_back(Messages({}));
+  harness.Platform().script.push_back(Messages());
   Expect(harness.App().Run() == 1);
   Expect(order == (std::vector<int>{1, 2}));
 
   harness.Platform().Advance(milliseconds{60});
-  harness.Platform().script.push_back(Messages({}));
+  harness.Platform().script.push_back(Messages());
   Expect(harness.App().Run() == 1);
   Expect(order == (std::vector<int>{1, 2, 3}));
 }
@@ -428,7 +428,7 @@ void TestANewSessionCreatesTheWindowAgainAtItsLatestSize() {
   Expect(content.has_value());
 
   const int status = harness.Run(
-      {Messages({app::Resized{1, 400, 500}}), Messages({app::Session{4}})});
+      {Messages(app::Resized{1, 400, 500}), Messages(app::Session{4})});
 
   Expect(status == 1);
   Expect(sizes == (std::vector<Size>{{400, 500}}));
@@ -453,7 +453,7 @@ void TestATitleIsSentInTheTurnAndAgainInANewSessionsCreation() {
     Expect(Is(window.SetTitle(std::string(129, 'x')), Error::kOutOfRange));
   });
 
-  const int status = harness.Run({Messages({}), Messages({app::Session{2}})});
+  const int status = harness.Run({Messages(), Messages(app::Session{2})});
 
   Expect(status == 1);
   const auto titles = SentOf<app::SetTitle>(harness.Platform());
@@ -477,9 +477,9 @@ void TestAWindowHearsItsKeysAndItsFocus() {
   window.OnFocused([&focus](bool focused) { focus.push_back(focused); });
 
   const int status = harness.Run(
-      {Messages({app::Focus{1, true}, app::Key{1, 0xff1b, "", true, false}}),
-       Messages({app::Key{1, 0x61, "a", false, true}, app::Focus{1, false},
-                 app::Key{2, 0x62, "b", true, false}})});
+      {Messages(app::Focus{1, true}, app::Key{1, 0xff1b, "", true, false}),
+       Messages(app::Key{1, 0x61, "a", false, true}, app::Focus{1, false},
+                app::Key{2, 0x62, "b", true, false})});
 
   Expect(status == 1);
   Expect(keys == (std::vector<solibre::toolkit::Key>{
@@ -501,7 +501,7 @@ void TestRemovingOneOfTwoMenusLeavesTheOtherValid() {
     });
   });
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
 
   const auto removes = SentOf<app::RemoveMenu>(harness.Platform());
   Expect(removes.size() == 1 && removes.at(0).menu == 1);

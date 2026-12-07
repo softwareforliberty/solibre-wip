@@ -6,10 +6,12 @@
 #include "core/app_role.h"
 
 #include <optional>
+#include <utility>
 #include <variant>
 
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
+#include "core/app_outbox.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 
@@ -37,10 +39,18 @@ DesktopRequest Request(const AppRole &role, const app::FromApp &message) {
 // `close` that no case names when it isn't.
 app::FromWorker Relayed(const AppRole &role, const worker::FromCore &message) {
   const auto given = role.ToApp(message);
-  Expect(given.has_value());
-  const std::optional<app::FromWorker> relayed = given.value_or(std::nullopt);
+  std::optional<app::FromWorker> relayed;
+  if (given.has_value()) {
+    const std::optional<app::FromWorker> &inner = *given;
+    if (inner.has_value()) {
+      relayed = solibre::display::CopyOf(*inner);
+    }
+  }
   Expect(relayed.has_value());
-  return relayed.value_or(app::Close{999});
+  if (!relayed.has_value()) {
+    return app::Close{999};
+  }
+  return std::move(*relayed);
 }
 
 // Covers: desktop R34, R39
@@ -134,8 +144,7 @@ void TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages() {
 void TestAnyOtherMessageOfTheCoreIsNotRelayed() {
   const AppRole role(true);
   const auto other = role.ToApp(worker::Focus{1, true});
-  Expect(other.has_value());
-  Expect(!other.value_or(std::nullopt).has_value());
+  Expect(other.has_value() && !other->has_value());
 }
 
 }  // namespace

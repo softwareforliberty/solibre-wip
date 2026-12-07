@@ -172,10 +172,10 @@ void TestAClickOnAButtonRunsItsHandlerOnce() {
   int clicks = 0;
   button.OnClicked([&clicks] { ++clicks; });
 
-  const int status = harness.Run(
-      {Messages({app::Region{1, 1, app::RegionKind::kPressed, 0}}),
-       Messages({app::Region{1, 1, app::RegionKind::kReleased, 0}}),
-       Messages({app::Region{1, 1, app::RegionKind::kClicked, 1}})});
+  const int status =
+      harness.Run({Messages(app::Region{1, 1, app::RegionKind::kPressed, 0}),
+                   Messages(app::Region{1, 1, app::RegionKind::kReleased, 0}),
+                   Messages(app::Region{1, 1, app::RegionKind::kClicked, 1})});
 
   Expect(status == 1);
   Expect(clicks == 1);
@@ -189,10 +189,9 @@ void TestAClickHandlerThatTakesTheCountIsGivenIt() {
   button.OnClicked([&counts](std::uint32_t count) { counts.push_back(count); });
 
   Expect(harness.Run(
-             {Messages({app::Region{1, 1, app::RegionKind::kPressed, 0}}),
-              Messages({app::Region{1, 1, app::RegionKind::kClicked, 1}}),
-              Messages({app::Region{1, 1, app::RegionKind::kClicked, 2}})}) ==
-         1);
+             {Messages(app::Region{1, 1, app::RegionKind::kPressed, 0}),
+              Messages(app::Region{1, 1, app::RegionKind::kClicked, 1}),
+              Messages(app::Region{1, 1, app::RegionKind::kClicked, 2})}) == 1);
 
   Expect(counts == (std::vector<std::uint32_t>{1, 2}));
 }
@@ -203,8 +202,8 @@ void TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction() {
   button.OnClicked(
       [&button] { Expect(button.SetText("Clicked").has_value()); });
 
-  Expect(harness.Run({Messages(
-             {app::Region{1, 1, app::RegionKind::kClicked, 1}})}) == 1);
+  Expect(harness.Run(
+             {Messages(app::Region{1, 1, app::RegionKind::kClicked, 1})}) == 1);
 
   const auto texts = SentOf<app::SetText>(harness.Platform());
   Expect(texts.size() == 2);
@@ -223,9 +222,9 @@ void TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks() {
   Expect(button.OnHovered([&hovers](bool inside) { hovers.push_back(inside); })
              .has_value());
 
-  Expect(harness.Run({Messages({app::Hovered{1, 1, true}}),
-                      Messages({app::Hovered{1, 1, false}}),
-                      Messages({app::Hovered{1, 7, true}})}) == 1);
+  Expect(harness.Run({Messages(app::Hovered{1, 1, true}),
+                      Messages(app::Hovered{1, 1, false}),
+                      Messages(app::Hovered{1, 7, true})}) == 1);
 
   Expect(hovers == (std::vector<bool>{true, false}));
   Expect(LastFor<app::SetButton>(harness.Platform(), 1).hover_events);
@@ -235,7 +234,7 @@ void TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks() {
   int heard = 0;
   Expect(other.OnHovered([&heard](bool) { ++heard; }).has_value());
   Expect(other.OnHovered({}).has_value());
-  Expect(quiet.Run({Messages({app::Hovered{1, 1, true}})}) == 1);
+  Expect(quiet.Run({Messages(app::Hovered{1, 1, true})}) == 1);
   Expect(heard == 0);
   Expect(!LastFor<app::SetButton>(quiet.Platform(), 1).hover_events);
 }
@@ -276,7 +275,7 @@ void TestAButtonsContentReplacesItsTextAndSetTextReplacesTheContent() {
   Expect(content.has_value());
   harness.App().Post([&button] { Expect(button.SetText("Back").has_value()); });
 
-  Expect(harness.Run({Messages({})}) == 1);
+  Expect(harness.Run({Messages()}) == 1);
 
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
   // The button, its text 2, then the content 3 (the id of the text is free).
@@ -375,7 +374,7 @@ void TestAnEditIsKeptAndItsAmendmentIsSentWithTheEditsSerial() {
         return digits;
       });
 
-  Expect(harness.Run({Messages({app::Edited{1, 1, 7, "12ab"}})}) == 1);
+  Expect(harness.Run({Messages(app::Edited{1, 1, 7, "12ab"})}) == 1);
 
   Expect(edits == std::vector<std::string>{"12ab"});
   Expect(field.Text() == "12");
@@ -389,7 +388,7 @@ void TestAnEditThatTheAppLeavesAloneSendsNothingBack() {
   TextField &field = ContentOf<TextField>(harness);
   field.OnEdited([](const std::string &) { return std::nullopt; });
 
-  Expect(harness.Run({Messages({app::Edited{1, 1, 3, "abc"}})}) == 1);
+  Expect(harness.Run({Messages(app::Edited{1, 1, 3, "abc"})}) == 1);
 
   Expect(field.Text() == "abc");
   Expect(SentOf<app::SetField>(harness.Platform()).size() == 1);
@@ -401,13 +400,13 @@ void TestAnEditWithNoHandlerIsKeptAndEnterReachesItsHandler() {
   const TextField &field = ContentOf<TextField>(harness);
   int submits = 0;
 
-  Expect(harness.Run({Messages({app::Edited{1, 1, 1, "xyz"}})}) == 1);
+  Expect(harness.Run({Messages(app::Edited{1, 1, 1, "xyz"})}) == 1);
   Expect(field.Text() == "xyz");
 
   Harness second;
   TextField &other = ContentOf<TextField>(second);
   other.OnSubmitted([&submits] { ++submits; });
-  Expect(second.Run({Messages({app::Submitted{1, 1}})}) == 1);
+  Expect(second.Run({Messages(app::Submitted{1, 1})}) == 1);
   Expect(submits == 1);
 }
 
@@ -419,7 +418,7 @@ void TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands() {
     return std::optional<std::string>("way too long");
   });
 
-  Expect(harness.Run({Messages({app::Edited{1, 1, 2, "abc"}})}) == 1);
+  Expect(harness.Run({Messages(app::Edited{1, 1, 2, "abc"})}) == 1);
 
   Expect(field.Text() == "abc");
 }

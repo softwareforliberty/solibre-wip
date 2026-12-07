@@ -554,6 +554,9 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
             Answer(state, sessions_.Pick(pick.app, pick.item));
           },
           [&](const worker::RaiseWindow &raise) { Handle(state, raise); },
+          [&](const worker::OpenDocument &) {
+            OnProtocolError(state.Id(), "open-document is not taken here");
+          },
       },
       message);
 }

@@ -988,6 +988,17 @@ void TestAMessageThatIsNoChangeOfASceneIsAProblem() {
   Expect(Says(trees, app::Commit{}) == "not a change of a scene");
 }
 
+// Covers: text-editor R14: the messages of version 4 that the worker doesn't
+// build yet are protocol errors.
+void TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem() {
+  SceneTrees trees = Shown();
+  Expect(Says(trees, app::SetTextArea{}) == "not a change of a scene");
+  Expect(Says(trees, app::SetAreaText{}) == "not a change of a scene");
+  Expect(Says(trees, app::OpenDocument{"/a"}) == "not a change of a scene");
+  Expect(Says(trees, app::NodeAdd{1, 2, 0, app::NodeKind::kTextArea}) ==
+         "a text area is not taken here");
+}
+
 // ----- Version 2: the kinds, the rules and the parsed values.
 
 app::SetList List(std::uint32_t node, std::uint32_t rows) {
@@ -1595,6 +1606,7 @@ int main() {
   TestEachCommitReportsTheWindowsItCreatedByAscendingId();
   TestEachCommitReportsOnlyTheWindowsItChangedByAscendingId();
   TestAMessageThatIsNoChangeOfASceneIsAProblem();
+  TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem();
   TestTheNewKindsHoldTheChildrenTheTreeRulesSay();
   TestAListsRowsAreBelowItsRowsAndEachHeldOnce();
   TestBeforePlacesANodeAmongItsSiblings();

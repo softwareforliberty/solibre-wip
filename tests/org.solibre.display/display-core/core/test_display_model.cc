@@ -299,7 +299,7 @@ class Rig {
                          processes::Reply{processes::ReplyStatus::kOk,
                                           static_cast<std::uint32_t>(100 + id)},
                          0);
-    model.OnWorker(id, worker::Hello{3, 3}, 0);
+    model.OnWorker(id, worker::Hello{4, 4}, 0);
     if (settle) {
       Settle(id);
     }
@@ -424,7 +424,7 @@ class Rig {
         processes::Reply{processes::ReplyStatus::kOk,
                          static_cast<std::uint32_t>(100 + next)},
         now);
-    model.OnWorker(next, worker::Hello{3, 3}, now);
+    model.OnWorker(next, worker::Hello{4, 4}, now);
     Settle(next, now);
     return next;
   }
@@ -993,7 +993,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{4, 5}, 0);
+  rig.model.OnWorker(id, worker::Hello{5, 6}, 0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: worker 321: no common version"});
@@ -1058,7 +1058,7 @@ WorkerId ConnectDesktop(Rig &rig) {
       StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
   rig.model.OnProcessReply(
       StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 801}, 0);
-  rig.model.OnWorker(id, worker::Hello{3, 3}, 0);
+  rig.model.OnWorker(id, worker::Hello{4, 4}, 0);
   rig.Settle(id);
   return id;
 }
@@ -2781,7 +2781,7 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
       processes::Reply{processes::ReplyStatus::kOk,
                        static_cast<std::uint32_t>(100 + id)},
       0);
-  rig.model.OnWorker(id, worker::Hello{3, 3}, 0);
+  rig.model.OnWorker(id, worker::Hello{4, 4}, 0);
   rig.Settle(id);
   return {id, connection};
 }
@@ -3305,6 +3305,18 @@ void TestARequestOfTheDesktopFromAnotherAppIsAProtocolError() {
   ExpectAnAppsRequestIsRefused(worker::RaiseWindow{1});
 }
 
+// Covers: text-editor R14: an `open-document` is a protocol error until the
+// core takes it.
+void TestAnOpenDocumentIsAProtocolErrorUntilTheCoreTakesIt() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, worker::OpenDocument{"/users/user/a.txt"}, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.printed.at(0).find("open-document is not taken here") !=
+        std::string::npos);
+}
+
 // Covers: desktop R34: a request that names an app past the found apps is a
 // protocol error of the desktop's.
 template <typename Request>
@@ -3534,6 +3546,7 @@ int main() {
   TestAMenuSetFromAWorkerIsTakenWithNoError();
   TestAMenuOutsideItsSetIsAProtocolError();
   TestARequestOfTheDesktopFromAnotherAppIsAProtocolError();
+  TestAnOpenDocumentIsAProtocolErrorUntilTheCoreTakesIt();
   TestADesktopRequestPastTheFoundAppsIsAProtocolError();
   TestTheDesktopsActivateStartsAStoppedApp();
   TestARequestThatNamesNothingItCanActOnIsIgnored();

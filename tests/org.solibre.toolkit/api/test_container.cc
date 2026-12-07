@@ -172,7 +172,7 @@ void TestAChildInsertedBeforeAnotherNamesItInTheNextTransaction() {
     });
   });
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
 
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
   Expect(adds.size() == 3);
@@ -210,7 +210,7 @@ void TestARemovedChildIsGivenBackAndSendsOneRemove() {
     });
   });
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
 
   const auto removes = SentOf<app::NodeRemove>(harness.Platform());
   Expect(removes.size() == 1);
@@ -240,7 +240,7 @@ void TestClearRemovesEveryChild() {
     harness.App().Post([&column] { column.Clear(); });
   });
 
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
 
   Expect(harness.Platform().Count<app::NodeRemove>() == 3);
 }

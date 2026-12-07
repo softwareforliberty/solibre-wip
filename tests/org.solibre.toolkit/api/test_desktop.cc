@@ -16,7 +16,6 @@
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "../fake_platform.h"
-#include "core/ports.h"
 #include "harness.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
@@ -47,22 +46,22 @@ using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
-using Batches = std::vector<solibre::toolkit::detail::Received>;
+using Batches = std::vector<solibre::toolkit::testing::Batch>;
 // jscpd:ignore-end
 
 // Runs `act` in the first turn, after the handshake and its `environment`.
 int RunAfterHandshake(Harness &harness, std::function<void()> act,
-                      Batches later = {}) {
+                      const Batches &later = {}) {
   harness.App().Post(std::move(act));
-  return harness.Run(std::move(later));
+  return harness.Run(later);
 }
 
 // Runs `act` in the second turn, after the first batch of `later`.
 int RunAfterFirstBatch(Harness &harness, std::function<void()> act,
-                       Batches later) {
+                       const Batches &later) {
   harness.App().Post(
       [&harness, act = std::move(act)] { harness.App().Post(act); });
-  return harness.Run(std::move(later));
+  return harness.Run(later);
 }
 
 // A bar window of the desktop, with a button as its content, node 1.
@@ -151,11 +150,11 @@ void TestHandlersAreGivenWhatComesAfterTheyAreSet() {
         desktop.OnDismiss([&dismissed] { ++dismissed; });
       },
       {Messages(
-          {app::FoundApp{0, 1, "org.files", "Files", "/files", "files"},
-           app::AppState{0, app::RunState::kRunning, 2},
-           app::FocusedApp{0, true},
-           app::FocusedMenu{0, "File", {app::MenuItem{5, "Open", true, ""}}},
-           app::FocusedMenusEnd{}, app::Dismiss{}})});
+          app::FoundApp{0, 1, "org.files", "Files", "/files", "files"},
+          app::AppState{0, app::RunState::kRunning, 2},
+          app::FocusedApp{0, true},
+          app::FocusedMenu{0, "File", {app::MenuItem{5, "Open", true, ""}}},
+          app::FocusedMenusEnd{}, app::Dismiss{})});
 
   Expect(status == 1);
   Expect(found.size() == 1 && found.front().name == "Files");
@@ -188,12 +187,12 @@ void TestHandlersAreGivenWhatCameBeforeTheyWereSet() {
           heard.push_back("found " + info.name);
         });
       },
-      {Messages({app::FoundApp{1, 2, "org.b", "B", "/b", ""},
-                 app::FoundApp{0, 2, "org.a", "A", "/a", ""},
-                 app::AppState{0, app::RunState::kStarting, 0},
-                 app::AppState{0, app::RunState::kRunning, 3},
-                 app::FocusedApp{0, false}, app::FocusedMenu{0, "Menu", {}},
-                 app::FocusedMenusEnd{}, app::Dismiss{}})});
+      {Messages(app::FoundApp{1, 2, "org.b", "B", "/b", ""},
+                app::FoundApp{0, 2, "org.a", "A", "/a", ""},
+                app::AppState{0, app::RunState::kStarting, 0},
+                app::AppState{0, app::RunState::kRunning, 3},
+                app::FocusedApp{0, false}, app::FocusedMenu{0, "Menu", {}},
+                app::FocusedMenusEnd{}, app::Dismiss{})});
 
   Expect(status == 1);
   // In the order the handlers were set, each given its own in dock order.
@@ -225,7 +224,7 @@ void TestADestroyedDesktopHearsNothingAndWhatComesIsKept() {
           });
         });
       },
-      {Messages({app::FoundApp{0, 1, "org.a", "A", "/a", ""}})});
+      {Messages(app::FoundApp{0, 1, "org.a", "A", "/a", ""})});
 
   Expect(status == 1);
   Expect(heard == (std::vector<std::string>{"next A"}));

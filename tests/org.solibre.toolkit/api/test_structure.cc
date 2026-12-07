@@ -125,9 +125,9 @@ struct Rows {
 
 // Runs a range of rows that moves from 0 to 4 on to 3 to 7, and stays there.
 void RunARangeThatMoves(Harness &harness) {
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}),
-                      Messages({app::RowsWanted{1, 1, 3, 7}}),
-                      Messages({app::RowsWanted{1, 1, 3, 7}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 4}),
+                      Messages(app::RowsWanted{1, 1, 3, 7}),
+                      Messages(app::RowsWanted{1, 1, 3, 7})}) == 1);
 }
 
 // A list of ten rows whose builder breaks a rule.
@@ -144,7 +144,7 @@ void TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 2}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 2})}) == 1);
 
   Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2}));
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
@@ -183,7 +183,7 @@ void TestARowCountBelowABuiltRowDropsTheRowsPastIt() {
   Harness harness;
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 4})}) == 1);
 
   Expect(rows.list.SetRowCount(3).has_value());
   Expect(rows.list.SetRowCount(0).has_value());
@@ -207,8 +207,7 @@ void TestTheDroppedRowsAreRemovedBeforeTheNewCountInOneTransaction() {
     });
   });
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 9}}), Messages({})}) ==
-         1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 9}), Messages()}) == 1);
 
   std::set<std::uint32_t> boxes_of_dropped_rows;
   for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
@@ -262,8 +261,8 @@ Shrink ShrinkWhileBuilding(std::uint32_t at) {
         }
         return std::make_unique<Label>("Row");
       });
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 10}}),
-                      Messages({app::RowsWanted{1, 1, 0, at}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 10}),
+                      Messages(app::RowsWanted{1, 1, 0, at})}) == 1);
   return {shrunk, harness.Platform().Count<app::NodeRemove>(), dropped};
 }
 
@@ -318,8 +317,7 @@ void TestARowCountThatDropsRowsTellsTheAppOfEach() {
         [&rows] { Expect(rows.list.SetRowCount(3).has_value()); });
   });
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}}), Messages({})}) ==
-         1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 4}), Messages()}) == 1);
 
   Expect(rows.dropped == (std::vector<std::uint32_t>{3, 4}));
 }
@@ -331,7 +329,7 @@ void TestAWidgetTheListCannotPlaceIsToldAsDropped() {
   std::vector<std::uint32_t> dropped;
   list.OnRowDropped([&dropped](std::uint32_t row) { dropped.push_back(row); });
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 1})}) == 1);
 
   Expect(dropped == (std::vector<std::uint32_t>{0, 1}));
 }
@@ -344,7 +342,7 @@ void TestDestroyingAListTellsTheAppOfNoRow() {
     Rows rows(harness);
     rows.list.OnRowDropped(
         [&dropped](std::uint32_t row) { dropped.push_back(row); });
-    Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 4}})}) == 1);
+    Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 4})}) == 1);
     Expect(rows.built.size() == 5);
   }
   Expect(dropped.empty());
@@ -355,12 +353,12 @@ void TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone() {
   Rows rows(harness);  // NOLINT(misc-const-correctness): the builder writes it
   Expect(rows.list.SetRowCount(3).has_value());
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 9}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 9})}) == 1);
   Expect(rows.built == (std::vector<std::uint32_t>{0, 1, 2}));
 
   Harness bare;
   (void)ContentOf<List>(bare);
-  Expect(bare.Run({Messages({app::RowsWanted{1, 1, 0, 3}})}) == 1);
+  Expect(bare.Run({Messages(app::RowsWanted{1, 1, 0, 3})}) == 1);
   Expect(SentOf<app::NodeAdd>(bare.Platform()).size() == 1);
 }
 
@@ -368,7 +366,7 @@ void TestABuilderThatBreaksARuleBuildsNoRow() {
   Harness harness;
   (void)ListOfRowsThatBreakARule(harness);
 
-  Expect(harness.Run({Messages({app::RowsWanted{1, 1, 0, 1}})}) == 1);
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 1})}) == 1);
 
   Expect(SentOf<app::NodeAdd>(harness.Platform()).size() == 1);
   Expect(harness.Platform().Count<app::NodeRemove>() == 0);

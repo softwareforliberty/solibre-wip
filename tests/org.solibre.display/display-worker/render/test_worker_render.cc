@@ -189,7 +189,7 @@ class ClientScene {
  public:
   ClientScene() : trees_(1), client_("Notes", 3) {
     // The worker's `hello` comes first, as it does.
-    static_cast<void>(client_.Handle(app::Hello{3, 3}));
+    static_cast<void>(client_.Handle(app::Hello{4, 4}));
     Feed(trees_, client_.Handle(app::Session{0}).send);
     Feed(trees_, client_
                      .Handle(app::Region{1, solibre::display::kButtonRegion,
@@ -496,20 +496,19 @@ void TestTheScrollBarCaseMatchesItsReference() {
 void ExpectDamageFramesMatch(Variant variant, double scale) {
   SceneTrees trees(scale);
   Client client("Notes", 3);
-  static_cast<void>(client.Handle(app::Hello{3, 3}));
+  static_cast<void>(client.Handle(app::Hello{4, 4}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
   ResolvedFrame held_frame = drawing.Resolved(trees.Committed(1)->tree);
   Image held = drawing.Whole(trees.Committed(1)->tree);
-  const std::vector<app::FromWorker> events = {
-      app::Region{1, solibre::display::kButtonRegion,
-                  app::RegionKind::kClicked},
-      app::Key{1, 0x48, "H", true},
-      app::Key{1, 0x69, "i", true},
-      app::Region{1, solibre::display::kButtonRegion,
-                  app::RegionKind::kClicked},
-      app::Key{1, 0xFF08, "\b", true},
-  };
+  std::vector<app::FromWorker> events;
+  events.emplace_back(app::Region{1, solibre::display::kButtonRegion,
+                                  app::RegionKind::kClicked});
+  events.emplace_back(app::Key{1, 0x48, "H", true});
+  events.emplace_back(app::Key{1, 0x69, "i", true});
+  events.emplace_back(app::Region{1, solibre::display::kButtonRegion,
+                                  app::RegionKind::kClicked});
+  events.emplace_back(app::Key{1, 0xFF08, "\b", true});
   for (const app::FromWorker &event : events) {
     const solibre::display::CommitResult result =
         Feed(trees, client.Handle(event).send);

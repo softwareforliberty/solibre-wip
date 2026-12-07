@@ -61,14 +61,20 @@ class NoText final : public TextShaper {
 };
 
 // Encodes any message and gives the packet; an encoder's refusal of a message
-// our own code built is a bug, so the message is dropped.
+// our own code built is a bug, so the message is dropped. A message holding a
+// descriptor of its own, which its receive form can't lend, has no packet from
+// that form: it is sent in its `Out` form.
 template <typename Message>
 std::optional<Outgoing> Packet(const Message &message) {
-  auto encoded = Encode(message);
-  if (!encoded) {
+  if constexpr (requires { Encode(message); }) {
+    auto encoded = Encode(message);
+    if (!encoded) {
+      return std::nullopt;
+    }
+    return *std::move(encoded);
+  } else {
     return std::nullopt;
   }
-  return *std::move(encoded);
 }
 
 // Whether the message is one of a menu set.

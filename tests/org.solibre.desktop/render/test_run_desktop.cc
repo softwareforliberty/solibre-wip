@@ -44,13 +44,12 @@ Outcome RunTheDesktop(Application &application) {
 
 // An application over a fake platform whose first wait gives the desktop's
 // handshake, and then `later`; the first `environment` is seen.
-Outcome RunOver(std::vector<Received> later) {
+template <typename... Later>
+Outcome RunOver(Later &&...later) {
   Application application;
   auto fake = std::make_unique<FakePlatform>();
   fake->script.push_back(Handshake(0, true));
-  for (Received &received : later) {
-    fake->script.push_back(std::move(received));
-  }
+  (fake->script.push_back(std::forward<Later>(later)), ...);
   Expect(Connector::ConnectAwaiting(application, std::move(fake)).has_value());
   return RunTheDesktop(application);
 }
@@ -86,7 +85,7 @@ void TestTheDesktopSaysWhyTheConnectionFailed() {
   failed.ended = true;
   failed.failure = "cannot receive: errno 5";
 
-  const Outcome outcome = RunOver({failed});
+  const Outcome outcome = RunOver(std::move(failed));
 
   Expect(outcome.status == 1);
   Expect(outcome.lines ==
@@ -96,7 +95,7 @@ void TestTheDesktopSaysWhyTheConnectionFailed() {
 // Covers: desktop R31, Messages: a connection that ends in order exits 1 with
 // no cause, and says nothing.
 void TestTheDesktopSaysNothingWhenTheConnectionEndsInOrder() {
-  const Outcome outcome = RunOver({});
+  const Outcome outcome = RunOver();
 
   Expect(outcome.status == 1);
   Expect(outcome.lines.empty());

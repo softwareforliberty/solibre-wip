@@ -156,6 +156,7 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
     case NodeKind::kBox:
     case NodeKind::kButton:
     case NodeKind::kScroll:
+    case NodeKind::kTextArea:
       DrawBox(list, node);
       break;
   }

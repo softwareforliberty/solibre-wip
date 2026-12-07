@@ -181,7 +181,7 @@ void TestTheFirstSessionIsAnsweredWithHelloAndJoin() {
 
 void TestAHelloNoVersionAgreesWithEndsTheLoop() {
   Loop loop;
-  const auto status = loop.core.Turn(Messages({app::Hello{9, 9}}));
+  const auto status = loop.core.Turn(Messages(app::Hello{9, 9}));
 
   Expect(status == 1);
   Expect(loop.core.Failure() ==
@@ -192,7 +192,7 @@ void TestAHelloNoVersionAgreesWithEndsTheLoop() {
 void TestTheFirstTransactionIsHeldUntilTheSession() {
   Loop loop;
   const Win win(loop.core);
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.platform.Sent().empty());
   Expect(!win.model.Created());
 
@@ -212,7 +212,7 @@ void TestChangesAfterTheSessionAreOneTransactionWithOneCommit() {
   Expect(win.model.Root().Adopt(*first).has_value());
   Expect(other.model.Root().Adopt(*second).has_value());
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(Trace(loop.platform) == "node-add set-box node-add set-text commit");
   Expect(loop.platform.Count<app::Commit>() == 1);
 }
@@ -223,7 +223,7 @@ void TestATurnWithNothingChangedSendsNothing() {
   (void)loop.Connect();
   loop.platform.ClearSent();
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.platform.Sent().empty());
 }
 
@@ -233,7 +233,7 @@ void TestTheChangeCountStartsAgainOnceATransactionIsSent() {
   const auto box = MakeNode(Kind::kBox);
   Expect(win.model.Root().Adopt(*box).has_value());
   Expect(loop.core.Changes().Count() == 4);
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.core.Changes().Count() == 4);
   (void)loop.Connect();
 
@@ -250,7 +250,7 @@ void TestAClosedWindowIsDestroyedInTheTurnsOneTransaction() {
   Expect(second.model.Root().Adopt(*box).has_value());
   loop.core.CloseWindow(first.model.Id());
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(Trace(loop.platform) == "node-add set-box destroy-window commit");
   Expect(loop.app.destroyed == std::vector<std::uint32_t>{first.model.Id()});
   Expect(loop.core.WindowCount() == 1);
@@ -275,12 +275,12 @@ void TestTheWorkersCloseDestroysTheWindowOnlyWhenTheAppAllows() {
   (void)loop.Connect();
   loop.platform.ClearSent();
 
-  const auto refused = loop.core.Turn(Messages({app::Close{kept.model.Id()}}));
+  const auto refused = loop.core.Turn(Messages(app::Close{kept.model.Id()}));
   Expect(!refused.has_value());
   Expect(loop.platform.Sent().empty());
   Expect(loop.app.destroyed.empty());
 
-  const auto allowed = loop.core.Turn(Messages({app::Close{gone.model.Id()}}));
+  const auto allowed = loop.core.Turn(Messages(app::Close{gone.model.Id()}));
   Expect(!allowed.has_value());
   Expect(Trace(loop.platform) == "destroy-window commit");
   Expect(loop.app.destroyed == std::vector<std::uint32_t>{gone.model.Id()});
@@ -294,7 +294,7 @@ void TestTheLastWindowGoingDoesNotEndTheLoop() {
   (void)loop.Connect();
   loop.core.CloseWindow(win.model.Id());
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.app.destroyed.size() == 1);
   Expect(loop.core.WindowCount() == 0);
 }
@@ -302,7 +302,7 @@ void TestTheLastWindowGoingDoesNotEndTheLoop() {
 void TestNoWindowEverMadeDoesNotEndTheLoop() {
   Loop loop;
   Expect(!loop.Connect().has_value());
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
 }
 
 // A box in the window, which the loop is connected to, and what was sent
@@ -329,7 +329,7 @@ void TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins() {
   loop.core.Quit(5);
   loop.core.Quit(7);
 
-  Expect(loop.core.Turn(Messages({})) == 5);
+  Expect(loop.core.Turn(Messages()) == 5);
 }
 
 void TestAnEndedConnectionEndsTheLoopWithOne() {
@@ -429,9 +429,9 @@ void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
   // pongs of the pings before it, so the last pong waits for the last
   // callback to return.
   const auto status = loop.core.Turn(Messages(
-      {app::Region{window, node, app::RegionKind::kPressed, 0}, app::Ping{1},
-       app::Region{window, node, app::RegionKind::kReleased, 0}, app::Ping{2},
-       app::Region{window, node, app::RegionKind::kClicked, 1}, app::Ping{3}}));
+      app::Region{window, node, app::RegionKind::kPressed, 0}, app::Ping{1},
+      app::Region{window, node, app::RegionKind::kReleased, 0}, app::Ping{2},
+      app::Region{window, node, app::RegionKind::kClicked, 1}, app::Ping{3}));
 
   Expect(!status.has_value());
   Expect((watcher.pongs_before == std::vector<std::size_t>{0, 1, 2}));
@@ -447,7 +447,7 @@ void TestAPongDoesNotWaitForTheTurnsTransaction() {
   const auto box = ConnectedWithABox(loop, win);
   Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
 
-  Expect(!loop.core.Turn(Messages({app::Ping{9}})).has_value());
+  Expect(!loop.core.Turn(Messages(app::Ping{9})).has_value());
   Expect(Trace(loop.platform) == "pong set-box commit");
 }
 
@@ -485,8 +485,8 @@ void TestAMessageThenAPostThenATimerThenTheFlush() {
   loop.platform.Advance(milliseconds{10});
 
   Expect(!loop.core
-              .Turn(Messages({app::Region{win.model.Id(), region->Id(),
-                                          app::RegionKind::kClicked}}))
+              .Turn(Messages(app::Region{win.model.Id(), region->Id(),
+                                         app::RegionKind::kClicked}))
               .has_value());
   Expect((log == std::vector<std::string>{"message", "post", "timer"}));
   // Both edits are one set, with what the later one made.
@@ -502,10 +502,10 @@ void TestATimerRunsOnceItsDelayHasPassedAndNotBefore() {
   Expect(loop.core.NextDeadline() == loop.platform.Now() + milliseconds{100});
 
   loop.platform.Advance(milliseconds{99});
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(ran == 0);
   loop.platform.Advance(milliseconds{1});
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(ran == 1);
   Expect(!loop.core.NextDeadline().has_value());
 }
@@ -514,8 +514,8 @@ void TestATimerRunsOnceItsDelayHasPassedAndNotBefore() {
 // new one takes the windows.
 void ReconnectAsSession1(Loop &loop) {
   Expect(!loop.core
-              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
-                              app::Session{1}}))
+              .Turn(Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                             app::Session{1}))
               .has_value());
 }
 
@@ -544,7 +544,7 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   Expect(first.model.Root().Adopt(*field).has_value());
   (void)loop.Connect();
   field->Accept("typed", 7);
-  Expect(!loop.core.Turn(Messages({app::Resized{first.model.Id(), 640, 480}}))
+  Expect(!loop.core.Turn(Messages(app::Resized{first.model.Id(), 640, 480}))
               .has_value());
   loop.platform.ClearSent();
 
@@ -560,7 +560,7 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   Expect(loop.platform.Count<app::Commit>() == 1);
   // What the old worker held is not sent again after the replay.
   loop.platform.ClearSent();
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.platform.Sent().empty());
 }
 
@@ -574,7 +574,7 @@ class BoxWindows {
       nodes_.push_back(MakeNode(Kind::kBox));
       Expect(windows_.back()->model.Root().Adopt(*nodes_.back()).has_value());
     }
-    Expect(!loop.core.Turn(Messages({})).has_value());
+    Expect(!loop.core.Turn(Messages()).has_value());
   }
 
  private:
@@ -610,7 +610,7 @@ void TestATurnOfMoreChangesThanATransactionHoldsIsSentInSeveral() {
     old_nodes.push_back(MakeNode(Kind::kBox));
     Expect(window.model.Root().Adopt(*old_nodes.back()).has_value());
   }
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   loop.platform.ClearSent();
   for (int index = 0; index < 1900; ++index) {
     new_nodes.push_back(MakeNode(Kind::kBox));
@@ -618,7 +618,7 @@ void TestATurnOfMoreChangesThanATransactionHoldsIsSentInSeveral() {
   }
   old_nodes.resize(900);
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
 
   ExpectSentInTransactionsWithinTheLimit(loop);
 }
@@ -632,8 +632,8 @@ void TestAReplayLeavesOutAWindowBeingClosed() {
   loop.platform.ClearSent();
 
   Expect(!loop.core
-              .Turn(Messages({app::Hello{app::kMinVersion, app::kMaxVersion},
-                              app::Session{2}}))
+              .Turn(Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                             app::Session{2}))
               .has_value());
   Expect(Trace(loop.platform) == "hello join create-window set-box commit");
   Expect(loop.app.destroyed.size() == 1);
@@ -657,7 +657,7 @@ void TestPostsFromAnotherThreadRunInOrderOnTheLoopsThreadAndWakeIt() {
   poster.join();
   Expect(loop.platform.Wakes() == 50);
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(order.size() == 50);
   for (int index = 0; index < 50; ++index) {
     Expect(order.at(static_cast<std::size_t>(index)) == index);
@@ -670,7 +670,7 @@ void TestARunEndsWithQuitsCodeAndWaitsUpToTheNextTimer() {
   loop.core.After(milliseconds{250}, [] {});
   const auto deadline = loop.core.NextDeadline();
   loop.platform.script.emplace_back(Handshake());
-  loop.platform.script.emplace_back(Messages({}));
+  loop.platform.script.emplace_back(Messages());
   loop.core.Post([&] { loop.core.Quit(3); });
 
   // The post runs in the first turn.
@@ -684,8 +684,8 @@ void TestARunGoesOnOnceTheLastWindowHasGone() {
   Loop loop;
   const Win win(loop.core);
   loop.platform.script.emplace_back(Handshake());
-  loop.platform.script.emplace_back(Messages({app::Close{win.model.Id()}}));
-  loop.platform.script.emplace_back(Messages({}));
+  loop.platform.script.emplace_back(Messages(app::Close{win.model.Id()}));
+  loop.platform.script.emplace_back(Messages());
 
   Expect(loop.core.Run() == 1);
   // The handshake, the close and the idle turn, then the end.
@@ -711,10 +711,10 @@ void TestARunFlushesOnceBeforeItWaits() {
 void TestAwaitingTheEnvironmentTakesTurnsUntilItComes() {
   Loop loop;
   loop.platform.script.emplace_back(Messages(
-      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
-  loop.platform.script.emplace_back(Messages({}));
+      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
+  loop.platform.script.emplace_back(Messages());
   loop.platform.script.emplace_back(
-      Messages({solibre::toolkit::testing::FirstEnvironment()}));
+      Messages(solibre::toolkit::testing::FirstEnvironment()));
 
   Expect(loop.core.AwaitEnvironment());
 
@@ -726,7 +726,7 @@ void TestAwaitingTheEnvironmentTakesTurnsUntilItComes() {
 void TestAwaitingTheEnvironmentFailsWhenTheConnectionEndsFirst() {
   Loop loop;
   loop.platform.script.emplace_back(Messages(
-      {app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}}));
+      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
 
   Expect(!loop.core.AwaitEnvironment());
   Expect(loop.app.environments.empty());
@@ -740,7 +740,7 @@ void TestAQuitClosesEveryWindowAndEndsTheLoopWithZeroWhenTheAppAllowsIt() {
   const Win second(loop.core);
   (void)loop.Connect();
 
-  Expect(loop.core.Turn(Messages({app::Quit{}})) == 0);
+  Expect(loop.core.Turn(Messages(app::Quit{})) == 0);
 
   Expect(loop.app.quits == 1);
   Expect(loop.app.destroyed.size() == 2);
@@ -754,7 +754,7 @@ void TestAQuitTheAppRefusesChangesNothing() {
   loop.app.allow_quit = false;
   loop.platform.ClearSent();
 
-  Expect(!loop.core.Turn(Messages({app::Quit{}})).has_value());
+  Expect(!loop.core.Turn(Messages(app::Quit{})).has_value());
 
   Expect(loop.app.quits == 1);
   Expect(loop.app.destroyed.empty());
@@ -768,8 +768,8 @@ void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
   const app::Environment next{512, 800, 600, true, "/b"};
 
   Expect(!loop.core
-              .Turn(Messages(
-                  {app::Reopen{}, app::Settings{}, next, app::Settings{}}))
+              .Turn(Messages(app::Reopen{}, app::Settings{}, next,
+                             app::Settings{}))
               .has_value());
 
   Expect(loop.app.reopens == 1);
@@ -794,11 +794,11 @@ void TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows() {
   loop.app.waiting_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
   loop.app.waiting_menus.push_back({app::SetApp{true}, nullptr});
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
 
   Expect(Trace(loop.platform) == "node-add set-field set-menu set-app commit");
   loop.platform.ClearSent();
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.platform.Sent().empty());
 }
 
@@ -808,9 +808,9 @@ void TestTheDesktopsMessagesReachItsEvents() {
   Loop loop;
   std::vector<std::string> heard;
   (void)loop.Connect();
-  (void)loop.core.Turn(
-      Messages({app::FoundApp{1, 2, "org.b", "b", "/b", ""},
-                app::AppState{1, app::RunState::kRunning, 2}, app::Dismiss{}}));
+  (void)loop.core.Turn(Messages(app::FoundApp{1, 2, "org.b", "b", "/b", ""},
+                                app::AppState{1, app::RunState::kRunning, 2},
+                                app::Dismiss{}));
   loop.core.Desktop().OnFoundApp(
       [&heard](const solibre::toolkit::FoundAppInfo &found) {
         heard.push_back("found " + found.name);
@@ -826,10 +826,9 @@ void TestTheDesktopsMessagesReachItsEvents() {
   loop.core.Desktop().OnDismiss([&heard] { heard.emplace_back("dismiss"); });
   Expect(heard == (std::vector<std::string>{"found b", "state 2"}));
 
-  (void)loop.core.Turn(
-      Messages({app::FocusedApp{0, true}, app::FocusedMenu{0, "File", {}},
-                app::FocusedMenu{1, "Edit", {}}, app::FocusedMenusEnd{},
-                app::Dismiss{}}));
+  (void)loop.core.Turn(Messages(
+      app::FocusedApp{0, true}, app::FocusedMenu{0, "File", {}},
+      app::FocusedMenu{1, "Edit", {}}, app::FocusedMenusEnd{}, app::Dismiss{}));
 
   Expect(heard == (std::vector<std::string>{"found b", "state 2", "focused 2",
                                             "dismiss"}));
@@ -846,11 +845,11 @@ void TestTheDesktopsRequestsJoinTheTurnsTransactionAfterTheMenus() {
   Expect(loop.core.DesktopRequests().Activate(1).has_value());
   Expect(loop.core.DesktopRequests().Pick(1, 9).has_value());
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
 
   Expect(Trace(loop.platform) == "set-menu activate pick commit");
   loop.platform.ClearSent();
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.platform.Sent().empty());
 }
 
@@ -859,7 +858,7 @@ void TestTheDesktopsRequestsJoinTheTurnsTransactionAfterTheMenus() {
 void TestARequestBeforeTheSessionIsHeldUntilIt() {
   Loop loop;
   Expect(loop.core.DesktopRequests().QuitApp(2).has_value());
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
   Expect(loop.platform.Sent().empty());
 
   Expect(!loop.Connect().has_value());
@@ -874,7 +873,7 @@ void TestAMenuChangeAloneIsOneTransaction() {
   loop.platform.ClearSent();
   loop.app.waiting_menus.push_back({app::RemoveMenu{1}, nullptr});
 
-  Expect(!loop.core.Turn(Messages({})).has_value());
+  Expect(!loop.core.Turn(Messages()).has_value());
 
   Expect(Trace(loop.platform) == "remove-menu commit");
 }
@@ -925,8 +924,7 @@ void TestAPickedItemIsGivenToTheApp() {
   Loop loop;
   (void)loop.Connect();
 
-  Expect(
-      !loop.core.Turn(Messages({app::Picked{4}, app::Picked{9}})).has_value());
+  Expect(!loop.core.Turn(Messages(app::Picked{4}, app::Picked{9})).has_value());
 
   Expect((loop.app.picked == std::vector<std::uint32_t>{4, 9}));
 }

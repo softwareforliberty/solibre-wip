@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -73,6 +74,19 @@ bool SameNode(const app::FromWorker &kept, const Kind &message) {
 
 }  // namespace
 
+std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
+  return std::visit(
+      [](const auto &concrete) -> std::optional<app::FromWorker> {
+        if constexpr (std::is_copy_constructible_v<
+                          std::remove_cvref_t<decltype(concrete)>>) {
+          return app::FromWorker{concrete};
+        } else {
+          return std::nullopt;
+        }
+      },
+      message);
+}
+
 bool AppOutbox::Keeps(const app::FromWorker &message) {
   return std::holds_alternative<app::Edited>(message) ||
          std::holds_alternative<app::RowsWanted>(message) ||
@@ -110,7 +124,9 @@ void AppOutbox::Keep(const app::FromWorker &message) {
   std::erase_if(kept_, [&](const app::FromWorker &older) {
     return starts_set ? InFocusedSet(older) : Same(older, message);
   });
-  kept_.push_back(message);
+  if (auto copy = CopyOf(message)) {
+    kept_.push_back(*std::move(copy));
+  }
 }
 
 bool AppOutbox::SendMessages() {

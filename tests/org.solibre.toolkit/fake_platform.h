@@ -139,10 +139,12 @@ class FakePlatform final : public detail::Platform {
 
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-/// A received batch of messages.
-inline Received Messages(std::vector<app::FromWorker> messages) {
+/// A received batch of messages, which are built in place: a message that
+/// holds a descriptor is not copied.
+template <typename... Message>
+Received Messages(Message &&...messages) {
   Received received;
-  received.messages = std::move(messages);
+  (received.messages.emplace_back(std::forward<Message>(messages)), ...);
   return received;
 }
 
@@ -159,12 +161,12 @@ inline app::Environment FirstEnvironment(bool desktop = false) {
 /// session only, the first `environment` that `Connect` waits for, which is
 /// the desktop's when `desktop` is true.
 inline Received Handshake(std::uint32_t session = 0, bool desktop = false) {
-  std::vector<app::FromWorker> messages{
-      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{session}};
+  Received received = Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+                               app::Session{session});
   if (session == 0) {
-    messages.emplace_back(FirstEnvironment(desktop));
+    received.messages.emplace_back(FirstEnvironment(desktop));
   }
-  return Messages(std::move(messages));
+  return received;
 }
 
 }  // namespace solibre::toolkit::testing

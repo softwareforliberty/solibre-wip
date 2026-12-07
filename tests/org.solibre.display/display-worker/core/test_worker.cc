@@ -49,7 +49,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                int screen_width = 1920, int screen_height = 1080,
                bool desktop = false, const std::string &bundle = "") {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{3, 3}).has_value());
+    Expect(worker.OnCore(worker::Hello{4, 4}).has_value());
   }
   if (first) {
     Expect(worker.OnCore(worker::Start{session, desktop, bundle}).has_value());
@@ -72,7 +72,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{3, 3}).has_value());
+  Expect(worker.OnApp(app::Hello{4, 4}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
@@ -179,7 +179,16 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{3, 3});
+  const auto problem = rig.worker.OnCore(worker::Hello{4, 4});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "unexpected message");
+}
+
+// Covers: text-editor R14: an `open` of the core's is a problem until the
+// worker takes it.
+void TestAnOpenOfTheCoresIsAProblemUntilTheWorkerTakesIt() {
+  Rig rig;
+  const auto problem = rig.worker.OnCore(worker::Open{"/users/user/a.txt"});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -387,7 +396,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{3, 3}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{4, 4}).has_value());
   rig.output.ForgetLog();
 }
 
@@ -1949,6 +1958,7 @@ int main() {
   TestAHandshakeProblemIsTheCoresProblem();
   TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding();
   TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem();
+  TestAnOpenOfTheCoresIsAProblemUntilTheWorkerTakesIt();
   TestANewWindowIsToldBeforeItsBuffersAndFramedAfterThem();
   TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer();
   TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease();

@@ -207,8 +207,8 @@ void TestAnAnimationIsSentAndStopped() {
         [&box] { Expect(box.StopAnimation(Property::kOffset).has_value()); });
   });
 
-  Expect(harness.Run({solibre::toolkit::testing::Messages({}),
-                      solibre::toolkit::testing::Messages({})}) == 1);
+  Expect(harness.Run({solibre::toolkit::testing::Messages(),
+                      solibre::toolkit::testing::Messages()}) == 1);
 
   const auto animates = SentOf<app::Animate>(harness.Platform());
   Expect(animates.size() == 1);

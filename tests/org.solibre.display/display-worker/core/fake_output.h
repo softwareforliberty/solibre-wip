@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../../drawing/fixtures.h"
+#include "core/app_outbox.h"
 #include "core/worker_output.h"
 
 // The fake's numbers are the sample's.
@@ -106,7 +107,9 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     app_room_ = app_room_ > 0 ? app_room_ - 1 : app_room_;
     log_.push_back("app " + Describe(message));
-    to_app_.push_back(message);
+    if (auto copy = CopyOf(message)) {
+      to_app_.push_back(*std::move(copy));
+    }
     return true;
   }
   /// The messages the app's connection took since the last call, which a test

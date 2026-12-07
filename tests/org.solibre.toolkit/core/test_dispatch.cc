@@ -351,7 +351,7 @@ void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
 
 void TestTheSessionsOwnMessagesAreLeftAlone() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Hello{3, 3});
+  fixture.dispatch.Handle(app::Hello{4, 4});
   fixture.dispatch.Handle(app::Session{1});
   fixture.dispatch.Handle(app::Ping{3});
 

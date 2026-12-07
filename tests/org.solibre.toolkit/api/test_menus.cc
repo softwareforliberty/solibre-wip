@@ -45,7 +45,7 @@ MenuItem &AddItem(Menu &menu, const std::string &title,
 
 // Runs two turns, and gives the menus sent.
 std::vector<app::SetMenu> RunTwoTurns(Harness &harness) {
-  Expect(harness.Run({Messages({}), Messages({})}) == 1);
+  Expect(harness.Run({Messages(), Messages()}) == 1);
   return SentOf<app::SetMenu>(harness.Platform());
 }
 
@@ -138,7 +138,7 @@ void TestANewSessionIsSentTheMenusAndSetAppAgain() {
   AddItem(menu, "Item", "Super+K");
   harness.App().OnSettings([] {});
 
-  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
+  Expect(harness.Run({Messages(), Messages(app::Session{2})}) == 1);
 
   const auto sets = SentOf<app::SetMenu>(harness.Platform());
   Expect(sets.size() == 2);
@@ -161,8 +161,8 @@ void TestAPickedItemCallsItsHandler() {
   second.OnPicked([&seconds] { ++seconds; });
 
   // Items are numbered from 1 in the order they were added.
-  Expect(harness.Run({Messages({app::Picked{1}, app::Picked{2}, app::Picked{1},
-                                app::Picked{99}})}) == 1);
+  Expect(harness.Run({Messages(app::Picked{1}, app::Picked{2}, app::Picked{1},
+                               app::Picked{99})}) == 1);
 
   Expect(firsts == 2 && seconds == 1);
 }
@@ -178,7 +178,7 @@ void TestAHandlerMayRemoveItsOwnMenu() {
     menu.Remove();
   });
 
-  Expect(harness.Run({Messages({app::Picked{1}, app::Picked{1}})}) == 1);
+  Expect(harness.Run({Messages(app::Picked{1}, app::Picked{1})}) == 1);
 
   Expect(picked == 1);
 }

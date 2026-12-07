@@ -62,6 +62,9 @@ scene::Kind RuleKind(NodeKind kind) {
       return scene::Kind::kScroll;
     case NodeKind::kList:
       return scene::Kind::kList;
+    case NodeKind::kTextArea:
+      // Not reached: a text area is refused before it is placed.
+      return scene::Kind::kField;
   }
   return scene::Kind::kBox;
 }
@@ -85,6 +88,9 @@ Props StartingProps(NodeKind kind) {
       return ScrollProps{};
     case NodeKind::kList:
       return ListProps{};
+    case NodeKind::kTextArea:
+      // Not reached: a text area is refused before it is made.
+      return FieldProps{};
   }
   return BoxProps{};
 }
@@ -484,6 +490,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   Pending &window = **found;
   Tree &tree = window.window.tree;
+  if (message.kind == NodeKind::kTextArea) {
+    return Problem("a text area is not taken here");
+  }
   if (message.node == 0 || tree.Find(message.node) != nullptr) {
     return Problem("node " + Number(message.node) + " is in use");
   }

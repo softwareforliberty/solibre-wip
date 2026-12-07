@@ -49,6 +49,19 @@ template <typename Type>
 inline constexpr Size kSize{560, 640};
 inline constexpr Size kMinimum{360, 480};
 
+/// One wait's messages, written in a braced list: a copy shares them, which a
+/// list needs, and the wait that is scripted takes them.
+class Batch {
+ public:
+  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
+  Batch(detail::Received received)
+      : received_(std::make_shared<detail::Received>(std::move(received))) {}
+  [[nodiscard]] detail::Received Take() const { return std::move(*received_); }
+
+ private:
+  std::shared_ptr<detail::Received> received_;
+};
+
 /// An application over a fake platform, which the test drives by scripting
 /// what each wait gives.
 class Harness {
@@ -75,18 +88,17 @@ class Harness {
 
   /// Scripts what the waits give: the worker's handshake with `session`, then
   /// each batch of `later` messages, one to a wait.
-  void Script(std::vector<detail::Received> later = {},
-              std::uint32_t session = 0) {
+  void Script(const std::vector<Batch> &later = {}, std::uint32_t session = 0) {
     platform_->script.push_back(Handshake(session, desktop_));
-    for (auto &batch : later) {
-      platform_->script.push_back(std::move(batch));
+    for (const Batch &batch : later) {
+      platform_->script.push_back(batch.Take());
     }
   }
 
   /// Runs the loop over `Script`, and then the connection ends. The status
   /// `Run` gave.
-  int Run(std::vector<detail::Received> later = {}, std::uint32_t session = 0) {
-    Script(std::move(later), session);
+  int Run(const std::vector<Batch> &later = {}, std::uint32_t session = 0) {
+    Script(later, session);
     return app_.Run();
   }
 

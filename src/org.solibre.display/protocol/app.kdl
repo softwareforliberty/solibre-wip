@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=3 max-size=16384 {
+interface "app" version=4 max-size=16384 {
   side "app"
   side "worker"
 
@@ -12,11 +12,16 @@ interface "app" version=3 max-size=16384 {
     value "field" 5
     value "scroll" 6
     value "list" 7
+    value "text-area" 8
   }
   enum "text-align" {
     value "start" 0
     value "centre" 1
     value "end" 2
+  }
+  enum "area-refusal" {
+    value "stale" 0
+    value "memory" 1
   }
   enum "region-kind" {
     value "pressed" 0
@@ -325,6 +330,7 @@ interface "app" version=3 max-size=16384 {
     field "height" "i32" min=1 max=8192
     field "desktop" "bool"
     field "bundle" "string" max=255
+    field "opening" "bool"
   }
   message "picked" id=33 from="worker" {
     field "item" "u32" min=1 max=2147483647
@@ -385,5 +391,48 @@ interface "app" version=3 max-size=16384 {
   }
   message "raise-window" id=49 from="app" {
     field "window" "u32" min=1 max=2147483647
+  }
+  // A text area keeps its text in the worker: `set-area-text` sets it, and
+  // `area-edited` follows each edit the worker made (text-editor R9, R10).
+  message "set-text-area" id=50 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+    field "font" "string" max=64
+    field "colour" "string" max=64
+    field "enabled" "bool"
+  }
+  message "set-area-text" id=51 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "seen" "u32"
+    field "text" "memfd" max=9223372036854775807 optional=#true
+  }
+  // `text` is inline up to 8,192 bytes; a longer insertion goes in
+  // `text-memfd`, sealed, and `text` is then empty.
+  message "area-edited" id=52 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "start" "u64" max=9223372036854775807
+    field "end" "u64" max=9223372036854775807
+    field "text" "string" max=8192
+    field "text-memfd" "memfd" max=9223372036854775807 optional=#true
+  }
+  message "area-set" id=53 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+  }
+  message "area-refused" id=54 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "reason" "enum" of="area-refusal"
+  }
+  message "open-document" id=55 from="app" {
+    field "path" "string" min=1 max=4095
+  }
+  message "open" id=56 from="worker" {
+    field "path" "string" min=1 max=4095
   }
 }

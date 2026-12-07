@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 3 && worker::kMaxVersion == 3);
-  EXPECT(app::kMinVersion == 3 && app::kMaxVersion == 3);
+  EXPECT(worker::kMinVersion == 4 && worker::kMaxVersion == 4);
+  EXPECT(app::kMinVersion == 4 && app::kMaxVersion == 4);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -385,7 +385,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 3;
+  static constexpr int kVersion = 4;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -402,10 +402,14 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{3, 3}));
+    all.push_back(Make(0, worker::Hello{4, 4}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
     all.push_back(Make(
         0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
+    all.push_back(
+        Make(0, worker::Start{0xFFFFFFF3U, false,
+                              "/bundles/org.solibre.text-editor", true}));
+    all.push_back(Make(0, worker::Open{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(0, worker::Screen{1920, 1080}));
     all.push_back(Make(
         0,
@@ -440,7 +444,7 @@ struct Worker {
                      worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::Dismiss{}));
-    all.push_back(Make(1, worker::Hello{3, 3}));
+    all.push_back(Make(1, worker::Hello{4, 4}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
@@ -470,6 +474,8 @@ struct Worker {
     all.push_back(Make(1, worker::OpenSettings{7}));
     all.push_back(Make(1, worker::Pick{15, 2147483647}));
     all.push_back(Make(1, worker::RaiseWindow{2147483647}));
+    all.push_back(
+        Make(1, worker::OpenDocument{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(1, worker::WindowTitle{2147483647, "Documents"}));
     return all;
   }
@@ -739,7 +745,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 3;
+  static constexpr int kVersion = 4;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -753,7 +759,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{3, 3}));
+    all.push_back(Make(0, app::Hello{4, 4}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -779,7 +785,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{3, 3}));
+    all.push_back(Make(1, app::Hello{4, 4}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
@@ -788,6 +794,26 @@ struct App {
     all.push_back(Make(1, app::Environment{256, 1920, 1080, true,
                                            "/bundles/org.solibre.files"}));
     all.push_back(Make(1, app::Environment{4096, 8192, 8192, false, ""}));
+    all.push_back(
+        Make(1, app::Environment{256, 1920, 1080, false,
+                                 "/bundles/org.solibre.text-editor", true}));
+    all.push_back(
+        Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
+                                 "font.mono", "colour", true}));
+    all.push_back(Make(
+        0, app::SetAreaTextOut{2, 8, 5, {fds->Next(), 9223372036854775807LL}}));
+    all.push_back(Make(0, app::SetAreaTextOut{2, 8, 0, {-1, 0}}));
+    all.push_back(
+        Make(1, app::AreaEditedOut{
+                    2, 8, 3, 0, 9223372036854775807LL, "typed", {-1, 0}}));
+    all.push_back(Make(
+        1, app::AreaEditedOut{2, 8, 4, 10, 20, "", {fds->Next(), 100000000}}));
+    all.push_back(Make(1, app::AreaSet{2, 8}));
+    all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory}));
+    all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kStale}));
+    all.push_back(
+        Make(0, app::OpenDocument{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(1, app::Open{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(1, app::Close{2}));
     all.push_back(
         Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
@@ -866,6 +892,36 @@ void TestAppEnvironmentLimits() {
   EXPECT(!Allowed<App>(app::Environment{1, 1, 0, false, ""}));
   EXPECT(!Allowed<App>(app::Environment{1, 8193, 1, false, ""}));
   EXPECT(!Allowed<App>(app::Environment{1, 1, 8193, false, ""}));
+}
+
+// Covers: text-editor R9, R10, R14: a text area's messages, whose memfds may
+// hold up to 2^63 - 1 bytes, and an optional one holds none.
+void TestTextAreaLimits() {
+  Descriptors fds;
+  const std::int64_t most = 9223372036854775807LL;
+  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, 0, {fds.Next(), most}}));
+  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, 0, {-1, 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{0, 0, 0, {-1, 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, 0, {fds.Next(), 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, 0, {-1, 5}}));
+  EXPECT(Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, most, "", {-1, 0}}));
+  EXPECT(Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, Text(8192), {-1, 0}}));
+  EXPECT(!Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, Text(8193), {-1, 0}}));
+  EXPECT(!Allowed<App>(app::AreaEditedOut{0, 0, 0, 0, 0, "", {-1, 0}}));
+  EXPECT(!Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, "", {fds.Next(), 0}}));
+  EXPECT(Allowed<App>(app::OpenDocument{"/a"}));
+  EXPECT(Allowed<App>(app::OpenDocument{Text(4095)}));
+  EXPECT(!Allowed<App>(app::OpenDocument{Text(4096)}));
+  EXPECT(!Allowed<App>(app::OpenDocument{""}));
+  EXPECT(Allowed<App>(app::Open{Text(4095)}));
+  EXPECT(!Allowed<App>(app::Open{Text(4096)}));
+  EXPECT(!Allowed<App>(app::Open{""}));
+  EXPECT(Allowed<Worker>(worker::Open{Text(4095)}));
+  EXPECT(!Allowed<Worker>(worker::Open{Text(4096)}));
+  EXPECT(!Allowed<Worker>(worker::Open{""}));
+  EXPECT(Allowed<Worker>(worker::OpenDocument{Text(4095)}));
+  EXPECT(!Allowed<Worker>(worker::OpenDocument{Text(4096)}));
+  EXPECT(!Allowed<Worker>(worker::OpenDocument{""}));
 }
 
 // Desktop R22, Limits: a menu is 0 to 7 with a title of 1 to 64 bytes and at
@@ -1548,6 +1604,7 @@ int main() {
   TestAppTitleAndHoveredLimits();
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
+  TestTextAreaLimits();
   TestMenuLimits();
   TestDesktopMessageLimits();
   TestAppNodeIdLimits();

@@ -105,7 +105,7 @@ void TestPremultipliedPixelsAreSentAsTheyAreWithAlphaTrue() {
 
 // Runs a turn and a replay, and gives the surfaces sent.
 std::vector<app::SetSurfaceOut> RunWithAReplay(Harness &harness) {
-  Expect(harness.Run({Messages({}), Messages({app::Session{2}})}) == 1);
+  Expect(harness.Run({Messages(), Messages(app::Session{2})}) == 1);
   return SentOf<app::SetSurfaceOut>(harness.Platform());
 }
 
@@ -180,8 +180,8 @@ void TestAnIconIsShownAgainAtEachChangeOfScale() {
   Image &image = IconImage(harness);
   Expect(image.SetIcon("/b.app", "app", 16).has_value());
 
-  Expect(harness.Run({Messages({At(384)}), Messages({At(512)}),
-                      Messages({At(256)})}) == 1);
+  Expect(harness.Run(
+             {Messages(At(384)), Messages(At(512)), Messages(At(256))}) == 1);
 
   // The 2x raster at 1.5 and again at 2 is shown once.
   const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
@@ -197,7 +197,7 @@ void TestAnIconIsShownAgainAtEachChangeOfScale() {
 void TestAnIconIsShownFromTheScaleTheApplicationAlreadyHas() {
   Harness harness;
   Image &image = IconImage(harness);
-  Expect(harness.Run({Messages({At(512)})}) == 1);
+  Expect(harness.Run({Messages(At(512))}) == 1);
   harness.Platform().ClearSent();
   Expect(harness.App().Scale() == 2.0);
 
@@ -222,7 +222,7 @@ void TestAnIconThatCannotBeReadChangesNothing() {
   Expect(harness.Platform().Sealed().size() == sealed);
 
   // The first icon is still the one shown again at a new scale.
-  Expect(harness.Run({Messages({At(512)})}) == 1);
+  Expect(harness.Run({Messages(At(512))}) == 1);
   const auto surfaces = SentOf<app::SetSurfaceOut>(harness.Platform());
   Expect(surfaces.back().pixel_width == 32);
 }
@@ -259,7 +259,7 @@ void TestAnImageThatHasGoneIsNotShownAgain() {
   const std::size_t sealed = harness.Platform().Sealed().size();
   image.reset();
 
-  Expect(harness.Run({Messages({At(512)})}) == 1);
+  Expect(harness.Run({Messages(At(512))}) == 1);
 
   Expect(harness.Platform().Sealed().size() == sealed);
 }
@@ -278,7 +278,7 @@ void TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale() {
     Expect(made->SetIcon("/b.app", "app", 16).has_value());
   });
 
-  Expect(harness.Run({Messages({At(512)})}) == 1);
+  Expect(harness.Run({Messages(At(512))}) == 1);
 
   Expect(made != nullptr);
   // The image the handler made is sealed at the scale it found.

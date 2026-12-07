@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=3 max-size=8192 {
+interface "worker" version=4 max-size=8192 {
   side "core"
   side "worker"
 
@@ -58,6 +58,7 @@ interface "worker" version=3 max-size=8192 {
     field "session" "u32"
     field "desktop" "bool"
     field "bundle" "string" max=255
+    field "opening" "bool"
   }
   message "theme" id=2 from="core" {
     field "text" "memfd" max=65536
@@ -227,5 +228,11 @@ interface "worker" version=3 max-size=8192 {
   }
   message "raise-window" id=42 from="worker" {
     field "window" "u32" min=1 max=2147483647
+  }
+  message "open" id=43 from="core" {
+    field "path" "string" min=1 max=4095
+  }
+  message "open-document" id=44 from="worker" {
+    field "path" "string" min=1 max=4095
   }
 }
