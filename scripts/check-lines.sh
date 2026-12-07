@@ -707,7 +707,8 @@ toolkit_allowed() {
 # Files or Text Editor) may make, by where it is. A test names anything its
 # bundle may, and app_denied takes out main.cc. A source file in core/ names
 # standard headers; one in sys/ also system headers, <solibre/paths.h>, core/
-# and Files' browse/sys/folders.h; main.cc the public API, core/, sys/, the
+# and Files' browse/sys/folders.h (Text Editor's core also Files' browse core
+# entry headers, which are pure); main.cc the public API, core/, sys/, the
 # browse entry headers and browse/sys/folders.h; Files' browse/ folder list
 # the public API and its own core/; any other the public API, core/ and the
 # browse entry headers. A quoted name with no folder is the bundle's own.
@@ -715,8 +716,12 @@ app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local browse='"browse/(core/(browser|listing|files_ports)|folder_view)\.h"'
   local folders='"browse/sys/folders\.h"'
+  local browse_core='"browse/core/(browser|listing|files_ports)\.h"'
   case "$1" in
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
+    */org.solibre.text-editor/core/*)
+      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
+      ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \

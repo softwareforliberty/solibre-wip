@@ -1662,15 +1662,16 @@ check_line_at() {
 }
 
 # Covers: text-editor R18, R37
-@test "app-include keeps Text Editor's core to standard headers and its own files" {
+@test "app-include lets Text Editor's core name standard headers, its own files and browse's core entry headers" {
   local line
-  for line in '#include "a.h"' '#include <vector>'; do
+  for line in '#include "a.h"' '#include <vector>' '#include "browse/core/browser.h"' \
+    '#include "browse/core/listing.h"' '#include "browse/core/files_ports.h"'; do
     check_line_at app-include src/org.solibre.text-editor/core/a.cc "${line}"
     [[ "${status}" -eq 0 ]]
   done
-  for line in '#include <solibre/toolkit/toolkit.h>' '#include "browse/core/browser.h"' \
-    '#include "browse/core/files_ports.h"' '#include "browse/sys/folders.h"' \
-    '#include <unistd.h>' '#include "../a.h"'; do
+  for line in '#include <solibre/toolkit/toolkit.h>' '#include "browse/folder_view.h"' \
+    '#include "browse/sys/folders.h"' '#include "browse/core/other.h"' \
+    '#include <unistd.h>' '#include "../a.h"' '#include "core/a.h"'; do
     check_line_at app-include src/org.solibre.text-editor/core/a.cc "${line}"
     [[ "${status}" -eq 1 ]]
   done

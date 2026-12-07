@@ -479,6 +479,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_files-render   := core
     # Text Editor's pure layer: its documents' text, titles and state.
     CXX_LAYERS_text-editor-core := core
+    # Its titles name files as Files' folder list shows them, whose pure layer
+    # it links.
+    CXX_INCLUDES_text-editor-core := -Isrc/$(FILES_BUNDLE)
+    CXX_ALSO_text-editor-core := $(wildcard src/$(FILES_BUNDLE)/browse/core/*.cc)
     CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
     CXX_TESTS_files-render    := tests/$(FILES_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
