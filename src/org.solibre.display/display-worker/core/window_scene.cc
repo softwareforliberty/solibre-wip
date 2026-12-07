@@ -89,9 +89,9 @@ std::optional<std::string> Edited(FieldEditor &editor, const FieldEdit &edit,
                                   std::int64_t now, const FieldView &view) {
   switch (edit.kind) {
     case FieldEdit::Kind::kKey:
-      return editor.Key(edit.key, edit.shift, view);
+      return editor.Key(edit.key, edit.shift, view, now);
     case FieldEdit::Kind::kInsert:
-      return editor.Insert(edit.text, max_length, view);
+      return editor.Insert(edit.text, max_length, view, now);
     case FieldEdit::Kind::kPress:
       editor.PressAt(edit.x - origin_x, edit.shift, now, view);
       break;

@@ -1222,7 +1222,7 @@ void TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime() {
 }
 
 constexpr std::uint32_t kLeft = 0xff51;
-constexpr std::uint32_t kControlLeft = 0xffe3;
+constexpr std::uint32_t kSuperLeft = 0xffeb;
 constexpr std::uint32_t kLowerA = 0x61;
 
 bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
@@ -1232,10 +1232,10 @@ bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
       rig.Styled());
 }
 
-// Control held, then `a`, which selects all of the focused field.
-void PressControlA(Rig &rig) {
+// Super held, then `a`, which selects all of the focused field.
+void PressSuperA(Rig &rig) {
   (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kControlLeft, "", true}, kNow,
+      solibre::display::protocol::worker::Key{1, kSuperLeft, "", true}, kNow,
       rig.Styled());
   Expect(Type(rig, kLowerA, "\x01"));
 }
@@ -1279,11 +1279,11 @@ void TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys() {
   Expect(rig.Scene().TakeChanges().empty());
 }
 
-void TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows() {
+void TestShiftAndSuperAndSelectAllMakeASelectionTheFrameShows() {
   Rig rig;
   FocusedField(rig);
   Expect(Resolved(rig, 6).selection.empty());
-  PressControlA(rig);
+  PressSuperA(rig);
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);
   Expect(Resolved(rig, 6).selection.at(0).x == 10);
@@ -1454,7 +1454,7 @@ void TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection() {
   Rig rig;
   FocusedField(rig);
   Expect(Type(rig, kLeft, ""));
-  PressControlA(rig);
+  PressSuperA(rig);
   (void)rig.Frame();
   Expect(Resolved(rig, 6).selection.size() == 1);
   rig.Field(6, 10, 10, "hi", 100);
@@ -1649,7 +1649,7 @@ int main() {
   TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey();
   TestTextRefusedForItsLengthChangesNothingButIsStillTaken();
   TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys();
-  TestShiftAndControlAndSelectAllMakeASelectionTheFrameShows();
+  TestShiftAndSuperAndSelectAllMakeASelectionTheFrameShows();
   TestAPressPutsTheCaretWhereItIsAndADragSelects();
   TestASecondQuickPressSelectsTheWordUnderIt();
   TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain();

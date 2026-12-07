@@ -10,7 +10,9 @@
 #include <string_view>
 #include <utility>
 
+#include "text_keys.h"
 #include "text_layout.h"
+#include "undo_history.h"
 #include "unicode.h"
 
 namespace solibre::display {
@@ -152,20 +154,24 @@ std::size_t WordEndAfter(const TextLayout &layout, std::size_t byte,
   return end;
 }
 
-// Where the keys of the Field keys table that move the caret, move it to.
-std::size_t MoveTarget(FieldKey key, std::size_t caret, const FieldView &view) {
+// Where the keys of the Text keys table that move the caret, move it to; in a
+// field, the visual line is the whole text.
+std::size_t MoveTarget(TextCommand key, std::size_t caret,
+                       const FieldView &view) {
   switch (key) {
-    case FieldKey::kLeft:
+    case TextCommand::kLeft:
       return BoundaryBefore(*view.layout, caret);
-    case FieldKey::kRight:
+    case TextCommand::kRight:
       return BoundaryAfter(*view.layout, caret, view.text.size());
-    case FieldKey::kWordLeft:
+    case TextCommand::kWordLeft:
       return WordStartBefore(*view.layout, caret);
-    case FieldKey::kWordRight:
+    case TextCommand::kWordRight:
       return WordEndAfter(*view.layout, caret, view.text.size());
-    case FieldKey::kHome:
+    case TextCommand::kLineStart:
+    case TextCommand::kTextStart:
       return 0;
-    case FieldKey::kEnd:
+    case TextCommand::kLineEnd:
+    case TextCommand::kTextEnd:
       return view.text.size();
     default:
       break;
@@ -175,29 +181,36 @@ std::size_t MoveTarget(FieldKey key, std::size_t caret, const FieldView &view) {
 
 // Whether a key moves the caret backwards, so that with a selection it
 // collapses to the selection's start.
-bool MovesBack(FieldKey key) {
-  return key == FieldKey::kLeft || key == FieldKey::kWordLeft ||
-         key == FieldKey::kHome;
+bool MovesBack(TextCommand key) {
+  return key == TextCommand::kLeft || key == TextCommand::kWordLeft ||
+         key == TextCommand::kLineStart || key == TextCommand::kTextStart;
 }
 
 // The bytes a deleting key deletes from the caret, when nothing is selected.
-std::pair<std::size_t, std::size_t> DeletedFrom(FieldKey key, std::size_t caret,
+std::pair<std::size_t, std::size_t> DeletedFrom(TextCommand key,
+                                                std::size_t caret,
                                                 const FieldView &view) {
   switch (key) {
-    case FieldKey::kBackspace:
+    case TextCommand::kBackspace:
       return {BoundaryBefore(*view.layout, caret), caret};
-    case FieldKey::kDelete:
+    case TextCommand::kDelete:
       return {caret, BoundaryAfter(*view.layout, caret, view.text.size())};
-    case FieldKey::kWordBackspace:
+    case TextCommand::kWordBackspace:
       return {WordStartBefore(*view.layout, caret), caret};
     default:
       return {caret, WordEndAfter(*view.layout, caret, view.text.size())};
   }
 }
 
-bool Deletes(FieldKey key) {
-  return key == FieldKey::kBackspace || key == FieldKey::kDelete ||
-         key == FieldKey::kWordBackspace || key == FieldKey::kWordDelete;
+bool Deletes(TextCommand key) {
+  return key == TextCommand::kBackspace || key == TextCommand::kDelete ||
+         key == TextCommand::kWordBackspace || key == TextCommand::kWordDelete;
+}
+
+// Whether a key is one of the Area keys, which a field doesn't take.
+bool IsAreaKey(TextCommand key) {
+  return key == TextCommand::kUp || key == TextCommand::kDown ||
+         key == TextCommand::kPageUp || key == TextCommand::kPageDown;
 }
 
 // The byte of the grapheme on the first line whose extent between its two
@@ -278,13 +291,15 @@ void FieldEditor::TextChanged(const FieldView &view) {
   caret_ = view.text.size();
   anchor_ = caret_;
   presses_.Reset();
+  history_.Clear();
   Snap(view);
 }
 
 // A deleting key: the selection goes, else what the key deletes from the
 // caret; the text without it, or nothing when no whole code points are cut.
-std::optional<std::string> FieldEditor::Delete(FieldKey key,
-                                               const FieldView &view) {
+std::optional<std::string> FieldEditor::Delete(TextCommand key,
+                                               const FieldView &view,
+                                               std::int64_t now) {
   const auto selection = Selection();
   const auto [first, last] =
       selection ? *selection : DeletedFrom(key, caret_, view);
@@ -293,22 +308,56 @@ std::optional<std::string> FieldEditor::Delete(FieldKey key,
     return std::nullopt;
   }
   std::string text(view.text);
+  UndoStep<std::string> step{
+      first, text.substr(first, last - first), "", caret_, anchor_, first,
+      first};
   text.erase(first, last - first);
+  history_.Record(std::move(step), false, now);
   caret_ = first;
   anchor_ = first;
   return text;
 }
 
-std::optional<std::string> FieldEditor::Key(FieldKey key, bool shift,
-                                            const FieldView &view) {
+// R44: the next undo or redo step as a new text, the caret and selection as
+// the step says. A step that doesn't fit the text, which the field's own
+// edits never make, empties the history.
+std::optional<std::string> FieldEditor::Step(bool undo, const FieldView &view) {
+  const auto step = undo ? history_.Undo() : history_.Redo();
+  if (!step) {
+    return std::nullopt;
+  }
+  const std::string &gone = undo ? step->inserted : step->removed;
+  const std::string &back = undo ? step->removed : step->inserted;
+  if (step->start + gone.size() > view.text.size() ||
+      view.text.substr(step->start, gone.size()) != gone) {
+    history_.Clear();
+    return std::nullopt;
+  }
+  std::string text(view.text);
+  text.replace(step->start, gone.size(), back);
+  caret_ = undo ? step->caret_before : step->caret_after;
+  anchor_ = undo ? step->anchor_before : step->anchor_after;
+  return text;
+}
+
+std::optional<std::string> FieldEditor::Key(TextCommand key, bool shift,
+                                            const FieldView &view,
+                                            std::int64_t now) {
   Snap(view);
-  if (key == FieldKey::kSelectAll) {
+  if (IsAreaKey(key)) {
+    return std::nullopt;
+  }
+  if (key == TextCommand::kUndo || key == TextCommand::kRedo) {
+    return Step(key == TextCommand::kUndo, view);
+  }
+  if (Deletes(key)) {
+    return Delete(key, view, now);
+  }
+  history_.Break();
+  if (key == TextCommand::kSelectAll) {
     anchor_ = 0;
     caret_ = view.text.size();
     return std::nullopt;
-  }
-  if (Deletes(key)) {
-    return Delete(key, view);
   }
   if (const auto selection = Selection(); selection && !shift) {
     caret_ = MovesBack(key) ? selection->first : selection->second;
@@ -323,7 +372,8 @@ std::optional<std::string> FieldEditor::Key(FieldKey key, bool shift,
 
 std::optional<std::string> FieldEditor::Insert(std::string_view typed,
                                                std::uint16_t max_length,
-                                               const FieldView &view) {
+                                               const FieldView &view,
+                                               std::int64_t now) {
   Snap(view);
   if (!IsPrintable(typed)) {
     return std::nullopt;
@@ -341,6 +391,10 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
   std::string text;
   text.reserve(bytes);
   text.append(before).append(typed).append(after);
+  history_.Record({first, std::string(view.text.substr(first, last - first)),
+                   std::string(typed), caret_, anchor_, first + typed.size(),
+                   first + typed.size()},
+                  true, now);
   caret_ = first + typed.size();
   anchor_ = caret_;
   return text;
@@ -349,6 +403,7 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
 void FieldEditor::PressAt(double x, bool shift, std::int64_t now,
                           const FieldView &view) {
   Snap(view);
+  history_.Break();
   const std::uint8_t count = presses_.Press({x, 0}, now, view.scale);
   if (!shift && count >= 2) {
     const auto [first, last] = SegmentAt(view, x);

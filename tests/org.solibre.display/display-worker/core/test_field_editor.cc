@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R28, R29, R30, R31, R32, R33, R46
+// Covers: toolkit-demo R28, R29, R30, R31, R32, R33, R46; text-editor R42, R44
 //
 // A field's editor: the Field keys by graphemes and words in logical order,
 // Shift extending from where the selection began, a move without Shift
@@ -7,6 +7,7 @@
 // and double presses by the nearest boundary, and the sideways scroll that
 // moves the least it must, and the caret's blink.
 #include "core/field_editor.h"
+#include "core/text_keys.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,8 +29,8 @@
 namespace {
 
 using solibre::display::FieldEditor;
-using solibre::display::FieldKey;
 using solibre::display::FieldView;
+using solibre::display::TextCommand;
 using solibre::display::TextLayout;
 using solibre::display::TextLayouter;
 using solibre::display::TextSpec;
@@ -53,19 +54,24 @@ class Rig {
 
   [[nodiscard]] FieldView View() const { return {text_, layout_.get(), 1}; }
   [[nodiscard]] FieldEditor &Editor() { return editor_; }
+  // The time of the next key, in microseconds.
+  void SetTime(std::int64_t microseconds) { clock_us_ = microseconds; }
   [[nodiscard]] const FieldEditor &Editor() const { return editor_; }
   [[nodiscard]] const std::string &Text() const { return text_; }
 
   // The key applied as the scene does: a new text is laid out and settled.
-  void Key(FieldKey key, bool shift = false) {
-    if (auto text = editor_.Key(key, shift, View())) {
-      Replace(std::move(*text));
+  // The text the key gave, if it changed it, which the app is told.
+  std::optional<std::string> Key(TextCommand key, bool shift = false) {
+    auto text = editor_.Key(key, shift, View(), clock_us_);
+    if (text) {
+      Replace(*text);
     }
+    return text;
   }
 
   // Typed text, refused when nothing changed; whether it was taken.
   bool Insert(std::string_view typed, std::uint16_t max_length = 100) {
-    auto text = editor_.Insert(typed, max_length, View());
+    auto text = editor_.Insert(typed, max_length, View(), clock_us_);
     if (!text) {
       return false;
     }
@@ -102,6 +108,7 @@ class Rig {
   std::string text_;
   std::shared_ptr<const TextLayout> layout_;
   FieldEditor editor_;
+  std::int64_t clock_us_ = 0;
 };
 
 void TestAFieldsEditorStartsWithTheCaretAtTheEndAndNothingSelected() {
@@ -113,192 +120,301 @@ void TestAFieldsEditorStartsWithTheCaretAtTheEndAndNothingSelected() {
 
 void TestLeftAndRightMoveOneGraphemeAndStopAtTheEnds() {
   Rig rig("abc");
-  rig.Key(FieldKey::kLeft);
+  rig.Key(TextCommand::kLeft);
   Expect(rig.Editor().Caret() == 2);
-  rig.Key(FieldKey::kLeft);
-  rig.Key(FieldKey::kLeft);
-  rig.Key(FieldKey::kLeft);
+  rig.Key(TextCommand::kLeft);
+  rig.Key(TextCommand::kLeft);
+  rig.Key(TextCommand::kLeft);
   Expect(rig.Editor().Caret() == 0);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Caret() == 1);
-  rig.Key(FieldKey::kRight);
-  rig.Key(FieldKey::kRight);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
+  rig.Key(TextCommand::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Caret() == 3);
 }
 
 void TestAGraphemeOfSeveralCodePointsIsOneStep() {
   // "e" and a combining acute accent are one grapheme of 3 bytes.
   Rig rig("e\xCC\x81x");
-  rig.Key(FieldKey::kLeft);
+  rig.Key(TextCommand::kLeft);
   Expect(rig.Editor().Caret() == 3);
-  rig.Key(FieldKey::kLeft);
+  rig.Key(TextCommand::kLeft);
   Expect(rig.Editor().Caret() == 0);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Caret() == 3);
 }
 
 void TestHomeAndEndGoToTheStartAndTheEnd() {
   Rig rig("abc", 1);
-  rig.Key(FieldKey::kEnd);
+  rig.Key(TextCommand::kLineEnd);
   Expect(rig.Editor().Caret() == 3);
-  rig.Key(FieldKey::kHome);
+  rig.Key(TextCommand::kLineStart);
   Expect(rig.Editor().Caret() == 0);
 }
 
 void TestWordMovesPassTheSegmentsThatAreNotWords() {
   // "foo" 0-3, a space, "bar" 4-7, a comma and a space, "baz" 9-12.
   Rig rig("foo bar, baz", 0);
-  rig.Key(FieldKey::kWordRight);
+  rig.Key(TextCommand::kWordRight);
   Expect(rig.Editor().Caret() == 3);
-  rig.Key(FieldKey::kWordRight);
+  rig.Key(TextCommand::kWordRight);
   Expect(rig.Editor().Caret() == 7);
-  rig.Key(FieldKey::kWordRight);
+  rig.Key(TextCommand::kWordRight);
   Expect(rig.Editor().Caret() == 12);
-  rig.Key(FieldKey::kWordLeft);
+  rig.Key(TextCommand::kWordLeft);
   Expect(rig.Editor().Caret() == 9);
-  rig.Key(FieldKey::kWordLeft);
+  rig.Key(TextCommand::kWordLeft);
   Expect(rig.Editor().Caret() == 4);
-  rig.Key(FieldKey::kWordLeft);
+  rig.Key(TextCommand::kWordLeft);
   Expect(rig.Editor().Caret() == 0);
 }
 
 void TestAWordMoveFromInsideAWordGoesToThatWordsEdge() {
   Rig rig("foo bar", 5);
-  rig.Key(FieldKey::kWordRight);
+  rig.Key(TextCommand::kWordRight);
   Expect(rig.Editor().Caret() == 7);
   Rig left("foo bar", 5);
-  left.Key(FieldKey::kWordLeft);
+  left.Key(TextCommand::kWordLeft);
   Expect(left.Editor().Caret() == 4);
 }
 
 void TestShiftExtendsTheSelectionFromWhereItBeganInBothDirections() {
   Rig rig("abcd", 2);
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
   Expect(rig.Editor().Anchor() == 2);
   Expect(rig.Editor().Caret() == 0);
   Expect(rig.Selected(0, 2));
-  rig.Key(FieldKey::kRight, true);
-  rig.Key(FieldKey::kRight, true);
-  rig.Key(FieldKey::kRight, true);
+  rig.Key(TextCommand::kRight, true);
+  rig.Key(TextCommand::kRight, true);
+  rig.Key(TextCommand::kRight, true);
   Expect(rig.Editor().Anchor() == 2);
   Expect(rig.Selected(2, 3));
-  rig.Key(FieldKey::kEnd, true);
+  rig.Key(TextCommand::kLineEnd, true);
   Expect(rig.Selected(2, 4));
-  rig.Key(FieldKey::kHome, true);
+  rig.Key(TextCommand::kLineStart, true);
   Expect(rig.Selected(0, 2));
   Expect(rig.Editor().Caret() == 0);
 }
 
 // Selects the two code points after the caret, going forward.
 void SelectTwoForward(Rig &rig) {
-  rig.Key(FieldKey::kRight, true);
-  rig.Key(FieldKey::kRight, true);
+  rig.Key(TextCommand::kRight, true);
+  rig.Key(TextCommand::kRight, true);
 }
 
 void TestAMoveWithoutShiftCollapsesASelectionToItsStartOrItsEnd() {
   Rig back("abcd", 3);
-  back.Key(FieldKey::kLeft, true);
-  back.Key(FieldKey::kLeft, true);
+  back.Key(TextCommand::kLeft, true);
+  back.Key(TextCommand::kLeft, true);
   Expect(back.Selected(1, 3));
-  back.Key(FieldKey::kLeft);
+  back.Key(TextCommand::kLeft);
   Expect(back.Editor().Caret() == 1);
   Expect(!back.Editor().Selection().has_value());
 
   Rig forward("abcd", 1);
   SelectTwoForward(forward);
-  forward.Key(FieldKey::kRight);
+  forward.Key(TextCommand::kRight);
   Expect(forward.Editor().Caret() == 3);
   Expect(!forward.Editor().Selection().has_value());
 }
 
 void TestWordAndEdgeMovesCollapseASelectionTheSameWay() {
   Rig rig("foo bar", 3);
-  rig.Key(FieldKey::kRight, true);
-  rig.Key(FieldKey::kRight, true);
+  rig.Key(TextCommand::kRight, true);
+  rig.Key(TextCommand::kRight, true);
   Expect(rig.Selected(3, 5));
-  rig.Key(FieldKey::kWordRight);
+  rig.Key(TextCommand::kWordRight);
   Expect(rig.Editor().Caret() == 5);
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kHome);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kLineStart);
   Expect(rig.Editor().Caret() == 3);
   Expect(!rig.Editor().Selection().has_value());
 }
 
 void TestBackspaceAndDeleteRemoveOneGraphemeOrTheSelection() {
   Rig rig("abc");
-  rig.Key(FieldKey::kBackspace);
+  rig.Key(TextCommand::kBackspace);
   Expect(rig.Text() == "ab");
   Expect(rig.Editor().Caret() == 2);
-  rig.Key(FieldKey::kHome);
-  rig.Key(FieldKey::kDelete);
+  rig.Key(TextCommand::kLineStart);
+  rig.Key(TextCommand::kDelete);
   Expect(rig.Text() == "b");
   Expect(rig.Editor().Caret() == 0);
   // At the ends, nothing changes.
-  rig.Key(FieldKey::kBackspace);
+  rig.Key(TextCommand::kBackspace);
   Expect(rig.Text() == "b");
-  rig.Key(FieldKey::kEnd);
-  rig.Key(FieldKey::kDelete);
+  rig.Key(TextCommand::kLineEnd);
+  rig.Key(TextCommand::kDelete);
   Expect(rig.Text() == "b");
 }
 
 void TestADeletionOfAGraphemeRemovesAllItsCodePoints() {
   Rig rig("ae\xCC\x81");
-  rig.Key(FieldKey::kBackspace);
+  rig.Key(TextCommand::kBackspace);
   Expect(rig.Text() == "a");
   Rig forward("e\xCC\x81z", 0);
-  forward.Key(FieldKey::kDelete);
+  forward.Key(TextCommand::kDelete);
   Expect(forward.Text() == "z");
 }
 
 void TestADeletionWithASelectionRemovesTheSelectionAndClearsIt() {
   Rig rig("abcd", 3);
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kBackspace);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kBackspace);
   Expect(rig.Text() == "ad");
   Expect(rig.Editor().Caret() == 1);
   Expect(!rig.Editor().Selection().has_value());
   Rig forward("abcd", 1);
   SelectTwoForward(forward);
-  forward.Key(FieldKey::kDelete);
+  forward.Key(TextCommand::kDelete);
   Expect(forward.Text() == "ad");
   Expect(forward.Editor().Caret() == 1);
 }
 
-void TestControlBackspaceAndControlDeleteRemoveToTheWordEdge() {
+void TestAltBackspaceAndAltDeleteRemoveToTheWordEdge() {
   Rig rig("foo bar");
-  rig.Key(FieldKey::kWordBackspace);
+  rig.Key(TextCommand::kWordBackspace);
   Expect(rig.Text() == "foo ");
-  rig.Key(FieldKey::kWordBackspace);
+  rig.Key(TextCommand::kWordBackspace);
   Expect(rig.Text().empty());
   Rig forward("foo bar", 4);
-  forward.Key(FieldKey::kWordDelete);
+  forward.Key(TextCommand::kWordDelete);
   Expect(forward.Text() == "foo ");
   Rig inside("foo bar", 5);
-  inside.Key(FieldKey::kWordBackspace);
+  inside.Key(TextCommand::kWordBackspace);
   Expect(inside.Text() == "foo ar");
   Expect(inside.Editor().Caret() == 4);
   Rig middle("foo bar", 5);
-  middle.Key(FieldKey::kWordDelete);
+  middle.Key(TextCommand::kWordDelete);
   Expect(middle.Text() == "foo b");
 }
 
-void TestControlDeletionsPassNonWordSegmentsAndPreferASelection() {
+void TestAltDeletionsPassNonWordSegmentsAndPreferASelection() {
   Rig rig("foo, bar", 5);
-  rig.Key(FieldKey::kWordBackspace);
+  rig.Key(TextCommand::kWordBackspace);
   Expect(rig.Text() == "bar");
   Rig selected("foo bar", 7);
-  selected.Key(FieldKey::kLeft, true);
-  selected.Key(FieldKey::kWordBackspace);
+  selected.Key(TextCommand::kLeft, true);
+  selected.Key(TextCommand::kWordBackspace);
   Expect(selected.Text() == "foo ba");
+}
+
+void TestTheTextKeysMoveToTheEndsOfTheText() {
+  Rig rig("ab cd", 2);
+  rig.Key(TextCommand::kTextStart);
+  Expect(rig.Editor().Caret() == 0);
+  rig.Key(TextCommand::kTextEnd);
+  Expect(rig.Editor().Caret() == 5);
+  rig.Key(TextCommand::kLineStart, true);
+  Expect(rig.Selected(0, 5));
+}
+
+void TestTheAreaKeysDoNothingInAField() {
+  Rig rig("abc", 1);
+  for (const TextCommand key : {TextCommand::kUp, TextCommand::kDown,
+                                TextCommand::kPageUp, TextCommand::kPageDown}) {
+    rig.Key(key);
+    Expect(rig.Editor().Caret() == 1);
+    Expect(!rig.Editor().Selection().has_value());
+  }
+  Expect(rig.Text() == "abc");
+}
+
+void TestUndoRestoresTheTextTheCaretAndTheSelection() {
+  Rig rig("abcd", 1);
+  rig.Key(TextCommand::kRight, true);
+  rig.Key(TextCommand::kRight, true);
+  Expect(rig.Selected(1, 3));
+  rig.Key(TextCommand::kBackspace);
+  Expect(rig.Text() == "ad");
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "abcd");
+  Expect(rig.Editor().Anchor() == 1 && rig.Editor().Caret() == 3);
+  rig.Key(TextCommand::kRedo);
+  Expect(rig.Text() == "ad");
+  Expect(rig.Editor().Caret() == 1 && !rig.Editor().Selection().has_value());
+}
+
+void TestUndoAndRedoGiveTheNewTextSoTheAppIsToldOfEach() {
+  Rig rig("abc");
+  Expect(rig.Insert("d"));
+  Expect(rig.Key(TextCommand::kUndo) == "abc");
+  Expect(rig.Key(TextCommand::kRedo) == "abcd");
+}
+
+void TestWithNothingToUndoOrRedoTheKeyDoesNothing() {
+  Rig rig("abc");
+  Expect(!rig.Key(TextCommand::kUndo).has_value());
+  Expect(!rig.Key(TextCommand::kRedo).has_value());
+  Expect(rig.Editor().Caret() == 3);
+}
+
+void TestTypingInARowIsOneStepUntilAPauseOrAnotherKey() {
+  Rig rig("");
+  Expect(rig.Insert("a"));
+  rig.SetTime(100 * kMs);
+  Expect(rig.Insert("b"));
+  rig.SetTime(200 * kMs);
+  Expect(rig.Insert("c"));
+  rig.SetTime(2 * kSecond);
+  Expect(rig.Insert("d"));
+  rig.Key(TextCommand::kLeft);
+  Expect(rig.Insert("e"));
+  Expect(rig.Text() == "abced");
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "abcd");
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "abc");
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text().empty());
+}
+
+void TestAPressBreaksTheTypingStep() {
+  Rig rig("");
+  Expect(rig.Insert("a"));
+  rig.Press(10);
+  Expect(rig.Insert("b"));
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "a");
+}
+
+void TestANewEditDropsTheRedo() {
+  Rig rig("abc");
+  rig.Key(TextCommand::kBackspace);
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "abc");
+  Expect(rig.Insert("x"));
+  rig.Key(TextCommand::kRedo);
+  Expect(rig.Text() == "abcx");
+}
+
+void TestAHundredUndoStepsAreKept() {
+  Rig rig(std::string(150, 'a'));
+  for (int i = 0; i < 150; ++i) {
+    rig.Key(TextCommand::kBackspace);
+  }
+  Expect(rig.Text().empty());
+  for (int i = 0; i < 120; ++i) {
+    rig.Key(TextCommand::kUndo);
+  }
+  Expect(rig.Text().size() == 100);
+}
+
+void TestATextSetByTheAppClearsTheUndoSteps() {
+  Rig rig("abc");
+  rig.Key(TextCommand::kBackspace);
+  rig.Editor().TextChanged(rig.View());
+  rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "ab");
 }
 
 void TestSelectAllSelectsTheWholeTextAndChangesNothing() {
   Rig rig("abc", 1);
-  rig.Key(FieldKey::kSelectAll);
+  rig.Key(TextCommand::kSelectAll);
   Expect(rig.Text() == "abc");
   Expect(rig.Selected(0, 3));
   Expect(rig.Editor().Anchor() == 0);
@@ -311,9 +427,9 @@ void TestTypedTextIsInsertedAtTheCaretAndReplacesTheSelection() {
   Expect(rig.Text() == "aXb");
   Expect(rig.Editor().Caret() == 2);
   Expect(!rig.Editor().Selection().has_value());
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kLeft, true);
-  rig.Key(FieldKey::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
   Expect(rig.Selected(0, 2));
   Expect(rig.Insert("é"));
   Expect(rig.Text() == "éb");
@@ -341,7 +457,7 @@ void TestTextPastMaxLengthCodePointsIsRefusedAndTheLimitCountsCodePoints() {
   Expect(!rig.Insert("a", 3));
   Expect(rig.Text() == "ééé");
   // A selection that is replaced leaves room.
-  rig.Key(FieldKey::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
   Expect(rig.Insert("ab", 4));
   Expect(rig.Text() == "ééab");
 }
@@ -358,10 +474,10 @@ void TestTextPastAThousandAndTwentyFourBytesIsRefused() {
 void TestACaretOffAGraphemeBoundaryOfTheTextIsMovedBeforeIt() {
   // The caret was inside the grapheme "e" and its accent.
   Rig rig("e\xCC\x81x", 1);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Caret() == 3);
   Rig past("ab", 9);
-  past.Key(FieldKey::kLeft);
+  past.Key(TextCommand::kLeft);
   Expect(past.Editor().Caret() == 1);
 }
 
@@ -381,7 +497,7 @@ void TestSettleKeepsACaretThatIsStillOnABoundaryAndClampsOneThatIsNot() {
 
 void TestANewTextFromTheAppPutsTheCaretAtItsEndAndClearsTheSelection() {
   Rig rig("abcd", 3);
-  rig.Key(FieldKey::kLeft, true);
+  rig.Key(TextCommand::kLeft, true);
   Expect(rig.Selected(2, 3));
   const Rig next("xyz");
   rig.Editor().TextChanged(next.View());
@@ -411,7 +527,7 @@ void TestAPressWithShiftExtendsTheSelectionToTheNearestBoundary() {
 
 void TestAPressWithoutShiftClearsASelection() {
   Rig rig("abcd", 3);
-  rig.Key(FieldKey::kHome, true);
+  rig.Key(TextCommand::kLineStart, true);
   Expect(rig.Selected(0, 3));
   rig.Press(21);
   Expect(!rig.Editor().Selection().has_value());
@@ -484,11 +600,11 @@ void TestARightToLeftGraphemesCaretStopIsItsVisualEdge() {
   // Two Hebrew letters read right to left: the caret after the first, in
   // logical order, is on the left of it.
   Rig rig("\xD7\x90\xD7\x91", 0);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Caret() == 2);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Caret() == 4);
-  rig.Key(FieldKey::kLeft);
+  rig.Key(TextCommand::kLeft);
   Expect(rig.Editor().Caret() == 2);
 }
 
@@ -496,23 +612,23 @@ void TestTheScrollMovesTheLeastThatKeepsTheCaretInsideTheBox() {
   // Ten letters of 10 pixels in a box of 50.
   Rig rig("abcdefghij", 0);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 0);
-  rig.Key(FieldKey::kEnd);
+  rig.Key(TextCommand::kLineEnd);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 50);
   // Left of the box: the caret's x is the new scroll.
-  rig.Key(FieldKey::kHome);
-  rig.Key(FieldKey::kRight);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kLineStart);
+  rig.Key(TextCommand::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 20);
   // Inside the box: no change.
-  rig.Key(FieldKey::kRight);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 20);
-  rig.Key(FieldKey::kRight);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 20);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 20);
-  rig.Key(FieldKey::kRight);
+  rig.Key(TextCommand::kRight);
   Expect(rig.Editor().Scroll(rig.View(), 50) == 30);
 }
 
@@ -520,7 +636,7 @@ void TestTheScrollNeverLeavesAGapWhenTheTextShrinksOrFits() {
   Rig rig("abcdefghij");
   Expect(rig.Editor().Scroll(rig.View(), 50) == 50);
   for (int i = 0; i < 6; ++i) {
-    rig.Key(FieldKey::kBackspace);
+    rig.Key(TextCommand::kBackspace);
   }
   Expect(rig.Text() == "abcd");
   Expect(rig.Editor().Scroll(rig.View(), 50) == 0);
@@ -635,8 +751,18 @@ int main() {
   TestBackspaceAndDeleteRemoveOneGraphemeOrTheSelection();
   TestADeletionOfAGraphemeRemovesAllItsCodePoints();
   TestADeletionWithASelectionRemovesTheSelectionAndClearsIt();
-  TestControlBackspaceAndControlDeleteRemoveToTheWordEdge();
-  TestControlDeletionsPassNonWordSegmentsAndPreferASelection();
+  TestAltBackspaceAndAltDeleteRemoveToTheWordEdge();
+  TestAltDeletionsPassNonWordSegmentsAndPreferASelection();
+  TestTheTextKeysMoveToTheEndsOfTheText();
+  TestTheAreaKeysDoNothingInAField();
+  TestUndoRestoresTheTextTheCaretAndTheSelection();
+  TestUndoAndRedoGiveTheNewTextSoTheAppIsToldOfEach();
+  TestWithNothingToUndoOrRedoTheKeyDoesNothing();
+  TestTypingInARowIsOneStepUntilAPauseOrAnotherKey();
+  TestAPressBreaksTheTypingStep();
+  TestANewEditDropsTheRedo();
+  TestAHundredUndoStepsAreKept();
+  TestATextSetByTheAppClearsTheUndoSteps();
   TestSelectAllSelectsTheWholeTextAndChangesNothing();
   TestTypedTextIsInsertedAtTheCaretAndReplacesTheSelection();
   TestTextThatIsNotPrintableIsRefused();

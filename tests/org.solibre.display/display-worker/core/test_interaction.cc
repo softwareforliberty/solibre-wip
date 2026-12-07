@@ -20,11 +20,11 @@
 #include "../../../support/check.h"
 #include "../../../support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/field_editor.h"
 #include "core/frame.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
+#include "core/text_keys.h"
 #include "core/text_layout.h"
 #include "core/tokens.h"
 #include "drawing/geometry.h"
@@ -40,12 +40,12 @@ namespace {
 
 using solibre::display::Effects;
 using solibre::display::FieldEdit;
-using solibre::display::FieldKey;
 using solibre::display::FrameInputs;
 using solibre::display::Interaction;
 using solibre::display::KeyInput;
 using solibre::display::NodeId;
 using solibre::display::NodeState;
+using solibre::display::TextCommand;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::PixelRect;
 using solibre::display::ResolvedFrame;
@@ -1342,13 +1342,13 @@ void TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits() {
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Gain(interaction, frame);
-  const std::vector<std::pair<std::uint32_t, FieldKey>> table = {
-      {keys::kLeft, FieldKey::kLeft},
-      {keys::kRight, FieldKey::kRight},
-      {keys::kHome, FieldKey::kHome},
-      {keys::kEnd, FieldKey::kEnd},
-      {keys::kBackSpace, FieldKey::kBackspace},
-      {keys::kDelete, FieldKey::kDelete}};
+  const std::vector<std::pair<std::uint32_t, TextCommand>> table = {
+      {keys::kLeft, TextCommand::kLeft},
+      {keys::kRight, TextCommand::kRight},
+      {keys::kHome, TextCommand::kLineStart},
+      {keys::kEnd, TextCommand::kLineEnd},
+      {keys::kBackSpace, TextCommand::kBackspace},
+      {keys::kDelete, TextCommand::kDelete}};
   for (const auto &[keysym, field_key] : table) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(effects.taken);
@@ -1362,7 +1362,7 @@ void TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits() {
   }
 }
 
-void TestShiftAndControlSelectTheEditsKeyAndShift() {
+void TestShiftAltAndSuperSelectTheEditsKeyAndShift() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
@@ -1371,20 +1371,85 @@ void TestShiftAndControlSelectTheEditsKeyAndShift() {
   Effects effects = interaction.OnKey(Key(keys::kLeft), frame);
   Expect(effects.edits.at(0).shift);
   (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
-  (void)interaction.OnKey(Key(keys::kControlRight), frame);
-  const std::vector<std::pair<std::uint32_t, FieldKey>> table = {
-      {keys::kLeft, FieldKey::kWordLeft},
-      {keys::kRight, FieldKey::kWordRight},
-      {keys::kBackSpace, FieldKey::kWordBackspace},
-      {keys::kDelete, FieldKey::kWordDelete},
-      {keys::kLowerA, FieldKey::kSelectAll},
-      {keys::kUpperA, FieldKey::kSelectAll}};
-  for (const auto &[keysym, field_key] : table) {
+  (void)interaction.OnKey(Key(keys::kAltRight), frame);
+  const std::vector<std::pair<std::uint32_t, TextCommand>> alt = {
+      {keys::kLeft, TextCommand::kWordLeft},
+      {keys::kRight, TextCommand::kWordRight},
+      {keys::kBackSpace, TextCommand::kWordBackspace},
+      {keys::kDelete, TextCommand::kWordDelete}};
+  for (const auto &[keysym, field_key] : alt) {
     effects = interaction.OnKey(Key(keysym), frame);
     Expect(effects.taken);
     Expect(effects.edits.size() == 1);
     Expect(effects.edits.at(0).key == field_key);
   }
+  (void)interaction.OnKey(Key(keys::kAltRight, false), frame);
+  (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
+  const std::vector<std::pair<std::uint32_t, TextCommand>> super = {
+      {keys::kLeft, TextCommand::kLineStart},
+      {keys::kRight, TextCommand::kLineEnd},
+      {keys::kUp, TextCommand::kTextStart},
+      {keys::kDown, TextCommand::kTextEnd},
+      {keys::kLowerA, TextCommand::kSelectAll},
+      {keys::kUpperA, TextCommand::kSelectAll},
+      {keys::kLowerZ, TextCommand::kUndo}};
+  for (const auto &[keysym, field_key] : super) {
+    effects = interaction.OnKey(Key(keysym), frame);
+    Expect(effects.taken);
+    Expect(effects.edits.size() == 1);
+    Expect(effects.edits.at(0).key == field_key);
+  }
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  effects = interaction.OnKey(Key(keys::kUpperZ), frame);
+  Expect(effects.edits.at(0).key == TextCommand::kRedo);
+  Expect(effects.edits.at(0).shift);
+}
+
+void TestEitherSuperKeyAndEitherAltKeyCountAndAltGrAndMetaDoNot() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSuperRight), frame);
+  Expect(interaction.OnKey(Key(keys::kLowerA), frame).edits.size() == 1);
+  (void)interaction.OnKey(Key(keys::kSuperRight, false), frame);
+  (void)interaction.OnKey(Key(keys::kAltLeft), frame);
+  Expect(interaction.OnKey(Key(keys::kLeft), frame).edits.at(0).key ==
+         TextCommand::kWordLeft);
+  (void)interaction.OnKey(Key(keys::kAltLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kIsoLevel3Shift), frame);
+  Expect(interaction.OnKey(Key(keys::kLeft), frame).edits.at(0).key ==
+         TextCommand::kLeft);
+  (void)interaction.OnKey(Key(keys::kIsoLevel3Shift, false), frame);
+  (void)interaction.OnKey(Key(keys::kMetaLeft), frame);
+  Expect(interaction.OnKey(Key(keys::kLeft), frame).edits.at(0).key ==
+         TextCommand::kLeft);
+}
+
+void TestAControlCombinationIsNotTakenAndGoesToTheApp() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kControlRight), frame);
+  for (const std::uint32_t keysym :
+       {keys::kLeft, keys::kBackSpace, keys::kLowerA, keys::kLowerZ}) {
+    const Effects effects = interaction.OnKey(Key(keysym), frame);
+    Expect(!effects.taken);
+    Expect(effects.edits.empty());
+  }
+}
+
+void TestTypedTextWithSuperOrAltHeldIsNotInserted() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
+  Expect(interaction.OnKey(Typed(keys::kLowerA + 1, "b"), frame).edits.empty());
+  (void)interaction.OnKey(Key(keys::kSuperLeft, false), frame);
+  (void)interaction.OnKey(Key(keys::kAltLeft), frame);
+  Expect(interaction.OnKey(Typed(keys::kLowerA + 1, "b"), frame).edits.empty());
 }
 
 void TestPrintableTextOnAFocusedFieldIsInsertedAndTaken() {
@@ -1553,7 +1618,10 @@ int main() {
   TestEnterOnAFocusedFieldSubmitsItAndTakesTheKey();
   TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp();
   TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits();
-  TestShiftAndControlSelectTheEditsKeyAndShift();
+  TestShiftAltAndSuperSelectTheEditsKeyAndShift();
+  TestEitherSuperKeyAndEitherAltKeyCountAndAltGrAndMetaDoNot();
+  TestAControlCombinationIsNotTakenAndGoesToTheApp();
+  TestTypedTextWithSuperOrAltHeldIsNotInserted();
   TestPrintableTextOnAFocusedFieldIsInsertedAndTaken();
   TestKeysThatAreNeitherTextNorFieldKeysGoToTheApp();
   TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused();

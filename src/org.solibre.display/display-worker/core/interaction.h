@@ -20,6 +20,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
+#include "text_keys.h"
 #include "tokens.h"
 
 namespace solibre::display {
@@ -34,7 +35,7 @@ struct FieldEdit {
   Kind kind = Kind::kKey;
   NodeId node = 0;
   /// A key's, and whether Shift was held (a key or a press).
-  FieldKey key = FieldKey::kLeft;
+  TextCommand key = TextCommand::kLeft;
   bool shift = false;
   /// Typed text.
   std::string text;
@@ -202,6 +203,8 @@ class Interaction {
   void TrackModifier(const KeyInput &key);
   [[nodiscard]] bool Shift() const;
   [[nodiscard]] bool Control() const;
+  [[nodiscard]] bool Super() const;
+  [[nodiscard]] bool Alt() const;
   /// The edit a key press makes of the focused field, if it is one.
   [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
                                                 NodeId field) const;

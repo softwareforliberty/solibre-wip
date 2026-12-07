@@ -1,7 +1,6 @@
 #include "interaction.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -18,6 +17,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
+#include "text_keys.h"
 #include "tokens.h"
 
 namespace solibre::display {
@@ -46,6 +46,10 @@ constexpr std::uint8_t kShiftLeftBit = 1;
 constexpr std::uint8_t kShiftRightBit = 2;
 constexpr std::uint8_t kControlLeftBit = 4;
 constexpr std::uint8_t kControlRightBit = 8;
+constexpr std::uint8_t kSuperLeftBit = 16;
+constexpr std::uint8_t kSuperRightBit = 32;
+constexpr std::uint8_t kAltLeftBit = 64;
+constexpr std::uint8_t kAltRightBit = 128;
 
 // The modifier bit a keysym sets, or 0.
 std::uint8_t ModifierBit(std::uint32_t keysym) {
@@ -58,38 +62,17 @@ std::uint8_t ModifierBit(std::uint32_t keysym) {
       return kControlLeftBit;
     case keysym::kControlRight:
       return kControlRightBit;
+    case keysym::kSuperLeft:
+      return kSuperLeftBit;
+    case keysym::kSuperRight:
+      return kSuperRightBit;
+    case keysym::kAltLeft:
+      return kAltLeftBit;
+    case keysym::kAltRight:
+      return kAltRightBit;
     default:
       return 0;
   }
-}
-
-// One row of the Field keys table: the key a keysym is, with Control held or
-// not.
-struct FieldKeyRow {
-  std::uint32_t keysym;
-  std::optional<FieldKey> plain;
-  std::optional<FieldKey> control;
-};
-
-constexpr std::array<FieldKeyRow, 8> kFieldKeys{{
-    {keysym::kLeft, FieldKey::kLeft, FieldKey::kWordLeft},
-    {keysym::kRight, FieldKey::kRight, FieldKey::kWordRight},
-    {keysym::kHome, FieldKey::kHome, FieldKey::kHome},
-    {keysym::kEnd, FieldKey::kEnd, FieldKey::kEnd},
-    {keysym::kBackSpace, FieldKey::kBackspace, FieldKey::kWordBackspace},
-    {keysym::kDelete, FieldKey::kDelete, FieldKey::kWordDelete},
-    {keysym::kLowerA, std::nullopt, FieldKey::kSelectAll},
-    {keysym::kUpperA, std::nullopt, FieldKey::kSelectAll},
-}};
-
-// The Field keys table's key a keysym is, with Control held or not.
-std::optional<FieldKey> FieldKeyOf(std::uint32_t keysym, bool control) {
-  const auto *const row =
-      std::ranges::find(kFieldKeys, keysym, &FieldKeyRow::keysym);
-  if (row == kFieldKeys.end()) {
-    return std::nullopt;
-  }
-  return control ? row->control : row->plain;
 }
 
 bool IsEnter(std::uint32_t keysym) {
@@ -446,18 +429,27 @@ bool Interaction::Control() const {
   return (modifiers_ & (kControlLeftBit | kControlRightBit)) != 0;
 }
 
+bool Interaction::Super() const {
+  return (modifiers_ & (kSuperLeftBit | kSuperRightBit)) != 0;
+}
+
+bool Interaction::Alt() const {
+  return (modifiers_ & (kAltLeftBit | kAltRightBit)) != 0;
+}
+
 std::optional<FieldEdit> Interaction::EditOf(const KeyInput &key,
                                              NodeId field) const {
-  if (const std::optional<FieldKey> field_key =
-          FieldKeyOf(key.keysym, Control())) {
+  const Modifiers held{Shift(), Control(), Super(), Alt()};
+  if (const std::optional<TextCommand> command =
+          TextCommandOf(key.keysym, held, TextTarget::kField)) {
     FieldEdit edit;
     edit.kind = FieldEdit::Kind::kKey;
     edit.node = field;
-    edit.key = *field_key;
+    edit.key = *command;
     edit.shift = Shift();
     return edit;
   }
-  if (!Control() && IsPrintable(key.text)) {
+  if (!Control() && !Super() && !Alt() && IsPrintable(key.text)) {
     FieldEdit edit;
     edit.kind = FieldEdit::Kind::kInsert;
     edit.node = field;
@@ -509,7 +501,7 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
 }
 
 // A key pressed with a control focused: Space or Enter presses a button,
-// Enter submits a field, and any other key of the Field keys table edits it.
+// Enter submits a field, and any other key of the Text keys table edits it.
 void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                                Effects &effects) {
   const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;

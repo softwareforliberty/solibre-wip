@@ -1,10 +1,10 @@
-// A field's editing state (R28 to R33, R35): the caret and the end of the
-// selection that stays put, the sideways scroll that keeps the caret in the
-// box, and the last press for a double press. It edits by graphemes in logical
-// order, and by words, over the field's text and its `TextLayout`, whose caret
-// stops are the grapheme boundaries and whose segments are the words. Caret
-// and anchor are always grapheme boundaries of the text it was last given.
-// Pure.
+// A field's editing state (R28 to R33, R35; text-editor R42, R44): the caret
+// and the end of the selection that stays put, the sideways scroll that keeps
+// the caret in the box, and the last press for a double press. It edits by
+// graphemes in logical order, and by words, over the field's text and its
+// `TextLayout`, whose caret stops are the grapheme boundaries and whose
+// segments are the words. Caret and anchor are always grapheme boundaries of
+// the text it was last given. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FIELD_EDITOR_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FIELD_EDITOR_H_
 
@@ -17,25 +17,11 @@
 
 #include "caret_blink.h"
 #include "press_counter.h"
+#include "text_keys.h"
 #include "text_layout.h"
+#include "undo_history.h"
 
 namespace solibre::display {
-
-/// The keys of the spec's Field keys table that edit or move (Ctrl is either
-/// Control key).
-enum class FieldKey : std::uint8_t {
-  kLeft,
-  kRight,
-  kWordLeft,
-  kWordRight,
-  kHome,
-  kEnd,
-  kBackspace,
-  kDelete,
-  kWordBackspace,
-  kWordDelete,
-  kSelectAll,
-};
 
 /// What an editor reads of its field: the text, its layout, and the device
 /// pixels in a logical unit. The layout is that of the text, and outlives the
@@ -66,12 +52,14 @@ class FieldEditor {
   /// no selection.
   explicit FieldEditor(std::size_t end = 0) : caret_(end), anchor_(end) {}
 
-  /// A key of the Field keys table (R31). `shift` extends the selection from
-  /// where it began, or without one starts it at the caret; a move without
-  /// it clears the selection. Gives the new text of a key that changed it (a
-  /// deletion).
-  [[nodiscard]] std::optional<std::string> Key(FieldKey key, bool shift,
-                                               const FieldView &view);
+  /// A key of the Text keys table (text-editor R42), at `now` microseconds.
+  /// `shift` extends the selection from where it began, or without one starts
+  /// it at the caret; a move without it clears the selection. In a field its
+  /// one line is the whole text. Gives the new text of a key that changed it
+  /// (a deletion, an undo or a redo, R44). The Area keys do nothing.
+  [[nodiscard]] std::optional<std::string> Key(TextCommand key, bool shift,
+                                               const FieldView &view,
+                                               std::int64_t now);
 
   /// Typed text (R30, R29): it replaces the selection and the caret goes
   /// after it. Gives the new text, unless the typed text is not printable or
@@ -79,7 +67,8 @@ class FieldEditor {
   /// bytes, when nothing changes.
   [[nodiscard]] std::optional<std::string> Insert(std::string_view typed,
                                                   std::uint16_t max_length,
-                                                  const FieldView &view);
+                                                  const FieldView &view,
+                                                  std::int64_t now);
 
   /// A left press at `x` device pixels in the layout (R32): the caret to the
   /// nearest boundary; with `shift`, the selection extends to it; a second
@@ -97,7 +86,7 @@ class FieldEditor {
   void Settle(const FieldView &view);
 
   /// The text was set by the app (R35): the caret to its end, nothing
-  /// selected.
+  /// selected, and no undo steps left (R44).
   void TextChanged(const FieldView &view);
 
   /// The field took the focus at `now` (microseconds), or its window took
@@ -131,8 +120,12 @@ class FieldEditor {
   [[nodiscard]] double Scroll(const FieldView &view, double inner_width);
 
  private:
-  [[nodiscard]] std::optional<std::string> Delete(FieldKey key,
-                                                  const FieldView &view);
+  [[nodiscard]] std::optional<std::string> Delete(TextCommand key,
+                                                  const FieldView &view,
+                                                  std::int64_t now);
+  /// Undoes or redoes the next step, giving the text it makes.
+  [[nodiscard]] std::optional<std::string> Step(bool undo,
+                                                const FieldView &view);
   /// The editor's own caret and anchor on the boundaries of the view's text.
   void Snap(const FieldView &view);
 
@@ -142,6 +135,7 @@ class FieldEditor {
   /// The presses' count, for a double press, and the caret's blink.
   PressCounter presses_;
   CaretBlink blink_;
+  UndoHistory<std::string> history_;
 };
 
 }  // namespace solibre::display

@@ -28,6 +28,7 @@
 #include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
+#include "core/text_keys.h"
 #include "core/text_layout.h"
 #include "core/tokens.h"
 #include "drawing/draw_list.h"
@@ -354,10 +355,10 @@ void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
 void TestTheControlsCaseMatchesItsReference() {
   using solibre::display::ControlStates;
   using solibre::display::FieldEditor;
-  using solibre::display::FieldKey;
   using solibre::display::FieldShown;
   using solibre::display::FieldView;
   using solibre::display::NodeId;
+  using solibre::display::TextCommand;
   using solibre::display::TextLayout;
   SceneTrees trees(1);
   Expect(trees.Apply(app::CreateWindow{1, "controls", 480, 320, 64, 64, false})
@@ -396,7 +397,7 @@ void TestTheControlsCaseMatchesItsReference() {
     const FieldView view{text, &layout, drawing.Scale()};
     FieldShown shown;
     if (node == 13) {
-      (void)editor.Key(FieldKey::kSelectAll, false, view);
+      (void)editor.Key(TextCommand::kSelectAll, false, view, 0);
     }
     shown.scroll = editor.Scroll(view, inner);
     shown.caret = editor.Caret();
