@@ -134,6 +134,22 @@ void TestAReplacedFileKeepsItsModeAndTakesTheText(const ScratchTree &tree) {
   Expect(NamesIn(tree) == std::vector<std::string>{"doc.txt"});
 }
 
+// Covers: text-editor R24: the permission bits are kept, the set-ID and
+// sticky bits are not.
+void TestAReplacedFileDoesNotKeepItsSetIdBits(const ScratchTree &tree) {
+  const std::string path = tree.Root() + "/doc.txt";
+  Write(path, "old");
+  fs::permissions(path, fs::perms::owner_all | fs::perms::group_read |
+                            fs::perms::group_exec | fs::perms::others_read |
+                            fs::perms::others_exec | fs::perms::set_uid |
+                            fs::perms::set_gid | fs::perms::sticky_bit);
+  SysDocumentFiles files;
+
+  Expect(files.Save(path, Chunks({"new"}), true).has_value());
+
+  Expect(ModeOf(path) == 0755);
+}
+
 void TestReplacingAFileThatWentAwayMakesAFileOfMode0600(
     const ScratchTree &tree) {
   const std::string path = tree.Root() + "/gone.txt";
@@ -529,6 +545,7 @@ int main(int argc, char **argv) {
                 TestAnEmptyTextMakesAnEmptyFile,
                 TestANewFileNeverReplacesOneThatIsThere,
                 TestAReplacedFileKeepsItsModeAndTakesTheText,
+                TestAReplacedFileDoesNotKeepItsSetIdBits,
                 TestReplacingAFileThatWentAwayMakesAFileOfMode0600,
                 TestReplacingASymlinkReplacesTheLinkNotItsTarget,
                 TestAFailureLeavesTheOldFileAndNoTemporary,

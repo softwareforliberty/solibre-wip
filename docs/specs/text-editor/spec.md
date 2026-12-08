@@ -301,13 +301,14 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   An untitled document's ending is LF.
 - **R24:** Save writes the document's text as it stood at the pick, every
   edit before the pick included, to its file, replacing it whole so a
-  failure leaves the file as it was, keeping its mode, and clears edited.
+  failure leaves the file as it was, keeping its permission bits (never
+  its set-user-ID, set-group-ID or sticky bit), and clears edited.
   A failure shows the Save failed alert and leaves the document edited.
   Save on an untitled document acts as Save As.
 - **R25:** Save As shows the [Save window](#save-and-open-windows). Its
   Save writes the document's text as it stands at that press to the chosen
   folder and name, as R24 writes, as a new file of mode 0600 or, after the
-  Replace alert's Replace, replacing one and keeping its mode; the
+  Replace alert's Replace, replacing one and keeping its permission bits; the
   document's file becomes that one, its title following.
 - **R26:** Open… shows the [Open window](#save-and-open-windows); its Open
   opens the selected document as R22 says.
@@ -724,3 +725,4 @@ None.
 | 2026-12-07 | R12 | On a new session a set the old worker never answered is sent again after the replayed copy's answer, unless a newer set waits | batch 4: the replay sends the current copy, never the last `SetText`'s, so the unanswered set would otherwise be lost silently |
 | 2026-12-08 | R28 | Unattended decision: a quit closes a shown Replace alert without showing its Save window again | rebuild batch 6 entry 6.10: R28 says a quit closes every shown dialog "as Escape does", which for Replace shows its Save window again |
 | 2026-12-08 | Save and Open windows | Unattended decision: the name field has the caret after its text, not the text selected | rebuild batch 7 entry 7.7: no toolkit call selects a field's text |
+| 2026-12-08 | R24, R25 | A replaced file keeps its permission bits, not its set-user-ID, set-group-ID or sticky bit | rebuild-1 security-reviewer 1: the new file is Text Editor's own, so a kept set-user-ID bit made a file that runs as the app |

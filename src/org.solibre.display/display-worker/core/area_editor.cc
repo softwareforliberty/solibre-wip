@@ -95,7 +95,8 @@ void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
   } else if (!next_scroll_) {
     next_scroll_ = now + kAutoScrollInterval;
   }
-  const double y = std::clamp(at.y, view_top, view_bottom - 1);
+  const double y =
+      std::clamp(at.y, view_top, std::max(view_top, view_bottom - 1));
   caret_ = lines.BoundaryAt({at.x, y});
   goal_.reset();
 }

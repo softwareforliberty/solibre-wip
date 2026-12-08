@@ -28,7 +28,8 @@ constexpr std::size_t kNameSuffix = 6;
 // How often a name that is taken is drawn again.
 constexpr int kNameTries = 16;
 constexpr mode_t kNewMode = 0600;
-constexpr mode_t kModeBits = 07777;
+// The permission bits: a replaced file's set-ID and sticky bits are not kept.
+constexpr mode_t kModeBits = 0777;
 
 // `path` cut at its last '/': the folder (`.` when it has none) and the name.
 struct Target {
@@ -116,7 +117,10 @@ int Commit(int folder, const std::string &temporary, const std::string &name,
   if (::linkat(folder, temporary.c_str(), folder, name.c_str(), 0) != 0) {
     return errno;
   }
-  return ::unlinkat(folder, temporary.c_str(), 0) == 0 ? 0 : errno;
+  // The file is made once it is linked; a temporary that can't be removed
+  // stays beside the file.
+  static_cast<void>(::unlinkat(folder, temporary.c_str(), 0));
+  return 0;
 }
 
 // Makes a file `temporary` of `mode` in the folder, which no other has.

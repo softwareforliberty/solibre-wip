@@ -100,7 +100,8 @@ std::expected<FileBytes, ReadFailure> ReadAll(int descriptor,
 
 std::expected<FileBytes, ReadFailure> SysDocumentFiles::Read(
     const std::string &path) {
-  constexpr int kFlags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
+  constexpr int kFlags =
+      O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC;
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   const Descriptor file(::open(path.c_str(), kFlags));
