@@ -198,6 +198,7 @@ void FolderView::Refresh() {
     }
   }
   ShowContent();
+  SelectionChanged();
 }
 
 // The header row, then the list or the message, in a column of their own that
@@ -333,8 +334,15 @@ void FolderView::Follow(const Activation &activation) {
     return;
   }
   Restyle();
+  SelectionChanged();
   if (activation.kind == Activation::Kind::kDocument && activated_) {
     activated_(activation.path);
+  }
+}
+
+void FolderView::SelectionChanged() const {
+  if (selected_) {
+    selected_();
   }
 }
 
@@ -376,6 +384,7 @@ void FolderView::OnKey(const toolkit::Key &key) {
     return;
   }
   Restyle();
+  SelectionChanged();
 }
 
 void FolderView::RefreshAfter() {

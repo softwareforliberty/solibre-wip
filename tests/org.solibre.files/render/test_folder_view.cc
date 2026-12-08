@@ -71,6 +71,7 @@ struct Rig : JoinedRig {
     Expect(view.Build(root->get()));
     view.OnActivated(
         [this](const std::string &path) { activated.push_back(path); });
+    view.OnSelected([this] { ++selections; });
     view.Refresh();
   }
 
@@ -79,6 +80,7 @@ struct Rig : JoinedRig {
   FolderView view;
   solibre::toolkit::Window *window = nullptr;
   std::vector<std::string> activated;
+  int selections = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -166,6 +168,28 @@ void TestDownMovesTheSelection() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: text-editor R26: the owner is told after each change of the
+// selection by a key, by Enter and by a folder shown, which clears it.
+void TestTheOwnerIsToldWhenTheSelectionMayHaveChanged() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    const int before = rig.selections;
+    rig.view.OnKey(Press(kDown));
+    Expect(rig.selections == before + 1);
+    rig.view.OnKey(Press(kReturn));
+    // `desktop`, the first row, was opened: the view is refreshed after this
+    // handler.
+    Expect(rig.selections == before + 1);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.Path() == kHome + "/desktop");
+    const int before = rig.selections;
+    rig.view.Refresh();
+    Expect(rig.selections == before + 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -174,5 +198,6 @@ int main() {
   TestEnterOnADocumentTellsTheOwnerItsPath();
   TestABadNameAndOtherKeysTellNobody();
   TestDownMovesTheSelection();
+  TestTheOwnerIsToldWhenTheSelectionMayHaveChanged();
   return check_status();
 }

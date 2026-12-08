@@ -631,6 +631,51 @@ void TestAListingTheViewHoldsStaysTheOneItWasBuiltFor() {
   Expect(browser.Shown()->Rows().size() == 2);
 }
 
+// Covers: text-editor R25, R26: a folder at or below home is shown and added to
+// the history.
+void TestAFolderBelowHomeCanBeShownAtOnce() {
+  Tree source;
+  Browser browser(kHome, source);
+
+  Expect(browser.ShowFolder(kHome + "/docs/deep"));
+
+  Expect(browser.Path() == kHome + "/docs/deep");
+  Expect(browser.Rows().size() == 1);
+  Expect(browser.CanGoBack());
+  browser.Back();
+  Expect(browser.Path() == kHome);
+}
+
+// Covers: text-editor R25, R26: home itself is shown, and nothing outside it.
+void TestAFolderOutsideHomeIsNeverShown() {
+  Tree source;
+  Browser browser(kHome, source);
+  browser.ShowPlace(2);
+
+  Expect(!browser.ShowFolder("/users/other"));
+  Expect(!browser.ShowFolder(kHome + "-other"));
+  Expect(!browser.ShowFolder("/"));
+  Expect(!browser.ShowFolder(kHome + "/../other"));
+  Expect(browser.Path() == kHome + "/documents");
+  Expect(browser.ShowFolder(kHome));
+  Expect(browser.Path() == kHome);
+}
+
+// Covers: text-editor R26: the selected row's path, when it is a document
+// that can be opened.
+void TestTheSelectedDocumentIsGivenByItsPath() {
+  Tree source;
+  Browser browser(kHome, source);
+  Expect(!browser.SelectedDocument().has_value());
+
+  browser.Click(kATxt, 1);
+  Expect(browser.SelectedDocument() ==
+         std::optional<std::string>(kHome + "/a.txt"));
+
+  browser.Click(kDocs, 1);
+  Expect(!browser.SelectedDocument().has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -675,5 +720,8 @@ int main() {
   TestEachFolderShownIsReadOnceAndBackReadsItAgain();
   TestTheSelectionIsClearedWhenTheFolderChanges();
   TestAListingTheViewHoldsStaysTheOneItWasBuiltFor();
+  TestAFolderBelowHomeCanBeShownAtOnce();
+  TestAFolderOutsideHomeIsNeverShown();
+  TestTheSelectedDocumentIsGivenByItsPath();
   return check_status();
 }

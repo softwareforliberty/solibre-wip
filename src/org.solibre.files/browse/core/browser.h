@@ -82,6 +82,12 @@ class Browser {
   /// selection changed.
   bool Up();
   bool Down();
+  /// Shows the folder at `path`, adding it to the history, when it is the home
+  /// folder or below it; whether it did. `..` and `.` segments are refused.
+  bool ShowFolder(const std::string &path);
+  /// The path of the selected row when it is a document that can be asked
+  /// for: a document whose joined path is valid UTF-8.
+  [[nodiscard]] std::optional<std::string> SelectedDocument() const;
   /// A click on a sidebar place, which is shown and added to the history. A
   /// place past the last is ignored.
   void ShowPlace(std::size_t place);

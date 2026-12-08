@@ -34,6 +34,9 @@ class FolderView {
   /// What runs each time the view shows the browser as it is, before it
   /// builds the sidebar and the content, so the owner can follow the folder.
   using Shown = std::function<void()>;
+  /// What runs after the selection may have changed: by a key, a click or
+  /// Enter, and at each `Refresh`, which clears it.
+  using Selected = std::function<void()>;
 
   /// A view of `browser`, in the windows of `application`, which is
   /// connected. The `folder` and `document` icons are those of the folder
@@ -50,6 +53,8 @@ class FolderView {
   void OnActivated(Activated handler) { activated_ = std::move(handler); }
   /// Sets what runs at each `Refresh`.
   void OnShown(Shown handler) { shown_ = std::move(handler); }
+  /// Sets what runs after the selection may have changed.
+  void OnSelected(Selected handler) { selected_ = std::move(handler); }
 
   /// Adds the sidebar and a column for the rest to `root`, a row, which the
   /// view doesn't own; whether it could. The owner may add to `Main()` before
@@ -94,6 +99,8 @@ class FolderView {
   void RowClicked(const std::shared_ptr<ListRecord> &record, std::uint32_t at,
                   std::uint32_t count);
   void Restyle();
+  // Tells the owner the selection may have changed.
+  void SelectionChanged() const;
   // What an activation asks for: a new folder shown, or a document told.
   void Follow(const Activation &activation);
 
@@ -102,6 +109,7 @@ class FolderView {
   std::string icons_;
   Activated activated_;
   Shown shown_;
+  Selected selected_;
   bool open_ = true;
   toolkit::Column *main_ = nullptr;
   std::array<toolkit::Button *, kPlaces> places_{};

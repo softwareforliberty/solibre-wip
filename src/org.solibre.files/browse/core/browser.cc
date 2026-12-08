@@ -1,5 +1,6 @@
 #include "browser.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,15 @@ constexpr std::uint32_t kOpeningClick = 2;
 // The path of the folder called `name` in the folder `folder`.
 std::string Joined(const std::string &folder, std::string_view name) {
   return (std::filesystem::path(folder) / name).string();
+}
+
+// Whether a segment of `path` is `.` or `..`, which would lead out of a folder
+// the path starts in.
+bool HasDotSegment(const std::string &path) {
+  const std::filesystem::path as_path(path);
+  return std::ranges::any_of(as_path, [](const std::filesystem::path &segment) {
+    return segment == "." || segment == "..";
+  });
 }
 
 std::string PlacePath(const std::string &home, std::size_t place) {
@@ -97,6 +107,29 @@ std::size_t Browser::Selectable() const {
   return !rows.empty() && rows.back().more ? rows.size() - 1 : rows.size();
 }
 
+bool Browser::ShowFolder(const std::string &path) {
+  const bool below = path.starts_with(home_ + '/');
+  if ((path != home_ && !below) || HasDotSegment(path)) {
+    return false;
+  }
+  Show(path);
+  return true;
+}
+
+std::optional<std::string> Browser::SelectedDocument() const {
+  if (!selected_) {
+    return std::nullopt;
+  }
+  const Row &row = Rows()[*selected_];
+  std::string path = Joined(Path(), row.name);
+  // The whole path is tested, since the folders above the name may not be
+  // valid UTF-8 either.
+  if (row.kind != Kind::kDocument || Printable(path) != path) {
+    return std::nullopt;
+  }
+  return path;
+}
+
 Activation Browser::Click(std::size_t row, std::uint32_t count) {
   if (row >= Selectable()) {
     return {};
@@ -115,10 +148,8 @@ Activation Browser::Enter() {
     Show(std::move(path));
     return {.kind = Activation::Kind::kFolderShown, .path = {}};
   }
-  // The whole path is tested, since the folders above the name may not be
-  // valid UTF-8 either.
-  if (row.kind == Kind::kDocument && Printable(path) == path) {
-    return {.kind = Activation::Kind::kDocument, .path = std::move(path)};
+  if (auto document = SelectedDocument()) {
+    return {.kind = Activation::Kind::kDocument, .path = *std::move(document)};
   }
   return {};
 }
