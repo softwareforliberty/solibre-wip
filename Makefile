@@ -534,6 +534,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
+    CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -550,7 +551,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
-    CXX_TEST_KINDS += text-editor-core text-editor-sys
+    CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -714,6 +715,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render)
     CXX_DEPS_files-render     = $(CXX_DEPS_demo-render)
+    # Text Editor's views and its run (not its main.cc) and its pure layer, over
+    # the same, with Files' folder list that its Save and Open windows show.
+    TEXT_EDITOR_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
+        src/$(TEXT_EDITOR_BUNDLE)/*.cc))
+    CXX_LAYERS_text-editor-render := core
+    CXX_TESTS_text-editor-render := tests/$(TEXT_EDITOR_BUNDLE)/render
+    CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
+        -Isrc/$(FILES_BUNDLE)
+    CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
+        $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)
+    CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -923,6 +936,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(FILES_BUNDLE)/browse/folder_view.cc
     TEST_SUBJECT_files-render/test_run_files := \
         src/$(FILES_BUNDLE)/run_files.cc
+    TEST_SUBJECT_text-editor-render/test_document_model := \
+        src/$(TEXT_EDITOR_BUNDLE)/document_model.cc
     # Text Editor's state is tested in parts, each its own program.
     TEST_SUBJECT_text-editor-core/test_editor_state_saving := \
         src/$(TEXT_EDITOR_BUNDLE)/core/editor_state.cc
