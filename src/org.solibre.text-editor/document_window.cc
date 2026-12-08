@@ -1,0 +1,131 @@
+#include "document_window.h"
+
+#include <cstddef>
+#include <expected>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/area_text.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/text_area.h>
+#include <solibre/toolkit/types.h>
+#include <solibre/toolkit/window.h>
+
+// The sizes are the spec's Document window, in logical units.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace solibre::texteditor {
+
+namespace {
+
+constexpr toolkit::Size kWindowSize{640, 480};
+constexpr toolkit::Size kWindowMinimum{320, 200};
+
+// What a toolkit call that can fail gave, when the window goes on whatever it
+// says: a title and a raise change nothing the owner depends on.
+template <typename T>
+void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
+
+}  // namespace
+
+DocumentWindow::DocumentWindow(toolkit::Application &application,
+                               Handlers handlers)
+    : application_(&application),
+      shared_(std::make_shared<Shared>(std::move(handlers))) {}
+
+DocumentWindow::~DocumentWindow() {
+  Close();
+  shared_->live = false;
+}
+
+DocumentWindow::Opened DocumentWindow::Open(const std::string &title,
+                                            std::string_view text) {
+  auto made =
+      application_->CreateWindow(title, kWindowSize, kWindowMinimum, true);
+  if (!made) {
+    return Opened::kNoWindow;
+  }
+  window_ = &made->get();
+  const std::shared_ptr<Shared> shared = shared_;
+  window_->OnClose([shared] {
+    if (shared->live && shared->area != nullptr &&
+        shared->handlers.on_close_asked) {
+      shared->handlers.on_close_asked();
+    }
+    // The owner closes the window, if it is to close.
+    return false;
+  });
+  window_->OnFocused([shared](bool focused) {
+    if (focused && shared->live && shared->handlers.on_focused) {
+      shared->handlers.on_focused();
+    }
+  });
+  const auto content =
+      window_->SetContent(std::make_unique<toolkit::TextArea>(*application_));
+  if (!content) {
+    Close();
+    return Opened::kNoWindow;
+  }
+  toolkit::TextArea &area = content->get();
+  shared_->area = &area;
+  area.OnEdited([shared](std::size_t /*start*/, std::size_t /*end*/,
+                         const toolkit::AreaText & /*inserted*/) {
+    if (shared->live && shared->area != nullptr) {
+      shared->model.OnEdited(shared->area->Text());
+    }
+  });
+  area.OnRefused([shared](toolkit::AreaRefusal reason) {
+    if (reason == toolkit::AreaRefusal::kNoMemory && shared->live &&
+        shared->handlers.on_refused) {
+      shared->handlers.on_refused();
+    }
+  });
+  const auto set = area.SetText(text);
+  if (!set) {
+    Close();
+    return set.error() == toolkit::Error::kTextInvalid ? Opened::kNotText
+                                                       : Opened::kNoMemory;
+  }
+  shared_->model.SetSaved(*set);
+  return Opened::kOpened;
+}
+
+void DocumentWindow::SetTitle(const std::string &title) {
+  if (window_ != nullptr) {
+    Ignore(window_->SetTitle(title));
+  }
+}
+
+void DocumentWindow::Raise() {
+  if (window_ != nullptr) {
+    Ignore(window_->Raise());
+  }
+}
+
+void DocumentWindow::Close() {
+  if (window_ == nullptr) {
+    return;
+  }
+  window_->Close();
+  window_ = nullptr;
+  shared_->area = nullptr;
+  const std::shared_ptr<Shared> shared = shared_;
+  application_->Post([shared] {
+    if (shared->live && shared->handlers.on_closed) {
+      shared->handlers.on_closed();
+    }
+  });
+}
+
+toolkit::AreaText DocumentWindow::Text() const {
+  return shared_->area != nullptr ? shared_->area->Text() : toolkit::AreaText();
+}
+
+void DocumentWindow::Saved(toolkit::AreaText text) {
+  shared_->model.SetSaved(std::move(text));
+}
+
+}  // namespace solibre::texteditor
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -70,6 +72,18 @@ class FakeWorkerOutput final : public WorkerOutput {
   /// The next surface the worker maps has these pixels, in place of the
   /// fake's, which a test that draws an image gives from the app's.
   void UsePixels(SurfacePixels pixels) { next_pixels_ = std::move(pixels); }
+
+  /// What runs for each draw: the buffer, its size and what is drawn into it,
+  /// before the list is gone. A test that wants the pixels renders it.
+  using DrawHook =
+      std::function<void(BufferId buffer, int width, int height,
+                         const DrawList &list, const Region &region)>;
+  void OnDraw(DrawHook hook) { draw_hook_ = std::move(hook); }
+  /// The window a buffer was sent for, or 0 when it was sent for none.
+  [[nodiscard]] WindowId WindowOf(BufferId buffer) const {
+    const auto sent = sent_.find(buffer);
+    return sent == sent_.end() ? 0 : sent->second;
+  }
 
   [[nodiscard]] int Maps() const { return maps_; }
   [[nodiscard]] std::uint64_t SeenBytes() const { return seen_bytes_; }
@@ -137,6 +151,18 @@ class FakeWorkerOutput final : public WorkerOutput {
     log_.push_back(line);
     edited_.push_back(
         {message.text, message.text_memfd.fd, message.text_memfd.bytes});
+    // An app joined to the worker is told an inline edit; one that went in
+    // sealed memory has no descriptor to hand on.
+    if (message.text_memfd.bytes == 0) {
+      protocol::app::AreaEdited told;
+      told.window = message.window;
+      told.node = message.node;
+      told.serial = message.serial;
+      told.start = message.start;
+      told.end = message.end;
+      told.text = message.text;
+      to_app_.emplace_back(std::move(told));
+    }
     return true;
   }
   /// An `area-edited` the connection took: its inline text, the descriptor
@@ -249,11 +275,13 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     log_.push_back("make " + std::to_string(next_) + " " +
                    std::to_string(width) + "x" + std::to_string(height));
+    sizes_[next_] = {width, height};
     return next_++;
   }
   void SendBuffer(BufferId buffer, WindowId window) override {
     log_.push_back("buffer " + std::to_string(buffer) + " for " +
                    std::to_string(window));
+    sent_[buffer] = window;
   }
   void DropBuffer(BufferId buffer) override {
     log_.push_back("drop " + std::to_string(buffer));
@@ -261,6 +289,10 @@ class FakeWorkerOutput final : public WorkerOutput {
   void Draw(BufferId buffer, const DrawList &list,
             const Region &region) override {
     now_ += draw_cost_;
+    if (draw_hook_) {
+      draw_hook_(buffer, sizes_[buffer].first, sizes_[buffer].second, list,
+                 region);
+    }
     log_.push_back("draw " + std::to_string(buffer) + " commands " +
                    std::to_string(list.size()) + " area " +
                    std::to_string(region.Area()));
@@ -512,6 +544,9 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string pixels_problem_;
   SurfacePixels next_pixels_;
   int buffer_error_ = 0;
+  DrawHook draw_hook_;
+  std::map<BufferId, std::pair<int, int>> sizes_;
+  std::map<BufferId, WindowId> sent_;
   int app_room_ = -1;
   int core_room_ = -1;
   int maps_ = 0;

@@ -161,6 +161,35 @@ class Stage {
     return did;
   }
 
+  /// Keeps what the worker draws into each buffer, from here on, so that
+  /// `Frame` can give a window as the worker showed it.
+  void KeepFrames() {
+    output_.OnDraw([this](display::BufferId buffer, int width, int height,
+                          const display::DrawList &list,
+                          const display::Region &region) {
+      auto found = frames_.find(buffer);
+      if (found == frames_.end()) {
+        found =
+            frames_.emplace(buffer, display::testing::Image(width, height, 0))
+                .first;
+      }
+      display::CpuRenderer renderer;
+      display::PixelTarget target = found->second.Target();
+      renderer.Render(list, region, target);
+      shown_[output_.WindowOf(buffer)] = buffer;
+    });
+  }
+  /// The window as the worker last drew it, whole: what a frame holds that the
+  /// scene's tree does not, such as a text area's text and caret.
+  [[nodiscard]] display::testing::Image Frame(std::uint32_t window) const {
+    const auto shown = shown_.find(window);
+    Expect(shown != shown_.end());
+    const auto found =
+        shown == shown_.end() ? frames_.end() : frames_.find(shown->second);
+    return found != frames_.end() ? found->second
+                                  : display::testing::Image(1, 1, 0);
+  }
+
   /// The tree drawn whole as the worker draws it, in a content box of `size`
   /// units, with every control in no state, unless `states` says, and every
   /// scroll at its top.
@@ -199,6 +228,8 @@ class Stage {
   display::TextLayouter layouter_;
   display::Worker worker_;
   std::size_t logged_ = 0;
+  std::map<display::BufferId, display::testing::Image> frames_;
+  std::map<std::uint32_t, display::BufferId> shown_;
 };
 
 /// Pixels sealed in memory of the test: a descriptor of no memory.
@@ -327,6 +358,20 @@ class Loopback final : public detail::Platform,
     sent_.push_back(message);
     if (const auto *surface = std::get_if<app::SetSurfaceOut>(&message)) {
       SendSurface(*surface, sealer_.PixelsOf(pixels));
+      return true;
+    }
+    if (const auto *area = std::get_if<app::SetAreaTextOut>(&message)) {
+      // The text goes as its size alone: the worker's fake output gives the
+      // text it maps, which a test says with `SayAreaText`.
+      app::SetAreaText set;
+      set.window = area->window;
+      set.node = area->node;
+      set.seen = area->seen;
+      set.text.bytes = area->text.bytes;
+      const auto done = stage_->Core().OnApp(std::move(set));
+      if (!done) {
+        rejected_.push_back(done.error());
+      }
       return true;
     }
     auto taken = ToWorker(message);
