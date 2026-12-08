@@ -1138,6 +1138,11 @@ TextCheckPath BestTextCheck() {
   return TextCheckPath::kScalar;
 }
 
+// Chosen when the program starts, not at the first check: a function-local
+// static would ask the C++ runtime for the thread's id the first time it runs,
+// with a call the sandboxed worker's allow-list does not hold.
+const TextCheckPath kBestCheck = BestTextCheck();
+
 }  // namespace
 
 bool TextCheckRuns(TextCheckPath path) {
@@ -1172,9 +1177,6 @@ bool IsText(std::string_view bytes, TextCheckPath path) {
   return false;
 }
 
-bool IsText(std::string_view bytes) {
-  static const TextCheckPath kBest = BestTextCheck();
-  return IsText(bytes, kBest);
-}
+bool IsText(std::string_view bytes) { return IsText(bytes, kBestCheck); }
 
 }  // namespace solibre::display::scene

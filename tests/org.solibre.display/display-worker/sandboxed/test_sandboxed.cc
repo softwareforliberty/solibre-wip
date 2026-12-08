@@ -37,6 +37,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/text_rope.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
 #include "sys/driver.h"
@@ -402,6 +403,37 @@ void TestTheUnicodeAnalysesRunUnderTheSandbox() {
   Expect(status == 0, "the analyses ended with " + std::to_string(status));
 }
 
+// The check that a text area's text is text, run for the first time in a child
+// under the real allow-list: it picks its path there, and a function-local
+// static would ask the C++ runtime for the thread's id with a call the list
+// does not hold (text-editor R2, R10).
+int RunTextCheck() {
+  const ::pid_t child = ::fork();
+  Expect(child >= 0);
+  if (child == 0) {
+    const std::string text =
+        "Hello\nsecond line, \xD8\xA7\xD9\x84 \xE4\xB8\xAD";
+    DropPrivileges();
+    if (!EnterSandbox()) {
+      ::_exit(13);
+    }
+    const bool valid = solibre::display::scene::IsText(text);
+    const bool invalid = solibre::display::scene::IsText("bad \xFF byte");
+    // And a text made and edited, whose memory comes from the default
+    // allocator the first time it is asked for.
+    const auto rope = solibre::display::scene::TextRope::FromBytes(text);
+    const auto edited = rope ? rope->Replace(0, 5, "Bye") : rope;
+    const bool held = rope && edited && edited->Size() == text.size() - 2;
+    ::_exit(valid && !invalid && held ? 0 : 40);
+  }
+  return Wait(child);
+}
+
+void TestTheTextCheckRunsUnderTheSandbox() {
+  const int status = RunTextCheck();
+  Expect(status == 0, "the text check ended with " + std::to_string(status));
+}
+
 // What a child does under the allow-list: the call with its arguments, whose
 // result it ends with.
 enum class Call { kSeals, kSetOwner, kSetSignal, kSetFlags };
@@ -449,6 +481,7 @@ void TestFcntlRunsOnlyToReadAndAddSeals() {
 int main(int argc, char **argv) {
   TestFcntlRunsOnlyToReadAndAddSeals();
   TestTheUnicodeAnalysesRunUnderTheSandbox();
+  TestTheTextCheckRunsUnderTheSandbox();
   RunTreeCases(argc, argv,
                {TestASandboxedWorkerDrawsRedrawsRescalesAndEnds,
                 TestASandboxedWorkerPacesAnAnimationWithItsClock,
