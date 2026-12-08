@@ -74,6 +74,7 @@ setup_file() {
   stand_in_demo "${template}"
   stand_in_desktop "${template}"
   stand_in_files "${template}"
+  stand_in_text_editor "${template}"
   # The pin each stand-in package's key reads.
   local package
   for package in "${template}"/vendor/*/*; do
@@ -394,6 +395,20 @@ stand_in_files() {
   printf 'int StandInBrowseSys() { return 4; }\n' >"${files}/browse/sys/other.cc"
 }
 
+# A stand-in for Text Editor's sources, as Files': a program, a view, and a file
+# each in core/ and sys/ that defines a function. The manifest and the icon
+# stay.
+stand_in_text_editor() {
+  local editor="$1/src/org.solibre.text-editor"
+  rm -rf "${editor:?}/core" "${editor:?}/sys" "${editor:?}"/*.cc \
+    "${editor:?}"/*.h
+  mkdir -p "${editor}/core" "${editor}/sys"
+  printf 'int main() { return 0; }\n' >"${editor}/main.cc"
+  printf 'int StandInEditorViews() { return 1; }\n' >"${editor}/editor_main.cc"
+  printf 'int StandInEditorCore() { return 2; }\n' >"${editor}/core/other.cc"
+  printf 'int StandInEditorSys() { return 3; }\n' >"${editor}/sys/other.cc"
+}
+
 # A stand-in for gui-check's sources, which need the real libraries' headers:
 # a program that calls one function of each stand-in library, so the linker
 # keeps them all, and a second file whose function nothing calls. The manifest
@@ -702,6 +717,7 @@ build() {
     "TOOLKIT_LINK_LIBS=-nostdlib" "DEMO_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "DESKTOP_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "FILES_LINK_LIBS=-nostdlib -Wl,-e,main" \
+    "TEXT_EDITOR_LINK_LIBS=-nostdlib -Wl,-e,main" \
     "$@" 2>&1
 }
 

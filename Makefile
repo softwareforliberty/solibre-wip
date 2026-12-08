@@ -3194,7 +3194,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     BUNDLE_WORKS = $(BUILD_INIT) $(BUILD_SANDBOX) $(SANDBOX_MUSL_WORK) $(UDEV_WORK) \
         $(KDL_WORK) $(KIT_WORK) $(CONFIG_WORK) $(GUICHECK_WORK) $(DISPLAY_WORK) \
         $(GRAPHICS_WORK) $(WORKER_WORK) $(CLIENT_WORK) $(TOOLKIT_WORK) $(DEMO_WORK) \
-        $(DESKTOP_WORK) $(FILES_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
+        $(DESKTOP_WORK) $(FILES_WORK) $(TEXT_EDITOR_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
         $(FUZZ_OBJ)
     PRUNE_OLD_BUNDLES = for d in $(BUNDLE_WORKS); do test ! -d $$d || find $$d \
         \( -name '*.o' -o -name '*.new' \) -exec rm -f {} +; done
@@ -3710,6 +3710,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
     $(foreach i,$(DESKTOP_ICONS),$(eval $(call ICON_RASTERS,$(DESKTOP_BUNDLE),$(i))))
     $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
+    TEXT_EDITOR_ICONS := text-editor:48
+    $(foreach i,$(TEXT_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(TEXT_EDITOR_BUNDLE),$(i))))
 
     # ── The demo (toolkit-demo R4, R61, R62) ──────────────────────────────────
     # An app of the built-in application bundle that links the toolkit by its
@@ -3870,6 +3872,64 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     .PHONY: _files
     _files: $(FILES_FILE) $(BUNDLES)/$(FILES_BUNDLE)/manifest.kdl $(foreach i,$(FILES_ICONS),$(foreach x,1 2,$(BUNDLES)/$(FILES_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
 
+    # ── Text Editor (text-editor R18, R31, R32) ───────────────────────────────
+    # An app of the built-in application bundle, built as Files is, linked to the
+    # toolkit by its bundle folder. It also links the objects of Files' folder
+    # list (browse/), which Files compiles, so an edit of the toolkit relinks it
+    # and an edit of neither rebuilds none of it.
+    TEXT_EDITOR_SRC_DIR  := src/$(TEXT_EDITOR_BUNDLE)
+    TEXT_EDITOR_WORK     := $(OBJ)/text-editor
+    TEXT_EDITOR_COMMAND  := text-editor
+    TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
+    TEXT_EDITOR_FILES    := $(TEXT_EDITOR_COMMAND):0755 manifest.kdl:0644 \
+        $(call icon_files,$(TEXT_EDITOR_ICONS))
+    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
+    TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
+        $(TEXT_EDITOR_SRC_DIR)/core/*.cc $(TEXT_EDITOR_SRC_DIR)/sys/*.cc)
+    TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
+        $(TEXT_EDITOR_SOURCES)) \
+        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
+        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/sys/*.cc))
+    TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
+        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+    TEXT_EDITOR_FLAGS_FILE := $(OBJ)/text-editor-flags
+    TEXT_EDITOR_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(TEXT_EDITOR_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(TEXT_EDITOR_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    TEXT_EDITOR_OBJECT_DEPS := $(TEXT_EDITOR_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(TEXT_EDITOR_WORK)/%.key: $(TEXT_EDITOR_SRC_DIR)/%.cc $(TEXT_EDITOR_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(TEXT_EDITOR_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(TEXT_EDITOR_WORK)/*.d $(TEXT_EDITOR_WORK)/*/*.d)
+
+    $(TEXT_EDITOR_FILE): $(call stamped,text-editor)
+	$(NO_COMMAND)
+
+    TEXT_EDITOR_KEY := $(call stamped,text-editor).key
+    TEXT_EDITOR_PROGRAM := $(TEXT_EDITOR_WORK)/text-editor
+
+    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
+	$(call program_link,$@,$(TEXT_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(TEXT_EDITOR_LINKS)) $(TEXT_EDITOR_OBJECTS) $(TOOLKIT_FILE) \
+		$(TEXT_EDITOR_LINK_LIBS)
+
+    $(call stamped,text-editor): $(TEXT_EDITOR_KEY) $(call missing,$(TEXT_EDITOR_FILE))
+	mkdir -p $(dir $(TEXT_EDITOR_FILE)) $(dir $@)
+	cp -L $(TEXT_EDITOR_PROGRAM) $(TEXT_EDITOR_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(TEXT_EDITOR_FILE).new
+	$(call INSTALL_TO,$(TEXT_EDITOR_FILE)) && touch $@
+
+    .PHONY: _text-editor
+    _text-editor: $(TEXT_EDITOR_FILE) $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/manifest.kdl $(foreach i,$(TEXT_EDITOR_ICONS),$(foreach x,1 2,$(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
+
     # The display's bundle (R47, R50): both programs, the manifest and the
     # shipped theme. No probe is shipped.
     # (The manifest is copied by the rule for every bundle's.)
@@ -3916,6 +3976,9 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILES_APP_DIR := $(call edition_relative,$(subst {app-name},$(FILES_COMMAND),\
         $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
     FILES_STAGE   := $(EDITION_STAGE)/$(FILES_APP_DIR)
+    TEXT_EDITOR_APP_DIR := $(call edition_relative,$(subst {app-name},$(TEXT_EDITOR_COMMAND),\
+        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
+    TEXT_EDITOR_STAGE := $(EDITION_STAGE)/$(TEXT_EDITOR_APP_DIR)
 
     # What the image is built from, on one line (checkmake loses a rule whose
     # prerequisites continue on another).
@@ -3931,6 +3994,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(call bundle_inputs,$(DEMO_BUNDLE),$(DEMO_FILES)) \
         $(call bundle_inputs,$(DESKTOP_BUNDLE),$(DESKTOP_FILES)) \
         $(call bundle_inputs,$(FILES_BUNDLE),$(FILES_FILES)) \
+        $(call bundle_inputs,$(TEXT_EDITOR_BUNDLE),$(TEXT_EDITOR_FILES)) \
         $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
 
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
@@ -3968,6 +4032,7 @@ $(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
 $(call stage_bundle,$(DEMO_STAGE),$(DEMO_BUNDLE),$(DEMO_FILES))
 $(call stage_bundle,$(DESKTOP_STAGE),$(DESKTOP_BUNDLE),$(DESKTOP_FILES))
 $(call stage_bundle,$(FILES_STAGE),$(FILES_BUNDLE),$(FILES_FILES))
+$(call stage_bundle,$(TEXT_EDITOR_STAGE),$(TEXT_EDITOR_BUNDLE),$(TEXT_EDITOR_FILES))
 install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
 $(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/

@@ -195,6 +195,10 @@ declare -grA SLOW_BATS=(
     :(exclude)src/org.solibre.files/browse
     :(exclude,glob)src/org.solibre.files/*.cc
     :(exclude,glob)src/org.solibre.files/*.h
+    :(exclude)src/org.solibre.text-editor/core
+    :(exclude)src/org.solibre.text-editor/sys
+    :(exclude,glob)src/org.solibre.text-editor/*.cc
+    :(exclude,glob)src/org.solibre.text-editor/*.h
     :(exclude)src/org.solibre.gui-check/core
     :(exclude)src/org.solibre.gui-check/sys
     :(exclude,glob)src/org.solibre.gui-check/*.cc
