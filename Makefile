@@ -940,6 +940,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TEXT_EDITOR_BUNDLE)/document_model.cc
     TEST_SUBJECT_text-editor-render/test_document_window := \
         src/$(TEXT_EDITOR_BUNDLE)/document_window.cc
+    TEST_SUBJECT_text-editor-render/test_editor_menu := \
+        src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
     # Text Editor's state is tested in parts, each its own program.
     TEST_SUBJECT_text-editor-core/test_editor_state_saving := \
         src/$(TEXT_EDITOR_BUNDLE)/core/editor_state.cc
