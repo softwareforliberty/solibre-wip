@@ -480,8 +480,8 @@ raises it (R16). A column, padding `card.padding`, gap `card.gap`:
 
 - Save only: a row of `Save as:` and a field holding the name of the
   document's file when it is valid UTF-8, else, for an untitled document or
-  a name that isn't valid UTF-8, `Untitled.txt`, its text
-  selected;
+  a name that isn't valid UTF-8, `Untitled.txt`, with the field focused and
+  the caret after the name;
 - a row: Files' sidebar of seven places, and a list of the shown folder as
   Files' list shows it, beginning at the folder of the document (for the
   Open window, the document window that last had keyboard focus) when it
@@ -681,6 +681,11 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   other windows, showing nothing in its place, though Escape on Replace
   shows its Save window again (R25, R28). Not chosen: Escape's own effect,
   which would show a Save window during a quit that closes them.
+- Unattended decision: the Save window's name field has the focus and the
+  caret after its text, not the text selected: the toolkit has no call that
+  selects a field's text and the first focus selects none. Not chosen: a
+  new toolkit call and worker rule for it, which this task's batches leave
+  alone; Super+A selects it.
 
 ## Open questions
 
@@ -718,3 +723,4 @@ None.
 | 2026-12-07 | R4 | A text area counts with fields as a window's first focus | batch 2: the document window's area takes the focus when the window is shown (Document window), which toolkit-demo R23's "first field" didn't give it. Unattended decision: the first field or area in tree order |
 | 2026-12-07 | R12 | On a new session a set the old worker never answered is sent again after the replayed copy's answer, unless a newer set waits | batch 4: the replay sends the current copy, never the last `SetText`'s, so the unanswered set would otherwise be lost silently |
 | 2026-12-08 | R28 | Unattended decision: a quit closes a shown Replace alert without showing its Save window again | rebuild batch 6 entry 6.10: R28 says a quit closes every shown dialog "as Escape does", which for Replace shows its Save window again |
+| 2026-12-08 | Save and Open windows | Unattended decision: the name field has the caret after its text, not the text selected | rebuild batch 7 entry 7.7: no toolkit call selects a field's text |
