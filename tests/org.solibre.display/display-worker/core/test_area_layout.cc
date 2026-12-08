@@ -279,6 +279,7 @@ class ScanUnicode final : public solibre::display::UnicodeText {
   [[nodiscard]] std::vector<solibre::display::LineBreak> LineBreaks(
       std::string_view text) override {
     using solibre::display::LineBreak;
+    scans_.emplace_back(text);
     std::vector<LineBreak> breaks(text.size(), LineBreak::kNone);
     for (std::size_t i = 0; i < text.size();) {
       std::size_t end = i + 1;
@@ -311,6 +312,7 @@ class ScanUnicode final : public solibre::display::UnicodeText {
   [[nodiscard]] solibre::display::BidiParagraph Bidi(
       std::string_view paragraph,
       solibre::display::BaseDirection direction) override {
+    bidis_.emplace_back(paragraph, direction);
     return rules_.Bidi(paragraph, direction);
   }
   [[nodiscard]] std::vector<solibre::display::VisualRun> Reorder(
@@ -323,7 +325,18 @@ class ScanUnicode final : public solibre::display::UnicodeText {
     return rules_.Scripts(text);
   }
 
+  // What each call was given, in order: the text of each line break scan, and
+  // the paragraph and base direction of each bidi analysis.
+  [[nodiscard]] const std::vector<std::string> &Scans() const { return scans_; }
+  [[nodiscard]] const std::vector<
+      std::pair<std::string, solibre::display::BaseDirection>> &
+  Bidis() const {
+    return bidis_;
+  }
+
  private:
+  std::vector<std::string> scans_;
+  std::vector<std::pair<std::string, solibre::display::BaseDirection>> bidis_;
   RuleUnicode rules_;
 };
 
@@ -477,6 +490,265 @@ void TestAnEditDropsTheSpansOfItsParagraphFromTheOneItTouches() {
   Expect(f.area.LaidCount() == 1);
 }
 
+// The bytes `[start, start + size)` of `text`.
+std::string Part(const std::string &text, std::size_t start, std::size_t size) {
+  return text.substr(start, size);
+}
+
+void TestTheScanReadsFromTheFirstCharacterStartToTheEndOfItsWindow() {
+  ScanFixture f;
+  // A three byte character over 8128, where the scan would begin.
+  const std::string text =
+      Fill("ab ", 8127) + "\xE2\x82\xAC" + Fill("ab ", 11000);
+  const TextRope rope = Rope(text);
+  (void)f.area.SpanOf(rope, 100);
+  Expect(f.unicode.Scans().size() == 1);
+  Expect(f.unicode.Scans().front() == Part(text, 8130, text.size()));
+  ScanFixture g;
+  const std::string longer = Fill("ab ", 40000);
+  (void)g.area.SpanOf(Rope(longer), 100);
+  Expect(g.unicode.Scans().size() == 1);
+  Expect(g.unicode.Scans().front() == Part(longer, 8128, 16384));
+}
+
+void TestAnOpportunityFarFromTheEndOfAWindowIsTrusted() {
+  ScanFixture f;
+  std::string text(40000, 'a');
+  text[9000] = ' ';
+  Expect(f.area.SpanOf(Rope(text), 100) == Span(0, 9001));
+  Expect(f.unicode.Scans().size() == 1);
+}
+
+void TestAnOpportunityWithinTheLastKiBOfAWindowIsLeftToTheNextOne() {
+  ScanFixture f;
+  // The window is 16384 bytes from 8128. An opportunity in its last 1024 bytes
+  // may not stand; one just before them does.
+  std::string text(40000, 'a');
+  text[8128 + 15360] = ' ';
+  Expect(f.area.SpanOf(Rope(text), 100) == Span(0, 8128 + 15360 + 1));
+  Expect(f.unicode.Scans().size() == 2);
+  Expect(f.unicode.Scans().at(0).size() == 16384);
+  Expect(f.unicode.Scans().at(1).size() == 40000 - 8128);
+  ScanFixture g;
+  text.assign(40000, 'a');
+  text[8128 + 15359] = ' ';
+  Expect(g.area.SpanOf(Rope(text), 100) == Span(0, 8128 + 15359 + 1));
+  Expect(g.unicode.Scans().size() == 1);
+}
+
+void TestAParagraphWithNoOpportunityAfterAMultipleIsOneSpan() {
+  ScanFixture f;
+  const TextRope rope = Rope(std::string(20000, 'a'));
+  Expect(f.area.SpanOf(rope, 100) == Span(0, 20000));
+  Expect(f.area.SpanOf(rope, 19999) == Span(0, 20000));
+}
+
+void TestSpansOfAParagraphAfterOthersAreOffsetByThem() {
+  ScanFixture f;
+  const std::string text = "ab\ncd\n" + Fill("aaaaaaa ", 20000) + "\nef";
+  const TextRope rope = Rope(text);
+  Expect(f.area.SpanOf(rope, 0) == Span(0, 2));
+  Expect(f.area.SpanOf(rope, 6) == Span(6, 6 + 8192));
+  Expect(f.area.SpanOf(rope, 6 + 8192) == Span(6 + 8192, 6 + 16384));
+  Expect(f.area.SpanOf(rope, 6 + 19999) == Span(6 + 16384, 6 + 20000));
+  Expect(f.area.SpanOf(rope, 6 + 20001) == Span(6 + 20001, 6 + 20003));
+}
+
+// The base direction of a paragraph over 16 KiB is read from its first 8 KiB,
+// less a character the cut divides.
+using solibre::display::BaseDirection;
+
+const std::string &FirstAuto(const ScanFixture &f) {
+  for (const auto &[paragraph, direction] : f.unicode.Bidis()) {
+    if (direction == BaseDirection::kAuto) {
+      return paragraph;
+    }
+  }
+  return f.unicode.Scans().front();
+}
+
+void TestABaseDirectionIsReadFromWholeCharactersOfTheFirst8KiB() {
+  // The cut falls after a two byte character's first byte.
+  ScanFixture f;
+  const std::string hebrew = " " + Fill("\xD7\x90", 20000);
+  (void)f.area.LaidSpanOf(Rope(hebrew), 0);
+  Expect(FirstAuto(f).size() == 8191);
+  Expect(f.unicode.Bidis().back().second == BaseDirection::kRightToLeft);
+  // After a three byte one's first two.
+  ScanFixture g;
+  (void)g.area.LaidSpanOf(Rope("aaa" + Fill("\xE0\xA4\x95", 20000)), 0);
+  Expect(FirstAuto(g).size() == 8190);
+  Expect(g.unicode.Bidis().back().second == BaseDirection::kLeftToRight);
+  // After a whole character.
+  ScanFixture h;
+  (void)h.area.LaidSpanOf(Rope(std::string(20000, 'a')), 0);
+  Expect(FirstAuto(h).size() == 8192);
+  Expect(h.unicode.Bidis().back().second == BaseDirection::kLeftToRight);
+}
+
+void TestOnlyAParagraphOver16KiBHasItsBaseDirectionRead() {
+  ScanFixture f;
+  (void)f.area.LaidSpanOf(Rope(std::string(16384, 'a')), 0);
+  Expect(f.unicode.Bidis().size() == 1);
+  Expect(f.unicode.Bidis().front().second == BaseDirection::kAuto);
+  ScanFixture g;
+  (void)g.area.LaidSpanOf(Rope(std::string(16385, 'a')), 0);
+  Expect(g.unicode.Bidis().size() == 2);
+  // A short paragraph far into the text is laid out in the direction it has.
+  ScanFixture h;
+  const std::string far = Fill("ab\n", 20000) + "cd";
+  (void)h.area.LaidSpanOf(Rope(far), far.size() - 1);
+  Expect(h.unicode.Bidis().size() == 1);
+}
+
+void TestAHugeParagraphAfterAShortOneIsLaidByItsSpans() {
+  ScanFixture a;
+  ScanFixture b;
+  const TextRope alone = Rope(Fill("word ", 100000));
+  const TextRope after = Rope("ab\n" + Fill("word ", 100000));
+  const double offset = 16.0 * 24580 / 10 + 20;
+  const AreaShown shown_a = a.area.LinesIn(alone, offset, 30);
+  // The paragraph before is a line and 2 bytes of estimate.
+  const AreaShown shown_b = b.area.LinesIn(after, offset + 16 * 1.2, 30);
+  Expect(!shown_a.lines.empty());
+  Expect(shown_a.lines.size() == shown_b.lines.size());
+  Expect(shown_a.lines.front().begin + 3 == shown_b.lines.front().begin);
+  Expect(shown_a.lines.front().base + 3 == shown_b.lines.front().base);
+  Expect(a.Shaped() == b.Shaped());
+  Expect(b.area.LaidCount() == 1);
+}
+
+void TestAnEditAtTheOffsetGivesNoChange() {
+  Fixture f;
+  (void)f.area.LinesIn(Rope("aa\nbb"), 0, 1000);
+  Expect(f.area.Edited(Rope("axa\nbb"), 1, 1, 1, 0) == 0);
+}
+
+void TestJoiningParagraphsLaysOutOnlyTheJoinedOne() {
+  Fixture f;
+  (void)f.area.LinesIn(Rope("aa\nbb\ncc\ndd"), 0, 1000);
+  const TextRope after = Rope("aabb\ncc\ndd");
+  (void)f.area.Edited(after, 2, 3, 0, 0);
+  const std::size_t shaped = f.Shaped();
+  (void)f.area.LinesIn(after, 0, 1000);
+  Expect(f.Shaped() - shaped == 4 + 1);
+}
+
+void TestAReplacementMovesTheParagraphsAfterItByTheDifference() {
+  Fixture f;
+  (void)f.area.LinesIn(Rope("aaaa\nbb\ncc"), 0, 1000);
+  const TextRope after = Rope("axyza\nbb\ncc");
+  (void)f.area.Edited(after, 1, 3, 3, 0);
+  Expect(f.area.LaidCount() == 2);
+  const std::size_t shaped = f.Shaped();
+  const AreaShown shown = f.area.LinesIn(after, 0, 1000);
+  Expect(shown.lines.size() == 3);
+  Expect(f.Shaped() - shaped == 5 + 1);
+}
+
+void TestAnEditThatJoinsParagraphsForgetsEachOfThem() {
+  Fixture f;
+  (void)f.area.LinesIn(Rope("aa\nbb\ncc"), 0, 1000);
+  const TextRope after = Rope("ab\ncc");
+  (void)f.area.Edited(after, 1, 4, 0, 0);
+  Expect(f.area.LaidCount() == 1);
+  const std::size_t shaped = f.Shaped();
+  (void)f.area.LinesIn(after, 0, 1000);
+  Expect(f.Shaped() - shaped == 2 + 1);
+}
+
+void TestAnEditThatSplitsParagraphsKeepsTheOnesAfterIt() {
+  Fixture f;
+  (void)f.area.LinesIn(Rope("aa\ncc"), 0, 1000);
+  const TextRope after = Rope("aax\ny\ncc");
+  (void)f.area.Edited(after, 2, 2, 3, 0);
+  Expect(f.area.LaidCount() == 1);
+  const std::size_t shaped = f.Shaped();
+  (void)f.area.LinesIn(after, 0, 1000);
+  Expect(f.Shaped() - shaped == 3 + 1 + 1 + 1);
+}
+
+void TestAnEditAtASpansStartForgetsTheSpanBeforeIt() {
+  ScanFixture f;
+  const TextRope before = Rope(Fill("aaaaaaa ", 20000));
+  (void)f.area.LinesIn(before, 0, 1);
+  (void)f.area.LinesIn(before, 0, 1, 10000);
+  (void)f.area.LinesIn(before, 0, 1, 19000);
+  const TextRope after =
+      Rope(Fill("aaaaaaa ", 8192) + "x" + Fill("aaaaaaa ", 20000 - 8192));
+  (void)f.area.Edited(after, 8192, 8192, 1, 0);
+  Expect(f.area.LaidCount() == 0);
+}
+
+void TestAnEditAtAParagraphsStartKeepsTheSpansBeforeIt() {
+  ScanFixture f;
+  const TextRope before = Rope("ab\n" + Fill("aaaaaaa ", 20000));
+  (void)f.area.LinesIn(before, 0, 1);
+  (void)f.area.LinesIn(before, 0, 1, 10000);
+  Expect(f.area.LaidCount() == 2);
+  const TextRope after = Rope("ab\nx" + Fill("aaaaaaa ", 20000));
+  (void)f.area.Edited(after, 3, 3, 1, 0);
+  Expect(f.area.LaidCount() == 1);
+}
+
+void TestALineJustAboveOrBelowTheShownRangeIsNotShown() {
+  Fixture f;
+  const TextRope rope = Rope("ab\ncd\nef");
+  // Lines at 0, 16 and 32, each 16 high.
+  AreaShown shown = f.area.LinesIn(rope, 16, 16);
+  Expect(shown.lines.size() == 1);
+  Expect(shown.lines.front().begin == 3);
+  Fixture g;
+  shown = g.area.LinesIn(rope, 0, 16);
+  Expect(shown.lines.size() == 1);
+  Expect(g.area.LaidCount() == 1);
+}
+
+void TestAParagraphIsFoundByItsTopWhenTheOffsetIsExactlyThere() {
+  Fixture f;
+  const TextRope rope = Rope(Repeated(100));
+  // Each paragraph's estimate is 16 for its line and 16 for its 10 others.
+  const AreaShown shown = f.area.LinesIn(rope, 32.0 * 50, 10);
+  Expect(shown.lines.size() == 1);
+  Expect(shown.lines.front().begin == rope.ParagraphStart(50));
+  Expect(f.area.LaidCount() == 1);
+}
+
+void TestTheMostRecentlyUsedParagraphsAreTheOnesKept() {
+  Fixture f;
+  const TextRope rope = Rope(Repeated(200));
+  for (std::size_t i = 0; i < 200; ++i) {
+    (void)f.area.LinesIn(
+        rope, f.area.ContentHeight(rope) * static_cast<double>(i) / 200, 10);
+  }
+  // The paragraph laid just before the last is still kept: no shaping to show
+  // it, as the oldest ones are gone.
+  const std::size_t shaped = f.Shaped();
+  (void)f.area.LinesIn(rope, f.area.ContentHeight(rope) * 198.0 / 200, 10);
+  Expect(f.Shaped() == shaped);
+}
+
+void TestDroppingWithNothingShownReportsTheHeightOfTheOnesAbove() {
+  Fixture f;
+  const TextRope rope = Rope(Repeated(100));
+  // 90 paragraphs laid, the first the oldest, and none trimmed until now.
+  for (std::size_t i = 0; i < 90; ++i) {
+    (void)f.area.LaidSpanOf(rope, rope.ParagraphStart(i));
+  }
+  Expect(f.area.LaidCount() == 90);
+  // Nothing shown, so the first paragraph is not above anything.
+  const AreaShown none = f.area.LinesIn(rope, 0, 0);
+  Expect(none.lines.empty());
+  Expect(f.area.LaidCount() == AreaLayout::kExtraKept);
+  Expect(Near(none.shift, 0));
+}
+
+void TestALineStartingWhereTheShownRangeEndsIsNotShown() {
+  Fixture f;
+  const AreaShown shown = f.area.LinesIn(Rope("aaaa bbbb cccc"), 0, 16);
+  Expect(shown.lines.size() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -505,5 +777,25 @@ int main() {
   TestSplittingAParagraphLaysBothHalvesOnDemand();
   TestANewTextOrWidthForgetsEverythingLaidOut();
   TestTheBytesLaidOutDoNotGrowWithTheTextsSize();
+  TestTheScanReadsFromTheFirstCharacterStartToTheEndOfItsWindow();
+  TestAnOpportunityFarFromTheEndOfAWindowIsTrusted();
+  TestAnOpportunityWithinTheLastKiBOfAWindowIsLeftToTheNextOne();
+  TestAParagraphWithNoOpportunityAfterAMultipleIsOneSpan();
+  TestSpansOfAParagraphAfterOthersAreOffsetByThem();
+  TestABaseDirectionIsReadFromWholeCharactersOfTheFirst8KiB();
+  TestOnlyAParagraphOver16KiBHasItsBaseDirectionRead();
+  TestAHugeParagraphAfterAShortOneIsLaidByItsSpans();
+  TestAnEditAtTheOffsetGivesNoChange();
+  TestJoiningParagraphsLaysOutOnlyTheJoinedOne();
+  TestAReplacementMovesTheParagraphsAfterItByTheDifference();
+  TestAnEditThatJoinsParagraphsForgetsEachOfThem();
+  TestAnEditThatSplitsParagraphsKeepsTheOnesAfterIt();
+  TestAnEditAtASpansStartForgetsTheSpanBeforeIt();
+  TestAnEditAtAParagraphsStartKeepsTheSpansBeforeIt();
+  TestALineJustAboveOrBelowTheShownRangeIsNotShown();
+  TestAParagraphIsFoundByItsTopWhenTheOffsetIsExactlyThere();
+  TestTheMostRecentlyUsedParagraphsAreTheOnesKept();
+  TestDroppingWithNothingShownReportsTheHeightOfTheOnesAbove();
+  TestALineStartingWhereTheShownRangeEndsIsNotShown();
   return check_status();
 }
