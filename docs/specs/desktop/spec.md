@@ -922,7 +922,7 @@ toolkit-demo's Component docs say.
 | `alpha surface` | 128 × 64: an alpha icon over two fills |
 | `about` | both About windows |
 | `files home`, `files empty`, `files error` | Files' window on a fake folder, each drawn twice: as first shown, which is the reference, and after the window has shown another of the three and come back, which is the same below the toolbar (its Back and Forward buttons say where the window has been), so the header row and the list or message are each there once; the home case also writes `files-boxes.txt`, the `documents` row, the `‹` button and the sidebar's `Documents` by name, in screen pixels at scale 2 from the window's content box's corner, as `files browse` clicks them |
-| `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name |
+| `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name. Now: text-editor R40: the dock has three tiles, Files, Text Editor and the demo in dock order, and the boxes file names `tile-text-editor` too |
 
 ### Smoke test
 
@@ -1214,3 +1214,4 @@ None.
 | 2026-12-07 | R5, R15, R17, R28, R29, Manifest, App interface (`raise-window`, `environment`), Toolkit API, Limits | `Now: text-editor` lines: a manifest may have `opens="text"`; an app's `raise-window` raises its own window; the core opens a document in the found app that opens text, activating it when it isn't running, sending `open` after its first `environment`, whose `opening` says one waits, and keeping 8 `open`s for a busy or hung app; Ctrl stays the apps' and Super's text keys the fields'; the toolkit gains `TextArea` and the opening calls | text-editor R38 |
 | 2026-12-07 | R55, Files window | `Now: text-editor R17` lines: a document row activated by a second click, a click of count 2 or Enter sends `open-document` with its path where R55 said a document does nothing; Files' folder list is the `browse/` library | text-editor R38 |
 | 2026-12-08 | Edition layout | `Now: text-editor R31` line: the edition holds Text Editor's bundle, its program, manifest and two icons | rebuild batch 7 entry 7.11: R38 |
+| 2026-12-08 | Reference cases | `Now: text-editor R40` line: `desktop scale 2` draws three tiles, and `desktop-boxes.txt` names `tile-text-editor` | rebuild batch 8 entry 8.5: R38, R40 |

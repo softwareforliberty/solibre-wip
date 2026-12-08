@@ -2122,8 +2122,9 @@ hotplug_trace() {
   run scripts/smoke-test.sh
 
   [[ "${status}" -eq 0 ]]
-  # The demo's tile is at (1284, 1472), 112 square: its middle is (1340, 1528).
-  grep -qF -- "$(abs2_at 1340 1528)" "${fake}/qmp2.log"
+  # The demo's tile, the third, is at (1344, 1472), 112 square: its middle is
+  # (1400, 1528).
+  grep -qF -- "$(abs2_at 1400 1528)" "${fake}/qmp2.log"
 }
 
 # Covers: desktop R70, Smoke test

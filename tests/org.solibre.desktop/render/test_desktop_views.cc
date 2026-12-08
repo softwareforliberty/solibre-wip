@@ -84,6 +84,8 @@ constexpr std::uint32_t kEscape = 0xff1b;
 const std::string kOwnBundle = "/system/current/services/org.solibre.desktop";
 const std::string kFilesBundle = "/system/current/applications/files.app";
 const std::string kDemoBundle = "/system/current/applications/demo.app";
+const std::string kTextEditorBundle =
+    "/system/current/applications/text-editor.app";
 // What the cases are drawn over.
 constexpr std::uint32_t kBackground = 0x00A0A8B0;
 
@@ -167,6 +169,7 @@ struct Rig {
     icons.AddIcon(kOwnBundle, "app", 48, 0xFF808080);
     icons.AddIcon(kFilesBundle, "files", 48, 0xFF3080E0);
     icons.AddIcon(kDemoBundle, "demo", 48, 0xFFE08030);
+    icons.AddIcon(kTextEditorBundle, "text-editor", 48, 0xFF50B050);
     Expect(views.Start());
   }
 
@@ -219,6 +222,24 @@ void TellApp(Stage &stage, std::uint32_t app) {
 void TellApps(Stage &stage) {
   TellApp(stage, 0);
   TellApp(stage, 1);
+}
+
+// The three apps of the edition in dock order, Files first and then by name:
+// Files, Text Editor and the demo (the `desktop scale 2` case's).
+void TellThreeApps(Stage &stage) {
+  constexpr std::uint32_t kCount = 3;
+  const auto found = [&stage](std::uint32_t place, const char *id,
+                              const char *name, const std::string &bundle,
+                              const char *icon) {
+    Expect(
+        stage.Core()
+            .OnCore(worker_if::FoundApp{place, kCount, id, name, bundle, icon})
+            .has_value());
+  };
+  found(0, "org.solibre.files", "Files", kFilesBundle, "files");
+  found(1, "org.solibre.text-editor", "Text Editor", kTextEditorBundle,
+        "text-editor");
+  found(2, "org.solibre.demo", "Demo", kDemoBundle, "demo");
 }
 
 void TellState(Stage &stage, std::uint32_t app, worker_if::RunState state) {
@@ -722,7 +743,7 @@ void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
   std::optional<Image> bar_image;
   std::optional<Image> dock_image;
   rig.Loop().Then([&rig] {
-    TellApps(rig.Worker());
+    TellThreeApps(rig.Worker());
     TellState(rig.Worker(), 0, worker_if::RunState::kRunning);
     TellFocus(rig.Worker(), 0, true, FilesMenu());
   });
@@ -733,7 +754,8 @@ void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
     dock_image = rig.Drawn(dock, Variant::kLight);
     // The tiles are the spec's boxes: padding 4, 56 square, a gap of 4.
     boxes += BoxLine("tile-files", {4, 4, 56, 56}, dock.x, dock.y);
-    boxes += BoxLine("tile-demo", {64, 4, 56, 56}, dock.x, dock.y);
+    boxes += BoxLine("tile-text-editor", {64, 4, 56, 56}, dock.x, dock.y);
+    boxes += BoxLine("tile-demo", {124, 4, 56, 56}, dock.x, dock.y);
     boxes += TextBox(rig, bar, "Solibre", 1, "title-solibre");
     boxes += TextBox(rig, bar, "Files", 1, "title-files");
     boxes += TextBox(rig, bar, "File", 1, "title-file");

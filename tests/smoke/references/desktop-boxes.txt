@@ -1,5 +1,6 @@
-tile-files 1164 1472 112 112
-tile-demo 1284 1472 112 112
+tile-files 1104 1472 112 112
+tile-text-editor 1224 1472 112 112
+tile-demo 1344 1472 112 112
 title-solibre 16 0 126 54
 title-files 141 0 100 54
 title-file 240 0 84 54
