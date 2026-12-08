@@ -677,6 +677,10 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   its `Text()` never becomes it.
 - A tab in a right-to-left visual line is measured in logical order from the
   line's start, as in a left-to-right one (R3).
+- Unattended decision: a quit closes a shown Replace alert as it closes the
+  other windows, showing nothing in its place, though Escape on Replace
+  shows its Save window again (R25, R28). Not chosen: Escape's own effect,
+  which would show a Save window during a quit that closes them.
 
 ## Open questions
 
@@ -713,3 +717,4 @@ None.
 | 2026-12-07 | R2 | Each span between anchors wraps as a `text` node holding just that span's text; "near an anchor" dropped | spec-7 spec-reviewer 1: a span's breaks, such as LB30a's flag pairing, may differ from the whole paragraph's all the way to the next anchor, and a test needs one expected answer |
 | 2026-12-07 | R4 | A text area counts with fields as a window's first focus | batch 2: the document window's area takes the focus when the window is shown (Document window), which toolkit-demo R23's "first field" didn't give it. Unattended decision: the first field or area in tree order |
 | 2026-12-07 | R12 | On a new session a set the old worker never answered is sent again after the replayed copy's answer, unless a newer set waits | batch 4: the replay sends the current copy, never the last `SetText`'s, so the unanswered set would otherwise be lost silently |
+| 2026-12-08 | R28 | Unattended decision: a quit closes a shown Replace alert without showing its Save window again | rebuild batch 6 entry 6.10: R28 says a quit closes every shown dialog "as Escape does", which for Replace shows its Save window again |

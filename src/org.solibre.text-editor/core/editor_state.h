@@ -48,10 +48,17 @@ enum class AlertKind : std::uint8_t {
   kOpenFailed,
   kSaveFailed,
   kReplace,
+  kSaveChanges,
 };
 
 /// The buttons of an alert.
-enum class Button : std::uint8_t { kOk, kCancel, kReplace };
+enum class Button : std::uint8_t {
+  kOk,
+  kCancel,
+  kReplace,
+  kDontSave,
+  kSave,
+};
 
 /// Something for the views to do.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -87,6 +94,8 @@ struct Effect {
     /// `replace` is true, which keeps its mode, else making a new one; then
     /// tell the state with `Written`.
     kWrite,
+    /// Quit the application, with code 0: no edited document is left.
+    kQuit,
   };
 
   Kind kind = Kind::kRead;
@@ -152,6 +161,23 @@ class EditorState {
   [[nodiscard]] Effects Written(DocId doc,
                                 const std::expected<FileId, int> &result);
 
+  /// Closing `doc`'s window (R27), by its close button, Super+W or Close
+  /// Window: an unedited one closes; an edited one shows Save changes; one
+  /// with a Save window or an alert has that raised instead.
+  [[nodiscard]] Effects Close(DocId doc);
+  /// `doc`'s window is gone and nothing asked it to be (the display refused
+  /// or ended it): the document and its dialogs go.
+  [[nodiscard]] Effects Gone(DocId doc);
+
+  /// Quitting (R28): every shown Save window, Open window and alert is
+  /// closed, then Save changes shows for each edited document in turn, one
+  /// ending the quit by Cancel or a save that doesn't finish. It gives `kQuit`
+  /// once none is left.
+  [[nodiscard]] Effects Quit();
+  /// Whether quitting now loses nothing: no document is edited and no window
+  /// of Text Editor's but documents' is shown.
+  [[nodiscard]] bool CanQuit() const;
+
   /// File ▸ Open… (R26): shows the Open window, or raises it.
   [[nodiscard]] Effects OpenWindow();
   /// The Open window `dialog` was pressed Open on `path`: it closes, then
@@ -210,7 +236,10 @@ class EditorState {
   Effect ShowSave(Document &document, const std::string &folder,
                   const std::string &name);
   Effect WriteTo(const Document &document, std::string path, bool replace);
-  Effect Close(DialogId dialog);
+  Effect CloseDialog(DialogId dialog);
+  Effects Walk();
+  Effects Finish(DocId doc);
+  Effects Decided(DocId doc, Button button, Effects effects);
   [[nodiscard]] Dialog *FindDialog(DialogId id);
   [[nodiscard]] Document *FindDocument(DocId doc);
   void Remove(DocId doc);
@@ -220,6 +249,11 @@ class EditorState {
   std::vector<DocId> recent_;
   std::vector<Dialog> dialogs_;
   std::vector<Pending> writes_;
+  // The documents that close once their save ends in a write, as Save changes'
+  // Save asked.
+  std::vector<DocId> after_save_;
+  // Whether a quit is walking the edited documents.
+  bool quitting_ = false;
   DocId next_doc_ = 1;
   DialogId next_dialog_ = 1;
 };

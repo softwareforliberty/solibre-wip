@@ -173,7 +173,7 @@ Effects EditorState::SaveChosen(DialogId dialog, const std::string &folder,
     return {};
   }
   const DocId doc = shown->doc;
-  Effects effects{Close(dialog)};
+  Effects effects{CloseDialog(dialog)};
   Document *document = FindDocument(doc);
   if (document == nullptr) {
     return effects;
@@ -201,9 +201,15 @@ Effects EditorState::Written(DocId doc,
   }
   const std::string path = pending->path;
   writes_.erase(pending);
+  const bool closing = std::erase(after_save_, doc) > 0;
   if (!result) {
+    // A save that doesn't finish ends the pending close and the quit.
+    quitting_ = false;
     return {ShowAlert(AlertKind::kSaveFailed, NameOf(path, 1), result.error(),
                       doc)};
+  }
+  if (closing) {
+    return Finish(doc);
   }
   const std::string before = Title(doc);
   document->path = path;
@@ -238,7 +244,7 @@ Effects EditorState::OpenChosen(DialogId dialog, const std::string &path) {
   if (shown == nullptr || shown->kind != Dialog::Kind::kOpen) {
     return {};
   }
-  Effects effects{Close(dialog)};
+  Effects effects{CloseDialog(dialog)};
   effects.push_back(Open(path).front());
   return effects;
 }
@@ -248,15 +254,16 @@ Effects EditorState::Pressed(DialogId dialog, Button button) {
   if (shown == nullptr || shown->kind != Dialog::Kind::kAlert) {
     return {};
   }
-  if (shown->alert != AlertKind::kReplace) {
-    return {Close(dialog)};
-  }
   const DocId doc = shown->doc;
+  const AlertKind alert = shown->alert;
   const std::string folder = shown->folder;
   const std::string name = shown->name;
-  Effects effects{Close(dialog)};
+  Effects effects{CloseDialog(dialog)};
+  if (alert == AlertKind::kSaveChanges) {
+    return Decided(doc, button, std::move(effects));
+  }
   Document *document = FindDocument(doc);
-  if (document == nullptr) {
+  if (alert != AlertKind::kReplace || document == nullptr) {
     return effects;
   }
   if (button == Button::kReplace) {
@@ -267,16 +274,140 @@ Effects EditorState::Pressed(DialogId dialog, Button button) {
   return effects;
 }
 
+// What Save changes' button asks for, after its alert closed: Save writes (or
+// shows the Save window) and closes the window once it is written, Don't Save
+// closes the window, and Cancel keeps it and ends a quit.
+Effects EditorState::Decided(DocId doc, Button button, Effects effects) {
+  if (button == Button::kDontSave) {
+    for (Effect &effect : Finish(doc)) {
+      effects.push_back(std::move(effect));
+    }
+    return effects;
+  }
+  if (button != Button::kSave) {
+    quitting_ = false;
+    return effects;
+  }
+  if (std::ranges::find(after_save_, doc) == after_save_.end()) {
+    after_save_.push_back(doc);
+  }
+  for (Effect &effect : Save(doc)) {
+    effects.push_back(std::move(effect));
+  }
+  return effects;
+}
+
 Effects EditorState::Escaped(DialogId dialog) {
   const Dialog *shown = FindDialog(dialog);
   if (shown == nullptr) {
     return {};
   }
   if (shown->kind == Dialog::Kind::kAlert) {
-    return Pressed(dialog, shown->alert == AlertKind::kReplace ? Button::kCancel
-                                                               : Button::kOk);
+    const bool cancels = shown->alert == AlertKind::kReplace ||
+                         shown->alert == AlertKind::kSaveChanges;
+    return Pressed(dialog, cancels ? Button::kCancel : Button::kOk);
   }
-  return {Close(dialog)};
+  // A Save window closed any way ends the save that waits for it, and a quit.
+  if (std::erase(after_save_, shown->doc) > 0) {
+    quitting_ = false;
+  }
+  return {CloseDialog(dialog)};
+}
+
+Effects EditorState::Close(DocId doc) {
+  const Document *document = Find(doc);
+  if (document == nullptr) {
+    return {};
+  }
+  if (const auto shown = DialogOf(doc)) {
+    Effect raise;
+    raise.kind = Kind::kRaiseDialog;
+    raise.dialog = *shown;
+    return {raise};
+  }
+  if (document->edited) {
+    return {ShowAlert(AlertKind::kSaveChanges,
+                      NameOf(document->path, document->untitled), 0, doc)};
+  }
+  Remove(doc);
+  Effect close;
+  close.kind = Kind::kCloseDocument;
+  close.doc = doc;
+  return {close};
+}
+
+Effects EditorState::Gone(DocId doc) {
+  if (Find(doc) == nullptr) {
+    return {};
+  }
+  Effects effects;
+  const std::vector<Dialog> shown = dialogs_;
+  for (const Dialog &dialog : shown) {
+    if (dialog.doc == doc && dialog.kind != Dialog::Kind::kOpen) {
+      effects.push_back(CloseDialog(dialog.id));
+    }
+  }
+  Remove(doc);
+  for (Effect &effect : Walk()) {
+    effects.push_back(std::move(effect));
+  }
+  return effects;
+}
+
+Effects EditorState::Quit() {
+  Effects effects;
+  const std::vector<Dialog> shown = dialogs_;
+  for (const Dialog &dialog : shown) {
+    effects.push_back(CloseDialog(dialog.id));
+  }
+  // Every window closed ends the saves that waited for them.
+  after_save_.clear();
+  quitting_ = true;
+  for (Effect &effect : Walk()) {
+    effects.push_back(std::move(effect));
+  }
+  return effects;
+}
+
+bool EditorState::CanQuit() const {
+  return dialogs_.empty() &&
+         std::ranges::none_of(documents_,
+                              [](const Document &each) { return each.edited; });
+}
+
+// The next step of a quit: Save changes for the first edited document, or,
+// when none is left, the quit itself. A step that shows Save changes waits for
+// its button.
+Effects EditorState::Walk() {
+  if (!quitting_ || std::ranges::any_of(dialogs_, [](const Dialog &each) {
+        return each.alert == AlertKind::kSaveChanges &&
+               each.kind == Dialog::Kind::kAlert;
+      })) {
+    return {};
+  }
+  const auto edited = std::ranges::find_if(
+      documents_, [](const Document &each) { return each.edited; });
+  if (edited == documents_.end()) {
+    quitting_ = false;
+    Effect quit;
+    quit.kind = Kind::kQuit;
+    return {quit};
+  }
+  return {ShowAlert(AlertKind::kSaveChanges,
+                    NameOf(edited->path, edited->untitled), 0, edited->id)};
+}
+
+// Closes `doc`'s window, which a quit then goes on from.
+Effects EditorState::Finish(DocId doc) {
+  Remove(doc);
+  Effect close;
+  close.kind = Kind::kCloseDocument;
+  close.doc = doc;
+  Effects effects{close};
+  for (Effect &effect : Walk()) {
+    effects.push_back(std::move(effect));
+  }
+  return effects;
 }
 
 const Document *EditorState::Find(DocId doc) const {
@@ -385,7 +516,7 @@ Effect EditorState::WriteTo(const Document &document, std::string path,
 }
 
 // Closes the dialog or alert, which is forgotten.
-Effect EditorState::Close(DialogId dialog) {
+Effect EditorState::CloseDialog(DialogId dialog) {
   std::erase_if(dialogs_,
                 [dialog](const Dialog &each) { return each.id == dialog; });
   Effect effect;
@@ -411,6 +542,9 @@ void EditorState::Remove(DocId doc) {
   std::erase_if(documents_,
                 [doc](const Document &each) { return each.id == doc; });
   std::erase(recent_, doc);
+  std::erase(after_save_, doc);
+  std::erase_if(writes_,
+                [doc](const Pending &each) { return each.doc == doc; });
 }
 
 }  // namespace solibre::texteditor

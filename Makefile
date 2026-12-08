@@ -922,6 +922,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Text Editor's state is tested in parts, each its own program.
     TEST_SUBJECT_text-editor-core/test_editor_state_saving := \
         src/$(TEXT_EDITOR_BUNDLE)/core/editor_state.cc
+    TEST_SUBJECT_text-editor-core/test_editor_state_closing := \
+        src/$(TEXT_EDITOR_BUNDLE)/core/editor_state.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
