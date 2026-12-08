@@ -95,7 +95,7 @@ effects the views and a `DocumentFiles` port carry out.
 **Files' folder list, shared.** Text Editor's Save and Open windows show
 Files' sidebar and list, so Files' `Listing`, `Browser`, places, names and
 `SysFolders`, and a new `FolderView` (the sidebar and the content column),
-move to `<F>/browse/`, a static library that Files and Text Editor both
+move to `<F>/browse/`, a set of objects that Files and Text Editor both
 link. Text Editor names only its entry headers.
 
 Unattended decisions, each with what wasn't chosen:
@@ -188,7 +188,7 @@ Unattended decisions, each with what wasn't chosen:
   entry headers as a standing rule, not a named breach; and a row in
   toolkit-demo's design change log for `scene-include`, which now allows
   the compiler's intrinsic headers (`arm_neon.h`, `tmmintrin.h`,
-  `cpuid.h`) in `text_rope.cc` alone.
+  `cpuid.h`) in `text_check.cc` alone.
 
 ### Schemas and generator: `<D>/protocol/`, `tools/protogen/`
 
@@ -682,7 +682,7 @@ and seen to fail on a planted breach, before the code it covers.
 
 - **Scene rules are pure** (`scene-include`): `text_rope` too, standard
   headers alone, but for the compiler's own `arm_neon.h`, `tmmintrin.h`
-  and `cpuid.h` in `text_rope.cc`.
+  and `cpuid.h` in `text_check.cc`.
 - **The display core names two scene headers** (`display-escape`):
   unchanged, so the core never names `text_rope.h`.
 - **The toolkit's layers** (`toolkit-escape`): unchanged lists; `core/`
@@ -742,3 +742,5 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-07 | Scene worker core (`worker_output`, `app_outbox`), Errors, Testing | `SealAreaText` gives an `errno`; the `Out`-form `ToApp` overload in the interface; a failed seal stops the flush and is retried at a deadline from 100 ms doubling to 1 s, never by waiting for room | spike-2 bug-reviewer 2, architecture-reviewer 1, 2, spec-reviewer 2, 3 |
 | 2026-12-07 | Approach (`IsText`), Testing, Boundary rules (`scene-include`) | Unattended decision: the x86-64 image, built for the SSE2 baseline, gets an SSSE3 `pshufb` validator chosen at run time by CPUID, else the scalar path; every path tested against a reference, and Q3's first frame timed on the scalar path too; `text_rope.cc` may include the compiler's intrinsic headers. Not chosen: saying the shipped image takes the scalar path, which leaves Q3 measured only on the host's NEON path; raising the image's CPU baseline, which reaches every program | spike-2 spec-reviewer 5, performance-reviewer 1, bug-reviewer 3: the image is built for x86-64, so the NEON path never ships |
 | 2026-12-07 | Documents | A row in toolkit-demo's design change log records `scene-include`'s intrinsic headers in `text_rope.cc` | design-5 project-docs-reviewer 1 |
+| 2026-12-08 | Interface, Boundary rules, Build | Departures the build made, recorded: (1) `AreaChange` also holds `text`, the whole text after the edit, and `SceneTrees::ApplyAreaEdit` takes that rope, so a kept edit can be coalesced without the trees; (2) `AreaProps` repeats `container`, `font`, `colour` and `enabled` of `FieldProps` rather than factoring a shared look struct; (3) `IsText` lives in `scene/text_check.h` and `.cc`, the one file `scene-include` lets name the intrinsic headers, and `text_rope.h` is no longer its entry point; (4) Text Editor's `core/` names Files' `browse/core/listing.h` under `app-include`; (5) `browse/` is not a static archive: Files and Text Editor each link its objects from Files' work folder. Not chosen: changing the code to the design, which adds a copy of the text or an archive step for no behaviour | rebuild-1 architecture-reviewer 1 |
+| 2026-12-08 | Documents | The demo's and the desktop's pages say Ctrl edits no text, and the README's File menu lists what it holds | rebuild-1 project-docs-reviewer 1, 3 |

@@ -25,9 +25,14 @@ is a column with the card's padding and gap. The app's manifest is
 | Tab, Shift+Tab | moves the focus |
 | Space | presses the focused button |
 | Left, Right, Home, End | moves the caret in a field |
-| Ctrl+Left, Ctrl+Right | moves by a word |
-| BackSpace, Delete | deletes; with Ctrl by a word |
-| Ctrl+A | selects the field's text |
+| Alt+Left, Alt+Right | moves by a word |
+| Super+Left, Super+Right | moves to the start, the end of the text |
+| BackSpace, Delete | deletes; with Alt by a word |
+| Super+A | selects the field's text |
+| Super+Z, Super+Shift+Z | undoes, redoes |
+
+A Ctrl combination edits no text: it goes to the app. The display's
+reference lists every text key.
 
 ## Running it
 

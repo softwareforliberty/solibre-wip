@@ -27,7 +27,8 @@ the focused app. Files browses your folders. To open a text file, double click
 it in Files (or select it and press Enter): Text Editor starts if it is not
 running and shows the file in a window. Type to edit; Super+S saves it,
 Super+Shift+S asks for a name, Super+O opens another file, Super+N starts a new
-document and Super+Z undoes (the `File` menu has them all). Text Editor
+document and Super+Z undoes and Super+Shift+Z redoes (the `File` menu has New,
+Open, Save and Save As). Text Editor
 keeps the file's line endings, and a file that is not UTF-8 text is not opened.
 Toolkit Demo has a title bar with
 a close button, a heading, a paragraph, two fields, a button that counts

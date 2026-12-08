@@ -19,7 +19,7 @@ Move the pointer over `Count`: it lights up. Press it: it darkens. Release, and
 ## 3. Type
 
 Click the first field and type `Hello`. The line under it, `You typed: Hello`,
-follows each key. The caret moves with Left and Right, Home and End; Ctrl+Left
+follows each key. The caret moves with Left and Right, Home and End; Alt+Left
 jumps a word. In the second field, which takes digits only, letters are
 refused.
 

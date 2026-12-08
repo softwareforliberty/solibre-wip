@@ -288,7 +288,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   other key goes to the app.
   Now: text-editor R5, R42, R43: a focused text area takes printable text,
   Enter, Tab and the keys of Text keys, and a focused field takes Text keys
-  in place of Field keys; a Ctrl combination goes to the app.
+  in place of Field keys; a Ctrl combination, and text typed with Super or
+  Alt held, goes to the app.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.

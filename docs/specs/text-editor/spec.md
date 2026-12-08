@@ -592,7 +592,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `editor open` | a click on Files' sidebar `Downloads`; a double click on `notes.txt` (as `files browse`'s) | `editor-notes` (titled `notes.txt`, both lines) within 30 seconds; `core/apps` Text Editor running, focused, 1 window |
+| `editor open` | a click on Files' tile; a click on Files' sidebar `Downloads`; a double click on `notes.txt` (as `files browse`'s) | `editor-notes` (titled `notes.txt`, both lines) within 30 seconds; `core/apps` Text Editor running, focused, 1 window |
 | `editor typing` | Super+Down, then `!` | `editor-typed` (the `!` on a third line, ` — Edited`) within 5 seconds |
 | `editor hung typing` | `SIGSTOP` to Text Editor; `?`; then `SIGCONT` | before `SIGCONT`, `editor-hung` (`!?`) within 5 seconds |
 | `editor save` | Super+S | within 5 seconds the file holds `Hello` LF `second line` LF `!?`, and `editor-saved` (no ` — Edited`) |
@@ -726,3 +726,6 @@ None.
 | 2026-12-08 | R28 | Unattended decision: a quit closes a shown Replace alert without showing its Save window again | rebuild batch 6 entry 6.10: R28 says a quit closes every shown dialog "as Escape does", which for Replace shows its Save window again |
 | 2026-12-08 | Save and Open windows | Unattended decision: the name field has the caret after its text, not the text selected | rebuild batch 7 entry 7.7: no toolkit call selects a field's text |
 | 2026-12-08 | R24, R25 | A replaced file keeps its permission bits, not its set-user-ID, set-group-ID or sticky bit | rebuild-1 security-reviewer 1: the new file is Text Editor's own, so a kept set-user-ID bit made a file that runs as the app |
+| 2026-12-08 | R5, R42 | Printable text typed with Super or Alt held is not inserted, in an area or a field, and a tab in a right-to-left visual line is measured in logical order (both were assumptions without rows). Alt+E types no `e`, which changes toolkit-demo R26 and R30: its `Now:` line says text typed with Super or Alt goes to the app | rebuild-1 spec-reviewer 4 |
+| 2026-12-08 | R1 | The first commit after the spec and design changes gui.md and the tests that quote the lines it changes (tests/scripts/readme.bats) | rebuild-1 spec-reviewer 6: a gui.md-only commit cannot pass the gate |
+| 2026-12-08 | Smoke test (`editor open`) | The row's Sends begin with a click on Files' tile, which focuses Files before its sidebar is clicked | rebuild-1 spec-reviewer 5 |

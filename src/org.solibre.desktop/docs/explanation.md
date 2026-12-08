@@ -39,7 +39,7 @@ test that an app can do these things.
 ## Why Super and not Ctrl
 
 Shortcuts of the desktop use Super (the Command key on a Mac keyboard) so that
-Ctrl stays the apps': a text field's Ctrl+A, a terminal's Ctrl+C. The display takes
+Ctrl stays the apps': a terminal's Ctrl+C. The display takes
 a Super shortcut before the focused window sees it; a Ctrl combination is never
 taken.
 
