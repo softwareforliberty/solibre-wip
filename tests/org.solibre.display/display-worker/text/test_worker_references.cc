@@ -208,6 +208,15 @@ class Window {
     (void)scene_->Frame(0, Style());
   }
 
+  // A finger scrolls the area by `dy` device pixels, which shows its bar.
+  void Scroll(int dy) {
+    scene_->OnScroll(
+        {1, solibre::display::protocol::worker::ScrollSource::kFinger, 0, dy,
+         false},
+        0);
+    (void)scene_->Frame(0, Style());
+  }
+
   // The pointer, at (`x`, `y`) device pixels, with the left button.
   void Pointer(solibre::display::protocol::worker::PointerKind kind, int x,
                int y) {
@@ -402,23 +411,27 @@ void TestTheAnimationCaseMatchesItsReference() {
   Expect(MatchesReference("animation", window.Drawn(1000 * kMs)));
 }
 
-// A text area of mono text with a tab, a line that wraps, a selection across
-// two lines, the caret and the scroll bar, at scales 1 and 2.
+// A text area of mono text with a tab, a line that wraps, a right-to-left
+// word, a control, a selection across two lines, the caret and the scroll bar,
+// at scales 1 and 2.
 void TestTheTextAreaCasesMatchTheirReferences() {
   using Kind = solibre::display::protocol::worker::PointerKind;
   std::string text =
       "Text area\n\tA tab, then a line that is long enough to wrap onto a "
-      "second visual line.\n";
+      "second visual line.\n"
+      "A word \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D and a control \x01 in it\n";
   for (int i = 1; i <= 12; ++i) {
     text += "Line " + std::to_string(i) + "\n";
   }
   for (const double scale : {1.0, 2.0}) {
-    Window window(240, 160, scale);
+    Window window(320, 200, scale);
     window.Box(0, 0, {});
-    window.TextArea(16, 16, 208, 128, text);
+    window.TextArea(16, 16, 288, 168, text);
     const auto at = [scale](int units) {
       return static_cast<int>(units * scale);
     };
+    window.Pointer(Kind::kMotion, at(30), at(50));
+    window.Scroll(at(12));
     window.Pointer(Kind::kPress, at(30), at(50));
     window.Pointer(Kind::kMotion, at(110), at(66));
     window.Pointer(Kind::kRelease, at(110), at(66));
