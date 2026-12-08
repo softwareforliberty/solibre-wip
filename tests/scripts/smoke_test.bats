@@ -324,14 +324,16 @@ count_of() {
 # (4), Files' tile (5), a double click on a row (6, 7), Back (8), a place (9),
 # Back (10), Super+N, the demo's window (11), the bar's title, an item and the
 # close button of the About window of Solibre (12, 13, 14) and of the demo
-# (15, 16, 17), Files' tile (18), Super+Q, Count (19) and the bar's title (20)
-# and its Force Quit item (21).
+# (15, 16, 17), Files' tile (18), a click on `Downloads` (19), a double click on
+# `notes.txt` (20, 21), Super+Q of Text Editor, Files' tile (22), Super+Q of
+# Files, Count (23) and the bar's title (24) and its Force Quit item (25).
 world2() {
   local n sn sq
   n="$(count_of rel2)"
   sn="$(count_of super-n)"
   sq="$(count_of super-q)"
   demo_alive=0 demo_wins=0 files_alive=0 files_wins=0 files_title=Home
+  editor_alive=0 editor_wins=0
   about="" focus=demo
   [ "${n}" -lt 2 ] || { demo_alive=1; demo_wins=1; }
   [ "${n}" -lt 3 ] || demo_wins=0
@@ -346,8 +348,11 @@ world2() {
   [ "${n}" -ne 13 ] || about="About Solibre"
   [ "${n}" -ne 16 ] || about="About Toolkit Demo"
   [ "${n}" -lt 18 ] || focus=files
-  [ "${sq}" -lt 1 ] || { files_alive=0 files_wins=0 focus=demo; }
-  [ "${n}" -lt 21 ] || { demo_alive=0 demo_wins=0; }
+  [ "${n}" -lt 19 ] || files_title=Downloads
+  [ "${n}" -lt 21 ] || { editor_alive=1 editor_wins=1 focus=editor; }
+  [ "${sq}" -lt 1 ] || { editor_alive=0 editor_wins=0 focus=files; }
+  [ "${sq}" -lt 2 ] || { files_alive=0 files_wins=0 focus=demo; }
+  [ "${n}" -lt 25 ] || { demo_alive=0 demo_wins=0; }
 }
 # What the guest prints for the core's apps record, one line a running app:
 # none before the first click of the second boot, the demo alone until it is
@@ -365,6 +370,7 @@ apps_reply() {
   else
     world2
     [ "${files_alive}" -eq 0 ] || lines+=("org.solibre.files 84 running $([ "${focus}" = files ] && echo 1 || echo 0) ${files_wins}")
+    [ "${editor_alive}" -eq 0 ] || lines+=("org.solibre.text-editor 86 running $([ "${focus}" = editor ] && echo 1 || echo 0) ${editor_wins}")
     [ "${demo_alive}" -eq 0 ] || lines+=("org.solibre.demo 83 running $([ "${focus}" = demo ] && echo 1 || echo 0) ${demo_wins}")
   fi
   [ -z "${FAKE_APPS_EXTRA:-}" ] || lines+=("${FAKE_APPS_EXTRA}")
@@ -381,6 +387,7 @@ world2_windows() {
   for ((each = 1; each <= files_wins; each++)); do
     lines+=("84 $((each + 1)) $((200 + each * 16)) $((300 + each * 16)) 1440 960 $([ "${focus}" = files ] && [ "${each}" -eq "${files_wins}" ] && echo 1 || echo 0) ok ${files_title}")
   done
+  [ "${editor_wins}" -eq 0 ] || lines+=("86 10 300 200 1280 960 1 ok notes.txt")
   [ -z "${about}" ] || lines+=("85 9 600 500 640 440 1 ok ${about}")
   printf '%s\r\n' "${lines[@]}" | head -c -2
 }
@@ -642,6 +649,14 @@ while read -r -N1 ch <&4; do
       reply "demo 83"
       ;;
     *'/core/apps; echo apps-end'$'\r') reply "$(apps_reply)" ;;
+    *'echo notes-written'$'\r') reply "${FAKE_NO_NOTES-notes-written}" ;;
+    *'echo "editor $(pidof_ text-editor)"'*$'\r') reply "editor 86" ;;
+    *'kill -STOP 86'$'\r') reply "" ;;
+    *'kill -CONT 86'$'\r') reply "" ;;
+    *'od -An -tx1 '*'echo od-end'$'\r')
+      reply "${FAKE_NOTES_BYTES-" 48 65 6c 6c 6f 0a 73 65 63 6f 6e 64 20 6c 69 6e"$'\r\n'" 65 0a 21 3f"}"$'\r\n'"od-end"
+      ;;
+    *"';text-editor: '"*$'\r') reply "${FAKE_EDITOR_FAILED:+failed$'\r\n'}checked" ;;
     *"';files: '"*$'\r') reply "${FAKE_FILES_FAILED:+failed$'\r\n'}checked" ;;
     *'kill -CONT $(pidof_ demo)'$'\r')
       echo resumed >"${FAKE_DIR}/demo-phase"
@@ -2054,7 +2069,8 @@ hotplug_trace() {
     demo-scrolled demo-resized frozen-pressed frozen-typed frozen-scrolled \
     frozen-marked frozen-menu demo-resumed killed-hover desktop-shown dock-launched \
     demo-no-windows files-home files-documents files-two focus-demo system-menu \
-    about-solibre app-menu about-demo files-quit hung-menu hung-quit; do
+    about-solibre app-menu about-demo editor-notes editor-typed editor-hung \
+    editor-saved files-quit hung-menu hung-quit; do
     [[ -s "${work}/references/${reference}.png" ]]
   done
   # Only the relative move and the helper rows compare a screen with a
@@ -2064,7 +2080,7 @@ hotplug_trace() {
   grep -q ' compare .* --only 319,199,13,20$' "${fake}/docker.log"
   # The demo's rows take two dumps as equal outside the progress box, and
   # `demo animates` compares its three.
-  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 33 ]]
+  [[ "$(grep ' compare ' "${fake}/docker.log" | grep -c 'dump.ppm /scratch/dump2.ppm --region 0,0,2560,1600 --ignore ')" -eq 37 ]]
 }
 
 # Covers: display-core R43, R58
@@ -2088,8 +2104,8 @@ hotplug_trace() {
   run scripts/smoke-test.sh
 
   local section
-  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 31 | cut -c9-)"
-  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'desktop shown' 'dock launch' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'demo frozen' 'demo resumes' 'demo freeze button' 'demo killed' 'demo relaunch' 'demo stays open' 'demo reopen' 'files launch' 'files browse' 'files new window' 'focus by window' 'system about' 'app about' 'files quit' 'hung quit' 'worker frame times' 'powers off')" ]]
+  section="$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -E '^  (PASS|FAIL)  ' | head -n 36 | cut -c9-)"
+  [[ "${section}" == "$(printf '%s\n' 'shell prompt' 'desktop shown' 'dock launch' 'frame time at scale 2' 'demo shown' 'demo hover' 'demo press' 'demo keys' 'demo typing' 'demo bar drag' 'demo bar page' 'demo scroll' 'demo resize' 'demo animates' 'demo frozen' 'demo resumes' 'demo freeze button' 'demo killed' 'demo relaunch' 'demo stays open' 'demo reopen' 'files launch' 'files browse' 'files new window' 'focus by window' 'system about' 'app about' 'editor open' 'editor typing' 'editor hung typing' 'editor save' 'editor quit' 'files quit' 'hung quit' 'worker frame times' 'powers off')" ]]
   [[ "$(sed -n '/=== smoke test: UEFI boot at scale 2 ===/,/=== smoke test: direct boot ===/p' <<<"${output}" | grep -c 'cursor follows')" -eq 0 ]]
   # The window the startup file's demo makes is read from the record
   # before the frame times are measured.
@@ -2105,7 +2121,9 @@ hotplug_trace() {
     'demo stays open:demo-no-windows' 'files launch:files-home' \
     'files browse:files-documents' 'files new window:files-two' \
     'focus by window:focus-demo' 'system about:system-menu' \
-    'app about:app-menu' 'files quit:files-quit' 'hung quit:hung-menu' \
+    'app about:app-menu' 'editor open:editor-notes' \
+    'editor typing:editor-typed' 'editor hung typing:editor-hung' \
+    'editor save:editor-saved' 'files quit:files-quit' 'hung quit:hung-menu' \
     'demo frozen:frozen-menu'; do
     row="${pair%%:*}"
     reference="${pair##*:}"
@@ -2136,6 +2154,45 @@ hotplug_trace() {
 
   FAKE_FILES_FAILED=1 run scripts/smoke-test.sh
   [[ "${output}" == *"  FAIL  files quit"* ]]
+}
+
+# Covers: text-editor R22, R41, Smoke test
+@test "editor open clicks Files' sidebar Downloads and notes.txt by files-boxes.txt in the topmost Files window" {
+  export SMOKE_UNTIL='scale2:editor open'
+  run scripts/smoke-test.sh
+
+  [[ "${output}" == *"  PASS  editor open"* ]]
+  # The topmost window is at (232, 332) units' pixels: its sidebar Downloads
+  # is at (16, 184), 304 by 56, and the row of notes.txt at (352, 136),
+  # 1072 by 56.
+  grep -qF -- "$(abs2_at 400 544)" "${fake}/qmp2.log"
+  [[ "$(grep -cF -- "$(abs2_at 1120 496)" "${fake}/qmp2.log")" -ge 1 ]]
+}
+
+# Covers: text-editor Q4, Smoke test
+@test "desktop shown fails when notes.txt cannot be written, and editor save when the file does not hold the saved text" {
+  export DESKTOP_SHOWN_SECONDS=1 DESKTOP_ROW_SECONDS=1 STEP_TIMEOUT=2
+  FAKE_NO_NOTES=not-written run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  desktop shown"* ]]
+
+  export SMOKE_UNTIL='scale2:editor save' SMOKE_POLL=0.1
+  FAKE_NOTES_BYTES=" 48 65 6c 6c 6f 0a" run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  editor save"* ]]
+  run scripts/smoke-test.sh
+  [[ "${output}" == *"  PASS  editor save"* ]]
+}
+
+# Covers: text-editor Q4, Smoke test
+@test "editor hung typing continues the stopped Text Editor whatever the screen shows, and editor quit fails when it prints a failure line" {
+  export SMOKE_UNTIL='scale2:editor hung typing' DESKTOP_ROW_SECONDS=1 STEP_TIMEOUT=2
+  FAKE_NO_MATCH=editor-hung run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  editor hung typing"* ]]
+  grep -qF 'kill -STOP 86' "${fake}/typed2"
+  grep -qF 'kill -CONT 86' "${fake}/typed2"
+
+  export SMOKE_UNTIL='scale2:editor quit'
+  FAKE_EDITOR_FAILED=1 run scripts/smoke-test.sh
+  [[ "${output}" == *"  FAIL  editor quit"* ]]
 }
 
 # Covers: scene-workers R63, toolkit-demo R5, R71
@@ -2923,9 +2980,10 @@ demo_references() {
   [[ "$(grep -cF "$(abs2_at 165 644)" "${fake}/qmp2.log")" -ge 2 ]]
   # The presses of the left button: frame time's two clicks on the card's
   # button and two on Count (the tests make fewer than ten), the press row's, typing's two clicks, the bar's drag and
-  # page, and the resize.
-  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 36 ]]
-  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 36 ]]
+  # page, the resize, and the editor's four: Files' tile, its sidebar's
+  # Downloads and the two of the double click on notes.txt.
+  [[ "$(grep -c '"type":"btn","data":{"down":true,"button":"left"' "${fake}/qmp2.log")" -eq 40 ]]
+  [[ "$(grep -c '"type":"btn","data":{"down":false,"button":"left"' "${fake}/qmp2.log")" -eq 40 ]]
 }
 
 # Covers: toolkit-demo R71
@@ -2947,7 +3005,7 @@ demo_references() {
   # frozen row's a, b and c.
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc n q " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc n down shift 1 shift slash s q q " ]]
   grep -qE '/demo-typed\.png --region 76,342,1048,255 --ignore ' "${fake}/docker.log"
 }
 
@@ -3073,7 +3131,7 @@ demo_references() {
   [[ "$(grep -cF "$(abs2_at 400 1008)" "${fake}/qmp2.log")" -ge 1 ]]
   local typed
   typed="$(grep -oE '"down":true,"key":\{"type":"qcode","data":"[a-z0-9]+"' "${fake}/qmp2.log" | sed 's/.*"data":"//; s/"//' | tr '\n' ' ')"
-  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc n q " ]]
+  [[ "${typed}" == "tab tab spc shift h e l l o left left shift x a b 1 a b c esc n down shift 1 shift slash s q q " ]]
   [[ "$(grep -c '"button":"wheel-down"' "${fake}/qmp2.log")" -eq 20 ]]
 }
 

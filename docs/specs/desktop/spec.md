@@ -926,6 +926,8 @@ toolkit-demo's Component docs say.
 
 ### Smoke test
 
+Now: text-editor R41: before boot 2's rows the smoke test writes `notes.txt` in the user's downloads, and after `app about` boot 2 has Text Editor's rows `editor open`, `editor typing`, `editor hung typing`, `editor save` and `editor quit`; every reference showing the dock shows its third tile.
+
 Boot 1's startup file is `desktop`, `test-client "One"`,
 `test-client "Two"`; its rows pass as before, their references retaken,
 its `idle core` row holds for the desktop and its worker too, and it gains
@@ -1215,3 +1217,4 @@ None.
 | 2026-12-07 | R55, Files window | `Now: text-editor R17` lines: a document row activated by a second click, a click of count 2 or Enter sends `open-document` with its path where R55 said a document does nothing; Files' folder list is the `browse/` library | text-editor R38 |
 | 2026-12-08 | Edition layout | `Now: text-editor R31` line: the edition holds Text Editor's bundle, its program, manifest and two icons | rebuild batch 7 entry 7.11: R38 |
 | 2026-12-08 | Reference cases | `Now: text-editor R40` line: `desktop scale 2` draws three tiles, and `desktop-boxes.txt` names `tile-text-editor` | rebuild batch 8 entry 8.5: R38, R40 |
+| 2026-12-08 | Smoke test | `Now: text-editor R41` line: `notes.txt` written before boot 2's rows, Text Editor's five rows after `app about`, and the dock's third tile in every reference | rebuild batch 8 entry 8.6: R38, R41 |

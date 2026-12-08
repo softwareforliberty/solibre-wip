@@ -57,6 +57,11 @@ readonly DOUBLE_CLICK_GAP="${DOUBLE_CLICK_GAP:-0.030}"
 # The place of Files' window, which `files browse` reads once.
 FILES_X=0
 FILES_Y=0
+# The document the editor rows open and what they leave in it, as `od -tx1`
+# prints the bytes: `Hello`, `second line` and `!?`, a line feed after each but
+# the last.
+readonly NOTES_PATH='/users/user/downloads/notes.txt'
+readonly NOTES_SAVED='48 65 6c 6c 6f 0a 73 65 63 6f 6e 64 20 6c 69 6e 65 0a 21 3f'
 
 #######################################
 # Read the apps record into APPS, one line a running app.
@@ -201,9 +206,24 @@ smoke::await_title() {
   done
 }
 
-# R2, R70: `desktop shown` is the bar `Solibre` and both tiles bare within 30
-# seconds, with no app running.
+#######################################
+# Write the document the editor rows open, before boot 2's rows: notes.txt in
+# the built-in user's downloads, owned by `app` (102), mode 0600, holding
+# `Hello` and `second line`, each ending in a line feed (text-editor Smoke
+# test).
+#######################################
+smoke::write_notes() {
+  local line="printf 'Hello\\nsecond line\\n' >${NOTES_PATH}"
+  line+=" && chown 102:102 ${NOTES_PATH} && chmod 600 ${NOTES_PATH}"
+  line+=' && echo notes-written'
+  step_line "${line}" && step_has_line notes-written
+}
+
+# R2, R70: `desktop shown` is the bar `Solibre` and the three tiles bare within
+# 30 seconds, with no app running. The document of the editor rows is written
+# first.
 step_desktop_shown() {
+  smoke::write_notes || return 1
   smoke::screen_matches desktop-shown "${DESKTOP_SHOWN_SECONDS}" \
     && smoke::apps && [[ -z "${APPS}" ]]
 }
@@ -397,6 +417,119 @@ step_system_about() {
 step_app_about() {
   smoke::about title-files item-about-files "About Toolkit Demo" app-menu \
     about-demo
+}
+
+#######################################
+# Read the place of the topmost window of Files: the last in the record, which
+# lists windows from the bottom to the top, titled Home, Documents or
+# Downloads.
+# Globals:
+#   FILES_X
+#   FILES_Y
+#   WINDOWS
+#######################################
+smoke::files_origin_top() {
+  local place
+  smoke::windows || return 1
+  place="$(awk -v n="${WINDOW_COLUMNS}" '{
+      name = $0
+      for (i = 1; i <= n; i++) sub(/^[^ ]+ /, "", name)
+      if (name ~ /^(Home|Documents|Downloads)$/) last = $3 " " $4
+    }
+    END { if (last == "") exit 1; print last }' <<<"${WINDOWS}")" || return 1
+  read -r FILES_X FILES_Y <<<"${place}"
+}
+
+# text-editor R22, R41, Smoke test: Files' tile focuses Files; a click on its
+# sidebar `Downloads` and a double click on `notes.txt` open the document, which
+# shows in a window titled `notes.txt` holding both lines, Text Editor running,
+# focused, with that one window, within 30 seconds.
+step_editor_open() {
+  local deadline
+  smoke::click_desktop tile-files || return 1
+  smoke::await_apps '^org\.solibre\.files [0-9]+ running 1 2$' \
+    "${DESKTOP_ROW_SECONDS}" || return 1
+  smoke::files_origin_top || return 1
+  smoke::click_files sidebar-downloads || return 1
+  smoke::await_title Downloads "${DESKTOP_ROW_SECONDS}" || return 1
+  smoke::click_files row-notes double || return 1
+  deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
+  smoke::await_apps '^org\.solibre\.text-editor [0-9]+ running 1 1$' \
+    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::desktop_matches editor-notes "$(smoke::left "${deadline}")"
+}
+
+# text-editor R5, R9, Smoke test: Super+Down moves the caret to the end of the
+# text and `!` is typed there, on a third line, and the title says ` — Edited`,
+# within 5 seconds.
+step_editor_typing() {
+  local deadline
+  smoke::super down || return 1
+  smoke::shifted 1 || return 1
+  smoke::input_done
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches editor-typed "$(smoke::left "${deadline}")"
+}
+
+# text-editor R11, Smoke test: a stopped Text Editor's window still takes `?`,
+# which shows after the `!`, within 5 seconds, before it is continued.
+step_editor_hung_typing() {
+  local pid deadline status=0
+  step_line "${PIDOF}; echo \"editor \$(pidof_ text-editor)\"" || return 1
+  pid="$(sed -En 's/^editor ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  [[ -n "${pid}" ]] || return 1
+  step_line "kill -STOP ${pid}" || return 1
+  smoke::shifted slash || status=1
+  smoke::input_done
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  ((status != 0)) \
+    || smoke::desktop_matches editor-hung "$(smoke::left "${deadline}")" \
+    || status=1
+  step_line "kill -CONT ${pid}" || status=1
+  return "${status}"
+}
+
+#######################################
+# Succeed when the document the editor rows open holds what they saved,
+# waiting up to the seconds.
+# Arguments:
+#   The seconds.
+#######################################
+smoke::await_notes_saved() {
+  local deadline=$((SECONDS + $1)) bytes
+  while :; do
+    step_line "od -An -tx1 ${NOTES_PATH}; echo od-end" || return 1
+    bytes="$(tr '\r' '\n' <<<"${SESSION_OUT}" \
+      | sed -En '/^ ?[0-9a-f]{2}( [0-9a-f]{2})*$/p' | tr -s ' \n' ' ')"
+    bytes="${bytes# }"
+    [[ "${bytes% }" != "${NOTES_SAVED}" ]] || return 0
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+# text-editor R24, Smoke test: Super+S writes the document, so the file holds
+# `Hello`, `second line` and `!?`, and the title has no ` — Edited`, within 5
+# seconds.
+step_editor_save() {
+  local deadline
+  smoke::super s || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_notes_saved "$(smoke::left "${deadline}")" \
+    && smoke::desktop_matches editor-saved "$(smoke::left "${deadline}")"
+}
+
+# text-editor R20, Smoke test: Super+Q quits Text Editor, which has no unsaved
+# edit: its window goes, it leaves the apps record and the kernel log has no
+# failure line of its own, within 5 seconds.
+step_editor_quit() {
+  local deadline
+  smoke::super q || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_no_apps '^org\.solibre\.text-editor ' \
+    "$(smoke::left "${deadline}")" \
+    && smoke::await_state notes.txt gone "$(smoke::left "${deadline}")" \
+    && smoke::no_failure_line text-editor
 }
 
 # R19, R29, R70: Files' tile focuses Files, and Super+Q quits it: both its
