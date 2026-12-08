@@ -320,6 +320,16 @@ class HeapMemory final : public toolkit::TextMemory {
   }
 };
 
+// Scrolls the area by `points` of a finger, in events of a size one can hold.
+void ScrollPoints(Rig &rig, double points) {
+  constexpr double kMostAtOnce = 1e9;
+  while (points != 0) {
+    const double now = std::clamp(points, -kMostAtOnce, kMostAtOnce);
+    rig.ScrollBy(static_cast<int>(now));
+    points -= now;
+  }
+}
+
 // Moves the caret to the middle of the text: scrolls by the distance that a
 // typed character's place in the text says is left, a few times over.
 std::size_t PlaceCaretAtMiddle(Rig &rig, std::size_t size) {
@@ -327,9 +337,9 @@ std::size_t PlaceCaretAtMiddle(Rig &rig, std::size_t size) {
   constexpr double kCloseEnough = static_cast<double>(kLongParagraph) / 4;
   double points = 0;
   double bytes = 0;
-  int step = 4000000;
+  double step = 4e6;
   for (int attempt = 0; attempt < 12; ++attempt) {
-    rig.ScrollBy(step);
+    ScrollPoints(rig, step);
     rig.ClickCentre();
     const auto at = static_cast<double>(rig.Type("x").change.start);
     if (std::abs(at - target) < kCloseEnough) {
@@ -342,7 +352,7 @@ std::size_t PlaceCaretAtMiddle(Rig &rig, std::size_t size) {
       continue;
     }
     bytes = at;
-    step = static_cast<int>((target - at) / rate);
+    step = (target - at) / rate;
   }
   std::fputs("text-area-speed: the caret did not reach the middle\n", stderr);
   std::exit(2);

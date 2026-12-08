@@ -72,6 +72,18 @@ void TestARangeOverTheLimitIsNoMemory() {
 
   Expect(body.Copy(0, 7, 6).error() == Error::kNoMemory);
   Expect(body.Copy(0, 7, 7).has_value());
+  // The limit is on the range's length, not on where it is.
+  Expect(body.Copy(4, 7, 3).has_value());
+  Expect(body.Copy(4, 7, 2).error() == Error::kNoMemory);
+}
+
+void TestACopyReservesOnlyItsRange() {
+  const AreaTextBody body = BodyOf(std::string(2000, 'x'));
+
+  const auto copy = body.Copy(1900, 1910);
+
+  Expect(copy.has_value() && copy->size() == 10);
+  Expect(copy->capacity() < 1000);
 }
 
 void TestTwoBodiesAreEqualWhenTheirBytesAre() {
@@ -92,6 +104,7 @@ int main() {
   TestARangeIsCopiedOut();
   TestARangePastTheEndOrBackwardsIsOutOfRange();
   TestARangeOverTheLimitIsNoMemory();
+  TestACopyReservesOnlyItsRange();
   TestTwoBodiesAreEqualWhenTheirBytesAre();
   return check_status();
 }

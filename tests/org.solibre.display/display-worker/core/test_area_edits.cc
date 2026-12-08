@@ -151,6 +151,34 @@ void TestTheGroupKeepsAtMost64KiBOfInsertedText() {
   Expect(taken.at(0).change.inserted.Size() == 2 * chunk.size());
 }
 
+void TestExactly64KiBOfInsertedTextIsKeptWhole() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("start");
+  TextRope text = original;
+  const std::string half(std::size_t{32} * 1024, 'q');
+  edits.Add(1, Edit(text, 5, 5, half));
+  edits.Add(2, Edit(text, text.Size(), text.Size(), half));
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 2U);
+}
+
+void TestACoveringChangeReachesTheTextAnEditRightOfTheRangeReplaced() {
+  AreaEdits edits;
+  const TextRope original = RopeOf(std::string(100, 'o'));
+  TextRope text = original;
+  const std::string first(std::size_t{40} * 1024, 'a');
+  const std::string second(std::size_t{30} * 1024, 'b');
+  edits.Add(1, Edit(text, 0, 0, first));
+  // 10 to 20 bytes past the end of what the first edit put there.
+  edits.Add(2, Edit(text, first.size() + 10, first.size() + 20, second));
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 1U);
+  // In the text before both: the first 20 bytes were replaced.
+  Expect(taken.at(0).change.start == 0U && taken.at(0).change.end == 20U);
+}
+
 void TestAnEditsAfterABarrierAreNeverMergedBeforeIt() {
   AreaEdits edits;
   const TextRope original = RopeOf("");
@@ -240,6 +268,8 @@ int main() {
   TestAGroupOf256EditsIsKeptWhole();
   TestThe257thEditMakesTheGroupOneChangeCoveringItsRange();
   TestTheGroupKeepsAtMost64KiBOfInsertedText();
+  TestExactly64KiBOfInsertedTextIsKeptWhole();
+  TestACoveringChangeReachesTheTextAnEditRightOfTheRangeReplaced();
   TestAnEditsAfterABarrierAreNeverMergedBeforeIt();
   TestCoalescingRangesLeftOfAndRightOfEachOtherAndDeletions();
   TestACoalesceThatCannotBeHeldLeavesTheGroupAndIsTriedAgain();
