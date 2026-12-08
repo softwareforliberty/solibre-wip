@@ -10,7 +10,8 @@
 harnesses=(fuzz_devices_from_core fuzz_devices_from_helper fuzz_processes_from_core
   fuzz_processes_from_helper fuzz_worker_from_core fuzz_worker_from_worker
   fuzz_app_from_app fuzz_app_from_worker fuzz_devices_open_path
-  fuzz_property_values fuzz_text_layout fuzz_parse fuzz_kdl_round_trip
+  fuzz_property_values fuzz_text_layout fuzz_text_area fuzz_document
+  fuzz_parse fuzz_kdl_round_trip
   fuzz_client_message fuzz_manifest fuzz_icon)
 
 setup() {
@@ -177,6 +178,29 @@ teardown() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"-fsanitize=address,undefined "*"libunibreak-native/prefix/lib/libunibreak.a"*"libSheenBidi.a"* ]]
+}
+
+# Covers: text-editor Q2
+@test "_fuzz-programs builds a harness over a text area in the worker's core, from a committed corpus" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.display/display-worker/fuzz/fuzz_text_area.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/core/window_scene.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/core/area_editor.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/sys/unicode.cc"* ]]
+  [[ -n "$(ls tests/org.solibre.display/fuzz/corpus/fuzz_text_area)" ]]
+}
+
+# Covers: text-editor Q2
+@test "_fuzz-programs builds a harness over the file Text Editor reads, from a committed corpus that holds text and what is not" {
+  run dry_run_fuzz
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.text-editor/fuzz/fuzz_document.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.text-editor/core/document_text.cc"* ]]
+  grep -q 'kMostBytes = std::size_t{64} \* 1024' tests/org.solibre.text-editor/fuzz/fuzz_document.cc
+  [[ -n "$(ls tests/org.solibre.text-editor/fuzz/corpus/fuzz_document)" ]]
 }
 
 # Covers: desktop Q2

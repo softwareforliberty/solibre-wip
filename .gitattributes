@@ -1,0 +1,2 @@
+# A seed is bytes to the fuzzers: a line ending in one is never converted.
+tests/*/fuzz/corpus/** -text

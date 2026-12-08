@@ -3008,6 +3008,35 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode)))
 
+    # A text area in the worker's core (text-editor Q2): up to 64 KiB of text,
+    # then keys, pointer events and scrolls, over the real libunibreak and
+    # SheenBidi and the tests' fake shaper and sample theme.
+    $(eval $(call fuzz_program,fuzz_text_area,\
+        tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_area.cc \
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
+        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/scene/*.cc \
+        src/$(DISPLAY_BUNDLE)/shared/*.cc src/$(KDL_BUNDLE)/core/*.cc) \
+        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
+        $$(NATIVE_UNICODE_LIBS),\
+        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE) -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),\
+        $(DISPLAY_BUNDLE),\
+        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h \
+        src/$(DISPLAY_BUNDLE)/drawing/*.h src/$(DISPLAY_BUNDLE)/scene/*.h \
+        src/$(DISPLAY_BUNDLE)/shared/*.h tests/$(DISPLAY_BUNDLE)/drawing/*.h \
+        tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode)))
+
+    # A file Text Editor reads (text-editor Q2): up to 64 KiB through the
+    # core's reader and writer.
+    $(eval $(call fuzz_program,fuzz_document,\
+        tests/$(TEXT_EDITOR_BUNDLE)/fuzz/fuzz_document.cc \
+        src/$(TEXT_EDITOR_BUNDLE)/core/document_text.cc,\
+        -Isrc/$(TEXT_EDITOR_BUNDLE),$(TEXT_EDITOR_BUNDLE),\
+        src/$(TEXT_EDITOR_BUNDLE)/core/document_text.h))
+
     # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
     # core's reader, over our KDL parser. Its seeds are kept by hand.
     $(eval $(call fuzz_program,fuzz_manifest,\
@@ -3033,7 +3062,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     # The harnesses, in the order they run: both goals below use this one list.
     FUZZ_HARNESSES := $(addprefix fuzz_,$(CODEC_FUZZERS)) fuzz_devices_open_path \
-        fuzz_property_values fuzz_text_layout fuzz_parse fuzz_kdl_round_trip \
+        fuzz_property_values fuzz_text_layout fuzz_text_area fuzz_document \
+        fuzz_parse fuzz_kdl_round_trip \
         fuzz_client_message fuzz_manifest fuzz_icon
     FUZZ_BUILT   ?= $(FUZZ_OBJ)/built
 
