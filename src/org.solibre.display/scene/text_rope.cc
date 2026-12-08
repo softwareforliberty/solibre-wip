@@ -597,6 +597,16 @@ TextRope::Result TextRope::FromBytes(std::string_view bytes,
 
 std::size_t TextRope::Size() const { return rope_detail::SizeOf(root_); }
 
+unsigned char TextRope::ByteAt(std::size_t index) const {
+  unsigned char byte = 0;
+  if (index < Size()) {
+    ForEachChunk(index, index + 1, [&byte](std::string_view piece) {
+      byte = static_cast<unsigned char>(piece.front());
+    });
+  }
+  return byte;
+}
+
 std::size_t TextRope::Breaks() const {
   return root_.Empty() ? 0 : root_.Get()->breaks;
 }

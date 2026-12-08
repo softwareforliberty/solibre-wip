@@ -182,6 +182,19 @@ void TestATextCopiedInHoldsItsBytesInChunksThatStartAtCharacters() {
   });
 }
 
+void TestAByteIsReadWhereverItLiesAcrossTheChunks() {
+  CountingAllocator allocator;
+  const std::string bytes = Prose(3 * kChunk + 12345, 2);
+  const TextRope text = Made(bytes, allocator);
+
+  for (std::size_t at = 0; at < bytes.size(); at += 997) {
+    Expect(text.ByteAt(at) == static_cast<unsigned char>(bytes.at(at)));
+  }
+  Expect(text.ByteAt(bytes.size() - 1) ==
+         static_cast<unsigned char>(bytes.back()));
+  Expect(text.ByteAt(bytes.size()) == 0);
+}
+
 void TestNothingCopiedInIsTheEmptyText() {
   CountingAllocator allocator;
 
@@ -748,6 +761,7 @@ void TestARangeInsideALeafGivesTheBytesBetweenItsEnds() {
 int main() {
   TestTheEmptyTextHoldsNothing();
   TestATextCopiedInHoldsItsBytesInChunksThatStartAtCharacters();
+  TestAByteIsReadWhereverItLiesAcrossTheChunks();
   TestNothingCopiedInIsTheEmptyText();
   TestAReplacementAtEveryPlaceIsTheStringsAndLeavesTheTextAsItWas();
   TestReplacementsAcrossChunksAreTheStrings();

@@ -130,6 +130,9 @@ class TextRope {
       std::size_t start, std::size_t end,
       RopeAllocator &allocator = DefaultRopeAllocator()) const;
 
+  /// The byte at `index`, or 0 at or past the end; it copies nothing.
+  [[nodiscard]] unsigned char ByteAt(std::size_t index) const;
+
   /// Calls `visit(std::string_view)` for each chunk's part inside
   /// `[start, end)`, in order, none of them empty.
   template <typename Visit>

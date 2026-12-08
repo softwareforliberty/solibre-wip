@@ -61,6 +61,39 @@ bool IsContinuation(unsigned char byte) {
   return (byte & kContinuationMask) == kContinuationBits;
 }
 
+// The first character start at or after `from` in the paragraph of `length`
+// bytes at `start`.
+std::size_t FirstCharacterStart(const scene::TextRope &text, std::size_t start,
+                                std::size_t length, std::size_t from) {
+  while (from < length && IsContinuation(text.ByteAt(start + from))) {
+    ++from;
+  }
+  return from;
+}
+
+// The paragraph offset after the first line break opportunity at or after
+// `grid` in `bytes`, which are the paragraph's from `from` on. The paragraph's
+// end is no opportunity; one near the end of a window that isn't the
+// paragraph's last may not stand.
+std::optional<std::size_t> AnchorInWindow(UnicodeText &unicode,
+                                          const std::string &bytes,
+                                          std::size_t from, std::size_t grid,
+                                          bool whole) {
+  std::vector<LineBreak> breaks = unicode.LineBreaks(bytes);
+  breaks.resize(bytes.size(), LineBreak::kNone);
+  std::size_t limit = bytes.size() - 1;
+  if (!whole) {
+    limit = bytes.size() > kLookAhead ? bytes.size() - kLookAhead : 0;
+  }
+  for (std::size_t i = grid - from - 1; i < limit; ++i) {
+    if (breaks.at(i) != LineBreak::kNone &&
+        !IsAreaControlByte(static_cast<unsigned char>(bytes.at(i)))) {
+      return from + i + 1;
+    }
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 AreaLayout::AreaLayout(TextLayouter &layouter, UnicodeText &unicode,
@@ -165,31 +198,14 @@ std::optional<std::size_t> AreaLayout::AnchorOf(const scene::TextRope &text,
   }
   const std::size_t grid = multiple * kGrid;
   // The first character start at or after 64 bytes before the multiple.
-  std::size_t from = grid - kScanBack;
-  while (from < length && IsContinuation(static_cast<unsigned char>(
-                              Copy(text, start + from, start + from + 1)[0]))) {
-    ++from;
-  }
+  const std::size_t from =
+      FirstCharacterStart(text, start, length, grid - kScanBack);
   std::optional<std::size_t> anchor;
   for (std::size_t window = kFirstWindow;; window *= 2) {
     const std::size_t to = std::min(length, from + window);
-    const std::string bytes = Copy(text, start + from, start + to);
-    std::vector<LineBreak> breaks = unicode_->LineBreaks(bytes);
-    breaks.resize(bytes.size(), LineBreak::kNone);
     const bool whole = to == length;
-    // The paragraph's end is no opportunity; an opportunity near the end of
-    // a window that isn't the paragraph's may not stand.
-    std::size_t limit = bytes.size() - 1;
-    if (!whole) {
-      limit = bytes.size() > kLookAhead ? bytes.size() - kLookAhead : 0;
-    }
-    for (std::size_t i = grid - from - 1; i < limit; ++i) {
-      if (breaks.at(i) != LineBreak::kNone &&
-          !IsAreaControlByte(static_cast<unsigned char>(bytes.at(i)))) {
-        anchor = from + i + 1;
-        break;
-      }
-    }
+    anchor = AnchorInWindow(*unicode_, Copy(text, start + from, start + to),
+                            from, grid, whole);
     if (anchor || whole) {
       break;
     }
