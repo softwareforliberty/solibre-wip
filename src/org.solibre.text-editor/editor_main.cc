@@ -180,7 +180,9 @@ Effects EditorMain::ShowDocument(const Effect &effect) {
   if (opened == DocumentWindow::Opened::kNoMemory) {
     return state_.TextRefused(doc);
   }
-  failed_ = true;
+  // Only the untitled window of a start that opens nothing ends the run
+  // (R22): a document's refused window leaves Text Editor going.
+  failed_ = failed_ || !read_;
   return state_.Gone(doc);
 }
 

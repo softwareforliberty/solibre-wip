@@ -79,5 +79,5 @@ A press puts the caret there, two presses select a word and three a paragraph.
 | Text | Then |
 | --- | --- |
 | `text-editor: cannot connect to the display` | exit 1 |
-| `text-editor: cannot make the window` | exit 1 |
+| `text-editor: cannot make the window`, the untitled window refused at a start that opens no document | exit 1 |
 | `text-editor: <cause>` | exit 1, after the loop ends |

@@ -554,7 +554,7 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 | --- | --- | --- |
 | core | `display-core: no app opens <path>`, `<path>`'s control and C1 bytes written as gui-toolchain's `\xNN` (as toolkit-demo's problem lines quote app text) | drops the request |
 | text-editor | `text-editor: cannot connect to the display` | exit 1 |
-| text-editor | `text-editor: cannot make the window` | exit 1 |
+| text-editor | `text-editor: cannot make the window`, when the display refuses the untitled window of a start that opens no document (R19); a refused document window ends nothing (R22) | exit 1 |
 | text-editor | `text-editor: <cause>` (`Application::LastFailure()`, such as `out of memory`, R12) | exit 1, after `Run` |
 
 ### Edition layout
@@ -668,6 +668,10 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
 - Unattended decision: printable text typed with Super or Alt held (not
   AltGr) is not inserted, as with Control, and goes to the app. Not chosen:
   inserting it, which types `e` for Alt+E where a Mac types an accent.
+- Unattended decision: a document window the display refuses, at start or
+  later, shows nothing and Text Editor carries on (R22); only the untitled
+  window of a start that opens nothing ends the run. Not chosen: ending the
+  run for any refused window, which loses the documents already open.
 - Unattended decision: a window's first focus goes to the first field or text
   area in tree order (R4), so the document window's area has it when the
   window is shown. Not chosen: the first field only, which leaves the area
@@ -729,3 +733,4 @@ None.
 | 2026-12-08 | R5, R42 | Printable text typed with Super or Alt held is not inserted, in an area or a field, and a tab in a right-to-left visual line is measured in logical order (both were assumptions without rows). Alt+E types no `e`, which changes toolkit-demo R26 and R30: its `Now:` line says text typed with Super or Alt goes to the app | rebuild-1 spec-reviewer 4 |
 | 2026-12-08 | R1 | The first commit after the spec and design changes gui.md and the tests that quote the lines it changes (tests/scripts/readme.bats) | rebuild-1 spec-reviewer 6: a gui.md-only commit cannot pass the gate |
 | 2026-12-08 | Smoke test (`editor open`) | The row's Sends begin with a click on Files' tile, which focuses Files before its sidebar is clicked | rebuild-1 spec-reviewer 5 |
+| 2026-12-08 | R22, Messages | `cannot make the window` is only for the untitled window at a start that opens nothing; a document window the display refuses, at start or later, shows nothing and Text Editor carries on | rebuild-1 spec-reviewer 4: a refused window for an `open` delivered during Start ended the run, against R22. Unattended decision: carry on without a line; not chosen: a Messages line for each refused document, which has nobody to read it |

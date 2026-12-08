@@ -175,6 +175,33 @@ void TestItStartsWithNoWindowWhenStartedToOpen() {
   Expect(Titles(rig).empty());
 }
 
+// Makes windows until the display's limit refuses one.
+void FillWindows(Rig &rig) {
+  while (rig.joined.application.CreateWindow("w", {640, 480}, {320, 200}, true)
+             .has_value()) {
+  }
+}
+
+// Covers: text-editor R19, R22, Messages: a refused untitled window at a start
+// fails it; a refused document window doesn't, and Text Editor carries on.
+void TestOnlyARefusedUntitledWindowFailsTheStart() {
+  Rig untitled;
+  FillWindows(untitled);
+  Expect(!untitled.editor.Start(false));
+
+  Rig rig;
+  rig.files.Put(kNotes, "a\n");
+  Expect(rig.editor.Start(true));
+  rig.Loop().Then([&rig] {
+    FillWindows(rig);
+    Open(rig, kNotes);
+  });
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.files.reads == std::vector<std::string>{kNotes});
+}
+
 // Covers: text-editor R19: `reopen` opens an untitled window, the next number.
 void TestReopenOpensAnotherUntitledWindow() {
   Rig rig;
@@ -388,6 +415,7 @@ void TestAQuitWithNothingEditedQuits() {
 int main() {
   TestItStartsWithOneUntitledWindowAndTheFileMenu();
   TestItStartsWithNoWindowWhenStartedToOpen();
+  TestOnlyARefusedUntitledWindowFailsTheStart();
   TestReopenOpensAnotherUntitledWindow();
   TestAnOpenShowsADocumentWindowTitledByItsFile();
   TestAFileThatCantBeOpenedShowsItsAlert();
