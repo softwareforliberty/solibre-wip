@@ -414,6 +414,22 @@ void TestKeptEditsPast256AreSentAsOneCoveringChange() {
   Expect(full.output.Log().back() == Edited(300, 299, 299, "x"));
 }
 
+// Covers: text-editor R9, Limits: a message that only replaces an older one
+// is no barrier between the edits around it, so edits made while a list or
+// field changes are still coalesced and the kept groups stay few.
+void TestAMessageThatReplacesAnotherIsNoBarrierBetweenEdits() {
+  FullConnection full;
+  Area area;
+  for (std::uint32_t serial = 1; serial <= 300; ++serial) {
+    full.outbox.SendAreaEdit(1, 5, serial, area.Append("x"));
+    full.outbox.Send(app::Edited{1, 6, serial, "f"});
+  }
+  full.GiveRoomAndWrite();
+  Expect(full.output.Count("app area-edited") == 44U);
+  Expect(full.output.Count("app edited") == 1U);
+  Expect(full.output.Log().back() == "app edited 1 6 serial 300 f");
+}
+
 // Covers: text-editor R9: text over 8,192 bytes goes in a sealed memfd made as
 // the message is sent, and closed after.
 void TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend() {
@@ -532,6 +548,7 @@ int main() {
   TestTheNewestAnswerOfAnAreaIsKeptInPlaceAndIsABarrier();
   TestNothingGoesAheadOfAKeptAreaEdit();
   TestKeptEditsPast256AreSentAsOneCoveringChange();
+  TestAMessageThatReplacesAnotherIsNoBarrierBetweenEdits();
   TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend();
   TestARefusedSendKeepsTheChangeAndSealsAgainWhenSentAgain();
   TestAFailedSealWaitsForADeadlineThatDoublesToOneSecond();

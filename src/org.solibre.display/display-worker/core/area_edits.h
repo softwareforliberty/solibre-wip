@@ -40,6 +40,10 @@ class AreaEdits {
   /// new group.
   void Barrier() { open_ = false; }
 
+  /// The group after the `index`th is joined to it, as the message between
+  /// them is gone: its edits follow that group's, coalesced past the limits.
+  void Join(std::size_t index);
+
   /// The oldest edit kept, or none.
   [[nodiscard]] const KeptEdit *Front() const;
 

@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -176,14 +178,36 @@ void AppOutbox::Barrier() {
   }
 }
 
+void AppOutbox::JoinEdits() {
+  std::map<AreaKey, std::size_t> before;
+  for (auto entry = queue_.begin(); entry != queue_.end();) {
+    if (entry->kind != Entry::Kind::kEdits) {
+      ++entry;
+      continue;
+    }
+    const auto next = std::next(entry);
+    if (next != queue_.end() && next->kind == Entry::Kind::kEdits &&
+        next->area == entry->area) {
+      areas_.at(entry->area).Join(before[entry->area]);
+      queue_.erase(next);
+      continue;
+    }
+    ++before[entry->area];
+    ++entry;
+  }
+}
+
 void AppOutbox::Keep(const app::FromWorker &message) {
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
-  std::erase_if(queue_, [&](const Entry &older) {
+  const std::size_t replaced = std::erase_if(queue_, [&](const Entry &older) {
     return older.kind == Entry::Kind::kMessage &&
            (starts_set ? InFocusedSet(*older.message)
                        : Same(*older.message, message));
   });
+  if (replaced > 0) {
+    JoinEdits();
+  }
   if (auto copy = CopyOf(message)) {
     queue_.push_back({Entry::Kind::kMessage, std::move(copy), {}});
     Barrier();

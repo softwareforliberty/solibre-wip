@@ -111,6 +111,9 @@ class AppOutbox {
   void Keep(const protocol::app::FromWorker &message);
   /// Ends every area's group of edits: what is kept next goes after them.
   void Barrier();
+  /// Joins the groups of an area's edits that no message is between any
+  /// more, as the one that was is replaced.
+  void JoinEdits();
   [[nodiscard]] Sent SendEdit(const AreaKey &area, std::uint32_t serial,
                               const AreaChange &change);
   void KeepEdit(const AreaKey &area, std::uint32_t serial,

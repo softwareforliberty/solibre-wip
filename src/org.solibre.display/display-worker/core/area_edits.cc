@@ -29,6 +29,22 @@ bool AreaEdits::Add(std::uint32_t serial, AreaChange change) {
   return begins;
 }
 
+void AreaEdits::Join(std::size_t index) {
+  if (index + 1 >= groups_.size()) {
+    return;
+  }
+  Group &into = groups_.at(index);
+  Group &next = groups_.at(index + 1);
+  into.bytes += next.bytes;
+  std::ranges::move(next.edits, std::back_inserter(into.edits));
+  groups_.erase(groups_.begin() + static_cast<std::ptrdiff_t>(index) + 1);
+  Group &joined = groups_.at(index);
+  if (joined.edits.size() > scene::kMaxPendingAreaEdits ||
+      joined.bytes > scene::kMaxPendingAreaEditBytes) {
+    Coalesce(joined);
+  }
+}
+
 const KeptEdit *AreaEdits::Front() const {
   return groups_.empty() ? nullptr : &groups_.front().edits.front();
 }
