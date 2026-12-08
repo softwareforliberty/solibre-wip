@@ -1,12 +1,14 @@
 // The audit's measurement of a text area at the sizes text-editor Q3 names: a
 // text area at scale 2, 640 units wide, holding 128 MiB of wrapped prose in
 // paragraphs of at most 4 KiB but for a 1 MiB paragraph at its middle, and then
-// 128 MiB of short lines. For each text it times, through the worker's core as
-// the worker drives it, the first frame after the `set-area-text` (on the
-// native `IsText` path and with the scalar path's check in its place), each of
-// 200 keys typed at the text's middle and a Super+Down and a Super+Up, and the
-// toolkit's copy applying each of those 200 `area-edited`. Every figure is
-// printed; one over its target fails the run.
+// 128 MiB of short lines. The text is in a sealed memfd that the worker maps,
+// as it does, and the area is drawn in the shipped theme's mono font, shaped
+// by HarfBuzz with the real Unicode edge, every frame rasterised. For each text
+// it times, through the worker's core as the worker drives it, the first frame
+// after the `set-area-text` (on the native `IsText` path and with the scalar
+// path's check in its place), each of 200 keys typed at the text's middle and a
+// Super+Down and a Super+Up, and the toolkit's copy applying each of those 200
+// `area-edited`. Every figure is printed; one over its target fails the run.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -27,6 +29,8 @@
 
 #include "../display-worker/core/placed.h"
 #include "../drawing/fixtures.h"
+#include "../render/reference.h"
+#include "../text/font_files.h"
 #include "core/area_copy.h"
 #include "core/area_editor.h"
 #include "core/keysyms.h"
@@ -39,10 +43,13 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "render/cpu_renderer.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
+#include "shared/sealed.h"
 #include "solibre/toolkit/error.h"
 #include "sys/unicode.h"
+#include "text/fonts.h"
 
 // The sizes and targets are the spec's Q3.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -55,6 +62,8 @@ namespace scene = solibre::display::scene;
 namespace toolkit = solibre::toolkit::detail;
 using Clock = std::chrono::steady_clock;
 using solibre::display::testing::Added;
+using solibre::display::testing::Image;
+using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::Placed;
 
 constexpr std::size_t kMiB = std::size_t{1} << 20;
@@ -160,15 +169,43 @@ void Check(bool holds) {
   }
 }
 
-// The worker's core around one text area, driven as the worker drives it.
+// `text` in a memfd sealed against writing and mapped read-only, as the worker
+// maps a `set-area-text`'s memory; the heap copy is not kept.
+solibre::display::MappedText Sealed(const std::string &text) {
+  auto descriptor = solibre::display::SealText(text);
+  Check(descriptor.has_value());
+  auto mapping = solibre::display::MapSealed(
+      descriptor->Get(), text.size(), solibre::display::Protection::kRead,
+      solibre::display::kSealWrite);
+  Check(mapping.has_value());
+  // The mapping's bytes are the text's.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const std::string_view bytes(reinterpret_cast<const char *>(mapping->Data()),
+                               mapping->Size());
+  return {
+      std::make_shared<const solibre::display::Mapping>(*std::move(mapping)),
+      bytes};
+}
+
+// The shipped theme's fonts, read from the vendored files, at `scale`.
+solibre::display::Fonts LoadFonts(const solibre::display::Theme &theme,
+                                  MemoryFonts &files) {
+  auto fonts = solibre::display::Fonts::Load(theme, kScale, files);
+  Check(fonts.has_value());
+  return *std::move(fonts);
+}
+
+// The worker's core around one text area, driven as the worker drives it, in
+// the shipped theme's fonts with every frame rasterised.
 class Rig {
  public:
-  explicit Rig(const std::shared_ptr<const std::string> &text)
-      : text_(text),
-        trees_(kWindow),
-        shaper_(kScale),
-        layouter_(shaper_, unicode_, kScale),
-        theme_(solibre::display::testing::SampleTheme()),
+  explicit Rig(solibre::display::MappedText text)
+      : text_(std::move(text)),
+        trees_(kScale),
+        theme_(solibre::display::testing::ShippedTheme()),
+        files_(MemoryFonts::Vendored(theme_)),
+        fonts_(LoadFonts(theme_, files_)),
+        layouter_(fonts_, unicode_, kScale),
         styling_{&theme_, &layouter_, &unicode_} {
     Check(trees_
               .Apply(app::CreateWindow{kWindow, "t", kWindowWidth,
@@ -177,7 +214,7 @@ class Rig {
     Check(trees_.Apply(Added(kArea, app::NodeKind::kTextArea)).has_value());
     auto area = Placed<app::SetTextArea>(kArea, kAreaOrigin, kAreaOrigin,
                                          kAreaWidth, kAreaHeight);
-    area.font = "font.body";
+    area.font = "font.mono";
     area.colour = "text.body";
     area.enabled = true;
     Check(trees_.Apply(area).has_value());
@@ -196,11 +233,7 @@ class Rig {
     app::SetAreaText set;
     set.window = kWindow;
     set.node = kArea;
-    Check(trees_
-              .Apply(
-                  std::move(set), {},
-                  solibre::display::MappedText{text_, std::string_view(*text_)})
-              .has_value());
+    Check(trees_.Apply(std::move(set), {}, text_).has_value());
     const solibre::display::CommitResult result = trees_.Commit();
     const solibre::display::ChangedWindow none;
     scene_->OnCommit(trees_.Committed(kWindow)->tree,
@@ -268,10 +301,16 @@ class Rig {
         now_, styling_);
   }
 
+  // Draws the damaged part of the window and rasterises it.
   void Draw(const solibre::display::Region &damage) {
     solibre::display::DrawList list;
     scene_->Draw(list, damage);
-    drawn_ += list.size();
+    if (!image_) {
+      const auto &content = scene_->Shown().content;
+      image_.emplace(content.width, content.height, 0);
+    }
+    solibre::display::PixelTarget target = image_->Target();
+    renderer_.Render(list, damage, target);
   }
 
   // Writes the edits the scene made into the trees, as the worker does, then
@@ -289,16 +328,18 @@ class Rig {
     return made;
   }
 
-  std::shared_ptr<const std::string> text_;
+  solibre::display::MappedText text_;
   solibre::display::SceneTrees trees_;
-  solibre::display::testing::FakeShaper shaper_;
+  solibre::display::Theme theme_;
+  MemoryFonts files_;
+  solibre::display::Fonts fonts_;
   solibre::display::Unicode unicode_;
   solibre::display::TextLayouter layouter_;
-  solibre::display::Theme theme_;
   solibre::display::Styling styling_;
+  solibre::display::CpuRenderer renderer_;
+  std::optional<Image> image_;
   std::unique_ptr<solibre::display::WindowScene> scene_;
   std::int64_t now_ = 1000;
-  std::size_t drawn_ = 0;
 };
 
 // Memory the toolkit's copy seals and maps, from the heap.
@@ -366,9 +407,9 @@ struct Figures {
   double apply_p95 = 0;
 };
 
-Figures Measure(const std::shared_ptr<const std::string> &text) {
+Figures Measure(const solibre::display::MappedText &text) {
   Figures figures;
-  const std::string_view bytes(*text);
+  const std::string_view bytes = text.bytes;
   const auto timed = [&bytes](auto check) {
     const auto begin = Clock::now();
     if (!check(bytes)) {
@@ -388,8 +429,8 @@ Figures Measure(const std::shared_ptr<const std::string> &text) {
   std::println("  IsText of the text: scalar {:.1f} ms, native {:.1f} ms",
                scalar_check, native_check);
 
-  const std::size_t caret = PlaceCaretAtMiddle(rig, text->size());
-  std::println("  caret at byte {} of {}", caret, text->size());
+  const std::size_t caret = PlaceCaretAtMiddle(rig, bytes.size());
+  std::println("  caret at byte {} of {}", caret, bytes.size());
   std::vector<double> keys;
   std::vector<double> applies;
   toolkit::AreaCopy copy;
@@ -444,8 +485,7 @@ int main() {
       {{"prose", Prose}, {"short lines", ShortLines}}};
   for (const auto &entry : kTexts) {
     std::println("text-area-speed: {}", entry.name);
-    const auto text = std::make_shared<const std::string>(entry.make());
-    const Figures figures = Measure(text);
+    const Figures figures = Measure(Sealed(entry.make()));
     failed |= Report(entry.name, "first frame (native IsText)",
                      figures.first_native, kFirstFrameLimitMs);
     failed |= Report(entry.name, "first frame (scalar IsText)",

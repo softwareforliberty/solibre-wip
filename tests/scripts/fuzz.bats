@@ -207,9 +207,12 @@ teardown() {
 @test "_text-area-speed builds the measurement optimised and unsanitised over the worker's core and the toolkit's copy, then runs it" {
   run make -n -C "${work}" -o build/obj/stamps/libcxx-native \
     -o build/obj/stamps/libunibreak-native -o build/obj/stamps/sheenbidi-native \
+    -o build/obj/stamps/freetype-native -o build/obj/stamps/harfbuzz-native \
     -o build/obj/settings/native-cxx.cfg _text-area-speed
 
   [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"src/org.solibre.display/text/fonts.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/render/cpu_renderer.cc"* ]]
   [[ "${output}" == *"tests/org.solibre.display/speed/text_area_speed.cc"* ]]
   [[ "${output}" == *"src/org.solibre.display/display-worker/core/window_scene.cc"* ]]
   [[ "${output}" == *"src/org.solibre.toolkit/core/area_copy.cc"* ]]

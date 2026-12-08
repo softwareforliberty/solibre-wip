@@ -3077,7 +3077,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     SPEED_OBJ     := $(OBJ)/speed
     SPEED_SOURCES  = $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
         src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/scene/*.cc \
-        src/$(DISPLAY_BUNDLE)/shared/*.cc src/$(KDL_BUNDLE)/core/*.cc) \
+        src/$(DISPLAY_BUNDLE)/shared/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc \
+        src/$(DISPLAY_BUNDLE)/render/*.cc src/$(KDL_BUNDLE)/core/*.cc) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
         src/$(TOOLKIT_BUNDLE)/core/area_copy.cc \
@@ -3086,18 +3087,22 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     SPEED_UNITS    = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SPEED_SOURCES))
     SPEED_HEADERS  = $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h \
         src/$(DISPLAY_BUNDLE)/drawing/*.h src/$(DISPLAY_BUNDLE)/scene/*.h \
-        src/$(DISPLAY_BUNDLE)/shared/*.h src/$(TOOLKIT_BUNDLE)/core/*.h \
-        tests/$(DISPLAY_BUNDLE)/drawing/*.h \
+        src/$(DISPLAY_BUNDLE)/shared/*.h src/$(DISPLAY_BUNDLE)/text/*.h \
+        src/$(DISPLAY_BUNDLE)/render/*.h src/$(TOOLKIT_BUNDLE)/core/*.h \
+        tests/$(DISPLAY_BUNDLE)/drawing/*.h tests/$(DISPLAY_BUNDLE)/text/*.h \
+        tests/$(DISPLAY_BUNDLE)/render/*.h tests/support/check.h \
         tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
-        $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode)
+        $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode) \
+        $(CXX_DEPS_display-text)
     # The toolkit's folder is searched before the worker's: the program names
     # core/area_copy.h and core/scene_tree.h, which are in one each.
     SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 -g -DNDEBUG -Isrc/$(SERVICE_KIT_BUNDLE) \
         -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE) \
         -Isrc/$(TOOLKIT_BUNDLE)/include -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES)
+        -Isrc/$(KDL_BUNDLE) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
+        $(NATIVE_TEXT_INCLUDES)
 
     $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
 	$(unit_compile) $(TEST_CXX) $(SPEED_FLAGS) -c -o $(@:.key=.o) $<
@@ -3108,7 +3113,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(call stamped,speed-text-area-speed).key: $(SPEED_UNITS) \
         $(call missing,$(SPEED_OBJ)/text-area-speed)
 	$(call program_link,$@,$(SPEED_OBJ)/text-area-speed) $(TEST_CXX) $(SPEED_FLAGS) \
-		$(SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(TEST_CXX_LINK)
+		$(SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
 
     .PHONY: _text-area-speed
     _text-area-speed: $(call stamped,speed-text-area-speed).key
