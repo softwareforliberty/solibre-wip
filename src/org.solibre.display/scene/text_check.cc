@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 #if defined(__aarch64__)
@@ -126,6 +127,73 @@ constexpr Table kSecondHigh = {
 constexpr Table kIncomplete = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
                                0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF0, 0xE0, 0xC0};
 
+// The leads of two-, three- and four-byte sequences: C0 and C1 would be
+// overlong, and nothing above F4 is a code point.
+constexpr std::uint32_t kSecondLead = 0xC2;
+constexpr std::uint32_t kLastSecondLead = 0xDF;
+constexpr std::uint32_t kLastThirdLead = 0xEF;
+constexpr std::uint32_t kLastFourthLead = 0xF4;
+// The bits of a lead that belong to the code point, by the sequence's length.
+constexpr std::uint32_t kTwoLeadBits = 0x1F;
+constexpr std::uint32_t kThreeLeadBits = 0x0F;
+constexpr std::uint32_t kFourLeadBits = 0x07;
+// The least code point a sequence of each length may hold, or it is overlong.
+constexpr std::uint32_t kLeastOfTwo = 0x80;
+constexpr std::uint32_t kLeastOfThree = 0x800;
+constexpr std::uint32_t kLeastOfFour = 0x10000;
+constexpr std::uint32_t kLastCodePoint = 0x10FFFF;
+constexpr std::uint32_t kFirstSurrogate = 0xD800;
+constexpr std::uint32_t kLastSurrogate = 0xDFFF;
+// A continuation byte is 10xxxxxx and carries 6 bits.
+constexpr std::uint32_t kContinuationMask = 0xC0;
+constexpr std::uint32_t kContinuationBits = 0x80;
+constexpr std::uint32_t kContinuationValue = 0x3F;
+constexpr std::uint32_t kContinuationShift = 6;
+
+/// What a lead byte says of its sequence: the continuation bytes that follow
+/// it, the code point's bits it holds and the least code point it may make.
+struct Sequence {
+  std::size_t extra;
+  std::uint32_t code;
+  std::uint32_t lowest;
+};
+
+/// The sequence a lead byte starts, or none when it starts no well-formed one.
+std::optional<Sequence> SequenceOf(std::uint32_t lead) {
+  if (lead >= kSecondLead && lead <= kLastSecondLead) {
+    return Sequence{1, lead & kTwoLeadBits, kLeastOfTwo};
+  }
+  if (lead >= kThirdLead && lead <= kLastThirdLead) {
+    return Sequence{2, lead & kThreeLeadBits, kLeastOfThree};
+  }
+  if (lead >= kFourthLead && lead <= kLastFourthLead) {
+    return Sequence{3, lead & kFourLeadBits, kLeastOfFour};
+  }
+  return std::nullopt;
+}
+
+/// The code point of the sequence at `data`, whose continuation bytes follow
+/// its lead; none when one isn't a continuation byte.
+std::optional<std::uint32_t> DecodeContinuations(const std::uint8_t *data,
+                                                 const Sequence &sequence) {
+  std::uint32_t code = sequence.code;
+  for (std::size_t next = 1; next <= sequence.extra; ++next) {
+    const std::uint32_t byte = data[next];
+    if ((byte & kContinuationMask) != kContinuationBits) {
+      return std::nullopt;
+    }
+    code = (code << kContinuationShift) | (byte & kContinuationValue);
+  }
+  return code;
+}
+
+/// Whether `code`, made by a sequence that may not make less than `lowest`, is
+/// a scalar value: not overlong, not past U+10FFFF, not a surrogate.
+bool IsScalarValue(std::uint32_t code, std::uint32_t lowest) {
+  return code >= lowest && code <= kLastCodePoint &&
+         (code < kFirstSurrogate || code > kLastSurrogate);
+}
+
 /// Whether the bytes are a text, a byte at a time, by the standard's table of
 /// well-formed sequences read as code point ranges.
 bool Scalar(const std::uint8_t *data, std::size_t size) {
@@ -139,39 +207,16 @@ bool Scalar(const std::uint8_t *data, std::size_t size) {
       ++at;
       continue;
     }
-    std::size_t extra = 0;
-    std::uint32_t code = 0;
-    std::uint32_t lowest = 0;
-    if (lead >= 0xC2 && lead <= 0xDF) {
-      extra = 1;
-      code = lead & 0x1FU;
-      lowest = 0x80;
-    } else if (lead >= kThirdLead && lead <= 0xEF) {
-      extra = 2;
-      code = lead & 0x0FU;
-      lowest = 0x800;
-    } else if (lead >= kFourthLead && lead <= 0xF4) {
-      extra = 3;
-      code = lead & 0x07U;
-      lowest = 0x10000;
-    } else {
+    const std::optional<Sequence> sequence = SequenceOf(lead);
+    if (!sequence || size - at <= sequence->extra) {
       return false;
     }
-    if (size - at <= extra) {
+    const std::optional<std::uint32_t> code =
+        DecodeContinuations(data + at, *sequence);
+    if (!code || !IsScalarValue(*code, sequence->lowest)) {
       return false;
     }
-    for (std::size_t next = 1; next <= extra; ++next) {
-      const std::uint32_t byte = data[at + next];
-      if ((byte & 0xC0U) != 0x80U) {
-        return false;
-      }
-      code = (code << 6U) | (byte & 0x3FU);
-    }
-    if (code < lowest || code > 0x10FFFF ||
-        (code >= 0xD800 && code <= 0xDFFF)) {
-      return false;
-    }
-    at += extra + 1;
+    at += sequence->extra + 1;
   }
   return true;
 }
