@@ -387,12 +387,22 @@ setup() {
   grep -qF 'tools/protogen/' README.md
 }
 
+# Covers: text-editor R34, R35
+@test "the README says how to open and edit a text file" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *"To open a text file, double click it in Files"* ]]
+  [[ "${text}" == *"Super+S saves it"* ]]
+  [[ "${text}" == *"a file that is not UTF-8 text is not opened"* ]]
+}
+
 # Covers: desktop R63
 @test "the README says how to launch the apps, what Command is, when it reaches Solibre and what Cmd+Q does" {
   local text
   text="$(tr '\n' ' ' <README.md | tr -s ' ')"
 
-  [[ "${text}" == *"a dock along the bottom with a tile for Files and for Toolkit Demo"* ]]
+  [[ "${text}" == *"a dock along the bottom with a tile for Files, for Text Editor and for Toolkit Demo"* ]]
   [[ "${text}" == *"Click a tile to start the app"* ]]
   [[ "${text}" == *"On a Mac, Command is Super"* ]]
   [[ "${text}" == *"only once the pointer is in QEMU's window or has clicked in it"* ]]

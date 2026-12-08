@@ -23,6 +23,21 @@ starts the desktop, at most once. A `test-client "<title>"` node (1 to 64 bytes)
 starts the test client; at most 8 nodes in all. Anything else makes the file invalid
 and prints `display-core: <file>: invalid startup file`.
 
+## Make an app open text files
+
+Add `opens="text"` to the `app` node of its manifest, then call
+`Application::OnOpen` with a handler that opens the path it is given. An
+`open` that arrives before the handler is set, up to 8, is given when it is
+set; `Application::StartedToOpen()` says the app was started to open one, so it
+need not show an empty window first. Files sends the open when a document row
+is activated, with a second click, a double click or Enter.
+
+## Show text that can be edited
+
+Use a `TextArea` of the toolkit: `SetText` gives it text, `Text()` reads the
+toolkit's copy, which follows each edit the worker reports before `OnEdited`
+is called. Do not edit the text yourself; the worker does it as the user types.
+
 ## Set the scale or the keyboard
 
 In `/library/settings/machine/org.solibre.display/`, `display.kdl` holds

@@ -20,9 +20,16 @@ window. Kernel messages also stream to the terminal over serial.
 The window shows the display's themed scene (a card with a text field and a
 Dark/Light button) under the desktop: a menu bar along the top, whose first
 menu, `Solibre`, has About, and whose next shows the focused app's menus, and
-a dock along the bottom with a tile for Files and for Toolkit Demo. Click a
+a dock along the bottom with a tile for Files, for Text Editor and for Toolkit
+Demo. Click a
 tile to start the app, or to bring it back; a blue tile runs, a green one is
-the focused app. Files browses your folders. Toolkit Demo has a title bar with
+the focused app. Files browses your folders. To open a text file, double click
+it in Files (or select it and press Enter): Text Editor starts if it is not
+running and shows the file in a window. Type to edit; Super+S saves it,
+Super+Shift+S asks for a name, Super+O opens another file, Super+N starts a new
+document and Super+Z undoes (the `File` menu has them all). Text Editor
+keeps the file's line endings, and a file that is not UTF-8 text is not opened.
+Toolkit Demo has a title bar with
 a close button, a heading, a paragraph, two fields, a button that counts
 clicks, a button that freezes it for 10 seconds (its window is then marked not
 responding but still works), a progress bar and a list of 1,000 rows. An app

@@ -61,6 +61,13 @@ each press within 500 ms of the last (1 to 255, from the input events' own
 times, which the `worker` interface's `pointer` now carries as `time`). The schema is
 `src/org.solibre.display/protocol/app.kdl`.
 
+Version 4 adds the multi-line text area and opening a document. From the
+app: `set-area-text` and `open-document`; from the worker: `area-edited`,
+`area-set`, `area-refused` and `open`; `node-add` gains the kind `text-area`
+(set with `set-text-area`), `raise-window` may come from any app for its own
+normal window, and `environment` gains `opening`. Byte offsets and `memfd`
+sizes in these messages are 64-bit, so only memory limits a text.
+
 The core also keeps `core/apps` beside `core/windows`: one line for each running
 app, `<app id> <pid> <state> <focused> <windows>`.
 
@@ -72,3 +79,54 @@ app, `<app id> <pid> <state> <focused> <windows>`.
 | Pending changes before `commit` | 4096 |
 | Transitions and animations per window | 256 |
 | Text in one window's tree | 256 KiB |
+| Text areas | 4 per window |
+| A text area's text | none but memory |
+| Edits a worker keeps for an area it cannot send | 256 in a run, or 64 KiB of inserted text, then one covering `area-edited` |
+| Undo steps | 100 per area or field |
+| `open`s kept for a busy or hung app | 8 |
+
+## Text areas
+
+A `text-area` node holds multi-line text, shown wrapped to its width in the
+theme's `font.mono`. The worker holds the text, in a persistent tree of chunks
+so an edit copies nothing outside the changed range, lays out only the
+paragraphs it shows and edits, and applies each key and press itself, so a
+hung app's area still takes typing. A tab is a gap to a stop every 4 spaces; a
+control other than tab and line feed is drawn as U+FFFD. The app sets the
+text only through `set-area-text` (a `memfd` holding UTF-8 with no NUL) and
+reads the worker's edits from `area-edited`: the byte range the edit
+replaced, in the text as it stood before it, and the bytes put there, inline
+up to 8,192 bytes and in a sealed `memfd` above. A set the worker cannot hold
+is answered `area-refused` with `memory`, and one made from a copy older than
+an edit made since is `area-refused` with `stale`.
+
+## Text keys
+
+A focused field or text area takes these keys as on a Mac, so Super does what
+Control does elsewhere. Alt is either Alt key; AltGr is not Alt. A move extends
+the selection when Shift is held, and with a selection and no Shift collapses
+it to its start or end. A Control combination goes to the app as a `key`.
+
+| Key | Does |
+| --- | --- |
+| Left, Right | one grapheme back, forward |
+| Alt+Left, Alt+Right | to the start of this or the previous word, the end of this or the next |
+| Home, End; Super+Left, Super+Right | to the start, the end of the visual line |
+| Super+Up, Super+Down | to the start, the end of the text |
+| BackSpace, Delete | delete the selection, else one grapheme back, forward |
+| Alt+BackSpace, Alt+Delete | delete the selection, else to the word start back, the word end forward |
+| Super+A | select all |
+| Super+Z, Super+Shift+Z | undo, redo |
+
+A text area also takes Enter (a line feed), Tab, Up and Down (a visual line,
+keeping the caret's horizontal place) and Page Up and Page Down (the area's
+height less one line). Typed text one after another within a second is one
+undo step.
+
+## Opening documents
+
+An app's manifest may say `opens="text"`. An app's `open-document` with an
+absolute path (1 to 4,095 bytes) goes to the first found app in dock order
+that opens text: a running one is sent `open` with the path, one that is not
+running is started and sent it once its first `environment` says `opening`.
+With no such app the core prints `display-core: no app opens <path>`.

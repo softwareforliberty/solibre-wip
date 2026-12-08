@@ -10,9 +10,9 @@ an app sends a tree of boxes and text, never pixels (apart from an image).
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | change the theme and the startup file and see the result |
-| [How-to guides](how-to.md) | add a colour, a role or a font, start an app at boot, set the scale or the keyboard |
-| [Reference](reference.md) | look up the theme file's nodes and roles, the startup file, the settings and the `app` interface |
-| [Explanation](explanation.md) | understand why the server draws everything, and how the processes fit |
+| [How-to guides](how-to.md) | add a colour, a role or a font, start an app at boot, make an app open text files, show editable text, set the scale or the keyboard |
+| [Reference](reference.md) | look up the theme file's nodes and roles, the startup file, the settings, the `app` interface, text areas, the text keys and opening documents |
+| [Explanation](explanation.md) | understand why the server draws everything, how the processes fit, why the worker holds a text area's text and why the core opens documents |
 
 ## Also
 
@@ -20,7 +20,8 @@ an app sends a tree of boxes and text, never pixels (apart from an image).
   [design](../../../docs/specs/toolkit-demo/design.md) of the toolkit and
   demo task, [display-core](../../../docs/specs/display-core/spec.md),
   [scene-workers](../../../docs/specs/scene-workers/spec.md) and
-  [seat-helper-split](../../../docs/specs/seat-helper-split/spec.md) say
+  [seat-helper-split](../../../docs/specs/seat-helper-split/spec.md) and
+  [text-editor](../../../docs/specs/text-editor/spec.md) say
   exactly what each part does.
 - [The toolkit's docs](../../org.solibre.toolkit/docs/README.md) are for
   writing an app, and [the demo's](../../org.solibre.demo/docs/README.md) show

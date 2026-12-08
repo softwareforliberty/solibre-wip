@@ -17,6 +17,25 @@ workers and apps, with the identities they run as. The worker for an app has
 one connection to the core and one to the app. Each does one job so that each
 can be sandboxed to it.
 
+## Why the worker holds a text area's text
+
+An editor's text can be 100 MiB, and a hung app's window must still take
+typing. So a text area's text is the worker's: a persistent tree of chunks
+(decision record 0011), where an edit shares every chunk it does not change,
+so nothing is copied outside the edited range and undo keeps the earlier trees
+for free. The worker lays out and draws only the paragraphs on show, and tells
+the app of each edit with `area-edited`; the app's own copy, in the toolkit,
+follows. The text reaches the worker through a `memfd`, so no path is opened
+and no byte is copied twice, and an app is never sent more of the text than the
+range an edit changed.
+
+## Why the core opens documents
+
+A worker opens no path. Files asks the core to open a document, and the core
+gives the path to an app whose manifest says it opens text, starting it when
+it is not running, so Files never needs to know which app edits text, and the
+app opens the file itself in its own sandbox.
+
 ## Not responding
 
 A worker pings its app after each message it sends it; an app that does not
