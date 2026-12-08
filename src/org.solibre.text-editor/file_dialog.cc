@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,7 +11,6 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
-#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/text_field.h>
@@ -23,6 +21,7 @@
 #include "browse/core/files_ports.h"
 #include "browse/folder_view.h"
 #include "core/save_name.h"
+#include "ignore.h"
 
 // The sizes and names are the spec's Save and Open windows, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -34,11 +33,6 @@ constexpr toolkit::Size kWindowSize{600, 440};
 constexpr std::uint32_t kEscape = 0xff1b;
 // The place `documents` is the third of the sidebar (desktop R54).
 constexpr std::size_t kDocumentsPlace = 2;
-
-// What a toolkit call that can fail gave, when the dialog goes on whatever it
-// says: every value set here is the spec's own.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
 toolkit::Metric Role(const char *role) { return toolkit::Metric::Role(role); }
 

@@ -1,7 +1,6 @@
 #include "document_window.h"
 
 #include <cstddef>
-#include <expected>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -14,6 +13,8 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
+#include "ignore.h"
+
 // The sizes are the spec's Document window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::texteditor {
@@ -22,11 +23,6 @@ namespace {
 
 constexpr toolkit::Size kWindowSize{640, 480};
 constexpr toolkit::Size kWindowMinimum{320, 200};
-
-// What a toolkit call that can fail gave, when the window goes on whatever it
-// says: a title and a raise change nothing the owner depends on.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
 }  // namespace
 

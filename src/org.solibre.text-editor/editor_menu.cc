@@ -1,13 +1,12 @@
 #include "editor_menu.h"
 
-#include <expected>
 #include <functional>
 #include <utility>
 
-#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/menu.h>
 
 #include "core/editor_state.h"
+#include "ignore.h"
 
 namespace solibre::texteditor {
 
@@ -36,11 +35,6 @@ toolkit::MenuItem *AddItem(toolkit::Menu &menu, const char *title,
   item->get().OnPicked(std::move(handler));
   return &item->get();
 }
-
-// What a toolkit call that can fail gave, when the menu goes on whatever it
-// says: the enabled state is the spec's own.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
 }  // namespace
 

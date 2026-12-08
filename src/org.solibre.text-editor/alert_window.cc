@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <cstring>
-#include <expected>
 #include <memory>
 #include <string>
 #include <utility>
@@ -11,13 +10,13 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
-#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/editor_state.h"
+#include "ignore.h"
 
 // The sizes and names are the spec's Alerts, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -30,11 +29,6 @@ constexpr const char *kTitle = "Text Editor";
 constexpr std::uint32_t kReturn = 0xff0d;
 constexpr std::uint32_t kKeypadEnter = 0xff8d;
 constexpr std::uint32_t kEscape = 0xff1b;
-
-// What a toolkit call that can fail gave, when the alert goes on whatever it
-// says: every value set here is the spec's own.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
 // A button of an alert: what it says and what it answers.
 struct ButtonSpec {

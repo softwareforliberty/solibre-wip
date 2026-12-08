@@ -13,6 +13,8 @@
 #include <string>
 #include <utility>
 
+#include "scene/limits.h"
+
 namespace solibre::display {
 
 /// What the history needs of a step's text type: `Size` in bytes and `Join`,
@@ -49,8 +51,6 @@ struct UndoStep {
 template <typename Text>
 class UndoHistory {
  public:
-  /// R8: an area or field keeps this many steps, dropping the oldest.
-  static constexpr std::size_t kMaxSteps = 100;
   /// R8: typing that pauses this long, in microseconds, starts a new step.
   static constexpr std::int64_t kTypingPause = 1'000'000;
 
@@ -65,7 +65,7 @@ class UndoHistory {
       return;
     }
     undo_.push_back(std::move(step));
-    while (undo_.size() > kMaxSteps) {
+    while (undo_.size() > scene::kMaxUndoSteps) {
       undo_.pop_front();
     }
     mergeable_ = typed;
