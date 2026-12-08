@@ -601,7 +601,8 @@ image_remade() {
   [[ "$(probe src/org.solibre.desktop/bar_view.cc)" == "desktop " ]]
   [[ "$(probe src/org.solibre.desktop/core/desktop_state.cc)" == "desktop " ]]
   [[ "$(probe src/org.solibre.files/files_window.cc)" == "files " ]]
-  [[ "$(probe src/org.solibre.files/browse/core/browser.cc)" == "files " ]]
+  # Files' folder list is also linked into Text Editor (text-editor R32).
+  [[ "$(probe src/org.solibre.files/browse/core/browser.cc)" == "files text-editor " ]]
   [[ "$(probe src/org.solibre.desktop/manifest.kdl)" == "" ]]
   [[ "$(probe src/org.solibre.files/manifest.kdl)" == "" ]]
 }
