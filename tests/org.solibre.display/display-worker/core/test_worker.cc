@@ -1575,9 +1575,9 @@ std::size_t ShapedForTheSameEvents(std::size_t bytes) {
   return rig.output.ShapedBytes();
 }
 
-// Covers: text-editor R11, R45: typing, presses, scrolls and undo go on while
-// the app's connection is full, and what is laid out and shaped for them is
-// the same in a text of 1 MiB and one of 128 MiB.
+// Covers: text-editor R45: what is laid out and shaped for typing, presses,
+// scrolls and undo while the app's connection is full is the same in a text
+// of 1 MiB and one of 128 MiB.
 void TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB() {
   const std::size_t small = ShapedForTheSameEvents(std::size_t{1} << 20);
   const std::size_t large = ShapedForTheSameEvents(std::size_t{128} << 20);

@@ -1,4 +1,4 @@
-// Covers: text-editor R6, R44
+// Covers: text-editor R6, toolkit-demo R32
 //
 // The press count: within 500 ms by event time and 4 units in both axes of
 // the last press, its count plus one; any other press counts 1.

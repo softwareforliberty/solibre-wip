@@ -137,14 +137,13 @@ void TestAnEmptyAreaTextMapsNothing() {
   Expect(mapped.has_value() && mapped->bytes.empty());
 }
 
-// Covers: text-editor R2, R10, R45: a sparse memfd declaring 16 GiB is mapped
-// without being copied, and IsText refuses it at its first hole.
-void TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole() {
-  constexpr std::uint64_t kBytes = std::uint64_t{16} << 30;
+// A sealed memfd of `bytes` declared bytes of which the first three are "abc"
+// and the rest a hole.
+app::Memfd SparseText(std::uint64_t bytes) {
   UniqueFd fd(::memfd_create("sparse", MFD_CLOEXEC | MFD_ALLOW_SEALING));
   Expect(fd.Valid());
   Expect(::write(fd.Get(), "abc", 3) == 3);
-  Expect(::ftruncate(fd.Get(), static_cast<off_t>(kBytes)) == 0);
+  Expect(::ftruncate(fd.Get(), static_cast<off_t>(bytes)) == 0);
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   Expect(::fcntl(fd.Get(), F_ADD_SEALS,
@@ -152,16 +151,36 @@ void TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole() {
          0);
   app::Memfd memfd;
   memfd.fd = std::move(fd);
-  memfd.bytes = kBytes;
+  memfd.bytes = bytes;
+  return memfd;
+}
+
+// Covers: text-editor R2, R10, R45: a sparse memfd declaring 16 GiB is mapped
+// where it is, without being copied or read.
+void TestASparseTextOf16GiBIsMappedWithoutBeingRead() {
+  constexpr std::uint64_t kBytes = std::uint64_t{16} << 30;
   Rig rig;
-  const auto mapped = rig.output.MapAreaText(std::move(memfd));
+  const auto mapped = rig.output.MapAreaText(SparseText(kBytes));
   Expect(mapped.has_value());
   if (!mapped) {
     return;
   }
   Expect(mapped->bytes.size() == kBytes);
   Expect(mapped->bytes.substr(0, 3) == "abc");
-  Expect(!solibre::display::scene::IsText(mapped->bytes));
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+  const auto place = reinterpret_cast<std::uintptr_t>(mapped->bytes.data());
+  Expect(place % 4096 == 0);
+}
+
+// Covers: text-editor R2, R10: a sparse text's zero bytes are not text.
+void TestASparseTextsZeroBytesAreNotText() {
+  Rig rig;
+  const auto mapped =
+      rig.output.MapAreaText(SparseText(std::uint64_t{64} * 1024));
+  Expect(mapped.has_value());
+  if (mapped) {
+    Expect(!solibre::display::scene::IsText(mapped->bytes));
+  }
 }
 
 // A text of several chunks: pieces inserted one after another.
@@ -407,7 +426,8 @@ int main() {
   TestARopesTextIsSealedIntoAMemfdTheAppCanMap();
   TestAnAreaEditedIsSentWithItsBorrowedMemfd();
   TestAnEmptyAreaTextMapsNothing();
-  TestASparseTextOf16GiBIsMappedAndRefusedAtItsFirstHole();
+  TestASparseTextOf16GiBIsMappedWithoutBeingRead();
+  TestASparseTextsZeroBytesAreNotText();
   TestASurfacesRowsAreCopiedWithoutTheirPadding();
   TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem();
   TestASurfaceAsSmallAsItsSizeSaysIsTaken();

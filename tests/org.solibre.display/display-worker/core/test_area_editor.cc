@@ -488,7 +488,20 @@ void TestEnterEndsAStepOfTyping() {
   Expect(rig.Text() == "a");
 }
 
-void TestANewEditDropsTheRedoAndAHundredStepsAreKept() {
+void TestAPauseOfASecondEndsAStepAndOneOf999MillisecondsDoesNot() {
+  Rig rig("");
+  Expect(rig.Insert("a").has_value());
+  rig.SetTime(999 * kMs);
+  Expect(rig.Insert("b").has_value());
+  rig.SetTime(999 * kMs + kSecond);
+  Expect(rig.Insert("c").has_value());
+  (void)rig.Key(TextCommand::kUndo);
+  Expect(rig.Text() == "ab");
+  (void)rig.Key(TextCommand::kUndo);
+  Expect(rig.Text().empty());
+}
+
+void TestANewEditDropsTheRedo() {
   Rig rig("abc");
   rig.At(3);
   (void)rig.Key(TextCommand::kBackspace);
@@ -496,6 +509,9 @@ void TestANewEditDropsTheRedoAndAHundredStepsAreKept() {
   Expect(rig.Insert("x").has_value());
   Expect(!rig.Key(TextCommand::kRedo).has_value());
   Expect(rig.Text() == "abcx");
+}
+
+void TestAHundredStepsAreKept() {
   Rig many(std::string(150, 'a'));
   many.At(150);
   for (int i = 0; i < 150; ++i) {
@@ -731,7 +747,9 @@ int main() {
   TestWithNothingToUndoOrRedoTheKeyDoesNothing();
   TestTypingInARowIsOneStepUntilAPauseOrAnotherKey();
   TestEnterEndsAStepOfTyping();
-  TestANewEditDropsTheRedoAndAHundredStepsAreKept();
+  TestAPauseOfASecondEndsAStepAndOneOf999MillisecondsDoesNot();
+  TestANewEditDropsTheRedo();
+  TestAHundredStepsAreKept();
   TestATextSetByTheAppPutsTheCaretAtTheStartAndForgetsTheSteps();
   TestAnEditTheMemoryCantHoldChangesNothing();
   TestAPressPutsTheCaretAtTheNearestBoundary();

@@ -1,4 +1,4 @@
-// Covers: text-editor R20, R22, R33, Document window, Reference cases
+// Covers: text-editor R20, R22, Document window, Reference cases
 //
 // A document window over the whole scene worker: its size and title, the text
 // set in its first transaction, the text area focused when it is shown, the

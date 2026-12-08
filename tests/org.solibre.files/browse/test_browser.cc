@@ -373,7 +373,7 @@ void TestEnterOpensTheSelectedFolder() {
   Expect(browser.CanGoBack());
 }
 
-void TestEnterOnADocumentOrWithNoSelectionDoesNothing() {
+void TestEnterOnADocumentOrWithNoSelectionShowsNoFolder() {
   Tree source;
   Browser browser(kHome, source);
 
@@ -700,7 +700,7 @@ int main() {
   TestARowPastTheListIsNeverActivated();
   TestAClickOnNoRowChangesNothing();
   TestEnterOpensTheSelectedFolder();
-  TestEnterOnADocumentOrWithNoSelectionDoesNothing();
+  TestEnterOnADocumentOrWithNoSelectionShowsNoFolder();
   TestDownWithNoSelectionSelectsTheFirstRowAndMovesOneAtATime();
   TestUpWithNoSelectionSelectsTheLastRowAndMovesOneAtATime();
   TestEachKeyDoesNothingAtItsEnd();

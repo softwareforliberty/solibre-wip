@@ -1,4 +1,4 @@
-// Covers: text-editor R42, R43
+// Covers: text-editor R42
 //
 // The Text keys and Area keys tables: each row with its modifiers, Super
 // either Super key and Alt either Alt key, AltGr and Meta not Alt, a Control
