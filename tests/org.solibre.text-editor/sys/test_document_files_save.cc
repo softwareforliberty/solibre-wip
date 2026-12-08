@@ -4,16 +4,21 @@
 // file keeping its mode, a temporary file named for the target with six
 // random characters that never outlives the save, a failure leaving the old
 // file, and the check that a name is taken.
+#include <fcntl.h>
+#include <sys/random.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
+#include <cstring>
 #include <expected>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,6 +29,7 @@
 #include "../../support/cxx/scratch_tree.h"
 #include "core/editor_ports.h"
 #include "sys/document_files.h"
+#include "sys/file_calls.h"
 
 // The modes are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -34,6 +40,7 @@ using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 using solibre::texteditor::ChunkSink;
+using solibre::texteditor::FileCalls;
 using solibre::texteditor::FileId;
 using solibre::texteditor::SysDocumentFiles;
 using solibre::texteditor::TextChunks;
@@ -226,21 +233,319 @@ void TestExistsTellsAnythingNamedInTheFolder(const ScratchTree &tree) {
   Expect(!files.Exists(tree.Root() + "/missing", "file.txt"));
 }
 
+// What the replaced system calls do, which a case sets and `Reset` clears. They
+// are plain functions, so what they count is global.
+struct Fake {
+  // The `write` calls so far, and what the first two do: 0 passes the call to
+  // the system.
+  int writes = 0;
+  int first_write = 0;
+  // `fsync` fails on the call with this number (from 1), with `EIO`.
+  int fsync_fails_at = 0;
+  int fsyncs = 0;
+  // The bytes `getrandom` gives, when not empty, and how many it says.
+  std::string entropy;
+  std::size_t entropy_given = 0;
+  // `create` says EEXIST this many times, then makes the file; 0 makes it.
+  int taken = 0;
+  int creates = 0;
+  // `create` gives descriptor 0 for the file it makes.
+  bool at_zero = false;
+};
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+Fake fake;
+
+void Reset() { fake = Fake(); }
+
+enum WriteKind : int {
+  kSystem = 0,
+  kInterrupted = 1,
+  kZero = 2,
+  kShortWithOldInterrupt = 3,
+  kFails = 4,
+};
+
+ssize_t FakeWrite(int file, const void *bytes, std::size_t size) {
+  ++fake.writes;
+  const int kind = fake.writes == 1 ? fake.first_write : kSystem;
+  switch (kind) {
+    case kInterrupted:
+      errno = EINTR;
+      return -1;
+    case kZero:
+      errno = 0;
+      return 0;
+    case kShortWithOldInterrupt: {
+      // Half the bytes, which is a success, with a stale `EINTR` behind it.
+      const ssize_t put = ::write(file, bytes, (size + 1) / 2);
+      errno = EINTR;
+      return put;
+    }
+    case kFails:
+      errno = ENOSPC;
+      return -1;
+    default:
+      return ::write(file, bytes, size);
+  }
+}
+
+int FakeFsync(int file) {
+  ++fake.fsyncs;
+  if (fake.fsyncs == fake.fsync_fails_at) {
+    errno = EIO;
+    return -1;
+  }
+  return ::fsync(file);
+}
+
+ssize_t FakeRandom(void *bytes, std::size_t size, unsigned int /*flags*/) {
+  if (fake.entropy.empty()) {
+    return ::getrandom(bytes, size, 0);
+  }
+  const std::size_t given = std::min(fake.entropy_given, size);
+  std::memcpy(bytes, fake.entropy.data(), given);
+  return static_cast<ssize_t>(given);
+}
+
+int FakeCreate(int folder, const char *name, int flags, mode_t mode) {
+  ++fake.creates;
+  if (fake.creates <= fake.taken) {
+    errno = EEXIST;
+    return -1;
+  }
+  // openat is variadic in its C declaration.
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const int file = ::openat(folder, name, flags, mode);
+  if (file < 0 || !fake.at_zero) {
+    return file;
+  }
+  ::dup2(file, 0);
+  ::close(file);
+  return 0;
+}
+
+SysDocumentFiles FilesWith(FileCalls calls) {
+  return SysDocumentFiles(std::numeric_limits<std::ptrdiff_t>::max(), calls);
+}
+
+void TestAWriteThatIsInterruptedIsTriedAgain(const ScratchTree &tree) {
+  Reset();
+  fake.first_write = kInterrupted;
+  FileCalls calls;
+  calls.write = FakeWrite;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(result.has_value());
+  Expect(Contents(tree.Root() + "/a.txt") == "hello");
+  Expect(fake.writes == 2);
+}
+
+void TestAWriteOfNothingIsTriedAgain(const ScratchTree &tree) {
+  Reset();
+  fake.first_write = kZero;
+  FileCalls calls;
+  calls.write = FakeWrite;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(result.has_value());
+  Expect(Contents(tree.Root() + "/a.txt") == "hello");
+}
+
+void TestAShortWriteGoesOnFromWhereItEnded(const ScratchTree &tree) {
+  Reset();
+  fake.first_write = kShortWithOldInterrupt;
+  FileCalls calls;
+  calls.write = FakeWrite;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(result.has_value());
+  Expect(Contents(tree.Root() + "/a.txt") == "hello");
+}
+
+void TestAWriteThatFailsGivesItsErrnoAndLeavesNothing(const ScratchTree &tree) {
+  Reset();
+  fake.first_write = kFails;
+  FileCalls calls;
+  calls.write = FakeWrite;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"one", "two"}), false);
+
+  Expect(!result && result.error() == ENOSPC);
+  Expect(NamesIn(tree).empty());
+  // The chunk after the failure is dropped.
+  Expect(fake.writes == 1);
+}
+
+void TestAFlushThatFailsGivesItsErrnoAndLeavesNothing(const ScratchTree &tree) {
+  Reset();
+  fake.fsync_fails_at = 1;
+  FileCalls calls;
+  calls.fsync = FakeFsync;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(!result && result.error() == EIO);
+  Expect(NamesIn(tree).empty());
+}
+
+void TestAFolderFlushThatFailsDoesNotUndoTheSave(const ScratchTree &tree) {
+  Reset();
+  fake.fsync_fails_at = 2;
+  FileCalls calls;
+  calls.fsync = FakeFsync;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(result.has_value());
+  Expect(Contents(tree.Root() + "/a.txt") == "hello");
+  Expect(fake.fsyncs == 2);
+}
+
+void TestTheTemporaryTakesItsCharactersFromTheEntropyBytes(
+    const ScratchTree &tree) {
+  Reset();
+  fake.entropy = std::string("\x00\x01\x3D\x3E\xFF\xC8", 6);
+  fake.entropy_given = 6;
+  FileCalls calls;
+  calls.getrandom = FakeRandom;
+  SysDocumentFiles files = FilesWith(calls);
+  std::vector<std::string> during;
+
+  const Result result = files.Save(
+      tree.Root() + "/doc.txt",
+      [&](const ChunkSink &sink) {
+        during = NamesIn(tree);
+        sink("x");
+      },
+      false);
+
+  Expect(result.has_value());
+  // Each byte modulo the 62 characters: 0, 1, 61, 0, 7 and 14.
+  Expect(during == std::vector<std::string>{".doc.txt.01z07E"});
+}
+
+void TestARandomSourceThatGivesTooFewBytesIsAnIoError(const ScratchTree &tree) {
+  Reset();
+  fake.entropy = "abc";
+  fake.entropy_given = 3;
+  FileCalls calls;
+  calls.getrandom = FakeRandom;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(!result && result.error() == EIO);
+  Expect(NamesIn(tree).empty());
+}
+
+void TestATakenTemporaryNameIsDrawnAgainSixteenTimesAtMost(
+    const ScratchTree &tree) {
+  Reset();
+  fake.taken = 1000;
+  FileCalls calls;
+  calls.create = FakeCreate;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  Expect(!result && result.error() == EEXIST);
+  Expect(fake.creates == 16);
+
+  Reset();
+  fake.taken = 15;
+  SysDocumentFiles last = FilesWith(calls);
+  Expect(
+      last.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false).has_value());
+  Expect(fake.creates == 16);
+}
+
+// Runs `body` with descriptor 0 closed, as it was after.
+template <typename Body>
+void WithoutStdin(const Body &body) {
+  const int saved = ::dup(0);
+  ::close(0);
+  body();
+  ::dup2(saved, 0);
+  ::close(saved);
+}
+
+void TestAFolderOpenedAtDescriptor0IsUsed(const ScratchTree &tree) {
+  Write(tree.Root() + "/there.txt", "x");
+  SysDocumentFiles files;
+  Result result = std::unexpected(0);
+  bool exists = false;
+
+  WithoutStdin([&] {
+    result = files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  });
+  WithoutStdin([&] { exists = files.Exists(tree.Root(), "there.txt"); });
+
+  Expect(result.has_value());
+  Expect(Contents(tree.Root() + "/a.txt") == "hello");
+  Expect(exists);
+}
+
+void TestATemporaryFileAtDescriptor0IsUsed(const ScratchTree &tree) {
+  Reset();
+  fake.at_zero = true;
+  FileCalls calls;
+  calls.create = FakeCreate;
+  SysDocumentFiles files = FilesWith(calls);
+  const int saved = ::dup(0);
+
+  const Result result =
+      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+
+  ::dup2(saved, 0);
+  ::close(saved);
+  Expect(result.has_value());
+  Expect(Contents(tree.Root() + "/a.txt") == "hello");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  RunTreeCases(
-      argc, argv,
-      {TestANewFileHoldsTheChunksInOrderWithMode0600,
-       TestAnEmptyTextMakesAnEmptyFile, TestANewFileNeverReplacesOneThatIsThere,
-       TestAReplacedFileKeepsItsModeAndTakesTheText,
-       TestReplacingAFileThatWentAwayMakesAFileOfMode0600,
-       TestReplacingASymlinkReplacesTheLinkNotItsTarget,
-       TestAFailureLeavesTheOldFileAndNoTemporary,
-       TestAMissingFolderGivesItsErrno,
-       TestTheTemporaryIsDotNameDotSixCharactersWhileWriting,
-       TestTwoSavesNameTheirTemporariesDifferently,
-       TestExistsTellsAnythingNamedInTheFolder});
+  RunTreeCases(argc, argv,
+               {TestANewFileHoldsTheChunksInOrderWithMode0600,
+                TestAnEmptyTextMakesAnEmptyFile,
+                TestANewFileNeverReplacesOneThatIsThere,
+                TestAReplacedFileKeepsItsModeAndTakesTheText,
+                TestReplacingAFileThatWentAwayMakesAFileOfMode0600,
+                TestReplacingASymlinkReplacesTheLinkNotItsTarget,
+                TestAFailureLeavesTheOldFileAndNoTemporary,
+                TestAMissingFolderGivesItsErrno,
+                TestTheTemporaryIsDotNameDotSixCharactersWhileWriting,
+                TestTwoSavesNameTheirTemporariesDifferently,
+                TestExistsTellsAnythingNamedInTheFolder,
+                TestAWriteThatIsInterruptedIsTriedAgain,
+                TestAWriteOfNothingIsTriedAgain,
+                TestAShortWriteGoesOnFromWhereItEnded,
+                TestAWriteThatFailsGivesItsErrnoAndLeavesNothing,
+                TestAFlushThatFailsGivesItsErrnoAndLeavesNothing,
+                TestAFolderFlushThatFailsDoesNotUndoTheSave,
+                TestTheTemporaryTakesItsCharactersFromTheEntropyBytes,
+                TestARandomSourceThatGivesTooFewBytesIsAnIoError,
+                TestATakenTemporaryNameIsDrawnAgainSixteenTimesAtMost,
+                TestAFolderOpenedAtDescriptor0IsUsed,
+                TestATemporaryFileAtDescriptor0IsUsed});
   return check_status();
 }

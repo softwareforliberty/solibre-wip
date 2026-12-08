@@ -1,7 +1,6 @@
 #include "document_files.h"
 
 #include <fcntl.h>
-#include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -10,146 +9,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <expected>
-#include <limits>
-#include <memory>
-#include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "core/editor_ports.h"
+#include "descriptor.h"
+#include "file_calls.h"
 
 namespace solibre::texteditor {
-
-namespace {
-
-// A descriptor, closed when it goes.
-class Descriptor {
- public:
-  explicit Descriptor(int fd) : fd_(fd) {}
-  Descriptor(const Descriptor &) = delete;
-  Descriptor &operator=(const Descriptor &) = delete;
-  Descriptor(Descriptor &&) = delete;
-  Descriptor &operator=(Descriptor &&) = delete;
-  ~Descriptor() {
-    if (fd_ >= 0) {
-      ::close(fd_);
-    }
-  }
-
-  [[nodiscard]] int Get() const { return fd_; }
-
- private:
-  int fd_;
-};
-
-std::unexpected<ReadFailure> Failed(ReadFailure::Kind kind, int error = 0) {
-  return std::unexpected(ReadFailure{kind, error});
-}
-
-// Whether `error` from `open` means the last segment is a symlink, which
-// `O_NOFOLLOW` refuses.
-bool IsSymlinkRefusal(int error) { return error == ELOOP; }
-
-// A block of `capacity` bytes, or none.
-std::unique_ptr<char, FreeBytes> Allocated(std::size_t capacity) {
-  // The file's bytes are one block that grows by `realloc` (R22).
-  // NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
-  return std::unique_ptr<char, FreeBytes>(
-      static_cast<char *>(std::malloc(capacity)));
-  // NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
-}
-
-// Grows `block` to `capacity` bytes, keeping what it holds; whether it could.
-// A block that could not grow stays as it was.
-bool Grown(std::unique_ptr<char, FreeBytes> &block, std::size_t capacity) {
-  // NOLINTNEXTLINE(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
-  char *const grown = static_cast<char *>(std::realloc(block.get(), capacity));
-  if (grown == nullptr) {
-    return false;
-  }
-  // `realloc` freed or moved the old block: the new one is the owner's now.
-  [[maybe_unused]] char *const old = block.release();
-  block.reset(grown);
-  return true;
-}
-
-// Reads `descriptor` to its end into `block`, which holds `capacity` bytes and
-// grows by `realloc` when the file is longer than it said. Gives the bytes
-// read, or why it could not.
-std::expected<FileBytes, ReadFailure> ReadAll(int descriptor,
-                                              std::size_t capacity) {
-  std::unique_ptr<char, FreeBytes> block = Allocated(capacity);
-  if (!block) {
-    return Failed(ReadFailure::Kind::kNoMemory);
-  }
-  std::size_t size = 0;
-  for (;;) {
-    if (size == capacity) {
-      if (capacity > std::numeric_limits<std::ptrdiff_t>::max() / 2) {
-        return Failed(ReadFailure::Kind::kNoMemory);
-      }
-      capacity *= 2;
-      if (!Grown(block, capacity)) {
-        return Failed(ReadFailure::Kind::kNoMemory);
-      }
-    }
-    const std::span<char> room =
-        std::span<char>(block.get(), capacity).subspan(size);
-    const ssize_t got = ::read(descriptor, room.data(), room.size());
-    if (got < 0 && errno == EINTR) {
-      continue;
-    }
-    if (got < 0) {
-      return Failed(ReadFailure::Kind::kError, errno);
-    }
-    if (got == 0) {
-      break;
-    }
-    size += static_cast<std::size_t>(got);
-  }
-  FileBytes bytes;
-  bytes.data = std::move(block);
-  bytes.size = size;
-  return bytes;
-}
-
-}  // namespace
-
-std::expected<FileBytes, ReadFailure> SysDocumentFiles::Read(
-    const std::string &path) {
-  constexpr int kFlags = O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
-  // open is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const Descriptor file(::open(path.c_str(), kFlags));
-  if (file.Get() < 0) {
-    const int error = errno;
-    return IsSymlinkRefusal(error) ? Failed(ReadFailure::Kind::kNotAFile)
-                                   : Failed(ReadFailure::Kind::kError, error);
-  }
-  struct stat info {};
-  if (::fstat(file.Get(), &info) != 0) {
-    return Failed(ReadFailure::Kind::kError, errno);
-  }
-  if (!S_ISREG(info.st_mode)) {
-    return Failed(ReadFailure::Kind::kNotAFile);
-  }
-  // The size is checked before anything is allocated for it.
-  const auto size = static_cast<std::uint64_t>(info.st_size);
-  if (size > most_bytes_) {
-    return Failed(ReadFailure::Kind::kNoMemory);
-  }
-  // One byte more than the file says, so that the read that finds its end
-  // needs no growth.
-  auto read = ReadAll(file.Get(), static_cast<std::size_t>(size) + 1);
-  if (read) {
-    read->file = FileId{static_cast<std::uint64_t>(info.st_dev),
-                        static_cast<std::uint64_t>(info.st_ino)};
-  }
-  return read;
-}
 
 namespace {
 
@@ -187,9 +55,9 @@ int OpenFolder(const std::string &path) {
 
 // `.<name>.` and six characters from the system's random source, or empty
 // when it gives none.
-std::string TemporaryName(const std::string &name) {
+std::string TemporaryName(const std::string &name, const FileCalls &calls) {
   std::array<unsigned char, kNameSuffix> entropy{};
-  if (::getrandom(entropy.data(), entropy.size(), 0) !=
+  if (calls.getrandom(entropy.data(), entropy.size(), 0) !=
       static_cast<ssize_t>(entropy.size())) {
     return {};
   }
@@ -214,11 +82,11 @@ mode_t ModeFor(int folder, const std::string &name, bool replace) {
 
 // Writes every chunk to `file`, the first failure's errno kept and the chunks
 // after it dropped.
-int WriteChunks(int file, const TextChunks &chunks) {
+int WriteChunks(int file, const TextChunks &chunks, const FileCalls &calls) {
   int error = 0;
-  chunks([file, &error](std::string_view chunk) {
+  chunks([file, &error, &calls](std::string_view chunk) {
     while (error == 0 && !chunk.empty()) {
-      const ssize_t put = ::write(file, chunk.data(), chunk.size());
+      const ssize_t put = calls.write(file, chunk.data(), chunk.size());
       if (put < 0 && errno == EINTR) {
         continue;
       }
@@ -254,16 +122,15 @@ int Commit(int folder, const std::string &temporary, const std::string &name,
 // Makes a file `temporary` of `mode` in the folder, which no other has.
 // Gives its descriptor or the errno of the last try.
 std::expected<int, int> MakeTemporary(int folder, const std::string &name,
-                                      mode_t mode, std::string &temporary) {
+                                      mode_t mode, std::string &temporary,
+                                      const FileCalls &calls) {
   int error = EEXIST;
   for (int attempt = 0; attempt < kNameTries && error == EEXIST; ++attempt) {
-    temporary = TemporaryName(name);
+    temporary = TemporaryName(name, calls);
     if (temporary.empty()) {
       return std::unexpected(EIO);
     }
-    // openat is variadic in its C declaration.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-    const int file = ::openat(
+    const int file = calls.create(
         folder, temporary.c_str(),
         O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, kNewMode);
     if (file >= 0) {
@@ -292,19 +159,19 @@ std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
     return std::unexpected(errno);
   }
   std::string temporary;
-  const auto made =
-      MakeTemporary(folder.Get(), target.name,
-                    ModeFor(folder.Get(), target.name, replace), temporary);
+  const auto made = MakeTemporary(folder.Get(), target.name,
+                                  ModeFor(folder.Get(), target.name, replace),
+                                  temporary, calls_);
   if (!made) {
     return std::unexpected(made.error());
   }
   const Descriptor file(*made);
   struct stat info {};
-  int error = WriteChunks(file.Get(), chunks);
-  if (error == 0 && ::fsync(file.Get()) != 0) {
+  int error = WriteChunks(file.Get(), chunks, calls_);
+  if (error == 0 && calls_.fsync(file.Get()) != 0) {
     error = errno;
   }
-  if (error == 0 && ::fstat(file.Get(), &info) != 0) {
+  if (error == 0 && calls_.fstat(file.Get(), &info) != 0) {
     error = errno;
   }
   if (error == 0) {
@@ -316,7 +183,7 @@ std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
     return std::unexpected(error);
   }
   // A failure to flush the folder doesn't undo a save that took.
-  static_cast<void>(::fsync(folder.Get()));
+  static_cast<void>(calls_.fsync(folder.Get()));
   return FileId{static_cast<std::uint64_t>(info.st_dev),
                 static_cast<std::uint64_t>(info.st_ino)};
 }

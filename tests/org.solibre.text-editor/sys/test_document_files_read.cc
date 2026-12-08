@@ -3,12 +3,18 @@
 // Reading a document from a real folder: a regular file's bytes and identity,
 // a symlink, a FIFO, a directory and a device as not a file, a file too large
 // to hold, and any other failure's errno.
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <cerrno>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <fstream>
 #include <ios>
+#include <limits>
 #include <string>
 
 #include "../../support/check.h"
@@ -16,6 +22,7 @@
 #include "../../support/cxx/scratch_tree.h"
 #include "core/editor_ports.h"
 #include "sys/document_files.h"
+#include "sys/file_calls.h"
 
 // The sizes are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -25,6 +32,7 @@ using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 using solibre::texteditor::FileBytes;
+using solibre::texteditor::FileCalls;
 using solibre::texteditor::ReadFailure;
 using solibre::texteditor::SysDocumentFiles;
 
@@ -170,17 +178,230 @@ void TestAPathThroughAFileGivesItsErrno(const ScratchTree &tree) {
   Expect(!result && result.error().error == ENOTDIR);
 }
 
+// What the replaced system calls do: the numbers they count, and what they
+// give in place of the system's. A case sets what it needs; `Reset` clears it.
+struct Fake {
+  int reads = 0;
+  int reallocs = 0;
+  // The size `fstat` says, when not negative.
+  std::int64_t size = -1;
+  // The first read is cut by this errno, when not 0.
+  int interrupt = 0;
+  // A read gives this errno, when not 0, instead of any byte.
+  int failure = 0;
+  // A read says it filled all the room, writing nothing; at the end it gives
+  // 0 with this errno left in `errno`.
+  bool pretend = false;
+  int stale = 0;
+  bool no_growth = false;
+};
+
+// The replaced calls are plain functions, so what they count is global.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+Fake fake;
+
+void Reset() { fake = Fake(); }
+
+ssize_t FakeRead(int descriptor, void *room, std::size_t size) {
+  ++fake.reads;
+  if (fake.failure != 0) {
+    errno = fake.failure;
+    return -1;
+  }
+  if (fake.interrupt != 0 && fake.reads == 1) {
+    errno = fake.interrupt;
+    return -1;
+  }
+  if (fake.pretend) {
+    return static_cast<ssize_t>(size);
+  }
+  const ssize_t got = ::read(descriptor, room, size);
+  if (got == 0 && fake.stale != 0) {
+    errno = fake.stale;
+  }
+  return got;
+}
+
+int FakeFstat(int descriptor, struct stat *info) {
+  const int result = ::fstat(descriptor, info);
+  if (result == 0 && fake.size >= 0) {
+    info->st_size = static_cast<off_t>(fake.size);
+  }
+  return result;
+}
+
+// The calls stand for `malloc` and `realloc`, whose blocks the code frees.
+// NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
+void *FakeRealloc(void *block, std::size_t size) {
+  ++fake.reallocs;
+  return fake.no_growth ? nullptr : std::realloc(block, size);
+}
+
+// A block that never holds what the room says, for a read that writes nothing.
+void *FakeMalloc(std::size_t /*size*/) { return std::malloc(16); }
+void *KeepingRealloc(void *block, std::size_t /*size*/) {
+  ++fake.reallocs;
+  return block;
+}
+
+// NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
+
+SysDocumentFiles FilesWith(FileCalls calls) {
+  return SysDocumentFiles(std::numeric_limits<std::ptrdiff_t>::max(), calls);
+}
+
+void TestAnInterruptedReadIsTriedAgain(const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", "hello");
+  fake.interrupt = EINTR;
+  FileCalls calls;
+  calls.read = FakeRead;
+  SysDocumentFiles files = FilesWith(calls);
+
+  Result result = files.Read(tree.Root() + "/a.txt");
+
+  Expect(Held(result) == "hello");
+  Expect(fake.reads == 3);
+}
+
+void TestAReadThatEndsWithAnOldInterruptInErrnoEnds(const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", "hello");
+  fake.stale = EINTR;
+  FileCalls calls;
+  calls.read = FakeRead;
+  SysDocumentFiles files = FilesWith(calls);
+
+  Result result = files.Read(tree.Root() + "/a.txt");
+
+  Expect(Held(result) == "hello");
+  Expect(fake.reads == 2);
+}
+
+void TestAReadThatFailsGivesItsErrno(const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", "hello");
+  fake.failure = EIO;
+  FileCalls calls;
+  calls.read = FakeRead;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result = files.Read(tree.Root() + "/a.txt");
+
+  Expect(KindOf(result) == ReadFailure::Kind::kError);
+  Expect(!result && result.error().error == EIO);
+}
+
+void TestAFileOfTheSizeItSaysIsReadWithoutGrowing(const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", std::string(100, 'x'));
+  FileCalls calls;
+  calls.realloc = FakeRealloc;
+  SysDocumentFiles files = FilesWith(calls);
+
+  Result result = files.Read(tree.Root() + "/a.txt");
+
+  Expect(Held(result) == std::string(100, 'x'));
+  Expect(fake.reallocs == 0);
+}
+
+void TestAFileThatGrewAfterItsSizeWasTakenIsGivenWhole(
+    const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", std::string(100, 'x'));
+  fake.size = 3;
+  FileCalls calls;
+  calls.fstat = FakeFstat;
+  calls.realloc = FakeRealloc;
+  SysDocumentFiles files = FilesWith(calls);
+
+  Result result = files.Read(tree.Root() + "/a.txt");
+
+  Expect(Held(result) == std::string(100, 'x'));
+  // From 4 bytes to 8, 16, 32, 64 and 128.
+  Expect(fake.reallocs == 5);
+}
+
+void TestAGrowthThatFailsIsNoMemory(const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", std::string(100, 'x'));
+  fake.size = 3;
+  fake.no_growth = true;
+  FileCalls calls;
+  calls.fstat = FakeFstat;
+  calls.realloc = FakeRealloc;
+  SysDocumentFiles files = FilesWith(calls);
+
+  const Result result = files.Read(tree.Root() + "/a.txt");
+
+  Expect(KindOf(result) == ReadFailure::Kind::kNoMemory);
+}
+
+void TestAFileTooLongToDoubleIsNoMemory(const ScratchTree &tree) {
+  Reset();
+  Write(tree.Root() + "/a.txt", "x");
+  constexpr auto kMost = std::numeric_limits<std::ptrdiff_t>::max();
+  fake.pretend = true;
+  FileCalls calls;
+  calls.fstat = FakeFstat;
+  calls.read = FakeRead;
+  calls.malloc = FakeMalloc;
+  calls.realloc = KeepingRealloc;
+
+  // A capacity of half the most: it doubles once, then cannot.
+  fake.size = kMost / 2 - 1;
+  SysDocumentFiles half = FilesWith(calls);
+  Expect(KindOf(half.Read(tree.Root() + "/a.txt")) ==
+         ReadFailure::Kind::kNoMemory);
+  Expect(fake.reallocs == 1);
+
+  // One more than half: it cannot double at all.
+  Reset();
+  fake.pretend = true;
+  fake.size = kMost / 2;
+  SysDocumentFiles over = FilesWith(calls);
+  Expect(KindOf(over.Read(tree.Root() + "/a.txt")) ==
+         ReadFailure::Kind::kNoMemory);
+  Expect(fake.reallocs == 0);
+}
+
+void TestAFileOpenedAtDescriptor0IsRead(const ScratchTree &tree) {
+  Write(tree.Root() + "/a.txt", "hello");
+  const int saved = ::dup(0);
+  ::close(0);
+  SysDocumentFiles files;
+
+  Result result = files.Read(tree.Root() + "/a.txt");
+
+  ::dup2(saved, 0);
+  ::close(saved);
+  Expect(Held(result) == "hello");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  RunTreeCases(
-      argc, argv,
-      {TestARegularFileGivesItsBytesAndIdentity, TestAnEmptyFileGivesNoBytes,
-       TestAFileLargerThanOneReadIsGivenWhole, TestASymlinkIsNotAFile,
-       TestADanglingSymlinkIsNotAFile, TestAFifoIsNotAFileAndIsNotWaitedOn,
-       TestAFolderIsNotAFile, TestADeviceIsNotAFile,
-       TestAFileLargerThanTheLimitIsNoMemory, TestAFileOfExactlyTheLimitIsGiven,
-       TestAMissingFileGivesItsErrno, TestAPathThroughAFileGivesItsErrno});
+  RunTreeCases(argc, argv,
+               {TestARegularFileGivesItsBytesAndIdentity,
+                TestAnEmptyFileGivesNoBytes,
+                TestAFileLargerThanOneReadIsGivenWhole,
+                TestASymlinkIsNotAFile,
+                TestADanglingSymlinkIsNotAFile,
+                TestAFifoIsNotAFileAndIsNotWaitedOn,
+                TestAFolderIsNotAFile,
+                TestADeviceIsNotAFile,
+                TestAFileLargerThanTheLimitIsNoMemory,
+                TestAFileOfExactlyTheLimitIsGiven,
+                TestAMissingFileGivesItsErrno,
+                TestAPathThroughAFileGivesItsErrno,
+                TestAnInterruptedReadIsTriedAgain,
+                TestAReadThatEndsWithAnOldInterruptInErrnoEnds,
+                TestAReadThatFailsGivesItsErrno,
+                TestAFileOfTheSizeItSaysIsReadWithoutGrowing,
+                TestAFileThatGrewAfterItsSizeWasTakenIsGivenWhole,
+                TestAGrowthThatFailsIsNoMemory,
+                TestAFileTooLongToDoubleIsNoMemory,
+                TestAFileOpenedAtDescriptor0IsRead});
   return check_status();
 }

@@ -1,11 +1,10 @@
 Rule: no source of Text Editor writes a path that begins with a slash
 Fails with: ==> opengrep failed (
 Reads: .opengrep/*
-diff --git a/src/org.solibre.text-editor/sys/document_files.cc b/src/org.solibre.text-editor/sys/document_files.cc
-index 85693c7b..7c61a174 100644
---- a/src/org.solibre.text-editor/sys/document_files.cc
-+++ b/src/org.solibre.text-editor/sys/document_files.cc
-@@ -331,3 +331,4 @@ bool SysDocumentFiles::Exists(const std::string &folder,
+diff --git a/src/org.solibre.text-editor/sys/document_files_save.cc b/src/org.solibre.text-editor/sys/document_files_save.cc
+--- a/src/org.solibre.text-editor/sys/document_files_save.cc
++++ b/src/org.solibre.text-editor/sys/document_files_save.cc
+@@ -198,3 +198,4 @@ bool SysDocumentFiles::Exists(const std::string &folder,
  }
 
  }  // namespace solibre::texteditor

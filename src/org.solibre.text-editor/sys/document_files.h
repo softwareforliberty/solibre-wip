@@ -9,16 +9,19 @@
 #include <string>
 
 #include "core/editor_ports.h"
+#include "file_calls.h"
 
 namespace solibre::texteditor {
 
 class SysDocumentFiles final : public DocumentFiles {
  public:
   /// Files that read at most `most_bytes` of a file: a larger one is
-  /// `kNoMemory`, whatever memory is free.
+  /// `kNoMemory`, whatever memory is free. They make the system calls `calls`
+  /// holds, which a test replaces to make one fail.
   explicit SysDocumentFiles(
-      std::size_t most_bytes = std::numeric_limits<std::ptrdiff_t>::max())
-      : most_bytes_(most_bytes) {}
+      std::size_t most_bytes = std::numeric_limits<std::ptrdiff_t>::max(),
+      FileCalls calls = FileCalls())
+      : most_bytes_(most_bytes), calls_(calls) {}
 
   [[nodiscard]] std::expected<FileBytes, ReadFailure> Read(
       const std::string &path) override;
@@ -30,6 +33,7 @@ class SysDocumentFiles final : public DocumentFiles {
 
  private:
   std::size_t most_bytes_;
+  FileCalls calls_;
 };
 
 }  // namespace solibre::texteditor
