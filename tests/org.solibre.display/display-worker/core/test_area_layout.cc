@@ -178,6 +178,23 @@ void TestDroppingParagraphsAboveTheShownTextReportsTheHeightItLost() {
   Expect(Near(far.shift, -correction * static_cast<double>(dropped)));
 }
 
+void TestTheLinesShownAreInTheCoordinatesAfterTheDroppedHeightIsShifted() {
+  Fixture f;
+  const TextRope rope = Rope(Repeated(200));
+  for (std::size_t i = 0; i < 180; ++i) {
+    (void)f.area.LinesIn(
+        rope, f.area.ContentHeight(rope) * static_cast<double>(i) / 200, 10);
+  }
+  const double offset = f.area.ContentHeight(rope) * 0.9;
+  const AreaShown far = f.area.LinesIn(rope, offset, 10);
+  Expect(far.shift != 0 && !far.lines.empty());
+  // Asked again at the shifted offset, the same lines are at the same tops.
+  const AreaShown again = f.area.LinesIn(rope, offset + far.shift, 10);
+  Expect(again.shift == 0 && again.lines.size() == far.lines.size());
+  Expect(Near(again.lines.front().top, far.lines.front().top));
+  Expect(again.lines.front().begin == far.lines.front().begin);
+}
+
 void TestAnEditAboveTheOffsetGivesTheHeightChangeAboveIt() {
   Fixture f;
   const TextRope before = Rope("aa\nbb\ncc\ndd\nee");
@@ -780,6 +797,7 @@ int main() {
   TestTheCaretsParagraphIsLaidOutToo();
   TestAtMost64ParagraphsBesidesTheShownAreKept();
   TestDroppingParagraphsAboveTheShownTextReportsTheHeightItLost();
+  TestTheLinesShownAreInTheCoordinatesAfterTheDroppedHeightIsShifted();
   TestAnEditAboveTheOffsetGivesTheHeightChangeAboveIt();
   TestAnEditInAParagraphThatReachesDownFromAboveTheOffsetShiftsNothing();
   TestAnEditAtOrBelowTheOffsetChangesNothingAbove();

@@ -368,6 +368,11 @@ AreaShown AreaLayout::LinesIn(const scene::TextRope &text, double offset,
   }
   std::ranges::sort(keep);
   shown.shift = Trim(keep, first);
+  // The lines are in the coordinates the scroll offset has once it follows the
+  // shift.
+  for (AreaLine &line : shown.lines) {
+    line.top += shown.shift;
+  }
   Note(text);
   return shown;
 }

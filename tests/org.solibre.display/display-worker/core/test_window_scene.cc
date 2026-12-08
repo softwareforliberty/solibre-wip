@@ -1709,6 +1709,24 @@ void TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit() {
   Expect(area.caret.y + area.caret.height <= 50);
 }
 
+// Covers: text-editor R5: a page is the area's height less one visual line,
+// and the area scrolls as far as the caret moves.
+void TestAPageKeyMovesTheCaretAndScrollsByAPageLessALine() {
+  Rig rig;
+  ShownArea(rig, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12");
+  (void)rig.Frame();
+  const double before = Resolved(rig, 5).caret.y;
+  Expect(
+      rig.Scene().OnKey(KeyMessage{1, 0xff56, "", true}, kNow, rig.Styled()));
+  (void)rig.Frame();
+  // The caret is two lines down, as the height less a line holds two, and is
+  // where the first was in the view.
+  Expect(std::abs(Resolved(rig, 5).caret.y - before) < 1e-6);
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1 && made.at(0).start == 4);
+}
+
 // Covers: text-editor R10: a set puts the caret at the start.
 void TestASetPutsTheCaretAtTheStart() {
   Rig rig;
@@ -1786,6 +1804,7 @@ void TestTheShownTextMovesOnlyWhenTheAreaScrolls() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAPageKeyMovesTheCaretAndScrollsByAPageLessALine();
   TestTheShownTextMovesOnlyWhenTheAreaScrolls();
   TestTextTypedInAFocusedAreaIsAnEditOfItsText();
   TestTheShownLinesAreTheParagraphsOfTheText();

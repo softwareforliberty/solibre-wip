@@ -20,6 +20,7 @@
 #include "area_editor.h"
 #include "area_layout.h"
 #include "area_layout_lines.h"
+#include "area_lines.h"
 #include "field_editor.h"
 #include "interaction.h"
 #include "layout.h"
@@ -31,11 +32,16 @@
 #include "scene_draw.h"
 #include "scene_tree.h"
 #include "scroller.h"
+#include "text_keys.h"
 #include "text_layout.h"
 #include "tokens.h"
 
 namespace solibre::display {
 namespace {
+
+bool IsPageKey(TextCommand key) {
+  return key == TextCommand::kPageUp || key == TextCommand::kPageDown;
+}
 
 // Whether the committed tree has the node, and it takes input.
 NodeState StateOf(const Tree &tree, NodeId id) {
@@ -640,10 +646,19 @@ void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
                   edit.y - geometry.origin.y + offset};
   std::optional<AreaChange> change;
   switch (edit.kind) {
-    case AreaEdit::Kind::kKey:
-      change = state.editor.Key(edit.key, edit.shift, now, props->text, lines,
-                                geometry.inner_height);
+    case AreaEdit::Kind::kKey: {
+      // A page is the area's height less one visual line, and the area
+      // scrolls as far as the caret moves.
+      const LinePlace was = lines.PlaceOf(state.editor.Caret());
+      change = state.editor.Key(
+          edit.key, edit.shift, now, props->text, lines,
+          std::max(was.height, geometry.inner_height - was.height));
+      if (!change && IsPageKey(edit.key)) {
+        const LinePlace now_at = lines.PlaceOf(state.editor.Caret());
+        scroller->second.ScrollBy((now_at.top - was.top) / geometry.scale, now);
+      }
       break;
+    }
     case AreaEdit::Kind::kInsert:
       change = state.editor.Insert(edit.text, now, props->text);
       break;
