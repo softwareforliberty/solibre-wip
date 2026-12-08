@@ -188,6 +188,16 @@ void TestAnEditAboveTheOffsetGivesTheHeightChangeAboveIt() {
   Expect(f.area.LaidCount() == 4);
 }
 
+void TestAnEditInAParagraphThatReachesDownFromAboveTheOffsetShiftsNothing() {
+  Fixture f;
+  // The paragraph is 4 lines of 16 laid and 16 * (1 + 35 / 10) estimated, so
+  // it has a correction; it starts above the offset and ends below it.
+  const TextRope before = Rope("aa\naaaaaaaa bbbbbbbb cccccccc dddddddd");
+  (void)f.area.LinesIn(before, 0, 1000);
+  const TextRope after = Rope("aa\naaaaaaaa bbbbbbbb cccccccc ddddddddx");
+  Expect(f.area.Edited(after, 38, 38, 1, 40) == 0);
+}
+
 void TestAnEditAtOrBelowTheOffsetChangesNothingAbove() {
   Fixture f;
   const TextRope before = Rope("aa\nbb\ncc\ndd\nee");
@@ -771,6 +781,7 @@ int main() {
   TestAtMost64ParagraphsBesidesTheShownAreKept();
   TestDroppingParagraphsAboveTheShownTextReportsTheHeightItLost();
   TestAnEditAboveTheOffsetGivesTheHeightChangeAboveIt();
+  TestAnEditInAParagraphThatReachesDownFromAboveTheOffsetShiftsNothing();
   TestAnEditAtOrBelowTheOffsetChangesNothingAbove();
   TestParagraphsAfterAnEditAreMovedNotLaidAgain();
   TestJoiningParagraphsForgetsBothAndMovesTheRest();

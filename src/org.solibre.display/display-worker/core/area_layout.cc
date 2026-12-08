@@ -377,14 +377,16 @@ double AreaLayout::Edited(const scene::TextRope &after, std::size_t start,
                           double offset) {
   // The span the edit touches is dropped, and every span after it in its
   // paragraph, as anchors after it may move, and those of paragraphs it joins.
+  // The anchors found were of the text before.
+  anchors_.clear();
   const std::size_t edit = std::min(start, after.Size());
   std::size_t from = SpanOf(after, edit).first;
   if (from == edit && from > after.ParagraphStart(after.ParagraphOf(edit))) {
     from = SpanOf(after, from - 1).first;
   }
   const std::size_t last = std::min(start + inserted, after.Size());
-  const std::size_t old_end =
-      after.ParagraphEnd(after.ParagraphOf(last)) + (end - start) - inserted;
+  const std::size_t new_end = after.ParagraphEnd(after.ParagraphOf(last));
+  const std::size_t old_end = new_end + (end - start) - inserted;
   const double top = TopOf(after, from);
   double removed = 0;
   std::vector<std::map<std::size_t, Item>::node_type> moved;
@@ -403,11 +405,18 @@ double AreaLayout::Edited(const scene::TextRope &after, std::size_t start,
     node.mapped().end = node.mapped().end + inserted - (end - start);
     items_.insert(std::move(node));
   }
-  anchors_.clear();
   const double change = Estimate(after.Breaks(), after.Size()) -
                         Estimate(breaks_, size_) - removed;
+  // What the dropped span was in the text before: its estimate, which is the
+  // whole text's less what is before it and after it, and its corrections.
+  const double was_bottom =
+      top + Estimate(breaks_, size_) - Estimate(after, from) -
+      (Estimate(after.Breaks(), after.Size()) - Estimate(after, new_end)) +
+      removed;
   Note(after);
-  return top < offset ? change : 0;
+  // A span that reaches down past the offset moves the text there only by
+  // what the edit itself adds, which shows below the offset.
+  return top < offset && was_bottom <= offset ? change : 0;
 }
 
 }  // namespace solibre::display
