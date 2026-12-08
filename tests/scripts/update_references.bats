@@ -49,7 +49,7 @@ teardown() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *"worker-render/test_worker_render"* ]]
   [[ "${output}" == *"worker-text/test_worker_references"* ]]
-  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker desktop-render/test_desktop_views files-render/test_files_window text-editor-render/test_document_window; do WRITE_REFERENCES=build/obj/references-new "* ]]
+  [[ "${output}" == *"for p in display-render/test_cpu_renderer worker-render/test_worker_render worker-text/test_worker_references demo-render/test_demo_worker desktop-render/test_desktop_views files-render/test_files_window text-editor-render/test_document_window text-editor-render/test_alert_window; do WRITE_REFERENCES=build/obj/references-new "* ]]
 }
 
 @test "update-references encodes each image into the tests' references folder" {
@@ -148,7 +148,7 @@ teardown() {
   for program in display-render/test_cpu_renderer worker-render/test_worker_render \
     worker-text/test_worker_references demo-render/test_demo_worker \
     desktop-render/test_desktop_views files-render/test_files_window \
-    text-editor-render/test_document_window; do
+    text-editor-render/test_document_window text-editor-render/test_alert_window; do
     printf '#!/bin/sh\n: >"${WRITE_REFERENCES}/a.ppm"\nfor b in scene demo desktop files; do : >"${WRITE_REFERENCES}/${b}-boxes.txt"; done\n' \
       >"${work}/build/obj/tests/gate/${program}"
     chmod +x "${work}/build/obj/tests/gate/${program}"

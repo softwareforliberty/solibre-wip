@@ -940,6 +940,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TEXT_EDITOR_BUNDLE)/document_model.cc
     TEST_SUBJECT_text-editor-render/test_document_window := \
         src/$(TEXT_EDITOR_BUNDLE)/document_window.cc
+    TEST_SUBJECT_text-editor-render/test_alert_window := \
+        src/$(TEXT_EDITOR_BUNDLE)/alert_window.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
         src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
     # Text Editor's state is tested in parts, each its own program.
@@ -1323,7 +1325,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         worker-render/test_worker_render worker-text/test_worker_references \
         demo-render/test_demo_worker desktop-render/test_desktop_views \
         files-render/test_files_window \
-        text-editor-render/test_document_window
+        text-editor-render/test_document_window \
+        text-editor-render/test_alert_window
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
