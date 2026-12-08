@@ -479,6 +479,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_files-render   := core
     # Text Editor's pure layer: its documents' text, titles and state.
     CXX_LAYERS_text-editor-core := core
+    # Its system layer over a real folder; it names the pure layer's headers
+    # alone.
+    CXX_LAYERS_text-editor-sys := sys
     # Its titles name files as Files' folder list shows them, whose pure layer
     # it links.
     CXX_INCLUDES_text-editor-core := -Isrc/$(FILES_BUNDLE)
@@ -530,6 +533,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
+    CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -546,7 +550,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
-    CXX_TEST_KINDS += text-editor-core
+    CXX_TEST_KINDS += text-editor-core text-editor-sys
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
