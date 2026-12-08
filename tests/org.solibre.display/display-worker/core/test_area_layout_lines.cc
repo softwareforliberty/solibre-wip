@@ -165,11 +165,23 @@ void TestWordsArePassedOverAndNonWordSegmentsToo() {
   Expect(f.lines.WordBefore(5) == 4);
   Expect(f.lines.WordBefore(4) == 0);
   Expect(f.lines.WordBefore(0) == 0);
-  Expect(f.lines.WordBefore(8) == 7);
   Expect(f.lines.WordAfter(0) == 3);
   Expect(f.lines.WordAfter(3) == 7);
-  Expect(f.lines.WordAfter(7) == 8);
   Expect(f.lines.WordAfter(11) == 11);
+}
+
+void TestWordMovesPassParagraphBreaksAndBlankLines() {
+  Fixture f("foo bar\nbaz");
+  Expect(f.lines.WordBefore(8) == 4);
+  Expect(f.lines.WordAfter(7) == 11);
+  Fixture breaks("foo\n\n\nbar");
+  Expect(breaks.lines.WordBefore(6) == 0);
+  Expect(breaks.lines.WordAfter(3) == 9);
+  Fixture spaces("foo\n   bar");
+  Expect(spaces.lines.WordBefore(7) == 0);
+  Expect(spaces.lines.WordAfter(3) == 10);
+  Fixture trailing("foo  \n");
+  Expect(trailing.lines.WordAfter(3) == 6);
 }
 
 void TestTheSegmentAroundAByteIsAWordOrAnOther() {
@@ -237,6 +249,7 @@ int main() {
   TestGraphemeBoundariesAreFoundAcrossLineBreaks();
   TestAGraphemeOfSeveralCodePointsIsOneStep();
   TestWordsArePassedOverAndNonWordSegmentsToo();
+  TestWordMovesPassParagraphBreaksAndBlankLines();
   TestTheSegmentAroundAByteIsAWordOrAnOther();
   TestTheParagraphAroundAByteIncludesItsLineBreak();
   TestTheSizeAndTheContentHeightAreTheTextsAndTheLayouts();

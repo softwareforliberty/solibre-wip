@@ -253,6 +253,17 @@ void TestWordDeletionsGoToTheWordsEdges() {
   Expect(selected.Text() == "foo b");
 }
 
+void TestWordDeletionsPassAParagraphBreak() {
+  Rig back("foo\nbar");
+  back.At(4);
+  Expect(back.Key(TextCommand::kWordBackspace).has_value());
+  Expect(back.Text() == "bar");
+  Rig forward("foo\nbar");
+  forward.At(3);
+  Expect(forward.Key(TextCommand::kWordDelete).has_value());
+  Expect(forward.Text() == "foo");
+}
+
 void TestLeftAndRightMoveByGraphemesAndWordsAndStopAtTheEnds() {
   Rig rig("foo bar");
   rig.At(5);
@@ -729,6 +740,7 @@ int main() {
   TestADeletionOfAGraphemeRemovesAllItsCodePoints();
   TestDeletionsCrossLineBreaks();
   TestWordDeletionsGoToTheWordsEdges();
+  TestWordDeletionsPassAParagraphBreak();
   TestLeftAndRightMoveByGraphemesAndWordsAndStopAtTheEnds();
   TestShiftExtendsTheSelectionFromWhereItBegan();
   TestAMoveWithoutShiftCollapsesASelectionToItsStartOrEnd();

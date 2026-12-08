@@ -20,6 +20,10 @@ namespace {
 
 using LaidSpan = AreaLayout::LaidSpan;
 
+// The most spans a word move or deletion passes over before it stops where it
+// is: the cost of a key never grows with a run of blank lines, as R2 says.
+constexpr std::size_t kMostSpansPassed = 256;
+
 // The stop of the last boundary at or before `rel` in the layout's text.
 const CaretStop &StopAt(const TextLayout &layout, std::size_t rel) {
   const auto after = std::upper_bound(
@@ -184,29 +188,34 @@ std::size_t AreaLayoutLines::After(std::size_t byte) {
 }
 
 std::size_t AreaLayoutLines::WordBefore(std::size_t byte) {
-  const LaidSpan span = layout_->LaidSpanOf(*text_, byte);
-  const std::size_t rel = std::min(byte, text_->Size()) - span.start;
-  const auto &words = span.layout->words;
-  for (const Segment &word : std::views::reverse(words)) {
-    if (word.word && word.begin < rel) {
-      return span.start + word.begin;
+  std::size_t limit = std::min(byte, text_->Size());
+  for (std::size_t spans = 0; limit > 0 && spans < kMostSpansPassed; ++spans) {
+    const LaidSpan span = layout_->LaidSpanOf(*text_, limit - 1);
+    const std::size_t rel = limit - span.start;
+    for (const Segment &word : std::views::reverse(span.layout->words)) {
+      if (word.word && word.begin < rel) {
+        return span.start + word.begin;
+      }
     }
+    limit = span.start;
   }
-  return rel > 0 ? span.start : Before(byte);
+  return limit;
 }
 
 std::size_t AreaLayoutLines::WordAfter(std::size_t byte) {
-  if (byte >= text_->Size()) {
-    return text_->Size();
-  }
-  const LaidSpan span = layout_->LaidSpanOf(*text_, byte);
-  const std::size_t rel = byte - span.start;
-  for (const Segment &word : span.layout->words) {
-    if (word.word && word.end > rel) {
-      return span.start + word.end;
+  std::size_t from = std::min(byte, text_->Size());
+  for (std::size_t spans = 0; from < text_->Size() && spans < kMostSpansPassed;
+       ++spans) {
+    const LaidSpan span = layout_->LaidSpanOf(*text_, from);
+    const std::size_t rel = from - span.start;
+    for (const Segment &word : span.layout->words) {
+      if (word.word && word.end > rel) {
+        return span.start + word.end;
+      }
     }
+    from = std::max(span.end, from + 1);
   }
-  return byte < span.end ? span.end : After(byte);
+  return std::min(from, text_->Size());
 }
 
 std::pair<std::size_t, std::size_t> AreaLayoutLines::SegmentAt(
