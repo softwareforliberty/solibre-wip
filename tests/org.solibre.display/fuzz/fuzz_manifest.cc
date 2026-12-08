@@ -47,5 +47,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   Require(!manifest->name.empty() && manifest->name.size() <= kMostName);
   Require(IsFile(manifest->entry));
   Require(manifest->icon.empty() || IsFile(manifest->icon));
+  // `opens="text"` is the only way to a manifest that opens text (R13).
+  Require(!manifest->opens_text || text.find("opens") != std::string::npos);
   return 0;
 }

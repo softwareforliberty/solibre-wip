@@ -122,8 +122,8 @@ teardown() {
   # for `hello`: the counts are those of the schemas' tables.
   local expected=(devices_from_core:3
     devices_from_helper:4 processes_from_core:7 processes_from_helper:4
-    worker_from_core:24
-    worker_from_worker:20 app_from_app:28 app_from_worker:23)
+    worker_from_core:25
+    worker_from_worker:21 app_from_app:31 app_from_worker:27)
   local entry harness count seeds
   for entry in "${expected[@]}"; do
     harness="${entry%%:*}"
