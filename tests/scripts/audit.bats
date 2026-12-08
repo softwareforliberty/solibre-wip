@@ -69,6 +69,9 @@ instance::step() {
     make*tools.fuzzcheck*)
       printf '%s' "${FUZZ_OUT:-}"
       [ -z "${FUZZ_FAILS:-}" ] || return 1 ;;
+    make*_text-area-speed*)
+      printf '%s' "${SPEED_OUT:-}"
+      [ -z "${SPEED_FAILS:-}" ] || return 1 ;;
     make*-imports*) [ -z "${HELPER_IMPORTS_FAIL:-}" ] || return 1 ;;
     vendor*) [ -z "${PRISTINE_FAILS:-}" ] || return 1 ;;
   esac
@@ -781,6 +784,37 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   export FUZZ_FAILS=1
   audit_function fuzz
   [[ "${status}" -eq 1 ]]
+}
+
+# Covers: text-editor Q3
+@test "text area speed builds and runs the measurement in one make step" {
+  audit_function text_area_speed
+  [[ "${status}" -eq 0 ]]
+  run steps 'make'
+  [[ "${output}" == "step make -- make -s _text-area-speed " ]]
+}
+
+# Covers: text-editor Q3
+@test "text area speed puts the measurement's figures in the audit's results" {
+  export SPEED_OUT=$'text-area-speed: prose key p95 1.70 ms (limit 33.00 ms)\n'
+  audit_function text_area_speed
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "text-area-speed: prose key p95 1.70 ms (limit 33.00 ms)" ]]
+}
+
+# Covers: text-editor Q3
+@test "text area speed fails when a figure is over its target" {
+  export SPEED_FAILS=1
+  audit_function text_area_speed
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: text-editor Q3
+@test "text area speed runs right after the fuzz check" {
+  run grep -nE "^  check '(fuzz|text area speed|disk manifest)'" "${audit}"
+  [[ "${lines[0]}" == *"check 'fuzz'"* ]]
+  [[ "${lines[1]}" == *"check 'text area speed'"* ]]
+  [[ "${lines[2]}" == *"check 'disk manifest'"* ]]
 }
 
 # Covers: seat-helper-split R5, R6

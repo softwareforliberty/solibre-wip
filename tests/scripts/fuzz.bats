@@ -203,6 +203,21 @@ teardown() {
   [[ -n "$(ls tests/org.solibre.text-editor/fuzz/corpus/fuzz_document)" ]]
 }
 
+# Covers: text-editor Q3
+@test "_text-area-speed builds the measurement optimised and unsanitised over the worker's core and the toolkit's copy, then runs it" {
+  run make -n -C "${work}" -o build/obj/stamps/libcxx-native \
+    -o build/obj/stamps/libunibreak-native -o build/obj/stamps/sheenbidi-native \
+    -o build/obj/settings/native-cxx.cfg _text-area-speed
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tests/org.solibre.display/speed/text_area_speed.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.display/display-worker/core/window_scene.cc"* ]]
+  [[ "${output}" == *"src/org.solibre.toolkit/core/area_copy.cc"* ]]
+  [[ "${output}" == *" -O2 "* ]]
+  [[ "${output}" != *"-fsanitize"* ]]
+  [[ "${output}" == *"build/obj/speed/text-area-speed"* ]]
+}
+
 # Covers: desktop Q2
 @test "_fuzz-programs builds a harness over the manifest parser, from a committed corpus" {
   run dry_run_fuzz

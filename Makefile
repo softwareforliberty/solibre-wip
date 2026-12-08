@@ -3074,6 +3074,51 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _print-fuzz-harnesses:
 	@$(foreach harness,$(FUZZ_HARNESSES),echo '$(harness) $(FUZZ_OBJ)/$(harness) $(call stamped,fuzz-$(harness)).key $($(harness)_SEEDS)';)
 
+    # ── text-area-speed (text-editor Q3) ──────────────────────────────────────
+    # A native program, optimised and unsanitised, that times a text area over
+    # the worker's core and the toolkit's copy of its text; the audit runs it
+    # through `make _text-area-speed` and a figure over its target fails the
+    # run. Nothing here is in the gate.
+    SPEED_OBJ     := $(OBJ)/speed
+    SPEED_SOURCES  = $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
+        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/scene/*.cc \
+        src/$(DISPLAY_BUNDLE)/shared/*.cc src/$(KDL_BUNDLE)/core/*.cc) \
+        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
+        src/$(TOOLKIT_BUNDLE)/core/area_copy.cc \
+        src/$(TOOLKIT_BUNDLE)/core/area_text_body.cc \
+        tests/$(DISPLAY_BUNDLE)/speed/text_area_speed.cc
+    SPEED_UNITS    = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SPEED_SOURCES))
+    SPEED_HEADERS  = $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h \
+        src/$(DISPLAY_BUNDLE)/drawing/*.h src/$(DISPLAY_BUNDLE)/scene/*.h \
+        src/$(DISPLAY_BUNDLE)/shared/*.h src/$(TOOLKIT_BUNDLE)/core/*.h \
+        tests/$(DISPLAY_BUNDLE)/drawing/*.h \
+        tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
+        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode)
+    # The toolkit's folder is searched before the worker's: the program names
+    # core/area_copy.h and core/scene_tree.h, which are in one each.
+    SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
+        $(CXX_WARNINGS) -O2 -g -DNDEBUG -Isrc/$(SERVICE_KIT_BUNDLE) \
+        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE) \
+        -Isrc/$(TOOLKIT_BUNDLE)/include -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -Isrc/$(KDL_BUNDLE) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES)
+
+    $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
+	$(unit_compile) $(TEST_CXX) $(SPEED_FLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(SPEED_OBJ)/units/*/*/*/*.d $(SPEED_OBJ)/units/*/*/*/*/*.d \
+        $(SPEED_OBJ)/units/*/*/*/*/*/*.d $(SPEED_OBJ)/units/*/*/*/*/*/*/*.d)
+
+    $(call stamped,speed-text-area-speed).key: $(SPEED_UNITS) \
+        $(call missing,$(SPEED_OBJ)/text-area-speed)
+	$(call program_link,$@,$(SPEED_OBJ)/text-area-speed) $(TEST_CXX) $(SPEED_FLAGS) \
+		$(SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(TEST_CXX_LINK)
+
+    .PHONY: _text-area-speed
+    _text-area-speed: $(call stamped,speed-text-area-speed).key
+	$(SPEED_OBJ)/text-area-speed
+
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson
     # template. Its library folder, and its data and settings folders, lie

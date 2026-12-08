@@ -111,6 +111,9 @@ readonly DEMO_DIR='src/org.solibre.demo'
 readonly DESKTOP_DIR='src/org.solibre.desktop'
 readonly FILES_DIR='src/org.solibre.files'
 readonly TEXT_EDITOR_DIR='src/org.solibre.text-editor'
+# The audit's measurement of a text area, over the worker's core and the
+# toolkit's copy of its text (text-editor Q3).
+readonly SPEED_DIR='tests/org.solibre.display/speed'
 readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
   "${DISPLAY_CORE_DIR}/display.cc" "${DISPLAY_CORE_DIR}/main.cc"
   "${WORKER_DIR}/main.cc" "${CLIENT_DIR}/main.cc")
@@ -966,7 +969,8 @@ cxx_lint() {
   local program group status=0
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
-    "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"; do
+    "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}" \
+    "${SPEED_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
@@ -977,7 +981,8 @@ cxx_lint() {
           "${file}" != */"${DEMO_DIR##*/}"/* &&
           "${file}" != */"${DESKTOP_DIR##*/}"/* &&
           "${file}" != */"${FILES_DIR##*/}"/* &&
-          "${file}" != */"${TEXT_EDITOR_DIR##*/}"/* ]] && group+=("${file}")
+          "${file}" != */"${TEXT_EDITOR_DIR##*/}"/* &&
+          "${file}" != */"${SPEED_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
       fi
@@ -991,7 +996,8 @@ cxx_lint() {
       cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
     elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
-      "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ]]; then
+      "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ||
+      "${program}" == "${SPEED_DIR}" ]]; then
       # The demo's, the desktop's, Files' and Text Editor's render tests read the toolkit's
       # test fakes, which name the toolkit's layers from its folder, and run
       # the whole worker, whose folder comes after the toolkit's as both have

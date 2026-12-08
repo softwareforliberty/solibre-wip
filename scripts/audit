@@ -321,6 +321,14 @@ fuzz() {
     --store "${STORE}" --commit "${commit}" >>"${RESULTS}"
 }
 
+# Runs the text area measurement (text-editor Q3): a native program, built and
+# run in one make step with the store and the vendor folders the native
+# libraries' stamps read. It prints each figure and fails when one is over its
+# target, so its lines are the check's results.
+text_area_speed() {
+  instance::step make -- make -s _text-area-speed >>"${RESULTS}"
+}
+
 # R7: every vendor source is still the pinned release, after a full build.
 vendor_pristine() {
   local sources=() get
@@ -713,6 +721,7 @@ main() {
   check 'helper imports' helper_imports
   check 'c++ edges' cxx_edges
   check 'fuzz' fuzz
+  check 'text area speed' text_area_speed
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image
   check 'amd64 tools' amd64_tools
