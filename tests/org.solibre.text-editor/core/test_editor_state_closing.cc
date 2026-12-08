@@ -539,6 +539,24 @@ void TestAQuitWaitingForSaveChangesShowsNoSecondOne() {
   Expect(state.Alerts().size() == 1);
 }
 
+void TestASaveWindowThatIsNotWaitedOnClosingKeepsTheQuitGoing() {
+  EditorState state;
+  const DocId first = EditedFile(state, "/users/user/a.txt", 10);
+  const DocId second = EditedFile(state, "/users/user/b.txt", 11);
+  const Effects quit = state.Quit();
+  Expect(KindsOf(quit) == std::vector<Kind>{Kind::kShowAlert});
+  const DialogId alert = quit.front().dialog;
+  const DialogId window = state.SaveAs(second).front().dialog;
+
+  Expect(KindsOf(state.Escaped(window)) ==
+         std::vector<Kind>{Kind::kCloseDialog});
+  const Effects next = state.Pressed(alert, Button::kDontSave);
+
+  Expect(!next.empty() && next.back().kind == Kind::kShowAlert);
+  Expect(!next.empty() && next.back().alert == AlertKind::kSaveChanges);
+  Expect(state.Find(first) == nullptr);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -571,5 +589,6 @@ int main() {
   TestAGoneWindowTakesItsDialogsAndItsPendingWrite();
   TestAGoneWindowDuringAQuitContinuesTheWalk();
   TestAQuitWaitingForSaveChangesShowsNoSecondOne();
+  TestASaveWindowThatIsNotWaitedOnClosingKeepsTheQuitGoing();
   return check_status();
 }

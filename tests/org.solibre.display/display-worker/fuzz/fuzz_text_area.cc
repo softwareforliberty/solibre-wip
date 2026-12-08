@@ -25,6 +25,7 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/text_check.h"
 #include "scene/text_rope.h"
 #include "sys/unicode.h"
 

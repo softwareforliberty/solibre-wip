@@ -14,7 +14,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
-#include "scene/text_rope.h"
+#include "scene/text_check.h"
 
 // The bytes below are test data.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

@@ -20,6 +20,7 @@
 #include "scene/limits.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
+#include "scene/text_check.h"
 #include "scene/text_rope.h"
 #include "scene/values.h"
 

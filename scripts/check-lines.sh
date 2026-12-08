@@ -465,12 +465,12 @@ rule_allowed() {
         *) printf 'include[[:space:]]+<solibre/' ;;
       esac
       ;;
-    # Standard names, the app interface, and, in text_rope.cc alone, the
+    # Standard names, the app interface, and, in text_check.cc alone, the
     # compiler's own intrinsic headers for the text validator's vector paths.
     scene-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"protocol/app\\.h"'
       case "$2" in
-        */scene/text_rope.cc) printf '|<(arm_neon|tmmintrin|cpuid)\\.h>' ;;
+        */scene/text_check.cc) printf '|<(arm_neon|tmmintrin|cpuid)\\.h>' ;;
         *) ;;
       esac
       printf ')'

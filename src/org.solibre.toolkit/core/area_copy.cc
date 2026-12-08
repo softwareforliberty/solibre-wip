@@ -14,6 +14,7 @@
 #include "area_text_body.h"
 #include "ports.h"
 #include "protocol/app.h"
+#include "scene/text_check.h"
 #include "scene/text_rope.h"
 
 namespace solibre::toolkit::detail {

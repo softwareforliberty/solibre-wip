@@ -593,7 +593,11 @@ void TestAMappedTextIsViewedNotCopiedAndKeptAliveByItsKeeper() {
   }
   Expect(allocator.Bytes() < std::size_t{64} * 1024);
   Expect(alive);
-  Expect(Holds(*text, mapped));
+  // Not `Holds`, whose every paragraph start scans a chunk: over 4 MiB that is
+  // twenty seconds, which Mull's timeout does not allow.
+  Expect(Flatten(*text) == mapped);
+  Expect(text->Size() == mapped.size());
+  Expect(text->Breaks() == CountBreaks(mapped));
   const char *first = nullptr;
   text->ForEachChunk(
       0, 1, [&first](std::string_view piece) { first = piece.data(); });
@@ -647,6 +651,98 @@ void TestTheDefaultAllocatorHoldsATextToo() {
   }
 }
 
+void TestReplacingNothingWithNothingAllocatesNothing() {
+  CountingAllocator allocator;
+  const TextRope text = Made("hello\nworld", allocator);
+  const TextRope nothing;
+
+  allocator.ResetCounts();
+  const auto same = text.Replace(3, 3, nothing, allocator);
+  Expect(same.has_value() && *same == text);
+  Expect(allocator.Calls() == 0);
+
+  const auto removed = text.Replace(2, 5, nothing, allocator);
+  Expect(removed.has_value() && Holds(*removed, "he\nworld"));
+  const auto empty = text.Replace(0, 99, nothing, allocator);
+  Expect(empty.has_value() && empty->Size() == 0);
+}
+
+// An edit of a text that is one leaf makes one leaf, however it comes out,
+// while the result holds `kLeafMax` (4 KiB) bytes at most.
+void TestAnEditWithinALeafMakesOneNewLeafUpToItsLimit() {
+  CountingAllocator allocator;
+  const TextRope text = Made(std::string(4000, 'a'), allocator);
+
+  std::vector<std::size_t> calls;
+  for (const std::size_t inserted :
+       {std::size_t{1}, std::size_t{96}, std::size_t{97}, std::size_t{200}}) {
+    allocator.ResetCounts();
+    const auto edited =
+        text.Replace(10, 10, std::string(inserted, 'b'), allocator);
+    Expect(edited.has_value() && edited->Size() == 4000 + inserted);
+    calls.push_back(allocator.Calls());
+  }
+  // 4001 and 4096 bytes are one leaf each, the same; 4097 and more are not.
+  Expect(calls.at(0) == calls.at(1));
+  Expect(calls.at(2) > calls.at(1));
+  Expect(calls.at(3) > calls.at(1));
+  Expect(calls.at(1) <= 4);
+}
+
+void TestAnEditThatEmptiesALeafLeavesTheEmptyText() {
+  CountingAllocator allocator;
+  const TextRope text = Made("hello", allocator);
+
+  const auto edited = text.Replace(0, 5, "", allocator);
+
+  Expect(edited.has_value() && edited->Size() == 0);
+}
+
+// The pieces ForEachChunk gives for `[start, end)`.
+std::vector<std::string> PiecesOf(const TextRope &text, std::size_t start,
+                                  std::size_t end) {
+  std::vector<std::string> pieces;
+  text.ForEachChunk(start, end, [&pieces](std::string_view piece) {
+    pieces.emplace_back(piece);
+  });
+  return pieces;
+}
+
+void TestARangeAtAChunkBoundaryGivesOnlyItsOwnNonEmptyPieces() {
+  CountingAllocator allocator;
+  const std::string bytes = Prose(3 * kChunk, 30);
+  const TextRope text = Made(bytes, allocator);
+  for (const std::size_t at : {std::size_t{4096}, kChunk - 3, kChunk,
+                               kChunk + 1, 2 * kChunk - 2, 2 * kChunk}) {
+    for (const std::size_t length : {std::size_t{3}, std::size_t{70}}) {
+      const auto after = PiecesOf(text, at, at + length);
+      const auto before = PiecesOf(text, at - length, at);
+      std::string joined;
+      for (const std::string &piece : after) {
+        Expect(!piece.empty());
+        joined += piece;
+      }
+      Expect(joined == bytes.substr(at, length));
+      joined.clear();
+      for (const std::string &piece : before) {
+        Expect(!piece.empty());
+        joined += piece;
+      }
+      Expect(joined == bytes.substr(at - length, length));
+    }
+  }
+}
+
+void TestARangeInsideALeafGivesTheBytesBetweenItsEnds() {
+  CountingAllocator allocator;
+  const std::string bytes = "0123456789";
+  const TextRope text = Made(bytes, allocator);
+
+  const auto pieces = PiecesOf(text, 3, 7);
+
+  Expect(pieces == std::vector<std::string>{"3456"});
+}
+
 }  // namespace
 
 int main() {
@@ -674,6 +770,11 @@ int main() {
   TestAMappedTextOfNothingIsTheEmptyTextAndLetsGoOfItsKeeper();
   TestEveryFailingAllocationOfAMappedTextLeavesNothingBehind();
   TestTheDefaultAllocatorHoldsATextToo();
+  TestReplacingNothingWithNothingAllocatesNothing();
+  TestAnEditWithinALeafMakesOneNewLeafUpToItsLimit();
+  TestAnEditThatEmptiesALeafLeavesTheEmptyText();
+  TestARangeAtAChunkBoundaryGivesOnlyItsOwnNonEmptyPieces();
+  TestARangeInsideALeafGivesTheBytesBetweenItsEnds();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

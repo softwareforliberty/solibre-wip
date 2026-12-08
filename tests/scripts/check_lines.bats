@@ -1455,18 +1455,18 @@ tidy_reports() {
 }
 
 # Covers: text-editor R37
-@test "scene-include lets text_rope.cc alone name the compiler's intrinsic headers" {
+@test "scene-include lets text_check.cc alone name the compiler's intrinsic headers" {
   local line scene=src/org.solibre.display/scene
   for line in '#include <arm_neon.h>' '#include <tmmintrin.h>' '#include <cpuid.h>'; do
-    check_line_at scene-include "${scene}/text_rope.cc" "${line}"
+    check_line_at scene-include "${scene}/text_check.cc" "${line}"
     [[ "${status}" -eq 0 ]]
-    check_line_at scene-include "${scene}/text_rope.h" "${line}"
+    check_line_at scene-include "${scene}/text_check.h" "${line}"
     [[ "${status}" -eq 1 ]]
     check_line_at scene-include "${scene}/values.cc" "${line}"
     [[ "${status}" -eq 1 ]]
   done
   for line in '#include <immintrin.h>' '#include <unistd.h>' '#include <sys/auxv.h>'; do
-    check_line_at scene-include "${scene}/text_rope.cc" "${line}"
+    check_line_at scene-include "${scene}/text_check.cc" "${line}"
     [[ "${status}" -eq 1 ]]
   done
 }
