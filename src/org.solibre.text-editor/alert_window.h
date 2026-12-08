@@ -34,7 +34,8 @@ class AlertWindow {
   AlertWindow &operator=(const AlertWindow &) = delete;
   AlertWindow(AlertWindow &&) = delete;
   AlertWindow &operator=(AlertWindow &&) = delete;
-  /// Closes the window if it is open.
+  /// Stops the handlers the toolkit keeps from running. The window, if open,
+  /// is the toolkit's, and goes when the loop ends.
   ~AlertWindow();
 
   /// Makes the window of `kind` for the file `name`, a display name; `error`

@@ -80,7 +80,12 @@ struct Rig : JoinedRig {
       opened.push_back(path);
     };
     handlers.on_escaped = [this] { ++escaped; };
-    handlers.on_closed = [this] { ++closed; };
+    handlers.on_closed = [this] {
+      ++closed;
+      if (destroy_when_closed) {
+        dialog.reset();
+      }
+    };
     dialog = std::make_unique<FileDialog>(joined.application, folders, kHome,
                                           kIcons, std::move(handlers));
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
@@ -93,6 +98,7 @@ struct Rig : JoinedRig {
   std::vector<std::string> opened;
   int escaped = 0;
   int closed = 0;
+  bool destroy_when_closed = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -377,6 +383,20 @@ void TestClosingTellsTheOwnerOnce() {
   Expect(Sent<app::DestroyWindow>(rig).size() == 1);
 }
 
+// Covers: text-editor R25: the owner may destroy the dialog when it is told the
+// dialog closed.
+void TestTheOwnerMayDestroyTheDialogWhenToldItClosed() {
+  Rig rig;
+  rig.destroy_when_closed = true;
+  Expect(rig.dialog->OpenOpen("", ""));
+  rig.Loop().Then([&rig] { rig.dialog->Close(); });
+  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.dialog == nullptr);
+}
+
 // Covers: text-editor R25: a display that refuses the window leaves none.
 void TestADisplayThatRefusesTheWindowLeavesNone() {
   Rig rig;
@@ -419,6 +439,7 @@ int main() {
   TestADocumentInTheSaveWindowIsNotOpened();
   TestCancelEscapeAndTheCloseButtonTellTheOwner();
   TestClosingTellsTheOwnerOnce();
+  TestTheOwnerMayDestroyTheDialogWhenToldItClosed();
   TestADisplayThatRefusesTheWindowLeavesNone();
   TestTheWindowsMatchTheirReferences();
   return check_status();

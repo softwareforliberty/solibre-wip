@@ -944,6 +944,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TEXT_EDITOR_BUNDLE)/alert_window.cc
     TEST_SUBJECT_text-editor-render/test_file_dialog := \
         src/$(TEXT_EDITOR_BUNDLE)/file_dialog.cc
+    TEST_SUBJECT_text-editor-render/test_editor_main := \
+        src/$(TEXT_EDITOR_BUNDLE)/editor_main.cc
+    TEST_SUBJECT_text-editor-render/test_run_text_editor := \
+        src/$(TEXT_EDITOR_BUNDLE)/run_text_editor.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
         src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
     # Text Editor's state is tested in parts, each its own program.

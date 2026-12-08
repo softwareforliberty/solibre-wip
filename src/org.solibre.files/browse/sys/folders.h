@@ -24,6 +24,10 @@ class SysFolders final : public FolderSource {
 /// The built-in user's home folder, `/users/<name>`.
 [[nodiscard]] std::string HomeFolder();
 
+/// Files' own bundle folder, `/system/current/applications/files.app`, whose
+/// icons other apps' windows show.
+[[nodiscard]] std::string FilesBundleFolder();
+
 }  // namespace solibre::files
 
 #endif  // SOLIBRE_FILES_SYS_FOLDERS_H_

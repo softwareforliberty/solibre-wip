@@ -114,10 +114,9 @@ AlertWindow::AlertWindow(toolkit::Application &application, Handlers handlers)
   shared_->handlers = std::move(handlers);
 }
 
-AlertWindow::~AlertWindow() {
-  Close();
-  shared_->live = false;
-}
+// The toolkit owns the window and destroys it when the loop ends; its handlers
+// reach only `shared_`, which this stops them using.
+AlertWindow::~AlertWindow() { shared_->live = false; }
 
 bool AlertWindow::Open(AlertKind kind, const std::string &name, int error) {
   auto made =

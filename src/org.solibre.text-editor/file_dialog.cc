@@ -225,9 +225,10 @@ void FileDialog::Close() {
   window_->Close();
   window_ = nullptr;
   view_.Close();
-  application_->Post([this] {
-    if (handlers_.on_closed) {
-      handlers_.on_closed();
+  // The handler is copied: it may destroy the dialog that held it.
+  application_->Post([closed = handlers_.on_closed] {
+    if (closed) {
+      closed();
     }
   });
 }

@@ -35,10 +35,9 @@ DocumentWindow::DocumentWindow(toolkit::Application &application,
     : application_(&application),
       shared_(std::make_shared<Shared>(std::move(handlers))) {}
 
-DocumentWindow::~DocumentWindow() {
-  Close();
-  shared_->live = false;
-}
+// The toolkit owns the window and destroys it when the loop ends; its handlers
+// reach only `shared_`, which this stops them using.
+DocumentWindow::~DocumentWindow() { shared_->live = false; }
 
 DocumentWindow::Opened DocumentWindow::Open(const std::string &title,
                                             std::string_view text) {

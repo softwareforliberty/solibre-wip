@@ -22,6 +22,7 @@
 namespace {
 
 using solibre::files::Entry;
+using solibre::files::FilesBundleFolder;
 using solibre::files::HomeFolder;
 using solibre::files::Kind;
 using solibre::files::kMostEntries;
@@ -160,6 +161,15 @@ void TestTheHomeFolderIsUsersAndTheBuiltInUser(const ScratchTree &tree) {
   Expect(HomeFolder() == std::string("/users/") + SOLIBRE_BUILT_IN_USER);
 }
 
+// Covers: text-editor R18, R31: Files' bundle folder, whose icons Text Editor's
+// Save and Open windows show.
+void TestFilesBundleFolderIsFilesAppInTheCurrentApplications(
+    const ScratchTree &tree) {
+  static_cast<void>(tree);
+
+  Expect(FilesBundleFolder() == "/system/current/applications/files.app");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -171,6 +181,7 @@ int main(int argc, char **argv) {
        TestItStopsAfter10001EntriesCountedBeforeAnyFilter,
        TestAMissingFolderGivesItsErrno, TestADocumentIsNotAFolder,
        TestALinkToAFolderIsNotFollowed,
-       TestTheHomeFolderIsUsersAndTheBuiltInUser});
+       TestTheHomeFolderIsUsersAndTheBuiltInUser,
+       TestFilesBundleFolderIsFilesAppInTheCurrentApplications});
   return check_status();
 }

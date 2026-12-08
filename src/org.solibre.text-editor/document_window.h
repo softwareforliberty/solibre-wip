@@ -54,7 +54,8 @@ class DocumentWindow {
   DocumentWindow &operator=(const DocumentWindow &) = delete;
   DocumentWindow(DocumentWindow &&) = delete;
   DocumentWindow &operator=(DocumentWindow &&) = delete;
-  /// Closes the window if it is open.
+  /// Stops the handlers the toolkit keeps from running. The window, if open,
+  /// is the toolkit's, and goes when the loop ends.
   ~DocumentWindow();
 
   /// Makes the window titled `title`, 640 by 480, holding `text`, which is set
