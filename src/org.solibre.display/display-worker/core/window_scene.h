@@ -273,6 +273,13 @@ class WindowScene {
   /// caret shown (R28).
   void NoteEvent(std::int64_t now, bool event);
 
+  /// The focused node, when it is a field or a text area.
+  [[nodiscard]] std::optional<NodeId> FocusedTextNode() const;
+
+  /// Starts the caret of the field or area `id` shown, when it has just
+  /// taken the keyboard focus, or else restarts its blink.
+  void BlinkEditorOf(NodeId id, bool takes_focus, std::int64_t now);
+
   /// The fields whose text the commit changed: a text the app set that
   /// differs from the scene's puts the caret at its end at the next frame.
   void NoteSetTexts(const ChangedWindow &changed);
@@ -309,7 +316,26 @@ class WindowScene {
     double padding = 0;
     double scale = 1;
   };
+  /// What an edit of an area reads: its props, scroller, geometry, state and
+  /// layout, with the box's height in units.
+  struct AreaContext {
+    const AreaProps *props = nullptr;
+    Scroller *scroller = nullptr;
+    AreaGeometry geometry;
+    AreaState *state = nullptr;
+    AreaLayout *layout = nullptr;
+    double box_height = 0;
+  };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  /// The area `id`'s context, or none when it isn't a shown area with a
+  /// scroller or the Unicode edge is missing.
+  [[nodiscard]] std::optional<AreaContext> ContextOf(NodeId id,
+                                                     const Styling &styling);
+  /// Carries out `edit` through the area's editor, giving the change it made
+  /// to the text.
+  [[nodiscard]] static std::optional<AreaChange> RunAreaEdit(
+      const AreaEdit &edit, const AreaContext &context, std::int64_t now);
 
   /// The area's state, made with its editor when it has none.
   AreaState &AreaOf(NodeId id, const AreaProps &props);
