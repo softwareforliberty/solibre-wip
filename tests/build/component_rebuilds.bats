@@ -563,6 +563,17 @@ image_remade() {
   done
 }
 
+# Covers: text-editor R32
+@test "a source of Text Editor remakes it alone, one of Files' folder list remakes Files and it, and a toolkit source relinks only what links the toolkit" {
+  [[ "$(probe src/org.solibre.text-editor/main.cc)" == "text-editor " ]]
+  [[ "$(probe src/org.solibre.text-editor/core/editor_state.cc)" == "text-editor " ]]
+  [[ "$(probe src/org.solibre.text-editor/sys/document_files.cc)" == "text-editor " ]]
+  [[ "$(probe src/org.solibre.files/browse/core/browser.cc)" == "files text-editor " ]]
+  [[ "$(probe src/org.solibre.files/files_main.cc)" == "files " ]]
+  [[ "$(probe src/org.solibre.toolkit/api/button.cc)" == "demo desktop files text-editor toolkit " ]]
+  [[ "$(probe src/org.solibre.text-editor/manifest.kdl)" == "" ]]
+}
+
 # Covers: toolkit-demo R62, desktop R61
 @test "a source of the toolkit, its version script or a unit it compiles remakes the toolkit and the demo, the desktop and Files, which link it, and its manifest remakes neither" {
   for file in src/org.solibre.toolkit/core/rows.cc src/org.solibre.toolkit/api/widget.cc \

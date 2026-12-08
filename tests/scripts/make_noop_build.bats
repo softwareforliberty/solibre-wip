@@ -1687,11 +1687,32 @@ sysroot=build/obj/toolchain/sysroot
   [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
 }
 
+# Covers: text-editor R32
+@test "a build with nothing changed runs no step of Text Editor or its icon, and an edited SVG of it rerasterises its two rasters alone" {
+  [[ -s build/obj/bundles/org.solibre.text-editor/icons/text-editor-1x.pam ]]
+  [[ -s build/obj/bundles/org.solibre.text-editor/icons/text-editor-2x.pam ]]
+
+  run build
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+  no_steps
+
+  touch src/org.solibre.text-editor/icons/text-editor.svg
+  run build
+  [[ "$(grep -c '^rsvg-convert ' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep -c 'tools.icongen' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+
+  run build
+  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+  no_steps
+}
+
 # Covers: desktop R43, R45
 @test "the desktop's, Files' and the demo's icons rasterise to PAM files of the sizes of their SVGs, once" {
   local icons=(org.solibre.desktop/app:48 org.solibre.files/files:48
     org.solibre.files/folder:16 org.solibre.files/document:16
-    org.solibre.demo/demo:48)
+    org.solibre.demo/demo:48 org.solibre.text-editor/text-editor:48)
   local entry bundle name side goals=() file
 
   for entry in "${icons[@]}"; do
