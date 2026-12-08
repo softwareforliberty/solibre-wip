@@ -17,6 +17,10 @@ namespace solibre::texteditor {
 /// no `/`, and not starting with `.`.
 [[nodiscard]] bool SaveEnabled(std::string_view name);
 
+/// The path of the file `name` in `folder`, with one `/` between them.
+[[nodiscard]] std::string JoinedPath(const std::string &folder,
+                                     const std::string &name);
+
 }  // namespace solibre::texteditor
 
 #endif  // SOLIBRE_TEXT_EDITOR_CORE_SAVE_NAME_H_

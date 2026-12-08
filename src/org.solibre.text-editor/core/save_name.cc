@@ -25,6 +25,10 @@ std::string SuggestedName(std::string_view path) {
   return std::string(name);
 }
 
+std::string JoinedPath(const std::string &folder, const std::string &name) {
+  return folder.ends_with('/') ? folder + name : folder + '/' + name;
+}
+
 bool SaveEnabled(std::string_view name) {
   return !name.empty() && name.size() <= kLongestName && name != "." &&
          name != ".." && !name.starts_with('.') &&

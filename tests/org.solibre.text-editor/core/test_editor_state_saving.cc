@@ -8,6 +8,7 @@
 #include "core/editor_state.h"
 
 #include <cerrno>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -432,6 +433,47 @@ void TestAChoiceOfAWindowThatIsNotShownIsIgnored() {
   Expect(state.SaveChosen(7, kFolder, "a", false).empty());
 }
 
+// Opens `path` as the file with `inode`, and gives its id.
+DocId OpenedAs(EditorState &state, const std::string &path,
+               std::uint64_t inode) {
+  const Effects shown =
+      state.ReadDone(path, ReadText{FileId{1, inode}, Ending::kLf});
+  Expect(shown.size() == 1);
+  return shown.empty() ? 0 : shown.front().doc;
+}
+
+void TestEachDocumentsWriteIsItsOwn() {
+  EditorState state;
+  const DocId first = OpenedAs(state, kNotes, 10);
+  const DocId second = OpenedAs(state, "/users/user/other.txt", 11);
+  Expect(!state.Edited(first, true).empty());
+  Expect(!state.Edited(second, true).empty());
+  Expect(KindsOf(state.Save(first)) == std::vector<Kind>{Kind::kWrite});
+  Expect(KindsOf(state.Save(second)) == std::vector<Kind>{Kind::kWrite});
+  // A second Save of the first replaces its pending write, and keeps the
+  // second's.
+  Expect(KindsOf(state.Save(first)) == std::vector<Kind>{Kind::kWrite});
+
+  Expect(KindsOf(state.Written(second, FileId{1, 11})) ==
+         std::vector<Kind>{Kind::kRetitle});
+  Expect(state.Find(second)->path == "/users/user/other.txt");
+  Expect(KindsOf(state.Written(first, FileId{1, 10})) ==
+         std::vector<Kind>{Kind::kRetitle});
+  Expect(state.Find(first)->path == kNotes);
+  Expect(state.Written(first, FileId{1, 10}).empty());
+}
+
+void TestDialogsAreGivenConsecutiveIds() {
+  EditorState state;
+  const DocId first = OpenedAs(state, kNotes, 10);
+  const DocId second = OpenedAs(state, "/users/user/other.txt", 11);
+  const DialogId one = state.SaveAs(first).front().dialog;
+  const DialogId two = state.SaveAs(second).front().dialog;
+  const DialogId three = state.OpenWindow().front().dialog;
+  Expect(two == one + 1);
+  Expect(three == two + 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -463,5 +505,7 @@ int main() {
   TestAnOpenOfAFailedPathShowsItsAlertWithTheOpenWindowClosed();
   TestEscapeOnTheOpenWindowClosesIt();
   TestAChoiceOfAWindowThatIsNotShownIsIgnored();
+  TestEachDocumentsWriteIsItsOwn();
+  TestDialogsAreGivenConsecutiveIds();
   return check_status();
 }

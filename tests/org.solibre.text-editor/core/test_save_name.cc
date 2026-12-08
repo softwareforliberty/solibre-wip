@@ -14,6 +14,7 @@
 namespace {
 
 using solibre::testing::Expect;
+using solibre::texteditor::JoinedPath;
 using solibre::texteditor::SaveEnabled;
 using solibre::texteditor::SuggestedName;
 
@@ -53,6 +54,13 @@ void TestSaveIsDisabledForDotDotsASlashOrALeadingDot() {
   Expect(!SaveEnabled("..a"));
 }
 
+void TestAFileInAFolderIsTheFoldersPathAndItsName() {
+  Expect(JoinedPath("/users/user", "notes.txt") == "/users/user/notes.txt");
+  Expect(JoinedPath("/users/user/", "notes.txt") == "/users/user/notes.txt");
+  Expect(JoinedPath("/", "notes.txt") == "/notes.txt");
+  Expect(JoinedPath("", "notes.txt") == "/notes.txt");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -62,5 +70,6 @@ int main() {
   TestSaveIsEnabledForAnOrdinaryName();
   TestSaveIsDisabledForNoNameOrOneOver255Bytes();
   TestSaveIsDisabledForDotDotsASlashOrALeadingDot();
+  TestAFileInAFolderIsTheFoldersPathAndItsName();
   return check_status();
 }

@@ -25,6 +25,7 @@ namespace {
 using solibre::testing::Expect;
 using solibre::texteditor::AlertKind;
 using solibre::texteditor::Button;
+using solibre::texteditor::DialogId;
 using solibre::texteditor::DocId;
 using solibre::texteditor::EditorState;
 using solibre::texteditor::Effect;
@@ -355,6 +356,68 @@ void TestEachDocumentHasItsOwnIdThatIsNeverGivenAgain() {
   Expect(first != second);
 }
 
+void TestEachNewDocumentAndDialogGetsTheNextId() {
+  EditorState state;
+  Expect(state.Start(true).empty());
+  const DocId first = Opened(state, kNotes, 10);
+  const DocId second = Opened(state, kOther, 11);
+  const DocId third = state.New().front().doc;
+  Expect(second == first + 1);
+  Expect(third == second + 1);
+  const Effects one =
+      state.ReadDone("/a", Failed(ReadFailure::Kind::kNotAFile));
+  const Effects two =
+      state.ReadDone("/b", Failed(ReadFailure::Kind::kNotAFile));
+  Expect(two.front().dialog == one.front().dialog + 1);
+}
+
+void TestEditedActsOnlyOnTheDocumentItNamesAndOnlyOnAChange() {
+  EditorState state;
+  Expect(state.Start(true).empty());
+  const DocId first = Opened(state, kNotes, 10);
+  const DocId second = Opened(state, kOther, 11);
+
+  Expect(state.Edited(99, true).empty());
+  Expect(state.Edited(second, false).empty());
+  Expect(KindsOf(state.Edited(second, true)) ==
+         std::vector<Kind>{Kind::kRetitle});
+  Expect(state.Edited(second, true).empty());
+  Expect(state.Find(second)->edited);
+  Expect(!state.Find(first)->edited);
+}
+
+void TestADialogBelongsToItsDocumentAndTheOpenWindowToNone() {
+  EditorState state;
+  Expect(state.Start(true).empty());
+  const DocId first = Opened(state, kNotes, 10);
+  const DocId second = Opened(state, kOther, 11);
+
+  const DialogId save = state.SaveAs(second).front().dialog;
+  Expect(state.DialogOf(first) == std::nullopt);
+  Expect(state.DialogOf(second) == std::optional(save));
+  Expect(state.OpenDialog() == std::nullopt);
+
+  const DialogId open = state.OpenWindow().front().dialog;
+  Expect(state.OpenDialog() == std::optional(open));
+  Expect(state.DialogOf(0) == std::nullopt);
+  Expect(state.DialogOf(second) == std::optional(save));
+}
+
+void TestARefusedSetForgetsOnlyItsOwnPendingWrite() {
+  EditorState state;
+  Expect(state.Start(true).empty());
+  const DocId first = Opened(state, kNotes, 10);
+  const DocId second = Opened(state, kOther, 11);
+  Expect(!state.Edited(second, true).empty());
+  Expect(KindsOf(state.Save(first)) == std::vector<Kind>{Kind::kWrite});
+  Expect(KindsOf(state.Save(second)) == std::vector<Kind>{Kind::kWrite});
+  Expect(!state.TextRefused(first).empty());
+
+  Expect(KindsOf(state.Written(second, FileId{1, 11})) ==
+         std::vector<Kind>{Kind::kRetitle});
+  Expect(state.Written(first, FileId{1, 10}).empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -380,5 +443,9 @@ int main() {
   TestAFocusedWindowThatIsNotOpenIsIgnored();
   TestTheFocusFallsBackToTheWindowBeforeWhenOneCloses();
   TestEachDocumentHasItsOwnIdThatIsNeverGivenAgain();
+  TestEachNewDocumentAndDialogGetsTheNextId();
+  TestEditedActsOnlyOnTheDocumentItNamesAndOnlyOnAChange();
+  TestADialogBelongsToItsDocumentAndTheOpenWindowToNone();
+  TestARefusedSetForgetsOnlyItsOwnPendingWrite();
   return check_status();
 }

@@ -231,6 +231,8 @@ class EditorState {
   };
 
   Effects ShowUntitled();
+  /// The effect that gives `doc`'s window `title`.
+  static Effect Retitled(DocId doc, std::string title);
   Effect ShowAlert(AlertKind kind, const std::string &name, int error,
                    DocId doc = 0);
   Effect ShowSave(Document &document, const std::string &folder,

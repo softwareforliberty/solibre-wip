@@ -526,6 +526,19 @@ void TestAGoneWindowDuringAQuitContinuesTheWalk() {
   Expect(KindsOf(last) == std::vector<Kind>{Kind::kCloseDialog, Kind::kQuit});
 }
 
+void TestAQuitWaitingForSaveChangesShowsNoSecondOne() {
+  EditorState state;
+  const DocId edited = EditedFile(state, "/users/user/notes.txt", 10);
+  const DocId other = state.New().front().doc;
+  Expect(!state.Quit().empty());
+  Expect(state.DialogOf(edited).has_value());
+
+  // Another window goes while the alert waits: the quit goes on only when it
+  // is answered.
+  Expect(state.Gone(other).empty());
+  Expect(state.Alerts().size() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -557,5 +570,6 @@ int main() {
   TestQuitClosesAReplaceAlertWithoutShowingTheSaveWindowAgain();
   TestAGoneWindowTakesItsDialogsAndItsPendingWrite();
   TestAGoneWindowDuringAQuitContinuesTheWalk();
+  TestAQuitWaitingForSaveChangesShowsNoSecondOne();
   return check_status();
 }
