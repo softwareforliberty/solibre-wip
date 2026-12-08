@@ -326,6 +326,39 @@ toolkit_tree() {
   grep -qF 'Save and Open windows' "${repo}/src/org.solibre.files/docs/explanation.md"
 }
 
+# Covers: text-editor R35
+@test "Text Editor's folder holds the five pages, its README links the other four, the spec and the design, and docs/README.md links them and the spec's folder" {
+  local page
+  for page in README tutorial how-to reference explanation; do
+    [[ -s "${repo}/src/org.solibre.text-editor/docs/${page}.md" ]]
+    grep -qF "(../src/org.solibre.text-editor/docs/${page}.md)" "${repo}/docs/README.md"
+  done
+  for page in tutorial how-to reference explanation; do
+    grep -qF "(${page}.md)" "${repo}/src/org.solibre.text-editor/docs/README.md"
+  done
+  grep -qF '(../../../docs/specs/text-editor/spec.md)' "${repo}/src/org.solibre.text-editor/docs/README.md"
+  grep -qF '(../../../docs/specs/text-editor/design.md)' "${repo}/src/org.solibre.text-editor/docs/README.md"
+  grep -qF '(../../../docs/README.md)' "${repo}/src/org.solibre.text-editor/docs/README.md"
+  grep -qF '(specs/text-editor/)' "${repo}/docs/README.md"
+}
+
+# Covers: text-editor R38
+@test "desktop's Edition layout carries its Now: text-editor line and a change log row" {
+  local spec="${repo}/docs/specs/desktop/spec.md"
+  grep -qF 'Now: text-editor R31' "${spec}"
+  grep -qE '^\| 2026-12-08 \| Edition layout \|' "${spec}"
+}
+
+# Covers: text-editor R35
+@test "every link of Text Editor's pages points at a file that exists" {
+  local page target
+  for page in "${repo}"/src/org.solibre.text-editor/docs/*.md; do
+    while IFS= read -r target; do
+      [[ -e "$(dirname "${page}")/${target%%#*}" ]]
+    done < <(grep -oE '\]\([^)#]+(#[^)]*)?\)' "${page}" | sed -E 's/^\]\(//; s/\)$//' | grep -vE '^(https?:|mailto:)')
+  done
+}
+
 # Covers: text-editor R38
 @test "desktop's R55 and Files window carry their Now: text-editor lines and a change log row" {
   local spec="${repo}/docs/specs/desktop/spec.md"

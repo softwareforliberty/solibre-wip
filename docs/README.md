@@ -39,6 +39,11 @@ which span bundles, stay here.
   [how-to guides](../src/org.solibre.files/docs/how-to.md),
   [reference](../src/org.solibre.files/docs/reference.md) and
   [explanation](../src/org.solibre.files/docs/explanation.md).
+- [Text Editor](../src/org.solibre.text-editor/docs/README.md), for its users:
+  [tutorial](../src/org.solibre.text-editor/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.text-editor/docs/how-to.md),
+  [reference](../src/org.solibre.text-editor/docs/reference.md) and
+  [explanation](../src/org.solibre.text-editor/docs/explanation.md).
 
 ## Architecture
 

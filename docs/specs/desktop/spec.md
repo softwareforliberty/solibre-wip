@@ -899,6 +899,11 @@ services/org.solibre.desktop/icons/app-1x.pam    file 0644
 services/org.solibre.desktop/icons/app-2x.pam    file 0644
 ```
 
+Now: text-editor R31: the edition also holds `applications/text-editor.app/`
+(dir 0755) with `text-editor` (file 0755), `manifest.kdl` (file 0644) and
+`icons/` (dir 0755) holding `text-editor-1x.pam` and `text-editor-2x.pam`
+(file 0644).
+
 ### Component docs
 
 The desktop's pages are for users and app authors: what the bar, menus
@@ -1208,3 +1213,4 @@ None.
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | R5, R15, R17, R28, R29, Manifest, App interface (`raise-window`, `environment`), Toolkit API, Limits | `Now: text-editor` lines: a manifest may have `opens="text"`; an app's `raise-window` raises its own window; the core opens a document in the found app that opens text, activating it when it isn't running, sending `open` after its first `environment`, whose `opening` says one waits, and keeping 8 `open`s for a busy or hung app; Ctrl stays the apps' and Super's text keys the fields'; the toolkit gains `TextArea` and the opening calls | text-editor R38 |
 | 2026-12-07 | R55, Files window | `Now: text-editor R17` lines: a document row activated by a second click, a click of count 2 or Enter sends `open-document` with its path where R55 said a document does nothing; Files' folder list is the `browse/` library | text-editor R38 |
+| 2026-12-08 | Edition layout | `Now: text-editor R31` line: the edition holds Text Editor's bundle, its program, manifest and two icons | rebuild batch 7 entry 7.11: R38 |
