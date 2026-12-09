@@ -110,6 +110,11 @@ next.
   <refusal>` and leaves the variant switched until the core restarts; the
   library then stops talking to the server, so R6 no longer applies until
   the core restarts (source: src/org.solibre.config/docs/explanation.md).
+- **R33:** When the library's `Open` fails, for any refusal
+  (`not-permitted` and `limit` being the ones the core can meet at run
+  time), the core prints [Messages](#messages)' `display-core` line and
+  runs on: it starts in `light` at once, switches by R4 keeping the variant
+  in memory alone, and stores nothing, until it restarts.
 - **R6:** A change of the stored variant that the core didn't make, such
   as a hand edit of its file, switches to it as R4 does, writing nothing.
 
@@ -257,16 +262,16 @@ next.
   R36, R38, R39, R62, R63, R66, Smoke test (`theme to a stopped app`) and
   its user decision on the card; desktop R5, R36, R62, Manifest,
   Reference cases (`desktop scale 2`) and Smoke test; toolkit-demo R26
-  (Space taken on a focused switch), R36, R63, Scene nodes and
-  Accessibility roles; text-editor's Summary (task 8 next), Scope and R1
+  (Space taken on a focused switch), R36, R63, Scene nodes,
+  Accessibility roles and Smoke test (`frame time at scale 2`); text-editor's Summary (task 8 next), Scope and R1
   (Terminal is task 9), Reference cases (`desktop scale 2`, four tiles)
   and Assumptions (Terminal's shell in task 9); and each other the design
   finds.
 
 ### Testing
 
-- **R28:** Native tests cover the stored variant (R2 to R6) against a fake
-  config, a late, invalid and refused one included; the theme right and
+- **R28:** Native tests cover the stored variant (R2 to R6 and R33, a
+  failed `Open` included) against a fake config, a late, invalid and refused one included; the theme right and
   the `rights` property (R7, R8); the router with no card (R9, R10); the
   switch node (R11 to R13, R31) against fake clocks; the toolkit's
   additions (R14, R15, R32) against a fake worker; and System Settings (R16 to R18) against a fake toolkit.
@@ -274,6 +279,15 @@ next.
   `make update-references` rewrites them and the boxes files.
 - **R30:** The smoke test runs [Smoke test](#smoke-test)'s rows; every
   reference showing the card or the dock is retaken.
+- **R34:** Boot 2's `frame time at scale 2` takes its full frames, which
+  display-core Q3 measures, from System Settings: a click on its tile, 10
+  clicks on its switch with `frame time`'s timings, leaving the variant
+  `light`, then Super+Q with its window focused, passing when within 5
+  seconds its window is gone, System Settings is gone from `core/apps`
+  and the kernel log has no `system-settings:` line, as text-editor's
+  `editor quit` does; then the demo's `Count` clicks as before, so
+  desktop's and text-editor's later boot 2 rows hold unchanged. Boot 2's rows of [Smoke test](#smoke-test) run after
+  `worker frame times`, before `powers off`.
 
 ## Interfaces
 
@@ -368,6 +382,7 @@ Settings` before `Text Editor` and `Toolkit Demo`.
 
 | Program | Text | Then |
 | --- | --- | --- |
+| display-core | `display-core: cannot keep the variant: <the library's message>`, to the kernel log (R33) | runs on, the variant in memory alone |
 | system-settings | `system-settings: cannot connect to the display` | exit 1 |
 | system-settings | `system-settings: cannot make the window`, at its start (R17) | exit 1 |
 | system-settings | `system-settings: <cause>` (`Application::LastFailure()`) | exit 1, after `Run` |
@@ -398,7 +413,8 @@ client, then a click on System Settings' switch, and passes on
 `stopped-dark` (both test clients' windows and System Settings' in `dark`)
 within 10 seconds; a second click then gives `stopped-light` within 10
 seconds, so the later rows that restart the core start in `light`. Boot
-2's rows below follow `editor quit`, clicking by the boxes files:
+2's rows below follow `worker frame times` (R34), clicking by the boxes
+files:
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
@@ -474,3 +490,9 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-09 | R33, Messages | A failed config `Open` leaves the core running in `light`, the variant kept in memory alone, with a `display-core` line | design open question 1, the user's answer |
+| 2026-12-09 | R34, Smoke test | Boot 2's `frame time at scale 2` takes its full frames from System Settings' switch; boot 2's settings rows follow `worker frame times` | design open question 2, the user's answer |
+| 2026-12-09 | R34 | System Settings' part of `frame time at scale 2` ends by quitting it with Super+Q, checked as `editor quit` is, not by closing its window | spec-reviewer 1 (spec-3): a running System Settings broke desktop's later boot 2 rows |
+| 2026-12-09 | R33 | Any failure of `Open` is covered, not only the two refusals named | spec-reviewer 2 (spec-3) |
+| 2026-12-09 | R28 | The stored-variant tests name R33, a failed `Open` included | spec-reviewer 3 (spec-3) |
+| 2026-12-09 | R27 | toolkit-demo's Smoke test (`frame time at scale 2`) gains a `Now:` line | spec-reviewer 4 (spec-3) |

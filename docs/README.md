@@ -66,6 +66,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0011 A text area's text is a persistent tree of chunks, not a string](adr/0011-text-area-text-is-a-persistent-chunk-tree.md)
 - [0012 Unit records key a unit's object on what its traced preprocessing read](adr/0012-unit-records-key-a-units-object-on-what-its-traced-preprocessing-read.md)
 - [0013 clang-tidy's clean results key on the store's unit records](adr/0013-clean-results-key-on-unit-records.md)
+- [0012 An app's rights are claimed in its manifest and honoured only for built-in bundles](adr/0012-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)
 
 ## Specs
 

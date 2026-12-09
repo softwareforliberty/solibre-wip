@@ -372,6 +372,11 @@ before 5 merged.
   (display-worker:display, 2770), which the core empties at its start, holds
   the reconnect socket each `display-worker` binds as `<pid>`; and the core's
   `windows` file sits in `core/`, beside the core's `apps` file.
+- A dedicated test-only app for the smoke test's frame times and variant
+  switches, which never ships in a production build. Since `system-settings`
+  removed the card, the smoke boots click System Settings' switch for them.
+  As System Settings grows, that ties the smoke test to an app that's
+  increasingly complex, so a later task moves those rows to the test app.
 
 ## Deferred
 
