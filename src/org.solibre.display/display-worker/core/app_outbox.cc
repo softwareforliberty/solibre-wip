@@ -4,9 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <iterator>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -178,21 +178,26 @@ void AppOutbox::Barrier() {
   }
 }
 
+// Joins each area's groups that no message separates in the queue: a group
+// joins the area's one before it, passing over other areas' groups, whose
+// edits don't depend on its own. A message in between keeps them apart.
 void AppOutbox::JoinEdits() {
-  std::map<AreaKey, std::size_t> before;
+  std::map<AreaKey, std::size_t> groups;
+  std::set<AreaKey> open;
   for (auto entry = queue_.begin(); entry != queue_.end();) {
     if (entry->kind != Entry::Kind::kEdits) {
+      open.clear();
       ++entry;
       continue;
     }
-    const auto next = std::next(entry);
-    if (next != queue_.end() && next->kind == Entry::Kind::kEdits &&
-        next->area == entry->area) {
-      areas_.at(entry->area).Join(before[entry->area]);
-      queue_.erase(next);
+    std::size_t &count = groups[entry->area];
+    if (open.contains(entry->area)) {
+      areas_.at(entry->area).Join(count - 1);
+      entry = queue_.erase(entry);
       continue;
     }
-    ++before[entry->area];
+    open.insert(entry->area);
+    ++count;
     ++entry;
   }
 }

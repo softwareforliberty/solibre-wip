@@ -430,6 +430,23 @@ void TestAMessageThatReplacesAnotherIsNoBarrierBetweenEdits() {
   Expect(full.output.Log().back() == "app edited 1 6 serial 300 f");
 }
 
+// Covers: text-editor R9, Limits: edits of two areas made in turn around a
+// message that replaces another still join per area, so the kept groups stay
+// few though the other area's edits sit between an area's two groups.
+void TestTwoAreasEditingInTurnAroundAReplacedMessageStayCoalesced() {
+  FullConnection full;
+  Area first;
+  Area second;
+  for (std::uint32_t serial = 1; serial <= 300; ++serial) {
+    full.outbox.SendAreaEdit(1, 5, serial, first.Append("x"));
+    full.outbox.SendAreaEdit(1, 7, serial, second.Append("y"));
+    full.outbox.Send(app::Edited{1, 6, serial, "f"});
+  }
+  full.GiveRoomAndWrite();
+  Expect(full.output.Count("app area-edited") == 88U);
+  Expect(full.output.Count("app edited") == 1U);
+}
+
 // Covers: text-editor R9: text over 8,192 bytes goes in a sealed memfd made as
 // the message is sent, and closed after.
 void TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend() {
@@ -549,6 +566,7 @@ int main() {
   TestNothingGoesAheadOfAKeptAreaEdit();
   TestKeptEditsPast256AreSentAsOneCoveringChange();
   TestAMessageThatReplacesAnotherIsNoBarrierBetweenEdits();
+  TestTwoAreasEditingInTurnAroundAReplacedMessageStayCoalesced();
   TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend();
   TestARefusedSendKeepsTheChangeAndSealsAgainWhenSentAgain();
   TestAFailedSealWaitsForADeadlineThatDoublesToOneSecond();
