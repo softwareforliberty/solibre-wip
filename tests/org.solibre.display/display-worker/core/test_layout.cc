@@ -97,9 +97,9 @@ app::Container ContainerOf(const Look &look) {
 // A window 1 of 200 by 100 and the layout of what the app made of it.
 class Fixture {
  public:
-  explicit Fixture(std::size_t cache = 512)
+  explicit Fixture(std::size_t cache = 512, double scale = 1)
       : trees_(1),
-        layouter_(shaper_, unicode_, 1, cache),
+        layouter_(shaper_, unicode_, scale, cache),
         theme_(SampleTheme()) {
     Add(app::CreateWindow{1, "t", 200, 100, 64, 64, false});
   }
@@ -627,6 +627,39 @@ void TestATextAreasAutoSizeIsALineOfItsFontPlusPadding() {
   Expect(Is(fixture.Laid(), 1, {0, 0, 8, 24}));
 }
 
+// Covers: toolkit-demo R13, text-editor R4
+void TestContentSizesAreInUnitsWhenTheScaleIsNotOne() {
+  Fixture fixture(512, 2);
+  fixture.Box(0, 0, Row());
+  Look padded;
+  padded.padding = "4";
+  fixture.Field(1, 0, "name", padded);
+  fixture.Text(2, 0, "abc");
+  fixture.Node(3, 0, app::NodeKind::kTextArea);
+  app::SetTextArea set;
+  set.window = 1;
+  set.node = 3;
+  set.container = ContainerOf(padded);
+  set.font = "font.body";
+  fixture.Add(set);
+  // The shaper's pixels, 40 and 30 wide and 16 high, are half as many units.
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 28, 16}));
+  Expect(Is(layout, 2, {28, 0, 15, 8}));
+  Expect(Is(layout, 3, {43, 0, 8, 16}));
+}
+
+void TestAWrappedTextIsLaidOutInDevicePixelsAndSizedInUnits() {
+  Fixture fixture(512, 2);
+  Look column = Column();
+  column.align = app::Align::kStretch;
+  fixture.Box(0, 0, column);
+  fixture.Box(1, 0, Fixed(-1, 50));
+  fixture.Text(2, 0, "aaa bbb ccc", app::TextWrap::kWords);
+  // 45 units are 90 pixels: "aaa bbb" is 70 and fits a line, "ccc" is the next.
+  Expect(Is(fixture.Laid({45, 100}), 2, {0, 50, 45, 16}));
+}
+
 // ----- Frames: a scroll's content, a list's rows, offsets.
 
 // Node 1 is `scroll`, holding a column, node 2, of two regions, nodes 3 and 4,
@@ -822,6 +855,8 @@ int main() {
   TestAWrappedTextsHeightFollowsTheWidthItIsGiven();
   TestAFieldsAutoSizeIsItsPlaceholderPlusPadding();
   TestATextAreasAutoSizeIsALineOfItsFontPlusPadding();
+  TestContentSizesAreInUnitsWhenTheScaleIsNotOne();
+  TestAWrappedTextIsLaidOutInDevicePixelsAndSizedInUnits();
   TestAScrollsContentIsAtItsWidthAndItsContentsHeight();
   TestAListsRowsAreAtItsWidthAndRowHeight();
   TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin();
