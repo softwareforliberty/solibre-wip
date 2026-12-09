@@ -35,6 +35,7 @@
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene_probes.h"
 
 // The numbers are ids, sizes, times and the spec's boxes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -42,14 +43,11 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
-using solibre::display::ButtonProps;
 using solibre::display::DeviceBounds;
 using solibre::display::Layout;
 using solibre::display::ListProps;
-using solibre::display::Node;
 using solibre::display::NodeId;
 using solibre::display::SizeD;
-using solibre::display::TextProps;
 using solibre::display::Tree;
 using solibre::display::Variant;
 using solibre::display::testing::BoxFileLine;
@@ -59,10 +57,19 @@ using solibre::display::testing::MatchesReference;
 using solibre::files::Entry;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::files::FilesWindow;
+using solibre::files::testing::ButtonAbove;
+using solibre::files::testing::ButtonHolding;
+using solibre::files::testing::ButtonOf;
 using solibre::files::testing::Document;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
+using solibre::files::testing::InList;
 using solibre::files::testing::kHome;
+using solibre::files::testing::ListOf;
+using solibre::files::testing::NameColour;
+using solibre::files::testing::RowButton;
+using solibre::files::testing::RowTexts;
+using solibre::files::testing::TextsOf;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;
 // jscpd:ignore-end
@@ -147,22 +154,6 @@ struct Rig : JoinedRig {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-const TextProps *TextOf(const Node &node) {
-  return std::get_if<TextProps>(&node.props);
-}
-
-// The nodes of the committed scene that are texts of `text`, ascending.
-std::vector<NodeId> TextsOf(const Tree &scene, const std::string &text) {
-  std::vector<NodeId> found;
-  for (const NodeId id : scene.Ids()) {
-    const TextProps *props = TextOf(*scene.Find(id));
-    if (props != nullptr && props->text == text) {
-      found.push_back(id);
-    }
-  }
-  return found;
-}
-
 // How many nodes the committed scene holds of a kind of properties.
 template <typename Props>
 std::size_t CountOf(const Tree &scene) {
@@ -171,77 +162,6 @@ std::size_t CountOf(const Tree &scene) {
     count += std::holds_alternative<Props>(scene.Find(id)->props) ? 1 : 0;
   }
   return count;
-}
-
-NodeId ListOf(const Tree &scene) {
-  for (const NodeId id : scene.Ids()) {
-    if (std::holds_alternative<ListProps>(scene.Find(id)->props)) {
-      return id;
-    }
-  }
-  return 0;
-}
-
-// Whether the node is below the list, which only the rows are.
-bool InList(const Tree &scene, NodeId node) {
-  for (NodeId at = node; at != 0; at = scene.Find(at)->parent) {
-    if (std::holds_alternative<ListProps>(scene.Find(at)->props)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// The button above a node, below no list, or 0.
-NodeId ButtonAbove(const Tree &scene, NodeId node) {
-  for (NodeId at = node; at != 0; at = scene.Find(at)->parent) {
-    if (std::holds_alternative<ButtonProps>(scene.Find(at)->props)) {
-      return at;
-    }
-  }
-  return 0;
-}
-
-// The sidebar's button, or the toolbar's, that holds the text.
-NodeId ButtonHolding(const Tree &scene, const std::string &text) {
-  for (const NodeId text_node : TextsOf(scene, text)) {
-    if (!InList(scene, text_node) && ButtonAbove(scene, text_node) != 0) {
-      return ButtonAbove(scene, text_node);
-    }
-  }
-  return 0;
-}
-
-// The properties of a button node; an empty set, and a failed check, for a node
-// that is not a button.
-const ButtonProps &ButtonOf(const Tree &scene, NodeId button) {
-  static const ButtonProps kNone;
-  const auto *props = std::get_if<ButtonProps>(&scene.Find(button)->props);
-  Expect(props != nullptr);
-  return props != nullptr ? *props : kNone;
-}
-
-// The button of the row `row` of the list, or 0 while it is not built.
-NodeId RowButton(const Tree &scene, std::uint32_t row) {
-  const NodeId list = ListOf(scene);
-  for (const NodeId child : scene.Find(list)->children) {
-    if (scene.Find(child)->row == row) {
-      const auto &below = scene.Find(child)->children;
-      return below.empty() ? 0 : below.front();
-    }
-  }
-  return 0;
-}
-
-// The texts of a built row, by its button, in order.
-std::vector<std::string> RowTexts(const Tree &scene, NodeId button) {
-  std::vector<std::string> texts;
-  for (const NodeId id : scene.Subtree(button)) {
-    if (const TextProps *props = TextOf(*scene.Find(id))) {
-      texts.push_back(props->text);
-    }
-  }
-  return texts;
 }
 
 // A box of a node at the window's own place, which a row's is not: a row is
@@ -430,16 +350,6 @@ bool Within(const Tree &scene, NodeId node, NodeId button) {
     }
   }
   return false;
-}
-
-// The colour of the name in the row whose button it is: its first text.
-std::string NameColour(const Tree &scene, NodeId button) {
-  for (const NodeId id : scene.Subtree(button)) {
-    if (const TextProps *props = TextOf(*scene.Find(id))) {
-      return props->colour;
-    }
-  }
-  return {};
 }
 
 // The nodes added and removed, and the buttons and texts set, since the

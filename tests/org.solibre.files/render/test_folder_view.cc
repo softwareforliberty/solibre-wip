@@ -12,13 +12,16 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../org.solibre.toolkit/loopback_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
 #include "browse/core/browser.h"
+#include "core/scene_tree.h"
 #include "fakes.h"
+#include "scene_probes.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/row.h"
 #include "solibre/toolkit/types.h"
@@ -28,18 +31,26 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::NodeId;
+using solibre::display::Tree;
 using solibre::files::Browser;
 using solibre::files::FolderView;
+using solibre::files::testing::ButtonHolding;
+using solibre::files::testing::ButtonOf;
 using solibre::files::testing::Document;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
+using solibre::files::testing::NameColour;
+using solibre::files::testing::RowButton;
+using solibre::files::testing::RowTexts;
 using solibre::testing::Expect;
 using solibre::toolkit::Key;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
 // jscpd:ignore-end
 
+constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kDown = 0xff54;
 constexpr std::uint32_t kReturn = 0xff0d;
 // A folder of icons that is neither the application's bundle folder nor
@@ -67,8 +78,9 @@ struct Rig : JoinedRig {
         joined.application.CreateWindow("Pick", {480, 320}, {240, 160}, true);
     Expect(made.has_value());
     window = &made->get();
-    const auto root =
-        window->SetContent(std::make_unique<solibre::toolkit::Row>());
+    auto row = std::make_unique<solibre::toolkit::Row>();
+    Expect(row->SetAlign(solibre::toolkit::Align::kStretch).has_value());
+    const auto root = window->SetContent(std::move(row));
     Expect(root.has_value());
     Expect(view.Build(root->get()));
     view.OnActivated(
@@ -192,10 +204,75 @@ void TestTheOwnerIsToldWhenTheSelectionMayHaveChanged() {
   rig.RunWithNothingRejected();
 }
 
+// The committed scene of the view's window.
+const Tree &SceneOf(const Rig &rig) {
+  return rig.Loop().Mirror().Committed(kWindow)->tree;
+}
+
+// Covers: text-editor R17: the sidebar holds the seven places in order, and
+// the shown place's button has the selected fill.
+void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    rig.folders.Set(kHome + "/pictures", {});
+    rig.browser.ShowPlace(5);
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    NodeId before = 0;
+    for (std::size_t place = 0; place < solibre::files::kPlaces; ++place) {
+      const std::string name = solibre::files::PlaceName(place);
+      const NodeId button = ButtonHolding(SceneOf(rig), name);
+      Expect(button > before);
+      before = button;
+      Expect(ButtonOf(SceneOf(rig), button).container.fill ==
+             (place == 5 ? "sidebar.item.fill.selected" : "sidebar.item"));
+    }
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: text-editor R17: a row shows its name, kind and size, and a
+// selection restyles the rows it leaves and takes in place.
+void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
+  Rig rig;
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    Expect(RowTexts(scene, RowButton(scene, 0)) ==
+           std::vector<std::string>{"desktop", "Folder", "\xE2\x80\x94"});
+    Expect(RowTexts(scene, RowButton(scene, 2)) ==
+           std::vector<std::string>{"notes.txt", "Document", "1.5 KB"});
+    rig.view.OnKey(Press(kDown));
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    Expect(ButtonOf(scene, RowButton(scene, 0)).container.fill ==
+           "list.row.fill.selected");
+    Expect(NameColour(scene, RowButton(scene, 0)) == "list.row.text.selected");
+    Expect(ButtonOf(scene, RowButton(scene, 1)).container.fill ==
+           "list.row.fill");
+    rig.view.OnKey(Press(kDown));
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    Expect(ButtonOf(scene, RowButton(scene, 0)).container.fill ==
+           "list.row.fill");
+    Expect(NameColour(scene, RowButton(scene, 0)) == "text.body");
+    Expect(NameColour(scene, RowButton(scene, 1)) == "list.row.text.selected");
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne();
+  TestARowShowsItsPartsAndASelectionRestylesTwoRows();
   TestTheIconsComeFromTheFolderTheViewIsGiven();
   TestEnterOnADocumentTellsTheOwnerItsPath();
   TestABadNameAndOtherKeysTellNobody();
