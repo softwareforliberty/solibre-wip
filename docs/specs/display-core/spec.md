@@ -56,6 +56,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - A seccomp sandbox for the core or the helper, and a Vulkan renderer.
 - Loading another theme while running: the button (R22) switches between
   the variants of the theme loaded at start.
+  Now: system-settings R4, R9: the button is gone; System Settings' switch
+  changes the variant, the core keeping it in the config server.
 
 ## Definitions
 
@@ -213,11 +215,16 @@ tasks, and the developer through `make run` and `make smoke-test`.
   Now: toolkit-demo R50 (Cursors): the cursor's shape is the arrow, the
   I-beam or a two-headed arrow, and the frame draws the shape the core
   chose, with its hotspot at the pointer.
+  Now: system-settings R9: with no button drawn, no button's state is left
+  to damage; only the cursor's frames remain.
 - **R17:** At start the core loads `themes/solibre.kdl` from the display
   bundle ([Theme file](#theme-file)). An invalid theme, or a font that
   FreeType can't load, prints its message and the core exits 1.
 - **R18:** The core draws [The scene](#the-scene) in the `light` variant at
   start.
+  Now: system-settings R3: the core starts in the stored variant, held up to
+  1 second for its values (`light` when none is stored or the config can't
+  be opened).
 - **R19:** Each text is shaped with HarfBuzz through a FreeType face of its
   font token's file, at the token's size times the scale, unhinted and
   anti-aliased. Variable fonts take the token's weight on their `wght` axis.
@@ -231,15 +238,22 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R21:** The button is hovered while the pointer is over its box. It is
   pressed from a left-button press over it until that button's release.
   Each state draws the button's fill role from [The scene](#the-scene).
+  Now: system-settings R9: removed with the card.
 - **R22:** A left-button release over the button, after a press that began
   over it, switches the variant. The whole scene is then drawn in the new
   variant.
+  Now: system-settings R4, R9: removed with the button; a `set-variant`
+  from the app holding the theme right switches the variant.
 - **R23:** A key press whose xkbcommon UTF-8 text is printable (no code
   point below U+0020, or from U+007F to U+009F) appends that text to the
   field. Text beyond 64 code points is dropped. BackSpace removes the last
   code point. Every other key and every release changes nothing.
+  Now: system-settings R9, R10: removed with the field; a key goes to no
+  worker when no window is focused.
 - **R24:** Typed text and the variant are not kept: a restarted core starts
   as R18 says, with an empty field and the pointer at the centre.
+  Now: system-settings R3, R5: the variant is kept in the config server and
+  a restarted core starts in it; typed text goes with the card.
 - **R25:** The core reads the scale at start from the
   [display settings](#machine-settings). The scale is 1 when the file or
   its `scale` property is missing. A file that is invalid prints its
@@ -322,6 +336,8 @@ tasks, and the developer through `make run` and `make smoke-test`.
   The serial terminal keeps its shell.
   Now: desktop R36, R70 (the scene is under the desktop's menu bar and
   dock, the card staying the background behind every window).
+  Now: system-settings R9, R23: the card is gone; `make run` shows the
+  desktop over `desktop.background`, with System Settings' tile.
 
 ### Testing
 
@@ -354,6 +370,10 @@ tasks, and the developer through `make run` and `make smoke-test`.
   `desktop shown` and `dock launch` before `frame time at scale 2`, and the
   rows from `demo relaunch` to `hung quit` before `worker frame times`; the
   first boot gains `desktop identity` and `user folders`).
+  Now: system-settings R30 (Smoke test): the first boot's `cursor follows`
+  and `relative move` run over the background, `typing` and `keyboard
+  hotplug` type into `Two`'s field, and `button hover` and `button click`
+  are gone.
 - **R44:** A smoke step's screendump comparison polls QEMU's `screendump`
   until a screen match with its reference image or its time limit. On a
   failure, it keeps the last screendump as
@@ -610,6 +630,8 @@ In logical units on a screen `W` by `H` units. Positions are rounded down.
 Now: toolkit-demo R50 (Cursors): the cursor is also the I-beam and four
 two-headed arrows, centred on the hotspot, which toolkit-demo's Cursors
 section gives; the polygon above is the arrow's.
+Now: system-settings R9: the Card, Title, Label, Field and Button rows are
+removed: the scene is the background, then the cursor.
 
 A text's box is as high as its font's ascender less its descender, and its
 baseline is the ascender below the box's top. Its width is the card's width
@@ -644,6 +666,8 @@ Each set of damage rectangles, each buffer's and the kernel's, holds at
 most 16. A rectangle inside one already held adds nothing, one that holds
 others replaces them, and a 17th replaces them all with their bounding
 rectangle.
+Now: system-settings R9: the button's and the field's rows are removed
+with the card.
 
 ### Frame times
 
@@ -789,6 +813,9 @@ Now: desktop Smoke test (the title is `Toolkit Demo`, the demo is started by a c
   100.0 ms. In the second smoke boot at 2560 × 1600 and scale 2 (R43),
   `frame time at scale 2` reads a `partial` p95 of at most 33.0 ms and a
   `full` p95 of at most 150.0 ms.
+  Now: system-settings R34: the clicks of `frame time` and `frame time at
+  scale 2` land on System Settings' switch, the card's button being gone;
+  the limits are unchanged.
 - **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
   hold at most the lines scene-workers' Q4 gives, counting every line that
   is not blank and not a comment line.
@@ -881,6 +908,8 @@ Now: desktop Smoke test (the title is `Toolkit Demo`, the demo is started by a c
   with a title, a field showing typed text, and a Dark/Light button with
   hover and pressed states. Not chosen: a static card plus a key that
   switches the variant.
+  Now: system-settings R9: the card is removed; the screen behind the
+  windows is `desktop.background`.
 - User decision, scale (R25, [Machine settings](#machine-settings)): a
   `scale` setting in machine settings that accepts fractional values and
   defaults to 1. Not chosen: scale 2 chosen automatically for modes at
@@ -1005,5 +1034,6 @@ None.
 | 2026-11-28 | Theme file | A `Now: desktop R59` line: `missing role` also names the desktop's additions, after toolkit-demo's. | desktop R67 (rebuild-1 entry 8). |
 | 2026-11-30 | R40, R43, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop over the card; the second boot's rows gain the desktop's, and the demo's title is `Toolkit Demo`. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-09 | R16, R18, R21 to R24, R40, R43, Out of scope, The scene, Damage, Q3, User decisions | `Now: system-settings` lines: the card is removed, the variant is kept in the config server and the core starts in it, and the smoke test's clicks land on System Settings' switch | system-settings R27. |
 | 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |

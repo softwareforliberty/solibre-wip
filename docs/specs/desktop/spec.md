@@ -156,6 +156,7 @@ developer through `make run` and `make smoke-test`.
   [Manifest](#manifest) says. The gate checks every shipped manifest by
   those rules, and that its `entry` and icon files are in the bundle.
   Now: text-editor R13: a manifest may also have `opens="text"`.
+  Now: system-settings R7: a manifest may also have `rights="theme"`.
 - **R6:** At its start, the core reads `/system/current/applications/`,
   then `/applications/`, each one's entries in byte order of their names,
   following no symlink. An entry whose name doesn't end in `.app` is
@@ -385,6 +386,8 @@ developer through `make run` and `make smoke-test`.
   as R26 says. display-core's card
   stays the background behind every window, its button still switching
   light and dark.
+  Now: system-settings R9: the card is gone; the bar and the dock stand over
+  `desktop.background`.
 - **R37:** The dock shows a tile for each found app, in dock order, with
   the icon its manifest names, or the desktop's own `app` icon when it
   names none or the files can't be read. A tile's background is
@@ -533,6 +536,8 @@ developer through `make run` and `make smoke-test`.
   and dock working under the host's mouse and keyboard, with Files and
   Toolkit Demo launching from their tiles and every behaviour of R14 to
   R58 and R72 working, the Super shortcuts within QEMU's grab (Assumptions).
+  Now: system-settings R23: `make run` shows the desktop over
+  `desktop.background`, with a System Settings tile.
 - **R63:** The README says `make run` shows the desktop and how to launch
   the apps; that on a Mac, Command is Super, and reaches Solibre only once
   the pointer is in QEMU's window or has clicked in it, Cmd+Q otherwise
@@ -630,6 +635,7 @@ KDL v2: one node `app`, with no argument or child, and these properties:
 | `entry` | required; 1 to 255 bytes, not `.` or `..`, no `/` |
 | `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
 | `opens` | optional, `text` only (Now: text-editor R13); another value is `invalid opens` |
+| `rights` | optional, `theme` only (Now: system-settings R7); another value is `invalid rights` |
 
 Problems: the read's `<strerror>`, `not a regular file`, `too large` (over 4 KiB), the KDL
 parser's message, `missing <property>`, `invalid <property>`,
@@ -1219,4 +1225,5 @@ None.
 | 2026-12-08 | Edition layout | `Now: text-editor R31` line: the edition holds Text Editor's bundle, its program, manifest and two icons | rebuild batch 7 entry 7.11: R38 |
 | 2026-12-08 | Reference cases | `Now: text-editor R40` line: `desktop scale 2` draws three tiles, and `desktop-boxes.txt` names `tile-text-editor` | rebuild batch 8 entry 8.5: R38, R40 |
 | 2026-12-08 | Smoke test | `Now: text-editor R41` line: `notes.txt` written before boot 2's rows, Text Editor's five rows after `app about`, and the dock's third tile in every reference | rebuild batch 8 entry 8.6: R38, R41 |
+| 2026-12-09 | R5, R36, R62, Manifest | `Now: system-settings` lines: a manifest may have `rights="theme"`, the card is gone and the bar and the dock stand over `desktop.background`, and `make run` shows System Settings' tile | system-settings R27. |
 | 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

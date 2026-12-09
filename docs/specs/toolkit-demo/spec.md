@@ -290,6 +290,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   Enter, Tab and the keys of Text keys, and a focused field takes Text keys
   in place of Field keys; a Ctrl combination, and text typed with Super or
   Alt held, goes to the app.
+  Now: system-settings R12: on a focused switch, Space is also taken, and
+  Enter is not.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.
@@ -344,6 +346,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   keyboard focus; the core sends each repeat as `key` with `repeat` true,
   to the window that had the keyboard when the key was pressed. A key typed
   to the core's card does not repeat.
+  Now: system-settings R9: there is no card; a key typed with no window
+  focused goes to no worker.
 
 ### Scrolling and lists
 
@@ -553,6 +557,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   keyboard.
   Now: desktop R63, R70 (`make run` ends showing the desktop, and the demo's
   window opens from its tile in the dock).
+  Now: system-settings R23: the dock's tiles include System Settings', and
+  the window is over `desktop.background`, with no card.
 - **R64:** The README says `make run` shows the demo, and its layout section
   names `src/org.solibre.toolkit/`, `src/org.solibre.demo/` and the
   folders of [Vendored libraries](#vendored-libraries).
@@ -704,6 +710,9 @@ Now: text-editor (Scene nodes): also `text-area`: container less `clip`
 (always clipped); `font`; `colour`; `enabled`; no children; its text set
 only by `set-area-text`.
 
+Now: system-settings R11 (Scene nodes): also `switch`: the common properties;
+`on`; `enabled`; an `auto` width or height is 40 or 24 units; no children;
+a control, whose parent rules are a `field`'s (`seen` is the app's `set-switch`'s).
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
 (for node 0, the content box): its width for `offset-x`, its height for
@@ -795,6 +804,7 @@ text, or for a field its placeholder.
 Now: desktop R67: also `menu-bar`, `menu`, `menu-item` and `toolbar`.
 
 Now: text-editor (Accessibility roles): also `text-area`.
+Now: system-settings R14: also `switch`.
 
 ### Tokens
 
@@ -1249,4 +1259,5 @@ None.
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | Out of scope, Definitions (Control), R23, R26, R31, R49, R50, Field keys, Scene nodes, Tree rules, Limits, Accessibility roles, Assumptions | `Now: text-editor` lines: multi-line text areas and undo are built, a `text-area` is a control and a node kind with a field's parent rules and 4 per window, fields and areas take Text keys with Super and Alt in place of Field keys' Ctrl, the I-beam shows over an enabled area, an area's behaviours go on while the app hangs, and Ctrl is left to apps | text-editor R38 |
 | 2026-12-08 | R26, R30 | `Now: text-editor` lines: printable text typed with Super or Alt held is not inserted and goes to the app | text-editor rebuild-2 project-docs-reviewer 1 |
+| 2026-12-09 | R26, R36, R63, Scene nodes, Accessibility roles | `Now: system-settings` lines: a focused switch takes Space, there is no card for keys to go to, `make run` shows the desktop with System Settings' tile, and the `switch` node and role | system-settings R27. |
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

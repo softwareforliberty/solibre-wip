@@ -14,6 +14,9 @@ leaving Ctrl to apps. gui.md changes first (R1). The users are the user,
 through `make run`; app authors, through the toolkit; and the developer,
 through `make smoke-test`. Task 8, `terminal`, comes next.
 
+Now: system-settings R1, R27: `system-settings` is task 8 and `terminal`,
+the next, is task 9.
+
 ## Scope
 
 **In scope:**
@@ -43,6 +46,7 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   and opening a link or a folder's contents in an app.
 - Anything of task 8: Terminal, pseudo-terminals, escape codes, a
   monospace grid and the shell's identity.
+  Now: system-settings R1, R27: Terminal is task 9.
 
 ## Definitions
 
@@ -89,6 +93,8 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
   core to open one in the found app whose manifest says it opens text;
   Deferred drops Files' "opening files" and lists every Out of scope item
   above but task 8's.
+  Now: system-settings R1, R27: Terminal is task 9, and the first commit of
+  system-settings changes gui.md's rows.
 
 ### Text areas
 
@@ -666,6 +672,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   (R43), and Alt moves by words; Ctrl edits no text and is left to apps,
   such as Terminal's shell in task 8. Home, End, Page Up and Page Down keep
   their meanings.
+  Now: system-settings R27: Terminal's shell is in task 9.
 - The 1 second that ends an undo step's typing, and the 50 ms auto-scroll,
   are fixed until there are settings, as key repeat's are.
 - Unattended decision: printable text typed with Super or Alt held (not
@@ -739,4 +746,5 @@ None.
 | 2026-12-08 | Smoke test (`editor open`) | The row's Sends begin with a click on Files' tile, which focuses Files before its sidebar is clicked | rebuild-1 spec-reviewer 5 |
 | 2026-12-08 | R22, Messages | `cannot make the window` is only for the untitled window at a start that opens nothing; a document window the display refuses, at start or later, shows nothing and Text Editor carries on | rebuild-1 spec-reviewer 4: a refused window for an `open` delivered during Start ended the run, against R22. Unattended decision: carry on without a line; not chosen: a Messages line for each refused document, which has nobody to read it |
 | 2026-12-08 | R25 | Unattended decision: a new file made by linking its temporary stays named by it when the temporary cannot be unlinked, as the file is already made; not chosen: removing the new file, which would lose the text just written | rebuild-2 resource-leak-reviewer 2 |
+| 2026-12-09 | Summary, Scope, R1, Assumptions | `Now: system-settings` lines: `terminal` is task 9, after `system-settings` | system-settings R1, R27. |
 | 2026-12-13 | R31 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

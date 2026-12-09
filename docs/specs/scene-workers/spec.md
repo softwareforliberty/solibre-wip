@@ -379,6 +379,9 @@ the developer through `make run` and `make smoke-test`.
   anything or still exists.
   Now: toolkit-demo R60 (the files of the theme's `fallback` nodes follow
   the tokens' files in `font`, and count in `fonts`).
+  Now: system-settings R4, R8: `start` carries `theme`, true for a connection
+  holding the theme right; `variant` is also sent after each `set-variant`
+  of that connection, with `requested` for its own worker.
 - **R29:** The worker turns the core's pointer events into region events
   for its app: a left press over a region, the region being the last in tree
   order that holds the point, gives `pressed`; its release gives `released`
@@ -430,6 +433,8 @@ the developer through `make run` and `make smoke-test`.
   the cursor. A window's content box shows its last `frame`'s buffer, and
   its decorations are drawn as [Decorations](#decorations) says. display-core
   R27 to R30 hold with windows, the changes of [Damage](#damage) included.
+  Now: system-settings R9: the frame draws `desktop.background`, opaque, in
+  place of the card.
 - **R37:** The core reads a buffer only between the `frame` that names it
   and the `release` it sends once the window shows a later `frame`'s buffer,
   and keeps no copy of its pixels. A window shows a `frame`'s
@@ -452,6 +457,9 @@ the developer through `make run` and `make smoke-test`.
   Now: toolkit-demo R20 (a control is `hover` while the pointer is over its
   box and no press that began on another node holds the pointer, so a window
   that took a press keeps the hover to the control pressed).
+  Now: system-settings R10: there is no card; a press over no window
+  focuses none, closes an open menu and otherwise changes nothing, and the
+  pointer over no window is the arrow.
 - **R39:** A press over a window raises and focuses it; a press over no
   window leaves no window focused. Key presses and releases go only to the
   focused window's worker, as `key` with the keysym and xkbcommon's text,
@@ -461,6 +469,8 @@ the developer through `make run` and `make smoke-test`.
   and raises and focuses nothing; while a `menu` window is shown, a press
   outside the desktop's windows or on the `dock` goes to no worker and the
   card, and the desktop is told.
+  Now: system-settings R10: with no window focused, a key that desktop R29
+  doesn't take goes to no worker.
 - **R40:** A left press and release over a window's close button sends its
   worker `close`, each time, the 3 seconds of R41 running from the first; a left press over its title bar elsewhere, then motion,
   moves the window by the pointer's motion until the left release, keeping
@@ -502,6 +512,8 @@ the developer through `make run` and `make smoke-test`.
   Now: seat-helper-split R9.
 - **R46:** Neither a stuck nor a crashed worker delays the core: the
   cursor, the card and every other window go on as before.
+  Now: system-settings R9: there is no card; the background and every other
+  window go on as before.
 - **R47:** When a worker's core channel ends before the helper reports
   the worker ended, the core closes its end and has the helper send the
   worker `SIGKILL`, printing nothing. When the helper reports a worker
@@ -633,6 +645,8 @@ the developer through `make run` and `make smoke-test`.
   the card, and its layout section names `src/org.solibre.display/protocol/`
   and `tools/protogen/`.
   Now: toolkit-demo R64 (the README says `make run` shows the demo).
+  Now: system-settings R24 (the README says how to switch to dark mode with
+  System Settings, replacing its card line).
 - **R63:** `make run` ends showing the test client's window, titled
   `Solibre`, with its decorations, over the card, with a cursor that
   follows the host pointer (display-core R40); clicking its button counts,
@@ -644,6 +658,8 @@ the developer through `make run` and `make smoke-test`.
   Now: toolkit-demo R63 (`make run` ends showing the demo's window over the
   card, with every behaviour of toolkit-demo's R11 to R58 but R39 and its R72
   to R75).
+  Now: system-settings R23: `make run` ends showing the desktop over
+  `desktop.background`, with no card.
 
 ### Testing
 
@@ -676,6 +692,8 @@ the developer through `make run` and `make smoke-test`.
   `test-client "Two"`, so the bar and the dock stand over every first-boot
   screen and its references are taken again; the rows `desktop identity` and
   `user folders` follow `display identities`).
+  Now: system-settings R30, Smoke test: the `frame time` steps click System
+  Settings' switch in place of the card's button, then `Two`'s button.
 
 ## Interfaces
 
@@ -1149,6 +1167,8 @@ passes only when no process then runs as `display`, `display-worker` or
 - A new window takes focus, so keys go to the card's field only after a
   press over no window; display-core's `typing` step follows its `button
   click` step and so still types into the field.
+  Now: system-settings R10: with no card, keys go to no worker when no
+  window is focused; `typing` types into `Two`'s field.
 - The core starts the test clients one after another (R20) so their
   placement and stacking are the same on every boot.
 - The worker is single-threaded, so its allow-list needs no `clone`, and a
@@ -1214,6 +1234,8 @@ passes only when no process then runs as `display`, `display-worker` or
   field only when no window is focused. Not chosen: removing the card,
   which would leave the live switch to `toolkit-demo` and display-core's
   card steps and Q3's full frames without triggers.
+  Now: system-settings R9: the card is removed, and System Settings'
+  switch changes the variant for the stopped-app step and Q3's full frames.
 - User decision, the sanitizers (Q1; rebuild review 1): the worker's
   `sandboxed` test runs without AddressSanitizer and UndefinedBehaviorSanitizer,
   which would fail under the real allow-list, and the worker code it runs is
@@ -1358,5 +1380,6 @@ None.
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | Scene nodes | A `Now: text-editor` paragraph: the `text-area` kind, childless, its text set only by `set-area-text` | text-editor R38. |
+| 2026-12-09 | R28, R36, R38, R39, R46, R62, R63, R66, Assumptions, User decisions | `Now: system-settings` lines: the card is removed, the screen behind the windows is `desktop.background`, a key with no window focused goes to no worker, and `start` and `variant` gain the theme right's fields | system-settings R27. |
 | 2026-12-13 | R55, R58 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
