@@ -1026,6 +1026,18 @@ void TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem() {
   Expect(Says(trees, app::OpenDocument{"/a"}) == "not a change of a scene");
 }
 
+// Covers: system-settings R4, R12, R13: the messages of version 5 that the
+// worker doesn't build as scene changes yet are protocol errors.
+void TestTheMessagesOfASwitchAreProblemsUntilTheWorkerTakesThem() {
+  SceneTrees trees = Shown();
+  Expect(Says(trees, Add(1, 5, 0, NodeKind::kSwitch)) ==
+         "a switch is not taken here");
+  Expect(Says(trees, app::SetSwitch{1, 5, app::Item{}, true, true, 0}) ==
+         "not a change of a scene");
+  Expect(Says(trees, app::SetVariant{app::ThemeVariant::kDark}) ==
+         "not a change of a scene");
+}
+
 // ----- Version 2: the kinds, the rules and the parsed values.
 
 app::SetList List(std::uint32_t node, std::uint32_t rows) {
@@ -1989,6 +2001,7 @@ int main() {
   TestEachCommitReportsOnlyTheWindowsItChangedByAscendingId();
   TestAMessageThatIsNoChangeOfASceneIsAProblem();
   TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem();
+  TestTheMessagesOfASwitchAreProblemsUntilTheWorkerTakesThem();
   TestTheNewKindsHoldTheChildrenTheTreeRulesSay();
   TestAListsRowsAreBelowItsRowsAndEachHeldOnce();
   TestBeforePlacesANodeAmongItsSiblings();

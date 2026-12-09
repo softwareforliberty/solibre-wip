@@ -333,7 +333,7 @@ void TestWithNoThemeTheShaperGivesNothing() {
 // message, and a full one is `EAGAIN`, not waited for.
 void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken() {
   Rig rig;
-  rig.output.ToCore(worker::Hello{4, 4});
+  rig.output.ToCore(worker::Hello{5, 5});
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
   Expect(rig.output.ToApp(app::Close{4}));
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));

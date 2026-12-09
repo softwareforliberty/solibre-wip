@@ -66,6 +66,9 @@ scene::Kind RuleKind(NodeKind kind) {
       return scene::Kind::kList;
     case NodeKind::kTextArea:
       return scene::Kind::kTextArea;
+    case NodeKind::kSwitch:
+      // Not reached: a switch is refused before it is placed.
+      return scene::Kind::kField;
   }
   return scene::Kind::kBox;
 }
@@ -91,6 +94,9 @@ Props StartingProps(NodeKind kind) {
       return ListProps{};
     case NodeKind::kTextArea:
       return AreaProps{};
+    case NodeKind::kSwitch:
+      // Not reached: a switch is refused before it is made.
+      return FieldProps{};
   }
   return BoxProps{};
 }
@@ -497,6 +503,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   Pending &window = **found;
   Tree &tree = window.window.tree;
+  if (message.kind == NodeKind::kSwitch) {
+    return Problem("a switch is not taken here");
+  }
   if (message.node == 0 || tree.Find(message.node) != nullptr) {
     return Problem("node " + Number(message.node) + " is in use");
   }

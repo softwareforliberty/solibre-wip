@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 4 && worker::kMaxVersion == 4);
-  EXPECT(app::kMinVersion == 4 && app::kMaxVersion == 4);
+  EXPECT(worker::kMinVersion == 5 && worker::kMaxVersion == 5);
+  EXPECT(app::kMinVersion == 5 && app::kMaxVersion == 5);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -385,7 +385,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 4;
+  static constexpr int kVersion = 5;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -402,13 +402,16 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{4, 4}));
+    all.push_back(Make(0, worker::Hello{5, 5}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
     all.push_back(Make(
         0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
     all.push_back(
         Make(0, worker::Start{0xFFFFFFF3U, false,
                               "/bundles/org.solibre.text-editor", true}));
+    all.push_back(Make(
+        0, worker::Start{0xFFFFFFF3U, false,
+                         "/bundles/org.solibre.system-settings", false, true}));
     all.push_back(Make(0, worker::Open{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(0, worker::Screen{1920, 1080}));
     all.push_back(Make(
@@ -416,6 +419,7 @@ struct Worker {
         worker::ThemeOut{{fds->Next(), 40000}, ThemeVariant::kDark, 512, 2}));
     all.push_back(Make(0, worker::FontOut{fds->Next()}));
     all.push_back(Make(0, worker::Variant{ThemeVariant::kLight}));
+    all.push_back(Make(0, worker::Variant{ThemeVariant::kDark, true}));
     all.push_back(Make(0, worker::Pointer{1, PointerKind::kPress, Button::kLeft,
                                           -256, 512, 0x1122334455667788ULL}));
     all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, false}));
@@ -444,7 +448,7 @@ struct Worker {
                      worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::Dismiss{}));
-    all.push_back(Make(1, worker::Hello{4, 4}));
+    all.push_back(Make(1, worker::Hello{5, 5}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
@@ -476,6 +480,7 @@ struct Worker {
     all.push_back(Make(1, worker::RaiseWindow{2147483647}));
     all.push_back(
         Make(1, worker::OpenDocument{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(1, worker::SetVariant{ThemeVariant::kDark}));
     all.push_back(Make(1, worker::WindowTitle{2147483647, "Documents"}));
     return all;
   }
@@ -745,7 +750,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 4;
+  static constexpr int kVersion = 5;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -759,7 +764,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{4, 4}));
+    all.push_back(Make(0, app::Hello{5, 5}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -785,7 +790,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{4, 4}));
+    all.push_back(Make(1, app::Hello{5, 5}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
@@ -814,6 +819,16 @@ struct App {
     all.push_back(
         Make(0, app::OpenDocument{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(1, app::Open{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(
+        1,
+        app::Environment{256, 1920, 1080, false,
+                         "/bundles/org.solibre.system-settings", false, true}));
+    all.push_back(Make(0, app::NodeAdd{2, 9, 0, app::NodeKind::kSwitch, 0, 0}));
+    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), true, true, 4}));
+    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), false, false, 0}));
+    all.push_back(Make(1, app::Flipped{2, 9, 5, true}));
+    all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
+    all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
     all.push_back(Make(1, app::Close{2}));
     all.push_back(
         Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
@@ -892,6 +907,23 @@ void TestAppEnvironmentLimits() {
   EXPECT(!Allowed<App>(app::Environment{1, 1, 0, false, ""}));
   EXPECT(!Allowed<App>(app::Environment{1, 8193, 1, false, ""}));
   EXPECT(!Allowed<App>(app::Environment{1, 1, 8193, false, ""}));
+}
+
+// Covers: system-settings R4, R12, R13: a switch's and the variant's messages
+// take every node, window and serial the interfaces allow, and none outside.
+void TestSwitchAndVariantLimits() {
+  EXPECT(Allowed<App>(app::SetSwitch{1, 0, SampleItem(), true, true, 0}));
+  EXPECT(Allowed<App>(app::SetSwitch{2147483647, 2147483647, SampleItem(),
+                                     false, false, 0xFFFFFFFFU}));
+  EXPECT(!Allowed<App>(app::SetSwitch{0, 0, SampleItem(), true, true, 0}));
+  EXPECT(!Allowed<App>(
+      app::SetSwitch{1, 2147483648U, SampleItem(), true, true, 0}));
+  EXPECT(Allowed<App>(app::Flipped{1, 0, 0xFFFFFFFFU, true}));
+  EXPECT(!Allowed<App>(app::Flipped{0, 0, 1, true}));
+  EXPECT(Allowed<App>(app::SetVariant{app::ThemeVariant::kDark}));
+  EXPECT(Allowed<App>(app::Variant{app::ThemeVariant::kLight}));
+  EXPECT(Allowed<Worker>(worker::SetVariant{worker::ThemeVariant::kDark}));
+  EXPECT(Allowed<Worker>(worker::Variant{worker::ThemeVariant::kLight, true}));
 }
 
 // Covers: text-editor R9, R10, R14: a text area's messages, whose memfds may
@@ -1605,6 +1637,7 @@ int main() {
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
   TestTextAreaLimits();
+  TestSwitchAndVariantLimits();
   TestMenuLimits();
   TestDesktopMessageLimits();
   TestAppNodeIdLimits();

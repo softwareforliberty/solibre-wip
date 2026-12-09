@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=4 max-size=8192 {
+interface "worker" version=5 max-size=8192 {
   side "core"
   side "worker"
 
@@ -59,6 +59,7 @@ interface "worker" version=4 max-size=8192 {
     field "desktop" "bool"
     field "bundle" "string" max=255
     field "opening" "bool"
+    field "theme" "bool"
   }
   message "theme" id=2 from="core" {
     field "text" "memfd" max=65536
@@ -71,6 +72,7 @@ interface "worker" version=4 max-size=8192 {
   }
   message "variant" id=4 from="core" {
     field "variant" "enum" of="theme-variant"
+    field "requested" "bool"
   }
   message "pointer" id=5 from="core" {
     field "window" "u32" min=1 max=2147483647
@@ -234,5 +236,8 @@ interface "worker" version=4 max-size=8192 {
   }
   message "open-document" id=44 from="worker" {
     field "path" "string" min=1 max=4095
+  }
+  message "set-variant" id=45 from="worker" {
+    field "variant" "enum" of="theme-variant"
   }
 }

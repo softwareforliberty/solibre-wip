@@ -567,6 +567,9 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::OpenDocument &open) {
             sessions_.OpenDocument(open.path, now_);
           },
+          [&](const worker::SetVariant &) {
+            OnProtocolError(state.Id(), "set-variant is not taken here");
+          },
       },
       message);
 }

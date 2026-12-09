@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=4 max-size=16384 {
+interface "app" version=5 max-size=16384 {
   side "app"
   side "worker"
 
@@ -13,6 +13,11 @@ interface "app" version=4 max-size=16384 {
     value "scroll" 6
     value "list" 7
     value "text-area" 8
+    value "switch" 9
+  }
+  enum "theme-variant" {
+    value "light" 0
+    value "dark" 1
   }
   enum "text-align" {
     value "start" 0
@@ -331,6 +336,7 @@ interface "app" version=4 max-size=16384 {
     field "desktop" "bool"
     field "bundle" "string" max=255
     field "opening" "bool"
+    field "theme" "bool"
   }
   message "picked" id=33 from="worker" {
     field "item" "u32" min=1 max=2147483647
@@ -434,5 +440,30 @@ interface "app" version=4 max-size=16384 {
   }
   message "open" id=56 from="worker" {
     field "path" "string" min=1 max=4095
+  }
+  // A switch flips in the worker at once; `flipped` tells the app, and
+  // `seen` of `set-switch` is the latest flip's serial it has handled
+  // (system-settings R12, R13).
+  message "set-switch" id=57 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "on" "bool"
+    field "enabled" "bool"
+    field "seen" "u32"
+  }
+  message "flipped" id=58 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "on" "bool"
+  }
+  // Only a connection holding the theme right may send `set-variant`, and
+  // only its worker sends `variant` (system-settings R4, R7, R8).
+  message "set-variant" id=59 from="app" {
+    field "variant" "enum" of="theme-variant"
+  }
+  message "variant" id=60 from="worker" {
+    field "variant" "enum" of="theme-variant"
   }
 }

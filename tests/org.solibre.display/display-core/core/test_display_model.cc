@@ -299,7 +299,7 @@ class Rig {
                          processes::Reply{processes::ReplyStatus::kOk,
                                           static_cast<std::uint32_t>(100 + id)},
                          0);
-    model.OnWorker(id, worker::Hello{4, 4}, 0);
+    model.OnWorker(id, worker::Hello{5, 5}, 0);
     if (settle) {
       Settle(id);
     }
@@ -424,7 +424,7 @@ class Rig {
         processes::Reply{processes::ReplyStatus::kOk,
                          static_cast<std::uint32_t>(100 + next)},
         now);
-    model.OnWorker(next, worker::Hello{4, 4}, now);
+    model.OnWorker(next, worker::Hello{5, 5}, now);
     Settle(next, now);
     return next;
   }
@@ -995,7 +995,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{5, 6}, 0);
+  rig.model.OnWorker(id, worker::Hello{6, 7}, 0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: worker 321: no common version"});
@@ -1060,7 +1060,7 @@ WorkerId ConnectDesktop(Rig &rig) {
       StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
   rig.model.OnProcessReply(
       StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 801}, 0);
-  rig.model.OnWorker(id, worker::Hello{4, 4}, 0);
+  rig.model.OnWorker(id, worker::Hello{5, 5}, 0);
   rig.Settle(id);
   return id;
 }
@@ -2783,7 +2783,7 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
       processes::Reply{processes::ReplyStatus::kOk,
                        static_cast<std::uint32_t>(100 + id)},
       0);
-  rig.model.OnWorker(id, worker::Hello{4, 4}, 0);
+  rig.model.OnWorker(id, worker::Hello{5, 5}, 0);
   rig.Settle(id);
   return {id, connection};
 }
@@ -3395,6 +3395,19 @@ void TestABadOpenDocumentIsAProtocolError() {
   CHECK(rig.output.Of<worker::Open>().empty());
 }
 
+// Covers: system-settings R7: a worker's `set-variant` is a protocol error
+// until the core takes it, from the desktop's worker and from an app's alike.
+void TestASetVariantIsAProtocolErrorUntilTheCoreTakesIt() {
+  Rig rig;
+  const World world = StartWorld(rig, 2, true, 1);
+  rig.model.OnWorker(world.desktop.worker,
+                     worker::SetVariant{worker::ThemeVariant::kDark}, 0);
+  CHECK(rig.output.printed.size() == 1);
+  rig.model.OnWorker(world.apps.at(0).worker,
+                     worker::SetVariant{worker::ThemeVariant::kDark}, 0);
+  CHECK(rig.output.printed.size() == 2);
+}
+
 // Covers: text-editor R16: an app's `raise-window` raises its own normal
 // window above the others and focuses it.
 void TestAnAppsRaiseWindowRaisesAndFocusesItsOwnNormalWindow() {
@@ -3641,6 +3654,7 @@ int main() {
   TestAnOpenDocumentStartsAStoppedOpenerWhoseStartSaysOpening();
   TestAnOpenDocumentWithNoOpenerPrintsItsLine();
   TestABadOpenDocumentIsAProtocolError();
+  TestASetVariantIsAProtocolErrorUntilTheCoreTakesIt();
   TestAnAppsRaiseWindowRaisesAndFocusesItsOwnNormalWindow();
   TestADesktopRequestPastTheFoundAppsIsAProtocolError();
   TestTheDesktopsActivateStartsAStoppedApp();
