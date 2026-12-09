@@ -447,6 +447,22 @@ void TestTwoAreasEditingInTurnAroundAReplacedMessageStayCoalesced() {
   Expect(full.output.Count("app edited") == 1U);
 }
 
+// Covers: text-editor R9: a message kept between two groups of an area's edits
+// stays a barrier when a replaced message makes the outbox join its groups.
+void TestAKeptMessageStaysABarrierWhenEditsAreJoined() {
+  FullConnection full;
+  Area area;
+  full.outbox.SendAreaEdit(1, 5, 1, area.Append("a"));
+  full.outbox.Send(app::Picked{7});
+  full.outbox.SendAreaEdit(1, 5, 2, area.Append("b"));
+  full.outbox.Send(app::Edited{1, 6, 1, "f"});
+  full.outbox.Send(app::Edited{1, 6, 2, "g"});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{Edited(1, 0, 0, "a"), "app picked 7", Edited(2, 1, 1, "b"),
+              "app edited 1 6 serial 2 g"}));
+}
+
 // Covers: text-editor R9: text over 8,192 bytes goes in a sealed memfd made as
 // the message is sent, and closed after.
 void TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend() {
@@ -567,6 +583,8 @@ int main() {
   TestKeptEditsPast256AreSentAsOneCoveringChange();
   TestAMessageThatReplacesAnotherIsNoBarrierBetweenEdits();
   TestTwoAreasEditingInTurnAroundAReplacedMessageStayCoalesced();
+  TestAKeptMessageStaysABarrierWhenEditsAreJoined();
+  TestAKeptMessageStaysABarrierWhenEditsAreJoined();
   TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend();
   TestARefusedSendKeepsTheChangeAndSealsAgainWhenSentAgain();
   TestAFailedSealWaitsForADeadlineThatDoublesToOneSecond();
