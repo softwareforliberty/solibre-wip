@@ -826,6 +826,95 @@ void TestABorrowedOptionalMemfdEncodesAsTheDecodedMessage() {
   });
 }
 
+// Covers: scene-workers R4, R7: an encoder takes an integer at either end of
+// its range.
+void TestAnEncoderTakesAnIntegerAtEitherEndOfItsRange() {
+  for (const int ranged : {2, 9}) {
+    proto::Scalars scalars = GoodScalars();
+    scalars.ranged = static_cast<std::uint16_t>(ranged);
+    CHECK(proto::Encode(scalars).has_value());
+  }
+  for (const std::int32_t value : {-3, 3}) {
+    proto::Scalars scalars = GoodScalars();
+    scalars.signed_ = value;
+    CHECK(proto::Encode(scalars).has_value());
+  }
+}
+
+// Covers: scene-workers R4, R7: a string and a list are taken at either end of
+// their lengths, by the encoder and by the decoder.
+void TestAStringAndAListAreTakenAtEitherEndOfTheirLengths() {
+  proto::Texts texts;
+  texts.name = "a";
+  texts.rects.assign(1, proto::Rect{0, "a"});
+  CHECK(proto::Encode(texts).has_value());
+  texts.name = "12345678";
+  texts.rects.assign(3, proto::Rect{0, "a"});
+  CHECK(proto::Encode(texts).has_value());
+
+  const Bytes one = OneRect();
+  Bytes three;
+  for (int rect = 0; rect < 3; ++rect) {
+    three.insert(three.end(), one.begin(), one.end());
+  }
+  CHECK(Accepted(Texts("a", three, 3)));
+}
+
+// Covers: text-editor R9, R10: a memfd that may have no bytes is taken at
+// either end of its range, by the decoder and by the encoder.
+void TestAnOptionalMemfdIsTakenAtEitherEndOfItsRange() {
+  for (const std::uint64_t bytes : {2U, 100U}) {
+    UniqueFd write_end;
+    Incoming incoming = Packet(ChunkPacket(5, bytes));
+    incoming.fds.push_back(Pipe(&write_end));
+    const auto decoded = proto::DecodeFromLeft(std::move(incoming));
+    CHECK(Get<proto::Chunk>(decoded) != nullptr);
+
+    UniqueFd other_write;
+    const UniqueFd read_end = Pipe(&other_write);
+    CHECK(
+        proto::Encode(proto::ChunkOut{5, {read_end.Get(), bytes}}).has_value());
+  }
+}
+
+// Covers: text-editor R9, R10: descriptor 0 is a descriptor.
+void TestDescriptorZeroIsADescriptorForAnOptionalMemfd() {
+  CHECK(!proto::Encode(proto::ChunkOut{5, {0, 0}}).has_value());
+  CHECK(proto::Encode(proto::ChunkOut{5, {0, 9}}).has_value());
+}
+
+// Covers: text-editor R9, R10: a memfd of 1 byte to 2^63 - 1 is taken, by the
+// decoder and by the encoder, and descriptor 0 is a descriptor.
+void TestAHugeMemfdIsTakenFromOneByteToTheTop() {
+  const std::uint64_t top = (std::uint64_t{1} << 63) - 1;
+  UniqueFd write_end;
+  Incoming incoming = Packet(Raw({7, 1, 0, 0, 0, 0, 0, 0, 0}));
+  incoming.fds.push_back(Pipe(&write_end));
+  const auto decoded = proto::DecodeFromLeft(std::move(incoming));
+  CHECK(Get<proto::HugeFile>(decoded) != nullptr);
+
+  CHECK(proto::Encode(proto::HugeFileOut{{0, 1}}).has_value());
+  const auto sent = proto::Encode(proto::HugeFileOut{{0, top}});
+  CHECK(sent.has_value());
+  if (sent.has_value()) {
+    CHECK(sent->bytes == Raw({7, 255, 255, 255, 255, 255, 255, 255, 127}));
+  }
+  CHECK(!proto::Encode(proto::HugeFileOut{{0, 0}}).has_value());
+  CHECK(!proto::Encode(proto::HugeFileOut{{0, top + 1}}).has_value());
+  CHECK(!proto::Encode(proto::HugeFileOut{{-1, 1}}).has_value());
+}
+
+// Covers: scene-workers R4: the longest leads of the two and three byte forms
+// and the first of the three byte forms are taken, and a sequence cut short
+// after other characters is not.
+void TestTheLeadsAtTheEndsOfTheMultiByteFormsAreChecked() {
+  for (const char *text : {"\xDF\xBF", "\xEF\xBF\xBF", "\xE0\xA0\x80"}) {
+    CHECK(Accepted(Texts(text, OneRect(), 1)));
+  }
+  CHECK(Rejected(Texts("a\xE2\x82", OneRect(), 1)) ==
+        "texts: name is not UTF-8 or holds a NUL");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
@@ -879,5 +968,11 @@ int main() {
   TestAnOptionalMemfdWithBytesIsEncodedWithItsDescriptor();
   TestAnOptionalMemfdIsRefusedForADescriptorWithNoBytesOrNoDescriptor();
   TestABorrowedOptionalMemfdEncodesAsTheDecodedMessage();
+  TestAnEncoderTakesAnIntegerAtEitherEndOfItsRange();
+  TestAStringAndAListAreTakenAtEitherEndOfTheirLengths();
+  TestAnOptionalMemfdIsTakenAtEitherEndOfItsRange();
+  TestDescriptorZeroIsADescriptorForAnOptionalMemfd();
+  TestAHugeMemfdIsTakenFromOneByteToTheTop();
+  TestTheLeadsAtTheEndsOfTheMultiByteFormsAreChecked();
   return check_status();
 }
