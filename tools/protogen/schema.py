@@ -278,6 +278,14 @@ def _fields(
     return tuple(fields)
 
 
+def _check_optional(node: RawNode, kind: str, name: str) -> None:
+    """Refuse an `optional` property on any field but a memfd, or a non-bool."""
+    if "optional" in node.props and (
+        kind != "memfd" or not isinstance(node.props["optional"], bool)
+    ):
+        raise SchemaError(name, "malformed node")
+
+
 def _field(
     node: RawNode,
     enums: dict[str, Enum],
@@ -287,10 +295,7 @@ def _field(
     name = _valid_name(node.args[0], "field")
     kind = _kind(node, name, in_struct)
     _only_props(node, ("min", "max", "of", "default", "optional"), name)
-    if "optional" in node.props and (
-        kind != "memfd" or not isinstance(node.props["optional"], bool)
-    ):
-        raise SchemaError(name, "malformed node")
+    _check_optional(node, kind, name)
     low = _opt_int(node, "min", name)
     high = _opt_int(node, "max", name)
     if kind in INTEGER_BITS:
