@@ -124,7 +124,8 @@ class ToolkitCore {
   /// Carries out a message that is the app's own to hear: a request to quit,
   /// reopen or open settings, an item picked, a document to open. Whether it
   /// was one.
-  bool HandleForApp(const display::protocol::app::FromWorker &message);
+  [[nodiscard]] bool HandleForApp(
+      const display::protocol::app::FromWorker &message);
   void RunPosted();
   void RunTimers();
   void Flush();

@@ -22,6 +22,7 @@
 
 namespace solibre::texteditor {
 
+/// Text Editor's main: runs its state against the toolkit.
 class EditorMain {
  public:
   /// Text Editor over a connected `application`, reading and writing

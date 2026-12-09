@@ -247,12 +247,12 @@ class Interaction {
   [[nodiscard]] bool Control() const;
   [[nodiscard]] bool Super() const;
   [[nodiscard]] bool Alt() const;
-  /// The edit a key press makes of the focused field, if it is one.
   /// The edit a key press makes of the focused text area: a key of the Text
   /// keys and Area keys, Enter or Tab as text, or typed text; none for a key
   /// that goes to the app, which is any with Control held.
   [[nodiscard]] std::optional<AreaEdit> AreaEditOf(const KeyInput &key,
                                                    NodeId area) const;
+  /// The edit a key press makes of the focused field, if it is one.
   [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
                                                 NodeId field) const;
 

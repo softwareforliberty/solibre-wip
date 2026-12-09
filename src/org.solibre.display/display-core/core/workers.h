@@ -219,9 +219,9 @@ class WorkerState {
   /// buffer is free to be named in a `frame` again.
   void Returned(std::uint32_t buffer, std::unique_ptr<PixelLease> lease);
 
-  /// How many buffers the worker holds, whichever window they belong to.
   /// The area in pixels of a buffer the worker made, 0 for any other.
   [[nodiscard]] std::int64_t BufferPixels(std::uint32_t buffer) const;
+  /// How many buffers the worker holds, whichever window they belong to.
   [[nodiscard]] std::size_t BufferCount() const { return buffers_.size(); }
 
   /// The worker's process: its pid once the helper has replied (0 before),

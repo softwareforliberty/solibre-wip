@@ -39,6 +39,7 @@ namespace solibre::files {
 template <typename T>
 void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
+/// The folder a Files window shows, and what is picked in it.
 class FolderView {
  public:
   /// What the view tells its owner of a document: its path.

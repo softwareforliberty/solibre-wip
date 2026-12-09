@@ -21,6 +21,7 @@
 
 namespace solibre::texteditor {
 
+/// One document's window.
 class DocumentWindow {
  public:
   /// What a window tells its owner. Each runs on the thread of the event

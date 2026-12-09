@@ -46,6 +46,7 @@ inline constexpr std::size_t kFieldMaxBytes = 1024;
 /// How many code points `text` holds (well-formed UTF-8).
 [[nodiscard]] std::size_t CodePoints(std::string_view text);
 
+/// The text and selection of one single-line field, and the edits to it.
 class FieldEditor {
  public:
   /// An editor of a field whose text ends at byte `end`: the caret there and

@@ -377,7 +377,7 @@ void Interaction::Drag(const ResolvedFrame &frame, NodeId pressed, double x,
   const ResolvedNode *node = Find(frame, pressed);
   const bool over = node != nullptr && Holds(node->visible, x, y);
   effects.redraw =
-      effects.redraw || (over != pressed_over_ && Visual(frame, pressed_));
+      effects.redraw || (over != pressed_over_ && Visual(frame, pressed));
   pressed_over_ = over;
   if (node != nullptr && node->kind == NodeKind::kField) {
     FieldEdit drag;

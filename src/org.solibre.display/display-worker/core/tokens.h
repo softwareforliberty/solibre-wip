@@ -48,6 +48,7 @@ struct ResolvedPadding {
   double bottom = 0;
 };
 
+/// The `padding` with each side resolved against the theme.
 [[nodiscard]] ResolvedPadding ResolvePadding(const Theme &theme,
                                              const Padding &padding);
 

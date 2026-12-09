@@ -40,7 +40,7 @@ struct Document {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// The alerts of R22 and the rest.
+/// The alerts Text Editor shows, each named for the dialog it opens.
 enum class AlertKind : std::uint8_t {
   kNotAFile,
   kNoMemory,
@@ -111,6 +111,7 @@ struct Effect {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// What a step asks of the outside world, in order.
 using Effects = std::vector<Effect>;
 
 /// Which of the File menu's items that act on a document window are enabled.
@@ -120,6 +121,7 @@ struct MenuState {
   bool save_as = false;
 };
 
+/// Text Editor's documents and dialogs, as a state that takes events.
 class EditorState {
  public:
   /// Text Editor has started: with `opening` false, one untitled document;
@@ -203,6 +205,7 @@ class EditorState {
   /// The document window that last had the keyboard focus, which the File
   /// menu acts on.
   [[nodiscard]] std::optional<DocId> FocusedDocument() const;
+  /// Which menu items are enabled now.
   [[nodiscard]] MenuState Menu() const;
   /// The alerts shown, as dialog ids in the order they were shown.
   [[nodiscard]] std::vector<DialogId> Alerts() const;

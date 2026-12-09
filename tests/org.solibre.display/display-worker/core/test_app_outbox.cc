@@ -576,7 +576,6 @@ int main() {
   TestAMessageThatReplacesAnotherIsNoBarrierBetweenEdits();
   TestTwoAreasEditingInTurnAroundAReplacedMessageStayCoalesced();
   TestAKeptMessageStaysABarrierWhenEditsAreJoined();
-  TestAKeptMessageStaysABarrierWhenEditsAreJoined();
   TestAnInsertionOver8192BytesGoesInAMemfdClosedAfterTheSend();
   TestARefusedSendKeepsTheChangeAndSealsAgainWhenSentAgain();
   TestAFailedSealWaitsForADeadlineThatDoublesToOneSecond();

@@ -72,6 +72,7 @@ struct PlacedLine {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A paragraph of text shaped and split into items for layout.
 class TextParagraph {
  public:
   TextParagraph(const TextContext &context, const ParagraphRange &range);

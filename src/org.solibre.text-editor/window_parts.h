@@ -18,7 +18,7 @@ namespace solibre::texteditor {
 
 /// Makes `window`'s content a column with a card's padding and gap, its
 /// children stretched, and gives the column, or null when the window refuses.
-inline toolkit::Column *SetCardContent(toolkit::Window &window) {
+[[nodiscard]] inline toolkit::Column *SetCardContent(toolkit::Window &window) {
   const auto content = window.SetContent(std::make_unique<toolkit::Column>());
   if (!content) {
     return nullptr;
@@ -32,7 +32,7 @@ inline toolkit::Column *SetCardContent(toolkit::Window &window) {
 
 /// Adds a row to `column` for buttons, aligned to the end, and gives it, or
 /// null when the column refuses.
-inline toolkit::Row *AddButtonRow(toolkit::Container &column) {
+[[nodiscard]] inline toolkit::Row *AddButtonRow(toolkit::Container &column) {
   auto added = column.Add(std::make_unique<toolkit::Row>());
   if (!added) {
     return nullptr;

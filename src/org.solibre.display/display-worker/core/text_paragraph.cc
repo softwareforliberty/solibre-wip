@@ -205,9 +205,9 @@ void TextParagraph::MakeItems(const TextContext &context) {
                              : FaceOf(context, g);
     const ScriptTag script = context.scripts[ByteOf(g)];
     const std::uint8_t level = bidi_.levels.at(starts_.at(g));
-    const Item next{g, g, kind, face, script, level, {}, {}};
+    Item next{g, g, kind, face, script, level, {}, {}};
     if (!Extends(next)) {
-      items_.push_back(next);
+      items_.push_back(std::move(next));
     }
     items_.back().last = g + 1;
     if (kind == Kind::kTab) {
