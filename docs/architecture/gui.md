@@ -57,7 +57,9 @@ The server draws every pixel of the UI; apps describe it.
   from roles to tokens.
 - **A theme change** is broadcast by the core to every worker, which
   resolves, lays out and repaints its app again. Hung apps change too,
-  because the app takes no part.
+  because the app takes no part. The chosen variant, light or dark, is
+  kept in the config server, so the core starts in it, and only an app
+  holding the theme right, claimed in its built-in manifest, may change it.
 - **Layout runs in the worker:** apps declare structure and constraints
   in a flexbox-like model, and the worker computes positions and sizes.
   So a theme, font or scale change lays out every app again, hung ones
@@ -87,9 +89,11 @@ The worker runs these for its app with no round trip to the app:
   undo runs in the worker. The app can amend or reject an edit afterwards,
   such as a number field that refuses letters. Text is edited with Super
   and Alt as on a Mac, Ctrl being left to apps.
+- **Switches:** they flip at once and tell the app, as edits do.
 
 Actions still need the app. What a click does, such as saving a file, is
-the app's job, so a hung app's button lights up but does nothing.
+the app's job, so a hung app's button lights up but does nothing. What a
+flip does, such as changing the variant, waits for the app too.
 
 - **Bindings:** a small, bounded declarative binding language runs in the
   worker for state that follows other state, such as a label showing a
@@ -253,7 +257,7 @@ no protocol change.
   closed. Snapping and tiling come later.
 - **App lifecycle:** apps are bundles under `/applications` (and the
   edition's) with a `manifest.kdl` that gives their id, name, icon and entry
-  point. The core finds them at its start, starts them through the process
+  point, and any rights they claim. The core finds them at its start, starts them through the process
   helper (the desktop's dock asks it to) and knows each by its manifest, and
   starts each one's worker as it connects.
 
@@ -351,7 +355,8 @@ before 5 merged.
 | 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
 | 6 | `desktop` | large | The app-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple file browser; the demo as its own dock app | — |
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
-| 8 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
+| 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config server, the card removed | — |
+| 9 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -383,11 +388,10 @@ before 5 merged.
 - Graphical notifications.
 - SVG drawn at run time, by lunasvg with plutovg or by ThorVG, each to be
   checked against the `-fno-exceptions -fno-rtti` runtime.
-- The live theme switch, which left M1's list.
 - Logins, accounts, more than one user, and the user's `library`,
   `applications` and `components` folders; installing apps.
-- Minimising and hiding apps, Force Quit and Settings windows of the
-  system, a clock and status items in the menu bar, keyboard navigation of
+- Minimising and hiding apps, Force Quit, and settings of the
+  system other than the variant, a clock and status items in the menu bar, keyboard navigation of
   menus, submenus, checked items, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
