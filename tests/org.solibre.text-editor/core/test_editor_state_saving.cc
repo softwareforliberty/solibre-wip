@@ -7,6 +7,7 @@
 // shows Save failed; the document's file and title follow a save.
 #include "core/editor_state.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <cerrno>
 #include <cstdint>
 #include <expected>
@@ -18,6 +19,7 @@
 #include "../../support/cxx/expect.h"
 #include "core/document_text.h"
 #include "core/editor_ports.h"
+#include "state_fixtures.h"
 
 // The ids and numbers are the tests' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -36,27 +38,17 @@ using solibre::texteditor::FileId;
 using solibre::texteditor::NotText;
 using solibre::texteditor::ReadText;
 
-using Kind = Effect::Kind;
+using solibre::texteditor::testing::ExpectKinds;
+using solibre::texteditor::testing::Kind;
+using solibre::texteditor::testing::OpenFile;
+// jscpd:ignore-end
 
 const std::string kNotes = "/users/user/notes.txt";
 const std::string kFolder = "/users/user/documents";
 
-std::vector<Kind> KindsOf(const Effects &effects) {
-  std::vector<Kind> kinds;
-  kinds.reserve(effects.size());
-  for (const Effect &effect : effects) {
-    kinds.push_back(effect.kind);
-  }
-  return kinds;
-}
-
 // A state with one document opened from `path` (inode 10), and its id.
 DocId OpenedFile(EditorState &state, const std::string &path) {
-  Expect(KindsOf(EditorState::Open(path)) == std::vector<Kind>{Kind::kRead});
-  const Effects shown =
-      state.ReadDone(path, ReadText{FileId{1, 10}, Ending::kCrLf});
-  Expect(shown.size() == 1);
-  return shown.empty() ? 0 : shown.front().doc;
+  return OpenFile(state, path, 10, Ending::kCrLf);
 }
 
 // A state with one untitled document, and its id.
@@ -72,7 +64,7 @@ void TestSaveWritesTheFileOfADocumentThatHasOne() {
 
   const Effects effects = state.Save(doc);
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(effects, {Kind::kWrite});
   Expect(effects.front().doc == doc);
   Expect(effects.front().path == kNotes);
   Expect(effects.front().replace);
@@ -81,13 +73,13 @@ void TestSaveWritesTheFileOfADocumentThatHasOne() {
 void TestAWriteThatEndsClearsEditedAndKeepsTheFile() {
   EditorState state;
   const DocId doc = OpenedFile(state, kNotes);
-  Expect(KindsOf(state.Edited(doc, true)) == std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(state.Edited(doc, true), {Kind::kRetitle});
   Expect(state.Title(doc).ends_with("Edited"));
-  Expect(KindsOf(state.Save(doc)) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(state.Save(doc), {Kind::kWrite});
 
   const Effects effects = state.Written(doc, FileId{1, 10});
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(effects, {Kind::kRetitle});
   Expect(effects.front().name == "notes.txt");
   Expect(!state.Find(doc)->edited);
   Expect(state.Find(doc)->path == kNotes);
@@ -100,11 +92,10 @@ void TestEditedRetitlesOnlyWhenItChanges() {
 
   Expect(state.Edited(doc, false).empty());
   const Effects edited = state.Edited(doc, true);
-  Expect(KindsOf(edited) == std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(edited, {Kind::kRetitle});
   Expect(edited.front().name == "notes.txt \xE2\x80\x94 Edited");
   Expect(state.Edited(doc, true).empty());
-  Expect(KindsOf(state.Edited(doc, false)) ==
-         std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(state.Edited(doc, false), {Kind::kRetitle});
   Expect(state.Edited(99, true).empty());
 }
 
@@ -114,7 +105,7 @@ void TestSaveOnAnUntitledDocumentActsAsSaveAs() {
 
   const Effects effects = state.Save(doc);
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kShowSave});
+  ExpectKinds(effects, {Kind::kShowSave});
   Expect(effects.front().doc == doc);
   Expect(effects.front().name == "Untitled.txt");
   Expect(effects.front().path.empty());
@@ -127,7 +118,7 @@ void TestSaveAsShowsTheSaveWindowWithTheFilesName() {
 
   const Effects effects = state.SaveAs(doc);
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kShowSave});
+  ExpectKinds(effects, {Kind::kShowSave});
   Expect(effects.front().name == "notes.txt");
   Expect(effects.front().path == kNotes);
   Expect(state.DialogOf(doc) == std::optional(effects.front().dialog));
@@ -135,12 +126,7 @@ void TestSaveAsShowsTheSaveWindowWithTheFilesName() {
 
 void TestSaveAsOfABadNameStartsWithUntitledTxt() {
   EditorState state;
-  Expect(KindsOf(EditorState::Open("/a/bad-\xFF")) ==
-         std::vector<Kind>{Kind::kRead});
-  const DocId doc =
-      state.ReadDone("/a/bad-\xFF", ReadText{FileId{1, 3}, Ending::kLf})
-          .front()
-          .doc;
+  const DocId doc = OpenFile(state, "/a/bad-\xFF", 3);
 
   Expect(state.SaveAs(doc).front().name == "Untitled.txt");
 }
@@ -153,26 +139,21 @@ void TestASecondRequestWhileTheSaveWindowIsShownRaisesIt() {
   const Effects again = state.SaveAs(doc);
   const Effects save = state.Save(doc);
 
-  Expect(KindsOf(again) == std::vector<Kind>{Kind::kRaiseDialog});
+  ExpectKinds(again, {Kind::kRaiseDialog});
   Expect(again.front().dialog == dialog);
-  Expect(KindsOf(save) == std::vector<Kind>{Kind::kRaiseDialog});
+  ExpectKinds(save, {Kind::kRaiseDialog});
   Expect(save.front().dialog == dialog);
 }
 
 void TestEachDocumentHasASaveWindowOfItsOwn() {
   EditorState state;
   const DocId first = OpenedFile(state, kNotes);
-  Expect(KindsOf(EditorState::Open("/users/user/b.txt")) ==
-         std::vector<Kind>{Kind::kRead});
-  const DocId second =
-      state.ReadDone("/users/user/b.txt", ReadText{FileId{1, 11}, Ending::kLf})
-          .front()
-          .doc;
+  const DocId second = OpenFile(state, "/users/user/b.txt", 11);
 
   const Effects one = state.SaveAs(first);
   const Effects two = state.SaveAs(second);
 
-  Expect(KindsOf(two) == std::vector<Kind>{Kind::kShowSave});
+  ExpectKinds(two, {Kind::kShowSave});
   Expect(one.front().dialog != two.front().dialog);
 }
 
@@ -183,8 +164,7 @@ void TestTheSaveWindowsSaveWritesANewFileInTheChosenFolder() {
 
   const Effects effects = state.SaveChosen(dialog, kFolder, "draft.txt", false);
 
-  Expect(KindsOf(effects) ==
-         std::vector<Kind>{Kind::kCloseDialog, Kind::kWrite});
+  ExpectKinds(effects, {Kind::kCloseDialog, Kind::kWrite});
   Expect(effects.front().dialog == dialog);
   Expect(effects.back().doc == doc);
   Expect(effects.back().path == kFolder + "/draft.txt");
@@ -212,7 +192,7 @@ void TestTheFileAndTitleFollowASaveAs() {
 
   const Effects effects = state.Written(doc, FileId{1, 55});
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(effects, {Kind::kRetitle});
   Expect(effects.front().name == "draft.txt");
   Expect(state.Find(doc)->path == kFolder + "/draft.txt");
   Expect(state.Find(doc)->file == std::optional(FileId{1, 55}));
@@ -240,8 +220,7 @@ void TestATakenNameShowsReplaceAndItsReplaceWrites() {
 
   const Effects taken = state.SaveChosen(window, kFolder, "draft.txt", true);
 
-  Expect(KindsOf(taken) ==
-         std::vector<Kind>{Kind::kCloseDialog, Kind::kShowAlert});
+  ExpectKinds(taken, {Kind::kCloseDialog, Kind::kShowAlert});
   const Effect &alert = taken.back();
   Expect(alert.alert == AlertKind::kReplace);
   Expect(alert.name == "draft.txt");
@@ -249,8 +228,7 @@ void TestATakenNameShowsReplaceAndItsReplaceWrites() {
 
   const Effects replaced = state.Pressed(alert.dialog, Button::kReplace);
 
-  Expect(KindsOf(replaced) ==
-         std::vector<Kind>{Kind::kCloseDialog, Kind::kWrite});
+  ExpectKinds(replaced, {Kind::kCloseDialog, Kind::kWrite});
   Expect(replaced.back().path == kFolder + "/draft.txt");
   Expect(replaced.back().replace);
   Expect(!state.DialogOf(doc));
@@ -264,8 +242,7 @@ void TestReplacesCancelShowsTheSaveWindowAgainAsItWas() {
 
   const Effects cancelled = state.Pressed(taken.back().dialog, Button::kCancel);
 
-  Expect(KindsOf(cancelled) ==
-         std::vector<Kind>{Kind::kCloseDialog, Kind::kShowSave});
+  ExpectKinds(cancelled, {Kind::kCloseDialog, Kind::kShowSave});
   Expect(cancelled.back().doc == doc);
   Expect(cancelled.back().folder == kFolder);
   Expect(cancelled.back().name == "typed.txt");
@@ -280,8 +257,7 @@ void TestEscapeOnReplaceIsItsCancel() {
 
   const Effects escaped = state.Escaped(taken.back().dialog);
 
-  Expect(KindsOf(escaped) ==
-         std::vector<Kind>{Kind::kCloseDialog, Kind::kShowSave});
+  ExpectKinds(escaped, {Kind::kCloseDialog, Kind::kShowSave});
   Expect(escaped.back().name == "a.txt");
 }
 
@@ -292,20 +268,20 @@ void TestEscapeOnTheSaveWindowClosesItAndWritesNothing() {
 
   const Effects escaped = state.Escaped(window);
 
-  Expect(KindsOf(escaped) == std::vector<Kind>{Kind::kCloseDialog});
+  ExpectKinds(escaped, {Kind::kCloseDialog});
   Expect(!state.DialogOf(doc));
-  Expect(KindsOf(state.SaveAs(doc)) == std::vector<Kind>{Kind::kShowSave});
+  ExpectKinds(state.SaveAs(doc), {Kind::kShowSave});
 }
 
 void TestAFailedWriteShowsSaveFailedAndTheDocumentStaysEdited() {
   EditorState state;
   const DocId doc = OpenedFile(state, kNotes);
   Expect(!state.Edited(doc, true).empty());
-  Expect(KindsOf(state.Save(doc)) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(state.Save(doc), {Kind::kWrite});
 
   const Effects effects = state.Written(doc, std::unexpected(ENOSPC));
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kShowAlert});
+  ExpectKinds(effects, {Kind::kShowAlert});
   Expect(effects.front().alert == AlertKind::kSaveFailed);
   Expect(effects.front().name == "notes.txt");
   Expect(effects.front().error == ENOSPC);
@@ -330,16 +306,16 @@ void TestAFailedSaveAsLeavesTheDocumentAsItWasAndNamesTheNewFile() {
 void TestSaveFailedsOkClosesItAndTheDocumentCanBeSavedAgain() {
   EditorState state;
   const DocId doc = OpenedFile(state, kNotes);
-  Expect(KindsOf(state.Save(doc)) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(state.Save(doc), {Kind::kWrite});
   const DialogId alert =
       state.Written(doc, std::unexpected(EIO)).front().dialog;
 
-  Expect(KindsOf(state.Save(doc)) == std::vector<Kind>{Kind::kRaiseDialog});
+  ExpectKinds(state.Save(doc), {Kind::kRaiseDialog});
   const Effects closed = state.Pressed(alert, Button::kOk);
 
-  Expect(KindsOf(closed) == std::vector<Kind>{Kind::kCloseDialog});
+  ExpectKinds(closed, {Kind::kCloseDialog});
   Expect(!state.DialogOf(doc));
-  Expect(KindsOf(state.Save(doc)) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(state.Save(doc), {Kind::kWrite});
 }
 
 void TestAWriteOfADocumentThatIsNoLongerOpenIsIgnored() {
@@ -366,13 +342,13 @@ void TestOpenShowsTheOpenWindowBeginningAtTheFocusedDocumentsFile() {
   Expect(state.Start(true).empty());
 
   const Effects none = state.OpenWindow();
-  Expect(KindsOf(none) == std::vector<Kind>{Kind::kShowOpen});
+  ExpectKinds(none, {Kind::kShowOpen});
   Expect(none.front().path.empty());
   Expect(state.Escaped(none.front().dialog).size() == 1);
 
   Expect(OpenedFile(state, kNotes) != 0);
   const Effects focused = state.OpenWindow();
-  Expect(KindsOf(focused) == std::vector<Kind>{Kind::kShowOpen});
+  ExpectKinds(focused, {Kind::kShowOpen});
   Expect(focused.front().path == kNotes);
   Expect(state.OpenDialog() == std::optional(focused.front().dialog));
 }
@@ -384,7 +360,7 @@ void TestASecondOpenRaisesTheOpenWindow() {
 
   const Effects again = state.OpenWindow();
 
-  Expect(KindsOf(again) == std::vector<Kind>{Kind::kRaiseDialog});
+  ExpectKinds(again, {Kind::kRaiseDialog});
   Expect(again.front().dialog == window);
 }
 
@@ -395,8 +371,7 @@ void TestTheOpenWindowsOpenClosesItThenReadsThePath() {
 
   const Effects effects = state.OpenChosen(window, kNotes);
 
-  Expect(KindsOf(effects) ==
-         std::vector<Kind>{Kind::kCloseDialog, Kind::kRead});
+  ExpectKinds(effects, {Kind::kCloseDialog, Kind::kRead});
   Expect(effects.back().path == kNotes);
   Expect(!state.OpenDialog());
 }
@@ -409,7 +384,7 @@ void TestAnOpenOfAFailedPathShowsItsAlertWithTheOpenWindowClosed() {
 
   const Effects effects = state.ReadDone(kNotes, NotText{});
 
-  Expect(KindsOf(effects) == std::vector<Kind>{Kind::kShowAlert});
+  ExpectKinds(effects, {Kind::kShowAlert});
   Expect(!state.OpenDialog());
 }
 
@@ -420,9 +395,9 @@ void TestEscapeOnTheOpenWindowClosesIt() {
 
   const Effects escaped = state.Escaped(window);
 
-  Expect(KindsOf(escaped) == std::vector<Kind>{Kind::kCloseDialog});
+  ExpectKinds(escaped, {Kind::kCloseDialog});
   Expect(!state.OpenDialog());
-  Expect(KindsOf(state.OpenWindow()) == std::vector<Kind>{Kind::kShowOpen});
+  ExpectKinds(state.OpenWindow(), {Kind::kShowOpen});
 }
 
 void TestAChoiceOfAWindowThatIsNotShownIsIgnored() {
@@ -448,17 +423,15 @@ void TestEachDocumentsWriteIsItsOwn() {
   const DocId second = OpenedAs(state, "/users/user/other.txt", 11);
   Expect(!state.Edited(first, true).empty());
   Expect(!state.Edited(second, true).empty());
-  Expect(KindsOf(state.Save(first)) == std::vector<Kind>{Kind::kWrite});
-  Expect(KindsOf(state.Save(second)) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(state.Save(first), {Kind::kWrite});
+  ExpectKinds(state.Save(second), {Kind::kWrite});
   // A second Save of the first replaces its pending write, and keeps the
   // second's.
-  Expect(KindsOf(state.Save(first)) == std::vector<Kind>{Kind::kWrite});
+  ExpectKinds(state.Save(first), {Kind::kWrite});
 
-  Expect(KindsOf(state.Written(second, FileId{1, 11})) ==
-         std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(state.Written(second, FileId{1, 11}), {Kind::kRetitle});
   Expect(state.Find(second)->path == "/users/user/other.txt");
-  Expect(KindsOf(state.Written(first, FileId{1, 10})) ==
-         std::vector<Kind>{Kind::kRetitle});
+  ExpectKinds(state.Written(first, FileId{1, 10}), {Kind::kRetitle});
   Expect(state.Find(first)->path == kNotes);
   Expect(state.Written(first, FileId{1, 10}).empty());
 }
