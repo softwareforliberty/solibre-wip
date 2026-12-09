@@ -132,6 +132,8 @@ void TestSuperCommaOpensSettingsOnlyWhileTheAppHandlesThem() {
   Expect(!shortcuts.OnKey(comma, Focus(&menus)).taken);
 }
 
+// Covers: text-editor R43: the core takes an app item's Super+Shift+Z before
+// anything else sees the press.
 void TestAnItemsShortcutPicksItWhenEnabledAndWithExactlyItsModifiers() {
   const AppMenus menus = Menus();
   const ShortcutFocus focus = Focus(&menus);

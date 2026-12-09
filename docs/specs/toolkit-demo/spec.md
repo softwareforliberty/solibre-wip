@@ -309,6 +309,8 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R30:** A key press whose text is printable (display-core R23's rule)
   inserts that text at the caret, unless the field would then hold more
   than its `max-length` code points or 1,024 bytes, when nothing changes.
+  Now: text-editor R5, R42: printable text typed with Super or Alt held
+  (not AltGr) is not inserted and goes to the app.
 - **R31:** The keys of [Field keys](#field-keys) act as that table says,
   each moving by graphemes in logical order; Shift with a move extends the
   selection from where it began.
@@ -1245,3 +1247,4 @@ None.
 | 2026-11-30 | Toolkit API | A `Now: desktop R73` note on the `Button` row: `OnClicked` also takes a handler given the click count. | desktop R73 (rebuild-1 bug-reviewer 3, the user's decision). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | Out of scope, Definitions (Control), R23, R26, R31, R49, R50, Field keys, Scene nodes, Tree rules, Limits, Accessibility roles, Assumptions | `Now: text-editor` lines: multi-line text areas and undo are built, a `text-area` is a control and a node kind with a field's parent rules and 4 per window, fields and areas take Text keys with Super and Alt in place of Field keys' Ctrl, the I-beam shows over an enabled area, an area's behaviours go on while the app hangs, and Ctrl is left to apps | text-editor R38 |
+| 2026-12-08 | R26, R30 | `Now: text-editor` lines: printable text typed with Super or Alt held is not inserted and goes to the app | text-editor rebuild-2 project-docs-reviewer 1 |

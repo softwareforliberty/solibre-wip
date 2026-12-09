@@ -219,11 +219,12 @@ Unattended decisions, each with what wasn't chosen:
   alive, which each side's `sys/` edge makes from `shared/sealed.h`'s
   `Mapping`, and `FromBytes(bytes)`; every allocation through a
   `RopeAllocator` (`Allocate(bytes) -> pointer or null`) it is given.
-  `IsText(chunks)`: valid UTF-8 and no NUL (Approach). `limits.h`: Limits' new rows.
+  `limits.h`: Limits' new rows.
   `rules.h`: a `text-area`'s parent rules are a field's; 4 per window.
   Roles gain `text-area`. `kept_messages.h`: `open` with its path, 8 in
   order, a ninth dropped.
-- **Entry points:** as now, and `text_rope.h`.
+- **Entry points:** as now, `text_rope.h`, and `text_check.h`, whose
+  `IsText(chunks)` is valid UTF-8 and no NUL (Approach).
 
 ### Drawing and render: `<D>/drawing/`, `<D>/render/`
 
@@ -256,7 +257,8 @@ Unattended decisions, each with what wasn't chosen:
   - `area_editor` (new): `AreaEditor`: `Key(TextCommand, shift, now)`,
     `Insert(text, now)`, `PressAt(point, shift, count)`, `DragTo(point)`,
     `AutoScroll(now)` (R6's 50 ms), `Undo`, `Redo`, `TextSet()` (R10),
-    each giving an `AreaChange {start, end, TextRope inserted}` or none;
+    each giving an `AreaChange {start, end, TextRope inserted, TextRope
+    text}` (`text` the whole text after the edit) or none;
     each takes the current rope (`const TextRope &`, from `SceneTrees`)
     and `AreaLines` as parameters, and holds no copy of the text;
     `Reveal()` (R7); `NextDeadline()`.
@@ -286,7 +288,7 @@ Unattended decisions, each with what wasn't chosen:
     memfd is move-only in its receive form `FromWorker`.
   - `scene_tree`: the `text-area` kind, its own `AreaProps` alternative in
     `Props` (the rope, the serial and any pending set; the look fields it
-    shares with `FieldProps` factored out), `set-text-area`; the one owner
+    repeats from `FieldProps`: `container`, `font`, `colour`, `enabled`), `set-text-area`; the one owner
     of each area's rope, which `Text(window, node) -> const TextRope &`
     gives the layout and editor. `Worker::OnScene` maps a `set-area-text`'s
     memfd through `MapAreaText` and gives `scene_tree` the `MappedText`,
@@ -296,7 +298,7 @@ Unattended decisions, each with what wasn't chosen:
     set against the serial as it then stands (R10): equal, the rope from
     `FromMapping` replaces the text and `area-set` is sent; older, an edit
     having come between, `area-refused` `stale`. `ApplyAreaEdit(window,
-    node, change) -> serial` changes the committed text and the pending
+    node, change.text) -> serial` changes the committed text and the pending
     tree's (they share the rope), never a pending set.
   - `layout`, `frame`, `scene_draw`: an area's box as a field's; its shown
     lines, selection, caret and bar from `AreaLayout`.
@@ -386,8 +388,8 @@ Unattended decisions, each with what wasn't chosen:
 
 - **Job:** R17.
 - **Interface:**
-  - `browse/` (moved from `core/` and `sys/`, a static library in
-    `solibre::files`): `core/`'s
+  - `browse/` (moved from `core/` and `sys/`, a set of objects each
+    program links from Files' work folder): `core/`'s
     `Listing`, `Browser`, `PlaceName`, `DisplayName`, `Printable`,
     `SizeText` and `FolderSource`; `Browser::Click` and `Enter` give an
     `Activation` (none, folder shown, or a document's path, R17's valid
@@ -453,8 +455,8 @@ Unattended decisions, each with what wasn't chosen:
 ### Build: the Makefile
 
 - **Job:** R31, R32.
-- **Interface:** `files-browse` objects as a static archive Files and Text
-  Editor link; Text Editor linked to the toolkit's bundle folder, its stamp
+- **Interface:** `files-browse` objects Files and Text Editor each link from Files'
+  work folder; Text Editor linked to the toolkit's bundle folder, its stamp
   on the toolkit library's digest; its icon rule; `STAGE_EDITION` stages
   Edition layout; test kinds `text-editor-core`, `text-editor-sys`,
   `text-editor-render`, `files-browse`; `update-references` runs the new
