@@ -20,8 +20,9 @@ namespace {
 
 using LaidSpan = AreaLayout::LaidSpan;
 
-// The most spans a word move or deletion passes over before it stops where it
-// is: the cost of a key never grows with a run of blank lines, as R2 says.
+// The most spans a word move or deletion passes over before it stops, at the
+// edge of the last one passed: the cost of a key never grows with a run of
+// blank lines, as R45 says.
 constexpr std::size_t kMostSpansPassed = 256;
 
 // The stop of the last boundary at or before `rel` in the layout's text.

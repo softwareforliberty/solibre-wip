@@ -81,7 +81,7 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 ### Documents first
 
 - **R1:** The task's first commit after its spec and design changes only
-  gui.md: Server-side
+  gui.md and the tests that quote the lines it changes: Server-side
   behaviours' text editing line covers text fields and multi-line text
   areas, an area's edits reaching the app as changes and its undo running in
   the worker; text is edited with Super and Alt as on a Mac, Ctrl being left
@@ -418,7 +418,9 @@ Alt key (AltGr isn't Alt). Each moves the caret, or, with a selection and no
 Shift, collapses it to the selection's start (backward moves) or end; Shift
 with a move extends the selection from where it began. Moves go by
 graphemes in logical order; word moves and deletions pass over the segments
-that aren't words. In a field, its visual line is its whole text.
+that aren't words, at most 256 spans (R45) at a key press: with more, the
+move or deletion ends at the edge of the last span it passed. In a field,
+its visual line is its whole text.
 
 | Key | Moves, or does |
 | --- | --- |
@@ -732,5 +734,6 @@ None.
 | 2026-12-08 | R24, R25 | A replaced file keeps its permission bits, not its set-user-ID, set-group-ID or sticky bit | rebuild-1 security-reviewer 1: the new file is Text Editor's own, so a kept set-user-ID bit made a file that runs as the app |
 | 2026-12-08 | R5, R42 | Printable text typed with Super or Alt held is not inserted, in an area or a field, and a tab in a right-to-left visual line is measured in logical order (both were assumptions without rows). Alt+E types no `e`, which changes toolkit-demo R26 and R30: its `Now:` line says text typed with Super or Alt goes to the app | rebuild-1 spec-reviewer 4 |
 | 2026-12-08 | R1 | The first commit after the spec and design changes gui.md and the tests that quote the lines it changes (tests/scripts/readme.bats) | rebuild-1 spec-reviewer 6: a gui.md-only commit cannot pass the gate |
+| 2026-12-08 | Text keys | A word move or deletion passes at most 256 spans, ending at the edge of the last one passed (it was an undescribed bound that keeps a key's cost fixed over a run of blank lines) | rebuild-2 spec-reviewer 2, test-reviewer 1 |
 | 2026-12-08 | Smoke test (`editor open`) | The row's Sends begin with a click on Files' tile, which focuses Files before its sidebar is clicked | rebuild-1 spec-reviewer 5 |
 | 2026-12-08 | R22, Messages | `cannot make the window` is only for the untitled window at a start that opens nothing; a document window the display refuses, at start or later, shows nothing and Text Editor carries on | rebuild-1 spec-reviewer 4: a refused window for an `open` delivered during Start ended the run, against R22. Unattended decision: carry on without a line; not chosen: a Messages line for each refused document, which has nobody to read it |

@@ -184,6 +184,19 @@ void TestWordMovesPassParagraphBreaksAndBlankLines() {
   Expect(trailing.lines.WordAfter(3) == 6);
 }
 
+// Covers: text-editor R45, R42: a word move passes at most 256 spans, and
+// ends at the edge of the last one it passed.
+void TestAWordMoveStopsAfterPassing256Spans() {
+  const std::string blanks(300, '\n');
+  Fixture far("foo" + blanks + "bar");
+  Expect(far.lines.WordAfter(3) == 3 + 256);
+  Expect(far.lines.WordBefore(303) == 303 - 256);
+  const std::string few(100, '\n');
+  Fixture near("foo" + few + "bar");
+  Expect(near.lines.WordAfter(3) == 106);
+  Expect(near.lines.WordBefore(103) == 0);
+}
+
 void TestTheSegmentAroundAByteIsAWordOrAnOther() {
   Fixture f("foo bar\nbaz");
   Expect(f.lines.SegmentAt(5) == Range(4, 7));
@@ -250,6 +263,7 @@ int main() {
   TestAGraphemeOfSeveralCodePointsIsOneStep();
   TestWordsArePassedOverAndNonWordSegmentsToo();
   TestWordMovesPassParagraphBreaksAndBlankLines();
+  TestAWordMoveStopsAfterPassing256Spans();
   TestTheSegmentAroundAByteIsAWordOrAnOther();
   TestTheParagraphAroundAByteIncludesItsLineBreak();
   TestTheSizeAndTheContentHeightAreTheTextsAndTheLayouts();
