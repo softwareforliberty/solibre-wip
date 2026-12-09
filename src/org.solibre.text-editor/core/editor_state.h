@@ -66,8 +66,9 @@ struct Effect {
   enum class Kind : std::uint8_t {
     /// Read and decode `path`, then tell the state with `ReadDone`.
     kRead,
-    /// Make `doc`'s window, titled `name`, holding the text just read, or
-    /// empty for an untitled document.
+    /// Make `doc`'s window, titled `name`, holding the text just read from
+    /// `path`, the document's file, or empty for an untitled document, whose
+    /// `path` is empty.
     kShowDocument,
     /// Raise `doc`'s window and give it the focus.
     kRaiseDocument,

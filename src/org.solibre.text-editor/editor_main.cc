@@ -181,8 +181,9 @@ Effects EditorMain::ShowDocument(const Effect &effect) {
     return state_.TextRefused(doc);
   }
   // Only the untitled window of a start that opens nothing ends the run
-  // (R22): a document's refused window leaves Text Editor going.
-  failed_ = failed_ || !read_;
+  // (R22): a document's refused window, which has a file, leaves Text Editor
+  // going.
+  failed_ = failed_ || effect.path.empty();
   return state_.Gone(doc);
 }
 

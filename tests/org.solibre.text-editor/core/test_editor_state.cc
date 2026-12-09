@@ -64,6 +64,7 @@ DocId Opened(EditorState &state, const std::string &path, std::uint64_t inode) {
   Expect(KindsOf(EditorState::Open(path)) == std::vector<Kind>{Kind::kRead});
   const Effects shown = state.ReadDone(path, Text(inode));
   Expect(KindsOf(shown) == std::vector<Kind>{Kind::kShowDocument});
+  Expect(shown.front().path == path);
   return shown.empty() ? 0 : shown.front().doc;
 }
 
@@ -75,6 +76,7 @@ void TestStartedNotOpeningItOpensOneUntitledDocument() {
   Expect(KindsOf(effects) == std::vector<Kind>{Kind::kShowDocument});
   Expect(state.Documents().size() == 1);
   Expect(effects.front().name == "Untitled");
+  Expect(effects.front().path.empty());
   Expect(state.Documents().front().path.empty());
   Expect(state.Documents().front().untitled == 1);
   Expect(!state.Documents().front().edited);

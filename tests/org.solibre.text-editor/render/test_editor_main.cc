@@ -6,6 +6,7 @@
 // the Open window, and a quit that waits for the edited document.
 #include "editor_main.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -182,24 +183,30 @@ void FillWindows(Rig &rig) {
   }
 }
 
-// Covers: text-editor R19, R22, Messages: a refused untitled window at a start
-// fails it; a refused document window doesn't, and Text Editor carries on.
-void TestOnlyARefusedUntitledWindowFailsTheStart() {
-  Rig untitled;
-  FillWindows(untitled);
-  Expect(!untitled.editor.Start(false));
+// Covers: text-editor R19, R22, Messages: a refused untitled window at a
+// start fails it.
+void TestARefusedUntitledWindowFailsTheStart() {
+  Rig rig;
+  FillWindows(rig);
+  Expect(!rig.editor.Start(false));
+}
 
+// Covers: text-editor R22, Messages: an `open` the toolkit kept until Text
+// Editor started, whose document window is refused, doesn't fail the start.
+void TestARefusedDocumentWindowDoesNotFailTheStart() {
   Rig rig;
   rig.files.Put(kNotes, "a\n");
-  Expect(rig.editor.Start(true));
   rig.Loop().Then([&rig] {
     FillWindows(rig);
     Open(rig, kNotes);
   });
+  rig.Loop().Then([&rig] { Expect(rig.editor.Start(true)); });
 
   rig.RunWithNothingRejected();
 
   Expect(rig.files.reads == std::vector<std::string>{kNotes});
+  const std::vector<std::string> titles = Titles(rig);
+  Expect(std::ranges::find(titles, "notes.txt") == titles.end());
 }
 
 // Covers: text-editor R19: `reopen` opens an untitled window, the next number.
@@ -415,7 +422,8 @@ void TestAQuitWithNothingEditedQuits() {
 int main() {
   TestItStartsWithOneUntitledWindowAndTheFileMenu();
   TestItStartsWithNoWindowWhenStartedToOpen();
-  TestOnlyARefusedUntitledWindowFailsTheStart();
+  TestARefusedUntitledWindowFailsTheStart();
+  TestARefusedDocumentWindowDoesNotFailTheStart();
   TestReopenOpensAnotherUntitledWindow();
   TestAnOpenShowsADocumentWindowTitledByItsFile();
   TestAFileThatCantBeOpenedShowsItsAlert();

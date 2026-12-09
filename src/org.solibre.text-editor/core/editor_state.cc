@@ -88,6 +88,7 @@ Effects EditorState::ReadDone(const std::string &path,
     recent_.insert(recent_.begin(), document.id);
     effect.kind = Kind::kShowDocument;
     effect.doc = document.id;
+    effect.path = path;
     effect.name = Title(document.id);
     return {effect};
   }
