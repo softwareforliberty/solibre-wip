@@ -9,6 +9,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "../support.h"
 #include "core/node_state.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/error.h"
@@ -22,6 +23,8 @@ using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::edit::FillParent;
 using solibre::toolkit::detail::edit::ReplaceChild;
+using solibre::toolkit::detail::edit::SetAreaText;
+using solibre::toolkit::testing::FakeTextMemory;
 using Kind = scene::Kind;
 
 std::unique_ptr<NodeState> MakeNode(Kind kind) {
@@ -76,9 +79,19 @@ void TestContentThatFillsItsParentGrowsToTakeAllTheRoom() {
   Expect(content.Props().item.grow == 1);
 }
 
+// Covers: text-editor R12
+void TestTextSetInANodeThatIsNotATextAreaIsOutOfRange() {
+  NodeState box(Kind::kBox, Properties{}, nullptr);
+  FakeTextMemory memory;
+  const auto body = SetAreaText(box, "text", memory);
+  Expect(!body.has_value());
+  Expect(body.error() == Error::kOutOfRange);
+}
+
 }  // namespace
 
 int main() {
+  TestTextSetInANodeThatIsNotATextAreaIsOutOfRange();
   TestAChildWithNoPredecessorIsAdopted();
   TestAChildTakesThePlaceOfThePredecessorWhichLeaves();
   TestAPredecessorIsPutBackWhenItsSuccessorCannotJoin();
