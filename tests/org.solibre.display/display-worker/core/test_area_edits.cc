@@ -48,6 +48,58 @@ TextRope Replayed(TextRope text, AreaEdits &edits,
   return text;
 }
 
+// Appends each letter of the pattern as an edit at the end of the text, with
+// serials from 1, and a barrier at each '|'. Returns the text it makes.
+TextRope AddLetters(AreaEdits &edits, const std::string &pattern) {
+  TextRope text = RopeOf("");
+  std::uint32_t serial = 0;
+  for (const char letter : pattern) {
+    if (letter == '|') {
+      edits.Barrier();
+    } else {
+      edits.Add(++serial,
+                EditOf(text, text.Size(), text.Size(), std::string(1, letter)));
+    }
+  }
+  return text;
+}
+
+// Two edits of `size` bytes each, inserted after "start", with a barrier
+// between them when `apart`.
+TextRope AddTwoChunks(AreaEdits &edits, std::size_t size, bool apart) {
+  TextRope text = RopeOf("start");
+  const std::string chunk(size, 'q');
+  edits.Add(1, EditOf(text, 5, 5, chunk));
+  if (apart) {
+    edits.Barrier();
+  }
+  edits.Add(2, EditOf(text, text.Size(), text.Size(), chunk));
+  return text;
+}
+
+// 128 edits, a barrier, then edits up to `total` in all.
+TextRope AddTwoRuns(AreaEdits &edits, std::uint32_t total) {
+  TextRope text = RopeOf("");
+  for (std::uint32_t serial = 0; serial < total; ++serial) {
+    if (serial == 128) {
+      edits.Barrier();
+    }
+    edits.Add(serial + 1,
+              EditOf(text, text.Size(), text.Size(), serial < 128 ? "x" : "y"));
+  }
+  return text;
+}
+
+// Replays the edits and checks they came out as `count` edits that make
+// `text`, returning them.
+std::vector<KeptEdit> ReplayedInto(const TextRope &original, AreaEdits &edits,
+                                   const TextRope &text, std::size_t count) {
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == count);
+  return taken;
+}
+
 void TestEditsAreKeptAsTheyWereMadeInOrderWithTheirSerials() {
   AreaEdits edits;
   TextRope text = RopeOf("hello");
@@ -124,29 +176,17 @@ void TestThe257thEditMakesTheGroupOneChangeCoveringItsRange() {
 
 void TestTheGroupKeepsAtMost64KiBOfInsertedText() {
   AreaEdits edits;
-  const TextRope original = RopeOf("start");
-  TextRope text = original;
-  const std::string chunk(std::size_t{40} * 1024, 'q');
-  edits.Add(1, EditOf(text, 5, 5, chunk));
-  edits.Add(2, EditOf(text, text.Size(), text.Size(), chunk));
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 1U);
+  const TextRope text = AddTwoChunks(edits, std::size_t{40} * 1024, false);
+  const auto taken = ReplayedInto(RopeOf("start"), edits, text, 1);
   Expect(taken.at(0).serial == 2U);
   Expect(taken.at(0).change.start == 5U && taken.at(0).change.end == 5U);
-  Expect(taken.at(0).change.inserted.Size() == 2 * chunk.size());
+  Expect(taken.at(0).change.inserted.Size() == 2 * std::size_t{40} * 1024);
 }
 
 void TestExactly64KiBOfInsertedTextIsKeptWhole() {
   AreaEdits edits;
-  const TextRope original = RopeOf("start");
-  TextRope text = original;
-  const std::string half(std::size_t{32} * 1024, 'q');
-  edits.Add(1, EditOf(text, 5, 5, half));
-  edits.Add(2, EditOf(text, text.Size(), text.Size(), half));
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 2U);
+  const TextRope text = AddTwoChunks(edits, std::size_t{32} * 1024, false);
+  ReplayedInto(RopeOf("start"), edits, text, 2);
 }
 
 void TestACoveringChangeReachesTheTextAnEditRightOfTheRangeReplaced() {
@@ -181,18 +221,9 @@ void TestJoiningTheLastGroupOrBeyondItChangesNothing() {
 
 void TestJoinFollowsTheGroupsEditsWithTheNextGroupsAndKeepsTheRest() {
   AreaEdits edits;
-  const TextRope original = RopeOf("");
-  TextRope text = original;
-  edits.Add(1, EditOf(text, 0, 0, "a"));
-  edits.Barrier();
-  edits.Add(2, EditOf(text, 1, 1, "b"));
-  edits.Add(3, EditOf(text, 2, 2, "c"));
-  edits.Barrier();
-  edits.Add(4, EditOf(text, 3, 3, "d"));
+  const TextRope text = AddLetters(edits, "a|bc|d");
   edits.Join(0);
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 4U);
+  const auto taken = ReplayedInto(RopeOf(""), edits, text, 4);
   for (std::size_t index = 0; index < taken.size(); ++index) {
     Expect(taken.at(index).serial == index + 1);
   }
@@ -200,15 +231,7 @@ void TestJoinFollowsTheGroupsEditsWithTheNextGroupsAndKeepsTheRest() {
 
 void TestJoinTakesTheGroupAfterTheOneNamed() {
   AreaEdits edits;
-  const TextRope original = RopeOf("");
-  TextRope text = original;
-  edits.Add(1, EditOf(text, 0, 0, "a"));
-  edits.Barrier();
-  edits.Add(2, EditOf(text, 1, 1, "b"));
-  edits.Barrier();
-  edits.Add(3, EditOf(text, 2, 2, "c"));
-  edits.Barrier();
-  edits.Add(4, EditOf(text, 3, 3, "d"));
+  AddLetters(edits, "a|b|c|d");
   edits.Join(1);
   // Groups are now {1}, {2, 3}, {4}.
   Expect(edits.Pop());
@@ -220,67 +243,31 @@ void TestJoinTakesTheGroupAfterTheOneNamed() {
 
 void TestJoiningGroupsOf256EditsInAllKeepsThemWhole() {
   AreaEdits edits;
-  const TextRope original = RopeOf("");
-  TextRope text = original;
-  std::uint32_t serial = 0;
-  for (; serial < 128; ++serial) {
-    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "x"));
-  }
-  edits.Barrier();
-  for (; serial < 256; ++serial) {
-    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "y"));
-  }
+  const TextRope text = AddTwoRuns(edits, 256);
   edits.Join(0);
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 256U);
+  ReplayedInto(RopeOf(""), edits, text, 256);
 }
 
 void TestJoiningGroupsOver256EditsMakesOneChangeCoveringThem() {
   AreaEdits edits;
-  const TextRope original = RopeOf("");
-  TextRope text = original;
-  std::uint32_t serial = 0;
-  for (; serial < 128; ++serial) {
-    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "x"));
-  }
-  edits.Barrier();
-  for (; serial < 257; ++serial) {
-    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "y"));
-  }
+  const TextRope text = AddTwoRuns(edits, 257);
   edits.Join(0);
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 1U);
+  const auto taken = ReplayedInto(RopeOf(""), edits, text, 1);
   Expect(taken.at(0).serial == 257U);
 }
 
 void TestJoiningGroupsOf64KiBInAllKeepsThemWhole() {
   AreaEdits edits;
-  const TextRope original = RopeOf("start");
-  TextRope text = original;
-  const std::string half(std::size_t{32} * 1024, 'q');
-  edits.Add(1, EditOf(text, 5, 5, half));
-  edits.Barrier();
-  edits.Add(2, EditOf(text, text.Size(), text.Size(), half));
+  const TextRope text = AddTwoChunks(edits, std::size_t{32} * 1024, true);
   edits.Join(0);
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 2U);
+  ReplayedInto(RopeOf("start"), edits, text, 2);
 }
 
 void TestJoiningGroupsOverTheByteLimitMakesOneChangeCoveringThem() {
   AreaEdits edits;
-  const TextRope original = RopeOf("start");
-  TextRope text = original;
-  const std::string chunk(std::size_t{40} * 1024, 'q');
-  edits.Add(1, EditOf(text, 5, 5, chunk));
-  edits.Barrier();
-  edits.Add(2, EditOf(text, text.Size(), text.Size(), chunk));
+  const TextRope text = AddTwoChunks(edits, std::size_t{40} * 1024, true);
   edits.Join(0);
-  std::vector<KeptEdit> taken;
-  Expect(Replayed(original, edits, &taken) == text);
-  Expect(taken.size() == 1U);
+  const auto taken = ReplayedInto(RopeOf("start"), edits, text, 1);
   Expect(taken.at(0).serial == 2U);
 }
 

@@ -589,13 +589,19 @@ void TestATextsAutoSizeIsItsWidestLineByItsLinesHeight() {
   Expect(Is(layout, 3, {30, 0, 40, 32}));
 }
 
-void TestAWrappedTextsHeightFollowsTheWidthItIsGiven() {
-  Fixture fixture;
+// A stretched column holding a 50 high spacer and the wrapping text "aaa bbb
+// ccc" as node 2.
+void AddWrappedTextInAColumn(Fixture &fixture) {
   Look column = Column();
   column.align = app::Align::kStretch;
   fixture.Box(0, 0, column);
   fixture.Box(1, 0, Fixed(-1, 50));
   fixture.Text(2, 0, "aaa bbb ccc", app::TextWrap::kWords);
+}
+
+void TestAWrappedTextsHeightFollowsTheWidthItIsGiven() {
+  Fixture fixture;
+  AddWrappedTextInAColumn(fixture);
   // At 70 wide "aaa bbb" fits a line and "ccc" is the next; at 110, one line.
   const Layout narrow = fixture.Laid({70, 100});
   Expect(Is(narrow, 2, {0, 50, 70, 32}));
@@ -651,11 +657,7 @@ void TestContentSizesAreInUnitsWhenTheScaleIsNotOne() {
 
 void TestAWrappedTextIsLaidOutInDevicePixelsAndSizedInUnits() {
   Fixture fixture(512, 2);
-  Look column = Column();
-  column.align = app::Align::kStretch;
-  fixture.Box(0, 0, column);
-  fixture.Box(1, 0, Fixed(-1, 50));
-  fixture.Text(2, 0, "aaa bbb ccc", app::TextWrap::kWords);
+  AddWrappedTextInAColumn(fixture);
   // 45 units are 90 pixels: "aaa bbb" is 70 and fits a line, "ccc" is the next.
   Expect(Is(fixture.Laid({45, 100}), 2, {0, 50, 45, 16}));
 }

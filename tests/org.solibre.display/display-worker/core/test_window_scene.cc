@@ -1710,17 +1710,34 @@ void TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere() {
   Expect(made.at(0).start == 2);
 }
 
-// Covers: text-editor R7: after an edit the area scrolls the least that shows
-// the caret's line.
-void TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit() {
-  Rig rig;
-  ShownArea(rig, "");
+// Presses page down in the shown area, checks the caret stays where it was in
+// the view, types an X and returns what the area reports.
+std::vector<AreaChange> PagedDownAndTyped(Rig &rig) {
+  const double before = Resolved(rig, 5).caret.y;
+  Expect(
+      rig.Scene().OnKey(KeyMessage{1, 0xff56, "", true}, kNow, rig.Styled()));
+  (void)rig.Frame();
+  Expect(std::abs(Resolved(rig, 5).caret.y - before) < 1e-6);
+  (void)Typed(rig, "X");
+  return Played(rig);
+}
+
+// Types six new lines in the shown area and returns its node once framed.
+const solibre::display::ResolvedNode &AfterSixNewlines(Rig &rig) {
   for (int i = 0; i < 6; ++i) {
     (void)Typed(rig, "\n", kReturn);
     (void)Played(rig);
   }
   (void)rig.Frame();
-  const solibre::display::ResolvedNode &area = Resolved(rig, 5);
+  return Resolved(rig, 5);
+}
+
+// Covers: text-editor R7: after an edit the area scrolls the least that shows
+// the caret's line.
+void TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit() {
+  Rig rig;
+  ShownArea(rig, "");
+  const solibre::display::ResolvedNode &area = AfterSixNewlines(rig);
   Expect(!area.caret.Empty());
   Expect(area.caret.y >= 10);
   Expect(area.caret.y + area.caret.height <= 50);
@@ -1732,15 +1749,9 @@ void TestAPageKeyMovesTheCaretAndScrollsByAPageLessALine() {
   Rig rig;
   ShownArea(rig, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12");
   (void)rig.Frame();
-  const double before = Resolved(rig, 5).caret.y;
-  Expect(
-      rig.Scene().OnKey(KeyMessage{1, 0xff56, "", true}, kNow, rig.Styled()));
-  (void)rig.Frame();
   // The caret is two lines down, as the height less a line holds two, and is
   // where the first was in the view.
-  Expect(std::abs(Resolved(rig, 5).caret.y - before) < 1e-6);
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
+  const std::vector<AreaChange> made = PagedDownAndTyped(rig);
   Expect(made.size() == 1 && made.at(0).start == 4);
 }
 
@@ -1911,13 +1922,7 @@ void TestAPressFindsTheLineUnderItFromTheScrolledOffset() {
 void TestAPageKeyAtAScaleOf2ScrollsAsFarAsTheCaretMoves() {
   Rig rig(2);
   ShownPaddedArea(rig);
-  const double before = Resolved(rig, 5).caret.y;
-  Expect(
-      rig.Scene().OnKey(KeyMessage{1, 0xff56, "", true}, kNow, rig.Styled()));
-  (void)rig.Frame();
-  Expect(std::abs(Resolved(rig, 5).caret.y - before) < 1e-6);
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
+  const std::vector<AreaChange> made = PagedDownAndTyped(rig);
   Expect(made.size() == 1 && made.at(0).start == 6);
 }
 
@@ -1926,12 +1931,7 @@ void TestAPageKeyAtAScaleOf2ScrollsAsFarAsTheCaretMoves() {
 void TestTheCaretIsRevealedAtAScaleOf2WithAPadding() {
   Rig rig(2);
   ShownArea(rig, "", true, "4");
-  for (int i = 0; i < 6; ++i) {
-    (void)Typed(rig, "\n", kReturn);
-    (void)Played(rig);
-  }
-  (void)rig.Frame();
-  const solibre::display::ResolvedNode &area = Resolved(rig, 5);
+  const solibre::display::ResolvedNode &area = AfterSixNewlines(rig);
   Expect(Near(area.caret.y, 28 + 64 - 16));
 }
 
