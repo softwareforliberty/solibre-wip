@@ -67,9 +67,9 @@ constexpr std::int64_t kMs = 1000;
 // Window 1 of 100 by 80 and the scene over its committed tree.
 class Rig {
  public:
-  Rig()
+  explicit Rig(double scale = 1)
       : trees_(1),
-        layouter_(shaper_, unicode_, 1),
+        layouter_(shaper_, unicode_, scale),
         theme_(SampleTheme()),
         styling_{&theme_, &layouter_, &unicode_} {
     Expect(trees_.Apply(app::CreateWindow{1, "t", 100, 80, 64, 64, false})
@@ -1009,6 +1009,18 @@ void TestDraggingTheThumbMovesTheListAtOnceByTheThumbsShare() {
   Expect(Near(Resolved(rig, 10).box.y, -19940, 0.5));
 }
 
+// Covers: toolkit-demo R74: at 2 pixels a unit the thumb is dragged by the same
+// units.
+void TestDraggingTheThumbAtAScaleOf2MovesTheListByTheSameShare() {
+  Rig rig(2);
+  ScrollableList(rig);
+  Pointer(rig, PointerKind::kMotion, 94, 10);
+  Pointer(rig, PointerKind::kPress, 94, 10);
+  Pointer(rig, PointerKind::kMotion, 94, 28);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 10).box.y * 2, -9970 * 2, 1));
+}
+
 // Covers: toolkit-demo R72: the bar shows while the pointer is over it, in the
 // colours of its states, and for 800 ms after, then fades.
 void TestTheBarShowsWhileThePointerIsOverItWithTheStatesColoursAndThenFades() {
@@ -1605,12 +1617,16 @@ using KeyMessage = solibre::display::protocol::worker::Key;
 
 // An area 5 at (10, 10) of 60 by 40, which holds six letters a line at 10
 // pixels each and shows two and a half lines of 16.
-void AddArea(Rig &rig, bool enabled = true) {
+void AddArea(Rig &rig, bool enabled = true, const std::string &padding = "") {
   Expect(rig.Trees().Apply(Added(5, app::NodeKind::kTextArea)).has_value());
   auto area = Placed<app::SetTextArea>(5, 10, 10, 60, 40);
   area.font = "font.body";
   area.colour = "text.body";
   area.enabled = enabled;
+  area.container.padding_left = padding;
+  area.container.padding_top = padding;
+  area.container.padding_right = padding;
+  area.container.padding_bottom = padding;
   Expect(rig.Trees().Apply(area).has_value());
 }
 
@@ -1628,8 +1644,9 @@ void SetAreaTextOf(Rig &rig, const std::string &text, std::uint32_t seen = 0) {
 }
 
 // A window of an area holding `text`, shown and focused, with a frame drawn.
-void ShownArea(Rig &rig, const std::string &text, bool enabled = true) {
-  AddArea(rig, enabled);
+void ShownArea(Rig &rig, const std::string &text, bool enabled = true,
+               const std::string &padding = "") {
+  AddArea(rig, enabled, padding);
   SetAreaTextOf(rig, text);
   rig.Commit();
   (void)rig.Frame();
@@ -1800,10 +1817,220 @@ void TestTheShownTextMovesOnlyWhenTheAreaScrolls() {
   }
 }
 
+// ----- Text areas where a unit is two pixels and the area has a padding.
+
+using PointerKind = solibre::display::protocol::worker::PointerKind;
+
+// `count` lines of one or two digits, as the numbers 1 to `count`.
+std::string NumberedLines(int count) {
+  std::string text;
+  for (int number = 1; number <= count; ++number) {
+    text += (number == 1 ? "" : "\n") + std::to_string(number);
+  }
+  return text;
+}
+
+// A window of 2 pixels a unit holding the area of NumberedLines(12), padded by
+// 4 units: its text has 104 by 64 pixels, from (28, 28).
+void ShownPaddedArea(Rig &rig) {
+  ShownArea(rig, NumberedLines(12), true, "4");
+  (void)rig.Frame();
+}
+
+// Covers: text-editor R2, R4: the lines are laid out in the box less its
+// padding, in pixels, and placed from the padding's corner.
+void TestAPaddedAreaAtAScaleOf2LaysItsLinesOutInPixels() {
+  Rig rig(2);
+  ShownArea(rig, "abcdefghijk", true, "4");
+  (void)rig.Frame();
+  const auto &lines = Resolved(rig, 5).area_lines;
+  // Ten letters of 10 pixels fit in 104, so the eleventh wraps.
+  Expect(lines.size() == 2);
+  Expect(lines.at(0).origin.x == 28 && lines.at(0).origin.y == 28);
+  Expect(lines.at(1).origin.y == 44);
+}
+
+// Covers: text-editor R2: the lines shown fill the box less its padding.
+void TestTheLinesShownFillTheHeightLessThePaddingInPixels() {
+  Rig rig(2);
+  ShownPaddedArea(rig);
+  Expect(Resolved(rig, 5).area_lines.size() == 4);
+}
+
+// Covers: text-editor R2, R7: the text scrolls until its last line is at the
+// bottom of the box less its padding.
+void TestTheTextScrollsToItsEndAtTheBottomOfTheBoxLessItsPadding() {
+  Rig rig(2);
+  ShownPaddedArea(rig);
+  Pointer(rig, PointerKind::kMotion, 31, 18);
+  std::int64_t now = kNow;
+  for (int notch = 0; notch < 8; ++notch) {
+    ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, now);
+    now += 400 * kMs;
+    (void)rig.Frame(now);
+  }
+  const auto &lines = Resolved(rig, 5).area_lines;
+  Expect(!lines.empty());
+  Expect(Near(lines.back().origin.y, 28 + 64 - 16));
+}
+
+// Covers: text-editor R6: a press finds the boundary under it from the area's
+// corner, in pixels.
+void TestAPressFindsTheBoundaryUnderItFromThePaddedCorner() {
+  Rig rig(2);
+  ShownArea(rig, "abcdefghijk", true, "4");
+  (void)rig.Frame();
+  // The pointer is in units: 31 are 62 pixels, 34 right of the text's left
+  // edge, which is 3 letters.
+  Pointer(rig, PointerKind::kPress, 31, 15);
+  Pointer(rig, PointerKind::kRelease, 31, 15);
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1 && made.at(0).start == 3);
+}
+
+// Covers: text-editor R6: a press finds the line under it from where the area
+// is scrolled to, in pixels.
+void TestAPressFindsTheLineUnderItFromTheScrolledOffset() {
+  Rig rig(2);
+  ShownPaddedArea(rig);
+  Pointer(rig, PointerKind::kMotion, 31, 18);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  const std::int64_t later = kNow + 400 * kMs;
+  (void)rig.Frame(later);
+  // A notch is 48 units, 96 pixels, 6 lines: the press is on the 7th.
+  Pointer(rig, PointerKind::kPress, 15, 18, later);
+  Pointer(rig, PointerKind::kRelease, 15, 18, later);
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1 && made.at(0).start == 12);
+}
+
+// Covers: text-editor R5, R7: a page key at 2 pixels a unit moves the caret by
+// the box's height less a line and scrolls as far.
+void TestAPageKeyAtAScaleOf2ScrollsAsFarAsTheCaretMoves() {
+  Rig rig(2);
+  ShownPaddedArea(rig);
+  const double before = Resolved(rig, 5).caret.y;
+  Expect(
+      rig.Scene().OnKey(KeyMessage{1, 0xff56, "", true}, kNow, rig.Styled()));
+  (void)rig.Frame();
+  Expect(std::abs(Resolved(rig, 5).caret.y - before) < 1e-6);
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1 && made.at(0).start == 6);
+}
+
+// Covers: text-editor R7: after an edit the area scrolls the least that shows
+// the caret's line, in pixels.
+void TestTheCaretIsRevealedAtAScaleOf2WithAPadding() {
+  Rig rig(2);
+  ShownArea(rig, "", true, "4");
+  for (int i = 0; i < 6; ++i) {
+    (void)Typed(rig, "\n", kReturn);
+    (void)Played(rig);
+  }
+  (void)rig.Frame();
+  const solibre::display::ResolvedNode &area = Resolved(rig, 5);
+  Expect(Near(area.caret.y, 28 + 64 - 16));
+}
+
+// ----- Text areas: what keeps them, what moves them and what wants a frame.
+
+// Covers: text-editor R28: a focused area's caret blinks, and only a change of
+// its phase wants a frame.
+void TestAnAreasCaretBlinksAndOnlyAChangeWantsAFrame() {
+  Rig rig;
+  ShownArea(rig, "abc");
+  Expect(!Resolved(rig, 5).caret.Empty());
+  Expect(!rig.Scene().WantsFrame(kNow + 100 * kMs));
+  Expect(rig.Scene().WantsFrame(kNow + 500 * kMs));
+  (void)rig.Frame(kNow + 500 * kMs);
+  Expect(Resolved(rig, 5).caret.Empty());
+  Expect(!rig.Scene().WantsFrame(kNow + 900 * kMs));
+}
+
+// Covers: text-editor R10: text the app sets scrolls the area to the top.
+void TestTextTheAppSetsScrollsTheAreaToTheTop() {
+  Rig rig;
+  ShownArea(rig, NumberedLines(12));
+  Pointer(rig, PointerKind::kMotion, 30, 30);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Resolved(rig, 5).area_lines.at(0).origin.y < 10);
+  // Unfocused, so no caret brings the text to the top.
+  rig.Scene().OnFocus(false, kNow + 450 * kMs);
+  SetAreaTextOf(rig, NumberedLines(12) + "\n13", 0);
+  rig.Commit(kNow + 500 * kMs);
+  (void)rig.Frame(kNow + 500 * kMs);
+  Expect(Near(Resolved(rig, 5).area_lines.at(0).origin.y, 10));
+}
+
+// Covers: text-editor R5: an arrow key moves the caret and not the area, which
+// only a page key scrolls.
+void TestAnArrowKeyDoesNotScrollTheArea() {
+  Rig rig;
+  ShownArea(rig, NumberedLines(12));
+  const double before = Resolved(rig, 5).caret.y;
+  Expect(
+      rig.Scene().OnKey(KeyMessage{1, 0xff54, "", true}, kNow, rig.Styled()));
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 5).caret.y, before + 16));
+}
+
+// Covers: text-editor R6: an area keeps its caret through a commit that
+// changes something else.
+void TestAnAreaKeepsItsCaretThroughACommitOfSomethingElse() {
+  Rig rig;
+  ShownArea(rig, "abcd");
+  Pointer(rig, PointerKind::kPress, 31, 15);
+  Pointer(rig, PointerKind::kRelease, 31, 15);
+  rig.Box(7, 80, 60);
+  rig.Commit();
+  (void)rig.Frame();
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1 && made.at(0).start == 2);
+}
+
+// Covers: text-editor R6: while a press is held below the shown lines the area
+// scrolls a line every 50 ms and the selection follows.
+void TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection() {
+  Rig rig;
+  ShownArea(rig, NumberedLines(12));
+  Pointer(rig, PointerKind::kPress, 31, 15);
+  Pointer(rig, PointerKind::kMotion, 31, 70);
+  // Not due until 50 ms on.
+  rig.Scene().OnTime(kNow + 49 * kMs);
+  Expect(Resolved(rig, 5).area_lines.size() == 3);
+  // One line down: the selection reaches the fourth line, as it is the last
+  // shown.
+  rig.Scene().OnTime(kNow + 50 * kMs);
+  (void)rig.Frame(kNow + 50 * kMs);
+  Pointer(rig, PointerKind::kRelease, 31, 70, kNow + 50 * kMs);
+  (void)Typed(rig, "X");
+  const std::vector<AreaChange> made = Played(rig);
+  Expect(made.size() == 1);
+  Expect(made.at(0).start == 1 && made.at(0).end == 7);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestDraggingTheThumbAtAScaleOf2MovesTheListByTheSameShare();
+  TestAnAreasCaretBlinksAndOnlyAChangeWantsAFrame();
+  TestTextTheAppSetsScrollsTheAreaToTheTop();
+  TestAnArrowKeyDoesNotScrollTheArea();
+  TestAnAreaKeepsItsCaretThroughACommitOfSomethingElse();
+  TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection();
+  TestAPaddedAreaAtAScaleOf2LaysItsLinesOutInPixels();
+  TestTheLinesShownFillTheHeightLessThePaddingInPixels();
+  TestTheTextScrollsToItsEndAtTheBottomOfTheBoxLessItsPadding();
+  TestAPressFindsTheBoundaryUnderItFromThePaddedCorner();
+  TestAPressFindsTheLineUnderItFromTheScrolledOffset();
+  TestAPageKeyAtAScaleOf2ScrollsAsFarAsTheCaretMoves();
+  TestTheCaretIsRevealedAtAScaleOf2WithAPadding();
   TestAPageKeyMovesTheCaretAndScrollsByAPageLessALine();
   TestTheShownTextMovesOnlyWhenTheAreaScrolls();
   TestTextTypedInAFocusedAreaIsAnEditOfItsText();
