@@ -208,6 +208,22 @@ void TestTheTitleFollowsTheOwner() {
   Expect(!titles.empty() && titles[0].title == "t \xE2\x80\x94 Edited");
 }
 
+// Covers: text-editor R20: an open window is raised when its owner says, and a
+// window that was never opened has nothing to raise.
+void TestAnOpenWindowIsRaisedAndOneNeverOpenedIsNot() {
+  Rig rig;
+  rig.window->Raise();
+  rig.Loop().Then([&rig] { Expect(Sent<app::RaiseWindow>(rig).empty()); });
+  Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kOpened);
+  rig.Loop().Then([&rig] { rig.window->Raise(); });
+  // A turn that sends the request.
+  rig.Loop().Then([&rig] { rig.joined.application.Post([] {}); });
+
+  rig.RunWithNothingRejected();
+
+  Expect(Sent<app::RaiseWindow>(rig).size() == 1);
+}
+
 // Covers: text-editor R22: a display that refuses the window leaves nothing.
 void TestADisplayThatRefusesTheWindowLeavesNothing() {
   Rig rig;
@@ -253,6 +269,7 @@ int main() {
   TestTheCloseButtonLeavesTheWindowToItsOwner();
   TestClosingTheWindowTellsTheOwnerOnceAfterward();
   TestTheTitleFollowsTheOwner();
+  TestAnOpenWindowIsRaisedAndOneNeverOpenedIsNot();
   TestADisplayThatRefusesTheWindowLeavesNothing();
   TestATextThatIsNotTextLeavesNoWindow();
   TestAnEditedDocumentWindowMatchesItsReference();
