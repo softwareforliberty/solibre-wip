@@ -128,6 +128,24 @@ void TestShiftCarriesAnEaseToItsShiftedTarget() {
   Expect(Near(scroller.Offset(Ms(5000)), 148));
 }
 
+void TestShiftMovesWhereAnEaseStarts() {
+  Scroller easing = Over(100, 1000);
+  easing.OnScroll(Source::kWheel, 120, false, Ms(1000));
+  easing.Shift(100, Ms(1000));
+  // A quarter of the way from 100 to 148 by 1,040 ms: eased out.
+  Expect(Near(easing.Offset(Ms(1040)),
+              100 + 48 * Ease(app::Easing::kEaseOut, 0.25)));
+}
+
+void TestShiftShowsTheIndicatorOnlyWhenItMovesTheContent() {
+  Scroller shifted = Over(100, 1000);
+  shifted.Shift(30, Ms(10));
+  Expect(shifted.NextDeadline(Ms(10)).has_value());
+  Scroller unmoved = Over(100, 1000);
+  unmoved.Shift(0, Ms(10));
+  Expect(!unmoved.NextDeadline(Ms(10)).has_value());
+}
+
 void TestScrollByMovesTheContentAtOnceWithinTheRange() {
   Scroller scroller = Over(100, 400);
   scroller.ScrollBy(25, Ms(5));
@@ -300,6 +318,15 @@ void TestAFingerLiftedAtOrAbove100UnitsPerSecondGlidesOn() {
       Near(scroller.Offset(Ms(200)), GlideBySteps(15, 150, 100, 3900), 0.05));
   Expect(Near(scroller.Offset(Ms(600)), GlideBySteps(15, 150, 500, 3900), 0.1));
   Expect(scroller.Offset(Ms(200)) > start);
+}
+
+// Covers: text-editor R45
+void TestShiftMovesWhereAGlideStarts() {
+  const Scroller gliding = Flicked(4000);
+  Scroller shifted = gliding;
+  shifted.Shift(50, Ms(150));
+  Expect(Near(shifted.Offset(Ms(150)), gliding.Offset(Ms(150)) + 50));
+  Expect(Near(shifted.Offset(Ms(600)), gliding.Offset(Ms(600)) + 50));
 }
 
 void TestTheGlideEndsWhenItsSpeedFallsBelow20UnitsPerSecond() {
@@ -865,6 +892,9 @@ int main() {
   TestAGlideCarriesOnWithinANewRange();
   TestShiftMovesTheOffsetAtOnceAndNeverBelowZero();
   TestShiftCarriesAnEaseToItsShiftedTarget();
+  TestShiftMovesWhereAnEaseStarts();
+  TestShiftMovesWhereAGlideStarts();
+  TestShiftShowsTheIndicatorOnlyWhenItMovesTheContent();
   TestScrollByMovesTheContentAtOnceWithinTheRange();
   return check_status();
 }
