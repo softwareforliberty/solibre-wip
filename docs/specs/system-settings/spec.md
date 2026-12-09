@@ -1,0 +1,476 @@
+# Spec: system-settings
+
+## Summary
+
+The desktop gains **System Settings**, an app whose one window holds one
+control: a `Dark mode` switch. Turning it switches the whole screen between
+the theme's `light` and `dark` variants at once, with no Apply or Cancel.
+The display core keeps the chosen variant in the config server, so it
+starts in it after a reboot, and only an app whose built-in manifest claims
+the theme right, System Settings, may change it. The toolkit gains
+`Switch`, drawn by the worker as a new `switch` node that flips at once and
+tells its app, as a field's edits do. The
+display core's built-in card goes: the screen behind the windows is the
+plain theme colour `desktop.background`. gui.md changes first (R1). The
+users are the user, through `make run`; app authors, through the toolkit;
+and the developer, through `make smoke-test`. Task 9, `terminal`, comes
+next.
+
+## Scope
+
+**In scope:**
+
+- `docs/architecture/gui.md`, changed first (R1).
+- `src/org.solibre.display/`: the `app` and `worker` interfaces' version 5;
+  the worker's `switch` node; the core's stored variant, theme right and
+  the card's removal; the theme.
+- `src/org.solibre.toolkit/`: `Switch` and the variant calls.
+- The manifest's `rights` property.
+- A new bundle `src/org.solibre.system-settings/`.
+- Component docs, `docs/README.md`, the Makefile, `scripts/check`,
+  `scripts/audit`, the smoke test, tests, references, fuzz seeds, the
+  README, and the edits to earlier specs R27 names.
+
+**Out of scope:**
+
+- Any setting but the variant: scale, keyboard, wallpapers, accent colours,
+  other themes, a search field or a sidebar of panes.
+- A `user` config scope, and accounts.
+- Telling other apps the variant: they see only their windows redrawn.
+- Moving display-core's `display.kdl` and `keyboard.kdl` onto the config
+  server.
+- A System menu item or a shortcut that opens System Settings.
+
+## Definitions
+
+- **gui.md, the earlier specs and their terms** (core, worker, app
+  connection, window, protocol error, scale, unit, screen match, offline
+  match, boot 1 and 2, toolkit, found app, focused app, activating,
+  `core/apps`, control, taken): as text-editor defines them; "desktop R15"
+  is its R15.
+- **App, manifest, app menu, reopen, quit, System Settings, Switch,
+  Variant, Theme right:** as `GLOSSARY.md` defines them, the last four
+  being added to it with this spec.
+- **Stored variant:** the key `variant` of the config in
+  [Stored variant](#stored-variant-1), as the config server serves it.
+- **Current variant:** the variant the core draws in now.
+- **Switching to a variant:** the core sends every worker `variant`
+  (scene-workers R28) and draws what it draws itself, the background,
+  decorations and cursor, in that variant, so every window is redrawn in
+  it, a hung or stopped app's included.
+- **Settings window:** System Settings' one window ([Settings
+  window](#settings-window)).
+
+## Requirements
+
+### Documents first
+
+- **R1:** The task's first commit after its spec and design changes only
+  gui.md and the tests that quote the lines it changes: Task sequence gains
+  row 8 `system-settings` (medium: System Settings, the `Switch` widget, the
+  theme right, the variant kept in the config server, the card removed) and
+  `terminal` becomes row 9; Scene and theme model says the chosen variant is
+  kept in the config server and only an app holding the theme right may
+  change it; Server-side behaviours and bindings' list "The worker runs
+  these for its app" gains a bullet **Switches** after Text editing: they
+  flip at once and tell the app, as edits do, and "Actions still need the
+  app" adds that what a flip does, such as changing the variant, waits for
+  the app; Input and output's App lifecycle bullet says a `manifest.kdl` gives an app's id,
+  name, icon and entry point, and any rights it claims; Deferred drops "The live theme switch, which left M1's list", and
+  "Force Quit and Settings windows of the system" becomes "Force Quit, and
+  settings of the system other than the variant".
+
+### The stored variant
+
+- **R2:** The core is a client of the config server for the config of
+  [Stored variant](#stored-variant-1), and of no other. Unreachable,
+  missing, invalid and unreadable values are the config library's to settle:
+  a value that isn't `light` or `dark` is served as `light`, the default
+  (source: src/org.solibre.config/docs/explanation.md).
+- **R3:** At its start, a restart included, the core draws its first frame
+  and sends each worker's `theme` in the stored variant as it holds it
+  once the values have arrived, or 1 second after it opened the config,
+  whichever is first. The library's `Open` returns once the values arrive,
+  or after 1 second, but at once when the server's socket is missing, the
+  values then arriving later as a change event (source:
+  src/org.solibre.config/docs/explanation.md); init starts the config
+  server just before the display's helpers without waiting for it
+  (config-server R56), so the core waits for that event too, within the
+  same 1 second. Values that arrive later still switch to the stored
+  variant then, when it differs. This replaces
+  display-core R18's `light` and R24's "the variant is not kept".
+- **R4:** A `set-variant` from the connection holding the theme right
+  switches to its variant when that differs from the current one, and
+  then stores it; one naming the current variant does nothing.
+- **R5:** While the config server runs, the stored variant is the current
+  variant within 1 second of each switch R4 makes; after several switches
+  in that time, the last. While it doesn't, the core keeps the value and
+  the library sends it when it reconnects. A write the server refuses
+  prints the library's `config: org.solibre.display variant: refused:
+  <refusal>` and leaves the variant switched until the core restarts; the
+  library then stops talking to the server, so R6 no longer applies until
+  the core restarts (source: src/org.solibre.config/docs/explanation.md).
+- **R6:** A change of the stored variant that the core didn't make, such
+  as a hand edit of its file, switches to it as R4 does, writing nothing.
+
+### The theme right
+
+- **R7:** A manifest may have `rights="theme"`, the one value allowed
+  ([Manifest](#manifest)); the gate checks it as desktop R5 checks
+  manifests. The core reads it from the manifest and keys on no app id: it
+  gives the theme right to each connection it made for a start of a found
+  app whose manifest has `rights="theme"` and whose bundle is in
+  `/system/current/applications/`, and to no other. A found app from
+  `/applications/` with `rights="theme"` is found and starts as usual but
+  gets no right, printing nothing; so one that replaces a built-in app by
+  its id (desktop R6) loses the right. A `set-variant` from any connection
+  without the right, the desktop's, an unidentified one and other apps'
+  included, is a protocol error.
+- **R8:** The worker of a connection holding the theme right sends its app
+  `variant` with the current variant before its first `environment`, and
+  again after each switch that wasn't made by its own `set-variant` (R3's
+  late values and R6's). No other connection is sent `variant`.
+
+### The card removed
+
+- **R9:** The core draws no card: the screen behind every window is
+  `desktop.background`, drawn opaque, then the cursor. display-core R21 to
+  R23, and The scene's card, title, label, field and button rows with their
+  Damage rows, are removed.
+- **R10:** This replaces only the card's part of scene-workers R36, R38
+  and R39: with no focused window, a key that desktop R29 doesn't take
+  goes to no worker; a press over no window still leaves no window focused
+  (scene-workers R39) and closes an open menu (desktop R26), and otherwise
+  changes nothing. The pointer over no window is the arrow.
+
+### Switches
+
+- **R11:** A `switch` node ([Scene nodes](#scene-nodes)) is a control. It
+  draws a track filling its box, of radius half its height, in
+  `switch.track` while `on` is false and `switch.track.on` while true, and
+  a knob: a circle of diameter its height less 4, inset 2, at the track's
+  start while off and its end while on, in `switch.knob`. Its colours
+  resolve through the states of toolkit-demo R20. When `on` changes, the
+  knob moves and the track's colour changes over `motion.state`, eased
+  out, as toolkit-demo R43's transitions do.
+- **R12:** A switch shows hover and pressed as a button does, a press
+  doesn't move the focus (toolkit-demo R22), Tab reaches it (R23) and it
+  shows the focus ring (R24). A left click on it (toolkit-demo R21), or
+  Space pressed and released on it while focused (toolkit-demo R25), flips
+  its `on` in the next frame without the app, and sends the app `flipped`
+  with the new `on` and the flip's serial, each switch's flips numbered
+  from 1. When the focus leaves the switch, or its window loses keyboard
+  focus, between Space's press and release, it doesn't flip, as
+  toolkit-demo R25 says of buttons. While the app's connection can't take
+  a `flipped`, the worker keeps only the newest of each switch, as
+  toolkit-demo R34 does a field's `edited`. A switch sends no `region`. Enter isn't taken on a switch. A
+  disabled switch doesn't flip, sends nothing and takes no focus.
+- **R13:** A `set-switch` whose `seen` is the switch's latest serial (or 0
+  while it has had no flip) sets its `on`; with an older `seen`, its `on`
+  is ignored and its other properties apply. A newer `seen` is a protocol
+  error. So the app's set never undoes a flip it hasn't seen.
+- **R14:** The toolkit's `Switch` ([Toolkit API](#toolkit-api)), on a
+  `flipped` of its node that it handles (R32), records its serial and,
+  when its `on` differs from `IsOn()`, makes `IsOn()` its `on` and calls
+  `OnFlipped` with it. `SetOn` sends
+  `set-switch` at the next commit with the latest serial recorded as
+  `seen`. Its accessibility role is `switch` and its label its text.
+- **R31:** While an app is not responding or stopped, its switch still
+  flips on each click and Space (R12); what the flip does waits for the
+  app. So from a flip of System Settings' switch until System Settings
+  handles it (R18), the switch can show a variant the screen isn't in;
+  the screen follows within 1 second of System Settings resuming. When the
+  window goes before that, as on a force quit or a crash, the flip is lost
+  and the screen stays in the current variant.
+- **R32:** Of the `flipped` messages of one switch readable on the app's
+  connection when the toolkit next reads it, the toolkit handles only the
+  last (R14). So after a stop of any length, System Settings switches the variant at most once, to the
+  switch's last state, and never through the states between.
+- **R15:** The toolkit's `Application` gains the variant calls of
+  [Toolkit API](#toolkit-api). `Connect` returns knowing the variant on a
+  connection with the theme right, from R8's first `variant`.
+
+### System Settings
+
+- **R16:** System Settings is the program `system-settings` in the
+  built-in app bundle
+  `/system/current/applications/system-settings.app/`, built from
+  `src/org.solibre.system-settings/` in the namespace
+  `solibre::systemsettings`, as Text Editor's are named, linking the
+  toolkit, using only its public API, and meeting gui-toolchain R40. Its
+  manifest is
+  `app id="org.solibre.system-settings" name="System Settings" entry="system-settings" icon="system-settings" rights="theme"`.
+  It has a dock tile, no further menus, and doesn't handle Settings.
+- **R17:** At its start, and on `reopen`, it shows the Settings window; it
+  has at most one. Closing it leaves System Settings running, as desktop
+  says of every app. When the display refuses the window on `reopen`,
+  nothing opens and System Settings carries on.
+- **R18:** The window's switch is on while the variant is `dark`: it shows
+  the variant `CurrentVariant()` gives when the window is made, and follows each
+  `OnVariant` by `SetOn`. Each `OnFlipped` calls `SetVariant` at once with
+  `Variant::kDark` when on and `Variant::kLight` when off. When
+  `SetVariant` gives `Error::kNotPermitted`, as when System Settings is
+  started from a shell, it prints [Messages](#messages)' line and sets the
+  switch back by `SetOn` to `CurrentVariant()`'s state, carrying on. The window
+  holds nothing else: no Apply or Cancel.
+- **R19:** System Settings' failure lines are as [Messages](#messages)
+  says.
+
+### Theme
+
+- **R20:** The shipped theme gains [Theme additions](#theme-additions);
+  display-core's, scene-workers' and toolkit-demo's theme rules hold with
+  them. Its other roles, the card's among them, stay.
+
+### Build, docs and documents
+
+- **R21:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout); `tests/build/edition_image.bats`
+  checks them.
+- **R22:** A no-change build runs no step of System Settings or its icon;
+  editing a toolkit source relinks only what links it.
+- **R23:** `make run` ends showing the desktop over `desktop.background`
+  with a System Settings tile, every behaviour of R2 to R19 working under
+  the host's mouse and keyboard, and a variant chosen in one `make run`
+  shown from the first frame of the next (R3), until `make build` replaces the
+  image (desktop R4), with R31 and R32 included.
+- **R24:** The README says how to switch to dark mode with System Settings
+  and that the choice is kept, replaces its line on the card, and its
+  layout section names `src/org.solibre.system-settings/`.
+- **R25:** `src/org.solibre.system-settings/docs/` holds `README.md`,
+  `tutorial.md`, `how-to.md`, `reference.md` and `explanation.md`, as
+  desktop's Component docs say of Files; the toolkit's pages cover `Switch`
+  and the variant calls, and the display's the `switch` node, the theme
+  right and the manifest's `rights`, the stored variant and the card's removal; every page that shows
+  or names the card (the demo's tutorial's first step, the display's
+  tutorial and its reference's `Desktop and card` row among them) says what
+  is shown now; `docs/README.md` links the new pages and this spec's folder.
+- **R26:** The toolkit's `Doxyfile` covers its new public headers by
+  toolkit-demo R76's rules.
+- **R27:** gui.md's other sections hold: no Wayland or X11 path, no
+  exceptions, no new library in the helpers, and in the core none but the
+  config library (R2). Each earlier spec requirement or section this task
+  changes gains a `Now: system-settings R<n>` line and a change log row,
+  rewriting none: display-core R18, R21 to R24, R40, The scene, Damage,
+  Reference cases, Smoke test (`frame time` among its rows), Q3 and
+  Edition layout (the core links the config library); scene-workers R28,
+  R36, R38, R39, R62, R63, R66, Smoke test (`theme to a stopped app`) and
+  its user decision on the card; desktop R5, R36, R62, Manifest,
+  Reference cases (`desktop scale 2`) and Smoke test; toolkit-demo R26
+  (Space taken on a focused switch), R36, R63, Scene nodes and
+  Accessibility roles; text-editor's Summary (task 8 next), Scope and R1
+  (Terminal is task 9), Reference cases (`desktop scale 2`, four tiles)
+  and Assumptions (Terminal's shell in task 9); and each other the design
+  finds.
+
+### Testing
+
+- **R28:** Native tests cover the stored variant (R2 to R6) against a fake
+  config, a late, invalid and refused one included; the theme right and
+  the `rights` property (R7, R8); the router with no card (R9, R10); the
+  switch node (R11 to R13, R31) against fake clocks; the toolkit's
+  additions (R14, R15, R32) against a fake worker; and System Settings (R16 to R18) against a fake toolkit.
+- **R29:** The gate runs [Reference cases](#reference-cases) natively;
+  `make update-references` rewrites them and the boxes files.
+- **R30:** The smoke test runs [Smoke test](#smoke-test)'s rows; every
+  reference showing the card or the dock is retaken.
+
+## Interfaces
+
+### App interface
+
+`app`, version 5. Version 4's messages stay, with these changes.
+
+| Message | From | Fields |
+| --- | --- | --- |
+| `node-add` | app | `kind` also `switch` |
+| `set-switch` | app | `window`, `node`, `seen` (R13), then [Scene nodes](#scene-nodes)' properties of a `switch` |
+| `flipped` | worker | `window`, `node`, `serial`, `on` (R12) |
+| `set-variant` | app | `variant`, `light` or `dark` (R4, R7) |
+| `variant` | worker | `variant`, `light` or `dark` (R8) |
+| `environment` | worker | version 4's, and `theme`, true on a connection holding the theme right |
+
+The `worker` interface's version 5 carries `set-variant` from the worker to
+the core, and tells the worker whether its connection holds the theme
+right; the design names its messages.
+
+### Stored variant
+
+| Part | Value |
+| --- | --- |
+| App id | `org.solibre.display` (a reserved app id, config-server R76) |
+| Config name | `variant` |
+| Scope | `edition`, the library's default |
+| Schema version | 1 |
+| Key | `variant`, an enum of `light` and `dark`, default `light` |
+
+### Scene nodes
+
+| Kind | Properties | Children |
+| --- | --- | --- |
+| `switch` | common; `on`; `enabled`; an `auto` width or height is 40 or 24 units | none |
+
+Tree rules: a `switch`'s parent rules are a `field`'s.
+
+### Manifest
+
+desktop's Manifest gains one optional property:
+
+| Property | Rule |
+| --- | --- |
+| `rights` | `theme` only (R7); another value is `invalid rights` |
+
+### Toolkit API
+
+| Class | Calls |
+| --- | --- |
+| `Switch` | made with its text; `SetText`, `SetOn(bool)`, `IsOn()`, `SetEnabled`; `OnFlipped(handler(bool on))` (R14). Default look: a row, gap `card.gap`, aligned `centre`: its text in `font.body` and `text.body`, grow 1, then the `switch` node, 40 × 24 |
+| `Variant` | a new enum: `Variant::kLight`, `Variant::kDark` |
+| `Application` | `CurrentVariant()`, the latest `variant`, `Variant::kLight` before any and on a connection without the theme right; `OnVariant(handler(Variant))`, called on each `variant`; `SetVariant(Variant)`, sending `set-variant`, or giving `Error::kNotPermitted` on a connection whose `environment` has `theme` false |
+| `Error` | gains `kNotPermitted` |
+
+### Settings window
+
+An ordinary window of System Settings, titled `System Settings`, 400 × 72
+units, not resizable: a column padded `card.padding`, holding one `Switch`
+with the text `Dark mode`, filling its width.
+
+### Theme additions
+
+| Kind | New |
+| --- | --- |
+| Colour role | `switch.track` `line`; `switch.track.hover` `win-line`; `switch.track.pressed` `ink-soft`; `switch.track.on` `accent`; `switch.track.on.hover` `accent-hover`; `switch.track.on.pressed` `accent-press`; `switch.track.disabled` and `switch.track.on.disabled` `disabled`; `switch.knob` `on-accent`; `switch.knob.disabled` `panel` |
+
+Each is a role mapped to the existing token named after it. A switch's
+focus changes no colour of these: it shows toolkit-demo R24's ring.
+
+Accessibility roles gain `switch`.
+
+### Edition layout
+
+Owned by uid and gid 0:
+
+```text
+applications/system-settings.app/                             dir 0755
+applications/system-settings.app/system-settings              file 0755
+applications/system-settings.app/manifest.kdl                 file 0644
+applications/system-settings.app/icons/                       dir 0755
+applications/system-settings.app/icons/system-settings-1x.pam file 0644
+applications/system-settings.app/icons/system-settings-2x.pam file 0644
+```
+
+The icon is an original SVG holding no text, rasterised as desktop R43
+says. Its tile is the dock's second, between Files and Text Editor, by
+desktop's Dock order: Files first, then the others by name, `System
+Settings` before `Text Editor` and `Toolkit Demo`.
+
+### Messages
+
+| Program | Text | Then |
+| --- | --- | --- |
+| system-settings | `system-settings: cannot connect to the display` | exit 1 |
+| system-settings | `system-settings: cannot make the window`, at its start (R17) | exit 1 |
+| system-settings | `system-settings: <cause>` (`Application::LastFailure()`) | exit 1, after `Run` |
+| system-settings | `system-settings: not permitted to change the variant`, on `Error::kNotPermitted` (R18) | the switch set back; carries on |
+
+### Reference cases
+
+| Case | Draws |
+| --- | --- |
+| `switch` | 240 × 160 at scales 1 and 2, in both variants: off, on, hovered, pressed, focused and disabled |
+| `settings window` | the Settings window, in both variants |
+| `background light`, `background dark` | display-core's `scene light` and `scene dark` replaced: the screen with no window, the pointer at the centre |
+| `desktop scale 2` | as before, with four tiles |
+
+### Smoke test
+
+display-core's boot 1 steps that use the card keep their aim through other
+means: the cursor steps match over the background; `button hover` and
+`button click` go, the rows below covering the switch; and `typing` and
+`keyboard hotplug` type into a field of an app's window, which the design
+names. Boot 1 starts System Settings by a click on its tile before
+`frame time`, and the design places that step and the window so the
+scene-workers rows' aims hold. `frame time`'s full frames, which display-core
+Q3 measures, come from 10 clicks on System Settings' switch instead of the
+card's button, with the same timings, leaving the variant `light`.
+scene-workers' `theme to a stopped app` sends `SIGSTOP` to `Two`'s test
+client, then a click on System Settings' switch, and passes on
+`stopped-dark` (both test clients' windows and System Settings' in `dark`)
+within 10 seconds; a second click then gives `stopped-light` within 10
+seconds, so the later rows that restart the core start in `light`. Boot
+2's rows below follow `editor quit`, clicking by the boxes files:
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `settings open` | a click on System Settings' tile | `settings-light` (the window, the switch off) within 30 seconds; `core/apps` System Settings running, focused, 1 window |
+| `settings dark` | a click on the switch | `settings-dark` (the whole screen dark, the switch on) within 5 seconds; within 5 seconds the stored variant's file holds `dark` |
+| `settings hung` | `SIGSTOP` to System Settings; a click on the switch; then `SIGCONT` | before `SIGCONT`, `settings-hung` (the screen dark, the switch off) 2 seconds after the click; after it, `settings-light` within 5 seconds, and within 5 seconds the stored variant's file holds `light` |
+| `settings keyboard` | Tab, then Space | `settings-dark-focused` (dark, the focus ring on the switch) within 5 seconds; within 5 seconds the stored variant's file holds `dark` |
+| `settings kept` | `SIGKILL` to the core | `desktop-dark` (the desktop shown, dark, no window) within 30 seconds of init restarting it |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
+  or limit lowered, as desktop Q1 says, over the new and changed C++.
+- **Q2:** The audit's harnesses cover version 5 of `app` and `worker` by
+  seat-helper-split Q2's rules.
+- **Q3:** desktop Q3, Q4 and Q8 hold, boot 2's with this task's rows, and
+  `make smoke-test` meets desktop Q5's 7 minutes.
+- **Q4:** Each helper still holds at most seat-helper-split Q3's 2,000
+  lines.
+- **Q5:** Every new or changed file passes its guide's linters; the
+  manifest, SVG and PAM files go on the scripts' `# No guide` lines.
+
+## Constraints
+
+- As desktop's Constraints say: C++23 on musl with `-fno-exceptions`,
+  `-fno-rtti` and `std::expected`; vendored code pristine; zero legacy
+  folders, with paths only from `config/paths.kdl`; incremental builds.
+- The core reaches the config server only through the config library's
+  public API, as uid `display`, which config-server's Access maps to
+  `org.solibre.display` alone.
+- The worker's allow-list gains no call.
+
+## Assumptions
+
+- The stored variant is in the `edition` scope: the `machine` scope's
+  `org.solibre.display` folder is display-core R57's root-owned one, where
+  the server writes nothing (config-server R76). Not chosen: changing that
+  folder's owner. There is one edition, so the choice outlives every reboot.
+- `desktop.background` stays the `surface` token, `#e9edf3` light and
+  `#13151a` dark: it is already drawn behind the card.
+- A hand edit of the stored variant switches the screen at once (R6), so
+  the file and the screen never disagree. Not chosen: reading it only at
+  the core's start.
+- System Settings follows every app's lifecycle: closing its window leaves
+  it running (gui.md's Desktop). Not chosen: quitting with its last window,
+  as macOS's does.
+- The switch's text isn't a click target; only the track is, as in macOS's
+  System Settings. A window's first focus stays its first field
+  (toolkit-demo R23), so the Settings window shows no focus until Tab.
+- Space flips a focused switch and Enter doesn't, as on a Mac.
+- The core holds its first frame up to 1 second for the stored variant
+  (R3), so a dark choice shows from the first frame when the config server
+  answers in that time. Not chosen: drawing at once in `light` and
+  switching when the values arrive, which flashes light on a dark boot.
+- R8 sends no `variant` for a switch the app's own `set-variant` made, so
+  two quick clicks never flicker the switch back as the core's answers
+  arrive.
+- `rights="theme"` in a bundle under `/applications/` prints nothing
+  (R7): it is a valid manifest whose claim isn't honoured. Not chosen: a
+  `display-core:` line for it.
+- The theme right is the only right a manifest can claim now; `rights`
+  holds one value until another right comes.
+- Flips that wait while an app is hung reach it as the last state only
+  (R32), as a field's edits reach it as the newest (toolkit-demo R34).
+  Not chosen: delivering every flip in order, which would switch the
+  screen once per flip on resuming.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |

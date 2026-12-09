@@ -26,7 +26,7 @@ _Avoid:_ package
 
 **Manifest:**
 A bundle's `manifest.kdl`; an app's gives its id, name, entry program and
-icon.
+icon, and any rights it claims.
 
 **Found app:**
 An app whose bundle the core found, with a valid manifest, when it
@@ -60,6 +60,22 @@ scrolls and edits without the app, telling the app each change; the
 toolkit's `TextArea`.
 _Avoid:_ text view, text box, multi-line field
 
+**Switch:**
+An on/off control in a window, which the scene worker draws, animates and
+flips at once on a click, telling the app, as it does a field's edits;
+what a flip does waits for the app. The toolkit's `Switch`.
+_Avoid:_ toggle, checkbox
+
+**System Settings:**
+The app `org.solibre.system-settings`, the one place the system's own
+settings are changed, such as the variant; not an app's own `Settings…`
+item.
+_Avoid:_ preferences, control panel
+
+**Theme right:**
+The right to change the variant, which the display core gives only to a
+built-in app whose manifest claims it with `rights="theme"`.
+
 ### Desktop
 
 **Desktop:**
@@ -70,6 +86,12 @@ _Avoid:_ shell, panel, launcher
 **Desktop window:**
 A window of the desktop's own kinds (the bar, the dock, an open menu):
 undecorated, at a place the desktop gives, above every app's window.
+
+**Variant:**
+The theme's `light` or `dark` set of colours, which the whole screen is
+drawn in; shown to the user as Dark mode off or on, and kept by the
+display core in the config server.
+_Avoid:_ appearance, mode, theme (for the variant alone)
 
 **Menu bar:**
 The bar across the top of the screen showing the System menu and the
