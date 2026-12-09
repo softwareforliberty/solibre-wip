@@ -165,6 +165,125 @@ void TestACoveringChangeReachesTheTextAnEditRightOfTheRangeReplaced() {
   Expect(taken.at(0).change.start == 0U && taken.at(0).change.end == 20U);
 }
 
+void TestJoiningTheLastGroupOrBeyondItChangesNothing() {
+  AreaEdits edits;
+  TextRope text = RopeOf("");
+  edits.Add(1, EditOf(text, 0, 0, "a"));
+  edits.Join(0);
+  edits.Barrier();
+  edits.Add(2, EditOf(text, 1, 1, "b"));
+  edits.Join(1);
+  edits.Join(7);
+  Expect(edits.Pop());
+  Expect(edits.Pop());
+  Expect(edits.Empty());
+}
+
+void TestJoinFollowsTheGroupsEditsWithTheNextGroupsAndKeepsTheRest() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("");
+  TextRope text = original;
+  edits.Add(1, EditOf(text, 0, 0, "a"));
+  edits.Barrier();
+  edits.Add(2, EditOf(text, 1, 1, "b"));
+  edits.Add(3, EditOf(text, 2, 2, "c"));
+  edits.Barrier();
+  edits.Add(4, EditOf(text, 3, 3, "d"));
+  edits.Join(0);
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 4U);
+  for (std::size_t index = 0; index < taken.size(); ++index) {
+    Expect(taken.at(index).serial == index + 1);
+  }
+}
+
+void TestJoinTakesTheGroupAfterTheOneNamed() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("");
+  TextRope text = original;
+  edits.Add(1, EditOf(text, 0, 0, "a"));
+  edits.Barrier();
+  edits.Add(2, EditOf(text, 1, 1, "b"));
+  edits.Barrier();
+  edits.Add(3, EditOf(text, 2, 2, "c"));
+  edits.Barrier();
+  edits.Add(4, EditOf(text, 3, 3, "d"));
+  edits.Join(1);
+  // Groups are now {1}, {2, 3}, {4}.
+  Expect(edits.Pop());
+  Expect(!edits.Pop());
+  Expect(edits.Pop());
+  Expect(edits.Pop());
+  Expect(edits.Empty());
+}
+
+void TestJoiningGroupsOf256EditsInAllKeepsThemWhole() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("");
+  TextRope text = original;
+  std::uint32_t serial = 0;
+  for (; serial < 128; ++serial) {
+    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "x"));
+  }
+  edits.Barrier();
+  for (; serial < 256; ++serial) {
+    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "y"));
+  }
+  edits.Join(0);
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 256U);
+}
+
+void TestJoiningGroupsOver256EditsMakesOneChangeCoveringThem() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("");
+  TextRope text = original;
+  std::uint32_t serial = 0;
+  for (; serial < 128; ++serial) {
+    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "x"));
+  }
+  edits.Barrier();
+  for (; serial < 257; ++serial) {
+    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "y"));
+  }
+  edits.Join(0);
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 1U);
+  Expect(taken.at(0).serial == 257U);
+}
+
+void TestJoiningGroupsOf64KiBInAllKeepsThemWhole() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("start");
+  TextRope text = original;
+  const std::string half(std::size_t{32} * 1024, 'q');
+  edits.Add(1, EditOf(text, 5, 5, half));
+  edits.Barrier();
+  edits.Add(2, EditOf(text, text.Size(), text.Size(), half));
+  edits.Join(0);
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 2U);
+}
+
+void TestJoiningGroupsOverTheByteLimitMakesOneChangeCoveringThem() {
+  AreaEdits edits;
+  const TextRope original = RopeOf("start");
+  TextRope text = original;
+  const std::string chunk(std::size_t{40} * 1024, 'q');
+  edits.Add(1, EditOf(text, 5, 5, chunk));
+  edits.Barrier();
+  edits.Add(2, EditOf(text, text.Size(), text.Size(), chunk));
+  edits.Join(0);
+  std::vector<KeptEdit> taken;
+  Expect(Replayed(original, edits, &taken) == text);
+  Expect(taken.size() == 1U);
+  Expect(taken.at(0).serial == 2U);
+}
+
 void TestAnEditsAfterABarrierAreNeverMergedBeforeIt() {
   AreaEdits edits;
   const TextRope original = RopeOf("");
@@ -256,6 +375,13 @@ int main() {
   TestTheGroupKeepsAtMost64KiBOfInsertedText();
   TestExactly64KiBOfInsertedTextIsKeptWhole();
   TestACoveringChangeReachesTheTextAnEditRightOfTheRangeReplaced();
+  TestJoiningTheLastGroupOrBeyondItChangesNothing();
+  TestJoinFollowsTheGroupsEditsWithTheNextGroupsAndKeepsTheRest();
+  TestJoinTakesTheGroupAfterTheOneNamed();
+  TestJoiningGroupsOf256EditsInAllKeepsThemWhole();
+  TestJoiningGroupsOver256EditsMakesOneChangeCoveringThem();
+  TestJoiningGroupsOf64KiBInAllKeepsThemWhole();
+  TestJoiningGroupsOverTheByteLimitMakesOneChangeCoveringThem();
   TestAnEditsAfterABarrierAreNeverMergedBeforeIt();
   TestCoalescingRangesLeftOfAndRightOfEachOtherAndDeletions();
   TestACoalesceThatCannotBeHeldLeavesTheGroupAndIsTriedAgain();
