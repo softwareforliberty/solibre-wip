@@ -233,6 +233,29 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
   rig.RunWithNothingRejected();
 }
 
+// Presses down, then posts a no-op so the loop runs the work it caused.
+void PressDown(Rig &rig) {
+  rig.view.OnKey(Press(kDown));
+  rig.joined.application.Post([] {});
+}
+
+// What a row's button is filled with, and the colour of its name.
+void ExpectRowFill(const Tree &scene, std::uint32_t row,
+                   const std::string &fill) {
+  Expect(ButtonOf(scene, RowButton(scene, row)).container.fill == fill);
+}
+
+void ExpectRowColour(const Tree &scene, std::uint32_t row,
+                     const std::string &colour) {
+  Expect(NameColour(scene, RowButton(scene, row)) == colour);
+}
+
+void ExpectRow(const Tree &scene, std::uint32_t row, const std::string &fill,
+               const std::string &colour) {
+  ExpectRowFill(scene, row, fill);
+  ExpectRowColour(scene, row, colour);
+}
+
 // Covers: text-editor R17: a row shows its name, kind and size, and a
 // selection restyles the rows it leaves and takes in place.
 void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
@@ -244,25 +267,18 @@ void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
            std::vector<std::string>{"desktop", "Folder", "\xE2\x80\x94"});
     Expect(RowTexts(scene, RowButton(scene, 2)) ==
            std::vector<std::string>{"notes.txt", "Document", "1.5 KB"});
-    rig.view.OnKey(Press(kDown));
-    rig.joined.application.Post([] {});
+    PressDown(rig);
   });
   rig.Loop().Then([&rig] {
     const Tree &scene = SceneOf(rig);
-    Expect(ButtonOf(scene, RowButton(scene, 0)).container.fill ==
-           "list.row.fill.selected");
-    Expect(NameColour(scene, RowButton(scene, 0)) == "list.row.text.selected");
-    Expect(ButtonOf(scene, RowButton(scene, 1)).container.fill ==
-           "list.row.fill");
-    rig.view.OnKey(Press(kDown));
-    rig.joined.application.Post([] {});
+    ExpectRow(scene, 0, "list.row.fill.selected", "list.row.text.selected");
+    ExpectRowFill(scene, 1, "list.row.fill");
+    PressDown(rig);
   });
   rig.Loop().Then([&rig] {
     const Tree &scene = SceneOf(rig);
-    Expect(ButtonOf(scene, RowButton(scene, 0)).container.fill ==
-           "list.row.fill");
-    Expect(NameColour(scene, RowButton(scene, 0)) == "text.body");
-    Expect(NameColour(scene, RowButton(scene, 1)) == "list.row.text.selected");
+    ExpectRow(scene, 0, "list.row.fill", "text.body");
+    ExpectRowColour(scene, 1, "list.row.text.selected");
   });
   rig.RunWithNothingRejected();
 }
