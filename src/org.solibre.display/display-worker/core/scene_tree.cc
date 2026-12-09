@@ -1229,18 +1229,20 @@ void AddProps(Keys &keys, const TextProps &p) {
   keys.paint.align = p.align;
   keys.text = {p.text, "", p.font, 0};
 }
-void AddProps(Keys &keys, const FieldProps &p) {
+// What a field and a text area, which both take text, key alike.
+template <typename Props>
+void AddEditableProps(Keys &keys, const Props &p) {
   keys.layout.padding = p.container.padding;
   keys.paint.container = p.container;
   keys.paint.enabled = p.enabled;
   keys.paint.colour = p.colour;
+}
+void AddProps(Keys &keys, const FieldProps &p) {
+  AddEditableProps(keys, p);
   keys.text = {p.text, p.placeholder, p.font, 0};
 }
 void AddProps(Keys &keys, const AreaProps &p) {
-  keys.layout.padding = p.container.padding;
-  keys.paint.container = p.container;
-  keys.paint.enabled = p.enabled;
-  keys.paint.colour = p.colour;
+  AddEditableProps(keys, p);
   keys.text = {"", "", p.font, p.sets};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {

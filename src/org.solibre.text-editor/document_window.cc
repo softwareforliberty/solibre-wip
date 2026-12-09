@@ -1,5 +1,6 @@
 #include "document_window.h"
 
+// jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -12,8 +13,10 @@
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 #include "ignore.h"
+#include "window_parts.h"
 
 // The sizes are the spec's Document window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -23,6 +26,44 @@ namespace {
 
 constexpr toolkit::Size kWindowSize{640, 480};
 constexpr toolkit::Size kWindowMinimum{320, 200};
+
+// Has the window tell `shared`'s owner when it is asked to close, which only
+// a window with its area is, and when it is focused.
+template <typename Shared>
+void WatchWindow(toolkit::Window &window,
+                 const std::shared_ptr<Shared> &shared) {
+  window.OnClose([shared] {
+    if (shared->live && shared->area != nullptr &&
+        shared->handlers.on_close_asked) {
+      shared->handlers.on_close_asked();
+    }
+    // The owner closes the window, if it is to close.
+    return false;
+  });
+  window.OnFocused([shared](bool focused) {
+    if (focused && shared->live && shared->handlers.on_focused) {
+      shared->handlers.on_focused();
+    }
+  });
+}
+
+// Has the area tell `shared`'s model of each edit, and its owner of a refusal
+// for want of memory.
+template <typename Shared>
+void WatchArea(toolkit::TextArea &area, const std::shared_ptr<Shared> &shared) {
+  area.OnEdited([shared](std::size_t /*start*/, std::size_t /*end*/,
+                         const toolkit::AreaText & /*inserted*/) {
+    if (shared->live && shared->area != nullptr) {
+      shared->model.OnEdited(shared->area->Text());
+    }
+  });
+  area.OnRefused([shared](toolkit::AreaRefusal reason) {
+    if (reason == toolkit::AreaRefusal::kNoMemory && shared->live &&
+        shared->handlers.on_refused) {
+      shared->handlers.on_refused();
+    }
+  });
+}
 
 }  // namespace
 
@@ -43,20 +84,7 @@ DocumentWindow::Opened DocumentWindow::Open(const std::string &title,
     return Opened::kNoWindow;
   }
   window_ = &made->get();
-  const std::shared_ptr<Shared> shared = shared_;
-  window_->OnClose([shared] {
-    if (shared->live && shared->area != nullptr &&
-        shared->handlers.on_close_asked) {
-      shared->handlers.on_close_asked();
-    }
-    // The owner closes the window, if it is to close.
-    return false;
-  });
-  window_->OnFocused([shared](bool focused) {
-    if (focused && shared->live && shared->handlers.on_focused) {
-      shared->handlers.on_focused();
-    }
-  });
+  WatchWindow(*window_, shared_);
   const auto content =
       window_->SetContent(std::make_unique<toolkit::TextArea>(*application_));
   if (!content) {
@@ -65,18 +93,7 @@ DocumentWindow::Opened DocumentWindow::Open(const std::string &title,
   }
   toolkit::TextArea &area = content->get();
   shared_->area = &area;
-  area.OnEdited([shared](std::size_t /*start*/, std::size_t /*end*/,
-                         const toolkit::AreaText & /*inserted*/) {
-    if (shared->live && shared->area != nullptr) {
-      shared->model.OnEdited(shared->area->Text());
-    }
-  });
-  area.OnRefused([shared](toolkit::AreaRefusal reason) {
-    if (reason == toolkit::AreaRefusal::kNoMemory && shared->live &&
-        shared->handlers.on_refused) {
-      shared->handlers.on_refused();
-    }
-  });
+  WatchArea(area, shared_);
   const auto set = area.SetText(text);
   if (!set) {
     Close();
@@ -106,12 +123,7 @@ void DocumentWindow::Close() {
   window_->Close();
   window_ = nullptr;
   shared_->area = nullptr;
-  const std::shared_ptr<Shared> shared = shared_;
-  application_->Post([shared] {
-    if (shared->live && shared->handlers.on_closed) {
-      shared->handlers.on_closed();
-    }
-  });
+  PostClosed(*application_, shared_);
 }
 
 toolkit::AreaText DocumentWindow::Text() const {

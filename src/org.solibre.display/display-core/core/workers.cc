@@ -377,6 +377,13 @@ std::optional<std::string> WorkerState::CheckOther(
     return CheckOpen(titled->window, "window-title for window ",
                      ", which is not open");
   }
+  return CheckSyncOrMenu(message);
+}
+
+// What a `synced`, a `menu` or a `menus-end` must be; any other message is
+// no more than the worker's to send.
+std::optional<std::string> WorkerState::CheckSyncOrMenu(
+    const worker::FromWorker &message) const {
   if (const auto *synced = std::get_if<worker::Synced>(&message)) {
     if (clock_.Outstanding() != synced->serial) {
       return "synced " + Number(synced->serial) +

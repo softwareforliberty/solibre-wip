@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_TEXT_EDITOR_DOCUMENT_WINDOW_H_
 #define SOLIBRE_TEXT_EDITOR_DOCUMENT_WINDOW_H_
 
+// jscpd:ignore-start (a header names the headers it uses, as its source does)
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -14,6 +15,7 @@
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 #include "document_model.h"
 

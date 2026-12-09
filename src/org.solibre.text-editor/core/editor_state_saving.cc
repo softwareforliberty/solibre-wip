@@ -35,10 +35,7 @@ Effects EditorState::SaveAs(DocId doc) {
     return {};
   }
   if (const auto shown = DialogOf(doc)) {
-    Effect raise;
-    raise.kind = Kind::kRaiseDialog;
-    raise.dialog = *shown;
-    return {raise};
+    return {RaiseDialog(*shown)};
   }
   return {ShowSave(*document, "", SuggestedName(document->path))};
 }
@@ -98,10 +95,7 @@ Effects EditorState::Written(DocId doc,
 
 Effects EditorState::OpenWindow() {
   if (const auto shown = OpenDialog()) {
-    Effect raise;
-    raise.kind = Kind::kRaiseDialog;
-    raise.dialog = *shown;
-    return {raise};
+    return {RaiseDialog(*shown)};
   }
   Dialog dialog;
   dialog.id = next_dialog_++;

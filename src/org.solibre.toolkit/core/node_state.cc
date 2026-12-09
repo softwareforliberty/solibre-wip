@@ -1,5 +1,6 @@
 #include "node_state.h"
 
+// jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include "area_copy.h"
 #include "events.h"
 #include "protocol/app.h"
+// jscpd:ignore-end
 #include "scene/rules.h"
 #include "scene/values.h"
 #include "window_model.h"
@@ -80,10 +82,10 @@ Result CheckItemOf(const Properties &record) {
 
 }  // namespace
 
-Result CheckRecord(scene::Kind kind, const Properties &record) {
-  if (const auto item = CheckItemOf(record); !item) {
-    return item;
-  }
+namespace {
+
+// What a record must hold for its kind, beyond the item every kind has.
+Result CheckKindRecord(scene::Kind kind, const Properties &record) {
   switch (kind) {
     case scene::Kind::kText:
       return Mapped(scene::CheckText(record.text));
@@ -99,6 +101,15 @@ Result CheckRecord(scene::Kind kind, const Properties &record) {
       break;
   }
   return {};
+}
+
+}  // namespace
+
+Result CheckRecord(scene::Kind kind, const Properties &record) {
+  if (const auto item = CheckItemOf(record); !item) {
+    return item;
+  }
+  return CheckKindRecord(kind, record);
 }
 
 namespace {

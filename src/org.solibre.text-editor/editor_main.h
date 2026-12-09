@@ -57,6 +57,9 @@ class EditorMain {
   [[nodiscard]] Effects ShowOpen(const Effect &effect);
   [[nodiscard]] Effects ShowAlert(const Effect &effect);
   [[nodiscard]] Effects Write(const Effect &effect);
+  void Act(const Effect &effect);
+  // Raises, closes or retitles the document's window, if it is still there.
+  void ActOnDocument(const Effect &effect);
   void CloseDialog(DialogId dialog);
   void RaiseDialog(DialogId dialog);
   void UpdateMenu();

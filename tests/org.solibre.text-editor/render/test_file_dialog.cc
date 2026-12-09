@@ -46,6 +46,7 @@ using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;
 using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::Sent;
 using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
 
@@ -101,17 +102,6 @@ struct Rig : JoinedRig {
   bool destroy_when_closed = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-
-template <typename Message>
-std::vector<Message> Sent(const Rig &rig) {
-  std::vector<Message> found;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *one = std::get_if<Message>(&message)) {
-      found.push_back(*one);
-    }
-  }
-  return found;
-}
 
 const solibre::display::Tree &Scene(const Rig &rig) {
   return rig.Loop().Mirror().Committed(kWindow)->tree;

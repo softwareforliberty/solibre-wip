@@ -57,6 +57,7 @@ using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::files::Entry;
+// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::files::FilesWindow;
 using solibre::files::testing::Document;
 using solibre::files::testing::FakeFolders;
@@ -64,6 +65,7 @@ using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;
+// jscpd:ignore-end
 using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;

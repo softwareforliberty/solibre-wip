@@ -29,12 +29,14 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Alpha;
 using solibre::toolkit::Error;
+// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::Image;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
 
 // The pixels of a raster `side` across.
 constexpr std::size_t Square(std::size_t side) { return side * side; }

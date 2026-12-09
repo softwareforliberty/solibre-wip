@@ -27,6 +27,26 @@ bool Continues(std::span<const char> bytes, std::size_t at,
          ByteAt(bytes, at) <= high;
 }
 
+// The length of the three-byte character at `at` that `first` begins, or 0.
+std::size_t ThreeByteLength(std::span<const char> bytes, std::size_t at,
+                            std::uint8_t first) {
+  const std::uint8_t low = first == 0xE0 ? 0xA0 : 0x80;
+  const std::uint8_t high = first == 0xED ? 0x9F : 0xBF;
+  return Continues(bytes, at + 1, low, high) && Continues(bytes, at + 2) ? 3
+                                                                         : 0;
+}
+
+// The length of the four-byte character at `at` that `first` begins, or 0.
+std::size_t FourByteLength(std::span<const char> bytes, std::size_t at,
+                           std::uint8_t first) {
+  const std::uint8_t low = first == 0xF0 ? 0x90 : 0x80;
+  const std::uint8_t high = first == 0xF4 ? 0x8F : 0xBF;
+  return Continues(bytes, at + 1, low, high) && Continues(bytes, at + 2) &&
+                 Continues(bytes, at + 3)
+             ? 4
+             : 0;
+}
+
 // The length of the well-formed UTF-8 character at `at`, or 0 when there is
 // none: a byte that begins no character, an overlong or surrogate or too
 // large one, a truncated one, or a NUL (which text doesn't hold).
@@ -42,18 +62,10 @@ std::size_t CharacterLength(std::span<const char> bytes, std::size_t at) {
     return Continues(bytes, at + 1) ? 2 : 0;
   }
   if (first >= 0xE0 && first <= 0xEF) {
-    const std::uint8_t low = first == 0xE0 ? 0xA0 : 0x80;
-    const std::uint8_t high = first == 0xED ? 0x9F : 0xBF;
-    return Continues(bytes, at + 1, low, high) && Continues(bytes, at + 2) ? 3
-                                                                           : 0;
+    return ThreeByteLength(bytes, at, first);
   }
   if (first >= 0xF0 && first <= 0xF4) {
-    const std::uint8_t low = first == 0xF0 ? 0x90 : 0x80;
-    const std::uint8_t high = first == 0xF4 ? 0x8F : 0xBF;
-    return Continues(bytes, at + 1, low, high) && Continues(bytes, at + 2) &&
-                   Continues(bytes, at + 3)
-               ? 4
-               : 0;
+    return FourByteLength(bytes, at, first);
   }
   return 0;
 }

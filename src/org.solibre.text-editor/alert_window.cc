@@ -17,6 +17,7 @@
 
 #include "core/editor_state.h"
 #include "ignore.h"
+#include "window_parts.h"
 
 // The sizes and names are the spec's Alerts, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -83,13 +84,10 @@ std::vector<ButtonSpec> ButtonsOf(AlertKind kind) {
 template <typename Shared>
 void AddButtons(toolkit::Column &column, const std::vector<ButtonSpec> &buttons,
                 const std::shared_ptr<Shared> &shared) {
-  auto added = column.Add(std::make_unique<toolkit::Row>());
-  if (!added) {
+  toolkit::Row *row = AddButtonRow(column);
+  if (row == nullptr) {
     return;
   }
-  toolkit::Row &row = added->get();
-  Ignore(row.SetJustify(toolkit::Justify::kEnd));
-  Ignore(row.SetGap(toolkit::Metric::Role("card.gap")));
   for (const ButtonSpec &spec : buttons) {
     auto button = std::make_unique<toolkit::Button>(spec.text);
     button->OnClicked([shared, answer = spec.button] {
@@ -97,8 +95,42 @@ void AddButtons(toolkit::Column &column, const std::vector<ButtonSpec> &buttons,
         shared->handlers.on_pressed(answer);
       }
     });
-    Ignore(row.Add(std::move(button)));
+    Ignore(row->Add(std::move(button)));
   }
+}
+
+// Has the window tell `shared`'s owner when it is closed, and when Return or
+// Escape is pressed.
+template <typename Shared>
+void WatchWindow(toolkit::Window &window,
+                 const std::shared_ptr<Shared> &shared) {
+  window.OnClose([shared] {
+    if (shared->live && shared->handlers.on_escaped) {
+      shared->handlers.on_escaped();
+    }
+    // The owner closes the alert, if it is to close.
+    return false;
+  });
+  window.OnKey([shared](const toolkit::Key &key) {
+    if (!key.pressed || !shared->live) {
+      return;
+    }
+    if ((key.keysym == kReturn || key.keysym == kKeypadEnter) &&
+        shared->handlers.on_pressed) {
+      shared->handlers.on_pressed(shared->default_button);
+    } else if (key.keysym == kEscape && shared->handlers.on_escaped) {
+      shared->handlers.on_escaped();
+    }
+  });
+}
+
+// Adds the alert's text, which grows to fill what the buttons leave.
+void AddMessage(toolkit::Column &column, const std::string &text) {
+  auto label = std::make_unique<toolkit::Label>(text);
+  Ignore(label->SetFont("font.body"));
+  Ignore(label->SetWrap(toolkit::Wrap::kWords));
+  Ignore(label->SetGrow(1));
+  Ignore(column.Add(std::move(label)));
 }
 
 }  // namespace
@@ -121,40 +153,14 @@ bool AlertWindow::Open(AlertKind kind, const std::string &name, int error) {
   window_ = &made->get();
   const std::vector<ButtonSpec> buttons = ButtonsOf(kind);
   shared_->default_button = buttons.back().button;
-  const std::shared_ptr<Shared> shared = shared_;
-  window_->OnClose([shared] {
-    if (shared->live && shared->handlers.on_escaped) {
-      shared->handlers.on_escaped();
-    }
-    // The owner closes the alert, if it is to close.
-    return false;
-  });
-  window_->OnKey([shared](const toolkit::Key &key) {
-    if (!key.pressed || !shared->live) {
-      return;
-    }
-    if ((key.keysym == kReturn || key.keysym == kKeypadEnter) &&
-        shared->handlers.on_pressed) {
-      shared->handlers.on_pressed(shared->default_button);
-    } else if (key.keysym == kEscape && shared->handlers.on_escaped) {
-      shared->handlers.on_escaped();
-    }
-  });
-  const auto content = window_->SetContent(std::make_unique<toolkit::Column>());
-  if (!content) {
+  WatchWindow(*window_, shared_);
+  toolkit::Column *column = SetCardContent(*window_);
+  if (column == nullptr) {
     Close();
     return false;
   }
-  toolkit::Column &column = content->get();
-  Ignore(column.SetPadding(toolkit::Metric::Role("card.padding")));
-  Ignore(column.SetGap(toolkit::Metric::Role("card.gap")));
-  Ignore(column.SetAlign(toolkit::Align::kStretch));
-  auto label = std::make_unique<toolkit::Label>(TextOf(kind, name, error));
-  Ignore(label->SetFont("font.body"));
-  Ignore(label->SetWrap(toolkit::Wrap::kWords));
-  Ignore(label->SetGrow(1));
-  Ignore(column.Add(std::move(label)));
-  AddButtons(column, buttons, shared);
+  AddMessage(*column, TextOf(kind, name, error));
+  AddButtons(*column, buttons, shared_);
   return true;
 }
 
@@ -170,12 +176,7 @@ void AlertWindow::Close() {
   }
   window_->Close();
   window_ = nullptr;
-  const std::shared_ptr<Shared> shared = shared_;
-  application_->Post([shared] {
-    if (shared->live && shared->handlers.on_closed) {
-      shared->handlers.on_closed();
-    }
-  });
+  PostClosed(*application_, shared_);
 }
 
 }  // namespace solibre::texteditor

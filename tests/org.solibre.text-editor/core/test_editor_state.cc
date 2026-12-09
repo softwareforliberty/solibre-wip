@@ -8,6 +8,7 @@
 
 #include <cerrno>
 #include <cstddef>
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -34,6 +35,7 @@ using solibre::texteditor::Ending;
 using solibre::texteditor::FileId;
 using solibre::texteditor::NotText;
 using solibre::texteditor::OpenResult;
+// jscpd:ignore-end
 using solibre::texteditor::ReadFailure;
 using solibre::texteditor::ReadText;
 

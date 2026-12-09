@@ -9,6 +9,7 @@
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "scene/values.h"
+#include "scene_tree.h"
 
 namespace solibre::display {
 
@@ -37,6 +38,18 @@ struct ControlStates {
 /// spacing token, a spacing token, the number it holds, or else 0.
 [[nodiscard]] double ResolveSpacing(const Theme &theme,
                                     const scene::Quantity &value);
+
+/// The four sides of a padding, each resolved as `ResolveSpacing` does, in
+/// logical units.
+struct ResolvedPadding {
+  double left = 0;
+  double top = 0;
+  double right = 0;
+  double bottom = 0;
+};
+
+[[nodiscard]] ResolvedPadding ResolvePadding(const Theme &theme,
+                                             const Padding &padding);
 
 /// The duration `value` names, in milliseconds: a role that names a duration
 /// token, a duration token, the number it holds, or else 0.

@@ -13,6 +13,7 @@
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "scene/values.h"
+#include "scene_tree.h"
 
 namespace solibre::display {
 namespace {
@@ -143,6 +144,13 @@ double ResolveSpacing(const Theme &theme, const scene::Quantity &value) {
   }
   const double *token = ByName(theme.spacings, value.name);
   return token == nullptr ? 0 : *token;
+}
+
+ResolvedPadding ResolvePadding(const Theme &theme, const Padding &padding) {
+  return {ResolveSpacing(theme, padding.left),
+          ResolveSpacing(theme, padding.top),
+          ResolveSpacing(theme, padding.right),
+          ResolveSpacing(theme, padding.bottom)};
 }
 
 double ResolveDuration(const Theme &theme, const scene::Quantity &value) {

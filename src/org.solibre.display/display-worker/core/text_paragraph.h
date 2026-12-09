@@ -153,6 +153,13 @@ class TextParagraph {
   /// starts at `first` has them, by grapheme from `first` (0 for the rest).
   [[nodiscard]] std::vector<double> TabGaps(std::size_t first,
                                             std::size_t last) const;
+  /// Lays out `[first, last)` as a line that starts at `first`: calls
+  /// `on_gap(tab, gap)` for each tab, and gives the width of the graphemes.
+  template <typename OnGap>
+  double WalkTabs(std::size_t first, std::size_t last,
+                  const OnGap &on_gap) const;
+  /// Whether the grapheme of `next` joins the last item.
+  [[nodiscard]] bool Extends(const Item &next) const;
   void MakeItems(const TextContext &context);
   void ShapeItem(Item &item) const;
   [[nodiscard]] std::vector<double> ClusterWidths(const Item &item) const;

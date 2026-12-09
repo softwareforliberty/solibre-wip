@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
@@ -18,6 +19,7 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
@@ -26,6 +28,16 @@
 #include "core/listing.h"
 
 namespace solibre::files {
+
+/// `units` logical units, for Files' views.
+[[nodiscard]] inline toolkit::Metric Units(int units) {
+  return toolkit::Metric::Units(units);
+}
+
+/// What a toolkit call that can fail gave, when a Files view goes on whatever
+/// it says: every value the views set is the spec's own.
+template <typename T>
+void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
 class FolderView {
  public:

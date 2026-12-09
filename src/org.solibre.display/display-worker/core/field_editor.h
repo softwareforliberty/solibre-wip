@@ -107,13 +107,13 @@ class FieldEditor {
   [[nodiscard]] std::optional<std::int64_t> NextBlink(std::int64_t now,
                                                       bool focused) const;
 
-  /// The caret, and the end of the selection that does not move, as bytes.
-  [[nodiscard]] std::size_t Caret() const { return caret_; }
-  [[nodiscard]] std::size_t Anchor() const { return anchor_; }
-
   /// The selected bytes, `[first, last)`, or nothing when none is.
   [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> Selection()
       const;
+
+  /// The caret, and the end of the selection that does not move, as bytes.
+  [[nodiscard]] std::size_t Anchor() const { return anchor_; }
+  [[nodiscard]] std::size_t Caret() const { return caret_; }
 
   /// The sideways scroll, in device pixels, after moving it the least that
   /// keeps the caret inside `inner_width` device pixels (R33).

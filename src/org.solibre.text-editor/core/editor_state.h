@@ -239,6 +239,7 @@ class EditorState {
   Effect ShowSave(Document &document, const std::string &folder,
                   const std::string &name);
   Effect WriteTo(const Document &document, std::string path, bool replace);
+  static Effect RaiseDialog(DialogId dialog);
   Effect CloseDialog(DialogId dialog);
   Effects Walk();
   Effects Finish(DocId doc);

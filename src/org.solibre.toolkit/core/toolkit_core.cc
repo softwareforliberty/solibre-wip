@@ -216,7 +216,15 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
         environment->scale / kScaleSteps,
         Size{environment->width, environment->height}, environment->desktop,
         environment->bundle, environment->opening});
-  } else if (std::holds_alternative<app::Quit>(message)) {
+  } else if (!HandleForApp(message) && !desktop_.Handle(message) &&
+             !dispatch_.Handle(message)) {
+    // An edit of a text area the copy cannot hold (text-editor R12).
+    Fail("out of memory");
+  }
+}
+
+bool ToolkitCore::HandleForApp(const app::FromWorker &message) {
+  if (std::holds_alternative<app::Quit>(message)) {
     OnQuitRequest();
   } else if (std::holds_alternative<app::Reopen>(message)) {
     app_->OnReopen();
@@ -229,10 +237,10 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     if (!app_->OnOpen(open->path) && opens_.size() < scene::kMaxKeptOpens) {
       opens_.push_back(open->path);
     }
-  } else if (!desktop_.Handle(message) && !dispatch_.Handle(message)) {
-    // An edit of a text area the copy cannot hold (text-editor R12).
-    Fail("out of memory");
+  } else {
+    return false;
   }
+  return true;
 }
 
 void ToolkitCore::RunPosted() {

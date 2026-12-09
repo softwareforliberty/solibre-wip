@@ -578,11 +578,8 @@ WindowScene::AreaGeometry WindowScene::GeometryOf(const AreaProps &props,
                                                   const RectF &box,
                                                   const Theme &theme,
                                                   double scale) {
-  const Container &container = props.container;
-  const double left = ResolveSpacing(theme, container.padding.left);
-  const double right = ResolveSpacing(theme, container.padding.right);
-  const double top = ResolveSpacing(theme, container.padding.top);
-  const double bottom = ResolveSpacing(theme, container.padding.bottom);
+  const auto [left, top, right, bottom] =
+      ResolvePadding(theme, props.container.padding);
   AreaGeometry geometry;
   geometry.origin = {(box.x + left) * scale, (box.y + top) * scale};
   geometry.inner_width = std::max(0.0, box.width - left - right) * scale;

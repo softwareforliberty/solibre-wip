@@ -53,10 +53,9 @@ int Saturate(double value) {
 // less its side paddings.
 double FieldInnerWidth(const Theme &theme, const FieldProps &props,
                        double box_width, double scale) {
-  const Container &container = props.container;
-  const double left = ResolveSpacing(theme, container.padding.left);
-  const double right = ResolveSpacing(theme, container.padding.right);
-  return std::max(0.0, box_width - left - right) * scale;
+  const ResolvedPadding padding =
+      ResolvePadding(theme, props.container.padding);
+  return std::max(0.0, box_width - padding.left - padding.right) * scale;
 }
 
 PixelRect DeviceOf(const RectF &box, double scale) {
@@ -121,6 +120,42 @@ bool Scrolls(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
          node.kind == NodeKind::kTextArea;
 }
+
+// The boxes of one line's selected graphemes, joined where they touch and cut
+// to the node's box, in a node's `selection`.
+class SelectionRuns {
+ public:
+  SelectionRuns(ResolvedNode &out, int top, int height)
+      : out_(&out), top_(top), height_(height) {}
+
+  /// Adds the span from `begin` to `end`, in device pixels across.
+  void Add(int begin, int end) {
+    if (run_ && begin <= run_->Right()) {
+      run_->width = std::max(run_->width, end - run_->x);
+    } else {
+      Flush();
+      run_ = PixelRect{begin, top_, std::max(0, end - begin), height_};
+    }
+  }
+
+  /// Puts the run in progress into the node's selection, if it shows.
+  void Flush() {
+    if (!run_) {
+      return;
+    }
+    const PixelRect cut = Intersect(*run_, out_->child_clip);
+    if (!cut.Empty()) {
+      out_->selection.push_back(cut);
+    }
+    run_.reset();
+  }
+
+ private:
+  ResolvedNode *out_;
+  int top_;
+  int height_;
+  std::optional<PixelRect> run_;
+};
 
 // Resolves the nodes of one frame, in tree order, so that a node's parent is
 // resolved before it.
@@ -431,10 +466,8 @@ class Resolver {
       return;
     }
     const Theme &theme = *inputs_->theme;
-    const Container &container = list.container;
-    const double left = ResolveSpacing(theme, container.padding.left);
-    const double right = ResolveSpacing(theme, container.padding.right);
-    const double top = ResolveSpacing(theme, container.padding.top);
+    const auto [left, top, right, bottom] =
+        ResolvePadding(theme, list.container.padding);
     const double width = std::max(0.0, out.box.width - left - right);
     const std::set<std::uint32_t> held = HeldRows(*inputs_->tree, id);
     for (std::uint32_t row = shown->first; row <= shown->last; ++row) {
@@ -490,11 +523,9 @@ class Resolver {
   // A field's text laid out, where it is drawn and what its editing adds.
   void LayField(const FieldProps &props, bool placeholder, bool shows_text,
                 bool edited, ResolvedNode &out) const {
-    const Container &container = props.container;
     const Theme &theme = *inputs_->theme;
-    const double left = ResolveSpacing(theme, container.padding.left);
-    const double top = ResolveSpacing(theme, container.padding.top);
-    const double bottom = ResolveSpacing(theme, container.padding.bottom);
+    const auto [left, top, right, bottom] =
+        ResolvePadding(theme, props.container.padding);
     const double height = std::max(0.0, out.box.height - top - bottom);
     const double inner = FieldInnerWidth(theme, props, out.box.width, scale_);
     if (shows_text) {
@@ -534,11 +565,8 @@ class Resolver {
       return;
     }
     const Theme &theme = *inputs_->theme;
-    const Container &container = props.container;
-    const double left = ResolveSpacing(theme, container.padding.left);
-    const double right = ResolveSpacing(theme, container.padding.right);
-    const double top = ResolveSpacing(theme, container.padding.top);
-    const double bottom = ResolveSpacing(theme, container.padding.bottom);
+    const auto [left, top, right, bottom] =
+        ResolvePadding(theme, props.container.padding);
     const double inner_width = std::max(0.0, out.box.width - left - right);
     const double inner_height = std::max(0.0, out.box.height - top - bottom);
     const auto view =
@@ -588,16 +616,7 @@ class Resolver {
     const TextLayout &layout = *line.layout;
     const int top = Saturate(origin.y + line.top);
     const int height = std::max(1, Saturate(line.Line().height));
-    std::optional<PixelRect> run;
-    const auto flush = [&] {
-      if (run) {
-        const PixelRect cut = Intersect(*run, out.child_clip);
-        if (!cut.Empty()) {
-          out.selection.push_back(cut);
-        }
-        run.reset();
-      }
-    };
+    SelectionRuns runs(out, top, height);
     for (std::size_t i = 0; i + 1 < layout.stops.size(); ++i) {
       const CaretStop &from = layout.stops.at(i);
       const CaretStop &to = layout.stops.at(i + 1);
@@ -606,16 +625,10 @@ class Resolver {
           to.byte + line.base > range.second) {
         continue;
       }
-      const int begin = Saturate(origin.x + std::min(from.x, to.x));
-      const int end = Saturate(origin.x + std::max(from.x, to.x));
-      if (run && begin <= run->Right()) {
-        run->width = std::max(run->width, end - run->x);
-      } else {
-        flush();
-        run = PixelRect{begin, top, std::max(0, end - begin), height};
-      }
+      runs.Add(Saturate(origin.x + std::min(from.x, to.x)),
+               Saturate(origin.x + std::max(from.x, to.x)));
     }
-    flush();
+    runs.Flush();
   }
 
   // A field's selection and caret, from where its text is drawn (R28, R29).
@@ -646,16 +659,7 @@ class Resolver {
   static void ResolveSelection(const std::pair<std::size_t, std::size_t> &range,
                                const TextLayout &text, double left, int top,
                                int line, ResolvedNode &out) {
-    std::optional<PixelRect> run;
-    const auto flush = [&] {
-      if (run) {
-        const PixelRect cut = Intersect(*run, out.child_clip);
-        if (!cut.Empty()) {
-          out.selection.push_back(cut);
-        }
-        run.reset();
-      }
-    };
+    SelectionRuns runs(out, top, line);
     for (std::size_t i = 0; i + 1 < text.stops.size(); ++i) {
       const CaretStop &from = text.stops.at(i);
       const CaretStop &to = text.stops.at(i + 1);
@@ -663,16 +667,10 @@ class Resolver {
           from.line != to.line) {
         continue;
       }
-      const int begin = Saturate(left + std::min(from.x, to.x));
-      const int end = Saturate(left + std::max(from.x, to.x));
-      if (run && begin <= run->Right()) {
-        run->width = std::max(run->width, end - run->x);
-      } else {
-        flush();
-        run = PixelRect{begin, top, std::max(0, end - begin), line};
-      }
+      runs.Add(Saturate(left + std::min(from.x, to.x)),
+               Saturate(left + std::max(from.x, to.x)));
     }
-    flush();
+    runs.Flush();
   }
 
   // Where a text's top-left is when its lines are centred on `height`, or

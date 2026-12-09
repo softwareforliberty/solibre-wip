@@ -68,6 +68,8 @@ class FileDialog {
  private:
   [[nodiscard]] bool Open(bool save, const std::string &name,
                           const std::string &folder, const std::string &path);
+  void WatchWindow();
+  [[nodiscard]] bool BuildList(toolkit::Container &column);
   void BuildNameRow(toolkit::Container &column, const std::string &name);
   void BuildButtons(toolkit::Container &column, bool save);
   void ShowStart(const std::string &folder, const std::string &path);

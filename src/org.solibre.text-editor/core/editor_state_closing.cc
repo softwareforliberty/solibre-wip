@@ -22,10 +22,7 @@ Effects EditorState::Close(DocId doc) {
     return {};
   }
   if (const auto shown = DialogOf(doc)) {
-    Effect raise;
-    raise.kind = Kind::kRaiseDialog;
-    raise.dialog = *shown;
-    return {raise};
+    return {RaiseDialog(*shown)};
   }
   if (document->edited) {
     return {ShowAlert(AlertKind::kSaveChanges,

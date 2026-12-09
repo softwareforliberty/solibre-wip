@@ -186,6 +186,17 @@ TextParagraph::Kind TextParagraph::KindOf(const TextContext &context,
                                                          : Kind::kText;
 }
 
+// Whether the grapheme of `next` joins the last item: both are text of one
+// face, script and level. Anything else is an item of its own.
+bool TextParagraph::Extends(const Item &next) const {
+  if (items_.empty() || next.kind != Kind::kText) {
+    return false;
+  }
+  const Item &last = items_.back();
+  return last.kind == Kind::kText && last.face == next.face &&
+         last.script == next.script && last.level == next.level;
+}
+
 void TextParagraph::MakeItems(const TextContext &context) {
   for (std::size_t g = 0; g < Count(); ++g) {
     const Kind kind = KindOf(context, g);
@@ -194,11 +205,9 @@ void TextParagraph::MakeItems(const TextContext &context) {
                              : FaceOf(context, g);
     const ScriptTag script = context.scripts[ByteOf(g)];
     const std::uint8_t level = bidi_.levels.at(starts_.at(g));
-    const bool alone = kind != Kind::kText;
-    if (items_.empty() || alone || items_.back().kind != Kind::kText ||
-        items_.back().face != face || items_.back().script != script ||
-        items_.back().level != level) {
-      items_.push_back({g, g, kind, face, script, level, {}, {}});
+    const Item next{g, g, kind, face, script, level, {}, {}};
+    if (!Extends(next)) {
+      items_.push_back(next);
     }
     items_.back().last = g + 1;
     if (kind == Kind::kTab) {
@@ -301,22 +310,11 @@ double TextParagraph::TabGap(double x) const {
   return gap < kOnAStop ? gap + tab_stop_ : gap;
 }
 
-double TextParagraph::Extent(std::size_t first, std::size_t last) const {
-  const auto from = std::lower_bound(tabs_.begin(), tabs_.end(), first);
-  const auto to = std::lower_bound(tabs_.begin(), tabs_.end(), last);
-  double x = 0;
-  std::size_t at = first;
-  for (auto tab = from; tab != to; ++tab) {
-    x += Pos(*tab) - Pos(at);
-    x += TabGap(x);
-    at = *tab + 1;
-  }
-  return x + Pos(last) - Pos(at);
-}
-
-std::vector<double> TextParagraph::TabGaps(std::size_t first,
-                                           std::size_t last) const {
-  std::vector<double> gaps(last - first, 0);
+// Lays out graphemes `[first, last)` as a line that starts at `first`, calls
+// `on_gap(tab, gap)` for each tab's gap, and gives the width of them all.
+template <typename OnGap>
+double TextParagraph::WalkTabs(std::size_t first, std::size_t last,
+                               const OnGap &on_gap) const {
   const auto from = std::lower_bound(tabs_.begin(), tabs_.end(), first);
   const auto to = std::lower_bound(tabs_.begin(), tabs_.end(), last);
   double x = 0;
@@ -324,10 +322,22 @@ std::vector<double> TextParagraph::TabGaps(std::size_t first,
   for (auto tab = from; tab != to; ++tab) {
     x += Pos(*tab) - Pos(at);
     const double gap = TabGap(x);
-    gaps.at(*tab - first) = gap;
+    on_gap(*tab, gap);
     x += gap;
     at = *tab + 1;
   }
+  return x + Pos(last) - Pos(at);
+}
+
+double TextParagraph::Extent(std::size_t first, std::size_t last) const {
+  return WalkTabs(first, last, [](std::size_t /*tab*/, double /*gap*/) {});
+}
+
+std::vector<double> TextParagraph::TabGaps(std::size_t first,
+                                           std::size_t last) const {
+  std::vector<double> gaps(last - first, 0);
+  WalkTabs(first, last,
+           [&](std::size_t tab, double gap) { gaps.at(tab - first) = gap; });
   return gaps;
 }
 

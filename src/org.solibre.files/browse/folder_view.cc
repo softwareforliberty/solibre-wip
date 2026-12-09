@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,7 +14,6 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
-#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>
@@ -36,7 +34,6 @@ namespace {
 
 using toolkit::Align;
 using toolkit::Length;
-using toolkit::Metric;
 using toolkit::TextAlign;
 
 constexpr int kSidebarWidth = 168;
@@ -65,13 +62,6 @@ constexpr const char *kPlaceFillShown = "sidebar.item.fill.selected";
 constexpr const char *kRowFill = "list.row.fill";
 constexpr const char *kRowFillSelected = "list.row.fill.selected";
 constexpr const char *kRowTextSelected = "list.row.text.selected";
-
-// What a toolkit call that can fail gave, when the view goes on whatever it
-// says: every value set here is the spec's own.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
-
-Metric Units(int units) { return Metric::Units(units); }
 
 // A label of `text` in the body font and a colour of the theme.
 std::unique_ptr<toolkit::Label> MakeText(const std::string &text,

@@ -11,6 +11,7 @@
 #include "drawing/geometry.h"
 #include "field_editor.h"
 #include "scene/text_rope.h"
+#include "selection.h"
 #include "text_keys.h"
 #include "undo_history.h"
 
@@ -31,14 +32,57 @@ bool IsVertical(TextCommand key) {
          key == TextCommand::kPageUp || key == TextCommand::kPageDown;
 }
 
+// Which end of a selection a move key collapses it to when Shift isn't held:
+// true for its start, false for its end, nothing for a key that isn't a
+// sideways move.
+std::optional<bool> CollapsesToStart(TextCommand key) {
+  switch (key) {
+    case TextCommand::kLeft:
+    case TextCommand::kWordLeft:
+    case TextCommand::kLineStart:
+    case TextCommand::kTextStart:
+      return true;
+    case TextCommand::kRight:
+    case TextCommand::kWordRight:
+    case TextCommand::kLineEnd:
+    case TextCommand::kTextEnd:
+      return false;
+    default:
+      return std::nullopt;
+  }
+}
+
+// The place a sideways move key goes to from `caret`, or nothing for another
+// key.
+std::optional<std::size_t> Sideways(TextCommand key, std::size_t caret,
+                                    AreaLines &lines) {
+  switch (key) {
+    case TextCommand::kLeft:
+      return lines.Before(caret);
+    case TextCommand::kRight:
+      return lines.After(caret);
+    case TextCommand::kWordLeft:
+      return lines.WordBefore(caret);
+    case TextCommand::kWordRight:
+      return lines.WordAfter(caret);
+    case TextCommand::kLineStart:
+      return lines.PlaceOf(caret).begin;
+    case TextCommand::kLineEnd:
+      return lines.PlaceOf(caret).end;
+    case TextCommand::kTextStart:
+      return 0;
+    case TextCommand::kTextEnd:
+      return lines.Size();
+    default:
+      return std::nullopt;
+  }
+}
+
 }  // namespace
 
 std::optional<std::pair<std::size_t, std::size_t>> AreaEditor::Selection()
     const {
-  if (caret_ == anchor_) {
-    return std::nullopt;
-  }
-  return std::pair{std::min(caret_, anchor_), std::max(caret_, anchor_)};
+  return SelectionBetween(caret_, anchor_);
 }
 
 void AreaEditor::Select(std::size_t anchor, std::size_t caret) {
@@ -227,26 +271,12 @@ std::size_t AreaEditor::Target(TextCommand key, bool shift, AreaLines &lines,
   // With a selection and no Shift a move collapses it, or for the Area keys
   // starts from its start (up) or end (down).
   const auto selection = Selection();
-  const bool collapse = selection && !shift;
-  switch (key) {
-    case TextCommand::kLeft:
-      return collapse ? selection->first : lines.Before(caret_);
-    case TextCommand::kRight:
-      return collapse ? selection->second : lines.After(caret_);
-    case TextCommand::kWordLeft:
-      return collapse ? selection->first : lines.WordBefore(caret_);
-    case TextCommand::kWordRight:
-      return collapse ? selection->second : lines.WordAfter(caret_);
-    case TextCommand::kLineStart:
-      return collapse ? selection->first : lines.PlaceOf(caret_).begin;
-    case TextCommand::kLineEnd:
-      return collapse ? selection->second : lines.PlaceOf(caret_).end;
-    case TextCommand::kTextStart:
-      return collapse ? selection->first : 0;
-    case TextCommand::kTextEnd:
-      return collapse ? selection->second : lines.Size();
-    default:
-      break;
+  const auto to_start = CollapsesToStart(key);
+  if (selection && !shift && to_start) {
+    return *to_start ? selection->first : selection->second;
+  }
+  if (const auto moved = Sideways(key, caret_, lines)) {
+    return *moved;
   }
   return Vertical(key, shift, lines, page);
 }

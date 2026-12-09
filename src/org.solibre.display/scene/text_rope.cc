@@ -171,14 +171,23 @@ std::size_t FindBreak(const char *data, std::size_t size, std::size_t index) {
   }
 }
 
-Made MakeLeaf(RopeAllocator &allocator, Block *block, const char *data,
-              std::size_t size) {
+/// A node of `allocator`'s, nothing yet set; null when there is no memory.
+Node *NewNode(RopeAllocator &allocator) {
   void *memory = allocator.Allocate(sizeof(Node));
   if (memory == nullptr) {
-    return Failed();
+    return nullptr;
   }
   Node *node = std::construct_at(static_cast<Node *>(memory));
   node->allocator = &allocator;
+  return node;
+}
+
+Made MakeLeaf(RopeAllocator &allocator, Block *block, const char *data,
+              std::size_t size) {
+  Node *node = NewNode(allocator);
+  if (node == nullptr) {
+    return Failed();
+  }
   node->size = size;
   node->breaks = CountBreaks(data, size);
   node->block = block;
@@ -219,12 +228,10 @@ Made MakeOwnedLeaf(RopeAllocator &allocator, std::string_view first,
 
 /// The node joining two texts, which must differ by at most one in height.
 Made MakeJoin(RopeAllocator &allocator, const Ref &left, const Ref &right) {
-  void *memory = allocator.Allocate(sizeof(Node));
-  if (memory == nullptr) {
+  Node *node = NewNode(allocator);
+  if (node == nullptr) {
     return Failed();
   }
-  Node *node = std::construct_at(static_cast<Node *>(memory));
-  node->allocator = &allocator;
   node->height =
       static_cast<std::uint32_t>(std::max(HeightOf(left), HeightOf(right)) + 1);
   node->size = SizeOf(left) + SizeOf(right);
@@ -239,32 +246,43 @@ Made MakeJoin(RopeAllocator &allocator, const Ref &left, const Ref &right) {
 Ref Left(const Ref &ref) { return Ref::Share(ref.Get()->left); }
 Ref Right(const Ref &ref) { return Ref::Share(ref.Get()->right); }
 
+/// The node joining `left` and `right` when `left` is two taller: its
+/// children are turned to bring `right` in, as AVL trees turn.
+Made TurnedRight(RopeAllocator &allocator, const Ref &left, const Ref &right) {
+  const Ref inner_left = Left(left);
+  const Ref inner_right = Right(left);
+  if (HeightOf(inner_left) >= HeightOf(inner_right)) {
+    Made lower = MakeJoin(allocator, inner_right, right);
+    return lower ? MakeJoin(allocator, inner_left, *lower) : lower;
+  }
+  Made first = MakeJoin(allocator, Left(left), Left(inner_right));
+  Made second = first ? MakeJoin(allocator, Right(inner_right), right) : first;
+  return second ? MakeJoin(allocator, *first, *second) : second;
+}
+
+/// The node joining `left` and `right` when `right` is two taller: its
+/// children are turned to bring `left` in, as AVL trees turn.
+Made TurnedLeft(RopeAllocator &allocator, const Ref &left, const Ref &right) {
+  const Ref inner_left = Left(right);
+  const Ref inner_right = Right(right);
+  if (HeightOf(inner_right) >= HeightOf(inner_left)) {
+    Made lower = MakeJoin(allocator, left, inner_left);
+    return lower ? MakeJoin(allocator, *lower, inner_right) : lower;
+  }
+  Made first = MakeJoin(allocator, left, Left(inner_left));
+  Made second =
+      first ? MakeJoin(allocator, Right(inner_left), inner_right) : first;
+  return second ? MakeJoin(allocator, *first, *second) : second;
+}
+
 /// The node joining two texts that differ by at most two in height, turned
 /// as AVL trees turn so that the result is balanced.
 Made Balanced(RopeAllocator &allocator, const Ref &left, const Ref &right) {
   if (HeightOf(left) > HeightOf(right) + 1) {
-    const Ref inner_left = Left(left);
-    const Ref inner_right = Right(left);
-    if (HeightOf(inner_left) >= HeightOf(inner_right)) {
-      Made lower = MakeJoin(allocator, inner_right, right);
-      return lower ? MakeJoin(allocator, inner_left, *lower) : lower;
-    }
-    Made first = MakeJoin(allocator, Left(left), Left(inner_right));
-    Made second =
-        first ? MakeJoin(allocator, Right(inner_right), right) : first;
-    return second ? MakeJoin(allocator, *first, *second) : second;
+    return TurnedRight(allocator, left, right);
   }
   if (HeightOf(right) > HeightOf(left) + 1) {
-    const Ref inner_left = Left(right);
-    const Ref inner_right = Right(right);
-    if (HeightOf(inner_right) >= HeightOf(inner_left)) {
-      Made lower = MakeJoin(allocator, left, inner_left);
-      return lower ? MakeJoin(allocator, *lower, inner_right) : lower;
-    }
-    Made first = MakeJoin(allocator, left, Left(inner_left));
-    Made second =
-        first ? MakeJoin(allocator, Right(inner_left), inner_right) : first;
-    return second ? MakeJoin(allocator, *first, *second) : second;
+    return TurnedLeft(allocator, left, right);
   }
   return MakeJoin(allocator, left, right);
 }
@@ -302,6 +320,30 @@ Pair SplitLeaf(RopeAllocator &allocator, const Ref &leaf, std::size_t at) {
   return std::pair{*first, *second};
 }
 
+Pair Split(RopeAllocator &allocator, const Ref &text, std::size_t at);
+
+/// The join of `left` and `right` cut in two at the byte `at` of `left`.
+Pair SplitInLeft(RopeAllocator &allocator, const Ref &left, const Ref &right,
+                 std::size_t at) {
+  const Pair cut = Split(allocator, left, at);
+  if (!cut) {
+    return cut;
+  }
+  Made rest = Join(allocator, cut->second, right);
+  return rest ? Pair{std::pair{cut->first, *rest}} : Failed();
+}
+
+/// The join of `left` and `right` cut in two at the byte `at` of `right`.
+Pair SplitInRight(RopeAllocator &allocator, const Ref &left, const Ref &right,
+                  std::size_t at) {
+  const Pair cut = Split(allocator, right, at);
+  if (!cut) {
+    return cut;
+  }
+  Made first = Join(allocator, left, cut->first);
+  return first ? Pair{std::pair{*first, cut->second}} : Failed();
+}
+
 /// The text cut in two at the byte `at`.
 Pair Split(RopeAllocator &allocator, const Ref &text, std::size_t at) {
   if (at == 0 || text.Empty()) {
@@ -318,20 +360,9 @@ Pair Split(RopeAllocator &allocator, const Ref &text, std::size_t at) {
   if (at == SizeOf(left)) {
     return std::pair{left, right};
   }
-  if (at < SizeOf(left)) {
-    const Pair cut = Split(allocator, left, at);
-    if (!cut) {
-      return cut;
-    }
-    Made rest = Join(allocator, cut->second, right);
-    return rest ? Pair{std::pair{cut->first, *rest}} : Failed();
-  }
-  const Pair cut = Split(allocator, right, at - SizeOf(left));
-  if (!cut) {
-    return cut;
-  }
-  Made first = Join(allocator, left, cut->first);
-  return first ? Pair{std::pair{*first, cut->second}} : Failed();
+  return at < SizeOf(left)
+             ? SplitInLeft(allocator, left, right, at)
+             : SplitInRight(allocator, left, right, at - SizeOf(left));
 }
 
 /// Where the leaf of bytes number `index` of `size` begins: the `index`th of
@@ -559,6 +590,27 @@ bool SameBytes(const Cursor &first, const Cursor &second) {
                      second.Top()->data + second.Taken(), count) == 0;
 }
 
+/// Moves both cursors past what they hold alike: nodes shared as they are, or
+/// the bytes the two tops have in common. Gives false when those differ.
+bool SameStep(Cursor &first, Cursor &second) {
+  const bool lined_up = first.Taken() == 0 && second.Taken() == 0;
+  if (lined_up && first.Top() == second.Top()) {
+    first.Skip();
+    second.Skip();
+    return true;
+  }
+  if (Expand(first, second)) {
+    return true;
+  }
+  if (!SameBytes(first, second)) {
+    return false;
+  }
+  const std::size_t count = std::min(first.Remaining(), second.Remaining());
+  first.Take(count);
+  second.Take(count);
+  return true;
+}
+
 }  // namespace
 // NOLINTEND(misc-no-recursion,cppcoreguidelines-pro-bounds-pointer-arithmetic,cppcoreguidelines-owning-memory,misc-non-private-member-variables-in-classes,cppcoreguidelines-pro-bounds-constant-array-index)
 }  // namespace rope_detail
@@ -691,17 +743,8 @@ bool TextRope::operator==(const TextRope &other) const {
   Cursor first(root_.Get());
   Cursor second(other.root_.Get());
   while (!first.Done() && !second.Done()) {
-    const bool lined_up = first.Taken() == 0 && second.Taken() == 0;
-    if (lined_up && first.Top() == second.Top()) {
-      first.Skip();
-      second.Skip();
-    } else if (!rope_detail::Expand(first, second)) {
-      if (!rope_detail::SameBytes(first, second)) {
-        return false;
-      }
-      const std::size_t count = std::min(first.Remaining(), second.Remaining());
-      first.Take(count);
-      second.Take(count);
+    if (!rope_detail::SameStep(first, second)) {
+      return false;
     }
   }
   return true;

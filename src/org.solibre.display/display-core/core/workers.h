@@ -288,6 +288,8 @@ class WorkerState {
       const protocol::worker::OpenDocument &open) const;
   [[nodiscard]] std::optional<std::string> CheckOther(
       const protocol::worker::FromWorker &message) const;
+  [[nodiscard]] std::optional<std::string> CheckSyncOrMenu(
+      const protocol::worker::FromWorker &message) const;
   /// The window is open, or the problem, which is its number between the
   /// words given.
   [[nodiscard]] std::optional<std::string> CheckOpen(

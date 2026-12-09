@@ -508,6 +508,18 @@ struct JoinedRig {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// The messages of one kind the rig's app has sent, in order.
+template <typename Message, typename Rig>
+std::vector<Message> Sent(const Rig &rig) {
+  std::vector<Message> found;
+  for (const auto &message : rig.Loop().Sent()) {
+    if (const auto *one = std::get_if<Message>(&message)) {
+      found.push_back(*one);
+    }
+  }
+  return found;
+}
+
 /// The node whose `set-text` last held the text, in `window` unless it is 0;
 /// 0 when none did.
 inline std::uint32_t TextNode(const Loopback &loop, const std::string &text,

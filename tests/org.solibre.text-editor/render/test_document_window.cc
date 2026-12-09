@@ -32,6 +32,7 @@ using solibre::display::testing::MatchesReference;
 using solibre::testing::Expect;
 using solibre::texteditor::DocumentWindow;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::Sent;
 using solibre::toolkit::testing::StageOptions;
 
 constexpr std::uint32_t kWindow = 1;
@@ -85,17 +86,6 @@ void Type(Rig &rig, std::uint32_t keysym, const std::string &text) {
              .Core()
              .OnCore(worker_if::Key{kWindow, keysym, text, false})
              .has_value());
-}
-
-template <typename Message>
-std::vector<Message> Sent(const Rig &rig) {
-  std::vector<Message> found;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *one = std::get_if<Message>(&message)) {
-      found.push_back(*one);
-    }
-  }
-  return found;
 }
 
 // The place in the messages sent of the first one of a kind, or the count when

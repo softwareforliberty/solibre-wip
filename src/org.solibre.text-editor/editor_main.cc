@@ -94,43 +94,61 @@ Effects EditorMain::Carry(const Effect &effect) {
       return Read(effect.path);
     case Effect::Kind::kShowDocument:
       return ShowDocument(effect);
-    case Effect::Kind::kRaiseDocument:
-      if (const auto found = documents_.find(effect.doc);
-          found != documents_.end()) {
-        found->second->Raise();
-      }
-      break;
-    case Effect::Kind::kCloseDocument:
-      if (const auto found = documents_.find(effect.doc);
-          found != documents_.end()) {
-        found->second->Close();
-      }
-      break;
-    case Effect::Kind::kRetitle:
-      if (const auto found = documents_.find(effect.doc);
-          found != documents_.end()) {
-        found->second->SetTitle(effect.name);
-      }
-      break;
     case Effect::Kind::kShowSave:
       return ShowSave(effect);
     case Effect::Kind::kShowOpen:
       return ShowOpen(effect);
     case Effect::Kind::kShowAlert:
       return ShowAlert(effect);
+    case Effect::Kind::kWrite:
+      return Write(effect);
+    default:
+      Act(effect);
+      return {};
+  }
+}
+
+// Carries out an effect the state hears nothing of: raising, closing or
+// retitling a window, or quitting.
+void EditorMain::Act(const Effect &effect) {
+  switch (effect.kind) {
+    case Effect::Kind::kRaiseDocument:
+    case Effect::Kind::kCloseDocument:
+    case Effect::Kind::kRetitle:
+      ActOnDocument(effect);
+      break;
     case Effect::Kind::kCloseDialog:
       CloseDialog(effect.dialog);
       break;
     case Effect::Kind::kRaiseDialog:
       RaiseDialog(effect.dialog);
       break;
-    case Effect::Kind::kWrite:
-      return Write(effect);
     case Effect::Kind::kQuit:
       application_->Quit(0);
       break;
+    default:
+      break;
   }
-  return {};
+}
+
+void EditorMain::ActOnDocument(const Effect &effect) {
+  const auto found = documents_.find(effect.doc);
+  if (found == documents_.end()) {
+    return;
+  }
+  switch (effect.kind) {
+    case Effect::Kind::kRaiseDocument:
+      found->second->Raise();
+      break;
+    case Effect::Kind::kCloseDocument:
+      found->second->Close();
+      break;
+    case Effect::Kind::kRetitle:
+      found->second->SetTitle(effect.name);
+      break;
+    default:
+      break;
+  }
 }
 
 // Reads and decodes `path`, and tells the state what that gave; the text waits

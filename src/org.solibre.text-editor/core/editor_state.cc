@@ -17,6 +17,15 @@ namespace {
 
 using Kind = Effect::Kind;
 
+// The document of `documents` with the id `doc`, over either constness, or
+// null.
+template <typename Documents>
+auto *FindById(Documents &documents, DocId doc) {
+  const auto found = std::ranges::find_if(
+      documents, [doc](const Document &each) { return each.id == doc; });
+  return found == documents.end() ? nullptr : &*found;
+}
+
 AlertKind AlertOf(const ReadFailure &failure) {
   switch (failure.kind) {
     case ReadFailure::Kind::kNotAFile:
@@ -137,9 +146,7 @@ Effect EditorState::Retitled(DocId doc, std::string title) {
 }
 
 const Document *EditorState::Find(DocId doc) const {
-  const auto found = std::ranges::find_if(
-      documents_, [doc](const Document &each) { return each.id == doc; });
-  return found == documents_.end() ? nullptr : &*found;
+  return FindById(documents_, doc);
 }
 
 std::string EditorState::Title(DocId doc) const {
@@ -208,6 +215,14 @@ Effect EditorState::ShowAlert(AlertKind kind, const std::string &name,
   return effect;
 }
 
+// Raises the dialog or alert that already asks about a document.
+Effect EditorState::RaiseDialog(DialogId dialog) {
+  Effect effect;
+  effect.kind = Kind::kRaiseDialog;
+  effect.dialog = dialog;
+  return effect;
+}
+
 // Closes the dialog or alert, which is forgotten.
 Effect EditorState::CloseDialog(DialogId dialog) {
   std::erase_if(dialogs_,
@@ -225,9 +240,7 @@ EditorState::Dialog *EditorState::FindDialog(DialogId id) {
 }
 
 Document *EditorState::FindDocument(DocId doc) {
-  const auto found = std::ranges::find_if(
-      documents_, [doc](const Document &each) { return each.id == doc; });
-  return found == documents_.end() ? nullptr : &*found;
+  return FindById(documents_, doc);
 }
 
 // Forgets `doc`, which is closed.

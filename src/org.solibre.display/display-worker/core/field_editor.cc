@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 
+#include "selection.h"
 #include "text_keys.h"
 #include "text_layout.h"
 #include "undo_history.h"
@@ -269,10 +270,7 @@ std::optional<std::int64_t> FieldEditor::NextBlink(std::int64_t now,
 
 std::optional<std::pair<std::size_t, std::size_t>> FieldEditor::Selection()
     const {
-  if (caret_ == anchor_) {
-    return std::nullopt;
-  }
-  return std::pair{std::min(caret_, anchor_), std::max(caret_, anchor_)};
+  return SelectionBetween(caret_, anchor_);
 }
 
 void FieldEditor::Snap(const FieldView &view) {

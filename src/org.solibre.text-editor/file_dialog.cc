@@ -1,5 +1,6 @@
 #include "file_dialog.h"
 
+// jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -16,12 +17,14 @@
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
 #include "browse/folder_view.h"
 #include "core/save_name.h"
 #include "ignore.h"
+#include "window_parts.h"
 
 // The sizes and names are the spec's Save and Open windows, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -71,6 +74,35 @@ bool FileDialog::Open(bool save, const std::string &name,
     return false;
   }
   window_ = &made->get();
+  WatchWindow();
+  toolkit::Column *column = SetCardContent(*window_);
+  if (column == nullptr) {
+    Close();
+    return false;
+  }
+  if (save) {
+    BuildNameRow(*column, name);
+  }
+  if (!BuildList(*column)) {
+    Close();
+    return false;
+  }
+  BuildButtons(*column, save);
+  view_.OnActivated([this](const std::string &opened) {
+    if (!save_ && handlers_.on_open) {
+      handlers_.on_open(opened);
+    }
+  });
+  view_.OnSelected([this] { UpdateAction(); });
+  ShowStart(folder, path);
+  view_.Refresh();
+  UpdateAction();
+  return true;
+}
+
+// Has the window tell the owner when it is closed or Escape is pressed, and
+// pass every other key to the list.
+void FileDialog::WatchWindow() {
   window_->OnClose([this] {
     if (handlers_.on_escaped) {
       handlers_.on_escaped();
@@ -90,35 +122,16 @@ bool FileDialog::Open(bool save, const std::string &name,
     }
     view_.OnKey(key);
   });
-  const auto content = window_->SetContent(std::make_unique<toolkit::Column>());
-  if (!content) {
-    Close();
-    return false;
-  }
-  toolkit::Column &column = content->get();
-  Ignore(column.SetPadding(Role("card.padding")));
-  Ignore(column.SetGap(Role("card.gap")));
-  Ignore(column.SetAlign(toolkit::Align::kStretch));
-  if (save) {
-    BuildNameRow(column, name);
-  }
+}
+
+// The list of the folder's files, which grows to fill what the buttons leave.
+bool FileDialog::BuildList(toolkit::Container &column) {
   auto list = column.Add(std::make_unique<toolkit::Row>());
   if (!list || !view_.Build(list->get())) {
-    Close();
     return false;
   }
   Ignore(list->get().SetAlign(toolkit::Align::kStretch));
   Ignore(list->get().SetGrow(1));
-  BuildButtons(column, save);
-  view_.OnActivated([this](const std::string &opened) {
-    if (!save_ && handlers_.on_open) {
-      handlers_.on_open(opened);
-    }
-  });
-  view_.OnSelected([this] { UpdateAction(); });
-  ShowStart(folder, path);
-  view_.Refresh();
-  UpdateAction();
   return true;
 }
 
@@ -148,13 +161,11 @@ void FileDialog::BuildNameRow(toolkit::Container &column,
 
 // Cancel, then Save or Open, aligned to the end.
 void FileDialog::BuildButtons(toolkit::Container &column, bool save) {
-  auto added = column.Add(std::make_unique<toolkit::Row>());
-  if (!added) {
+  toolkit::Row *buttons = AddButtonRow(column);
+  if (buttons == nullptr) {
     return;
   }
-  toolkit::Row &row = added->get();
-  Ignore(row.SetJustify(toolkit::Justify::kEnd));
-  Ignore(row.SetGap(Role("card.gap")));
+  toolkit::Row &row = *buttons;
   auto cancel = std::make_unique<toolkit::Button>("Cancel");
   cancel->OnClicked([this] {
     if (handlers_.on_escaped) {

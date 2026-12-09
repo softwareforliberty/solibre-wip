@@ -30,6 +30,7 @@
 namespace {
 
 using solibre::display::AreaLayout;
+// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::display::AreaShown;
 using solibre::display::TextLayouter;
 using solibre::display::scene::TextRope;
@@ -37,6 +38,7 @@ using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::RuleUnicode;
 using solibre::testing::Expect;
+// jscpd:ignore-end
 
 // A layout over the fakes, 100 pixels wide.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

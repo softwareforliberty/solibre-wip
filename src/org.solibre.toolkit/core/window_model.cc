@@ -109,6 +109,31 @@ app::SetTextArea TextAreaOf(std::uint32_t window, const NodeState &node) {
   return set;
 }
 
+// A surface's pixels go out with its record; a surface with none sends nothing.
+void PushSurface(std::uint32_t window, const NodeState &node,
+                 std::vector<Outbound> &out) {
+  const Properties &p = node.Props();
+  if (!p.pixels) {
+    return;
+  }
+  auto set = SetOf<app::SetSurfaceOut>(window, node);
+  set.pixel_width = p.pixel_width;
+  set.pixel_height = p.pixel_height;
+  set.alpha = p.alpha;
+  set.stride = p.pixel_width * scene::kBytesPerPixel;
+  set.pixels = {-1, std::uint64_t{set.stride} * p.pixel_height};
+  out.push_back({std::move(set), p.pixels});
+}
+
+// An area's text, whole, as the `set` that carries it and the memory it is in.
+template <typename Text>
+void PushAreaText(std::uint32_t window, const NodeState &node, Text &text,
+                  std::vector<Outbound> &out) {
+  out.push_back({app::SetAreaTextOut{window, node.Id(), text.seen,
+                                     app::BorrowedMemfd{-1, text.bytes}},
+                 std::move(text.memory)});
+}
+
 app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
   const Properties &p = node.Props();
   auto set = SetOf<app::SetField>(window, node);
@@ -369,6 +394,43 @@ scene::WindowCounts WindowModel::CountsWithout(const NodeState *leaving) const {
   return counts;
 }
 
+namespace {
+
+// What a subtree adds to a window: its nodes, text bytes and motions.
+struct Added {
+  std::size_t nodes;
+  std::size_t text;
+  std::size_t motions;
+};
+
+// Whether a window holding `counts` takes the subtree under `parent`, which
+// adds `added`, within the limits of nodes, depth, text and motions.
+Result CheckJoinLimits(const scene::WindowCounts &counts,
+                       const NodeState &parent, const NodeState &subtree,
+                       const Added &added) {
+  if (const auto fits =
+          Mapped(scene::CheckNodeCount(counts.nodes + added.nodes - 1));
+      !fits) {
+    return fits;
+  }
+  if (const auto fits =
+          Mapped(scene::CheckDepth(DepthOf(parent) + Height(subtree)));
+      !fits) {
+    return fits;
+  }
+  if (const auto fits = Mapped(counts.CheckText(added.text)); !fits) {
+    return fits;
+  }
+  if (added.motions > 0) {
+    scene::WindowCounts after = counts;
+    after.motions += added.motions - 1;
+    return Mapped(after.CheckMotion());
+  }
+  return {};
+}
+
+}  // namespace
+
 Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
                               const NodeState *leaving) const {
   std::size_t size = 0;
@@ -386,25 +448,10 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
     motions += node->motions_.size();
     sets += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
-  const scene::WindowCounts counts = CountsWithout(leaving);
-  if (const auto fits = Mapped(scene::CheckNodeCount(counts.nodes + size - 1));
+  if (const auto fits = CheckJoinLimits(CountsWithout(leaving), parent, subtree,
+                                        {size, text, motions});
       !fits) {
     return fits;
-  }
-  if (const auto fits =
-          Mapped(scene::CheckDepth(DepthOf(parent) + Height(subtree)));
-      !fits) {
-    return fits;
-  }
-  if (const auto fits = Mapped(counts.CheckText(text)); !fits) {
-    return fits;
-  }
-  if (motions > 0) {
-    scene::WindowCounts after = counts;
-    after.motions += motions - 1;
-    if (const auto fits = Mapped(after.CheckMotion()); !fits) {
-      return fits;
-    }
   }
   // The leaving subtree's one `node-remove` is sent in the same transaction.
   const std::size_t removal = leaving != nullptr && leaving->announced_ ? 1 : 0;
@@ -573,15 +620,7 @@ void WindowModel::Describe(const NodeState &node,
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
       break;
     case scene::Kind::kSurface:
-      if (p.pixels) {
-        auto set = SetOf<app::SetSurfaceOut>(id_, node);
-        set.pixel_width = p.pixel_width;
-        set.pixel_height = p.pixel_height;
-        set.alpha = p.alpha;
-        set.stride = p.pixel_width * scene::kBytesPerPixel;
-        set.pixels = {-1, std::uint64_t{set.stride} * p.pixel_height};
-        out.push_back({std::move(set), p.pixels});
-      }
+      PushSurface(id_, node, out);
       break;
   }
 }
@@ -630,9 +669,7 @@ void WindowModel::EmitAreaCopy(NodeState &node, std::vector<Outbound> &out) {
     return;
   }
   if (auto &set = *replayed) {
-    out.push_back({app::SetAreaTextOut{id_, node.Id(), set->seen,
-                                       app::BorrowedMemfd{-1, set->bytes}},
-                   std::move(set->memory)});
+    PushAreaText(id_, node, *set, out);
   }
 }
 
@@ -643,9 +680,7 @@ void WindowModel::EmitAreaSet(NodeState &node,
     return;
   }
   if (auto set = area->TakeToSend()) {
-    out.push_back({app::SetAreaTextOut{id_, node.Id(), set->seen,
-                                       app::BorrowedMemfd{-1, set->bytes}},
-                   std::move(set->memory)});
+    PushAreaText(id_, node, *set, out);
   }
 }
 

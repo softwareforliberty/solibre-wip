@@ -121,6 +121,10 @@ class ToolkitCore {
   /// The display's request that the app quit: it does when the app says
   /// so.
   void OnQuitRequest();
+  /// Carries out a message that is the app's own to hear: a request to quit,
+  /// reopen or open settings, an item picked, a document to open. Whether it
+  /// was one.
+  bool HandleForApp(const display::protocol::app::FromWorker &message);
   void RunPosted();
   void RunTimers();
   void Flush();

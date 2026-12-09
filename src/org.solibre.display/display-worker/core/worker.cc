@@ -368,18 +368,20 @@ void Worker::SendHovered(WindowScene &scene) {
   }
 }
 
-void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
-  SendCursor(window, scene);
-  // An edit's text is written into the trees, whose serial it takes, and sent
-  // to the app whole (R34).
+// An edit's text is written into the trees, whose serial it takes, and sent to
+// the app whole (R34).
+void Worker::SendFieldChanges(WindowId window, WindowScene &scene) {
   for (const FieldChange &change : scene.TakeChanges()) {
     const auto serial = trees_.ApplyEdit(window, change.node, change.text);
     if (serial && !app_gone_) {
       ToApp(app::Edited{window, change.node, *serial, change.text});
     }
   }
-  // An area's edit is written into the trees, which give its serial, and
-  // then sent in order, or kept in groups (R9).
+}
+
+// An area's edit is written into the trees, which give its serial, and then
+// sent in order, or kept in groups (R9).
+void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
   for (const AreaChangeOf &made : scene.TakeAreaChanges()) {
     const auto serial =
         trees_.ApplyAreaEdit(window, made.node, made.change.text);
@@ -391,6 +393,12 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       outbox_.SendAreaEdit(window, made.node, *serial, made.change);
     }
   }
+}
+
+void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
+  SendCursor(window, scene);
+  SendFieldChanges(window, scene);
+  SendAreaChanges(window, scene);
   for (const app::Region &event : scene.TakeEvents()) {
     if (!app_gone_) {
       ToApp(event);

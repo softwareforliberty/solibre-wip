@@ -24,6 +24,7 @@
 #include "solibre/toolkit/types.h"
 
 // The offsets, serials and bytes below are test data.
+// jscpd:ignore-start (each test names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
@@ -32,6 +33,7 @@ namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::AreaRefusal;
 using solibre::toolkit::Error;
+// jscpd:ignore-end
 using solibre::toolkit::detail::AreaCopy;
 using solibre::toolkit::detail::AreaTextBody;
 using solibre::toolkit::testing::FakeTextMemory;

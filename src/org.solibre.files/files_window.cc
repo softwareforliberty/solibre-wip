@@ -1,6 +1,5 @@
 #include "files_window.h"
 
-#include <expected>
 #include <memory>
 #include <string>
 #include <utility>
@@ -9,7 +8,6 @@
 // lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
-#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
@@ -28,7 +26,6 @@ namespace {
 
 using toolkit::Align;
 using toolkit::Length;
-using toolkit::Metric;
 
 constexpr toolkit::Size kWindowSize{720, 480};
 constexpr toolkit::Size kWindowMinimum{480, 320};
@@ -38,13 +35,6 @@ constexpr int kGap = 8;
 
 constexpr const char *kBackText = "\xE2\x80\xB9";
 constexpr const char *kForwardText = "\xE2\x80\xBA";
-
-// What a toolkit call that can fail gave, when the view goes on whatever it
-// says: every value set here is the spec's own.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
-
-Metric Units(int units) { return Metric::Units(units); }
 
 // The toolbar's title, in the body font and the title colour.
 std::unique_ptr<toolkit::Label> MakeTitle() {

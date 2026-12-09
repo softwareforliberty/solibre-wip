@@ -222,6 +222,19 @@ class Interaction {
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
   void PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                     Effects &effects);
+  /// Makes the edit a key press makes of the focused field or text area, and
+  /// whether it made one.
+  [[nodiscard]] bool EditFocused(const KeyInput &key, const ResolvedNode &node,
+                                 Effects &effects) const;
+  /// Moves the focus when `key` is Tab and the focused control lets it, and
+  /// whether it did.
+  [[nodiscard]] bool TabMovesFocus(const KeyInput &key,
+                                   const ResolvedFrame &frame,
+                                   Effects &effects);
+  /// What the pointer's move to (`x`, `y`) does to the node a press holds: a
+  /// field or text area's drag.
+  void Drag(const ResolvedFrame &frame, NodeId pressed, double x, double y,
+            Effects &effects);
   Effects ReleaseKey(const KeyInput &key, const ResolvedFrame &frame);
   /// Moves the focus, ending what a key's press of the old one held.
   void MoveFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
