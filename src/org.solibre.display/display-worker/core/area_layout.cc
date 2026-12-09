@@ -430,10 +430,12 @@ double AreaLayout::Edited(const scene::TextRope &after, std::size_t start,
                         Estimate(breaks_, size_) - removed;
   // What the dropped span was in the text before: its estimate, which is the
   // whole text's less what is before it and after it, and its corrections.
+  // `Estimate` leaves out the line the span's last paragraph ends in, which
+  // is a line of the span too.
   const double was_bottom =
       top + Estimate(breaks_, size_) - Estimate(after, from) -
       (Estimate(after.Breaks(), after.Size()) - Estimate(after, new_end)) +
-      removed;
+      removed + line_height_;
   Note(after);
   // A span that reaches down past the offset moves the text there only by
   // what the edit itself adds, which shows below the offset.

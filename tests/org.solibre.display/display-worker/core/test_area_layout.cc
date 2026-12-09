@@ -215,6 +215,16 @@ void TestAnEditInAParagraphThatReachesDownFromAboveTheOffsetShiftsNothing() {
   Expect(f.area.Edited(after, 38, 38, 1, 40) == 0);
 }
 
+// Covers: text-editor R45: the dropped paragraph's last visual line, which
+// holds the offset, is part of what reaches down past it.
+void TestAnEditWhoseParagraphEndsInTheOffsetsLineShiftsNothing() {
+  Fixture f;
+  const TextRope before = Rope("aa\naaaaaaaa bbbbbbbb cccccccc dddddddd");
+  (void)f.area.LinesIn(before, 0, 1000);
+  const TextRope after = Rope("aa\naaaaaaaa bbbbbbbb cccccccc ddddddddx");
+  Expect(f.area.Edited(after, 38, 38, 1, 70) == 0);
+}
+
 void TestAnEditAtOrBelowTheOffsetChangesNothingAbove() {
   Fixture f;
   const TextRope before = Rope("aa\nbb\ncc\ndd\nee");
@@ -800,6 +810,7 @@ int main() {
   TestTheLinesShownAreInTheCoordinatesAfterTheDroppedHeightIsShifted();
   TestAnEditAboveTheOffsetGivesTheHeightChangeAboveIt();
   TestAnEditInAParagraphThatReachesDownFromAboveTheOffsetShiftsNothing();
+  TestAnEditWhoseParagraphEndsInTheOffsetsLineShiftsNothing();
   TestAnEditAtOrBelowTheOffsetChangesNothingAbove();
   TestParagraphsAfterAnEditAreMovedNotLaidAgain();
   TestJoiningParagraphsForgetsBothAndMovesTheRest();
