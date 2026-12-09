@@ -5,6 +5,7 @@
 #include "core/messages.h"
 
 #include <cerrno>
+#include <string_view>
 
 #include "protocol/processes.h"
 
@@ -13,6 +14,7 @@
 namespace {
 
 using solibre::display::CannotReachHelperMessage;
+using solibre::display::EscapedText;
 using solibre::display::KeepsFailingMessage;
 using solibre::display::NoAppOpensMessage;
 using solibre::display::WorkerEndedMessage;
@@ -142,9 +144,34 @@ void TestNoAppOpensQuotesThePathWithItsControlBytesEscaped() {
         "display-core: no app opens /\\xc2\\x85x/\xc3\xa9");
 }
 
+// Covers: text-editor R14
+void TestAC1ControlIsEscapedWhereverItIsAndFromEndToEndOfItsRange() {
+  // At the start of the text, and at both ends of U+0080 to U+009F.
+  CHECK(EscapedText("\xc2\x80") == "\\xc2\\x80");
+  CHECK(EscapedText("\xc2\x9f") == "\\xc2\\x9f");
+  // The ends of the range are the only bytes just outside it.
+  CHECK(EscapedText("\xc2\xa0") == "\xc2\xa0");
+  CHECK(EscapedText("\xc2\x7f") == "\xc2\\x7f");
+}
+
+// Covers: text-editor R14
+void TestALoneC1LeadAtTheEndOfTheTextIsLeftAsItIs() {
+  const std::string_view whole = "\xc2\x85";
+  CHECK(EscapedText(whole.substr(0, 1)) == "\xc2");
+}
+
+// Covers: text-editor R14
+void TestASpaceIsNotEscaped() {
+  CHECK(EscapedText(" ") == " ");
+  CHECK(EscapedText("\x1f ") == "\\x1f ");
+}
+
 }  // namespace
 
 int main() {
+  TestAC1ControlIsEscapedWhereverItIsAndFromEndToEndOfItsRange();
+  TestALoneC1LeadAtTheEndOfTheTextIsLeftAsItIs();
+  TestASpaceIsNotEscaped();
   TestNoAppOpensQuotesThePathWithItsControlBytesEscaped();
   TestTheMessagesWithNoReason();
   TestTheMessagesThatGiveAReason();
