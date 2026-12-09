@@ -345,15 +345,19 @@ SysDocumentFiles FilesWith(FileCalls calls) {
   return SysDocumentFiles(std::numeric_limits<std::ptrdiff_t>::max(), calls);
 }
 
+// Saves "hello" to a.txt in the tree, through `calls`.
+Result SaveHello(const ScratchTree &tree, const FileCalls &calls) {
+  SysDocumentFiles files = FilesWith(calls);
+  return files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+}
+
 void TestAWriteThatIsInterruptedIsTriedAgain(const ScratchTree &tree) {
   Reset();
   fake.first_write = kInterrupted;
   FileCalls calls;
   calls.write = FakeWrite;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(result.has_value());
   Expect(Contents(tree.Root() + "/a.txt") == "hello");
@@ -365,10 +369,8 @@ void TestAWriteOfNothingIsTriedAgain(const ScratchTree &tree) {
   fake.first_write = kZero;
   FileCalls calls;
   calls.write = FakeWrite;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(result.has_value());
   Expect(Contents(tree.Root() + "/a.txt") == "hello");
@@ -379,10 +381,8 @@ void TestAShortWriteGoesOnFromWhereItEnded(const ScratchTree &tree) {
   fake.first_write = kShortWithOldInterrupt;
   FileCalls calls;
   calls.write = FakeWrite;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(result.has_value());
   Expect(Contents(tree.Root() + "/a.txt") == "hello");
@@ -409,10 +409,8 @@ void TestAFlushThatFailsGivesItsErrnoAndLeavesNothing(const ScratchTree &tree) {
   fake.fsync_fails_at = 1;
   FileCalls calls;
   calls.fsync = FakeFsync;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(!result && result.error() == EIO);
   Expect(NamesIn(tree).empty());
@@ -423,10 +421,8 @@ void TestAFolderFlushThatFailsDoesNotUndoTheSave(const ScratchTree &tree) {
   fake.fsync_fails_at = 2;
   FileCalls calls;
   calls.fsync = FakeFsync;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(result.has_value());
   Expect(Contents(tree.Root() + "/a.txt") == "hello");
@@ -462,10 +458,8 @@ void TestARandomSourceThatGivesTooFewBytesIsAnIoError(const ScratchTree &tree) {
   fake.entropy_given = 3;
   FileCalls calls;
   calls.getrandom = FakeRandom;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(!result && result.error() == EIO);
   Expect(NamesIn(tree).empty());
@@ -477,19 +471,15 @@ void TestATakenTemporaryNameIsDrawnAgainSixteenTimesAtMost(
   fake.taken = 1000;
   FileCalls calls;
   calls.create = FakeCreate;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   Expect(!result && result.error() == EEXIST);
   Expect(fake.creates == 16);
 
   Reset();
   fake.taken = 15;
-  SysDocumentFiles last = FilesWith(calls);
-  Expect(
-      last.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false).has_value());
+  Expect(SaveHello(tree, calls).has_value());
   Expect(fake.creates == 16);
 }
 
@@ -524,11 +514,9 @@ void TestATemporaryFileAtDescriptor0IsUsed(const ScratchTree &tree) {
   fake.at_zero = true;
   FileCalls calls;
   calls.create = FakeCreate;
-  SysDocumentFiles files = FilesWith(calls);
   const int saved = ::dup(0);
 
-  const Result result =
-      files.Save(tree.Root() + "/a.txt", Chunks({"hello"}), false);
+  const Result result = SaveHello(tree, calls);
 
   ::dup2(saved, 0);
   ::close(saved);

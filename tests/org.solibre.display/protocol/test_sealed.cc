@@ -223,6 +223,26 @@ void TestSealTextHoldsTheText() {
   }
 }
 
+// Checks that the memfd is sealed against every change: write, shrink, grow
+// and the seals themselves.
+void CheckSealedAgainstEveryChange(int fd) {
+  const int seals = SealsOf(fd);
+  CHECK((seals & F_SEAL_WRITE) != 0);
+  CHECK((seals & F_SEAL_SHRINK) != 0);
+  CHECK((seals & F_SEAL_GROW) != 0);
+  CHECK((seals & F_SEAL_SEAL) != 0);
+}
+
+// Checks that `sealed` is a memfd with no bytes, sealed against writing.
+template <typename Sealed>
+void CheckEmptyAndWriteSealed(const Sealed &sealed) {
+  CHECK(sealed.has_value());
+  if (sealed.has_value()) {
+    CHECK(::lseek(sealed->Get(), 0, SEEK_END) == 0);
+    CHECK((SealsOf(sealed->Get()) & F_SEAL_WRITE) != 0);
+  }
+}
+
 void TestSealTextIsSealedAgainstEveryChange() {
   const auto sealed = SealText("theme { }");
   CHECK(sealed.has_value());
@@ -230,11 +250,7 @@ void TestSealTextIsSealedAgainstEveryChange() {
     return;
   }
 
-  const int seals = SealsOf(sealed->Get());
-  CHECK((seals & F_SEAL_WRITE) != 0);
-  CHECK((seals & F_SEAL_SHRINK) != 0);
-  CHECK((seals & F_SEAL_GROW) != 0);
-  CHECK((seals & F_SEAL_SEAL) != 0);
+  CheckSealedAgainstEveryChange(sealed->Get());
 }
 
 void TestNoHolderCanChangeSealedText() {
@@ -254,11 +270,7 @@ void TestNoHolderCanChangeSealedText() {
 void TestSealTextOfNothingIsAnEmptySealedMemfd() {
   const auto sealed = SealText({});
 
-  CHECK(sealed.has_value());
-  if (sealed.has_value()) {
-    CHECK(::lseek(sealed->Get(), 0, SEEK_END) == 0);
-    CHECK((SealsOf(sealed->Get()) & F_SEAL_WRITE) != 0);
-  }
+  CheckEmptyAndWriteSealed(sealed);
 }
 
 // Covers: text-editor R9: the pieces of a long text go into one write-sealed
@@ -288,22 +300,14 @@ void TestSealPiecesIsSealedAgainstEveryChange() {
     return;
   }
 
-  const int seals = SealsOf(sealed->Get());
-  CHECK((seals & F_SEAL_WRITE) != 0);
-  CHECK((seals & F_SEAL_SHRINK) != 0);
-  CHECK((seals & F_SEAL_GROW) != 0);
-  CHECK((seals & F_SEAL_SEAL) != 0);
+  CheckSealedAgainstEveryChange(sealed->Get());
   CHECK(::write(sealed->Get(), "x", 1) < 0);
 }
 
 void TestSealPiecesOfNoPiecesIsAnEmptySealedMemfd() {
   const auto sealed = SealPieces({});
 
-  CHECK(sealed.has_value());
-  if (sealed.has_value()) {
-    CHECK(::lseek(sealed->Get(), 0, SEEK_END) == 0);
-    CHECK((SealsOf(sealed->Get()) & F_SEAL_WRITE) != 0);
-  }
+  CheckEmptyAndWriteSealed(sealed);
 }
 
 void TestSealPiecesTakesPiecesLongerThanAPipe() {

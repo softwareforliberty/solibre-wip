@@ -71,6 +71,12 @@ struct Window {
     pending.Reset();
     return out;
   }
+
+  // Joins `node` under the root, and sends what that made pending.
+  auto SendAfterAdopting(NodeState &node) {
+    Expect(model.Root().Adopt(node).has_value());
+    return Send();
+  }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -249,9 +255,8 @@ void TestAnAreaSetBeforeItJoinsIsSentWithItsAdd() {
   Node area = MakeNode(Kind::kTextArea);
   Expect(edit::SetAreaText(*area, "ahead", memory).has_value());
   (void)window.Send();
-  Expect(window.model.Root().Adopt(*area).has_value());
 
-  const auto out = window.Send();
+  const auto out = window.SendAfterAdopting(*area);
 
   Expect(CountOf<app::NodeAdd>(out) == 1);
   Expect(CountOf<app::SetTextArea>(out) == 1);
@@ -293,9 +298,8 @@ void TestAnAreaThatLeavesAndJoinsAgainSendsItsCopyAgain() {
   Node area = EditedArea(window, memory, "kept text");
   window.model.Root().Release(*area);
   (void)window.Send();
-  Expect(window.model.Root().Adopt(*area).has_value());
 
-  const auto out = window.Send();
+  const auto out = window.SendAfterAdopting(*area);
 
   Expect(CountOf<app::NodeAdd>(out) == 1);
   Expect(CountOf<app::SetAreaTextOut>(out) == 1);

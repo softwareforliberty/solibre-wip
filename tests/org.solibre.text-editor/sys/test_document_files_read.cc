@@ -250,15 +250,20 @@ SysDocumentFiles FilesWith(FileCalls calls) {
   return SysDocumentFiles(std::numeric_limits<std::ptrdiff_t>::max(), calls);
 }
 
+// Reads a.txt in the tree, through `calls`.
+Result ReadA(const ScratchTree &tree, const FileCalls &calls) {
+  SysDocumentFiles files = FilesWith(calls);
+  return files.Read(tree.Root() + "/a.txt");
+}
+
 void TestAnInterruptedReadIsTriedAgain(const ScratchTree &tree) {
   Reset();
   Write(tree.Root() + "/a.txt", "hello");
   fake.interrupt = EINTR;
   FileCalls calls;
   calls.read = FakeRead;
-  SysDocumentFiles files = FilesWith(calls);
 
-  Result result = files.Read(tree.Root() + "/a.txt");
+  Result result = ReadA(tree, calls);
 
   Expect(Held(result) == "hello");
   Expect(fake.reads == 3);
@@ -270,9 +275,8 @@ void TestAReadThatEndsWithAnOldInterruptInErrnoEnds(const ScratchTree &tree) {
   fake.stale = EINTR;
   FileCalls calls;
   calls.read = FakeRead;
-  SysDocumentFiles files = FilesWith(calls);
 
-  Result result = files.Read(tree.Root() + "/a.txt");
+  Result result = ReadA(tree, calls);
 
   Expect(Held(result) == "hello");
   Expect(fake.reads == 2);
@@ -284,9 +288,8 @@ void TestAReadThatFailsGivesItsErrno(const ScratchTree &tree) {
   fake.failure = EIO;
   FileCalls calls;
   calls.read = FakeRead;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result = files.Read(tree.Root() + "/a.txt");
+  const Result result = ReadA(tree, calls);
 
   Expect(KindOf(result) == ReadFailure::Kind::kError);
   Expect(!result && result.error().error == EIO);
@@ -297,9 +300,8 @@ void TestAFileOfTheSizeItSaysIsReadWithoutGrowing(const ScratchTree &tree) {
   Write(tree.Root() + "/a.txt", std::string(100, 'x'));
   FileCalls calls;
   calls.realloc = FakeRealloc;
-  SysDocumentFiles files = FilesWith(calls);
 
-  Result result = files.Read(tree.Root() + "/a.txt");
+  Result result = ReadA(tree, calls);
 
   Expect(Held(result) == std::string(100, 'x'));
   Expect(fake.reallocs == 0);
@@ -313,9 +315,8 @@ void TestAFileThatGrewAfterItsSizeWasTakenIsGivenWhole(
   FileCalls calls;
   calls.fstat = FakeFstat;
   calls.realloc = FakeRealloc;
-  SysDocumentFiles files = FilesWith(calls);
 
-  Result result = files.Read(tree.Root() + "/a.txt");
+  Result result = ReadA(tree, calls);
 
   Expect(Held(result) == std::string(100, 'x'));
   // From 4 bytes to 8, 16, 32, 64 and 128.
@@ -330,9 +331,8 @@ void TestAGrowthThatFailsIsNoMemory(const ScratchTree &tree) {
   FileCalls calls;
   calls.fstat = FakeFstat;
   calls.realloc = FakeRealloc;
-  SysDocumentFiles files = FilesWith(calls);
 
-  const Result result = files.Read(tree.Root() + "/a.txt");
+  const Result result = ReadA(tree, calls);
 
   Expect(KindOf(result) == ReadFailure::Kind::kNoMemory);
 }

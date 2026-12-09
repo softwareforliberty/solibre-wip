@@ -304,12 +304,18 @@ void TestAnAnswerWithNoOutstandingSetChangesNothing() {
   Expect(TextOf(copy).empty());
 }
 
-void TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero() {
-  AreaCopy copy;
-  FakeTextMemory memory;
+// The copy takes the edit "typed" at serial 5, then a set of "older set", which
+// is sent.
+void TypeThenSetOlderAndSend(AreaCopy &copy, FakeTextMemory &memory) {
   Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
   Expect(copy.Set("older set", memory).has_value());
   Expect(copy.TakeToSend().has_value());
+}
+
+void TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  TypeThenSetOlderAndSend(copy, memory);
 
   const auto replayed = copy.Replay(memory);
 
@@ -332,9 +338,7 @@ void TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero() {
 void TestTheReplayedSetIsOutstandingAndTheOldOneFollowsItsAnswer() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
-  Expect(copy.Set("older set", memory).has_value());
-  Expect(copy.TakeToSend().has_value());
+  TypeThenSetOlderAndSend(copy, memory);
   Expect(copy.Replay(memory).has_value());
 
   Expect(copy.HasUnsent());
@@ -390,9 +394,7 @@ void TestAnOutstandingSetOfAnEmptyCopyIsSentAgain() {
 void TestAReplayThatCannotSealChangesNothing() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
-  Expect(copy.Set("older set", memory).has_value());
-  Expect(copy.TakeToSend().has_value());
+  TypeThenSetOlderAndSend(copy, memory);
   memory.fail_seal = true;
 
   const auto replayed = copy.Replay(memory);

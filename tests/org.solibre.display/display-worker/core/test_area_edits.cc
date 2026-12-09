@@ -17,33 +17,19 @@
 #include "../../../support/cxx/expect.h"
 #include "core/area_editor.h"
 #include "scene/text_rope.h"
+#include "shown_text.h"
 
 // The limits and the sizes are the spec's.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::AreaChange;
 using solibre::display::AreaEdits;
 using solibre::display::KeptEdit;
 using solibre::display::scene::RopeAllocator;
 using solibre::display::scene::TextRope;
+using solibre::display::testing::EditOf;
+using solibre::display::testing::RopeOf;
 using solibre::testing::Expect;
-
-TextRope RopeOf(std::string_view text) {
-  auto made = TextRope::FromBytes(text);
-  Expect(made.has_value());
-  return made.value_or(TextRope());
-}
-
-// An edit of `text`: `[start, end)` becomes `put`. The text is the text after.
-AreaChange Edit(TextRope &text, std::size_t start, std::size_t end,
-                std::string_view put) {
-  const auto after = text.Replace(start, end, put);
-  Expect(after.has_value());
-  AreaChange change{start, end, RopeOf(put), after.value_or(text)};
-  text = change.text;
-  return change;
-}
 
 // What an app that has read every message holds: the text with each kept edit
 // taken in turn.
@@ -65,8 +51,8 @@ TextRope Replayed(TextRope text, AreaEdits &edits,
 void TestEditsAreKeptAsTheyWereMadeInOrderWithTheirSerials() {
   AreaEdits edits;
   TextRope text = RopeOf("hello");
-  edits.Add(1, Edit(text, 5, 5, "!"));
-  edits.Add(2, Edit(text, 0, 1, "J"));
+  edits.Add(1, EditOf(text, 5, 5, "!"));
+  edits.Add(2, EditOf(text, 0, 1, "J"));
   std::vector<KeptEdit> taken;
   const TextRope result = Replayed(RopeOf("hello"), edits, &taken);
   Expect(result == text);
@@ -79,19 +65,19 @@ void TestEditsAreKeptAsTheyWereMadeInOrderWithTheirSerials() {
 void TestTheFirstEditOfAGroupStartsIt() {
   AreaEdits edits;
   TextRope text = RopeOf("");
-  Expect(edits.Add(1, Edit(text, 0, 0, "a")));
-  Expect(!edits.Add(2, Edit(text, 1, 1, "b")));
+  Expect(edits.Add(1, EditOf(text, 0, 0, "a")));
+  Expect(!edits.Add(2, EditOf(text, 1, 1, "b")));
   edits.Barrier();
-  Expect(edits.Add(3, Edit(text, 2, 2, "c")));
+  Expect(edits.Add(3, EditOf(text, 2, 2, "c")));
 }
 
 void TestPopSaysWhenItDroppedTheLastEditOfAGroup() {
   AreaEdits edits;
   TextRope text = RopeOf("");
-  edits.Add(1, Edit(text, 0, 0, "a"));
-  edits.Add(2, Edit(text, 1, 1, "b"));
+  edits.Add(1, EditOf(text, 0, 0, "a"));
+  edits.Add(2, EditOf(text, 1, 1, "b"));
   edits.Barrier();
-  edits.Add(3, Edit(text, 2, 2, "c"));
+  edits.Add(3, EditOf(text, 2, 2, "c"));
   Expect(!edits.Pop());
   Expect(edits.Pop());
   Expect(edits.Pop());
@@ -105,14 +91,14 @@ void TestABarrierWithNothingKeptStartsNothing() {
   edits.Barrier();
   Expect(edits.Empty());
   TextRope text = RopeOf("");
-  Expect(edits.Add(1, Edit(text, 0, 0, "a")));
+  Expect(edits.Add(1, EditOf(text, 0, 0, "a")));
 }
 
 void TestAGroupOf256EditsIsKeptWhole() {
   AreaEdits edits;
   TextRope text = RopeOf("");
   for (std::uint32_t serial = 1; serial <= 256; ++serial) {
-    edits.Add(serial, Edit(text, text.Size(), text.Size(), "x"));
+    edits.Add(serial, EditOf(text, text.Size(), text.Size(), "x"));
   }
   std::vector<KeptEdit> taken;
   Expect(Replayed(RopeOf(""), edits, &taken) == text);
@@ -125,7 +111,7 @@ void TestThe257thEditMakesTheGroupOneChangeCoveringItsRange() {
   TextRope text = original;
   for (std::uint32_t serial = 1; serial <= 257; ++serial) {
     edits.Add(serial,
-              Edit(text, 2, 2 + (serial % 2), (serial % 2) != 0 ? "ab" : ""));
+              EditOf(text, 2, 2 + (serial % 2), (serial % 2) != 0 ? "ab" : ""));
   }
   std::vector<KeptEdit> taken;
   Expect(Replayed(original, edits, &taken) == text);
@@ -141,8 +127,8 @@ void TestTheGroupKeepsAtMost64KiBOfInsertedText() {
   const TextRope original = RopeOf("start");
   TextRope text = original;
   const std::string chunk(std::size_t{40} * 1024, 'q');
-  edits.Add(1, Edit(text, 5, 5, chunk));
-  edits.Add(2, Edit(text, text.Size(), text.Size(), chunk));
+  edits.Add(1, EditOf(text, 5, 5, chunk));
+  edits.Add(2, EditOf(text, text.Size(), text.Size(), chunk));
   std::vector<KeptEdit> taken;
   Expect(Replayed(original, edits, &taken) == text);
   Expect(taken.size() == 1U);
@@ -156,8 +142,8 @@ void TestExactly64KiBOfInsertedTextIsKeptWhole() {
   const TextRope original = RopeOf("start");
   TextRope text = original;
   const std::string half(std::size_t{32} * 1024, 'q');
-  edits.Add(1, Edit(text, 5, 5, half));
-  edits.Add(2, Edit(text, text.Size(), text.Size(), half));
+  edits.Add(1, EditOf(text, 5, 5, half));
+  edits.Add(2, EditOf(text, text.Size(), text.Size(), half));
   std::vector<KeptEdit> taken;
   Expect(Replayed(original, edits, &taken) == text);
   Expect(taken.size() == 2U);
@@ -169,9 +155,9 @@ void TestACoveringChangeReachesTheTextAnEditRightOfTheRangeReplaced() {
   TextRope text = original;
   const std::string first(std::size_t{40} * 1024, 'a');
   const std::string second(std::size_t{30} * 1024, 'b');
-  edits.Add(1, Edit(text, 0, 0, first));
+  edits.Add(1, EditOf(text, 0, 0, first));
   // 10 to 20 bytes past the end of what the first edit put there.
-  edits.Add(2, Edit(text, first.size() + 10, first.size() + 20, second));
+  edits.Add(2, EditOf(text, first.size() + 10, first.size() + 20, second));
   std::vector<KeptEdit> taken;
   Expect(Replayed(original, edits, &taken) == text);
   Expect(taken.size() == 1U);
@@ -185,11 +171,11 @@ void TestAnEditsAfterABarrierAreNeverMergedBeforeIt() {
   TextRope text = original;
   std::uint32_t serial = 0;
   for (; serial < 100; ++serial) {
-    edits.Add(serial + 1, Edit(text, text.Size(), text.Size(), "a"));
+    edits.Add(serial + 1, EditOf(text, text.Size(), text.Size(), "a"));
   }
   edits.Barrier();
   for (; serial < 400; ++serial) {
-    edits.Add(serial + 1, Edit(text, 0, 0, "b"));
+    edits.Add(serial + 1, EditOf(text, 0, 0, "b"));
   }
   std::vector<KeptEdit> taken;
   Expect(Replayed(original, edits, &taken) == text);
@@ -213,7 +199,7 @@ void TestCoalescingRangesLeftOfAndRightOfEachOtherAndDeletions() {
     const std::size_t end = std::min(size, start + ((seed >> 4) % 5));
     const std::string put((seed >> 16) % 4,
                           static_cast<char>('a' + serial % 26));
-    edits.Add(serial, Edit(text, start, end, put));
+    edits.Add(serial, EditOf(text, start, end, put));
   }
   Expect(Replayed(original, edits) == text);
 }
@@ -241,16 +227,16 @@ void TestACoalesceThatCannotBeHeldLeavesTheGroupAndIsTriedAgain() {
   const TextRope original = RopeOf("start of the text");
   TextRope text = original;
   for (std::uint32_t serial = 1; serial <= 256; ++serial) {
-    edits.Add(serial, Edit(text, text.Size(), text.Size(), "x"));
+    edits.Add(serial, EditOf(text, text.Size(), text.Size(), "x"));
   }
   allocator.Refuse(true);
-  edits.Add(257, Edit(text, text.Size(), text.Size(), "y"));
+  edits.Add(257, EditOf(text, text.Size(), text.Size(), "y"));
   std::vector<KeptEdit> before;
   AreaEdits copy = edits;
   Expect(Replayed(original, copy, &before) == text);
   Expect(before.size() == 257U);
   allocator.Refuse(false);
-  edits.Add(258, Edit(text, text.Size(), text.Size(), "z"));
+  edits.Add(258, EditOf(text, text.Size(), text.Size(), "z"));
   std::vector<KeptEdit> after;
   Expect(Replayed(original, edits, &after) == text);
   Expect(after.size() == 1U);

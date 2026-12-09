@@ -30,6 +30,7 @@ using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::LastSent;
 using solibre::toolkit::testing::StageOptions;
 
 // Files over a worker, started.
@@ -70,13 +71,7 @@ std::size_t Destroyed(const Rig &rig, std::uint32_t window) {
 
 // The `File` menu as the toolkit last sent it.
 std::optional<app::SetMenu> FileMenu(const Rig &rig) {
-  std::optional<app::SetMenu> last;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *set = std::get_if<app::SetMenu>(&message)) {
-      last = *set;
-    }
-  }
-  return last;
+  return LastSent<app::SetMenu>(rig);
 }
 
 // The id of the item of that title, which is 0 when the menu has none.

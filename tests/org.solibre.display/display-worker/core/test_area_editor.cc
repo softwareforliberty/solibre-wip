@@ -30,6 +30,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::display::AreaChange;
 using solibre::display::AreaEditor;
 using solibre::display::AreaLayout;
@@ -43,6 +44,7 @@ using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::RuleUnicode;
 using solibre::testing::Expect;
+// jscpd:ignore-end
 
 constexpr std::int64_t kMs = 1000;
 constexpr std::int64_t kSecond = 1000 * kMs;
@@ -161,6 +163,15 @@ class Rig {
   std::int64_t clock_ = 0;
 };
 
+// Presses the key, and checks that the caret is then at `caret`.
+void ExpectCaretAfterKey(Rig &rig, TextCommand key, std::size_t caret) {
+  (void)rig.Key(key);
+  Expect(rig.Caret() == caret);
+}
+
+// Whether the key made no edit.
+bool IsIgnored(Rig &rig, TextCommand key) { return !rig.Key(key).has_value(); }
+
 void TestTypedTextIsInsertedAtTheCaretAndTheCaretGoesAfterIt() {
   Rig rig("abc");
   rig.At(3);
@@ -269,17 +280,12 @@ void TestLeftAndRightMoveByGraphemesAndWordsAndStopAtTheEnds() {
   rig.At(5);
   Expect(!rig.Key(TextCommand::kLeft).has_value());
   Expect(rig.Caret() == 4);
-  (void)rig.Key(TextCommand::kRight);
-  Expect(rig.Caret() == 5);
-  (void)rig.Key(TextCommand::kWordLeft);
-  Expect(rig.Caret() == 4);
-  (void)rig.Key(TextCommand::kWordRight);
-  Expect(rig.Caret() == 7);
-  (void)rig.Key(TextCommand::kRight);
-  Expect(rig.Caret() == 7);
+  ExpectCaretAfterKey(rig, TextCommand::kRight, 5);
+  ExpectCaretAfterKey(rig, TextCommand::kWordLeft, 4);
+  ExpectCaretAfterKey(rig, TextCommand::kWordRight, 7);
+  ExpectCaretAfterKey(rig, TextCommand::kRight, 7);
   rig.At(0);
-  (void)rig.Key(TextCommand::kLeft);
-  Expect(rig.Caret() == 0);
+  ExpectCaretAfterKey(rig, TextCommand::kLeft, 0);
 }
 
 void TestShiftExtendsTheSelectionFromWhereItBegan() {
@@ -300,28 +306,22 @@ void TestAMoveWithoutShiftCollapsesASelectionToItsStartOrEnd() {
   (void)rig.Key(TextCommand::kLeft);
   Expect(rig.Caret() == 1 && !rig.Editor().Selection().has_value());
   rig.Select(1, 4);
-  (void)rig.Key(TextCommand::kLeft);
-  Expect(rig.Caret() == 1);
+  ExpectCaretAfterKey(rig, TextCommand::kLeft, 1);
   rig.Select(1, 4);
   (void)rig.Key(TextCommand::kRight);
   Expect(rig.Caret() == 4 && !rig.Editor().Selection().has_value());
   rig.Select(4, 1);
-  (void)rig.Key(TextCommand::kWordRight);
-  Expect(rig.Caret() == 4);
+  ExpectCaretAfterKey(rig, TextCommand::kWordRight, 4);
 }
 
 void TestHomeAndEndGoToTheEndsOfTheVisualLine() {
   Rig rig("aaaa bbbb cccc");
   rig.At(12);
-  (void)rig.Key(TextCommand::kLineStart);
-  Expect(rig.Caret() == 10);
-  (void)rig.Key(TextCommand::kLineEnd);
-  Expect(rig.Caret() == 14);
+  ExpectCaretAfterKey(rig, TextCommand::kLineStart, 10);
+  ExpectCaretAfterKey(rig, TextCommand::kLineEnd, 14);
   rig.At(5);
-  (void)rig.Key(TextCommand::kLineEnd);
-  Expect(rig.Caret() == 9);
-  (void)rig.Key(TextCommand::kLineStart);
-  Expect(rig.Caret() == 0);
+  ExpectCaretAfterKey(rig, TextCommand::kLineEnd, 9);
+  ExpectCaretAfterKey(rig, TextCommand::kLineStart, 0);
   (void)rig.Key(TextCommand::kLineEnd, true);
   Expect(rig.Selected(0, 9));
 }
@@ -329,8 +329,7 @@ void TestHomeAndEndGoToTheEndsOfTheVisualLine() {
 void TestSuperUpAndDownGoToTheEndsOfTheText() {
   Rig rig("ab\ncd\nef");
   rig.At(4);
-  (void)rig.Key(TextCommand::kTextStart);
-  Expect(rig.Caret() == 0);
+  ExpectCaretAfterKey(rig, TextCommand::kTextStart, 0);
   (void)rig.Key(TextCommand::kTextEnd, true);
   Expect(rig.Selected(0, 8));
 }
@@ -349,35 +348,26 @@ constexpr std::string_view kThreeLines = "abcdef\nab\nabcdef";
 void TestUpAndDownKeepTheHorizontalPlaceFromTheMoveBefore() {
   Rig rig(kThreeLines);
   rig.At(5);
-  (void)rig.Key(TextCommand::kDown);
-  Expect(rig.Caret() == 9);
-  (void)rig.Key(TextCommand::kDown);
-  Expect(rig.Caret() == 15);
-  (void)rig.Key(TextCommand::kUp);
-  Expect(rig.Caret() == 9);
-  (void)rig.Key(TextCommand::kUp);
-  Expect(rig.Caret() == 5);
+  ExpectCaretAfterKey(rig, TextCommand::kDown, 9);
+  ExpectCaretAfterKey(rig, TextCommand::kDown, 15);
+  ExpectCaretAfterKey(rig, TextCommand::kUp, 9);
+  ExpectCaretAfterKey(rig, TextCommand::kUp, 5);
 }
 
 void TestAnotherKeyEndsTheHorizontalPlace() {
   Rig rig(kThreeLines);
   rig.At(5);
-  (void)rig.Key(TextCommand::kDown);
-  Expect(rig.Caret() == 9);
-  (void)rig.Key(TextCommand::kLeft);
-  Expect(rig.Caret() == 8);
-  (void)rig.Key(TextCommand::kDown);
-  Expect(rig.Caret() == 11);
+  ExpectCaretAfterKey(rig, TextCommand::kDown, 9);
+  ExpectCaretAfterKey(rig, TextCommand::kLeft, 8);
+  ExpectCaretAfterKey(rig, TextCommand::kDown, 11);
 }
 
 void TestUpOnTheFirstLineGoesToTheStartAndDownOnTheLastToTheEnd() {
   Rig rig(kThreeLines);
   rig.At(3);
-  (void)rig.Key(TextCommand::kUp);
-  Expect(rig.Caret() == 0);
+  ExpectCaretAfterKey(rig, TextCommand::kUp, 0);
   rig.At(12);
-  (void)rig.Key(TextCommand::kDown);
-  Expect(rig.Caret() == 16);
+  ExpectCaretAfterKey(rig, TextCommand::kDown, 16);
   (void)rig.Key(TextCommand::kUp, true);
   Expect(rig.Selected(9, 16) && rig.Caret() == 9);
 }
@@ -389,8 +379,7 @@ void TestWithASelectionAndNoShiftUpMovesFromItsStartAndDownFromItsEnd() {
   // From byte 8, the second grapheme of "ab", at x 10.
   Expect(rig.Caret() == 1 && !rig.Editor().Selection().has_value());
   rig.Select(8, 12);
-  (void)rig.Key(TextCommand::kUp);
-  Expect(rig.Caret() == 1);
+  ExpectCaretAfterKey(rig, TextCommand::kUp, 1);
   rig.Select(0, 8);
   (void)rig.Key(TextCommand::kDown);
   // From byte 8, x 10, one line down: "abcdef" at x 10.
@@ -462,8 +451,8 @@ void TestUndoRestoresTheTextTheCaretAndTheSelection() {
 
 void TestWithNothingToUndoOrRedoTheKeyDoesNothing() {
   Rig rig("abc");
-  Expect(!rig.Key(TextCommand::kUndo).has_value());
-  Expect(!rig.Key(TextCommand::kRedo).has_value());
+  Expect(IsIgnored(rig, TextCommand::kUndo));
+  Expect(IsIgnored(rig, TextCommand::kRedo));
   Expect(rig.Text() == "abc");
 }
 

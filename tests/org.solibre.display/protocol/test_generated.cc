@@ -719,17 +719,34 @@ void TestAMemfdCountIsSixtyFourBitsUpToTwoToTheSixtyThreeMinusOne() {
   CHECK(ReaderIsClosed(write_end));
 }
 
+// Calls `check` with the chunk that a packet of tag 5 and no bytes decodes as.
+template <typename Check>
+void WithTheEmptyChunk(const Check &check) {
+  const auto decoded = proto::DecodeFromLeft(Packet(ChunkPacket(5, 0)));
+  const auto *chunk = Get<proto::Chunk>(decoded);
+  CHECK(chunk != nullptr);
+  if (chunk != nullptr) {
+    check(*chunk);
+  }
+}
+
+// Checks that `sent` is the packet of tag 5 and no bytes, with no descriptor.
+template <typename Sent>
+void CheckEncodedAsTheEmptyChunk(const Sent &sent) {
+  CHECK(sent.has_value());
+  if (sent.has_value()) {
+    CHECK(sent->bytes == ChunkPacket(5, 0));
+    CHECK(sent->fds.empty());
+  }
+}
+
 // Covers: text-editor R9, R10
 void TestAnOptionalMemfdWithNoBytesBringsNoDescriptor() {
-  const auto decoded = proto::DecodeFromLeft(Packet(ChunkPacket(5, 0)));
-
-  const auto *chunk = Get<proto::Chunk>(decoded);
-  if (chunk == nullptr) {
-    return;
-  }
-  CHECK(chunk->tag == 5);
-  CHECK(chunk->body.bytes == 0);
-  CHECK(!chunk->body.fd.Valid());
+  WithTheEmptyChunk([](const proto::Chunk &chunk) {
+    CHECK(chunk.tag == 5);
+    CHECK(chunk.body.bytes == 0);
+    CHECK(!chunk.body.fd.Valid());
+  });
 }
 
 // Covers: text-editor R9, R10
@@ -775,13 +792,7 @@ void TestAnOptionalMemfdWithBytesStillHasItsRange() {
 
 // Covers: text-editor R9, R10
 void TestAnOptionalMemfdWithNoBytesIsEncodedWithoutADescriptor() {
-  const auto sent = proto::Encode(proto::ChunkOut{5, {-1, 0}});
-
-  CHECK(sent.has_value());
-  if (sent.has_value()) {
-    CHECK(sent->bytes == ChunkPacket(5, 0));
-    CHECK(sent->fds.empty());
-  }
+  CheckEncodedAsTheEmptyChunk(proto::Encode(proto::ChunkOut{5, {-1, 0}}));
 }
 
 // Covers: text-editor R9, R10
@@ -810,19 +821,9 @@ void TestAnOptionalMemfdIsRefusedForADescriptorWithNoBytesOrNoDescriptor() {
 
 // Covers: text-editor R9, R10
 void TestABorrowedOptionalMemfdEncodesAsTheDecodedMessage() {
-  const auto decoded = proto::DecodeFromLeft(Packet(ChunkPacket(5, 0)));
-  const auto *chunk = Get<proto::Chunk>(decoded);
-  if (chunk == nullptr) {
-    return;
-  }
-
-  const auto sent = proto::Encode(proto::Borrow(*chunk));
-
-  CHECK(sent.has_value());
-  if (sent.has_value()) {
-    CHECK(sent->bytes == ChunkPacket(5, 0));
-    CHECK(sent->fds.empty());
-  }
+  WithTheEmptyChunk([](const proto::Chunk &chunk) {
+    CheckEncodedAsTheEmptyChunk(proto::Encode(proto::Borrow(chunk)));
+  });
 }
 
 }  // namespace

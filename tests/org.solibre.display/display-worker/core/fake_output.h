@@ -5,6 +5,7 @@
 
 #include <sys/mman.h>
 
+// jscpd:ignore-start (each test names the headers it uses)
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+// jscpd:ignore-end
 
 #include "../../drawing/fixtures.h"
 #include "core/app_outbox.h"

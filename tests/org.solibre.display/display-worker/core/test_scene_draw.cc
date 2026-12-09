@@ -738,13 +738,18 @@ void TestAFieldDrawsItsSelectionBehindItsTextAndItsCaretAfterIt() {
   Expect(caret.colour == LightToken(6));
 }
 
-void TestAFieldWithNoSelectionOrCaretDrawsNeither() {
-  ResolvedFrame frame = FrameWithAFieldInEdit();
+// How many things the frame draws once its first node has no selection and no
+// caret.
+std::size_t DrawnCountWithoutSelectionOrCaret(ResolvedFrame frame) {
   frame.nodes.at(0).selection.clear();
   frame.nodes.at(0).caret = {};
   DrawList list;
   DrawFrame(list, frame, Region(frame.content));
-  Expect(list.size() == 2);
+  return list.size();
+}
+
+void TestAFieldWithNoSelectionOrCaretDrawsNeither() {
+  Expect(DrawnCountWithoutSelectionOrCaret(FrameWithAFieldInEdit()) == 2);
 }
 
 // A text area of 100 by 40 at (20, 10) with a fill, two shown lines of one
@@ -801,11 +806,7 @@ void TestATextAreaDrawsItsBoxSelectionLinesAndCaretInThatOrder() {
 void TestATextAreaWithNoLinesSelectionOrCaretDrawsItsBoxAlone() {
   ResolvedFrame frame = FrameWithATextArea();
   frame.nodes.at(0).area_lines.clear();
-  frame.nodes.at(0).selection.clear();
-  frame.nodes.at(0).caret = {};
-  DrawList list;
-  DrawFrame(list, frame, Region(frame.content));
-  Expect(list.size() == 2);
+  Expect(DrawnCountWithoutSelectionOrCaret(frame) == 2);
 }
 
 }  // namespace

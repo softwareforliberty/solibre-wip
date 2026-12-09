@@ -59,6 +59,27 @@ std::optional<app::FromApp> NextFromApp(int worker_end) {
   return *std::move(message);
 }
 
+// The packet that has arrived at the worker's end, a failed check and none when
+// it has not.
+std::optional<Incoming> TheArrivedPacket(const Ends &ends) {
+  auto packet = Receive(ends.worker_end.Get(), app::kMaxSize, MSG_DONTWAIT);
+  Expect(packet.has_value());
+  if (!packet) {
+    return std::nullopt;
+  }
+  std::optional<Incoming> incoming = *std::move(packet);
+  Expect(incoming.has_value());
+  return incoming;
+}
+
+// The packet that has arrived at the worker's end, which has to carry one
+// descriptor.
+std::optional<Incoming> TheArrivedPacketWithOneDescriptor(const Ends &ends) {
+  auto incoming = TheArrivedPacket(ends);
+  Expect(incoming.has_value() && incoming->fds.size() == 1);
+  return incoming;
+}
+
 void TestAMessageArrivesAsOnePacketTheWorkerDecodes() {
   const Ends ends = MakeEnds();
   SocketTransport transport(ends.app_end.Get());
@@ -86,17 +107,10 @@ void TestASurfaceCarriesItsSealedPixelsByDescriptor() {
   surface.stride = 16;
 
   Expect(transport.Send(Message{surface}, &pixels));
-  auto packet = Receive(ends.worker_end.Get(), app::kMaxSize, MSG_DONTWAIT);
-  Expect(packet.has_value());
-  if (!packet) {
-    return;
-  }
-  std::optional<Incoming> incoming = *std::move(packet);
-  Expect(incoming.has_value());
+  auto incoming = TheArrivedPacketWithOneDescriptor(ends);
   if (!incoming) {
     return;
   }
-  Expect(incoming->fds.size() == 1);
   auto message = app::DecodeFromApp(*std::move(incoming));
   Expect(message.has_value());
   const auto *set = message ? std::get_if<app::SetSurface>(&*message) : nullptr;
@@ -118,17 +132,10 @@ void TestAnAreaTextCarriesItsSealedMemoryByDescriptor() {
   set.text = {-1, 64};
 
   Expect(transport.Send(Message{set}, &memory));
-  auto packet = Receive(ends.worker_end.Get(), app::kMaxSize, MSG_DONTWAIT);
-  Expect(packet.has_value());
-  if (!packet) {
-    return;
-  }
-  std::optional<Incoming> incoming = *std::move(packet);
-  Expect(incoming.has_value());
+  auto incoming = TheArrivedPacketWithOneDescriptor(ends);
   if (!incoming) {
     return;
   }
-  Expect(incoming->fds.size() == 1);
   auto message = app::DecodeFromApp(*std::move(incoming));
   const auto *got =
       message ? std::get_if<app::SetAreaText>(&*message) : nullptr;
@@ -145,13 +152,7 @@ void TestAnEmptyAreaTextCarriesNoDescriptor() {
   set.node = 2;
 
   Expect(transport.Send(Message{set}, nullptr));
-  auto packet = Receive(ends.worker_end.Get(), app::kMaxSize, MSG_DONTWAIT);
-  Expect(packet.has_value());
-  if (!packet) {
-    return;
-  }
-  std::optional<Incoming> incoming = *std::move(packet);
-  Expect(incoming.has_value());
+  auto incoming = TheArrivedPacket(ends);
   if (!incoming) {
     return;
   }

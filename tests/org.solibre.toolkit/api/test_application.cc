@@ -354,11 +354,7 @@ void TestOpensBeforeTheHandlerAreGivenAtOnceAndLaterOnesAsTheyCome() {
         [&heard](const std::string &path) { heard.push_back(path); });
   });
   std::vector<solibre::toolkit::testing::Batch> batches;
-  solibre::toolkit::detail::Received opens;
-  for (int each = 0; each < 9; ++each) {
-    opens.messages.emplace_back(app::Open{"/" + std::to_string(each)});
-  }
-  batches.emplace_back(std::move(opens));
+  batches.emplace_back(solibre::toolkit::testing::NumberedOpens(9));
   batches.emplace_back(Messages(app::Resized{1, 400, 500}));
   batches.emplace_back(Messages(app::Open{"/later"}));
 

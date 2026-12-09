@@ -22,6 +22,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "numbers.h"
 
 // The sizes, counts and bytes below are test data.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -31,6 +32,7 @@ namespace scene = solibre::display::scene;
 using scene::NoMemory;
 using scene::RopeAllocator;
 using scene::TextRope;
+using solibre::display::testing::Numbers;
 using solibre::testing::Expect;
 
 constexpr std::size_t kChunk = std::size_t{64} * 1024;
@@ -71,21 +73,6 @@ class CountingAllocator : public RopeAllocator {
   std::size_t fail_at_ = 0;
   std::size_t live_ = 0;
   std::size_t bytes_ = 0;
-};
-
-/// A deterministic source of numbers.
-class Numbers {
- public:
-  explicit Numbers(std::uint64_t seed) : state_(seed) {}
-  std::size_t Below(std::size_t limit) {
-    state_ ^= state_ << 13U;
-    state_ ^= state_ >> 7U;
-    state_ ^= state_ << 17U;
-    return static_cast<std::size_t>(state_ % limit);
-  }
-
- private:
-  std::uint64_t state_;
 };
 
 /// Text of about `size` bytes: words, accents, other scripts, blank lines and

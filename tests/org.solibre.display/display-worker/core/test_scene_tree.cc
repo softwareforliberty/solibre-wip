@@ -1375,12 +1375,18 @@ void TestATextAreaTakesTheCommonRulesAndParsesItsLook() {
   Expect(Says(trees, bad) != "ok");
 }
 
-// Covers: text-editor R4
-void TestAChangedTextAreaIsReportedLikeAField() {
+// Window 1, shown, holding the committed text area 5.
+SceneTrees WithAnArea() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
   Expect(Takes(trees, Area(5)));
   (void)trees.Commit();
+  return trees;
+}
+
+// Covers: text-editor R4
+void TestAChangedTextAreaIsReportedLikeAField() {
+  SceneTrees trees = WithAnArea();
   Expect(Takes(trees, Area(5)));
   Expect(trees.Commit().changed.empty());
   Expect(Takes(trees, Area(5, "mono", false)));
@@ -1442,15 +1448,6 @@ const AreaAnswer *AnswerOf(const CommitResult &result, std::uint32_t node) {
     }
   }
   return nullptr;
-}
-
-// Window 1, shown, holding the committed text area 5.
-SceneTrees WithAnArea() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kTextArea)));
-  Expect(Takes(trees, Area(5)));
-  (void)trees.Commit();
-  return trees;
 }
 
 // Covers: text-editor R10: the set is kept, and decided at the commit.

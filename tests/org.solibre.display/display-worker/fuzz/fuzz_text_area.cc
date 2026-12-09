@@ -18,6 +18,7 @@
 
 #include "../../drawing/fixtures.h"
 #include "../core/placed.h"
+#include "../core/shown_text.h"
 #include "core/keysyms.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
@@ -26,7 +27,6 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene/text_check.h"
-#include "scene/text_rope.h"
 #include "sys/unicode.h"
 
 namespace {
@@ -97,15 +97,6 @@ std::string TypedBy(std::uint32_t key, std::uint8_t pick) {
   return {};
 }
 
-// The text of a rope, joined.
-std::string Joined(const solibre::display::scene::TextRope &text) {
-  std::string joined;
-  text.ForEachChunk(0, text.Size(), [&joined](std::string_view piece) {
-    joined.append(piece);
-  });
-  return joined;
-}
-
 // The window, its area and the scene, driven the way the worker drives them.
 class Rig {
  public:
@@ -134,12 +125,8 @@ class Rig {
                        solibre::display::MappedText{keeper,
                                                     std::string_view(*keeper)})
                 .has_value());
-    (void)trees_.Commit();
-    scene_ = std::make_unique<solibre::display::WindowScene>(
-        kWindow, trees_.Committed(kWindow)->tree);
-    scene_->OnCommit(trees_.Committed(kWindow)->tree, {}, now_, styling_);
-    (void)scene_->Frame(now_, styling_);
-    scene_->OnFocus(true, now_);
+    scene_ = solibre::display::testing::ShownFocused(trees_, kWindow, now_,
+                                                     styling_);
     (void)scene_->Frame(now_, styling_);
   }
 
@@ -176,8 +163,8 @@ class Rig {
 
  private:
   void CheckState() const {
-    Require(
-        solibre::display::scene::IsText(Joined(trees_.Text(kWindow, kArea))));
+    Require(solibre::display::scene::IsText(
+        solibre::display::testing::Joined(trees_.Text(kWindow, kArea))));
     for (const auto &node : scene_->Shown().nodes) {
       for (const auto &line : node.area_lines) {
         Require(std::isfinite(line.origin.x) && std::isfinite(line.origin.y));

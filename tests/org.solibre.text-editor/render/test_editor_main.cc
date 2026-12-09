@@ -6,6 +6,7 @@
 // the Open window, and a quit that waits for the edited document.
 #include "editor_main.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
@@ -45,6 +46,7 @@ using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::Sent;
 using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
+// jscpd:ignore-end
 
 constexpr std::uint32_t kReturn = 0xff0d;
 const std::string kBundle = "/system/current/applications/text-editor.app";
@@ -298,15 +300,27 @@ void TestAnEditedDocumentIsTitledEdited() {
   Expect(TitleOf(rig, 1) == "Untitled" + kDash);
 }
 
-// Covers: text-editor R24: Save writes the text as it stands to the file,
-// replacing it, and the title loses ` — Edited`.
-void TestSaveWritesTheFileAndClearsEdited() {
-  Rig rig;
+// Opens notes.txt as `Hello`, shown with its text, and types a ! into it.
+void OpenNotesAndTypeBang(Rig &rig) {
   rig.files.Put(kNotes, "Hello\n");
   rig.Worker().Output().SayAreaText("Hello\n");
   Expect(rig.editor.Start(true));
   rig.Loop().Then([&rig] { Open(rig, kNotes); });
   rig.Loop().Then([&rig] { Type(rig, 1, "!"); });
+}
+
+// Checks that the files made exactly one save, of `path`, replacing or not.
+void ExpectOneSave(const Rig &rig, const std::string &path, bool replace) {
+  Expect(rig.files.saves.size() == 1);
+  Expect(!rig.files.saves.empty() && rig.files.saves[0].path == path &&
+         rig.files.saves[0].replace == replace);
+}
+
+// Covers: text-editor R24: Save writes the text as it stands to the file,
+// replacing it, and the title loses ` — Edited`.
+void TestSaveWritesTheFileAndClearsEdited() {
+  Rig rig;
+  OpenNotesAndTypeBang(rig);
   rig.Loop().Then([&rig] {
     Expect(TitleOf(rig, 1) == "notes.txt" + kDash);
     Pick(rig, "Save");
@@ -314,9 +328,7 @@ void TestSaveWritesTheFileAndClearsEdited() {
 
   rig.RunWithNothingRejected();
 
-  Expect(rig.files.saves.size() == 1);
-  Expect(!rig.files.saves.empty() && rig.files.saves[0].path == kNotes &&
-         rig.files.saves[0].replace);
+  ExpectOneSave(rig, kNotes, true);
   Expect(rig.files.saved_texts[kNotes] == "!Hello\n");
   Expect(TitleOf(rig, 1) == "notes.txt");
 }
@@ -325,12 +337,8 @@ void TestSaveWritesTheFileAndClearsEdited() {
 // document edited.
 void TestAFailedSaveShowsAnAlertAndLeavesTheDocumentEdited() {
   Rig rig;
-  rig.files.Put(kNotes, "Hello\n");
   rig.files.save_error = ENOSPC;
-  rig.Worker().Output().SayAreaText("Hello\n");
-  Expect(rig.editor.Start(true));
-  rig.Loop().Then([&rig] { Open(rig, kNotes); });
-  rig.Loop().Then([&rig] { Type(rig, 1, "!"); });
+  OpenNotesAndTypeBang(rig);
   rig.Loop().Then([&rig] { Pick(rig, "Save"); });
 
   rig.RunWithNothingRejected();
@@ -356,10 +364,7 @@ void TestSaveOnAnUntitledDocumentShowsTheSaveWindow() {
 
   rig.RunWithNothingRejected();
 
-  Expect(rig.files.saves.size() == 1);
-  Expect(!rig.files.saves.empty() &&
-         rig.files.saves[0].path == kHome + "/documents/Untitled.txt" &&
-         !rig.files.saves[0].replace);
+  ExpectOneSave(rig, kHome + "/documents/Untitled.txt", false);
   Expect(TitleOf(rig, 1) == "Untitled.txt");
 }
 

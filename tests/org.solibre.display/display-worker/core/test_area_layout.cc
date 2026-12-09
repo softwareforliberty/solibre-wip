@@ -40,6 +40,15 @@ using solibre::display::testing::RuleUnicode;
 using solibre::testing::Expect;
 // jscpd:ignore-end
 
+// The bytes handed to `shaper` so far.
+std::size_t BytesShaped(const FakeShaper &shaper) {
+  std::size_t bytes = 0;
+  for (const auto &call : shaper.RunCalls()) {
+    bytes += call.text.size();
+  }
+  return bytes;
+}
+
 // A layout over the fakes, 100 pixels wide.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that every case reads.
@@ -49,13 +58,7 @@ struct Fixture {
         area(layouter, unicode, kSampleBodyId, width) {}
 
   // The bytes handed to the shaper so far.
-  [[nodiscard]] std::size_t Shaped() const {
-    std::size_t bytes = 0;
-    for (const auto &call : shaper.RunCalls()) {
-      bytes += call.text.size();
-    }
-    return bytes;
-  }
+  [[nodiscard]] std::size_t Shaped() const { return BytesShaped(shaper); }
 
   FakeShaper shaper;
   RuleUnicode unicode;
@@ -162,16 +165,21 @@ void TestAtMost64ParagraphsBesidesTheShownAreKept() {
   Expect(f.area.LaidCount() >= AreaLayout::kExtraKept);
 }
 
+// Shows ten units at each of 180 offsets down the 200 paragraphs of `rope`.
+void ScrollThroughMostOf(Fixture &f, const TextRope &rope) {
+  for (std::size_t i = 0; i < 180; ++i) {
+    (void)f.area.LinesIn(
+        rope, f.area.ContentHeight(rope) * static_cast<double>(i) / 200, 10);
+  }
+}
+
 void TestDroppingParagraphsAboveTheShownTextReportsTheHeightItLost() {
   Fixture f;
   const TextRope rope = Rope(Repeated(200));
   // Each paragraph: 10 code points laid in one line of 16, estimated at
   // 16 * (1 + 10 / 10).
   const double correction = 16 - 16 * (1 + 1.0);
-  for (std::size_t i = 0; i < 180; ++i) {
-    (void)f.area.LinesIn(
-        rope, f.area.ContentHeight(rope) * static_cast<double>(i) / 200, 10);
-  }
+  ScrollThroughMostOf(f, rope);
   const std::size_t before = f.area.LaidCount();
   const AreaShown far =
       f.area.LinesIn(rope, f.area.ContentHeight(rope) * 0.9, 10);
@@ -183,10 +191,7 @@ void TestDroppingParagraphsAboveTheShownTextReportsTheHeightItLost() {
 void TestTheLinesShownAreInTheCoordinatesAfterTheDroppedHeightIsShifted() {
   Fixture f;
   const TextRope rope = Rope(Repeated(200));
-  for (std::size_t i = 0; i < 180; ++i) {
-    (void)f.area.LinesIn(
-        rope, f.area.ContentHeight(rope) * static_cast<double>(i) / 200, 10);
-  }
+  ScrollThroughMostOf(f, rope);
   const double offset = f.area.ContentHeight(rope) * 0.9;
   const AreaShown far = f.area.LinesIn(rope, offset, 10);
   Expect(far.shift != 0 && !far.lines.empty());
@@ -387,13 +392,7 @@ struct ScanFixture {
       : layouter(shaper, unicode, 1),
         area(layouter, unicode, kSampleBodyId, 100) {}
 
-  [[nodiscard]] std::size_t Shaped() const {
-    std::size_t bytes = 0;
-    for (const auto &call : shaper.RunCalls()) {
-      bytes += call.text.size();
-    }
-    return bytes;
-  }
+  [[nodiscard]] std::size_t Shaped() const { return BytesShaped(shaper); }
 
   FakeShaper shaper;
   ScanUnicode unicode;
@@ -516,12 +515,19 @@ void TestOnlyTheShownSpanOfAHugeParagraphIsLaidOut() {
   Expect(shown_a.lines.front().begin >= 8192);
 }
 
+// The text of 20000 bytes in one paragraph, laid at the start, the middle and
+// the end, so that three spans of it are kept.
+TextRope LaidInThreeSpans(ScanFixture &f) {
+  const TextRope text = Rope(Fill("aaaaaaa ", 20000));
+  (void)f.area.LinesIn(text, 0, 1);
+  (void)f.area.LinesIn(text, 0, 1, 10000);
+  (void)f.area.LinesIn(text, 0, 1, 19000);
+  return text;
+}
+
 void TestAnEditDropsTheSpansOfItsParagraphFromTheOneItTouches() {
   ScanFixture f;
-  const TextRope before = Rope(Fill("aaaaaaa ", 20000));
-  (void)f.area.LinesIn(before, 0, 1);
-  (void)f.area.LinesIn(before, 0, 1, 10000);
-  (void)f.area.LinesIn(before, 0, 1, 19000);
+  const TextRope before = LaidInThreeSpans(f);
   Expect(f.area.LaidCount() == 3);
   const TextRope after =
       Rope(Fill("aaaaaaa ", 10000) + "x" + Fill("aaaaaaa ", 10000));
@@ -709,10 +715,7 @@ void TestAnEditThatSplitsParagraphsKeepsTheOnesAfterIt() {
 
 void TestAnEditAtASpansStartForgetsTheSpanBeforeIt() {
   ScanFixture f;
-  const TextRope before = Rope(Fill("aaaaaaa ", 20000));
-  (void)f.area.LinesIn(before, 0, 1);
-  (void)f.area.LinesIn(before, 0, 1, 10000);
-  (void)f.area.LinesIn(before, 0, 1, 19000);
+  const TextRope before = LaidInThreeSpans(f);
   const TextRope after =
       Rope(Fill("aaaaaaa ", 8192) + "x" + Fill("aaaaaaa ", 20000 - 8192));
   (void)f.area.Edited(after, 8192, 8192, 1, 0);

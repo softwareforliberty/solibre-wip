@@ -10,7 +10,6 @@
 #include <optional>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "../../org.solibre.toolkit/loopback_platform.h"
@@ -28,6 +27,7 @@ using solibre::testing::Expect;
 using solibre::texteditor::EditorMenu;
 using solibre::texteditor::MenuState;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::LastSent;
 using solibre::toolkit::testing::StageOptions;
 
 const std::string kBundle = "/system/current/applications/text-editor.app";
@@ -57,13 +57,7 @@ struct Rig : JoinedRig {
 
 // The File menu as the toolkit last sent it.
 app::SetMenu FileMenu(const Rig &rig) {
-  app::SetMenu last;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *set = std::get_if<app::SetMenu>(&message)) {
-      last = *set;
-    }
-  }
-  return last;
+  return LastSent<app::SetMenu>(rig).value_or(app::SetMenu{});
 }
 
 std::optional<app::MenuItem> Item(const Rig &rig, const std::string &title) {

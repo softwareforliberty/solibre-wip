@@ -7,6 +7,7 @@
 // window's reference.
 #include "file_dialog.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -24,15 +25,13 @@
 #include "core/scene_tree.h"
 #include "drawing/geometry.h"
 #include "protocol/app.h"
-#include "protocol/worker.h"
-#include "solibre/toolkit/types.h"
+#include "window_rig.h"
 
 // The numbers are ids, sizes, times and keysyms.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 namespace app = solibre::display::protocol::app;
-namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
@@ -42,25 +41,32 @@ using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::texteditor::FileDialog;
+using solibre::texteditor::testing::ExpectCloseTellsTheOwnerOnceAfterward;
+using solibre::texteditor::testing::FillTheDisplayWithWindows;
+using solibre::texteditor::testing::GiveFocus;
+using solibre::texteditor::testing::kEscape;
+using solibre::texteditor::testing::kReturn;
+using solibre::texteditor::testing::kWindow;
+using solibre::texteditor::testing::PressCloseButton;
+using solibre::texteditor::testing::PressKey;
+using solibre::texteditor::testing::SettleAndKeepFrames;
+using solibre::texteditor::testing::TextEditorStage;
+using solibre::texteditor::testing::TheCreatedWindow;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;
 using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::Sent;
-using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
+// jscpd:ignore-end
 
-constexpr std::uint32_t kWindow = 1;
-constexpr std::uint32_t kReturn = 0xff0d;
-constexpr std::uint32_t kEscape = 0xff1b;
 constexpr std::uint64_t kSecondClick = 100000;
-const std::string kBundle = "/system/current/applications/text-editor.app";
 const std::string kIcons = "/system/current/applications/files.app";
 
 // A dialog over a worker and a fake home folder, and what it told its owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  Rig() : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}) {
+  Rig() : JoinedRig(TextEditorStage()) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
@@ -89,8 +95,7 @@ struct Rig : JoinedRig {
     };
     dialog = std::make_unique<FileDialog>(joined.application, folders, kHome,
                                           kIcons, std::move(handlers));
-    joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    Worker().KeepFrames();
+    SettleAndKeepFrames(*this);
   }
 
   FakeFolders folders;
@@ -142,21 +147,11 @@ void ClickOn(Rig &rig, const std::string &text, int count = 1) {
   const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
   const std::uint32_t node = TextNode(rig.Loop(), text);
   Expect(node != 0);
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+  GiveFocus(rig);
   Click(rig.Worker(), Placed(rig, layout, node), kWindow, 0);
   if (count == 2) {
     Click(rig.Worker(), Placed(rig, layout, node), kWindow, kSecondClick);
   }
-}
-
-void PressKey(Rig &rig, std::uint32_t keysym) {
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
-  Expect(rig.Worker()
-             .Core()
-             .OnCore(worker_if::Key{kWindow, keysym, "", true})
-             .has_value());
 }
 
 // The folder the list last read, which is the folder it begins in once the
@@ -174,12 +169,10 @@ void TestTheSaveWindowIsAsTheSpecSays() {
 
   rig.RunWithNothingRejected();
 
-  const auto creates = Sent<app::CreateWindow>(rig);
-  Expect(creates.size() == 1);
-  Expect(!creates.empty() && creates[0].title == "Save");
-  Expect(!creates.empty() && creates[0].width == 600 &&
-         creates[0].height == 440);
-  Expect(!creates.empty() && !creates[0].resizable);
+  const auto created = TheCreatedWindow(rig);
+  Expect(created.title == "Save");
+  Expect(created.width == 600 && created.height == 440);
+  Expect(!created.resizable);
   Expect(TextNode(rig.Loop(), "Save as:") != 0);
   const auto fields = Sent<app::SetField>(rig);
   Expect(!fields.empty() && fields.back().text == "notes.txt");
@@ -197,8 +190,8 @@ void TestTheOpenWindowHasNoNameRow() {
 
   rig.RunWithNothingRejected();
 
-  const auto creates = Sent<app::CreateWindow>(rig);
-  Expect(creates.size() == 1 && creates[0].title == "Open");
+  const auto created = TheCreatedWindow(rig);
+  Expect(created.title == "Open");
   Expect(TextNode(rig.Loop(), "Save as:") == 0);
   Expect(Sent<app::SetField>(rig).empty());
   Expect(ButtonWith(rig.Loop(), "Cancel") != 0);
@@ -346,9 +339,7 @@ void TestCancelEscapeAndTheCloseButtonTellTheOwner() {
   Expect(rig.dialog->OpenSave("a.txt", "", ""));
   rig.Loop().Then([&rig] { ClickOn(rig, "Cancel"); });
   rig.Loop().Then([&rig] { PressKey(rig, kEscape); });
-  rig.Loop().Then([&rig] {
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
-  });
+  rig.Loop().Then([&rig] { PressCloseButton(rig); });
   rig.Loop().Then([&rig] {
     Expect(rig.escaped == 3);
     Expect(Sent<app::DestroyWindow>(rig).empty());
@@ -362,15 +353,7 @@ void TestCancelEscapeAndTheCloseButtonTellTheOwner() {
 void TestClosingTellsTheOwnerOnce() {
   Rig rig;
   Expect(rig.dialog->OpenOpen("", ""));
-  rig.Loop().Then([&rig] {
-    rig.dialog->Close();
-    Expect(rig.closed == 0);
-  });
-  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
-
-  rig.RunWithNothingRejected();
-
-  Expect(Sent<app::DestroyWindow>(rig).size() == 1);
+  ExpectCloseTellsTheOwnerOnceAfterward(rig, [&rig] { rig.dialog->Close(); });
 }
 
 // Covers: text-editor R25: the owner may destroy the dialog when it is told the
@@ -390,11 +373,7 @@ void TestTheOwnerMayDestroyTheDialogWhenToldItClosed() {
 // Covers: text-editor R25: a display that refuses the window leaves none.
 void TestADisplayThatRefusesTheWindowLeavesNone() {
   Rig rig;
-  const solibre::toolkit::Size small{64, 64};
-  for (int made = 0; made < 256; ++made) {
-    Expect(rig.joined.application.CreateWindow("w", small, small, true)
-               .has_value());
-  }
+  FillTheDisplayWithWindows(rig);
 
   Expect(!rig.dialog->OpenSave("a.txt", "", ""));
 }

@@ -6,6 +6,7 @@
 // and the Save changes and Not text alerts matching their reference.
 #include "alert_window.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -21,15 +22,13 @@
 #include "core/editor_state.h"
 #include "core/layout.h"
 #include "protocol/app.h"
-#include "protocol/worker.h"
-#include "solibre/toolkit/types.h"
+#include "window_rig.h"
 
 // The numbers are ids, sizes and keysyms.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 namespace app = solibre::display::protocol::app;
-namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::SizeD;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
@@ -37,18 +36,24 @@ using solibre::testing::Expect;
 using solibre::texteditor::AlertKind;
 using solibre::texteditor::AlertWindow;
 using solibre::texteditor::Button;
+using solibre::texteditor::testing::ExpectCloseTellsTheOwnerOnceAfterward;
+using solibre::texteditor::testing::FillTheDisplayWithWindows;
+using solibre::texteditor::testing::kEscape;
+using solibre::texteditor::testing::kReturn;
+using solibre::texteditor::testing::kWindow;
+using solibre::texteditor::testing::PressCloseButton;
+using solibre::texteditor::testing::PressKey;
+using solibre::texteditor::testing::SettleAndKeepFrames;
+using solibre::texteditor::testing::TextEditorStage;
+using solibre::texteditor::testing::TheCreatedWindow;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;
 using solibre::toolkit::testing::FocusAndClick;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::Sent;
-using solibre::toolkit::testing::StageOptions;
 using solibre::toolkit::testing::TextNode;
+// jscpd:ignore-end
 
-constexpr std::uint32_t kWindow = 1;
-constexpr std::uint32_t kReturn = 0xff0d;
-constexpr std::uint32_t kEscape = 0xff1b;
-const std::string kBundle = "/system/current/applications/text-editor.app";
 const std::string kOpenQuote = "\xE2\x80\x9C";
 const std::string kCloseQuote = "\xE2\x80\x9D";
 
@@ -56,15 +61,14 @@ const std::string kCloseQuote = "\xE2\x80\x9D";
 // closes.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  Rig() : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}) {
+  Rig() : JoinedRig(TextEditorStage()) {
     AlertWindow::Handlers handlers;
     handlers.on_pressed = [this](Button button) { pressed.push_back(button); };
     handlers.on_escaped = [this] { ++escaped; };
     handlers.on_closed = [this] { ++closed; };
     alert =
         std::make_unique<AlertWindow>(joined.application, std::move(handlers));
-    joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    Worker().KeepFrames();
+    SettleAndKeepFrames(*this);
   }
 
   std::unique_ptr<AlertWindow> alert;
@@ -76,15 +80,6 @@ struct Rig : JoinedRig {
 
 std::string Quoted(const std::string &name) {
   return kOpenQuote + name + kCloseQuote;
-}
-
-void Press(Rig &rig, std::uint32_t keysym) {
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
-  Expect(rig.Worker()
-             .Core()
-             .OnCore(worker_if::Key{kWindow, keysym, "", true})
-             .has_value());
 }
 
 // Clicks the button holding `text`.
@@ -154,12 +149,10 @@ void TestTheWindowIsAsTheSpecSays() {
 
   rig.RunWithNothingRejected();
 
-  const auto creates = Sent<app::CreateWindow>(rig);
-  Expect(creates.size() == 1);
-  Expect(!creates.empty() && creates[0].title == "Text Editor");
-  Expect(!creates.empty() && creates[0].width == 420 &&
-         creates[0].height == 160);
-  Expect(!creates.empty() && !creates[0].resizable);
+  const auto created = TheCreatedWindow(rig);
+  Expect(created.title == "Text Editor");
+  Expect(created.width == 420 && created.height == 160);
+  Expect(!created.resizable);
 }
 
 // Covers: text-editor R27, Alerts: each alert says its text and has its
@@ -203,7 +196,7 @@ void TestEnterPressesTheLastButton() {
   for (const Case &each : Cases()) {
     Rig rig;
     Expect(rig.alert->Open(each.kind, "notes.txt", each.error));
-    rig.Loop().Then([&rig] { Press(rig, kReturn); });
+    rig.Loop().Then([&rig] { PressKey(rig, kReturn); });
 
     rig.RunWithNothingRejected();
 
@@ -216,7 +209,7 @@ void TestEnterPressesTheLastButton() {
 void TestEscapeTellsTheOwnerAndLeavesTheAlert() {
   Rig rig;
   Expect(rig.alert->Open(AlertKind::kSaveChanges, "notes.txt", 0));
-  rig.Loop().Then([&rig] { Press(rig, kEscape); });
+  rig.Loop().Then([&rig] { PressKey(rig, kEscape); });
   rig.Loop().Then([&rig] {
     Expect(rig.escaped == 1);
     Expect(rig.pressed.empty());
@@ -230,9 +223,7 @@ void TestEscapeTellsTheOwnerAndLeavesTheAlert() {
 void TestTheCloseButtonIsEscape() {
   Rig rig;
   Expect(rig.alert->Open(AlertKind::kReplace, "notes.txt", 0));
-  rig.Loop().Then([&rig] {
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
-  });
+  rig.Loop().Then([&rig] { PressCloseButton(rig); });
   rig.Loop().Then([&rig] {
     Expect(rig.escaped == 1);
     Expect(Sent<app::DestroyWindow>(rig).empty());
@@ -246,16 +237,7 @@ void TestTheCloseButtonIsEscape() {
 void TestClosingTheAlertTellsTheOwnerOnce() {
   Rig rig;
   Expect(rig.alert->Open(AlertKind::kNotText, "notes.txt", 0));
-  rig.Loop().Then([&rig] {
-    rig.alert->Close();
-    Expect(rig.closed == 0);
-  });
-  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
-
-  rig.RunWithNothingRejected();
-
-  Expect(rig.closed == 1);
-  Expect(Sent<app::DestroyWindow>(rig).size() == 1);
+  ExpectCloseTellsTheOwnerOnceAfterward(rig, [&rig] { rig.alert->Close(); });
 }
 
 // Covers: text-editor R27: an alert its owner has destroyed runs no handler,
@@ -265,8 +247,8 @@ void TestADestroyedAlertRunsNoHandler() {
   Expect(rig.alert->Open(AlertKind::kReplace, "notes.txt", 0));
   rig.Loop().Then([&rig] {
     rig.alert.reset();
-    Press(rig, kReturn);
-    Press(rig, kEscape);
+    PressKey(rig, kReturn);
+    PressKey(rig, kEscape);
   });
 
   rig.RunWithNothingRejected();
@@ -279,11 +261,7 @@ void TestADestroyedAlertRunsNoHandler() {
 // Covers: text-editor R27: a display that refuses the window leaves none.
 void TestADisplayThatRefusesTheWindowLeavesNone() {
   Rig rig;
-  const solibre::toolkit::Size small{64, 64};
-  for (int made = 0; made < 256; ++made) {
-    Expect(rig.joined.application.CreateWindow("w", small, small, true)
-               .has_value());
-  }
+  FillTheDisplayWithWindows(rig);
 
   Expect(!rig.alert->Open(AlertKind::kNotText, "notes.txt", 0));
 }

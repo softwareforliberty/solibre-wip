@@ -170,11 +170,26 @@ void TestOnlyTheNewestSetOfATurnIsSent() {
   Expect(sent.size() == 1 && sent.at(0).text.bytes == 10);
 }
 
+// The text area of the harness's window, which keeps the refusals it is told
+// of in `refused`.
+TextArea &AreaKeepingRefusals(Harness &harness,
+                              std::vector<AreaRefusal> &refused) {
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  area.OnRefused([&refused](AreaRefusal reason) { refused.push_back(reason); });
+  return area;
+}
+
+// Sets `first` at once, and posts a set of `second` that has to wait while the
+// first is not answered.
+void SetFirstAndPostSecond(Harness &harness, TextArea &area) {
+  Expect(area.SetText("first").has_value());
+  harness.App().Post([&area] { Expect(area.SetText("second").has_value()); });
+}
+
 void TestASetWaitsWhileAnEarlierOneIsNotAnswered() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
-  Expect(area.SetText("first").has_value());
-  harness.App().Post([&area] { Expect(area.SetText("second").has_value()); });
+  SetFirstAndPostSecond(harness, area);
 
   Expect(harness.Run() == 1);
 
@@ -241,9 +256,8 @@ void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
 
 void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
   Harness harness;
-  auto &area = ContentOf<TextArea>(harness, harness.App());
   std::vector<AreaRefusal> refused;
-  area.OnRefused([&refused](AreaRefusal reason) { refused.push_back(reason); });
+  auto &area = AreaKeepingRefusals(harness, refused);
   Expect(area.SetText("never held").has_value());
 
   Expect(harness.Run({Messages(Edited(1, 0, 0, "mine")),
@@ -256,9 +270,8 @@ void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
 
 void TestAMemoryRefusalIsNoMemory() {
   Harness harness;
-  auto &area = ContentOf<TextArea>(harness, harness.App());
   std::vector<AreaRefusal> refused;
-  area.OnRefused([&refused](AreaRefusal reason) { refused.push_back(reason); });
+  auto &area = AreaKeepingRefusals(harness, refused);
   Expect(area.SetText("too big").has_value());
 
   Expect(harness.Run({Messages(
@@ -270,8 +283,7 @@ void TestAMemoryRefusalIsNoMemory() {
 void TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
-  Expect(area.SetText("first").has_value());
-  harness.App().Post([&area] { Expect(area.SetText("second").has_value()); });
+  SetFirstAndPostSecond(harness, area);
 
   Expect(harness.Run({Messages(Edited(7, 0, 0, "typed")),
                       Messages(app::AreaSet{1, 1})}) == 1);

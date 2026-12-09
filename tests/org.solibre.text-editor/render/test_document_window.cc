@@ -6,6 +6,7 @@
 // and the edited window matching its reference.
 #include "document_window.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -20,7 +21,7 @@
 #include "../../support/cxx/expect.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "solibre/toolkit/types.h"
+#include "window_rig.h"
 
 // The numbers are ids, sizes and keysyms.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -31,18 +32,24 @@ namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::testing::MatchesReference;
 using solibre::testing::Expect;
 using solibre::texteditor::DocumentWindow;
+using solibre::texteditor::testing::ExpectCloseTellsTheOwnerOnceAfterward;
+using solibre::texteditor::testing::FillTheDisplayWithWindows;
+using solibre::texteditor::testing::GiveFocus;
+using solibre::texteditor::testing::kWindow;
+using solibre::texteditor::testing::PressCloseButton;
+using solibre::texteditor::testing::SettleAndKeepFrames;
+using solibre::texteditor::testing::TextEditorStage;
+using solibre::texteditor::testing::TheCreatedWindow;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::Sent;
-using solibre::toolkit::testing::StageOptions;
+// jscpd:ignore-end
 
-constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kBackspace = 0xff08;
-const std::string kBundle = "/system/current/applications/text-editor.app";
 
 // A document window over a worker, and what it told its owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  Rig() : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}) {
+  Rig() : JoinedRig(TextEditorStage()) {
     DocumentWindow::Handlers handlers;
     handlers.on_close_asked = [this] { ++close_asked; };
     handlers.on_focused = [this] { ++focused; };
@@ -51,8 +58,7 @@ struct Rig : JoinedRig {
     handlers.on_closed = [this] { ++closed; };
     window = std::make_unique<DocumentWindow>(joined.application,
                                               std::move(handlers));
-    joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    Worker().KeepFrames();
+    SettleAndKeepFrames(*this);
   }
 
   std::unique_ptr<DocumentWindow> window;
@@ -70,11 +76,6 @@ DocumentWindow::Opened OpenWith(Rig &rig, const std::string &title,
                                 const std::string &text) {
   rig.Worker().Output().SayAreaText(text);
   return rig.window->Open(title, text);
-}
-
-void GiveFocus(Rig &rig) {
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
 }
 
 void Type(Rig &rig, std::uint32_t keysym, const std::string &text) {
@@ -101,6 +102,13 @@ std::size_t FirstOf(const Rig &rig) {
   return sent.size();
 }
 
+// Opens the window on `one`, focuses it and types an x into it.
+void OpenFocusedAndTypeX(Rig &rig) {
+  Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kOpened);
+  rig.Loop().Then([&rig] { GiveFocus(rig); });
+  rig.Loop().Then([&rig] { Type(rig, 0x78, "x"); });
+}
+
 // Covers: text-editor R20, Document window: 640 by 480, least 320 by 200,
 // resizable, titled as it is told.
 void TestTheWindowIsAsTheSpecSaysAndTitled() {
@@ -110,14 +118,11 @@ void TestTheWindowIsAsTheSpecSaysAndTitled() {
 
   rig.RunWithNothingRejected();
 
-  const auto creates = Sent<app::CreateWindow>(rig);
-  Expect(creates.size() == 1);
-  Expect(!creates.empty() && creates[0].title == "notes.txt");
-  Expect(!creates.empty() && creates[0].width == 640 &&
-         creates[0].height == 480);
-  Expect(!creates.empty() && creates[0].min_width == 320 &&
-         creates[0].min_height == 200);
-  Expect(!creates.empty() && creates[0].resizable);
+  const auto created = TheCreatedWindow(rig);
+  Expect(created.title == "notes.txt");
+  Expect(created.width == 640 && created.height == 480);
+  Expect(created.min_width == 320 && created.min_height == 200);
+  Expect(created.resizable);
 }
 
 // Covers: text-editor R22: the text is set in the window's first transaction,
@@ -140,9 +145,7 @@ void TestTheTextIsSetBeforeTheFirstCommitAndTheAreaHoldsIt() {
 // the window is shown, so a typed key edits it, and the owner is told.
 void TestTheAreaIsFocusedAndAnEditIsToldToTheOwner() {
   Rig rig;
-  Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kOpened);
-  rig.Loop().Then([&rig] { GiveFocus(rig); });
-  rig.Loop().Then([&rig] { Type(rig, 0x78, "x"); });
+  OpenFocusedAndTypeX(rig);
 
   rig.RunWithNothingRejected();
 
@@ -155,9 +158,7 @@ void TestTheAreaIsFocusedAndAnEditIsToldToTheOwner() {
 // compared with, so editing back to it is not an edit.
 void TestEditingBackToTheSavedTextIsNotEdited() {
   Rig rig;
-  Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kOpened);
-  rig.Loop().Then([&rig] { GiveFocus(rig); });
-  rig.Loop().Then([&rig] { Type(rig, 0x78, "x"); });
+  OpenFocusedAndTypeX(rig);
   rig.Loop().Then([&rig] { rig.window->Saved(rig.window->Text()); });
   rig.Loop().Then([&rig] { Type(rig, 0x79, "y"); });
   rig.Loop().Then([&rig] { Type(rig, kBackspace, ""); });
@@ -172,9 +173,7 @@ void TestEditingBackToTheSavedTextIsNotEdited() {
 void TestTheCloseButtonLeavesTheWindowToItsOwner() {
   Rig rig;
   Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kOpened);
-  rig.Loop().Then([&rig] {
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{kWindow}).has_value());
-  });
+  rig.Loop().Then([&rig] { PressCloseButton(rig); });
   rig.Loop().Then([&rig] {
     Expect(rig.close_asked == 1);
     Expect(rig.closed == 0);
@@ -189,16 +188,7 @@ void TestTheCloseButtonLeavesTheWindowToItsOwner() {
 void TestClosingTheWindowTellsTheOwnerOnceAfterward() {
   Rig rig;
   Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kOpened);
-  rig.Loop().Then([&rig] {
-    rig.window->Close();
-    Expect(rig.closed == 0);
-  });
-  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
-
-  rig.RunWithNothingRejected();
-
-  Expect(rig.closed == 1);
-  Expect(Sent<app::DestroyWindow>(rig).size() == 1);
+  ExpectCloseTellsTheOwnerOnceAfterward(rig, [&rig] { rig.window->Close(); });
 }
 
 // Covers: text-editor R20: the title follows what the owner says.
@@ -221,11 +211,7 @@ void TestTheTitleFollowsTheOwner() {
 // Covers: text-editor R22: a display that refuses the window leaves nothing.
 void TestADisplayThatRefusesTheWindowLeavesNothing() {
   Rig rig;
-  const solibre::toolkit::Size small{64, 64};
-  for (int made = 0; made < 256; ++made) {
-    Expect(rig.joined.application.CreateWindow("w", small, small, true)
-               .has_value());
-  }
+  FillTheDisplayWithWindows(rig);
 
   Expect(OpenWith(rig, "t", "one") == DocumentWindow::Opened::kNoWindow);
 }

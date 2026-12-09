@@ -74,12 +74,12 @@ struct Fixture {
 
 // One window with no events, which the dispatch addresses.
 struct Bare {
+  std::set<std::uint32_t> closing;
+  FakeTextMemory memory;
   PendingChanges pending;
   WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
                     nullptr, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
-  std::set<std::uint32_t> closing;
-  FakeTextMemory memory;
   Dispatch dispatch{windows, closing, memory};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)

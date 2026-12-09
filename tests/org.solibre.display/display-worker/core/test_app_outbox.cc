@@ -23,6 +23,7 @@
 #include "fake_output.h"
 #include "protocol/app.h"
 #include "scene/text_rope.h"
+#include "shown_text.h"
 
 // The numbers are the cases' ids, serials and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -31,6 +32,7 @@ namespace {
 using solibre::display::AppOutbox;
 using solibre::display::AreaChange;
 using solibre::display::scene::TextRope;
+using solibre::display::testing::EditOf;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
@@ -287,12 +289,6 @@ void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
 
 // ----- A text area's edits and answers (text-editor R9, R15, R24).
 
-TextRope RopeOf(std::string_view text) {
-  auto made = TextRope::FromBytes(text);
-  Expect(made.has_value());
-  return made.value_or(TextRope());
-}
-
 // The text an area holds as the cases edit it, which an edit replaces.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Area {
@@ -300,11 +296,7 @@ struct Area {
 
   // The edit that puts `put` over `[start, end)` of the text.
   AreaChange Edit(std::size_t start, std::size_t end, std::string_view put) {
-    const auto after = text.Replace(start, end, put);
-    Expect(after.has_value());
-    AreaChange change{start, end, RopeOf(put), after.value_or(text)};
-    text = change.text;
-    return change;
+    return EditOf(text, start, end, put);
   }
   // The edit that puts `put` at the end.
   AreaChange Append(std::string_view put) {

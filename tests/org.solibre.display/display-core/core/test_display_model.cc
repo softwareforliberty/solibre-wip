@@ -2828,6 +2828,21 @@ WindowKey OpenOf(Rig &rig, const Connected &app, std::uint32_t window) {
   return WindowKey{app.app, window};
 }
 
+// The world of two apps and the desktop, and the first and second app's
+// window 1.
+struct TwoAppsWithAWindowEach {
+  World world;
+  WindowKey first;
+  WindowKey second;
+};
+
+TwoAppsWithAWindowEach StartTwoAppsWithAWindowEach(Rig &rig) {
+  World world = StartWorld(rig, 2);
+  const WindowKey first = OpenOf(rig, world.apps.at(0), 1);
+  const WindowKey second = OpenOf(rig, world.apps.at(1), 1);
+  return {std::move(world), first, second};
+}
+
 // The desktop opens a menu window `window`, and it takes the keyboard.
 WindowKey OpenMenu(Rig &rig, const World &world, std::uint32_t window) {
   OpenDesktopWindow(rig, world.desktop.worker, window,
@@ -3384,9 +3399,7 @@ void TestABadOpenDocumentIsAProtocolError() {
 // window above the others and focuses it.
 void TestAnAppsRaiseWindowRaisesAndFocusesItsOwnNormalWindow() {
   Rig rig;
-  const World world = StartWorld(rig, 2);
-  const WindowKey first = OpenOf(rig, world.apps.at(0), 1);
-  const WindowKey second = OpenOf(rig, world.apps.at(1), 1);
+  const auto [world, first, second] = StartTwoAppsWithAWindowEach(rig);
   CHECK(rig.model.Windows().Focused() == std::optional(second));
   rig.model.OnWorker(world.apps.at(0).worker, worker::RaiseWindow{1}, 0);
   CHECK(rig.model.Windows().Focused() == std::optional(first));
@@ -3461,9 +3474,7 @@ void TestTheDesktopsRaiseWindowRaisesAndFocusesItsNormalWindow() {
 // that raises nothing.
 void TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError() {
   Rig rig;
-  const World world = StartWorld(rig, 2);
-  const WindowKey first = OpenOf(rig, world.apps.at(0), 1);
-  const WindowKey second = OpenOf(rig, world.apps.at(1), 1);
+  const auto [world, first, second] = StartTwoAppsWithAWindowEach(rig);
   rig.model.OnWorker(world.desktop.worker, worker::RaiseWindow{1}, 0);
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.printed.at(0).find("not one of its normal windows") !=

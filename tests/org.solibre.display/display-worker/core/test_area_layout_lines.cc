@@ -26,6 +26,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::display::AreaLayout;
 using solibre::display::AreaLayoutLines;
 using solibre::display::TextLayouter;
@@ -34,6 +35,7 @@ using solibre::display::testing::FakeShaper;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::RuleUnicode;
 using solibre::testing::Expect;
+// jscpd:ignore-end
 
 using Range = std::pair<std::size_t, std::size_t>;
 

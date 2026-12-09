@@ -4,43 +4,31 @@
 // window it opens, and the status, as the demo's run is tested.
 #include "run_files.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <string>
-#include <vector>
 
-#include "../../org.solibre.toolkit/api/harness.h"
-#include "../../org.solibre.toolkit/fake_platform.h"
+#include "../../org.solibre.toolkit/api/run_cases.h"
 #include "../../support/check.h"
-#include "../../support/cxx/expect.h"
 #include "fakes.h"
-#include "protocol/app.h"
 #include "solibre/toolkit/application.h"
-#include "solibre/toolkit/types.h"
 
 namespace {
 
-// A window of the least size, so 256 of them are well within the display's
-// device pixels.
-constexpr solibre::toolkit::Size kSmall{64, 64};
-
-namespace app = solibre::display::protocol::app;
 using solibre::files::RunFiles;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
-using solibre::testing::Expect;
 using solibre::toolkit::Application;
-using solibre::toolkit::testing::Failed;
-using solibre::toolkit::testing::Handshake;
-using solibre::toolkit::testing::Harness;
-using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::
+    ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;
+using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
+using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
+using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
+using solibre::toolkit::testing::RunOutcome;
+// jscpd:ignore-end
 
-struct Outcome {
-  int status = 0;
-  std::vector<std::string> lines;
-};
-
-Outcome RunTheFiles(Application &application) {
+RunOutcome RunTheFiles(Application &application) {
   FakeFolders folders;
-  Outcome outcome;
+  RunOutcome outcome;
   outcome.status = RunFiles(
       application, folders, kHome,
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
@@ -50,59 +38,30 @@ Outcome RunTheFiles(Application &application) {
 // Covers: desktop R52, Messages: with no display to connect to Files says so
 // and exits 1.
 void TestFilesSaysWhenThereIsNoDisplayToConnectTo() {
-  Application application;
-
-  const Outcome outcome = RunTheFiles(application);
-
-  Expect(outcome.status == 1);
-  Expect(outcome.lines ==
-         std::vector<std::string>{"files: cannot connect to the display"});
+  ExpectSaysWhenThereIsNoDisplay(RunTheFiles,
+                                 "files: cannot connect to the display");
 }
 
 // Covers: desktop R52, Messages: a window the toolkit refuses is said, and
 // Files exits 1.
 void TestFilesSaysWhenItCannotMakeTheWindow() {
-  Harness harness;
-  // A connection holds at most 256 windows, so Files' is the 257th.
-  constexpr int kWindowsAlreadyMade = 256;
-  for (int window = 0; window < kWindowsAlreadyMade; ++window) {
-    (void)harness.MakeWindow(kSmall, kSmall);
-  }
-
-  const Outcome outcome = RunTheFiles(harness.App());
-
-  Expect(outcome.status == 1);
-  Expect(outcome.lines ==
-         std::vector<std::string>{"files: cannot make the window"});
+  ExpectSaysWhenItCannotMakeTheWindow(RunTheFiles,
+                                      "files: cannot make the window");
 }
 
 // Covers: desktop R52, Messages: a connection that failed has its cause said
 // after `Run`, with the status 1.
 void TestFilesSaysWhyTheConnectionFailed() {
-  Harness harness;
-  harness.Script({Failed("cannot receive: errno 5")});
-
-  const Outcome outcome = RunTheFiles(harness.App());
-
-  Expect(outcome.status == 1);
-  Expect(outcome.lines ==
-         std::vector<std::string>{"files: cannot receive: errno 5"});
+  ExpectSaysWhyTheConnectionFailed(RunTheFiles,
+                                   "files: cannot receive: errno 5");
 }
 
 // Covers: desktop R53, Messages: a connection that ends in order exits 1 with
 // no cause and says nothing, after Files has opened its window on the home
 // folder.
 void TestFilesOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder() {
-  Harness ended;
-  ended.Platform().script.push_back(Handshake());
-
-  const Outcome outcome = RunTheFiles(ended.App());
-
-  Expect(outcome.status == 1);
-  Expect(outcome.lines.empty());
-  const auto creates = SentOf<app::CreateWindow>(ended.Platform());
-  Expect(creates.size() == 1);
-  Expect(!creates.empty() && creates.front().title == "Home");
+  ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder(RunTheFiles,
+                                                                 "Home");
 }
 
 }  // namespace

@@ -765,6 +765,19 @@ no_steps() {
     "${work}/output.log"
 }
 
+# Edits the SVG, and checks that the next build rasterises its two rasters and
+# makes no image, and the build after that runs no rasterising.
+edited_svg_rerasterises_its_two_rasters_alone() {
+  touch "$1"
+  run build
+  [[ "$(grep -c '^rsvg-convert ' <<<"${output}")" -eq 2 ]]
+  [[ "$(grep -c 'tools.icongen' <<<"${output}")" -eq 2 ]]
+  [[ "${output}" != *mkfs.erofs* ]]
+
+  run build
+  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+}
+
 @test "a build with nothing changed runs none of the build steps" {
   run build
 
@@ -1677,14 +1690,7 @@ sysroot=build/obj/toolchain/sysroot
   run build
   [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
 
-  touch src/org.solibre.demo/icons/demo.svg
-  run build
-  [[ "$(grep -c '^rsvg-convert ' <<<"${output}")" -eq 2 ]]
-  [[ "$(grep -c 'tools.icongen' <<<"${output}")" -eq 2 ]]
-  [[ "${output}" != *mkfs.erofs* ]]
-
-  run build
-  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+  edited_svg_rerasterises_its_two_rasters_alone src/org.solibre.demo/icons/demo.svg
 }
 
 # Covers: text-editor R32
@@ -1697,14 +1703,7 @@ sysroot=build/obj/toolchain/sysroot
   [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
   no_steps
 
-  touch src/org.solibre.text-editor/icons/text-editor.svg
-  run build
-  [[ "$(grep -c '^rsvg-convert ' <<<"${output}")" -eq 2 ]]
-  [[ "$(grep -c 'tools.icongen' <<<"${output}")" -eq 2 ]]
-  [[ "${output}" != *mkfs.erofs* ]]
-
-  run build
-  [[ "${output}" != *rsvg-convert* && "${output}" != *tools.icongen* ]]
+  edited_svg_rerasterises_its_two_rasters_alone src/org.solibre.text-editor/icons/text-editor.svg
   no_steps
 }
 

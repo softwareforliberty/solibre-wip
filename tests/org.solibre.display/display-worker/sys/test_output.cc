@@ -76,9 +76,10 @@ struct Rig {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-// A sealed text memfd as the core sends the theme.
-worker::Memfd TextOf(const std::string &text, bool write_sealed) {
-  worker::Memfd memfd;
+// A memfd of either side holding `text`, sealed against writing when asked.
+template <typename Memfd>
+Memfd MemfdHolding(const std::string &text, bool write_sealed) {
+  Memfd memfd;
   if (write_sealed) {
     auto sealed = solibre::display::SealText(text);
     Expect(sealed.has_value());
@@ -86,8 +87,13 @@ worker::Memfd TextOf(const std::string &text, bool write_sealed) {
   } else {
     memfd.fd = MemfdOf({text.begin(), text.end()});
   }
-  memfd.bytes = static_cast<std::uint32_t>(text.size());
+  memfd.bytes = static_cast<decltype(memfd.bytes)>(text.size());
   return memfd;
+}
+
+// A sealed text memfd as the core sends the theme.
+worker::Memfd TextOf(const std::string &text, bool write_sealed) {
+  return MemfdHolding<worker::Memfd>(text, write_sealed);
 }
 
 void TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites() {
@@ -100,16 +106,7 @@ void TestTheCoresTextIsCopiedOnlyWhenItIsSealedAgainstWrites() {
 
 // An app's text memfd holding `text`, sealed against writing when asked.
 app::Memfd AreaTextOf(const std::string &text, bool write_sealed) {
-  app::Memfd memfd;
-  if (write_sealed) {
-    auto sealed = solibre::display::SealText(text);
-    Expect(sealed.has_value());
-    memfd.fd = *std::move(sealed);
-  } else {
-    memfd.fd = MemfdOf({text.begin(), text.end()});
-  }
-  memfd.bytes = text.size();
-  return memfd;
+  return MemfdHolding<app::Memfd>(text, write_sealed);
 }
 
 // Covers: text-editor R2, R10: the text is mapped where it is, never copied,

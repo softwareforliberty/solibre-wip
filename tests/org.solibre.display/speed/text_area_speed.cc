@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "../display-worker/core/placed.h"
+#include "../display-worker/core/shown_text.h"
 #include "../drawing/fixtures.h"
 #include "../render/reference.h"
 #include "../text/font_files.h"
@@ -45,7 +46,6 @@
 #include "protocol/worker.h"
 #include "render/cpu_renderer.h"
 #include "scene/text_check.h"
-#include "scene/text_rope.h"
 #include "shared/sealed.h"
 #include "solibre/toolkit/error.h"
 #include "sys/unicode.h"
@@ -154,14 +154,6 @@ std::string ShortLines() {
   return text;
 }
 
-std::string Joined(const scene::TextRope &text) {
-  std::string joined;
-  text.ForEachChunk(0, text.Size(), [&joined](std::string_view piece) {
-    joined.append(piece);
-  });
-  return joined;
-}
-
 void Check(bool holds) {
   if (!holds) {
     std::fputs("text-area-speed: the measurement went wrong\n", stderr);
@@ -218,12 +210,8 @@ class Rig {
     area.colour = "text.body";
     area.enabled = true;
     Check(trees_.Apply(area).has_value());
-    (void)trees_.Commit();
-    scene_ = std::make_unique<solibre::display::WindowScene>(
-        kWindow, trees_.Committed(kWindow)->tree);
-    scene_->OnCommit(trees_.Committed(kWindow)->tree, {}, now_, styling_);
-    (void)scene_->Frame(now_, styling_);
-    scene_->OnFocus(true, now_);
+    scene_ = solibre::display::testing::ShownFocused(trees_, kWindow, now_,
+                                                     styling_);
   }
 
   // The `set-area-text` arrives: the worker checks the text, commits it and
@@ -448,7 +436,7 @@ Figures Measure(const solibre::display::MappedText &text) {
     edited.serial = ++serial;
     edited.start = typed.change.start;
     edited.end = typed.change.end;
-    edited.text = Joined(typed.change.inserted);
+    edited.text = solibre::display::testing::Joined(typed.change.inserted);
     const auto begin = Clock::now();
     const auto applied = copy.Apply(edited, memory);
     applies.push_back(Milliseconds(Clock::now() - begin));

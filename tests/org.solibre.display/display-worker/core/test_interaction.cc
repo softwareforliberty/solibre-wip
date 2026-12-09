@@ -1339,19 +1339,35 @@ KeyInput Typed(std::uint32_t keysym, std::string_view text) {
   return {keysym, text, true};
 }
 
+using KeyTable = std::vector<std::pair<std::uint32_t, TextCommand>>;
+
+// The keys that edit a field and a text area alike, with no modifier held.
+KeyTable EditingKeys() {
+  return {{keys::kLeft, TextCommand::kLeft},
+          {keys::kRight, TextCommand::kRight},
+          {keys::kHome, TextCommand::kLineStart},
+          {keys::kEnd, TextCommand::kLineEnd},
+          {keys::kBackSpace, TextCommand::kBackspace},
+          {keys::kDelete, TextCommand::kDelete}};
+}
+
+// Checks that each key is taken and is the one field edit of its command.
+void ExpectEachKeyIsTheEdit(Interaction &interaction,
+                            const ResolvedFrame &frame, const KeyTable &table) {
+  for (const auto &[keysym, field_key] : table) {
+    const Effects effects = interaction.OnKey(Key(keysym), frame);
+    Expect(effects.taken);
+    Expect(effects.edits.size() == 1);
+    Expect(effects.edits.at(0).key == field_key);
+  }
+}
+
 void TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Gain(interaction, frame);
-  const std::vector<std::pair<std::uint32_t, TextCommand>> table = {
-      {keys::kLeft, TextCommand::kLeft},
-      {keys::kRight, TextCommand::kRight},
-      {keys::kHome, TextCommand::kLineStart},
-      {keys::kEnd, TextCommand::kLineEnd},
-      {keys::kBackSpace, TextCommand::kBackspace},
-      {keys::kDelete, TextCommand::kDelete}};
-  for (const auto &[keysym, field_key] : table) {
+  for (const auto &[keysym, field_key] : EditingKeys()) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(effects.taken);
     Expect(effects.events.empty());
@@ -1374,33 +1390,21 @@ void TestShiftAltAndSuperSelectTheEditsKeyAndShift() {
   Expect(effects.edits.at(0).shift);
   (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
   (void)interaction.OnKey(Key(keys::kAltRight), frame);
-  const std::vector<std::pair<std::uint32_t, TextCommand>> alt = {
-      {keys::kLeft, TextCommand::kWordLeft},
-      {keys::kRight, TextCommand::kWordRight},
-      {keys::kBackSpace, TextCommand::kWordBackspace},
-      {keys::kDelete, TextCommand::kWordDelete}};
-  for (const auto &[keysym, field_key] : alt) {
-    effects = interaction.OnKey(Key(keysym), frame);
-    Expect(effects.taken);
-    Expect(effects.edits.size() == 1);
-    Expect(effects.edits.at(0).key == field_key);
-  }
+  ExpectEachKeyIsTheEdit(interaction, frame,
+                         {{keys::kLeft, TextCommand::kWordLeft},
+                          {keys::kRight, TextCommand::kWordRight},
+                          {keys::kBackSpace, TextCommand::kWordBackspace},
+                          {keys::kDelete, TextCommand::kWordDelete}});
   (void)interaction.OnKey(Key(keys::kAltRight, false), frame);
   (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
-  const std::vector<std::pair<std::uint32_t, TextCommand>> super = {
-      {keys::kLeft, TextCommand::kLineStart},
-      {keys::kRight, TextCommand::kLineEnd},
-      {keys::kUp, TextCommand::kTextStart},
-      {keys::kDown, TextCommand::kTextEnd},
-      {keys::kLowerA, TextCommand::kSelectAll},
-      {keys::kUpperA, TextCommand::kSelectAll},
-      {keys::kLowerZ, TextCommand::kUndo}};
-  for (const auto &[keysym, field_key] : super) {
-    effects = interaction.OnKey(Key(keysym), frame);
-    Expect(effects.taken);
-    Expect(effects.edits.size() == 1);
-    Expect(effects.edits.at(0).key == field_key);
-  }
+  ExpectEachKeyIsTheEdit(interaction, frame,
+                         {{keys::kLeft, TextCommand::kLineStart},
+                          {keys::kRight, TextCommand::kLineEnd},
+                          {keys::kUp, TextCommand::kTextStart},
+                          {keys::kDown, TextCommand::kTextEnd},
+                          {keys::kLowerA, TextCommand::kSelectAll},
+                          {keys::kUpperA, TextCommand::kSelectAll},
+                          {keys::kLowerZ, TextCommand::kUndo}});
   (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
   effects = interaction.OnKey(Key(keys::kUpperZ), frame);
   Expect(effects.edits.at(0).key == TextCommand::kRedo);
@@ -1543,9 +1547,9 @@ void TestAPressOnAButtonOrARegionMakesNoEdit() {
              .edits.empty());
 }
 
-// Text areas, which the scene's trees don't hold yet: the fixture's frame with
-// an enabled area 30 at (100, 80) of 80 by 20 whose scroll bar band is its
-// right 5 pixels, and a disabled area 31 at (180, 0) of 20 by 10.
+// Text areas, which the scene's trees don't hold yet: the fixture's frame
+// with an enabled area 30 at (100, 80) of 80 by 20 whose scroll bar band is
+// its right 5 pixels, and a disabled area 31 at (180, 0) of 20 by 10.
 constexpr std::uint32_t kArea = 30;
 constexpr std::uint32_t kDisabledArea = 31;
 
@@ -1650,9 +1654,9 @@ void TestTheAreaIsHoveredButNotOverItsScrollBar() {
   Fixture fixture;
   const ResolvedFrame frame = WithAreas(fixture.Frame());
   Interaction interaction(1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 120, 90), frame);
+  (void)Move(interaction, frame, 120, 90);
   Expect(interaction.Hovered() == kArea);
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 177, 90), frame);
+  (void)Move(interaction, frame, 177, 90);
   Expect(!interaction.Hovered().has_value());
 }
 
@@ -1676,11 +1680,11 @@ void TestTextAreasAreScrollTargetsUnderThePointer() {
   Fixture fixture;
   const ResolvedFrame frame = WithAreas(fixture.Frame());
   Interaction interaction(1);
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 120, 90), frame);
+  (void)Move(interaction, frame, 120, 90);
   Expect(interaction.ScrollTargets(frame) == std::vector<std::uint32_t>{kArea});
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 177, 90), frame);
+  (void)Move(interaction, frame, 177, 90);
   Expect(interaction.ScrollTargets(frame).front() == kArea);
-  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 190, 5), frame);
+  (void)Move(interaction, frame, 190, 5);
   Expect(interaction.ScrollTargets(frame) ==
          std::vector<std::uint32_t>{kDisabledArea});
 }
@@ -1705,17 +1709,11 @@ void TestAreaKeysOnAFocusedAreaAreTakenAndBecomeEdits() {
   const ResolvedFrame frame = WithAreas(fixture.Frame());
   Interaction interaction(1);
   FocusTheArea(interaction, frame);
-  const std::vector<std::pair<std::uint32_t, TextCommand>> table = {
-      {keys::kLeft, TextCommand::kLeft},
-      {keys::kRight, TextCommand::kRight},
-      {keys::kUp, TextCommand::kUp},
-      {keys::kDown, TextCommand::kDown},
-      {keys::kPageUp, TextCommand::kPageUp},
-      {keys::kPageDown, TextCommand::kPageDown},
-      {keys::kHome, TextCommand::kLineStart},
-      {keys::kEnd, TextCommand::kLineEnd},
-      {keys::kBackSpace, TextCommand::kBackspace},
-      {keys::kDelete, TextCommand::kDelete}};
+  KeyTable table = EditingKeys();
+  table.insert(table.end(), {{keys::kUp, TextCommand::kUp},
+                             {keys::kDown, TextCommand::kDown},
+                             {keys::kPageUp, TextCommand::kPageUp},
+                             {keys::kPageDown, TextCommand::kPageDown}});
   for (const auto &[keysym, command] : table) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(effects.taken && effects.edits.empty());

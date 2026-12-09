@@ -472,12 +472,9 @@ void TestAnOpenTheAppTakesIsNotKept() {
 
 void TestOpensTheAppDoesNotTakeAreKeptUpToEightInOrder() {
   Loop loop;
-  solibre::toolkit::detail::Received opens;
-  for (int each = 0; each < 9; ++each) {
-    opens.messages.emplace_back(app::Open{"/" + std::to_string(each)});
-  }
 
-  Expect(!loop.core.Turn(opens).has_value());
+  Expect(
+      !loop.core.Turn(solibre::toolkit::testing::NumberedOpens(9)).has_value());
 
   const std::vector<std::string> kept = loop.core.TakeOpens();
   Expect(kept.size() == 8);

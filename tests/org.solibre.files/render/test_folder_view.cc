@@ -5,6 +5,7 @@
 // keys its owner hands it, and shows its icons from the folder it is given.
 #include "browse/folder_view.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Key;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
+// jscpd:ignore-end
 
 constexpr std::uint32_t kDown = 0xff54;
 constexpr std::uint32_t kReturn = 0xff0d;

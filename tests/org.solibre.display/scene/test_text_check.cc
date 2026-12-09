@@ -14,6 +14,7 @@
 
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "numbers.h"
 #include "scene/text_check.h"
 
 // The bytes below are test data.
@@ -24,6 +25,7 @@ namespace scene = solibre::display::scene;
 using scene::IsText;
 using scene::TextCheckPath;
 using scene::TextCheckRuns;
+using solibre::display::testing::Numbers;
 using solibre::testing::Expect;
 
 constexpr std::size_t kBlock = 16;
@@ -130,21 +132,6 @@ void ExpectAllAgree(const std::string &bytes) {
   }
   Expect(IsText(bytes) == expected);
 }
-
-/// A deterministic source of numbers.
-class Numbers {
- public:
-  explicit Numbers(std::uint64_t seed) : state_(seed) {}
-  std::size_t Below(std::size_t limit) {
-    state_ ^= state_ << 13U;
-    state_ ^= state_ >> 7U;
-    state_ ^= state_ << 17U;
-    return static_cast<std::size_t>(state_ % limit);
-  }
-
- private:
-  std::uint64_t state_;
-};
 
 /// One code point as UTF-8.
 std::string Encoded(std::uint32_t code) {

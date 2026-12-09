@@ -150,6 +150,15 @@ Received Messages(Message &&...messages) {
   return received;
 }
 
+/// A received batch of `count` `open`s of the paths `/0`, `/1` and on.
+inline Received NumberedOpens(int count) {
+  Received opens;
+  for (int each = 0; each < count; ++each) {
+    opens.messages.emplace_back(app::Open{"/" + std::to_string(each)});
+  }
+  return opens;
+}
+
 /// The worker's first `environment`: a screen of 1280 by 720 units at scale 1,
 /// the desktop's connection when `desktop` is true, in no bundle folder.
 inline app::Environment FirstEnvironment(bool desktop = false) {
