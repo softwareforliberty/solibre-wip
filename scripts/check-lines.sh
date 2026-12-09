@@ -11,7 +11,8 @@
 #            helper-core-include|device-helper-escape|process-helper-escape|
 #            helper-common-escape|device-helper-neighbour|
 #            process-helper-neighbour|helper-no-kdl|display-escape|
-#            worker-escape|client-escape|program-protocol|sandbox-include|
+#            worker-escape|client-escape|display-config-include|
+#            program-protocol|sandbox-include|
 #            config-file-include|config-server-core-include|
 #            config-public-include|config-client-escape|config-registry-wire|
 #            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
@@ -44,7 +45,7 @@ USAGE+=$'udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|
 USAGE+=$'devices-include|device-helper-escape|process-helper-escape|'
 USAGE+=$'helper-common-escape|\n\tdevice-helper-neighbour|'
 USAGE+=$'process-helper-neighbour|helper-no-kdl|'
-USAGE+=$'display-escape|worker-escape|client-escape|'
+USAGE+=$'display-escape|worker-escape|client-escape|display-config-include|'
 USAGE+=$'\n\tprogram-protocol|sandbox-include|config-file-include|'
 USAGE+=$'config-server-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
@@ -205,6 +206,13 @@ rule_regex() {
     device-helper-escape | process-helper-escape | helper-common-escape | \
       display-escape | worker-escape | client-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
+      ;;
+    # Only the core's edge names the config library: a quoted or angle include
+    # of config.h, or of sys/internal.h, which rule_allowed takes out for the
+    # two files that may.
+    display-config-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '([^>"]*/)?(config|internal)\\.h[>"]'
       ;;
     # The process helper reads no manifest, so it includes no KDL header.
     helper-no-kdl)
@@ -446,6 +454,19 @@ rule_regex() {
 # look at where the file is.
 rule_allowed() {
   case "$1" in
+    # The core's stored variant names config.h, and its test also the library's
+    # internal header, for the socket-path seam.
+    display-config-include)
+      case "$2" in
+        */display-core/sys/stored_variant.cc)
+          printf 'include[[:space:]]+[<"]([^>"]*/)?config\\.h[>"]'
+          ;;
+        */display-core/sys/test_stored_variant.cc)
+          printf 'include[[:space:]]+[<"]([^>"]*/)?(config|internal)\\.h[>"]'
+          ;;
+        *) ;;
+      esac
+      ;;
     # A name that is ../, core/, sys/, ../core/ or ../sys/ then a file.
     nested-include)
       printf 'include[[:space:]]+"(\\.\\./)?((core|sys)/)?[^"/]*"'

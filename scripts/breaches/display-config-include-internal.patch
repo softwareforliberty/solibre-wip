@@ -1,0 +1,10 @@
+Rule: sys/internal.h is for the stored variant's test alone
+Fails with: ==> only the core stored variant names the config library failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/org.solibre.display/display-core/sys/breach.cc b/src/org.solibre.display/display-core/sys/breach.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/org.solibre.display/display-core/sys/breach.cc
+@@ -0,0 +1 @@
++#include "sys/internal.h"

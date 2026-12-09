@@ -1239,6 +1239,7 @@ main() {
   local config_lib_folders config_header config_top_files kit_files
   local docs_files scene_files unicode_files toolkit_public_files
   local toolkit_layer_files toolkit_files app_files foreign_files
+  local display_config_files
   local demo_files desktop_files files_app_files text_editor_files
   local lint_files cleanup_files
   mapfile -t all_files < <(files)
@@ -1309,6 +1310,11 @@ main() {
     "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*" \
     "${DISPLAY_DIR}/drawing/*" "${DISPLAY_DIR}/render/*" \
     "${DISPLAY_DIR}/text/*" "${DISPLAY_DIR}/shared/*")
+  # Every C++ source of the display and its tests, which only the core's
+  # stored variant and its test may let name the config library.
+  mapfile -t display_config_files < <(files "${DISPLAY_DIR}/*.cc" \
+    "${DISPLAY_DIR}/*.h" 'tests/org.solibre.display/*.cc' \
+    'tests/org.solibre.display/*.h')
   mapfile -t display_top_files < <(files "${DISPLAY_CORE_DIR}/display.cc" \
     "${DISPLAY_CORE_DIR}/main.cc" \
     "${DEVICE_DIR}/main.cc" "${PROCESS_DIR}/main.cc" \
@@ -1497,6 +1503,8 @@ main() {
     scripts/check-lines.sh helper-no-kdl "${process_files[@]}"
   host_check 'display core includes stay in its folder' \
     scripts/check-lines.sh display-escape "${display_files[@]}"
+  host_check 'only the core stored variant names the config library' \
+    scripts/check-lines.sh display-config-include "${display_config_files[@]}"
   host_check 'worker includes stay in its folder' \
     scripts/check-lines.sh worker-escape "${worker_files[@]}"
   host_check 'test client includes stay in its folder' \
