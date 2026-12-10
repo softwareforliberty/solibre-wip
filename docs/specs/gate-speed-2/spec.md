@@ -114,6 +114,7 @@ an earlier section.
 - **R4:** A test fails, naming the file, when the list of static bats files
   names a file that doesn't exist, doesn't match the gate's
   `BATS_PATHSPEC`, or is a slow bats file.
+  Now: gate-speed-3 R1.
 - **R5:** In every run, `shell format` checks every `.bats` file under
   `tests/` with shfmt, and `shell lint` checks each changed one, with the
   shell files joined to it (gate-speed R6), as for the other shell files.
@@ -156,16 +157,19 @@ an earlier section.
   when the file would read a file under it from the checkout, as
   `noop_stand_ins.bats` does for `make_noop_build.bats`. A slow bats file
   whose saving falls short keeps its paths, but for R10.
+  Now: gate-speed-3 R1.
 - **R10:** A test fails, naming each, when a file of `src/` that
   `make_noop_build.bats`'s stand-ins replace whole isn't under one of its
   left-out paths. A file is replaced whole when the copy after the
   stand-ins is the same whatever the file held in the checkout. The
   left-out paths grow to cover each such file, whatever its saving under
   R9.
+  Now: gate-speed-3 R1.
 - **R11:** A slow bats file still runs, outside a full run, on any change
   to itself, to `Dockerfile` or `docker/`, or to a file under its paths but
   outside its left-out paths; a full run runs every bats file, as
   gate-speed R3 says.
+  Now: gate-speed-3 R1.
 
 ### clang-tidy's cache across `.clang-tidy` changes (deferred)
 
@@ -205,6 +209,7 @@ as approved, for that task to start from.
   source's key holds the filter's text.
 - **R15:** A full run analyses every source and remembers each clean one
   under the key R12 gives it, as before.
+  Now: gate-speed-3 R16.
 - **R17:** The preprocessed text that R12's key and selection come from is
   the source's as clang-tidy compiles it: preprocessed by its path joined
   to the current folder, as clang-tidy does (the gate's is `/os`), a
@@ -326,3 +331,4 @@ None.
 | 2026-11-30 | Q3 | Names R12's first acceptance case, adding `desktop`. | spec-2 spec-reviewer 2: R12 has two acceptance changes. |
 | 2026-11-30 | R19, Scope | `Now: gate-speed-2 R7.` goes on every requirement naming a candidate R7 moves tests out of, parallel-checkouts R6 included; config-server R77 gains `Now: gate-speed-2 R6.`. | spec-2 spec-reviewer 3. |
 | 2026-12-05 | R2 | R2's container for each static bats job is, by two-instances R5 and R19, a step as a commit run's are. | two-instances R43. |
+| 2026-12-10 | R4, R9, R10, R11, R15 | R4, R9, R10 and R11 gain `Now: gate-speed-3 R1.` (heavy bats files run only in a full run); the deferred R15 gains `Now: gate-speed-3 R16.` | gate-speed-3 R26. |

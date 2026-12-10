@@ -32,7 +32,7 @@ setup() {
 
 # Covers: gate-speed-2 R19
 @test "the specs gate-speed-2 changes say so, each with a change log row" {
-  [[ "$(grep -c '^  Now: gate-speed-2 R2\.$' docs/specs/gate-speed/spec.md)" -eq 2 ]]
+  [[ "$(grep -c '^  Now: gate-speed-2 R2[.;]' docs/specs/gate-speed/spec.md)" -eq 2 ]]
   grep -q '^| 2026-11-30 | R1, R3 | .*gate-speed-2 R2' docs/specs/gate-speed/spec.md
   grep -q '^  Now: gate-speed-2 R6\.$' docs/specs/config-server/spec.md
   grep -q '^| 2026-11-30 | R77 | .*gate-speed-2 R6' docs/specs/config-server/spec.md
@@ -572,4 +572,77 @@ spec_part() {
   [[ "${section}" == *"test programs' objects"*"in the store"* ]]
   grep -q '^| `make distclean` |.*never the store' README.md
   grep -q '^| `make trim-store` |' README.md
+}
+
+# Covers: gate-speed-3 R24
+@test "the README says the heavy bats files, named, run only in a full run, and how to run one alone" {
+  local text file
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+  for file in smoke_test make_noop_build make_test_cache noop_stand_ins; do
+    [[ "${text}" == *"${file}.bats"* ]]
+  done
+  [[ "${text}" == *"run only in a full run"*"scripts/test-one"* ]]
+  [[ "${text}" != *SLOW_BATS* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: gate-speed-3 R24
+@test "the README gives --only's two forms, says a host check needs no Docker and a child's full run takes clang-tidy's remembered results" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+  [[ "${text}" == *'`scripts/check --only <name>`'* ]]
+  [[ "${text}" == *'`scripts/check --all --only <name>`'* ]]
+  [[ "${text}" == *"host check"*"needs no Docker"* ]]
+  [[ "${text}" == *"child worktree's full run takes clang-tidy's remembered"* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: gate-speed-3 R24
+@test "the README says the audit skips its gate step after a full-run pass and runs at lower priority but for its timed checks" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+  [[ "${text}" == *"audit skips its \`gate\` step"*"full-run pass"* ]]
+  [[ "${text}" == *"audit runs at lower priority"*"timed checks"*"default priority"* ]]
+}
+
+# Covers: gate-speed-3 R24
+@test "scripts/check and scripts/audit say the same of themselves in their opening comments" {
+  local top
+  top="$(sed -n '/^set -e/q;p' scripts/check | tr '#\n' '  ' | tr -s ' ')"
+  [[ "${top}" == *"heavy bats files"*"only in a full run"* ]]
+  [[ "${top}" == *"host check"*"needs no Docker"* ]]
+  [[ "${top}" == *"child worktree's full run takes clang-tidy's remembered"* ]]
+  top="$(sed -n '/^set -e/q;p' scripts/audit | tr '#\n' '  ' | tr -s ' ')"
+  [[ "${top}" == *"skips its gate step"*"full-run pass"* ]]
+  [[ "${top}" == *"lower priority"*"timed checks"*"default priority"* ]]
+}
+
+# Covers: gate-speed-3 R25
+@test "docs/README.md lists the gate-speed-3 spec, and the glossary holds Heavy bats file and Full-run pass" {
+  grep -q '^- \[gate-speed-3\](specs/gate-speed-3/)$' docs/README.md
+  grep -q '^\*\*Heavy bats file:\*\*$' GLOSSARY.md
+  grep -q '^\*\*Full-run pass:\*\*$' GLOSSARY.md
+}
+
+# Covers: gate-speed-3 R26
+@test "each requirement gate-speed-3 changes names it on a Now line, and each of the three specs has a change log row" {
+  local entry spec id now
+  for entry in gate-speed:R1:R5 gate-speed:R2:R16 gate-speed:R3:R1 \
+    gate-speed:R11:R2 gate-speed:R12:R12 gate-speed:R14:R19 \
+    gate-speed:Q2:R1 gate-speed-2:R4:R1 gate-speed-2:R9:R1 \
+    gate-speed-2:R10:R1 gate-speed-2:R11:R1 gate-speed-2:R15:R16 \
+    shared-store:R28:R12; do
+    IFS=: read -r spec id now <<<"${entry}"
+    # The requirement's lines, up to the next bullet, heading or blank line.
+    run sed -n "/^- \*\*${id}:\*\*/,/^\(- \|#\|$\)/p" \
+      "docs/specs/${spec}/spec.md"
+    [[ "${output}" == *"gate-speed-3 ${now}."* ]] \
+      || {
+        echo "${spec} ${id} lacks gate-speed-3 ${now}"
+        return 1
+      }
+  done
+  for spec in gate-speed gate-speed-2 shared-store; do
+    grep -q 'gate-speed-3 R26\. |$' "docs/specs/${spec}/spec.md"
+  done
 }

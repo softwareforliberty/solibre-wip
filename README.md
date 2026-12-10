@@ -98,12 +98,14 @@ could affect, so a typical commit's run takes minutes:
 - **cppcheck** keeps what it found in each file in `build/cppcheck/`, so it
   analyses again only the files that changed, and its whole-program checks
   still see every file. GCC's analyzer compiles the C files several at once.
-- **The slow bats files,** which test the build system and the smoke test,
-  run only when a file they read changed: the gate's `SLOW_BATS` table lists
-  those paths. Every other bats file runs every time. The slow ones start
-  first, the no-op build's tests run as two shards at once and the smoke
-  test's as six, each a step
-  of its own with its working tree in memory.
+- **The heavy bats files,** `smoke_test.bats`, `make_noop_build.bats`,
+  `make_test_cache.bats` and `noop_stand_ins.bats`, run only in a full run
+  (`scripts/check --all`), never in a commit run, whatever changed; the
+  commit run names each it leaves out. Run one alone with
+  `scripts/test-one`. Every other bats file runs every time. In a full run
+  the heavy ones start first, the no-op build's tests run as two shards at
+  once and the smoke test's as six, each a step of its own with its working
+  tree in memory.
 - **A unit test program** runs only when it was rebuilt, or the test data
   changed, since it last passed. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors
@@ -160,11 +162,29 @@ removes nothing.
 
 `scripts/check --all` runs every check on every file, as the audit does, and
 `scripts/check --static` runs every check and the static bats files, but no
-unit test and no other bats file. The static bats files, `STATIC_BATS` in
+unit test and no other bats file.
+The static bats files, `STATIC_BATS` in
 `scripts/check`, are the quick ones that most often failed a commit:
 `fuzz.bats`, `check_lines.bats`, `docs.bats`, `readme.bats` and
 `manifests.bats`. A changed file is one that differs from `HEAD`: staged,
 unstaged, or new and not ignored.
+
+`scripts/check --only <name>` runs only the
+check of that name, on the files a commit run would give it, and
+`scripts/check --all --only <name>` on every file, as a full run would, such as
+the check a boundary rule's breach fails; a host check needs no Docker, and a
+name no check has exits 2 with `no check named <name>`. In a child worktree
+(an audit's or a check-all's), a full run's `c++ lint` takes clang-tidy's
+remembered clean results from the store: a child worktree's full run takes
+clang-tidy's remembered results instead of analysing every source again.
+
+The audit skips its `gate` step, printing `ok: gate (already passed on this
+tree)`, when a full-run pass for its tree is in the store: a passing
+`scripts/check --all` on a clean checkout leaves one, in any checkout. The
+audit runs at lower priority: its host processes at a niceness 10 above its
+own and its runs' CPU weight 10, so a commit's gate in the same instance gets
+about ten times its share. Its timed checks, `text area speed` and `smoke
+test`, run at the default priority so contention doesn't fail them.
 
 While Solibre is in early development, no vulnerability (CVE) check runs
 in the commit gate or the audit: their verdict changes whenever a CVE is

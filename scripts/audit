@@ -7,6 +7,11 @@
 # without any change to the code, so scripts/scan-dev-image runs them on
 # request, as when a package is imported.
 #
+# The audit skips its gate step when a full-run pass for its tree is in the
+# store, and runs at lower priority: its processes at a niceness 10 above its
+# own and its runs at CPU weight 10, but for its timed checks, which run at
+# the default priority so contention doesn't fail them (gate-speed-3 R32).
+#
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
 #

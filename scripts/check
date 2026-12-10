@@ -23,7 +23,12 @@
 # test (gate-speed-2 R2); --only <name> runs only the check of that name, on
 # the files the mode gives it, as vibes' rules-bite proves a boundary rule
 # with (gate-speed-3 R5 to R11). It opens the checkout's instance only when
-# that check needs a step, and exits 2 when no check has the name.
+# that check needs a step, and exits 2 when no check has the name. A host
+# check needs no Docker. The heavy bats files (HEAVY_BATS) run only in a full
+# run, never in a commit run, whatever changed; scripts/test-one runs one
+# alone. In a child worktree (an audit's or a check-all's) a full run's
+# `c++ lint` takes clang-tidy's remembered clean results: a child worktree's
+# full run takes clang-tidy's remembered results from the store.
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker

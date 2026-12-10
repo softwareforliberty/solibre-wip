@@ -50,7 +50,7 @@ each batch.
   fails with its usage and status 2 on anything else. A static run runs
   every check but the bats files and the unit tests. A full run runs
   every check on every file, as the gate did before this task.
-  Now: gate-speed-2 R2.
+  Now: gate-speed-2 R2; gate-speed-3 R5.
 - **R2:** Outside a full run, clang-tidy doesn't analyse a C++ source
   again when it was clean the last time with the same key: the source
   after preprocessing, with its line markers and its comments; its
@@ -64,12 +64,13 @@ each batch.
   keeps what it found in each file between runs (`--cppcheck-build-dir`),
   and GCC's analyzer compiles the C files as many at once as the container
   has processors.
+  Now: gate-speed-3 R16.
 - **R3:** Outside a full run, a bats file in the gate's `SLOW_BATS` table
   runs only when a changed file matches one of the paths the table gives
   it, the build image's paths (`Dockerfile`, `docker/`), or the bats file
   itself; the gate names each one it leaves out. Every other bats file
   runs in every run that runs the tests. A full run runs every bats file.
-  Now: gate-speed-2 R2.
+  Now: gate-speed-2 R2; gate-speed-3 R1.
 - **R4:** Outside a full run, a unit test program runs only when it, or a
   file it reads, changed since it last passed. The coverage floors are
   checked against every program's counters, those of the programs that
@@ -121,6 +122,7 @@ each batch.
   own, with its working tree in memory; together the shards run each of
   its tests once. With `BATS_SHARD` unset every test of a file runs, and
   with a value other than `k/N`, k from 1 to N, every test fails.
+  Now: gate-speed-3 R2.
 - **R12:** The audit's `c mutation tests` (test-scaffolding R17) doesn't
   mutate a program again while nothing its result depends on changed
   since it passed: the built program, the test data it reads, Mull's
@@ -129,6 +131,7 @@ each batch.
   printed then, so R29 of test-scaffolding still holds, and names each
   program it didn't mutate on stderr. A program that fails is mutated
   again on the next run.
+  Now: gate-speed-3 R12.
 - **R13:** The audit's `shell coverage` (test-scaffolding R16) runs each
   bats file under kcov in a container of its own, up to six at once, the
   slow files first, with `smoke_test.bats` split into three shards as R11
@@ -137,6 +140,7 @@ each batch.
   run over every file. It fails when any container fails.
 - **R14:** The audit's `gate` check runs the gate in full,
   `scripts/check --all`, as it did before this task.
+  Now: gate-speed-3 R19.
 - **R15:** Every container the project starts has a name that says why it
   exists: `myfoss-os-<tool>-<purpose>-<detail>-p<pid><suffix>`. The tool
   is `make`, `check`, `audit`, `test-one`, `seed-vendor` or
@@ -159,6 +163,7 @@ each batch.
   in under 10 minutes on a warm checkout.
 - **Q2:** Every check a commit run narrows still fails on a planted
   problem in a changed file, and a full run still runs it on every file.
+  Now: gate-speed-3 R1.
 
 ## Change log
 
@@ -167,3 +172,4 @@ each batch.
 | 2026-11-30 | R1, R3 | A static run also runs the static bats files. | gate-speed-2 R2: they were the checks most often failing a commit's first gate run. |
 | 2026-12-05 | R3, R8, R9, R11, R13, R15 | Read as two-instances says: R8's new container per test and per check that needs the build objects volume, and its gate container, by R2 and R5; R13's container per bats file by R29; R15's container names by R2, R5 and R35; R9's "container and build objects volume" as the checkout instance and its build tree; R3's "every other bats file" and R13's bats files without `tests/host/` and the sandbox tests' folder, which R25's `sandbox` check runs in the full run only; R11's container of its own for each `make_noop_build` shard by R5 and R19, each shard a step with its own `/tmp`. | two-instances R43. |
 | 2026-12-05 | R13 | `smoke_test.bats` runs as six shards in the audit's coverage and the gate, not three. | two-instances R43 (R49). |
+| 2026-12-10 | R1, R2, R3, R11, R12, R14, Q2 | Each gains `Now: gate-speed-3 R<n>.`: R1 (R5, `--only`), R2 (R16, clang-tidy in a child worktree), R3 (R1, heavy bats files), R11 (R2), R12 (R12, the inputs-keyed mutation pass), R14 (R19, the full-run pass), Q2 (R1). | gate-speed-3 R26. |

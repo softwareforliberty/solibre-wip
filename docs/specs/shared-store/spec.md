@@ -272,6 +272,7 @@ read-only by the first entry of the rebuild plan and written here.
   program it is given, as gate-speed R9 says.
 - **R28:** The audit's Mull pass records are store records, under the key
   the audit forms today.
+  Now: gate-speed-3 R12.
 - **R29:** A run in a work volume of the base's layout removes everything
   under `build/obj/tests/` that R25 doesn't name, and `mull-passed-*`,
   `mull-report-*`, `references-new`, `fuzz-seeds-new` and the native
@@ -501,3 +502,4 @@ None.
 | 2026-12-03 | Constraints | Cites Docker's documentation and design F3 for `volume-subpath` | spec-reviewer 5 |
 | 2026-12-03 | R5, R33, R35, R36, R39 | R5 counts a script that starts with another's function as covered by that function's tests; R33 spells out the cap's refusal line and says a skipped trim prints nothing; R35 says a run marks every entry its goals depend on, even when it builds nothing, by one command over the work folder; R36 and R39 describe the cases of no image and unlistable mounts | spec-reviewer (round rebuild-1) 3, 4, 5, 6, 7 |
 | 2026-12-03 | R26 | The build image is built with `--provenance=false`, so the same content gives the same id | spec-reviewer Q3: each build's new id missed every record |
+| 2026-12-10 | R28 | Gains `Now: gate-speed-3 R12.` (the mutation pass key covers the program's recorded inputs). | gate-speed-3 R26. |
