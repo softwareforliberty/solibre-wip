@@ -1,4 +1,4 @@
-// Covers: desktop R5, text-editor R13
+// Covers: desktop R5, text-editor R13, system-settings R7
 //
 // An app's manifest: each property's rule and each problem's words.
 #include "core/manifest.h"
@@ -98,6 +98,22 @@ void TestOpensIsOptionalAndTextIsTheOneValue() {
   }
 }
 
+void TestRightsIsOptionalAndThemeIsTheOneValue() {
+  const auto none = ParseManifest(Node(With("", "")));
+  Expect(none.has_value() && !none->theme_right);
+  Properties theme = With("", "");
+  theme.emplace_back("rights", "theme");
+  const auto claims = ParseManifest(Node(theme));
+  Expect(claims.has_value() && claims->theme_right);
+  for (const std::string bad : {"", "Theme", "all", "theme "}) {
+    Properties other = With("", "");
+    other.emplace_back("rights", bad);
+    Expect(Problem(Node(other)) == "invalid rights");
+  }
+  Expect(Problem(R"(app id="a.b" name="N" entry="e" rights=7)") ==
+         "invalid rights");
+}
+
 void TestEachRequiredPropertyIsNamedWhenMissing() {
   Expect(Problem(Node(Without("id"))) == "missing id");
   Expect(Problem(Node(Without("name"))) == "missing name");
@@ -172,6 +188,7 @@ int main() {
   TestAManifestHoldsOneAppNodeWithItsProperties();
   TestTheIconIsOptional();
   TestOpensIsOptionalAndTextIsTheOneValue();
+  TestRightsIsOptionalAndThemeIsTheOneValue();
   TestEachRequiredPropertyIsNamedWhenMissing();
   TestTheIdIsABundleId();
   TestTheNameIsOneToSixtyFourBytesOfDisplayText();

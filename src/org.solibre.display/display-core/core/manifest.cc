@@ -21,8 +21,8 @@ namespace {
 constexpr std::size_t kMaxName = 64;
 constexpr std::size_t kMaxFile = 255;
 constexpr std::array<std::string_view, 3> kRequired{"id", "name", "entry"};
-constexpr std::array<std::string_view, 5> kKnown{"id", "name", "entry", "icon",
-                                                 "opens"};
+constexpr std::array<std::string_view, 6> kKnown{"id",   "name",  "entry",
+                                                 "icon", "opens", "rights"};
 
 std::unexpected<std::string> Problem(std::string_view text) {
   return std::unexpected(std::string(text));
@@ -56,6 +56,8 @@ bool IsFileName(std::string_view name) {
 }
 
 bool IsText(std::string_view value) { return value == "text"; }
+
+bool IsTheme(std::string_view value) { return value == "theme"; }
 
 bool IsName(std::string_view name) {
   return !name.empty() && name.size() <= kMaxName && scene::IsDisplayText(name);
@@ -110,6 +112,7 @@ std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   const Property entry = Find(node, "entry");
   const Property icon = Find(node, "icon");
   const Property opens = Find(node, "opens");
+  const Property rights = Find(node, "rights");
   if (!Valid(id, IsBundleId)) {
     return Problem("invalid id");
   }
@@ -125,8 +128,12 @@ std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   if (opens.present && !Valid(opens, IsText)) {
     return Problem("invalid opens");
   }
-  return Manifest{*id.text, *name.text, *entry.text,
-                  icon.present ? *icon.text : std::string(), opens.present};
+  if (rights.present && !Valid(rights, IsTheme)) {
+    return Problem("invalid rights");
+  }
+  return Manifest{*id.text,      *name.text,
+                  *entry.text,   icon.present ? *icon.text : std::string(),
+                  opens.present, rights.present};
 }
 
 }  // namespace

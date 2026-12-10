@@ -2,7 +2,7 @@
 #
 # Check each app bundle's manifest by the Manifest rules (desktop R5): one
 # `app` node with no argument or child, the properties id, name and entry, and
-# icon and opens as options, each as the rules say; and that the Makefile
+# icon, opens and rights as options, each as the rules say; and that the Makefile
 # builds the bundle's entry and the bundle holds the SVG of its icon. A manifest that
 # holds only comments belongs to a bundle that isn't an app, and is left
 # alone.
@@ -52,6 +52,7 @@ file_problems() {
 # has none.
 problems_of() {
   local manifest="$1" bundle line id='' name='' entry='' icon='' opens=text
+  local rights=theme
   local pair key value
   local -a pairs=()
   bundle="$(dirname -- "${manifest}")"
@@ -71,6 +72,7 @@ problems_of() {
       entry) entry="${value}" ;;
       icon) icon="${value}" ;;
       opens) opens="${value}" ;;
+      rights) rights="${value}" ;;
       *) printf 'unknown property %s\n' "${key}" ;;
     esac
   done
@@ -85,6 +87,9 @@ problems_of() {
   fi
   if [[ "${opens}" != text ]]; then
     printf 'invalid opens\n'
+  fi
+  if [[ "${rights}" != theme ]]; then
+    printf 'invalid rights\n'
   fi
   file_problems "${bundle}" "${entry}" "${icon}"
 }
