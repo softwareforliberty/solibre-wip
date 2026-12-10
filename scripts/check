@@ -51,6 +51,8 @@ source "${BASH_SOURCE[0]%/*}/step-times.sh"
 source "${BASH_SOURCE[0]%/*}/cleanup.sh"
 # shellcheck source=scripts/lib/instance/instance.bash
 source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
+# shellcheck source=scripts/full-run-pass.sh
+source "${BASH_SOURCE[0]%/*}/full-run-pass.sh"
 
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
@@ -1242,9 +1244,31 @@ boundary_rules() {
     scripts/check-lines.sh old-names "${name_files[@]}"
 }
 
+# Leaves the full-run pass for the tree (gate-speed-3 R18) when this run is a
+# full run without --only, outside a gate copy, nothing failed, and the
+# checkout was clean when it started and is clean now with the same tree. A
+# pass that can't be recorded is said, and never fails the run.
+# Arguments:
+#   The clean tree when the run started, empty when the checkout wasn't clean.
+# Globals:
+#   GATE_MODE, ONLY_CHECK, CHECKOUT_KIND, failed
+leave_full_run_pass() {
+  local start="$1"
+  [[ "${GATE_MODE}" == all && -z "${ONLY_CHECK}" ]] || return 0
+  [[ "${CHECKOUT_KIND:-}" != gate ]] || return 0
+  ((${#failed[@]} == 0)) || return 0
+  [[ -n "${start}" && "$(full_run_pass::clean_tree)" == "${start}" ]] \
+    || return 0
+  full_run_pass::record "${start}" \
+    || echo 'could not record the full-run pass' >&2
+  return 0
+}
+
 main() {
   read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
+  local start_tree
+  start_tree="$(full_run_pass::clean_tree)"
   set_names
   # The run opens lazily, before the first step (open_run).
   # Every run lints every C++ host source, so its clean keys are its
@@ -1595,6 +1619,7 @@ main() {
   finish_background
   only_check_ran || exit
   step::print_slowest
+  leave_full_run_pass "${start_tree}"
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
