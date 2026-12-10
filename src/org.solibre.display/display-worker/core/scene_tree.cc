@@ -94,8 +94,7 @@ Props StartingProps(NodeKind kind) {
     case NodeKind::kTextArea:
       return AreaProps{};
     case NodeKind::kSwitch:
-      // Not reached: a switch is refused before it is made.
-      return FieldProps{};
+      return SwitchProps{};
   }
   return BoxProps{};
 }
@@ -502,9 +501,6 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   Pending &window = **found;
   Tree &tree = window.window.tree;
-  if (message.kind == NodeKind::kSwitch) {
-    return Problem("a switch is not taken here");
-  }
   if (message.node == 0 || tree.Find(message.node) != nullptr) {
     return Problem("node " + Number(message.node) + " is in use");
   }
@@ -796,6 +792,28 @@ std::expected<void, std::string> SceneTrees::Handle(
   Replace(counts.text_bytes, before, after);
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(field);
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetSwitch &m) {
+  auto target = Target(m.window, m.node, NodeKind::kSwitch);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
+  }
+  const SwitchProps &was = std::get<SwitchProps>((*target)->props);
+  if (m.seen > was.serial) {
+    return Problem("seen is newer than the switch's latest flip");
+  }
+  // An older `seen` keeps `on`: the app hasn't seen the flips since.
+  const bool sets_on = m.seen == was.serial;
+  (*target)->item = *std::move(item);
+  (*target)->props =
+      SwitchProps{sets_on ? m.on : was.on, m.enabled, was.serial};
   return {};
 }
 
@@ -1152,6 +1170,32 @@ std::optional<std::uint32_t> SceneTrees::ApplyEdit(WindowId window, NodeId node,
   return serial;
 }
 
+std::optional<std::uint32_t> SceneTrees::Flip(WindowId window, NodeId node) {
+  // The switch a tree's node is, when it is one.
+  const auto switch_of = [](Tree &tree, NodeId id) -> SwitchProps * {
+    Node *found = tree.Mutable(id);
+    return found == nullptr ? nullptr : std::get_if<SwitchProps>(&found->props);
+  };
+  const auto shown = committed_.find(window);
+  if (shown == committed_.end()) {
+    return std::nullopt;
+  }
+  SwitchProps *flipping = switch_of(shown->second.tree, node);
+  if (flipping == nullptr) {
+    return std::nullopt;
+  }
+  ++flipping->serial;
+  flipping->on = !flipping->on;
+  const std::uint32_t serial = flipping->serial;
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    if (SwitchProps *copy = switch_of(pending->second.window.tree, node)) {
+      copy->serial = serial;
+      copy->on = flipping->on;
+    }
+  }
+  return serial;
+}
+
 namespace {
 
 // A node's place among its parent's children, which is its stacking.
@@ -1182,6 +1226,7 @@ struct PaintKey {
   std::uint8_t opacity = 0;
   std::optional<Container> container;
   bool enabled = false;
+  bool on = false;
   bool hover_events = false;
   std::string colour;
   protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
@@ -1252,6 +1297,10 @@ void AddProps(Keys &keys, const FieldProps &p) {
 void AddProps(Keys &keys, const AreaProps &p) {
   AddEditableProps(keys, p);
   keys.text = {"", "", p.font, p.sets};
+}
+void AddProps(Keys &keys, const SwitchProps &p) {
+  keys.paint.enabled = p.enabled;
+  keys.paint.on = p.on;
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;

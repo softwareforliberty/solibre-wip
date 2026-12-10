@@ -42,6 +42,7 @@ using solibre::display::Node;
 using solibre::display::NodeChange;
 using solibre::display::SceneTrees;
 using solibre::display::SurfacePixels;
+using solibre::display::SwitchProps;
 using solibre::display::TextProps;
 using solibre::display::Window;
 using solibre::display::protocol::app::FromApp;
@@ -1026,14 +1027,10 @@ void TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem() {
   Expect(Says(trees, app::OpenDocument{"/a"}) == "not a change of a scene");
 }
 
-// Covers: system-settings R4, R12, R13: the messages of version 5 that the
-// worker doesn't build as scene changes yet are protocol errors.
-void TestTheMessagesOfASwitchAreProblemsUntilTheWorkerTakesThem() {
+// Covers: system-settings R4: `set-variant` is the session's, not a change
+// of a scene.
+void TestASetVariantIsNoChangeOfAScene() {
   SceneTrees trees = Shown();
-  Expect(Says(trees, Add(1, 5, 0, NodeKind::kSwitch)) ==
-         "a switch is not taken here");
-  Expect(Says(trees, app::SetSwitch{1, 5, app::Item{}, true, true, 0}) ==
-         "not a change of a scene");
   Expect(Says(trees, app::SetVariant{app::ThemeVariant::kDark}) ==
          "not a change of a scene");
 }
@@ -1266,6 +1263,148 @@ void TestAnEditSurvivesACommitOfAnOtherChange() {
   Expect(PropsOf<FieldProps>(trees, 1, 5).text == "typed");
   Expect(trees.ApplyEdit(1, 6, "x") == std::nullopt);
   Expect(trees.ApplyEdit(2, 5, "x") == std::nullopt);
+}
+
+// ----- Switches (system-settings R13).
+
+app::SetSwitch Switch(std::uint32_t node, bool on, std::uint32_t seen,
+                      bool enabled = true) {
+  app::SetSwitch message;
+  message.window = 1;
+  message.node = node;
+  message.on = on;
+  message.enabled = enabled;
+  message.seen = seen;
+  return message;
+}
+
+// Window 1, shown, with a switch 5 that is off and enabled, committed.
+SceneTrees WithASwitch() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSwitch)));
+  Expect(Takes(trees, Switch(5, false, 0)));
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: system-settings R13, Scene nodes
+void TestASwitchKeepsItsOnAndEnabledFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSwitch)));
+  Expect(Takes(trees, Switch(5, true, 0)));
+  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
+  (void)trees.Commit();
+  const auto props = PropsOf<SwitchProps>(trees, 1, 5);
+  Expect(props.on && props.enabled && props.serial == 0);
+  Expect(Shown(trees, 1, 5).kind == NodeKind::kSwitch);
+}
+
+// Covers: system-settings R13: a switch's parent rules are a field's.
+void TestASwitchFollowsTheTreeRulesOfAField() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Says(trees, Add(1, 10, 1, NodeKind::kSwitch)) ==
+         "a control is under a button");
+  Expect(Takes(trees, Add(1, 11, 2, NodeKind::kSwitch)));
+  Expect(Takes(trees, Add(1, 12, 0, NodeKind::kSwitch)));
+  Expect(Says(trees, Add(1, 13, 12)) ==
+         "parent is a text, field, surface or region");
+}
+
+// Covers: system-settings R13
+void TestASetSwitchNeedsANodeOfItsKind() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(!Takes(trees, Switch(5, true, 0)));
+  Expect(!Takes(trees, Switch(9, true, 0)));
+}
+
+// Covers: system-settings R13: a seen equal to the latest serial sets `on`,
+// an older one ignores it and applies the rest, a newer one is a problem.
+void TestAFlipsSerialDecidesWhetherASetSwitchSetsOn() {
+  SceneTrees trees = WithASwitch();
+  Expect(trees.Flip(1, 5) == 1U);
+  Expect(trees.Flip(1, 5) == 2U);
+  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
+  // An older seen keeps `on` and applies the other properties.
+  Expect(Takes(trees, Switch(5, true, 1, false)));
+  (void)trees.Commit();
+  auto props = PropsOf<SwitchProps>(trees, 1, 5);
+  Expect(!props.on && !props.enabled && props.serial == 2);
+  Expect(Says(trees, Switch(5, true, 3)) ==
+         "seen is newer than the switch's latest flip");
+  Expect(Takes(trees, Switch(5, true, 2)));
+  (void)trees.Commit();
+  props = PropsOf<SwitchProps>(trees, 1, 5);
+  Expect(props.on && props.serial == 2);
+}
+
+// Covers: system-settings R13: a switch that has had no flip has seen 0.
+void TestASwitchWithNoFlipTakesASeenOfZeroAndNoOther() {
+  SceneTrees trees = WithASwitch();
+  Expect(Says(trees, Switch(5, true, 1)) ==
+         "seen is newer than the switch's latest flip");
+  Expect(Takes(trees, Switch(5, true, 0)));
+}
+
+// Covers: system-settings R12, R13: a flip is numbered from 1 and changes
+// both copies, so a commit never loses it.
+void TestAFlipTakesTheNextSerialAndSurvivesACommit() {
+  SceneTrees trees = WithASwitch();
+  Expect(Takes(trees, Add(1, 6, 0)));
+  Expect(trees.Flip(1, 5) == 1U);
+  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
+  (void)trees.Commit();
+  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
+  Expect(trees.Flip(1, 5) == 2U);
+  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
+  (void)trees.Commit();
+  Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
+  Expect(trees.Flip(1, 6) == std::nullopt);
+  Expect(trees.Flip(1, 9) == std::nullopt);
+  Expect(trees.Flip(2, 5) == std::nullopt);
+}
+
+// Covers: system-settings R12: a flip is in the pending copy too, so the
+// app's next set of other properties never undoes it.
+void TestAFlipIsInThePendingCopyToo() {
+  SceneTrees trees = WithASwitch();
+  Expect(Takes(trees, Switch(5, false, 0, false)));
+  Expect(trees.Flip(1, 5) == 1U);
+  const CommitResult result = trees.Commit();
+  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
+  Expect(NodeOf(result, 1, 5) != nullptr);
+  Expect(!PropsOf<SwitchProps>(trees, 1, 5).enabled);
+  Expect(trees.Commit().changed.empty());
+  Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
+}
+
+// Covers: system-settings R11: a changed `on` or `enabled` is a change of
+// paint alone.
+void TestAChangedSwitchIsReportedAsPaintAlone() {
+  SceneTrees trees = WithASwitch();
+  Expect(Takes(trees, Switch(5, false, 0)));
+  Expect(trees.Commit().changed.empty());
+  Expect(Takes(trees, Switch(5, true, 0)));
+  const CommitResult turned = trees.Commit();
+  const NodeChange *change = NodeOf(turned, 1, 5);
+  Expect(change != nullptr && change->paint && !change->layout &&
+         !change->text);
+  Expect(Takes(trees, Switch(5, true, 0, false)));
+  const CommitResult disabled = trees.Commit();
+  const NodeChange *off = NodeOf(disabled, 1, 5);
+  Expect(off != nullptr && off->paint);
+}
+
+// Covers: system-settings R13: a switch takes the common rules.
+void TestASwitchTakesTheCommonRules() {
+  SceneTrees trees = WithASwitch();
+  app::SetSwitch broken = Switch(5, false, 0);
+  broken.item.role = "no such role";
+  Expect(!Takes(trees, broken));
+  broken = Switch(5, false, 0);
+  broken.item.min_width = 10;
+  broken.item.max_width = 5;
+  Expect(!Takes(trees, broken));
 }
 
 // ----- Text areas (text-editor R2, R4).
@@ -2001,7 +2140,7 @@ int main() {
   TestEachCommitReportsOnlyTheWindowsItChangedByAscendingId();
   TestAMessageThatIsNoChangeOfASceneIsAProblem();
   TestTheMessagesOfATextAreaAreProblemsUntilTheWorkerTakesThem();
-  TestTheMessagesOfASwitchAreProblemsUntilTheWorkerTakesThem();
+  TestASetVariantIsNoChangeOfAScene();
   TestTheNewKindsHoldTheChildrenTheTreeRulesSay();
   TestAListsRowsAreBelowItsRowsAndEachHeldOnce();
   TestBeforePlacesANodeAmongItsSiblings();
@@ -2012,6 +2151,15 @@ int main() {
   TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
   TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
   TestAnEditSurvivesACommitOfAnOtherChange();
+  TestASwitchKeepsItsOnAndEnabledFromTheCommit();
+  TestASwitchFollowsTheTreeRulesOfAField();
+  TestASetSwitchNeedsANodeOfItsKind();
+  TestAFlipsSerialDecidesWhetherASetSwitchSetsOn();
+  TestASwitchWithNoFlipTakesASeenOfZeroAndNoOther();
+  TestAFlipTakesTheNextSerialAndSurvivesACommit();
+  TestAFlipIsInThePendingCopyToo();
+  TestAChangedSwitchIsReportedAsPaintAlone();
+  TestASwitchTakesTheCommonRules();
   TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit();
   TestOnlyATextAreaHasAText();
   TestATextAreaFollowsTheTreeRulesOfAField();

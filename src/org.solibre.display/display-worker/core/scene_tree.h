@@ -175,6 +175,14 @@ struct AreaProps {
   std::uint32_t sets = 0;
   friend bool operator==(const AreaProps &, const AreaProps &) = default;
 };
+/// A switch: whether it is on, whether it takes input, and the serial of its
+/// latest flip, 0 before any (R13).
+struct SwitchProps {
+  bool on = false;
+  bool enabled = false;
+  std::uint32_t serial = 0;
+  friend bool operator==(const SwitchProps &, const SwitchProps &) = default;
+};
 struct SurfaceProps {
   SurfacePixels pixels;
   int pixel_width = 0;
@@ -190,7 +198,7 @@ struct RegionProps {
 /// The properties of a node's kind.
 using Props =
     std::variant<BoxProps, ButtonProps, ScrollProps, ListProps, TextProps,
-                 FieldProps, AreaProps, SurfaceProps, RegionProps>;
+                 FieldProps, AreaProps, SwitchProps, SurfaceProps, RegionProps>;
 
 /// A transition of one property (`set-transition`): its duration and easing.
 struct Transition {
@@ -411,6 +419,12 @@ class SceneTrees {
   /// node isn't one (R2).
   [[nodiscard]] const scene::TextRope &Text(WindowId window, NodeId node) const;
 
+  /// The worker's flip of a switch (system-settings R12): its `on` turned
+  /// over in the pending and committed copies so a commit never loses it. It
+  /// gives the flip's serial, numbered from 1, or nothing when the window or
+  /// node isn't a switch.
+  [[nodiscard]] std::optional<std::uint32_t> Flip(WindowId window, NodeId node);
+
   /// The worker's edit of a field's text (R35), written into the pending and
   /// committed copies so a commit never loses it. It gives the edit's serial,
   /// or nothing when the window or node isn't a field.
@@ -461,6 +475,8 @@ class SceneTrees {
       const protocol::app::SetText &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetField &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetSwitch &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetTextArea &message);
   std::expected<void, std::string> Handle(
