@@ -3,7 +3,7 @@
 // messages the connection takes go at once, and while it can't take them one
 // queue holds, in the order they were kept, the newest `edited` of each
 // field, `flipped` of each switch, `rows-wanted` of each list and `resized` of
-// each window, an app's
+// each window, the newest `variant`, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` or `area-refused` of each
 // text area, the edits of each text area in groups by `AreaEdits`, and for the

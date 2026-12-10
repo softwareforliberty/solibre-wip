@@ -2073,6 +2073,169 @@ void TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown() {
   Expect(output.Log() == Log{"app environment 256 1920x1080"});
 }
 
+// ----- The theme right and the variant (system-settings R7, R8, R28).
+
+constexpr auto kDark = worker::ThemeVariant::kDark;
+constexpr auto kLight = worker::ThemeVariant::kLight;
+
+// A worker whose app holds the theme right, joined, with the core in `light`
+// and the log forgotten.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that the cases read.
+struct ThemeRig {
+  explicit ThemeRig(worker::ThemeVariant variant = kLight)
+      : worker(output, unicode) {
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, true,
+              variant);
+    Join(worker);
+    output.ForgetLog();
+  }
+
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: system-settings R8: an app with the right is told the variant
+// before its first environment, which says it holds the right.
+void TestAnAppWithTheThemeRightIsToldTheVariantBeforeItsFirstEnvironment() {
+  for (const auto variant : {kLight, kDark}) {
+    FakeWorkerOutput output;
+    FakeUnicode unicode;
+    Worker worker(output, unicode);
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, true,
+              variant);
+    output.ForgetLog();
+    Join(worker);
+    Expect(output.Log() ==
+           (Log{variant == kDark ? "app variant dark" : "app variant light",
+                "app environment 256 1920x1080 theme"}));
+  }
+}
+
+// Covers: system-settings R8: no other connection is sent `variant`, and its
+// environment says it holds no right.
+void TestAnAppWithoutTheThemeRightIsNeverToldTheVariant() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, false,
+            kDark);
+  output.ForgetLog();
+  Join(worker);
+  Expect(output.Log() == Log{"app environment 256 1920x1080"});
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(output.Count("app variant") == 0);
+}
+
+// Covers: system-settings R8: the variant waits for the first environment
+// when the screen isn't known yet, and goes with it.
+void TestTheVariantGoesWithTheEnvironmentThatWaitsForTheScreen() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0, false, "", false, true,
+            kLight);
+  Join(worker);
+  Expect(worker.OnCore(worker::Variant{kDark, false}).has_value());
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(output.Log() ==
+         (Log{"app variant dark", "app environment 256 1920x1080 theme"}));
+}
+
+// Covers: system-settings R8: a `variant` the core didn't make for this
+// worker's app, when it differs from the one the app knows, is told.
+void TestAVariantThatIsNotRequestedAndDiffersIsToldToTheApp() {
+  ThemeRig rig;
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(rig.output.Count("app variant dark") == 1);
+  rig.output.ForgetLog();
+  // The same again changes nothing for the app.
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(rig.output.Count("app variant") == 0);
+  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(rig.output.Count("app variant light") == 1);
+}
+
+// Covers: system-settings R8: no `variant` for a switch the app's own
+// `set-variant` made, which the app asked for.
+void TestTheVariantTheAppAskedForIsNotToldBack() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  Expect(rig.output.Count("core set-variant dark") == 1);
+  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(rig.output.Count("app variant") == 0);
+  // A later switch that wasn't asked for is told.
+  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(rig.output.Count("app variant light") == 1);
+}
+
+// Covers: system-settings R8: two quick asks never flicker back as the
+// core's answers arrive.
+void TestTwoAsksInARowAreNeverToldBackWhenTheAnswersArrive() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kLight});
+  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{kLight, true}).has_value());
+  Expect(rig.output.Count("app variant") == 0);
+}
+
+// Covers: system-settings R8: a request a restarted core lost is corrected by
+// the new channel's theme, in the variant it holds.
+void TestANewChannelInAnotherVariantCorrectsALostRequest() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  rig.output.ForgetLog();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 256, 3, 3, true, 1920, 1080, false, "", false,
+            false, kLight);
+  Expect(rig.output.Count("app variant light") == 1);
+}
+
+// Covers: system-settings R8: a new channel in the variant the app knows
+// tells it nothing.
+void TestANewChannelInTheVariantTheAppKnowsTellsItNothing() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  rig.output.ForgetLog();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 256, 3, 3, true, 1920, 1080, false, "", false,
+            false, kDark);
+  Expect(rig.output.Count("app variant") == 0);
+}
+
+// Covers: system-settings R8: while the app's connection is full, the outbox
+// keeps the newest `variant` for it.
+void TestAFullConnectionKeepsTheNewestVariantForTheApp() {
+  ThemeRig rig;
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app variant") == 1);
+  Expect(rig.output.Count("app variant dark") == 1);
+}
+
+// Covers: system-settings R7: a `set-variant` from an app that holds no right
+// is the app's protocol error.
+void TestASetVariantFromAnAppWithoutTheRightIsAProtocolError() {
+  Rig rig;
+  const auto problem =
+      rig.worker.OnApp(app::SetVariant{app::ThemeVariant::kDark});
+  Expect(!problem.has_value());
+  Expect(rig.output.Count("core set-variant") == 0);
+}
+
 // ----- Opening documents and raising a window (text-editor R14 to R16).
 
 // Covers: text-editor R14: the first environment says `opening` when the
@@ -2337,6 +2500,16 @@ int main() {
   TestANewScreenSizeIsSentOnAsANewEnvironment();
   TestANewScaleOnAReconnectIsSentOnAsANewEnvironment();
   TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown();
+  TestAnAppWithTheThemeRightIsToldTheVariantBeforeItsFirstEnvironment();
+  TestAnAppWithoutTheThemeRightIsNeverToldTheVariant();
+  TestTheVariantGoesWithTheEnvironmentThatWaitsForTheScreen();
+  TestAVariantThatIsNotRequestedAndDiffersIsToldToTheApp();
+  TestTheVariantTheAppAskedForIsNotToldBack();
+  TestTwoAsksInARowAreNeverToldBackWhenTheAnswersArrive();
+  TestANewChannelInAnotherVariantCorrectsALostRequest();
+  TestANewChannelInTheVariantTheAppKnowsTellsItNothing();
+  TestAFullConnectionKeepsTheNewestVariantForTheApp();
+  TestASetVariantFromAnAppWithoutTheRightIsAProtocolError();
   TestTheFirstEnvironmentSaysOpeningWhenTheStartDid();
   TestAnOpenBeforeTheFirstEnvironmentIsHeldAndSentAfterIt();
   TestANinthOpenBeforeTheFirstEnvironmentIsDropped();

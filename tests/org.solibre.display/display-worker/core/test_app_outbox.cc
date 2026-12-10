@@ -582,11 +582,24 @@ void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
               "app flipped 2 5 serial 1 on"}));
 }
 
+// Covers: system-settings R8, R28: while the connection is full, the outbox
+// keeps the newest `variant`, in the place of the newest kept.
+void TestAFullConnectionKeepsTheNewestVariant() {
+  FullConnection full;
+  full.outbox.Send(app::Variant{app::ThemeVariant::kDark});
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Variant{app::ThemeVariant::kLight});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app edited 1 5 serial 1 a", "app variant light"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
+  TestAFullConnectionKeepsTheNewestVariant();
   TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt();
   TestAnAreaEditIsKeptForAFullConnectionAndSentInOrder();
   TestAPickedKeptAfterEditsIsSentAfterThemAndBeforeLaterOnes();

@@ -149,6 +149,13 @@ class Worker {
   /// Tells the app the scale and the screen's size, once both are known
   /// (desktop R42).
   void SendEnvironment();
+  /// Tells the app the variant the worker holds, when the app holds the theme
+  /// right (system-settings R8): at once, as the environment is sent, or
+  /// through the outbox, which keeps the newest. The app then knows it.
+  void TellVariant(bool at_once);
+  /// Tells the app the variant when it differs from the one the app was last
+  /// told or asked for, once the app has its first environment.
+  void TellVariantIfNew();
   /// Whether a new core channel is still in its handshake, when nothing is
   /// sent on it but the handshake's own messages.
   [[nodiscard]] bool Handshaking() const;
@@ -211,6 +218,9 @@ class Worker {
   std::unique_ptr<CoreSession> core_;
   Theme theme_;
   Variant variant_ = Variant::kLight;
+  /// The variant the app was last told or asked for, once it has been told
+  /// the first (system-settings R8).
+  std::optional<Variant> app_variant_;
   double scale_ = 1;
   bool ready_ = false;
   bool app_gone_ = false;

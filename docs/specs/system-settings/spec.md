@@ -515,6 +515,17 @@ files:
   writes; `tests/smoke/references/scene-boxes.txt` stays for the smoke scripts
   until batch 6 retargets them. Not chosen: leaving the references to batch 6,
   which would leave the gate red between the batches.
+- Unattended decision: the worker counts the variant its app was last told
+  or asked for, so a `set-variant` the app sends is remembered as known and its
+  `requested` answer is not sent back, and the first `variant` goes with the
+  first `environment` straight to the connection, later ones through the
+  outbox, which keeps the newest. Not chosen: guessing the app's own switch by
+  matching the variant it asked for, which design Alternatives rules out.
+- Unattended decision: the batch built `scene_tree` (3.2) before `layout`
+  (3.1), since a layout test needs a switch node in a tree. A switch's resolved node gains `knob`, `knob_colour`
+  and `knob_radius`, the track being its fill and radius, and the `Animator`
+  gains `ShownPlace` for the knob. Not chosen: drawing the knob from a second
+  node, which the scene rules forbid (a switch has no children).
 
 ## Open questions
 
@@ -532,3 +543,4 @@ None.
 | 2026-12-09 | R27 | toolkit-demo's Smoke test (`frame time at scale 2`) gains a `Now:` line | spec-reviewer 4 (spec-3) |
 | 2026-12-10 | Assumptions | Three Unattended decisions of the first build batch: the config include rule matches by file name, documents and `switch.h` have tests, and the scene-rules commit names `switch` in the toolkit's switches | build batch 1, run unattended. |
 | 2026-12-10 | Assumptions | Three Unattended decisions of the second build batch: the stored variant's `OpenAt` seam and the widened `display-config-include` rule, `AwaitFirst`'s absolute deadline, and the references retaken with the card | build batch 2, run unattended. |
+| 2026-12-10 | Assumptions | Two Unattended decisions of the third build batch: the variant the app knows, and the order of the switch entries with the knob parts | build batch 3, run unattended. |

@@ -97,6 +97,16 @@ std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
   return set;
 }
 
+worker::ThemeVariant ThemeVariantOf(Variant variant) {
+  return variant == Variant::kDark ? worker::ThemeVariant::kDark
+                                   : worker::ThemeVariant::kLight;
+}
+
+Variant VariantOf(worker::ThemeVariant variant) {
+  return variant == worker::ThemeVariant::kDark ? Variant::kDark
+                                                : Variant::kLight;
+}
+
 // How long a refused menu set waits before it is sent again.
 constexpr std::int64_t kMenuRetry = 16000;
 
@@ -148,6 +158,7 @@ std::expected<void, std::string> Worker::TakeHandshake(
   scale_ = handshake.scale;
   if (!ready_) {
     role_.SetDesktop(handshake.desktop);
+    role_.SetThemeRight(handshake.theme_right);
     bundle_ = std::move(handshake.bundle);
     opening_ = handshake.opening;
   }
@@ -166,6 +177,8 @@ std::expected<void, std::string> Worker::TakeHandshake(
     if (app_ != nullptr && app_->Joined()) {
       SendEnvironment();
     }
+    // A request that the restarted core lost is corrected (R8).
+    TellVariantIfNew();
     return {};
   }
   ready_ = true;
@@ -202,11 +215,36 @@ void Worker::SendEnvironment() {
   // follows it.
   // The first one says whether an `open` waits (text-editor R14).
   const bool opening = !environment_sent_ && (opening_ || !held_opens_.empty());
-  std::ignore = output_->ToApp(app::Environment{
-      scale, screen_width_, screen_height_, role_.Desktop(), bundle_, opening});
+  if (!environment_sent_) {
+    TellVariant(true);
+  }
+  std::ignore = output_->ToApp(
+      app::Environment{scale, screen_width_, screen_height_, role_.Desktop(),
+                       bundle_, opening, role_.ThemeRight()});
   environment_sent_ = true;
   for (const std::string &path : std::exchange(held_opens_, {})) {
     ToApp(app::Open{path});
+  }
+}
+
+void Worker::TellVariant(bool at_once) {
+  app_variant_ = variant_;
+  const std::optional<app::FromWorker> told =
+      role_.ToApp(worker::Variant{ThemeVariantOf(variant_), false})
+          .value_or(std::nullopt);
+  if (!told) {
+    return;
+  }
+  if (at_once) {
+    std::ignore = output_->ToApp(*told);
+  } else {
+    ToApp(*told);
+  }
+}
+
+void Worker::TellVariantIfNew() {
+  if (environment_sent_ && !app_gone_ && app_variant_ != variant_) {
+    TellVariant(false);
   }
 }
 
@@ -273,10 +311,12 @@ bool Worker::OnState(const worker::FromCore &message) {
       SendEnvironment();
     }
   } else if (const auto *variant = std::get_if<worker::Variant>(&message)) {
-    variant_ = variant->variant == worker::ThemeVariant::kDark
-                   ? Variant::kDark
-                   : Variant::kLight;
+    variant_ = VariantOf(variant->variant);
     SetVariant(variant_);
+    // The app that asked for this switch knows it already (R8).
+    if (!variant->requested) {
+      TellVariantIfNew();
+    }
     Flush();
   } else if (const auto *sync = std::get_if<worker::Sync>(&message)) {
     sync_ = sync->serial;
@@ -346,6 +386,9 @@ std::expected<bool, std::string> Worker::RelayToCore(
           "a raise-window of a window that is not the "
           "app's own normal window");
     }
+  }
+  if (const auto *variant = std::get_if<worker::SetVariant>(&*asked)) {
+    app_variant_ = VariantOf(variant->variant);
   }
   std::visit([this](const auto &sent) { Announce(sent); }, *asked);
   return true;

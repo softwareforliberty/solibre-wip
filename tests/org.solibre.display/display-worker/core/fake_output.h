@@ -385,6 +385,11 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *opened = std::get_if<worker::OpenDocument>(&message)) {
       return "open-document " + opened->path;
     }
+    if (const auto *variant = std::get_if<worker::SetVariant>(&message)) {
+      return std::string("set-variant ") +
+             (variant->variant == worker::ThemeVariant::kDark ? "dark"
+                                                              : "light");
+    }
     if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
       return "window-title " + std::to_string(titled->window) + " \"" +
              titled->title + "\"";
@@ -431,7 +436,24 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(environment->height) +
              (environment->desktop ? " desktop" : "") +
              (environment->bundle.empty() ? "" : " " + environment->bundle) +
-             (environment->opening ? " opening" : "");
+             (environment->opening ? " opening" : "") +
+             (environment->theme ? " theme" : "");
+    }
+    return std::nullopt;
+  }
+
+  // A switch's flip and the variant, when the message is one.
+  static std::optional<std::string> DescribeSwitching(
+      const protocol::app::FromWorker &message) {
+    namespace app = protocol::app;
+    if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
+      return "flipped " + std::to_string(flipped->window) + " " +
+             std::to_string(flipped->node) + " serial " +
+             std::to_string(flipped->serial) + (flipped->on ? " on" : " off");
+    }
+    if (const auto *variant = std::get_if<app::Variant>(&message)) {
+      return std::string("variant ") +
+             (variant->variant == app::ThemeVariant::kDark ? "dark" : "light");
     }
     return std::nullopt;
   }
@@ -465,10 +487,8 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (auto area = DescribeArea(message)) {
       return *area;
     }
-    if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
-      return "flipped " + std::to_string(flipped->window) + " " +
-             std::to_string(flipped->node) + " serial " +
-             std::to_string(flipped->serial) + (flipped->on ? " on" : " off");
+    if (auto switching = DescribeSwitching(message)) {
+      return *switching;
     }
     if (const auto *submitted = std::get_if<app::Submitted>(&message)) {
       return "submitted " + std::to_string(submitted->window) + " " +

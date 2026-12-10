@@ -487,3 +487,4 @@ and seen to fail on a planted breach, before the code it covers.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-10 | Boundary rules, Display core edge | `sys/internal.h` is also allowed in `stored_variant.cc`, behind `OpenAt` | build batch 2: the test must open the production schema at a test socket |
+| 2026-12-10 | Scene worker core | The worker keeps the variant its app was last told or asked for; a switch resolves its knob beside its track, and `Animator` gains `ShownPlace` | build batch 3: the design left how the knob moves and what R8 compares open |
