@@ -99,6 +99,19 @@ seed_step() {
   [[ "${output}" == writer-ok ]]
 }
 
+# Covers: gate-speed-3 R22
+@test "drop gives the run's cgroup its weight when it makes it, and refuses a bad one with 125" {
+  run "${SANDBOX}" drop --run "${RUN}" --weight 0 -- true
+  [[ "${status}" -eq 125 ]]
+  [[ ! -e "/sys/fs/cgroup/runs/${RUN}" ]]
+  run "${SANDBOX}" drop --run "${RUN}" --weight 10 -- true
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "/sys/fs/cgroup/runs/${RUN}/cpu.weight")" -eq 10 ]]
+  run "${SANDBOX}" drop --run "${RUN}" --weight 50 --store-writer -- true
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "/sys/fs/cgroup/runs/${RUN}/cpu.weight")" -eq 10 ]]
+}
+
 # Covers: two-instances R17
 @test "end-run ends a command run by drop with 137" {
   local ended=0 pid

@@ -434,6 +434,56 @@ wait_for_pids_limit_hit() {
   [[ "${output}" == "$(($(nproc) * 100000)) 100000" ]]
 }
 
+# Covers: gate-speed-3 R22
+@test "the call that makes a run's cgroup gives it its weight, and later steps leave it" {
+  local cg="/sys/fs/cgroup/runs/${RUN}"
+  run step --weight 10 -- true
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${cg}/cpu.weight")" -eq 10 ]]
+  run step --weight 77 -- true
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${cg}/cpu.weight")" -eq 10 ]]
+  run step -- true
+  [[ "$(cat "${cg}/cpu.weight")" -eq 10 ]]
+}
+
+# Covers: gate-speed-3 R22, R23
+@test "a step without a weight leaves the run's cgroup at the default weight" {
+  run step -- true
+  [[ "$(cat "/sys/fs/cgroup/runs/${RUN}/cpu.weight")" -eq 100 ]]
+}
+
+# Covers: gate-speed-3 R22
+@test "a weight that is not a whole number from 1 to 10000 is refused with 125 before anything changes" {
+  local value
+  for value in 0 10001 -5 05 1.5 abc ''; do
+    run step --weight "${value}" -- true
+    [[ "${status}" -eq 125 ]]
+    [[ ! -e "/sys/fs/cgroup/runs/${RUN}" ]]
+  done
+  run step --weight 10000 -- true
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "/sys/fs/cgroup/runs/${RUN}/cpu.weight")" -eq 10000 ]]
+}
+
+# Covers: gate-speed-3 R22, R32
+@test "weight makes the run's cgroup when missing and sets its weight, and refuses other values" {
+  local cg="/sys/fs/cgroup/runs/${RUN}"
+  run "${SANDBOX}" weight --run "${RUN}" 10
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${cg}/cpu.weight")" -eq 10 ]]
+  run "${SANDBOX}" weight --run "${RUN}" 100
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${cg}/cpu.weight")" -eq 100 ]]
+  run "${SANDBOX}" weight --run "${RUN}" 0
+  [[ "${status}" -eq 125 ]]
+  run "${SANDBOX}" weight --run "${RUN}" 10001
+  [[ "${status}" -eq 125 ]]
+  run "${SANDBOX}" weight --run "${RUN}"
+  [[ "${status}" -eq 125 ]]
+  [[ "$(cat "${cg}/cpu.weight")" -eq 100 ]]
+}
+
 # Covers: two-instances R23
 @test "a fork bomb in a step is contained while another step forks" {
   local other

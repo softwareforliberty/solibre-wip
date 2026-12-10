@@ -21,7 +21,7 @@ refused() {
 
 @test "no command and an unknown one are refused" {
   run "${SANDBOX}"
-  refused 'usage: step-sandbox init|open-view|empty|end-run|run|log|log-read'
+  refused 'usage: step-sandbox init|open-view|empty|end-run|run|weight|log|log-read'
   run "${SANDBOX}" bogus
   refused 'no command bogus'
 }
@@ -285,7 +285,7 @@ refused() {
   [[ "${status}" -eq 0 ]]
   [[ "${lines[0]}" == *' --bind /os /os '* ]]
   run "${SANDBOX}" drop --run r1
-  refused 'usage: drop --run <id> [--store-writer] -- <command>...'
+  refused 'usage: drop --run <id> [--weight <n>] [--store-writer] -- <command>...'
   run "${SANDBOX}" drop --run 'a/b' -- true
   refused 'refused name: a/b'
 }

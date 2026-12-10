@@ -8,6 +8,10 @@
 # or /os.
 #
 # Usage: step-sandbox run --run <id> --kind <kind> [options] -- <command>...
+#        step-sandbox weight --run <id> <weight>
+#
+# Options of run and drop include --weight <n>, the CPU weight the call gives
+# the run's cgroup when it makes it (gate-speed-3 R22).
 #
 # Guides: languages/SH
 # Test: tests/scripts/step_sandbox.bats
@@ -195,6 +199,39 @@ check_whole_number() {
   esac
 }
 
+# Fails unless the argument is a CPU weight: a whole number from 1 to 10000,
+# with no sign or leading zero (gate-speed-3 R22). Arguments: the option's
+# name, the value.
+check_weight() {
+  check_whole_number "$1" "$2"
+  { [ "$2" -ge 1 ] && [ "$2" -le 10000 ]; } \
+    || die "refused value for $1: $2"
+}
+
+# Makes the cgroup of a run, and when it is this call that makes it, gives it
+# the weight asked, so a later step leaves it (R22). Arguments: the run, then
+# the weight or nothing.
+make_run_cgroup() {
+  _mr_dir="${CGROUP}/runs/$1"
+  if mkdir "${_mr_dir}" 2>/dev/null; then
+    [ -z "${2:-}" ] || printf '%s\n' "$2" >"${_mr_dir}/cpu.weight" \
+      || die "cannot set the weight of run $1"
+  elif [ ! -d "${_mr_dir}" ]; then
+    die "cannot make the cgroup of run $1"
+  fi
+}
+
+# Sets the weight of the cgroup of a run, making it when missing (R22, R32).
+# Arguments: --run, the run, then the weight.
+cmd_weight() {
+  [ "$#" -eq 3 ] && [ "$1" = --run ] || die 'usage: weight --run <id> <weight>'
+  check_name "$2"
+  check_weight weight "$3"
+  make_run_cgroup "$2"
+  printf '%s\n' "$3" >"${CGROUP}/runs/$2/cpu.weight" \
+    || die "cannot set the weight of run $2"
+}
+
 # Fails unless the vendor option is <package folder>=<folder name>.
 check_vendor() {
   check_relative "${1%%=*}"
@@ -215,6 +252,10 @@ read_option() {
     --run)
       check_name "$2"
       run=$2
+      ;;
+    --weight)
+      check_weight --weight "$2"
+      weight=$2
       ;;
     --kind)
       case "${KINDS}" in
@@ -840,7 +881,7 @@ step_vendor_folders() {
 cmd_run() {
   run='' kind='' tree=checkout view=none os=rw obj=none store=none root=host
   cwd=/os user='' nnp='' pids='' cpus='' tmp='' tidy='' tbinds='' wbinds='' vendors='' dry='' command_words=0
-  log_name='' log_at='' log_zone='' log_began=''
+  log_name='' log_at='' log_zone='' log_began='' weight=''
   bounding="$(bounding_set default)"
   _run_count=$#
   read_options "$@"
@@ -882,11 +923,18 @@ check_mode_allows() {
 # sandboxed. Arguments: --run, the run, optionally --store-writer, then -- and
 # the command.
 cmd_drop() {
-  _drop_usage='usage: drop --run <id> [--store-writer] -- <command>...'
+  _drop_usage='usage: drop --run <id> [--weight <n>] [--store-writer] -- <command>...'
   [ "${1:-}" = --run ] && [ "$#" -ge 2 ] || die "${_drop_usage}"
   check_name "$2"
   _drop_run=$2
   shift 2
+  _drop_weight=''
+  if [ "${1:-}" = --weight ]; then
+    [ "$#" -ge 2 ] || die "${_drop_usage}"
+    check_weight --weight "$2"
+    _drop_weight=$2
+    shift 2
+  fi
   _drop_writer=''
   if [ "${1:-}" = --store-writer ]; then
     _drop_writer=1
@@ -896,7 +944,8 @@ cmd_drop() {
   shift
   [ "$(mode)" = shared ] || die 'drop is for the shared instance'
   _drop_cg="${CGROUP}/runs/${_drop_run}/drop-$$"
-  mkdir -p "${_drop_cg}" || die "cannot make the cgroup of run ${_drop_run}"
+  make_run_cgroup "${_drop_run}" "${_drop_weight}"
+  mkdir "${_drop_cg}" || die "cannot make the cgroup of run ${_drop_run}"
   printf '%s\n' "$$" >"${_drop_cg}/cgroup.procs" \
     || die "cannot make the cgroup of run ${_drop_run}"
   _drop_bounding="$(bounding_set default)" || exit "$?"
@@ -998,9 +1047,9 @@ check_obj_open() {
 # Makes the step's cgroup inside the run's, with its limits: the most processes
 # and the most processors, which never exceed the machine's, each when asked.
 # A failure to make or limit it ends the step with 125, not a step without the
-# limits. Arguments: the run, the step, its pids limit and its processors.
+# limits. Arguments: the run, the step, its pids limit, its processors and the run's weight, which may be empty.
 make_cgroup() {
-  mkdir -p "${CGROUP}/runs/$1" || die "cannot make the cgroup of run $1"
+  make_run_cgroup "$1" "$5"
   printf '+pids +cpu\n' >"${CGROUP}/runs/$1/cgroup.subtree_control" \
     || die "cannot make the cgroup of run $1"
   mkdir "${CGROUP}/runs/$1/$2" || die "cannot make the cgroup of step $2"
@@ -1036,7 +1085,7 @@ start_step() {
   _start_os="$(os_source)" || exit "$?"
   _start_bwrap="$(bwrap_options "${_start_os}")" || exit "$?"
   mkdir -p "${step_dir}/steps" "${step_tmp}" "${step_merged}" "${step_scratch}"
-  make_cgroup "${run}" "${step}" "${pids}" "${cpus}"
+  make_cgroup "${run}" "${step}" "${pids}" "${cpus}" "${weight}"
   step_vendor_folders >"${step_record}"
   STEP_TMP_OPTS="$(tmp_options)"
   STEP_MEMORY=''
@@ -1075,7 +1124,7 @@ exec "$@"'
 
 main() {
   [ "$#" -gt 0 ] \
-    || die 'usage: step-sandbox init|open-view|empty|end-run|run|log|log-read'
+    || die 'usage: step-sandbox init|open-view|empty|end-run|run|weight|log|log-read'
   _main_cmd=$1
   shift
   case "${_main_cmd}" in
@@ -1085,6 +1134,7 @@ main() {
     end-run) cmd_end_run "$@" ;;
     vendor-in-use) cmd_vendor_in_use ;;
     drop) cmd_drop "$@" ;;
+    weight) cmd_weight "$@" ;;
     run) cmd_run "$@" ;;
     log) cmd_log "$@" ;;
     log-read) cmd_log_read "$@" ;;
