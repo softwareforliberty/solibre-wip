@@ -621,10 +621,14 @@ void WindowModel::Describe(const NodeState &node,
     case scene::Kind::kRegion:
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
       break;
-    case scene::Kind::kSwitch:
-      // Nothing makes a switch until the toolkit's Switch (system-settings
-      // R14) does.
+    case scene::Kind::kSwitch: {
+      auto set = SetOf<app::SetSwitch>(id_, node);
+      set.on = p.on;
+      set.enabled = p.enabled;
+      set.seen = p.seen;
+      out.push_back({std::move(set), nullptr});
       break;
+    }
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
       break;

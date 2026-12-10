@@ -75,6 +75,8 @@ using Result = std::expected<void, Error>;
 /// Sets whether the worker sends `hovered` for a button.
 [[nodiscard]] Result SetHoverEvents(NodeState &node, bool wanted);
 [[nodiscard]] Result SetEnabled(NodeState &node, bool enabled);
+/// Sets whether a switch is on, which is sent with the latest flip heard of.
+[[nodiscard]] Result SetOn(NodeState &node, bool on);
 /// Sets a button's label unless the app set it.
 [[nodiscard]] Result SetButtonLabel(NodeState &node, std::string_view text);
 [[nodiscard]] Result SetFieldText(NodeState &node, std::string text);

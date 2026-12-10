@@ -29,6 +29,9 @@ constexpr std::uint8_t kFieldBorderWidth = 1;
 // three tenths of it.
 constexpr std::uint16_t kBarGrow = 3;
 constexpr std::uint16_t kRestGrow = 7;
+// The size of a switch node, in units.
+constexpr std::int32_t kSwitchWidth = 40;
+constexpr std::int32_t kSwitchHeight = 24;
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -148,6 +151,27 @@ Properties ProgressRestLook() {
   Properties properties = WithRole(kGroup);
   properties.item.width = 0;
   properties.item.grow = kRestGrow;
+  return properties;
+}
+
+Properties SwitchLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.gap = "card.gap";
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties SwitchTextLook(std::string_view text) {
+  Properties properties = LabelLook(text);
+  properties.item.grow = 1;
+  return properties;
+}
+
+Properties SwitchTrackLook(std::string_view text) {
+  Properties properties = WithRole("switch");
+  properties.item.label = LabelFor(text);
+  properties.item.width = kSwitchWidth;
+  properties.item.height = kSwitchHeight;
   return properties;
 }
 

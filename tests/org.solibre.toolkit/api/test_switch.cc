@@ -1,0 +1,170 @@
+// Covers: system-settings R14, R28
+//
+// The switch through the public API: its default look (a row of the text and
+// the switch node), role and label, each setter, the flips that reach
+// `OnFlipped` only when they change what the switch shows, and `SetOn` sending
+// the latest serial heard as `seen`.
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../support/check.h"
+#include "../../support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/button.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/switch.h"
+
+// The numbers are ids and serials: the row is node 1, its text 2, the switch 3.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Button;
+using solibre::toolkit::Error;
+using solibre::toolkit::Switch;
+// jscpd:ignore-start (each file names the harness symbols it uses)
+using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
+
+constexpr std::uint32_t kRow = 1;
+constexpr std::uint32_t kText = 2;
+constexpr std::uint32_t kTrack = 3;
+
+void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
+  Harness harness;
+  const Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(!toggle.IsOn());
+
+  Expect(harness.Run() == 1);
+
+  const auto row = LastFor<app::SetBox>(harness.Platform(), kRow);
+  Expect(row.direction == app::Direction::kRow);
+  Expect(row.gap == "card.gap");
+  Expect(row.align == app::Align::kCentre);
+  const auto text = LastFor<app::SetText>(harness.Platform(), kText);
+  Expect(text.text == "Dark mode");
+  Expect(text.font == "font.body" && text.colour == "text.body");
+  Expect(text.item.grow == 1);
+  const auto track = LastFor<app::SetSwitch>(harness.Platform(), kTrack);
+  Expect(track.item.role == "switch" && track.item.label == "Dark mode");
+  Expect(track.item.width == 40 && track.item.height == 24);
+  Expect(!track.on && track.enabled && track.seen == 0);
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  Expect(adds.size() == 3);
+  Expect(adds.at(1).parent == kRow && adds.at(1).kind == app::NodeKind::kText);
+  Expect(adds.at(2).parent == kRow &&
+         adds.at(2).kind == app::NodeKind::kSwitch);
+}
+
+void TestTheSettersSendTheValuesOfTheInterface() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(toggle.SetText("Night").has_value());
+  Expect(toggle.SetOn(true).has_value());
+  Expect(toggle.IsOn());
+  Expect(toggle.SetEnabled(false).has_value());
+  Expect(Is(toggle.SetText(std::string(4097, 'a')), Error::kTextTooLong));
+
+  Expect(harness.Run() == 1);
+
+  const auto track = LastFor<app::SetSwitch>(harness.Platform(), kTrack);
+  Expect(track.on && !track.enabled);
+  Expect(track.item.label == "Night");
+  Expect(LastFor<app::SetText>(harness.Platform(), kText).text == "Night");
+}
+
+void TestAFlipThatChangesTheSwitchCallsTheHandlerOnce() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  std::vector<bool> flips;
+  toggle.OnFlipped([&flips](bool on) { flips.push_back(on); });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true}),
+                      Messages(app::Flipped{1, kTrack, 2, true}),
+                      Messages(app::Flipped{1, kTrack, 3, false})}) == 1);
+
+  Expect(flips == (std::vector<bool>{true, false}));
+  Expect(!toggle.IsOn());
+  // Nothing of the worker's flips is sent back.
+  Expect(SentOf<app::SetSwitch>(harness.Platform()).size() == 1);
+}
+
+void TestTheHandlerSeesTheNewStateInIsOn() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  bool seen_on = false;
+  toggle.OnFlipped(
+      [&toggle, &seen_on](bool on) { seen_on = on && toggle.IsOn(); });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+
+  Expect(seen_on);
+}
+
+void TestSetOnAfterAFlipSendsTheLatestSerialAsSeen() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  toggle.OnFlipped(
+      [&toggle](bool) { Expect(toggle.SetOn(false).has_value()); });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 4, true})}) == 1);
+
+  const auto sets = SentOf<app::SetSwitch>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(!sets.at(1).on && sets.at(1).seen == 4);
+}
+
+void TestAFlipToTheStateTheAppSetCallsNoHandler() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(toggle.SetOn(true).has_value());
+  int calls = 0;
+  toggle.OnFlipped([&calls](bool) { ++calls; });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 6, true})}) == 1);
+
+  Expect(calls == 0);
+  Expect(toggle.IsOn());
+}
+
+void TestASwitchNeedsNoHandlerToTakeAFlip() {
+  Harness harness;
+  const Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+
+  Expect(toggle.IsOn());
+}
+
+void TestASwitchInAButtonIsRefusedAsAControl() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Menu"));
+
+  Expect(Is(button.SetContent(std::make_unique<Switch>(std::string("x"))),
+            Error::kControlUnderButton));
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+
+int main() {
+  TestASwitchIsARowOfItsTextAndTheSwitchNode();
+  TestTheSettersSendTheValuesOfTheInterface();
+  TestAFlipThatChangesTheSwitchCallsTheHandlerOnce();
+  TestTheHandlerSeesTheNewStateInIsOn();
+  TestSetOnAfterAFlipSendsTheLatestSerialAsSeen();
+  TestAFlipToTheStateTheAppSetCallsNoHandler();
+  TestASwitchNeedsNoHandlerToTakeAFlip();
+  TestASwitchInAButtonIsRefusedAsAControl();
+  return check_status();
+}

@@ -17,6 +17,7 @@
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
+#include <solibre/toolkit/switch.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>

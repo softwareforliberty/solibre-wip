@@ -108,7 +108,7 @@ std::expected<std::reference_wrapper<Widget>, Error> Button::Place(
   const auto is_control = [](const detail::NodeState *node) {
     const detail::Kind kind = node->NodeKind();
     return kind == detail::Kind::kButton || kind == detail::Kind::kField ||
-           kind == detail::Kind::kList;
+           kind == detail::Kind::kList || kind == detail::Kind::kSwitch;
   };
   if (std::ranges::any_of(content->Node().State().Subtree(), is_control)) {
     return std::unexpected(Error::kControlUnderButton);

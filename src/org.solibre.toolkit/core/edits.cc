@@ -283,6 +283,10 @@ Result SetEnabled(NodeState &node, bool enabled) {
   return node.Edit([&](Properties &record) { record.enabled = enabled; });
 }
 
+Result SetOn(NodeState &node, bool on) {
+  return node.Edit([&](Properties &record) { record.on = on; });
+}
+
 Result SetHoverEvents(NodeState &node, bool wanted) {
   return node.Edit([&](Properties &record) { record.hover_events = wanted; });
 }

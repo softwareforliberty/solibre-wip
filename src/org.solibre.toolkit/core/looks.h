@@ -48,6 +48,13 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties ProgressBarLook();
 /// The rest of the track, which holds the bar's place.
 [[nodiscard]] Properties ProgressRestLook();
+/// A switch: a row of its text and the switch node, centred across, with the
+/// theme's gap.
+[[nodiscard]] Properties SwitchLook();
+/// The text of a switch, which takes the room the switch node leaves.
+[[nodiscard]] Properties SwitchTextLook(std::string_view text);
+/// The switch node of a switch, 40 by 24 units, labelled with the text.
+[[nodiscard]] Properties SwitchTrackLook(std::string_view text);
 /// An image.
 [[nodiscard]] Properties ImageLook();
 

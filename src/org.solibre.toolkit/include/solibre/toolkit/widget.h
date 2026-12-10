@@ -120,6 +120,7 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   friend class List;
   friend class ProgressBar;
   friend class ScrollView;
+  friend class Switch;
   friend class Window;
   friend class detail::CoreAccess;
 

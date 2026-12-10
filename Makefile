@@ -923,6 +923,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TOOLKIT_BUNDLE)/api,container.cc box.cc column.cc row.cc)
     TEST_SUBJECT_toolkit-api/test_application := $(call joined_sources, \
         src/$(TOOLKIT_BUNDLE)/api,application.cc window.cc)
+    TEST_SUBJECT_toolkit-api/test_switch := src/$(TOOLKIT_BUNDLE)/api/switch.cc
     TEST_SUBJECT_toolkit-api/test_widget := \
         src/$(TOOLKIT_BUNDLE)/api/widget.cc,src/$(TOOLKIT_BUNDLE)/core/looks.cc
     TEST_SUBJECT_toolkit-api/test_desktop := src/$(TOOLKIT_BUNDLE)/api/desktop.cc
