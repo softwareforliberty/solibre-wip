@@ -23,35 +23,66 @@ source "${BASH_SOURCE[0]%/*}/cleanup.sh"
 # The count of requests this shell has made, for their folders' names.
 _START_PRIORITY_SEQ=0
 
+# What the front owns, for its stop: the folder, and the server's and the
+# body's pids.
+_START_PRIORITY_FOLDER=''
+_START_PRIORITY_SERVER=0
+_START_PRIORITY_BODY=0
+
 # The job the server is serving, for its TERM handler to end.
 _START_PRIORITY_JOB=0
 
 #######################################
 # The front: make the folder and its FIFO, start the server, run the body at
 # a niceness above this shell's with the folder as its last argument, and
-# end the server when the body ends.
+# stop them all, through cleanup.sh, on every exit of the shell.
 # Arguments:
 #   The niceness the body adds, then --, then the body's words.
 # Returns:
 #   The body's status.
 #######################################
 start_priority::launch() {
-  local increment="$1" folder status=0 server body
+  local increment="$1" status=0
   shift 2
-  folder="$(mktemp -d)"
-  mkfifo -- "${folder}/requests"
-  START_PRIORITY_DIR="${folder}" start_priority::serve &
-  server=$!
-  printf '%s\n' "${server}" >"${folder}/server.pid"
+  cleanup_init || return 1
+  _START_PRIORITY_FOLDER="$(mktemp -d)" || return 1
+  cleanup_call start_priority::stop
+  mkfifo -- "${_START_PRIORITY_FOLDER}/requests"
+  START_PRIORITY_DIR="${_START_PRIORITY_FOLDER}" start_priority::serve &
+  _START_PRIORITY_SERVER=$!
+  printf '%s\n' "${_START_PRIORITY_SERVER}" \
+    >"${_START_PRIORITY_FOLDER}/server.pid"
   # The body learns the folder from its argument, not from the environment.
   unset START_PRIORITY_DIR
-  nice -n "${increment}" "$@" "${folder}" &
-  body=$!
-  wait "${body}" || status=$?
-  kill -TERM "${server}" 2>/dev/null || true
-  wait "${server}" 2>/dev/null || true
-  rm -rf -- "${folder}"
+  nice -n "${increment}" "$@" "${_START_PRIORITY_FOLDER}" &
+  _START_PRIORITY_BODY=$!
+  wait "${_START_PRIORITY_BODY}" || status=$?
   return "${status}"
+}
+
+#######################################
+# The front's one stop, on every exit: TERM to the body if it still runs, the
+# server stopped, which ends its served command's process group, then the
+# folder removed. The body gets a few seconds to end, then a KILL.
+#######################################
+start_priority::stop() {
+  local body="${_START_PRIORITY_BODY}" server="${_START_PRIORITY_SERVER}"
+  local tries=0
+  if ((body > 0)) && kill -0 "${body}" 2>/dev/null; then
+    kill -TERM "${body}" 2>/dev/null || true
+  fi
+  if ((server > 0)); then
+    kill -TERM "${server}" 2>/dev/null || true
+    wait "${server}" 2>/dev/null || true
+  fi
+  while ((body > 0)) && kill -0 "${body}" 2>/dev/null; do
+    if ((++tries > 50)); then
+      kill -KILL "${body}" 2>/dev/null || true
+      break
+    fi
+    sleep 0.2
+  done
+  [[ -z "${_START_PRIORITY_FOLDER}" ]] || rm -rf -- "${_START_PRIORITY_FOLDER}"
 }
 
 #######################################

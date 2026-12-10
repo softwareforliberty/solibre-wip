@@ -21,6 +21,8 @@ setup() {
   source scripts/start-priority.sh
   work="$(mktemp -d)"
   export START_PRIORITY_DIR="${work}"
+  # Where the bodies of the front's tests say their pids and folder.
+  export PIDS="${work}"
   mkfifo "${work}/requests"
   # The server holds no descriptor of bats's own, which would hold its run.
   (start_priority::serve) 3>&- &
@@ -183,4 +185,50 @@ exit 5
   run -5 bash -c "${front}" front 0 -- bash -c "${body_report}" body
 
   [[ "${status}" -eq 5 ]]
+}
+
+# A body that starts a served command, which sleeps, and says where its
+# processes and folder are.
+# shellcheck disable=SC2016 # The body's own shell expands it.
+body_sleep='
+source scripts/start-priority.sh
+export START_PRIORITY_DIR="${!#}"
+echo "$$" >"${PIDS}/body"
+echo "${START_PRIORITY_DIR}" >"${PIDS}/folder"
+start_priority::run sh -c "echo \$\$ >\"\${PIDS}/served\"; sleep 60"
+'
+
+# Covers: gate-speed-3 R21
+@test "a normal end leaves no server and no folder" {
+  # shellcheck disable=SC2016 # The body's own shell expands it.
+  run -0 bash -c "${front}" front 0 -- \
+    bash -c 'echo "${!#}" >"${PIDS}/folder"; cp "${!#}/server.pid" "${PIDS}/server"' body
+  local folder server_pid
+  folder="$(cat "${work}/folder")"
+  server_pid="$(cat "${work}/server")"
+
+  [[ ! -e "${folder}" ]]
+  run ! kill -0 "${server_pid}"
+}
+
+# Covers: gate-speed-3 R21
+@test "a TERM to the front ends the body, the server and the served command" {
+  bash -c "${front}" front 0 -- bash -c "${body_sleep}" body 3>&- &
+  local front_pid=$! tries=0
+  until [[ -s "${work}/served" ]] || ((++tries > 100)); do sleep 0.1; done
+  local folder served body_pid server_pid
+  folder="$(cat "${work}/folder")"
+  served="$(cat "${work}/served")"
+  body_pid="$(cat "${work}/body")"
+  server_pid="$(cat "${folder}/server.pid")"
+
+  kill -TERM "${front_pid}"
+  local status=0
+  wait "${front_pid}" || status=$?
+
+  [[ "${status}" -eq 143 ]]
+  run ! kill -0 "${served}"
+  run ! kill -0 "${body_pid}"
+  run ! kill -0 "${server_pid}"
+  [[ ! -e "${folder}" ]]
 }
