@@ -100,6 +100,9 @@ enum class Error : std::uint8_t {
   /// A path that is not absolute, or is empty or over 4,095 bytes (text-editor
   /// R14).
   kPathInvalid,
+  /// A call the connection has no right to make: setting the variant without
+  /// the theme right (system-settings R15).
+  kNotPermitted,
 };
 
 }  // namespace solibre::toolkit

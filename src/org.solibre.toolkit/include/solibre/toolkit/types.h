@@ -404,6 +404,15 @@ enum class AreaRefusal : std::uint8_t {
   kNoMemory,
 };
 
+/// A variant of the theme: the whole screen is drawn in one (system-settings
+/// R15).
+enum class Variant : std::uint8_t {
+  /// The light variant.
+  kLight,
+  /// The dark variant.
+  kDark,
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 }  // namespace solibre::toolkit

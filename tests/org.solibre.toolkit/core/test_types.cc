@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R51, R56, text-editor R12, R14
+// Covers: toolkit-demo R51, R56, text-editor R12, R14, system-settings R15
 //
 // The public plain values: a length is `auto` or units, an offset is units or
 // a percentage, a duration is a role or milliseconds.
@@ -23,6 +23,7 @@ using solibre::toolkit::Length;
 using solibre::toolkit::Metric;
 using solibre::toolkit::Offset;
 using solibre::toolkit::Size;
+using solibre::toolkit::Variant;
 
 void TestALengthIsAutoOrUnits() {
   Expect(Length::Auto().is_auto);
@@ -98,6 +99,15 @@ void TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo() {
   Expect(!Environment{}.opening);
 }
 
+void TestTheVariantsAreLightAndDark() {
+  Expect(Variant::kLight != Variant::kDark);
+}
+
+void TestAnAppNotPermittedToChangeTheVariantHasItsOwnError() {
+  Expect(Error::kNotPermitted != Error::kPathInvalid);
+  Expect(Error::kNotPermitted != Error::kNotDesktop);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -112,5 +122,7 @@ int main() {
   TestTheDocumentErrorsAreValuesOfTheErrorType();
   TestAnAreaIsRefusedAsStaleOrForMemory();
   TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo();
+  TestTheVariantsAreLightAndDark();
+  TestAnAppNotPermittedToChangeTheVariantHasItsOwnError();
   return check_status();
 }
