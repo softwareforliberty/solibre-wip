@@ -67,8 +67,7 @@ scene::Kind RuleKind(NodeKind kind) {
     case NodeKind::kTextArea:
       return scene::Kind::kTextArea;
     case NodeKind::kSwitch:
-      // Not reached: a switch is refused before it is placed.
-      return scene::Kind::kField;
+      return scene::Kind::kSwitch;
   }
   return scene::Kind::kBox;
 }

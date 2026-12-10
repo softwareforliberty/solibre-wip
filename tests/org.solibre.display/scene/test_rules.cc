@@ -93,16 +93,17 @@ void TestOnlyAContainerHoldsChildren() {
        {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList}) {
     Expect(Passes(scene::CheckChild(parent, Kind::kText, 0)));
   }
+  // Covers: system-settings R11: a switch's parent rules are a field's.
   for (const Kind parent : {Kind::kText, Kind::kField, Kind::kTextArea,
-                            Kind::kSurface, Kind::kRegion}) {
+                            Kind::kSwitch, Kind::kSurface, Kind::kRegion}) {
     Expect(Fails(scene::CheckChild(parent, Kind::kBox, 0),
                  Rule::kParentHoldsNothing));
   }
 }
 
 void TestAControlIsNotUnderAButton() {
-  for (const Kind control :
-       {Kind::kButton, Kind::kField, Kind::kTextArea, Kind::kList}) {
+  for (const Kind control : {Kind::kButton, Kind::kField, Kind::kTextArea,
+                             Kind::kSwitch, Kind::kList}) {
     Expect(Fails(scene::CheckChild(Kind::kButton, control, 0),
                  Rule::kControlUnderButton));
     Expect(Passes(scene::CheckChild(Kind::kBox, control, 0)));
@@ -209,11 +210,13 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
   Expect(Fails(counts.CheckNode(), Rule::kTooManyNodes));
 }
 
-// Covers: desktop R68: the four roles the desktop adds to toolkit-demo's nine.
-void TestTheAccessibilityRolesAreTheSpecsFourteen() {
-  for (const char *role : {"window", "group", "button", "text-field", "label",
-                           "list", "list-item", "image", "progress", "menu-bar",
-                           "menu", "menu-item", "toolbar", "text-area"}) {
+// Covers: desktop R68, system-settings R11, R14: the four roles the desktop
+// adds to toolkit-demo's nine, text-editor's `text-area` and the `switch`.
+void TestTheAccessibilityRolesAreTheSpecsFifteen() {
+  for (const char *role :
+       {"window", "group", "button", "text-field", "label", "list", "list-item",
+        "image", "progress", "menu-bar", "menu", "menu-item", "toolbar",
+        "text-area", "switch"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
   for (const char *role : {"", "Window", "text", "checkbox", "button ",
@@ -264,7 +267,7 @@ int main() {
   TestAWindowHoldsFourTextAreas();
   TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsFourteen();
+  TestTheAccessibilityRolesAreTheSpecsFifteen();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryRuleHasAProblemText();
   return check_status();

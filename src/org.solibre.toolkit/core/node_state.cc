@@ -96,6 +96,7 @@ Result CheckKindRecord(scene::Kind kind, const Properties &record) {
     case scene::Kind::kScroll:
     case scene::Kind::kList:
     case scene::Kind::kTextArea:
+    case scene::Kind::kSwitch:
     case scene::Kind::kSurface:
     case scene::Kind::kRegion:
       break;

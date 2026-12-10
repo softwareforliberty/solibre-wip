@@ -22,6 +22,7 @@ enum class Kind : std::uint8_t {
   kText,
   kField,
   kTextArea,
+  kSwitch,
   kSurface,
   kRegion,
 };

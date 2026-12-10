@@ -25,7 +25,8 @@ bool IsContainer(Kind kind) {
 
 bool IsControl(Kind kind) {
   return kind == Kind::kButton || kind == Kind::kField ||
-         kind == Kind::kTextArea || kind == Kind::kList;
+         kind == Kind::kTextArea || kind == Kind::kSwitch ||
+         kind == Kind::kList;
 }
 
 // Whether a `max-` that is set is below its `min-`.
@@ -37,10 +38,10 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 14> kRoles = {
+constexpr std::array<std::string_view, 15> kRoles = {
     "window", "group",     "button",  "text-field", "label",
     "list",   "list-item", "image",   "progress",   "menu-bar",
-    "menu",   "menu-item", "toolbar", "text-area"};
+    "menu",   "menu-item", "toolbar", "text-area",  "switch"};
 
 }  // namespace
 

@@ -58,6 +58,8 @@ app::NodeKind NodeKindOf(scene::Kind kind) {
       return app::NodeKind::kField;
     case scene::Kind::kTextArea:
       return app::NodeKind::kTextArea;
+    case scene::Kind::kSwitch:
+      return app::NodeKind::kSwitch;
     case scene::Kind::kSurface:
       return app::NodeKind::kSurface;
     case scene::Kind::kRegion:
@@ -618,6 +620,10 @@ void WindowModel::Describe(const NodeState &node,
       break;
     case scene::Kind::kRegion:
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
+      break;
+    case scene::Kind::kSwitch:
+      // Nothing makes a switch until the toolkit's Switch (system-settings
+      // R14) does.
       break;
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
