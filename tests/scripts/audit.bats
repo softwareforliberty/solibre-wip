@@ -33,6 +33,13 @@ instance::publish_rootfs() {
   [[ -z "${PUBLISH_FAILS:-}" ]]
 }
 INSTANCE_H=abcdef012345
+# The timed checks run through the front (gate-speed-3 R32): the stand-in runs
+# the command's step as the instance's stand-in, without the front.
+instance::run_weight() { log "weight $1"; }
+start_priority::run() {
+  shift 2
+  instance::step "$@"
+}
 instance::step() {
   local words
   words="$(printf '%s ' "$@" | tr '\n' ' ')"
