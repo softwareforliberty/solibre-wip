@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R52, R53, R54, R55, R57
+// Covers: toolkit-demo R52, R53, R54, R55, R57, system-settings R15
 //
 // The toolkit's loop as a driver over fake ports: the handshake and the held
 // first transaction, one `commit` for a turn's changes and none when nothing
@@ -44,6 +44,7 @@ namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::Environment;
 using solibre::toolkit::Size;
+using solibre::toolkit::Variant;
 using solibre::toolkit::detail::AppEvents;
 using solibre::toolkit::detail::Message;
 using solibre::toolkit::detail::Outbound;
@@ -62,7 +63,7 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 32> kNames{
+constexpr std::array<std::string_view, 33> kNames{
     "hello",         "join",           "create-window", "destroy-window",
     "node-add",      "set-box",        "set-text",      "set-surface",
     "set-region",    "node-remove",    "commit",        "set-button",
@@ -70,7 +71,8 @@ constexpr std::array<std::string_view, 32> kNames{
     "animate",       "stop-animation", "pong",          "set-app",
     "set-menu",      "remove-menu",    "set-title",     "activate",
     "quit-app",      "open-settings",  "pick",          "raise-window",
-    "set-text-area", "set-area-text",  "open-document", "set-switch"};
+    "set-text-area", "set-area-text",  "open-document", "set-switch",
+    "set-variant"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -100,6 +102,7 @@ class FakeApp final : public AppEvents {
     ++quits;
     return allow_quit;
   }
+  void OnVariant(Variant variant) override { variants.push_back(variant); }
   void OnReopen() override { ++reopens; }
   void OnSettings() override { ++settings; }
   [[nodiscard]] std::vector<Outbound> FlushMenus() override {
@@ -124,6 +127,7 @@ class FakeApp final : public AppEvents {
   bool takes_opens = false;
   std::vector<std::uint32_t> destroyed;
   std::vector<Environment> environments;
+  std::vector<Variant> variants;
   bool allow_quit = true;
   int quits = 0;
   int reopens = 0;
@@ -186,6 +190,21 @@ void TestTheFirstSessionIsAnsweredWithHelloAndJoin() {
   Expect(hello.min_version == app::kMinVersion);
   Expect(hello.max_version == app::kMaxVersion);
   Expect(std::get<app::Join>(loop.platform.Sent().at(1)).session == 0);
+}
+
+void TestAVariantReachesTheAppInOrderWithTheEnvironments() {
+  Loop loop;
+  const auto status = loop.core.Turn(
+      Messages(app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0},
+               app::Variant{app::ThemeVariant::kDark},
+               app::Environment{256, 1280, 720, false, "", false, true},
+               app::Variant{app::ThemeVariant::kLight}));
+
+  Expect(!status.has_value());
+  Expect(loop.app.variants ==
+         (std::vector<Variant>{Variant::kDark, Variant::kLight}));
+  Expect(loop.app.environments.size() == 1);
+  Expect(loop.app.environments.at(0).theme);
 }
 
 void TestAHelloNoVersionAgreesWithEndsTheLoop() {
@@ -1024,6 +1043,7 @@ void TestWindowIdsCountFromOneAndAreNeverReused() {
 int main() {
   TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
+  TestAVariantReachesTheAppInOrderWithTheEnvironments();
   TestAHelloNoVersionAgreesWithEndsTheLoop();
   TestAnOpenTheAppTakesIsNotKept();
   TestOpensTheAppDoesNotTakeAreKeptUpToEightInOrder();

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
 
 #include "ports.h"
 #include "protocol/app.h"
@@ -67,6 +68,12 @@ std::expected<void, Error> DesktopPort::OpenDocument(const std::string &path) {
     return std::unexpected(Error::kPathInvalid);
   }
   return Queue(app::OpenDocument{path});
+}
+
+std::expected<void, Error> DesktopPort::SetVariant(Variant variant) {
+  return Queue(app::SetVariant{variant == Variant::kDark
+                                   ? app::ThemeVariant::kDark
+                                   : app::ThemeVariant::kLight});
 }
 
 std::vector<Outbound> DesktopPort::Flush() {

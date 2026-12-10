@@ -69,6 +69,15 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
     return handler();
   }
 
+  void OnVariant(Variant next) override {
+    variant = next;
+    if (on_variant) {
+      // A copy, as the handler may set another in its place.
+      const auto handler = on_variant;
+      handler(variant);
+    }
+  }
+
   void OnReopen() override {
     if (on_reopen) {
       const auto handler = on_reopen;
@@ -106,10 +115,12 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   std::unique_ptr<detail::Platform> platform;
   std::unique_ptr<detail::ToolkitCore> core;
   Environment environment;
+  Variant variant = Variant::kLight;
   std::function<bool()> on_quit;
   std::function<void()> on_reopen;
   std::function<void()> on_settings;
   std::function<void(const Environment &)> on_environment;
+  std::function<void(Variant)> on_variant;
   std::function<void(const std::string &)> on_open;
   detail::MenuModel menus;
   std::vector<std::unique_ptr<Menu>> menu_objects;
@@ -256,6 +267,22 @@ bool Application::StartedToOpen() const { return impl_->environment.opening; }
 void Application::OnEnvironment(
     std::function<void(const Environment &)> handler) {
   impl_->on_environment = std::move(handler);
+}
+
+Variant Application::CurrentVariant() const { return impl_->variant; }
+
+void Application::OnVariant(std::function<void(Variant)> handler) {
+  impl_->on_variant = std::move(handler);
+}
+
+std::expected<void, Error> Application::SetVariant(Variant variant) {
+  if (!impl_->core) {
+    return std::unexpected(Error::kNotConnected);
+  }
+  if (!impl_->environment.theme) {
+    return std::unexpected(Error::kNotPermitted);
+  }
+  return impl_->core->DesktopRequests().SetVariant(variant);
 }
 
 void Application::OnOpen(std::function<void(const std::string &)> handler) {

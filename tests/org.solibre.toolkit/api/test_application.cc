@@ -40,6 +40,7 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Image;
 using solibre::toolkit::Label;
 using solibre::toolkit::Size;
+using solibre::toolkit::Variant;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::FakePlatform;
 // jscpd:ignore-start (each test names the headers and symbols it uses)
@@ -331,6 +332,60 @@ void TestTheEnvironmentCallsGiveTheLatestEnvironment() {
   Expect(heard.at(1).screen == (Size{800, 600}));
 }
 
+// Covers: system-settings R15: the variant is light before any `variant`, and
+// each `variant` is kept and given to `OnVariant`.
+void TestTheCurrentVariantFollowsEachVariantTheWorkerSends() {
+  Harness harness;
+  Expect(harness.App().CurrentVariant() == Variant::kLight);
+  std::vector<Variant> heard;
+  harness.App().OnVariant(
+      [&heard](Variant variant) { heard.push_back(variant); });
+
+  Expect(harness.Run({Messages(app::Variant{app::ThemeVariant::kDark}),
+                      Messages(app::Variant{app::ThemeVariant::kLight}),
+                      Messages(app::Variant{app::ThemeVariant::kDark})}) == 1);
+
+  Expect(heard == (std::vector<Variant>{Variant::kDark, Variant::kLight,
+                                        Variant::kDark}));
+  Expect(harness.App().CurrentVariant() == Variant::kDark);
+}
+
+// Covers: system-settings R15: `SetVariant` sends `set-variant` in the turn's
+// transaction on a connection whose `environment` says it has the theme right.
+void TestSetVariantIsSentInTheTransactionWithTheThemeRight() {
+  Harness harness;
+  std::vector<bool> results;
+  harness.App().OnEnvironment([&harness, &results](const Environment &next) {
+    if (next.theme) {
+      results.push_back(harness.App().SetVariant(Variant::kDark).has_value());
+    }
+  });
+
+  Expect(harness.Run({Messages(
+             app::Environment{256, 1280, 720, false, "", false, true})}) == 1);
+
+  Expect(results == std::vector<bool>{true});
+  const auto sent = SentOf<app::SetVariant>(harness.Platform());
+  Expect(sent.size() == 1 && sent.at(0).variant == app::ThemeVariant::kDark);
+  Expect(harness.Platform().Count<app::Commit>() == 1);
+}
+
+void TestSetVariantWithoutTheThemeRightIsNotPermittedAndSendsNothing() {
+  Harness harness;
+  Expect(Is(harness.App().SetVariant(Variant::kDark), Error::kNotPermitted));
+
+  Expect(harness.Run() == 1);
+
+  Expect(SentOf<app::SetVariant>(harness.Platform()).empty());
+}
+
+void TestSetVariantBeforeConnectingIsNotConnected() {
+  Application application;
+
+  Expect(Is(application.SetVariant(Variant::kDark), Error::kNotConnected));
+  Expect(application.CurrentVariant() == Variant::kLight);
+}
+
 // Covers: text-editor R14: `StartedToOpen` is the latest `environment`'s
 // `opening`.
 void TestAnApplicationKnowsWhetherItWasStartedToOpenADocument() {
@@ -453,6 +508,22 @@ void TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment() {
   Expect(Is(solibre::toolkit::detail::Connector::ConnectAwaiting(
                 application, std::move(fake)),
             Error::kNotConnected));
+}
+
+// Covers: system-settings R15: `Connect` returns knowing the variant that came
+// before the first `environment`.
+void TestConnectReturnsKnowingTheVariantThatCameBeforeTheEnvironment() {
+  Application application;
+  auto fake = WorkerAfterTheHello();
+  fake->script.push_back(
+      Messages(app::Variant{app::ThemeVariant::kDark},
+               app::Environment{256, 1280, 720, false, "", false, true}));
+
+  Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application,
+                                                              std::move(fake))
+             .has_value());
+
+  Expect(application.CurrentVariant() == Variant::kDark);
 }
 
 // Covers: desktop R46: `Run` returns with windows left, each holding an image,
@@ -615,6 +686,11 @@ int main() {
   TestSettingTheSettingsHandlerSendsSetAppWithSettingsTrue();
   TestTheEnvironmentCallsGiveTheLatestEnvironment();
   TestTheEnvironmentIsUnitUntilOneComes();
+  TestTheCurrentVariantFollowsEachVariantTheWorkerSends();
+  TestConnectReturnsKnowingTheVariantThatCameBeforeTheEnvironment();
+  TestSetVariantIsSentInTheTransactionWithTheThemeRight();
+  TestSetVariantWithoutTheThemeRightIsNotPermittedAndSendsNothing();
+  TestSetVariantBeforeConnectingIsNotConnected();
   TestOpensBeforeTheHandlerAreGivenAtOnceAndLaterOnesAsTheyCome();
   TestANewOnOpenHandlerTakesTheOpensThatFollow();
   TestOpenDocumentSendsTheRequestAndRefusesABadPath();

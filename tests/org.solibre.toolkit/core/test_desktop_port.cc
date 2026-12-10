@@ -1,4 +1,4 @@
-// Covers: desktop R51, text-editor R14
+// Covers: desktop R51, text-editor R14, system-settings R15
 //
 // The desktop's requests: each queued as its message, in order, checked
 // against the worker's bounds and the transaction's room before anything is
@@ -19,6 +19,7 @@
 #include "protocol/app.h"
 #include "scene/limits.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/types.h"
 
 // The numbers are places in dock order, item ids and window ids.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -29,6 +30,7 @@ namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
+using solibre::toolkit::Variant;
 using solibre::toolkit::detail::DesktopPort;
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::PendingChanges;
@@ -150,6 +152,29 @@ void TestAnOpenDocumentInAFullTransactionIsRefused() {
   Expect(port.Flush().empty());
 }
 
+void TestASetVariantIsQueuedAsItsMessageAndCounts() {
+  PendingChanges pending;
+  DesktopPort port(pending);
+  Expect(port.SetVariant(Variant::kDark).has_value());
+  Expect(port.SetVariant(Variant::kLight).has_value());
+  Expect(pending.Count() == 2);
+
+  const std::vector<Outbound> sent = port.Flush();
+  Expect(sent.size() == 2 && Is<app::SetVariant>(sent.at(0)) &&
+         As<app::SetVariant>(sent.at(0)).variant == app::ThemeVariant::kDark);
+  Expect(sent.size() == 2 && Is<app::SetVariant>(sent.at(1)) &&
+         As<app::SetVariant>(sent.at(1)).variant == app::ThemeVariant::kLight);
+}
+
+void TestASetVariantInAFullTransactionIsRefused() {
+  PendingChanges pending;
+  DesktopPort port(pending);
+  pending.Add(scene::kMaxChanges);
+
+  Expect(Gives(port.SetVariant(Variant::kDark), Error::kTooManyChanges));
+  Expect(port.Flush().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -162,5 +187,7 @@ int main() {
   TestAnAbsolutePathIsQueuedAsAnOpenDocument();
   TestAPathR14RefusesIsPathInvalidAndQueuesNothing();
   TestAnOpenDocumentInAFullTransactionIsRefused();
+  TestASetVariantIsQueuedAsItsMessageAndCounts();
+  TestASetVariantInAFullTransactionIsRefused();
   return check_status();
 }

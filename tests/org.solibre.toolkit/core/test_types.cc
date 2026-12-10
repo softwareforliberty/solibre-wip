@@ -99,6 +99,10 @@ void TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo() {
   Expect(!Environment{}.opening);
 }
 
+void TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo() {
+  Expect(!Environment{}.theme);
+}
+
 void TestTheVariantsAreLightAndDark() {
   Expect(Variant::kLight != Variant::kDark);
 }
@@ -122,6 +126,7 @@ int main() {
   TestTheDocumentErrorsAreValuesOfTheErrorType();
   TestAnAreaIsRefusedAsStaleOrForMemory();
   TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo();
+  TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo();
   TestTheVariantsAreLightAndDark();
   TestAnAppNotPermittedToChangeTheVariantHasItsOwnError();
   return check_status();

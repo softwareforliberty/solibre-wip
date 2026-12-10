@@ -91,6 +91,19 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// Sets what runs, on the thread of `Run`, at each `environment` that comes
   /// once it is set.
   void OnEnvironment(std::function<void(const Environment &)> handler);
+  /// The variant the screen is in, from the latest `variant`: `Variant::kLight`
+  /// before any, and always on a connection without the theme right, which is
+  /// sent none (system-settings R15). `Connect` returns knowing it.
+  [[nodiscard]] Variant CurrentVariant() const;
+  /// Sets what runs, on the thread of `Run`, at each `variant` that comes
+  /// once it is set, given the variant.
+  void OnVariant(std::function<void(Variant)> handler);
+  /// Asks the display to switch the whole screen to `variant`, sent with the
+  /// turn's other changes. `Error::kNotPermitted` on a connection whose
+  /// `environment` says it has no theme right, `Error::kNotConnected` before
+  /// `Connect`, and `Error::kTooManyChanges` when the transaction is full;
+  /// nothing is sent then.
+  [[nodiscard]] std::expected<void, Error> SetVariant(Variant variant);
 
   /// Why `Run` gave 1 because the connection failed, in a line to print: what
   /// could not be read, sent or decoded. Empty before `Run` ends, when the

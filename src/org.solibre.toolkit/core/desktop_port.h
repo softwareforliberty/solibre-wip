@@ -1,5 +1,6 @@
 // What the desktop asks of the core (desktop R51, R65): `activate`,
-// `quit-app`, `open-settings`, `pick`, `raise-window` and `open-document`,
+// `quit-app`, `open-settings`, `pick`, `raise-window`, `open-document` and
+// `set-variant`,
 // checked against the worker's bounds, counted in the turn's transaction and
 // sent with the turn's other messages. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_DESKTOP_PORT_H_
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/types.h>
 
 #include "ports.h"
 #include "window_model.h"
@@ -46,6 +48,10 @@ class DesktopPort {
   /// when the transaction is full: nothing is queued then.
   [[nodiscard]] std::expected<void, Error> OpenDocument(
       const std::string &path);
+
+  /// Asks the core to switch the screen to `variant`, as `Activate` is
+  /// checked (system-settings R15). The caller has seen to the theme right.
+  [[nodiscard]] std::expected<void, Error> SetVariant(Variant variant);
 
   /// The requests waiting, in order, then none.
   [[nodiscard]] std::vector<Outbound> Flush();

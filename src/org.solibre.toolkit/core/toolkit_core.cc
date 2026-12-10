@@ -231,7 +231,11 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     app_->OnEnvironment(Environment{
         environment->scale / kScaleSteps,
         Size{environment->width, environment->height}, environment->desktop,
-        environment->bundle, environment->opening});
+        environment->bundle, environment->opening, environment->theme});
+  } else if (const auto *variant = std::get_if<app::Variant>(&message)) {
+    app_->OnVariant(variant->variant == app::ThemeVariant::kDark
+                        ? Variant::kDark
+                        : Variant::kLight);
   } else if (!HandleForApp(message) && !desktop_.Handle(message) &&
              !dispatch_.Handle(message)) {
     // An edit of a text area the copy cannot hold (text-editor R12).

@@ -98,6 +98,10 @@ class AppEvents {
   /// The worker sent an `environment`, the first one included.
   virtual void OnEnvironment(const Environment &next) = 0;
 
+  /// The worker sent a `variant`: the variant the screen is in
+  /// (system-settings R15).
+  virtual void OnVariant(Variant variant) = 0;
+
   /// The desktop asked the app to quit. True when it is to: every window
   /// then closes and the loop ends with 0.
   [[nodiscard]] virtual bool OnQuit() = 0;

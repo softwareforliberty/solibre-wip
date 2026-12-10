@@ -394,6 +394,9 @@ struct Environment {
   /// Whether an `open` waits for this start (text-editor R14): the app was
   /// started to open a document, which `Application::OnOpen` gives it.
   bool opening = false;
+  /// Whether the connection holds the theme right, so it may set the variant
+  /// (system-settings R7, R15).
+  bool theme = false;
 };
 
 /// Why the worker did not set a text area's text (text-editor R10).
