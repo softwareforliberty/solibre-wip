@@ -81,7 +81,8 @@ _instance::drop() {
     shift
   done
   _INSTANCE_SHARED_USED=1
-  docker exec ${flags[@]+"${flags[@]}"} "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" drop --run "${INSTANCE_HOLD_ID}" ${writer[@]+"${writer[@]}"} -- "$@"
+  _instance::weight_words || return 1
+  docker exec ${flags[@]+"${flags[@]}"} "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" drop --run "${INSTANCE_HOLD_ID}" ${_INSTANCE_WEIGHT[@]+"${_INSTANCE_WEIGHT[@]}"} ${writer[@]+"${writer[@]}"} -- "$@"
 }
 
 #######################################

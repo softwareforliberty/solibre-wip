@@ -239,6 +239,16 @@ instance::step() {
   _instance::step "$@"
 }
 
+# Sets the CPU weight of this run's cgroup in the checkout's container: the
+# audit's around a timed check (gate-speed-3 R32). Needs the run opened.
+# Arguments:
+#   The weight, a whole number from 1 to 10000.
+# Returns:
+#   The setup's status; 125 for a refused weight.
+instance::run_weight() {
+  _instance::run_weight "$1"
+}
+
 # Removes the checkout's instance, or in a child worktree empties its folder in
 # its parent's work volume (R30). Opens nothing: it needs no instance to run.
 instance::remove() {

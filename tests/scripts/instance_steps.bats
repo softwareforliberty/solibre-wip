@@ -362,3 +362,87 @@ run_logged() {
   [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --kind plain --tree checkout --os rw -- false$")" ]]
   [[ -z "$(logged 'exec .* (--log-name|log|log-read) ')" ]]
 }
+
+# Commits a script into the checkout, for a shared call to stream.
+track_scripts() {
+  mkdir -p "${checkout}/scripts"
+  printf 'y\n' >"${checkout}/scripts/b.sh"
+  git -C "${checkout}" add scripts
+  git -C "${checkout}" -c user.name=t -c user.email=t@example.com commit -q \
+    -m scripts
+}
+
+# Covers: gate-speed-3 R22, R23
+@test "no setup call carries a weight unless SOLIBRE_RUN_WEIGHT is set" {
+  track_scripts
+  : >"${fake}/log"
+
+  run_inst 'instance::open command && instance::step plain -- true
+    instance::shared scripts -- ls'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} run ")" ]]
+  [[ -n "$(logged "exec .*${SHARED_CONTAINER} ${sandbox} drop ")" ]]
+  [[ -z "$(logged '.*--weight')" ]]
+}
+
+# Covers: gate-speed-3 R22
+@test "with SOLIBRE_RUN_WEIGHT every step and every drop is called with its weight" {
+  track_scripts
+  : >"${fake}/log"
+
+  SOLIBRE_RUN_WEIGHT=10 run_inst 'instance::open command && instance::step plain -- true
+    instance::shared scripts -- ls'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --weight 10 --kind plain ")" ]]
+  [[ -n "$(logged "exec .*${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --weight 10 ")" ]]
+  # No drop and no run goes without it.
+  [[ -z "$(logged "exec .*${sandbox} (run|drop) --run [0-9.]+ --[^w]")" ]]
+}
+
+# Covers: gate-speed-3 R22
+@test "the disk floor's drop is called with the weight too" {
+  # With no container of the checkout's, it runs in the shared instance's.
+  rm -rf "${fake}/c/${container}"
+  : >"${fake}/log"
+
+  SOLIBRE_RUN_WEIGHT=10 run_inst 'instance::floor_df'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --weight 10 -- df -Pk /$")" ]]
+}
+
+# Covers: gate-speed-3 R22
+@test "a weight that is not a whole number from 1 to 10000 fails the call before it runs" {
+  local value
+  for value in 0 10001 -3 1.5 ten ''; do
+    : >"${fake}/log"
+
+    SOLIBRE_RUN_WEIGHT="${value}" run_inst 'instance::open command && instance::step plain -- true'
+
+    [[ "${status}" -ne 0 ]]
+    [[ "${stderr}" == *"instance: SOLIBRE_RUN_WEIGHT must be a whole number from 1 to 10000"* ]]
+    [[ -z "$(logged "exec ${container} ${sandbox} run ")" ]]
+  done
+}
+
+# Covers: gate-speed-3 R22
+@test "the limits of the weight, 1 and 10000, are accepted" {
+  local value
+  for value in 1 10000; do
+    SOLIBRE_RUN_WEIGHT="${value}" run_inst 'instance::open command && instance::step plain -- true'
+
+    [[ "${status}" -eq 0 ]]
+  done
+}
+
+# Covers: gate-speed-3 R32
+@test "run_weight sets the weight of this run's cgroup in the checkout's container" {
+  : >"${fake}/log"
+
+  run_inst 'instance::open command && instance::run_weight 100 && echo "${INSTANCE_RUN}"'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${container} ${sandbox} weight --run ${output} 100$")" ]]
+}

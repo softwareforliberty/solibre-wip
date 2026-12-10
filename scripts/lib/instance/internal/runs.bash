@@ -14,6 +14,46 @@
 readonly _INSTANCE_FIELD=$'\x1f'
 readonly _INSTANCE_ITEM=$'\x1e'
 
+# The options that give a run's cgroup its CPU weight: empty, or --weight and
+# the number of SOLIBRE_RUN_WEIGHT (gate-speed-3 R22).
+_INSTANCE_WEIGHT=()
+
+#######################################
+# Sets _INSTANCE_WEIGHT from SOLIBRE_RUN_WEIGHT: empty when the variable is
+# not set, so a run keeps the default weight (R23), else --weight and its
+# value, which must be a whole number from 1 to 10000. Every call of the setup
+# that may make a run's cgroup passes it.
+# Globals:
+#   SOLIBRE_RUN_WEIGHT, _INSTANCE_WEIGHT (set)
+# Returns:
+#   1, with a message, for any other value.
+#######################################
+_instance::weight_words() {
+  _INSTANCE_WEIGHT=()
+  [[ -n "${SOLIBRE_RUN_WEIGHT+set}" ]] || return 0
+  if [[ ! "${SOLIBRE_RUN_WEIGHT}" =~ ^([1-9][0-9]{0,3}|10000)$ ]]; then
+    printf 'instance: %s\n' \
+      'SOLIBRE_RUN_WEIGHT must be a whole number from 1 to 10000' >&2
+    return 1
+  fi
+  _INSTANCE_WEIGHT=(--weight "${SOLIBRE_RUN_WEIGHT}")
+}
+
+#######################################
+# Sets the weight of this run's cgroup in the checkout's container, as the
+# audit asks around a timed check (R32).
+# Globals:
+#   INSTANCE_CONTAINER, INSTANCE_RUN
+# Arguments:
+#   The weight.
+# Returns:
+#   The setup's status.
+#######################################
+_instance::run_weight() {
+  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" weight \
+    --run "${INSTANCE_RUN}" "$1"
+}
+
 #######################################
 # Sets the context of the current folder (Docker names' instance_context): the
 # checkout's root, name and container, the kind of tree and its folder, and
@@ -244,6 +284,7 @@ _instance::step() {
     instance::err "step: no step kind ${kind}"
     return 2
   }
+  _instance::weight_words || return 1
   # The vendor folders are in the store, once a run, before a step sees them.
   if _instance::kind_has_vendor "${kind}"; then
     _instance::ensure_vendor || return 1
@@ -269,7 +310,8 @@ _instance::step() {
   _instance::timer_open "${tty}" "$@"
   docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
     "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
-    --run "${INSTANCE_RUN}" --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
+    --run "${INSTANCE_RUN}" ${_INSTANCE_WEIGHT[@]+"${_INSTANCE_WEIGHT[@]}"} \
+    --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
     "${words[@]}" ${options[@]+"${options[@]}"} \
     ${log_words[@]+"${log_words[@]}"} -- "$@" || status=$?
   _instance::timer_close "${status}"
@@ -378,8 +420,10 @@ _instance::floor_df() {
   fi
   [[ "$(_instance::container_state "${SHARED_CONTAINER}")" == true* ]] \
     || return 3
+  _instance::weight_words || return 1
   docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" drop \
-    --run "${INSTANCE_RUN}" -- df -Pk / || status=$?
+    --run "${INSTANCE_RUN}" ${_INSTANCE_WEIGHT[@]+"${_INSTANCE_WEIGHT[@]}"} \
+    -- df -Pk / || status=$?
   _instance::end_run_in "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" \
     "${INSTANCE_RUN}"
   return "${status}"

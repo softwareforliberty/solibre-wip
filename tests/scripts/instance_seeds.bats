@@ -97,6 +97,16 @@ seed_of() {
   [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --store-writer -- sh -c .* seed publish ${commit}$")" ]]
 }
 
+# Covers: gate-speed-3 R22, R23
+@test "the seed step is called with the weight of SOLIBRE_RUN_WEIGHT" {
+  make_master with with
+
+  SOLIBRE_RUN_WEIGHT=10 run_inst 'instance::open command'
+
+  [[ "${status}" -eq 0 ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} run --run [0-9.]+ --weight 10 --kind seed ")" ]]
+}
+
 # Covers: two-instances R7, R9
 @test "the commit's vendor folders are filled first, from the commit's own pins" {
   make_master with with
