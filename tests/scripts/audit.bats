@@ -625,6 +625,22 @@ mull_program() {
   [[ "${keys[1]}" != "${keys[2]}" ]]
 }
 
+# A program's inputs are the paths its recording run used inside the checkout
+# (R30), so a library the build made, which a test program loads, must lie
+# there for its content to count in the key.
+# Covers: gate-speed-3 R30
+@test "every native prefix the Makefile sets lies inside the checkout" {
+  run grep -E '_NATIVE_PREFIX[[:space:]]*:?=' Makefile
+  [[ "${status}" -eq 0 ]]
+  local line
+  while IFS= read -r line; do
+    [[ "${line}" =~ :?=[[:space:]]*\$\$?\(CURDIR\)/ ]] || {
+      echo "not under CURDIR: ${line}"
+      false
+    }
+  done <<<"${output}"
+}
+
 # Covers: gate-speed R12
 @test "a program that passed isn't mutated again while nothing changed" {
   run mull_program core/test_a
