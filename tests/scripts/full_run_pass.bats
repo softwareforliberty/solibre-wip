@@ -9,7 +9,7 @@ bats_require_minimum_version 1.5.0
   run grep -rlE '(^|[;&|[:space:]])(source|\.)[[:space:]].*full-run-pass\.sh' \
     Makefile scripts tests tools docker \
     --exclude=audit --exclude=check --exclude=full-run-pass.sh \
-    --exclude=full_run_pass.bats
+    --exclude=full_run_pass.bats --exclude-dir=breaches
 
   # grep finds nothing, status 1, when no other file sources it.
   [[ "${status}" -eq 1 ]]

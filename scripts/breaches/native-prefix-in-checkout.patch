@@ -1,0 +1,14 @@
+Rule: every native prefix the Makefile sets lies inside the checkout
+Fails with: every native prefix the Makefile sets lies inside the checkout
+Test: tests/scripts/audit.bats::every native prefix the Makefile sets lies inside the checkout
+Reads: Makefile
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -1930,5 +1930,5 @@
+     # The native runtime, for the test programs the build image runs (R46).
+     LIBCXX_NATIVE_WORK   := $(OBJ)/libcxx-native
+-    LIBCXX_NATIVE_PREFIX := $(CURDIR)/$(LIBCXX_NATIVE_WORK)/prefix
++    LIBCXX_NATIVE_PREFIX := /opt/$(LIBCXX_NATIVE_WORK)/prefix
+
+     define NATIVE_CXX_CFG
