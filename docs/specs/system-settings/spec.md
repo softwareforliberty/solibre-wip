@@ -481,6 +481,21 @@ files:
   (R32), as a field's edits reach it as the newest (toolkit-demo R34).
   Not chosen: delivering every flip in order, which would switch the
   screen once per flip on resuming.
+- Unattended decision: `display-config-include` matches an include of a
+  file named `config.h` or `internal.h` in any folder (`"config.h"`,
+  `<config.h>`, `"org.solibre.config/config.h"`), so how the Makefile
+  spells the library's include folder doesn't matter to the rule. Not
+  chosen: matching one spelling only, which a changed `-I` would slip past.
+- Unattended decision: the earlier specs' `Now:` lines and the gui.md row
+  are kept by two tests in `tests/scripts/docs.bats` (R1, R27), and
+  `toolkit-public-include` over `switch.h` by one in `check_lines.bats`.
+  Not chosen: no tests for documents, which would leave R1 and R27 with no
+  `Covers:` line.
+- Unattended decision: batch 1's scene-rules commit also names the new
+  `switch` kind in the toolkit's two switches over the scene kinds
+  (`node_state.cc`, `window_model.cc`), where it is not made yet; the
+  toolkit's `Switch` makes it in its own batch. Not chosen: a catch-all
+  `default`, which the gate's `-Wswitch` check exists to forbid.
 
 ## Open questions
 
@@ -496,3 +511,4 @@ None.
 | 2026-12-09 | R33 | Any failure of `Open` is covered, not only the two refusals named | spec-reviewer 2 (spec-3) |
 | 2026-12-09 | R28 | The stored-variant tests name R33, a failed `Open` included | spec-reviewer 3 (spec-3) |
 | 2026-12-09 | R27 | toolkit-demo's Smoke test (`frame time at scale 2`) gains a `Now:` line | spec-reviewer 4 (spec-3) |
+| 2026-12-10 | Assumptions | Three Unattended decisions of the first build batch: the config include rule matches by file name, documents and `switch.h` have tests, and the scene-rules commit names `switch` in the toolkit's switches | build batch 1, run unattended. |
