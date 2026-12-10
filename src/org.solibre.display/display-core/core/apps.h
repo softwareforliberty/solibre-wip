@@ -40,6 +40,9 @@ struct AppState {
   std::uint32_t sessions = 0;
   /// When the last four workers crashed, oldest first (R47).
   CrashCount crashes;
+  /// Whether the found app's manifest holds the theme right, set when the
+  /// core makes its connection (system-settings R7).
+  bool theme_right = false;
   std::optional<WorkerId> worker;
   std::vector<Awaited> awaited;
 };

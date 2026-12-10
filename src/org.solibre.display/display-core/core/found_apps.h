@@ -58,6 +58,9 @@ struct FoundApp {
   std::string path;
   /// Whether the manifest says `opens="text"` (text-editor R13).
   bool opens_text = false;
+  /// Whether the manifest claims `rights="theme"` and the bundle is the
+  /// edition's: the only claim the core honours (system-settings R7).
+  bool theme_right = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

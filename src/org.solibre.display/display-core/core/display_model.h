@@ -222,6 +222,8 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] std::string BundleOf(AppId app) const;
   /// Whether an `open` waits for the found app's start.
   [[nodiscard]] bool OpeningOf(AppId app) const;
+  /// Whether the connection holds the theme right (system-settings R7).
+  [[nodiscard]] bool ThemeRightOf(AppId app) const;
   void RunStartupEntry(const StartupQueue::Due &due);
   /// Tells `AppSessions` of each start that failed in its own action, when
   /// that action has returned, as its actions never call back into it.

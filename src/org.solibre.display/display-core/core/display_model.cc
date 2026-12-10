@@ -213,6 +213,11 @@ bool DisplayModel::OpeningOf(AppId app) const {
          sessions_.Opening(state->index);
 }
 
+bool DisplayModel::ThemeRightOf(AppId app) const {
+  const AppState *state = apps_.Find(app);
+  return state != nullptr && state->theme_right;
+}
+
 void DisplayModel::StartWorkerFor(AppId app) {
   const bool desktop = apps_.Find(app)->kind == Connection::kDesktop;
   const WorkerId id = workers_.Add(app, screen_.scale, desktop).Id();
@@ -302,7 +307,8 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   output_->Send(id, worker::Hello{worker::kMinVersion, worker::kMaxVersion});
   output_->Send(id,
                 worker::Start{apps_.NextSession(state->App()), state->Desktop(),
-                              BundleOf(state->App()), OpeningOf(state->App())});
+                              BundleOf(state->App()), OpeningOf(state->App()),
+                              ThemeRightOf(state->App())});
   output_->Send(
       id, worker::Screen{screen_.LogicalWidth(), screen_.LogicalHeight()});
   output_->SendTheme(id, CurrentVariant());
@@ -1343,6 +1349,7 @@ void DisplayModel::StartBundle(std::size_t app, const FoundApp &found) {
     failed_starts_.push_back({app, EMFILE});
     return;
   }
+  apps_.Find(*connection)->theme_right = found.theme_right;
   if (const auto started = output_->StartBundle(*connection, app, found);
       !started) {
     apps_.Remove(*connection);

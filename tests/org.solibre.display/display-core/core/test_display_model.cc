@@ -651,6 +651,31 @@ void TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot() {
         "/system/current/applications/e0.app");
 }
 
+// The start of the one edition app, with or without the theme right.
+worker::Start StartOfAnEditionApp(bool theme_right) {
+  Rig rig;
+  FoundApp app;
+  app.id = "org.e.0";
+  app.name = "E";
+  app.entry = "run";
+  app.folder = "e0.app";
+  app.path = "/system/current/applications/e0.app";
+  app.root = BundleRoot::kEdition;
+  app.theme_right = theme_right;
+  rig.model.SetApps(FoundApps({app}));
+  rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.e.0")},
+                       "/startup.kdl");
+  rig.model.OnTime(0);
+  AnswerTheFirstWorkerStart(rig);
+  return rig.output.Of<worker::Start>().at(0);
+}
+
+// Covers: system-settings R7: only a found app with the right is told so
+void TestAFoundAppWithTheThemeRightIsToldSoInItsStart() {
+  CHECK(StartOfAnEditionApp(true).theme);
+  CHECK(!StartOfAnEditionApp(false).theme);
+}
+
 // Covers: desktop R31, R34, R42
 void TestTheDesktopsWorkerIsToldItIsTheDesktopAndItsServiceBundle() {
   Rig rig;
@@ -3615,6 +3640,7 @@ int main() {
   TestTheOpeningMessagesAreOneSendWithOneSync();
   TestAFoundAppsWorkerIsToldTheBundleFolderItWasStartedFrom();
   TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot();
+  TestAFoundAppWithTheThemeRightIsToldSoInItsStart();
   TestTheDesktopsWorkerIsToldItIsTheDesktopAndItsServiceBundle();
   TestAnUnidentifiedConnectionsWorkerIsToldNoBundleAndNoDesktop();
   TestEachWorkerIsSentTheScreensSizeInUnitsRightAfterStart();

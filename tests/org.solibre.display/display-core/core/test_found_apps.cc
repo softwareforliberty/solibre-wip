@@ -1,4 +1,4 @@
-// Covers: desktop R6, text-editor R13
+// Covers: desktop R6, text-editor R13, system-settings R7
 //
 // The finding of apps: R6's lines one case each, byte order from unsorted
 // entries, precedence, duplicates, the limit of 16 and the dock order.
@@ -67,6 +67,48 @@ void TestAnAppRemembersWhetherItOpensText() {
   const Found refused = FindApps({bad}, kRoots);
   Expect(refused.apps.Size() == 0 && refused.lines.size() == 1);
   Expect(Line(refused, 0) == kEdition + "c.app/manifest.kdl: invalid opens");
+}
+
+std::string ThemeManifest(const std::string &id) {
+  return "app id=\"" + id + "\" name=\"N\" entry=\"x\" rights=\"theme\"\n";
+}
+
+BundleEntry Claim(BundleRoot root, const std::string &name,
+                  const std::string &id) {
+  return {root, name, true, ThemeManifest(id)};
+}
+
+void TestOnlyAClaimInTheEditionsBundleHoldsTheThemeRight() {
+  const Found found =
+      FindApps({Claim(BundleRoot::kEdition, "a.app", "org.a.one"),
+                Claim(BundleRoot::kMachine, "b.app", "org.a.two"),
+                Edition("c.app", "org.a.three", "Three")},
+               kRoots);
+  Expect(found.apps.Size() == 3);
+  Expect(found.apps.At(0).theme_right);
+  Expect(!found.apps.At(1).theme_right);
+  Expect(!found.apps.At(2).theme_right);
+  // The machine's claim is found and starts as usual, in silence.
+  Expect(found.lines.empty());
+}
+
+void TestABuiltInIdReplacedFromTheMachineLosesTheThemeRight() {
+  const Found found =
+      FindApps({Claim(BundleRoot::kEdition, "a.app", "org.a.one"),
+                Claim(BundleRoot::kMachine, "a.app", "org.a.one")},
+               kRoots);
+  Expect(found.apps.Size() == 1);
+  Expect(found.apps.At(0).root == BundleRoot::kMachine);
+  Expect(!found.apps.At(0).theme_right);
+}
+
+void TestAnInvalidRightsSkipsTheBundleWithItsLine() {
+  const BundleEntry bad{BundleRoot::kEdition, "a.app", true,
+                        std::string("app id=\"org.a.one\" name=\"N\" "
+                                    "entry=\"x\" rights=\"root\"\n")};
+  const Found found = FindApps({bad}, kRoots);
+  Expect(found.apps.Size() == 0 && found.lines.size() == 1);
+  Expect(Line(found, 0) == kEdition + "a.app/manifest.kdl: invalid rights");
 }
 
 void TestEachSkippedEntryPrintsOneLineInByteOrder() {
@@ -219,6 +261,9 @@ void TestIndexOfFindsAnIdOrNothing() {
 
 int main() {
   TestAnAppRemembersWhetherItOpensText();
+  TestOnlyAClaimInTheEditionsBundleHoldsTheThemeRight();
+  TestABuiltInIdReplacedFromTheMachineLosesTheThemeRight();
+  TestAnInvalidRightsSkipsTheBundleWithItsLine();
   TestEachSkippedEntryPrintsOneLineInByteOrder();
   TestAnEntryThatIsNotNamedAppIsSkippedInSilence();
   TestANameOver128BytesIsTooLong();
