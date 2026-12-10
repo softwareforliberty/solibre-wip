@@ -121,7 +121,12 @@ sys.exit(score < int(sys.argv[1]))
 # on changed (R12 of gate-speed): the built program, which holds its sources,
 # its tests and their flags; the test data it reads; the config key; the
 # timeout, the minimum, the source and the equivalent-mutant list; and the
-# scorer. MULL_SCORE records the score's lines, as the file `lines` of the
+# scorer. Of the test data, only what the program's own run reads counts: the
+# recorder (tools/inputtrace, gate-speed-3 R27) runs the built program once,
+# unmutated and apart from Mull's runs, and prints the digest of its inputs,
+# which takes the place of the data in the key (R12). When the inputs are not
+# known (R28), this says why on stderr, prints the key "-", looks up no record
+# and mutates the program; MULL_SCORE records nothing under that key (R13). MULL_SCORE records the score's lines, as the file `lines` of the
 # store's record of that key (shared-store R28), when the program passes; on a
 # match this prints "unchanged" and those lines, and otherwise "key" and the
 # key, then mutates. Make's and Mull's output go to stderr, so stdout holds
@@ -144,11 +149,28 @@ readonly MULL_PROGRAM='set -eu
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
     PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
     TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
-    "${obj}/test-data.sum" >&2
-  passed="$({ printf "%s\n" "${key}" "${timeout}" "${minimum}" "${source}" \
-    "${scorer}"; cat "${obj}/${program}" "${obj}/test-data.sum" "${list}"; } \
-    | sha256sum | cut -d" " -f1)"
-  kept="$(store records file "${passed}" lines)"
+    _references >&2
+  recorded=0
+  inputs="$(ASAN_OPTIONS="${ASAN_OPTIONS:+${ASAN_OPTIONS}:}detect_leaks=0" \
+    "${VENV}/python" -m tools.inputtrace --root /os \
+    --limit-ms "$((timeout * 3))" -- "${obj}/${program}" "${work}")" \
+    || recorded=$?
+  passed=-
+  case "${recorded}:${inputs}" in
+    0:"inputs "*)
+      passed="$({ printf "%s\n" "${key}" "${timeout}" "${minimum}" \
+        "${source}" "${scorer}" "${inputs#inputs }"
+        cat "${obj}/${program}" "${list}"; } | sha256sum | cut -d" " -f1)"
+      ;;
+    3:"unknown "*)
+      echo "inputs of ${program} unknown: ${inputs#unknown }" >&2
+      ;;
+    *)
+      echo "inputs of ${program} unknown: recorder status ${recorded}" >&2
+      ;;
+  esac
+  kept=
+  [ "${passed}" = - ] || kept="$(store records file "${passed}" lines)"
   if [ -n "${kept}" ]; then
     echo unchanged
     cat "${kept}"
@@ -179,6 +201,7 @@ readonly MULL_SCORE='set -eu
     "${list}" "${minimum}" "${source}")" || status=$?
   printf "%s\n" "${lines}"
   [ "${status}" -eq 0 ] || exit "${status}"
+  [ "${key}" != - ] || exit 0
   STORE=/store
   scratch="$(mktemp -d)"
   printf "%s\n" "${lines}" >"${scratch}/lines"

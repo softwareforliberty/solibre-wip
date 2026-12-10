@@ -485,15 +485,15 @@ result for core/test_b" ]]
 # fakes for make, git, mull-runner, nproc and the Python that scores, which log
 # their arguments to $CALLS. The fake git answers `diff` with $DIFF, which the
 # key must ignore. The built program, its test data, the equivalent-mutant
-# list and the scorer's hash hold $PROGRAM, $DATA, $LIST and $SCORER, and the
-# fake scorer prints a score's line and the mutants that survived, and fails
+# list and the scorer's hash hold $PROGRAM, $LIST and $SCORER, and the fake
+# recorder (gate-speed-3 R27) prints $INPUTS and exits with $RECORDER_STATUS,
+# 0 when it is unset; the fake scorer prints a score's line and the mutants that survived, and fails
 # when $SCORE_FAILS is set.
 mull_program() {
   local obj=/os/build/obj/tests/mull out
   mkdir -p "${work}/venv" "$(dirname "${obj}/$1")"
   export FAKE_STORE="${work}/store"
   printf '%s' "${PROGRAM:-program}" >"${obj}/$1"
-  printf '%s' "${DATA:-data}" >"${obj}/test-data.sum"
   printf '%s' "${LIST:-}" >"${work}/repo/list.txt"
   printf '%s\n' "${MULL_YML:-excludePaths: [tests]}" >"${work}/repo/mull.yml"
   for tool in make mull-runner git; do
@@ -506,7 +506,7 @@ mull_program() {
   printf '#!/bin/sh\necho "${NPROC:-8}"\n' >"${work}/bin/nproc"
   chmod +x "${work}/bin/nproc"
   # shellcheck disable=SC2016 # The fake's shell expands these.
-  printf '#!/bin/sh\ncase "$*" in\n  *"records file"*) f="${FAKE_STORE}/$7/$8"; [ ! -f "${f}" ] || echo "${f}"; exit 0 ;;\n  *"records pass"*) mkdir -p "${FAKE_STORE}/$8"; cp "${10}" "${FAKE_STORE}/$8/"; exit 0 ;;\nesac\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
+  printf '#!/bin/sh\ncase "$*" in\n  *tools.inputtrace*) echo "inputtrace ASAN=${ASAN_OPTIONS:-} $*" >>"${CALLS}"; echo "${INPUTS:-inputs digest0}"; exit "${RECORDER_STATUS:-0}" ;;\n  *"records file"*) f="${FAKE_STORE}/$7/$8"; [ ! -f "${f}" ] || echo "${f}"; exit 0 ;;\n  *"records pass"*) mkdir -p "${FAKE_STORE}/$8"; cp "${10}" "${FAKE_STORE}/$8/"; exit 0 ;;\nesac\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
     "$1" >"${work}/venv/python"
   chmod +x "${work}/venv/python"
   # shellcheck disable=SC1090
@@ -658,10 +658,68 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${output}" -eq 0 ]]
 }
 
+# Covers: gate-speed-3 R12, R27, R29
+@test "a program's inputs are recorded after its build, unmutated and apart from Mull's runs" {
+  ASAN_OPTIONS=abort_on_error=1 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  make_call="$(grep '^make ' "${CALLS}")"
+  [[ "${make_call}" == *" _references"* ]]
+  [[ "${make_call}" != *test-data.sum* ]]
+  recorder="$(grep '^inputtrace ' "${CALLS}")"
+  [[ "${recorder}" == *"ASAN=abort_on_error=1:detect_leaks=0 "* ]]
+  [[ "${recorder}" == *" -m tools.inputtrace --root /os --limit-ms 30000 -- /os/build/obj/tests/mull/core/test_a "* ]]
+  order="$(grep -oE '^(make|inputtrace|mull-runner --workers) ' "${CALLS}" | tr -d '\n')"
+  [[ "${order}" == "make inputtrace mull-runner --workers " ]]
+  runner="$(grep '^mull-runner --workers' "${CALLS}")"
+  [[ "${runner}" != *tools.inputtrace* ]]
+}
+
+# Covers: gate-speed-3 R12
+@test "the digest the recorder prints is in the key, and the same digest keeps the record" {
+  INPUTS="inputs aaa" run mull_program core/test_a
+  [[ "${output}" == key* ]]
+  INPUTS="inputs aaa" run mull_program core/test_a
+  [[ "${output}" == unchanged* ]]
+  : >"${CALLS}"
+  INPUTS="inputs bbb" run mull_program core/test_a
+  [[ "${output}" == key* ]]
+  grep -q '^mull-runner --workers' "${CALLS}"
+}
+
+# Covers: gate-speed-3 R13, R28
+@test "a program whose inputs are unknown says why, is mutated with key -, and every time" {
+  INPUTS="unknown timed out" RECORDER_STATUS=3 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "inputs of core/test_a unknown: timed out" ]]
+  [[ "${lines[1]}" == "key -" ]]
+  grep -q '^mull-runner --workers' "${CALLS}"
+  : >"${CALLS}"
+  INPUTS="unknown timed out" RECORDER_STATUS=3 run mull_program core/test_a
+  [[ "${lines[1]}" == "key -" ]]
+  grep -q '^mull-runner --workers' "${CALLS}"
+}
+
+# Covers: gate-speed-3 R28
+@test "a recorder that fails any other way is reported by its status, and the program is mutated" {
+  INPUTS="" RECORDER_STATUS=7 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "inputs of core/test_a unknown: recorder status 7" ]]
+  [[ "${lines[1]}" == "key -" ]]
+  grep -q '^mull-runner --workers' "${CALLS}"
+}
+
+# Covers: gate-speed-3 R13
+@test "a program with unknown inputs that passes leaves no record" {
+  INPUTS="unknown exit 1" RECORDER_STATUS=3 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"core/test_a: 90.0% of 10 mutants"* ]]
+  [[ "$(find "${work}/store" -type f 2>/dev/null | wc -l)" -eq 0 ]]
+}
+
 # Covers: gate-speed R12
 @test "each thing a program's score depends on mutates it again" {
   local change
-  for change in PROGRAM=other DATA=other LIST=other SCORER=other \
+  for change in PROGRAM=other INPUTS=inputs\ other LIST=other SCORER=other \
     MULL_YML=excludePaths:\ [other] SOURCE=src/b.c; do
     run mull_program core/test_a
     [[ "${output}" == unchanged* || "${output}" == key* ]]
