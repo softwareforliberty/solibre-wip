@@ -27,6 +27,8 @@ set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/step-times.sh"
 # shellcheck source=scripts/lib/instance/instance.bash
 source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
+# shellcheck source=scripts/full-run-pass.sh
+source "${BASH_SOURCE[0]%/*}/full-run-pass.sh"
 
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
@@ -711,13 +713,17 @@ mutate_program() {
     "${out#key }" >>"${RESULTS}"
 }
 
-# Succeeds when vibes' check-all already passed scripts/check --all on these
-# files: VIBES_CHECK_ALL_PASSED is the tree of HEAD, and nothing has changed
-# since. Unset, as in CI or a run by hand, it fails.
+# Succeeds when scripts/check --all already passed on these files: the
+# checkout is clean and either vibes' check-all says it passed this tree
+# (VIBES_CHECK_ALL_PASSED is the tree of HEAD) or the store holds a full-run
+# pass for it (gate-speed-3 R19). When the store can't be read, it fails, and
+# the gate runs (R20).
 already_passed() {
-  [[ -n "${VIBES_CHECK_ALL_PASSED:-}" ]] \
-    && [[ "${VIBES_CHECK_ALL_PASSED}" == "$(git rev-parse 'HEAD^{tree}')" ]] \
-    && [[ -z "$(git status --porcelain)" ]]
+  local tree
+  tree="$(full_run_pass::clean_tree)"
+  [[ -n "${tree}" ]] || return 1
+  [[ "${VIBES_CHECK_ALL_PASSED:-}" == "${tree}" ]] \
+    || full_run_pass::found "${tree}"
 }
 
 # Runs the gate in full, unless check-all already passed it on these files,

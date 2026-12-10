@@ -38,6 +38,11 @@ instance::step() {
   words="$(printf '%s ' "$@" | tr '\n' ' ')"
   log "step ${words}"
   case "${words}" in
+    store*records*)
+      # The full-run pass's lookup (gate-speed-3 R19): found when the tree
+      # given is PASS_TREE, and a failed step when PASS_STEP_FAILS is set.
+      [ -z "${PASS_STEP_FAILS:-}" ] || return 1
+      [[ "${words}" == *" sh ${PASS_TREE:-none} " ]] ;;
     *_print-test-programs*)
       [ -z "${LIST_FAILS:-}" ] || return 1
       printf '%s\n' "${LISTING:-}" ;;
@@ -233,6 +238,60 @@ steps() {
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" =~ ^${STAMP}\ ok:\ gate\ \(already\ passed\ on\ this\ tree\)$ ]]
+}
+
+# Covers: gate-speed-3 R19
+@test "the gate step is skipped when the store holds a full-run pass for this tree" {
+  unset VIBES_CHECK_ALL_PASSED
+  export PASS_TREE=the-tree
+  audit_function gate_step
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" =~ ^${STAMP}\ ok:\ gate\ \(already\ passed\ on\ this\ tree\)$ ]]
+}
+
+# Covers: gate-speed-3 R19
+@test "the gate step runs the gate when the pass is for another tree" {
+  unset VIBES_CHECK_ALL_PASSED
+  export PASS_TREE=another-tree
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: gate-speed-3 R19
+@test "a pass is not taken for a checkout that is not clean" {
+  unset VIBES_CHECK_ALL_PASSED
+  export PASS_TREE=the-tree PORCELAIN=' M scripts/audit'
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: gate-speed-3 R19
+@test "an empty tree is never passed, whatever VIBES_CHECK_ALL_PASSED says" {
+  export VIBES_CHECK_ALL_PASSED='' PASS_TREE='' HEAD_TREE=''
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: gate-speed-3 R20
+@test "a failed lookup runs the gate" {
+  unset VIBES_CHECK_ALL_PASSED
+  export PASS_TREE=the-tree PASS_STEP_FAILS=1
+  audit_function already_passed
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: gate-speed-3 R19
+@test "the pass is looked up in one store step, and not when check-all passed the tree" {
+  unset VIBES_CHECK_ALL_PASSED
+  export PASS_TREE=the-tree
+  audit_function already_passed
+  [[ "$(steps store | wc -l)" -eq 1 ]]
+  : >"${LOG}"
+  export VIBES_CHECK_ALL_PASSED=the-tree
+  audit_function already_passed
+  [[ "${status}" -eq 0 ]]
+  [[ -z "$(steps store)" ]]
 }
 
 @test "the coverage summary line is appended to the results" {
