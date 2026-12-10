@@ -346,7 +346,7 @@ otherwise, against the baseline where it names it.
   in every full run and every audit, with its tools, flags and floors.
 - The store is only added to: the full-run passes and the records under
   the new mutation keys are new entries; no existing key, record, folder or layout of the store
-  changes or is removed (ADR 0004, 0006).
+  changes or is removed (ADR 0006).
 - Steps stay in their instance's one container, sandboxed per step (ADR
   0007); nothing creates a container or volume (two-instances R5).
 - Bash for `scripts/check` and `scripts/audit`, POSIX sh for
@@ -445,3 +445,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-10 | Constraints | Cites ADR 0006 alone for the store's add-only rule, no longer ADR 0004 | project-docs-reviewer 1 (design-1): ADR 0004 is superseded by 0006 |
