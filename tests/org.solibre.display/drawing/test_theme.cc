@@ -8,10 +8,12 @@
 
 #include <kdl.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../support/check.h"
@@ -1015,6 +1017,47 @@ void TestTheShippedThemeHasTheTextEditorsRoles() {
   }
 }
 
+// Covers: system-settings R20
+void TestEachOfTheSwitchRolesIsRequired() {
+  for (const std::string_view role :
+       {"switch.track", "switch.track.hover", "switch.track.pressed",
+        "switch.track.on", "switch.track.on.hover", "switch.track.on.pressed",
+        "switch.track.disabled", "switch.track.on.disabled", "switch.knob",
+        "switch.knob.disabled"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: system-settings R20: each switch role is the existing token named
+// after it, so each is the colour of a role that already names that token.
+void TestTheShippedThemeMapsTheSwitchRolesToTheirTokens() {
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  const std::array<std::pair<ColourRole, ColourRole>, 10> same = {{
+      {ColourRole::kSwitchTrack, ColourRole::kCardBorder},
+      {ColourRole::kSwitchTrackHover, ColourRole::kWindowBorder},
+      {ColourRole::kSwitchTrackPressed, ColourRole::kTextSecondary},
+      {ColourRole::kSwitchTrackOn, ColourRole::kButtonFill},
+      {ColourRole::kSwitchTrackOnHover, ColourRole::kButtonFillHover},
+      {ColourRole::kSwitchTrackOnPressed, ColourRole::kButtonFillPressed},
+      {ColourRole::kSwitchTrackDisabled, ColourRole::kButtonFillDisabled},
+      {ColourRole::kSwitchTrackOnDisabled, ColourRole::kButtonFillDisabled},
+      {ColourRole::kSwitchKnob, ColourRole::kButtonText},
+      {ColourRole::kSwitchKnobDisabled, ColourRole::kCardFill},
+  }};
+  for (const auto *variant : {&light, &dark}) {
+    for (const auto &[role, named] : same) {
+      Expect(variant->At(role) == variant->At(named));
+    }
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1023,6 +1066,8 @@ int main() {
   TestTheShippedThemeHasTheDesktopsRoles();
   TestEachOfTheTextEditorsRolesIsRequired();
   TestTheShippedThemeHasTheTextEditorsRoles();
+  TestEachOfTheSwitchRolesIsRequired();
+  TestTheShippedThemeMapsTheSwitchRolesToTheirTokens();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

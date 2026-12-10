@@ -83,6 +83,17 @@ enum class ColourRole : std::size_t {
   // The text area's Theme additions, in the table's order.
   kTextAreaFill,
   kTextAreaFillDisabled,
+  // The switch's Theme additions, in the table's order.
+  kSwitchTrack,
+  kSwitchTrackHover,
+  kSwitchTrackPressed,
+  kSwitchTrackOn,
+  kSwitchTrackOnHover,
+  kSwitchTrackOnPressed,
+  kSwitchTrackDisabled,
+  kSwitchTrackOnDisabled,
+  kSwitchKnob,
+  kSwitchKnobDisabled,
 };
 
 enum class RadiusRole : std::size_t {
@@ -116,7 +127,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 66> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 76> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -182,7 +193,17 @@ inline constexpr std::array<std::string_view, 66> kColourRoleNames = {
     "list.row.fill.selected",
     "list.row.text.selected",
     "text-area.fill",
-    "text-area.fill.disabled"};
+    "text-area.fill.disabled",
+    "switch.track",
+    "switch.track.hover",
+    "switch.track.pressed",
+    "switch.track.on",
+    "switch.track.on.hover",
+    "switch.track.on.pressed",
+    "switch.track.disabled",
+    "switch.track.on.disabled",
+    "switch.knob",
+    "switch.knob.disabled"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {

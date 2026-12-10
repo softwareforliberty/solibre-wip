@@ -65,13 +65,13 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 66);
+  CHECK(kColourRoleNames.size() == 76);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 6);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kTextAreaFillDisabled) ==
+  CHECK(IndexOf(ColourRole::kSwitchKnobDisabled) ==
         kColourRoleNames.size() - 1);
 }
 
@@ -166,6 +166,28 @@ void TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder() {
   CHECK(kFontRoleNames.at(IndexOf(FontRole::kMono)) == "font.mono");
 }
 
+// Covers: system-settings R20: the switch's ten colours follow the text
+// area's, in the spec's Theme additions order.
+void TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 10> wanted = {{
+      {ColourRole::kSwitchTrack, "switch.track"},
+      {ColourRole::kSwitchTrackHover, "switch.track.hover"},
+      {ColourRole::kSwitchTrackPressed, "switch.track.pressed"},
+      {ColourRole::kSwitchTrackOn, "switch.track.on"},
+      {ColourRole::kSwitchTrackOnHover, "switch.track.on.hover"},
+      {ColourRole::kSwitchTrackOnPressed, "switch.track.on.pressed"},
+      {ColourRole::kSwitchTrackDisabled, "switch.track.disabled"},
+      {ColourRole::kSwitchTrackOnDisabled, "switch.track.on.disabled"},
+      {ColourRole::kSwitchKnob, "switch.knob"},
+      {ColourRole::kSwitchKnobDisabled, "switch.knob.disabled"},
+  }};
+  std::size_t index = IndexOf(ColourRole::kTextAreaFillDisabled);
+  for (const auto &[role, name] : wanted) {
+    CHECK(IndexOf(role) == ++index);
+    CHECK(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -175,5 +197,6 @@ int main() {
   TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder();
   TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
   TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();
+  TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder();
   return check_status();
 }
