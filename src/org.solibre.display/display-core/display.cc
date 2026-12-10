@@ -30,7 +30,6 @@
 #include "core/session.h"
 #include "core/settings.h"
 #include "core/startup.h"
-#include "core/variant_store.h"
 #include "devices/input.h"
 #include "devices/keymap.h"
 #include "devices/screens.h"
@@ -51,6 +50,7 @@
 #include "sys/locations.h"
 #include "sys/output.h"
 #include "sys/process_client.h"
+#include "sys/stored_variant.h"
 #include "sys/worker_channels.h"
 #include "text/fonts.h"
 
@@ -59,6 +59,9 @@ namespace solibre::display {
 namespace {
 
 constexpr std::size_t kFileLimit = 65536;
+// How long after it opened the config the core waits for the stored variant
+// before it makes its model (system-settings R3).
+constexpr double kFirstVariantWaitMs = 1000;
 constexpr std::string_view kCannotOpenResource = "cannot open resource";
 
 // Which helper a line is about (R15, R16).
@@ -227,14 +230,15 @@ class Core {
  public:
   Core(DeviceClient &devices, ProcessClient &processes, Screen &screen,
        int screen_fd, DisplayModel &model, FrameStats &stats,
-       WorkerChannels &channels, int app_listener, Input &input,
-       kit::EventLoop &loop)
+       WorkerChannels &channels, StoredVariant &stored, int app_listener,
+       Input &input, kit::EventLoop &loop)
       : devices_(devices),
         processes_(processes),
         screen_(screen),
         screen_fd_(screen_fd),
         model_(model),
         channels_(channels),
+        stored_(stored),
         app_listener_(app_listener),
         input_(input),
         loop_(loop),
@@ -252,6 +256,13 @@ class Core {
     }
     if (auto watching = Watch(app_listener_, &Core::OnApps); !watching) {
       return watching;
+    }
+    // The config's descriptor, which has no value after a refused `Open`.
+    if (stored_.EventFd() >= 0) {
+      if (auto watching = Watch(stored_.EventFd(), &Core::OnStoredVariant);
+          !watching) {
+        return watching;
+      }
     }
     // Each helper's socket, and its timer, which times its undecided end and
     // its tries; the pidfd is watched while an end waits on it.
@@ -453,6 +464,15 @@ class Core {
     Apply(pump_.AfterInput(Now()));
   }
 
+  // The config server's work: a change of the stored variant from elsewhere
+  // switches the model to it (system-settings R6), and a write that was due
+  // is sent (R5).
+  void OnStoredVariant() {
+    stored_.Dispatch(
+        [this](Variant variant) { model_.OnStoredVariant(variant); });
+    Apply(pump_.AfterInput(Now()));
+  }
+
   void OnFlip() {
     for (int flips = screen_.ReadEvents(); flips > 0; --flips) {
       Apply(pump_.AfterFlip(Now()));
@@ -526,6 +546,7 @@ class Core {
   int screen_fd_;
   DisplayModel &model_;
   WorkerChannels &channels_;
+  StoredVariant &stored_;
   int app_listener_;
   Input &input_;
   kit::EventLoop &loop_;
@@ -688,18 +709,14 @@ struct RunInputs {
   FoundApps found;
 };
 
-// Keeps no variant, until the stored variant replaces it.
-class KeepsNothing final : public VariantStore {
- public:
-  void Store(Variant /*variant*/) override {}
-};
-
 // Sets the screen's mode, opens the keyboards and the loop, and runs the
 // model until the loop ends. The fatal message, or nothing for a SIGTERM.
 std::optional<std::string> RunOn(DeviceClient &devices,
                                  ProcessClient &processes, KeptScreen &kept,
                                  RunInputs &inputs, int app_listener,
-                                 Theme theme, Fonts &fonts) {
+                                 Theme theme, Fonts &fonts,
+                                 StoredVariant &stored,
+                                 double first_variant_deadline) {
   Screen &screen = kept.Display();
   if (const auto started =
           screen.Start(inputs.choice.connector, inputs.choice.mode);
@@ -724,15 +741,17 @@ std::optional<std::string> RunOn(DeviceClient &devices,
                           RuntimePlaces{WorkersFolder(), CoreFolder(),
                                         WindowsFile(), AppsRecordFile()});
   FrameStats stats;
-  KeepsNothing store;
+  // Just before the model is made, so that its first frame and each `theme`
+  // are in the stored variant (system-settings R3).
+  stored.AwaitFirst(first_variant_deadline);
   DisplayModel model(geometry, std::move(theme), fonts, channels, channels,
-                     stats, Variant::kLight, store);
+                     stats, stored.Current(), stored);
   channels.SetEvents(model);
   model.SetApps(std::move(inputs.found));
   model.SetDesktopBundle(DesktopBundleFolder());
   model.SetStartup(std::move(inputs.startup), StartupFile());
   Core core(devices, processes, screen, kept.Fd(), model, stats, channels,
-            app_listener, **input, **loop);
+            stored, app_listener, **input, **loop);
   if (const auto started = core.Start(); !started) {
     return FatalMessage("event loop", Reason(started.error()));
   }
@@ -761,6 +780,10 @@ std::optional<std::string> ConnectHelpers(DeviceClient &devices,
 std::optional<std::string> RunDisplay() {
   // R15: both helpers are tried for 10 seconds from here.
   const double started_at = kit::NowMs();
+  // The config is opened first, so that the library's reconnects overlap the
+  // start of the helpers; its values are awaited for 1 second from here.
+  StoredVariant stored = StoredVariant::Open();
+  const double first_variant_deadline = kit::NowMs() + kFirstVariantWaitMs;
   RunInputs inputs;
   inputs.scale = RoundedScale(LoadScale());
   inputs.keyboard = LoadKeyboardSettings();
@@ -810,7 +833,7 @@ std::optional<std::string> RunDisplay() {
   // R16: from now a crash of the device helper is survived.
   (*devices)->Survive();
   return RunOn(**devices, **processes, kept, inputs, listener->Get(),
-               std::move(theme->theme), *fonts);
+               std::move(theme->theme), *fonts, stored, first_variant_deadline);
 }
 
 }  // namespace solibre::display
