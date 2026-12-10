@@ -27,6 +27,34 @@ _START_PRIORITY_SEQ=0
 _START_PRIORITY_JOB=0
 
 #######################################
+# The front: make the folder and its FIFO, start the server, run the body at
+# a niceness above this shell's with the folder as its last argument, and
+# end the server when the body ends.
+# Arguments:
+#   The niceness the body adds, then --, then the body's words.
+# Returns:
+#   The body's status.
+#######################################
+start_priority::launch() {
+  local increment="$1" folder status=0 server body
+  shift 2
+  folder="$(mktemp -d)"
+  mkfifo -- "${folder}/requests"
+  START_PRIORITY_DIR="${folder}" start_priority::serve &
+  server=$!
+  printf '%s\n' "${server}" >"${folder}/server.pid"
+  # The body learns the folder from its argument, not from the environment.
+  unset START_PRIORITY_DIR
+  nice -n "${increment}" "$@" "${folder}" &
+  body=$!
+  wait "${body}" || status=$?
+  kill -TERM "${server}" 2>/dev/null || true
+  wait "${server}" 2>/dev/null || true
+  rm -rf -- "${folder}"
+  return "${status}"
+}
+
+#######################################
 # Serve the requests in START_PRIORITY_DIR, one at a time, until a TERM ends
 # the server and, with it, the command it is running.
 # Globals:

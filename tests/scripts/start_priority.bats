@@ -133,3 +133,54 @@ teardown() {
 
   run ! kill -0 "${sleeper}"
 }
+
+# The front as a script of its own, since it owns the traps of its shell.
+front='source scripts/start-priority.sh; start_priority::launch "$@"'
+
+# A body that reports where it runs, and what a served command's niceness is.
+# shellcheck disable=SC2016 # The body's own shell expands it.
+body_report='
+source scripts/start-priority.sh
+echo "inherited=${START_PRIORITY_DIR-unset}"
+export START_PRIORITY_DIR="${!#}"
+[[ -p "${START_PRIORITY_DIR}/requests" ]] && echo "fifo=yes"
+[[ -s "${START_PRIORITY_DIR}/server.pid" ]] && echo "pid=yes"
+echo "body-nice=$(ps -o nice= -p $$ | tr -d " ")"
+start_priority::run sh -c "echo served-nice=\$(ps -o nice= -p \$\$ | tr -d \" \")"
+exit 5
+'
+
+# Covers: gate-speed-3 R21, R32
+@test "the body runs 10 above the front, a served command at the front's niceness" {
+  run -5 nice -n 2 bash -c "${front}" front 10 -- bash -c "${body_report}" body
+
+  [[ "${output}" == *"inherited=unset"* ]]
+  [[ "${output}" == *"fifo=yes"* ]]
+  [[ "${output}" == *"pid=yes"* ]]
+  [[ "${output}" == *"body-nice=12"* ]]
+  [[ "${output}" == *"served-nice=2"* ]]
+}
+
+# Covers: gate-speed-3 R21
+@test "the body's niceness stops at 19" {
+  run -5 nice -n 15 bash -c "${front}" front 10 -- bash -c "${body_report}" body
+
+  [[ "${output}" == *"body-nice=19"* ]]
+  [[ "${output}" == *"served-nice=15"* ]]
+}
+
+# Covers: gate-speed-3 R21
+@test "an inherited START_PRIORITY_DIR is ignored" {
+  START_PRIORITY_DIR=/nonexistent run -5 bash -c "${front}" front 0 -- \
+    bash -c "${body_report}" body
+
+  [[ "${output}" == *"inherited=unset"* ]]
+  [[ "${output}" == *"served-nice="* ]]
+}
+
+# Covers: gate-speed-3 R21
+@test "the front's status is the body's" {
+  run -5 bash -c "${front}" front 0 -- bash -c "${body_report}" body
+
+  [[ "${status}" -eq 5 ]]
+}
