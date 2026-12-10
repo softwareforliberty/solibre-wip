@@ -9,7 +9,8 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `StartedToOpen()` (the latest `environment`'s `opening`: an `open` waited for this start); `OnOpen(path)` (the documents the display asks the app to open, the up to 8 that came before it was set given at once, a ninth dropped); `OpenDocument(path)` (asks the display to open a document, `kPathInvalid` for a path that is empty, not absolute or over 4,095 bytes); `OnEnvironment`; `AddMenu(title) → Menu`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
+| `Application` | `Connect()` (returns once the first `environment` has come); `Run()` (not ended by the last window closing); `LastFailure()`; `Quit(code)`; `OnQuit(→ bool)`; `OnReopen`; `OnSettings`; `Scale()`; `ScreenSize()`; `BundleFolder()`; `StartedToOpen()` (the latest `environment`'s `opening`: an `open` waited for this start); `OnOpen(path)` (the documents the display asks the app to open, the up to 8 that came before it was set given at once, a ninth dropped); `OpenDocument(path)` (asks the display to open a document, `kPathInvalid` for a path that is empty, not absolute or over 4,095 bytes); `OnEnvironment`; `CurrentVariant()` (the variant the screen is in, from the latest `variant`: `Variant::kLight` before any and on a connection without the theme right); `OnVariant(handler(variant))` (each `variant`); `SetVariant(variant)` (sends `set-variant` with the turn's changes; `kNotPermitted` when the latest `environment`'s `theme` is false, `kNotConnected` before `Connect`; nothing is sent then); `AddMenu(title) → Menu`; `Post(function)`; `After(delay, function)`; `CreateWindow(title, size, minimum, resizable)` |
+| `Variant` (`types.h`) | an enum: `Variant::kLight` and `Variant::kDark`; `Environment::theme` says whether the connection holds the theme right |
 | `Window` | `SetContent`; `SetTitle(title)`; `Raise()` (raises the window above the app's other windows and focuses it); `Close`; `OnClose(→ bool)`; `OnResized(size)`; `OnKey(key)` (each key the desktop does not take, while the window has keyboard focus); `OnFocused(focused)` |
 | `Widget` (every widget) | `SetPosition`, `SetWidth`, `SetHeight`, `SetMinSize`, `SetMaxSize`, `SetGrow`, `SetShrink`, `SetAlignSelf`; `SetOpacity`; `SetOffset`; `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` (`Container`) | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
@@ -42,7 +43,7 @@ Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
 `kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
 `kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`,
 the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
-`kIconUnreadable`, a text area's `kTextInvalid`, `kNoMemory` and `kTooManyTextAreas`, `kPathInvalid` for a document path, the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and
+`kIconUnreadable`, a text area's `kTextInvalid`, `kNoMemory` and `kTooManyTextAreas`, `kPathInvalid` for a document path, `kNotPermitted` for `SetVariant` without the theme right, the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and
 `kTooManyDesktopWindows`, and the rest of `error.h`.
 
 ## Limits

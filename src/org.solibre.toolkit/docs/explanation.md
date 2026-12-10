@@ -47,6 +47,16 @@ worker's scene nodes. A declarative layer, where the app describes the whole
 tree again and the toolkit works out the changes, is to come in a later task,
 on top of the same objects.
 
+## A `Switch` flips in the worker
+
+Like a text area's edits, a switch's flips happen in the scene worker, so a
+click answers at once whatever the app is doing. The worker numbers each
+flip and tells the app; the toolkit hands the app only the last flip of a
+switch that is waiting when it reads, so an app that was stopped switches once,
+to the state the user left it in. `SetOn` carries the number of the latest
+flip the app has heard of, so the worker never undoes a flip the app has not
+handled yet.
+
 ## A text area's text lives in the worker
 
 A text area is the one widget whose text the app does not hold. The worker

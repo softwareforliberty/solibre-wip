@@ -56,6 +56,39 @@ widget, set a transition and change the property:
 Stop an animation with `StopAnimation`; the widget then shows its own value.
 A window holds at most 256 transitions and animations.
 
+## Add a switch
+
+A `Switch` is a text and an on/off switch. The scene worker flips the switch
+at once, so it answers a click even while your app is busy, and tells the app
+with `OnFlipped`:
+
+```cpp
+auto &dark = column.Add(std::make_unique<Switch>("Dark mode"))->get();
+dark.OnFlipped([](bool on) { Apply(on); });
+```
+
+`IsOn()` already gives the new state when the handler runs. Set the state
+yourself with `SetOn`; the toolkit sends the latest flip it has heard of with
+it, so the worker keeps a flip your app has not heard of yet. If your app was
+stopped while the user flipped a switch several times, the handler runs once,
+for the last state.
+
+## Follow and set the variant
+
+`CurrentVariant()` gives the variant the screen is in, and `OnVariant` runs at
+each change. Only an app that holds the theme right (System Settings, by its
+manifest) is told the variant, and only it may set one:
+
+```cpp
+app.OnVariant([&](Variant variant) { dark.SetOn(variant == Variant::kDark); });
+if (const auto sent = app.SetVariant(Variant::kDark); !sent) {
+  // sent.error() == Error::kNotPermitted without the theme right.
+}
+```
+
+`SetVariant` is sent with the turn's other changes. `Connect` returns knowing
+the variant, so make the window from `CurrentVariant()`.
+
 ## Amend an edit
 
 `TextField::OnEdited` runs after each edit with the field's text, and gives
