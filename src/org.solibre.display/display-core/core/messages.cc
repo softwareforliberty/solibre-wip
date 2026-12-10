@@ -154,6 +154,11 @@ std::string KeepsFailingMessage(std::int32_t peer_pid) {
          " keeps failing";
 }
 
+std::string CannotKeepVariantMessage(std::string_view message) {
+  return std::string(kPrefix) +
+         "cannot keep the variant: " + std::string(message);
+}
+
 std::string CannotStartWorkerMessage(std::string_view reason) {
   return std::string(kPrefix) + "cannot start a worker: " + std::string(reason);
 }

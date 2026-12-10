@@ -454,14 +454,12 @@ rule_regex() {
 # look at where the file is.
 rule_allowed() {
   case "$1" in
-    # The core's stored variant names config.h, and its test also the library's
-    # internal header, for the socket-path seam.
+    # The core's stored variant and its test name config.h and the library's
+    # internal header, which is the socket-path seam of `OpenAt`.
     display-config-include)
       case "$2" in
-        */display-core/sys/stored_variant.cc)
-          printf 'include[[:space:]]+[<"]([^>"]*/)?config\\.h[>"]'
-          ;;
-        */display-core/sys/test_stored_variant.cc)
+        */display-core/sys/stored_variant.cc | \
+          */display-core/sys/test_stored_variant.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?(config|internal)\\.h[>"]'
           ;;
         *) ;;

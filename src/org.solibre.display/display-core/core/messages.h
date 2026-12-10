@@ -75,6 +75,10 @@ namespace solibre::display {
 /// `display-core: worker for app <pid> keeps failing` (R47).
 [[nodiscard]] std::string KeepsFailingMessage(std::int32_t peer_pid);
 
+/// `display-core: cannot keep the variant: <the library's message>`
+/// (system-settings R33).
+[[nodiscard]] std::string CannotKeepVariantMessage(std::string_view message);
+
 /// `display-core: cannot start a worker: <reason>` (R18).
 [[nodiscard]] std::string CannotStartWorkerMessage(std::string_view reason);
 

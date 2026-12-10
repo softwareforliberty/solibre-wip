@@ -456,6 +456,9 @@ and seen to fail on a planted breach, before the code it covers.
   `display-core/sys/test_stored_variant.cc`, and `sys/internal.h` only in
   the test, the one client outside `<CF>` given the library's socket-path
   seam (config-server's design gains its `Now:` line, Documents);
+  Now: build batch 2 also allows `sys/internal.h` in `stored_variant.cc`,
+  behind `StoredVariant::OpenAt`, so the test reaches the production schema
+  (spec Assumptions);
   `stored_variant.h` names none, so `core/` and `display.cc` see no
   config type.
 - **The display core names two scene headers** (`display-escape`):
@@ -483,3 +486,4 @@ and seen to fail on a planted breach, before the code it covers.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-10 | Boundary rules, Display core edge | `sys/internal.h` is also allowed in `stored_variant.cc`, behind `OpenAt` | build batch 2: the test must open the production schema at a test socket |

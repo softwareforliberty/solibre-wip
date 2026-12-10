@@ -923,8 +923,12 @@ cxx_lint() {
       fi
     done
     ((${#group[@]} == 0)) && continue
-    if [[ -z "${program}" || "${program}" == "${DISPLAY_CORE_DIR}" ||
-      "${program}" == "${WORKER_DIR}" ]]; then
+    if [[ "${program}" == "${DISPLAY_CORE_DIR}" ]]; then
+      # The core's edge reads the config library's headers (system-settings
+      # R2), and its tests the library's protocol.
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${CONFIG_DIR}" -- "${group[@]}" || status=1
+    elif [[ -z "${program}" || "${program}" == "${WORKER_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
         "${group[@]}" || status=1
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then

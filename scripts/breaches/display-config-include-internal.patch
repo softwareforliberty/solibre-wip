@@ -1,4 +1,4 @@
-Rule: sys/internal.h is for the stored variant's test alone
+Rule: sys/internal.h is for the stored variant and its test alone
 Fails with: ==> only the core stored variant names the config library failed (
 Reads: scripts/check-lines.sh
 diff --git a/src/org.solibre.display/display-core/sys/breach.cc b/src/org.solibre.display/display-core/sys/breach.cc

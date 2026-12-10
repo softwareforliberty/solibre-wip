@@ -602,7 +602,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     NATIVE_TEXT_LIBS = -L$(FREETYPE_NATIVE_PREFIX)/lib -L$(HARFBUZZ_NATIVE_PREFIX)/lib \
         -lfreetype -lharfbuzz -Wl,-rpath,$(FREETYPE_NATIVE_PREFIX)/lib \
         -Wl,-rpath,$(HARFBUZZ_NATIVE_PREFIX)/lib
-    CXX_INCLUDES_display-sys    := $(CXX_INCLUDES_display-core)
+    # The core's edge on the config library, which it links (system-settings
+    # R2): the library's folder, and its sys layer's socket name.
+    CXX_INCLUDES_display-sys    := $(CXX_INCLUDES_display-core) \
+        -Isrc/$(CONFIG_BUNDLE) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_INCLUDES_display-drawing := -Isrc/$(KDL_BUNDLE)
     CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
         -Isrc/$(KDL_BUNDLE)
@@ -659,7 +662,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_process-helper-process = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc \
-        $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
+        $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc) \
+        $(wildcard src/$(CONFIG_BUNDLE)/core/*.cc src/$(CONFIG_BUNDLE)/sys/*.cc)
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
@@ -3493,7 +3497,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(HARFBUZZ_PREFIX)/include/harfbuzz
     DISPLAY_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
         -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
-        -I$(PROTOGEN_OUT) \
+        -I$(PROTOGEN_OUT) -I$(CONFIG_SRC_DIR) \
         $(addprefix -isystem ,$(DISPLAY_LIBRARY_INCLUDES))
     DISPLAY_FLAGS_FILE := $(OBJ)/display-flags
     DISPLAY_DIGESTS   = $(DIGESTS)/toolchain $(call link_digests,$(DISPLAY_LINKS))
@@ -3594,11 +3598,12 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     DISPLAY_KEY := $(call stamped,display-core).key
     DISPLAY_PROGRAM := $(DISPLAY_WORK)/display-core
 
-    $(call stamped,display-core).key: $(DISPLAY_OBJECTS) $(GRAPHICS_KEY) $(KDL_KEY) $(KIT_KEY) \
-        $(DISPLAY_DIGESTS) $(call missing,$(DISPLAY_PROGRAM))
+    $(call stamped,display-core).key: $(DISPLAY_OBJECTS) $(GRAPHICS_KEY) $(KDL_KEY) $(CONFIG_KEY) \
+        $(KIT_KEY) $(DISPLAY_DIGESTS) $(call missing,$(DISPLAY_PROGRAM))
 	$(call program_link,$@,$(DISPLAY_PROGRAM),$(call digest_text,$(DISPLAY_DIGESTS))) \
 		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(DISPLAY_LINKS),$(DISPLAY_LINK_ONLY)) \
-		$(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(KIT_LIB) $(DISPLAY_LIBRARIES) \
+		$(DISPLAY_OBJECTS) $(GRAPHICS_LIB) $(KDL_LIB) $(CONFIG_LIB) $(KIT_LIB) \
+		$(DISPLAY_LIBRARIES) \
 		$(DISPLAY_LINK_LIBS)
 
     $(call stamped,display-core): $(DISPLAY_KEY) $(call missing,$(DISPLAY_FILE))

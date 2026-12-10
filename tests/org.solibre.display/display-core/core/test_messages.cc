@@ -1,5 +1,5 @@
 // Covers: display-core R9, R10, R11, R14, R17, R20; scene-workers R59
-// Covers: seat-helper-split R15, R16, R20, text-editor R14
+// Covers: seat-helper-split R15, R16, R20, text-editor R14, system-settings R33
 //
 // The core's texts of the spec's Messages table, word for word.
 #include "core/messages.h"
@@ -21,6 +21,7 @@ using solibre::display::WorkerEndedMessage;
 using EndedHow = solibre::display::protocol::processes::EndedHow;
 using solibre::display::AppNotRespondingMessage;
 using solibre::display::AppRespondingMessage;
+using solibre::display::CannotKeepVariantMessage;
 using solibre::display::CannotSetModeMessage;
 using solibre::display::CannotStartDesktopMessage;
 using solibre::display::CannotStartFoundAppMessage;
@@ -73,6 +74,12 @@ void TestHowAWorkerEnded() {
         "display-core: worker 321 ended: killed by signal 11");
   CHECK(WorkerEndedMessage(321, EndedHow::kGone, 0) ==
         "display-core: worker 321 ended: gone");
+}
+
+// Covers: system-settings R33
+void TestTheVariantMessage() {
+  CHECK(CannotKeepVariantMessage("not-permitted") ==
+        "display-core: cannot keep the variant: not-permitted");
 }
 
 void TestTheWorkerMessages() {
@@ -177,6 +184,7 @@ int main() {
   TestTheMessagesThatGiveAReason();
   TestHowAWorkerEnded();
   TestTheWorkerMessages();
+  TestTheVariantMessage();
   TestAnAppNamedByTheStartupFileThatIsNotFoundIsNamedWithTheFile();
   TestAFileThatCannotBeReadIsTooLargeOrHasItsReason();
   TestTheFileAndFontMessages();

@@ -497,6 +497,25 @@ files:
   toolkit's `Switch` makes it in its own batch. Not chosen: a catch-all
   `default`, which the gate's `-Wswitch` check exists to forbid.
 
+- Unattended decision: `display-core/sys/stored_variant.cc` also includes the
+  config library's `sys/internal.h`, behind `StoredVariant::OpenAt(socket_path)`,
+  so the test opens the production schema at a test socket; the
+  `display-config-include` rule allows `internal.h` in that file and its test
+  alone. Not chosen: the test opening a schema of its own, which would leave the
+  production schema and key untested, or a header that names config types
+  beside `stored_variant.h`.
+- Unattended decision: `StoredVariant::AwaitFirst` takes an absolute deadline in
+  milliseconds on the service kit's monotonic clock, and `Dispatch` calls its
+  listener when `Current()` differs after the library's dispatch, so the core's
+  own `Store` (current at once) is never heard back. Not chosen: a relative wait,
+  or a config listener keyed on the key path.
+- Unattended decision: batch 2's card removal also retakes `composite.png`,
+  which drew the card and failed the gate's render test otherwise, and drops
+  `scene-boxes` from `update-references`' boxes, which the render test no longer
+  writes; `tests/smoke/references/scene-boxes.txt` stays for the smoke scripts
+  until batch 6 retargets them. Not chosen: leaving the references to batch 6,
+  which would leave the gate red between the batches.
+
 ## Open questions
 
 None.
@@ -512,3 +531,4 @@ None.
 | 2026-12-09 | R28 | The stored-variant tests name R33, a failed `Open` included | spec-reviewer 3 (spec-3) |
 | 2026-12-09 | R27 | toolkit-demo's Smoke test (`frame time at scale 2`) gains a `Now:` line | spec-reviewer 4 (spec-3) |
 | 2026-12-10 | Assumptions | Three Unattended decisions of the first build batch: the config include rule matches by file name, documents and `switch.h` have tests, and the scene-rules commit names `switch` in the toolkit's switches | build batch 1, run unattended. |
+| 2026-12-10 | Assumptions | Three Unattended decisions of the second build batch: the stored variant's `OpenAt` seam and the widened `display-config-include` rule, `AwaitFirst`'s absolute deadline, and the references retaken with the card | build batch 2, run unattended. |
