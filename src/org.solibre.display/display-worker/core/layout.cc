@@ -29,6 +29,10 @@ using protocol::app::NodeKind;
 
 constexpr double kUnbounded = std::numeric_limits<double>::infinity();
 
+// A switch's auto size in units (system-settings R11, Scene nodes).
+constexpr double kSwitchWidth = 40;
+constexpr double kSwitchHeight = 24;
+
 // A node's padding on each side, 0 for a kind that has none.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the layout reads.
@@ -493,6 +497,9 @@ class Placer {
   SizeD ContentOf(const Node &node, double width) {
     if (const auto *text = std::get_if<TextProps>(&node.props)) {
       return TextSize(TextSpecOf(*theme_, *text), text->wrap, width);
+    }
+    if (node.kind == NodeKind::kSwitch) {
+      return {kSwitchWidth, kSwitchHeight};
     }
     const Edges padding = PaddingOf(*theme_, node);
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {

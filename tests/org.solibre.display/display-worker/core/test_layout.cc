@@ -633,6 +633,23 @@ void TestATextAreasAutoSizeIsALineOfItsFontPlusPadding() {
   Expect(Is(fixture.Laid(), 1, {0, 0, 8, 24}));
 }
 
+// Covers: system-settings R11, Scene nodes: a switch's auto width is 40 units
+// and its auto height 24, at any scale, and a length it is given wins.
+void TestASwitchsAutoSizeIs40By24Units() {
+  for (const double scale : {1.0, 2.0}) {
+    Fixture fixture(512, scale);
+    fixture.Node(1, 0, app::NodeKind::kSwitch);
+    fixture.Add(app::SetSwitch{1, 1, app::Item{}, false, true, 0});
+    Expect(Is(fixture.Laid(), 1, {0, 0, 40, 24}));
+  }
+  Fixture fixture;
+  fixture.Node(1, 0, app::NodeKind::kSwitch);
+  app::SetSwitch given{1, 1, app::Item{}, false, true, 0};
+  given.item.width = 60;
+  fixture.Add(given);
+  Expect(Is(fixture.Laid(), 1, {0, 0, 60, 24}));
+}
+
 // Covers: toolkit-demo R13, text-editor R4
 void TestContentSizesAreInUnitsWhenTheScaleIsNotOne() {
   Fixture fixture(512, 2);
@@ -857,6 +874,7 @@ int main() {
   TestAWrappedTextsHeightFollowsTheWidthItIsGiven();
   TestAFieldsAutoSizeIsItsPlaceholderPlusPadding();
   TestATextAreasAutoSizeIsALineOfItsFontPlusPadding();
+  TestASwitchsAutoSizeIs40By24Units();
   TestContentSizesAreInUnitsWhenTheScaleIsNotOne();
   TestAWrappedTextIsLaidOutInDevicePixelsAndSizedInUnits();
   TestAScrollsContentIsAtItsWidthAndItsContentsHeight();
