@@ -1,5 +1,5 @@
 // Covers: scene-workers R35, R37, R44, R45; seat-helper-split R20;
-// toolkit-demo R47, Limits; desktop R22, R34, R35, R39
+// toolkit-demo R47, Limits; desktop R22, R34, R35, R39; system-settings R7
 //
 // What the core keeps of a worker: every row of Limits and R24's rules for
 // its messages, its buffers and the lease each holds, and its sync clock.
@@ -781,6 +781,25 @@ void TestAnOpenDocumentIsAnAbsolutePathOfAnApp() {
   Expect(desktop.Check(worker::OpenDocument{"/a"}).has_value());
 }
 
+// Covers: system-settings R7: a `set-variant` is a protocol error from a
+// worker whose connection holds no theme right, the desktop's among them.
+void TestASetVariantNeedsTheThemeRight() {
+  const WorkerState holder(1, 1, 1.0, false, true);
+  Expect(holder.ThemeRight());
+  Expect(!holder.Check(worker::SetVariant{}).has_value());
+  const WorkerState plain(2, 2, 1.0);
+  Expect(!plain.ThemeRight());
+  Expect(plain.Check(worker::SetVariant{}).has_value());
+  const WorkerState desktop(3, 3, 1.0, true);
+  Expect(desktop.Check(worker::SetVariant{}).has_value());
+}
+
+void TestATableMakesAWorkerWithTheRightItIsGiven() {
+  WorkerTable table;
+  Expect(table.Add(1, 1.0, false, true).ThemeRight());
+  Expect(!table.Add(2, 1.0).ThemeRight());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -843,5 +862,7 @@ int main() {
   TestARaiseNamesANormalWindowOfTheDesktopsOwn();
   TestAnAppRaisesOnlyItsOwnNormalWindow();
   TestAnOpenDocumentIsAnAbsolutePathOfAnApp();
+  TestASetVariantNeedsTheThemeRight();
+  TestATableMakesAWorkerWithTheRightItIsGiven();
   return check_status();
 }

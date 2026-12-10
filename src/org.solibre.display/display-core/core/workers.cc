@@ -354,6 +354,15 @@ std::optional<std::string> WorkerState::CheckOpenDocument(
   return std::nullopt;
 }
 
+// System-settings R7: only a connection with the theme right may ask for a
+// variant.
+std::optional<std::string> WorkerState::CheckSetVariant() const {
+  if (!theme_right_) {
+    return "set-variant from a connection without the theme right";
+  }
+  return std::nullopt;
+}
+
 // What a message that names a window or a sync, and no more, must name.
 std::optional<std::string> WorkerState::CheckOther(
     const worker::FromWorker &message) const {
@@ -365,6 +374,9 @@ std::optional<std::string> WorkerState::CheckOther(
   }
   if (const auto *open = std::get_if<worker::OpenDocument>(&message)) {
     return CheckOpenDocument(*open);
+  }
+  if (std::holds_alternative<worker::SetVariant>(message)) {
+    return CheckSetVariant();
   }
   if (const auto *gone = std::get_if<worker::WindowGone>(&message)) {
     return CheckOpen(gone->window, "window ", " is not open");
@@ -573,9 +585,11 @@ void WorkerState::DropIfOld(std::uint32_t buffer) {
   }
 }
 
-WorkerState &WorkerTable::Add(AppId app, double scale, bool desktop) {
+WorkerState &WorkerTable::Add(AppId app, double scale, bool desktop,
+                              bool theme_right) {
   const WorkerId id = next_++;
-  return workers_.try_emplace(id, id, app, scale, desktop).first->second;
+  return workers_.try_emplace(id, id, app, scale, desktop, theme_right)
+      .first->second;
 }
 
 WorkerState *WorkerTable::FindByPid(std::int32_t pid) {

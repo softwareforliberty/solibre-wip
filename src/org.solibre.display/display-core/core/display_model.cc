@@ -220,7 +220,8 @@ bool DisplayModel::ThemeRightOf(AppId app) const {
 
 void DisplayModel::StartWorkerFor(AppId app) {
   const bool desktop = apps_.Find(app)->kind == Connection::kDesktop;
-  const WorkerId id = workers_.Add(app, screen_.scale, desktop).Id();
+  const WorkerId id =
+      workers_.Add(app, screen_.scale, desktop, ThemeRightOf(app)).Id();
   apps_.Find(app)->worker = id;
   if (const auto started = output_->StartWorker(app, id); !started) {
     output_->Print(CannotStartWorkerMessage(output_->Reason(started.error())));
@@ -308,7 +309,7 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   output_->Send(id,
                 worker::Start{apps_.NextSession(state->App()), state->Desktop(),
                               BundleOf(state->App()), OpeningOf(state->App()),
-                              ThemeRightOf(state->App())});
+                              state->ThemeRight()});
   output_->Send(
       id, worker::Screen{screen_.LogicalWidth(), screen_.LogicalHeight()});
   output_->SendTheme(id, CurrentVariant());

@@ -132,13 +132,21 @@ class WorkerState {
 
   /// A worker of the app, over a screen drawn at `scale`; `desktop` when the
   /// app's connection is the desktop's, the only one that may make desktop
-  /// windows (desktop R34).
-  WorkerState(WorkerId id, AppId app, double scale, bool desktop = false)
-      : id_(id), app_(app), scale_(scale), desktop_(desktop) {}
+  /// windows (desktop R34); `theme_right` when the connection holds the
+  /// theme right, the only one whose `set-variant` is taken
+  /// (system-settings R7).
+  WorkerState(WorkerId id, AppId app, double scale, bool desktop = false,
+              bool theme_right = false)
+      : id_(id),
+        app_(app),
+        scale_(scale),
+        desktop_(desktop),
+        theme_right_(theme_right) {}
 
   [[nodiscard]] WorkerId Id() const { return id_; }
   [[nodiscard]] AppId App() const { return app_; }
   [[nodiscard]] bool Desktop() const { return desktop_; }
+  [[nodiscard]] bool ThemeRight() const { return theme_right_; }
   [[nodiscard]] SyncClock &Clock() { return clock_; }
   [[nodiscard]] const SyncClock &Clock() const { return clock_; }
 
@@ -286,6 +294,8 @@ class WorkerState {
   /// Text-editor R14: an `open-document` is an app's, of an absolute path.
   [[nodiscard]] std::optional<std::string> CheckOpenDocument(
       const protocol::worker::OpenDocument &open) const;
+  /// System-settings R7: a `set-variant` is of a connection with the right.
+  [[nodiscard]] std::optional<std::string> CheckSetVariant() const;
   [[nodiscard]] std::optional<std::string> CheckOther(
       const protocol::worker::FromWorker &message) const;
   [[nodiscard]] std::optional<std::string> CheckSyncOrMenu(
@@ -307,6 +317,7 @@ class WorkerState {
   AppId app_;
   double scale_;
   bool desktop_;
+  bool theme_right_;
   SyncClock clock_;
   std::map<std::uint32_t, Open> windows_;
   std::map<std::uint32_t, Buffer> buffers_;
@@ -325,7 +336,8 @@ class WorkerState {
 class WorkerTable {
  public:
   /// Adds a worker for the app and gives it the next id.
-  WorkerState &Add(AppId app, double scale, bool desktop = false);
+  WorkerState &Add(AppId app, double scale, bool desktop = false,
+                   bool theme_right = false);
   [[nodiscard]] WorkerState *Find(WorkerId id);
   [[nodiscard]] const WorkerState *Find(WorkerId id) const;
   /// The worker whose process has this pid, if the table holds one.
