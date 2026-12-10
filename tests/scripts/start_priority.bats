@@ -232,3 +232,29 @@ start_priority::run sh -c "echo \$\$ >\"\${PIDS}/served\"; sleep 60"
   run ! kill -0 "${server_pid}"
   [[ ! -e "${folder}" ]]
 }
+
+# A body whose TERM trap waits for its foreground command, as the audit's does.
+# shellcheck disable=SC2016 # The body's own shell expands it.
+body_trap='
+trap "exit 143" TERM
+echo "$$" >"${PIDS}/body"
+sleep 60
+'
+
+# Covers: gate-speed-3 R21
+@test "a TERM to the front ends what a trapping body waits on" {
+  bash -c "${front}" front 0 -- bash -c "${body_trap}" body 3>&- &
+  local front_pid=$! tries=0
+  until [[ -s "${work}/body" ]] || ((++tries > 100)); do sleep 0.1; done
+  local body_pid sleeper
+  body_pid="$(cat "${work}/body")"
+  sleeper="$(pgrep -P "${body_pid}" sleep)"
+
+  kill -TERM "${front_pid}"
+  wait "${front_pid}" || true
+
+  tries=0
+  while kill -0 "${sleeper}" 2>/dev/null && ((++tries <= 20)); do sleep 0.1; done
+  run ! kill -0 "${sleeper}"
+  run ! kill -0 "${body_pid}"
+}

@@ -54,8 +54,12 @@ start_priority::launch() {
     >"${_START_PRIORITY_FOLDER}/server.pid"
   # The body learns the folder from its argument, not from the environment.
   unset START_PRIORITY_DIR
+  # The body is a process group of its own, so its stop reaches the command it
+  # waits on, not only the body, whose TERM trap waits for that command.
+  set -m
   nice -n "${increment}" "$@" "${_START_PRIORITY_FOLDER}" &
   _START_PRIORITY_BODY=$!
+  set +m
   wait "${_START_PRIORITY_BODY}" || status=$?
   return "${status}"
 }
@@ -69,7 +73,7 @@ start_priority::stop() {
   local body="${_START_PRIORITY_BODY}" server="${_START_PRIORITY_SERVER}"
   local tries=0
   if ((body > 0)) && kill -0 "${body}" 2>/dev/null; then
-    kill -TERM "${body}" 2>/dev/null || true
+    kill -TERM -- "-${body}" 2>/dev/null || true
   fi
   if ((server > 0)); then
     kill -TERM "${server}" 2>/dev/null || true
@@ -77,7 +81,7 @@ start_priority::stop() {
   fi
   while ((body > 0)) && kill -0 "${body}" 2>/dev/null; do
     if ((++tries > 50)); then
-      kill -KILL "${body}" 2>/dev/null || true
+      kill -KILL -- "-${body}" 2>/dev/null || true
       break
     fi
     sleep 0.2
@@ -141,7 +145,7 @@ start_priority::serve_one() {
   words=("${words[@]:2}")
   (
     cd -- "${cwd}" || exit 127
-    SOLIBRE_RUN="${run}" exec "${words[@]}"
+    SOLIBRE_RUN="${run}" exec "${words[@]}" 9<&-
   ) >"${request}/stdout" 2>"${request}/stderr" || status=$?
   printf '%s\n' "${status}" >"${request}/status"
 }
