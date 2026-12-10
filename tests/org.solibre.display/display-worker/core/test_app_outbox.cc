@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R34, R42, R47, R48, scene-workers R6; desktop R28,
-// R33, R34
+// R33, R34; system-settings R8, R12, R28
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `edited` of each field, `rows-wanted` of each list and `resized` of
@@ -562,10 +562,31 @@ void TestAnOpenKeptAfterEditsIsSentAfterThem() {
   Expect(full.output.Log() == (Log{Edited(1, 0, 0, "a"), "app open /one"}));
 }
 
+// Covers: system-settings R12, R28: a `flipped` goes at once, and while the
+// connection is full only the newest of each switch is kept, in the order
+// kept.
+void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
+  FakeWorkerOutput output;
+  AppOutbox taken(output);
+  taken.Send(app::Flipped{1, 5, 1, true});
+  Expect(output.Log() == Log{"app flipped 1 5 serial 1 on"});
+  FullConnection full;
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
+  full.outbox.Send(app::Flipped{1, 6, 1, true});
+  full.outbox.Send(app::Flipped{1, 5, 2, false});
+  full.outbox.Send(app::Flipped{2, 5, 1, true});
+  Expect(full.outbox.WantsWritable());
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app flipped 1 6 serial 1 on", "app flipped 1 5 serial 2 off",
+              "app flipped 2 5 serial 1 on"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
   TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt();
   TestAnAreaEditIsKeptForAFullConnectionAndSentInOrder();
   TestAPickedKeptAfterEditsIsSentAfterThemAndBeforeLaterOnes();

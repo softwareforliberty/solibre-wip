@@ -2,7 +2,8 @@
 // full (R34, R42, R47, R48; scene-workers R6; text-editor R9, R15, R24): the
 // messages the connection takes go at once, and while it can't take them one
 // queue holds, in the order they were kept, the newest `edited` of each
-// field, `rows-wanted` of each list and `resized` of each window, an app's
+// field, `flipped` of each switch, `rows-wanted` of each list and `resized` of
+// each window, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` or `area-refused` of each
 // text area, the edits of each text area in groups by `AreaEdits`, and for the
@@ -40,13 +41,13 @@ class AppOutbox {
 
   /// Sends `message`, which is not a `ping`, after every message kept before
   /// it. A message the connection can't take is kept if it is an `edited`, a
-  /// `rows-wanted` or a `resized` (replacing the one kept for the same field,
-  /// list or window), an `area-set` or `area-refused` (replacing the one kept
-  /// for the same area), a desktop message (a `found-app` or `app-state`
-  /// replacing the one for the same app, a `focused-app` dropping the focused
-  /// set kept before it, one `dismiss`), or a `quit`, `reopen`, `settings`,
-  /// `picked` or `open` (as `KeptMessages` keeps them), and dropped
-  /// otherwise.
+  /// `flipped`, a `rows-wanted` or a `resized` (replacing the one kept for
+  /// the same field, switch, list or window), an `area-set` or `area-refused`
+  /// (replacing the one kept for the same area), a desktop message (a
+  /// `found-app` or `app-state` replacing the one for the same app, a
+  /// `focused-app` dropping the focused set kept before it, one `dismiss`), or
+  /// a `quit`, `reopen`, `settings`, `picked` or `open` (as `KeptMessages`
+  /// keeps them), and dropped otherwise.
   void Send(const protocol::app::FromWorker &message);
 
   /// Sends the edit of text area `node` of `window` that took `serial`, as an

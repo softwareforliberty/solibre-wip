@@ -135,6 +135,7 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
   return std::holds_alternative<app::Edited>(message) ||
+         std::holds_alternative<app::Flipped>(message) ||
          std::holds_alternative<app::RowsWanted>(message) ||
          std::holds_alternative<app::Resized>(message) ||
          std::holds_alternative<app::AreaSet>(message) ||
@@ -148,6 +149,9 @@ bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
   if (const auto *edited = std::get_if<app::Edited>(&message)) {
     return SameNode(kept, *edited);
+  }
+  if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
+    return SameNode(kept, *flipped);
   }
   if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
     return SameNode(kept, *wanted);

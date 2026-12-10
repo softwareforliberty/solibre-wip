@@ -198,6 +198,7 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   for (const protocol::app::Submitted &submitted : effects.submitted) {
     submitted_.push_back(submitted);
   }
+  flips_.insert(flips_.end(), effects.flips.begin(), effects.flips.end());
   for (const BarCall &call : effects.bars) {
     ApplyBar(call, now);
   }
@@ -489,6 +490,10 @@ std::vector<protocol::app::Hovered> WindowScene::TakeHovered() {
 
 void WindowScene::ForgetCursor() {
   cursor_ = protocol::worker::CursorShape::kArrow;
+}
+
+std::vector<NodeId> WindowScene::TakeFlips() {
+  return std::exchange(flips_, {});
 }
 
 std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {

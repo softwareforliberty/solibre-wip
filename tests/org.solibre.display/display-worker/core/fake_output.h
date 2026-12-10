@@ -465,6 +465,11 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (auto area = DescribeArea(message)) {
       return *area;
     }
+    if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
+      return "flipped " + std::to_string(flipped->window) + " " +
+             std::to_string(flipped->node) + " serial " +
+             std::to_string(flipped->serial) + (flipped->on ? " on" : " off");
+    }
     if (const auto *submitted = std::get_if<app::Submitted>(&message)) {
       return "submitted " + std::to_string(submitted->window) + " " +
              std::to_string(submitted->node);

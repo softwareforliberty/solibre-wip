@@ -141,6 +141,10 @@ class WindowScene {
   /// came onto since the last call, in that order (desktop R26).
   [[nodiscard]] std::vector<protocol::app::Hovered> TakeHovered();
 
+  /// The switches that a click or Space flipped since the last call, in
+  /// order, which the owner flips in the trees (system-settings R12).
+  [[nodiscard]] std::vector<NodeId> TakeFlips();
+
   /// The fields that Enter submitted since the last call (R25).
   [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
 
@@ -381,6 +385,7 @@ class WindowScene {
   TextLayout empty_layout_;
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
+  std::vector<NodeId> flips_;
   /// A field's editor, the text the scene last saw of the field, and whether
   /// the app set a different text since the last frame (R35).
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

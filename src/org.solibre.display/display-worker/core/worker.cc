@@ -379,6 +379,18 @@ void Worker::SendFieldChanges(WindowId window, WindowScene &scene) {
   }
 }
 
+void Worker::SendFlips(WindowId window, WindowScene &scene) {
+  for (const NodeId node : scene.TakeFlips()) {
+    const auto serial = trees_.Flip(window, node);
+    if (!serial || app_gone_) {
+      continue;
+    }
+    const auto &props =
+        std::get<SwitchProps>(trees_.Committed(window)->tree.Find(node)->props);
+    ToApp(app::Flipped{window, node, *serial, props.on});
+  }
+}
+
 // An area's edit is written into the trees, which give its serial, and then
 // sent in order, or kept in groups (R9).
 void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
@@ -398,6 +410,7 @@ void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   SendFieldChanges(window, scene);
+  SendFlips(window, scene);
   SendAreaChanges(window, scene);
   for (const app::Region &event : scene.TakeEvents()) {
     if (!app_gone_) {

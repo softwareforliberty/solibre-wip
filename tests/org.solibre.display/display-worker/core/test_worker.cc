@@ -1,6 +1,6 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
 // R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
-// R27, R28, R33, R34, R39, R49
+// R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -49,12 +49,15 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                std::uint32_t session = 3, int fonts = 3, bool hello = true,
                int screen_width = 1920, int screen_height = 1080,
                bool desktop = false, const std::string &bundle = "",
-               bool opening = false) {
+               bool opening = false, bool theme_right = false,
+               worker::ThemeVariant variant = worker::ThemeVariant::kLight) {
   if (hello) {
     Expect(worker.OnCore(worker::Hello{5, 5}).has_value());
   }
   if (first) {
-    Expect(worker.OnCore(worker::Start{session, desktop, bundle, opening})
+    Expect(worker
+               .OnCore(worker::Start{session, desktop, bundle, opening,
+                                     theme_right})
                .has_value());
   }
   if (screen_width > 0) {
@@ -63,6 +66,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
   }
   worker::Theme theme;
   theme.text.bytes = 1;
+  theme.variant = variant;
   theme.scale = scale;
   theme.fonts = 3;
   Expect(worker.OnCore(std::move(theme)).has_value());
@@ -1076,6 +1080,104 @@ void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
   TypeInto(rig, "b");
   Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
   Expect(rig.output.Count("core frame") == 2);
+}
+
+// A window with an enabled switch, node 5, at (10, 10) of 40 by 24.
+void AddSwitch(Rig &rig) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kSwitch));
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.enabled = true;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+}
+
+// A left click on the switch, and the core letting its two frames go.
+void ClickTheSwitch(Rig &rig) {
+  for (const auto kind :
+       {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
+    Expect(rig.worker
+               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, 20 * 256,
+                                       20 * 256})
+               .has_value());
+  }
+}
+
+void LetTheFramesGo(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+}
+
+// Covers: system-settings R12, R28: a click flips the switch at once, shown in
+// the next frame, and the app is sent `flipped` with the new `on` and the
+// flip's serial and no region event.
+void TestAClickFlipsASwitchAndTellsTheApp() {
+  Rig rig;
+  AddSwitch(rig);
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 1 on") == 1);
+  Expect(rig.output.Count("app region") == 0);
+  Expect(rig.output.Count("core frame") >= 1);
+  LetTheFramesGo(rig);
+  rig.output.ForgetLog();
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+}
+
+// Covers: system-settings R13, R28: the app's set of a switch it has not seen
+// the latest flip of never undoes the flip.
+void TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn() {
+  Rig rig;
+  AddSwitch(rig);
+  ClickTheSwitch(rig);
+  LetTheFramesGo(rig);
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.enabled = true;
+  set.on = false;
+  set.seen = 0;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  // The switch is still on, so the next click turns it off.
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+  // A set that has seen the latest flip does set it.
+  LetTheFramesGo(rig);
+  set.seen = 2;
+  set.on = true;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 3 off") == 1);
+}
+
+// A newer `seen` than the switch's latest flip is the app's protocol error.
+void TestASetSwitchOfANewerSeenIsAProblemOfTheApp() {
+  Rig rig;
+  AddSwitch(rig);
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.seen = 1;
+  const auto problem = rig.worker.OnApp(set);
+  Expect(!problem.has_value());
+}
+
+// Covers: system-settings R12, R31, R28: while the app's connection can't take
+// messages, flips go on and only the newest `flipped` is kept for it.
+void TestFlipsGoOnWhileTheAppCannotTakeMessages() {
+  Rig rig;
+  AddSwitch(rig);
+  rig.output.SetAppRoom(0);
+  ClickTheSwitch(rig);
+  LetTheFramesGo(rig);
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("core frame") >= 1);
+  Expect(rig.output.Count("app flipped") == 0);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app flipped") == 1);
+  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
 }
 
 // The text of the last `edited` the app was sent for field 7.
@@ -2301,6 +2403,10 @@ int main() {
   TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt();
   TestARemovedListEndsItsDragAndItsDeadlines();
   TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
+  TestAClickFlipsASwitchAndTellsTheApp();
+  TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn();
+  TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
+  TestFlipsGoOnWhileTheAppCannotTakeMessages();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
   TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder();
   TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped();

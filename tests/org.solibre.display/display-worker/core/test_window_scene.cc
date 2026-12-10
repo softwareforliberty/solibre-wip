@@ -1209,6 +1209,48 @@ void TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken() {
   Expect(!Key(rig, 0xffbe));
 }
 
+// Covers: system-settings R12, R28: a click or Space on a switch gives the
+// owner a flip to apply, and no region event; the scene wants a frame.
+void TestAClickOrSpaceOnASwitchGivesTheOwnerAFlipAndNoRegionEvent() {
+  Rig rig;
+  rig.Switch(5, 10, 10);
+  rig.CommitAndFocus();
+  (void)rig.Frame();
+  namespace worker = solibre::display::protocol::worker;
+  Pointer(rig, worker::PointerKind::kPress, 20, 20);
+  Expect(rig.Scene().TakeFlips().empty());
+  Pointer(rig, worker::PointerKind::kRelease, 20, 20);
+  Expect(rig.Scene().TakeFlips() == std::vector<std::uint32_t>{5});
+  Expect(rig.Scene().TakeFlips().empty());
+  Expect(rig.Scene().TakeEvents().empty());
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame();
+  Expect(Key(rig, kTab));
+  Expect(Key(rig, kSpace));
+  Expect(rig.Scene().TakeFlips().empty());
+  Expect(Key(rig, kSpace, false));
+  Expect(rig.Scene().TakeFlips() == std::vector<std::uint32_t>{5});
+  Expect(rig.Scene().TakeEvents().empty());
+}
+
+// Covers: system-settings R12: a disabled switch flips nothing and Enter is
+// not taken on an enabled one.
+void TestADisabledSwitchGivesNoFlipAndEnterIsNotTaken() {
+  Rig rig;
+  rig.Switch(5, 10, 10, false);
+  rig.Switch(6, 10, 50);
+  rig.CommitAndFocus();
+  (void)rig.Frame();
+  namespace worker = solibre::display::protocol::worker;
+  Pointer(rig, worker::PointerKind::kPress, 20, 20);
+  Pointer(rig, worker::PointerKind::kRelease, 20, 20);
+  Expect(rig.Scene().TakeFlips().empty());
+  Expect(Key(rig, kTab));
+  Expect(!Key(rig, kReturn));
+  Expect(!Key(rig, kReturn, false));
+  Expect(rig.Scene().TakeFlips().empty());
+}
+
 // Covers: system-settings R11, R28: when `on` changes, by the app's set or by
 // a flip, the knob moves from one end to the other over `motion.state` (120
 // ms in the sample theme), eased out, and the track's colour with it.
@@ -1235,6 +1277,31 @@ void TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges() {
   (void)rig.Frame(kNow + 200 * kMs);
   Expect(Resolved(rig, 5).knob.x == start + 16);
   Expect(!rig.Scene().Animating(kNow + 200 * kMs));
+}
+
+// Covers: system-settings R11, R12: a flip, which the owner writes into the
+// tree, moves the knob in the same way and damages the switch's box.
+void TestAFlipDamagesTheSwitchAndMovesItsKnob() {
+  Rig rig;
+  rig.Switch(5, 10, 10);
+  rig.CommitAndFocus();
+  (void)rig.Frame(kNow);
+  const int start = Resolved(rig, 5).knob.x;
+  namespace worker = solibre::display::protocol::worker;
+  Pointer(rig, worker::PointerKind::kPress, 20, 20);
+  Pointer(rig, worker::PointerKind::kRelease, 20, 20);
+  const auto flips = rig.Scene().TakeFlips();
+  Expect(flips == std::vector<std::uint32_t>{5});
+  Expect(rig.Trees().Flip(1, 5) == 1U);
+  Expect(rig.Scene().WantsFrame(kNow));
+  // The move starts at the flip, so the knob is where it was, and then goes.
+  (void)rig.Frame(kNow);
+  Expect(Resolved(rig, 5).knob.x == start);
+  const Region damage = rig.Frame(kNow + 61 * kMs);
+  Expect(damage.Covers(PixelRect{10, 10, 40, 24}));
+  Expect(Resolved(rig, 5).knob.x > start);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Resolved(rig, 5).knob.x == start + 16);
 }
 
 void TestEnterOnAFocusedFieldIsSubmittedAndTaken() {
@@ -2123,7 +2190,10 @@ int main() {
   TestTabToAControlRemovedSinceTheShownFrameDoesNothing();
   TestADisabledFocusedButtonLosesTheFocus();
   TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken();
+  TestAClickOrSpaceOnASwitchGivesTheOwnerAFlipAndNoRegionEvent();
+  TestADisabledSwitchGivesNoFlipAndEnterIsNotTaken();
   TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges();
+  TestAFlipDamagesTheSwitchAndMovesItsKnob();
   TestEnterOnAFocusedFieldIsSubmittedAndTaken();
   TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
   TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey();
