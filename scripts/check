@@ -1178,14 +1178,14 @@ boundary_rules() {
   mapfile -t fuzz_run_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
+    ':!tests/scripts/check_lines.bats')
   host_check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
     scripts/check-lines.sh fuzz-run "${fuzz_run_files[@]}"
   # The gate's own file spells the runner's paths to find them.
   mapfile -t fuzz_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
+    ':!tests/scripts/check_lines.bats')
   host_check 'only the fuzz runner package is its entry point' \
     scripts/check-lines.sh fuzz-entry "${fuzz_entry_files[@]}"
   mapfile -t fuzz_core_files < <(files 'tools/fuzz*/core.py')
@@ -1201,7 +1201,7 @@ boundary_rules() {
   # The gate's own file spells the summariser's program to find it.
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
+    ':!tests/scripts/check_lines.bats')
   host_check 'only scripts/step-log runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
   # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
@@ -1231,13 +1231,13 @@ boundary_rules() {
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
+    ':!tests/scripts/check_lines.bats')
   host_check 'only instance-name.sh spells the project name' \
     scripts/check-lines.sh docker-name "${name_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile README.md 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
+    ':!tests/scripts/check_lines.bats')
   host_check 'no file spells the old names' \
     scripts/check-lines.sh old-names "${name_files[@]}"
 }
