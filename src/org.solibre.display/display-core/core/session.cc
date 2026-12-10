@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <optional>
 #include <utility>
-#include <variant>
 
 #include "cursors.h"
 #include "decorations.h"
@@ -16,17 +15,11 @@
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "input_events.h"
-#include "overloaded.h"
 #include "scene.h"
 #include "windows.h"
 
 namespace solibre::display {
 namespace {
-
-bool Contains(const RectF &box, const PointF &point) {
-  return point.x >= box.x && point.x < box.x + box.width && point.y >= box.y &&
-         point.y < box.y + box.height;
-}
 
 bool SamePixel(const PointF &a, const PointF &b) {
   return std::floor(a.x) == std::floor(b.x) &&
@@ -41,7 +34,6 @@ Session::Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper)
       theme_(std::move(theme)),
       shaper_(&shaper),
       resolved_(Resolve(theme_, Variant::kLight)),
-      layout_(Layout(screen_, resolved_, *shaper_)),
       pointer_(screen.width, screen.height),
       damage_(kBuffers, screen_rect_) {}
 
@@ -54,38 +46,6 @@ void Session::DamageUnits(const PixelRect &units) {
                   static_cast<double>(units.width),
                   static_cast<double>(units.height)};
   Damage(RoundOut(ToDevice(box, screen_.scale)));
-}
-
-bool Session::Handle(const InputEvent &event) {
-  return std::visit(
-      Overloaded{
-          [this](const KeyPress &key) {
-            HandleKey(key);
-            return false;
-          },
-          [](const KeyRelease &) { return false; },
-          [this](const PointerMotion &motion) {
-            MovePointer(motion);
-            return false;
-          },
-          [this](const PointerAbsolute &absolute) {
-            MovePointer(absolute);
-            return false;
-          },
-          [this](const PointerButton &button) { return HandleButton(button); },
-          [](const Scroll &) { return false; },
-      },
-      event);
-}
-
-void Session::HandleKey(const KeyPress &key) {
-  const bool changed = key.keysym == kKeysymBackSpace ? field_.Backspace()
-                                                      : field_.Append(key.text);
-  if (changed) {
-    state_.field_text = field_.Text();
-    scene_stale_ = true;
-    Damage(RoundOut(layout_.field));
-  }
 }
 
 PointF Session::MovePointer(const PointerMotion &motion) {
@@ -106,8 +66,6 @@ PointF Session::AfterMove(const PointF &before) {
     Damage(CursorBounds(before, screen_.scale, cursor_));
     Damage(CursorBounds(after, screen_.scale, cursor_));
   }
-  // A move within one pixel can still cross the button's fractional edge.
-  ShowButton();
   return after;
 }
 
@@ -119,59 +77,6 @@ void Session::SetCursorShape(CursorShape shape) {
   Damage(CursorBounds(at, screen_.scale, cursor_));
   cursor_ = shape;
   Damage(CursorBounds(at, screen_.scale, cursor_));
-}
-
-void Session::SetCardUnderPointer(bool under) {
-  card_under_pointer_ = under;
-  ShowButton();
-}
-
-bool Session::OverButton() const {
-  return card_under_pointer_ && Contains(layout_.button, pointer_.Position());
-}
-
-bool Session::HandleButton(const PointerButton &button) {
-  if (button.button != Button::kLeft) {
-    return false;
-  }
-  bool switched = false;
-  left_held_ = button.pressed;
-  if (button.pressed) {
-    press_began_over_button_ = OverButton();
-  } else {
-    const bool clicked = press_began_over_button_ && OverButton();
-    press_began_over_button_ = false;
-    if (clicked) {
-      SwitchVariant();
-      switched = true;
-    }
-  }
-  ShowButton();
-  return switched;
-}
-
-void Session::SwitchVariant() {
-  state_.variant =
-      state_.variant == Variant::kLight ? Variant::kDark : Variant::kLight;
-  resolved_ = Resolve(theme_, state_.variant);
-  scene_stale_ = true;
-  Damage(screen_rect_);
-}
-
-// Sets the button's state from the pointer and the left button, damaging the
-// button when it changes.
-void Session::ShowButton() {
-  ButtonState wanted = ButtonState::kIdle;
-  if (left_held_ && press_began_over_button_) {
-    wanted = ButtonState::kPressed;
-  } else if (OverButton()) {
-    wanted = ButtonState::kHovered;
-  }
-  if (wanted != state_.button) {
-    state_.button = wanted;
-    scene_stale_ = true;
-    Damage(RoundOut(layout_.button));
-  }
 }
 
 bool Session::WantsFrame() const { return !damage_.ForKernel().Empty(); }
@@ -220,7 +125,7 @@ Frame Session::BuildFrame(std::size_t buffer, const WindowStack &stack,
                           const WindowPredicate &not_responding) {
   if (scene_stale_) {
     scene_list_.clear();
-    DrawScene(scene_list_, layout_, state_, resolved_, *shaper_);
+    DrawScene(scene_list_, screen_, resolved_);
     scene_stale_ = false;
   }
   Frame frame;

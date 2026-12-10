@@ -121,7 +121,7 @@ smoke-test: build
 	scripts/smoke-test.sh
 
 # Rewrite the renderer's reference images from the renderer as it is now, and
-# the smoke test's scene boxes from the scene's layout (R42). Run it when a
+# the smoke test's boxes from the windows' layouts (R42). Run it when a
 # change to the drawing is meant, and read the images it writes in git before
 # committing them. Neither the gate nor the audit runs it.
 .PHONY: update-references
@@ -1361,7 +1361,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _references: $(REFERENCE_PPMS)
 
     # The renderer's test, built and run with WRITE_REFERENCES, writes the PPM
-    # of each case and the smoke test's scene boxes into a folder of its own,
+    # of each case and the smoke test's boxes into a folder of its own,
     # whose images are encoded into the committed PNGs (R42). Its objects are
     # the same as the tests the gate builds, in a folder of their own.
     # The sub-make of a recipe that runs in one shell with its cleanup. It is
@@ -1382,7 +1382,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' PRUNE_BEFORE_BUILD= && \
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(TEST_OBJ)/$$p $(TESTDIR) || exit 1; done && \
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done && \
-	for box in scene-boxes demo-boxes desktop-boxes files-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
+	for box in demo-boxes desktop-boxes files-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
     # generated decoder's harness; each replaces the committed corpus of the same

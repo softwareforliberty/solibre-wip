@@ -561,16 +561,6 @@ void TestTheOpeningMessagesAreOneSendWithOneSync() {
   CHECK(rig.output.Of<worker::Sync>().at(0).serial == 1);
 }
 
-void TestTheThemeCarriesTheVariantTheCardIsIn() {
-  Rig rig;
-  static_cast<void>(rig.Connect(5));
-  rig.Click(796, 488);
-  static_cast<void>(rig.Connect(6));
-  CHECK(rig.output.theme_variants.size() == 2);
-  CHECK(rig.output.theme_variants.at(0) == worker::ThemeVariant::kLight);
-  CHECK(rig.output.theme_variants.at(1) == worker::ThemeVariant::kDark);
-}
-
 using Started = std::vector<std::pair<std::size_t, std::string>>;
 
 // The startup's one test client is started and the process helper answers with
@@ -1813,7 +1803,6 @@ void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   CHECK(rig.output.To<worker::Key>(first).empty());
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
-  CHECK(rig.model.Card().field_text.empty());
 }
 
 void ExpectARepeatOfA(const worker::Key &key) {
@@ -1892,27 +1881,6 @@ void TestLosingKeyboardFocusEndsTheRepeat() {
   CHECK(rig.output.To<worker::Key>(first).empty());
 }
 
-// Covers: toolkit-demo R36: the card's text is typed once per press.
-void TestAKeyForTheCardDoesNotRepeat() {
-  Rig rig;
-  rig.ConnectWithWindow();
-  rig.Click(900, 700);
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
-  CHECK(rig.model.Card().field_text == "a");
-  rig.model.OnTime(2000);
-  CHECK(rig.model.Card().field_text == "a");
-}
-
-void TestAKeyWithNoWindowFocusedGoesToTheCard() {
-  Rig rig;
-  rig.ConnectWithWindow();
-  rig.Click(900, 700);
-  CHECK(!rig.model.Windows().Focused().has_value());
-  rig.model.OnInput(KeyPress{"a", 0x61}, 10);
-  CHECK(rig.output.Of<worker::Key>().empty());
-  CHECK(rig.model.Card().field_text == "a");
-}
-
 void TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers() {
   Rig rig;
   const auto [first, second] = rig.ConnectTwoWithWindows();
@@ -1950,7 +1918,6 @@ void TestAScrollOverNoWindowGoesToNoWorker() {
   rig.MoveTo(900, 700, 10);
   rig.model.OnInput(Scroll{ScrollSource::kWheel, 0, -120, false}, 11);
   CHECK(rig.output.To<worker::Scroll>(id).empty());
-  CHECK(rig.model.Card().field_text.empty());
 }
 
 // The pointer is in device pixels and the windows in logical units: at scale 2
@@ -2013,23 +1980,6 @@ void TestARemovedWindowIsNoLongerHovered() {
   CHECK(!rig.model.CloseHovered().has_value());
 }
 
-void TestARelativeMotionMovesThePointerOnce() {
-  Rig rig;
-  rig.model.OnInput(solibre::display::PointerMotion{78, 44}, 0);
-  CHECK(rig.model.Card().button == solibre::display::ButtonState::kIdle);
-  rig.model.OnInput(solibre::display::PointerMotion{78, 44}, 0);
-  CHECK(rig.model.Card().button == solibre::display::ButtonState::kHovered);
-}
-
-void TestTheCardsButtonUnderAWindowIsNotHovered() {
-  Rig rig;
-  const WorkerId id = rig.Connect(5);
-  rig.model.OnWorker(id, worker::Window{1, "big", 1200, 700}, 0);
-  rig.Settle(id);
-  rig.MoveTo(796, 488);
-  CHECK(rig.model.Card().button == solibre::display::ButtonState::kIdle);
-}
-
 void TestAStuckWorkersWindowsStayMarkedWhenItsAppIsGone() {
   Rig rig;
   const WorkerId id = rig.ConnectSilent();
@@ -2051,37 +2001,6 @@ void TestADragMovesTheWindowAndTheRecordSaysSo() {
   rig.model.OnTime(1200);
   CHECK(rig.output.records.size() == 2);
   CHECK(rig.output.records.back() == "101 1 70 92 200 100 1 ok w\n");
-}
-
-void TestAClickOnTheCardSwitchesTheVariantForEveryWorker() {
-  Rig rig;
-  const WorkerId first = rig.Connect(5);
-  const WorkerId second = rig.Connect(6);
-  rig.Click(796, 488);
-  CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
-  CHECK(rig.output.To<worker::Variant>(first).size() == 1);
-  CHECK(rig.output.To<worker::Variant>(second).size() == 1);
-  CHECK(rig.output.To<worker::Variant>(first).at(0).variant ==
-        worker::ThemeVariant::kDark);
-}
-
-void TestAWorkerNotStartedYetGetsNoVariant() {
-  Rig rig;
-  rig.Adopt();
-  rig.Click(796, 488);
-  CHECK(rig.output.Of<worker::Variant>().empty());
-}
-
-void TestAWindowOverTheCardButtonTakesTheClick() {
-  Rig rig;
-  const WorkerId id = rig.ConnectWithWindow();
-  // The button, then a window of 1200 by 700 that covers it: its click goes to
-  // the window.
-  rig.Click(796, 488);
-  CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
-  rig.model.OnWorker(id, worker::Window{2, "big", 1200, 700}, 0);
-  rig.Click(796, 488);
-  CHECK(rig.model.Card().variant == solibre::display::Variant::kDark);
 }
 
 void TestOnlyMessagesOtherThanSyncAndReleaseArmASync() {
@@ -3644,7 +3563,6 @@ int main() {
   TestTheDesktopsWorkerIsToldItIsTheDesktopAndItsServiceBundle();
   TestAnUnidentifiedConnectionsWorkerIsToldNoBundleAndNoDesktop();
   TestEachWorkerIsSentTheScreensSizeInUnitsRightAfterStart();
-  TestTheThemeCarriesTheVariantTheCardIsIn();
   TestAStartupAppIsStartedThroughItsBundleAndItsWorkerOnItsOwnConnection();
   TestTheHelpersReplysPidIsTheAppsRunAndIsClaimedUnderApps();
   TestAStartupAppThatNamesNoFoundAppPrintsItsLineAndTheNextOneStarts();
@@ -3742,16 +3660,11 @@ int main() {
   TestTheReleaseOfTheRepeatingKeyEndsTheRepeat();
   TestAnotherKeysPressOrAKeyThatDoesNotRepeatMakesNoRepeat();
   TestLosingKeyboardFocusEndsTheRepeat();
-  TestAKeyForTheCardDoesNotRepeat();
-  TestAKeyWithNoWindowFocusedGoesToTheCard();
   TestAPressOverAWindowRaisesAndFocusesItAndTellsBothWorkers();
   TestAPressIsRoutedByTheLogicalPositionAtScaleTwo();
   TestAClickOnTheCloseButtonClosesTheWindowAndWaitsThreeSeconds();
   TestTheCloseButtonUnderThePointerIsDrawnHovered();
   TestADragMovesTheWindowAndTheRecordSaysSo();
-  TestAClickOnTheCardSwitchesTheVariantForEveryWorker();
-  TestAWorkerNotStartedYetGetsNoVariant();
-  TestAWindowOverTheCardButtonTakesTheClick();
   TestOnlyMessagesOtherThanSyncAndReleaseArmASync();
   TestAnAnswerSendsTheNextSyncWhenMessagesWereSentSince();
   TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows();
@@ -3764,8 +3677,6 @@ int main() {
   TestTheAnswerMakesTheWindowsResponsiveAgain();
   TestAWorkerWithNoSyncOutstandingIsNotChecked();
   TestARemovedWindowIsNoLongerHovered();
-  TestARelativeMotionMovesThePointerOnce();
-  TestTheCardsButtonUnderAWindowIsNotHovered();
   TestAStuckWorkersWindowsStayMarkedWhenItsAppIsGone();
   TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy();
   TestACrashPrintsItsLineAndStartsANewWorkerAtOnce();

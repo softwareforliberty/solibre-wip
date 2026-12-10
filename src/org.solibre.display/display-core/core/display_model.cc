@@ -957,11 +957,9 @@ void DisplayModel::OnInput(const InputEvent &event, Millis now) {
   // The pointer is in device pixels; the windows and the router are in logical
   // units.
   const PointF position{device.x / screen_.scale, device.y / screen_.scale};
-  session_.SetCardUnderPointer(!stack_.At(position).has_value());
   for (const Routed &routed : router_.Route(event, position, stack_)) {
     OnRouted(routed);
   }
-  session_.SetCardUnderPointer(!stack_.At(position).has_value());
   TrackKeyRepeat(event, now);
   UpdateCursor();
   MarkRecord();
@@ -1016,14 +1014,8 @@ void DisplayModel::RepeatKey(Millis now) {
 void DisplayModel::OnRouted(const Routed &routed) {
   std::visit(
       Overloaded{
-          [this](const ToCard &card) {
-            // A motion was applied to the session before it was routed.
-            if (!std::holds_alternative<PointerMotion>(card.event) &&
-                !std::holds_alternative<PointerAbsolute>(card.event) &&
-                session_.Handle(card.event)) {
-              SendVariant();
-            }
-          },
+          // The core has no card to take an event (system-settings R9).
+          [](const ToCard &) {},
           [this](const ToWorker &to) {
             const Window *window = stack_.Find(to.window);
             if (window == nullptr) {
@@ -1047,7 +1039,7 @@ void DisplayModel::OnRouted(const Routed &routed) {
 }
 
 worker::ThemeVariant DisplayModel::CurrentVariant() const {
-  return session_.State().variant == Variant::kDark
+  return session_.CurrentVariant() == Variant::kDark
              ? worker::ThemeVariant::kDark
              : worker::ThemeVariant::kLight;
 }

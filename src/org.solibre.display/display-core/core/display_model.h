@@ -197,7 +197,6 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] std::optional<Millis> NextDeadline() const override;
 
   [[nodiscard]] const WindowStack &Windows() const { return stack_; }
-  [[nodiscard]] const SceneState &Card() const { return session_.State(); }
   [[nodiscard]] std::optional<WindowKey> CloseHovered() const {
     return router_.CloseHovered();
   }

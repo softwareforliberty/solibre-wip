@@ -24,7 +24,6 @@ using solibre::display::Frame;
 using solibre::display::FramePump;
 using solibre::display::FrameSource;
 using solibre::display::FrameStats;
-using solibre::display::KeyPress;
 using solibre::display::PointerMotion;
 using solibre::display::PumpStep;
 using solibre::display::ScreenGeometry;
@@ -50,7 +49,7 @@ class SessionSource final : public FrameSource {
   void OnTime(FrameStats::Millis now) override {
     times.push_back(now);
     if (move_on_time) {
-      session_->Handle(PointerMotion{5, 5});
+      session_->MovePointer(PointerMotion{5, 5});
     }
   }
   [[nodiscard]] std::optional<FrameStats::Millis> NextDeadline()
@@ -113,7 +112,7 @@ void TestNothingIsDrawnWhileNothingChanged() {
 void TestNothingIsDrawnWhileAFlipIsPending() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, true, 10);
-  f.session.Handle(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{5, 5});
   CHECK(f.session.WantsFrame());
   CHECK(!f.pump.AfterInput(0).draw);
   CHECK(!f.pump.AfterTimer(500).draw);
@@ -122,8 +121,8 @@ void TestNothingIsDrawnWhileAFlipIsPending() {
 void TestTheFlipEventReleasesTheWaitingFrameIntoTheOtherBuffer() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, true, 10);
-  f.session.Handle(PointerMotion{5, 5});
-  f.session.Handle(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{5, 5});
   CHECK(!f.pump.AfterInput(0).draw);
   const PumpStep step = f.pump.AfterFlip(20);
   CHECK(step.draw == 0);
@@ -133,7 +132,7 @@ void TestTheBuffersAlternate() {
   Fixture f;
   std::size_t expected = 1;
   for (int i = 0; i < 6; ++i) {
-    f.session.Handle(PointerMotion{5, 5});
+    f.session.MovePointer(PointerMotion{5, 5});
     const PumpStep step = i == 0 ? f.pump.AfterInput(0) : f.pump.AfterFlip(i);
     CHECK(step.draw == expected);
     if (!step.draw) {
@@ -179,7 +178,7 @@ void TestATimerBeforeTheWriteIsDueArmsItAgain() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   f.stats.Attempted(100, true);
-  f.session.Handle(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{5, 5});
   CHECK(f.pump.AfterFlip(150).draw == 0);
   f.Present(f.pump.AfterInput(0), 2.0, false, 150);
   const PumpStep early = f.pump.AfterTimer(500);
@@ -214,11 +213,11 @@ void TestAfterTheLastWriteTheLoopHasNothingToDo() {
   CHECK(!f.pump.AfterTimer(5000).timer);
 }
 
-void TestATypedKeyIsDrawnLikeAnyChange() {
+void TestADamagedRectangleIsDrawnLikeAnyChange() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   CHECK(!f.pump.AfterFlip(110).draw);
-  f.session.Handle(KeyPress{"a", 0x61});
+  f.session.Damage({10, 10, 20, 20});
   CHECK(f.pump.AfterInput(0).draw == 0);
 }
 
@@ -307,7 +306,7 @@ int main() {
   TestATimerBeforeTheWriteIsDueArmsItAgain();
   TestAFailedWriteIsRetriedOneSecondLater();
   TestAfterTheLastWriteTheLoopHasNothingToDo();
-  TestATypedKeyIsDrawnLikeAnyChange();
+  TestADamagedRectangleIsDrawnLikeAnyChange();
   TestTheTimerGivesTheTimeToTheSourceFirstAndDrawsWhatItDamaged();
   TestAWriteDueAndADrawWantedAreOneStep();
   TestTheDrawIsHeldWhileAFlipIsPendingAfterTheTimer();

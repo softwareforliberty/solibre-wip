@@ -7,15 +7,10 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <memory>
 #include <optional>
-#include <sstream>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -41,7 +36,6 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::display::ButtonState;
 using solibre::display::Colour;
 using solibre::display::ColourRole;
 using solibre::display::CpuRenderer;
@@ -60,7 +54,6 @@ using solibre::display::FontToken;
 using solibre::display::Frame;
 using solibre::display::FrameOf;
 using solibre::display::GlyphRun;
-using solibre::display::Layout;
 using solibre::display::PixelRect;
 using solibre::display::PixelTarget;
 using solibre::display::PointF;
@@ -68,7 +61,6 @@ using solibre::display::RectF;
 using solibre::display::Region;
 using solibre::display::Resolve;
 using solibre::display::ResolvedTheme;
-using solibre::display::SceneLayout;
 using solibre::display::Session;
 using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
@@ -78,7 +70,6 @@ using solibre::display::Window;
 using solibre::display::WindowKey;
 using solibre::display::WindowStack;
 using solibre::display::testing::FakeShaper;
-using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::display::testing::MemoryFonts;
@@ -987,51 +978,33 @@ void TestTheScaleOneAndAHalfCaseMatchesItsReference() {
   CHECK(MatchesReference("scale-1.5", Draw(list, 384, 240)));
 }
 
-// The scene at 1280 by 800 and scale 1 with the shipped theme and Inter.
+// The scene at 1280 by 800 and scale 1 with the shipped theme: the background
+// and the cursor (system-settings R9).
 class SceneFixture {
  public:
   explicit SceneFixture(Variant variant)
-      : variant_(variant),
-        source_(ShippedTheme()),
-        theme_(Resolve(source_, variant)),
-        files_(MemoryFonts::Vendored(source_)),
-        fonts_(LoadFonts(source_, files_)),
-        layout_(Layout({1280, 800, 1}, theme_, fonts_)) {}
+      : theme_(Resolve(ShippedTheme(), variant)) {}
 
-  [[nodiscard]] const SceneLayout &Boxes() const { return layout_; }
-
-  [[nodiscard]] DrawList Frame(const std::string &typed, ButtonState button,
-                               const PointF &pointer) {
+  [[nodiscard]] DrawList Frame(const PointF &pointer) const {
     DrawList list;
-    DrawScene(list, layout_, {variant_, typed, button}, theme_, fonts_);
+    DrawScene(list, {1280, 800, 1}, theme_);
     DrawCursor(list, pointer, 1, theme_);
     return list;
   }
 
  private:
-  static Fonts LoadFonts(const Theme &theme, MemoryFonts &files) {
-    auto fonts = Fonts::Load(theme, 1, files);
-    CHECK(fonts.has_value());
-    return std::move(*fonts);
-  }
-
-  Variant variant_;
-  Theme source_;
   ResolvedTheme theme_;
-  MemoryFonts files_;
-  Fonts fonts_;
-  SceneLayout layout_;
 };
 
-void TestTheSceneCasesMatchTheirReferences() {
-  SceneFixture light(Variant::kLight);
-  CHECK(MatchesReference(
-      "scene-light",
-      Draw(light.Frame("Hi", ButtonState::kIdle, {640, 400}), 1280, 800)));
-  SceneFixture dark(Variant::kDark);
-  CHECK(MatchesReference(
-      "scene-dark",
-      Draw(dark.Frame("Hi", ButtonState::kIdle, {640, 400}), 1280, 800)));
+// Covers: system-settings R9, R29: the screen with no window, the pointer at
+// the centre.
+void TestTheBackgroundCasesMatchTheirReferences() {
+  const SceneFixture light(Variant::kLight);
+  CHECK(MatchesReference("background-light",
+                         Draw(light.Frame({640, 400}), 1280, 800)));
+  const SceneFixture dark(Variant::kDark);
+  CHECK(MatchesReference("background-dark",
+                         Draw(dark.Frame({640, 400}), 1280, 800)));
 }
 
 // A drawing on the shipped theme's desktop, `width` by `height`, that `body`
@@ -1124,55 +1097,17 @@ void TestTheDecorationsTwoCaseMatchesItsReference() {
       });
 }
 
-bool IsWhole(const RectF &box) {
-  return box.x == std::floor(box.x) && box.y == std::floor(box.y) &&
-         box.width == std::floor(box.width) &&
-         box.height == std::floor(box.height);
-}
-
-// The smoke test's boxes: one line for each, `<name> <x> <y> <width>
-// <height>`, in screen pixels at scale 1.
-std::string BoxLines(const SceneLayout &layout) {
-  std::ostringstream lines;
-  const auto line = [&](const char *name, const RectF &box) {
-    CHECK(IsWhole(box));
-    lines << name << " " << box.x << " " << box.y << " " << box.width << " "
-          << box.height << "\n";
-  };
-  line("button", layout.button);
-  line("field", layout.field);
-  return lines.str();
-}
-
-void TestTheSmokeTestsBoxesAreTheLayoutsAtScaleOne() {
-  const SceneFixture light(Variant::kLight);
-  const std::string wanted = BoxLines(light.Boxes());
-  if (const std::optional<std::string> folder = FolderToWrite()) {
-    std::ofstream(*folder + "/scene-boxes.txt") << wanted;
-    return;
-  }
-  std::ifstream file("tests/smoke/references/scene-boxes.txt");
-  const std::string held((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-  CHECK(held == wanted);
-  // The card, 480 by 260, is centred on the screen; the button is 120 by 36
-  // at its bottom right, inset by the theme's padding of 24.
-  CHECK(wanted.starts_with("button 736 470 120 36\n"));
-}
-
-// R28 with text: a typed character redraws only the field's box, and the
-// result is a full redraw's.
-void TestATypedCharacterFromDamageMatchesAFullRedraw() {
-  SceneFixture scene(Variant::kLight);
+// A moved cursor redrawn from its damage alone matches a full redraw.
+void TestAMovedCursorFromDamageMatchesAFullRedraw() {
+  const SceneFixture scene(Variant::kLight);
   Image held(1280, 800, 0);
   CpuRenderer renderer;
   PixelTarget target = held.Target();
   const Region all(PixelRect{0, 0, 1280, 800});
-  renderer.Render(scene.Frame("Hi", ButtonState::kIdle, {640, 400}), all,
-                  target);
-  const DrawList next = scene.Frame("Hi!", ButtonState::kIdle, {640, 400});
-  renderer.Render(next, Region(solibre::display::RoundOut(scene.Boxes().field)),
-                  target);
+  renderer.Render(scene.Frame({640, 400}), all, target);
+  const DrawList next = scene.Frame({700, 450});
+  // The old and the new cursor's bounds, in one rectangle.
+  renderer.Render(next, Region(PixelRect{639, 399, 73, 70}), target);
   CHECK(OfflineMatch(held, Draw(next, 1280, 800)));
 }
 
@@ -1546,11 +1481,10 @@ int main() {
   TestTheTextCaseMatchesItsReference();
   TestTheScaleTwoCaseMatchesItsReference();
   TestTheScaleOneAndAHalfCaseMatchesItsReference();
-  TestTheSceneCasesMatchTheirReferences();
+  TestTheBackgroundCasesMatchTheirReferences();
   TestTheDecorationsCaseMatchesItsReference();
   TestTheDecorationsTwoCaseMatchesItsReference();
   TestTheCompositeCaseMatchesItsReference();
-  TestTheSmokeTestsBoxesAreTheLayoutsAtScaleOne();
-  TestATypedCharacterFromDamageMatchesAFullRedraw();
+  TestAMovedCursorFromDamageMatchesAFullRedraw();
   return check_status();
 }

@@ -1,14 +1,11 @@
-// The built-in scene: where its boxes are, and the draw list for a state
-// (The scene in the spec). Pure; text comes through the `TextShaper` port.
+// The built-in scene: the screen's background and the cursor (The scene in
+// the spec). Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SCENE_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_SCENE_H_
-
-#include <string>
 
 #include "cursors.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
-#include "drawing/glyphs.h"
 #include "drawing/theme.h"
 
 namespace solibre::display {
@@ -28,45 +25,10 @@ struct ScreenGeometry {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// The scene's boxes in device pixels. A text's box is as high as its font's
-/// ascender less its descender; its baseline is the ascender below the top.
-struct SceneLayout {
-  double scale = 1;
-  RectF screen;
-  RectF card;
-  RectF title;
-  RectF label;
-  RectF field;
-  /// Where the typed text goes: inset 8 from the field's left, and as wide as
-  /// the field less 16. Not cut, so the baseline stays where the font centres
-  /// the text, even for a font taller than the field.
-  RectF field_text;
-  /// The part of `field_text` inside the field, which clips the typed text.
-  RectF field_text_clip;
-  RectF button;
-  /// The button's label box: the button's width, centred on its height.
-  RectF button_text;
-};
-
-enum class ButtonState { kIdle, kHovered, kPressed };
-
-/// What the drawing depends on.
-struct SceneState {
-  Variant variant = Variant::kLight;
-  std::string field_text;
-  ButtonState button = ButtonState::kIdle;
-};
-
-/// The boxes of a screen. Positions are whole logical units, rounded down.
-[[nodiscard]] SceneLayout Layout(const ScreenGeometry &screen,
-                                 const ResolvedTheme &theme,
-                                 TextShaper &shaper);
-
-/// Adds the scene to `list`: the opaque background, card, title, label,
-/// field with its text, and button with its label. Each text is shaped here.
-void DrawScene(DrawList &list, const SceneLayout &layout,
-               const SceneState &state, const ResolvedTheme &theme,
-               TextShaper &shaper);
+/// Adds the scene to `list` (system-settings R9): the screen's `desktop.
+/// background`, drawn opaque. Nothing else belongs to the core's own scene.
+void DrawScene(DrawList &list, const ScreenGeometry &screen,
+               const ResolvedTheme &theme);
 
 /// Adds the cursor's two commands, its hotspot on the device pixel that holds
 /// `pointer` (the position rounded down), so they differ from one frame to
