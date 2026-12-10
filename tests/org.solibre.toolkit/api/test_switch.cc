@@ -1,4 +1,4 @@
-// Covers: system-settings R14, R28
+// Covers: system-settings R14, R28, R31, R32
 //
 // The switch through the public API: its default look (a row of the text and
 // the switch node), role and label, each setter, the flips that reach
@@ -14,6 +14,7 @@
 #include "../fake_platform.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/switch.h"
@@ -24,6 +25,7 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Error;
 using solibre::toolkit::Switch;
@@ -154,6 +156,63 @@ void TestASwitchInAButtonIsRefusedAsAControl() {
             Error::kControlUnderButton));
 }
 
+// Covers: system-settings R32: of the flips of one switch that wait when the
+// toolkit reads, only the last is handled, and its serial is the one sent.
+void TestOnlyTheLastOfTheFlipsThatWaitIsHandled() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  std::vector<bool> flips;
+  toggle.OnFlipped([&toggle, &flips](bool on) {
+    flips.push_back(on);
+    Expect(toggle.SetOn(on).has_value());
+  });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true},
+                               app::Flipped{1, kTrack, 2, false},
+                               app::Flipped{1, kTrack, 3, true})}) == 1);
+
+  Expect(flips == std::vector<bool>{true});
+  const auto sets = SentOf<app::SetSwitch>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(1).on && sets.at(1).seen == 3);
+}
+
+void TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip() {
+  Harness harness;
+  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  int calls = 0;
+  toggle.OnFlipped([&calls](bool) { ++calls; });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true},
+                               app::Flipped{1, kTrack, 2, false})}) == 1);
+
+  Expect(calls == 0);
+  Expect(!toggle.IsOn());
+}
+
+void TestTheFlipsOfTwoSwitchesAreHandledApart() {
+  Harness harness;
+  Box &box = ContentOf<Box>(harness);
+  auto first = box.Add(std::make_unique<Switch>(std::string("One")));
+  auto second = box.Add(std::make_unique<Switch>(std::string("Two")));
+  Expect(first.has_value() && second.has_value());
+  std::vector<bool> heard;
+  first->get();
+  static_cast<Switch &>(first->get()).OnFlipped([&heard](bool) {
+    heard.push_back(true);
+  });
+  static_cast<Switch &>(second->get()).OnFlipped([&heard](bool) {
+    heard.push_back(false);
+  });
+
+  // The first switch's track is node 4, the second's node 7.
+  Expect(harness.Run({Messages(
+             app::Flipped{1, 4, 1, true}, app::Flipped{1, 7, 1, true},
+             app::Flipped{1, 4, 2, false}, app::Flipped{1, 4, 3, true})}) == 1);
+
+  Expect(heard == (std::vector<bool>{false, true}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
@@ -166,5 +225,8 @@ int main() {
   TestAFlipToTheStateTheAppSetCallsNoHandler();
   TestASwitchNeedsNoHandlerToTakeAFlip();
   TestASwitchInAButtonIsRefusedAsAControl();
+  TestOnlyTheLastOfTheFlipsThatWaitIsHandled();
+  TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip();
+  TestTheFlipsOfTwoSwitchesAreHandledApart();
   return check_status();
 }

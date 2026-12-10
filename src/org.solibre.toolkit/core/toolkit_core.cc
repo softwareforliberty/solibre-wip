@@ -42,6 +42,22 @@ std::vector<Outbound> Answer(std::uint32_t session) {
   return answer;
 }
 
+// For each message, whether a later `flipped` of the same window and node
+// follows it in the read: the app handles only the last flip of a switch
+// (system-settings R32).
+std::vector<bool> SupersededFlips(
+    const std::vector<app::FromWorker> &messages) {
+  std::vector<bool> superseded(messages.size(), false);
+  std::set<std::pair<std::uint32_t, std::uint32_t>> followed;
+  for (std::size_t at = messages.size(); at > 0; --at) {
+    if (const auto *flipped = std::get_if<app::Flipped>(&messages[at - 1])) {
+      superseded[at - 1] =
+          !followed.emplace(flipped->window, flipped->node).second;
+    }
+  }
+  return superseded;
+}
+
 }  // namespace
 
 ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
@@ -296,8 +312,11 @@ std::optional<int> ToolkitCore::Turn(const Received &received) {
   if (received.ended) {
     Fail(received.failure);
   }
-  for (const app::FromWorker &message : received.messages) {
-    Handle(message);
+  const std::vector<bool> superseded = SupersededFlips(received.messages);
+  for (std::size_t at = 0; at < received.messages.size(); ++at) {
+    if (!superseded[at]) {
+      Handle(received.messages[at]);
+    }
   }
   RunPosted();
   RunTimers();
