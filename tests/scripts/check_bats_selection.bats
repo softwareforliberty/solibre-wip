@@ -1,8 +1,8 @@
-# Covers: gate-speed R3; gate-speed-2 R2 to R4
+# Covers: gate-speed-3 R1, R3, R4; gate-speed-2 R2 to R4
 
-# Which bats files a run runs: the slow ones in the gate's table only when a
-# file they read changed, every other one always, and all of them in a full
-# run. Each test works in a scratch repository with one commit.
+# Which bats files a run runs: the heavy ones only in a full run, every other
+# one always, and only the static ones in a static run. Each test works in a
+# scratch repository with one commit.
 
 setup() {
   # The gate sets its own options and exit trap, which would hide a failure.
@@ -18,13 +18,11 @@ setup() {
   cd repo || return
   git config user.email test@example.invalid
   git config user.name test
-  mkdir -p tests/scripts tests/smoke scripts src/a docker \
-    src/org.solibre.config/core src/org.solibre.demo/res
+  mkdir -p tests/scripts tests/smoke scripts src/a docker
   touch tests/scripts/smoke_test.bats tests/scripts/make_noop_build.bats \
+    tests/scripts/make_test_cache.bats tests/scripts/noop_stand_ins.bats \
     tests/scripts/quick.bats tests/smoke/scene.txt scripts/smoke-test.sh \
-    scripts/other.sh src/a/a.cc Dockerfile docs.md \
-    src/org.solibre.config/core/client.cc src/org.solibre.config/manifest.kdl \
-    src/org.solibre.demo/main.cc src/org.solibre.demo/res/a.cc
+    scripts/other.sh src/a/a.cc Dockerfile docs.md docker/x
   git add -A
   git commit -qm start
   GATE_MODE=commit
@@ -32,75 +30,40 @@ setup() {
 
 selected() {
   select_bats tests/scripts/smoke_test.bats tests/scripts/make_noop_build.bats \
+    tests/scripts/make_test_cache.bats tests/scripts/noop_stand_ins.bats \
     tests/scripts/quick.bats 2>"${BATS_TEST_TMPDIR}/skipped"
 }
 
-@test "with no change only the bats files outside the table run" {
+# Covers: gate-speed-3 R1, R3
+@test "a commit run runs no heavy file and says so for each, on stderr" {
   run selected
   [[ "${output}" == tests/scripts/quick.bats ]]
-  grep -q 'skipped: tests/scripts/smoke_test.bats' "${BATS_TEST_TMPDIR}/skipped"
+  [[ "$(cat "${BATS_TEST_TMPDIR}/skipped")" == "skipped: tests/scripts/smoke_test.bats, which only a full run runs
+skipped: tests/scripts/make_noop_build.bats, which only a full run runs
+skipped: tests/scripts/make_test_cache.bats, which only a full run runs
+skipped: tests/scripts/noop_stand_ins.bats, which only a full run runs" ]]
 }
 
-@test "an unstaged change to a path a slow file reads runs it" {
+# Covers: gate-speed-3 R1
+@test "a commit run runs no heavy file whatever changed, the file itself, the image and docker/ included" {
   echo change >>scripts/smoke-test.sh
-  run selected
-  [[ "${output}" == *tests/scripts/smoke_test.bats* ]]
-  [[ "${output}" != *make_noop_build* ]]
-}
-
-@test "a staged change runs it" {
   echo change >>tests/smoke/scene.txt
-  git add tests/smoke/scene.txt
-  run selected
-  [[ "${output}" == *tests/scripts/smoke_test.bats* ]]
-}
-
-@test "a new untracked file under a path runs it" {
-  touch src/a/b.cc
-  run selected
-  [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
-  [[ "${output}" != *smoke_test* ]]
-}
-
-@test "a change to a path make_noop_build's stand-ins replace runs no slow file" {
-  echo change >>src/org.solibre.config/core/client.cc
-  echo change >>src/org.solibre.demo/main.cc
-  run selected
-  [[ "${output}" == tests/scripts/quick.bats ]]
-  grep -q 'skipped: tests/scripts/make_noop_build.bats' \
-    "${BATS_TEST_TMPDIR}/skipped"
-}
-
-@test "a change beside those paths in the same bundle runs make_noop_build" {
-  echo change >>src/org.solibre.config/manifest.kdl
-  run selected
-  [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
-}
-
-@test "a left-out glob doesn't reach into a folder below it" {
-  echo change >>src/org.solibre.demo/res/a.cc
-  run selected
-  [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
-}
-
-@test "a change to the slow bats file itself runs it" {
-  echo '# more' >>tests/scripts/make_noop_build.bats
-  run selected
-  [[ "${output}" == *tests/scripts/make_noop_build.bats* ]]
-}
-
-@test "a change to the build image runs every slow file" {
+  echo change >>tests/scripts/make_noop_build.bats
+  echo change >>tests/scripts/noop_stand_ins.bats
   echo 'RUN true' >>Dockerfile
-  run selected
-  [[ "${output}" == *smoke_test* ]]
-  [[ "${output}" == *make_noop_build* ]]
-}
-
-@test "a change no slow file reads runs none of them" {
-  echo change >>docs.md
-  echo change >>scripts/other.sh
+  echo change >>docker/x
+  touch src/a/b.cc
+  git add -A
   run selected
   [[ "${output}" == tests/scripts/quick.bats ]]
+  [[ "$(grep -c '^skipped: ' "${BATS_TEST_TMPDIR}/skipped")" -eq 4 ]]
+}
+
+# Covers: gate-speed-3 R3
+@test "a commit run prints no skipped line for a file that isn't heavy" {
+  run select_bats tests/scripts/quick.bats 2>"${BATS_TEST_TMPDIR}/skipped"
+  [[ "${output}" == tests/scripts/quick.bats ]]
+  [[ ! -s "${BATS_TEST_TMPDIR}/skipped" ]]
 }
 
 # Covers: gate-speed-2 R2
@@ -126,82 +89,90 @@ selected() {
   done
 }
 
-# Covers: gate-speed-2 R4
-@test "each static bats file exists, is a gate bats file and isn't slow" {
-  local root="${BATS_TEST_DIRNAME}/../.." file bad=()
-  for file in "${STATIC_BATS[@]}"; do
-    if [[ ! -f "${root}/${file}" ]]; then
-      bad+=("${file}: no such file")
-    # BATS_PATHSPEC: every .bats file but those under tests/build/, the host
-    # tests and the sandbox's own tests.
+# Prints a line for each of the given files that doesn't exist, isn't among
+# the gate's bats files or is a static bats file, naming it. The pathspec
+# BATS_PATHSPEC lists every .bats file but those under tests/build/, the host
+# tests and the sandbox's own tests.
+heavy_problems() {
+  local root="${BATS_TEST_DIRNAME}/../.." file
+  for file; do
+    if [[ ! -f "${root}/${file}" && ! -f "${file}" ]]; then
+      printf '%s: no such file\n' "${file}"
     elif [[ "${BATS_PATHSPEC[*]}" != "*.bats :!tests/build/* :!tests/host/* :!docker/step-sandbox/tests/*" ||
-      "${file}" != *.bats || "${file}" == tests/build/* ]]; then
-      bad+=("${file}: not among the gate's bats files")
-    elif [[ -n "${SLOW_BATS[${file}]+set}" ]]; then
-      bad+=("${file}: a slow bats file")
+      "${file}" != *.bats || "${file}" == tests/build/* ||
+      "${file}" == tests/host/* || "${file}" == docker/step-sandbox/tests/* ]]; then
+      printf '%s: not among the gate'"'"'s bats files\n' "${file}"
+    elif [[ " ${STATIC_BATS[*]} " == *" ${file} "* ]]; then
+      printf '%s: a static bats file\n' "${file}"
     fi
   done
-  printf '%s\n' "${bad[@]}"
-  ((${#bad[@]} == 0))
-  ((${#STATIC_BATS[@]} > 0))
 }
 
+# Prints each line of the given gate file that isn't a comment and names one
+# of the bats tables outside its declaration, select_bats, bats_jobs and
+# bats_file_jobs, as <line>: <text>.
+outside_tables() {
+  awk '
+    /^(select_bats|bats_jobs|bats_file_jobs)\(\) \{/ { inside = 1 }
+    !inside && $0 !~ /^[[:space:]]*#/ && $0 !~ /^(readonly|declare -gr[A]?) / \
+      && $0 ~ /HEAVY_BATS|STATIC_BATS|BATS_SHARDS|BATS_DOCKER_OPTIONS/ {
+      print FNR ": " $0
+    }
+    /^}/ { inside = 0 }
+  ' "$1"
+}
+
+# Covers: gate-speed-3 R4
+@test "each heavy bats file exists, is a gate bats file and isn't static" {
+  run heavy_problems "${HEAVY_BATS[@]}"
+  [[ -z "${output}" ]]
+  ((${#HEAVY_BATS[@]} == 4))
+}
+
+# Covers: gate-speed-3 R4
+@test "the check of the heavy list names a file that is missing, outside the pathspec or static" {
+  local file
+  for file in tests/scripts/gone.bats tests/host/x.bats "${STATIC_BATS[0]}"; do
+    mkdir -p "${BATS_TEST_TMPDIR}/repo/tests/host"
+    touch "${BATS_TEST_TMPDIR}/repo/tests/host/x.bats"
+    run heavy_problems "${file}"
+    [[ "${output}" == "${file}: "* ]]
+  done
+}
+
+# Covers: gate-speed-3 R2
 @test "a full run runs every bats file" {
   # shellcheck disable=SC2034 # The gate's functions read it.
   GATE_MODE=all
   run selected
   [[ "${output}" == *smoke_test* ]]
   [[ "${output}" == *make_noop_build* ]]
+  [[ "${output}" == *make_test_cache* ]]
+  [[ "${output}" == *noop_stand_ins* ]]
   [[ "${output}" == *quick.bats* ]]
 }
 
-# The paths a slow bats file names that it makes in its own scratch tree,
-# rather than reads from the checkout.
-declare -grA MADE_IN_SCRATCH=(
-  ['tests/scripts/make_noop_build.bats']='tests/org.solibre.config'
-)
-
-# Prints each path of the checkout the given bats file names: a bundle's
-# source or test folder, a shared test folder, a script, a tool or gcovr.cfg.
-named_paths() {
-  grep -oE '(src|tests)/org\.solibre\.[a-z-]+|tests/(support|smoke)|scripts/[A-Za-z0-9_-]+\.sh|tools/[a-z]+|gcovr\.cfg' \
-    "$1" | sort -u
+# Covers: gate-speed-3 R1
+@test "only the selection and job functions and the tests name the bats tables" {
+  local others
+  others="$(outside_tables "${BATS_TEST_DIRNAME}/../../scripts/check")"
+  printf '%s\n' "${others}"
+  [[ -z "${others}" ]]
 }
 
-@test "every path of the checkout a slow bats file names is among its paths" {
-  local file named path covered missing=()
-  for file in "${!SLOW_BATS[@]}"; do
-    read -ra paths <<<"${SLOW_BATS[${file}]//$'\n'/ }"
-    while IFS= read -r named; do
-      [[ " ${MADE_IN_SCRATCH[${file}]-} " != *" ${named} "* ]] || continue
-      covered=false
-      for path in "${paths[@]}"; do
-        # shellcheck disable=SC2053 # A path may be a glob, such as scripts/smoke-*.sh.
-        if [[ "${named}" == ${path%/}* ]]; then
-          covered=true
-        fi
-      done
-      [[ "${covered}" == true ]] || missing+=("${file}: ${named}")
-    done < <(named_paths "${BATS_TEST_DIRNAME}/../../${file}")
-  done
-  printf '%s\n' "${missing[@]}"
-  ((${#missing[@]} == 0))
+# Covers: gate-speed-3 R1
+@test "the table check finds a function that names a table elsewhere" {
+  local file="${BATS_TEST_TMPDIR}/check"
+  cat >"${file}" <<'EOF'
+readonly HEAVY_BATS=(a.bats)
+select_bats() {
+  printf '%s\n' "${HEAVY_BATS[@]}"
 }
-
-@test "the guard reads each bundle, script and tool a bats file names, once" {
-  # shellcheck disable=SC2016 # The fake bats file holds the expansion.
-  printf 'cp src/org.solibre.config/a.cc scripts/mkdisk.sh tools/pathgen "${work}"\nsrc/org.solibre.config\n' \
-    >"${BATS_TEST_TMPDIR}/fake.bats"
-  run named_paths "${BATS_TEST_TMPDIR}/fake.bats"
-  [[ "${output}" == "scripts/mkdisk.sh
-src/org.solibre.config
-tools/pathgen" ]]
+other() {
+  printf '%s\n' "${BATS_SHARDS[@]}"
 }
-
-@test "every file in the table exists" {
-  local file
-  [[ "${#SLOW_BATS[@]}" -eq 3 ]]
-  for file in "${!SLOW_BATS[@]}"; do
-    [[ -f "${BATS_TEST_DIRNAME}/../../${file}" ]]
-  done
+EOF
+  run outside_tables "${file}"
+  [[ "${output}" == "6: "*BATS_SHARDS* ]]
+  [[ "${#lines[@]}" -eq 1 ]]
 }

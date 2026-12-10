@@ -141,76 +141,17 @@ readonly BATS_PATHSPEC=(
   '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
 )
 
-# The slow bats files, each with the pathspecs of the files it reads: in a run
-# other than a full one, each runs only when a changed file matches one of
-# them, BATS_IMAGE_PATHS or the bats file itself (R3). Every other bats file
-# runs in every run that runs the tests. make_noop_build copies all of src/,
-# then its stand-ins replace parts of it, which it leaves out, as none of its
-# tests reads them from the checkout; noop_stand_ins.bats checks the stand-ins
-# still replace them whole. make_test_cache builds programs of the init, the
-# sandbox and our libudev only. A test checks that each names no file of the
-# checkout outside its paths.
-declare -grA SLOW_BATS=(
-  ['tests/scripts/smoke_test.bats']='scripts/smoke-*.sh scripts/serial-session.sh
-    scripts/qmp-session.sh scripts/checkout-suffix.sh config/ tools/imagecmp/
-    tests/smoke/ tests/scripts/shard.bash'
-  ['tests/scripts/make_noop_build.bats']='Makefile tools/ config/ src/
-    scripts/install-if-changed.sh scripts/mkdisk.sh scripts/cleanup.sh
-    scripts/check-udev-imports.sh scripts/imports-lib.sh
-    scripts/check-lines.sh tests/scripts/shard.bash
-    :(exclude)src/org.solibre.udev/core
-    :(exclude)src/org.solibre.udev/sys
-    :(exclude)src/org.solibre.udev/device
-    :(exclude)src/org.solibre.udev/api
-    :(exclude)src/org.solibre.kdl/core
-    :(exclude)src/org.solibre.kdl/kdl.h
-    :(exclude)src/org.solibre.service-kit/kit
-    :(exclude)src/org.solibre.config/core
-    :(exclude)src/org.solibre.config/sys
-    :(exclude)src/org.solibre.config/file
-    :(exclude)src/org.solibre.config/server
-    :(exclude)src/org.solibre.config/probe
-    :(exclude)src/org.solibre.display/shared
-    :(exclude)src/org.solibre.display/scene
-    :(exclude)src/org.solibre.display/device-helper
-    :(exclude)src/org.solibre.display/helper-common
-    :(exclude)src/org.solibre.display/process-helper
-    :(exclude,glob)src/org.solibre.display/protocol/*.kdl
-    :(exclude)src/org.solibre.display/display-core
-    :(exclude)src/org.solibre.display/drawing
-    :(exclude)src/org.solibre.display/render
-    :(exclude)src/org.solibre.display/text
-    :(exclude)src/org.solibre.display/display-worker
-    :(exclude)src/org.solibre.display/test-client
-    :(exclude)src/org.solibre.toolkit/core
-    :(exclude)src/org.solibre.toolkit/api
-    :(exclude)src/org.solibre.toolkit/sys
-    :(exclude)src/org.solibre.toolkit/include
-    :(exclude)src/org.solibre.toolkit/docs
-    :(exclude)src/org.solibre.demo/core
-    :(exclude,glob)src/org.solibre.demo/*.cc
-    :(exclude,glob)src/org.solibre.demo/*.h
-    :(exclude)src/org.solibre.desktop/core
-    :(exclude)src/org.solibre.desktop/sys
-    :(exclude,glob)src/org.solibre.desktop/*.cc
-    :(exclude,glob)src/org.solibre.desktop/*.h
-    :(exclude)src/org.solibre.files/core
-    :(exclude)src/org.solibre.files/browse
-    :(exclude,glob)src/org.solibre.files/*.cc
-    :(exclude,glob)src/org.solibre.files/*.h
-    :(exclude)src/org.solibre.text-editor/core
-    :(exclude)src/org.solibre.text-editor/sys
-    :(exclude,glob)src/org.solibre.text-editor/*.cc
-    :(exclude,glob)src/org.solibre.text-editor/*.h
-    :(exclude)src/org.solibre.gui-check/core
-    :(exclude)src/org.solibre.gui-check/sys
-    :(exclude,glob)src/org.solibre.gui-check/*.cc
-    :(exclude,glob)src/org.solibre.gui-check/*.h'
-  ['tests/scripts/make_test_cache.bats']='Makefile tools/ config/ gcovr.cfg
-    scripts/install-if-changed.sh scripts/cleanup.sh src/org.solibre.init/
-    src/org.solibre.sandbox/ src/org.solibre.udev/ tests/org.solibre.init/
-    tests/org.solibre.sandbox/ tests/org.solibre.udev/ tests/support/
-    tests/org.solibre.display/references/'
+# The heavy bats files: each took over 120 s in its slowest job in the `gate`
+# step of the d74ef737 audit (2026-12-09), so only a full run runs them, never
+# a commit run, whatever changed (gate-speed-3 R1). Slowest job of each: the
+# smoke test 539 to 817 s a shard, make_noop_build 550 and 778 s,
+# make_test_cache 766 s and noop_stand_ins 155 s. To run one alone, use
+# scripts/test-one.
+readonly HEAVY_BATS=(
+  tests/scripts/smoke_test.bats
+  tests/scripts/make_noop_build.bats
+  tests/scripts/make_test_cache.bats
+  tests/scripts/noop_stand_ins.bats
 )
 
 # The static bats files: the quick ones that failed vibe 6's first gate runs,
@@ -222,9 +163,6 @@ declare -grA SLOW_BATS=(
 readonly STATIC_BATS=(tests/scripts/fuzz.bats tests/scripts/check_lines.bats
   tests/scripts/docs.bats tests/scripts/readme.bats
   tests/scripts/manifests.bats)
-
-# What every slow bats file reads besides its own paths: the build image.
-readonly BATS_IMAGE_PATHS=(Dockerfile docker/)
 
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
@@ -332,13 +270,6 @@ only_check_ran() {
 # --static one, which runs only the static bats files (gate-speed-2 R2).
 runs_unit_tests() {
   [[ "${GATE_MODE}" != static ]]
-}
-
-# Succeeds when a file matching one of the given pathspecs differs from HEAD:
-# staged, unstaged, or untracked and not ignored.
-changed() {
-  ! git diff --quiet HEAD -- "$@" \
-    || [[ -n "$(git ls-files --others --exclude-standard -- "$@")" ]]
 }
 
 # Prints the files that differ from HEAD and still exist: staged, unstaged,
@@ -461,30 +392,28 @@ shell_lint() {
   dev shellcheck "$@"
 }
 
-# Prints the given bats files that this run runs, and on stderr each slow one
-# it leaves out (R3). A static run runs only the static bats files, whatever
-# changed (gate-speed-2 R2).
+# Prints the given bats files that this run runs, and on stderr each heavy one
+# a commit run leaves out (R3). A static run runs only the static bats files,
+# whatever changed (gate-speed-2 R2); a commit run no heavy file, whatever
+# changed (R1); a full run all of them.
 # Globals:
-#   GATE_MODE, SLOW_BATS, STATIC_BATS, BATS_IMAGE_PATHS
+#   GATE_MODE, HEAVY_BATS, STATIC_BATS
 select_bats() {
-  local file paths
-  if [[ "${GATE_MODE}" == static ]]; then
-    for file; do
-      [[ " ${STATIC_BATS[*]} " != *" ${file} "* ]] || printf '%s\n' "${file}"
-    done
-    return
-  fi
+  local file
   for file; do
-    if [[ "${GATE_MODE}" == all || -z "${SLOW_BATS[${file}]+set}" ]]; then
-      printf '%s\n' "${file}"
-      continue
-    fi
-    read -ra paths <<<"${SLOW_BATS[${file}]//$'\n'/ }"
-    if changed "${file}" "${paths[@]}" "${BATS_IMAGE_PATHS[@]}"; then
-      printf '%s\n' "${file}"
-    else
-      printf 'skipped: %s, as nothing it reads changed\n' "${file}" >&2
-    fi
+    case "${GATE_MODE}" in
+      static)
+        [[ " ${STATIC_BATS[*]} " != *" ${file} "* ]] || printf '%s\n' "${file}"
+        ;;
+      all) printf '%s\n' "${file}" ;;
+      *)
+        if [[ " ${HEAVY_BATS[*]} " == *" ${file} "* ]]; then
+          printf 'skipped: %s, which only a full run runs\n' "${file}" >&2
+        else
+          printf '%s\n' "${file}"
+        fi
+        ;;
+    esac
   done
 }
 
@@ -576,16 +505,17 @@ set_names() {
 # Prints a job for each of the bats files given, or for each shard of one in
 # BATS_SHARDS: the options of its step, BATS_SHARD (1/1 for a whole file) and
 # any in BATS_DOCKER_OPTIONS, then the file, each ended by a
-# NUL. The slow files come first, so the longest jobs start first (R11).
+# NUL. The heavy files come first, so the longest jobs start first (R11,
+# gate-speed-3 R2).
 # Globals:
-#   BATS_DOCKER_OPTIONS, BATS_SHARDS, SLOW_BATS
+#   BATS_DOCKER_OPTIONS, BATS_SHARDS, HEAVY_BATS
 bats_jobs() {
   local file
   for file in "$@"; do
-    [[ -z "${SLOW_BATS[${file}]+set}" ]] || bats_file_jobs "${file}"
+    [[ " ${HEAVY_BATS[*]} " != *" ${file} "* ]] || bats_file_jobs "${file}"
   done
   for file in "$@"; do
-    [[ -n "${SLOW_BATS[${file}]+set}" ]] || bats_file_jobs "${file}"
+    [[ " ${HEAVY_BATS[*]} " == *" ${file} "* ]] || bats_file_jobs "${file}"
   done
 }
 

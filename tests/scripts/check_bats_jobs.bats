@@ -1,4 +1,4 @@
-# Covers: gate-speed R11, R15; two-instances R5, R19, R43
+# Covers: gate-speed R11, R15; gate-speed-3 R2; two-instances R5, R19, R43
 
 # How the gate runs the bats files it chose: the slow ones first, and the ones
 # in BATS_SHARDS as shards at once, each a step of the run, whose tests
@@ -31,7 +31,7 @@ stand_in_instance() {
 }
 
 # Covers: two-instances R49
-@test "the slow files come first, make_noop_build as two shards and the smoke test as six" {
+@test "the heavy files come first, make_noop_build as two shards and the smoke test as six" {
   local expected="--env BATS_SHARD=1/2 ${tree}|${noop}|--env BATS_SHARD=2/2 ${tree}|${noop}|"
   local shard
   for shard in 1 2 3 4 5 6; do
@@ -39,6 +39,23 @@ stand_in_instance() {
   done
   expected+="--env BATS_SHARD=1/1|tests/scripts/quick.bats|"
   [[ "$(bats_jobs tests/scripts/quick.bats "${noop}" "${smoke}" | tr '\0' '|')" == "${expected}" ]]
+}
+
+# Covers: gate-speed-3 R2
+@test "every heavy file's jobs start before any other file's, noop_stand_ins among them" {
+  local stand=tests/scripts/noop_stand_ins.bats cache=tests/scripts/make_test_cache.bats
+  local jobs first_other
+  jobs="$(bats_jobs tests/scripts/quick.bats "${stand}" tests/scripts/other.bats \
+    "${cache}" | tr '\0' '\n' | grep '\.bats$')"
+  [[ "${jobs}" == "${stand}
+${cache}
+tests/scripts/quick.bats
+tests/scripts/other.bats" || "${jobs}" == "${cache}
+${stand}
+tests/scripts/quick.bats
+tests/scripts/other.bats" ]]
+  first_other="$(grep -n 'quick' <<<"${jobs}" | cut -d: -f1)"
+  ((first_other == 3))
 }
 
 @test "each job runs its file as a plain step of the run, with its options" {
