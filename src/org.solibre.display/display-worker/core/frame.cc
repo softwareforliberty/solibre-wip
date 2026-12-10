@@ -117,6 +117,12 @@ constexpr double kBarThumbLess = 4.0;
 constexpr double kBarThumbInset = 2.0;
 constexpr int kThumbSlot = 3;
 
+// A switch's knob is 4 units less than its track's height and 2 units in from
+// its ends (system-settings R11); its colour is the fifth of a node's slots.
+constexpr double kKnobLess = 4.0;
+constexpr double kKnobInset = 2.0;
+constexpr int kKnobSlot = 4;
+
 bool Scrolls(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
          node.kind == NodeKind::kTextArea;
@@ -201,6 +207,9 @@ class Resolver {
     Place(entry, node, scroll, frame, out);
     if (const Container *container = ContainerOf(node)) {
       ResolveContainer(*container, node, out);
+    }
+    if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
+      ResolveSwitch(*flipper, out);
     }
     SetEnabled(node, out);
     if (out.visible.Empty()) {
@@ -442,6 +451,32 @@ class Resolver {
     out.ring_radius = out.radius + grow;
     out.ring_colour = WithOpacity(
         ResolveColour(*inputs_->theme, inputs_->variant, "focus.ring"),
+        out.opacity);
+  }
+
+  // A switch's track, as a rounded box of half its height, and its knob, which
+  // sits at the track's start while off and its end while on, and moves over
+  // `motion.state` when that changes (system-settings R11).
+  void ResolveSwitch(const SwitchProps &props, ResolvedNode &out) const {
+    const std::string_view track =
+        props.on ? "switch.track.on" : "switch.track";
+    out.fill = WithOpacity(ColourOf(out.id, Property::kFill, kFillSlot, track),
+                           out.opacity);
+    out.radius = out.box.height / 2 * scale_;
+    const double target = props.on ? 1.0 : 0.0;
+    const double share = inputs_->motion != nullptr && look_.moves
+                             ? inputs_->motion->ShownPlace(
+                                   out.id, target, inputs_->now, state_ms_)
+                             : target;
+    const double diameter = std::max(0.0, out.box.height - kKnobLess);
+    const double travel = std::max(0.0, out.box.width - out.box.height);
+    out.knob = Intersect(DeviceOf({out.box.x + kKnobInset + share * travel,
+                                   out.box.y + kKnobInset, diameter, diameter},
+                                  scale_),
+                         out.clip);
+    out.knob_radius = diameter / 2 * scale_;
+    out.knob_colour = WithOpacity(
+        ColourOf(out.id, Property::kColour, kKnobSlot, "switch.knob"),
         out.opacity);
   }
 

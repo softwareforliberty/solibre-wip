@@ -409,6 +409,74 @@ void TestTheControlsCaseMatchesItsReference() {
   Expect(MatchesReference("controls", image));
 }
 
+// The switches of one panel at `x`, 120 by 160: five rows (normal, hovered,
+// pressed, focused, disabled) of an off switch and an on one, node ids from
+// `first`.
+void AddSwitchPanel(SceneTrees &trees, std::uint32_t first, int x) {
+  for (std::uint32_t row = 0; row < 5; ++row) {
+    for (std::uint32_t column = 0; column < 2; ++column) {
+      const std::uint32_t node = first + (row * 2) + column;
+      Expect(trees.Apply(Added(node, app::NodeKind::kSwitch)).has_value());
+      auto set =
+          Placed<app::SetSwitch>(node, x + 10 + static_cast<int>(column * 60),
+                                 8 + static_cast<int>(row * 30), 40, 24);
+      set.on = column == 1;
+      set.enabled = row != 4;
+      Expect(trees.Apply(set).has_value());
+    }
+  }
+}
+
+// A copy of `image` whose columns from `from` on are those of `other`.
+Image WithColumnsFrom(const Image &image, const Image &other, int from) {
+  Image joined = image;
+  for (int y = 0; y < image.height; ++y) {
+    for (int x = from; x < image.width; ++x) {
+      joined.pixels.at((static_cast<std::size_t>(y) *
+                        static_cast<std::size_t>(image.width)) +
+                       static_cast<std::size_t>(x)) = other.At(x, y);
+    }
+  }
+  return joined;
+}
+
+// The switches in each state at a scale, light on the left and dark on the
+// right: off and on, normal, hovered, pressed, focused and disabled.
+Image SwitchCase(double scale) {
+  using solibre::display::ControlStates;
+  using solibre::display::NodeId;
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "switch", 240, 160, 64, 64, false})
+             .has_value());
+  AddSwitchPanel(trees, 1, 0);
+  AddSwitchPanel(trees, 11, 120);
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  const solibre::display::StatesOf states = [](NodeId node) {
+    ControlStates held;
+    const NodeId row = ((node - 1) % 10) / 2;
+    held.hover = row == 1 || row == 2;
+    held.pressed = row == 2;
+    held.focus = row == 3;
+    return held;
+  };
+  Drawing light(Variant::kLight, scale);
+  Drawing dark(Variant::kDark, scale);
+  const Image left = light.Whole(tree, {&states});
+  const Image right = dark.Whole(tree, {&states});
+  return WithColumnsFrom(left, right, left.width / 2);
+}
+
+// Covers: system-settings R20, R29
+void TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo() {
+  const Image one = SwitchCase(1);
+  Expect(one.width == 240 && one.height == 160);
+  Expect(MatchesReference("switch", one));
+  const Image two = SwitchCase(2);
+  Expect(two.width == 480 && two.height == 320);
+  Expect(MatchesReference("switch-2", two));
+}
+
 // A list, node `node`, at (x, 16) of `width` by 288 with 100 rows of 32 units,
 // and the rows in `held` built as boxes holding their numbers.
 void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
@@ -547,6 +615,7 @@ int main() {
   TestTheTokensCaseMatchesItsReference();
   TestTheAlphaSurfaceCaseMatchesItsReference();
   TestTheControlsCaseMatchesItsReference();
+  TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();

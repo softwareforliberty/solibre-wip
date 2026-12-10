@@ -43,6 +43,15 @@ void DrawBox(DrawList &list, const ResolvedNode &node) {
   }
 }
 
+// A switch's knob, a circle over its track (system-settings R11).
+void DrawKnob(DrawList &list, const ResolvedNode &node) {
+  if (node.knob.Empty() || node.knob_colour.alpha == 0) {
+    return;
+  }
+  list.emplace_back(FillRoundedRect{AsRect(node.knob), node.knob_radius,
+                                    node.knob_colour, node.clip});
+}
+
 // The lines of a node's text, each run from its place on the line's baseline.
 void DrawText(DrawList &list, const ResolvedNode &node) {
   if (node.text == nullptr || node.colour.alpha == 0) {
@@ -180,8 +189,11 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
     case NodeKind::kBox:
     case NodeKind::kButton:
     case NodeKind::kScroll:
+      DrawBox(list, node);
+      break;
     case NodeKind::kSwitch:
       DrawBox(list, node);
+      DrawKnob(list, node);
       break;
   }
 }

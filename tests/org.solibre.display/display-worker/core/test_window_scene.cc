@@ -1,6 +1,6 @@
 // Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
 // R30, R31, R32, R33, R34, R35, R43, R46, R50, R38, R39, R40, R41, R42, R72,
-// R73, R74, R75
+// R73, R74, R75; system-settings R12, R28
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -132,6 +132,14 @@ class Rig {
     button.enabled = enabled;
     button.hover_events = hover_events;
     Expect(trees_.Apply(button).has_value());
+  }
+
+  // A switch, 40 by 24, at (x, y), off.
+  void Switch(std::uint32_t node, int x, int y, bool enabled = true) {
+    Ensure(node, app::NodeKind::kSwitch);
+    auto set = Placed<app::SetSwitch>(node, x, y, 40, 24);
+    set.enabled = enabled;
+    Expect(trees_.Apply(set).has_value());
   }
 
   // A field of `width` by 20 at (x, y) that holds `text` and takes ten code
@@ -1201,6 +1209,34 @@ void TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken() {
   Expect(!Key(rig, 0xffbe));
 }
 
+// Covers: system-settings R11, R28: when `on` changes, by the app's set or by
+// a flip, the knob moves from one end to the other over `motion.state` (120
+// ms in the sample theme), eased out, and the track's colour with it.
+void TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges() {
+  Rig rig;
+  rig.Switch(5, 10, 10);
+  rig.Commit();
+  (void)rig.Frame(kNow);
+  const int start = Resolved(rig, 5).knob.x;
+  const solibre::display::Colour off = Resolved(rig, 5).fill;
+  // The app turns it on: the next frames move.
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.on = true;
+  set.enabled = true;
+  Expect(rig.Trees().Apply(set).has_value());
+  rig.Commit(kNow + kMs);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Resolved(rig, 5).knob.x == start);
+  Expect(rig.Scene().WantsFrame(kNow + kMs));
+  (void)rig.Frame(kNow + 61 * kMs);
+  const int halfway = Resolved(rig, 5).knob.x;
+  Expect(halfway > start + 8 && halfway < start + 16);
+  Expect(Resolved(rig, 5).fill != off);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Resolved(rig, 5).knob.x == start + 16);
+  Expect(!rig.Scene().Animating(kNow + 200 * kMs));
+}
+
 void TestEnterOnAFocusedFieldIsSubmittedAndTaken() {
   Rig rig;
   rig.Field(6, 50, 10);
@@ -2087,6 +2123,7 @@ int main() {
   TestTabToAControlRemovedSinceTheShownFrameDoesNothing();
   TestADisabledFocusedButtonLosesTheFocus();
   TestSpaceOnAFocusedButtonGivesTheAppItsRegionEventsAndIsTaken();
+  TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges();
   TestEnterOnAFocusedFieldIsSubmittedAndTaken();
   TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
   TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey();

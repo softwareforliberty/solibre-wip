@@ -105,7 +105,12 @@ struct ResolvedNode {
   Colour track_colour{0, 0, 0, 0};
   Colour thumb_colour{0, 0, 0, 0};
   double thumb_radius = 0;
-  /// Whether a button or field is enabled (any other node is).
+  /// A switch's knob in device pixels cut to the clip, its colour, and its
+  /// radius (system-settings R11); the track is the node's fill and radius.
+  PixelRect knob;
+  Colour knob_colour;
+  double knob_radius = 0;
+  /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
   /// The focus ring of the focused control (R24): the device pixels it
   /// covers, 2 units outside the box and cut to the clip; empty for a node

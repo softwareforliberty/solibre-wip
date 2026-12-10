@@ -1,5 +1,5 @@
 // Covers: scene-workers R25, R26, R36, toolkit-demo R14, R15, R24, R28, R29,
-// R40, R72
+// R40, R72; system-settings R11, R20, R28
 //
 // A window's resolved frame as a draw list: the background, each kind of
 // node, the order they draw in, the clips of boxes that clip, and only the
@@ -22,6 +22,7 @@
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
+#include "core/tokens.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -809,10 +810,155 @@ void TestATextAreaWithNoLinesSelectionOrCaretDrawsItsBoxAlone() {
   Expect(DrawnCountWithoutSelectionOrCaret(frame) == 2);
 }
 
+// ----- Switches (system-settings R11).
+
+// The commands that draw a switch at (10, 10) of 40 by 24 units in `states`,
+// in the sample theme: the background, the track, the knob and a ring when the
+// focus is on it.
+DrawList DrawASwitch(double scale, Variant variant, bool on,
+                     solibre::display::ControlStates states = {},
+                     bool enabled = true) {
+  Scene scene;
+  scene.Add(1, 0, NodeKind::kSwitch);
+  auto set = Placed<app::SetSwitch>(1, 10, 10, 40, 24);
+  set.on = on;
+  set.enabled = enabled;
+  Expect(scene.Trees().Apply(set).has_value());
+  const auto &tree = scene.Tree();
+  FakeShaper shaper(scale);
+  RuleUnicode unicode;
+  TextLayouter layouter(shaper, unicode, scale);
+  const Theme theme = SampleTheme();
+  const solibre::display::Layout layout = solibre::display::LayOut(
+      tree,
+      {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+      theme, layouter);
+  const solibre::display::StatesOf of = [&](solibre::display::NodeId) {
+    return states;
+  };
+  ResolvedFrame frame;
+  solibre::display::ResolveFrame(
+      FrameInputs{&tree, &layout, &theme, variant, &layouter, nullptr, 0, &of},
+      frame);
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  return list;
+}
+
+// Covers: system-settings R11, R28: a switch draws a track filling its box,
+// of radius half its height, and a knob of its height less 4, inset 2, at the
+// track's start while off and its end while on.
+void TestASwitchDrawsItsTrackAndItsKnobAtTheStartWhileOff() {
+  const DrawList list = DrawASwitch(1, Variant::kLight, false);
+  Expect(list.size() == 3);
+  const auto &track = At<FillRoundedRect>(list, 1);
+  Expect(track.rect.x == 10 && track.rect.y == 10);
+  Expect(track.rect.width == 40 && track.rect.height == 24);
+  Expect(track.radius == 12);
+  Expect(track.colour ==
+         SampleColour(ColourRole::kSwitchTrack, Variant::kLight));
+  const auto &knob = At<FillRoundedRect>(list, 2);
+  Expect(knob.rect.x == 12 && knob.rect.y == 12);
+  Expect(knob.rect.width == 20 && knob.rect.height == 20);
+  Expect(knob.radius == 10);
+  Expect(knob.colour == SampleColour(ColourRole::kSwitchKnob, Variant::kLight));
+}
+
+// Covers: system-settings R11
+void TestAnOnSwitchHasTheOnTrackAndTheKnobAtTheEnd() {
+  const DrawList list = DrawASwitch(1, Variant::kLight, true);
+  Expect(list.size() == 3);
+  Expect(At<FillRoundedRect>(list, 1).colour ==
+         SampleColour(ColourRole::kSwitchTrackOn, Variant::kLight));
+  const auto &knob = At<FillRoundedRect>(list, 2);
+  Expect(knob.rect.x == 28 && knob.rect.y == 12);
+  Expect(knob.rect.width == 20 && knob.rect.height == 20);
+}
+
+// Covers: system-settings R11: the colours resolve through the states as a
+// button's do, and a switch's knob has a disabled colour alone.
+void TestASwitchsColoursFollowItsStates() {
+  using solibre::display::ControlStates;
+  const auto track = [](bool on, ControlStates states, bool enabled = true) {
+    return At<FillRoundedRect>(
+               DrawASwitch(1, Variant::kLight, on, states, enabled), 1)
+        .colour;
+  };
+  const auto colour = [](ColourRole role) {
+    return SampleColour(role, Variant::kLight);
+  };
+  ControlStates hover;
+  hover.hover = true;
+  ControlStates pressed;
+  pressed.pressed = true;
+  pressed.hover = true;
+  Expect(track(false, hover) == colour(ColourRole::kSwitchTrackHover));
+  Expect(track(false, pressed) == colour(ColourRole::kSwitchTrackPressed));
+  Expect(track(true, hover) == colour(ColourRole::kSwitchTrackOnHover));
+  Expect(track(true, pressed) == colour(ColourRole::kSwitchTrackOnPressed));
+  Expect(track(false, {}, false) == colour(ColourRole::kSwitchTrackDisabled));
+  Expect(track(true, {}, false) == colour(ColourRole::kSwitchTrackOnDisabled));
+  const auto knob = [](ControlStates states, bool enabled = true) {
+    return At<FillRoundedRect>(
+               DrawASwitch(1, Variant::kLight, false, states, enabled), 2)
+        .colour;
+  };
+  Expect(knob(hover) == colour(ColourRole::kSwitchKnob));
+  Expect(knob(pressed) == colour(ColourRole::kSwitchKnob));
+  Expect(knob({}, false) == colour(ColourRole::kSwitchKnobDisabled));
+}
+
+// Covers: system-settings R11: the dark variant draws the dark colours.
+void TestADarkSwitchDrawsTheDarkColours() {
+  const DrawList list = DrawASwitch(1, Variant::kDark, true);
+  Expect(At<FillRoundedRect>(list, 1).colour ==
+         SampleColour(ColourRole::kSwitchTrackOn, Variant::kDark));
+  Expect(At<FillRoundedRect>(list, 2).colour ==
+         SampleColour(ColourRole::kSwitchKnob, Variant::kDark));
+}
+
+// Covers: system-settings R11: at a scale of 2 the track and the knob are
+// twice the pixels.
+void TestASwitchIsDrawnAtTheScale() {
+  const DrawList list = DrawASwitch(2, Variant::kLight, false);
+  const auto &track = At<FillRoundedRect>(list, 1);
+  Expect(track.rect.x == 20 && track.rect.y == 20);
+  Expect(track.rect.width == 80 && track.rect.height == 48);
+  Expect(track.radius == 24);
+  const auto &knob = At<FillRoundedRect>(list, 2);
+  Expect(knob.rect.x == 24 && knob.rect.y == 24);
+  Expect(knob.rect.width == 40 && knob.rect.height == 40);
+  Expect(knob.radius == 20);
+}
+
+// Covers: system-settings R11, R12: the focus changes no colour of the switch,
+// and shows the ring around the track.
+void TestAFocusedSwitchShowsTheRingAndChangesNoColour() {
+  solibre::display::ControlStates focused;
+  focused.focus = true;
+  const DrawList list = DrawASwitch(1, Variant::kLight, false, focused);
+  Expect(list.size() == 4);
+  Expect(At<FillRoundedRect>(list, 1).colour ==
+         SampleColour(ColourRole::kSwitchTrack, Variant::kLight));
+  Expect(At<FillRoundedRect>(list, 2).colour ==
+         SampleColour(ColourRole::kSwitchKnob, Variant::kLight));
+  const auto &ring = At<StrokeRoundedRect>(list, 3);
+  Expect(ring.rect.x == 8 && ring.rect.y == 8);
+  Expect(ring.rect.width == 44 && ring.rect.height == 28);
+  Expect(ring.radius == 14);
+  Expect(ring.colour == SampleColour(ColourRole::kFocusRing, Variant::kLight));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestASwitchDrawsItsTrackAndItsKnobAtTheStartWhileOff();
+  TestAnOnSwitchHasTheOnTrackAndTheKnobAtTheEnd();
+  TestASwitchsColoursFollowItsStates();
+  TestADarkSwitchDrawsTheDarkColours();
+  TestASwitchIsDrawnAtTheScale();
+  TestAFocusedSwitchShowsTheRingAndChangesNoColour();
   TestATextAreaDrawsItsBoxSelectionLinesAndCaretInThatOrder();
   TestATextAreaWithNoLinesSelectionOrCaretDrawsItsBoxAlone();
   TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold();
