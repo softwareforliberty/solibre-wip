@@ -306,6 +306,11 @@ void NodeState::Accept(const std::string &text, std::uint32_t serial) {
   }
 }
 
+void NodeState::Flip(bool on, std::uint32_t serial) {
+  props_.on = on;
+  props_.seen = serial;
+}
+
 void NodeState::AreaSetQueued() {
   if (window_ != nullptr) {
     window_->AreaQueued(*this);

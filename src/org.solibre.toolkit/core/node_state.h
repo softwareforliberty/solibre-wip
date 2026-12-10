@@ -57,8 +57,10 @@ struct Properties {
       display::protocol::app::Align::kStart;
   /// A box's or button's gap: a spacing role, token or number, or empty.
   std::string gap;
-  /// Whether a button or a field takes input.
+  /// Whether a button, a field or a switch takes input.
   bool enabled = true;
+  /// Whether a switch is on.
+  bool on = false;
   /// Whether the worker is to tell the app when the pointer comes onto a
   /// button or leaves it (`hover-events`).
   bool hover_events = false;
@@ -83,8 +85,9 @@ struct Properties {
       display::protocol::app::Overflow::kClip;
   /// A field's most code points.
   std::uint16_t max_length = kDefaultMaxLength;
-  /// The serial of the latest edit of a field the toolkit has heard of, which
-  /// each `set-field` carries (R35).
+  /// The serial of the latest edit of a field, or flip of a switch, the
+  /// toolkit has heard of, which each `set-field` or `set-switch` carries
+  /// (R35).
   std::uint32_t seen = 0;
   /// A list's number of rows.
   std::uint32_t rows = 0;
@@ -207,6 +210,10 @@ class NodeState {
   /// Keeps the text of an edit the worker made, with its serial, without
   /// sending it back (R35). Of a field.
   void Accept(const std::string &text, std::uint32_t serial);
+
+  /// Keeps the state of a flip the worker made, with its serial, without
+  /// sending it back (system-settings R14). Of a switch.
+  void Flip(bool on, std::uint32_t serial);
 
   /// A text area's copy of its text; null for any other kind of node.
   [[nodiscard]] AreaCopy *Area() const { return area_.get(); }

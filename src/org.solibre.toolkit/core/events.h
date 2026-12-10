@@ -47,6 +47,10 @@ class NodeEvents {
   /// it (desktop R26).
   virtual void Hovered(bool inside) = 0;
 
+  /// A switch was flipped to `on`, which differs from what it showed: its
+  /// record already holds the new state (system-settings R14).
+  virtual void Flipped(bool on) = 0;
+
   /// An `area-edited` was applied to a text area's copy, which already holds
   /// the edit (text-editor R12).
   virtual void AreaEdited(const AppliedEdit &edit) = 0;

@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R35, R42, R47, R57, text-editor R10, R12
+// Covers: toolkit-demo R35, R42, R47, R57, text-editor R10, R12,
+// system-settings R14
 //
 // Each worker message reaches the events of the node or the window it names:
 // a region, an edit (accepted or amended with its serial), a submit, the rows
@@ -491,6 +492,36 @@ void TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet() {
   Expect(As<app::SetAreaTextOut>(out.at(0)).text.bytes == 6);
 }
 
+void TestAFlipThatChangesASwitchIsKeptAndToldToItsNode() {
+  Fixture fixture(Kind::kSwitch);
+  fixture.dispatch.Handle(app::Flipped{1, fixture.node->Id(), 1, true});
+
+  Expect(fixture.events.flips == std::vector<bool>{true});
+  Expect(fixture.node->Props().on);
+  Expect(fixture.node->Props().seen == 1);
+  Expect(fixture.model.Flush().empty());
+}
+
+void TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode() {
+  Fixture fixture(Kind::kSwitch);
+  fixture.dispatch.Handle(app::Flipped{1, fixture.node->Id(), 1, false});
+
+  Expect(fixture.events.flips.empty());
+  Expect(fixture.node->Props().seen == 1);
+  Expect(!fixture.node->Props().on);
+}
+
+void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
+  Fixture fixture;
+  fixture.dispatch.Handle(app::Flipped{1, fixture.node->Id(), 1, true});
+  fixture.dispatch.Handle(app::Flipped{1, 77, 1, true});
+  fixture.dispatch.Handle(app::Flipped{9, fixture.node->Id(), 1, true});
+
+  Expect(fixture.events.flips.empty());
+  Expect(!fixture.node->Props().on);
+  Expect(fixture.node->Props().seen == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -527,5 +558,8 @@ int main() {
   TestARefusedSetKeepsTheCopyAndTellsTheAppWhy();
   TestAnAnswerNoSetWaitsForTellsTheAppNothing();
   TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet();
+  TestAFlipThatChangesASwitchIsKeptAndToldToItsNode();
+  TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode();
+  TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored();
   return check_status();
 }

@@ -92,6 +92,18 @@ void WidgetNode::Hovered(bool inside) {
   handler(inside);
 }
 
+void WidgetNode::OnFlipped(std::function<void(bool)> handler) {
+  on_flipped_ = std::move(handler);
+}
+
+void WidgetNode::Flipped(bool on) {
+  if (!on_flipped_) {
+    return;
+  }
+  const auto handler = on_flipped_;
+  handler(on);
+}
+
 void WidgetNode::OnAreaEdited(
     std::function<void(const AppliedEdit &)> handler) {
   on_area_edited_ = std::move(handler);

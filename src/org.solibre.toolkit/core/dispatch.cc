@@ -12,6 +12,7 @@
 #include "node_state.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "scene/rules.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -103,6 +104,19 @@ void Dispatch::On(const display::protocol::app::Close &close) {
 void Dispatch::On(const display::protocol::app::Hovered &hovered) {
   if (const NodeState *node = FindNode(hovered.window, hovered.node)) {
     node->Events()->Hovered(hovered.inside);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::Flipped &flipped) {
+  NodeState *node = FindNode(flipped.window, flipped.node);
+  if (node == nullptr || node->NodeKind() != display::scene::Kind::kSwitch) {
+    return;
+  }
+  const bool changed = node->Props().on != flipped.on;
+  // The record follows the flip first, so the app's callback reads it.
+  node->Flip(flipped.on, flipped.serial);
+  if (changed) {
+    node->Events()->Flipped(flipped.on);
   }
 }
 

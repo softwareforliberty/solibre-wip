@@ -218,6 +218,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
     wanted.push_back(change);
   }
   void Hovered(bool inside) override { hovers.push_back(inside); }
+  void Flipped(bool on) override { flips.push_back(on); }
   void AreaEdited(const detail::AppliedEdit &edit) override {
     area_edits.push_back(edit);
   }
@@ -230,6 +231,8 @@ class FakeNodeEvents final : public detail::NodeEvents {
   std::vector<AreaRefusal> area_refusals;
 
   std::vector<bool> hovers;
+  /// The state each flip of a switch left it in, which differed from before.
+  std::vector<bool> flips;
   std::optional<std::string> amended;
   /// What the handler of an edit does besides answering, such as removing
   /// its own field.

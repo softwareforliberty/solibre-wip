@@ -406,6 +406,7 @@ class QuietEvents : public solibre::toolkit::detail::NodeEvents {
   void RowsWanted(
       const solibre::toolkit::detail::RowsChange & /*change*/) override {}
   void Hovered(bool /*inside*/) override {}
+  void Flipped(bool /*on*/) override {}
   void AreaEdited(
       const solibre::toolkit::detail::AppliedEdit & /*edit*/) override {}
   void AreaRefused(solibre::toolkit::AreaRefusal /*reason*/) override {}
