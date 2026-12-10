@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R43, R44, R45, R46, R69
+// Covers: toolkit-demo R43, R44, R45, R46, R69; system-settings R11, R28
 //
 // Motion on a fake clock: the four easings, colours mixed channel by channel
 // with alpha, a transition that starts from what was shown, an animation that
@@ -438,6 +438,56 @@ void TestAControlsStateColoursMoveOverTheDurationEasedOut() {
   Expect(animator.ShownColour(2, 0, second, kStart, 120) == second);
 }
 
+// Covers: system-settings R11, R28: a switch's knob moves as its track's
+// colour does, over `motion.state`, eased out.
+void TestASwitchsKnobPlaceMovesOverTheDurationEasedOut() {
+  Animator animator;
+  // The first target is shown at once.
+  Expect(animator.ShownPlace(1, 0.0, kStart, 120) == 0.0);
+  Expect(!animator.Running(kStart));
+  // A flip is moved to over 120 ms, eased out.
+  Expect(animator.ShownPlace(1, 1.0, kStart + kMs, 120) == 0.0);
+  Expect(animator.Running(kStart + kMs));
+  const double halfway = animator.ShownPlace(1, 1.0, kStart + 61 * kMs, 120);
+  Expect(halfway > 0.5 && halfway < 1.0);
+  // A flip back in the middle starts from where the knob is.
+  const double back = animator.ShownPlace(1, 0.0, kStart + 61 * kMs, 120);
+  Expect(back == halfway);
+  const double later = animator.ShownPlace(1, 0.0, kStart + 91 * kMs, 120);
+  Expect(later < halfway && later > 0.0);
+  Expect(animator.ShownPlace(1, 0.0, kStart + 200 * kMs, 120) == 0.0);
+  Expect(!animator.Running(kStart + 200 * kMs));
+  // Another node has its own track.
+  Expect(animator.ShownPlace(2, 1.0, kStart, 120) == 1.0);
+}
+
+// Covers: system-settings R11: a duration of 0 shows a flip at once, and a
+// variant change, which snaps, does not move the knob.
+void TestASwitchsKnobJumpsWhenTheDurationIsZeroOrTheAnimatorSnaps() {
+  Animator animator;
+  Expect(animator.ShownPlace(1, 0.0, kStart, 0) == 0.0);
+  Expect(animator.ShownPlace(1, 1.0, kStart + kMs, 0) == 1.0);
+  Expect(!animator.Running(kStart + kMs));
+  Expect(animator.ShownPlace(2, 0.0, kStart, 120) == 0.0);
+  Expect(animator.ShownPlace(2, 1.0, kStart + kMs, 120) == 0.0);
+  animator.Snap();
+  Expect(animator.ShownPlace(2, 1.0, kStart + 2 * kMs, 120) == 1.0);
+  Expect(!animator.Running(kStart + 2 * kMs));
+}
+
+// Covers: system-settings R11: a node that is gone has no knob track.
+void TestARemovedSwitchLosesItsKnobTrack() {
+  Rig rig;
+  rig.Box(1, "", 255);
+  rig.Commit(kStart);
+  Expect(rig.Motion().ShownPlace(1, 0.0, kStart, 120) == 0.0);
+  Expect(rig.Motion().ShownPlace(1, 1.0, kStart + kMs, 120) == 0.0);
+  Expect(rig.Motion().Running(kStart + kMs));
+  rig.Remove(1);
+  rig.Commit(kStart + 2 * kMs);
+  Expect(!rig.Motion().Running(kStart + 2 * kMs));
+}
+
 void TestSnapJumpsEveryTransitionAndStateToItsEndAndKeepsAnimations() {
   Rig rig;
   rig.Box(1, "#ff0000", 255);
@@ -491,6 +541,9 @@ int main() {
   TestAnOffsetsEndsMayMixUnitsAndPercentages();
   TestATransitionOfAnOffsetMovesFromTheCommittedOffsetToTheNewOne();
   TestAControlsStateColoursMoveOverTheDurationEasedOut();
+  TestASwitchsKnobPlaceMovesOverTheDurationEasedOut();
+  TestASwitchsKnobJumpsWhenTheDurationIsZeroOrTheAnimatorSnaps();
+  TestARemovedSwitchLosesItsKnobTrack();
   TestSnapJumpsEveryTransitionAndStateToItsEndAndKeepsAnimations();
   TestNothingRunsOnAnAnimatorThatWasToldNothing();
   return check_status();

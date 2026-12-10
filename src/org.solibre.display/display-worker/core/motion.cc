@@ -176,6 +176,9 @@ void Animator::Retain(const Tree &tree) {
   std::erase_if(tracks_, [&](const auto &entry) {
     return tree.Find(entry.first.first) == nullptr;
   });
+  std::erase_if(places_, [&](const auto &entry) {
+    return tree.Find(entry.first) == nullptr;
+  });
 }
 
 void Animator::OnCommit(const Tree &tree, const ChangedWindow &changed,
@@ -374,6 +377,30 @@ Colour Animator::ShownColour(NodeId node, int slot, const Colour &target,
   return current();
 }
 
+double Animator::ShownPlace(NodeId node, double target, std::int64_t now,
+                            double duration_ms) {
+  const auto [found, inserted] =
+      places_.try_emplace(node, PlaceTrack{target, target, now, 0});
+  PlaceTrack &track = found->second;
+  const auto current = [&] {
+    const std::int64_t elapsed = now - track.start;
+    if (track.duration <= 0 || elapsed >= track.duration) {
+      return track.to;
+    }
+    return Mix(track.from, track.to,
+               Ease(Easing::kEaseOut, static_cast<double>(elapsed) /
+                                          static_cast<double>(track.duration)));
+  };
+  if (!inserted && target != track.to) {
+    track.from = current();
+    track.to = target;
+    track.start = now;
+    track.duration =
+        static_cast<std::int64_t>(duration_ms * kMicrosecondsPerMillisecond);
+  }
+  return current();
+}
+
 bool Animator::Running(std::int64_t now) const {
   const bool moving = std::ranges::any_of(motions_, [&](const auto &entry) {
     const Motion &motion = entry.second;
@@ -381,10 +408,12 @@ bool Animator::Running(std::int64_t now) const {
                      motion.repeat, motion.alternate, now)
                 .ended;
   });
-  return moving || std::ranges::any_of(tracks_, [&](const auto &entry) {
-           const Track &track = entry.second;
-           return track.duration > 0 && now - track.start < track.duration;
-         });
+  const auto moves = [&](const auto &entry) {
+    return entry.second.duration > 0 &&
+           now - entry.second.start < entry.second.duration;
+  };
+  return moving || std::ranges::any_of(tracks_, moves) ||
+         std::ranges::any_of(places_, moves);
 }
 
 std::vector<EndedMotion> Animator::Ended(std::int64_t now) {
@@ -404,6 +433,10 @@ std::vector<EndedMotion> Animator::Ended(std::int64_t now) {
     const Track &track = entry.second;
     return track.duration > 0 && now - track.start >= track.duration;
   });
+  std::erase_if(places_, [&](const auto &entry) {
+    const PlaceTrack &track = entry.second;
+    return track.duration > 0 && now - track.start >= track.duration;
+  });
   return ended;
 }
 
@@ -411,6 +444,7 @@ void Animator::Snap() {
   std::erase_if(motions_,
                 [](const auto &entry) { return !entry.second.animation; });
   tracks_.clear();
+  places_.clear();
 }
 
 }  // namespace solibre::display

@@ -93,8 +93,15 @@ class Animator {
   [[nodiscard]] Colour ShownColour(NodeId node, int slot, const Colour &target,
                                    std::int64_t now, double duration_ms);
 
-  /// Whether anything moves at `now`: a transition, an animation or a state
-  /// colour.
+  /// The place of a switch's knob, from 0 at the track's start to 1 at its
+  /// end, that follows `target`: it moves to a new target over `duration_ms`,
+  /// eased out as a state colour does, and the first target is shown at once
+  /// (system-settings R11).
+  [[nodiscard]] double ShownPlace(NodeId node, double target, std::int64_t now,
+                                  double duration_ms);
+
+  /// Whether anything moves at `now`: a transition, an animation, a state
+  /// colour or a knob.
   [[nodiscard]] bool Running(std::int64_t now) const;
 
   /// The animations that ended by `now` (a last run done, or a duration of 0
@@ -125,6 +132,13 @@ class Animator {
     std::int64_t start = 0;
     std::int64_t duration = 0;
   };
+  // One knob that follows its switch's state.
+  struct PlaceTrack {
+    double from = 0;
+    double to = 0;
+    std::int64_t start = 0;
+    std::int64_t duration = 0;
+  };
   using Key = std::pair<NodeId, protocol::app::Property>;
 
   [[nodiscard]] const Motion *Find(NodeId node,
@@ -146,6 +160,7 @@ class Animator {
 
   std::map<Key, Motion> motions_;
   std::map<std::pair<NodeId, int>, Track> tracks_;
+  std::map<NodeId, PlaceTrack> places_;
   std::vector<EndedMotion> ended_;
 };
 
