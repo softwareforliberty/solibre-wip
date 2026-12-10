@@ -430,6 +430,9 @@ every checkout.
 - `src/org.solibre.text-editor/` is Text Editor, which edits text files in
   windows of the toolkit's multi-line text area and shows Files' folder list in
   its Save and Open windows (the spec in `docs/specs/text-editor/`).
+- `src/org.solibre.system-settings/` is System Settings, whose one window holds
+  the `Dark mode` switch, built on the toolkit's public API alone (the spec in
+  `docs/specs/system-settings/`).
 - `config/kernel.config` is our kernel config fragment, merged over the
   upstream x86_64 defconfig.
 - `vendor/<category>/<reverse-domain-name>/` holds third-party dependencies,

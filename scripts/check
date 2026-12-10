@@ -76,11 +76,13 @@ readonly CXX_FOLDERS=(src/org.solibre.udev src/org.solibre.gui-check
   src/org.solibre.kdl src/org.solibre.display src/org.solibre.config
   src/org.solibre.service-kit src/org.solibre.toolkit src/org.solibre.demo
   src/org.solibre.desktop src/org.solibre.files src/org.solibre.text-editor
+  src/org.solibre.system-settings
   tests/org.solibre.udev tests/org.solibre.gui-check
   tests/org.solibre.kdl tests/org.solibre.display tests/org.solibre.config
   tests/org.solibre.service-kit tests/org.solibre.toolkit
   tests/org.solibre.demo tests/org.solibre.desktop tests/org.solibre.files
-  tests/org.solibre.text-editor tests/support/cxx)
+  tests/org.solibre.text-editor tests/org.solibre.system-settings
+  tests/support/cxx)
 
 # gui-check's core is the folder src/org.solibre.gui-check/core/. Everything
 # else of gui-check is an edge: it includes the target's libraries' headers,
@@ -116,6 +118,8 @@ readonly DEMO_DIR='src/org.solibre.demo'
 readonly DESKTOP_DIR='src/org.solibre.desktop'
 readonly FILES_DIR='src/org.solibre.files'
 readonly TEXT_EDITOR_DIR='src/org.solibre.text-editor'
+# System Settings' bundle, which has no core/ or sys/ (system-settings R16).
+readonly SYSTEM_SETTINGS_DIR='src/org.solibre.system-settings'
 # The audit's measurement of a text area, over the worker's core and the
 # toolkit's copy of its text (text-editor Q3).
 readonly SPEED_DIR='tests/org.solibre.display/speed'
@@ -1245,6 +1249,7 @@ main() {
   local toolkit_layer_files toolkit_files app_files foreign_files
   local display_config_files
   local demo_files desktop_files files_app_files text_editor_files
+  local system_settings_files
   local lint_files cleanup_files
   mapfile -t all_files < <(files)
   mapfile -t docs_files < <(api_docs_files)
@@ -1362,16 +1367,19 @@ main() {
   mapfile -t desktop_files < <(files "${DESKTOP_DIR}/*")
   mapfile -t files_app_files < <(files "${FILES_DIR}/*")
   mapfile -t text_editor_files < <(files "${TEXT_EDITOR_DIR}/*")
+  mapfile -t system_settings_files < <(files "${SYSTEM_SETTINGS_DIR}/*")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
-    "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}")
+    "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
+    "${system_settings_files[@]}")
   # The apps' sources and the tests of them (the sources of the tests only).
   mapfile -t app_files < <(files 'tests/org.solibre.demo/*.cc' \
     'tests/org.solibre.demo/*.h' 'tests/org.solibre.desktop/*.cc' \
     'tests/org.solibre.desktop/*.h' 'tests/org.solibre.files/*.cc' \
     'tests/org.solibre.files/*.h' 'tests/org.solibre.text-editor/*.cc' \
-    'tests/org.solibre.text-editor/*.h')
+    'tests/org.solibre.text-editor/*.h' 'tests/org.solibre.system-settings/*.cc' \
+    'tests/org.solibre.system-settings/*.h')
   app_files+=("${demo_files[@]}" "${desktop_files[@]}" "${files_app_files[@]}"
-    "${text_editor_files[@]}")
+    "${text_editor_files[@]}" "${system_settings_files[@]}")
   mapfile -t udev_edge_files < <(files 'src/org.solibre.udev/sys/*')
   mapfile -t udev_device_files < <(files 'src/org.solibre.udev/device/*')
   mapfile -t udev_upper_files < <(files 'src/org.solibre.udev/device/*' \
@@ -1516,7 +1524,8 @@ main() {
   protocol_files=("${device_files[@]}" "${process_files[@]}"
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
-    "${files_app_files[@]}" "${text_editor_files[@]}")
+    "${files_app_files[@]}" "${text_editor_files[@]}"
+    "${system_settings_files[@]}")
   host_check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
   host_check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \

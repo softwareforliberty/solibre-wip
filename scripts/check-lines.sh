@@ -853,12 +853,23 @@ toolkit_allowed() {
 # browse entry headers and browse/sys/folders.h; Files' browse/ folder list
 # the public API and its own core/; any other the public API, core/ and the
 # browse entry headers. A quoted name with no folder is the bundle's own.
+# System Settings has no core/ or sys/ (system-settings R16): its files name
+# standard headers, their own files and the public API, and its tests name
+# anything but core/, sys/ and main.cc, app_denied taking those out.
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local browse='"browse/(core/(browser|listing|files_ports)|folder_view)\.h"'
   local folders='"browse/sys/folders\.h"'
   local browse_core='"browse/core/(browser|listing|files_ports)\.h"'
   case "$1" in
+    */org.solibre.system-settings/*)
+      case "$1" in
+        */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
+        *)
+          printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${toolkit}"
+          ;;
+      esac
+      ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.text-editor/core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
@@ -890,6 +901,9 @@ app_allowed() {
 app_denied() {
   local denied='"([^"]*/)?main\.(cc|h)"'
   case "$1" in
+    */org.solibre.system-settings/*)
+      denied+='|"(core|sys)/[^"/]*"'
+      ;;
     */org.solibre.files/* | tests/org.solibre.desktop/render/* | \
       */tests/org.solibre.desktop/render/*) ;;
     *) denied+='|"([^"]*/)?files_(window|main)\.h"' ;;
