@@ -98,13 +98,13 @@ seed_of() {
 }
 
 # Covers: gate-speed-3 R22, R23
-@test "the seed step is called with the weight of SOLIBRE_RUN_WEIGHT" {
+@test "the seed step, in the shared instance, is called with no weight" {
   make_master with with
 
   SOLIBRE_RUN_WEIGHT=10 run_inst 'instance::open command'
 
   [[ "${status}" -eq 0 ]]
-  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} run --run [0-9.]+ --weight 10 --kind seed ")" ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} run --run [0-9.]+ --kind seed ")" ]]
 }
 
 # Covers: two-instances R7, R9

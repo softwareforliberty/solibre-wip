@@ -387,7 +387,7 @@ track_scripts() {
 }
 
 # Covers: gate-speed-3 R22
-@test "with SOLIBRE_RUN_WEIGHT every step and every drop is called with its weight" {
+@test "with SOLIBRE_RUN_WEIGHT every step is called with its weight, and no shared call is" {
   track_scripts
   : >"${fake}/log"
 
@@ -396,13 +396,14 @@ track_scripts() {
 
   [[ "${status}" -eq 0 ]]
   [[ -n "$(logged "exec ${container} ${sandbox} run --run [0-9.]+ --weight 10 --kind plain ")" ]]
-  [[ -n "$(logged "exec .*${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --weight 10 ")" ]]
-  # No drop and no run goes without it.
-  [[ -z "$(logged "exec .*${sandbox} (run|drop) --run [0-9.]+ --[^w]")" ]]
+  # The shared instance runs master's image until this one is master's, which
+  # would refuse the option (Unattended decision D15).
+  [[ -n "$(logged "exec .*${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ -- ")" ]]
+  [[ -z "$(logged "exec .*${SHARED_CONTAINER} ${sandbox} .*--weight")" ]]
 }
 
 # Covers: gate-speed-3 R22
-@test "the disk floor's drop is called with the weight too" {
+@test "the disk floor's drop in the shared instance carries no weight" {
   # With no container of the checkout's, it runs in the shared instance's.
   rm -rf "${fake}/c/${container}"
   : >"${fake}/log"
@@ -410,7 +411,7 @@ track_scripts() {
   SOLIBRE_RUN_WEIGHT=10 run_inst 'instance::floor_df'
 
   [[ "${status}" -eq 0 ]]
-  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ --weight 10 -- df -Pk /$")" ]]
+  [[ -n "$(logged "exec ${SHARED_CONTAINER} ${sandbox} drop --run [0-9.]+ -- df -Pk /$")" ]]
 }
 
 # Covers: gate-speed-3 R22

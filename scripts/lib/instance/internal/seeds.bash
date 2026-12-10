@@ -102,7 +102,6 @@ _instance::commit_vendor() {
 _instance::seed_step() {
   local pair status=0
   local -a words=() vendor=()
-  _instance::weight_words || return 1
   mapfile -t words < <(_instance::kind_options seed)
   for pair in ${_INSTANCE_COMMIT_VENDOR[@]+"${_INSTANCE_COMMIT_VENDOR[@]}"}; do
     vendor+=(--vendor "${pair}")
@@ -112,7 +111,7 @@ _instance::seed_step() {
   _instance::item_begin "${_INSTANCE_LOG_NAME}"
   _instance::timer_open '' make _seed
   docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
-    --run "${INSTANCE_HOLD_ID}" ${_INSTANCE_WEIGHT[@]+"${_INSTANCE_WEIGHT[@]}"} \
+    --run "${INSTANCE_HOLD_ID}" \
     --kind seed --tree shared "${words[@]}" \
     ${vendor[@]+"${vendor[@]}"} -- make _seed || status=$?
   _instance::timer_close "${status}"

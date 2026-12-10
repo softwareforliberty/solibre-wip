@@ -254,7 +254,7 @@ took 155 to 817 s each.
 - **R21:** Every process an audit run starts on the host, QEMU and make
   included, but those of its timed checks (R32), runs at a niceness 10 above the one `scripts/audit` started
   with, at most 19 (D5).
-- **R22:** The cgroup of every run an audit run opens, in any instance, has
+- **R22:** The cgroup of every run an audit run opens in a checkout's instance (D15) has
   a CPU weight of 10, which the run's steps share, but while a timed check
   runs (R32); the run of its nested `scripts/check --all` is one of them.
   Every other run's cgroup keeps the default, 100, so a gate's step and an
@@ -399,6 +399,14 @@ otherwise, against the baseline where it names it.
   folders; run them
   at the audit's lower priority like every other check, which lets other
   work's contention fail them on time (flaky timing failures).
+- Unattended decision (D15): the instance passes a weight to a checkout's
+  container only, never to the shared container's `drop` or `run`. The
+  shared instance runs master's image until this task's is master's, and
+  that image's setup refuses `--weight` (status 125), which would fail a
+  seed step or a store write in an audit's own run. So R22's weight is
+  that of a checkout's runs, steps and drops; the shared container's short
+  calls keep the default. Not chosen: passing it once the shared image
+  accepts it, which needs a probe of the container's setup on every call.
 - Unattended decision (D14): each audit records every program's inputs
   before its lookup, keeping no list (R27). Not chosen: record after
   mutating and keep the list as a store entry keyed on the built program
@@ -446,3 +454,4 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-10 | Constraints | Cites ADR 0006 alone for the store's add-only rule, no longer ADR 0004 | project-docs-reviewer 1 (design-1): ADR 0004 is superseded by 0006 |
+| 2026-12-10 | R22, D15 | The weight is passed to a checkout's container only, not to the shared container's calls | spec-reviewer 1: the shared instance runs master's image, which refuses `--weight` |

@@ -420,10 +420,8 @@ _instance::floor_df() {
   fi
   [[ "$(_instance::container_state "${SHARED_CONTAINER}")" == true* ]] \
     || return 3
-  _instance::weight_words || return 1
   docker exec "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" drop \
-    --run "${INSTANCE_RUN}" ${_INSTANCE_WEIGHT[@]+"${_INSTANCE_WEIGHT[@]}"} \
-    -- df -Pk / || status=$?
+    --run "${INSTANCE_RUN}" -- df -Pk / || status=$?
   _instance::end_run_in "${SHARED_CONTAINER}" "${_INSTANCE_SANDBOX}" \
     "${INSTANCE_RUN}"
   return "${status}"
