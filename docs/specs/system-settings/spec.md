@@ -526,6 +526,25 @@ files:
   and `knob_radius`, the track being its fill and radius, and the `Animator`
   gains `ShownPlace` for the knob. Not chosen: drawing the knob from a second
   node, which the scene rules forbid (a switch has no children).
+- Unattended decision: the toolkit's `Environment` gains `theme`, the
+  `environment`'s right flag, which `SetVariant` reads to give `kNotPermitted`.
+  Not chosen: keeping the flag private to the application, which would hide from
+  an app whether it may offer a control.
+- Unattended decision: the core, not the widget, compares a `flipped`'s `on`
+  with the state the switch shows (R14): a `flipped` is recorded (serial and
+  `on`) and its node is told only when the state changes. Not chosen: giving
+  every flip to the widget, which would repeat the comparison in each widget
+  that takes flips.
+- Unattended decision: a `Switch` is a row holding a `Label` and a
+  switch node, as `ProgressBar` holds its boxes, and the switch node is
+  40 by 24 units in its record as well as by the worker's `auto` size. The
+  `Switch` counts as a control under a button. Not chosen: leaving the node's
+  size `auto`.
+- Unattended decision: the reference page names `Switch` in the commit that
+  adds it, since the docs check refuses the commit otherwise; entry 4.6 then
+  adds the variant calls and the how-to and explanation pages. The Makefile
+  names `switch.cc` as the subject of `test_switch`, which batch 4's Touches
+  did not list.
 
 ## Open questions
 
@@ -544,3 +563,4 @@ None.
 | 2026-12-10 | Assumptions | Three Unattended decisions of the first build batch: the config include rule matches by file name, documents and `switch.h` have tests, and the scene-rules commit names `switch` in the toolkit's switches | build batch 1, run unattended. |
 | 2026-12-10 | Assumptions | Three Unattended decisions of the second build batch: the stored variant's `OpenAt` seam and the widened `display-config-include` rule, `AwaitFirst`'s absolute deadline, and the references retaken with the card | build batch 2, run unattended. |
 | 2026-12-10 | Assumptions | Two Unattended decisions of the third build batch: the variant the app knows, and the order of the switch entries with the knob parts | build batch 3, run unattended. |
+| 2026-12-10 | Assumptions | Four Unattended decisions of the fourth build batch: `Environment::theme`, the core comparing a flip with the state shown, the `Switch`'s row and sizes, and the reference page and Makefile entries made with the `Switch` | build batch 4, run unattended. |
