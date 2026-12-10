@@ -35,6 +35,8 @@ main() {
   done
   set_names
   instance::open command || exit
+  # shellcheck disable=SC2034 # The gate's dev_obj, sourced above, reads it.
+  RUN_OPENED=1
   cxx_lint "$@"
 }
 

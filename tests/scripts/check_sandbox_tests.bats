@@ -58,7 +58,11 @@ stand_in_main() {
   # shellcheck disable=SC2329
   instance::step() { :; }
   # shellcheck disable=SC2329
-  check() { echo "check $1" >>"${BATS_TEST_TMPDIR}/calls"; }
+  check() {
+    runs_check "$1" || return 0
+    open_run
+    echo "check $1" >>"${BATS_TEST_TMPDIR}/calls"
+  }
   # shellcheck disable=SC2329
   background() { :; }
   # shellcheck disable=SC2329

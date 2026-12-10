@@ -131,6 +131,8 @@ main() {
   done
   ((any)) || return 0
   instance::open command || return
+  # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
+  RUN_OPENED=1
 
   # shfmt finds the shell files, by extension or #! line, as the gate does.
   if ((${#other_files[@]} > 0)); then

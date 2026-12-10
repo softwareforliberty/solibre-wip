@@ -13,6 +13,8 @@ setup() {
   set +u +o pipefail
   set -e
   eval "${exit_trap}"
+  # The checks below run no step, so the run needs no opening.
+  RUN_OPENED=1
 }
 
 @test "no argument is the commit's run, which runs the unit tests" {
@@ -45,7 +47,7 @@ setup() {
 @test "an unknown argument fails with the usage" {
   run read_mode --everything
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == *'usage: scripts/check [--all | --static | --only <name>]'* ]]
+  [[ "${output}" == *'usage: scripts/check [--all | --static | [--all] --only <name>]'* ]]
 }
 
 @test "two arguments fail with the usage" {
@@ -53,16 +55,51 @@ setup() {
   [[ "${status}" -eq 2 ]]
 }
 
-@test "--only runs as --all would, but only the check named" {
+# Covers: gate-speed-3 R5, R6
+@test "--only keeps the mode it was given with: the commit's, or --all's in either order" {
   read_mode --only 'shell lint'
+  [[ "${GATE_MODE}" == commit ]]
+  [[ "${ONLY_CHECK}" == 'shell lint' ]]
+  read_mode --all --only 'shell lint'
   [[ "${GATE_MODE}" == all ]]
   [[ "${ONLY_CHECK}" == 'shell lint' ]]
+  read_mode --only 'shell lint' --all
+  [[ "${GATE_MODE}" == all ]]
+  [[ "${ONLY_CHECK}" == 'shell lint' ]]
+}
+
+# Covers: gate-speed-3 R5
+@test "every other form fails with the usage, naming no check" {
+  local -a forms=('--static --only x' '--only x --static' '--only x --only y'
+    '--all --all' '--only --all' '--all --only' '--only ""' '--all --only ""'
+    '--only x y' '--all --only x y')
+  local form
+  for form in "${forms[@]}"; do
+    eval "set -- ${form}"
+    run read_mode "$@"
+    [[ "${status}" -eq 2 ]] || {
+      echo "accepted: ${form}"
+      return 1
+    }
+    [[ "${output}" == 'usage: scripts/check [--all | --static | [--all] --only <name>]' ]]
+  done
+}
+
+# Covers: gate-speed-3 R5
+@test "wants is true for every check without --only, and for the one named with it" {
+  read_mode
+  wants 'shell lint'
+  read_mode --only 'shell lint'
+  wants 'shell lint'
+  run wants 'shell format'
+  [[ "${status}" -ne 0 ]]
+  [[ -z "${ONLY_RAN}" ]]
 }
 
 @test "--only with no name, an empty one or more fails with the usage" {
   run read_mode --only
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == *'usage: scripts/check [--all | --static | --only <name>]'* ]]
+  [[ "${output}" == *'usage: scripts/check [--all | --static | [--all] --only <name>]'* ]]
   run read_mode --only ''
   [[ "${status}" -eq 2 ]]
   run read_mode --only a b
@@ -114,24 +151,44 @@ setup() {
   grep -q 'ok: two' "${BATS_TEST_TMPDIR}/out"
 }
 
-# Covers: two-instances R5, R12
-@test "a run opens the checkout's instance once, after the disk floor and the copy's times" {
+# Covers: two-instances R5, R12; gate-speed-3 R10
+@test "a run opens the checkout's instance once, after the disk floor and the copy's times, before its first step" {
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  RUN_OPENED=''
   # shellcheck disable=SC2329 # main calls these.
   disk_floor() { echo disk_floor >>"${BATS_TEST_TMPDIR}/calls"; }
   # shellcheck disable=SC2329
   take_checkout_times() { echo take_checkout_times >>"${BATS_TEST_TMPDIR}/calls"; }
   # shellcheck disable=SC2329
   instance::open() { echo "open $*" >>"${BATS_TEST_TMPDIR}/calls"; }
-  # shellcheck disable=SC2329 # The listing of shell files is a step.
-  instance::step() { :; }
-  run main --only 'no such check'
-  [[ "${status}" -eq 2 ]]
+  # shellcheck disable=SC2329
+  instance::step() { echo step >>"${BATS_TEST_TMPDIR}/calls"; }
+  run main --only 'make lint'
+  [[ "${status}" -eq 0 ]]
   [[ "$(cat "${BATS_TEST_TMPDIR}/calls")" == 'disk_floor
 take_checkout_times
-open run' ]]
+open run
+step' ]]
+}
+
+# Covers: gate-speed-3 R10
+@test "a step before the run is opened fails, in every mode, saying so" {
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  RUN_OPENED=''
+  # shellcheck disable=SC2329
+  instance::step() { echo step >>"${BATS_TEST_TMPDIR}/steps"; }
+  run dev true
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == 'gate: a step ran before the run was opened' ]]
+  run dev_obj true
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == 'gate: a step ran before the run was opened' ]]
+  [[ ! -e "${BATS_TEST_TMPDIR}/steps" ]]
 }
 
 @test "a run that cannot open its instance ends there, with its status" {
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  RUN_OPENED=''
   # shellcheck disable=SC2329 # main calls these.
   disk_floor() { :; }
   # shellcheck disable=SC2329
@@ -140,7 +197,7 @@ open run' ]]
   instance::open() { return 7; }
   # shellcheck disable=SC2329
   instance::step() { echo step >>"${BATS_TEST_TMPDIR}/steps"; }
-  run main --all
+  run main --only 'make lint'
   [[ "${status}" -eq 7 ]]
   [[ ! -e "${BATS_TEST_TMPDIR}/steps" ]]
 }

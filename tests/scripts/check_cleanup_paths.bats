@@ -24,6 +24,7 @@ run_sourcing() {
 set -euo pipefail
 cd "${repo}"
 source "$1"
+RUN_OPENED=1
 printf '%s' "\${CLEANUP_DIR}" >"${work}/dir"
 check 'a check' true
 background 'a background check' true

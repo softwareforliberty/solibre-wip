@@ -6,23 +6,24 @@
 # then the architecture's boundary rules and the tests.
 #
 # The tools run as steps in the checkout's instance, which this script opens
-# first: it builds the image of the Dockerfile being committed (a no-op when
+# before its first step (open_run): it builds the image of the Dockerfile being committed (a no-op when
 # the cache is warm) and makes sure the checkout's container runs it, so the
 # tools match the Dockerfile. Each check is a step, a docker exec, never a
 # container of its own (two-instances R5).
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
 #
-# Usage: scripts/check [--all | --static | --only <name>]
+# Usage: scripts/check [--all | --static | [--all] --only <name>]
 #
 # With no argument, the commit gate's run, the checks take only what the
 # change could affect; --all runs every check on every file, as vibes does at
 # the end of each batch; --static, as the gate runs for a commit of documents
 # only (gate-speed R1), runs the checks and the static bats files of
 # STATIC_BATS, the quick ones that most often failed a commit, but no unit
-# test (gate-speed-2 R2); --only <name> runs only the check of that name, as
-# vibes' rules-bite proves a boundary rule with. It exits 2 when no check
-# has the name.
+# test (gate-speed-2 R2); --only <name> runs only the check of that name, on
+# the files the mode gives it, as vibes' rules-bite proves a boundary rule
+# with (gate-speed-3 R5 to R11). It opens the checkout's instance only when
+# that check needs a step, and exits 2 when no check has the name.
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
@@ -211,26 +212,39 @@ GATE_MODE=commit
 # With --only, the one check to run, and whether it ran.
 ONLY_CHECK=''
 ONLY_RAN=''
+# Set once open_run has opened the run, whose steps need it (R10).
+RUN_OPENED=''
 
-# Sets the run's mode from the arguments, or prints the usage and fails.
-# --only runs as --all, so that any check, the slow tests too, can be the one
-# named.
+# Sets the run's mode and the check named from the arguments, or prints the
+# usage and fails with status 2. The forms are none, --all, --static,
+# --only <name>, and --all and --only <name> in either order (R5): --only
+# keeps the mode it was given with.
 # Globals:
 #   GATE_MODE, ONLY_CHECK, ONLY_RAN (set)
 read_mode() {
+  GATE_MODE=commit
   ONLY_CHECK=''
   ONLY_RAN=''
   case "$#:${1:-}" in
-    0:) GATE_MODE=commit ;;
+    0:) ;;
     1:--all) GATE_MODE=all ;;
     1:--static) GATE_MODE=static ;;
-    2:--only)
-      if [[ -z "$2" ]]; then
+    2:--only) read_only_name "$2" || return ;;
+    3:--only)
+      [[ "$3" == --all ]] || {
         read_mode_usage
         return
-      fi
+      }
+      read_only_name "$2" || return
       GATE_MODE=all
-      ONLY_CHECK="$2"
+      ;;
+    3:--all)
+      [[ "$2" == --only ]] || {
+        read_mode_usage
+        return
+      }
+      read_only_name "$3" || return
+      GATE_MODE=all
       ;;
     *)
       read_mode_usage
@@ -239,10 +253,32 @@ read_mode() {
   esac
 }
 
+# Sets the check --only names, or prints the usage and fails when the name is
+# empty or is one of the options.
+# Arguments:
+#   The name.
+# Globals:
+#   ONLY_CHECK (set)
+read_only_name() {
+  if [[ -z "$1" || "$1" == --all || "$1" == --static || "$1" == --only ]]; then
+    read_mode_usage
+    return
+  fi
+  ONLY_CHECK="$1"
+}
+
 # Prints the usage and fails with status 2.
 read_mode_usage() {
-  printf 'usage: scripts/check [--all | --static | --only <name>]\n' >&2
+  printf 'usage: scripts/check [--all | --static | [--all] --only <name>]\n' >&2
   return 2
+}
+
+# Succeeds when no --only was given or it names the check: the guard of the
+# work only that check needs. It marks nothing as run.
+# Globals:
+#   ONLY_CHECK
+wants() {
+  [[ -z "${ONLY_CHECK}" || "$1" == "${ONLY_CHECK}" ]]
 }
 
 # Succeeds when this run runs the check named: every check does, or with
@@ -250,13 +286,12 @@ read_mode_usage() {
 # Globals:
 #   ONLY_CHECK, ONLY_RAN (set)
 runs_check() {
-  [[ -n "${ONLY_CHECK}" ]] || return 0
-  [[ "$1" == "${ONLY_CHECK}" ]] || return 1
-  ONLY_RAN=1
+  wants "$1" || return 1
+  [[ -z "${ONLY_CHECK}" ]] || ONLY_RAN=1
 }
 
 # With --only, fails with status 2 when no check had the name, which tells
-# vibes' rules-bite to run every check instead.
+# vibes' rules-bite to run every check instead (R8).
 # Globals:
 #   ONLY_CHECK, ONLY_RAN
 only_check_ran() {
@@ -408,7 +443,8 @@ select_bats() {
       all) printf '%s\n' "${file}" ;;
       *)
         if [[ " ${HEAVY_BATS[*]} " == *" ${file} "* ]]; then
-          printf 'skipped: %s, which only a full run runs\n' "${file}" >&2
+          ! wants 'shell tests' \
+            || printf 'skipped: %s, which only a full run runs\n' "${file}" >&2
         else
           printf '%s\n' "${file}"
         fi
@@ -427,8 +463,16 @@ readonly BACKGROUND_DIR="${CLEANUP_DIR}"
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
 # keeps its seconds in step_seconds. With --only, it runs only the check
-# named.
+# named. It opens the run first, when none is open.
 check() {
+  runs_check "$1" || return 0
+  open_run
+  step::run "$@" || failed+=("$1")
+}
+
+# Runs a check that needs no container, as check does but never opening the
+# run, so --only of it touches no Docker (R9).
+host_check() {
   runs_check "$1" || return 0
   step::run "$@" || failed+=("$1")
 }
@@ -445,6 +489,7 @@ background_pids=()
 background() {
   local name="$1" output started="${SECONDS}" status=0
   runs_check "${name}" || return 0
+  open_run
   shift
   step::start "${name}"
   (
@@ -490,16 +535,18 @@ finish_background() {
 #   CHECKOUT_SUFFIX (set, read-only);
 #   VIBES_GATE_CHECKOUT (optional)
 set_names() {
-  local suffix root
+  local suffix context root kind
   # shellcheck disable=SC2016 # The inner shell expands $1.
-  root="$(
+  context="$(
     env INSTANCE_SCRIPTS=scripts sh -c \
-      '. scripts/instance-name.sh && instance_context "$1"' sh "${PWD}" \
-      | sed -n 1p
+      '. scripts/instance-name.sh && instance_context "$1"' sh "${PWD}"
   )"
+  root="$(sed -n 1p <<<"${context}")"
+  kind="$(sed -n 3p <<<"${context}")"
   [[ -n "${root}" ]] || return 1
   suffix="$(sh scripts/checkout-suffix.sh "${root}")" || return
   declare -gr CHECKOUT_SUFFIX="${suffix}"
+  declare -gr CHECKOUT_KIND="${kind}"
 }
 
 # Prints a job for each of the bats files given, or for each shard of one in
@@ -550,10 +597,45 @@ disk_floor() {
   sh "${SCRIPTS_DIR}/disk-floor.sh"
 }
 
+# Fails, saying so, when no step may run yet: a step that skips open_run is a
+# bug in every mode, not only under --only (R10).
+# Globals:
+#   RUN_OPENED
+run_is_open() {
+  [[ -n "${RUN_OPENED}" ]] && return 0
+  printf 'gate: a step ran before the run was opened\n' >&2
+  return 1
+}
+
+# Opens the run once, in main's shell, before the first step of any kind: the
+# disk floor, the copy's times, the checkout's instance, and the shared one
+# when the sandbox check runs (R10). It exits as main does on a failure, so
+# the run and its cleanup stay this shell's.
+# Globals:
+#   RUN_OPENED (set)
+open_run() {
+  [[ -z "${RUN_OPENED}" ]] || return 0
+  disk_floor || exit
+  # The copy's times are taken before the instance streams its files in
+  # (flow 5).
+  take_checkout_times
+  # The checkout's instance runs the image of the tree's inputs, and its
+  # close, registered with the cleanup library, ends the run's steps on every
+  # way out.
+  instance::open run || exit
+  # The sandbox check starts tests in the shared container too, which a run
+  # of a checkout that already has its instance may not have opened.
+  if runs_sandbox_tests; then
+    instance::open shared || exit
+  fi
+  RUN_OPENED=1
+}
+
 # Runs a command in the build image, offline, with the repository at /os: a
 # plain step of the run, with a /tmp and a root of its own, so nothing one
 # command leaves behind reaches the next (R8).
 dev() {
+  run_is_open || return
   instance::step plain -- "$@"
 }
 
@@ -565,6 +647,7 @@ dev() {
 # network namespace), as the uevent test does. The store's cap
 # (SOLIBRE_STORE_CAP_GB) goes into the step when it is set.
 dev_obj() {
+  run_is_open || return
   local cap=()
   mapfile -t cap < <(store_cap_option)
   instance::step obj ${cap[@]+"${cap[@]}"} -- "$@"
@@ -688,14 +771,17 @@ sandbox_tests() {
     SOLIBRE_SHARED_CONTAINER="${SHARED_CONTAINER}" bats tests/host
 }
 
-# Succeeds when this run runs the sandbox check: a full run, which is also what
-# check-all and the audit run, or --only naming it. The commit's run and the
-# static run never do.
+# Succeeds when this run runs the sandbox check: a full run without --only,
+# which is also what check-all and the audit run, or --only naming it, with or
+# without --all (R7). The commit's run and the static run never do.
 # Globals:
 #   GATE_MODE, ONLY_CHECK
 runs_sandbox_tests() {
-  [[ "${GATE_MODE}" == all ]] || return 1
-  [[ -z "${ONLY_CHECK}" || "${ONLY_CHECK}" == sandbox ]]
+  if [[ -n "${ONLY_CHECK}" ]]; then
+    [[ "${ONLY_CHECK}" == sandbox ]]
+  else
+    [[ "${GATE_MODE}" == all ]]
+  fi
 }
 
 # Runs the Dockerfile's build checks, through the image builder, which makes no
@@ -949,6 +1035,21 @@ cxx_lint() {
   return "${status}"
 }
 
+# Prints 1 when a lint takes a remembered clean result, and 0 when it analyses
+# every source: a full run does, except in a child worktree of check-all or
+# the audit, whose parent just ran the same tree (R16). The key and the cache
+# are as before, so a key found clean anywhere counts (R17).
+# Globals:
+#   GATE_MODE, CHECKOUT_KIND
+tidy_read() {
+  if [[ "${GATE_MODE}" == all && "${CHECKOUT_KIND:-}" != audit &&
+    "${CHECKOUT_KIND:-}" != check-all ]]; then
+    printf '0\n'
+  else
+    printf '1\n'
+  fi
+}
+
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
 # clang-tidy per file, as many at once as the container has processors, each
@@ -967,8 +1068,8 @@ cxx_lint_group() {
   # shellcheck disable=SC2016 # The container's shell expands these.
   local -r tidy_all='printf "%s\n" ${SOURCES} |
     xargs -P "$(nproc)" -I{} sh scripts/tidy-cached.sh {} "$@"'
-  local read=1
-  [[ "${GATE_MODE}" != all ]] || read=0
+  local read
+  read="$(tidy_read)"
   # tidy_used is cxx_lint's: the full lint's running list, or empty.
   dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
     TIDY_READ="${read}" TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
@@ -1043,65 +1144,65 @@ boundary_rules() {
   local log_entry_files cpu_files pass_files inputs_files inputs_core_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
-  check 'only Instance creates or starts a container or volume' \
+  host_check 'only Instance creates or starts a container or volume' \
     scripts/check-lines.sh docker-create "${docker_files[@]}"
-  check 'only Instance and the image builder call docker' \
+  host_check 'only Instance and the image builder call docker' \
     scripts/check-lines.sh docker-call "${docker_files[@]}"
   mapfile -t exec_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!docker/step-sandbox/*')
-  check 'only Instance execs into a container' \
+  host_check 'only Instance execs into a container' \
     scripts/check-lines.sh docker-exec "${exec_files[@]}"
   mapfile -t shared_files < <(files 'scripts/lib/instance/internal/*')
-  check 'a shared exec runs the sandbox' \
+  host_check 'a shared exec runs the sandbox' \
     scripts/check-lines.sh shared-drop "${shared_files[@]}"
   mapfile -t entry_files < <(files Makefile 'scripts/*' 'docker/*' 'tests/*' \
     ':!scripts/lib/instance/*' ':!scripts/breaches/*' \
     ':!scripts/check-lines.sh' ':!tests/scripts/check_lines.bats' \
     ':!scripts/check') # The gate's rules name Instance's folders.
-  check 'only instance.bash and scripts/instance enter Instance' \
+  host_check 'only instance.bash and scripts/instance enter Instance' \
     scripts/check-lines.sh instance-entry "${entry_files[@]}"
   mapfile -t host_files < <(files 'tests/host/*.bats')
-  check 'host tests run only docker, bats and builtins' \
+  host_check 'host tests run only docker, bats and builtins' \
     scripts/check-lines.sh host-tests "${host_files[@]}"
   mapfile -t image_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
-  check 'only the image builder exports a root filesystem' \
+  host_check 'only the image builder exports a root filesystem' \
     scripts/check-lines.sh rootfs-export "${image_files[@]}"
-  check 'only the capabilities and the sandbox grant the mount capability' \
+  host_check 'only the capabilities and the sandbox grant the mount capability' \
     scripts/check-lines.sh sandbox-privilege "${image_files[@]}"
   mapfile -t writer_files < <(files Makefile 'scripts/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
-  check 'only Instance lets a command write the seeds' \
+  host_check 'only Instance lets a command write the seeds' \
     scripts/check-lines.sh store-writer "${writer_files[@]}"
   mapfile -t fuzz_run_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
     ':!tests/scripts/check_lines.bats')
-  check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
+  host_check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
     scripts/check-lines.sh fuzz-run "${fuzz_run_files[@]}"
   # The gate's own file spells the runner's paths to find them.
   mapfile -t fuzz_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
     ':!tests/scripts/check_lines.bats')
-  check 'only the fuzz runner package is its entry point' \
+  host_check 'only the fuzz runner package is its entry point' \
     scripts/check-lines.sh fuzz-entry "${fuzz_entry_files[@]}"
   mapfile -t fuzz_core_files < <(files 'tools/fuzz*/core.py')
-  check 'the fuzz runner core imports only pure modules' \
+  host_check 'the fuzz runner core imports only pure modules' \
     scripts/check-lines.sh fuzz-core-pure "${fuzz_core_files[@]}"
   mapfile -t fuzz_check_files < <(files 'tools/fuzz*/check.py')
-  check 'the fuzz runner check imports only pure modules and its core' \
+  host_check 'the fuzz runner check imports only pure modules and its core' \
     scripts/check-lines.sh fuzz-check-pure "${fuzz_check_files[@]}"
-  check 'only the Step sandbox spells the step log' \
+  host_check 'only the Step sandbox spells the step log' \
     scripts/check-lines.sh step-log-file "${docker_files[@]}"
-  check 'only the time line libraries and the Step sandbox print a time line' \
+  host_check 'only the time line libraries and the Step sandbox print a time line' \
     scripts/check-lines.sh time-line-format "${docker_files[@]}"
   # The gate's own file spells the summariser's program to find it.
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!tests/scripts/check_lines.bats')
-  check 'only scripts/step-log runs the summariser' \
+  host_check 'only scripts/step-log runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
   # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
   # scripts/full-run-pass.sh spells the pass's tag, only the audit and the
@@ -1110,33 +1211,33 @@ boundary_rules() {
   mapfile -t cpu_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!docker/step-sandbox/*')
-  check 'only the Step sandbox writes a cgroup CPU weight' \
+  host_check 'only the Step sandbox writes a cgroup CPU weight' \
     scripts/check-lines.sh cpu-weight "${cpu_files[@]}"
   mapfile -t pass_files < <(files Makefile 'scripts/*' 'tools/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!scripts/full-run-pass.sh')
-  check 'only full-run-pass.sh spells the full-run pass tag' \
+  host_check 'only full-run-pass.sh spells the full-run pass tag' \
     scripts/check-lines.sh pass-tag "${pass_files[@]}"
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!tools/inputtrace/*' ':!scripts/audit' ':!scripts/check' \
     ':!tests/scripts/inputtrace.bats' ':!tests/scripts/check_lines.bats')
-  check 'only the audit and the recorder run the inputs recorder' \
+  host_check 'only the audit and the recorder run the inputs recorder' \
     scripts/check-lines.sh inputs-entry "${inputs_files[@]}"
   mapfile -t inputs_core_files < <(files 'tools/inputtrace/inputs.py')
-  check 'the inputs recorder core imports only pure modules' \
+  host_check 'the inputs recorder core imports only pure modules' \
     scripts/check-lines.sh inputs-core-pure "${inputs_core_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
     ':!tests/scripts/check_lines.bats')
-  check 'only instance-name.sh spells the project name' \
+  host_check 'only instance-name.sh spells the project name' \
     scripts/check-lines.sh docker-name "${name_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile README.md 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
     ':!tests/scripts/check_lines.bats')
-  check 'no file spells the old names' \
+  host_check 'no file spells the old names' \
     scripts/check-lines.sh old-names "${name_files[@]}"
 }
 
@@ -1144,19 +1245,7 @@ main() {
   read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
   set_names
-  disk_floor || exit
-  # The copy's times are taken before the instance streams its files in
-  # (flow 5).
-  take_checkout_times
-  # The run: the checkout's instance runs the image of the tree's inputs, and
-  # its close, registered with the cleanup library, ends the run's steps on
-  # every way out.
-  instance::open run || exit
-  # The sandbox check starts tests in the shared container too, which a run
-  # of a checkout that already has its instance may not have opened.
-  if runs_sandbox_tests; then
-    instance::open shared || exit
-  fi
+  # The run opens lazily, before the first step (open_run).
   # Every run lints every C++ host source, so its clean keys are its
   # checkout's whole list (shared-tidy-cache R2).
   TIDY_OWNER="$(tidy_owner)"
@@ -1329,12 +1418,18 @@ main() {
   check 'dockerfile security' \
     dev trivy config --quiet --skip-check-update .
   # shfmt with no files reads standard input, so a failed listing skips both.
-  if shell_files_listed "${all_files[@]}"; then
-    check 'shell format' dev shfmt -d "${shell_files[@]}"
-    mapfile -t lint_files < <(shell_lint_files "${shell_files[@]}")
-    check 'shell lint' shell_lint "${lint_files[@]}"
-  else
-    failed+=('shell files')
+  # The listing is a step outside any check: only the shell checks list.
+  if wants 'shell format' || wants 'shell lint'; then
+    open_run
+    if shell_files_listed "${all_files[@]}"; then
+      check 'shell format' dev shfmt -d "${shell_files[@]}"
+      mapfile -t lint_files < <(shell_lint_files "${shell_files[@]}")
+      check 'shell lint' shell_lint "${lint_files[@]}"
+    else
+      # The shell checks were named, and failed with their listing.
+      ONLY_RAN="${ONLY_CHECK:+1}"
+      failed+=('shell files')
+    fi
   fi
   check 'make lint' dev checkmake Makefile
   check 'make warnings' make_warnings
@@ -1361,131 +1456,131 @@ main() {
     check 'toml format' dev taplo fmt --check "${toml_files[@]}"
     check 'toml lint' dev taplo lint "${toml_files[@]}"
   fi
-  check 'bundle ids' bundle_ids
-  check 'app manifests' scripts/check-app-manifests.sh "${manifest_files[@]}"
-  check 'helper sizes' helper_sizes
-  check 'core includes' core_includes "${core_files[@]}"
-  check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"
+  host_check 'bundle ids' bundle_ids
+  host_check 'app manifests' scripts/check-app-manifests.sh "${manifest_files[@]}"
+  host_check 'helper sizes' helper_sizes
+  host_check 'core includes' core_includes "${core_files[@]}"
+  host_check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"
   mapfile -t block_files < <(files 'src/org.solibre.init/*' \
     'tests/org.solibre.init/fakes/*' ':!src/org.solibre.init/sys/blockdev.c')
-  check 'class/block only in blockdev.c' \
+  host_check 'class/block only in blockdev.c' \
     scripts/check-lines.sh class-block "${block_files[@]}"
-  check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
+  host_check 'r12 recipe privileges' scripts/check-lines.sh r12 Makefile
   mapfile -t cleanup_files < <(files Makefile 'scripts/*' 'tools/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
-  check 'only cleanup.sh sets a trap' \
+  host_check 'only cleanup.sh sets a trap' \
     scripts/check-lines.sh cleanup-trap "${cleanup_files[@]}"
-  check 'only build-image.sh builds an image with a tag' \
+  host_check 'only build-image.sh builds an image with a tag' \
     scripts/check-lines.sh image-build-tag "${cleanup_files[@]}"
-  check 'only tools/store writes the store' \
+  host_check 'only tools/store writes the store' \
     scripts/check-lines.sh store-writes "${cleanup_files[@]}"
-  check 'only the store package is its entry point' \
+  host_check 'only the store package is its entry point' \
     scripts/check-lines.sh store-entry "${cleanup_files[@]}"
   mapfile -t vendor_name_files < <(files Makefile 'scripts/*' 'tools/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
-  check 'no file spells a vendor folder mount' \
+  host_check 'no file spells a vendor folder mount' \
     scripts/check-lines.sh vendor-folder-name "${vendor_name_files[@]}"
   boundary_rules
   # The glob, not the path: store-entry lets no other line spell the store's
   # folder.
   mapfile -t key_files < <(files 'tools/*/key.py')
-  check 'the key module imports only pure modules' \
+  host_check 'the key module imports only pure modules' \
     scripts/check-lines.sh store-key-pure "${key_files[@]}"
-  check 'get.sh only names a release' scripts/check-lines.sh fetch \
+  host_check 'get.sh only names a release' scripts/check-lines.sh fetch \
     "${get_files[@]}"
-  check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \
+  host_check 'only pid1.c signals, reboots or quiets' scripts/check-lines.sh pid1-only \
     "${edge_files[@]}"
-  check 'sandbox arch tests only in sandbox.h and arch.h' \
+  host_check 'sandbox arch tests only in sandbox.h and arch.h' \
     scripts/check-lines.sh arch-test "${arch_files[@]}"
-  check 'sandbox includes' scripts/check-lines.sh nested-include \
+  host_check 'sandbox includes' scripts/check-lines.sh nested-include \
     "${sandbox_files[@]}"
-  check 'sandbox core includes no edge' scripts/check-lines.sh sys-include \
+  host_check 'sandbox core includes no edge' scripts/check-lines.sh sys-include \
     "${sandbox_core_files[@]}" "${udev_core_files[@]}" "${gui_core_files[@]}" \
     "${sys_dependants[@]}"
-  check 'c++ cores include standard headers only' \
+  host_check 'c++ cores include standard headers only' \
     scripts/check-lines.sh cxx-core-include "${cxx_core_files[@]}"
-  check 'helper cores include standard, shared and own headers only' \
+  host_check 'helper cores include standard, shared and own headers only' \
     scripts/check-lines.sh helper-core-include "${helper_core_files[@]}"
-  check 'program cores include standard and protocol headers only' \
+  host_check 'program cores include standard and protocol headers only' \
     scripts/check-lines.sh program-core-include "${program_core_files[@]}"
-  check 'renderer includes drawing and standard headers only' \
+  host_check 'renderer includes drawing and standard headers only' \
     scripts/check-lines.sh render-pure-include "${render_files[@]}"
-  check 'no layer includes the renderer from beside or below' \
+  host_check 'no layer includes the renderer from beside or below' \
     scripts/check-lines.sh render-layer-include "${render_dependants[@]}"
-  check 'no layer includes the text layer from beside or below' \
+  host_check 'no layer includes the text layer from beside or below' \
     scripts/check-lines.sh text-include "${text_dependants[@]}"
-  check 'no layer includes the device libraries from beside or below' \
+  host_check 'no layer includes the device libraries from beside or below' \
     scripts/check-lines.sh devices-include "${devices_dependants[@]}"
-  check 'device helper includes stay in its folder' \
+  host_check 'device helper includes stay in its folder' \
     scripts/check-lines.sh device-helper-escape "${device_files[@]}"
-  check 'process helper includes stay in its folder' \
+  host_check 'process helper includes stay in its folder' \
     scripts/check-lines.sh process-helper-escape "${process_files[@]}"
-  check 'helper-common includes stay in its folder' \
+  host_check 'helper-common includes stay in its folder' \
     scripts/check-lines.sh helper-common-escape "${common_files[@]}"
-  check 'the device helper never names the process helper' \
+  host_check 'the device helper never names the process helper' \
     scripts/check-lines.sh device-helper-neighbour "${device_files[@]}"
-  check 'the process helper never names the device helper' \
+  host_check 'the process helper never names the device helper' \
     scripts/check-lines.sh process-helper-neighbour "${process_files[@]}"
-  check 'the process helper reads no manifest' \
+  host_check 'the process helper reads no manifest' \
     scripts/check-lines.sh helper-no-kdl "${process_files[@]}"
-  check 'display core includes stay in its folder' \
+  host_check 'display core includes stay in its folder' \
     scripts/check-lines.sh display-escape "${display_files[@]}"
-  check 'worker includes stay in its folder' \
+  host_check 'worker includes stay in its folder' \
     scripts/check-lines.sh worker-escape "${worker_files[@]}"
-  check 'test client includes stay in its folder' \
+  host_check 'test client includes stay in its folder' \
     scripts/check-lines.sh client-escape "${client_files[@]}"
   protocol_files=("${device_files[@]}" "${process_files[@]}"
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
     "${files_app_files[@]}" "${text_editor_files[@]}")
-  check 'each program names only its own interfaces' \
+  host_check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
-  check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
+  host_check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
     scripts/check-lines.sh sandbox-include "${sandbox_files_of_display[@]}"
-  check 'config file layer includes standard headers and core only' \
+  host_check 'config file layer includes standard headers and core only' \
     scripts/check-lines.sh config-file-include "${config_file_files[@]}"
-  check 'config server core includes standard headers, core and file only' \
+  host_check 'config server core includes standard headers, core and file only' \
     scripts/check-lines.sh config-server-core-include \
     "${config_server_core_files[@]}"
-  check 'config.h includes only standard headers and the vocabulary' \
+  host_check 'config.h includes only standard headers and the vocabulary' \
     scripts/check-lines.sh config-public-include "${config_header[@]}"
-  check 'config client includes stay on its side' \
+  host_check 'config client includes stay on its side' \
     scripts/check-lines.sh config-client-escape "${config_client_files[@]}"
-  check 'config registry knows no wire' \
+  host_check 'config registry knows no wire' \
     scripts/check-lines.sh config-registry-wire "${config_registry_files[@]}"
-  check 'config server includes stay on its side' \
+  host_check 'config server includes stay on its side' \
     scripts/check-lines.sh config-server-escape "${config_server_files[@]}"
-  check 'service kit includes stay in its folder' \
+  host_check 'service kit includes stay in its folder' \
     scripts/check-lines.sh kit-escape "${kit_files[@]}"
-  check 'scene rules include standard headers and the app interface only' \
+  host_check 'scene rules include standard headers and the app interface only' \
     scripts/check-lines.sh scene-include "${scene_files[@]}"
-  check 'only the worker'"'"'s Unicode edge includes the Unicode libraries' \
+  host_check 'only the worker'"'"'s Unicode edge includes the Unicode libraries' \
     scripts/check-lines.sh unicode-include "${unicode_files[@]}"
-  check 'toolkit public headers are self-contained' \
+  host_check 'toolkit public headers are self-contained' \
     scripts/check-lines.sh toolkit-public-include "${toolkit_public_files[@]}"
-  check 'toolkit layers include only what their layer allows' \
+  host_check 'toolkit layers include only what their layer allows' \
     scripts/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
-  check 'the apps use only the public toolkit API' \
+  host_check 'the apps use only the public toolkit API' \
     scripts/check-lines.sh app-include "${app_files[@]}"
-  check 'the toolkit and the apps include no Wayland, X11 or xcb header' \
+  host_check 'the toolkit and the apps include no Wayland, X11 or xcb header' \
     scripts/check-lines.sh no-foreign-display "${foreign_files[@]}"
   check 'config compile-fail cases' dev_obj make -s _compile-fail
-  check 'config server opens nothing by path' \
+  host_check 'config server opens nothing by path' \
     scripts/check-lines.sh config-path-io "${config_server_files[@]}"
-  check 'the config library holds no KDL' \
+  host_check 'the config library holds no KDL' \
     scripts/check-lines.sh config-lib-kdl "${config_lib_folders[@]}"
-  check 'the config library writes no file' \
+  host_check 'the config library writes no file' \
     scripts/check-lines.sh config-client-files "${config_lib_folders[@]}" \
     "${config_file_files[@]}" "${config_header[@]}"
-  check 'c++ system headers only in sys' \
+  host_check 'c++ system headers only in sys' \
     scripts/check-lines.sh cxx-system-include "${cxx_edge_files[@]}"
-  check 'libudev core and sys include no device layer' \
+  host_check 'libudev core and sys include no device layer' \
     scripts/check-lines.sh device-include "${udev_core_files[@]}" \
     "${udev_edge_files[@]}"
-  check 'libudev lower layers include no api layer' \
+  host_check 'libudev lower layers include no api layer' \
     scripts/check-lines.sh api-include "${udev_core_files[@]}" \
     "${udev_edge_files[@]}" "${udev_device_files[@]}"
-  check 'libudev opens nothing by path' scripts/check-lines.sh udev-path-io \
+  host_check 'libudev opens nothing by path' scripts/check-lines.sh udev-path-io \
     "${udev_files[@]}"
   # shellcheck disable=SC2016 # The container's shell expands mktemp.
   check 'step imports' dev_obj sh -c 'make -s _step-imports TESTDIR="$(mktemp -d)"'
@@ -1497,8 +1592,8 @@ main() {
     check 'sandbox' sandbox_tests
   fi
   finish_background
-  step::print_slowest
   only_check_ran || exit
+  step::print_slowest
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2

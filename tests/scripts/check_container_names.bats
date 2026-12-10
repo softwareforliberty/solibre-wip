@@ -17,6 +17,8 @@ setup() {
   # shellcheck disable=SC2329 # The gate's functions call it.
   instance::step() { printf 'step %s\n' "$*"; }
   unset SOLIBRE_STORE_CAP_GB
+  # shellcheck disable=SC2034 # The gate's steps read it.
+  RUN_OPENED=1
 }
 
 @test "dev runs its command as a plain step" {

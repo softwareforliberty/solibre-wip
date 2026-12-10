@@ -95,6 +95,8 @@ main() {
   set_names
   disk_floor || exit
   instance::open command || exit
+  # shellcheck disable=SC2034 # The gate's dev_obj, sourced above, reads it.
+  RUN_OPENED=1
   if (($# == 0)); then
     list_programs
     return

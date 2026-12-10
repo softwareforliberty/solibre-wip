@@ -24,11 +24,15 @@ setup() {
 }
 
 @test "dev runs its command as one plain step" {
+  # shellcheck disable=SC2034 # The gate's dev reads it.
+  RUN_OPENED=1
   dev shellcheck a.sh
   [[ "$(cat "${calls}")" == 'plain -- shellcheck a.sh' ]]
 }
 
 @test "dev keeps the command's status, and a step is one call whatever the command" {
+  # shellcheck disable=SC2034 # The gate's dev reads it.
+  RUN_OPENED=1
   STEP_STATUS=3 run dev sh -c 'exit 3'
   [[ "${status}" -eq 3 ]]
   [[ "$(wc -l <"${calls}")" -eq 1 ]]
@@ -101,7 +105,7 @@ run_main_recording() {
       return "${SHFMT_F_STATUS:-0}"
     }
   }
-  run main --only "${ONLY_CHECK:-make lint}"
+  run main --only "${ONLY_CHECK:-shell lint}"
 }
 
 # Covers: gate-speed R8

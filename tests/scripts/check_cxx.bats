@@ -16,6 +16,8 @@ setup() {
   set -e
   eval "${exit_trap}"
   use_local_tools
+  # shellcheck disable=SC2034 # The gate's steps read it.
+  RUN_OPENED=1
   work="${BATS_TEST_TMPDIR}/tree"
   mkdir -p "${work}/src/org.solibre.udev" "${work}/build/obj/settings" \
     "${work}/scripts"
@@ -241,6 +243,59 @@ CODE
   GATE_MODE=all
   run cxx_lint "${good}"
   grep -qx -e "TIDY_CACHE=${TIDY_CACHE}" "${BATS_TEST_TMPDIR}/cache"
+  grep -qx 'TIDY_READ=0' "${BATS_TEST_TMPDIR}/cache"
+}
+
+# Covers: gate-speed-3 R16
+@test "tidy_read: a full run analyses every source, but a child of check-all or the audit reads the cache" {
+  local mode kind
+  for mode in commit static; do
+    for kind in checkout gate audit check-all; do
+      GATE_MODE="${mode}" CHECKOUT_KIND="${kind}"
+      [[ "$(tidy_read)" == 1 ]] || {
+        echo "${mode} ${kind}"
+        return 1
+      }
+    done
+  done
+  GATE_MODE=all
+  for kind in checkout gate; do
+    CHECKOUT_KIND="${kind}"
+    [[ "$(tidy_read)" == 0 ]] || {
+      echo "all ${kind}"
+      return 1
+    }
+  done
+  for kind in audit check-all; do
+    CHECKOUT_KIND="${kind}"
+    [[ "$(tidy_read)" == 1 ]] || {
+      echo "all ${kind}"
+      return 1
+    }
+  done
+  CHECKOUT_KIND=''
+  [[ "$(tidy_read)" == 0 ]]
+}
+
+# Covers: gate-speed-3 R16, R17
+@test "a full run's lint in a child worktree gives its step TIDY_READ=1, and elsewhere 0" {
+  write_good
+  # shellcheck disable=SC2329 # The gate's lint calls this.
+  dev_obj() {
+    case "$1" in
+      env) printf '%s\n' "$3" "$4" >"${BATS_TEST_TMPDIR}/cache" ;;
+      *) "$@" ;;
+    esac
+  }
+  # shellcheck disable=SC2034 # The gate's functions read them.
+  GATE_MODE=all
+  CHECKOUT_KIND=check-all
+  run cxx_lint "${good}"
+  [[ "${status}" -eq 0 ]]
+  grep -qx 'TIDY_READ=1' "${BATS_TEST_TMPDIR}/cache"
+  # shellcheck disable=SC2034 # The gate's functions read it.
+  CHECKOUT_KIND=checkout
+  run cxx_lint "${good}"
   grep -qx 'TIDY_READ=0' "${BATS_TEST_TMPDIR}/cache"
 }
 

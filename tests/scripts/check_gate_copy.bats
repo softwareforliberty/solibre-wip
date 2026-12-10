@@ -130,6 +130,8 @@ stage_a() {
 @test "a build step of the gate's copy names no volume: Instance mounts the checkout's" {
   # shellcheck disable=SC2329 # dev_obj calls it.
   instance::step() { printf '%s\n' "$*"; }
+  # shellcheck disable=SC2034 # The gate's steps read it.
+  RUN_OPENED=1
   cd "${copy}"
   VIBES_GATE_CHECKOUT="${checkout}" set_names
   run dev_obj true

@@ -14,6 +14,8 @@ setup() {
   set -e
   eval "${exit_trap}"
   failed=()
+  # shellcheck disable=SC2034 # The gate reads it.
+  RUN_OPENED=1
   # A line's date and time, as `date '+%F %T'` prints them.
   STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
 }
