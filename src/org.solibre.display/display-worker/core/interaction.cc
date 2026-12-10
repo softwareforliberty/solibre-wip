@@ -34,7 +34,8 @@ bool Holds(const PixelRect &rect, double x, double y) {
 
 bool Takes(const ResolvedNode &node) {
   return node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
-         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea;
+         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
+         node.kind == NodeKind::kSwitch;
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -226,7 +227,8 @@ ControlStates Interaction::States(NodeId node) const {
 
 void Interaction::EndKeyPresses(const ResolvedFrame &frame, Effects &effects) {
   for (const auto &[key, node] : key_presses_) {
-    if (FindEnabled(frame, node) != nullptr) {
+    const ResolvedNode *held = FindEnabled(frame, node);
+    if (held != nullptr && held->kind != NodeKind::kSwitch) {
       effects.events.push_back({window_, node, RegionKind::kReleased, 0});
     }
   }
@@ -300,6 +302,12 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
     edit.kind = AreaEdit::Kind::kRelease;
     edit.node = id;
     effects.area_edits.push_back(edit);
+  }
+  if (node != nullptr && node->kind == NodeKind::kSwitch) {
+    if (Holds(node->visible, x, y)) {
+      effects.flips.push_back(id);
+    }
+    return effects;
   }
   if (node == nullptr || !SendsEvents(*node)) {
     return effects;
@@ -588,6 +596,10 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
     key_presses_[key.keysym] = focused->id;
     effects.events.push_back({window_, focused->id, RegionKind::kPressed, 0});
     effects.redraw = true;
+  } else if (focused->kind == NodeKind::kSwitch &&
+             key.keysym == keysym::kSpace) {
+    key_presses_[key.keysym] = focused->id;
+    effects.redraw = true;
   } else if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
     effects.submitted.push_back({window_, focused->id});
   } else if (!EditFocused(key, *focused, effects)) {
@@ -626,7 +638,10 @@ Effects Interaction::ReleaseKey(const KeyInput &key,
   const NodeId node = held->second;
   key_presses_.erase(held);
   effects.redraw = true;
-  if (FindEnabled(frame, node) != nullptr) {
+  const ResolvedNode *released = FindEnabled(frame, node);
+  if (released != nullptr && released->kind == NodeKind::kSwitch) {
+    effects.flips.push_back(node);
+  } else if (released != nullptr) {
     effects.events.push_back({window_, node, RegionKind::kReleased, 0});
     // A key has no input time: it is one click, and the next starts again.
     last_click_.reset();

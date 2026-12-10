@@ -72,7 +72,7 @@ std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
 
 bool Focusable(const ResolvedNode &node) {
   return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
-          node.kind == NodeKind::kTextArea) &&
+          node.kind == NodeKind::kTextArea || node.kind == NodeKind::kSwitch) &&
          node.enabled;
 }
 

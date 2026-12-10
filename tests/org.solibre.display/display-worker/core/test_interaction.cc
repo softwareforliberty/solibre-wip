@@ -1,5 +1,6 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
-// scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R73
+// scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R73;
+// system-settings R12, R28
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -121,6 +122,14 @@ class Fixture {
     auto button = Placed<app::SetButton>(node, x, y, w, h);
     button.enabled = enabled;
     Add(button);
+  }
+
+  // A switch under the root.
+  void SetSwitch(std::uint32_t node, int x, int y, int w, int h, bool enabled) {
+    Ensure(node, app::NodeKind::kSwitch);
+    auto set = Placed<app::SetSwitch>(node, x, y, w, h);
+    set.enabled = enabled;
+    Add(set);
   }
 
   void Remove(std::uint32_t node) { Add(app::NodeRemove{1, node}); }
@@ -1847,6 +1856,209 @@ void TestAnAreaThatIsDisabledOrGoneLosesTheFocus() {
   Expect(!interaction.Focused().has_value());
 }
 
+// ----- Switches (system-settings R12).
+
+// Switch 20 is enabled and 21 disabled, both below the other controls.
+constexpr std::uint32_t kSwitch = 20;
+constexpr std::uint32_t kDisabledSwitch = 21;
+
+ResolvedFrame WithSwitches(Fixture &fixture) {
+  fixture.SetSwitch(kSwitch, 100, 82, 40, 16, true);
+  fixture.SetSwitch(kDisabledSwitch, 150, 82, 40, 16, false);
+  return fixture.Frame();
+}
+
+// The window's focus is the switch, by Tab.
+void FocusTheSwitch(Interaction &interaction, const ResolvedFrame &frame) {
+  for (int tabs = 0; tabs < 4; ++tabs) {
+    (void)interaction.OnKey(Key(keys::kTab), frame);
+    (void)interaction.OnKey(Key(keys::kTab, false), frame);
+  }
+  Expect(interaction.Focused() == kSwitch);
+}
+
+using Flips = std::vector<NodeId>;
+
+// Covers: system-settings R12: a left click flips an enabled switch and sends
+// no region event.
+void TestALeftClickOnAnEnabledSwitchFlipsIt() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 110, 90), frame);
+  Expect(down.flips.empty() && down.events.empty() && down.redraw);
+  Expect(interaction.States(kSwitch).pressed);
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 110, 90), frame);
+  Expect(up.flips == Flips{kSwitch});
+  Expect(up.events.empty() && up.redraw);
+  Expect(!interaction.States(kSwitch).pressed);
+}
+
+// Covers: system-settings R12: a release off the switch flips nothing, the
+// pressed state following the pointer as a button's does.
+void TestAReleaseOffTheSwitchDoesNotFlipIt() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 90), frame);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 120, 40), frame);
+  Expect(!interaction.States(kSwitch).pressed);
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 120, 40), frame);
+  Expect(up.flips.empty());
+}
+
+// Covers: system-settings R12: only the left button flips.
+void TestOnlyTheLeftButtonFlipsASwitch() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnPointer(
+      At(worker::PointerKind::kPress, 110, 90, worker::Button::kRight), frame);
+  const Effects up = interaction.OnPointer(
+      At(worker::PointerKind::kRelease, 110, 90, worker::Button::kRight),
+      frame);
+  Expect(up.flips.empty());
+}
+
+// Covers: system-settings R12: hover and pressed as a button's.
+void TestASwitchIsHoveredAndPressedAsAButtonIs() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 110, 90), frame)
+             .redraw);
+  Expect(interaction.Hovered() == kSwitch);
+  Expect(interaction.States(kSwitch).hover);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 90), frame);
+  Expect(interaction.States(kSwitch).hover);
+  Expect(interaction.States(kSwitch).pressed);
+}
+
+// Covers: system-settings R12: a press leaves the focus.
+void TestAPressOnASwitchLeavesTheFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  Gain(interaction, frame);
+  Expect(interaction.Focused() == 13);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 90), frame);
+  Expect(interaction.Focused() == 13);
+}
+
+// Covers: system-settings R12: a disabled switch neither flips nor takes
+// focus.
+void TestADisabledSwitchNeitherFlipsNorTakesFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 160, 90), frame);
+  Expect(down.flips.empty() && !down.redraw);
+  Expect(!interaction.States(kDisabledSwitch).pressed);
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 160, 90), frame);
+  Expect(up.flips.empty());
+  // Tab goes round the enabled controls alone.
+  for (int tabs = 0; tabs < 6; ++tabs) {
+    (void)interaction.OnKey(Key(keys::kTab), frame);
+    (void)interaction.OnKey(Key(keys::kTab, false), frame);
+    Expect(interaction.Focused() != kDisabledSwitch);
+  }
+}
+
+// Covers: system-settings R12: Tab reaches an enabled switch, in tree order.
+void TestTabReachesAnEnabledSwitch() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  FocusTheSwitch(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kTab), frame);
+  Expect(interaction.Focused() == 9);
+}
+
+// Covers: system-settings R12: Space pressed and released on a focused switch
+// flips it, and the key is taken throughout.
+void TestSpaceOnAFocusedSwitchFlipsItAtTheRelease() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  FocusTheSwitch(interaction, frame);
+  const Effects down = interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(down.taken && down.flips.empty() && down.events.empty());
+  Expect(interaction.States(kSwitch).pressed);
+  const Effects repeat = interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(repeat.taken && repeat.flips.empty());
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.taken && up.flips == Flips{kSwitch} && up.events.empty());
+  Expect(!interaction.States(kSwitch).pressed);
+}
+
+// Covers: system-settings R12: Enter isn't taken on a switch.
+void TestEnterIsNotTakenOnASwitch() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  FocusTheSwitch(interaction, frame);
+  for (const std::uint32_t key : {keys::kReturn, keys::kKeypadEnter}) {
+    const Effects down = interaction.OnKey(Key(key), frame);
+    Expect(!down.taken && down.flips.empty());
+    const Effects up = interaction.OnKey(Key(key, false), frame);
+    Expect(!up.taken && up.flips.empty());
+  }
+  Expect(!interaction.States(kSwitch).pressed);
+}
+
+// Covers: system-settings R12: the focus leaving the switch between Space's
+// press and release cancels the flip.
+void TestTheFocusLeavingBeforeTheReleaseDoesNotFlipTheSwitch() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  FocusTheSwitch(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  const Effects moved = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(moved.flips.empty() && moved.events.empty());
+  Expect(!interaction.States(kSwitch).pressed);
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.taken && up.flips.empty());
+}
+
+// Covers: system-settings R12: the window losing keyboard focus between
+// Space's press and release cancels the flip.
+void TestLosingKeyboardFocusBeforeTheReleaseDoesNotFlipTheSwitch() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  FocusTheSwitch(interaction, frame);
+  (void)interaction.OnKey(Key(keys::kSpace), frame);
+  const Effects lost = interaction.OnFocus(false, frame);
+  Expect(lost.flips.empty() && lost.events.empty() && lost.redraw);
+  Expect(interaction.OnKey(Key(keys::kSpace, false), frame).flips.empty());
+}
+
+// Covers: system-settings R12: a switch removed or disabled between the press
+// and the release flips nothing.
+void TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSwitches(fixture);
+  for (const NodeState state : {NodeState::kGone, NodeState::kDisabled}) {
+    Interaction interaction(1);
+    FocusTheSwitch(interaction, frame);
+    (void)interaction.OnKey(Key(keys::kSpace), frame);
+    interaction.Retain(Says(kSwitch, state));
+    Expect(interaction.OnKey(Key(keys::kSpace, false), frame).flips.empty());
+    (void)interaction.OnPointer(At(worker::PointerKind::kPress, 110, 90),
+                                frame);
+    interaction.Retain(Says(kSwitch, state));
+    Expect(
+        interaction.OnPointer(At(worker::PointerKind::kRelease, 110, 90), frame)
+            .flips.empty());
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1951,5 +2163,17 @@ int main() {
   TestAControlKeyOrTextWithSuperOrAltGoesToTheAppFromAnArea();
   TestAFocusedFieldDoesNotTakeTheAreaKeys();
   TestAnAreaThatIsDisabledOrGoneLosesTheFocus();
+  TestALeftClickOnAnEnabledSwitchFlipsIt();
+  TestAReleaseOffTheSwitchDoesNotFlipIt();
+  TestOnlyTheLeftButtonFlipsASwitch();
+  TestASwitchIsHoveredAndPressedAsAButtonIs();
+  TestAPressOnASwitchLeavesTheFocus();
+  TestADisabledSwitchNeitherFlipsNorTakesFocus();
+  TestTabReachesAnEnabledSwitch();
+  TestSpaceOnAFocusedSwitchFlipsItAtTheRelease();
+  TestEnterIsNotTakenOnASwitch();
+  TestTheFocusLeavingBeforeTheReleaseDoesNotFlipTheSwitch();
+  TestLosingKeyboardFocusBeforeTheReleaseDoesNotFlipTheSwitch();
+  TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease();
   return check_status();
 }

@@ -56,6 +56,8 @@ NodeState StateOf(const Tree &tree, NodeId id) {
     enabled = field->enabled;
   } else if (const auto *area = std::get_if<AreaProps>(&node->props)) {
     enabled = area->enabled;
+  } else if (const auto *flipper = std::get_if<SwitchProps>(&node->props)) {
+    enabled = flipper->enabled;
   }
   return enabled ? NodeState::kEnabled : NodeState::kDisabled;
 }

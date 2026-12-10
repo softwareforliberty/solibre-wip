@@ -86,7 +86,8 @@ bool AlwaysClips(const Node &node) {
 // follow (R20).
 bool IsControl(const Node &node) {
   return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
-         node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList;
+         node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList ||
+         node.kind == NodeKind::kSwitch;
 }
 
 // How a node's colours follow the innermost control it is or lies inside:
@@ -221,6 +222,8 @@ class Resolver {
       out.enabled = field->enabled;
     } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
       out.enabled = area->enabled;
+    } else if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
+      out.enabled = flipper->enabled;
     }
   }
 
@@ -397,6 +400,8 @@ class Resolver {
       look.states.disabled = look.states.disabled || !field->enabled;
     } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
       look.states.disabled = look.states.disabled || !area->enabled;
+    } else if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
+      look.states.disabled = look.states.disabled || !flipper->enabled;
     }
     look.moves = node.kind != NodeKind::kList;
     return look;

@@ -106,6 +106,8 @@ struct Effects {
   std::vector<AreaEdit> area_edits;
   /// `submitted` for the app, in order (R25).
   std::vector<protocol::app::Submitted> submitted;
+  /// The switches a click or Space flipped, in order (system-settings R12).
+  std::vector<NodeId> flips;
   /// Whether what is shown changed, so a frame is wanted.
   bool redraw = false;
   /// Whether a key was taken, so it does not go to the app (R26).
