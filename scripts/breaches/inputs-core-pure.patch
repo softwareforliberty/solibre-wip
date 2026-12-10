@@ -2,11 +2,14 @@ Rule: the inputs recorder core imports only pure modules
 Fails with: ==> the inputs recorder core imports only pure modules failed (
 Reads: scripts/check-lines.sh
 diff --git a/tools/inputtrace/inputs.py b/tools/inputtrace/inputs.py
-new file mode 100644
-index 00000000..c1ae4e89
---- /dev/null
+index 0b46b83f..92ff9a91 100644
+--- a/tools/inputtrace/inputs.py
 +++ b/tools/inputtrace/inputs.py
-@@ -0,0 +1,3 @@
-+from __future__ import annotations
-+
+@@ -10,6 +10,7 @@ from __future__ import annotations
+ from collections.abc import Callable, Iterable
+ from dataclasses import dataclass
+ from enum import Enum
 +import os
+ 
+ 
+ class Kind(Enum):

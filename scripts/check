@@ -1221,7 +1221,8 @@ boundary_rules() {
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!tools/inputtrace/*' ':!scripts/audit' ':!scripts/check' \
-    ':!tests/scripts/inputtrace.bats' ':!tests/scripts/check_lines.bats')
+    ':!tests/scripts/inputtrace.bats' ':!tests/inputtrace/*' \
+    ':!tests/scripts/check_lines.bats')
   host_check 'only the audit and the recorder run the inputs recorder' \
     scripts/check-lines.sh inputs-entry "${inputs_files[@]}"
   mapfile -t inputs_core_files < <(files 'tools/inputtrace/inputs.py')

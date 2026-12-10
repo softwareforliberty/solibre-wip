@@ -9,6 +9,7 @@ testpaths = [
   "tests/imagecmp",
   "tests/icongen",
   "tests/sbom",
+  "tests/inputtrace",
 ]
 addopts = ["--import-mode=importlib"]
 markers = [
@@ -70,6 +71,7 @@ source = [
   "tools/icongen",
   "tools/sbom",
   "tools/fuzzcheck",
+  "tools/inputtrace",
 ]
 
 [tool.coverage.report]
