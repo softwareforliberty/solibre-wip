@@ -34,6 +34,8 @@ struct CoreHandshake {
   std::string bundle;
   /// Whether an `open` waits for this start, from `start` (text-editor R14).
   bool opening = false;
+  /// Whether the app holds the theme right, from `start` (system-settings R7).
+  bool theme_right = false;
   int screen_width = 0;
   int screen_height = 0;
 };

@@ -55,6 +55,7 @@ std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnMessage(
     handshake_.desktop = start->desktop;
     handshake_.bundle = start->bundle;
     handshake_.opening = start->opening;
+    handshake_.theme_right = start->theme;
     wants_ = Wants::kTheme;
     return std::nullopt;
   }

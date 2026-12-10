@@ -25,6 +25,11 @@ std::vector<app::MenuItem> ItemsOf(const std::vector<worker::MenuItem> &items) {
   return given;
 }
 
+worker::ThemeVariant VariantOf(app::ThemeVariant variant) {
+  return variant == app::ThemeVariant::kDark ? worker::ThemeVariant::kDark
+                                             : worker::ThemeVariant::kLight;
+}
+
 // The desktop's request in the app's message, if it is one.
 std::optional<DesktopRequest> RequestOf(const app::FromApp &message) {
   if (const auto *activate = std::get_if<app::Activate>(&message)) {
@@ -45,13 +50,17 @@ std::optional<DesktopRequest> RequestOf(const app::FromApp &message) {
   if (const auto *open = std::get_if<app::OpenDocument>(&message)) {
     return worker::OpenDocument{open->path};
   }
+  if (const auto *variant = std::get_if<app::SetVariant>(&message)) {
+    return worker::SetVariant{VariantOf(variant->variant)};
+  }
   return std::nullopt;
 }
 
 // Whether any app may make the request, not the desktop alone.
 bool OfAnyApp(const DesktopRequest &request) {
   return std::holds_alternative<worker::RaiseWindow>(request) ||
-         std::holds_alternative<worker::OpenDocument>(request);
+         std::holds_alternative<worker::OpenDocument>(request) ||
+         std::holds_alternative<worker::SetVariant>(request);
 }
 
 // The app's message for one of the core's that only the desktop is sent.
@@ -112,6 +121,9 @@ std::expected<std::optional<DesktopRequest>, std::string> AppRole::ToCore(
           "bytes");
     }
   }
+  if (std::holds_alternative<app::SetVariant>(message) && !theme_right_) {
+    return std::unexpected("a set-variant from an app without the theme right");
+  }
   if (request && !desktop_ && !OfAnyApp(*request)) {
     return std::unexpected(
         "a request of the desktop, from an app that is not the desktop");
@@ -123,6 +135,14 @@ std::expected<std::optional<app::FromWorker>, std::string> AppRole::ToApp(
     const worker::FromCore &message) const {
   if (auto given = AppMessageOf(message)) {
     return given;
+  }
+  if (const auto *variant = std::get_if<worker::Variant>(&message)) {
+    if (!theme_right_) {
+      return std::nullopt;
+    }
+    return app::Variant{variant->variant == worker::ThemeVariant::kDark
+                            ? app::ThemeVariant::kDark
+                            : app::ThemeVariant::kLight};
   }
   std::optional<app::FromWorker> desktop = DesktopMessageOf(message);
   if (desktop && !desktop_) {

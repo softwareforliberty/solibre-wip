@@ -1,4 +1,4 @@
-// Covers: desktop R27, R28, R33, R34, R39
+// Covers: desktop R27, R28, R33, R34, R39; system-settings R7, R8, R28
 //
 // What the app is to its worker: the desktop's requests only from the
 // desktop, the desktop's messages only for it, and each message relayed as
@@ -182,10 +182,60 @@ void TestAnyOtherMessageOfTheCoreIsNotRelayed() {
   Expect(other.has_value() && !other->has_value());
 }
 
+// Covers: system-settings R7: a role that holds the theme right sends a
+// `set-variant` to the core as the core's own.
+void TestAnAppWithTheThemeRightAsksTheCoreForAVariant() {
+  for (const bool desktop : {false, true}) {
+    AppRole role(desktop);
+    role.SetThemeRight(true);
+    Expect(role.ThemeRight());
+    const auto dark = std::get<worker::SetVariant>(
+        Request(role, app::SetVariant{app::ThemeVariant::kDark}));
+    Expect(dark.variant == worker::ThemeVariant::kDark);
+    const auto light = std::get<worker::SetVariant>(
+        Request(role, app::SetVariant{app::ThemeVariant::kLight}));
+    Expect(light.variant == worker::ThemeVariant::kLight);
+  }
+}
+
+// Covers: system-settings R7: a `set-variant` from an app without the right,
+// the desktop included, is a protocol error.
+void TestASetVariantFromAnAppWithoutTheThemeRightIsAProblem() {
+  for (const bool desktop : {false, true}) {
+    const AppRole role(desktop);
+    Expect(!role.ThemeRight());
+    Expect(!role.ToCore(app::SetVariant{app::ThemeVariant::kDark}).has_value());
+  }
+  AppRole revoked;
+  revoked.SetThemeRight(true);
+  revoked.SetThemeRight(false);
+  Expect(
+      !revoked.ToCore(app::SetVariant{app::ThemeVariant::kLight}).has_value());
+}
+
+// Covers: system-settings R8: the core's `variant` becomes the app's only for
+// an app that holds the right.
+void TestTheCoresVariantIsTheAppsOnlyForAnAppWithTheThemeRight() {
+  AppRole role;
+  Expect(!role.ToApp(worker::Variant{worker::ThemeVariant::kDark, false})
+              .value_or(std::nullopt)
+              .has_value());
+  role.SetThemeRight(true);
+  const auto dark = std::get<app::Variant>(
+      Relayed(role, worker::Variant{worker::ThemeVariant::kDark, false}));
+  Expect(dark.variant == app::ThemeVariant::kDark);
+  const auto light = std::get<app::Variant>(
+      Relayed(role, worker::Variant{worker::ThemeVariant::kLight, true}));
+  Expect(light.variant == app::ThemeVariant::kLight);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAnAppWithTheThemeRightAsksTheCoreForAVariant();
+  TestASetVariantFromAnAppWithoutTheThemeRightIsAProblem();
+  TestTheCoresVariantIsTheAppsOnlyForAnAppWithTheThemeRight();
   TestTheDesktopsRequestsGoToTheCoreAsTheCoresOwn();
   TestAnAppThatIsNotTheDesktopMayNotMakeTheDesktopsRequests();
   TestAnyAppMayRaiseAWindow();

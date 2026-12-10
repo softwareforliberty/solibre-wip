@@ -18,11 +18,13 @@ namespace solibre::display {
 
 /// What an app asks the core for: the desktop's four requests, and any app's
 /// `raise-window` and any app but the desktop's `open-document` (text-editor
-/// R14, R16).
+/// R14, R16), and the `set-variant` of an app that holds the theme right
+/// (system-settings R7).
 using DesktopRequest =
     std::variant<protocol::worker::Activate, protocol::worker::QuitApp,
                  protocol::worker::OpenSettings, protocol::worker::Pick,
-                 protocol::worker::RaiseWindow, protocol::worker::OpenDocument>;
+                 protocol::worker::RaiseWindow, protocol::worker::OpenDocument,
+                 protocol::worker::SetVariant>;
 
 class AppRole {
  public:
@@ -33,15 +35,23 @@ class AppRole {
   void SetDesktop(bool desktop) { desktop_ = desktop; }
   [[nodiscard]] bool Desktop() const { return desktop_; }
 
+  /// Whether the app holds the theme right, from `start` (system-settings
+  /// R7): only then may it send `set-variant`, and only then is it sent
+  /// `variant`.
+  void SetThemeRight(bool right) { theme_right_ = right; }
+  [[nodiscard]] bool ThemeRight() const { return theme_right_; }
+
   /// The app's message as the core's request, when it is one of the
   /// desktop's: nothing for any other message. The problem is the app's
-  /// protocol error of sending one when it is not the desktop.
+  /// protocol error of sending one when it is not the desktop, or of sending
+  /// a `set-variant` without the theme right.
   [[nodiscard]] std::expected<std::optional<DesktopRequest>, std::string>
   ToCore(const protocol::app::FromApp &message) const;
 
   /// The core's message as the app's, when it is one the app is sent
-  /// (`quit`, `reopen`, `settings`, `picked`, and for the desktop `found-app`
-  /// to `dismiss`): nothing for any other message. The problem is the
+  /// (`quit`, `reopen`, `settings`, `picked`, `variant` when the app holds the
+  /// theme right, and for the desktop `found-app` to `dismiss`): nothing for
+  /// any other message. The problem is the
   /// core's protocol error of sending a desktop message to an app that is
   /// not the desktop.
   [[nodiscard]] std::expected<std::optional<protocol::app::FromWorker>,
@@ -50,6 +60,7 @@ class AppRole {
 
  private:
   bool desktop_;
+  bool theme_right_ = false;
 };
 
 }  // namespace solibre::display

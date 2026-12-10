@@ -1,4 +1,4 @@
-// Covers: scene-workers R5, R23, R28, R33
+// Covers: scene-workers R5, R23, R28, R33; system-settings R7, R28
 //
 // The handshake of a core channel: `hello`, `start` on the first channel
 // alone, the theme read through the port, and exactly as many fonts as the
@@ -187,6 +187,18 @@ void TestTheHandshakeGivesWhetherAnOpenWaitsForTheStart() {
   Expect(!FinishWithTheLastFont(other).opening);
 }
 
+// Covers: system-settings R7, R28: `start`'s `theme` reaches the worker.
+void TestTheHandshakeGivesWhetherTheStartHeldTheThemeRight() {
+  FakeOutput output;
+  CoreSession session(output, true);
+  ExpectMore(session, Hello(), worker::Start{3, false, "", false, true},
+             Theme(), Font(), Font());
+  Expect(FinishWithTheLastFont(session).theme_right);
+  CoreSession other(output, true);
+  ExpectMore(other, Hello(), Start(3), Theme(), Font(), Font());
+  Expect(!FinishWithTheLastFont(other).theme_right);
+}
+
 void TestAnAppThatIsNotTheDesktopHasNoScreenUntilOneComes() {
   FakeOutput output;
   CoreSession session(output, true);
@@ -331,6 +343,7 @@ int main() {
   TestAStartOnAReconnectIsAProblem();
   TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen();
   TestTheHandshakeGivesWhetherAnOpenWaitsForTheStart();
+  TestTheHandshakeGivesWhetherTheStartHeldTheThemeRight();
   TestAnAppThatIsNotTheDesktopHasNoScreenUntilOneComes();
   TestAScreenBeforeTheStartOrAfterTheThemeIsAProblem();
   TestTheFirstMessageHasToBeAHello();
