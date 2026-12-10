@@ -46,6 +46,7 @@ using solibre::display::WindowKey;
 using solibre::display::WindowStack;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::PixelBlock;
+using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 
 constexpr ScreenGeometry kScreen{1280, 800, 1};
@@ -108,6 +109,33 @@ void TestTheSessionStartsAsTheSpecSays() {
   const Frame frame = session.BuildFrame(1, kNoWindows);
   CHECK(IsPoint(Hotspot(frame), 640, 400));
   CHECK(session.CurrentVariant() == Variant::kLight);
+}
+
+// Covers: system-settings R3: a session starts in the variant it is given.
+void TestASessionStartsInTheVariantItIsGiven() {
+  FakeShaper shaper(1);
+  Session session(kScreen, SampleTheme(), shaper, Variant::kDark);
+  CHECK(session.CurrentVariant() == Variant::kDark);
+  const Frame frame = session.BuildFrame(1, kNoWindows);
+  CHECK(std::get<FillRect>(frame.list.at(0)).colour ==
+        SampleColour(ColourRole::kDesktopBackground, Variant::kDark));
+}
+
+// Covers: system-settings R4: switching to another variant damages the whole
+// screen and draws it in that variant; to the current one changes nothing.
+void TestSwitchingTheVariantDamagesTheWholeScreenOnce() {
+  Fixture f;
+  CHECK(f.session.SetVariant(Variant::kDark));
+  CHECK(f.session.CurrentVariant() == Variant::kDark);
+  const Frame frame = f.Show(1);
+  CHECK(frame.full);
+  CHECK(frame.clip.Covers({0, 0, 1280, 800}));
+  CHECK(frame.kernel.Covers({0, 0, 1280, 800}));
+  CHECK(std::get<FillRect>(frame.list.at(0)).colour ==
+        SampleColour(ColourRole::kDesktopBackground, Variant::kDark));
+  f.Show(0);
+  CHECK(!f.session.SetVariant(Variant::kDark));
+  CHECK(!f.session.WantsFrame());
 }
 
 void TestNothingIsWantedOnceTheFrameIsShown() {
@@ -577,6 +605,8 @@ void TestTheSessionWorksAtAnotherScale() {
 int main() {
   TestTheFirstFrameIsTheWholeScene();
   TestTheSessionStartsAsTheSpecSays();
+  TestASessionStartsInTheVariantItIsGiven();
+  TestSwitchingTheVariantDamagesTheWholeScreenOnce();
   TestNothingIsWantedOnceTheFrameIsShown();
   TestMotionWithinOnePixelWantsNoFrame();
   TestMotionAgainstAnEdgeWantsNoFrame();

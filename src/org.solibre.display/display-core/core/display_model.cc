@@ -39,6 +39,7 @@
 #include "scene/menus.h"
 #include "session.h"
 #include "startup.h"
+#include "variant_store.h"
 #include "window_record.h"
 #include "windows.h"
 #include "workers.h"
@@ -171,12 +172,14 @@ class DisplayModel::EventScope {
 
 DisplayModel::DisplayModel(const ScreenGeometry &screen, Theme theme,
                            TextShaper &shaper, PixelMapper &mapper,
-                           CoreOutput &output, FrameStats &stats)
+                           CoreOutput &output, FrameStats &stats,
+                           Variant variant, VariantStore &store)
     : screen_(screen),
       output_(&output),
       stats_(&stats),
+      store_(&store),
       mapper_(&mapper),
-      session_(screen, std::move(theme), shaper),
+      session_(screen, std::move(theme), shaper, variant),
       stack_(screen.LogicalWidth(), screen.LogicalHeight(), screen.scale),
       sessions_(*this, *this) {}
 
@@ -574,8 +577,8 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::OpenDocument &open) {
             sessions_.OpenDocument(open.path, now_);
           },
-          [&](const worker::SetVariant &) {
-            OnProtocolError(state.Id(), "set-variant is not taken here");
+          [&](const worker::SetVariant &set) {
+            OnSetVariant(state.Id(), set.variant);
           },
       },
       message);
@@ -1042,13 +1045,32 @@ worker::ThemeVariant DisplayModel::CurrentVariant() const {
              : worker::ThemeVariant::kLight;
 }
 
-void DisplayModel::SendVariant() {
-  const worker::ThemeVariant variant = CurrentVariant();
+void DisplayModel::SwitchVariant(Variant variant,
+                                 std::optional<WorkerId> requester) {
+  if (!session_.SetVariant(variant)) {
+    return;
+  }
+  const worker::ThemeVariant sent = CurrentVariant();
   for (const WorkerState &state : workers_.All()) {
     if (state.Pid() != 0) {
-      SendTo(state.Id(), worker::Variant{variant});
+      SendTo(state.Id(), worker::Variant{sent, requester == state.Id()});
     }
   }
+}
+
+void DisplayModel::OnSetVariant(WorkerId worker, worker::ThemeVariant variant) {
+  const Variant wanted =
+      variant == worker::ThemeVariant::kDark ? Variant::kDark : Variant::kLight;
+  if (wanted == session_.CurrentVariant()) {
+    return;
+  }
+  SwitchVariant(wanted, worker);
+  store_->Store(wanted);
+}
+
+void DisplayModel::OnStoredVariant(Variant variant) {
+  const EventScope event(*this, std::nullopt);
+  SwitchVariant(variant, std::nullopt);
 }
 
 void DisplayModel::SetUnresponsive(WorkerId id, bool unresponsive) {

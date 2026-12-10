@@ -28,14 +28,27 @@ bool SamePixel(const PointF &a, const PointF &b) {
 
 }  // namespace
 
-Session::Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper)
+Session::Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
+                 Variant variant)
     : screen_(screen),
       screen_rect_{0, 0, screen.width, screen.height},
       theme_(std::move(theme)),
       shaper_(&shaper),
-      resolved_(Resolve(theme_, Variant::kLight)),
+      resolved_(Resolve(theme_, variant)),
+      variant_(variant),
       pointer_(screen.width, screen.height),
       damage_(kBuffers, screen_rect_) {}
+
+bool Session::SetVariant(Variant variant) {
+  if (variant == variant_) {
+    return false;
+  }
+  variant_ = variant;
+  resolved_ = Resolve(theme_, variant_);
+  scene_stale_ = true;
+  Damage(screen_rect_);
+  return true;
+}
 
 void Session::Damage(const PixelRect &rect) {
   damage_.Add(Region(Intersect(rect, screen_rect_)));

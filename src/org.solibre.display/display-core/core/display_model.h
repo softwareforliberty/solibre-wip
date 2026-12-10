@@ -34,6 +34,7 @@
 #include "scene.h"
 #include "session.h"
 #include "startup.h"
+#include "variant_store.h"
 #include "window_record.h"
 #include "windows.h"
 #include "workers.h"
@@ -145,8 +146,12 @@ class DisplayModel final : public FrameSource,
   static constexpr Millis kCloseWait = 3000;
   static constexpr Millis kKillWait = 3000;
 
+  /// A model that starts in `variant`, the stored one as the core holds it at
+  /// its start (system-settings R3), and keeps each switch a worker's
+  /// `set-variant` makes in `store`, which outlives the model.
   DisplayModel(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
-               PixelMapper &mapper, CoreOutput &output, FrameStats &stats);
+               PixelMapper &mapper, CoreOutput &output, FrameStats &stats,
+               Variant variant, VariantStore &store);
 
   /// The startup file's nodes (from `file`, which names it in a line), to
   /// start in order (R20): the first at the next `OnTime`, and each next when
@@ -159,6 +164,9 @@ class DisplayModel final : public FrameSource,
   void SetDesktopBundle(std::string folder) {
     desktop_bundle_ = std::move(folder);
   }
+  /// The stored variant changed from elsewhere (R3's late values, R6): the
+  /// model switches to it as a `set-variant` does, and stores nothing.
+  void OnStoredVariant(Variant variant);
   /// An app connected from the peer process `peer_pid`: its id, or nothing
   /// at the limit of 16, when the edge closes the connection unread (R17).
   [[nodiscard]] std::optional<AppId> OnAppConnection(std::int32_t peer_pid);
@@ -284,7 +292,11 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] bool TakenByShortcuts(const InputEvent &event, Millis now);
   void TrackKeyRepeat(const InputEvent &event, Millis now);
   void RepeatKey(Millis now);
-  void SendVariant();
+  /// Switches to `variant`: nothing when it is the current one. Each started
+  /// worker is sent `variant`, `requested` to `requester`'s alone (R4, R8).
+  void SwitchVariant(Variant variant, std::optional<WorkerId> requester);
+  /// A checked `set-variant` of a worker with the theme right (R4).
+  void OnSetVariant(WorkerId worker, protocol::worker::ThemeVariant variant);
   [[nodiscard]] protocol::worker::ThemeVariant CurrentVariant() const;
   void CheckWatchdog(WorkerState &state);
   void ClearRestartMark(const WorkerState &state, Window &window);
@@ -356,6 +368,7 @@ class DisplayModel final : public FrameSource,
   ScreenGeometry screen_;
   CoreOutput *output_;
   FrameStats *stats_;
+  VariantStore *store_;
   PixelMapper *mapper_;
   Session session_;
   WindowStack stack_;

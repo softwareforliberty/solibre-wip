@@ -34,9 +34,14 @@ class Session {
  public:
   static constexpr std::size_t kBuffers = 2;
 
-  /// Starts in the `light` variant with the pointer at the centre. Everything
-  /// is damaged.
-  Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper);
+  /// Starts in `variant` (`light` unless given) with the pointer at the
+  /// centre. Everything is damaged.
+  Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
+          Variant variant = Variant::kLight);
+
+  /// Switches to `variant`: true when that changed it, with the whole screen
+  /// damaged, since the background, decorations and cursor are drawn in it.
+  [[nodiscard]] bool SetVariant(Variant variant);
 
   /// Applies R15 to a motion, moves the cursor, adds the damage it makes and
   /// gives the new position, which the model gives the router (R38).
@@ -86,7 +91,7 @@ class Session {
   Theme theme_;
   TextShaper *shaper_;
   ResolvedTheme resolved_;
-  Variant variant_ = Variant::kLight;
+  Variant variant_;
   Pointer pointer_;
   DamageTracker damage_;
   DrawList scene_list_;

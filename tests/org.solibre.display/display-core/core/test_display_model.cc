@@ -38,6 +38,7 @@
 #include "core/scene.h"
 #include "core/session.h"
 #include "core/startup.h"
+#include "core/variant_store.h"
 #include "core/windows.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -54,6 +55,7 @@ namespace {
 using solibre::display::AppId;
 using solibre::display::BundleRoot;
 using solibre::display::Button;
+using solibre::display::ColourRole;
 using solibre::display::Connection;
 using solibre::display::CoreMessage;
 using solibre::display::CoreOutput;
@@ -83,12 +85,15 @@ using solibre::display::StartsBundle;
 using solibre::display::StartsDesktop;
 using solibre::display::StartsWorker;
 using solibre::display::StartupEntry;
+using solibre::display::Variant;
+using solibre::display::VariantStore;
 using solibre::display::WindowKey;
 using solibre::display::WindowKind;
 using solibre::display::WorkerEndedMessage;
 using solibre::display::WorkerId;
 using solibre::display::testing::Clients;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace processes = solibre::display::protocol::processes;
@@ -271,14 +276,24 @@ class FakeMapper final : public PixelMapper {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
+// A store that keeps what it was given.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+class FakeStore final : public VariantStore {
+ public:
+  void Store(Variant variant) override { stored.push_back(variant); }
+
+  std::vector<Variant> stored;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
 // A model over the fakes, with each worker at pid 100 plus its id.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 class Rig {
  public:
   Rig() : Rig(1) {}
-  explicit Rig(double scale)
+  explicit Rig(double scale, Variant start = Variant::kLight)
       : model(ScreenGeometry{1280, 800, scale}, SampleTheme(), shaper, mapper,
-              output, stats) {
+              output, stats, start, store) {
     model.SetDesktopBundle("/system/current/services/org.solibre.desktop");
   }
 
@@ -472,6 +487,7 @@ class Rig {
   FakeShaper shaper{1};
   FakeMapper mapper;
   FakeOutput output;
+  FakeStore store;
   solibre::display::FrameStats stats;
   DisplayModel model;
 
@@ -574,7 +590,8 @@ void StartOneTestClient(Rig &rig, processes::ReplyStatus status,
 
 // The found apps `org.a.0` to `org.a.<count - 1>`, in that dock order.
 FoundApps Found(std::size_t count,
-                std::optional<std::size_t> opener = std::nullopt) {
+                std::optional<std::size_t> opener = std::nullopt,
+                std::optional<std::size_t> holder = std::nullopt) {
   std::vector<FoundApp> apps;
   for (std::size_t index = 0; index < count; ++index) {
     FoundApp app;
@@ -585,6 +602,12 @@ FoundApps Found(std::size_t count,
     app.path = "/applications/" + app.folder;
     app.root = BundleRoot::kMachine;
     app.opens_text = opener == index;
+    if (holder == index) {
+      // The one app of the edition that holds the theme right.
+      app.root = BundleRoot::kEdition;
+      app.path = "/system/current/applications/" + app.folder;
+      app.theme_right = true;
+    }
     apps.push_back(std::move(app));
   }
   return FoundApps(std::move(apps));
@@ -2759,7 +2782,8 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
 }
 
 World StartWorld(Rig &rig, std::size_t apps, bool desktop = true,
-                 std::optional<std::size_t> opener = std::nullopt) {
+                 std::optional<std::size_t> opener = std::nullopt,
+                 std::optional<std::size_t> holder = std::nullopt) {
   std::vector<StartupEntry> nodes;
   if (desktop) {
     nodes.push_back(Node(StartupEntry::Kind::kDesktop));
@@ -2768,7 +2792,7 @@ World StartWorld(Rig &rig, std::size_t apps, bool desktop = true,
     nodes.push_back(
         Node(StartupEntry::Kind::kApp, "org.a." + std::to_string(index)));
   }
-  rig.model.SetApps(Found(apps, opener));
+  rig.model.SetApps(Found(apps, opener, holder));
   rig.model.SetStartup(std::move(nodes), "/startup.kdl");
   World world;
   std::int64_t now = 0;
@@ -3365,17 +3389,105 @@ void TestABadOpenDocumentIsAProtocolError() {
   CHECK(rig.output.Of<worker::Open>().empty());
 }
 
-// Covers: system-settings R7: a worker's `set-variant` is a protocol error
-// until the core takes it, from the desktop's worker and from an app's alike.
-void TestASetVariantIsAProtocolErrorUntilTheCoreTakesIt() {
+// Covers: system-settings R7: a `set-variant` from a connection without the
+// theme right is a protocol error and changes nothing: the desktop's, an
+// app's of the edition without it, and an unidentified one's.
+void TestASetVariantFromAWorkerWithoutTheRightIsAProtocolError() {
   Rig rig;
-  const World world = StartWorld(rig, 2, true, 1);
+  const World world = StartWorld(rig, 2, true, std::nullopt, 1);
+  const WorkerId unidentified = rig.Connect(9);
   rig.model.OnWorker(world.desktop.worker,
                      worker::SetVariant{worker::ThemeVariant::kDark}, 0);
   CHECK(rig.output.printed.size() == 1);
   rig.model.OnWorker(world.apps.at(0).worker,
                      worker::SetVariant{worker::ThemeVariant::kDark}, 0);
   CHECK(rig.output.printed.size() == 2);
+  rig.model.OnWorker(unidentified,
+                     worker::SetVariant{worker::ThemeVariant::kDark}, 0);
+  CHECK(rig.output.printed.size() == 3);
+  CHECK(rig.store.stored.empty());
+  CHECK(rig.output.Of<worker::Variant>().empty());
+}
+
+// The one `variant` the worker was sent, in `dark`, and whether it was
+// `requested`.
+void ExpectOneDarkVariant(const Rig &rig, WorkerId id, bool requested) {
+  const auto sent = rig.output.To<worker::Variant>(id);
+  CHECK(sent.size() == 1);
+  if (sent.size() == 1) {
+    CHECK(sent.at(0).variant == worker::ThemeVariant::kDark);
+    CHECK(sent.at(0).requested == requested);
+  }
+}
+
+// The first command of a frame is the background, in the variant.
+void ExpectBackgroundIn(const solibre::display::Frame &frame, Variant variant) {
+  CHECK(std::get<solibre::display::FillRect>(frame.list.at(0)).colour ==
+        SampleColour(ColourRole::kDesktopBackground, variant));
+}
+
+// Covers: system-settings R4, R8: the holder's `set-variant` switches every
+// worker, `requested` to its own alone, and is stored.
+void TestASetVariantFromTheHolderSwitchesEveryWorkerAndStores() {
+  Rig rig;
+  const World world = StartWorld(rig, 2, true, std::nullopt, 1);
+  rig.model.OnWorker(world.apps.at(1).worker,
+                     worker::SetVariant{worker::ThemeVariant::kDark}, 0);
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.store.stored == std::vector<Variant>{Variant::kDark});
+  ExpectOneDarkVariant(rig, world.desktop.worker, false);
+  ExpectOneDarkVariant(rig, world.apps.at(0).worker, false);
+  ExpectOneDarkVariant(rig, world.apps.at(1).worker, true);
+  const auto frame = rig.model.BuildFrame(1);
+  ExpectBackgroundIn(frame, Variant::kDark);
+  CHECK(frame.full);
+}
+
+// Covers: system-settings R4: a `set-variant` naming the current variant does
+// nothing: no switch, no message, nothing stored, nothing to draw.
+void TestASetVariantNamingTheCurrentVariantDoesNothing() {
+  Rig rig;
+  const World world = StartWorld(rig, 1, false, std::nullopt, 0);
+  Draw(rig, 1);
+  Draw(rig, 0);
+  rig.model.OnWorker(world.apps.at(0).worker,
+                     worker::SetVariant{worker::ThemeVariant::kLight}, 0);
+  CHECK(rig.store.stored.empty());
+  CHECK(rig.output.Of<worker::Variant>().empty());
+  CHECK(!rig.model.WantsFrame());
+}
+
+// Covers: system-settings R6: a change from elsewhere switches every worker,
+// with no `requested`, and stores nothing; the same again changes nothing.
+void TestAStoredVariantFromElsewhereSwitchesAndStoresNothing() {
+  Rig rig;
+  const World world = StartWorld(rig, 2, true, std::nullopt, 0);
+  rig.model.OnStoredVariant(Variant::kDark);
+  CHECK(rig.store.stored.empty());
+  ExpectOneDarkVariant(rig, world.desktop.worker, false);
+  ExpectOneDarkVariant(rig, world.apps.at(0).worker, false);
+  ExpectOneDarkVariant(rig, world.apps.at(1).worker, false);
+  CHECK(rig.model.WantsFrame());
+  rig.model.OnStoredVariant(Variant::kDark);
+  CHECK(rig.output.Of<worker::Variant>().size() == 3);
+}
+
+void TestAWorkerNotStartedYetGetsNoVariant() {
+  Rig rig;
+  rig.Adopt();
+  rig.model.OnStoredVariant(Variant::kDark);
+  CHECK(rig.output.Of<worker::Variant>().empty());
+}
+
+// Covers: system-settings R3: the model starts in the variant it is given, so
+// its first frame and each `theme` are in it.
+void TestTheModelStartsInTheVariantItIsGiven() {
+  Rig rig(1, Variant::kDark);
+  static_cast<void>(rig.Connect(5));
+  CHECK(rig.output.theme_variants.size() == 1);
+  CHECK(rig.output.theme_variants.at(0) == worker::ThemeVariant::kDark);
+  ExpectBackgroundIn(rig.model.BuildFrame(1), Variant::kDark);
+  CHECK(rig.store.stored.empty());
 }
 
 // Covers: text-editor R16: an app's `raise-window` raises its own normal
@@ -3624,7 +3736,12 @@ int main() {
   TestAnOpenDocumentStartsAStoppedOpenerWhoseStartSaysOpening();
   TestAnOpenDocumentWithNoOpenerPrintsItsLine();
   TestABadOpenDocumentIsAProtocolError();
-  TestASetVariantIsAProtocolErrorUntilTheCoreTakesIt();
+  TestASetVariantFromAWorkerWithoutTheRightIsAProtocolError();
+  TestASetVariantFromTheHolderSwitchesEveryWorkerAndStores();
+  TestASetVariantNamingTheCurrentVariantDoesNothing();
+  TestAStoredVariantFromElsewhereSwitchesAndStoresNothing();
+  TestAWorkerNotStartedYetGetsNoVariant();
+  TestTheModelStartsInTheVariantItIsGiven();
   TestAnAppsRaiseWindowRaisesAndFocusesItsOwnNormalWindow();
   TestADesktopRequestPastTheFoundAppsIsAProtocolError();
   TestTheDesktopsActivateStartsAStoppedApp();

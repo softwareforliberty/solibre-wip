@@ -30,6 +30,7 @@
 #include "core/session.h"
 #include "core/settings.h"
 #include "core/startup.h"
+#include "core/variant_store.h"
 #include "devices/input.h"
 #include "devices/keymap.h"
 #include "devices/screens.h"
@@ -687,6 +688,12 @@ struct RunInputs {
   FoundApps found;
 };
 
+// Keeps no variant, until the stored variant replaces it.
+class KeepsNothing final : public VariantStore {
+ public:
+  void Store(Variant /*variant*/) override {}
+};
+
 // Sets the screen's mode, opens the keyboards and the loop, and runs the
 // model until the loop ends. The fatal message, or nothing for a SIGTERM.
 std::optional<std::string> RunOn(DeviceClient &devices,
@@ -717,8 +724,9 @@ std::optional<std::string> RunOn(DeviceClient &devices,
                           RuntimePlaces{WorkersFolder(), CoreFolder(),
                                         WindowsFile(), AppsRecordFile()});
   FrameStats stats;
+  KeepsNothing store;
   DisplayModel model(geometry, std::move(theme), fonts, channels, channels,
-                     stats);
+                     stats, Variant::kLight, store);
   channels.SetEvents(model);
   model.SetApps(std::move(inputs.found));
   model.SetDesktopBundle(DesktopBundleFolder());
