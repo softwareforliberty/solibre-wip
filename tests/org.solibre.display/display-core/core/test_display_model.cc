@@ -1805,6 +1805,32 @@ void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
 }
 
+// Covers: system-settings R10: with no window focused a key goes to no
+// worker, and does not repeat.
+void TestAKeyWithNoWindowFocusedGoesToNoWorker() {
+  Rig rig;
+  rig.ConnectWithWindow();
+  rig.Click(900, 700);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 10);
+  rig.model.OnTime(2000);
+  CHECK(rig.output.Of<worker::Key>().empty());
+}
+
+// Covers: system-settings R10: a press over no window leaves none focused and
+// the pointer over none is the arrow.
+void TestAPressOverNoWindowFocusesNoneAndTheCursorIsTheArrow() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kText}, 10);
+  rig.MoveTo(100, 100, 20);
+  CHECK(CursorPoints(rig.model.BuildFrame(1)) == 12);
+  rig.model.FrameShown(1);
+  rig.Click(900, 700, 30);
+  CHECK(!rig.model.Windows().Focused().has_value());
+  CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
+}
+
 void ExpectARepeatOfA(const worker::Key &key) {
   CHECK(key.repeat);
   CHECK(key.pressed);
@@ -3635,6 +3661,8 @@ int main() {
   TestAFocusChangeDamagesTheTitleBarOfTheWindowThatLostIt();
   TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord();
   TestAKeyGoesOnlyToTheFocusedWindowsWorker();
+  TestAKeyWithNoWindowFocusedGoesToNoWorker();
+  TestAPressOverNoWindowFocusesNoneAndTheCursorIsTheArrow();
   TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer();
   TestAScrollOverNoWindowGoesToNoWorker();
   TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape();

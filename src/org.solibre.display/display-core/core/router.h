@@ -1,6 +1,7 @@
-// Where each input event goes (R38 to R40): to the card, to a worker as a
-// pointer, key, focus or close message, or to a move, which the router does
-// itself on the window stack. It keeps no pointer of its own: it takes the
+// Where each input event goes (R38 to R40): to a worker as a pointer, key,
+// focus or close message, or to a move, which the router does itself on the
+// window stack; an event over no window, or a key with none focused, goes
+// nowhere (system-settings R10). It keeps no pointer of its own: it takes the
 // position the session gives, and tracks the grab, the content box the pointer
 // is in and the close button's hover. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_ROUTER_H_
@@ -24,13 +25,6 @@ using WorkerInput =
     std::variant<protocol::worker::Pointer, protocol::worker::Key,
                  protocol::worker::Scroll, protocol::worker::Focus,
                  protocol::worker::Close>;
-
-/// The event is the card's: the session handles it.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// Plain values that the model reads.
-struct ToCard {
-  InputEvent event;
-};
 
 /// The message is for the worker of the window `window.app` owns.
 struct ToWorker {
@@ -56,7 +50,7 @@ struct Redraw {
 /// window is shown (R26). The model sends `dismiss`.
 struct Dismissed {};
 
-using Routed = std::variant<ToCard, ToWorker, Redraw, WindowResized, Dismissed>;
+using Routed = std::variant<ToWorker, Redraw, WindowResized, Dismissed>;
 
 class InputRouter {
  public:
@@ -89,24 +83,21 @@ class InputRouter {
   void Forget(const WindowKey &key);
 
  private:
-  enum class Grab { kNone, kWindow, kCard, kMove, kClose, kResize, kSwallow };
+  enum class Grab { kNone, kWindow, kMove, kClose, kResize, kSwallow };
 
-  void OnMotion(const InputEvent &event, const PointF &position,
-                WindowStack &stack, std::vector<Routed> &out);
-  void OnButton(const InputEvent &event, const PointerButton &button,
-                const PointF &position, WindowStack &stack,
+  void OnMotion(const PointF &position, WindowStack &stack,
                 std::vector<Routed> &out);
+  void OnButton(const PointerButton &button, const PointF &position,
+                WindowStack &stack, std::vector<Routed> &out);
   void Press(const PointerButton &button, const PointF &position,
              WindowStack &stack, std::vector<Routed> &out);
-  [[nodiscard]] bool MotionGrabbed(const InputEvent &event,
-                                   const PointF &position, WindowStack &stack,
+  [[nodiscard]] bool MotionGrabbed(const PointF &position, WindowStack &stack,
                                    std::vector<Routed> &out);
   void BeginGrab(Grab grab, WindowKey window);
   void PressContent(const Window *window, WindowKey key,
                     const PointerButton &button, const PointF &position,
                     std::vector<Routed> &out);
-  void PressCard(const PointerButton &button, WindowStack &stack,
-                 std::vector<Routed> &out);
+  void PressBackground(WindowStack &stack, std::vector<Routed> &out);
   void ReleaseToWindow(const PointerButton &button, const PointF &position,
                        const WindowStack &stack,
                        std::vector<Routed> &out) const;

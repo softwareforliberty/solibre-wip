@@ -158,25 +158,22 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
                                        WindowStack &stack) {
   std::vector<Routed> out;
   if (const auto *press = std::get_if<KeyPress>(&event)) {
+    // With no focused window a key goes to no worker (system-settings R10).
     if (const auto focused = stack.Focused()) {
       Send(out, *focused,
            worker::Key{focused->id, press->keysym, press->text, true, false});
-    } else {
-      out.emplace_back(ToCard{event});
     }
   } else if (const auto *release = std::get_if<KeyRelease>(&event)) {
     if (const auto focused = stack.Focused()) {
       Send(out, *focused,
            worker::Key{focused->id, release->keysym, "", false, false});
-    } else {
-      out.emplace_back(ToCard{event});
     }
   } else if (const auto *button = std::get_if<PointerButton>(&event)) {
-    OnButton(event, *button, position, stack, out);
+    OnButton(*button, position, stack, out);
   } else if (const auto *scroll = std::get_if<Scroll>(&event)) {
     SendScroll(out, stack, *scroll, position);
   } else {
-    OnMotion(event, position, stack, out);
+    OnMotion(position, stack, out);
   }
   StampTime(out, InputTime(event));
   return out;
@@ -222,8 +219,7 @@ std::optional<ResizeEdge> InputRouter::ResizeGrab() const {
 }
 
 void InputRouter::Forget(const WindowKey &key) {
-  if (grab_ != Grab::kNone && grab_ != Grab::kCard && grab_ != Grab::kSwallow &&
-      grabbed_ == key) {
+  if (grab_ != Grab::kNone && grab_ != Grab::kSwallow && grabbed_ == key) {
     grab_ = Grab::kNone;
   }
   if (inside_ == key) {
@@ -235,17 +231,14 @@ void InputRouter::Forget(const WindowKey &key) {
 }
 
 // Gives a motion to what the pointer grabbed; false when nothing is grabbed.
-bool InputRouter::MotionGrabbed(const InputEvent &event, const PointF &position,
-                                WindowStack &stack, std::vector<Routed> &out) {
+bool InputRouter::MotionGrabbed(const PointF &position, WindowStack &stack,
+                                std::vector<Routed> &out) {
   switch (grab_) {
     case Grab::kMove:
       MoveGrabbed(position, stack, out);
       return true;
     case Grab::kWindow:
       SendMotion(out, stack, grabbed_, position);
-      return true;
-    case Grab::kCard:
-      out.emplace_back(ToCard{event});
       return true;
     case Grab::kClose:
     case Grab::kSwallow:
@@ -259,17 +252,15 @@ bool InputRouter::MotionGrabbed(const InputEvent &event, const PointF &position,
   return false;
 }
 
-void InputRouter::OnMotion(const InputEvent &event, const PointF &position,
-                           WindowStack &stack, std::vector<Routed> &out) {
-  if (MotionGrabbed(event, position, stack, out)) {
+void InputRouter::OnMotion(const PointF &position, WindowStack &stack,
+                           std::vector<Routed> &out) {
+  if (MotionGrabbed(position, stack, out)) {
     return;
   }
   const auto before = inside_;
   Cross(position, stack, out);
   const bool entered = inside_ && inside_ != before;
-  if (!stack.At(position)) {
-    out.emplace_back(ToCard{event});
-  } else if (inside_ && !entered) {
+  if (stack.At(position) && inside_ && !entered) {
     SendMotion(out, stack, *inside_, position);
   }
 }
@@ -357,9 +348,8 @@ void InputRouter::Hover(const std::optional<WindowKey> &now,
   hovered_ = now;
 }
 
-void InputRouter::OnButton(const InputEvent &event, const PointerButton &button,
-                           const PointF &position, WindowStack &stack,
-                           std::vector<Routed> &out) {
+void InputRouter::OnButton(const PointerButton &button, const PointF &position,
+                           WindowStack &stack, std::vector<Routed> &out) {
   if (button.button == Button::kOther) {
     return;
   }
@@ -371,8 +361,6 @@ void InputRouter::OnButton(const InputEvent &event, const PointerButton &button,
         Send(out, grabbed_,
              PointerAt(*window, worker::PointerKind::kPress,
                        ButtonOf(button.button), position));
-      } else if (grab_ == Grab::kCard) {
-        out.emplace_back(ToCard{event});
       }
       return;
     }
@@ -405,7 +393,7 @@ void InputRouter::Press(const PointerButton &button, const PointF &position,
     return;
   }
   if (!hit) {
-    PressCard(button, stack, out);
+    PressBackground(stack, out);
     return;
   }
   Take(hit->window, stack, out);
@@ -431,19 +419,18 @@ void InputRouter::PressContent(const Window *window, WindowKey key,
   }
 }
 
-// A press on no window, which the card has: the focused window loses its
-// focus.
-void InputRouter::PressCard(const PointerButton &button, WindowStack &stack,
-                            std::vector<Routed> &out) {
+// A press on no window: the focused window loses its focus, and the press and
+// its release go no further (system-settings R10).
+void InputRouter::PressBackground(WindowStack &stack,
+                                  std::vector<Routed> &out) {
   const auto before = stack.Focused();
   stack.Focus(std::nullopt);
   if (before) {
     Send(out, *before, worker::Focus{before->id, false});
     AddRedraw(out, stack, before, &FrameBoxes::title_bar);
   }
-  grab_ = Grab::kCard;
+  grab_ = Grab::kSwallow;
   held_ = 1;
-  out.emplace_back(ToCard{PointerButton{button.button, true}});
 }
 
 // The left press of a window's frame: the title bar moves it, the close
@@ -471,9 +458,6 @@ void InputRouter::Release(const PointerButton &button, const PointF &position,
     --held_;
   }
   if (grab_ == Grab::kNone) {
-    if (!stack.At(position)) {
-      out.emplace_back(ToCard{PointerButton{button.button, false}});
-    }
     return;
   }
   EndGrab(button, position, stack, out);
@@ -483,17 +467,13 @@ void InputRouter::Release(const PointerButton &button, const PointF &position,
   }
 }
 
-// Gives a release to what the press grabbed: the card, the window, a move
+// Gives a release to what the press grabbed: the window, a move
 // that ends with the left button, or the close button's click.
 void InputRouter::EndGrab(const PointerButton &button, const PointF &position,
                           WindowStack &stack, std::vector<Routed> &out) {
   const bool left = button.button == Button::kLeft;
   switch (grab_) {
     case Grab::kNone:
-      break;
-    case Grab::kCard:
-      out.emplace_back(ToCard{PointerButton{button.button, false}});
-      break;
     case Grab::kSwallow:
       break;
     case Grab::kWindow:

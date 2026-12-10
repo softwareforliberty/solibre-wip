@@ -1014,8 +1014,6 @@ void DisplayModel::RepeatKey(Millis now) {
 void DisplayModel::OnRouted(const Routed &routed) {
   std::visit(
       Overloaded{
-          // The core has no card to take an event (system-settings R9).
-          [](const ToCard &) {},
           [this](const ToWorker &to) {
             const Window *window = stack_.Find(to.window);
             if (window == nullptr) {
