@@ -1110,7 +1110,7 @@ boundary_rules() {
   local docker_files exec_files shared_files host_files
   local entry_files image_files name_files writer_files fuzz_run_files
   local fuzz_entry_files fuzz_core_files fuzz_check_files
-  local log_entry_files
+  local log_entry_files cpu_files pass_files inputs_files inputs_core_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   check 'only Instance creates or starts a container or volume' \
@@ -1173,6 +1173,29 @@ boundary_rules() {
     ':!tests/scripts/check_lines.bats')
   check 'only scripts/step-log runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
+  # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
+  # scripts/full-run-pass.sh spells the pass's tag, only the audit and the
+  # recorder's own tests run the recorder, and its core imports only pure
+  # modules. The rules' file spells the patterns.
+  mapfile -t cpu_files < <(files Makefile 'scripts/*' 'docker/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!docker/step-sandbox/*')
+  check 'only the Step sandbox writes a cgroup CPU weight' \
+    scripts/check-lines.sh cpu-weight "${cpu_files[@]}"
+  mapfile -t pass_files < <(files Makefile 'scripts/*' 'tools/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!scripts/full-run-pass.sh')
+  check 'only full-run-pass.sh spells the full-run pass tag' \
+    scripts/check-lines.sh pass-tag "${pass_files[@]}"
+  mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!tools/inputtrace/*' ':!scripts/audit' ':!scripts/check' \
+    ':!tests/scripts/inputtrace.bats' ':!tests/scripts/check_lines.bats')
+  check 'only the audit and the recorder run the inputs recorder' \
+    scripts/check-lines.sh inputs-entry "${inputs_files[@]}"
+  mapfile -t inputs_core_files < <(files 'tools/inputtrace/inputs.py')
+  check 'the inputs recorder core imports only pure modules' \
+    scripts/check-lines.sh inputs-core-pure "${inputs_core_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

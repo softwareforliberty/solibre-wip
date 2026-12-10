@@ -22,7 +22,8 @@
 #            docker-exec|shared-drop|instance-entry|host-tests|
 #            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
 #            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|
-#            step-log-file|time-line-format|step-log-entry
+#            step-log-file|time-line-format|step-log-entry|
+#            cpu-weight|pass-tag|inputs-entry|inputs-core-pure
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -51,7 +52,8 @@ USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
 USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
-USAGE+='step-log-file|time-line-format|step-log-entry'
+USAGE+='step-log-file|time-line-format|step-log-entry|'
+USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -378,6 +380,14 @@ rule_regex() {
     time-line-format) printf 'printf.*(\] start: |failed \(%%)' ;;
     # Only scripts/step-log spells the summariser's awk program.
     step-log-entry) printf 'summary[.]awk' ;;
+    # Only the Step sandbox writes a cgroup's CPU weight (gate-speed-3 R22),
+    # only scripts/full-run-pass.sh spells the pass's tag (R18), only the
+    # audit and the recorder's own tests run the recorder (R27), and the
+    # recorder's core imports only pure modules (R30).
+    cpu-weight) printf 'cpu[.]weight' ;;
+    pass-tag) printf 'full-run-pass([^.]|$)' ;;
+    inputs-entry) printf 'tools[./]inputtrace[./]|-m[[:space:]]+tools[.]inputtrace' ;;
+    inputs-core-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
     *) return 1 ;;
   esac
 }
@@ -668,6 +678,14 @@ rule_allowed() {
           docker/step-sandbox/* | */docker/step-sandbox/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
+      ;;
+    # A comment: the files the gate scans leave out the owners.
+    cpu-weight | pass-tag | inputs-entry) printf '%s' "${COMMENT_LINE}" ;;
+    # The standard modules that only describe types and values.
+    inputs-core-pure)
+      printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(dataclasses|enum|typing)'
+      printf '[[:space:]]*$|from[[:space:]]+(__future__|collections\\.abc|dataclasses|enum|typing)'
+      printf '[[:space:]]+import[[:space:]])'
       ;;
     # The summariser's own command and folder, and every comment.
     step-log-entry)

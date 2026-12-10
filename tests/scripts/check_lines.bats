@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure [<file>...]'
 }
 
 teardown() {
@@ -2732,5 +2732,78 @@ RULES
 step-log-file docker_files
 time-line-format docker_files
 step-log-entry log_entry_files
+RULES
+}
+
+# Covers: gate-speed-3 R22
+@test "cpu-weight finds a line naming a cgroup's CPU weight" {
+  each_line_gives cpu-weight scripts/audit 1 \
+    'echo 10 >"${cgroup}/cpu.weight"' 'x=cpu.weight'
+  each_line_gives cpu-weight Makefile 1 '	echo 10 >cpu.weight'
+}
+
+# Covers: gate-speed-3 R22
+@test "cpu-weight passes comments and other lines" {
+  each_line_gives cpu-weight scripts/audit 0 \
+    '# The weight is the setup'"'"'s: cpu.weight.' 'cpu_weight=10' 'cpu weight'
+}
+
+# Covers: gate-speed-3 R18
+@test "pass-tag finds the tag not followed by a dot" {
+  each_line_gives pass-tag scripts/check 1 \
+    'tag=full-run-pass' 'records key full-run-pass "${tree}"' \
+    'x="full-run-pass"' 'full-run-pass-x'
+}
+
+# Covers: gate-speed-3 R18
+@test "pass-tag passes the file's name, comments and other lines" {
+  each_line_gives pass-tag scripts/check 0 \
+    'source scripts/full-run-pass.sh' '# full-run-pass is the tag.' \
+    'full_run_pass::record' 'full run pass'
+}
+
+# Covers: gate-speed-3 R27
+@test "inputs-entry finds a script or a test naming one of the recorder's modules" {
+  each_line_gives inputs-entry scripts/check 1 \
+    'python -m tools.inputtrace --root /os' 'x=tools/inputtrace/cli.py' \
+    'import tools.inputtrace.trace' 'python3 -m tools.inputtrace'
+  each_line_gives inputs-entry tests/scripts/x.bats 1 'python -m tools.inputtrace'
+}
+
+# Covers: gate-speed-3 R27
+@test "inputs-entry passes comments and other lines" {
+  each_line_gives inputs-entry scripts/check 0 \
+    '# tools/inputtrace/ is run by the audit.' 'tools/inputs' 'x=tools/inputtrace'
+}
+
+# Covers: gate-speed-3 R30
+@test "inputs-core-pure finds an import of anything but the pure modules" {
+  each_line_gives inputs-core-pure tools/inputtrace/inputs.py 1 \
+    'import os' 'import subprocess' 'from pathlib import Path' \
+    'import time' 'from tools.inputtrace import trace' '    import json' \
+    'import enum, os' 'from os import path' 'import collections.abc'
+}
+
+# Covers: gate-speed-3 R30
+@test "inputs-core-pure passes the pure modules, the future and other lines" {
+  each_line_gives inputs-core-pure tools/inputtrace/inputs.py 0 \
+    'from __future__ import annotations' 'import dataclasses' \
+    'from collections.abc import Mapping' 'from dataclasses import dataclass' \
+    'import enum' 'from enum import Enum' 'from typing import Final' \
+    '# import os' 'x = "import os"' 'important = 1'
+}
+
+# Covers: gate-speed-3 R18, R22, R27, R30
+@test "the gate runs the four gate-speed-3 rules over their files" {
+  local rule list
+  while read -r rule list; do
+    # shellcheck disable=SC2016 # The pattern names the gate's variable.
+    run grep -c "scripts/check-lines.sh ${rule} \"\${${list}\[@\]}\"" scripts/check
+    [[ "${output}" -eq 1 ]]
+  done <<'RULES'
+cpu-weight cpu_files
+pass-tag pass_files
+inputs-entry inputs_files
+inputs-core-pure inputs_core_files
 RULES
 }

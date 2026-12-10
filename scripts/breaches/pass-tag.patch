@@ -1,0 +1,12 @@
+Rule: only full-run-pass.sh spells the full-run pass tag
+Fails with: ==> only full-run-pass.sh spells the full-run pass tag failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/breach-pass-tag.sh b/scripts/breach-pass-tag.sh
+new file mode 100644
+index 00000000..ef11055b
+--- /dev/null
++++ b/scripts/breach-pass-tag.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++# A breach: a script spells the full-run pass tag.
++tag=full-run-pass

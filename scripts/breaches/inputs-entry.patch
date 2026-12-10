@@ -1,0 +1,12 @@
+Rule: only the audit and the recorder run the inputs recorder
+Fails with: ==> only the audit and the recorder run the inputs recorder failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/breach-inputs-entry.sh b/scripts/breach-inputs-entry.sh
+new file mode 100644
+index 00000000..b3258f14
+--- /dev/null
++++ b/scripts/breach-inputs-entry.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++# A breach: a script runs the inputs recorder.
++python -m tools.inputtrace -- true
