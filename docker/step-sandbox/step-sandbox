@@ -945,7 +945,7 @@ cmd_drop() {
   [ "$(mode)" = shared ] || die 'drop is for the shared instance'
   _drop_cg="${CGROUP}/runs/${_drop_run}/drop-$$"
   make_run_cgroup "${_drop_run}" "${_drop_weight}"
-  mkdir "${_drop_cg}" || die "cannot make the cgroup of run ${_drop_run}"
+  mkdir -p "${_drop_cg}" || die "cannot make the cgroup of run ${_drop_run}"
   printf '%s\n' "$$" >"${_drop_cg}/cgroup.procs" \
     || die "cannot make the cgroup of run ${_drop_run}"
   _drop_bounding="$(bounding_set default)" || exit "$?"

@@ -153,7 +153,7 @@ _SPECS: dict[str, Syscall] = {
     "faccessat": _at(_STAT),
     "faccessat2": _at(_STAT, flags=3),
     "readlinkat": _at(_STAT, follow=False),
-    "inotify_add_watch": _at(_STAT),
+    "inotify_add_watch": Syscall("", (PathArg(1, None, _STAT),)),
     "truncate": _path(_WRITE),
     "mkdir": _path(_WRITE),
     "rmdir": _path(_WRITE),

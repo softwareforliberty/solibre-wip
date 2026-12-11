@@ -213,3 +213,22 @@ def test_the_calls_that_change_the_root_or_mounts_are_marked() -> None:
     names = {"chroot", "pivot_root", "unshare", "setns", "mount", "umount2"}
     marked = {c.name for c in syscalls.table_for("aarch64").calls.values() if c.root}
     assert names <= marked
+
+
+# Covers: gate-speed-3 R27
+@pytest.mark.parametrize("machine", ["aarch64", "x86_64"])
+def test_inotify_add_watch_names_a_path_with_no_folder_descriptor(
+    machine: str,
+) -> None:
+    call = _call(machine, "inotify_add_watch")
+    [request] = syscalls.requests(call, (7, 0x1000, 0, 0, 0, 0), _no_how)
+    assert request.kind is Kind.STAT
+    assert request.path == 0x1000
+    assert request.dirfd is None
+
+
+# Covers: gate-speed-3 R27
+def test_aarch64_renameat_writes_both_its_paths() -> None:
+    call = _call("aarch64", "renameat")
+    requests = syscalls.requests(call, (-100, 0x1000, -100, 0x2000, 0, 0), _no_how)
+    assert [r.kind for r in requests] == [Kind.WRITE, Kind.WRITE]

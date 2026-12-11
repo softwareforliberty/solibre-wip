@@ -44,6 +44,7 @@ NUMBERS: Final = {
     "unshare": 97,
     "execve": 221,
     "setns": 268,
+    "renameat": 38,
     "renameat2": 276,
     "execveat": 281,
     "statx": 291,
