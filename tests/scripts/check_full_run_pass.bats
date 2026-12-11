@@ -95,3 +95,43 @@ setup() {
   [[ "${status}" -eq 0 ]]
   [[ "${output}" == *'could not record the full-run pass'* ]]
 }
+
+# Stands in for everything main does around its checks, and logs the order of
+# the pass library's calls and of the end of the checks.
+stand_in_main() {
+  disk_floor() { :; }
+  take_checkout_times() { :; }
+  instance::open() { :; }
+  instance::step() { :; }
+  check() { :; }
+  background() { :; }
+  finish_background() { echo 'finish_background' >>"${calls}"; }
+  step::print_slowest() { :; }
+  # The first call is main's, before the checks; a later one sees the tree
+  # TREE_AT_END names.
+  full_run_pass::clean_tree() {
+    echo 'clean_tree' >>"${calls}"
+    if (($(grep -c '^clean_tree$' "${calls}") > 1)); then
+      printf '%s' "${TREE_AT_END}"
+    else
+      printf '%s' "${START}"
+    fi
+  }
+}
+
+@test "main --all takes the tree before the checks and records it once, after they end" {
+  stand_in_main
+  TREE_AT_END="${START}"
+  run main --all
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${calls}")" == "$(printf 'clean_tree\nfinish_background\nclean_tree\nrecord %s' "${START}")" ]]
+}
+
+@test "main --all records no pass when the tree changed during the run" {
+  stand_in_main
+  TREE_AT_END=2222222222222222222222222222222222222222
+  run main --all
+  [[ "${status}" -eq 0 ]]
+  run ! grep -q '^record' "${calls}"
+  grep -qx finish_background "${calls}"
+}

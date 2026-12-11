@@ -248,7 +248,12 @@ sleep 60
   until [[ -s "${work}/body" ]] || ((++tries > 100)); do sleep 0.1; done
   local body_pid sleeper
   body_pid="$(cat "${work}/body")"
-  sleeper="$(pgrep -P "${body_pid}" sleep)"
+  # The body has written its pid before it starts sleeping: wait for the sleep.
+  tries=0
+  until sleeper="$(pgrep -P "${body_pid}" sleep)" || ((++tries > 100)); do
+    sleep 0.1
+  done
+  [[ -n "${sleeper}" ]]
 
   kill -TERM "${front_pid}"
   wait "${front_pid}" || true
