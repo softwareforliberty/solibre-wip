@@ -554,7 +554,7 @@ spec_part() {
   local text
   text="$(tr '\n' ' ' <README.md | tr -s ' ')"
 
-  [[ "${text}" == *'`c mutation tests`'*"last result lines"*"reused"*"inputs are unknown"*"every audit"*"reason"* ]]
+  [[ "${text}" == *'`c mutation tests`'*"last result lines"*"inputs are unknown"*"every audit"*"reason"*"reused"* ]]
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
