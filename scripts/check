@@ -8,8 +8,8 @@
 # The tools run as steps in the checkout's instance, which this script opens
 # before its first step (open_run): it builds the image of the Dockerfile
 # being committed (a no-op when the cache is warm) and makes sure the
-# checkout's container runs it, so the tools match the Dockerfile. Each check is a step, a docker exec, never a
-# container of its own (two-instances R5).
+# checkout's container runs it, so the tools match the Dockerfile. Each check
+# is a step, a docker exec, never a container of its own (two-instances R5).
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
 #

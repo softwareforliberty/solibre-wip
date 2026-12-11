@@ -464,3 +464,4 @@ None.
 | 2026-12-10 | Constraints | Cites ADR 0006 alone for the store's add-only rule, no longer ADR 0004 | project-docs-reviewer 1 (design-1): ADR 0004 is superseded by 0006 |
 | 2026-12-10 | R22, D15 | The weight is passed to a checkout's container only, not to the shared container's calls | spec-reviewer 1: the shared instance runs master's image, which refuses `--weight` |
 | 2026-12-10 | Constraints, Interfaces | The recorder's Python tests live in `tests/inputtrace/`; the internal failures' stderr lines and the setup's `weight` command are listed | spec-reviewer 1, rebuild-1 |
+| 2026-12-11 | R22, D15 | Names a checkout's runs and their steps, not drops; wording only | spec-reviewer R2-2 |

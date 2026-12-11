@@ -146,8 +146,8 @@ sys.exit(score < int(sys.argv[1]))
 # Under any other key, MULL_SCORE records the score's lines, as the file
 # `lines` of the store's record of that key (shared-store R28), when the
 # program passes; on a match this prints "unchanged" and those lines, and
-# otherwise "key" and the key, then mutates. Make's and Mull's output go to stderr, so stdout holds
-# only the result lines.
+# otherwise "key" and the key, then mutates. Make's and Mull's output go to
+# stderr, so stdout holds only the result lines.
 # shellcheck disable=SC2016 # The step's shell expands these.
 readonly MULL_PROGRAM='set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
