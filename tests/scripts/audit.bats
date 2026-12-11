@@ -470,17 +470,30 @@ reused 1 of 2 programs, unchanged since they passed" ]]
   [[ "${status}" -eq 1 ]]
   run tail -n 2 "${results}"
   [[ "${lines[0]}" == "unused exclusion: src/z.c:1:1: m" ]]
-  [[ "${lines[1]}" == "reused 1 of 2 programs, unchanged since they passed" ]]
+  local expected="reused 1 of 2 programs, unchanged since they passed"
+  [[ "${lines[1]}" == "${expected}" ]]
 }
 
 # Covers: gate-speed-3 R35
-@test "no reuse count is printed when the check stops before mutating any program" {
+@test "no reuse count is printed when the listing fails" {
   export LIST_FAILS=1
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
   [[ ! -s "${results}" ]]
-  unset LIST_FAILS
+}
+
+# Covers: gate-speed-3 R35
+@test "no reuse count is printed when no program has a source" {
   export LISTING=$'core/test_a -'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ ! -s "${results}" ]]
+}
+
+# Covers: gate-speed-3 R35
+@test "no reuse count is printed when MUTATION_PROGRAMS names no program" {
+  export LISTING='core/test_a src/a.c'
+  export MUTATION_PROGRAMS='core/test_nope'
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
   [[ ! -s "${results}" ]]
