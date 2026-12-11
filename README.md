@@ -65,7 +65,7 @@ needs a matching `scale` in that file.
 | `make docker-build` | Rebuild the build image, when its inputs changed |
 | `make stop` | End this checkout's QEMU (the one booted from its `build/solibre.img`), and no other checkout's |
 | `make prune-checkouts` | Remove the instances (container and volume) of worktrees that no longer exist, the seed trees no instance uses, the images no instance runs and the vendor folders no checkout pins, and report what it doesn't know, the throwaway worktrees left and the store's size; `DRY_RUN=1` only lists |
-| `make trim-store` | Trim the store to its cap now, oldest use first, and print its size; `SOLIBRE_STORE_CAP_GB` sets the cap |
+| `make trim-store` | Trim the store to its cap now, oldest use first (it skips pass records and removes those unused for 14 days), and print its size; `SOLIBRE_STORE_CAP_GB` sets the cap |
 | `make clean` | Remove `build/` and this checkout's instance, its container and work volume; in a child worktree, empty its folder in the parent's work volume |
 | `make distclean` | What `clean` removes, and never the store, which every checkout shares |
 
@@ -305,7 +305,9 @@ every checkout.
 - **The store's cap.** The store's entries are capped at 50 GB, set in whole GB
   by `SOLIBRE_STORE_CAP_GB`. The gate's tests, `scripts/test-one`'s programs,
   the audit's mutation tests and `make trim-store` trim an over-full store to
-  90% of its cap, oldest use first, never an entry used in the last hour. The
+  90% of its cap, oldest use first, never an entry used in the last hour and
+  never a pass record (the audit's and the gate's records of what passed): a
+  pass record goes once it has gone unused for 14 days. The
   vendor folders, `tidy-cache/` and `fuzz-corpus/` are neither counted nor
   trimmed; `make prune-checkouts` removes a vendor folder once no checkout
   pins it.

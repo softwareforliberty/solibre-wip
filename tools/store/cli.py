@@ -439,7 +439,8 @@ def _trim(store: Path, args: Sequence[str]) -> int:
     if done.over:
         print(
             f"store: {trim.format_gb(done.size)} GB is over the cap of {cap} GB in"
-            f" entries used in the last hour; raise {trim.CAP_VARIABLE}",
+            f" pass records and entries used in the last hour;"
+            f" raise {trim.CAP_VARIABLE}",
             file=sys.stderr,
         )
     return 0

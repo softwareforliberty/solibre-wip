@@ -631,7 +631,7 @@ spec_part() {
     gate-speed:R11:R2 gate-speed:R12:R12 gate-speed:R14:R19 \
     gate-speed:Q2:R1 gate-speed-2:R4:R1 gate-speed-2:R9:R1 \
     gate-speed-2:R10:R1 gate-speed-2:R11:R1 gate-speed-2:R15:R16 \
-    shared-store:R28:R12; do
+    shared-store:R28:R12 'shared-store:R33:R33, R34'; do
     IFS=: read -r spec id now <<<"${entry}"
     # The requirement's lines, up to the next bullet, heading or blank line.
     run sed -n "/^- \*\*${id}:\*\*/,/^\(- \|#\|$\)/p" \
@@ -645,4 +645,17 @@ spec_part() {
   for spec in gate-speed gate-speed-2 shared-store; do
     grep -q 'gate-speed-3 R26\. |$' "docs/specs/${spec}/spec.md"
   done
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: gate-speed-3 R36
+@test "the README's cap bullet and trim-store row, and the glossary's Store, say records are never trimmed by size and expire after 14 days" {
+  local bullet row store
+  bullet="$(sed -n '/^- \*\*The store.s cap\.\*\*/,/^- \*\*The audit.s fuzz/p' README.md | tr '\n' ' ' | tr -s ' ')"
+  row="$(grep '^| `make trim-store` |' README.md)"
+  store="$(sed -n '/^\*\*Store:\*\*/,/^$/p' GLOSSARY.md | tr '\n' ' ' | tr -s ' ')"
+
+  [[ "${bullet}" == *"never a pass record"*"unused for 14 days"* ]]
+  [[ "${row}" == *"skips pass records"*"unused for 14 days"* ]]
+  [[ "${store}" == *"never a pass record"*"unused for 14"*"days"* ]]
 }

@@ -339,6 +339,7 @@ read-only by the first entry of the rebuild plan and written here.
   A trim that finds another running prints neither line.
   The cap, the sizes these lines and R39's print, and trimming count only
   entries, never the vendor folders or `tidy-cache/`.
+  Now: gate-speed-3 R33, R34.
 - **R34:** Trimming runs at the end of the gate's `tests` check, of
   `scripts/test-one`'s programs, and of the audit's `c mutation tests`,
   and when `make trim-store` runs it. A trim started while another runs
@@ -503,3 +504,4 @@ None.
 | 2026-12-03 | R5, R33, R35, R36, R39 | R5 counts a script that starts with another's function as covered by that function's tests; R33 spells out the cap's refusal line and says a skipped trim prints nothing; R35 says a run marks every entry its goals depend on, even when it builds nothing, by one command over the work folder; R36 and R39 describe the cases of no image and unlistable mounts | spec-reviewer (round rebuild-1) 3, 4, 5, 6, 7 |
 | 2026-12-03 | R26 | The build image is built with `--provenance=false`, so the same content gives the same id | spec-reviewer Q3: each build's new id missed every record |
 | 2026-12-10 | R28 | Gains `Now: gate-speed-3 R12.` (the mutation pass key covers the program's recorded inputs). | gate-speed-3 R26. |
+| 2026-12-11 | R33 | Gains `Now: gate-speed-3 R33, R34.` (the size-based trim never removes a pass record, whose expiry after 14 days unused is a trim of its own, and the over-cap line names pass records). | gate-speed-3 R26. |

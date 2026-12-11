@@ -2,6 +2,7 @@
 
 # Covers: shared-store R33, R34, R35
 # Covers: two-instances R9, R38
+# Covers: gate-speed-3 R33, R34
 from __future__ import annotations
 
 import os
@@ -19,10 +20,15 @@ DAY = 24 * HOUR
 
 
 def make_entry(
-    store: Path, key: str, gigabytes: int, *, used_ago: float | None = 2 * HOUR
+    store: Path,
+    key: str,
+    gigabytes: int,
+    *,
+    used_ago: float | None = 2 * HOUR,
+    kind: str = "objects",
 ) -> Path:
-    """Make an object entry of a sparse file, used ``used_ago`` seconds ago."""
-    folder = entries.entry_path(store, "objects", key)
+    """Make an entry of a sparse file, used ``used_ago`` seconds ago."""
+    folder = entries.entry_path(store, kind, key)
     folder.mkdir(parents=True)
     with (folder / f"{key}.o").open("wb") as handle:
         handle.truncate(gigabytes * GB)
@@ -147,8 +153,8 @@ def test_a_store_still_over_its_cap_says_so_on_stderr_and_succeeds(
     assert status == 0
     assert captured.out == ""
     assert captured.err == (
-        "store: 12.0 GB is over the cap of 10 GB in entries used in the last"
-        " hour; raise SOLIBRE_STORE_CAP_GB\n"
+        "store: 12.0 GB is over the cap of 10 GB in pass records and entries used"
+        " in the last hour; raise SOLIBRE_STORE_CAP_GB\n"
     )
 
 
@@ -344,3 +350,94 @@ def test_trim_and_size_refuse_other_arguments(
     assert run_store(tmp_path, "trim", "extra") == 2
     assert run_store(tmp_path, "size", "extra") == 2
     assert capsys.readouterr().err.count("usage:") == 3
+
+
+def test_a_pass_record_survives_a_trim_that_removes_a_later_used_object(
+    tmp_path: Path,
+) -> None:
+    record = make_entry(tmp_path, key_of(1), 6, used_ago=7 * HOUR, kind="records")
+    obj = make_entry(tmp_path, key_of(2), 6, used_ago=6.5 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert record.is_dir()
+    assert (tmp_path / "used" / key_of(1)).exists()
+    assert not obj.exists()
+    assert result.removed == 1
+    assert result.size == 6 * GB
+
+
+def test_records_still_count_towards_the_size_and_the_cap(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 6, used_ago=7 * HOUR, kind="records")
+    make_entry(tmp_path, key_of(2), 6, used_ago=6 * HOUR, kind="records")
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 0
+    assert result.size == 12 * GB
+    assert result.over
+
+
+def test_a_record_unused_for_more_than_fourteen_days_goes_under_the_cap(
+    tmp_path: Path,
+) -> None:
+    old = make_entry(tmp_path, key_of(1), 1, used_ago=15 * DAY, kind="records")
+    recent = make_entry(tmp_path, key_of(2), 1, used_ago=13 * DAY, kind="records")
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert not old.exists()
+    assert not (tmp_path / "used" / key_of(1)).exists()
+    assert recent.is_dir()
+    assert (result.removed, result.freed, result.size) == (1, GB, GB)
+
+
+def test_a_record_unused_for_more_than_fourteen_days_goes_over_the_cap_too(
+    tmp_path: Path,
+) -> None:
+    old = make_entry(tmp_path, key_of(1), 1, used_ago=15 * DAY, kind="records")
+    obj = make_entry(tmp_path, key_of(2), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(3), 6, used_ago=2 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert not old.exists()
+    assert not obj.exists()
+    assert result.removed == 2
+    assert result.freed == 7 * GB
+
+
+def test_an_unstamped_record_is_as_old_as_its_folder(tmp_path: Path) -> None:
+    old = make_entry(tmp_path, key_of(1), 1, used_ago=None, kind="records")
+    long_ago = time.time() - 15 * DAY
+    os.utime(old, (long_ago, long_ago))
+    fresh = make_entry(tmp_path, key_of(2), 1, used_ago=None, kind="records")
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert not old.exists()
+    assert fresh.is_dir()
+
+
+def test_an_object_unused_for_fourteen_days_is_not_expired_under_the_cap(
+    tmp_path: Path,
+) -> None:
+    folder = make_entry(tmp_path, key_of(1), 1, used_ago=30 * DAY)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 0
+    assert folder.is_dir()
+
+
+def test_a_trim_under_the_cap_prints_the_line_when_it_expired_a_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_entry(tmp_path, key_of(1), 2, used_ago=15 * DAY, kind="records")
+    make_entry(tmp_path, key_of(2), 1)
+
+    assert run_store(tmp_path, "trim", "--cap-gb", "10") == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "store: trimmed 1 entries, 2.0 GB; 1.0 GB of 10 GB\n"
+    assert captured.err == ""

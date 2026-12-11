@@ -121,9 +121,10 @@ _Avoid:_ home directory
 **Store:**
 The Docker volume `softwareforliberty-solibre-os-store`, shared by every checkout, holding
 each built thing once under its key: objects and programs, native and
-target builds, and test records. An entry is written once and never
+target builds, and pass records. An entry is written once and never
 changed; trimming removes the least recently used when the store is over
-its cap. It also holds every other thing checkouts share, which are not
+its cap, never a pass record, and a pass record goes once unused for 14
+days. It also holds every other thing checkouts share, which are not
 entries: the vendor folders, the seed trees, the amd64 root filesystems
 `amd64/<h>/`, the fuzz corpora `fuzz-corpus/<harness>/` and clang-tidy's
 cache, `tidy-cache/`. It is the shared instance's volume.

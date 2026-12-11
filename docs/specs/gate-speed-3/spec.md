@@ -10,7 +10,8 @@ is keyed on only what each program reads; a full run in a child worktree
 takes clang-tidy's remembered clean results; the audit skips its `gate`
 step when any checkout's full run already passed the same tree; and the
 audit runs at a lower CPU priority than other work, but for its timed
-checks. No check is removed:
+checks. The store's trim keeps pass records between audits, so the
+mutation key can be reused. No check is removed:
 each still runs in every full run, and so in vibes' check-all and the
 audit. Builders and developers use the result, through the vibes commit
 hook, check-all and the audit.
@@ -29,11 +30,11 @@ took 155 to 817 s each.
 - `scripts/check`, `scripts/audit`, `scripts/tidy-cached.sh` where R16
   needs it, the Makefile's Mull and test data rules where R12 needs them,
   a new recorder of a program's inputs (R27), `tools/store` where R12 or
-  R18 need it, the instance library `scripts/lib/instance/` and the step
+  R18 need it and its trim (R33, R34), the instance library `scripts/lib/instance/` and the step
   sandbox's setup `docker/step-sandbox/step-sandbox` for R22 (a change
   under `docker/` rebuilds the image and replaces each instance's container
   once, as two-instances R4 allows),
-  their tests under `tests/scripts/`, the README, `docs/README.md`,
+  their tests under `tests/scripts/` and `tests/store/`, the README, `docs/README.md`,
   `GLOSSARY.md`, and the `Now:` lines and change log rows R26 gives
   earlier specs.
 
@@ -176,7 +177,8 @@ took 155 to 817 s each.
   skipped.
 - **R14:** Each program's result lines, and the line
   `not mutating <program>: unchanged since it passed`, are as before
-  (test-scaffolding R29).
+  (test-scaffolding R29); R35 adds one line at the end of the check's
+  result lines.
 - **R15:** Adding or removing a file in a folder a program listed changes
   its inputs; so does changing, adding or removing a file it opened for
   reading, and adding, removing or changing the kind of a path it only
@@ -218,6 +220,44 @@ took 155 to 817 s each.
   `mull-runner --version` and the plugin's hash. As today, the key names
   neither the image's id nor the image's system libraries.
 
+### Pass records kept between audits
+
+- **R33:** The store's size-based trim (shared-store R33) never removes a
+  pass record: an entry of the store's `records` kind, such as the
+  Mull pass records, the full-run passes, the gate's unit test and
+  coverage records and the audit's fuzz pass records, as the store can't
+  tell them apart (D16).
+  Records still count towards the store's size and cap; the trim removes
+  other entries, oldest use first, as before. A store still over its cap
+  after that prints shared-store R33's line as `store: <y> GB is over the
+  cap of <cap> GB in pass records and entries used in the last hour; raise
+  SOLIBRE_STORE_CAP_GB`. Acceptance: on a store over
+  its cap, a record last used 7 hours ago survives a trim that removes an
+  object used 30 minutes later.
+- **R34:** Every trim, over the cap or not, first removes each pass record
+  unused for more than 14 days. A record's last use is the time the store
+  marked it used, as every entry's (shared-store R35): when it was
+  recorded and each time a lookup found it (`records todo`, `show`, `file`
+  or `pass`), or the entry's own time when it has no such mark. The
+  removed records count in the trim's `store: trimmed <n> entries, <x> GB`
+  line, which a trim that removed anything prints even when the store is
+  under its cap (shared-store R33 printed it only over the cap), and
+  nothing is printed when it removed nothing. Acceptance: a trim removes a
+  record last used 15 days ago and keeps one used 13 days ago, and under
+  the cap prints the `store: trimmed` line for the one it removed.
+- **R35:** The audit's `c mutation tests` check ends its result lines with
+  `reused <n> of <m> programs, unchanged since they passed`, `<m>` being
+  the programs it took up (after `MUTATION_PROGRAMS`), reused or mutated,
+  and `<n>`
+  those that printed R14's `not mutating` line, `0` included. So the
+  count shows in the audit's log whether the check passes or fails. It
+  isn't printed when the check stops before mutating any program.
+- **R36:** The README's paragraph on the store's cap says that the trim
+  never removes a pass record, and that a pass record goes once unused for
+  14 days; its command table's `make trim-store` row says the trim skips
+  pass records and removes those unused for 14 days; `GLOSSARY.md`'s Store
+  says the same.
+
 ### clang-tidy's cache in child worktrees
 
 - **R16:** A full run in a child worktree takes a remembered clean result
@@ -237,8 +277,8 @@ took 155 to 817 s each.
   same tree both times, leaves a full-run pass for that tree in the store
   (D4). The pass is a store entry written through `tools/store`, as the
   Mull pass records are (ADR 0006), keyed by the SHA-256 of the fixed tag
-  `full-run-pass` and the tree id, so the store's cap counts it and its
-  trim may remove it. A run that fails, is interrupted, or whose checkout
+  `full-run-pass` and the tree id, so the store's cap counts it and R34's
+  expiry may remove it. A run that fails, is interrupted, or whose checkout
   isn't clean or changes tree leaves none, and removes no pass.
 - **R19:** The audit's `gate` step is reported passed without running
   when the checkout is clean and either `VIBES_CHECK_ALL_PASSED` is its
@@ -290,13 +330,14 @@ took 155 to 817 s each.
   `GLOSSARY.md` gains Heavy bats file and Full-run pass, as this spec
   defines them.
 - **R26:** These requirements gain a last line `Now: gate-speed-3 R<n>.`
-  naming the requirement that changes them, joined to any `Now:` line they
+  naming the requirement that changes them, or `Now: gate-speed-3 R33,
+  R34.` for two, joined to any `Now:` line they
   have (as `Now: gate-speed-2 R2; gate-speed-3 R5.`), and each spec a
   change log row:
   - gate-speed R1 (R5), R2 (R16), R3 (R1), R11 (R2), R12 (R12), R14 (R19),
     and Q2 (R1: a heavy bats file is checked only in a full run);
   - gate-speed-2 R4, R9, R10 and R11 (R1), and its deferred R15 (R16);
-  - shared-store R28 (R12).
+  - shared-store R28 (R12) and R33 (R33, R34).
 
   shared-tidy-cache R2 gains none: its full lint already replaces the
   owner's list with the keys it took as clean, as R16 keeps.
@@ -306,7 +347,9 @@ took 155 to 817 s each.
 - `scripts/check [--all | --static | [--all] --only <name>]`: statuses 0
   (passed), 1 (a check failed) and 2 (usage error, or no check of that
   name). Time lines and `Failed:` line as before.
-- `scripts/audit`: arguments, check names and result lines as before.
+- `scripts/audit`: arguments, check names and result lines as before, but
+  for R35's line in `c mutation tests`.
+- The store's over-cap line on stderr names pass records (R33).
 - New stderr lines: `skipped: <file>, which only a full run runs` (R3);
   `inputs of <program> unknown: <reason>` (R28); `no check named <name>`
   keeps its wording, now before any setup (R8). Failures of the internals
@@ -329,7 +372,9 @@ otherwise, against the baseline where it names it.
   `c++ lint`, against the baseline's `c++ lint`.
 - **Q3:** Measured at the finish: after a passing audit, an audit of a tree
   that differs only in one test data file no C test program reads spends
-  at most 10% of the baseline's `c mutation tests` time in that check.
+  at most 10% of the baseline's `c mutation tests` time in that check, and
+  its R35 line reports every program reused but those whose inputs are
+  unknown (R28).
 - **Q4:** Measured at the finish: a commit run of a commit that changes
   only the Makefile spends at most 300 s in `shell tests`, against the
   baseline's slowest heavy bats job.
@@ -352,13 +397,16 @@ otherwise, against the baseline where it names it.
   in every full run and every audit, with its tools, flags and floors.
 - The store is only added to: the full-run passes and the records under
   the new mutation keys are new entries; no existing key, record, folder or layout of the store
-  changes or is removed (ADR 0006).
+  changes or is removed (ADR 0006). The one change to what exists is the
+  trim's policy for records (R33, R34; D16), which changes no key, record
+  or layout.
 - Steps stay in their instance's one container, sandboxed per step (ADR
   0007); nothing creates a container or volume (two-instances R5).
 - Bash for `scripts/check` and `scripts/audit`, POSIX sh for
   `tidy-cached.sh`, Python 3 for `tools/`, to their guides; tests in
-  `tests/scripts/`, and the recorder's Python tests in `tests/inputtrace/`
-  beside the project's other tool tests, each naming `Covers: gate-speed-3
+  `tests/scripts/`, the recorder's Python tests in `tests/inputtrace/`
+  beside the project's other tool tests and the trim's in `tests/store/`,
+  each naming `Covers: gate-speed-3
   R<n>`.
 - Vendor sources stay unmodified, nothing under `src/` changes, and the
   vibes plugin isn't changed.
@@ -420,6 +468,14 @@ otherwise, against the baseline where it names it.
   mutating and keep the list as a store entry keyed on the built program
   and Mull's key, which saves a traced run per program but adds a kind of
   entry.
+- The user's decision (D16, 2026-12-11, attended): pass records leave the
+  size-based trim and expire once unused for 14 days (R33, R34), and the
+  mutation check reports its reuse (R35); recording stays per program per
+  audit (D14). This changes the trim's policy, against the user's first
+  "store changes add only", but no key or layout. Not chosen: leave the
+  trim alone here and change it in a separate task, which leaves Q3
+  missed, as the trim evicted the first audit's records before the second
+  (`.vibes/gate-speed-3/diagnosis-reuse.md`).
 - The mutation step can trace its own child: the instance's seccomp
   profile allows `ptrace` and `process_vm_readv`, and no Yama or AppArmor
   applies; an `LD_PRELOAD` interposer would miss glibc's internal opens and
@@ -438,13 +494,16 @@ otherwise, against the baseline where it names it.
   (`lib/rules_bite/cli.py` in vibes 0.10.1); the line rules read every file
   in any mode.
 - A tree names everything a full run's result depends on but the host's
-  bats-core and Docker Desktop, so a full-run pass never expires. The
-  store's trim may remove one, and the `gate` step then runs.
+  bats-core and Docker Desktop, so a full-run pass is never wrong. R34's
+  expiry may remove one, and the `gate` step then runs.
 - An image change that alters only a system library a test program loads
   leaves its Mull record in force, as today's key does (`MULL_PROGRAM` in
   `scripts/audit` hashes no image id).
 - The first audit after this task mutates every program once, as every key
-  changes; the old records stay until the store's trim removes them.
+  changes; the old records stay until R34 removes them, 14 days unused.
+- Pass records are small: the shared store held 821, 0.37 GB in all, on
+  2026-12-11 (diagnosis-reuse.md), so keeping them out of the size-based
+  trim moves almost nothing onto other entries.
 - The step sandbox gives each run a cgroup under `runs/` with the `cpu`
   controller, so weights compete between runs of one instance. A child
   worktree's audit runs in its parent's instance, where a fixer's gate
@@ -465,3 +524,4 @@ None.
 | 2026-12-10 | R22, D15 | The weight is passed to a checkout's container only, not to the shared container's calls | spec-reviewer 1: the shared instance runs master's image, which refuses `--weight` |
 | 2026-12-10 | Constraints, Interfaces | The recorder's Python tests live in `tests/inputtrace/`; the internal failures' stderr lines and the setup's `weight` command are listed | spec-reviewer 1, rebuild-1 |
 | 2026-12-11 | R22, D15 | Names a checkout's runs and their steps, not drops; wording only | spec-reviewer R2-2 |
+| 2026-12-11 | R33 to R36, D16, R14, R18, R26, Q3, Scope, Interfaces, Constraints, Assumptions | Pass records leave the size-based trim and expire after 14 days unused, and the over-cap line names them; the mutation check reports how many programs it reused; Q3's measurement reads that line | Q3 missed at the finish: the trim evicted the first audit's Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`); the user's decision D16 |

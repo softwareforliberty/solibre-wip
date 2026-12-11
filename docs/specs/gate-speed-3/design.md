@@ -11,8 +11,8 @@ for usage and 128 plus the signal when interrupted, and an interrupted run
 that leaves no process behind. Otherwise the general page: scripts kept as
 functions with their I/O at the edges, and the recorder as a pure core
 between thin edges. Nothing under `src/`
-changes; the Makefile, `tools/store` and `scripts/tidy-cached.sh` need no
-change (each R the spec's Scope allows them for is met without one).
+changes; the Makefile and `scripts/tidy-cached.sh` need no change, and of
+`tools/store` only the trim does (R33, R34).
 
 ## Approach
 
@@ -61,9 +61,16 @@ Each speed-up goes in the one place that owns its decision:
   checkout's container only (spec D15), and the setup writes it once, when it makes the cgroup; the body
   asks the setup to set its run's weight to 100 around each timed check and
   back to 10 after.
+- **Pass records kept (R33 to R35):** the store tells entries apart only by
+  kind, so `tools/store/trim.py` treats the whole `records` kind alike: an
+  age pass expires records first, and the size pass skips them.
+  `mutate_c_programs` counts the programs `mutate_program` reused and
+  appends R35's line.
 
 No decision record: none of these is hard to reverse. Within ADR 0006 and
-0007: the store only gains entries, and only the setup writes a cgroup.
+0007: the store only gains entries, the cap still counts and trims only
+entries (the records' expiry is a trim of entries too), and only the setup
+writes a cgroup.
 
 Alternatives considered:
 
@@ -182,8 +189,30 @@ Alternatives considered:
     <reason>` on stderr, skips the lookup and prints `key -`, then mutates.
     `mull-runner`'s line and environment are unchanged (R29).
   - `MULL_SCORE`: records nothing when its key is `-` (R13).
+  - `mutate_program`: on `unchanged`, as before, and adds 1 to the caller's
+    `reused` (a `local` of `mutate_c_programs`, which `step::timed` runs in
+    the same shell). `mutate_c_programs`: after the loop and the
+    equivalent-mutant lines, appends `reused <reused> of <programs> programs,
+    unchanged since they passed` to `RESULTS` (R35); its early returns
+    append nothing.
 - **Entry points:** as before: `main` when run, its functions when sourced
   by its tests.
+
+### Store trim (`tools/store/trim.py`)
+
+- **Job:** as before, but pass records leave the size pass and expire by
+  age (R33, R34).
+- **Interface:** `trim()` as before. New constant `RECORD_EXPIRY_SECONDS =
+  14 * 24 * 3600`. Under the trim lock, after the stage and trash sweeps:
+  `_expire_records` discards each `records` entry whose `_last_use` (the
+  `used/<key>` stamp's time, else the folder's) is more than that before
+  now, with its stamp, on every trim, over the cap or not; then the scan,
+  and `_remove_entries` skips every `records` entry. The size and cap still
+  count the records left. The expired records add to `Trimmed.removed` and
+  `freed`, so the CLI's `store: trimmed` line counts them; the over-cap
+  check is unchanged, and the CLI's over-cap line gains `pass records and`
+  (R33).
+- **Entry points:** `tools.store trim` and `trim.trim`, as before.
 
 ### Start priority (`scripts/start-priority.sh`)
 
@@ -354,12 +383,18 @@ New rules, each a `host_check` of the gate's `boundary_rules`:
   command's process group, and exits 128 plus the signal.
 - **Mutating one program (R12 to R15, R27 to R31):** build; record; key;
   look up; mutate when no record matches or the inputs are unknown; score;
-  record under the key unless it is `-`.
+  record under the key unless it is `-`. A found record counts as reused,
+  and the check's last result line gives the count (R35).
+- **Trim (R33, R34):** sweep stages and trash; expire records unused 14
+  days; scan; when over the cap, remove other entries oldest use first,
+  never one used in the last hour.
 
 ## State and concurrency
 
 - The full-run passes belong to `tools/store`; the gate only adds them and
-  the trim alone removes them. Two full runs of one tree may both record:
+  the trim's record expiry alone removes them. Expiry runs under the trim
+  lock, as the size pass does, and a lookup that finds a record refreshes
+  its stamp; a record expired between a lookup and its use is only a miss. Two full runs of one tree may both record:
   `record_pass` keeps the first.
 - `open_run` runs in `main`'s shell before any step and before any
   background check forks, so the run, its holds and its cleanup stay the
@@ -412,14 +447,15 @@ Every test runs in the build image, but `tests/host`. New tests name
 | `check_cxx.bats` | `tidy_read` per mode and kind, and `TIDY_READ` reaching the step (R16) |
 | `full_run_pass.bats` (new) | `clean_tree`; `record` then `found` on a scratch store; another tree not found; an unreadable store not found (R18, R20) |
 | `check_full_run_pass.bats` (new) | the pass is left only when every R18 condition holds: one case per condition broken, and none removed |
-| `audit.bats` | `already_passed` cases (R19, R20); `MULL_PROGRAM` with stand-in recorder and Mull: the digest in the key, a changed digest mutates (R12), `unknown` mutates with R28's line and records nothing (R13), unchanged lines (R14), `mull-runner`'s environment as before (R29); every Makefile `*_NATIVE_PREFIX` under `$(CURDIR)` (R30) |
+| `audit.bats` | `already_passed` cases (R19, R20); `MULL_PROGRAM` with stand-in recorder and Mull: the digest in the key, a changed digest mutates (R12), `unknown` mutates with R28's line and records nothing (R13), unchanged lines (R14), `mull-runner`'s environment as before (R29); every Makefile `*_NATIVE_PREFIX` under `$(CURDIR)` (R30); with stand-in steps, R35's line last, counting reused programs, `0 of <m>` when none, present when a program fails, absent on an early return |
+| `tests/store/test_trim.py` | a record used 7 hours ago survives a trim over the cap that removes an object used 6.5 hours ago, 30 minutes after the record, and the over-cap line names pass records (R33); a record used 15 days ago goes and one used 13 days ago stays, under the cap and over it, and the expired count in `removed` (R34) |
 | `start_priority.bats` (new) | a served command's niceness is the front's and the body's is 10 more, capped at 19 (`ps -o nice=`); stdout and stderr streamed each to its own stream, stderr never on stdout; statuses, 127 included; the body's status passed through; a TERM to the front ends the body and a served command's whole process group, leaves no process and exits 143; a gone server fails `run` at once; an inherited `START_PRIORITY_DIR` is ignored (R21, R32) |
 | `audit_priority.bats` (new) | `at_start_priority` sets 100, then 10 after a pass and a failure; the body has `SOLIBRE_RUN_WEIGHT=10`; the front's commands don't; `text_area_speed`'s stderr stays out of `RESULTS` (R22, R23, R32) |
 | `instance_steps.bats` | `--weight` on every step of the checkout's container only with `SOLIBRE_RUN_WEIGHT`, and on no shared-container call; a bad value; `instance::run_weight` (R22) |
 | `step_sandbox.bats`, `docker/step-sandbox/sandbox-tests` | a run's first step writes `cpu.weight`, later steps leave it, `weight` sets it, `drop --weight`, refused values, no weight without the option (R22) |
 | `tests/inputtrace/` (pytest, run by the gate's Python tests; new) | small C programs built in the test and traced for real: each of R15's changes changes the digest and a file outside the inputs doesn't; writes excluded; R30's paths, a link into the root and `lstat` of a link; forks, threads and execs followed; each R28 reason, a timed-out run leaving no process; a TERM to the recorder leaving no process, nothing on stdout and status 143; an ASan program with `detect_leaks=0`; each architecture's table against the image's `unistd` headers (R27, R28, R30) |
 | `check_lines.bats` | each new rule's matches and non-matches |
-| `readme.bats` | R24's sentences, R25's list and terms, R26's `Now:` lines and rows |
+| `readme.bats` | R24's sentences, R25's list and terms, R26's `Now:` lines and rows, R36's sentences |
 
 The tests trace in plain steps, whose default capabilities and seccomp
 profile allow tracing a child (research/mutation-inputs.md). The x86_64
@@ -467,9 +503,13 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | R30 | Inputs recorder (`inputs.py`, `digest.py`) |
 | R31 | Audit (`MULL_PROGRAM`: key unchanged but the digest) |
 | R32 | Audit (`at_start_priority`), Start priority, Instance (`run_weight`), Step sandbox (`weight`) |
+| R33 | Store trim (`_remove_entries`; the CLI's over-cap line) |
+| R34 | Store trim (`_expire_records`, `RECORD_EXPIRY_SECONDS`) |
+| R35 | Audit (`mutate_program`, `mutate_c_programs`) |
+| R36 | README, `GLOSSARY.md` (Store, already updated), `readme.bats` |
 | Q1 | Full-run pass, Audit; measurements |
 | Q2 | Gate (`tidy_read`); measurements |
-| Q3 | Inputs recorder, Audit; measurements |
+| Q3 | Inputs recorder, Audit, Store trim; measurements |
 | Q4 | Gate (`HEAVY_BATS`); measurements |
 | Q5 | Gate (`host_check`, `open_run`); measurements |
 | Q6 | Instance, Step sandbox; measurements |
@@ -510,3 +550,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | --- | --- | --- | --- |
 | 2026-12-10 | Audit, Start priority, Inputs recorder, Testing, Boundary rules | The design now describes the built structure: the folder is the body's last argument and the body a process group; `PTRACE_GET_SYSCALL_INFO` with a shared `syscalls.py`; waits by `waitpid` polling; tests in `tests/inputtrace/`; the `inputs-entry` rule's real exclusions; the Makefile lists `tests/inputtrace/` among the Python tests | architecture-reviewer 1, spec-reviewer 1 |
 | 2026-12-11 | Instance, Start priority, Testing | The weight goes only to a checkout's container steps, never to the shared container's seed `run` or `drop`s; the Instance interface, overview and Testing row say so | spec D15, architecture-reviewer 1, spec-reviewer 1 |
+| 2026-12-11 | Kind of software, Approach, Audit, Store trim (new), Flows, State and concurrency, Testing, Traceability | The trim expires records after 14 days unused and its size pass skips them, and the over-cap line names them; `mutate_c_programs` appends the reuse count | spec R33 to R36, D16: Q3 missed because the trim evicted the Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`) |

@@ -15,9 +15,11 @@ from tools.store.errors import StoreError
 CAP_VARIABLE = "SOLIBRE_STORE_CAP_GB"
 DEFAULT_CAP_GB = 50
 BYTES_PER_GB = 1024**3
-KINDS = ("objects", "programs", "builds", "records")
+RECORDS = "records"
+KINDS = ("objects", "programs", "builds", RECORDS)
 GRACE_SECONDS = 3600
 STALE_SECONDS = 24 * 3600
+RECORD_EXPIRY_SECONDS = 14 * 24 * 3600
 TARGET_PERCENT = 90
 TRIM_LOCK = "trim"
 
@@ -28,6 +30,7 @@ class Entry:
 
     path: Path
     key: str
+    kind: str
     size: int
     last_use: float
 
@@ -84,8 +87,8 @@ def _folder_size(path: Path) -> int:
     return total
 
 
-def _entry_folders(store: Path) -> Iterator[Path]:
-    for kind in KINDS:
+def _entry_folders(store: Path, kinds: tuple[str, ...] = KINDS) -> Iterator[Path]:
+    for kind in kinds:
         for prefix in sorted((store / kind).glob("??")):
             yield from sorted(path for path in prefix.iterdir() if path.is_dir())
 
@@ -105,6 +108,7 @@ def _scan(store: Path) -> list[Entry]:
                 Entry(
                     path=folder,
                     key=folder.name,
+                    kind=folder.parent.parent.name,
                     size=_folder_size(folder),
                     last_use=_last_use(store, folder),
                 )
@@ -138,16 +142,33 @@ def _remove_old(folder: Path, now: float) -> None:
             continue
 
 
+def _expire_records(store: Path, now: float) -> Trimmed:
+    """Discard each pass record unused for longer than the expiry."""
+    removed = freed = 0
+    for folder in _entry_folders(store, (RECORDS,)):
+        try:
+            if now - _last_use(store, folder) <= RECORD_EXPIRY_SECONDS:
+                continue
+            size = _folder_size(folder)
+        except FileNotFoundError:
+            continue
+        if entries.discard(store, folder):
+            (store / entries.USED / folder.name).unlink(missing_ok=True)
+            freed += size
+            removed += 1
+    return Trimmed(removed=removed, freed=freed, size=0, cap_gb=0)
+
+
 def _remove_entries(
     store: Path, found: list[Entry], target: int, now: float
 ) -> Trimmed:
-    """Discard the oldest used entries until the entries fit the target."""
+    """Discard the oldest used entries, never a pass record, to the target."""
     total = sum(entry.size for entry in found)
     removed = freed = 0
     for entry in sorted(found, key=lambda each: (each.last_use, each.key)):
         if total <= target:
             break
-        if now - entry.last_use < GRACE_SECONDS:
+        if entry.kind == RECORDS or now - entry.last_use < GRACE_SECONDS:
             continue
         if entries.discard(store, entry.path):
             (store / entries.USED / entry.key).unlink(missing_ok=True)
@@ -160,10 +181,11 @@ def _remove_entries(
 def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
     """Remove the entries used longest ago while the store is over its cap.
 
-    Entries go oldest use first until the store holds at most 90% of the
-    cap, and never one used in the last hour. Stages and trash folders a
-    day old go too, a killed run's. A trim that finds another running does
-    nothing and is ``skipped``.
+    Pass records unused for 14 days go first, over the cap or not. Then
+    entries go oldest use first until the store holds at most 90% of the
+    cap, never a pass record and never one used in the last hour. Stages
+    and trash folders a day old go too, a killed run's. A trim that finds
+    another running does nothing and is ``skipped``.
 
     Args:
         store: The store's folder.
@@ -179,12 +201,21 @@ def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
             return Trimmed(removed=0, freed=0, size=0, cap_gb=cap_gb, skipped=True)
         _remove_old(store / entries.STAGE, moment)
         _remove_old(store / entries.TRASH, moment)
+        expired = _expire_records(store, moment)
         found = _scan(store)
         total = sum(entry.size for entry in found)
         if total <= cap_gb * BYTES_PER_GB:
-            return Trimmed(removed=0, freed=0, size=total, cap_gb=cap_gb)
+            return Trimmed(
+                removed=expired.removed,
+                freed=expired.freed,
+                size=total,
+                cap_gb=cap_gb,
+            )
         target = cap_gb * BYTES_PER_GB * TARGET_PERCENT // 100
         done = _remove_entries(store, found, target, moment)
         return Trimmed(
-            removed=done.removed, freed=done.freed, size=done.size, cap_gb=cap_gb
+            removed=expired.removed + done.removed,
+            freed=expired.freed + done.freed,
+            size=done.size,
+            cap_gb=cap_gb,
         )
