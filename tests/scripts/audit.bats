@@ -62,6 +62,15 @@ instance::step() {
       echo "start ${program}" >>"${MULL_RUNS:-/dev/null}"
       echo "end ${program}" >>"${MULL_RUNS:-/dev/null}"
       case "${words}" in *" ${FAILING_PROGRAM:-no-program} "*) return 1 ;; esac
+      # UNKNOWN lists "<program> <reason>" a line: the program's recorder could
+      # not learn its inputs, and its step says so after its key, as the real
+      # step does (audit-unknown-inputs R1).
+      unknown="$(grep "^${program} " <<<"${UNKNOWN:-}" | cut -d' ' -f2- || true)"
+      if [[ -n "${unknown}" ]]; then
+        printf 'key -\nunknown %s\n' "${unknown}"
+        case "${words}" in *" ${FAILING_AFTER:-no-program} "*) return 1 ;; esac
+        return 0
+      fi
       case "${words}" in
         *" ${UNCHANGED_PROGRAM:-no-program} "*)
           printf 'unchanged\n%s: 100.0%% of 3 mutants\nsrc/x.c:1:1: m\n' \
@@ -474,6 +483,57 @@ reused 1 of 2 programs, unchanged since they passed" ]]
   [[ "${lines[1]}" == "${expected}" ]]
 }
 
+# Covers: audit-unknown-inputs R1
+@test "each program with unknown inputs has a line with its reason, in the order taken up" {
+  export LISTING=$'sys/test_a src/a.c\ncore/test_b src/b.c\nudev-device/test_device src/d.c'
+  export UNKNOWN=$'sys/test_a cannot trace process\nudev-device/test_device cannot trace process'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for sys/test_a
+result for core/test_b
+result for udev-device/test_device
+inputs unknown: sys/test_a: cannot trace process
+inputs unknown: udev-device/test_device: cannot trace process
+reused 0 of 3 programs, unchanged since they passed" ]]
+}
+
+# Covers: audit-unknown-inputs R1, R3
+@test "a program whose mutation fails after its recording keeps its line" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export UNKNOWN='core/test_a timed out' FAILING_AFTER=core/test_a
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ "$(<"${results}")" == "result for core/test_b
+inputs unknown: core/test_a: timed out
+reused 0 of 2 programs, unchanged since they passed" ]]
+}
+
+# Covers: audit-unknown-inputs R3
+@test "a program whose step fails before its recording has no line" {
+  export LISTING='core/test_a src/a.c'
+  export UNKNOWN='core/test_a timed out' FAILING_PROGRAM=core/test_a
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ "$(<"${results}")" == "reused 0 of 1 programs, unchanged since they passed" ]]
+}
+
+# Covers: audit-unknown-inputs R1, R2
+@test "the step prints the reason after its key when the recorder says unknown" {
+  INPUTS="unknown cannot trace process" RECORDER_STATUS=3 run mull_program core/test_a
+  [[ "${lines[1]}" == "key -" ]]
+  [[ "${lines[2]}" == "unknown cannot trace process" ]]
+}
+
+# Covers: audit-unknown-inputs R2
+@test "the step's reason is the recorder's status when it fails any other way, 0 and 3 included" {
+  INPUTS="" RECORDER_STATUS=1 run mull_program core/test_a
+  [[ "${lines[2]}" == "unknown recorder status 1" ]]
+  INPUTS="digest" RECORDER_STATUS=3 run mull_program core/test_a
+  [[ "${lines[2]}" == "unknown recorder status 3" ]]
+  INPUTS="no inputs word" RECORDER_STATUS=0 run mull_program core/test_a
+  [[ "${lines[2]}" == "unknown recorder status 0" ]]
+}
+
 # Covers: gate-speed-3 R35
 @test "no reuse count is printed when the listing fails" {
   export LIST_FAILS=1
@@ -644,7 +704,7 @@ mull_program() {
       && if [[ "${out}" != unchanged$'\n'* ]]; then
         env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
           sh -c "${MULL_SCORE}" sh "$1" list.txt 80 "${3:-src/a.c}" \
-          "${out#key }"
+          "$(sed -n '1s/^key //p' <<<"${out}")"
       fi
   )
 }

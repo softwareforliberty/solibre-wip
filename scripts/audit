@@ -142,7 +142,9 @@ sys.exit(score < int(sys.argv[1]))
 # unmutated and apart from Mull's runs, and prints the digest of its inputs,
 # which takes the place of the data in the key (R12). When the inputs are not
 # known (R28), this says why on stderr, prints the key "-", looks up no record
-# and mutates the program; MULL_SCORE records nothing under that key (R13).
+# and mutates the program, printing the reason on a line `unknown <reason>`
+# after the key's (audit-unknown-inputs R1); MULL_SCORE records nothing under
+# that key (R13).
 # Under any other key, MULL_SCORE records the score's lines, as the file
 # `lines` of the store's record of that key (shared-store R28), when the
 # program passes; on a match this prints "unchanged" and those lines, and
@@ -172,7 +174,7 @@ readonly MULL_PROGRAM='set -eu
     "${VENV}/python" -m tools.inputtrace --root /os \
     --limit-ms "$((timeout * 3))" -- "${obj}/${program}" "${work}")" \
     || recorded=$?
-  passed=-
+  passed=- reason=
   case "${recorded}:${inputs}" in
     0:"inputs "*)
       passed="$({ printf "%s\n" "${key}" "${timeout}" "${minimum}" \
@@ -180,12 +182,13 @@ readonly MULL_PROGRAM='set -eu
         cat "${obj}/${program}" "${list}"; } | sha256sum | cut -d" " -f1)"
       ;;
     3:"unknown "*)
-      echo "inputs of ${program} unknown: ${inputs#unknown }" >&2
+      reason="${inputs#unknown }"
       ;;
     *)
-      echo "inputs of ${program} unknown: recorder status ${recorded}" >&2
+      reason="recorder status ${recorded}"
       ;;
   esac
+  [ -z "${reason}" ] || echo "inputs of ${program} unknown: ${reason}" >&2
   kept=
   [ "${passed}" = - ] || kept="$(store records file "${passed}" lines)"
   if [ -n "${kept}" ]; then
@@ -194,6 +197,7 @@ readonly MULL_PROGRAM='set -eu
     exit 0
   fi
   echo "key ${passed}"
+  [ -z "${reason}" ] || echo "unknown ${reason}"
   report="/report/$(printf "%s" "${program}" | tr / _)"
   rm -rf "${report}"
   mkdir -p "${report}"
@@ -693,7 +697,7 @@ limit_programs() {
 # added to RESULTS in the programs' order.
 mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
-  local scorer reused=0
+  local scorer reused=0 unknowns=()
   listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
@@ -718,6 +722,8 @@ mutate_c_programs() {
       "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
   done
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
+  # Which programs' inputs are unknown, and why (audit-unknown-inputs R1).
+  ((${#unknowns[@]} == 0)) || printf '%s\n' "${unknowns[@]}" >>"${RESULTS}"
   # How many programs were reused, so the audit's log shows it (R35).
   printf 'reused %d of %d programs, unchanged since they passed\n' \
     "${reused}" "${#programs[@]}" >>"${RESULTS}"
@@ -734,10 +740,18 @@ mutate_program() {
   local program="$1" source="$2" compiler="${MULL_CC}" out
   [[ "${source}" != *.cc ]] || compiler="${MULL_CXX}"
   instance::empty mutants || return 1
+  local step_status=0 reason=
   out="$(instance::step mutation -- env VENV="${VENV}" sh -c \
     "${MULL_PROGRAM}" sh "${program}" "${source}" "${compiler}" \
     "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
-    "$3")" || return 1
+    "$3")" || step_status=$?
+  # The reason is kept even when the step fails afterwards (R3).
+  if [[ "${out}" == *$'\nunknown '* ]]; then
+    reason="${out##*$'\n'unknown }"
+    unknowns+=("inputs unknown: ${program}: ${reason%%$'\n'*}")
+    out="${out%%$'\n'unknown *}"
+  fi
+  ((step_status == 0)) || return 1
   if [[ "${out}" == unchanged$'\n'* ]]; then
     # The same result lines as when it passed (R29).
     printf 'not mutating %s: unchanged since it passed\n' "${program}" >&2
