@@ -4,10 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 from inputtrace.helpers import Recorder, inputs_of, is_digest_line
 
-pytestmark = pytest.mark.subprocess
+
+def _stat_ed_then_removed(record: Recorder, probe: Path, root: Path) -> str:
+    """Record a program that stats an empty file, then remove the file."""
+    (root / "a").write_text("")
+    before = inputs_of(record, str(probe), "stat", str(root / "a"))
+    (root / "a").unlink()
+    return before
 
 
 # Covers: gate-speed-3 R27
@@ -86,9 +91,7 @@ def test_adding_a_file_it_only_stat_ed_changes_the_digest(
 def test_removing_a_file_it_only_stat_ed_changes_the_digest(
     record: Recorder, probe: Path, root: Path
 ) -> None:
-    (root / "a").write_text("")
-    before = inputs_of(record, str(probe), "stat", str(root / "a"))
-    (root / "a").unlink()
+    before = _stat_ed_then_removed(record, probe, root)
     assert inputs_of(record, str(probe), "stat", str(root / "a")) != before
 
 
@@ -96,9 +99,7 @@ def test_removing_a_file_it_only_stat_ed_changes_the_digest(
 def test_changing_the_kind_of_a_path_it_stat_ed_changes_the_digest(
     record: Recorder, probe: Path, root: Path
 ) -> None:
-    (root / "a").write_text("")
-    before = inputs_of(record, str(probe), "stat", str(root / "a"))
-    (root / "a").unlink()
+    before = _stat_ed_then_removed(record, probe, root)
     (root / "a").mkdir()
     assert inputs_of(record, str(probe), "stat", str(root / "a")) != before
 

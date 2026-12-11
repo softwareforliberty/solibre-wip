@@ -13,8 +13,6 @@ from inputtrace.helpers import Recorder
 
 from tools.inputtrace import cli, digest, trace
 
-pytestmark = pytest.mark.subprocess
-
 
 def _gone(pid: int) -> bool:
     try:

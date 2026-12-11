@@ -5,10 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import pytest
 from inputtrace.helpers import Recorder, inputs_of
-
-pytestmark = pytest.mark.subprocess
 
 
 def _changes_with_the_file(record: Recorder, root: Path, *program: str) -> bool:

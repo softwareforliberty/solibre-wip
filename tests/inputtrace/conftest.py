@@ -5,14 +5,13 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 from inputtrace.helpers import Recorder, Recording
 from inputtrace.probe_source import PROBE
 
-_REPO = Path(__file__).resolve().parents[2]
+from tools.inputtrace.cli import main
 
 
 @pytest.fixture(scope="session")
@@ -38,8 +37,12 @@ def root(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def record(root: Path) -> Recorder:
-    """Run the recorder on a program, in the test's root."""
+def record(root: Path, capfd: pytest.CaptureFixture[str]) -> Recorder:
+    """Run the recorder on a program, in the test's root.
+
+    The command line runs in this process, so a mutation tester's copy of the
+    recorder is the one the tests drive.
+    """
 
     def run(
         *program: str,
@@ -47,24 +50,19 @@ def record(root: Path) -> Recorder:
         env: dict[str, str] | None = None,
         root_folder: Path | None = None,
     ) -> Recording:
-        done = subprocess.run(  # noqa: S603 - this repository's own module
-            [
-                sys.executable,
-                "-m",
-                "tools.inputtrace",
-                "--root",
-                str(root_folder or root),
-                "--limit-ms",
-                str(limit_ms),
-                "--",
-                *program,
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-            cwd=_REPO,
-            env={**os.environ, **(env or {})},
-        )
-        return Recording(done.returncode, done.stdout, done.stderr)
+        args = [
+            "--root",
+            str(root_folder or root),
+            "--limit-ms",
+            str(limit_ms),
+            "--",
+            *program,
+        ]
+        try:
+            status = main(args, {**os.environ, **(env or {})})
+        except SystemExit as usage:
+            status = usage.code if isinstance(usage.code, int) else 1
+        captured = capfd.readouterr()
+        return Recording(status, captured.out, captured.err)
 
     return run
