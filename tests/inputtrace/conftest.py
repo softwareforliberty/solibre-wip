@@ -14,8 +14,8 @@ from inputtrace.supervise import supervised
 
 from tools.inputtrace.cli import main
 
-_LIMIT_SECONDS = 10.0
-_GRACE_SECONDS = 10.0
+_LIMIT_SECONDS = 3.0
+_GRACE_SECONDS = 5.0
 
 
 @pytest.fixture(scope="session")

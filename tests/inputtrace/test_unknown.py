@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from inputtrace.helpers import Recorder
+from inputtrace.supervise import supervised
 
 from tools.inputtrace import cli, digest, trace
 
@@ -162,16 +163,12 @@ def test_a_machine_without_a_table_is_unknown(
 
 # Covers: gate-speed-3 R28
 def test_an_input_it_cannot_read_is_unknown(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    probe: Path,
-    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, probe: Path, tmp_path: Path
 ) -> None:
     def refuse(_found: object) -> str:
         raise digest.CannotReadError("/os/a")
 
     monkeypatch.setattr(digest, "digest", refuse)
-    status = cli.main(
-        ["--root", str(tmp_path), "--limit-ms", "20000", str(probe)], dict(os.environ)
-    )
-    assert (status, capsys.readouterr().out) == (3, "unknown cannot read /os/a\n")
+    args = ["--root", str(tmp_path), "--limit-ms", "20000", str(probe)]
+    done = supervised(lambda: cli.main(args, dict(os.environ)), seconds=30)
+    assert (done.status, done.stdout) == (3, "unknown cannot read /os/a\n")

@@ -63,11 +63,21 @@ def _child(call: Callable[[], int], out: int, err: int, report: int) -> None:
 def _finished(pid: int, deadline: float) -> bool:
     """Wait for the child until the deadline, and tell whether it ended."""
     while time.monotonic() < deadline:
-        waited, _status = os.waitpid(pid, os.WNOHANG)
-        if waited:
+        waited, status = os.waitpid(pid, os.WNOHANG)
+        # A child that asked to be traced, as a mutated recorder's does,
+        # is reported when it stops, though it has not ended.
+        if waited and (os.WIFEXITED(status) or os.WIFSIGNALED(status)):
             return True
         time.sleep(_POLL_SECONDS)
     return False
+
+
+def _reap(pid: int) -> None:
+    """Wait until the killed child has ended, whatever stops it reports."""
+    while True:
+        _waited, status = os.waitpid(pid, 0)
+        if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+            return
 
 
 def _read(stream: int) -> str:
@@ -98,7 +108,7 @@ def supervised(call: Callable[[], int], *, seconds: float) -> Supervised:
             _child(call, out.fileno(), err.fileno(), report.fileno())
         if not _finished(pid, time.monotonic() + seconds):
             os.killpg(pid, signal.SIGKILL)
-            os.waitpid(pid, 0)
+            _reap(pid)
             status = None
         else:
             said = _read(report.fileno())

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
+import signal
 import time
 from pathlib import Path
 
@@ -59,3 +61,16 @@ def test_a_call_past_the_deadline_is_killed_with_the_processes_it_started(
     assert done.status is None
     time.sleep(0.2)
     assert not _alive(int(pids.read_text()))
+
+
+def test_a_call_that_asks_to_be_traced_and_stops_is_killed_at_the_deadline() -> None:
+    def call() -> int:
+        libc = ctypes.CDLL(None)
+        libc.ptrace(0, 0, 0, 0)
+        os.kill(os.getpid(), signal.SIGSTOP)
+        return 0
+
+    started = time.monotonic()
+    done = supervised(call, seconds=1)
+    assert done.status is None
+    assert time.monotonic() - started < 30
