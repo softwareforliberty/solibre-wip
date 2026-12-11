@@ -693,7 +693,7 @@ limit_programs() {
 # added to RESULTS in the programs' order.
 mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
-  local scorer
+  local scorer reused=0
   listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
@@ -718,12 +718,16 @@ mutate_c_programs() {
       "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
   done
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
+  # How many programs were reused, so the audit's log shows it (R35).
+  printf 'reused %d of %d programs, unchanged since they passed\n' \
+    "${reused}" "${#programs[@]}" >>"${RESULTS}"
   return "${status}"
 }
 
 # Mutation-tests one C test program in a mutation step and scores it in a
 # scorer step, appending its result lines to RESULTS; a program unchanged since
-# it passed keeps the result lines it had then, unscored.
+# it passed keeps the result lines it had then, unscored, and counts in the
+# caller's `reused`.
 # Arguments:
 #   The program, its source and the scorer's hash.
 mutate_program() {
@@ -737,6 +741,7 @@ mutate_program() {
   if [[ "${out}" == unchanged$'\n'* ]]; then
     # The same result lines as when it passed (R29).
     printf 'not mutating %s: unchanged since it passed\n' "${program}" >&2
+    reused=$((reused + 1))
     printf '%s\n' "${out#unchanged$'\n'}" >>"${RESULTS}"
     return 0
   fi

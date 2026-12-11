@@ -367,7 +367,8 @@ gate_step_is_skipped() {
   export FAILING_PROGRAM=core/test_a
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
-  [[ "$(<"${results}")" == "result for core/test_b" ]]
+  [[ "$(<"${results}")" == "result for core/test_b
+reused 0 of 2 programs, unchanged since they passed" ]]
 }
 
 # Covers: two-instances R27
@@ -379,7 +380,8 @@ gate_step_is_skipped() {
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_b
-result for core/test_c" ]]
+result for core/test_c
+reused 0 of 3 programs, unchanged since they passed" ]]
   run grep -E -e '^empty mutants' -e '^step (mutation|scorer)' "${LOG}"
   [[ "${#lines[@]}" -eq 9 ]]
   for ((i = 0; i < 9; i += 3)); do
@@ -411,7 +413,8 @@ result for core/test_c" ]]
 
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_a
-result for core/test_c" ]]
+result for core/test_c
+reused 0 of 3 programs, unchanged since they passed" ]]
 }
 
 @test "every program's lines come first, then the unused exclusions" {
@@ -421,14 +424,16 @@ result for core/test_c" ]]
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_b
-unused exclusion: src/z.c:1:1: m" ]]
+unused exclusion: src/z.c:1:1: m
+reused 0 of 2 programs, unchanged since they passed" ]]
 }
 
 @test "a program without a source is not mutated" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b -'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
-  [[ "$(<"${results}")" == "result for core/test_a" ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+reused 0 of 1 programs, unchanged since they passed" ]]
 }
 
 # Covers: gate-speed R12
@@ -439,11 +444,46 @@ unused exclusion: src/z.c:1:1: m" ]]
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "core/test_a: 100.0% of 3 mutants
 src/x.c:1:1: m
-result for core/test_b" ]]
+result for core/test_b
+reused 1 of 2 programs, unchanged since they passed" ]]
   [[ "${output}" == *"not mutating core/test_a: unchanged since it passed"* ]]
   [[ "${output}" == *"mutating core/test_b"* ]]
   run grep -c 'mull_score.py score' "${LOG}"
   [[ "${output}" -eq 1 ]]
+}
+
+# Covers: gate-speed-3 R35
+@test "the check's last result line counts the programs reused, 0 included" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c -'
+  export UNCHANGED_PROGRAM=core/test_b
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  [[ "$(tail -n 1 "${results}")" == "reused 1 of 2 programs, unchanged since they passed" ]]
+}
+
+# Covers: gate-speed-3 R35
+@test "the reuse count is printed after the equivalent-mutant lines and when a program fails" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export UNCHANGED_PROGRAM=core/test_b FAILING_PROGRAM=core/test_a
+  export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  run tail -n 2 "${results}"
+  [[ "${lines[0]}" == "unused exclusion: src/z.c:1:1: m" ]]
+  [[ "${lines[1]}" == "reused 1 of 2 programs, unchanged since they passed" ]]
+}
+
+# Covers: gate-speed-3 R35
+@test "no reuse count is printed when the check stops before mutating any program" {
+  export LIST_FAILS=1
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ ! -s "${results}" ]]
+  unset LIST_FAILS
+  export LISTING=$'core/test_a -'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ ! -s "${results}" ]]
 }
 
 # Covers: gate-speed R12
@@ -1537,7 +1577,8 @@ open command" ]]
 
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
-result for core/test_c" ]]
+result for core/test_c
+reused 0 of 2 programs, unchanged since they passed" ]]
 }
 
 # Covers: two-instances R47
