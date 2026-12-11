@@ -99,9 +99,10 @@ before. No command-line option, exit status or stderr line changes.
 
 ## Quality requirements
 
-- **Q1:** After a passing audit of a tree, an audit of the same tree, with
-  no pass record expired and no build or scorer input changed in between,
-  shows `<n> + <k> = <m>` in its own log. Measured once at the finish.
+- **Q1:** After a passing audit, an audit in which no program's mutation
+  key changed since that audit, with no pass record expired and no build
+  or scorer input changed in between, shows `<n> + <k> = <m>` in its own
+  log. Measured once at the finish, from a single audit.
 
 ## Constraints
 
