@@ -239,22 +239,24 @@ steps() {
   [[ "${status}" -ne 0 ]]
 }
 
-@test "the gate step is skipped when check-all passed this tree and nothing changed" {
-  export VIBES_CHECK_ALL_PASSED=the-tree
+# Runs the gate step and checks it only says the gate already passed.
+gate_step_is_skipped() {
   audit_function gate_step
 
   [[ "${status}" -eq 0 ]]
   [[ "${output}" =~ ^${STAMP}\ ok:\ gate\ \(already\ passed\ on\ this\ tree\)$ ]]
 }
 
+@test "the gate step is skipped when check-all passed this tree and nothing changed" {
+  export VIBES_CHECK_ALL_PASSED=the-tree
+  gate_step_is_skipped
+}
+
 # Covers: gate-speed-3 R19
 @test "the gate step is skipped when the store holds a full-run pass for this tree" {
   unset VIBES_CHECK_ALL_PASSED
   export PASS_TREE=the-tree
-  audit_function gate_step
-
-  [[ "${status}" -eq 0 ]]
-  [[ "${output}" =~ ^${STAMP}\ ok:\ gate\ \(already\ passed\ on\ this\ tree\)$ ]]
+  gate_step_is_skipped
 }
 
 # Covers: gate-speed-3 R19
