@@ -441,3 +441,44 @@ def test_a_trim_under_the_cap_prints_the_line_when_it_expired_a_record(
     captured = capsys.readouterr()
     assert captured.out == "store: trimmed 1 entries, 2.0 GB; 1.0 GB of 10 GB\n"
     assert captured.err == ""
+
+
+def test_a_record_unused_for_exactly_fourteen_days_stays_and_one_second_more_goes(
+    tmp_path: Path,
+) -> None:
+    now = time.time()
+    edge = make_entry(tmp_path, key_of(1), 1, used_ago=None, kind="records")
+    past = make_entry(tmp_path, key_of(2), 1, used_ago=None, kind="records")
+    for key, ago in ((key_of(1), 14 * DAY), (key_of(2), 14 * DAY + 1)):
+        entries.use(tmp_path, key)
+        os.utime(tmp_path / "used" / key, (now - ago, now - ago))
+
+    trim.trim(tmp_path, cap_gb=10, now=now)
+
+    assert edge.is_dir()
+    assert not past.exists()
+
+
+def test_a_record_that_is_not_expired_over_the_cap_stays_with_the_old_one_gone(
+    tmp_path: Path,
+) -> None:
+    make_entry(tmp_path, key_of(1), 1, used_ago=15 * DAY, kind="records")
+    recent = make_entry(tmp_path, key_of(2), 1, used_ago=13 * DAY, kind="records")
+    make_entry(tmp_path, key_of(3), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(4), 6, used_ago=2 * HOUR)
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert recent.is_dir()
+
+
+def test_an_expired_record_whose_folder_is_already_gone_leaves_no_stamp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_entry(tmp_path, key_of(1), 1, used_ago=15 * DAY, kind="records")
+    monkeypatch.setattr(entries, "discard", lambda store, path: False)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 0
+    assert not (tmp_path / "used" / key_of(1)).exists()
