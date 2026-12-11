@@ -129,8 +129,8 @@ def _two(first: Kind, second: Kind, *, at: bool) -> Syscall:
 _READ, _EXEC, _STAT, _WRITE = Kind.READ, Kind.EXEC, Kind.STAT, Kind.WRITE
 
 
-def _specs() -> dict[str, Syscall]:
-    """Describe each call by name, with a blank name that `_table` fills."""
+def _read_specs() -> dict[str, Syscall]:
+    """Describe the calls that open, run or look at a path."""
     return {
         "open": Syscall("", (PathArg(0, None, _READ),), open_flags=1),
         "creat": _path(_WRITE),
@@ -156,6 +156,12 @@ def _specs() -> dict[str, Syscall]:
         "faccessat2": _at(_STAT, flags=3),
         "readlinkat": _at(_STAT, follow=False),
         "inotify_add_watch": Syscall("", (PathArg(1, None, _STAT),)),
+    }
+
+
+def _write_specs() -> dict[str, Syscall]:
+    """Describe the calls that change a path."""
+    return {
         "truncate": _path(_WRITE),
         "mkdir": _path(_WRITE),
         "rmdir": _path(_WRITE),
@@ -184,6 +190,12 @@ def _specs() -> dict[str, Syscall]:
         "renameat": _two(_WRITE, _WRITE, at=True),
         "renameat2": _two(_WRITE, _WRITE, at=True),
         "linkat": _two(_STAT, _WRITE, at=True),
+    }
+
+
+def _root_specs() -> dict[str, Syscall]:
+    """Describe the calls that change the root or the mounts."""
+    return {
         "chroot": Syscall("", (PathArg(0, None, _STAT),), root=True),
         "pivot_root": Syscall("", (PathArg(0, None, _STAT),), root=True),
         "unshare": Syscall("", root=True),
@@ -192,6 +204,11 @@ def _specs() -> dict[str, Syscall]:
         "umount2": Syscall("", (PathArg(0, None, _STAT),), root=True, mounts=True),
         "move_mount": Syscall("", root=True, mounts=True),
     }
+
+
+def _specs() -> dict[str, Syscall]:
+    """Describe each call by name, with a blank name that `_table` fills."""
+    return {**_read_specs(), **_write_specs(), **_root_specs()}
 
 
 def _table(machine: str, audit_arch: int, numbers: Mapping[str, int]) -> Table:
