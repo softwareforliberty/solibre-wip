@@ -57,6 +57,8 @@ ignore_missing_imports = true
 paths = ["tools", "tests"]
 # Vulture rates unused functions, classes and variables at 60%.
 min_confidence = 60
+# pytest reads a test module's `pytestmark`, which nothing in the code names.
+ignore_names = ["pytestmark"]
 
 [tool.coverage.run]
 branch = true
