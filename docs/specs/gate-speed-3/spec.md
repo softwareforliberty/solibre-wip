@@ -412,7 +412,7 @@ otherwise, against the baseline where it names it.
   shared instance runs master's image until this task's is master's, and
   that image's setup refuses `--weight` (status 125), which would fail a
   seed step or a store write in an audit's own run. So R22's weight is
-  that of a checkout's runs, steps and drops; the shared container's short
+  that of a checkout's runs and their steps; the shared container's short
   calls keep the default. Not chosen: passing it once the shared image
   accepts it, which needs a probe of the container's setup on every call.
 - Unattended decision (D14): each audit records every program's inputs

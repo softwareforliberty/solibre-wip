@@ -57,8 +57,8 @@ Each speed-up goes in the one place that owns its decision:
   run, streaming its stdout and stderr back each to its own stream
   (`scripts/start-priority.sh`). The front owns the body and every served
   command, and ends them on every exit. Instance
-  passes the weight to the setup with every call that may make a run's
-  cgroup, and the setup writes it once, when it makes the cgroup; the body
+  passes the weight to the setup with the steps' `run` calls in the
+  checkout's container only (spec D15), and the setup writes it once, when it makes the cgroup; the body
   asks the setup to set its run's weight to 100 around each timed check and
   back to 10 after.
 
@@ -226,9 +226,10 @@ Alternatives considered:
 
 - **Job:** as before; now carries a run's CPU weight to the setup (R22).
 - **Interface:** `SOLIBRE_RUN_WEIGHT`, read from the environment: when set,
-  every setup call that may make a run's cgroup gets `--weight <n>`: a
-  step's `run` (`runs.bash`), the seed's `run` (`seeds.bash`), and both
-  `drop`s (`calls.bash`, `floor_df`). A value other than a whole number
+  only a step's `run` in the checkout's container (`runs.bash`) gets
+  `--weight <n>`. The shared container's seed `run` (`seeds.bash`) and both
+  `drop`s (`calls.bash`, `floor_df`) never do (spec D15): its image may not
+  accept the option. A value other than a whole number
   from 1 to 10000 fails the call with `instance: SOLIBRE_RUN_WEIGHT must be
   a whole number from 1 to 10000`. New: `instance::run_weight <n>`: the
   setup's `weight --run <this run> <n>` in the checkout's container.
@@ -414,7 +415,7 @@ Every test runs in the build image, but `tests/host`. New tests name
 | `audit.bats` | `already_passed` cases (R19, R20); `MULL_PROGRAM` with stand-in recorder and Mull: the digest in the key, a changed digest mutates (R12), `unknown` mutates with R28's line and records nothing (R13), unchanged lines (R14), `mull-runner`'s environment as before (R29); every Makefile `*_NATIVE_PREFIX` under `$(CURDIR)` (R30) |
 | `start_priority.bats` (new) | a served command's niceness is the front's and the body's is 10 more, capped at 19 (`ps -o nice=`); stdout and stderr streamed each to its own stream, stderr never on stdout; statuses, 127 included; the body's status passed through; a TERM to the front ends the body and a served command's whole process group, leaves no process and exits 143; a gone server fails `run` at once; an inherited `START_PRIORITY_DIR` is ignored (R21, R32) |
 | `audit_priority.bats` (new) | `at_start_priority` sets 100, then 10 after a pass and a failure; the body has `SOLIBRE_RUN_WEIGHT=10`; the front's commands don't; `text_area_speed`'s stderr stays out of `RESULTS` (R22, R23, R32) |
-| `instance_steps.bats` | `--weight` on every setup call only with `SOLIBRE_RUN_WEIGHT`; a bad value; `instance::run_weight` (R22) |
+| `instance_steps.bats` | `--weight` on every step of the checkout's container only with `SOLIBRE_RUN_WEIGHT`, and on no shared-container call; a bad value; `instance::run_weight` (R22) |
 | `step_sandbox.bats`, `docker/step-sandbox/sandbox-tests` | a run's first step writes `cpu.weight`, later steps leave it, `weight` sets it, `drop --weight`, refused values, no weight without the option (R22) |
 | `tests/inputtrace/` (pytest, run by the gate's Python tests; new) | small C programs built in the test and traced for real: each of R15's changes changes the digest and a file outside the inputs doesn't; writes excluded; R30's paths, a link into the root and `lstat` of a link; forks, threads and execs followed; each R28 reason, a timed-out run leaving no process; a TERM to the recorder leaving no process, nothing on stdout and status 143; an ASan program with `detect_leaks=0`; each architecture's table against the image's `unistd` headers (R27, R28, R30) |
 | `check_lines.bats` | each new rule's matches and non-matches |
@@ -508,3 +509,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-10 | Audit, Start priority, Inputs recorder, Testing, Boundary rules | The design now describes the built structure: the folder is the body's last argument and the body a process group; `PTRACE_GET_SYSCALL_INFO` with a shared `syscalls.py`; waits by `waitpid` polling; tests in `tests/inputtrace/`; the `inputs-entry` rule's real exclusions; the Makefile lists `tests/inputtrace/` among the Python tests | architecture-reviewer 1, spec-reviewer 1 |
+| 2026-12-11 | Instance, Start priority, Testing | The weight goes only to a checkout's container steps, never to the shared container's seed `run` or `drop`s; the Instance interface, overview and Testing row say so | spec D15, architecture-reviewer 1, spec-reviewer 1 |
