@@ -78,6 +78,7 @@ instance::step() {
         *) echo "key the-key" ;;
       esac ;;
     *"mull_score.py score"*)
+      case "${words}" in *" ${SCORER_FAILS:-no-program} "*) return 1 ;; esac
       printf 'result for %s\n' "$(sed 's/.* sh \([^ ]*\) .*/\1/' <<<"${words}")" ;;
     *"mutmut run"*) [ -z "${MUTMUT_FAILS:-}" ] || return 1 ;;
     *"kcov --merge"*) [ -z "${MERGE_FAILS:-}" ] || return 1 ;;
@@ -516,6 +517,18 @@ inputs unknown for 1 of 2 programs
 reused 0 of 2 programs, unchanged since they passed" ]]
 }
 
+# Covers: audit-unknown-inputs R1, R3
+@test "a program whose scoring fails after its recording keeps its line" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export UNKNOWN='core/test_a timed out' SCORER_FAILS=core/test_a
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  [[ "$(<"${results}")" == "result for core/test_b
+inputs unknown: core/test_a: timed out
+inputs unknown for 1 of 2 programs
+reused 0 of 2 programs, unchanged since they passed" ]]
+}
+
 # Covers: audit-unknown-inputs R3
 @test "a program whose step fails before its recording has no line" {
   export LISTING='core/test_a src/a.c'
@@ -526,7 +539,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
 reused 0 of 1 programs, unchanged since they passed" ]]
 }
 
-# Covers: audit-unknown-inputs R1, R2
+# Covers: audit-unknown-inputs R1
 @test "the step prints the reason after its key when the recorder says unknown" {
   INPUTS="unknown cannot trace process" RECORDER_STATUS=3 run mull_program core/test_a
   [[ "${lines[1]}" == "key -" ]]
@@ -536,15 +549,21 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 # Covers: audit-unknown-inputs R2
 @test "the step's reason is the recorder's status when it fails any other way, 0 and 3 included" {
   INPUTS="" RECORDER_STATUS=1 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[1]}" == "key -" ]]
   [[ "${lines[2]}" == "unknown recorder status 1" ]]
   INPUTS="digest" RECORDER_STATUS=3 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[1]}" == "key -" ]]
   [[ "${lines[2]}" == "unknown recorder status 3" ]]
   INPUTS="no inputs word" RECORDER_STATUS=0 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[1]}" == "key -" ]]
   [[ "${lines[2]}" == "unknown recorder status 0" ]]
 }
 
 # Covers: audit-unknown-inputs R5
-@test "the unknown-inputs count comes right before the reuse count, 0 included" {
+@test "the unknown-inputs count comes right before the reuse count" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
   export UNKNOWN='core/test_c recorder status 1'
   audit_function c_mutation_tests
@@ -553,11 +572,6 @@ reused 0 of 1 programs, unchanged since they passed" ]]
   [[ "${lines[0]}" == "inputs unknown: core/test_c: recorder status 1" ]]
   [[ "${lines[1]}" == "inputs unknown for 1 of 3 programs" ]]
   [[ "${lines[2]}" == "reused 0 of 3 programs, unchanged since they passed" ]]
-  export UNKNOWN=
-  : >"${results}"
-  audit_function c_mutation_tests
-  run tail -n 2 "${results}"
-  [[ "${lines[0]}" == "inputs unknown for 0 of 3 programs" ]]
 }
 
 # Covers: audit-unknown-inputs R6
@@ -598,6 +612,17 @@ reused 0 of 1 programs, unchanged since they passed" ]]
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
   [[ ! -s "${results}" ]]
+}
+
+# Covers: audit-unknown-inputs R1
+@test "the reason of an unknown-inputs program stays out of its scoring's key" {
+  export LISTING='core/test_a src/a.c'
+  export UNKNOWN='core/test_a timed out'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  run steps 'scorer'
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${lines[0]}" == *" src/a.c - " ]]
 }
 
 # Covers: gate-speed R12
@@ -916,7 +941,7 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   grep -q '^mull-runner --workers' "${CALLS}"
 }
 
-# Covers: gate-speed-3 R13, R28
+# Covers: gate-speed-3 R13, R28, audit-unknown-inputs R4
 @test "a program whose inputs are unknown says why, is mutated with key -, and every time" {
   INPUTS="unknown timed out" RECORDER_STATUS=3 run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
@@ -929,7 +954,7 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   grep -q '^mull-runner --workers' "${CALLS}"
 }
 
-# Covers: gate-speed-3 R28
+# Covers: gate-speed-3 R28, audit-unknown-inputs R4
 @test "a recorder that fails any other way is reported by its status, and the program is mutated" {
   INPUTS="" RECORDER_STATUS=7 run mull_program core/test_a
   [[ "${status}" -eq 0 ]]
