@@ -232,3 +232,108 @@ def test_aarch64_renameat_writes_both_its_paths() -> None:
     call = _call("aarch64", "renameat")
     requests = syscalls.requests(call, (-100, 0x1000, -100, 0x2000, 0, 0), _no_how)
     assert [r.kind for r in requests] == [Kind.WRITE, Kind.WRITE]
+
+
+_P = syscalls.PathArg
+_R, _E, _S, _W = Kind.READ, Kind.EXEC, Kind.STAT, Kind.WRITE
+
+
+def _golden() -> dict[str, syscalls.Syscall]:
+    """Each call as the kernel's signature says, written out by name."""
+    calls = [
+        syscalls.Syscall("open", (_P(0, None, _R),), open_flags=1),
+        syscalls.Syscall("creat", (_P(0, None, _W),)),
+        syscalls.Syscall("openat", (_P(1, 0, _R),), open_flags=2),
+        syscalls.Syscall("openat2", (_P(1, 0, _R),), open_flags=2, open_how=True),
+        syscalls.Syscall("execve", (_P(0, None, _E),)),
+        syscalls.Syscall("execveat", (_P(1, 0, _E),)),
+        syscalls.Syscall("getdents", fd=0),
+        syscalls.Syscall("getdents64", fd=0),
+        syscalls.Syscall("newfstatat", (_P(1, 0, _S),), at_flags=3),
+        syscalls.Syscall("statx", (_P(1, 0, _S),), at_flags=2),
+        syscalls.Syscall("faccessat", (_P(1, 0, _S),)),
+        syscalls.Syscall("faccessat2", (_P(1, 0, _S),), at_flags=3),
+        syscalls.Syscall("readlinkat", (_P(1, 0, _S),), follow=False),
+        syscalls.Syscall("inotify_add_watch", (_P(1, None, _S),)),
+        syscalls.Syscall("rename", (_P(0, None, _W), _P(1, None, _W))),
+        syscalls.Syscall("link", (_P(0, None, _S), _P(1, None, _W))),
+        syscalls.Syscall("symlink", (_P(1, None, _W),)),
+        syscalls.Syscall("symlinkat", (_P(2, 1, _W),)),
+        syscalls.Syscall("renameat", (_P(1, 0, _W), _P(3, 2, _W))),
+        syscalls.Syscall("renameat2", (_P(1, 0, _W), _P(3, 2, _W))),
+        syscalls.Syscall("linkat", (_P(1, 0, _S), _P(3, 2, _W))),
+        syscalls.Syscall("unshare", root=True),
+        syscalls.Syscall("setns", root=True),
+        syscalls.Syscall("move_mount", root=True, mounts=True),
+        syscalls.Syscall("chroot", (_P(0, None, _S),), root=True),
+        syscalls.Syscall("pivot_root", (_P(0, None, _S),), root=True),
+        syscalls.Syscall("mount", (_P(1, None, _S),), root=True, mounts=True),
+        syscalls.Syscall("umount2", (_P(0, None, _S),), root=True, mounts=True),
+    ]
+    for name in ("stat", "access", "statfs", "chdir", "getxattr", "listxattr"):
+        calls.append(syscalls.Syscall(name, (_P(0, None, _S),)))
+    for name in ("lstat", "readlink", "lgetxattr", "llistxattr"):
+        calls.append(syscalls.Syscall(name, (_P(0, None, _S),), follow=False))
+    writing = (
+        "truncate mkdir rmdir unlink chmod chown lchown mknod utime utimes "
+        "setxattr lsetxattr removexattr lremovexattr"
+    )
+    for name in writing.split():
+        calls.append(syscalls.Syscall(name, (_P(0, None, _W),)))
+    at_writing = "mkdirat mknodat unlinkat fchmodat fchownat utimensat futimesat"
+    for name in at_writing.split():
+        calls.append(syscalls.Syscall(name, (_P(1, 0, _W),)))
+    return {call.name: call for call in calls}
+
+
+# Covers: gate-speed-3 R27
+@pytest.mark.parametrize("machine", ["aarch64", "x86_64"])
+def test_every_call_of_a_table_is_described_as_its_signature_says(
+    machine: str,
+) -> None:
+    golden = _golden()
+    found = {c.name: c for c in syscalls.table_for(machine).calls.values()}
+    assert found == {name: golden[name] for name in found}
+
+
+# Covers: gate-speed-3 R27
+def test_every_described_call_is_in_a_table() -> None:
+    present = {
+        call.name
+        for machine in ("aarch64", "x86_64")
+        for call in syscalls.table_for(machine).calls.values()
+    }
+    assert present == set(_golden())
+
+
+# Covers: gate-speed-3 R27
+def test_a_table_knows_its_machine_and_its_audit_architecture() -> None:
+    x86_64 = syscalls.table_for("x86_64")
+    aarch64 = syscalls.table_for("aarch64")
+    assert (x86_64.machine, x86_64.audit_arch) == ("x86_64", 0xC000003E)
+    assert (aarch64.machine, aarch64.audit_arch) == ("aarch64", 0xC00000B7)
+    assert syscalls.table_for("arm64") is aarch64
+
+
+# Covers: gate-speed-3 R27
+def test_openat2_is_given_the_address_of_its_open_how() -> None:
+    seen = []
+
+    def read_how(address: int) -> int:
+        seen.append(address)
+        return 0
+
+    call = _call("aarch64", "openat2")
+    syscalls.requests(call, (3, 0x1000, 0x2000, 24, 0, 0), read_how)
+    assert seen == [0x2000]
+
+
+# Covers: gate-speed-3 R27
+def test_a_request_keeps_the_calls_folder_and_path_arguments() -> None:
+    requests = syscalls.requests(
+        _call("aarch64", "renameat"), (5, 0x1000, 6, 0x2000, 0, 0), _no_how
+    )
+    assert requests == [
+        syscalls.Request(Kind.WRITE, 0x1000, 5),
+        syscalls.Request(Kind.WRITE, 0x2000, 6),
+    ]

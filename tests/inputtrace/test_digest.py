@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -221,3 +222,117 @@ def test_a_listing_of_a_missing_folder_is_named(tmp_path: Path) -> None:
 
 def test_no_inputs_have_a_digest() -> None:
     assert digest.digest([]) == _sha("")
+
+
+# Covers: gate-speed-3 R15
+def test_a_digest_joins_its_lines_with_newlines(tmp_path: Path) -> None:
+    (tmp_path / "a").write_text("one")
+    (tmp_path / "b").write_text("two")
+    found = [_content(tmp_path / "a"), _content(tmp_path / "b")]
+    text = (
+        f"content\t{tmp_path / 'a'}\t{_sha('one')}\n"
+        f"content\t{tmp_path / 'b'}\t{_sha('two')}\n"
+    )
+    assert digest.digest(found) == _sha(text)
+
+
+# Covers: gate-speed-3 R15
+def test_a_path_that_is_not_utf8_has_a_digest(tmp_path: Path) -> None:
+    name = os.fsdecode(b"odd\xff")
+    (tmp_path / name).write_text("one")
+    text = f"content\t{tmp_path / name}\t{_sha('one')}\n"
+    expected = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()
+    assert digest.digest([_content(tmp_path / name)]) == expected
+
+
+# Covers: gate-speed-3 R15
+def test_a_listing_is_the_sha_of_the_sorted_names_joined_by_nul(
+    tmp_path: Path,
+) -> None:
+    names = ["b", "a", os.fsdecode(b"odd\xff")]
+    for name in names:
+        (tmp_path / name).write_text("")
+    expected = hashlib.sha256(
+        "\0".join(sorted(names)).encode("utf-8", "surrogateescape")
+    ).hexdigest()
+    [line] = digest.lines([Input(Access.LISTING, str(tmp_path))])
+    assert line == f"listing\t{tmp_path}\t{expected}"
+
+
+# Covers: gate-speed-3 R15
+def test_a_presence_names_the_kind_of_what_it_finds(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("")
+    (tmp_path / "dir").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "file")
+    os.mkfifo(tmp_path / "fifo")
+    values = {
+        name: digest.lines([Input(access, str(tmp_path / name))])[0].split("\t")[2]
+        for name, access in [
+            ("file", Access.PRESENCE),
+            ("dir", Access.PRESENCE),
+            ("link", Access.PRESENCE_LINK),
+            ("fifo", Access.PRESENCE),
+            ("gone", Access.PRESENCE),
+        ]
+    }
+    assert values == {
+        "file": "file",
+        "dir": "dir",
+        "link": "link",
+        "fifo": "other",
+        "gone": "missing",
+    }
+
+
+# Covers: gate-speed-3 R30
+def test_a_path_below_a_file_is_missing_not_unreadable(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("")
+    [line] = digest.lines([Input(Access.PRESENCE, str(tmp_path / "file" / "x"))])
+    assert line.endswith("\tmissing")
+
+
+# Covers: gate-speed-3 R30
+def test_a_followed_presence_is_the_targets_kind(tmp_path: Path) -> None:
+    (tmp_path / "t").write_text("")
+    (tmp_path / "l").symlink_to(tmp_path / "t")
+    [line] = digest.lines([Input(Access.PRESENCE, str(tmp_path / "l"))])
+    assert line.endswith("\tfile")
+
+
+# Covers: gate-speed-3 R15
+def test_the_content_of_a_folder_is_dir_and_of_a_fifo_is_other(
+    tmp_path: Path,
+) -> None:
+    os.mkfifo(tmp_path / "fifo")
+    values = [
+        digest.lines([_content(path)])[0].split("\t")[2]
+        for path in (tmp_path, tmp_path / "fifo")
+    ]
+    assert values == ["dir", "other"]
+
+
+# Covers: gate-speed-3 R15
+@pytest.mark.parametrize("tail", ["/.", "/..", "/sub/.."])
+def test_a_path_that_ends_in_dots_is_resolved_whole(tmp_path: Path, tail: str) -> None:
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "via").symlink_to(tmp_path / "sub")
+    path = f"{tmp_path}/via{tail}"
+    assert digest._canonical(path) == os.path.realpath(path)
+
+
+# Covers: gate-speed-3 R15
+def test_a_path_ending_in_a_slash_loses_it(tmp_path: Path) -> None:
+    (tmp_path / "sub").mkdir()
+    assert digest._canonical(f"{tmp_path}/sub/") == str(tmp_path / "sub")
+
+
+# Covers: gate-speed-3 R30
+def test_a_link_at_the_end_of_a_path_is_kept(tmp_path: Path) -> None:
+    (tmp_path / "t").write_text("")
+    (tmp_path / "l").symlink_to(tmp_path / "t")
+    assert digest._canonical(str(tmp_path / "l")) == str(tmp_path / "l")
+
+
+# Covers: gate-speed-3 R30
+def test_everything_is_inside_the_filesystem_root() -> None:
+    assert digest.inside(Path("/"), "/etc/passwd")
