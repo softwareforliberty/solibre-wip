@@ -312,7 +312,7 @@ def test_a_table_knows_its_machine_and_its_audit_architecture() -> None:
     aarch64 = syscalls.table_for("aarch64")
     assert (x86_64.machine, x86_64.audit_arch) == ("x86_64", 0xC000003E)
     assert (aarch64.machine, aarch64.audit_arch) == ("aarch64", 0xC00000B7)
-    assert syscalls.table_for("arm64") is aarch64
+    assert syscalls.table_for("arm64") == aarch64
 
 
 # Covers: gate-speed-3 R27

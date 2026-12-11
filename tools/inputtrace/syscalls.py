@@ -128,82 +128,85 @@ def _two(first: Kind, second: Kind, *, at: bool) -> Syscall:
 
 _READ, _EXEC, _STAT, _WRITE = Kind.READ, Kind.EXEC, Kind.STAT, Kind.WRITE
 
-# Each call by name, with a blank name that `_named` fills.
-_SPECS: dict[str, Syscall] = {
-    "open": Syscall("", (PathArg(0, None, _READ),), open_flags=1),
-    "creat": _path(_WRITE),
-    "openat": Syscall("", (PathArg(1, 0, _READ),), open_flags=2),
-    "openat2": Syscall("", (PathArg(1, 0, _READ),), open_flags=2, open_how=True),
-    "execve": _path(_EXEC),
-    "execveat": _at(_EXEC),
-    "getdents": Syscall("", fd=0),
-    "getdents64": Syscall("", fd=0),
-    "stat": _path(_STAT),
-    "lstat": _path(_STAT, follow=False),
-    "access": _path(_STAT),
-    "readlink": _path(_STAT, follow=False),
-    "statfs": _path(_STAT),
-    "chdir": _path(_STAT),
-    "getxattr": _path(_STAT),
-    "lgetxattr": _path(_STAT, follow=False),
-    "listxattr": _path(_STAT),
-    "llistxattr": _path(_STAT, follow=False),
-    "newfstatat": _at(_STAT, flags=3),
-    "statx": _at(_STAT, flags=2),
-    "faccessat": _at(_STAT),
-    "faccessat2": _at(_STAT, flags=3),
-    "readlinkat": _at(_STAT, follow=False),
-    "inotify_add_watch": Syscall("", (PathArg(1, None, _STAT),)),
-    "truncate": _path(_WRITE),
-    "mkdir": _path(_WRITE),
-    "rmdir": _path(_WRITE),
-    "unlink": _path(_WRITE),
-    "chmod": _path(_WRITE),
-    "chown": _path(_WRITE),
-    "lchown": _path(_WRITE),
-    "mknod": _path(_WRITE),
-    "utime": _path(_WRITE),
-    "utimes": _path(_WRITE),
-    "setxattr": _path(_WRITE),
-    "lsetxattr": _path(_WRITE),
-    "removexattr": _path(_WRITE),
-    "lremovexattr": _path(_WRITE),
-    "rename": _two(_WRITE, _WRITE, at=False),
-    "link": _two(_STAT, _WRITE, at=False),
-    "symlink": Syscall("", (PathArg(1, None, _WRITE),)),
-    "mkdirat": _at(_WRITE),
-    "mknodat": _at(_WRITE),
-    "unlinkat": _at(_WRITE),
-    "fchmodat": _at(_WRITE),
-    "fchownat": _at(_WRITE),
-    "utimensat": _at(_WRITE),
-    "futimesat": _at(_WRITE),
-    "symlinkat": Syscall("", (PathArg(2, 1, _WRITE),)),
-    "renameat": _two(_WRITE, _WRITE, at=True),
-    "renameat2": _two(_WRITE, _WRITE, at=True),
-    "linkat": _two(_STAT, _WRITE, at=True),
-    "chroot": Syscall("", (PathArg(0, None, _STAT),), root=True),
-    "pivot_root": Syscall("", (PathArg(0, None, _STAT),), root=True),
-    "unshare": Syscall("", root=True),
-    "setns": Syscall("", root=True),
-    "mount": Syscall("", (PathArg(1, None, _STAT),), root=True, mounts=True),
-    "umount2": Syscall("", (PathArg(0, None, _STAT),), root=True, mounts=True),
-    "move_mount": Syscall("", root=True, mounts=True),
-}
+
+def _specs() -> dict[str, Syscall]:
+    """Describe each call by name, with a blank name that `_table` fills."""
+    return {
+        "open": Syscall("", (PathArg(0, None, _READ),), open_flags=1),
+        "creat": _path(_WRITE),
+        "openat": Syscall("", (PathArg(1, 0, _READ),), open_flags=2),
+        "openat2": Syscall("", (PathArg(1, 0, _READ),), open_flags=2, open_how=True),
+        "execve": _path(_EXEC),
+        "execveat": _at(_EXEC),
+        "getdents": Syscall("", fd=0),
+        "getdents64": Syscall("", fd=0),
+        "stat": _path(_STAT),
+        "lstat": _path(_STAT, follow=False),
+        "access": _path(_STAT),
+        "readlink": _path(_STAT, follow=False),
+        "statfs": _path(_STAT),
+        "chdir": _path(_STAT),
+        "getxattr": _path(_STAT),
+        "lgetxattr": _path(_STAT, follow=False),
+        "listxattr": _path(_STAT),
+        "llistxattr": _path(_STAT, follow=False),
+        "newfstatat": _at(_STAT, flags=3),
+        "statx": _at(_STAT, flags=2),
+        "faccessat": _at(_STAT),
+        "faccessat2": _at(_STAT, flags=3),
+        "readlinkat": _at(_STAT, follow=False),
+        "inotify_add_watch": Syscall("", (PathArg(1, None, _STAT),)),
+        "truncate": _path(_WRITE),
+        "mkdir": _path(_WRITE),
+        "rmdir": _path(_WRITE),
+        "unlink": _path(_WRITE),
+        "chmod": _path(_WRITE),
+        "chown": _path(_WRITE),
+        "lchown": _path(_WRITE),
+        "mknod": _path(_WRITE),
+        "utime": _path(_WRITE),
+        "utimes": _path(_WRITE),
+        "setxattr": _path(_WRITE),
+        "lsetxattr": _path(_WRITE),
+        "removexattr": _path(_WRITE),
+        "lremovexattr": _path(_WRITE),
+        "rename": _two(_WRITE, _WRITE, at=False),
+        "link": _two(_STAT, _WRITE, at=False),
+        "symlink": Syscall("", (PathArg(1, None, _WRITE),)),
+        "mkdirat": _at(_WRITE),
+        "mknodat": _at(_WRITE),
+        "unlinkat": _at(_WRITE),
+        "fchmodat": _at(_WRITE),
+        "fchownat": _at(_WRITE),
+        "utimensat": _at(_WRITE),
+        "futimesat": _at(_WRITE),
+        "symlinkat": Syscall("", (PathArg(2, 1, _WRITE),)),
+        "renameat": _two(_WRITE, _WRITE, at=True),
+        "renameat2": _two(_WRITE, _WRITE, at=True),
+        "linkat": _two(_STAT, _WRITE, at=True),
+        "chroot": Syscall("", (PathArg(0, None, _STAT),), root=True),
+        "pivot_root": Syscall("", (PathArg(0, None, _STAT),), root=True),
+        "unshare": Syscall("", root=True),
+        "setns": Syscall("", root=True),
+        "mount": Syscall("", (PathArg(1, None, _STAT),), root=True, mounts=True),
+        "umount2": Syscall("", (PathArg(0, None, _STAT),), root=True, mounts=True),
+        "move_mount": Syscall("", root=True, mounts=True),
+    }
 
 
 def _table(machine: str, audit_arch: int, numbers: Mapping[str, int]) -> Table:
+    specs = _specs()
     calls = {
-        number: replace(_SPECS[name], name=name) for name, number in numbers.items()
+        number: replace(specs[name], name=name) for name, number in numbers.items()
     }
     return Table(machine, audit_arch, calls)
 
 
-_TABLES = {
-    "aarch64": _table("aarch64", syscalls_aarch64.AUDIT_ARCH, syscalls_aarch64.NUMBERS),
-    "x86_64": _table("x86_64", syscalls_x86_64.AUDIT_ARCH, syscalls_x86_64.NUMBERS),
-}
-_TABLES["arm64"] = _TABLES["aarch64"]
+def _tables() -> dict[str, Table]:
+    """Make each machine's table, which `table_for` does when asked for one."""
+    aarch64 = _table("aarch64", syscalls_aarch64.AUDIT_ARCH, syscalls_aarch64.NUMBERS)
+    x86_64 = _table("x86_64", syscalls_x86_64.AUDIT_ARCH, syscalls_x86_64.NUMBERS)
+    return {"aarch64": aarch64, "arm64": aarch64, "x86_64": x86_64}
 
 
 def table_for(machine: str) -> Table:
@@ -218,9 +221,10 @@ def table_for(machine: str) -> Table:
     Raises:
         NoTableError: If the recorder has none for the machine.
     """
-    if machine not in _TABLES:
+    tables = _tables()
+    if machine not in tables:
         raise NoTableError(machine)
-    return _TABLES[machine]
+    return tables[machine]
 
 
 def _signed32(value: int) -> int:
