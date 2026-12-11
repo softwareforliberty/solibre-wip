@@ -724,6 +724,8 @@ mutate_c_programs() {
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
   # Which programs' inputs are unknown, and why (audit-unknown-inputs R1).
   ((${#unknowns[@]} == 0)) || printf '%s\n' "${unknowns[@]}" >>"${RESULTS}"
+  printf 'inputs unknown for %d of %d programs\n' \
+    "${#unknowns[@]}" "${#programs[@]}" >>"${RESULTS}"
   # How many programs were reused, so the audit's log shows it (R35).
   printf 'reused %d of %d programs, unchanged since they passed\n' \
     "${reused}" "${#programs[@]}" >>"${RESULTS}"

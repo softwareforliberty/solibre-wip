@@ -349,6 +349,7 @@ took 155 to 817 s each.
   name). Time lines and `Failed:` line as before.
 - `scripts/audit`: arguments, check names and result lines as before, but
   for R35's line in `c mutation tests`.
+  Now: audit-unknown-inputs R1, R5.
 - The store's over-cap line on stderr names pass records (R33).
 - New stderr lines: `skipped: <file>, which only a full run runs` (R3);
   `inputs of <program> unknown: <reason>` (R28); `no check named <name>`
