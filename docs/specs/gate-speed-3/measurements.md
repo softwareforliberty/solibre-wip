@@ -87,7 +87,10 @@ that kept their record).
 
 **Compares:** that `c mutation tests` time against 10% of the baseline's
 (23,069 s, line 5866 of
-`.vibes/gate-speed-3/baseline-audit-7e8eeb88.log`), that is 2,307 s.
+`.vibes/gate-speed-3/baseline-audit-7e8eeb88.log`), that is 2,307 s. Also
+the `<n>` of the audit's R35 line, `reused <n> of <m> programs, unchanged
+since they passed`, against `<m>` less the number of `inputs of <program>
+unknown` lines (R28) in the same audit's stderr: they must be equal.
 
 **Shown to work:** `scripts/test-one tests/scripts/audit.bats` passes its
 cases that the recorder's digest is in the key, that a program whose inputs
