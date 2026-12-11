@@ -86,7 +86,7 @@ def test_a_signal_ends_the_run_with_no_process_left_and_nothing_on_stdout(
 
 
 # Covers: gate-speed-3 R27
-def test_a_program_built_with_the_address_sanitizer_traces_toinputs_of(
+def test_a_program_built_with_the_address_sanitizer_traces_to_inputs_of(
     record: Recorder, tmp_path: Path
 ) -> None:
     source = tmp_path / "leaky.c"

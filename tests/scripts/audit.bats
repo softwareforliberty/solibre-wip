@@ -258,7 +258,7 @@ steps() {
 }
 
 # Covers: gate-speed-3 R19
-@test "the gate step runs the gate when the pass is for another tree" {
+@test "a pass for another tree is not taken" {
   unset VIBES_CHECK_ALL_PASSED
   export PASS_TREE=another-tree
   audit_function already_passed
@@ -568,6 +568,10 @@ mull_program() {
       "${tool}" >"${work}/bin/${tool}"
     chmod +x "${work}/bin/${tool}"
   done
+  # The fake mull-runner also logs the sanitizer options it runs with.
+  # shellcheck disable=SC2016 # The fake's shell expands these.
+  printf '%s\n' 'echo "asan ASAN=${ASAN_OPTIONS-}" >>"${CALLS}"' \
+    >>"${work}/bin/mull-runner"
   # shellcheck disable=SC2016 # The fake's shell expands these.
   printf '#!/bin/sh\necho "${NPROC:-8}"\n' >"${work}/bin/nproc"
   chmod +x "${work}/bin/nproc"
@@ -738,6 +742,10 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${order}" == "make inputtrace mull-runner --workers " ]]
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" != *tools.inputtrace* ]]
+  # Mull's own runs keep leak detection: only the recorder's run turns it off.
+  [[ "$(grep -c '^asan ASAN=abort_on_error=1$' "${CALLS}")" -ge 1 ]]
+  run grep 'detect_leaks=0' <(grep '^asan ' "${CALLS}")
+  [[ "${status}" -ne 0 ]]
 }
 
 # Covers: gate-speed-3 R12
