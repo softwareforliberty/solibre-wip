@@ -10,8 +10,12 @@ from pathlib import Path
 import pytest
 from inputtrace.helpers import Recorder, Recording
 from inputtrace.probe_source import PROBE
+from inputtrace.supervise import supervised
 
 from tools.inputtrace.cli import main
+
+_LIMIT_SECONDS = 10.0
+_GRACE_SECONDS = 10.0
 
 
 @pytest.fixture(scope="session")
@@ -37,11 +41,12 @@ def root(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def record(root: Path, capfd: pytest.CaptureFixture[str]) -> Recorder:
+def record(root: Path) -> Recorder:
     """Run the recorder on a program, in the test's root.
 
-    The command line runs in this process, so a mutation tester's copy of the
-    recorder is the one the tests drive.
+    The command line runs in this process's copy, in a session of its own and
+    under a deadline, so a mutation tester's copy of the recorder is the one
+    the tests drive, and one that hangs is killed with its processes.
     """
 
     def run(
@@ -58,11 +63,10 @@ def record(root: Path, capfd: pytest.CaptureFixture[str]) -> Recorder:
             "--",
             *program,
         ]
-        try:
-            status = main(args, {**os.environ, **(env or {})})
-        except SystemExit as usage:
-            status = usage.code if isinstance(usage.code, int) else 1
-        captured = capfd.readouterr()
-        return Recording(status, captured.out, captured.err)
+        merged = {**os.environ, **(env or {})}
+        seconds = min(limit_ms / 1000, _LIMIT_SECONDS) + _GRACE_SECONDS
+        done = supervised(lambda: main(args, merged), seconds=seconds)
+        assert done.status is not None, f"killed after {seconds} s: {done.stderr}"
+        return Recording(done.status, done.stdout, done.stderr)
 
     return run
