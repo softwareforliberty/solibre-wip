@@ -549,6 +549,15 @@ spec_part() {
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: audit-unknown-inputs R7
+@test "the README says the mutation check's last lines count the programs it reused and name those with unknown inputs" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *'`c mutation tests`'*"last result lines"*"reused"*"inputs are unknown"*"every audit"*"reason"* ]]
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: fuzz-memory R19
 @test "the store's cap bullet leaves fuzz-corpus/ out of what it counts and trims" {
   local bullet

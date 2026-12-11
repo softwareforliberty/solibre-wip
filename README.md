@@ -323,6 +323,10 @@ every checkout.
   harness runs, and a run under 60 seconds records no pass. A failing input is
   saved in `build/fuzz-finds/`, in a folder for its harness that is emptied
   before the harness runs.
+- **The audit's mutation check.** The audit's `c mutation tests` check ends
+  with its last result lines: how many C test programs it reused, unchanged
+  since they passed, and each program whose inputs are unknown, which is
+  mutated on every audit, with the reason, then their count.
 - **The step log.** Each checkout instance keeps a log of its steps, hold
   waits and image builds, one time line at each start and end, in its work
   volume's `logs/steps.log`, which no run empties. It is capped at two parts
