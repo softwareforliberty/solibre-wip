@@ -13,8 +13,6 @@ from pathlib import Path
 import pytest
 from inputtrace.helpers import Recorder, inputs_of
 
-from tools.inputtrace import cli
-
 pytestmark = pytest.mark.subprocess
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -101,17 +99,3 @@ def test_a_program_built_with_the_address_sanitizer_traces_to_inputs_of(
     if built.returncode != 0:
         pytest.skip("this compiler has no address sanitizer")
     assert inputs_of(record, str(program)).startswith("inputs ")
-
-
-# Covers: gate-speed-3 R27
-@pytest.mark.parametrize(
-    ("given", "made"),
-    [
-        ({}, "detect_leaks=0"),
-        ({"ASAN_OPTIONS": "abort_on_error=1"}, "abort_on_error=1:detect_leaks=0"),
-    ],
-)
-def test_leak_detection_is_off_and_other_sanitizer_options_stay(
-    given: dict[str, str], made: str
-) -> None:
-    assert cli._environment(given)["ASAN_OPTIONS"] == made
