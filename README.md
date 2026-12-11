@@ -173,10 +173,10 @@ unstaged, or new and not ignored.
 check of that name, on the files a commit run would give it, and
 `scripts/check --all --only <name>` on every file, as a full run would, such as
 the check a boundary rule's breach fails; a host check needs no Docker, and a
-name no check has exits 2 with `no check named <name>`. In a child worktree
-(an audit's or a check-all's), a full run's `c++ lint` takes clang-tidy's
-remembered clean results from the store: a child worktree's full run takes
-clang-tidy's remembered results instead of analysing every source again.
+name no check has exits 2 with `no check named <name>`. A child worktree's
+full run takes clang-tidy's remembered clean results from the store for its
+`c++ lint`, instead of analysing every source again (an audit's or a
+check-all's).
 
 The audit skips its `gate` step, printing `ok: gate (already passed on this
 tree)`, when a full-run pass for its tree is in the store: a passing

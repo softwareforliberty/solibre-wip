@@ -309,7 +309,13 @@ took 155 to 817 s each.
 - `scripts/audit`: arguments, check names and result lines as before.
 - New stderr lines: `skipped: <file>, which only a full run runs` (R3);
   `inputs of <program> unknown: <reason>` (R28); `no check named <name>`
-  keeps its wording, now before any setup (R8).
+  keeps its wording, now before any setup (R8). Failures of the internals
+  have the wording the design gives them: `could not record the full-run
+  pass` (the run's status stays as its checks made it), `gate: a step ran
+  before the run was opened`, `start priority: server <pid> is gone` and `no
+  status for <command>`, and `instance: SOLIBRE_RUN_WEIGHT must be a whole
+  number from 1 to 10000`. The step sandbox's setup has a new `weight`
+  command.
 
 ## Quality requirements
 
@@ -351,7 +357,9 @@ otherwise, against the baseline where it names it.
   0007); nothing creates a container or volume (two-instances R5).
 - Bash for `scripts/check` and `scripts/audit`, POSIX sh for
   `tidy-cached.sh`, Python 3 for `tools/`, to their guides; tests in
-  `tests/scripts/`, each naming `Covers: gate-speed-3 R<n>`.
+  `tests/scripts/`, and the recorder's Python tests in `tests/inputtrace/`
+  beside the project's other tool tests, each naming `Covers: gate-speed-3
+  R<n>`.
 - Vendor sources stay unmodified, nothing under `src/` changes, and the
   vibes plugin isn't changed.
 
@@ -455,3 +463,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-10 | Constraints | Cites ADR 0006 alone for the store's add-only rule, no longer ADR 0004 | project-docs-reviewer 1 (design-1): ADR 0004 is superseded by 0006 |
 | 2026-12-10 | R22, D15 | The weight is passed to a checkout's container only, not to the shared container's calls | spec-reviewer 1: the shared instance runs master's image, which refuses `--weight` |
+| 2026-12-10 | Constraints, Interfaces | The recorder's Python tests live in `tests/inputtrace/`; the internal failures' stderr lines and the setup's `weight` command are listed | spec-reviewer 1, rebuild-1 |

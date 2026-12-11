@@ -142,10 +142,11 @@ sys.exit(score < int(sys.argv[1]))
 # unmutated and apart from Mull's runs, and prints the digest of its inputs,
 # which takes the place of the data in the key (R12). When the inputs are not
 # known (R28), this says why on stderr, prints the key "-", looks up no record
-# and mutates the program; MULL_SCORE records nothing under that key (R13). MULL_SCORE records the score's lines, as the file `lines` of the
-# store's record of that key (shared-store R28), when the program passes; on a
-# match this prints "unchanged" and those lines, and otherwise "key" and the
-# key, then mutates. Make's and Mull's output go to stderr, so stdout holds
+# and mutates the program; MULL_SCORE records nothing under that key (R13).
+# Under any other key, MULL_SCORE records the score's lines, as the file
+# `lines` of the store's record of that key (shared-store R28), when the
+# program passes; on a match this prints "unchanged" and those lines, and
+# otherwise "key" and the key, then mutates. Make's and Mull's output go to stderr, so stdout holds
 # only the result lines.
 # shellcheck disable=SC2016 # The step's shell expands these.
 readonly MULL_PROGRAM='set -eu

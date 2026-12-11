@@ -155,8 +155,11 @@ Alternatives considered:
   - `main`: the body is chosen by an explicit internal first argument,
     never by the environment. Without it, the front: `start_priority::launch
     10 -- env SOLIBRE_RUN_WEIGHT=10 "${BASH}" "$0" --start-priority-body
-    <folder> "$@"` and exit with its status. With `--start-priority-body
-    <folder>`, `main` shifts both words, keeps the folder in a non-exported
+    "$@"` and exit with its status; `launch` appends the folder as the
+    body's last argument and starts the body as a process group of its
+    own, which a stop signals whole. With `--start-priority-body`, `main`
+    shifts that word, reads the folder from the last argument (`body_folder`),
+    keeps it in a non-exported
     `START_PRIORITY_DIR` for `start_priority::run`, and runs the body, as
     `main` is today. An inherited `START_PRIORITY_DIR` is ignored: the
     front unsets it. The constants are `AUDIT_NICENESS=10` and
@@ -267,7 +270,8 @@ Alternatives considered:
   - `trace.py` (edge): forks a child that stops itself and execs; sets
     `TRACESYSGOOD`, `TRACEFORK`, `TRACEVFORK`, `TRACECLONE`, `TRACEEXEC`
     and `EXITKILL`; at each syscall stop reads the registers
-    (`PTRACE_GETREGSET`) and path strings (`process_vm_readv`), joins a
+    (`PTRACE_GET_SYSCALL_INFO`, which gives the number and the arguments on
+    every architecture) and path strings (`process_vm_readv`), joins a
     relative path to its folder descriptor's or working folder's link in
     `/proc/<pid>/`, and notes success at the exit stop. After a syscall the
     tables mark as changing the root or mounts (`chroot`, `pivot_root`,
@@ -275,10 +279,12 @@ Alternatives considered:
     tracee's `/proc/<pid>/root` and mount namespace with its own; a change
     is unknown, as its paths can't be resolved. Past the limit it kills
     every tracee and reaps them.
-  - `syscalls_aarch64.py`, `syscalls_x86_64.py` (one per architecture,
-    behind one interface): each syscall the recorder reads, by number, with
-    its kind (`read`, `exec`, `list`, `stat`, `write`, `root`), argument
-    positions and follow flag, and the register layout.
+  - `syscalls.py`: the one description of each syscall the recorder reads,
+    by name, with its kind (`read`, `exec`, `list`, `stat`, `write`,
+    `root`), argument positions and follow flag, and the decoding of a
+    stop into a request.
+  - `syscalls_aarch64.py`, `syscalls_x86_64.py` (one per architecture):
+    only the numbers of those names.
   - `inputs.py` (core, pure): from the events and an `inside` predicate the
     wiring passes in, the inputs. A path any successful write-like call
     touched is no input; a failed call of any kind is `presence`; a
@@ -296,7 +302,8 @@ Alternatives considered:
   `$(CURDIR)/` (or `$$(CURDIR)/`), so a prefix moved outside the root
   can't silently drop out of the key.
 - **Entry points:** the package, run as `python -m tools.inputtrace`, by
-  `MULL_PROGRAM` and its tests only.
+  `MULL_PROGRAM` and its tests only; the tests, in `tests/inputtrace/`, also
+  import its modules, as fuzz-memory's design says for fuzzcheck.
 
 ### Line rules (`scripts/check-lines.sh`)
 
@@ -365,8 +372,9 @@ New rules, each a `host_check` of the gate's `boundary_rules`:
 - The run's cgroup weight is the setup's: written when the run's cgroup is
   made and by `weight`; the body is the only caller of `weight`, and runs
   its checks one at a time (R32).
-- The recorder's tracees are its own; it waits on them by pid, never by
-  polling, and kills them all at the limit.
+- The recorder's tracees are its own; it waits on them with `waitpid`
+  without blocking, sleeping briefly between polls, so the limit and a
+  signal are seen, and kills them all at the limit.
 
 ## Errors
 
@@ -408,7 +416,7 @@ Every test runs in the build image, but `tests/host`. New tests name
 | `audit_priority.bats` (new) | `at_start_priority` sets 100, then 10 after a pass and a failure; the body has `SOLIBRE_RUN_WEIGHT=10`; the front's commands don't; `text_area_speed`'s stderr stays out of `RESULTS` (R22, R23, R32) |
 | `instance_steps.bats` | `--weight` on every setup call only with `SOLIBRE_RUN_WEIGHT`; a bad value; `instance::run_weight` (R22) |
 | `step_sandbox.bats`, `docker/step-sandbox/sandbox-tests` | a run's first step writes `cpu.weight`, later steps leave it, `weight` sets it, `drop --weight`, refused values, no weight without the option (R22) |
-| `inputtrace.bats` (new) | small C programs built in the test and traced for real: each of R15's changes changes the digest and a file outside the inputs doesn't; writes excluded; R30's paths, a link into the root and `lstat` of a link; forks, threads and execs followed; each R28 reason, a timed-out run leaving no process; a TERM to the recorder leaving no process, nothing on stdout and status 143; an ASan program with `detect_leaks=0`; each architecture's table against the image's `unistd` headers (R27, R28, R30) |
+| `tests/inputtrace/` (pytest, run by the gate's Python tests; new) | small C programs built in the test and traced for real: each of R15's changes changes the digest and a file outside the inputs doesn't; writes excluded; R30's paths, a link into the root and `lstat` of a link; forks, threads and execs followed; each R28 reason, a timed-out run leaving no process; a TERM to the recorder leaving no process, nothing on stdout and status 143; an ASan program with `detect_leaks=0`; each architecture's table against the image's `unistd` headers (R27, R28, R30) |
 | `check_lines.bats` | each new rule's matches and non-matches |
 | `readme.bats` | R24's sentences, R25's list and terms, R26's `Now:` lines and rows |
 
@@ -478,8 +486,9 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 - Only `scripts/audit` and the package's own tests run the recorder:
   `inputs-entry` finds `tools[./]inputtrace[./]` and `-m
   tools.inputtrace` in the Makefile, `scripts/`, `tools/` and `tests/`
-  outside `tools/inputtrace/`, `scripts/audit` and
-  `tests/scripts/inputtrace.bats`.
+  outside `tools/inputtrace/`, `scripts/audit`, `scripts/check`,
+  `tests/inputtrace/`, `tests/scripts/audit.bats` and
+  `tests/scripts/check_lines.bats`.
 - The recorder's core imports only pure modules: `inputs-core-pure`, as
   `fuzz-core-pure`, over `tools/inputtrace/inputs.py`; it may import
   `__future__`, `collections.abc`, `dataclasses`, `enum` and `typing`.
@@ -498,3 +507,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-10 | Audit, Start priority, Inputs recorder, Testing, Boundary rules | The design now describes the built structure: the folder is the body's last argument and the body a process group; `PTRACE_GET_SYSCALL_INFO` with a shared `syscalls.py`; waits by `waitpid` polling; tests in `tests/inputtrace/`; the `inputs-entry` rule's real exclusions; the Makefile lists `tests/inputtrace/` among the Python tests | architecture-reviewer 1, spec-reviewer 1 |

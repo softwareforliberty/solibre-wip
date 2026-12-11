@@ -6,9 +6,9 @@
 # then the architecture's boundary rules and the tests.
 #
 # The tools run as steps in the checkout's instance, which this script opens
-# before its first step (open_run): it builds the image of the Dockerfile being committed (a no-op when
-# the cache is warm) and makes sure the checkout's container runs it, so the
-# tools match the Dockerfile. Each check is a step, a docker exec, never a
+# before its first step (open_run): it builds the image of the Dockerfile
+# being committed (a no-op when the cache is warm) and makes sure the
+# checkout's container runs it, so the tools match the Dockerfile. Each check is a step, a docker exec, never a
 # container of its own (two-instances R5).
 # The kernel build and the QEMU smoke test take from 40 seconds to several
 # minutes, so they run in scripts/audit instead.
@@ -26,9 +26,8 @@
 # that check needs a step, and exits 2 when no check has the name. A host
 # check needs no Docker. The heavy bats files (HEAVY_BATS) run only in a full
 # run, never in a commit run, whatever changed; scripts/test-one runs one
-# alone. In a child worktree (an audit's or a check-all's) a full run's
-# `c++ lint` takes clang-tidy's remembered clean results: a child worktree's
-# full run takes clang-tidy's remembered results from the store.
+# alone. A child worktree's full run takes clang-tidy's remembered clean
+# results from the store for its `c++ lint` (an audit's or a check-all's).
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
@@ -1228,7 +1227,7 @@ boundary_rules() {
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!tools/inputtrace/*' ':!scripts/audit' ':!scripts/check' \
-    ':!tests/scripts/inputtrace.bats' ':!tests/inputtrace/*' \
+    ':!tests/inputtrace/*' \
     ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
   host_check 'only the audit and the recorder run the inputs recorder' \
     scripts/check-lines.sh inputs-entry "${inputs_files[@]}"

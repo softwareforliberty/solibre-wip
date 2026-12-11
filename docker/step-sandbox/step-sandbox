@@ -1047,7 +1047,8 @@ check_obj_open() {
 # Makes the step's cgroup inside the run's, with its limits: the most processes
 # and the most processors, which never exceed the machine's, each when asked.
 # A failure to make or limit it ends the step with 125, not a step without the
-# limits. Arguments: the run, the step, its pids limit, its processors and the run's weight, which may be empty.
+# limits. Arguments: the run, the step, its pids limit, its processors and
+# the run's weight, which may be empty.
 make_cgroup() {
   make_run_cgroup "$1" "$5"
   printf '+pids +cpu\n' >"${CGROUP}/runs/$1/cgroup.subtree_control" \
