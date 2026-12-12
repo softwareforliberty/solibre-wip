@@ -2783,6 +2783,20 @@ RULES
   grep -F "':!tests/inputtrace/*'" scripts/check
 }
 
+# Covers: mutation-build-reuse R3, R4
+@test "inputs-entry lets through the library import in unit_records.py only" {
+  each_line_gives inputs-entry tools/store/unit_records.py 0 \
+    'from tools.inputtrace import library' 'from tools.inputtrace import library  '
+  each_line_gives inputs-entry tools/store/unit_records.py 1 \
+    'from tools.inputtrace import trace' 'import tools.inputtrace' \
+    'from tools.inputtrace import library, trace' \
+    'from tools.inputtrace import library as lib'
+  each_line_gives inputs-entry tools/store/units.py 1 \
+    'from tools.inputtrace import library'
+  each_line_gives inputs-entry tests/store/test_unit_records.py 1 \
+    'from tools.inputtrace import library'
+}
+
 # Covers: gate-speed-3 R27
 @test "inputs-entry passes comments and other lines" {
   each_line_gives inputs-entry scripts/check 0 \

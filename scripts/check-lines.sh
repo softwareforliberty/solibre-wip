@@ -685,7 +685,18 @@ rule_allowed() {
       esac
       ;;
     # A comment: the files the gate scans leave out the owners.
-    cpu-weight | pass-tag | inputs-entry | inputs-leaf) printf '%s' "${COMMENT_LINE}" ;;
+    cpu-weight | pass-tag | inputs-leaf) printf '%s' "${COMMENT_LINE}" ;;
+    # A comment, and in the store's unit records, the one line that imports
+    # the recorder's library.
+    inputs-entry)
+      printf '%s' "${COMMENT_LINE}"
+      case "$2" in
+        tools/store/unit_records.py | */tools/store/unit_records.py)
+          printf '|^[^:]*:[0-9]+:from tools[.]inputtrace import library[[:space:]]*$'
+          ;;
+        *) ;;
+      esac
+      ;;
     # The standard modules that only describe types and values.
     inputs-core-pure)
       printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(dataclasses|enum|typing)'
