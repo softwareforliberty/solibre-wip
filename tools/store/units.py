@@ -10,39 +10,10 @@ from pathlib import Path
 from tools.store import entries
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.identity import tool_identity
-from tools.store.key import object_key
+from tools.store.key import object_key, without_outputs
 
 OBJECTS = "objects"
 KEY_SUFFIX = ".key"
-
-# Arguments that name an output or ask for a header list, whose value is the
-# next argument; the store gives each of them again, in its own places.
-_OUTPUT_FLAGS = frozenset({"-o", "-MF", "-MT", "-MQ"})
-_OUTPUT_PREFIXES = ("-o", "-MF", "-MT", "-MQ")
-_DEPENDENCY_FLAGS = frozenset({"-MD", "-MMD", "-MP", "-MG"})
-
-
-def without_outputs(args: Sequence[str]) -> list[str]:
-    """Drop the arguments that name an output or a header list.
-
-    Args:
-        args: A compiler's arguments.
-
-    Returns:
-        The other arguments, in order.
-    """
-    kept: list[str] = []
-    skip_next = False
-    for arg in args:
-        if skip_next:
-            skip_next = False
-        elif arg in _OUTPUT_FLAGS:
-            skip_next = True
-        elif arg in _DEPENDENCY_FLAGS or arg.startswith(_OUTPUT_PREFIXES):
-            continue
-        else:
-            kept.append(arg)
-    return kept
 
 
 def _config_files(args: Sequence[str]) -> list[Path]:

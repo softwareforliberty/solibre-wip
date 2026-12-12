@@ -11,8 +11,8 @@ from pathlib import Path
 from tools.store import entries
 from tools.store.errors import StoreError
 from tools.store.identity import tool_identity
-from tools.store.key import key_args, program_key
-from tools.store.units import KEY_SUFFIX, OBJECTS, without_outputs
+from tools.store.key import key_args, program_key, without_outputs
+from tools.store.units import KEY_SUFFIX, OBJECTS
 
 PROGRAMS = "programs"
 PROGRAM_FILE = "program"

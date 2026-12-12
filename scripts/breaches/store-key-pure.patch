@@ -9,6 +9,6 @@ index b2591744..52db462a 100644
 
  import hashlib
 +import os
- from collections.abc import Iterable, Sequence
+ from collections.abc import Iterable, Mapping, Sequence
 
  _FORMAT = "solibre-store 1"
