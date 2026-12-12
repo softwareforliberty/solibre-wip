@@ -13,11 +13,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from tools.inputtrace import digest, trace
+from tools.inputtrace.digest import CannotReadError
 from tools.inputtrace.inputs import Access, Input, inputs
 from tools.inputtrace.syscalls import NoTableError, table_for
 
 __all__ = [
     "Access",
+    "CannotReadError",
     "Input",
     "UnknownInputs",
     "Values",
@@ -107,7 +109,7 @@ class Values:
         """Give the value of a path, reading it the first time only.
 
         Raises:
-            digest.CannotReadError: If the value can't be read.
+            CannotReadError: If the value can't be read.
         """
         key = (access, path)
         if key not in self._kept:
@@ -126,6 +128,6 @@ def input_lines(found: Iterable[Input], values: Values) -> list[str]:
         The lines `digest.lines` makes for the same inputs.
 
     Raises:
-        digest.CannotReadError: If a value can't be read.
+        CannotReadError: If a value can't be read.
     """
     return digest.lines(found, values.of)

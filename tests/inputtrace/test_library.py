@@ -115,3 +115,10 @@ def test_a_value_that_cannot_be_read_is_an_error_and_is_not_kept(root: Path) -> 
         with pytest.raises(digest.CannotReadError):
             library.input_lines(found, values)
     assert len(attempts) == 2
+
+
+# Covers: mutation-build-reuse R9
+def test_a_value_that_cannot_be_read_raises_the_librarys_error(root: Path) -> None:
+    missing = library.Input(library.Access.LISTING, str(root / "gone"))
+    with pytest.raises(library.CannotReadError):
+        library.input_lines([missing], library.Values())
