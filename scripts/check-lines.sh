@@ -23,7 +23,7 @@
 #            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
 #            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|
 #            step-log-file|time-line-format|step-log-entry|
-#            cpu-weight|pass-tag|inputs-entry|inputs-core-pure
+#            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -53,7 +53,7 @@ USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
 USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
 USAGE+='step-log-file|time-line-format|step-log-entry|'
-USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure'
+USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -391,6 +391,8 @@ rule_regex() {
       printf '(from|import)[[:space:]]+tools[.]inputtrace([[:space:]]|$)'
       ;;
     inputs-core-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
+    # The recorder never names the store (mutation-build-reuse design).
+    inputs-leaf) printf 'tools[./]store' ;;
     *) return 1 ;;
   esac
 }
@@ -683,7 +685,7 @@ rule_allowed() {
       esac
       ;;
     # A comment: the files the gate scans leave out the owners.
-    cpu-weight | pass-tag | inputs-entry) printf '%s' "${COMMENT_LINE}" ;;
+    cpu-weight | pass-tag | inputs-entry | inputs-leaf) printf '%s' "${COMMENT_LINE}" ;;
     # The standard modules that only describe types and values.
     inputs-core-pure)
       printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(dataclasses|enum|typing)'

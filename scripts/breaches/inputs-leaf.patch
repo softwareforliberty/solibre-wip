@@ -1,0 +1,12 @@
+Rule: the inputs recorder never names the store
+Fails with: ==> the inputs recorder never names the store failed (
+Reads: scripts/check-lines.sh
+diff --git a/tools/inputtrace/breach_leaf.py b/tools/inputtrace/breach_leaf.py
+new file mode 100644
+index 00000000..8c064a6f
+--- /dev/null
++++ b/tools/inputtrace/breach_leaf.py
+@@ -0,0 +1,3 @@
++"""A breach: the recorder names the store."""
++
++from tools.store import key  # noqa: F401

@@ -1234,6 +1234,9 @@ boundary_rules() {
   mapfile -t inputs_core_files < <(files 'tools/inputtrace/inputs.py')
   host_check 'the inputs recorder core imports only pure modules' \
     scripts/check-lines.sh inputs-core-pure "${inputs_core_files[@]}"
+  mapfile -t inputs_leaf_files < <(files 'tools/inputtrace/*')
+  host_check 'the inputs recorder never names the store' \
+    scripts/check-lines.sh inputs-leaf "${inputs_leaf_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

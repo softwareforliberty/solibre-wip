@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf [<file>...]'
 }
 
 teardown() {
@@ -2804,6 +2804,27 @@ RULES
     'from collections.abc import Mapping' 'from dataclasses import dataclass' \
     'import enum' 'from enum import Enum' 'from typing import Final' \
     '# import os' 'x = "import os"' 'important = 1'
+}
+
+# Covers: mutation-build-reuse R3, R4
+@test "inputs-leaf finds a line naming the store in the recorder" {
+  each_line_gives inputs-leaf tools/inputtrace/library.py 1 \
+    'from tools.store import key' 'import tools.store.key' \
+    'x = "tools/store/key.py"' 'from tools import store  # tools.store'
+}
+
+# Covers: mutation-build-reuse R3, R4
+@test "inputs-leaf passes comments and other lines" {
+  each_line_gives inputs-leaf tools/inputtrace/library.py 0 \
+    '# The store imports tools.store only through the library.' \
+    'from tools.inputtrace import trace' 'x = tools_store' 'store = 1'
+}
+
+# Covers: mutation-build-reuse R3, R4
+@test "the gate runs inputs-leaf over the recorder's files" {
+  run grep -c 'scripts/check-lines.sh inputs-leaf "${inputs_leaf_files\[@\]}"' scripts/check
+  [[ "${output}" -eq 1 ]]
+  grep -F "files 'tools/inputtrace/*'" scripts/check
 }
 
 # Covers: gate-speed-3 R18, R22, R27, R30
