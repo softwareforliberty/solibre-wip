@@ -151,9 +151,10 @@ mull_key() {
 # (R9), by building it with the Mull plugin through make in record mode, with
 # as many jobs as Mull has workers (R2); it prints `reused` or `built` first
 # and, for a reused build, `not building <program>: unchanged since it was
-# built` on stderr (R12). It has Mull mutate that source
-# only (or those, when the source is several joined by commas), and scores the
-# report. The plugin reads the config when it compiles, so the objects are
+# built` on stderr (R12). A reused build relies on the plan step
+# (PLAN_BUILDS), whose make made the reference images and the generated
+# headers the program's run needs. It has Mull mutate that source only (or
+# those, when the source is several joined by commas), and scores the report. The plugin reads the config when it compiles, so the objects are
 # keyed on it, on the plugin's content and on the runner's version
 # (TEST_CC_KEY). Mull mutates the whole source, so the key holds no diff. The
 # program's scratch files go to a temporary folder, and its report to the
@@ -271,7 +272,7 @@ readonly PLAN_BUILDS="${MULL_KEY}"'set -eu
         c_programs="${c_programs} $1"
         ;;
     esac
-    echo "$1 $(mull_key "$2" "${work}" "${tools}")" >>"${work}/keys"
+    printf "%s %s\n" "$1" "$(mull_key "$2" "${work}" "${tools}")" >>"${work}/keys"
     shift 2
   done
   describe() {
@@ -854,6 +855,8 @@ mutate_c_programs() {
 # it passed keeps the result lines it had then, unscored, and counts in the
 # caller's `reused`; a program whose step built it, even when that failed,
 # counts in the caller's `built`.
+# Globals:
+#   image and planned (read); built, reused, unknowns and RESULTS (changed)
 # Arguments:
 #   The program, its source and the scorer's hash.
 mutate_program() {

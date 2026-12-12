@@ -160,6 +160,13 @@ object (`tools/store/units.py`); the link then finds the program
 
 - stderr of the mutation step: `not building <program>: unchanged since
   it was built` (R12).
+- stderr of the audit, when the plan step fails: `could not plan the
+  builds; building every program` (R9). The step's time lines, `start:
+  planning builds` and `ok: planning builds (<n> s)`, are in the audit's
+  log, as the other steps' are.
+- stderr of the store's compile, when a unit can't be traced: `store: no
+  unit record for <unit>: <reason>`. The unit is compiled as before and
+  nothing is recorded (R9).
 - The end of `c mutation tests`' result lines:
 
   ```text
@@ -255,3 +262,4 @@ None.
 | 2026-12-12 | Scope, R15 | Scope gains the recorder's library entry point, the gate's line rules for it, a decision record and gate-speed-3's design; R15 amends gate-speed-3's design and adds the record to `docs/README.md`'s Decisions | architecture-reviewer 1, 2 and project-docs-reviewer 1, 2 (design-1): the design traces units' preprocessing with the recorder |
 | 2026-12-12 | Assumptions | New assumption: the first audit after an image change, or after a widely included header changes, builds slower once (estimated ~1,500 s traced, ~400 s wall with four jobs) | architecture-reviewer 2 (design-2): so the user can accept the once-per-image cost or ask for the cheaper recorder first |
 | 2026-12-12 | Assumptions | The once-per-image cost is now the user's decision, accepted | The user accepted it |
+| 2026-12-12 | Interfaces | Names the plan step's failure line and time lines, and the store's no-record line | spec-reviewer 3 (rebuild-1): the code printed them and the spec did not describe them |

@@ -2770,20 +2770,20 @@ RULES
   each_line_gives inputs-entry tests/scripts/x.bats 1 'python -m tools.inputtrace'
 }
 
-# Covers: mutation-build-reuse R3, R4
+# Covers: mutation-build-reuse R15
 @test "inputs-entry finds the package form of an import" {
   each_line_gives inputs-entry tools/store/units.py 1 \
     'from tools.inputtrace import trace' 'import tools.inputtrace' \
     'from  tools.inputtrace import library' '    import tools.inputtrace  '
 }
 
-# Covers: mutation-build-reuse R3, R4
+# Covers: mutation-build-reuse R15
 @test "inputs-entry leaves out the recorder's own files and tests" {
   grep -F "':!tools/inputtrace/*'" scripts/check
   grep -F "':!tests/inputtrace/*'" scripts/check
 }
 
-# Covers: mutation-build-reuse R3, R4
+# Covers: mutation-build-reuse R15
 @test "inputs-entry lets through the library import in unit_records.py only" {
   each_line_gives inputs-entry tools/store/unit_records.py 0 \
     'from tools.inputtrace import library' 'from tools.inputtrace import library  '
@@ -2820,21 +2820,21 @@ RULES
     '# import os' 'x = "import os"' 'important = 1'
 }
 
-# Covers: mutation-build-reuse R3, R4
+# Covers: mutation-build-reuse R15
 @test "inputs-leaf finds a line naming the store in the recorder" {
   each_line_gives inputs-leaf tools/inputtrace/library.py 1 \
     'from tools.store import key' 'import tools.store.key' \
     'x = "tools/store/key.py"' 'from tools import store  # tools.store'
 }
 
-# Covers: mutation-build-reuse R3, R4
+# Covers: mutation-build-reuse R15
 @test "inputs-leaf passes comments and other lines" {
   each_line_gives inputs-leaf tools/inputtrace/library.py 0 \
     '# The store imports tools.store only through the library.' \
     'from tools.inputtrace import trace' 'x = tools_store' 'store = 1'
 }
 
-# Covers: mutation-build-reuse R3, R4
+# Covers: mutation-build-reuse R15
 @test "the gate runs inputs-leaf over the recorder's files" {
   run grep -c 'scripts/check-lines.sh inputs-leaf "${inputs_leaf_files\[@\]}"' scripts/check
   [[ "${output}" -eq 1 ]]

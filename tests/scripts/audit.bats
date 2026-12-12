@@ -867,7 +867,7 @@ mull_program() {
   [[ "${runner}" == *"--report-dir /report/core_test_a "* ]]
 }
 
-# Covers: mutation-build-reuse R1, R7, R12
+# Covers: mutation-build-reuse R1, R12
 @test "a planned program is taken from the store, not built, and then recorded and mutated as before" {
   KEEP_FIRST=1 PLANNED=program-key run mull_program core/test_a
   [[ "${status}" -eq 0 ]]

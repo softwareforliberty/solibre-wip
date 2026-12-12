@@ -119,9 +119,9 @@ recently used first, as it does objects.
     `<work>/mull.yml` and prints `TEST_CC_KEY` from the same bytes as
     today (R5). `<tools text>` is `mull-runner --version` and the plugin's
     `sha256sum`, computed once by the caller.
-  - `PLAN_BUILDS`, a step script of kind `mutation`, takes the image id
-    and then program and source pairs. It writes each program's key to a
-    keys file. For each compiler group (`MULL_CC` for programs whose
+  - `PLAN_BUILDS`, a step script of kind `mutation`, takes the image id,
+    `MULL_CC` and `MULL_CXX`, and then program and source pairs. It writes
+    each program's key to a keys file. For each compiler group (`MULL_CC` for programs whose
     source isn't `.cc`, `MULL_CXX` for the rest, with `TEST_CC` and
     `TEST_CXX` both set to it, as the step sets them), it runs
     `make -s _print-test-builds`. It then runs `store plan` and prints its
@@ -429,3 +429,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | 2026-12-12 | Inputs recorder | The library also exports `CannotReadError`, which `input_lines` raises when a value can't be read | Batch 2 found the list of library names omitted it |
 | 2026-12-12 | Store programs | `link_key` returns a `LinkKey` (the key and the library entries' keys) and takes the link's `archive` and `key_text` | Batch 3: `plan` must mark the libraries `link_key` resolved (R10), and `link_program` passes both |
 | 2026-12-12 | Unit records, Store compile | A record's `inputs` keep the paths as the compiler named them, and `record_object` follows only a `record` that was new | bug-reviewer 1, 2 (rebuild-1): resolved paths hid a moved link; a record another writer published first may hold another tree's digest |
+| 2026-12-12 | Audit | `PLAN_BUILDS` takes `MULL_CC` and `MULL_CXX` after the image id; `MULL_PROGRAM`'s reuse branch relies on the plan step's make having made the reference images | architecture-reviewer 1, 4 and spec-reviewer 4 (rebuild-1): the step needs both compilers for the keys and the makes, and the design gave its interface wrong |

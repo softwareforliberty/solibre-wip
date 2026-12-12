@@ -338,6 +338,8 @@ Alternatives considered:
 - **Entry points:** the package, run as `python -m tools.inputtrace`, by
   `MULL_PROGRAM` and its tests only; the tests, in `tests/inputtrace/`, also
   import its modules, as fuzz-memory's design says for fuzzcheck.
+  Now: mutation-build-reuse also uses `tools.inputtrace.library`, imported
+  by `tools/store/unit_records.py` alone.
 
 ### Line rules (`scripts/check-lines.sh`)
 
