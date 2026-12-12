@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import os
 import stat
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from tools.inputtrace.inputs import Access, Input
@@ -97,7 +97,19 @@ def _listing(path: str) -> str:
     ).hexdigest()
 
 
-def _value(access: Access, path: str) -> str:
+def value(access: Access, path: str) -> str:
+    """Read what an input's digest line holds of its path.
+
+    Args:
+        access: How the program used the path.
+        path: The input's canonical path.
+
+    Returns:
+        The content's SHA-256, the listing's, or the kind or absence.
+
+    Raises:
+        CannotReadError: If the content, listing or kind can't be read.
+    """
     try:
         if access is Access.CONTENT:
             return _content(path)
@@ -108,11 +120,15 @@ def _value(access: Access, path: str) -> str:
         raise CannotReadError(path) from err
 
 
-def lines(found: Iterable[Input]) -> list[str]:
+def lines(
+    found: Iterable[Input],
+    read: Callable[[Access, str], str] = value,
+) -> list[str]:
     """Make the digest's lines of the inputs, sorted by path and access.
 
     Args:
         found: The inputs.
+        read: How a value is read, which a caller with a cache replaces.
 
     Returns:
         One line for each, without its newline.
@@ -122,7 +138,7 @@ def lines(found: Iterable[Input]) -> list[str]:
     """
     canonical = [Input(i.access, _canonical(i.path)) for i in found]
     ordered = sorted(set(canonical), key=lambda i: (i.path, i.access.value))
-    return [f"{i.access.value}\t{i.path}\t{_value(i.access, i.path)}" for i in ordered]
+    return [f"{i.access.value}\t{i.path}\t{read(i.access, i.path)}" for i in ordered]
 
 
 def digest(found: Iterable[Input]) -> str:

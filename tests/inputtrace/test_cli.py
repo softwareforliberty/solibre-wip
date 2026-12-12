@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.inputtrace import cli, trace
+from tools.inputtrace import cli, library, trace
 from tools.inputtrace.inputs import Event, Kind
 from tools.inputtrace.syscalls import Table
 
@@ -64,13 +64,13 @@ def fake(monkeypatch: pytest.MonkeyPatch) -> _Fake:
 def test_leak_detection_is_off_and_other_sanitizer_options_stay(
     given: dict[str, str], made: str
 ) -> None:
-    assert cli._environment(given)["ASAN_OPTIONS"] == made
+    assert library.environment(given)["ASAN_OPTIONS"] == made
 
 
 # Covers: gate-speed-3 R27
 def test_the_environment_keeps_every_other_variable_and_the_callers_own() -> None:
     given = {"A": "1"}
-    assert cli._environment(given) == {"A": "1", "ASAN_OPTIONS": "detect_leaks=0"}
+    assert library.environment(given) == {"A": "1", "ASAN_OPTIONS": "detect_leaks=0"}
     assert given == {"A": "1"}
 
 

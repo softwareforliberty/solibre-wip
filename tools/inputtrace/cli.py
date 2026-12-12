@@ -20,14 +20,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
 
-from tools.inputtrace import digest, trace
+from tools.inputtrace import digest, library, trace
 from tools.inputtrace.inputs import inputs
 from tools.inputtrace.syscalls import NoTableError, table_for
 
 _UNKNOWN_STATUS = 3
-# Leak detection stops the world with a ptrace of its own, which can't work
-# under ours.
-_NO_LEAK_CHECK = "detect_leaks=0"
 
 
 class _Signals:
@@ -49,13 +46,6 @@ class _Signals:
         finally:
             for number, handler in zip(numbers, previous, strict=True):
                 signal.signal(number, handler)
-
-
-def _environment(env: Mapping[str, str]) -> dict[str, str]:
-    made = dict(env)
-    asan = made.get("ASAN_OPTIONS")
-    made["ASAN_OPTIONS"] = f"{asan}:{_NO_LEAK_CHECK}" if asan else _NO_LEAK_CHECK
-    return made
 
 
 def _parse(args: Sequence[str]) -> argparse.Namespace:
@@ -90,7 +80,7 @@ def main(args: Sequence[str], env: Mapping[str, str]) -> int:
             recorded = trace.record(
                 options.program,
                 table=table,
-                env=_environment(env),
+                env=library.environment(env),
                 limit_seconds=options.limit_ms / 1000,
                 stopped=lambda: signals.number,
             )
