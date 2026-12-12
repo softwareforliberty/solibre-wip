@@ -416,7 +416,11 @@ None new. The image's Python, Clang 18 and Mull, and the existing
   recorder, in that file or any other, `tests/store/` included, is still
   found. A breach patch, `scripts/breaches/inputs-library.patch`, adds
   `from tools.inputtrace import trace` to `unit_records.py`, and the rule
-  must find it.
+  must find it. Now: mutation-scope (design, Boundary rules): the
+  recorder's text is in `scripts/mutation-steps.sh`, sourced only by
+  `scripts/audit`, and `scripts/mutation` reaches it through
+  `scripts/audit`; the rule leaves out `scripts/mutation-steps.sh` in
+  place of `scripts/audit`, which is checked again.
 - The recorder never imports the store. A new rule, `inputs-leaf`, finds
   `tools[./]store` in `tools/inputtrace/`, with a breach patch
   `scripts/breaches/inputs-leaf.patch`.
@@ -438,3 +442,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | 2026-12-12 | Audit | `PLAN_BUILDS` takes `MULL_CC` and `MULL_CXX` after the image id; `MULL_PROGRAM`'s reuse branch relies on the plan step's make having made the reference images | architecture-reviewer 1, 4 and spec-reviewer 4 (rebuild-1): the step needs both compilers for the keys and the makes, and the design gave its interface wrong |
 | 2026-12-12 | Test program rules | `_print-test-builds` prints each program's name, each unit and its link in a recipe line of its own, not the program in one | The first audit: a program's one line was over 131072 bytes, which a shell cannot take, so the plan step failed and every program was built |
 | 2026-12-12 | Audit | `run_programs` makes its programs again in a make step first (R16) | The first audit: the gate's program links named entries a trim had removed; spec-reviewer 1 (rebuild-3) |
+| 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): the `inputs-entry` rule leaves out `scripts/mutation-steps.sh`, which holds the recorder's text, in place of `scripts/audit` | mutation-scope R23 |

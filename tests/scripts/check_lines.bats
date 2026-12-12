@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|\n\tmutation-steps-home|mutation-steps-entry [<file>...]'
 }
 
 teardown() {
@@ -30,7 +30,7 @@ write() {
 # Covers: test-scaffolding Q3; gui-toolchain R46
 @test "the audit names a compiler only on MULL_CC's and MULL_CXX's lines" {
   # The "No guide" lines name config files, not compilers.
-  run bash -c "grep -nE 'gcc|clang' scripts/audit | grep -v 'No guide:'"
+  run bash -c "grep -nE 'gcc|clang' scripts/mutation-steps.sh | grep -v 'No guide:'"
   [[ "${status}" -eq 0 ]]
   [[ "${#lines[@]}" -eq 2 ]]
   [[ "${lines[0]}" == *MULL_CC=* ]]
@@ -39,7 +39,8 @@ write() {
 
 # Covers: test-scaffolding Q3
 @test "the audit names both Makefile targets for the C test programs" {
-  run grep -c -e '_c-test-programs' -e '_print-test-programs' scripts/audit
+  run bash -c "cat scripts/audit scripts/mutation-steps.sh \
+    | grep -c -e '_c-test-programs' -e '_print-test-programs'"
   [[ "${status}" -eq 0 ]]
   [[ "${output}" -ge 2 ]]
 }
@@ -2853,5 +2854,61 @@ cpu-weight cpu_files
 pass-tag pass_files
 inputs-entry inputs_files
 inputs-core-pure inputs_core_files
+RULES
+}
+
+# Covers: mutation-scope R4
+@test "mutation-steps-home finds an assignment of any of the ten settings and scripts" {
+  each_line_gives mutation-steps-home scripts/audit 1 \
+    'readonly MULL_PROGRAM="${MULL_KEY}"'"'"'set -eu' 'readonly MUTATION_MIN=80' \
+    'MULL_TIMEOUT_MS=1' '  readonly MULL_CC=x' 'readonly MULL_CXX=x' \
+    'EQUIVALENT_MUTANTS=/x' 'readonly MULL_KEY='"'"'f() {' 'PLAN_BUILDS=x' \
+    'readonly MULL_SCORE=x' 'readonly PRINT_PROGRAMS=x'
+}
+
+# Covers: mutation-scope R4
+@test "mutation-steps-home passes a use, a comment and other names" {
+  each_line_gives mutation-steps-home scripts/audit 0 \
+    'sh -c "${MULL_PROGRAM}" sh "$1"' '# readonly MULL_PROGRAM=x' \
+    'MULL_KEY_TEXT="${MULL_KEY}"' 'readonly MUTATION_SCORE=x' \
+    'x="${MUTATION_MIN}"' 'local MULL_CCX=1'
+}
+
+# Covers: mutation-scope R4, R23
+@test "mutation-steps-entry finds a file but the audit sourcing the steps file" {
+  each_line_gives mutation-steps-entry scripts/mutation 1 \
+    'source "${BASH_SOURCE[0]%/*}/mutation-steps.sh"' '. scripts/mutation-steps.sh' \
+    '  source scripts/mutation-steps.sh' 'x && . "${dir}/mutation-steps.sh"'
+  each_line_gives mutation-steps-entry tests/scripts/x.bats 1 \
+    'source scripts/mutation-steps.sh'
+}
+
+# Covers: mutation-scope R4, R23
+@test "mutation-steps-entry passes the audit, comments and other lines" {
+  each_line_gives mutation-steps-entry scripts/audit 0 \
+    'source "${BASH_SOURCE[0]%/*}/mutation-steps.sh"'
+  each_line_gives mutation-steps-entry scripts/mutation 0 \
+    '# shellcheck source=scripts/mutation-steps.sh' \
+    '# Usage: source scripts/mutation-steps.sh' 'x=scripts/mutation-steps.sh' \
+    'echo mutation-steps.sh'
+}
+
+# Covers: mutation-scope R23
+@test "inputs-entry leaves out the steps file in place of the audit" {
+  grep -F "':!scripts/mutation-steps.sh' ':!scripts/check'" scripts/check
+  run grep -F "':!scripts/audit'" scripts/check
+  [[ "${status}" -eq 1 ]]
+}
+
+# Covers: mutation-scope R4, R23
+@test "the gate runs the two mutation-steps rules over their files" {
+  local rule list
+  while read -r rule list; do
+    # shellcheck disable=SC2016 # The pattern names the gate's variable.
+    run grep -c "scripts/check-lines.sh ${rule} \"\${${list}\[@\]}\"" scripts/check
+    [[ "${output}" -eq 1 ]]
+  done <<'RULES'
+mutation-steps-home steps_home_files
+mutation-steps-entry steps_entry_files
 RULES
 }

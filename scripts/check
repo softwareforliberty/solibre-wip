@@ -1226,7 +1226,7 @@ boundary_rules() {
     scripts/check-lines.sh pass-tag "${pass_files[@]}"
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!tools/inputtrace/*' ':!scripts/audit' ':!scripts/check' \
+    ':!tools/inputtrace/*' ':!scripts/mutation-steps.sh' ':!scripts/check' \
     ':!tests/inputtrace/*' \
     ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
   host_check 'only the audit and the recorder run the inputs recorder' \
@@ -1237,6 +1237,19 @@ boundary_rules() {
   mapfile -t inputs_leaf_files < <(files 'tools/inputtrace/*')
   host_check 'the inputs recorder never names the store' \
     scripts/check-lines.sh inputs-leaf "${inputs_leaf_files[@]}"
+  # mutation-scope: only scripts/mutation-steps.sh assigns the check's
+  # settings and step scripts, and only scripts/audit sources it. The gate's
+  # own file spells the file's name to find it.
+  mapfile -t steps_home_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!scripts/mutation-steps.sh' ':!tests/scripts/check_lines.bats')
+  host_check 'only scripts/mutation-steps.sh sets the mutation settings' \
+    scripts/check-lines.sh mutation-steps-home "${steps_home_files[@]}"
+  mapfile -t steps_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
+    ':!tests/scripts/check_lines.bats')
+  host_check 'only the audit sources scripts/mutation-steps.sh' \
+    scripts/check-lines.sh mutation-steps-entry "${steps_entry_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

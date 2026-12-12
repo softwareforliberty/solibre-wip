@@ -539,7 +539,11 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
   Inputs recorder, Boundary rules): it also finds the package form, and its
   one allowance is the line `from tools.inputtrace import library` in
   `tools/store/unit_records.py`, the library entry point
-  `tools.inputtrace.library`.
+  `tools.inputtrace.library`. Now: mutation-scope (design, Boundary
+  rules): the recorder's text is in `scripts/mutation-steps.sh`, sourced
+  only by `scripts/audit`, and `scripts/mutation` reaches it through
+  `scripts/audit`; the rule leaves out `scripts/mutation-steps.sh` in
+  place of `scripts/audit`, which is checked again.
 - The recorder's core imports only pure modules: `inputs-core-pure`, as
   `fuzz-core-pure`, over `tools/inputtrace/inputs.py`; it may import
   `__future__`, `collections.abc`, `dataclasses`, `enum` and `typing`.
@@ -562,3 +566,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | 2026-12-11 | Instance, Start priority, Testing | The weight goes only to a checkout's container steps, never to the shared container's seed `run` or `drop`s; the Instance interface, overview and Testing row say so | spec D15, architecture-reviewer 1, spec-reviewer 1 |
 | 2026-12-11 | Kind of software, Approach, Audit, Store trim (new), Flows, State and concurrency, Testing, Traceability | The trim expires records after 14 days unused and its size pass skips them, and the over-cap line names them; `mutate_c_programs` appends the reuse count | spec R33 to R36, D16: Q3 missed because the trim evicted the Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`) |
 | 2026-12-12 | Inputs recorder, Boundary rules | Now: mutation-build-reuse (design, Inputs recorder, Boundary rules): the recorder's library entry point `tools.inputtrace.library` is named in its entry points and in the `inputs-entry` rule, whose one allowance is `tools/store/unit_records.py` | mutation-build-reuse R15 |
+| 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): the `inputs-entry` rule leaves out `scripts/mutation-steps.sh`, which holds the recorder's text, in place of `scripts/audit` | mutation-scope R23 |

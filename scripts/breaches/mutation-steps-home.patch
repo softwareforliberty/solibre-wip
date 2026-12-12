@@ -1,0 +1,13 @@
+Rule: only scripts/mutation-steps.sh sets the mutation settings
+Fails with: ==> only scripts/mutation-steps.sh sets the mutation settings failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/breach-mutation-steps-home.sh b/scripts/breach-mutation-steps-home.sh
+new file mode 100644
+index 00000000..8d313239
+--- /dev/null
++++ b/scripts/breach-mutation-steps-home.sh
+@@ -0,0 +1,4 @@
++#!/usr/bin/env bash
++# A breach: a script assigns one of the mutation check's settings.
++readonly MULL_PROGRAM='true'
++echo "${MULL_PROGRAM}"

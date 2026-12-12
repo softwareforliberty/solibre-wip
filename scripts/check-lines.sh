@@ -23,7 +23,8 @@
 #            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
 #            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|
 #            step-log-file|time-line-format|step-log-entry|
-#            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf
+#            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|
+#            mutation-steps-home|mutation-steps-entry
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -53,7 +54,8 @@ USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
 USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
 USAGE+='step-log-file|time-line-format|step-log-entry|'
-USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf'
+USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
+USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -393,6 +395,16 @@ rule_regex() {
     inputs-core-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
+    # Only scripts/mutation-steps.sh assigns the check's settings and step
+    # scripts, and only scripts/audit sources it (mutation-scope R4, R23).
+    mutation-steps-home)
+      printf '^[[:space:]]*(readonly[[:space:]]+)?(MUTATION_MIN|MULL_TIMEOUT_MS|'
+      printf 'MULL_CC|MULL_CXX|EQUIVALENT_MUTANTS|MULL_KEY|MULL_PROGRAM|'
+      printf 'PLAN_BUILDS|MULL_SCORE|PRINT_PROGRAMS)='
+      ;;
+    mutation-steps-entry)
+      printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*mutation-steps[.]sh'
+      ;;
     *) return 1 ;;
   esac
 }
@@ -685,7 +697,16 @@ rule_allowed() {
       esac
       ;;
     # A comment: the files the gate scans leave out the owners.
-    cpu-weight | pass-tag | inputs-leaf) printf '%s' "${COMMENT_LINE}" ;;
+    cpu-weight | pass-tag | inputs-leaf | mutation-steps-home)
+      printf '%s' "${COMMENT_LINE}"
+      ;;
+    # The audit's own file, and every comment.
+    mutation-steps-entry)
+      case "$2" in
+        scripts/audit | */scripts/audit) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
     # A comment, and in the store's unit records, the one line that imports
     # the recorder's library.
     inputs-entry)
