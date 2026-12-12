@@ -505,10 +505,11 @@ inputs unknown for 2 of 3 programs
 reused 0 of 3 programs, unchanged since they passed" ]]
 }
 
-# Covers: audit-unknown-inputs R1, R3
-@test "a program whose mutation fails after its recording keeps its line" {
+# Runs the check with core/test_a's inputs unknown and the stand-in variable
+# named by $1 failing core/test_a after its recording: its line stays.
+failing_after_recording_keeps_line() {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
-  export UNKNOWN='core/test_a timed out' FAILING_AFTER=core/test_a
+  export UNKNOWN='core/test_a timed out' "$1=core/test_a"
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_b
@@ -518,15 +519,13 @@ reused 0 of 2 programs, unchanged since they passed" ]]
 }
 
 # Covers: audit-unknown-inputs R1, R3
+@test "a program whose mutation fails after its recording keeps its line" {
+  failing_after_recording_keeps_line FAILING_AFTER
+}
+
+# Covers: audit-unknown-inputs R1, R3
 @test "a program whose scoring fails after its recording keeps its line" {
-  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
-  export UNKNOWN='core/test_a timed out' SCORER_FAILS=core/test_a
-  audit_function c_mutation_tests
-  [[ "${status}" -eq 1 ]]
-  [[ "$(<"${results}")" == "result for core/test_b
-inputs unknown: core/test_a: timed out
-inputs unknown for 1 of 2 programs
-reused 0 of 2 programs, unchanged since they passed" ]]
+  failing_after_recording_keeps_line SCORER_FAILS
 }
 
 # Covers: audit-unknown-inputs R3
