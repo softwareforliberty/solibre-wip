@@ -12,6 +12,7 @@ from tools.store import corpora, entries, seeds, trim
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
 from tools.store.marks import mark_used
+from tools.store.plans import take
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
     pass_key,
@@ -65,6 +66,7 @@ _ROOTFS_USAGE = "usage: rootfs has|stage|commit|abandon|drop <name>"
 _TRIM_USAGE = "usage: trim [--cap-gb <n>]"
 _SIZE_USAGE = "usage: size"
 _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
+_TAKE_USAGE = "usage: take --program-key <key> --exe <file>"
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
 _COMPILE_USAGE = (
@@ -147,6 +149,21 @@ def _compile(store: Path, args: Sequence[str]) -> int:
     )
 
 
+def _take(store: Path, args: Sequence[str]) -> int:
+    names = frozenset({"--program-key", "--exe"})
+    options, rest = _split(args, names, _TAKE_USAGE)
+    key, exe = (
+        _one(options, "--program-key", _TAKE_USAGE),
+        _one(options, "--exe", _TAKE_USAGE),
+    )
+    if rest:
+        raise StoreError(_TAKE_USAGE)
+    if take(store, key, Path(exe)):
+        return 0
+    print(f"store: no program {key}", file=sys.stderr)
+    return 1
+
+
 def _link(store: Path, args: Sequence[str]) -> int:
     parsed = _parse(args, frozenset({"--archive"}))
     program = parsed.one("--program", _LINK_USAGE)
@@ -198,7 +215,7 @@ def _notes(store: Path, args: Sequence[str]) -> int:
 
 
 def _split(
-    args: Sequence[str], names: frozenset[str]
+    args: Sequence[str], names: frozenset[str], usage: str = _RECORDS_USAGE
 ) -> tuple[dict[str, list[str]], list[str]]:
     """Split ``--name value`` options, which must be known, from the rest."""
     options: dict[str, list[str]] = {}
@@ -210,15 +227,15 @@ def _split(
             continue
         value = next(words, None)
         if word not in names or value is None:
-            raise StoreError(_RECORDS_USAGE)
+            raise StoreError(usage)
         options.setdefault(word, []).append(value)
     return options, rest
 
 
-def _one(options: dict[str, list[str]], name: str) -> str:
+def _one(options: dict[str, list[str]], name: str, usage: str = _RECORDS_USAGE) -> str:
     values = options.get(name, [])
     if len(values) != 1:
-        raise StoreError(_RECORDS_USAGE)
+        raise StoreError(usage)
     return values[0]
 
 
@@ -492,6 +509,7 @@ _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "lock": _lock,
     "compile": _compile,
     "link": _link,
+    "take": _take,
     "build": _build,
     "notes": _notes,
     "objects": _objects,
