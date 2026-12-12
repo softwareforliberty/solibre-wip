@@ -147,3 +147,19 @@ compile_options() {
 @test "the record options leave the compile command after the -- as it was" {
   assert_descriptions_match_the_build core/test_path UNIT_RECORDS_IMAGE=sha256:abc
 }
+
+# Covers: mutation-build-reuse R7
+@test "the descriptions wait for the reference images and the protocol headers" {
+  run run_make -n _print-test-builds TEST_PROGRAMS=core/test_path
+
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"tools.imagecmp decode"* ]]
+  [[ "${output}" == *"tools.protogen"* ]]
+}
+
+# Covers: mutation-build-reuse R10
+@test "the descriptions mark the native builds' stamps used" {
+  run run_make -n _print-test-builds TEST_PROGRAMS=core/test_path
+
+  [[ "${output}" == *"${stub} --store ${STORE} use build/obj/stamps"* ]]
+}

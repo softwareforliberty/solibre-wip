@@ -1130,7 +1130,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     endef
     .PHONY: _print-test-builds
-    _print-test-builds:
+    _print-test-builds: _references $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER) \
+        $$(sort $$(foreach p,$$(TEST_PROGRAMS),$$(call test_deps,$$(call test_kind,$$(p)))))
+	$(mark_stamps_used)
 	$(foreach p,$(TEST_PROGRAMS),$(call print_test_build,$(p)))
 
     .PHONY: _c-test-programs
