@@ -1,6 +1,6 @@
 """The store's link command, with a stand-in compiler and archiver."""
 
-# Covers: shared-store R18, R20, audit-fixes R5
+# Covers: shared-store R18, R20, audit-fixes R5, mutation-build-reuse R5
 from __future__ import annotations
 
 import sys
@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from tools.store import entries, main
+from tools.store import entries, main, programs
+from tools.store.errors import StoreError
 
 
 class Program:
@@ -414,3 +415,63 @@ def test_two_links_of_one_key_at_once_link_it_once(
 
     assert program.links() == 1
     assert len(list((program.store / "programs").glob("*/*"))) == 1
+
+
+def _read_key(key_file: Path) -> str:
+    return key_file.read_text(encoding="utf-8").strip()
+
+
+def _link_key(program: Program, *inputs: str | Path) -> programs.LinkKey:
+    """Ask for the key of linking the units and inputs, by the units' keys."""
+    command = [str(program.compiler), *map(str, program.units), *map(str, inputs)]
+    object_keys = {unit: _read_key(unit) for unit in program.units}
+    return programs.link_key(program.store, command, object_keys)
+
+
+def test_link_key_is_the_key_the_link_writes(program: Program) -> None:
+    program.link()
+    written = program.key()
+
+    assert _link_key(program).key == written
+
+
+def test_link_key_takes_the_unit_keys_from_the_mapping_not_from_the_files(
+    program: Program,
+) -> None:
+    program.link()
+    written = program.key()
+    object_keys = {unit: _read_key(unit) for unit in program.units}
+    for unit in program.units:
+        unit.unlink()
+    command = [str(program.compiler), *map(str, program.units)]
+
+    assert programs.link_key(program.store, command, object_keys).key == written
+
+
+def test_link_key_is_the_key_of_a_link_with_libraries_and_a_library_key_file(
+    program: Program,
+) -> None:
+    folder = program.tmp_path / "libs"
+    folder.mkdir()
+    (folder / "libx.so").write_text("one\n", encoding="utf-8")
+    program.key_file = program.work / "libz.key"
+    program.exe = program.work / "libz.a"
+    program.link(archive=True)
+    library_key = program.key()
+    library = program.key_file
+    program.key_file = program.work / "prog.key"
+    program.exe = program.work / "prog"
+    inputs = (f"-L{folder}", "-lx", library)
+    program.link(*inputs)
+
+    found = _link_key(program, *inputs)
+
+    assert found.key == program.key()
+    assert found.libraries == [library_key]
+
+
+def test_link_key_of_an_object_the_store_lacks_is_an_error(program: Program) -> None:
+    command = [str(program.compiler), "x.key"]
+
+    with pytest.raises(StoreError):
+        programs.link_key(program.store, command, {Path("x.key"): "0" * 64})

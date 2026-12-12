@@ -9,7 +9,7 @@ from pathlib import Path
 from tools.store import entries
 from tools.store.errors import StoreError
 from tools.store.key import record_key
-from tools.store.programs import OBJECTS_FILE, PROGRAMS
+from tools.store.programs import mark_used
 
 RECORDS = "records"
 
@@ -58,14 +58,6 @@ def text_key(texts: Sequence[str], files: Sequence[Path]) -> str:
     return record_key(texts=texts, files=[_read(path) for path in files])
 
 
-def _mark_program_used(store: Path, program_key: str) -> None:
-    entries.use(store, program_key)
-    listing = entries.entry_path(store, PROGRAMS, program_key) / OBJECTS_FILE
-    if listing.is_file():
-        for object_key in listing.read_text(encoding="utf-8").split():
-            entries.use(store, object_key)
-
-
 def todo(store: Path, programs: Sequence[Path], data: Path, image: str) -> list[Path]:
     """List the programs with no pass record, and mark the others used.
 
@@ -90,7 +82,7 @@ def todo(store: Path, programs: Sequence[Path], data: Path, image: str) -> list[
             pending.append(program)
             continue
         entries.use(store, key)
-        _mark_program_used(store, program_key)
+        mark_used(store, program_key)
     return pending
 
 
@@ -123,7 +115,7 @@ def show(
         key = record_key(texts=[program_key, image], files=[digest])
         found = record_file(store, key, name)
         if found is not None:
-            _mark_program_used(store, program_key)
+            mark_used(store, program_key)
         shown.append((program, key, found))
     return shown
 

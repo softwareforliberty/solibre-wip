@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,6 +28,21 @@ class Inputs:
     libraries: list[str]
     arguments: list[str]
     command: list[str]
+    program_entries: list[str]
+
+
+@dataclass(frozen=True)
+class LinkKey:
+    """The key of a link, and the program entries its key files name.
+
+    Attributes:
+        key: The key the program is stored under.
+        libraries: The keys of the program entries that key files in the
+            command stand for, in order.
+    """
+
+    key: str
+    libraries: list[str]
 
 
 def _key_of(key_file: Path) -> str:
@@ -37,15 +52,22 @@ def _key_of(key_file: Path) -> str:
         raise StoreError(f"cannot read {key_file}") from err
 
 
-def _resolve(store: Path, args: Sequence[str]) -> Inputs:
-    """Replace each key file in the arguments by what it stands for."""
+def _resolve(
+    store: Path, args: Sequence[str], object_keys: Mapping[Path, str]
+) -> Inputs:
+    """Replace each key file in the arguments by what it stands for.
+
+    A key file in ``object_keys`` stands for its key there, whether or not
+    the file exists yet; any other is read.
+    """
     objects: list[str] = []
     libraries: list[str] = []
     arguments: list[str] = []
     command: list[str] = []
+    program_entries: list[str] = []
     for arg in args:
         if arg.endswith(KEY_SUFFIX):
-            key = _key_of(Path(arg))
+            key = object_keys.get(Path(arg)) or _key_of(Path(arg))
             found = entries.find(store, OBJECTS, key)
             if found is not None:
                 objects.append(key)
@@ -55,6 +77,7 @@ def _resolve(store: Path, args: Sequence[str]) -> Inputs:
             if found is None:
                 raise StoreError(f"{arg} names no entry in the store")
             libraries.append(key)
+            program_entries.append(key)
             command.append(str(found / PROGRAM_FILE))
             continue
         if Path(arg).is_file():
@@ -62,7 +85,7 @@ def _resolve(store: Path, args: Sequence[str]) -> Inputs:
         arguments.append(arg)
         command.append(arg)
     libraries.extend(_searched_libraries(args))
-    return Inputs(objects, libraries, arguments, command)
+    return Inputs(objects, libraries, arguments, command, program_entries)
 
 
 def _file_digest(path: Path) -> str:
@@ -106,6 +129,78 @@ def _linker_identity(args: Sequence[str]) -> str:
         if arg.startswith(_LD_PATH):
             return tool_identity(arg.removeprefix(_LD_PATH))
     return ""
+
+
+def _program_key(
+    store: Path,
+    command: Sequence[str],
+    archive: bool,
+    key_text: Sequence[str],
+    object_keys: Mapping[Path, str],
+) -> tuple[str, Inputs]:
+    """Return the key a link is stored under, with what it resolved."""
+    tool, args = command[0], command[1:]
+    inputs = _resolve(store, without_outputs(args), object_keys)
+    identity = tool_identity(tool)
+    key = program_key(
+        objects=inputs.objects,
+        args=[
+            *key_args(inputs.arguments),
+            *(f"--key-text={text}" for text in key_text),
+        ],
+        libraries=inputs.libraries,
+        compiler="" if archive else identity,
+        linker=identity if archive else _linker_identity(args),
+    )
+    return key, inputs
+
+
+def link_key(
+    store: Path,
+    command: Sequence[str],
+    object_keys: Mapping[Path, str],
+    *,
+    archive: bool = False,
+    key_text: Sequence[str] = (),
+) -> LinkKey:
+    """Return the key ``link_program`` stores the link of a command under.
+
+    Both call the same code, so a plan finds exactly the entry a link
+    would, before any key file is written.
+
+    Args:
+        store: The store's folder.
+        command: The linker (or ``ar``) and its arguments, as ``link_program``
+            takes them.
+        object_keys: The object key each unit's key file will hold, which
+            stands in for reading the file.
+        archive: Whether the command makes an archive.
+        key_text: Further text the program's key covers.
+
+    Returns:
+        The key, and the keys of the program entries that key files name.
+
+    Raises:
+        StoreError: If the command is empty or a key file names no entry.
+    """
+    if not command:
+        raise StoreError("usage: link --program <file>.key --exe <file> -- <command>")
+    key, inputs = _program_key(store, command, archive, key_text, object_keys)
+    return LinkKey(key, inputs.program_entries)
+
+
+def mark_used(store: Path, program_key: str) -> None:
+    """Mark a program entry and the objects it was linked from as used.
+
+    Args:
+        store: The store's folder.
+        program_key: The program entry's key.
+    """
+    entries.use(store, program_key)
+    listing = entries.entry_path(store, PROGRAMS, program_key) / OBJECTS_FILE
+    if listing.is_file():
+        for object_key in listing.read_text(encoding="utf-8").split():
+            entries.use(store, object_key)
 
 
 def _link_into_stage(
@@ -159,19 +254,8 @@ def link_program(
     """
     if not command or not program.name.endswith(KEY_SUFFIX):
         raise StoreError("usage: link --program <file>.key --exe <file> -- <command>")
-    tool, args = command[0], command[1:]
-    inputs = _resolve(store, without_outputs(args))
-    identity = tool_identity(tool)
-    key = program_key(
-        objects=inputs.objects,
-        args=[
-            *key_args(inputs.arguments),
-            *(f"--key-text={text}" for text in key_text),
-        ],
-        libraries=inputs.libraries,
-        compiler="" if archive else identity,
-        linker=identity if archive else _linker_identity(args),
-    )
+    tool = command[0]
+    key, inputs = _program_key(store, command, archive, key_text, {})
     if entries.find(store, PROGRAMS, key) is None:
         with entries.locked(store, f"link-{key}"):
             if entries.find(store, PROGRAMS, key) is None:

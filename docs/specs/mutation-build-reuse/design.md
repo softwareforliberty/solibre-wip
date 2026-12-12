@@ -240,10 +240,13 @@ recently used first, as it does objects.
 
 ### Store programs, keys and trim
 
-- `programs.link_key(store, command, object_keys: Mapping[Path, str])`:
-  the key `link_program` computes, with the libraries resolved by the same
-  rules. Both link and plan call it, so the plan finds exactly the entry a
-  link would.
+- `programs.link_key(store, command, object_keys: Mapping[Path, str], *,
+  archive=False, key_text=()) -> LinkKey`: the key `link_program` computes,
+  with the libraries resolved by the same rules, and the keys of the
+  program entries that key files in the command name (`LinkKey.libraries`),
+  which `plan` marks used. Both link and plan call it, so the plan finds
+  exactly the entry a link would. `programs.mark_used(store, program_key)`
+  moves there from `records`.
 - `key.py` gains `unit_record_key(args, cwd, root, image, env)`, where
   `env` is the `PREPROCESSOR_ENV` names with their values or absence,
   taken from the compile's own environment by `units` and from the plan
@@ -422,3 +425,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-12 | Inputs recorder | The library also exports `CannotReadError`, which `input_lines` raises when a value can't be read | Batch 2 found the list of library names omitted it |
+| 2026-12-12 | Store programs | `link_key` returns a `LinkKey` (the key and the library entries' keys) and takes the link's `archive` and `key_text` | Batch 3: `plan` must mark the libraries `link_key` resolved (R10), and `link_program` passes both |
