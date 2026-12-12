@@ -192,12 +192,17 @@ def _remember(
     key: str,
     values: unit_records.Values,
 ) -> None:
-    """Record what a traced unit read, and the object it made."""
+    """Record what a traced unit read, and the object it made.
+
+    A record another writer published first may hold another tree's
+    digest, so the object is named only by a record this call made.
+    """
     try:
-        unit_records.record(store, at_key, inputs, values)
+        is_new = unit_records.record(store, at_key, inputs, values)
     except unit_records.CannotReadError:
         return
-    unit_records.record_object(store, at_key, key_text, key)
+    if is_new:
+        unit_records.record_object(store, at_key, key_text, key)
 
 
 def compile_unit(

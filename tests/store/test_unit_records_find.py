@@ -224,3 +224,21 @@ def test_another_variable_of_the_environment_changes_nothing(tree: Tree) -> None
     tree.env = {"HOME": "/x", "PATH": "/bin"}
 
     assert tree.find().record == tree.root_key()
+
+
+# Covers: mutation-build-reuse R2
+def test_a_folder_link_pointed_at_another_copy_misses(tree: Tree) -> None:
+    (tree.root / "v1").mkdir()
+    (tree.root / "v1" / "b.h").write_text("same", encoding="utf-8")
+    (tree.root / "v2").mkdir()
+    (tree.root / "v2" / "b.h").write_text("other", encoding="utf-8")
+    link = tree.root / "inc"
+    link.symlink_to(tree.root / "v1")
+    tree.inputs = [Input(Access.CONTENT, str(link / "b.h"))]
+    tree.record()
+    assert tree.find().record == tree.root_key()
+
+    link.unlink()
+    link.symlink_to(tree.root / "v2")
+
+    assert tree.find().record is None

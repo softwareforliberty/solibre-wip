@@ -194,8 +194,9 @@ recently used first, as it does objects.
   - `record(store, at_key, inputs, values)` and `record_object(store,
     record_key, key_text, object_key)`. Each stages one entry and
     publishes it. When the key is already taken, the existing entry stays.
-  - Record files: `inputs` (gzip of the lines `<access>\t<path>`) and
-    `digest`; a unit object record's file is `object`.
+  - Record files: `inputs` (gzip of the lines `<access>\t<path>`, the
+    paths as the compiler named them, so a link in a folder is resolved
+    at each walk) and `digest`; a unit object record's file is `object`.
 - **Entry points:** none outside the store. It is an internal module of
   `tools/store`, whose entry point stays `python -m tools.store`
   (`store-entry`). Its tests import it, as the store's tests import its
@@ -212,7 +213,8 @@ recently used first, as it does objects.
   - A record matched with no object: preprocess and compile as today, then
     `record_object`.
   - No record: `traced_preprocess`, compile as today, then `record` at the
-    chain's end and `record_object`. When the trace fails, it prints
+    chain's end and, only when that record is new, `record_object`. When
+    the trace fails, it prints
     `store: no unit record for <unit>: <reason>` on stderr, preprocesses
     untraced and records nothing.
 
@@ -426,3 +428,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | --- | --- | --- | --- |
 | 2026-12-12 | Inputs recorder | The library also exports `CannotReadError`, which `input_lines` raises when a value can't be read | Batch 2 found the list of library names omitted it |
 | 2026-12-12 | Store programs | `link_key` returns a `LinkKey` (the key and the library entries' keys) and takes the link's `archive` and `key_text` | Batch 3: `plan` must mark the libraries `link_key` resolved (R10), and `link_program` passes both |
+| 2026-12-12 | Unit records, Store compile | A record's `inputs` keep the paths as the compiler named them, and `record_object` follows only a `record` that was new | bug-reviewer 1, 2 (rebuild-1): resolved paths hid a moved link; a record another writer published first may hold another tree's digest |

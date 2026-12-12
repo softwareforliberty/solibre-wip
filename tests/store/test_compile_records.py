@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.store import entries, main
+from tools.store import entries, main, unit_records
 
 IMAGE = "sha256:" + "1" * 64
 
@@ -171,3 +171,15 @@ def test_one_of_the_two_options_alone_is_a_usage_error(
     assert unit.compile(option, IMAGE) == 2
 
     assert capsys.readouterr().err.startswith("store: ")
+
+
+# Covers: mutation-build-reuse R11
+def test_a_record_another_writer_published_first_gets_no_object_record(
+    unit: Unit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(unit_records, "record", lambda *_args: False)
+
+    assert unit.record_mode() == 0
+
+    assert unit.unit_entries() == []
+    assert entries.find(unit.store, "objects", unit.key()) is not None

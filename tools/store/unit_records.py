@@ -103,6 +103,8 @@ def record(store: Path, at_key: str, inputs: Iterable[Input], values: Values) ->
         store: The store's folder.
         at_key: The key of the record, where its chain ended.
         inputs: What the unit's preprocessing read inside the checkout.
+            Their paths are kept as the compiler named them, so a link in
+            a folder is resolved again at each walk (R2).
         values: The cache the inputs' values are read through.
 
     Returns:
@@ -112,8 +114,10 @@ def record(store: Path, at_key: str, inputs: Iterable[Input], values: Values) ->
     Raises:
         library.CannotReadError: If a value can't be read.
     """
-    lines = input_lines(inputs, values)
-    paths = "".join(f"{line.rsplit(chr(9), 1)[0]}\n" for line in lines)
+    found = list(inputs)
+    lines = input_lines(found, values)
+    named = sorted({(i.path, i.access.value) for i in found})
+    paths = "".join(f"{access}\t{path}\n" for path, access in named)
     return _publish_files(
         store,
         at_key,
