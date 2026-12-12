@@ -503,6 +503,10 @@ services/org.solibre.display/themes/solibre.kdl   file 0644
 
 Now: seat-helper-split R28, Edition layout (the device helper and the process helper in place of `seat-helper`).
 
+Now: system-settings R21, R27: `display-core` also links the config library, whose
+objects are part of it, so it needs no further library (the core's `NEEDED` entries
+are as before).
+
 ### Runtime folder
 
 Paths are relative to `/virtual/runtime/machine/`.
@@ -1035,5 +1039,6 @@ None.
 | 2026-11-30 | R40, R43, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop over the card; the second boot's rows gain the desktop's, and the demo's title is `Toolkit Demo`. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-09 | R16, R18, R21 to R24, R40, R43, Out of scope, The scene, Damage, Q3, User decisions | `Now: system-settings` lines: the card is removed, the variant is kept in the config server and the core starts in it, and the smoke test's clicks land on System Settings' switch | system-settings R27. |
+| 2026-12-12 | Edition layout | A `Now: system-settings R21` line: the core links the config library statically and needs no library more | system-settings R21, R27 (build batch 5). |
 | 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |

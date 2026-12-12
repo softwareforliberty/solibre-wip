@@ -546,6 +546,25 @@ files:
   names `switch.cc` as the subject of `test_switch`, which batch 4's Touches
   did not list.
 
+- Unattended decision: System Settings' tests are two kinds, `system-settings`
+  (the window and its run over the toolkit's own sources and a fake platform, in
+  `tests/org.solibre.system-settings/app/`) and `system-settings-render` (the
+  window over the whole worker, in `.../render/`), neither with a layer since the
+  bundle has no `core/` or `sys/`. Not chosen: one kind for both, which would link
+  the whole worker into the tests that need a fake platform alone.
+- Unattended decision: `settings window` has two references, `settings-window-light`
+  and `settings-window-dark`, each the window's committed tree drawn in that variant,
+  so the switch is off in both; the dark one does not show the switch on. Not chosen:
+  driving a `variant` through the test worker, which the loopback stage has no way to
+  send. `settings-boxes.txt` stays with the smoke test's batch.
+- Unattended decision: `SettingsWindow::Show` makes no window while one is open
+  (R17's "at most one"), and a window that closes clears the pointer to its switch.
+  Not chosen: a count kept by `run_system_settings`, which would split one rule over
+  two files.
+- Unattended decision: the shell tests (bats) of the plan's entries 5.5 to 5.7 are
+  not written or updated, and the commit gate runs none, as the user decided; the
+  build and the C++ tests prove the behaviour instead.
+
 ## Open questions
 
 None.
@@ -564,3 +583,4 @@ None.
 | 2026-12-10 | Assumptions | Three Unattended decisions of the second build batch: the stored variant's `OpenAt` seam and the widened `display-config-include` rule, `AwaitFirst`'s absolute deadline, and the references retaken with the card | build batch 2, run unattended. |
 | 2026-12-10 | Assumptions | Two Unattended decisions of the third build batch: the variant the app knows, and the order of the switch entries with the knob parts | build batch 3, run unattended. |
 | 2026-12-10 | Assumptions | Four Unattended decisions of the fourth build batch: `Environment::theme`, the core comparing a flip with the state shown, the `Switch`'s row and sizes, and the reference page and Makefile entries made with the `Switch` | build batch 4, run unattended. |
+| 2026-12-12 | Assumptions | Four Unattended decisions of the fifth build batch: the two test kinds, the two references of the Settings window, `Show` making one window at most, and the shell tests not written | build batch 5, run unattended. |

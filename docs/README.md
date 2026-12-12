@@ -44,6 +44,11 @@ which span bundles, stay here.
   [how-to guides](../src/org.solibre.text-editor/docs/how-to.md),
   [reference](../src/org.solibre.text-editor/docs/reference.md) and
   [explanation](../src/org.solibre.text-editor/docs/explanation.md).
+- [System Settings](../src/org.solibre.system-settings/docs/README.md), for its users:
+  [tutorial](../src/org.solibre.system-settings/docs/tutorial.md),
+  [how-to guides](../src/org.solibre.system-settings/docs/how-to.md),
+  [reference](../src/org.solibre.system-settings/docs/reference.md) and
+  [explanation](../src/org.solibre.system-settings/docs/explanation.md).
 
 ## Architecture
 
@@ -100,6 +105,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [smoke-speed](specs/smoke-speed/)
 - [smoke-until](specs/smoke-until/)
 - [step-log](specs/step-log/)
+- [system-settings](specs/system-settings/)
 - [test-scaffolding](specs/test-scaffolding/)
 - [text-editor](specs/text-editor/)
 - [toolkit-demo](specs/toolkit-demo/)

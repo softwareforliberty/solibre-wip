@@ -911,6 +911,12 @@ Now: text-editor R31: the edition also holds `applications/text-editor.app/`
 `icons/` (dir 0755) holding `text-editor-1x.pam` and `text-editor-2x.pam`
 (file 0644).
 
+Now: system-settings R21: the edition also holds
+`applications/system-settings.app/` (dir 0755) with `system-settings` (file 0755),
+`manifest.kdl` (file 0644) and `icons/` (dir 0755) holding `system-settings-1x.pam`
+and `system-settings-2x.pam` (file 0644); its tile is the dock's second, between
+Files and Text Editor, by dock order.
+
 ### Component docs
 
 The desktop's pages are for users and app authors: what the bar, menus
@@ -1226,4 +1232,5 @@ None.
 | 2026-12-08 | Reference cases | `Now: text-editor R40` line: `desktop scale 2` draws three tiles, and `desktop-boxes.txt` names `tile-text-editor` | rebuild batch 8 entry 8.5: R38, R40 |
 | 2026-12-08 | Smoke test | `Now: text-editor R41` line: `notes.txt` written before boot 2's rows, Text Editor's five rows after `app about`, and the dock's third tile in every reference | rebuild batch 8 entry 8.6: R38, R41 |
 | 2026-12-09 | R5, R36, R62, Manifest | `Now: system-settings` lines: a manifest may have `rights="theme"`, the card is gone and the bar and the dock stand over `desktop.background`, and `make run` shows System Settings' tile | system-settings R27. |
+| 2026-12-12 | Edition layout | A `Now: system-settings R21` line: the edition holds System Settings' bundle, its tile the dock's second | system-settings R21, R27 (build batch 5). |
 | 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
