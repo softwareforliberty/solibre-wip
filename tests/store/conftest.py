@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
+from store.helpers import Linked
 
 from tools.store import main
 
@@ -76,6 +77,23 @@ def stub_compiler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("STUB_LOG", str(tmp_path / "compiles.log"))
     monkeypatch.setenv("STUB_HEADER", "inc/a.h")
     return compiler
+
+
+@pytest.fixture
+def linked(tmp_path: Path, stub_compiler: Path) -> Linked:
+    """Compile a source into a store and link the unit into a program."""
+    store = tmp_path / "store"
+    work = tmp_path / "work"
+    work.mkdir()
+    source = tmp_path / "a.cc"
+    source.write_text("int a;\n", encoding="utf-8")
+    found = Linked(store, work, work / "a.key", work / "prog.key")
+    compile_ = ["compile", "--unit", str(found.unit)]
+    compile_ += ["--deps", str(work / "a.d"), "--", str(stub_compiler)]
+    assert found.run([*compile_, "-c", str(source)]) == 0
+    link = ["link", "--program", str(found.program), "--exe", str(work / "prog")]
+    assert found.run([*link, "--", str(stub_compiler), str(found.unit)]) == 0
+    return found
 
 
 @pytest.fixture

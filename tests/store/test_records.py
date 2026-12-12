@@ -9,8 +9,9 @@ import time
 from pathlib import Path
 
 import pytest
+from store.helpers import Linked
 
-from tools.store import entries, key, main
+from tools.store import entries, key
 
 _IMAGE = "sha256:image-one"
 _COVERAGE = '{"covered": 1}\n'
@@ -19,27 +20,16 @@ _COVERAGE = '{"covered": 1}\n'
 class Setup:
     """A program in a store, a test data sum, and a way to run the command."""
 
-    def __init__(self, tmp_path: Path, compiler: Path) -> None:
-        self.store = tmp_path / "store"
-        self.work = tmp_path / "work"
-        self.work.mkdir()
-        source = tmp_path / "a.cc"
-        source.write_text("int a;\n", encoding="utf-8")
-        self.unit = self.work / "a.key"
-        compile_ = ["compile", "--unit", str(self.unit)]
-        compile_ += ["--deps", str(self.work / "a.d"), "--", str(compiler)]
-        assert self.run([*compile_, "-c", str(source)]) == 0
-        self.program = self.work / "prog.key"
-        link = ["link", "--program", str(self.program), "--exe"]
-        link += [str(self.work / "prog"), "--", str(compiler), str(self.unit)]
-        assert self.run(link) == 0
+    def __init__(self, linked: Linked) -> None:
+        self.store = linked.store
+        self.work = linked.work
+        self.unit = linked.unit
+        self.program = linked.program
+        self.run = linked.run
         self.data = self.work / "test-data.sum"
         self.data.write_text("data one\n", encoding="utf-8")
         self.coverage = self.work / "prog.cov.json"
         self.coverage.write_text(_COVERAGE, encoding="utf-8")
-
-    def run(self, args: list[str]) -> int:
-        return main(["--store", str(self.store), *args])
 
     def todo(self, *programs: Path, image: str = _IMAGE) -> int:
         command = ["records", "todo", "--data", str(self.data), "--image", image]
@@ -75,8 +65,8 @@ class Setup:
 
 
 @pytest.fixture
-def setup(tmp_path: Path, stub_compiler: Path) -> Setup:
-    return Setup(tmp_path, stub_compiler)
+def setup(linked: Linked) -> Setup:
+    return Setup(linked)
 
 
 def test_a_program_with_no_record_is_to_do(

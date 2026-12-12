@@ -73,9 +73,6 @@ class Unit:
             return []
         return self.log.read_text(encoding="utf-8").splitlines()
 
-    def preprocesses(self) -> int:
-        return sum(" -E " in f" {run} " for run in self.runs())
-
     def compiles(self) -> int:
         return sum(" -E " not in f" {run} " for run in self.runs())
 

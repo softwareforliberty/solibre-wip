@@ -57,6 +57,22 @@ def _argv(words: Iterator[str]) -> list[str]:
     return argv
 
 
+def _name(words: Iterator[str]) -> str:
+    """Read the word after ``program``, which must not be empty."""
+    name = next(words, "")
+    if not name:
+        raise StoreError(_MALFORMED)
+    return name
+
+
+def _unit(words: Iterator[str]) -> UnitCommand:
+    """Read the key file and the command that follow ``unit``."""
+    key_file = next(words, "")
+    if not key_file:
+        raise StoreError(_MALFORMED)
+    return UnitCommand(Path(key_file), tuple(_argv(words)))
+
+
 def parse_builds(data: bytes) -> list[ProgramBuild]:
     """Read the build descriptions the Makefile prints.
 
@@ -79,15 +95,9 @@ def parse_builds(data: bytes) -> list[ProgramBuild]:
     units: list[UnitCommand] = []
     for word in words:
         if word == "program":
-            name = next(words, "")
-            units = []
-            if not name:
-                raise StoreError(_MALFORMED)
+            name, units = _name(words), []
         elif word == "unit" and name is not None:
-            key_file = next(words, "")
-            if not key_file:
-                raise StoreError(_MALFORMED)
-            units.append(UnitCommand(Path(key_file), tuple(_argv(words))))
+            units.append(_unit(words))
         elif word == "link" and name is not None and units:
             builds.append(ProgramBuild(name, units, _argv(words)))
             name = None

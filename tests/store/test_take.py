@@ -8,8 +8,9 @@ import time
 from pathlib import Path
 
 import pytest
+from store.helpers import Linked
 
-from tools.store import entries, main, plans
+from tools.store import entries, plans
 
 _OLD = time.time() - 7200
 
@@ -17,25 +18,13 @@ _OLD = time.time() - 7200
 class Built:
     """A program of one unit, linked into a store, and where it can be taken."""
 
-    def __init__(self, tmp_path: Path, compiler: Path) -> None:
-        self.store = tmp_path / "store"
-        self.work = tmp_path / "work"
-        self.work.mkdir()
-        source = tmp_path / "a.cc"
-        source.write_text("int a;\n", encoding="utf-8")
-        self.unit = self.work / "a.key"
-        compile_ = ["compile", "--unit", str(self.unit)]
-        compile_ += ["--deps", str(self.work / "a.d"), "--", str(compiler)]
-        assert self.run([*compile_, "-c", str(source)]) == 0
-        self.program = self.work / "prog.key"
-        link = ["link", "--program", str(self.program), "--exe"]
-        link += [str(self.work / "prog"), "--", str(compiler), str(self.unit)]
-        assert self.run(link) == 0
+    def __init__(self, linked: Linked) -> None:
+        self.store = linked.store
+        self.unit = linked.unit
+        self.program = linked.program
+        self.run = linked.run
         self.unit_key = _text(self.unit)
         self.key = _text(self.program)
-
-    def run(self, args: list[str]) -> int:
-        return main(["--store", str(self.store), *args])
 
     def age_marks(self) -> None:
         """Make every mark of use old, so a new mark shows."""
@@ -51,8 +40,8 @@ def _text(path: Path) -> str:
 
 
 @pytest.fixture
-def built(tmp_path: Path, stub_compiler: Path) -> Built:
-    return Built(tmp_path, stub_compiler)
+def built(linked: Linked) -> Built:
+    return Built(linked)
 
 
 def test_take_links_the_exe_to_the_programs_file(built: Built, tmp_path: Path) -> None:
