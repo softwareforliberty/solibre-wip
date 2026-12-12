@@ -1,0 +1,14 @@
+Rule: the scope tool core imports only pure modules
+Fails with: ==> the scope tool core imports only pure modules failed (
+Reads: scripts/check-lines.sh
+diff --git a/tools/mutationscope/scope.py b/tools/mutationscope/scope.py
+--- a/tools/mutationscope/scope.py
++++ b/tools/mutationscope/scope.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ from collections.abc import Collection, Iterable, Mapping, Sequence
+ from dataclasses import dataclass
+ from enum import Enum
++import os
+
+ # R4: a change to one of these takes up every program. The equivalent-mutant
+ # list's path is the caller's, so it has one home.

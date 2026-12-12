@@ -1250,6 +1250,18 @@ boundary_rules() {
     ':!tests/scripts/check_lines.bats')
   host_check 'only the audit sources scripts/mutation-steps.sh' \
     scripts/check-lines.sh mutation-steps-entry "${steps_entry_files[@]}"
+  # mutation-scope: the scope tool's core imports only pure modules, and
+  # outside the tool and its tests only its package is named. The gate's own
+  # file spells the tool's path to find it.
+  mapfile -t scope_core_files < <(files 'tools/mutationscope/scope.py')
+  host_check 'the scope tool core imports only pure modules' \
+    scripts/check-lines.sh scope-core-pure "${scope_core_files[@]}"
+  mapfile -t scope_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
+    ':!tests/scripts/check_lines.bats')
+  host_check 'only the scope tool package is its entry point' \
+    scripts/check-lines.sh scope-entry "${scope_entry_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \

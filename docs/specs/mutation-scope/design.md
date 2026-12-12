@@ -154,6 +154,84 @@ Alternatives not chosen:
 - **Interface:** the command; no argument.
 - **Entry points:** `scripts/mutation`.
 
+### Removed: Python mutation testing (R24)
+
+What goes, and nothing else:
+
+- `scripts/audit`: the `python mutation tests` check line, the
+  `mutation_tests` function, `MUTATION_SCORE`, and the opening comment's
+  "the changed Python modules". `BASE_BRANCH` stays (the scope uses it),
+  and so do `MUTATION_MIN` and the `mutants/` folder, which the C check
+  uses.
+- `pyproject.toml`: `[tool.mutmut]`. The `subprocess` marker stays,
+  since tests carry it; its description loses mutmut.
+- The `mutmut` step kind: its line in
+  `scripts/lib/instance/internal/kinds.bash`, its name in
+  `docker/step-sandbox/step-sandbox`'s `KINDS`, and its cases in
+  `instance_steps.bats` and `step_sandbox.bats`.
+- `docker/requirements.txt`, by hand, with no network: the entries whose
+  every `# via` line names only removed packages, which today are
+  `mutmut`, `click`, `libcst`, `pyyaml` (via `libcst` alone),
+  `setproctitle`, `textual` and `mdit-py-plugins` (via `textual` alone);
+  `mutmut` leaves the `# via` lists of `coverage` and `pytest` and the
+  header's list. `linkify-it-py` (and what only it needs) stays: its
+  `# via` names `markdown-it-py`, which `rich` and so `pip-audit` keep.
+  The rebuilt image's `pip check` shows the closure is right; if it
+  fails, the builder puts the file back and leaves mutmut installed,
+  recording it here.
+- Tests of what goes: `audit.bats`' mutmut cases and stub line. The
+  Python unit tests stay.
+- Docs: R25's `Now:` lines and change log rows.
+
+### Removed: the shell coverage check (R26)
+
+What goes, and nothing else:
+
+- `scripts/audit`: the `shell coverage` check line, `shell_coverage`,
+  `coverage_jobs`, `coverage_file_jobs`, `COVERAGE_DIR`,
+  `COVERAGE_PARTS`, `COVERAGE_JOBS`, `COVERAGE_SLOW`, `BATS_PATHSPEC`
+  (only the coverage run reads it in the audit), `start_run`'s
+  `cleanup_path` of `build/coverage/shell-parts`, and "shell script
+  coverage" in the opening comment. `INSTANCE_CLI` stays
+  (`text_area_speed` uses it).
+- `scripts/coverage_summary.py` and `tests/scripts/coverage_summary.bats`.
+- `audit.bats`' shell coverage cases; `check_lines.bats`' test that the
+  audit's bats list leaves out the host and sandbox tests checks
+  `scripts/check` alone.
+
+- kcov itself: the `Dockerfile`'s `kcov` build stage and its `COPY
+  --from=kcov` line; `tests/build/tools.bats`' kcov case.
+- The `coverage` step kind: its lines in `kinds.bash`, its name in the
+  sandbox's `KINDS`, and its cases in `instance_steps.bats` and
+  `step_sandbox.bats`.
+- The work volume's `coverage/` folder: `_instance::run_holds`' audit
+  holds become `mutants reports`; `instance::empty` and `holds.bash`'s
+  names lose `coverage`; `instance_runs.bats`, the README's fixed folder
+  list and `readme.bats` follow. A volume made before keeps an empty
+  `coverage/` that nothing reads until it is next made.
+- `.editorconfig`'s `[coverage/**]` section: only kcov's report wrote
+  under a `coverage/` folder (gcovr writes into the store's records).
+- kcov in comments: `scripts/check`'s bats list comment and the tests'
+  comments that explain a workaround for kcov, reworded or dropped with
+  the workaround kept where it still guards `set -u` or `BASH_SOURCE`.
+
+What stays: `scripts/check`'s bats lists and shards, and `TEST_SHELL` in
+the POSIX sh scripts' tests.
+
+### The image change (R24, R26)
+
+One change to the `Dockerfile` and `docker/`, late in the file: the
+`kcov` stage is a stage of its own and goes whole; the `COPY
+--from=kcov` line is among the final `COPY` lines, so only the layers
+after it rebuild; `requirements.txt` changes the Python layer. The
+`RUN` that installs `libcurl4t64` and `libdw1t64` "for kcov" stays,
+with its comment changed (comments aren't part of a layer's key):
+removing it would rebuild every layer after it, Mull's pinned `apt-get`
+included, and stale apt pins have broken the gate before. It can go
+with the next planned image change. The first gate and audit on the
+new image replace each checkout's instance once, and the unit records,
+keyed on the image, miss once (ADR 0012).
+
 ## Boundary types
 
 - **Change:** a status (`added`, `modified`, `deleted`) and a checkout-
@@ -265,6 +343,10 @@ project's already.
 | R21 | README |
 | R22 | `docs/README.md` |
 | R23 | Earlier specs' `Now:` lines and change logs |
+| R24 | Removed: Python mutation testing |
+| R25 | Earlier specs' and designs' `Now:` lines and change logs |
+| R26 | Removed: the shell coverage check |
+| R27 | Earlier specs' `Now:` lines and change logs |
 | Q1 | C mutation check, Scope tool |
 | Q2 | C mutation check, Scope tool |
 
@@ -300,3 +382,7 @@ Each is a `scripts/check-lines.sh` rule run by `scripts/check`'s
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-12 | Removed: Python mutation testing, Traceability | Lists what R24 removes: the check and its code, mutmut's config and their tests; the package and step kind stay unused | The user's explicit decision (spec R24) |
+| 2026-12-12 | Boundary rules | `scope-entry` leaves out the tool's own tests (`tests/mutationscope/`) as well as the tool, as `fuzz-entry` does for its tests, so they may import its modules | Batch 1: the cli tests call `tools.mutationscope.cli` directly, since subprocess tests escape mutmut |
+| 2026-12-12 | Removed: the shell coverage check, Traceability | Lists what R26 removes and what stays | The user's explicit decision (spec R26) |
+| 2026-12-12 | Removed: Python mutation testing, Removed: the shell coverage check, The image change | kcov, the `coverage` step kind and folder, and the editorconfig section go; mutmut's package (by its `# via` closure, offline) and step kind go in the same late image change; the kcov libraries' layer stays to keep the apt layers cached | The user's decision to remove kcov now, accepting one image rebuild |

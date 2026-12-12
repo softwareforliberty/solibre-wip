@@ -10,6 +10,7 @@ testpaths = [
   "tests/icongen",
   "tests/sbom",
   "tests/inputtrace",
+  "tests/mutationscope",
 ]
 addopts = ["--import-mode=importlib"]
 markers = [
@@ -74,6 +75,7 @@ source = [
   "tools/sbom",
   "tools/fuzzcheck",
   "tools/inputtrace",
+  "tools/mutationscope",
 ]
 
 [tool.coverage.report]

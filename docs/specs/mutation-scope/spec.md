@@ -7,8 +7,9 @@ today) on every audit. This task has it take up only the programs whose
 inputs the branch changed against its base, and moves the whole-tree run
 to a new command the user starts by hand, `scripts/mutation`, with the
 same reuse, score minimum and result lines. The audit's `python mutation
-tests` check, which already takes only the changed modules, stays as it
-is. Whoever runs the audit uses the result: vibes' audit, which runs
+tests` and `shell coverage` checks are removed, by the user's explicit
+decisions (R24, R26). Whoever
+runs the audit uses the result: vibes' audit, which runs
 `scripts/audit` and needs no change, and developers.
 
 Evidence (`.vibes/ideas/mutation-scope-middle-ground.md`): follow-up 1's
@@ -18,7 +19,8 @@ Without whole-tree C mutation an audit takes about 30 to 35 minutes.
 
 The user's standing rule is that no check is removed. The user chose this
 task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
-`scripts/mutation`, and isn't removed.
+`scripts/mutation`, and isn't removed. Python mutation testing is the
+one exception: the user removed it explicitly the same day (R24).
 
 ## Scope
 
@@ -30,11 +32,21 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
   under `tools/` with its tests, a file holding R4's settings and step
   scripts) and the gate's boundary rules for those pieces.
 - The README, `docs/README.md`, and the `Now:` lines and change log rows
-  R23 gives earlier specs.
+  R23, R25 and R27 give earlier specs and designs.
+- Removing Python mutation testing (R24): the audit's `python mutation
+  tests` check, its code, mutmut's config in `pyproject.toml`, the
+  mutmut package and the `mutmut` step kind, and the tests of those.
+- Removing the audit's `shell coverage` check and kcov (R26): its kcov
+  run, the merge, the summary and its report, kcov in the dev image, the
+  `coverage` step kind and the work volume's `coverage/` folder, and the
+  tests of those. Not the bats tests themselves or anything `scripts/check
+  --all` uses. The dev image is rebuilt once, in one late change to the
+  `Dockerfile` and `docker/`.
 
 **Out of scope:**
 
-- `python mutation tests`, and every other audit check.
+- Every other audit check. The Python unit tests, their coverage floor
+  and every other Python gate stay as they are.
 - What happens to a program taken up: its build reuse
   (mutation-build-reuse), inputs recording, pass record (gate-speed-3
   R12) and scoring, which stay as they are.
@@ -49,7 +61,7 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
   to mutate (`_print-test-programs` gives one other than `-`).
 - **Base:** the merge base of `HEAD` and the local branch `master`
   (`BASE_BRANCH` in `scripts/audit`), the base `python mutation tests`
-  diffs against.
+  diffed against before R24.
 - **Branch change:** a path that differs between the base and the
   working tree: changed in a commit since the base, staged, unstaged, or
   new and not ignored. An added, modified or deleted path counts, and a
@@ -182,7 +194,8 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
   check, and its failure exits 1.
 - **R18:** It is a run, as two-instances R26 defines one for the audit:
   it holds the same fixed folders an audit run in that checkout holds
-  (its scratch folder, `mutants/`, `coverage/` and `reports/`), each
+  (its scratch folder, `mutants/` and `reports/`; `coverage/` until R26
+  removes it), each
   emptied when it starts, as R26 says, until it ends. So
   while any run holding one of those folders runs in the same instance
   (an audit, another `scripts/mutation`, or a `scripts/check` in the
@@ -225,6 +238,53 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
     `scripts/audit` uses `start-priority.sh`: `scripts/mutation` reaches
     both only through `scripts/audit`, as this task's design says.
 
+### Removing Python mutation testing
+
+- **R24:** The audit no longer runs a `python mutation tests` check, and
+  no command runs mutmut: `scripts/mutation` doesn't either. The check,
+  its code and its config (`pyproject.toml`'s `[tool.mutmut]`) go, with
+  their tests, and so do the `mutmut` step kind and the mutmut package in
+  the dev image with the packages only it needs, as the design says. The
+  Python unit tests, their markers and their coverage floor stay.
+  Acceptance: an audit's output has no `python mutation tests` line; no
+  tracked file outside `docs/` names mutmut, but where the design records
+  that the package could not be removed offline; and the rebuilt image's
+  `pip check` passes.
+- **R25:** These gain a last line `Now: mutation-scope R24.` (Python
+  mutation testing was removed), joined to any `Now:` line they have, and
+  each spec or design one change log row: two-instances R28 and its
+  design's `mutmut` row in Kinds; test-scaffolding Q3 ("Python mutation
+  80%") and its Assumption naming the Python mutation tests' bar;
+  process-identities Q1's Python gates; gate-speed-3's Summary and
+  Constraints "No check is removed", beside R23's line.
+
+### Removing the shell coverage check
+
+- **R26:** The audit no longer runs a `shell coverage` check: nothing runs
+  the bats files under kcov, merges kcov's parts, prints the `shell
+  coverage:` summary line or writes `build/coverage/shell/`. Its code in
+  `scripts/audit`, `scripts/coverage_summary.py` and its tests, and the
+  audit's cleanup of `build/coverage/shell-parts` go. So does kcov: the
+  dev image's kcov build stage and its copy into the image,
+  `tests/build/tools.bats`' kcov case, the `coverage` step kind, the work
+  volume's `coverage/` folder (an audit run no longer holds or empties
+  it), `.editorconfig`'s `[coverage/**]` section, and kcov in comments.
+  Every bats file still runs in `scripts/check --all`, with its shards.
+  Acceptance: an audit's output has no `shell coverage` line; no tracked
+  file outside `docs/` names kcov; and `kcov` isn't on the rebuilt
+  image's `PATH`.
+- **R27:** These gain a last line `Now: mutation-scope R26.` (the audit's
+  shell coverage check was removed), joined to any `Now:` line they have,
+  and each spec one change log row: test-scaffolding R14, R15 (the
+  coverage run that set `TEST_SHELL=bash`), R16, its Interfaces' summary
+  line and its two Assumptions on shell coverage; gate-speed R13;
+  test-scaffolding R21, R22 and Q4 (the image's kcov and its test);
+  two-instances R25 (what shell coverage leaves out), R26 (the fixed
+  `coverage/` folder), R29 and R49 (the audit's six shards), and its
+  design's `coverage` row in Kinds; fewer-audit-containers R3; audit-fixes R6;
+  console-shell Q3; and gate-speed-3's Summary and Constraints "No check
+  is removed", beside R23's and R25's lines.
+
 ## Interfaces
 
 - `scripts/mutation`: no argument; environment `MUTATION_PROGRAMS`,
@@ -245,7 +305,8 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
 
   The first line only as R6 says; `scripts/mutation` prints neither of
   the first two. Every other result line, option and exit status of
-  `scripts/audit` is unchanged.
+  `scripts/audit` is unchanged; it has no `python mutation tests` check
+  (R24) and no `shell coverage` check (R26).
 
 ## Quality requirements
 
@@ -263,7 +324,9 @@ Each is measured once, at the finish, on the M4, warm, after a passing
 
 ## Constraints
 
-- No check is removed: whole-tree C mutation stays, in
+- No check is removed but `python mutation tests` (R24) and `shell
+  coverage` (R26), each the user's explicit decision: whole-tree C
+  mutation stays, in
   `scripts/mutation` (the user's decision, Summary); every other audit
   check runs as before.
 - Bash for `scripts/mutation`, sharing the check's code with
@@ -280,6 +343,27 @@ Each is measured once, at the finish, on the M4, warm, after a passing
 - The user's decision (2026-12-12): the audit's C mutation takes up the
   changed programs only, and the whole tree moves to a command run by
   hand. Not chosen: the whole tree in every audit, as today.
+- The user's explicit decision (2026-12-12), overriding their standing
+  rule that no check is removed, for this one check: Python mutation
+  testing is dropped entirely (R24). The OS is written in C; the Python
+  in the repository is only build and gate tooling (`tools/store`,
+  `tools/inputtrace`, the scope tool), so mutation-testing it isn't
+  needed. Its unit tests stay in the gate. Not chosen: keeping it in the
+  audit; running it from `scripts/mutation` over the changed modules, or
+  over all of `tools/`.
+- The user's explicit decision (2026-12-12), the same override of "no
+  check removed": the audit's `shell coverage` check is dropped entirely
+  (R26). It re-ran every bats file under kcov to measure the scripts'
+  line coverage, taking 942 to 1,416 s an audit; the scripts are build
+  and gate tooling, not the OS, and the same bats tests still run in
+  `scripts/check --all`. The fuzz check stays in the audit. Not chosen:
+  keeping it in the audit; moving it to `scripts/mutation` or a command
+  of its own.
+- The user's decision (2026-12-12): kcov goes entirely now, the user
+  accepting a rebuild of the dev image (R26). Its first audit sees a new
+  image once: unit records miss once and each checkout's instance is
+  replaced. Not chosen: leaving kcov installed, unused, until the next
+  planned image change.
 - Unattended decision: the base and branch changes join `python mutation
   tests`' base (the merge base with `master`) with the gate's changed
   files (staged, unstaged, new and not ignored), erring towards
@@ -318,6 +402,15 @@ Each is measured once, at the finish, on the M4, warm, after a passing
 - As before this task, an audit whose changes reach no program passes C
   mutation without mutating, the risk test-scaffolding's 2026-11-10
   decision named; `scripts/mutation` is the whole-tree check (R21).
+- Unattended decision: since R26 rebuilds the image anyway, R24 removes
+  the mutmut package and the `mutmut` step kind in the same change, by
+  deleting from `docker/requirements.txt` mutmut and the packages only it
+  needs by the file's `# via` lines, with no network and no pip-compile,
+  the image's `pip check` passing; where that can't be shown offline,
+  the package stays and the design says so. The `Dockerfile` change is
+  kept late, so the layers that install the pinned apt packages stay
+  cached. Not chosen: leaving them unused until the next planned image
+  change; regenerating the file with pip-compile.
 
 ## Open questions
 
@@ -329,3 +422,6 @@ steps.)
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-12 | Summary, Scope, R24, R25, Interfaces, Constraints, Assumptions | Python mutation testing is removed: the audit's `python mutation tests` check, its code and mutmut's config; the package and step kind stay unused until the next image change; earlier specs and designs get `Now:` lines | The user's explicit decision, overriding "no check removed" for this check: the Python is build and gate tooling, not the OS |
+| 2026-12-12 | Summary, Scope, R26, R27, Interfaces, Constraints, Assumptions | The audit's `shell coverage` check is removed, with its kcov run, merge, summary script and report; kcov, the `coverage` step kind and folder stay unused; earlier specs get `Now:` lines | The user's explicit decision, overriding "no check removed" for this check: 942 to 1,416 s an audit measuring tooling's coverage, while the same bats tests run in `scripts/check --all` |
+| 2026-12-12 | Scope, R18, R24, R26, R27, Assumptions | kcov goes entirely (its image stage, test, the `coverage` step kind and folder, the editorconfig section); mutmut's package and step kind go in the same image change, offline by the pinned file's `# via` lines, or stay where that can't be shown; R18's folders lose `coverage/`; R27 adds test-scaffolding R21, R22, Q4 and two-instances R26 and its design | The user's decision to remove kcov now, accepting one image rebuild |

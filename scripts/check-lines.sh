@@ -24,7 +24,8 @@
 #            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|
 #            step-log-file|time-line-format|step-log-entry|
 #            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|
-#            mutation-steps-home|mutation-steps-entry
+#            mutation-steps-home|mutation-steps-entry|scope-core-pure|
+#            scope-entry
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -55,7 +56,7 @@ USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
 USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
 USAGE+='step-log-file|time-line-format|step-log-entry|'
 USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
-USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry'
+USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -392,7 +393,12 @@ rule_regex() {
       printf 'tools[./]inputtrace[./]|-m[[:space:]]+tools[.]inputtrace|'
       printf '(from|import)[[:space:]]+tools[.]inputtrace([[:space:]]|$)'
       ;;
-    inputs-core-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
+    inputs-core-pure | scope-core-pure)
+      printf '^[[:space:]]*(import|from)[[:space:]]'
+      ;;
+    # Outside the scope tool, code names only its package (mutation-scope
+    # design, boundary rules).
+    scope-entry) printf 'tools[./]mutationscope[./][A-Za-z_]' ;;
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
     # Only scripts/mutation-steps.sh assigns the check's settings and step
@@ -700,6 +706,14 @@ rule_allowed() {
     cpu-weight | pass-tag | inputs-leaf | mutation-steps-home)
       printf '%s' "${COMMENT_LINE}"
       ;;
+    # Every line of the scope tool and its tests, and a comment elsewhere.
+    scope-entry)
+      case "$2" in
+        tools/mutationscope/* | */tools/mutationscope/* | \
+          tests/mutationscope/* | */tests/mutationscope/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
     # The audit's own file, and every comment.
     mutation-steps-entry)
       case "$2" in
@@ -719,7 +733,7 @@ rule_allowed() {
       esac
       ;;
     # The standard modules that only describe types and values.
-    inputs-core-pure)
+    inputs-core-pure | scope-core-pure)
       printf '^[^:]*:[0-9]+:[[:space:]]*(import[[:space:]]+(dataclasses|enum|typing)'
       printf '[[:space:]]*$|from[[:space:]]+(__future__|collections\\.abc|dataclasses|enum|typing)'
       printf '[[:space:]]+import[[:space:]])'

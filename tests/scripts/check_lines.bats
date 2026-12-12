@@ -4,7 +4,7 @@
 setup() {
   work="$(mktemp -d)"
   tab=$'\t'
-  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|\n\tmutation-steps-home|mutation-steps-entry [<file>...]'
+  usage=$'usage: check-lines.sh r9|r12|class-block|fetch|pid1-only|build-steps|arch-test|\n\tnested-include|sys-include|cxx-core-include|program-core-include|helper-core-include|cxx-system-include|\n\tdevice-include|api-include|udev-path-io|render-pure-include|render-layer-include|\n\ttext-include|devices-include|device-helper-escape|process-helper-escape|helper-common-escape|\n\tdevice-helper-neighbour|process-helper-neighbour|helper-no-kdl|display-escape|worker-escape|client-escape|\n\tprogram-protocol|sandbox-include|config-file-include|config-server-core-include|config-public-include|\n\tconfig-client-escape|config-registry-wire|config-server-escape|kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|step-log-file|time-line-format|step-log-entry|\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry [<file>...]'
 }
 
 teardown() {
@@ -2911,4 +2911,63 @@ RULES
 mutation-steps-home steps_home_files
 mutation-steps-entry steps_entry_files
 RULES
+}
+
+# Covers: mutation-scope R2
+@test "scope-core-pure finds an import of anything but the pure modules" {
+  each_line_gives scope-core-pure tools/mutationscope/scope.py 1 \
+    'import os' 'import subprocess' 'from pathlib import Path' \
+    'import time' 'from tools.mutationscope import cli' '    import json' \
+    'import enum, os' 'from os import path' 'import collections.abc'
+}
+
+# Covers: mutation-scope R2
+@test "scope-core-pure passes the pure modules, the future and other lines" {
+  each_line_gives scope-core-pure tools/mutationscope/scope.py 0 \
+    'from __future__ import annotations' 'import dataclasses' \
+    'from collections.abc import Mapping' 'from dataclasses import dataclass' \
+    'import enum' 'from enum import Enum' 'from typing import Final' \
+    '# import os' 'x = "import os"' 'important = 1'
+}
+
+# Covers: mutation-scope R2
+@test "scope-entry finds a script or a test naming one of the tool's modules" {
+  each_line_gives scope-entry scripts/audit 1 \
+    'python -m tools.mutationscope.scope' 'import tools.mutationscope.cli' \
+    'x=tools/mutationscope/scope.py'
+  each_line_gives scope-entry tests/scripts/x.bats 1 \
+    'python -m tools.mutationscope.__main__' \
+    'from tools.mutationscope.scope import changed_programs'
+}
+
+# Covers: mutation-scope R2
+@test "scope-entry passes the package, its command line, the tool's own files and comments" {
+  each_line_gives scope-entry scripts/audit 0 \
+    'python -m tools.mutationscope --inputs "${file}"' '"tools/mutationscope",' \
+    '# tools.mutationscope.scope is pure.' 'tests/mutationscope'
+  each_line_gives scope-entry tests/scripts/audit.bats 0 \
+    'from tools.mutationscope import changed_programs'
+  each_line_gives scope-entry tools/mutationscope/cli.py 0 \
+    'from tools.mutationscope.scope import changed_programs'
+  each_line_gives scope-entry tests/mutationscope/test_cli.py 0 \
+    'from tools.mutationscope.cli import run' 'import tools.mutationscope.scope'
+}
+
+# Covers: mutation-scope R2
+@test "the gate runs the two scope tool rules over their files" {
+  local rule list
+  while read -r rule list; do
+    # shellcheck disable=SC2016 # The pattern names the gate's variable.
+    run grep -c "scripts/check-lines.sh ${rule} \"\${${list}\[@\]}\"" scripts/check
+    [[ "${output}" -eq 1 ]]
+  done <<'RULES'
+scope-core-pure scope_core_files
+scope-entry scope_entry_files
+RULES
+}
+
+# Covers: mutation-scope R2
+@test "the Makefile and pyproject.toml run the scope tool's tests" {
+  grep -F 'tests/inputtrace tests/mutationscope' Makefile
+  grep -F '"tests/mutationscope",' pyproject.toml
 }
