@@ -386,7 +386,10 @@ rule_regex() {
     # recorder's core imports only pure modules (R30).
     cpu-weight) printf 'cpu[.]weight' ;;
     pass-tag) printf 'full-run-pass([^.]|$)' ;;
-    inputs-entry) printf 'tools[./]inputtrace[./]|-m[[:space:]]+tools[.]inputtrace' ;;
+    inputs-entry)
+      printf 'tools[./]inputtrace[./]|-m[[:space:]]+tools[.]inputtrace|'
+      printf '(from|import)[[:space:]]+tools[.]inputtrace([[:space:]]|$)'
+      ;;
     inputs-core-pure) printf '^[[:space:]]*(import|from)[[:space:]]' ;;
     *) return 1 ;;
   esac

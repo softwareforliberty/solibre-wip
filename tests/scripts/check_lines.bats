@@ -2770,6 +2770,19 @@ RULES
   each_line_gives inputs-entry tests/scripts/x.bats 1 'python -m tools.inputtrace'
 }
 
+# Covers: mutation-build-reuse R3, R4
+@test "inputs-entry finds the package form of an import" {
+  each_line_gives inputs-entry tools/store/units.py 1 \
+    'from tools.inputtrace import trace' 'import tools.inputtrace' \
+    'from  tools.inputtrace import library' '    import tools.inputtrace  '
+}
+
+# Covers: mutation-build-reuse R3, R4
+@test "inputs-entry leaves out the recorder's own files and tests" {
+  grep -F "':!tools/inputtrace/*'" scripts/check
+  grep -F "':!tests/inputtrace/*'" scripts/check
+}
+
 # Covers: gate-speed-3 R27
 @test "inputs-entry passes comments and other lines" {
   each_line_gives inputs-entry scripts/check 0 \
