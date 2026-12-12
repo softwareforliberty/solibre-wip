@@ -539,6 +539,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_system-settings := $(SYSTEM_SETTINGS_BUNDLE)
+    CXX_BUNDLE_system-settings-render := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -556,7 +557,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
     CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
-        system-settings
+        system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -750,6 +751,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
         src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core)
+    # Its window over the whole worker, as Text Editor's views are.
+    CXX_LAYERS_system-settings-render :=
+    CXX_TESTS_system-settings-render := tests/$(SYSTEM_SETTINGS_BUNDLE)/render
+    CXX_INCLUDES_system-settings-render = $(CXX_INCLUDES_demo-render)
+    CXX_ALSO_system-settings-render = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
+        $(CXX_ALSO_RENDER)
+    CXX_LIBS_system-settings-render = $(CXX_LIBS_demo-render)
+    CXX_DEPS_system-settings-render = $(CXX_DEPS_demo-render)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -978,6 +987,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(SYSTEM_SETTINGS_BUNDLE)/settings_window.cc
     TEST_SUBJECT_system-settings/test_run_system_settings := \
         src/$(SYSTEM_SETTINGS_BUNDLE)/run_system_settings.cc
+    TEST_SUBJECT_system-settings-render/test_settings_reference := \
+        src/$(SYSTEM_SETTINGS_BUNDLE)/settings_window.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
         src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
@@ -1399,7 +1410,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         files-render/test_files_window \
         text-editor-render/test_document_window \
         text-editor-render/test_alert_window \
-        text-editor-render/test_file_dialog
+        text-editor-render/test_file_dialog \
+        system-settings-render/test_settings_reference
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
