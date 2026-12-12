@@ -3,6 +3,7 @@
 # Covers: shared-store R33, R34, R35
 # Covers: two-instances R9, R38
 # Covers: gate-speed-3 R33, R34
+# Covers: mutation-build-reuse R9
 from __future__ import annotations
 
 import os
@@ -482,3 +483,35 @@ def test_an_expired_record_whose_folder_is_already_gone_leaves_no_stamp(
 
     assert result.removed == 0
     assert not (tmp_path / "used" / key_of(1)).exists()
+
+
+def test_the_size_counts_the_unit_entries(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 2, kind="units")
+
+    assert trim.size(tmp_path) == 2 * GB
+
+
+def test_the_size_trim_removes_unit_entries_least_recently_used_first(
+    tmp_path: Path,
+) -> None:
+    oldest = make_entry(tmp_path, key_of(1), 3, used_ago=5 * HOUR, kind="units")
+    middle = make_entry(tmp_path, key_of(2), 3, used_ago=4 * HOUR)
+    newest = make_entry(tmp_path, key_of(3), 3, used_ago=3 * HOUR, kind="units")
+    other = make_entry(tmp_path, key_of(4), 3, used_ago=2 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 1
+    assert not oldest.exists()
+    assert (middle.is_dir(), newest.is_dir(), other.is_dir()) == (True, True, True)
+
+
+def test_a_unit_entry_unused_for_fourteen_days_is_not_expired_under_the_cap(
+    tmp_path: Path,
+) -> None:
+    folder = make_entry(tmp_path, key_of(1), 1, used_ago=30 * DAY, kind="units")
+
+    result = trim.trim(tmp_path, cap_gb=10)
+
+    assert result.removed == 0
+    assert folder.is_dir()

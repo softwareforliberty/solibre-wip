@@ -114,8 +114,8 @@ def entry_path(store: Path, kind: str, key: str) -> Path:
 
     Args:
         store: The store's folder.
-        kind: The entry's kind: ``objects``, ``programs``, ``builds`` or
-            ``records``.
+        kind: The entry's kind: ``objects``, ``programs``, ``builds``,
+            ``records`` or ``units``.
         key: The entry's key.
 
     Returns:
