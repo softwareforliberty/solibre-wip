@@ -875,6 +875,68 @@ mull_program() {
   [[ "${keys[1]}" != "${keys[2]}" ]]
 }
 
+# Prints the Mull key for a source and a compiler as the step computed it
+# before MULL_KEY (the inline snippet), writing the config into the folder $1.
+old_mull_key() {
+  local work="$1" source="$2" cc="$3" plugin
+  {
+    cat mull.yml
+    printf "includePaths:\n"
+    printf "%s\n" "${source}" | tr "," "\n" | sed "s/\./\\\\./g; s/^/  - /"
+  } \
+    >"${work}/mull.yml"
+  plugin="$(printf "%s" "${cc}" | sed -n "s/.*-fpass-plugin=\([^ ]*\).*/\1/p")"
+  {
+    cat "${work}/mull.yml"
+    mull-runner --version
+    test -z "${plugin}" || sha256sum "${plugin}"
+  } \
+    | sha256sum | cut -d" " -f1
+}
+
+# Prints the same through MULL_KEY's functions, writing into the folder $1.
+new_mull_key() {
+  local work="$1" source="$2" cc="$3" plugin tools
+  # shellcheck disable=SC1090
+  source "${audit}"
+  eval "${MULL_KEY}"
+  plugin="$(mull_plugin "${cc}")"
+  tools="$(mull_tools "${plugin}")"
+  mull_key "${source}" "${work}" "${tools}"
+}
+
+# Computes the old and the new key for the source $1 and the compiler $2, each
+# into a folder of its own, and checks the keys and the configs are the same.
+same_mull_key() {
+  local old new
+  mkdir -p "${work}/old" "${work}/new"
+  printf '%s\n' 'excludePaths: [tests]' >"${work}/repo/mull.yml"
+  printf '#!/bin/sh\necho "mull 18"\n' >"${work}/bin/mull-runner"
+  chmod +x "${work}/bin/mull-runner"
+  old="$(cd "${work}/repo" && PATH="${work}/bin:${PATH}" \
+    bash -c "$(declare -f old_mull_key); old_mull_key \"\$@\"" _ "${work}/old" "$1" "$2")"
+  new="$(cd "${work}/repo" && PATH="${work}/bin:${PATH}" audit="${audit}" \
+    bash -c "$(declare -f new_mull_key); new_mull_key \"\$@\"" _ "${work}/new" "$1" "$2")"
+  [[ "${old}" =~ ^[0-9a-f]{64}$ ]]
+  [[ "${new}" == "${old}" ]]
+  cmp "${work}/old/mull.yml" "${work}/new/mull.yml"
+}
+
+# Covers: mutation-build-reuse R5, R6
+@test "mull_key prints the key the inline code printed, and writes the same config, for one source and joined ones" {
+  printf 'plugin' >"${work}/plugin"
+  same_mull_key src/org.x/a.c "clang-18 -fpass-plugin=${work}/plugin -g"
+  same_mull_key build/obj/p/b.cc,build/obj/p/c.cc "clang++-18 -fpass-plugin=${work}/plugin"
+  same_mull_key src/a.c "clang-18"
+}
+
+# Covers: mutation-build-reuse R6
+@test "the program's step begins with MULL_KEY" {
+  # shellcheck disable=SC1090
+  source "${audit}"
+  [[ "${MULL_PROGRAM}" == "${MULL_KEY}"* ]]
+}
+
 # A program's inputs are the paths its recording run used inside the checkout
 # (R30), so a library the build made, which a test program loads, must lie
 # there for its content to count in the key.

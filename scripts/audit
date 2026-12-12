@@ -117,6 +117,29 @@ print(f"Mutation score: {score:.1f}%")
 sys.exit(score < int(sys.argv[1]))
 '
 
+# The functions that both mutation scripts begin with, so the key the plan
+# computes is the one the step's build uses (mutation-build-reuse R5, R6).
+# `mull_plugin <compiler command>` prints the path of the Mull plugin it loads,
+# `mull_tools <plugin>` prints the runner's version and the plugin's checksum,
+# and `mull_key <source> <work> <tools text>` writes the config of the source
+# (or the sources joined by commas) to <work>/mull.yml and prints TEST_CC_KEY:
+# the hash of that config and of the tools' text. It runs in the checkout.
+# shellcheck disable=SC2016 # The step's shell expands these.
+readonly MULL_KEY='mull_plugin() {
+  printf "%s" "$1" | sed -n "s/.*-fpass-plugin=\([^ ]*\).*/\1/p"
+}
+mull_tools() {
+  mull-runner --version
+  test -z "$1" || sha256sum "$1"
+}
+mull_key() {
+  { cat mull.yml; printf "includePaths:\n"
+    printf "%s\n" "$1" | tr "," "\n" | sed "s/\./\\\\./g; s/^/  - /"; } \
+    >"$2/mull.yml"
+  { cat "$2/mull.yml"; printf "%s\n" "$3"; } | sha256sum | cut -d" " -f1
+}
+'
+
 # Runs in a mutation step, which sees the repository read-only, the store, the
 # work volume's reports/ folder at /report and its mutants/ folder at
 # /os/build/obj/tests/mull, which is empty, with a program, the source it
@@ -151,19 +174,15 @@ sys.exit(score < int(sys.argv[1]))
 # otherwise "key" and the key, then mutates. Make's and Mull's output go to
 # stderr, so stdout holds only the result lines.
 # shellcheck disable=SC2016 # The step's shell expands these.
-readonly MULL_PROGRAM='set -eu
+readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
   scorer="$7"
   STORE=/store
   store() { "${VENV}/python" -m tools.store --store "${STORE}" "$@"; }
   work="$(mktemp -d)"
-  { cat mull.yml; printf "includePaths:\n"
-    printf "%s\n" "${source}" | tr "," "\n" | sed "s/\./\\\\./g; s/^/  - /"; } \
-    >"${work}/mull.yml"
+  plugin="$(mull_plugin "${cc}")"
+  key="$(mull_key "${source}" "${work}" "$(mull_tools "${plugin}")")"
   export MULL_CONFIG="${work}/mull.yml"
-  plugin="$(printf "%s" "${cc}" | sed -n "s/.*-fpass-plugin=\([^ ]*\).*/\1/p")"
-  key="$({ cat "${work}/mull.yml"; mull-runner --version; test -z "${plugin}" || sha256sum "${plugin}"; } \
-    | sha256sum | cut -d" " -f1)"
   obj="/os/build/obj/tests/mull"
   make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
     PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
