@@ -68,7 +68,8 @@ _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
 _COMPILE_USAGE = (
-    "usage: compile --unit <file>.key --deps <file> [--key-text <text>]... -- <command>"
+    "usage: compile --unit <file>.key --deps <file> [--key-text <text>]...\n"
+    "       [--image <id> --root <dir>] -- <command>"
 )
 
 
@@ -130,9 +131,18 @@ def _compile(store: Path, args: Sequence[str]) -> int:
     parsed = _parse(args)
     unit = parsed.one("--unit", _COMPILE_USAGE)
     deps = parsed.one("--deps", _COMPILE_USAGE)
+    images, roots = parsed.all("--image"), parsed.all("--root")
+    if len(images) > 1 or len(roots) > 1 or bool(images) != bool(roots):
+        raise StoreError(_COMPILE_USAGE)
     return _passing_not_found(
         lambda: compile_unit(
-            store, unit, deps, parsed.command, key_text=parsed.all("--key-text")
+            store,
+            unit,
+            deps,
+            parsed.command,
+            key_text=parsed.all("--key-text"),
+            image=images[0] if images else None,
+            root=Path(roots[0]) if roots else None,
         )
     )
 

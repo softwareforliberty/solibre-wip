@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from tools.store import entries
+from tools.store import entries, unit_records
 from tools.store.errors import CommandNotFoundError, StoreError
 from tools.store.identity import tool_identity
 from tools.store.key import object_key, without_outputs
@@ -97,39 +98,12 @@ def object_files(store: Path, units: Sequence[Path]) -> list[Path]:
     return files
 
 
-def compile_unit(
-    store: Path,
-    unit: Path,
-    deps: Path,
-    command: Sequence[str],
-    *,
-    key_text: Sequence[str] = (),
-) -> int:
-    """Compile a source unless the store already has its object.
-
-    Args:
-        store: The store's folder.
-        unit: The unit's key file, ending in ``.key``.
-        deps: Where the header list goes.
-        command: The compiler and its arguments, as make would run them.
-        key_text: Further text the object's key covers, such as what decides
-            how a compiler plugin works.
-
-    Returns:
-        0 on success, else the status of the compiler that failed.
-
-    Raises:
-        StoreError: If the command is empty or the unit's name is wrong.
-        CommandNotFoundError: If the compiler cannot be run.
-    """
-    if not command or not unit.name.endswith(KEY_SUFFIX):
-        raise StoreError("usage: compile --unit <file>.key --deps <file> -- <command>")
-    compiler, args = command[0], command[1:]
-    preprocessed = _preprocess(compiler, args, unit, deps)
-    if preprocessed.returncode != 0:
-        return preprocessed.returncode
-    key = object_key(
-        preprocessed=preprocessed.stdout,
+def _unit_key(
+    compiler: str, args: Sequence[str], key_text: Sequence[str], preprocessed: bytes
+) -> str:
+    """Return the object key of a unit from its preprocessed source."""
+    return object_key(
+        preprocessed=preprocessed,
         args=args,
         configs=[
             *(_read_config(path) for path in _config_files(args)),
@@ -138,6 +112,19 @@ def compile_unit(
         cwd=str(Path.cwd()),
         compiler=tool_identity(compiler),
     )
+
+
+def _publish_unit(unit: Path, key: str, store: Path) -> None:
+    """Write the unit's key file and the make fragment naming its entry."""
+    entry = entries.entry_path(store, OBJECTS, key)
+    entries.write_file(unit, f"{key}\n")
+    fragment = unit.with_name(unit.name.removesuffix(KEY_SUFFIX) + ".entry.d")
+    entries.write_file(fragment, f"{unit}: {entry}\n")
+
+
+def _ensure_object(store: Path, key: str, command: Sequence[str]) -> int:
+    """Compile the unit into the store unless it has the object; mark it used."""
+    compiler, args = command[0], command[1:]
     if entries.find(store, OBJECTS, key) is None:
         with entries.locked(store, f"compile-{key}"):
             if entries.find(store, OBJECTS, key) is None:
@@ -145,8 +132,121 @@ def compile_unit(
                 if status != 0:
                     return status
     entries.use(store, key)
-    entry = entries.entry_path(store, OBJECTS, key)
-    entries.write_file(unit, f"{key}\n")
-    fragment = unit.with_name(unit.name.removesuffix(KEY_SUFFIX) + ".entry.d")
-    entries.write_file(fragment, f"{unit}: {entry}\n")
+    return 0
+
+
+def _compile_recorded(
+    store: Path,
+    unit: Path,
+    deps: Path,
+    command: Sequence[str],
+    key_text: Sequence[str],
+    image: str,
+    root: Path,
+) -> int:
+    """Compile a unit, finding its object by its records when it has them."""
+    compiler, args = command[0], command[1:]
+    values = unit_records.Values()
+    found = unit_records.find(
+        store,
+        unit_records.UnitCommand(unit, tuple(command)),
+        root,
+        image,
+        os.environ,
+        key_text,
+        values,
+    )
+    if found.object_key is not None:
+        _publish_unit(unit, found.object_key, store)
+        return 0
+    traced = None
+    if found.record is None:
+        try:
+            traced = unit_records.traced_preprocess(compiler, args, root, os.environ)
+        except unit_records.UnknownInputs as err:
+            print(f"store: no unit record for {unit}: {err.reason}", file=sys.stderr)
+    if traced is not None:
+        preprocessed = traced.preprocessed
+    else:
+        done = _preprocess(compiler, args, unit, deps)
+        if done.returncode != 0:
+            return done.returncode
+        preprocessed = done.stdout
+    key = _unit_key(compiler, args, key_text, preprocessed)
+    status = _ensure_object(store, key, command)
+    if status != 0:
+        return status
+    _publish_unit(unit, key, store)
+    if found.record is not None:
+        unit_records.record_object(store, found.record, key_text, key)
+    elif traced is not None:
+        _remember(store, found.end, traced.inputs, key_text, key, values)
+    return 0
+
+
+def _remember(
+    store: Path,
+    at_key: str,
+    inputs: list[unit_records.Input],
+    key_text: Sequence[str],
+    key: str,
+    values: unit_records.Values,
+) -> None:
+    """Record what a traced unit read, and the object it made."""
+    try:
+        unit_records.record(store, at_key, inputs, values)
+    except unit_records.CannotReadError:
+        return
+    unit_records.record_object(store, at_key, key_text, key)
+
+
+def compile_unit(
+    store: Path,
+    unit: Path,
+    deps: Path,
+    command: Sequence[str],
+    *,
+    key_text: Sequence[str] = (),
+    image: str | None = None,
+    root: Path | None = None,
+) -> int:
+    """Compile a source unless the store already has its object.
+
+    With an image and a root the compile is in record mode: it finds the
+    object by the unit's records when they match, without preprocessing,
+    and otherwise records what the unit read.
+
+    Args:
+        store: The store's folder.
+        unit: The unit's key file, ending in ``.key``.
+        deps: Where the header list goes.
+        command: The compiler and its arguments, as make would run them.
+        key_text: Further text the object's key covers, such as what decides
+            how a compiler plugin works.
+        image: The id of the image the compile runs in, for record mode.
+        root: The checkout's root, for record mode.
+
+    Returns:
+        0 on success, else the status of the compiler that failed.
+
+    Raises:
+        StoreError: If the command is empty, the unit's name is wrong, or
+            only one of the image and the root is given.
+        CommandNotFoundError: If the compiler cannot be run.
+    """
+    if not command or not unit.name.endswith(KEY_SUFFIX):
+        raise StoreError("usage: compile --unit <file>.key --deps <file> -- <command>")
+    if (image is None) != (root is None):
+        raise StoreError("compile takes both --image and --root, or neither")
+    if image is not None and root is not None:
+        return _compile_recorded(store, unit, deps, command, key_text, image, root)
+    compiler, args = command[0], command[1:]
+    preprocessed = _preprocess(compiler, args, unit, deps)
+    if preprocessed.returncode != 0:
+        return preprocessed.returncode
+    key = _unit_key(compiler, args, key_text, preprocessed.stdout)
+    status = _ensure_object(store, key, command)
+    if status != 0:
+        return status
+    _publish_unit(unit, key, store)
     return 0
