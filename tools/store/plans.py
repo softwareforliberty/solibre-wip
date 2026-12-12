@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 from tools.store import entries, unit_records
@@ -13,6 +15,7 @@ from tools.store.programs import PROGRAM_FILE, PROGRAMS, link_key, mark_used
 from tools.store.unit_records import UnitCommand
 
 _MALFORMED = "malformed build description"
+_PROGRAM_KEY = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True)
@@ -31,13 +34,10 @@ class ProgramBuild:
 
 
 def _words(data: bytes) -> Iterator[str]:
-    """Split NUL-terminated words, which must be UTF-8 text."""
+    """Split NUL-terminated words; bytes that aren't UTF-8 are kept as they are."""
     if data and not data.endswith(b"\0"):
         raise StoreError(_MALFORMED)
-    try:
-        text = data.decode("utf-8", "surrogateescape")
-    except UnicodeDecodeError as err:
-        raise StoreError(_MALFORMED) from err
+    text = data.decode("utf-8", "surrogateescape")
     return iter(text.split("\0")[:-1])
 
 
@@ -51,7 +51,7 @@ def _count(words: Iterator[str]) -> int:
 def _argv(words: Iterator[str]) -> list[str]:
     """Read a count and that many words."""
     count = _count(words)
-    argv = [word for _, word in zip(range(count), words, strict=False)]
+    argv = list(islice(words, count))
     if len(argv) != count or not argv:
         raise StoreError(_MALFORMED)
     return argv
@@ -168,7 +168,8 @@ def plan(
     values = unit_records.Values()
     planned: list[tuple[str, str | None]] = []
     for build in builds:
-        key_text = [keys[build.name]] if keys.get(build.name) else []
+        text = keys.get(build.name)
+        key_text = [text] if text else []
         try:
             key = _reused_key(store, root, image, key_text, build, values)
         except (StoreError, OSError):
@@ -189,9 +190,12 @@ def take(store: Path, program_key: str, exe: Path) -> bool:
             folders are made if they are missing.
 
     Returns:
-        ``True`` when the program is in place, ``False`` when the store has
-        no such entry, in which case nothing is changed.
+        ``True`` when the program is in place, ``False`` when the key isn't
+        a 64-digit key or the store has no such entry, in which case
+        nothing is changed.
     """
+    if not _PROGRAM_KEY.fullmatch(program_key):
+        return False
     entry = entries.find(store, PROGRAMS, program_key)
     if entry is None:
         return False

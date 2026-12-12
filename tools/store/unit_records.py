@@ -213,7 +213,7 @@ def _read_record(entry: Path) -> tuple[list[Input], str] | None:
         packed = (entry / INPUTS_FILE).read_bytes()
         text = gzip.decompress(packed).decode("utf-8", "surrogateescape")
         digest = (entry / DIGEST_FILE).read_text(encoding="utf-8").strip()
-    except (OSError, EOFError, zlib.error):
+    except (OSError, EOFError, zlib.error, ValueError):
         return None
     inputs: list[Input] = []
     for line in _split_lines(text):
@@ -236,7 +236,7 @@ def _find_object(store: Path, record_key: str, key_text: Sequence[str]) -> str |
     entries.use(store, key)
     try:
         object_key = (entry / OBJECT_FILE).read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, ValueError):
         return None
     if not _OBJECT_KEY.fullmatch(object_key):
         return None

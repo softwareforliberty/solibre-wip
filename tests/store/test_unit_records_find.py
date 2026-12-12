@@ -242,3 +242,38 @@ def test_a_folder_link_pointed_at_another_copy_misses(tree: Tree) -> None:
     link.symlink_to(tree.root / "v2")
 
     assert tree.find().record is None
+
+
+# Covers: mutation-build-reuse R9
+@pytest.mark.parametrize("content", [None, b"not a key", b"\xff\xfe"])
+def test_a_unit_object_record_that_is_unreadable_names_no_object(
+    tree: Tree, content: bytes | None
+) -> None:
+    tree.record()
+    unit_records.record_object(tree.store, tree.root_key(), ["t"], OBJECT)
+    tree.make_object()
+    key = unit_object_key(tree.root_key(), ["t"])
+    named = tree.record_entry(key) / "object"
+    if content is None:
+        named.unlink()
+    else:
+        named.write_bytes(content)
+
+    assert tree.find().object_key is None
+
+
+# Covers: mutation-build-reuse R9
+def test_a_digest_that_is_not_text_is_a_miss(tree: Tree) -> None:
+    tree.record()
+    (tree.record_entry(tree.root_key()) / "digest").write_bytes(b"\xff\xfe")
+
+    assert tree.find() == tree.miss()
+
+
+# Covers: mutation-build-reuse R9
+def test_an_inputs_line_with_no_tab_is_a_miss(tree: Tree) -> None:
+    tree.record()
+    inputs = tree.record_entry(tree.root_key()) / "inputs"
+    inputs.write_bytes(gzip.compress(b"content\n"))
+
+    assert tree.find() == tree.miss()

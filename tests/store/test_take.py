@@ -87,6 +87,16 @@ def test_take_of_a_program_the_store_lacks_is_false_and_links_nothing(
     assert not exe.is_symlink()
 
 
+def test_take_of_a_key_that_is_not_a_key_is_false_and_links_nothing(
+    built: Built, tmp_path: Path
+) -> None:
+    exe = tmp_path / "prog"
+
+    assert plans.take(built.store, "../../elsewhere", exe) is False
+
+    assert not exe.is_symlink()
+
+
 def test_the_command_takes_a_program(built: Built, tmp_path: Path) -> None:
     exe = tmp_path / "out" / "prog"
 

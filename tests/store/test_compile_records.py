@@ -183,3 +183,40 @@ def test_a_record_another_writer_published_first_gets_no_object_record(
 
     assert unit.unit_entries() == []
     assert entries.find(unit.store, "objects", unit.key()) is not None
+
+
+def _key_of(unit: Unit, *options: str) -> str:
+    unit.key_file.unlink(missing_ok=True)
+    assert unit.compile(*options) == 0
+    return unit.key()
+
+
+# Covers: mutation-build-reuse R5
+def test_record_mode_makes_the_object_key_that_plain_mode_makes(unit: Unit) -> None:
+    plain = _key_of(unit)
+
+    assert _key_of(unit, "--image", IMAGE, "--root", str(unit.root)) == plain
+    assert len(unit.unit_entries()) == 2
+
+
+# Covers: mutation-build-reuse R5
+def test_a_matched_record_with_no_object_makes_the_plain_mode_key(unit: Unit) -> None:
+    unit.record_mode()
+    unit.key_file.unlink()
+    assert unit.compile(key_text="o") == 0
+    plain = unit.key()
+    unit.key_file.unlink()
+
+    assert unit.record_mode(key_text="o") == 0
+
+    assert unit.key() == plain
+
+
+# Covers: mutation-build-reuse R5
+def test_a_trace_failure_makes_the_plain_mode_key(
+    unit: Unit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plain = _key_of(unit)
+    monkeypatch.setenv("FAIL_TRACED", "1")
+
+    assert _key_of(unit, "--image", IMAGE, "--root", str(unit.root)) == plain
