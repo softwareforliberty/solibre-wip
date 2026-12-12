@@ -267,7 +267,8 @@ recently used first, as it does objects.
   - `Values`: a cache of each input's value, by access and path.
   - `input_lines(inputs, values) -> list[str]`: the digest's lines, as
     `digest.lines` makes them, with each value read once per cache.
-  - `Input` and `Access`, re-exported.
+  - `Input` and `Access`, re-exported, and `CannotReadError`, which
+    `input_lines` raises when a value can't be read.
 - **Entry points:** `python -m tools.inputtrace` and
   `tools.inputtrace.library`. `trace`, `inputs`, `digest`, `syscalls` and
   `cli` stay unchanged and private to the package.
@@ -420,3 +421,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-12 | Inputs recorder | The library also exports `CannotReadError`, which `input_lines` raises when a value can't be read | Batch 2 found the list of library names omitted it |
