@@ -42,6 +42,9 @@ SettingsWindow::SettingsWindow(toolkit::Application &application, Say say)
 SettingsWindow::~SettingsWindow() { application_->OnVariant({}); }
 
 bool SettingsWindow::Show() {
+  if (toggle_ != nullptr) {
+    return true;
+  }
   auto made = application_->CreateWindow(kTitle, kWindowSize, kWindowSize,
                                          /*resizable=*/false);
   if (!made) {

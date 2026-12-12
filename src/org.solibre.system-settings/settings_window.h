@@ -27,8 +27,9 @@ class SettingsWindow {
   /// open, is the toolkit's, and goes when the loop ends.
   ~SettingsWindow();
 
-  /// Makes the window, its switch on while the variant is dark. False when the
-  /// display refuses the window.
+  /// Makes the window, its switch on while the variant is dark, unless one is
+  /// open (system-settings R17: at most one). False when the display refuses
+  /// the window.
   [[nodiscard]] bool Show();
 
  private:

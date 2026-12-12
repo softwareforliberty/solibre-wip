@@ -976,6 +976,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TEXT_EDITOR_BUNDLE)/run_text_editor.cc
     TEST_SUBJECT_system-settings/test_settings_window := \
         src/$(SYSTEM_SETTINGS_BUNDLE)/settings_window.cc
+    TEST_SUBJECT_system-settings/test_run_system_settings := \
+        src/$(SYSTEM_SETTINGS_BUNDLE)/run_system_settings.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
         src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\

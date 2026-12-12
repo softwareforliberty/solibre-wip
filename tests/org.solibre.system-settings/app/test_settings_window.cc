@@ -31,6 +31,7 @@ namespace app = solibre::display::protocol::app;
 using solibre::systemsettings::SettingsWindow;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
+using solibre::toolkit::Environment;
 using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::LastFor;
@@ -227,6 +228,37 @@ void TestAVariantAfterTheWindowClosedChangesNothing() {
   Expect(SentOf<app::SetSwitch>(rig.Platform()).size() == 1);
 }
 
+// Covers: system-settings R17: `Show` with the window open makes no second
+// one.
+void TestShowWhileTheWindowIsOpenMakesNoSecondWindow() {
+  Rig rig;
+  Shown shown(rig);
+
+  Expect(shown.window.Show());
+
+  Expect(rig.Run() == 1);
+  Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 1);
+}
+
+// Covers: system-settings R17: `Show` after the window closed makes another,
+// its switch following the variant from then on.
+void TestShowAfterTheWindowClosedMakesAnother() {
+  Rig rig;
+  Shown shown(rig);
+  bool shown_again = false;
+  // The `environment` after the close is a later turn of the loop.
+  rig.App().OnEnvironment([&shown, &shown_again](const Environment &) {
+    shown_again = shown.window.Show();
+  });
+
+  Expect(rig.Run({Messages(app::Close{1}),
+                  Messages(app::Environment{256, 1280, 720, false, "", false,
+                                            true})}) == 1);
+
+  Expect(shown_again);
+  Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 2);
+}
+
 }  // namespace
 
 int main() {
@@ -239,6 +271,8 @@ int main() {
   TestItCarriesOnAfterTheLine();
   TestShowIsFalseWhenTheDisplayRefusesTheWindow();
   TestAVariantAfterTheWindowClosedChangesNothing();
+  TestShowWhileTheWindowIsOpenMakesNoSecondWindow();
+  TestShowAfterTheWindowClosedMakesAnother();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
