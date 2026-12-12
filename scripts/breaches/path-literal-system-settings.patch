@@ -1,0 +1,11 @@
+Rule: no source of System Settings writes a path that begins with a slash
+Fails with: ==> opengrep failed (
+Reads: .opengrep/*
+diff --git a/src/org.solibre.system-settings/settings_window.cc b/src/org.solibre.system-settings/settings_window.cc
+--- a/src/org.solibre.system-settings/settings_window.cc
++++ b/src/org.solibre.system-settings/settings_window.cc
+@@ -84,3 +84,4 @@ void SettingsWindow::Flipped(bool on) {
+ }
+
+ }  // namespace solibre::systemsettings
++const char *const kBreach = "/applications";

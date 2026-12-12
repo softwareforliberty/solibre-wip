@@ -291,6 +291,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DESKTOP_BUNDLE    := org.solibre.desktop
     FILES_BUNDLE      := org.solibre.files
     TEXT_EDITOR_BUNDLE := org.solibre.text-editor
+    SYSTEM_SETTINGS_BUNDLE := org.solibre.system-settings
     # The built-in user's name (desktop R3), which init and Files are built with.
     BUILT_IN_USER     := user
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
@@ -537,6 +538,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
+    CXX_BUNDLE_system-settings := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sys     := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_worker-sandboxed := $(DISPLAY_BUNDLE)
@@ -553,7 +555,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
-    CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render
+    CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
+        system-settings
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
@@ -734,6 +737,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)
     CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render)
+    # System Settings has no layers: its views and its run (not its main.cc)
+    # over the toolkit's own sources and a fake platform, as the toolkit's API
+    # tests are.
+    SYSTEM_SETTINGS_VIEW_SOURCES = $(filter-out %/main.cc,$(wildcard \
+        src/$(SYSTEM_SETTINGS_BUNDLE)/*.cc))
+    CXX_LAYERS_system-settings :=
+    CXX_TESTS_system-settings := tests/$(SYSTEM_SETTINGS_BUNDLE)/app
+    CXX_INCLUDES_system-settings = $(CXX_INCLUDES_toolkit-core) \
+        -Isrc/$(TOOLKIT_BUNDLE)
+    CXX_ALSO_system-settings = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
+        $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
+        src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
+        $(CXX_ALSO_toolkit-core)
     CXX_ALSO_test-client-sys  = $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_worker-render    = $(CXX_ALSO_worker-core)
     CXX_ALSO_worker-sys       = $(CXX_ALSO_worker-core)
@@ -958,6 +974,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         src/$(TEXT_EDITOR_BUNDLE)/editor_main.cc
     TEST_SUBJECT_text-editor-render/test_run_text_editor := \
         src/$(TEXT_EDITOR_BUNDLE)/run_text_editor.cc
+    TEST_SUBJECT_system-settings/test_settings_window := \
+        src/$(SYSTEM_SETTINGS_BUNDLE)/settings_window.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
         src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
