@@ -1093,19 +1093,45 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(word 2,$(subst .objs/, ,$(1))))
     unit_deps = $(call unit_source,$*) $(call test_deps,$(call unit_kind,$*)) \
         $(TEST_OBJ)/$(call unit_kind,$*).flags
-    unit_command = $(call test_compile,$(call unit_kind,$*)) \
-        $(call test_cppflags,$(call unit_kind,$*)) -c -o $(@:.key=.o) $<
+    # The compile command of a unit, $(call test_unit_command,<kind>,<source>,
+    # <key file>), and the link command of a program, which the unit rule, the
+    # program rule and _print-test-builds all take, so that what the audit
+    # plans is what a build runs (mutation-build-reuse R1, R2).
+    test_unit_command = $(call test_compile,$(1)) $(call test_cppflags,$(1)) \
+        -c -o $(patsubst %.key,%.o,$(3)) $(2)
+    test_program_link = $(call test_link_command,$(1)) -o $(TEST_OBJ)/$(1) \
+        $(call test_units,$(1)) $(CXX_LIBS_$(call test_kind,$(1)))
+    # With an image, a compile finds a unit's object by the records of what its
+    # preprocessing read, and makes them when it has none. Only the audit's
+    # mutation step sets it.
+    UNIT_RECORDS_IMAGE ?=
+    unit_record_options = $(if $(UNIT_RECORDS_IMAGE),--image '$(UNIT_RECORDS_IMAGE)' --root $(CURDIR))
     $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(unit_deps) | $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
-	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') -- $(unit_command)
+	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') $(unit_record_options) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
 
     PROGRAM_KEYS := $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
     $(PROGRAM_KEYS): $(TEST_OBJ)/%.key: $$(call test_units,$$*) $(TEST_OBJ)/%.link
-	@$(STORE_TOOL) link --program $@ --exe $(TEST_OBJ)/$* -- $(call test_link_command,$*) -o $(TEST_OBJ)/$* $(call test_units,$*) $(CXX_LIBS_$(call test_kind,$*))
+	@$(STORE_TOOL) link --program $@ --exe $(TEST_OBJ)/$* -- $(call test_program_link,$*)
 
     -include $(patsubst %.key,%.d,$(ALL_UNITS)) \
         $(patsubst %.key,%.entry.d,$(ALL_UNITS) $(PROGRAM_KEYS))
     $(STORE)/%:
 	@:
+
+    # The commands that build the programs in TEST_PROGRAMS, for the audit's
+    # plan: for each, the words `program <name>`, `unit <key file> <n> <n
+    # words>` for each unit and `link <n> <n words>`, each word ending in a
+    # NUL. The shell splits and unquotes each command as a recipe's does.
+    define print_test_unit
+    set -- $(call test_unit_command,$(1),$(call unit_source,$(patsubst $(TEST_OBJ)/%.key,%,$(2))),$(2)); printf '%s\0' unit '$(2)' "$$#" "$$@";
+    endef
+    define print_test_build
+    @printf '%s\0' program '$(1)'; $(foreach s,$(call test_sources,$(1)),$(call print_test_unit,$(call test_kind,$(1)),$(call unit_key,$(call test_kind,$(1)),$(s)))) set -- $(call test_program_link,$(1)); printf '%s\0' link "$$#" "$$@"
+
+    endef
+    .PHONY: _print-test-builds
+    _print-test-builds:
+	$(foreach p,$(TEST_PROGRAMS),$(call print_test_build,$(p)))
 
     .PHONY: _c-test-programs
     _c-test-programs: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(TEST_PROGRAMS)))
