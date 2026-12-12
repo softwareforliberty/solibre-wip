@@ -324,9 +324,13 @@ every checkout.
   saved in `build/fuzz-finds/`, in a folder for its harness that is emptied
   before the harness runs.
 - **The audit's mutation check.** The audit's `c mutation tests` check ends
-  with its last result lines: each C test program whose inputs are unknown,
-  which is mutated on every audit, with the reason, then their count, then
-  how many programs it reused, unchanged since they passed.
+  with its last result lines. A program whose build inputs are unchanged
+  since an audit built it, in any checkout, is taken from the store and not
+  built again, and the first of those lines is `built <b> of <m> programs,
+  the rest unchanged since they were built`. Then come each C test program
+  whose inputs are unknown, which is mutated on every audit, with the
+  reason, then their count, then how many programs it reused, unchanged
+  since they passed.
 - **The step log.** Each checkout instance keeps a log of its steps, hold
   waits and image builds, one time line at each start and end, in its work
   volume's `logs/steps.log`, which no run empties. It is capped at two parts

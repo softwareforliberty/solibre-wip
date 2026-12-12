@@ -193,6 +193,7 @@ took 155 to 817 s each.
   every open-like, stat-like and exec syscall, failed ones included, and
   every folder read with `getdents64`, on both aarch64 and x86_64 hosts
   (source: research/mutation-inputs.md).
+  Now: mutation-build-reuse R1.
 - **R28:** The program's inputs are unknown, and R13 mutates it, when the
   recording run exits other than 0, runs longer than three times Mull's
   timeout (90 s today, D11), or the recorder can't read a path,
@@ -349,7 +350,7 @@ took 155 to 817 s each.
   name). Time lines and `Failed:` line as before.
 - `scripts/audit`: arguments, check names and result lines as before, but
   for R35's line in `c mutation tests`.
-  Now: audit-unknown-inputs R1, R5.
+  Now: audit-unknown-inputs R1, R5; mutation-build-reuse R13.
 - The store's over-cap line on stderr names pass records (R33).
 - New stderr lines: `skipped: <file>, which only a full run runs` (R3);
   `inputs of <program> unknown: <reason>` (R28); `no check named <name>`
@@ -527,3 +528,4 @@ None.
 | 2026-12-11 | R22, D15 | Names a checkout's runs and their steps, not drops; wording only | spec-reviewer R2-2 |
 | 2026-12-11 | R33 to R36, D16, R14, R18, R26, Q3, Scope, Interfaces, Constraints, Assumptions | Pass records leave the size-based trim and expire after 14 days unused, and the over-cap line names them; the mutation check reports how many programs it reused; Q3's measurement reads that line | Q3 missed at the finish: the trim evicted the first audit's Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`); the user's decision D16 |
 | 2026-12-11 | Interfaces | The `scripts/audit` bullet gains `Now: audit-unknown-inputs R1, R5.` (the mutation check's result lines name and count programs with unknown inputs, before R35's line) | audit-unknown-inputs Scope |
+| 2026-12-12 | R27, Interfaces | R27 gains `Now: mutation-build-reuse R1.`, and the `scripts/audit` bullet's `Now:` line adds mutation-build-reuse R13 (the mutation check's result lines count the programs built, before the `inputs unknown:` lines) | mutation-build-reuse R15 |

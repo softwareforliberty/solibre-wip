@@ -294,6 +294,10 @@ Alternatives considered:
   the signal; the trace loop then kills every tracee, reaps them, prints
   nothing on stdout and exits 128 plus the signal (command-line tools
   guide). `EXITKILL` ends the tracees should the recorder itself be killed.
+  Now: mutation-build-reuse (design, Inputs recorder, Boundary rules). A
+  second entry point is the library, `tools.inputtrace.library`
+  (`trace_inputs`, `Values`, `input_lines`), which `tools/store/unit_records.py`
+  alone imports.
 - **Modules:**
   - `cli.py` (wiring): parses, picks the table by `os.uname().machine`,
     runs the trace, the core and the digest, prints.
@@ -529,7 +533,11 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
   tools.inputtrace` in the Makefile, `scripts/`, `tools/` and `tests/`
   outside `tools/inputtrace/`, `scripts/audit`, `scripts/check`,
   `tests/inputtrace/`, `tests/scripts/audit.bats` and
-  `tests/scripts/check_lines.bats`.
+  `tests/scripts/check_lines.bats`. Now: mutation-build-reuse (design,
+  Inputs recorder, Boundary rules): it also finds the package form, and its
+  one allowance is the line `from tools.inputtrace import library` in
+  `tools/store/unit_records.py`, the library entry point
+  `tools.inputtrace.library`.
 - The recorder's core imports only pure modules: `inputs-core-pure`, as
   `fuzz-core-pure`, over `tools/inputtrace/inputs.py`; it may import
   `__future__`, `collections.abc`, `dataclasses`, `enum` and `typing`.
@@ -551,3 +559,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | 2026-12-10 | Audit, Start priority, Inputs recorder, Testing, Boundary rules | The design now describes the built structure: the folder is the body's last argument and the body a process group; `PTRACE_GET_SYSCALL_INFO` with a shared `syscalls.py`; waits by `waitpid` polling; tests in `tests/inputtrace/`; the `inputs-entry` rule's real exclusions; the Makefile lists `tests/inputtrace/` among the Python tests | architecture-reviewer 1, spec-reviewer 1 |
 | 2026-12-11 | Instance, Start priority, Testing | The weight goes only to a checkout's container steps, never to the shared container's seed `run` or `drop`s; the Instance interface, overview and Testing row say so | spec D15, architecture-reviewer 1, spec-reviewer 1 |
 | 2026-12-11 | Kind of software, Approach, Audit, Store trim (new), Flows, State and concurrency, Testing, Traceability | The trim expires records after 14 days unused and its size pass skips them, and the over-cap line names them; `mutate_c_programs` appends the reuse count | spec R33 to R36, D16: Q3 missed because the trim evicted the Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`) |
+| 2026-12-12 | Inputs recorder, Boundary rules | Now: mutation-build-reuse (design, Inputs recorder, Boundary rules): the recorder's library entry point `tools.inputtrace.library` is named in its entry points and in the `inputs-entry` rule, whose one allowance is `tools/store/unit_records.py` | mutation-build-reuse R15 |

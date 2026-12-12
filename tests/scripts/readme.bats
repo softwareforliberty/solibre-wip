@@ -558,6 +558,21 @@ spec_part() {
 }
 
 # shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
+# Covers: mutation-build-reuse R14
+@test "the README says a program with unchanged build inputs is taken from the store, in any checkout, and names the built line" {
+  local text
+  text="$(tr '\n' ' ' <README.md | tr -s ' ')"
+
+  [[ "${text}" == *'`c mutation tests`'*"build inputs are unchanged"*"any checkout"*"from the store"*'`built <b> of <m> programs, the rest unchanged since they were built`'*"inputs are unknown"* ]]
+}
+
+# Covers: mutation-build-reuse R15
+@test "the docs index lists the mutation-build-reuse spec and record 0012" {
+  grep -qxF -- '- [mutation-build-reuse](specs/mutation-build-reuse/)' docs/README.md
+  grep -qF -- '(adr/0012-' docs/README.md
+}
+
+# shellcheck disable=SC2016 # The backticks are Markdown, not command substitution.
 # Covers: fuzz-memory R19
 @test "the store's cap bullet leaves fuzz-corpus/ out of what it counts and trims" {
   local bullet
