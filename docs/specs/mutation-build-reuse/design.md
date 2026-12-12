@@ -134,6 +134,10 @@ recently used first, as it does objects.
     and timed as `planning builds`, fills the associative array `planned`.
     When its step fails, it prints `could not plan the builds; building
     every program` on stderr, and every program is built (R9).
+  - `run_programs`, which the `udev tests as display`, `device folder
+    tests` and `process helper tests` checks use, first runs `make -s
+    _c-test-programs PRUNE_BEFORE_BUILD= TEST_PROGRAMS=<its programs>` in
+    a make step, and returns its failure before any program runs (R16).
   - `MULL_PROGRAM` gains two last arguments: the image id and the planned
     program key, or `-`. With a key, it runs `store take`. On success it
     prints `reused` first on stdout and R12's line on stderr. On failure,
@@ -394,6 +398,7 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | R13 | Audit (`mutate_program`, `mutate_c_programs`) |
 | R14 | README, `GLOSSARY.md` (Unit record and Store, both already updated) |
 | R15 | `docs/README.md` (Specs list; Decisions gains ADR 0012), gate-speed-3 spec (`Now:` lines, change log row), gate-speed-3 design (the recorder's entry points and `inputs-entry` rule name `tools.inputtrace.library`, with a change log row `Now: mutation-build-reuse (design, Inputs recorder, Boundary rules)`) |
+| R16 | Audit (`run_programs`) |
 | Q1 | Audit, Plan and take; measurements |
 | Q2 | Audit, Plan and take; measurements |
 
@@ -432,3 +437,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | 2026-12-12 | Unit records, Store compile | A record's `inputs` keep the paths as the compiler named them, and `record_object` follows only a `record` that was new | bug-reviewer 1, 2 (rebuild-1): resolved paths hid a moved link; a record another writer published first may hold another tree's digest |
 | 2026-12-12 | Audit | `PLAN_BUILDS` takes `MULL_CC` and `MULL_CXX` after the image id; `MULL_PROGRAM`'s reuse branch relies on the plan step's make having made the reference images | architecture-reviewer 1, 4 and spec-reviewer 4 (rebuild-1): the step needs both compilers for the keys and the makes, and the design gave its interface wrong |
 | 2026-12-12 | Test program rules | `_print-test-builds` prints each program's name, each unit and its link in a recipe line of its own, not the program in one | The first audit: a program's one line was over 131072 bytes, which a shell cannot take, so the plan step failed and every program was built |
+| 2026-12-12 | Audit | `run_programs` makes its programs again in a make step first (R16) | The first audit: the gate's program links named entries a trim had removed; spec-reviewer 1 (rebuild-3) |

@@ -40,11 +40,15 @@ object (`tools/store/units.py`); the link then finds the program
   any other file.
 - A decision record (`docs/adr/`) and gate-speed-3's design, whose entry
   points and boundary rules R15 amends.
+- The audit's checks that run the gate's test programs (`udev tests as
+  display`, `device folder tests`, `process helper tests`): R16 makes the
+  programs they run again from the store first.
 
 **Out of scope:**
 
 - The gate's builds of test programs, which keep their work folder and
-  build as today.
+  build as today. R16's step only finds or rebuilds, through the store,
+  the programs those checks run; it changes no rule of the gate's build.
 - The recorder's tracing of the programs' runs (gate-speed-3 R27, about
   330 s an audit) and the programs' own runs; a cheaper recorder stays an
   idea (`.vibes/ideas/inputs-recorder-seccomp-tracer.md`).
@@ -155,6 +159,14 @@ object (`tools/store/units.py`); the link then finds the program
   names the recorder's library entry point in its Inputs recorder entry
   points and its `inputs-entry` boundary rule, with a change log row.
   `docs/README.md`'s Decisions list gains this task's decision record.
+- **R16:** Before the audit's `udev tests as display`, `device folder
+  tests` and `process helper tests` run the gate's test programs, a make
+  step makes those programs again with `make -s _c-test-programs
+  PRUNE_BEFORE_BUILD= TEST_PROGRAMS=<the programs>`, which takes them
+  from the store or rebuilds them, marks them used and prunes nothing. A
+  gate that a full-run pass skipped leaves the gate folder's program links
+  as they were, and a trim can leave them naming removed entries. When the
+  make step fails, the check fails and runs no program.
 
 ## Interfaces
 
@@ -250,6 +262,12 @@ took 2,242 s with 13 programs of unknown inputs mutated.
   building the seccomp-filtered recorder first (an idea, out of scope); not tracing
   on a mass miss, which would leave such units unrecorded and so built on
   every audit.
+- Unattended decision: audit 1's `udev tests as display` failed because
+  the gate folder's links named entries a trim had removed, while the
+  gate was skipped as already passed. The checks that run the gate's
+  programs make them again first (R16). Not chosen: leaving the checks to
+  fail after a trim; rebuilding the gate folder in the gate step even when
+  it is skipped.
 
 ## Open questions
 
@@ -263,3 +281,4 @@ None.
 | 2026-12-12 | Assumptions | New assumption: the first audit after an image change, or after a widely included header changes, builds slower once (estimated ~1,500 s traced, ~400 s wall with four jobs) | architecture-reviewer 2 (design-2): so the user can accept the once-per-image cost or ask for the cheaper recorder first |
 | 2026-12-12 | Assumptions | The once-per-image cost is now the user's decision, accepted | The user accepted it |
 | 2026-12-12 | Interfaces | Names the plan step's failure line and time lines, and the store's no-record line | spec-reviewer 3 (rebuild-1): the code printed them and the spec did not describe them |
+| 2026-12-12 | Scope, Out of scope, R16, Assumptions | New R16: the checks that run the gate's programs make them again from the store first; Scope and Out of scope name it; an unattended decision records the options not chosen | The first audit: `udev tests as display` found dangling program links after a trim; spec-reviewer 1 (rebuild-3) found the code did what the spec did not describe |

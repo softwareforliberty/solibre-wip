@@ -1469,7 +1469,7 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${lines[0]}" != *"core/test_a"* ]]
 }
 
-# Covers: gui-toolchain Q3
+# Covers: mutation-build-reuse R16
 @test "the programs are made again first, in a make step, since the store may have trimmed the entries the gate's links name" {
   export LISTING=$'core/test_a src/a.c\nudev-core/test_x src/x.cc\nudev-sys/test_y -'
 
@@ -1481,7 +1481,7 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${lines[1]}" == *"step display -- "* ]]
 }
 
-# Covers: gui-toolchain Q3
+# Covers: mutation-build-reuse R16
 @test "when making the programs fails, the check fails and runs none" {
   export LISTING=$'udev-core/test_x src/x.cc'
   export MAKE_PROGRAMS_FAIL=1
