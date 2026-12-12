@@ -26,7 +26,9 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
 
 - The `c mutation tests` check in `scripts/audit`, the new
   `scripts/mutation`, the Makefile where they need it, and their tests
-  under `tests/scripts/`.
+  under `tests/scripts/`; the design's new pieces for them (a scope tool
+  under `tools/` with its tests, a file holding R4's settings and step
+  scripts) and the gate's boundary rules for those pieces.
 - The README, `docs/README.md`, and the `Now:` lines and change log rows
   R23 gives earlier specs.
 
@@ -105,12 +107,14 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
   `Makefile`, `mull.yml`, `scripts/mull_score.py`, the equivalent-mutant
   list (`tests/org.solibre.init/equivalent-mutants.txt`), the
   `Dockerfile` or any file under `docker/` or `vendor/`; a change to the
-  value of `MUTATION_MIN`, `MULL_TIMEOUT_MS`, `MULL_CC` or `MULL_CXX`; or
-  a change to the text of any of the scripts the check's steps run
-  (`MULL_KEY`, `MULL_PROGRAM`, `PLAN_BUILDS`, `MULL_SCORE`,
-  `PRINT_PROGRAMS`). These values and scripts are compared wherever the
-  design puts them, in `scripts/audit` or a file it shares with
-  `scripts/mutation`; any other change to that file doesn't count.
+  value of `MUTATION_MIN`, `MULL_TIMEOUT_MS`, `MULL_CC`, `MULL_CXX` or
+  `EQUIVALENT_MUTANTS`; or a change to the text of any of the scripts
+  the check's steps run (`MULL_KEY`, `MULL_PROGRAM`, `PLAN_BUILDS`,
+  `MULL_SCORE`, `PRINT_PROGRAMS`). These values and scripts are compared
+  wherever the design puts them, in `scripts/audit` or a file it shares
+  with `scripts/mutation`; any other change to that file doesn't count,
+  and neither does a change only to comment or blank lines, in those
+  scripts' text included.
 - **R5:** No other branch change makes a program changed. Acceptance: a
   branch that changes only `README.md`, `tests/scripts/audit.bats`,
   `tools/store/trim.py` and the parts of `scripts/audit` R4 doesn't name
@@ -177,8 +181,9 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
   choice; any such step is timed and reported as the audit reports a
   check, and its failure exits 1.
 - **R18:** It is a run, as two-instances R26 defines one for the audit:
-  it holds the same fixed folders an audit run in that checkout holds,
-  emptying `mutants/` and `reports/` when it starts, until it ends. So
+  it holds the same fixed folders an audit run in that checkout holds
+  (its scratch folder, `mutants/`, `coverage/` and `reports/`), each
+  emptied when it starts, as R26 says, until it ends. So
   while any run holding one of those folders runs in the same instance
   (an audit, another `scripts/mutation`, or a `scripts/check` in the
   checkout itself, which shares its build and scratch folders), the
@@ -213,7 +218,12 @@ task (2026-12-12, "the middle ground"): whole-tree C mutation moves to
   - gate-speed-3 R35 (R11, R12), its Interfaces bullet on `scripts/audit`
     (R11), and its Summary's and Constraints' "No check is removed"
     (R13);
-  - audit-unknown-inputs R6 (R12) and R7 (R1).
+  - audit-unknown-inputs R6 (R12) and R7 (R1);
+  - mutation-build-reuse R13 (R11);
+  - the `inputs-entry` rule in gate-speed-3's and mutation-build-reuse's
+    designs (Boundary rules), and gate-speed-3's design's rule that only
+    `scripts/audit` uses `start-priority.sh`: `scripts/mutation` reaches
+    both only through `scripts/audit`, as this task's design says.
 
 ## Interfaces
 
@@ -283,8 +293,9 @@ Each is measured once, at the finish, on the M4, warm, after a passing
   every program (R4), so a branch that changes how programs are mutated
   or scored exercises that change in its own audit. Not chosen: leaving
   them to the bats tests alone.
-- Unattended decision: test data reaches every program of its bundle
-  (R2), since the store keeps only a digest of each program's recorded
+- Unattended decision: test data of a bundle reaches every program of
+  that bundle and every program that compiles one of its sources (R2),
+  since the store keeps only a digest of each program's recorded
   inputs, not their paths. Not chosen: per test folder; every program.
 - Unattended decision: a `Makefile` change reaches every program (R4),
   as it holds every program's sources, flags and arguments. A branch that
