@@ -144,8 +144,14 @@ mull_key() {
 # work volume's reports/ folder at /report and its mutants/ folder at
 # /os/build/obj/tests/mull, which is empty, with a program, the source it
 # tests, the compiler for its language, Mull's timeout, the minimum score, the
-# equivalent-mutant list and the scorer's hash, in that order: builds the
-# program with the Mull plugin into that folder, has Mull mutate that source
+# equivalent-mutant list, the scorer's hash, the image id and the program's key
+# from the plan (`-` when it has none), in that order: gets the program in that
+# folder, either by taking the planned build from the store, which runs no
+# make (mutation-build-reuse R1), or, with no key or when the take fails
+# (R9), by building it with the Mull plugin through make in record mode, with
+# as many jobs as Mull has workers (R2); it prints `reused` or `built` first
+# and, for a reused build, `not building <program>: unchanged since it was
+# built` on stderr (R12). It has Mull mutate that source
 # only (or those, when the source is several joined by commas), and scores the
 # report. The plugin reads the config when it compiles, so the objects are
 # keyed on it, on the plugin's content and on the runner's version
@@ -176,7 +182,7 @@ mull_key() {
 # shellcheck disable=SC2016 # The step's shell expands these.
 readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
   program="$1" source="$2" cc="$3" timeout="$4" minimum="$5" list="$6"
-  scorer="$7"
+  scorer="$7" image="$8" planned="$9"
   STORE=/store
   store() { "${VENV}/python" -m tools.store --store "${STORE}" "$@"; }
   work="$(mktemp -d)"
@@ -184,10 +190,19 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
   key="$(mull_key "${source}" "${work}" "$(mull_tools "${plugin}")")"
   export MULL_CONFIG="${work}/mull.yml"
   obj="/os/build/obj/tests/mull"
-  make -C /os -s _c-test-programs TESTDIR="${work}" TEST_OBJ="${obj}" \
-    PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
-    TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
-    _references >&2
+  workers="$(nproc)"
+  [ "${workers}" -le 4 ] || workers=4
+  if [ "${planned}" != - ] && store take --program-key "${planned}" \
+    --exe "${obj}/${program}" >&2; then
+    echo reused
+    echo "not building ${program}: unchanged since it was built" >&2
+  else
+    echo built
+    make -C /os -s -j "${workers}" _c-test-programs TESTDIR="${work}" \
+      TEST_OBJ="${obj}" PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
+      TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
+      UNIT_RECORDS_IMAGE="${image}" _references >&2
+  fi
   recorded=0
   inputs="$(ASAN_OPTIONS="${ASAN_OPTIONS:+${ASAN_OPTIONS}:}detect_leaks=0" \
     "${VENV}/python" -m tools.inputtrace --root /os \
@@ -220,12 +235,54 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
   report="/report/$(printf "%s" "${program}" | tr / _)"
   rm -rf "${report}"
   mkdir -p "${report}"
-  workers="$(nproc)"
-  [ "${workers}" -le 4 ] || workers=4
   exec mull-runner --workers "${workers}" --timeout "${timeout}" \
     --include-not-covered --mutation-score-threshold 0 --reporters Elements \
     --report-dir "${report}" --report-name report \
     "${obj}/${program}" "${work}" >&2'
+
+# Runs in a mutation step, once for the whole check, with the image id, the
+# compiler commands for the C and the C++ programs, and then each program and
+# its source: prints a line for each program, `<program> <key>` when the store
+# holds that build of it, so its step can take it, and `<program> -` when it
+# must be built (mutation-build-reuse R1). It writes each program's key text,
+# as the program's own step computes it, and asks make for the programs'
+# build commands, one run for each compiler, the way the build's make runs.
+# The files it writes are in the step's own /tmp, nothing on the work volume.
+# shellcheck disable=SC2016 # The step's shell expands these.
+readonly PLAN_BUILDS="${MULL_KEY}"'set -eu
+  image="$1" cc="$2" cxx="$3"
+  shift 3
+  STORE=/store
+  obj="/os/build/obj/tests/mull"
+  work="$(mktemp -d)"
+  : >"${work}/keys"
+  : >"${work}/builds"
+  tools_cc="$(mull_tools "$(mull_plugin "${cc}")")"
+  tools_cxx="$(mull_tools "$(mull_plugin "${cxx}")")"
+  c_programs= cxx_programs=
+  while [ "$#" -gt 0 ]; do
+    case "$2" in
+      *.cc)
+        tools="${tools_cxx}"
+        cxx_programs="${cxx_programs} $1"
+        ;;
+      *)
+        tools="${tools_cc}"
+        c_programs="${c_programs} $1"
+        ;;
+    esac
+    echo "$1 $(mull_key "$2" "${work}" "${tools}")" >>"${work}/keys"
+    shift 2
+  done
+  describe() {
+    [ -z "$2" ] || make -C /os -s _print-test-builds TESTDIR="${work}" \
+      TEST_OBJ="${obj}" PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${2# }" \
+      TEST_CC="$1" TEST_CXX="$1" >>"${work}/builds"
+  }
+  describe "${cc}" "${c_programs}"
+  describe "${cxx}" "${cxx_programs}"
+  "${VENV}/python" -m tools.store --store "${STORE}" plan --image "${image}" \
+    --root /os --keys "${work}/keys" --builds "${work}/builds"'
 
 # Runs in a scorer step, with a program, the equivalent-mutant list, the
 # minimum score, the source and the key MULL_PROGRAM printed: scores the
@@ -708,6 +765,40 @@ limit_programs() {
   sources=("${kept_sources[@]+"${kept_sources[@]}"}")
 }
 
+# Asks the store, in one step, which of the programs it holds a build of
+# (mutation-build-reuse R1), and fills the caller's planned with each
+# program's key, or `-` for one that must be built. When the step fails, every
+# program is built (R9).
+# Globals:
+#   image, programs and sources (the caller's), planned (filled)
+plan_builds() {
+  local args=() index program key plan_out
+  for index in "${!programs[@]}"; do
+    args+=("${programs[index]}" "${sources[index]}")
+    planned["${programs[index]}"]=-
+  done
+  if ! step::timed "planning builds" plan_step "${image}" "${args[@]}"; then
+    echo "could not plan the builds; building every program" >&2
+    return 0
+  fi
+  while read -r program key; do
+    [[ -z "${program}" ]] || planned["${program}"]="${key}"
+  done <<<"${plan_out}"
+}
+
+# Runs PLAN_BUILDS in a mutation step, for plan_builds, which gets its output
+# in plan_out.
+# Globals:
+#   plan_out (plan_builds', set)
+# Arguments:
+#   The image id, then each program and its source.
+plan_step() {
+  local image="$1"
+  shift
+  plan_out="$(instance::step mutation -- env VENV="${VENV}" sh -c \
+    "${PLAN_BUILDS}" sh "${image}" "${MULL_CC}" "${MULL_CXX}" "$@")"
+}
+
 # Mutation-tests each C test program against its own source, one program at a
 # time, each in a mutation step with the work volume's mutants/ folder emptied
 # first (two-instances R27), and fails when any score is under MUTATION_MIN
@@ -716,7 +807,8 @@ limit_programs() {
 # added to RESULTS in the programs' order.
 mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
-  local scorer reused=0 unknowns=()
+  local scorer reused=0 unknowns=() image
+  local -A planned=()
   listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
@@ -736,6 +828,8 @@ mutate_c_programs() {
     return 1
   fi
   scorer="$(git hash-object scripts/mull_score.py)" || return 1
+  image="$(instance::image_id)" || return 1
+  plan_builds
   for index in "${!programs[@]}"; do
     step::timed "mutating ${programs[index]}" mutate_program \
       "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
@@ -765,7 +859,14 @@ mutate_program() {
   out="$(instance::step mutation -- env VENV="${VENV}" sh -c \
     "${MULL_PROGRAM}" sh "${program}" "${source}" "${compiler}" \
     "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
-    "$3")" || step_status=$?
+    "$3" "${image}" "${planned[${program}]:--}")" || step_status=$?
+  # The step's first line says whether it built the program or reused a build
+  # (mutation-build-reuse R12).
+  if [[ "${out}" == *$'\n'* ]]; then
+    out="${out#*$'\n'}"
+  else
+    out=
+  fi
   # The reason is kept even when the step fails afterwards (R3).
   if [[ "${out}" == *$'\nunknown '* ]]; then
     reason="${out##*$'\n'unknown }"

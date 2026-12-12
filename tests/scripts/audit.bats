@@ -36,6 +36,16 @@ INSTANCE_H=abcdef012345
 # The timed checks run through the front (gate-speed-3 R32): the stand-in runs
 # the command's step as the instance's stand-in, without the front.
 instance::run_weight() { log "weight $1"; }
+instance::image_id() { echo image0; }
+# Runs plan_builds for the programs given, whose sources are src/<name>.c, and
+# prints what it planned, a program and its key a line, sorted.
+plan_case() {
+  local -A planned=()
+  local programs=("$@") sources=() image=image0 program
+  for program in "${programs[@]}"; do sources+=("src/${program##*/}.c"); done
+  plan_builds
+  for program in "${!planned[@]}"; do echo "${program} ${planned[${program}]}"; done | sort
+}
 start_priority::run() {
   shift 2
   instance::step "$@"
@@ -56,6 +66,11 @@ instance::step() {
     *check-list*)
       [ -z "${CHECK_FAILS:-}" ] || return 1
       printf '%s' "${CHECK_OUT:-}" ;;
+    mutation*_print-test-builds*)
+      # The plan of the builds: PLAN_OUT's lines, `<program> <key>` or
+      # `<program> -`, and a failed step when PLAN_FAILS is set.
+      [ -z "${PLAN_FAILS:-}" ] || return 1
+      printf '%s' "${PLAN_OUT:-}" ;;
     mutation*)
       # Records when each program's run starts and ends.
       program="$(sed 's/.* sh \([^ ]*\) .*/\1/' <<<"${words}")"
@@ -66,6 +81,10 @@ instance::step() {
       # not learn its inputs, and its step says so after its key, as the real
       # step does (audit-unknown-inputs R1).
       unknown="$(grep "^${program} " <<<"${UNKNOWN:-}" | cut -d' ' -f2- || true)"
+      # The first line says how the program was got: reused when the plan gave
+      # a key (the last word is not `-`), built otherwise
+      # (mutation-build-reuse R12).
+      case "${words}" in *" - ") echo built ;; *) echo reused ;; esac
       if [[ -n "${unknown}" ]]; then
         printf 'key -\nunknown %s\n' "${unknown}"
         case "${words}" in *" ${FAILING_AFTER:-no-program} "*) return 1 ;; esac
@@ -163,6 +182,11 @@ RUN
 # Prints each step the case logged that matches a pattern, one a line.
 steps() {
   grep -E "^step $1" "${LOG}" || true
+}
+
+# Prints the mutation steps of the programs, one a line, without the plan's.
+program_steps() {
+  steps mutation | grep -v '_print-test-builds' || true
 }
 
 # Covers: gate-speed R13, two-instances R29
@@ -395,7 +419,9 @@ result for core/test_c
 inputs unknown for 0 of 3 programs
 reused 0 of 3 programs, unchanged since they passed" ]]
   run grep -E -e '^empty mutants' -e '^step (mutation|scorer)' "${LOG}"
-  [[ "${#lines[@]}" -eq 9 ]]
+  [[ "${#lines[@]}" -eq 10 ]]
+  [[ "${lines[0]}" == "step mutation -- "*_print-test-builds* ]]
+  lines=("${lines[@]:1}")
   for ((i = 0; i < 9; i += 3)); do
     [[ "${lines[i]}" == "empty mutants" ]]
     [[ "${lines[i + 1]}" == "step mutation -- "* ]]
@@ -635,17 +661,20 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 }
 
 # Covers: two-instances R20, R21, R22, R27
-@test "each program's step is a mutation step of seven arguments, and its score a scorer step" {
+@test "each program's step is a mutation step of nine arguments, and its score a scorer step" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export PLAN_OUT=$'core/test_a key-a\ncore/test_b -\n'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
-  run steps 'mutation'
+  run program_steps
   [[ "${#lines[@]}" -eq 2 ]]
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
   [[ "${lines[1]}" == *" sh core/test_b src/b.c clang-18 -fpass-plugin="* ]]
   for line in "${lines[@]}"; do
-    [[ "${line}" == *" 30000 80 /os/tests/org.solibre.init/equivalent-mutants.txt tests/scripts/a.bats "* ]]
+    [[ "${line}" == *" 30000 80 /os/tests/org.solibre.init/equivalent-mutants.txt tests/scripts/a.bats image0 "* ]]
   done
+  [[ "${lines[0]}" == *" image0 key-a " ]]
+  [[ "${lines[1]}" == *" image0 - " ]]
   run steps 'scorer'
   [[ "${#lines[@]}" -eq 2 ]]
 }
@@ -664,7 +693,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
   export LISTING=$'core/test_a src/a.c\nudev-core/test_b src/b.cc'
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
-  run steps 'mutation'
+  run program_steps
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
   [[ "${lines[1]}" == *" sh udev-core/test_b src/b.cc clang++-18 -fpass-plugin="* ]]
 }
@@ -734,7 +763,10 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 # list and the scorer's hash hold $PROGRAM, $LIST and $SCORER, and the fake
 # recorder (gate-speed-3 R27) prints $INPUTS and exits with $RECORDER_STATUS,
 # 0 when it is unset; the fake scorer prints a score's line and the mutants that survived, and fails
-# when $SCORE_FAILS is set.
+# when $SCORE_FAILS is set. The step is given the image id $IMAGE and the
+# planned key $PLANNED, `-` when unset, and the fake store's `take` fails when
+# $TAKE_FAILS is set. The step's first line, built or reused, is left out of
+# the output unless $KEEP_FIRST is set.
 mull_program() {
   local obj=/os/build/obj/tests/mull out
   mkdir -p "${work}/venv" "$(dirname "${obj}/$1")"
@@ -756,7 +788,7 @@ mull_program() {
   printf '#!/bin/sh\necho "${NPROC:-8}"\n' >"${work}/bin/nproc"
   chmod +x "${work}/bin/nproc"
   # shellcheck disable=SC2016 # The fake's shell expands these.
-  printf '#!/bin/sh\ncase "$*" in\n  *tools.inputtrace*) echo "inputtrace ASAN=${ASAN_OPTIONS:-} $*" >>"${CALLS}"; echo "${INPUTS:-inputs digest0}"; exit "${RECORDER_STATUS:-0}" ;;\n  *"records file"*) f="${FAKE_STORE}/$7/$8"; [ ! -f "${f}" ] || echo "${f}"; exit 0 ;;\n  *"records pass"*) mkdir -p "${FAKE_STORE}/$8"; cp "${10}" "${FAKE_STORE}/$8/"; exit 0 ;;\nesac\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
+  printf '#!/bin/sh\ncase "$*" in\n  *tools.inputtrace*) echo "inputtrace ASAN=${ASAN_OPTIONS:-} $*" >>"${CALLS}"; echo "${INPUTS:-inputs digest0}"; exit "${RECORDER_STATUS:-0}" ;;\n  *" take "*) echo "take $*" >>"${CALLS}"; [ -z "${TAKE_FAILS:-}" ]; exit $? ;;\n  *"records file"*) f="${FAKE_STORE}/$7/$8"; [ ! -f "${f}" ] || echo "${f}"; exit 0 ;;\n  *"records pass"*) mkdir -p "${FAKE_STORE}/$8"; cp "${10}" "${FAKE_STORE}/$8/"; exit 0 ;;\nesac\necho "score $*" >>"${CALLS}"\necho "%s: 90.0%% of 10 mutants"\necho "src/a.c:1:1: cxx_add_to_sub"\n[ -z "${SCORE_FAILS:-}" ]\n' \
     "$1" >"${work}/venv/python"
   chmod +x "${work}/venv/python"
   # shellcheck disable=SC1090
@@ -764,7 +796,9 @@ mull_program() {
     cd "${work}/repo" && source "${audit}" \
       && out="$(env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
         sh -c "${MULL_PROGRAM}" sh "$1" "${3:-src/a.c}" "${2:-clang-18}" 10000 80 \
-        list.txt "${SCORER:-scorer}")" \
+        list.txt "${SCORER:-scorer}" "${IMAGE:-image0}" "${PLANNED:--}")" \
+      && first="${out%%$'\n'*}" && out="${out#*$'\n'}" \
+      && { [[ -z "${KEEP_FIRST:-}" ]] || printf '%s\n' "${first}"; } \
       && printf '%s\n' "${out}" \
       && if [[ "${out}" != unchanged$'\n'* ]]; then
         env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
@@ -785,6 +819,44 @@ mull_program() {
   runner="$(grep '^mull-runner --workers' "${CALLS}")"
   [[ "${runner}" == *" /os/build/obj/tests/mull/core/test_a "* ]]
   [[ "${runner}" == *"--report-dir /report/core_test_a "* ]]
+}
+
+# Covers: mutation-build-reuse R1, R7, R12
+@test "a planned program is taken from the store, not built, and then recorded and mutated as before" {
+  KEEP_FIRST=1 PLANNED=program-key run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  grep -qx reused <<<"${output}"
+  [[ "${output}" == *"not building core/test_a: unchanged since it was built"* ]]
+  grep -qx 'take -m tools.store --store /store take --program-key program-key --exe /os/build/obj/tests/mull/core/test_a' "${CALLS}"
+  run grep -c '^make ' "${CALLS}"
+  [[ "${output}" -eq 0 ]]
+  order="$(grep -oE '^(inputtrace|mull-runner --workers) ' "${CALLS}" | tr -d '\n')"
+  [[ "${order}" == "inputtrace mull-runner --workers " ]]
+}
+
+# Covers: mutation-build-reuse R9
+@test "a planned program whose take fails is built, as one with no plan" {
+  KEEP_FIRST=1 PLANNED=program-key TAKE_FAILS=1 run mull_program core/test_a
+  [[ "${status}" -eq 0 ]]
+  grep -qx built <<<"${output}"
+  [[ "${output}" != *"not building"* ]]
+  grep -q '^make ' "${CALLS}"
+  : >"${CALLS}"
+  KEEP_FIRST=1 run mull_program core/test_a
+  grep -qx built <<<"${output}"
+  run grep -c ' take ' "${CALLS}"
+  [[ "${output}" -eq 0 ]]
+}
+
+# Covers: mutation-build-reuse R2, R8
+@test "a build records the units under the image, with as many jobs as Mull has workers" {
+  IMAGE=sha256:image9 run mull_program core/test_a
+  make_call="$(grep '^make ' "${CALLS}")"
+  [[ "${make_call}" == *" UNIT_RECORDS_IMAGE=sha256:image9 "* ]]
+  [[ "${make_call}" == "make -C /os -s -j 4 "* ]]
+  : >"${CALLS}"
+  NPROC=2 run mull_program core/test_a
+  [[ "$(grep '^make ' "${CALLS}")" == "make -C /os -s -j 2 "* ]]
 }
 
 # Covers: two-instances R27
@@ -935,6 +1007,110 @@ same_mull_key() {
   # shellcheck disable=SC1090
   source "${audit}"
   [[ "${MULL_PROGRAM}" == "${MULL_KEY}"* ]]
+}
+
+# Runs PLAN_BUILDS for the image image0, the compilers with and without a
+# plugin file and the pairs of programs and sources given, with fakes for make,
+# mull-runner and the Python of the store, which log their arguments to
+# $CALLS. The fake make prints its arguments, as the builds it describes. The
+# fake store keeps the keys and builds files it is given, and prints $PLAN_OUT
+# and fails when $PLAN_FAILS is set.
+plan_script() {
+  mkdir -p "${work}/venv"
+  export FAKE_WORK="${work}"
+  printf '%s\n' 'excludePaths: [tests]' >"${work}/repo/mull.yml"
+  cat >"${work}/bin/make" <<'FAKE'
+#!/bin/sh
+echo "make $*" >>"${CALLS}"
+echo "described $*"
+FAKE
+  printf '%s\n' '#!/bin/sh' 'echo "mull 18"' >"${work}/bin/mull-runner"
+  cat >"${work}/venv/python" <<'FAKE'
+#!/bin/sh
+echo "python $*" >>"${CALLS}"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --keys) cp "$2" "${FAKE_WORK}/keys" ;;
+    --builds) cp "$2" "${FAKE_WORK}/builds" ;;
+  esac
+  shift
+done
+[ -z "${PLAN_FAILS:-}" ] || exit 1
+printf '%s' "${PLAN_OUT:-}"
+FAKE
+  chmod +x "${work}/bin/make" "${work}/bin/mull-runner" "${work}/venv/python"
+  printf 'plugin' >"${work}/plugin"
+  # shellcheck disable=SC1090
+  (
+    cd "${work}/repo" && source "${audit}" \
+      && env PATH="${work}/bin:${PATH}" VENV="${work}/venv" \
+        sh -c "${PLAN_BUILDS}" sh image0 \
+        "clang-18 -fpass-plugin=${work}/plugin" "clang++-18" "$@"
+  )
+}
+
+# Covers: mutation-build-reuse R1, R6
+@test "the plan step writes each program's Mull key, as its build computes it" {
+  run plan_script core/test_a src/a.c udev/test_b src/b.cc \
+    core/test_c src/org.x/c.c,src/d.c
+  [[ "${status}" -eq 0 ]]
+  mkdir -p "${work}/old"
+  local cc="clang-18 -fpass-plugin=${work}/plugin" key
+  {
+    for pair in "core/test_a src/a.c ${cc}" "udev/test_b src/b.cc clang++-18" \
+      "core/test_c src/org.x/c.c,src/d.c ${cc}"; do
+      read -r program source compiler <<<"${pair}"
+      key="$(cd "${work}/repo" && PATH="${work}/bin:${PATH}" \
+        old_mull_key "${work}/old" "${source}" "${compiler}")"
+      echo "${program} ${key}"
+    done
+  } >"${work}/expected"
+  cmp "${work}/expected" "${work}/keys"
+}
+
+# Covers: mutation-build-reuse R1
+@test "the plan step describes the builds of each compiler's programs, then plans from them" {
+  run plan_script core/test_a src/a.c udev/test_b src/b.cc core/test_c src/c.c
+  [[ "${status}" -eq 0 ]]
+  mapfile -t calls <"${CALLS}"
+  [[ "${#calls[@]}" -eq 3 ]]
+  local plugin="clang-18 -fpass-plugin=${work}/plugin"
+  local common="make -C /os -s _print-test-builds TESTDIR="
+  [[ "${calls[0]}" == "${common}"*" TEST_OBJ=/os/build/obj/tests/mull PRUNE_BEFORE_BUILD= TEST_PROGRAMS=core/test_a core/test_c TEST_CC=${plugin} TEST_CXX=${plugin}" ]]
+  [[ "${calls[1]}" == "${common}"*" TEST_OBJ=/os/build/obj/tests/mull PRUNE_BEFORE_BUILD= TEST_PROGRAMS=udev/test_b TEST_CC=clang++-18 TEST_CXX=clang++-18" ]]
+  [[ "${calls[2]}" == "python -m tools.store --store /store plan --image image0 --root /os --keys "*" --builds "* ]]
+  [[ "$(grep -c '^described ' "${work}/builds")" -eq 2 ]]
+}
+
+# Covers: mutation-build-reuse R1
+@test "the plan step prints the store's plan and fails when it fails" {
+  PLAN_OUT=$'core/test_a key-a\ncore/test_b -\n' run plan_script core/test_a src/a.c
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == $'core/test_a key-a\ncore/test_b -' ]]
+  PLAN_FAILS=1 run plan_script core/test_a src/a.c
+  [[ "${status}" -ne 0 ]]
+}
+
+# Covers: mutation-build-reuse R1, R9
+@test "plan_builds fills planned from one step, timed as planning builds, and a program the plan leaves out is built" {
+  export PLAN_OUT=$'core/test_a key-a\ncore/test_b -\n'
+  audit_function plan_case core/test_a core/test_b core/test_c
+  [[ "${status}" -eq 0 ]]
+  grep -Eq "^${STAMP} start: planning builds$" <<<"${output}"
+  grep -Eq "^${STAMP} ok: planning builds \([0-9]+ s\)$" <<<"${output}"
+  [[ "${output}" == *$'\ncore/test_a key-a\ncore/test_b -\ncore/test_c -' ]]
+  run steps mutation
+  [[ "${#lines[@]}" -eq 1 ]]
+  [[ "${lines[0]}" == *" sh image0 clang-18 -fpass-plugin="*" clang++-18 -fpass-plugin="*" core/test_a src/test_a.c core/test_b src/test_b.c core/test_c src/test_c.c " ]]
+}
+
+# Covers: mutation-build-reuse R9
+@test "a failed plan step says so, and every program is built" {
+  export PLAN_FAILS=1 PLAN_OUT='core/test_a key-a'
+  audit_function plan_case core/test_a core/test_b
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"could not plan the builds; building every program"* ]]
+  [[ "${output}" == *$'\ncore/test_a -\ncore/test_b -' ]]
 }
 
 # A program's inputs are the paths its recording run used inside the checkout
