@@ -113,6 +113,7 @@ instance::step() {
       printf '%s' "${SPEED_OUT:-}"
       [ -z "${SPEED_FAILS:-}" ] || return 1 ;;
     make*-imports*) [ -z "${HELPER_IMPORTS_FAIL:-}" ] || return 1 ;;
+    make*_c-test-programs*) [ -z "${MAKE_PROGRAMS_FAIL:-}" ] || return 1 ;;
     vendor*) [ -z "${PRISTINE_FAILS:-}" ] || return 1 ;;
   esac
 }
@@ -1012,12 +1013,12 @@ old_mull_key() {
     | sha256sum | cut -d" " -f1
 }
 
-# Prints the same through MULL_KEY's functions, writing into the folder $1.
+# Prints the same through MULL_KEY's functions, whose text is in the variable
+# MULL_KEY_TEXT, writing into the folder $1. It does not source the audit,
+# which kcov's shell can't in `bash -c`, where BASH_SOURCE is unset.
 new_mull_key() {
   local work="$1" source="$2" cc="$3" plugin tools
-  # shellcheck disable=SC1090
-  source "${audit}"
-  eval "${MULL_KEY}"
+  eval "${MULL_KEY_TEXT}"
   plugin="$(mull_plugin "${cc}")"
   tools="$(mull_tools "${plugin}")"
   mull_key "${source}" "${work}" "${tools}"
@@ -1033,7 +1034,7 @@ same_mull_key() {
   chmod +x "${work}/bin/mull-runner"
   old="$(cd "${work}/repo" && PATH="${work}/bin:${PATH}" \
     bash -c "$(declare -f old_mull_key); old_mull_key \"\$@\"" _ "${work}/old" "$1" "$2")"
-  new="$(cd "${work}/repo" && PATH="${work}/bin:${PATH}" audit="${audit}" \
+  new="$(cd "${work}/repo" && PATH="${work}/bin:${PATH}" MULL_KEY_TEXT="${MULL_KEY}" \
     bash -c "$(declare -f new_mull_key); new_mull_key \"\$@\"" _ "${work}/new" "$1" "$2")"
   [[ "${old}" =~ ^[0-9a-f]{64}$ ]]
   [[ "${new}" == "${old}" ]]
@@ -1042,6 +1043,8 @@ same_mull_key() {
 
 # Covers: mutation-build-reuse R5, R6
 @test "mull_key prints the key the inline code printed, and writes the same config, for one source and joined ones" {
+  # shellcheck disable=SC1090
+  source "${audit}"
   printf 'plugin' >"${work}/plugin"
   same_mull_key src/org.x/a.c "clang-18 -fpass-plugin=${work}/plugin -g"
   same_mull_key build/obj/p/b.cc,build/obj/p/c.cc "clang++-18 -fpass-plugin=${work}/plugin"
@@ -1464,6 +1467,30 @@ src/a.c:1:1: cxx_add_to_sub" ]]
   [[ "${#lines[@]}" -eq 1 ]]
   [[ "${lines[0]}" == *" /os/build/obj/tests/gate udev-core/test_x udev-sys/test_y "* ]]
   [[ "${lines[0]}" != *"core/test_a"* ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "the programs are made again first, in a make step, since the store may have trimmed the entries the gate's links name" {
+  export LISTING=$'core/test_a src/a.c\nudev-core/test_x src/x.cc\nudev-sys/test_y -'
+
+  audit_function udev_tests_as_display
+
+  run grep -n -e '^step make' -e '^step display' "${LOG}"
+  [[ "${#lines[@]}" -eq 2 ]]
+  [[ "${lines[0]}" == *"step make -- make -s _c-test-programs PRUNE_BEFORE_BUILD= TEST_PROGRAMS=udev-core/test_x udev-sys/test_y " ]]
+  [[ "${lines[1]}" == *"step display -- "* ]]
+}
+
+# Covers: gui-toolchain Q3
+@test "when making the programs fails, the check fails and runs none" {
+  export LISTING=$'udev-core/test_x src/x.cc'
+  export MAKE_PROGRAMS_FAIL=1
+
+  audit_function udev_tests_as_display
+
+  [[ "${status}" -eq 1 ]]
+  run steps 'display'
+  [[ "${#lines[@]}" -eq 0 ]]
 }
 
 # Covers: gui-toolchain Q3

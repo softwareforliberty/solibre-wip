@@ -690,6 +690,12 @@ run_programs() {
     echo "no ${label} test program"
     return 1
   fi
+  # The links in the gate's folder may name store entries that a trim has
+  # removed since (the gate may have passed on an earlier run, and a trim
+  # keeps the entries used last), so make the programs again: that finds or
+  # rebuilds them and marks them used, leaving the folder's others alone.
+  instance::step make -- make -s _c-test-programs PRUNE_BEFORE_BUILD= \
+    "TEST_PROGRAMS=${programs[*]}" || return 1
   instance::step "${step_kind}" -- sh -c "${script}" sh "$(gate_folder)" \
     "${programs[@]}"
 }
