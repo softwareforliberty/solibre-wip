@@ -95,7 +95,8 @@ def parse_builds(data: bytes) -> list[ProgramBuild]:
     units: list[UnitCommand] = []
     for word in words:
         if word == "program":
-            name, units = _name(words), []
+            name = _name(words)
+            units = []
         elif word == "unit" and name is not None:
             units.append(_unit(words))
         elif word == "link" and name is not None and units:
