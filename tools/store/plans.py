@@ -2,10 +2,179 @@
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
-from tools.store import entries
-from tools.store.programs import PROGRAM_FILE, PROGRAMS, mark_used
+from tools.store import entries, unit_records
+from tools.store.errors import StoreError
+from tools.store.programs import PROGRAM_FILE, PROGRAMS, link_key, mark_used
+from tools.store.unit_records import UnitCommand
+
+_MALFORMED = "malformed build description"
+
+
+@dataclass(frozen=True)
+class ProgramBuild:
+    """The commands that build one program, as the Makefile prints them.
+
+    Attributes:
+        name: The program's name.
+        units: Each unit's key file and compile command.
+        link_argv: The link command, which names the units' key files.
+    """
+
+    name: str
+    units: list[UnitCommand]
+    link_argv: list[str]
+
+
+def _words(data: bytes) -> Iterator[str]:
+    """Split NUL-terminated words, which must be UTF-8 text."""
+    if data and not data.endswith(b"\0"):
+        raise StoreError(_MALFORMED)
+    try:
+        text = data.decode("utf-8", "surrogateescape")
+    except UnicodeDecodeError as err:
+        raise StoreError(_MALFORMED) from err
+    return iter(text.split("\0")[:-1])
+
+
+def _count(words: Iterator[str]) -> int:
+    word = next(words, "")
+    if not word.isascii() or not word.isdecimal():
+        raise StoreError(_MALFORMED)
+    return int(word)
+
+
+def _argv(words: Iterator[str]) -> list[str]:
+    """Read a count and that many words."""
+    count = _count(words)
+    argv = [word for _, word in zip(range(count), words, strict=False)]
+    if len(argv) != count or not argv:
+        raise StoreError(_MALFORMED)
+    return argv
+
+
+def parse_builds(data: bytes) -> list[ProgramBuild]:
+    """Read the build descriptions the Makefile prints.
+
+    Each program is the words ``program <name>``, ``unit <key file> <n> <n
+    words>`` for each unit, and ``link <n> <n words>``, each word ending in a
+    NUL.
+
+    Args:
+        data: The descriptions.
+
+    Returns:
+        One build for each program, in order.
+
+    Raises:
+        StoreError: If the descriptions are malformed.
+    """
+    words = _words(data)
+    builds: list[ProgramBuild] = []
+    name: str | None = None
+    units: list[UnitCommand] = []
+    for word in words:
+        if word == "program":
+            name = next(words, "")
+            units = []
+            if not name:
+                raise StoreError(_MALFORMED)
+        elif word == "unit" and name is not None:
+            key_file = next(words, "")
+            if not key_file:
+                raise StoreError(_MALFORMED)
+            units.append(UnitCommand(Path(key_file), tuple(_argv(words))))
+        elif word == "link" and name is not None and units:
+            builds.append(ProgramBuild(name, units, _argv(words)))
+            name = None
+        else:
+            raise StoreError(_MALFORMED)
+    if name is not None:
+        raise StoreError(_MALFORMED)
+    return builds
+
+
+def parse_keys(text: str) -> dict[str, str]:
+    """Read the keys file: lines of a program, a space and its key text.
+
+    Args:
+        text: The file's content.
+
+    Returns:
+        Each program's key text, which may be empty.
+    """
+    keys: dict[str, str] = {}
+    for line in text.splitlines():
+        name, _, key_text = line.partition(" ")
+        if name:
+            keys[name] = key_text
+    return keys
+
+
+def _reused_key(
+    store: Path,
+    root: Path,
+    image: str,
+    key_text: Sequence[str],
+    build: ProgramBuild,
+    values: unit_records.Values,
+) -> str | None:
+    """Return the program's key when everything it needs is in the store."""
+    object_keys: dict[Path, str] = {}
+    for unit in build.units:
+        found = unit_records.find(
+            store, unit, root, image, os.environ, key_text, values
+        )
+        if found.object_key is None:
+            return None
+        object_keys[unit.key_file] = found.object_key
+    linked = link_key(store, build.link_argv, object_keys)
+    if entries.find(store, PROGRAMS, linked.key) is None:
+        return None
+    for library in linked.libraries:
+        entries.use(store, library)
+    return linked.key
+
+
+def plan(
+    store: Path,
+    root: Path,
+    image: str,
+    keys: Mapping[str, str],
+    builds: Iterable[ProgramBuild],
+) -> list[tuple[str, str | None]]:
+    """Decide which programs the store can hand over as they were built.
+
+    A program is reused when every unit's record matches the tree and has an
+    object, and the program the link would make is in the store. The entries
+    read are marked used, and so are the libraries of a reused program. A
+    program whose lookup fails is not reused.
+
+    Args:
+        store: The store's folder.
+        root: The checkout's root.
+        image: The id of the image the builds run in.
+        keys: Each program's key text, which its objects' keys cover.
+        builds: The programs' build commands.
+
+    Returns:
+        Each program's name and the key of its program entry, or ``None``
+        when it must be built, in order.
+    """
+    values = unit_records.Values()
+    planned: list[tuple[str, str | None]] = []
+    for build in builds:
+        key_text = [keys[build.name]] if keys.get(build.name) else []
+        try:
+            key = _reused_key(store, root, image, key_text, build, values)
+        except (StoreError, OSError):
+            key = None
+        planned.append((build.name, key))
+    return planned
 
 
 def take(store: Path, program_key: str, exe: Path) -> bool:

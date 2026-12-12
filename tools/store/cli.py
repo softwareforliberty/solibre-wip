@@ -12,7 +12,7 @@ from tools.store import corpora, entries, seeds, trim
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
 from tools.store.marks import mark_used
-from tools.store.plans import take
+from tools.store.plans import parse_builds, parse_keys, plan, take
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
     pass_key,
@@ -67,6 +67,7 @@ _TRIM_USAGE = "usage: trim [--cap-gb <n>]"
 _SIZE_USAGE = "usage: size"
 _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
 _TAKE_USAGE = "usage: take --program-key <key> --exe <file>"
+_PLAN_USAGE = "usage: plan --image <id> --root <dir> --keys <file> --builds <file>"
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
 _COMPILE_USAGE = (
@@ -147,6 +148,31 @@ def _compile(store: Path, args: Sequence[str]) -> int:
             root=Path(roots[0]) if roots else None,
         )
     )
+
+
+def _read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as err:
+        raise StoreError(f"cannot read {path}") from err
+
+
+def _plan(store: Path, args: Sequence[str]) -> int:
+    names = frozenset({"--image", "--root", "--keys", "--builds"})
+    options, rest = _split(args, names, _PLAN_USAGE)
+    if rest:
+        raise StoreError(_PLAN_USAGE)
+    image, root = (
+        _one(options, "--image", _PLAN_USAGE),
+        _one(options, "--root", _PLAN_USAGE),
+    )
+    keys = Path(_one(options, "--keys", _PLAN_USAGE))
+    builds = Path(_one(options, "--builds", _PLAN_USAGE))
+    wanted = parse_builds(_read(builds))
+    key_text = parse_keys(_read(keys).decode("utf-8", "surrogateescape"))
+    for name, key in plan(store, Path(root), image, key_text, wanted):
+        print(name, key if key is not None else "-")
+    return 0
 
 
 def _take(store: Path, args: Sequence[str]) -> int:
@@ -509,6 +535,7 @@ _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "lock": _lock,
     "compile": _compile,
     "link": _link,
+    "plan": _plan,
     "take": _take,
     "build": _build,
     "notes": _notes,
