@@ -28,14 +28,26 @@ object (`tools/store/units.py`); the link then finds the program
   Makefile's test program rules where the step needs them, `tools/store`
   where reuse needs it, their tests under `tests/scripts/` and
   `tests/store/`, the README, `docs/README.md` and `GLOSSARY.md`.
+- A second entry point of the inputs recorder, a library module that
+  `tools/store` uses to trace a unit's preprocessing, with its tests in
+  `tests/inputtrace/`; the recorder's command line and output stay as
+  they are.
+- The gate's line rules for that boundary (`scripts/check`,
+  `scripts/check-lines.sh`, a breach patch and `check_lines.bats`): the
+  rule that only the audit runs the recorder gains one named allowance,
+  for that module's import in the store, and a new rule keeps the
+  recorder from importing the store. No rule is dropped or widened for
+  any other file.
+- A decision record (`docs/adr/`) and gate-speed-3's design, whose entry
+  points and boundary rules R15 amends.
 
 **Out of scope:**
 
 - The gate's builds of test programs, which keep their work folder and
   build as today.
-- The inputs recorder (gate-speed-3 R27, about 330 s of tracing an audit)
-  and the programs' own runs; a cheaper recorder stays an idea
-  (`.vibes/ideas/inputs-recorder-seccomp-tracer.md`).
+- The recorder's tracing of the programs' runs (gate-speed-3 R27, about
+  330 s an audit) and the programs' own runs; a cheaper recorder stays an
+  idea (`.vibes/ideas/inputs-recorder-seccomp-tracer.md`).
 - Mull's runs, the scorer, the pass key (gate-speed-3 R12) and the store's
   trim policy (gate-speed-3 R33, R34).
 
@@ -139,7 +151,10 @@ object (`tools/store/units.py`); the link then finds the program
   `Now: mutation-build-reuse R1.`, its Interfaces bullet on
   `scripts/audit` has its `Now:` line become
   `Now: audit-unknown-inputs R1, R5; mutation-build-reuse R13.`, and
-  gate-speed-3 gains one change log row for both.
+  gate-speed-3 gains one change log row for both. gate-speed-3's design
+  names the recorder's library entry point in its Inputs recorder entry
+  points and its `inputs-entry` boundary rule, with a change log row.
+  `docs/README.md`'s Decisions list gains this task's decision record.
 
 ## Interfaces
 
@@ -216,6 +231,18 @@ took 2,242 s with 13 programs of unknown inputs mutated.
 - The user's decision (Q5, 2026-12-12): the targets are Q1's 1,400 s for
   the check and Q2's 800 s for the reused programs. Not chosen: other
   targets; a tighter one needs the cheaper recorder, out of scope.
+- The user's decision (2026-12-12): the first audit after an image change,
+  or after editing a header that many units include, builds slower than
+  today, once, and the user accepts that. Each distinct unit it
+  rebuilds has its preprocessing traced once to make a record (ADR 0012).
+  For an image change, the estimate is about 1,500 s of traced
+  preprocessing, or about 400 s of wall time with the build's four
+  parallel jobs, against today's ~1,100 s of building on every audit. The
+  estimate assumes about four programs a kind and the recorder's worst
+  measured slowdown, 5.4 times, and is measured at the finish. Not chosen:
+  building the seccomp-filtered recorder first (an idea, out of scope); not tracing
+  on a mass miss, which would leave such units unrecorded and so built on
+  every audit.
 
 ## Open questions
 
@@ -225,3 +252,6 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-12 | Scope, R15 | Scope gains the recorder's library entry point, the gate's line rules for it, a decision record and gate-speed-3's design; R15 amends gate-speed-3's design and adds the record to `docs/README.md`'s Decisions | architecture-reviewer 1, 2 and project-docs-reviewer 1, 2 (design-1): the design traces units' preprocessing with the recorder |
+| 2026-12-12 | Assumptions | New assumption: the first audit after an image change, or after a widely included header changes, builds slower once (estimated ~1,500 s traced, ~400 s wall with four jobs) | architecture-reviewer 2 (design-2): so the user can accept the once-per-image cost or ask for the cheaper recorder first |
+| 2026-12-12 | Assumptions | The once-per-image cost is now the user's decision, accepted | The user accepted it |

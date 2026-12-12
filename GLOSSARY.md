@@ -121,7 +121,7 @@ _Avoid:_ home directory
 **Store:**
 The Docker volume `softwareforliberty-solibre-os-store`, shared by every checkout, holding
 each built thing once under its key: objects and programs, native and
-target builds, and pass records. An entry is written once and never
+target builds, unit records, and pass records. An entry is written once and never
 changed; trimming removes the least recently used when the store is over
 its cap, never a pass record, and a pass record goes once unused for 14
 days. It also holds every other thing checkouts share, which are not
@@ -129,6 +129,17 @@ entries: the vendor folders, the seed trees, the amd64 root filesystems
 `amd64/<h>/`, the fuzz corpora `fuzz-corpus/<harness>/` and clang-tidy's
 cache, `tidy-cache/`. It is the shared instance's volume.
 _Avoid:_ cache, object cache, ccache
+
+**Unit record:**
+A store entry of the `units` kind that finds a test unit's object without
+preprocessing the unit: the paths inside the checkout that a traced `-E`
+run of the unit read or looked for, and a digest of what they held, keyed on
+the compile command, the image and the preprocessor's environment
+(ADR 0012). Beside each, a unit object record names the object the unit
+gives with one program's Mull key text. Both are trimmed like objects,
+least recently used first, not kept as pass records are. The audit's
+mutation check uses them.
+_Avoid:_ manifest, direct mode
 
 **Target build:**
 One vendor package built for Solibre, such as the kernel, musl or libc++,
