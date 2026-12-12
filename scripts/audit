@@ -807,7 +807,7 @@ plan_step() {
 # added to RESULTS in the programs' order.
 mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
-  local scorer reused=0 unknowns=() image
+  local scorer reused=0 built=0 unknowns=() image
   local -A planned=()
   listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
@@ -835,6 +835,10 @@ mutate_c_programs() {
       "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
   done
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
+  # How many programs were built, the others being reused builds
+  # (mutation-build-reuse R13).
+  printf 'built %d of %d programs, the rest unchanged since they were built\n' \
+    "${built}" "${#programs[@]}" >>"${RESULTS}"
   # Which programs' inputs are unknown, and why (audit-unknown-inputs R1).
   ((${#unknowns[@]} == 0)) || printf '%s\n' "${unknowns[@]}" >>"${RESULTS}"
   printf 'inputs unknown for %d of %d programs\n' \
@@ -848,7 +852,8 @@ mutate_c_programs() {
 # Mutation-tests one C test program in a mutation step and scores it in a
 # scorer step, appending its result lines to RESULTS; a program unchanged since
 # it passed keeps the result lines it had then, unscored, and counts in the
-# caller's `reused`.
+# caller's `reused`; a program whose step built it, even when that failed,
+# counts in the caller's `built`.
 # Arguments:
 #   The program, its source and the scorer's hash.
 mutate_program() {
@@ -860,8 +865,9 @@ mutate_program() {
     "${MULL_PROGRAM}" sh "${program}" "${source}" "${compiler}" \
     "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
     "$3" "${image}" "${planned[${program}]:--}")" || step_status=$?
-  # The step's first line says whether it built the program or reused a build
-  # (mutation-build-reuse R12).
+  # The step's first line says whether it built the program or reused a build,
+  # and a failed build counts as built (mutation-build-reuse R13).
+  [[ "${out%%$'\n'*}" != built ]] || built=$((built + 1))
   if [[ "${out}" == *$'\n'* ]]; then
     out="${out#*$'\n'}"
   else

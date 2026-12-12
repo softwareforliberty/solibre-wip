@@ -76,15 +76,14 @@ instance::step() {
       program="$(sed 's/.* sh \([^ ]*\) .*/\1/' <<<"${words}")"
       echo "start ${program}" >>"${MULL_RUNS:-/dev/null}"
       echo "end ${program}" >>"${MULL_RUNS:-/dev/null}"
+      # The first line, built or reused, comes before the step can fail
+      # (mutation-build-reuse R12, R13).
+      case "${words}" in *" - ") echo built ;; *) echo reused ;; esac
       case "${words}" in *" ${FAILING_PROGRAM:-no-program} "*) return 1 ;; esac
       # UNKNOWN lists "<program> <reason>" a line: the program's recorder could
       # not learn its inputs, and its step says so after its key, as the real
       # step does (audit-unknown-inputs R1).
       unknown="$(grep "^${program} " <<<"${UNKNOWN:-}" | cut -d' ' -f2- || true)"
-      # The first line says how the program was got: reused when the plan gave
-      # a key (the last word is not `-`), built otherwise
-      # (mutation-build-reuse R12).
-      case "${words}" in *" - ") echo built ;; *) echo reused ;; esac
       if [[ -n "${unknown}" ]]; then
         printf 'key -\nunknown %s\n' "${unknown}"
         case "${words}" in *" ${FAILING_AFTER:-no-program} "*) return 1 ;; esac
@@ -402,6 +401,7 @@ gate_step_is_skipped() {
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_b
+built 2 of 2 programs, the rest unchanged since they were built
 inputs unknown for 0 of 2 programs
 reused 0 of 2 programs, unchanged since they passed" ]]
 }
@@ -416,6 +416,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_b
 result for core/test_c
+built 3 of 3 programs, the rest unchanged since they were built
 inputs unknown for 0 of 3 programs
 reused 0 of 3 programs, unchanged since they passed" ]]
   run grep -E -e '^empty mutants' -e '^step (mutation|scorer)' "${LOG}"
@@ -452,6 +453,7 @@ reused 0 of 3 programs, unchanged since they passed" ]]
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_c
+built 3 of 3 programs, the rest unchanged since they were built
 inputs unknown for 0 of 3 programs
 reused 0 of 3 programs, unchanged since they passed" ]]
 }
@@ -464,6 +466,7 @@ reused 0 of 3 programs, unchanged since they passed" ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_b
 unused exclusion: src/z.c:1:1: m
+built 2 of 2 programs, the rest unchanged since they were built
 inputs unknown for 0 of 2 programs
 reused 0 of 2 programs, unchanged since they passed" ]]
 }
@@ -473,6 +476,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
   audit_function c_mutation_tests
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
+built 1 of 1 programs, the rest unchanged since they were built
 inputs unknown for 0 of 1 programs
 reused 0 of 1 programs, unchanged since they passed" ]]
 }
@@ -486,6 +490,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
   [[ "$(<"${results}")" == "core/test_a: 100.0% of 3 mutants
 src/x.c:1:1: m
 result for core/test_b
+built 2 of 2 programs, the rest unchanged since they were built
 inputs unknown for 0 of 2 programs
 reused 1 of 2 programs, unchanged since they passed" ]]
   [[ "${output}" == *"not mutating core/test_a: unchanged since it passed"* ]]
@@ -510,10 +515,48 @@ reused 1 of 2 programs, unchanged since they passed" ]]
   export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
-  run tail -n 3 "${results}"
+  run tail -n 4 "${results}"
   [[ "${lines[0]}" == "unused exclusion: src/z.c:1:1: m" ]]
   local expected="reused 1 of 2 programs, unchanged since they passed"
-  [[ "${lines[2]}" == "${expected}" ]]
+  [[ "${lines[3]}" == "${expected}" ]]
+}
+
+# Covers: mutation-build-reuse R13
+@test "the built count comes after the equivalent-mutant lines and right before the unknown-inputs lines, whatever else the check prints" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
+  export UNKNOWN='core/test_c recorder status 1' PLAN_OUT=$'core/test_a key-a\n'
+  export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  run tail -n 5 "${results}"
+  [[ "${lines[0]}" == "unused exclusion: src/z.c:1:1: m" ]]
+  [[ "${lines[1]}" == "built 2 of 3 programs, the rest unchanged since they were built" ]]
+  [[ "${lines[2]}" == "inputs unknown: core/test_c: recorder status 1" ]]
+  [[ "${lines[3]}" == "inputs unknown for 1 of 3 programs" ]]
+  [[ "${lines[4]}" == "reused 0 of 3 programs, unchanged since they passed" ]]
+}
+
+# Covers: mutation-build-reuse R13
+@test "the built count includes the programs whose build failed, and is 0 when every build is reused" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export PLAN_OUT=$'core/test_a key-a\n' FAILING_PROGRAM=core/test_b
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 1 ]]
+  grep -qx 'built 1 of 2 programs, the rest unchanged since they were built' "${results}"
+  export PLAN_OUT=$'core/test_a key-a\ncore/test_b key-b\n'
+  unset FAILING_PROGRAM
+  : >"${results}"
+  audit_function c_mutation_tests
+  grep -qx 'built 0 of 2 programs, the rest unchanged since they were built' "${results}"
+}
+
+# Covers: mutation-build-reuse R9, R13
+@test "when the plan fails every program is built, and the built count says so" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export PLAN_FAILS=1
+  audit_function c_mutation_tests
+  [[ "${status}" -eq 0 ]]
+  grep -qx 'built 2 of 2 programs, the rest unchanged since they were built' "${results}"
 }
 
 # Covers: audit-unknown-inputs R1
@@ -525,6 +568,7 @@ reused 1 of 2 programs, unchanged since they passed" ]]
   [[ "$(<"${results}")" == "result for sys/test_a
 result for core/test_b
 result for udev-device/test_device
+built 3 of 3 programs, the rest unchanged since they were built
 inputs unknown: sys/test_a: cannot trace process
 inputs unknown: udev-device/test_device: cannot trace process
 inputs unknown for 2 of 3 programs
@@ -539,6 +583,7 @@ failing_after_recording_keeps_line() {
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_b
+built 2 of 2 programs, the rest unchanged since they were built
 inputs unknown: core/test_a: timed out
 inputs unknown for 1 of 2 programs
 reused 0 of 2 programs, unchanged since they passed" ]]
@@ -560,7 +605,8 @@ reused 0 of 2 programs, unchanged since they passed" ]]
   export UNKNOWN='core/test_a timed out' FAILING_PROGRAM=core/test_a
   audit_function c_mutation_tests
   [[ "${status}" -eq 1 ]]
-  [[ "$(<"${results}")" == "inputs unknown for 0 of 1 programs
+  [[ "$(<"${results}")" == "built 1 of 1 programs, the rest unchanged since they were built
+inputs unknown for 0 of 1 programs
 reused 0 of 1 programs, unchanged since they passed" ]]
 }
 
@@ -1954,6 +2000,7 @@ open command" ]]
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_c
+built 2 of 2 programs, the rest unchanged since they were built
 inputs unknown for 0 of 2 programs
 reused 0 of 2 programs, unchanged since they passed" ]]
 }
