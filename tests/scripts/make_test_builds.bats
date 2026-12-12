@@ -144,6 +144,17 @@ compile_options() {
   done < <(compile_options)
 }
 
+@test "a program of many units is described, though its units' commands are over a shell's limit on one argument" {
+  # A shell command is one argument of at most 131072 bytes, and this program's
+  # units have more words than that together.
+  run_make _print-test-builds TEST_PROGRAMS=desktop-render/test_desktop_views \
+    -o build/obj/stamps/libcxx-native -o build/obj/stamps/freetype-native \
+    -o build/obj/stamps/harfbuzz-native -o build/obj/stamps/libunibreak-native \
+    -o build/obj/stamps/sheenbidi-native >"${work}/descriptions"
+
+  [[ "$(described_lines "${work}/descriptions" | wc -l)" -gt 20 ]]
+}
+
 @test "the record options leave the compile command after the -- as it was" {
   assert_descriptions_match_the_build core/test_path UNIT_RECORDS_IMAGE=sha256:abc
 }

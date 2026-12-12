@@ -1121,12 +1121,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The commands that build the programs in TEST_PROGRAMS, for the audit's
     # plan: for each, the words `program <name>`, `unit <key file> <n> <n
     # words>` for each unit and `link <n> <n words>`, each word ending in a
-    # NUL. The shell splits and unquotes each command as a recipe's does.
+    # NUL. The shell splits and unquotes each command as a recipe's does. Each
+    # unit and the link is a recipe line of its own, since a program of many
+    # units has more words than a shell command may hold (131072 bytes).
     define print_test_unit
-    set -- $(call test_unit_command,$(1),$(call unit_source,$(patsubst $(TEST_OBJ)/%.key,%,$(2))),$(2)); printf '%s\0' unit '$(2)' "$$#" "$$@";
+    @set -- $(call test_unit_command,$(1),$(call unit_source,$(patsubst $(TEST_OBJ)/%.key,%,$(2))),$(2)); printf '%s\0' unit '$(2)' "$$#" "$$@"
+
     endef
     define print_test_build
-    @printf '%s\0' program '$(1)'; $(foreach s,$(call test_sources,$(1)),$(call print_test_unit,$(call test_kind,$(1)),$(call unit_key,$(call test_kind,$(1)),$(s)))) set -- $(call test_program_link,$(1)); printf '%s\0' link "$$#" "$$@"
+    @printf '%s\0' program '$(1)'
+
+    $(foreach s,$(call test_sources,$(1)),$(call print_test_unit,$(call test_kind,$(1)),$(call unit_key,$(call test_kind,$(1)),$(s))))
+    @set -- $(call test_program_link,$(1)); printf '%s\0' link "$$#" "$$@"
 
     endef
     .PHONY: _print-test-builds

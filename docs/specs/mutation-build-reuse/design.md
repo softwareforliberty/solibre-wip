@@ -166,9 +166,10 @@ recently used first, as it does objects.
     `TEST_PROGRAMS` need: `_references`, the protogen headers and the
     `test_deps` of their kinds (R7). It marks the native builds' stamps
     used with `$(mark_stamps_used)`, as `_c-test-programs` does (R10).
-    It then prints, for each program, one
-    `printf '%s\0'` of the words `program <name>`, `unit <key file> <n>
-    <n words>` for each unit, and `link <n> <n words>`. The shell splits
+    It then prints, for each program, the words `program <name>`, `unit
+    <key file> <n> <n words>` for each unit, and `link <n> <n words>`,
+    each in a `printf '%s\0'` in a recipe line of its own (a program's
+    units have more words than one shell command holds). The shell splits
     and unquotes them as the rules' recipes do.
 - **Entry points:** the goals `_c-test-programs` and `_print-test-builds`.
 
@@ -430,3 +431,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | 2026-12-12 | Store programs | `link_key` returns a `LinkKey` (the key and the library entries' keys) and takes the link's `archive` and `key_text` | Batch 3: `plan` must mark the libraries `link_key` resolved (R10), and `link_program` passes both |
 | 2026-12-12 | Unit records, Store compile | A record's `inputs` keep the paths as the compiler named them, and `record_object` follows only a `record` that was new | bug-reviewer 1, 2 (rebuild-1): resolved paths hid a moved link; a record another writer published first may hold another tree's digest |
 | 2026-12-12 | Audit | `PLAN_BUILDS` takes `MULL_CC` and `MULL_CXX` after the image id; `MULL_PROGRAM`'s reuse branch relies on the plan step's make having made the reference images | architecture-reviewer 1, 4 and spec-reviewer 4 (rebuild-1): the step needs both compilers for the keys and the makes, and the design gave its interface wrong |
+| 2026-12-12 | Test program rules | `_print-test-builds` prints each program's name, each unit and its link in a recipe line of its own, not the program in one | The first audit: a program's one line was over 131072 bytes, which a shell cannot take, so the plan step failed and every program was built |
