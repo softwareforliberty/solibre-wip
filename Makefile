@@ -262,6 +262,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     INIT_BUNDLE   := org.solibre.init
     INIT_SRC_DIR  := $(call src_dir,$(INIT_BUNDLE))
     INIT_COMMAND  := init
+    INIT_FILES    := $(INIT_COMMAND):0755 manifest.kdl:0644
     MAIN_PARTNAME := solibre-main
     BOOT_PARTNAME := solibre-boot
 
@@ -1604,6 +1605,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     $(BUILD_INIT)/init: $(OBJ)/stamps/init-edition
 	$(NO_COMMAND)
 
+    # The init's program in its bundle folder, where the edition table reads it
+    # with the manifest the rule for every bundle's copies (R34).
+    $(BUNDLES)/$(INIT_BUNDLE)/$(INIT_COMMAND): $(BUILD_INIT)/init
+	mkdir -p $(dir $@)
+	cp $< $@.new
+	$(INSTALL_NEW)
+
     $(OBJ)/stamps/init-edition: $(EDITION_INIT_KEY) $(if $(wildcard $(BUILD_INIT)/init),,FORCE)
 	cp -L $(BUILD_INIT)/programs/init $(BUILD_INIT)/init.new
 	$(call INSTALL_TO,$(BUILD_INIT)/init) && touch $@
@@ -2247,7 +2255,8 @@ $(1): $(2) $(3)
 
     include $(LIBCXX_SRC_DIR)/build.mk
     $(LIBCXX_BUNDLE)_ABI_MAJOR := $(LIBCXX_ABI_MAJOR)
-    $(LIBCXX_BUNDLE)_FILES     := $(call library_files,LIBCXX)
+    LIBCXX_FILES               := $(call library_files,LIBCXX)
+    $(LIBCXX_BUNDLE)_FILES     := $(LIBCXX_FILES)
     LIBCXX_DIGEST := $(DIGESTS)/libcxx
     $(LIBCXX_BUNDLE)_DIGEST := $(LIBCXX_DIGEST)
     LIBCXX_OUTPUTS := $(call bundle_inputs,$(LIBCXX_BUNDLE),$(LIBCXX_LIB))
@@ -2810,7 +2819,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $$($(1)_BUNDLE)_ABI_MAJOR := $$($(1)_ABI_MAJOR)
     $$($(1)_BUNDLE)_PREFIX    := $$($(1)_PREFIX)
     $$($(1)_BUNDLE)_DIGEST    := $$(DIGESTS)/$$($(1)_NAME)
-    $$($(1)_BUNDLE)_FILES     := $$(call library_files,$(1))
+    $(1)_FILES                := $$(call library_files,$(1))
+    $$($(1)_BUNDLE)_FILES     := $$($(1)_FILES)
 
     $$(SETTINGS)/$$($(1)_NAME): FORCE | $$(SETTINGS)
 	$$(file >$$@.new,$$(subst $$(CURDIR)/,,$$($(1)_SETTINGS)))
@@ -4241,73 +4251,56 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # so the same inputs give the same image (R14).
     EDITION_STAGE := $(OBJ)/edition
     EDITION_IMG   := $(OBJ)/editions/$(EDITION).img
-    INIT_DIR      := $(call edition_relative,$(call command_bundle,$(INIT_BUNDLE)))
-    INIT_STAGE    := $(EDITION_STAGE)/$(INIT_DIR)
-    MUSL_DIR      := $(call edition_relative,\
-        $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
-    BASH_DIR      := $(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
-    TOYBOX_DIR    := $(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
-    SANDBOX_DIR   := $(call edition_relative,$(call command_bundle,$(SANDBOX_BUNDLE)))
-    GUICHECK_DIR  := $(call edition_relative,$(call command_bundle,$(GUICHECK_BUNDLE)))
-    DISPLAY_DIR   := $(call edition_relative,$(subst {bundle},$(DISPLAY_BUNDLE),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
-    MUSL_STAGE    := $(EDITION_STAGE)/$(MUSL_DIR)
-    BASH_STAGE    := $(EDITION_STAGE)/$(BASH_DIR)
-    TOYBOX_STAGE  := $(EDITION_STAGE)/$(TOYBOX_DIR)
-    SANDBOX_STAGE := $(EDITION_STAGE)/$(SANDBOX_DIR)
-    GUICHECK_STAGE := $(EDITION_STAGE)/$(GUICHECK_DIR)
-    DISPLAY_STAGE := $(EDITION_STAGE)/$(DISPLAY_DIR)
-    DESKTOP_DIR   := $(call edition_relative,$(subst {bundle},$(DESKTOP_BUNDLE),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
-    DESKTOP_STAGE := $(EDITION_STAGE)/$(DESKTOP_DIR)
-    CONFIG_BUNDLE_DIR := $(call edition_relative,$(subst {bundle},$(CONFIG_BUNDLE),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
-    CONFIG_STAGE  := $(EDITION_STAGE)/$(CONFIG_BUNDLE_DIR)
-    DEMO_APP_DIR  := $(call edition_relative,$(subst {app-name},$(DEMO_COMMAND),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
-    DEMO_STAGE    := $(EDITION_STAGE)/$(DEMO_APP_DIR)
-    FILES_APP_DIR := $(call edition_relative,$(subst {app-name},$(FILES_COMMAND),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
-    FILES_STAGE   := $(EDITION_STAGE)/$(FILES_APP_DIR)
-    TEXT_EDITOR_APP_DIR := $(call edition_relative,$(subst {app-name},$(TEXT_EDITOR_COMMAND),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
-    TEXT_EDITOR_STAGE := $(EDITION_STAGE)/$(TEXT_EDITOR_APP_DIR)
-    SYSTEM_SETTINGS_APP_DIR := $(call edition_relative,$(subst {app-name},$(SYSTEM_SETTINGS_COMMAND),\
-        $(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT)))
-    SYSTEM_SETTINGS_STAGE := $(EDITION_STAGE)/$(SYSTEM_SETTINGS_APP_DIR)
-
-    # What the image is built from, on one line (checkmake loses a rule whose
-    # prerequisites continue on another).
-    EDITION_INPUTS = $(BUILD_INIT)/init $(INIT_SRC_DIR)/manifest.kdl $(PATHS_MK) \
-        $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_FILES)) \
-        $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_FILES)) \
-        $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS) \
-        $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES)) \
-        $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES))) \
-        $(call bundle_inputs,$(GUICHECK_BUNDLE),$(GUICHECK_FILES)) \
-        $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES)) \
-        $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) \
-        $(call bundle_inputs,$(DEMO_BUNDLE),$(DEMO_FILES)) \
-        $(call bundle_inputs,$(DESKTOP_BUNDLE),$(DESKTOP_FILES)) \
-        $(call bundle_inputs,$(FILES_BUNDLE),$(FILES_FILES)) \
-        $(call bundle_inputs,$(TEXT_EDITOR_BUNDLE),$(TEXT_EDITOR_FILES)) \
-        $(call bundle_inputs,$(SYSTEM_SETTINGS_BUNDLE),$(SYSTEM_SETTINGS_FILES)) \
-        $(FONT_DIGESTS) $(FONT_MANIFESTS) $(DIGESTS)/xkb-data
-
     EROFS_ARGS    := --quiet -zlz4hc --all-root -T 0 \
         -U 00000000-0000-0000-0000-000000000000
 
-    # The library bundles the GUI tools need, each staged at its place in the
-    # hierarchy from its list of files, libinput's quirks among them. One recipe
-    # line each, so a failed copy stops the build.
+    # The edition table: a word <kind>:<P> for each bundle the edition holds,
+    # in the order they are staged. The kind is the folder of the hierarchy the
+    # bundle installs under, which the gate compares with the kind map's (R31).
+    # <P> keys the bundle's <P>_BUNDLE and its image file list <P>_FILES (an
+    # app's folder is named by <P>_COMMAND); a font's is <P>_FONT_BUNDLE and its
+    # list is made from the fragment's (R34).
+    EDITION_BUNDLES := commands:INIT commands:BASH commands:TOYBOX
+    EDITION_BUNDLES += commands:SANDBOX commands:GUICHECK
+    EDITION_BUNDLES += libraries:MUSL libraries:LIBCXX libraries:UDEV
+    EDITION_BUNDLES += libraries:TOOLKIT libraries:FREETYPE libraries:HARFBUZZ
+    EDITION_BUNDLES += libraries:LIBEVDEV libraries:XKBCOMMON libraries:MTDEV
+    EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK
+    EDITION_BUNDLES += libraries:SHEENBIDI
+    EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
+    EDITION_BUNDLES += applications:DEMO applications:FILES
+    EDITION_BUNDLES += applications:TEXT_EDITOR applications:SYSTEM_SETTINGS
+    EDITION_BUNDLES += fonts:INTER fonts:NOTOSANS fonts:EMOJI fonts:MONO
+    edition_kind = $(word 1,$(subst :, ,$(1)))
+    edition_id   = $(word 2,$(subst :, ,$(1)))
+
+    # What the image is built from: the files of every bundle of the table, the
+    # fonts' digests and manifests in place of their files, and the generated
+    # paths. The fonts' lists name files no rule makes alone.
+    edition_inputs = $(if $(filter fonts,$(call edition_kind,$(1))),\
+        $(DIGESTS)/font-$($(call edition_id,$(1))_FONT_BUNDLE) \
+        $(BUNDLES)/$($(call edition_id,$(1))_FONT_BUNDLE)/manifest.kdl,\
+        $(call bundle_inputs,$($(call edition_id,$(1))_BUNDLE),\
+        $($(call edition_id,$(1))_FILES)))
+    EDITION_INPUTS = $(PATHS_MK) $(TOYBOX_APPLETS) $(DIGESTS)/xkb-data \
+        $(foreach w,$(EDITION_BUNDLES),$(call edition_inputs,$(w)))
+
+    # Each bundle is staged at its place in the hierarchy from its list of
+    # files, libinput's quirks among them. One recipe line each, so a failed
+    # copy stops the build. stage_<kind> <P>
     define NL
 
 
     endef
-    GUI_LIBRARY_BUNDLES := $(LIBCXX_BUNDLE) $(UDEV_BUNDLE) $(TOOLKIT_BUNDLE) \
-        $(foreach id,$(LIBRARIES),$($(id)_BUNDLE))
-    stage_library = $(call stage_bundle,$(EDITION_STAGE)/$(call edition_relative,\
-        $(call library_bundle,$(1),$($(1)_ABI_MAJOR))),$(1),$($(1)_FILES))
+    edition_folder_commands = $(call command_bundle,$($(1)_BUNDLE))
+    edition_folder_libraries = $(call library_bundle,$($(1)_BUNDLE),$($($(1)_BUNDLE)_ABI_MAJOR))
+    edition_folder_services = $(subst {bundle},$($(1)_BUNDLE),$(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT))
+    edition_folder_applications = $(subst {app-name},$($(1)_COMMAND),$(SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS_APP_NAME_APP_FMT))
+    stage_edition_bundle = $(call stage_bundle,$(EDITION_STAGE)/$(call edition_relative,$(call edition_folder_$(1),$(2))),$($(2)_BUNDLE),$($(2)_FILES))
+    stage_commands = $(call stage_edition_bundle,commands,$(1))
+    stage_libraries = $(call stage_edition_bundle,libraries,$(1))
+    stage_services = $(call stage_edition_bundle,services,$(1))
+    stage_applications = $(call stage_edition_bundle,applications,$(1))
     # The fonts: each bundle's list is its font files, as the fragment lists them
     # (so a name with brackets is quoted), and its manifest. The keymap data is
     # synced into the xkbcommon bundle's xkb folder with the modes of the image.
@@ -4317,37 +4310,21 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     font_list  = $(foreach w,$($(1)_FONT_FILES),$(call font_name,$(w)):0644) manifest.kdl:0644
     font_stage = $(EDITION_STAGE)/$(call font_bundle,$($(1)_FONT_BUNDLE))
     stage_font = $(call stage_bundle,$(call font_stage,$(1)),$($(1)_FONT_BUNDLE),$(call font_list,$(1)))
+    stage_fonts = install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR) && $(call stage_font,$(1))
+    MUSL_STAGE   := $(EDITION_STAGE)/$(call edition_relative,\
+        $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR)))
+    TOYBOX_STAGE := $(EDITION_STAGE)/$(call edition_relative,\
+        $(call command_bundle,$(TOYBOX_BUNDLE)))
     XKB_BUNDLE := $(call library_bundle,$(XKBCOMMON_BUNDLE),$(XKBCOMMON_ABI_MAJOR))
     XKB_DIR    := $(call edition_relative,$(XKB_BUNDLE))
     XKB_STAGE  := $(EDITION_STAGE)/$(XKB_DIR)/xkb
 
-    define STAGE_GUI :=
-$(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
-$(call stage_bundle,$(GUICHECK_STAGE),$(GUICHECK_BUNDLE),$(GUICHECK_FILES))
-$(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
-$(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
-$(call stage_bundle,$(DEMO_STAGE),$(DEMO_BUNDLE),$(DEMO_FILES))
-$(call stage_bundle,$(DESKTOP_STAGE),$(DESKTOP_BUNDLE),$(DESKTOP_FILES))
-$(call stage_bundle,$(FILES_STAGE),$(FILES_BUNDLE),$(FILES_FILES))
-$(call stage_bundle,$(TEXT_EDITOR_STAGE),$(TEXT_EDITOR_BUNDLE),$(TEXT_EDITOR_FILES))
-$(call stage_bundle,$(SYSTEM_SETTINGS_STAGE),$(SYSTEM_SETTINGS_BUNDLE),$(SYSTEM_SETTINGS_FILES))
-install -d -m 0755 $(EDITION_STAGE)/$(FONT_DIR)
-$(foreach f,$(FONT_BUNDLES),$(call stage_font,$(f))$(NL))
-rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
-    endef
-
     define STAGE_EDITION :=
 rm -rf $(EDITION_STAGE)
-install -d -m 0755 $(INIT_STAGE)
-install -m 0755 $(BUILD_INIT)/init $(INIT_STAGE)/$(INIT_COMMAND)
-install -m 0644 $(INIT_SRC_DIR)/manifest.kdl $(INIT_STAGE)/
-$(call stage_bundle,$(MUSL_STAGE),$(MUSL_BUNDLE),$(MUSL_FILES))
+$(foreach w,$(EDITION_BUNDLES),$(call stage_$(call edition_kind,$(w)),$(call edition_id,$(w)))$(NL))
 ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
-$(call stage_bundle,$(BASH_STAGE),$(BASH_BUNDLE),$(BASH_FILES))
-$(call stage_bundle,$(TOYBOX_STAGE),$(TOYBOX_BUNDLE),$(TOYBOX_FILES))
-$(call stage_bundle,$(SANDBOX_STAGE),$(SANDBOX_BUNDLE),$(SANDBOX_FILES))
 while read -r applet; do ln -s toybox $(TOYBOX_STAGE)/$$applet; done <$(TOYBOX_APPLETS)
-$(STAGE_GUI)
+rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)

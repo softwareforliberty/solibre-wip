@@ -19,7 +19,11 @@ from tools.mutationscope import (
 
 A, M, D = Status.ADDED, Status.MODIFIED, Status.DELETED
 
-BUNDLES = ("org.solibre.init", "org.solibre.display", "org.solibre.files")
+BUNDLES = (
+    "src/org.solibre.init",
+    "src/org.solibre.display",
+    "src/org.solibre.files",
+)
 PATH = "tests/org.solibre.init/core/test_path.c"
 PATH_SUBJECT = "src/org.solibre.init/core/path.c"
 TIME = ProgramInputs(
@@ -52,13 +56,14 @@ def reached(
     header_lists: Mapping[str, Sequence[str]] | None = None,
     every: Sequence[str] = (),
     described: Sequence[str] = (),
+    bundles: Sequence[str] = BUNDLES,
 ) -> list[str]:
     return changed_programs(
         [Change(status, path) for status, path in changes],
         programs,
         generated,
         decoded or {},
-        BUNDLES,
+        bundles,
         header_lists,
         every,
         described,
@@ -219,6 +224,29 @@ def test_these_files_in_a_bundle_folder_are_not_data() -> None:
         "src/org.solibre.init/docs/guide.txt",
     ):
         assert reached([(M, path)], header_lists={}) == [], path
+
+
+def test_a_bundle_folder_is_whatever_folder_the_bundles_are_given() -> None:
+    program = ProgramInputs(
+        "init/test_i",
+        "tests/org.solibre.init/test_i.c",
+        ("tests/org.solibre.init/test_i.c",),
+        (),
+    )
+
+    assert reached(
+        [(M, "src/commands/org.solibre.init/etc/a.conf")],
+        [program],
+        bundles=("src/commands/org.solibre.init",),
+    ) == ["init/test_i"]
+    assert (
+        reached(
+            [(M, "src/org.solibre.init/etc/a.conf")],
+            [program],
+            bundles=("src/commands/org.solibre.init",),
+        )
+        == []
+    )
 
 
 def test_a_folder_under_tests_with_no_bundle_of_its_name_is_no_bundle_folder() -> None:

@@ -106,7 +106,7 @@ def changed_programs(
             made from.
         decoded: Each folder of decoded reference images, ending in a
             slash, with the repository files they are made from.
-        bundles: The names of the bundles (`src/<name>/`).
+        bundles: The bundles' folders, such as `src/org.solibre.init`.
         header_lists: The headers each unit's last build included, by
             unit (`<kind>.objs/<source without extension>`), or `None`
             when there are none.
@@ -198,20 +198,26 @@ def _is_data(path: str) -> bool:
 def _in_a_bundle_folder(
     path: str, program: ProgramInputs, bundles: Collection[str]
 ) -> bool:
-    return any(
-        path.startswith((f"src/{name}/", f"tests/{name}/"))
-        for name in _bundles_of(program, bundles)
-    )
+    return any(_in_folder_of(path, folder) for folder in _bundles_of(program, bundles))
 
 
 def _bundles_of(program: ProgramInputs, bundles: Collection[str]) -> set[str]:
-    """Name the bundles of the test source's folder and of its sources."""
-    names = set()
-    for source in (program.test_source, *program.sources):
-        parts = source.split("/")
-        if len(parts) > 2 and parts[0] in ("src", "tests") and parts[1] in bundles:
-            names.add(parts[1])
-    return names
+    """Return the folders of the bundles of the test source and of its sources."""
+    return {
+        folder
+        for source in (program.test_source, *program.sources)
+        for folder in bundles
+        if _in_folder_of(source, folder)
+    }
+
+
+def _in_folder_of(path: str, folder: str) -> bool:
+    """Say whether a path is below a bundle's folder, or its tests' folder.
+
+    The tests' folder is `tests/<name>/` until the tests move into the bundle.
+    """
+    name = folder.rpartition("/")[2]
+    return path.startswith((f"{folder}/", f"tests/{name}/"))
 
 
 def _in_a_folder_of(path: str, program: ProgramInputs) -> bool:

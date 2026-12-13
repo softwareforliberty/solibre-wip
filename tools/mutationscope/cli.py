@@ -50,6 +50,7 @@ _BUILD_TREE = "build/obj"
 _HEADER = re.compile(r"\.(h|hh|hpp|hxx)$")
 _KINDS = frozenset({"program", "source", "include", "generated", "decoded"})
 _MAKEFILE = "Makefile"
+_KIND_MAP = "config/kind-map.txt"
 _COULD_NOT_COMPARE = (
     "# could not compare the programs' build descriptions: every program taken up"
 )
@@ -237,12 +238,18 @@ def _program(goal: _Goal, name: str, line: str) -> None:
 
 
 def _bundles(root: Path) -> list[str]:
-    src = root / "src"
-    return (
-        sorted(path.name for path in src.iterdir() if path.is_dir())
-        if src.is_dir()
-        else []
-    )
+    """Return each bundle's folder, read from the checkout's kind map.
+
+    A line of the map is `<kind>/<id>`; until the bundles move under their
+    kinds, the folder is `src/<id>`.
+    """
+    folders = []
+    for line in _read(root / _KIND_MAP).splitlines():
+        kind, slash, name = line.partition("/")
+        if not (kind and slash and name) or "/" in name:
+            raise InputError(f"malformed line in the kind map: {line}")
+        folders.append(f"src/{name}")
+    return sorted(folders)
 
 
 def _read_header_lists(

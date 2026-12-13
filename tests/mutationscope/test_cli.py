@@ -32,7 +32,13 @@ class Setup:
         self.root = root
         self.inputs = root / "inputs.txt"
         self.gate = root / "gate"
-        (root / "src" / "org.solibre.init").mkdir(parents=True)
+        self.kind_map("commands/org.solibre.init")
+
+    def kind_map(self, *lines: str) -> None:
+        """Write the checkout's kind map, a `<kind>/<id>` line for each folder."""
+        path = self.root / "config" / "kind-map.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
 
     def goal(self, text: str = GOAL) -> None:
         self.inputs.write_text(text, encoding="utf-8")
@@ -147,7 +153,7 @@ def test_the_scratch_prefix_becomes_the_build_tree(
 def test_a_decoded_folders_input_takes_up_the_programs_of_its_bundle(
     setup: Setup, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (setup.root / "src" / "org.solibre.display").mkdir()
+    setup.kind_map("commands/org.solibre.init", "services/org.solibre.display")
     setup.goal(
         "program d/t tests/org.solibre.display/t.c\n"
         "source d/t tests/org.solibre.display/t.c\n"
@@ -158,13 +164,36 @@ def test_a_decoded_folders_input_takes_up_the_programs_of_its_bundle(
     assert out(capsys) == ["d/t"]
 
 
-def test_the_bundles_are_the_folders_of_src(
+def test_the_bundles_are_the_kind_maps_folders(
     setup: Setup, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert setup.run(b"M\0tests/org.solibre.init/core/data.bin\0") == 0
     assert out(capsys) == ["core/test_path", "core/test_time"]
     assert setup.run(b"M\0tests/other/data.bin\0") == 0
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "line", ["org.solibre.display", "services/", "/org.x", "a/b/c"]
+)
+def test_a_malformed_line_in_the_kind_map_is_an_input_error(
+    setup: Setup, capsys: pytest.CaptureFixture[str], line: str
+) -> None:
+    setup.kind_map("commands/org.solibre.init", line)
+
+    assert setup.run(b"M\0tests/org.solibre.init/core/data.bin\0") == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"malformed line in the kind map: {line}" in captured.err
+
+
+def test_a_checkout_without_a_kind_map_is_an_input_error(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (setup.root / "config" / "kind-map.txt").unlink()
+
+    assert setup.run(b"M\0tests/org.solibre.init/core/data.bin\0") == 2
+    assert "cannot read" in capsys.readouterr().err
 
 
 def test_each_every_option_takes_up_every_program(
