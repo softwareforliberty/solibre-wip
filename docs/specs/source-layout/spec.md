@@ -185,9 +185,13 @@ document `.vibes/ideas/source-layout.md` (decisions 1 to 15, settled).
   outside `vendor/` holds `server` or `daemon` (any case, inside a word
   too), printing `<path>: names server or daemon`, or any whole line of
   our code files does, comments and strings included, printing
-  `<path>:<line>: <text>`. It allows only `jobserver` and `NBD_SERVER`,
-  and no other name, path or citation. It reads no Markdown, so the
-  config-service spec's prose (R36) is not checked.
+  `<path>:<line number>:<line>`. It allows only `jobserver` and
+  `NBD_SERVER`, and no other name, path or citation. It reads no Markdown,
+  so the config-service spec's prose (R36) is not checked. The path check
+  is a `check-lines.sh` rule given paths, not files, so test-scaffolding's
+  Interfaces gains `Now: source-layout R24: a rule may check the paths it
+  is given, reading no file, printing each matching path as <path>:
+  <message>.`, with a change log row.
 - **R25:** Each spec or design naming a path, program or identifier R18 to
   R20 renames, or quoting a message, label or other text of our code files
   that R21 to R24 change, names or quotes the new one, with a change log
@@ -340,8 +344,8 @@ naming` are host checks of `scripts/check`, run in every mode, named to
   their spelling.
 - Bash 4.4 for scripts; the gate's host checks need no Docker.
 - New boundary checks follow `scripts/check-lines.sh` and its breach form.
-- Earlier specs are amended only as R14, R15, R22, R25, R36, R38 and R39
-  say; decision records are not edited. Each spec or design this task
+- Earlier specs are amended only as R14, R15, R22, R24, R25, R36, R38 and
+  R39 say; decision records are not edited. Each spec or design this task
   changes gains one change log row, holding every change's text and citing
   every id that changed it.
 - The plan's order: variables and narrowed globs first, with nothing
@@ -367,3 +371,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | R24, Constraints | A line match prints `<path>:<line number>:<line>`, check-lines.sh's form; the path check is a `check-lines.sh` rule given paths, amending test-scaffolding's Interfaces. | Design review 1, project-docs-reviewer 1. |
+| 2026-12-13 | R24 | The Now line R24 gives test-scaffolding's Interfaces also says a path rule prints each matching path as `<path>: <message>`. | Spec review 3, spec-reviewer 1. |
