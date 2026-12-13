@@ -228,8 +228,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PATHS_MK    := $(OBJ)/paths.mk
     KDLNODES_SRC := $(wildcard tools/kdlnodes/*.py)
     PATHGEN_SRC := $(wildcard tools/pathgen/*.py) $(KDLNODES_SRC)
+    PATHS_INPUTS := config/paths.kdl $(PATHGEN_SRC)
     IDENTITIES_H := $(OBJ)/include/solibre/identities.h
     IDENTGEN_SRC := $(wildcard tools/identgen/*.py) $(KDLNODES_SRC)
+    IDENTITIES_INPUTS := config/identities.kdl $(IDENTGEN_SRC)
     # Where the tests keep their scratch files; the gate passes a fresh one.
     TESTDIR     ?= /tmp/solibre-test
     # Where the test programs write their coverage counters, a folder of the
@@ -820,7 +822,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _paths
     _paths: $(PATHS_H) $(PATHS_MK)
 
-    $(PATHS_H) $(PATHS_MK) &: config/paths.kdl $(PATHGEN_SRC)
+    $(PATHS_H) $(PATHS_MK) &: $(PATHS_INPUTS)
 	mkdir -p $(dir $(PATHS_H))
 	$(PYBIN)/python -m tools.pathgen config/paths.kdl \
 		$(PATHS_H) $(PATHS_MK)
@@ -1341,6 +1343,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCE_PPMS := $(patsubst tests/$(DISPLAY_BUNDLE)/references/%.png,\
         $(OBJ)/references/%.ppm,$(REFERENCE_PNGS))
     IMAGECMP_SRC := $(wildcard tools/imagecmp/*.py)
+    REFERENCE_INPUTS := $(REFERENCE_PNGS) $(IMAGECMP_SRC)
     $(REFERENCE_PPMS): $(OBJ)/references/%.ppm: tests/$(DISPLAY_BUNDLE)/references/%.png $(IMAGECMP_SRC)
 	mkdir -p $(dir $@)
 	$(PYBIN)/python -m tools.imagecmp decode $< $@
@@ -1405,6 +1408,37 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _print-test-programs
     _print-test-programs:
 	$(foreach p,$(TEST_PROGRAMS),$(info $(p) $(or $(call test_subject,$(p)),-)))
+	@:
+
+    # What each test program is made from, one fact a line, for the audit's scope
+    # tool (mutation-scope R2, R3): `program <p> <test source>`; `source <p>
+    # <path>` for each source it compiles and each it mutates; `include <p>
+    # <folder>` for each -I folder; `generated <file> <input>` for each
+    # generated file a program may compile or include, with the repository files
+    # it is made from; and `decoded <folder> <input>` for the reference images'
+    # inputs. The generators' inputs are the variables their rules read.
+    define print_mutation_facts
+	$(info program $(1) $(firstword $(call test_sources,$(1))))
+	$(foreach s,$(call test_sources,$(1)) \
+        $(subst $(comma),$(space),$(call test_subject,$(1))),\
+        $(info source $(1) $(s)))
+	$(foreach i,$(patsubst -I%,%,$(filter -I%,$(call test_compile,$(1)) \
+        $(call test_cppflags,$(1)))),$(info include $(1) $(i)))
+    endef
+    define print_generated
+	$(foreach i,$(2),$(info generated $(1) $(i)))
+    endef
+    define print_generated_all
+	$(foreach f,$(PATHS_H) $(PATHS_MK),$(call print_generated,$(f),$(PATHS_INPUTS)))
+	$(call print_generated,$(IDENTITIES_H),$(IDENTITIES_INPUTS))
+	$(foreach p,$(PROTOCOLS),$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/$(p).$(e),src/$(DISPLAY_BUNDLE)/protocol/$(p).kdl $(PROTOGEN_SRC))))
+	$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/all_types.$(e),$(PROTOGEN_TEST_SCHEMA) $(PROTOGEN_SRC)))
+    endef
+    .PHONY: _print-mutation-inputs
+    _print-mutation-inputs:
+	$(foreach p,$(TEST_PROGRAMS),$(call print_mutation_facts,$(p)))
+	$(print_generated_all)
+	$(foreach i,$(REFERENCE_INPUTS),$(info decoded tests/$(DISPLAY_BUNDLE)/references/ $(i)))
 	@:
 
     # The test programs that compile any of the sources in SRC, one a line,
@@ -1557,7 +1591,7 @@ here=$$(pwd); out="$$DESTDIR$$STORE_PREFIX"; "$$@" O="$$STORE_BUILD" x86_64_defc
     $(IDENTITIES_H): $(call stamped,identities)
 	$(NO_COMMAND)
 
-    $(call stamped,identities): config/identities.kdl $(IDENTGEN_SRC) \
+    $(call stamped,identities): $(IDENTITIES_INPUTS) \
         $(call missing,$(IDENTITIES_H))
 	mkdir -p $(dir $(IDENTITIES_H)) $(dir $@)
 	$(PYBIN)/python -m tools.identgen config/identities.kdl $(IDENTITIES_H).new

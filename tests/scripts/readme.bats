@@ -683,3 +683,78 @@ spec_part() {
   [[ "${row}" == *"skips pass records"*"unused for 14 days"* ]]
   [[ "${store}" == *"never a pass record"*"unused for 14"*"days"* ]]
 }
+
+# Prints the README as one line, its lines' breaks and runs of spaces as one.
+readme_text() {
+  tr '\n' ' ' <README.md | tr -s ' '
+}
+
+# Covers: mutation-scope R19
+@test "the README's mutation bullet says the audit takes up only the changed programs, and scripts/mutation does every program" {
+  local text
+  text="$(readme_text)"
+  [[ "${text}" == *"takes up only the C test programs whose inputs the branch changed against \`master\`"* ]]
+  [[ "${text}" == *"\`left out <l> of <t> programs, unchanged on this branch\`"* ]]
+  [[ "${text}" == *"\`scripts/mutation\` runs the check over every program by hand, with the same reuse, minimum and result lines"* ]]
+  [[ "${text}" == *"whole-tree C mutation moved there and was not removed"* ]]
+}
+
+# Covers: mutation-scope R21
+@test "the README says when to run scripts/mutation, and that it trims the store and the audit's C mutation takes up changed programs only" {
+  local text
+  text="$(readme_text)"
+  [[ "${text}" == *"Run \`scripts/mutation\` before merging a task the audit took up few programs for, or to check the whole tree."* ]]
+  [[ "${text}" == *"the audit's mutation tests, \`scripts/mutation\` and \`make trim-store\` trim an over-full store"* ]]
+  [[ "${text}" == *"as the audit does, though the audit's C mutation takes up only the programs the branch changed"* ]]
+}
+
+# Covers: mutation-scope R20
+@test "the audit's and scripts/mutation's opening comments say which programs each mutates" {
+  run sed -n '1,/^set -euo/p' scripts/audit
+  local audit_text="${output//$'\n# '/ }"
+  [[ "${audit_text}" == *"of the C test programs the branch changed, which scripts/mutation mutates all of"* ]]
+  run sed -n '1,/^set -euo/p' scripts/mutation
+  local mutation_text="${output//$'\n# '/ }"
+  [[ "${mutation_text}" == *"audit runs only the programs the branch changed"* ]]
+  [[ "${mutation_text}" == *"the audit's \`c mutation tests\` check run over the whole tree"* ]]
+}
+
+# Prints how many lines of a spec match a pattern.
+spec_count() {
+  grep -c -E -- "$2" "docs/specs/$1/spec.md" || true
+}
+
+# Covers: mutation-scope R22
+@test "the docs index lists mutation-scope among the specs, in order" {
+  run sed -n 's/^- \[\([a-z0-9-]*\)\](specs\/.*/\1/p' docs/README.md
+  [[ $'\n'"${output}"$'\n' == *$'\nmutation-build-reuse\nmutation-scope\n'* ]]
+  [[ "${output}" == "$(LC_ALL=C sort <<<"${output}")" ]]
+}
+
+# Covers: mutation-scope R23
+@test "the earlier specs R23 names say Now: mutation-scope, each with a change log row" {
+  [[ "$(spec_count test-scaffolding '^ *Now: .*mutation-scope R1, R13')" -eq 3 ]]
+  [[ "$(spec_count two-instances '^ *Now: .*mutation-scope R18\.')" -eq 1 ]]
+  [[ "$(spec_count two-instances '^ *Now: .*mutation-scope R8, R13')" -eq 1 ]]
+  [[ "$(spec_count gate-speed-3 '^ *Now: .*mutation-scope R11, R12')" -eq 1 ]]
+  [[ "$(spec_count gate-speed-3 '^ *Now: .*mutation-scope R11\.')" -eq 1 ]]
+  [[ "$(spec_count gate-speed-3 '^ *Now: mutation-scope R13[,.]')" -eq 2 ]]
+  [[ "$(spec_count audit-unknown-inputs '^ *Now: .*mutation-scope R12')" -eq 1 ]]
+  [[ "$(spec_count audit-unknown-inputs '^ *Now: .*mutation-scope R1\.')" -eq 1 ]]
+  [[ "$(spec_count mutation-build-reuse '^ *Now: .*mutation-scope R11')" -eq 1 ]]
+  local spec
+  for spec in test-scaffolding two-instances gate-speed-3 \
+    audit-unknown-inputs mutation-build-reuse; do
+    [[ "$(spec_count "${spec}" '^\| 2026-12-12 \|.*mutation-scope R23 \|$')" -eq 1 ]]
+  done
+}
+
+# Covers: mutation-scope R23
+@test "gate-speed-3's design says scripts/mutation reaches start-priority.sh through scripts/audit, with a change log row" {
+  local text
+  text="$(tr '\n' ' ' <docs/specs/gate-speed-3/design.md | tr -s ' ')"
+  [[ "${text}" == *"Now: mutation-scope (design, Boundary rules): \`scripts/mutation\` reaches \`start-priority.sh\` only through \`scripts/audit\`"* ]]
+  # shellcheck disable=SC2016 # The backticks are the row's.
+  grep -q '^| 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): `scripts/mutation` reaches `start-priority.sh` ' \
+    docs/specs/gate-speed-3/design.md
+}

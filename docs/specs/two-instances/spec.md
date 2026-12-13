@@ -390,6 +390,7 @@ migrated.
   if its process is gone, by the next command that finds it; nothing waits
   for it. No run makes a volume. Acceptance: `scripts/check` in a checkout
   where `make shell` is open runs without printing R16's line.
+  Now: mutation-scope R18.
 - **R27:** The C mutation tests mutate one program at a time, each
   overwriting the last in `mutants/`, with `mull-runner --workers` set to
   the step's processors (R23). `MULL_JOBS` is no longer read. Each
@@ -581,6 +582,7 @@ migrated.
   program's source, and the trim still runs. A value that names no listed
   program fails the check with R27's message that no C test program has a
   source to mutate. Unset or empty, every program is mutated as R27 says.
+  Now: mutation-scope R8, R13.
 - **R48:** When `FUZZ_TIME` is set and not empty in the audit's environment,
   to whole seconds, the audit's fuzz check runs each harness for that long,
   as the Makefile's `FUZZ_TIME` does, which a step's environment doesn't
@@ -801,3 +803,4 @@ None.
 | 2026-12-05 | R6, R38 | An amd64 image whose `<h>` no container's dev image has is collected too, with `amd64/<h>/`, even when no dev image of that `<h>` is left | audit-fixes R8, project-docs-reviewer 1 |
 | 2026-12-06 | R43, R48 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness. `FUZZ_TIME` still sets the seconds each explored harness runs, and a run under 60 seconds records no pass | fuzz-memory R1 to R6, R20. |
 | 2026-12-06 | R26, Interfaces | The work volume's fixed folders (R26's and Interfaces') gain `logs/`, which no run empties; `scripts/instance` has fifteen verbs (`log`); the new command `scripts/step-log` | step-log R19 |
+| 2026-12-12 | R26, R47 | R26 gains `Now: mutation-scope R18.` (`scripts/mutation` is a run that holds the audit's folders), R47 `Now: mutation-scope R8, R13.` (`MUTATION_PROGRAMS` replaces the audit's scope, and applies to `scripts/mutation`) | mutation-scope R23 |

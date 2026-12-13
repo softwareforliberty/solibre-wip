@@ -75,6 +75,7 @@ alone, and to see which programs cost a full mutation on every audit.
   line; none unknown gives `inputs unknown for 0 of 261 programs`.
 - **R6:** The R1 and R5 lines are printed whether the check passes or
   fails, and not when it stops before mutating any program, as R35's line.
+  Now: mutation-scope R12.
 
 ### Documents
 
@@ -82,6 +83,7 @@ alone, and to see which programs cost a full mutation on every audit.
   audit's `c mutation tests` check, saying that its last result lines count
   the programs it reused (gate-speed-3 R35) and name each program whose
   inputs are unknown, which is mutated on every audit, with the reason.
+  Now: mutation-scope R1.
 
 ## Interfaces
 
@@ -133,3 +135,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-12 | R6, R7 | R6 gains `Now: mutation-scope R12.` (the lines are printed with zero counts when no program is changed), R7 `Now: mutation-scope R1.` (the check takes up only the changed programs) | mutation-scope R23 |

@@ -143,6 +143,7 @@ object (`tools/store/units.py`); the link then finds the program
   included, just before audit-unknown-inputs R1's lines, printed whenever
   R35's line is. Every other result line and its order stay as
   before; R35's line stays the last.
+  Now: mutation-scope R11.
 
 ### Documents
 
@@ -282,3 +283,4 @@ None.
 | 2026-12-12 | Assumptions | The once-per-image cost is now the user's decision, accepted | The user accepted it |
 | 2026-12-12 | Interfaces | Names the plan step's failure line and time lines, and the store's no-record line | spec-reviewer 3 (rebuild-1): the code printed them and the spec did not describe them |
 | 2026-12-12 | Scope, Out of scope, R16, Assumptions | New R16: the checks that run the gate's programs make them again from the store first; Scope and Out of scope name it; an unattended decision records the options not chosen | The first audit: `udev tests as display` found dangling program links after a trim; spec-reviewer 1 (rebuild-3) found the code did what the spec did not describe |
+| 2026-12-12 | R13 | R13 gains `Now: mutation-scope R11.` (`left out <l> of <t> programs, unchanged on this branch` comes just before the `built` line) | mutation-scope R23 |

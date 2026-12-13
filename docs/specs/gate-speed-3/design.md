@@ -552,6 +552,9 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
   `start_priority.bats` and one in `full_run_pass.bats` fail when `git
   grep` finds another file sourcing them; the existing `instance-entry`
   rule keeps both off Instance's `internal/`.
+  Now: mutation-scope (design, Boundary rules): `scripts/mutation` reaches
+  `start-priority.sh` only through `scripts/audit` (`audit_run`), which
+  sources it.
 - Only `select_bats`, `bats_jobs`, `bats_file_jobs` and the tests read
   `HEAVY_BATS`, `STATIC_BATS`, `BATS_SHARDS` and `BATS_DOCKER_OPTIONS`: a
   test in `check_bats_selection.bats` fails when `scripts/check` names one
@@ -567,3 +570,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | 2026-12-11 | Kind of software, Approach, Audit, Store trim (new), Flows, State and concurrency, Testing, Traceability | The trim expires records after 14 days unused and its size pass skips them, and the over-cap line names them; `mutate_c_programs` appends the reuse count | spec R33 to R36, D16: Q3 missed because the trim evicted the Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`) |
 | 2026-12-12 | Inputs recorder, Boundary rules | Now: mutation-build-reuse (design, Inputs recorder, Boundary rules): the recorder's library entry point `tools.inputtrace.library` is named in its entry points and in the `inputs-entry` rule, whose one allowance is `tools/store/unit_records.py` | mutation-build-reuse R15 |
 | 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): the `inputs-entry` rule leaves out `scripts/mutation-steps.sh`, which holds the recorder's text, in place of `scripts/audit` | mutation-scope R23 |
+| 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): `scripts/mutation` reaches `start-priority.sh` only through `scripts/audit` (`audit_run`), so the rule that only `scripts/audit` sources it holds | mutation-scope R23 |

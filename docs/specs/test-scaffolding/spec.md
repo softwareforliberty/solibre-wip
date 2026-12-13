@@ -65,6 +65,7 @@ Nothing a booting machine does changes.
   untracked and not ignored, outside `tests/build/`.
 - **Base branch:** `master`, the audit's `BASE_BRANCH`. The C mutation
   check doesn't use it: it mutates every line of the R18 sources.
+  Now: mutation-scope R1, R13.
 - **Scratch tree:** the folder a `sys/` test program makes with
   `scratch_enter`, and everything in it.
 - **Old spec:** `docs/specs/filesystem-hierarchy/spec.md`.
@@ -192,6 +193,7 @@ empty, so the lines printed show that the earlier steps ran.
   a program (a compile error, or the unmutated program failing), the
   check fails. A program that passed, with nothing its result depends on
   changed since, keeps that result without running Mull (gate-speed R12).
+  Now: mutation-scope R1, R13.
 - **R18:** Each program's mutants come from every line of its own source,
   not only those changed since the base branch: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
   `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
@@ -471,6 +473,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   is mutated in full on every audit. Replaces the unattended decision that
   changed lines are measured against `master`'s tip. Not chosen: the merge
   base; mutating only the changed lines.
+  Now: mutation-scope R1, R13.
 - Unattended decision: the Makefile gains `TEST_CC` and a build-only
   target that, with `TEST_CC` set, compiles one file per command, so the
   audit builds Mull's programs from the same flags and source lists as
@@ -526,3 +529,4 @@ None.
 | 2026-11-25 | R17 | A program unchanged since it passed keeps its result without running Mull. | gate-speed R12, which the user chose. |
 | 2026-12-05 | R14, R20, R30, Definitions | R20's read-only `--network none` containers with their caps are replaced by two-instances R17 to R22; R30's `myfoss-os-build-obj$S` volume by R8, and its `gate-<id>` folder and checkout id by R44; the "Gate's bats files" definition, and so R14's shell coverage, are without `tests/host/` and the sandbox tests' folder (R25). | two-instances R43. |
 | 2026-12-05 | R17 | With `MUTATION_PROGRAMS` set, Mull runs over the programs it names only; unset, over every program. | two-instances R43 (R47). |
+| 2026-12-12 | R17, Definitions, Assumptions | R17, the Base branch definition and the 2026-11-10 user decision gain `Now: mutation-scope R1, R13.` (the audit's C mutation takes up only the programs the branch changed; each program taken up is still mutated over every line) | mutation-scope R23 |

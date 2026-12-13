@@ -85,6 +85,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [gate-speed-3](specs/gate-speed-3/)
 - [gui-toolchain](specs/gui-toolchain/)
 - [mutation-build-reuse](specs/mutation-build-reuse/)
+- [mutation-scope](specs/mutation-scope/)
 - [parallel-checkouts](specs/parallel-checkouts/)
 - [process-identities](specs/process-identities/)
 - [scene-workers](specs/scene-workers/)

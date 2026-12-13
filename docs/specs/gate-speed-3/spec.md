@@ -15,6 +15,7 @@ mutation key can be reused. No check is removed:
 each still runs in every full run, and so in vibes' check-all and the
 audit. Builders and developers use the result, through the vibes commit
 hook, check-all and the audit.
+Now: mutation-scope R13.
 
 Evidence, from the audits of `f1ffc84e` and `7e8eeb88` on 2026-12-09
 (`.claude/worktrees/text-editor/.vibes/text-editor/audit-*.log`): the
@@ -253,6 +254,7 @@ took 155 to 817 s each.
   those that printed R14's `not mutating` line, `0` included. So the
   count shows in the audit's log whether the check passes or fails. It
   isn't printed when the check stops before mutating any program.
+  Now: mutation-scope R11, R12.
 - **R36:** The README's paragraph on the store's cap says that the trim
   never removes a pass record, and that a pass record goes once unused for
   14 days; its command table's `make trim-store` row says the trim skips
@@ -350,7 +352,7 @@ took 155 to 817 s each.
   name). Time lines and `Failed:` line as before.
 - `scripts/audit`: arguments, check names and result lines as before, but
   for R35's line in `c mutation tests`.
-  Now: audit-unknown-inputs R1, R5; mutation-build-reuse R13.
+  Now: audit-unknown-inputs R1, R5; mutation-build-reuse R13; mutation-scope R11.
 - The store's over-cap line on stderr names pass records (R33).
 - New stderr lines: `skipped: <file>, which only a full run runs` (R3);
   `inputs of <program> unknown: <reason>` (R28); `no check named <name>`
@@ -397,6 +399,7 @@ otherwise, against the baseline where it names it.
 
 - No check is removed: every check the gate or audit runs today still runs
   in every full run and every audit, with its tools, flags and floors.
+  Now: mutation-scope R13.
 - The store is only added to: the full-run passes and the records under
   the new mutation keys are new entries; no existing key, record, folder or layout of the store
   changes or is removed (ADR 0006). The one change to what exists is the
@@ -529,3 +532,4 @@ None.
 | 2026-12-11 | R33 to R36, D16, R14, R18, R26, Q3, Scope, Interfaces, Constraints, Assumptions | Pass records leave the size-based trim and expire after 14 days unused, and the over-cap line names them; the mutation check reports how many programs it reused; Q3's measurement reads that line | Q3 missed at the finish: the trim evicted the first audit's Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`); the user's decision D16 |
 | 2026-12-11 | Interfaces | The `scripts/audit` bullet gains `Now: audit-unknown-inputs R1, R5.` (the mutation check's result lines name and count programs with unknown inputs, before R35's line) | audit-unknown-inputs Scope |
 | 2026-12-12 | R27, Interfaces | R27 gains `Now: mutation-build-reuse R1.`, and the `scripts/audit` bullet's `Now:` line adds mutation-build-reuse R13 (the mutation check's result lines count the programs built, before the `inputs unknown:` lines) | mutation-build-reuse R15 |
+| 2026-12-12 | R35, Interfaces, Summary, Constraints | R35 gains `Now: mutation-scope R11, R12.`, the `scripts/audit` bullet's `Now:` line adds mutation-scope R11, and the Summary's and Constraints' "No check is removed" gain `Now: mutation-scope R13.` (the audit's C mutation takes up only the changed programs; `scripts/mutation` runs the whole tree) | mutation-scope R23 |

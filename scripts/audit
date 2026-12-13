@@ -3,9 +3,10 @@
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
 # the git history, duplication, complexity, dead Python code, shell script
 # coverage and mutation testing of the changed Python modules and of the C
-# test programs. It runs no vulnerability (CVE) check: their verdict changes
-# without any change to the code, so scripts/scan-dev-image runs them on
-# request, as when a package is imported.
+# test programs the branch changed, which scripts/mutation mutates all of. It
+# runs no vulnerability (CVE) check: their verdict changes without any change
+# to the code, so scripts/scan-dev-image runs them on request, as when a package
+# is imported.
 #
 # The audit skips its gate step when a full-run pass for its tree is in the
 # store, and runs at lower priority: its processes at a niceness 10 above its
@@ -535,15 +536,131 @@ trim_store() {
     "${VENV}/python" -m tools.store --store "${STORE}" trim
 }
 
-# Mutation-tests the C test programs, then trims the store, whatever the
-# result (shared-store R34), and ends with the result, or the trim's when the
-# tests passed.
+# Mutation-tests the C test programs the selector takes up, then trims the
+# store, whatever the result (shared-store R34), and ends with the result, or the
+# trim's when the tests passed.
+# Arguments:
+#   The selector: changed_programs for the audit, every_program for
+#   scripts/mutation.
 c_mutation_tests() {
   local status=0 trim=0
-  mutate_c_programs || status=$?
+  mutate_c_programs "$1" || status=$?
   trim_store || trim=$?
   ((status != 0)) || status="${trim}"
   return "${status}"
+}
+
+# The step's script for the scope: makes the goal's facts about each program
+# in a scratch build folder, then has the scope tool read them, the branch
+# changes on stdin and the gate's test folder (the first argument) for the
+# header lists. The other arguments go to the tool.
+# shellcheck disable=SC2016 # The step's shell expands these.
+readonly SCOPE_PROGRAMS='set -eu
+  obj="$(mktemp -d)"
+  make -s _paths OBJ="${obj}" >&2
+  make -s _print-mutation-inputs OBJ="${obj}" >"${obj}/inputs"
+  folder="$1"
+  shift
+  exec "${VENV}/python" -m tools.mutationscope --inputs "${obj}/inputs" \
+    --obj "${obj}" --header-lists "${folder}" --root /os "$@"'
+
+# Prints the base of the branch: the merge base of HEAD and the base branch.
+# Returns:
+#   3 with no output when there is no base (R6), 1 with git's message on any
+#   other git failure (R7).
+scope_base() {
+  local status=0
+  git rev-parse --verify --quiet "refs/heads/${BASE_BRANCH}" >/dev/null \
+    || status=$?
+  ((status != 1)) || return 3
+  ((status == 0)) || return 1
+  git merge-base HEAD "${BASE_BRANCH}" || {
+    status=$?
+    ((status != 1)) || return 3
+    return 1
+  }
+}
+
+# Succeeds when scripts/mutation-steps.sh differs from its text at the base in
+# more than comment and blank lines, or when it can't be compared (R4).
+# Arguments:
+#   The base.
+mutation_steps_changed() {
+  local base="$1" old
+  [[ -f scripts/mutation-steps.sh ]] || return 0
+  old="$(git show "${base}:scripts/mutation-steps.sh" 2>/dev/null)" || return 0
+  [[ "$(code_lines <<<"${old}")" != "$(code_lines <scripts/mutation-steps.sh)" ]]
+}
+
+# Prints its input without comment and blank lines.
+code_lines() {
+  grep -v -E '^[[:space:]]*(#|$)' || true
+}
+
+# Prints the branch changes against a base, as NUL-separated pairs of a status
+# (A, M or D) and a path: what differs between the base and the working tree,
+# with the new files not ignored, a rename as D and A. The mutation steps file
+# is left out when it changed in comment and blank lines alone (R4).
+# Arguments:
+#   The base.
+branch_changes() {
+  local base="$1" tracked="${CLEANUP_DIR}/tracked" new="${CLEANUP_DIR}/new"
+  local status path keep_steps=0
+  git diff --name-status -z --no-renames "${base}" >"${tracked}" || return 1
+  git ls-files -z --others --exclude-standard >"${new}" || return 1
+  ! mutation_steps_changed "${base}" || keep_steps=1
+  while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+    ((keep_steps == 1)) || [[ "${path}" != scripts/mutation-steps.sh ]] \
+      || continue
+    printf '%s\0%s\0' "${status}" "${path}"
+  done <"${tracked}"
+  while IFS= read -r -d '' path; do
+    printf 'A\0%s\0' "${path}"
+  done <"${new}"
+}
+
+# Runs the scope step over the changes on stdin, which prints the changed
+# programs.
+scope_step() {
+  instance::step obj --stdin -- env VENV="${VENV}" sh -c "${SCOPE_PROGRAMS}" \
+    sh "$(gate_folder)" --every "${EQUIVALENT_MUTANTS#/os/}"
+}
+
+# The audit's selector (R1 to R7, R11): keeps, in the caller's arrays programs
+# and sources, the programs the branch changed, in the listing's order, and
+# adds the lines that go before the built line to the caller's scope_lines.
+# Globals:
+#   programs, sources and scope_lines (the caller's)
+changed_programs() {
+  local total="${#programs[@]}" base status=0 index name
+  local changes="${CLEANUP_DIR}/changes" names="${CLEANUP_DIR}/scope"
+  local kept_programs=() kept_sources=()
+  base="$(scope_base)" || status=$?
+  if ((status == 3)); then
+    scope_lines+=("no merge base with ${BASE_BRANCH}: every program taken up")
+    scope_lines+=("left out 0 of ${total} programs, unchanged on this branch")
+    return 0
+  fi
+  ((status == 0)) || return 1
+  branch_changes "${base}" >"${changes}" || return 1
+  scope_step <"${changes}" >"${names}" 2>"${names}.err" || {
+    cat -- "${names}.err" "${names}"
+    return 1
+  }
+  for index in "${!programs[@]}"; do
+    name="${programs[index]}"
+    grep -q -x -F -- "${name}" "${names}" || continue
+    kept_programs+=("${name}")
+    kept_sources+=("${sources[index]}")
+  done
+  programs=("${kept_programs[@]+"${kept_programs[@]}"}")
+  sources=("${kept_sources[@]+"${kept_sources[@]}"}")
+  scope_lines+=("left out $((total - ${#programs[@]})) of ${total} programs, unchanged on this branch")
+}
+
+# The selector of scripts/mutation (R13): every program, and no line.
+every_program() {
+  :
 }
 
 # Keeps, in the caller's arrays programs and sources, only the programs named in
@@ -597,15 +714,36 @@ plan_step() {
     "${PLAN_BUILDS}" sh "${image}" "${MULL_CC}" "${MULL_CXX}" "$@")"
 }
 
-# Mutation-tests each C test program against its own source, one program at a
-# time, each in a mutation step with the work volume's mutants/ folder emptied
-# first (two-instances R27), and fails when any score is under MUTATION_MIN
-# percent. The equivalent-mutant list is checked first, once, so a malformed
-# line fails before any program is mutated. The programs' result lines are
-# added to RESULTS in the programs' order.
+# Narrows the caller's programs and sources to the ones the check takes up:
+# MUTATION_PROGRAMS names them when it is set and not empty (R8), otherwise the
+# selector does. Fails when MUTATION_PROGRAMS names none of the listing's.
+# Arguments:
+#   The selector.
+select_programs() {
+  if [[ -z "${MUTATION_PROGRAMS:-}" ]]; then
+    "$1"
+    return
+  fi
+  limit_programs
+  if ((${#programs[@]} == 0)); then
+    echo "no C test program has a source to mutate"
+    return 1
+  fi
+}
+
+# Mutation-tests each C test program the selector takes up against its own
+# source, one program at a time, each in a mutation step with the work volume's
+# mutants/ folder emptied first (two-instances R27), and fails when any score is
+# under MUTATION_MIN percent. The equivalent-mutant list is checked first, over
+# every program, so a malformed line fails before any program is mutated. The
+# programs' result lines are added to RESULTS in the programs' order, then the
+# scope's lines and the counts. When the selector leaves no program, nothing is
+# planned or mutated (R12).
+# Arguments:
+#   The selector.
 mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
-  local scorer reused=0 built=0 unknowns=() image
+  local scorer reused=0 built=0 unknowns=() image scope_lines=()
   local -A planned=()
   listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
   while read -r program source; do
@@ -620,19 +758,19 @@ mutate_c_programs() {
   kept="$(read_only "${VENV}/python" \
     /os/scripts/mull_score.py check-list "${EQUIVALENT_MUTANTS}" \
     "${sources[@]}")" || return 1
-  limit_programs
-  if ((${#programs[@]} == 0)); then
-    echo "no C test program has a source to mutate"
-    return 1
+  select_programs "$1" || return 1
+  if ((${#programs[@]} > 0)); then
+    scorer="$(git hash-object scripts/mull_score.py)" || return 1
+    image="$(instance::image_id)" || return 1
+    plan_builds
   fi
-  scorer="$(git hash-object scripts/mull_score.py)" || return 1
-  image="$(instance::image_id)" || return 1
-  plan_builds
   for index in "${!programs[@]}"; do
     step::timed "mutating ${programs[index]}" mutate_program \
       "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
   done
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
+  # Which programs were left out, and why every program wasn't (R6, R11).
+  ((${#scope_lines[@]} == 0)) || printf '%s\n' "${scope_lines[@]}" >>"${RESULTS}"
   # How many programs were built, the others being reused builds
   # (mutation-build-reuse R13).
   printf 'built %d of %d programs, the rest unchanged since they were built\n' \
@@ -724,21 +862,8 @@ body_folder() {
   START_PRIORITY_DIR="${!#}"
 }
 
-# Without the body's word, the front: starts the body at a niceness above this
-# one, with the CPU weight of the audit's runs, and ends with its status
-# (gate-speed-3 R21, R22). With it, the body: the audit itself.
-main() {
-  if [[ "${1:-}" != --start-priority-body ]]; then
-    start_priority::launch "${AUDIT_NICENESS}" -- env \
-      SOLIBRE_RUN_WEIGHT="${AUDIT_CPU_WEIGHT}" "${BASH}" "${0}" \
-      --start-priority-body "$@"
-    return
-  fi
-  shift
-  body_folder "$@"
-  cd -- "$(git rev-parse --show-toplevel)"
-  start_run run --audit
-
+# The checks of the audit, in order.
+audit_checks() {
   gate_step
   check 'build' make build
   check 'vendor sources pristine' vendor_pristine
@@ -761,16 +886,44 @@ main() {
   check 'python dead code' dev "${VENV}/vulture"
   check 'python mutation tests' mutation_tests
   check 'shell coverage' shell_coverage
-  check 'c mutation tests' c_mutation_tests
+  check 'c mutation tests' c_mutation_tests changed_programs
   check 'udev tests as display' udev_tests_as_display
   check 'device folder tests' device_folder_tests
   check 'process helper tests' process_helper_tests
+}
+
+# What the audit and scripts/mutation share, which the calling script's main
+# runs. Without the body's word, the front: starts the calling script (`$0`)
+# as the body at a niceness above this one, with the CPU weight of the audit's
+# runs, and ends with its status (gate-speed-3 R21, R22). With it, the body:
+# opens a run, runs the checks, prints the slowest steps and exits 1 when a
+# check failed.
+# Arguments:
+#   The name of the function that runs the checks, then the script's arguments.
+audit_run() {
+  local checks="$1"
+  shift
+  if [[ "${1:-}" != --start-priority-body ]]; then
+    start_priority::launch "${AUDIT_NICENESS}" -- env \
+      SOLIBRE_RUN_WEIGHT="${AUDIT_CPU_WEIGHT}" "${BASH}" "${0}" \
+      --start-priority-body "$@"
+    return
+  fi
+  shift
+  body_folder "$@"
+  cd -- "$(git rev-parse --show-toplevel)"
+  start_run run --audit
+  "${checks}"
   step::print_slowest
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
     exit 1
   fi
+}
+
+main() {
+  audit_run audit_checks "$@"
 }
 
 # Not run when a test sources the audit to call its functions.

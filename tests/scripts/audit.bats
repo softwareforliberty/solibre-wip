@@ -60,6 +60,12 @@ instance::step() {
       # given is PASS_TREE, and a failed step when PASS_STEP_FAILS is set.
       [ -z "${PASS_STEP_FAILS:-}" ] || return 1
       [[ "${words}" == *" sh ${PASS_TREE:-none} " ]] ;;
+    obj*tools.mutationscope*)
+      # The scope step: the branch changes come on stdin, and SCOPE_OUT is the
+      # programs it prints.
+      cat >"${LOG}.stdin"
+      [ -z "${SCOPE_FAILS:-}" ] || { echo "scope tool failed"; return 1; }
+      printf '%s' "${SCOPE_OUT:-}" ;;
     *_print-test-programs*)
       [ -z "${LIST_FAILS:-}" ] || return 1
       printf '%s\n' "${LISTING:-}" ;;
@@ -133,6 +139,14 @@ case "$*" in
   'rev-parse HEAD^{tree}') printf '%s\n' "${HEAD_TREE:-the-tree}" ;;
   'status --porcelain') printf '%s' "${PORCELAIN:-}" ;;
   'rev-parse --short=12 HEAD') printf '%s\n' "${HEAD_COMMIT:-0123456789ab}" ;;
+  'rev-parse --verify --quiet refs/heads/master') [ -z "${NO_MASTER:-}" ] ;;
+  'merge-base HEAD master')
+    [ -z "${NO_COMMON:-}" ] || exit 1
+    [ -z "${GIT_FAILS:-}" ] || { echo 'fatal: bad object HEAD' >&2; exit 128; }
+    printf '%s\n' "${BASE:-base0}" ;;
+  'diff --name-status -z --no-renames '*) printf '%b' "${CHANGES:-}" ;;
+  'ls-files -z --others --exclude-standard') printf '%b' "${UNTRACKED:-}" ;;
+  show*) exit 1 ;;
   *) printf '%s\n' "${BATS_FILES:-tests/scripts/a.bats}" ;;
 esac
 GIT
@@ -372,7 +386,7 @@ gate_step_is_skipped() {
 
 @test "a failed listing fails and mutates nothing" {
   export LIST_FAILS=1
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   run grep -c '^step mutation' "${LOG}"
   [[ "${output}" -eq 0 ]]
@@ -380,7 +394,7 @@ gate_step_is_skipped() {
 
 @test "a list with no source to mutate fails and says so" {
   export LISTING=$'core/test_a -\ncore/test_b -'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == "no C test program has a source to mutate" ]]
   run grep -c '^step mutation' "${LOG}"
@@ -389,7 +403,7 @@ gate_step_is_skipped() {
 
 @test "a malformed equivalent-mutant list fails before any program runs" {
   export LISTING='core/test_a src/a.c' CHECK_FAILS=1
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   run grep -c '^step mutation' "${LOG}"
   [[ "${output}" -eq 0 ]]
@@ -399,7 +413,7 @@ gate_step_is_skipped() {
 @test "a failing program fails the check and the others still run" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export FAILING_PROGRAM=core/test_a
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_b
 built 2 of 2 programs, the rest unchanged since they were built
@@ -411,7 +425,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
 @test "the programs are mutated one at a time, in order, each after an empty mutants folder" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
 
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
 
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
@@ -449,7 +463,7 @@ reused 0 of 3 programs, unchanged since they passed" ]]
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
   export FAILING_PROGRAM=core/test_b
 
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
 
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_a
@@ -462,7 +476,7 @@ reused 0 of 3 programs, unchanged since they passed" ]]
 @test "every program's lines come first, then the unused exclusions" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
 result for core/test_b
@@ -474,7 +488,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
 
 @test "a program without a source is not mutated" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b -'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
 built 1 of 1 programs, the rest unchanged since they were built
@@ -486,7 +500,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 @test "a program unchanged since it passed keeps its result lines and isn't scored" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export UNCHANGED_PROGRAM=core/test_a
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "core/test_a: 100.0% of 3 mutants
 src/x.c:1:1: m
@@ -504,7 +518,7 @@ reused 1 of 2 programs, unchanged since they passed" ]]
 @test "the check's last result line counts the programs reused, 0 included" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c -'
   export UNCHANGED_PROGRAM=core/test_b
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   [[ "$(tail -n 1 "${results}")" == "reused 1 of 2 programs, unchanged since they passed" ]]
 }
@@ -514,7 +528,7 @@ reused 1 of 2 programs, unchanged since they passed" ]]
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export UNCHANGED_PROGRAM=core/test_b FAILING_PROGRAM=core/test_a
   export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   run tail -n 4 "${results}"
   [[ "${lines[0]}" == "unused exclusion: src/z.c:1:1: m" ]]
@@ -527,7 +541,7 @@ reused 1 of 2 programs, unchanged since they passed" ]]
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
   export UNKNOWN='core/test_c recorder status 1' PLAN_OUT=$'core/test_a key-a\n'
   export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run tail -n 5 "${results}"
   [[ "${lines[0]}" == "unused exclusion: src/z.c:1:1: m" ]]
@@ -541,13 +555,13 @@ reused 1 of 2 programs, unchanged since they passed" ]]
 @test "the built count includes the programs whose build failed, and is 0 when every build is reused" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export PLAN_OUT=$'core/test_a key-a\n' FAILING_PROGRAM=core/test_b
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   grep -qx 'built 1 of 2 programs, the rest unchanged since they were built' "${results}"
   export PLAN_OUT=$'core/test_a key-a\ncore/test_b key-b\n'
   unset FAILING_PROGRAM
   : >"${results}"
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   grep -qx 'built 0 of 2 programs, the rest unchanged since they were built' "${results}"
 }
 
@@ -555,7 +569,7 @@ reused 1 of 2 programs, unchanged since they passed" ]]
 @test "when the plan fails every program is built, and the built count says so" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export PLAN_FAILS=1
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   grep -qx 'built 2 of 2 programs, the rest unchanged since they were built' "${results}"
 }
@@ -564,7 +578,7 @@ reused 1 of 2 programs, unchanged since they passed" ]]
 @test "each program with unknown inputs has a line with its reason, in the order taken up" {
   export LISTING=$'sys/test_a src/a.c\ncore/test_b src/b.c\nudev-device/test_device src/d.c'
   export UNKNOWN=$'sys/test_a cannot trace process\nudev-device/test_device cannot trace process'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for sys/test_a
 result for core/test_b
@@ -581,7 +595,7 @@ reused 0 of 3 programs, unchanged since they passed" ]]
 failing_after_recording_keeps_line() {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export UNKNOWN='core/test_a timed out' "$1=core/test_a"
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "result for core/test_b
 built 2 of 2 programs, the rest unchanged since they were built
@@ -604,7 +618,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
 @test "a program whose step fails before its recording has no line" {
   export LISTING='core/test_a src/a.c'
   export UNKNOWN='core/test_a timed out' FAILING_PROGRAM=core/test_a
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ "$(<"${results}")" == "built 1 of 1 programs, the rest unchanged since they were built
 inputs unknown for 0 of 1 programs
@@ -638,7 +652,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 @test "the unknown-inputs count comes right before the reuse count" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
   export UNKNOWN='core/test_c recorder status 1'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run tail -n 3 "${results}"
   [[ "${lines[0]}" == "inputs unknown: core/test_c: recorder status 1" ]]
@@ -650,21 +664,21 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 @test "the unknown-inputs lines are printed when the check fails, and not when it stops early" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export UNKNOWN='core/test_a timed out' FAILING_PROGRAM=core/test_b
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   run tail -n 3 "${results}"
   [[ "${lines[0]}" == "inputs unknown: core/test_a: timed out" ]]
   [[ "${lines[1]}" == "inputs unknown for 1 of 2 programs" ]]
   : >"${results}"
   export LIST_FAILS=1
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ ! -s "${results}" ]]
 }
 
 # Covers: gate-speed-3 R35
 @test "no reuse count is printed when the listing fails" {
   export LIST_FAILS=1
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ ! -s "${results}" ]]
 }
@@ -672,7 +686,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 # Covers: gate-speed-3 R35
 @test "no reuse count is printed when no program has a source" {
   export LISTING=$'core/test_a -'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ ! -s "${results}" ]]
 }
@@ -681,7 +695,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 @test "no reuse count is printed when MUTATION_PROGRAMS names no program" {
   export LISTING='core/test_a src/a.c'
   export MUTATION_PROGRAMS='core/test_nope'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   [[ ! -s "${results}" ]]
 }
@@ -690,7 +704,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 @test "the reason of an unknown-inputs program stays out of its scoring's key" {
   export LISTING='core/test_a src/a.c'
   export UNKNOWN='core/test_a timed out'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run steps 'scorer'
   [[ "${#lines[@]}" -eq 1 ]]
@@ -700,7 +714,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 # Covers: gate-speed R12
 @test "the key the program's step printed goes to its scoring" {
   export LISTING='core/test_a src/a.c'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run steps 'scorer'
   [[ "${#lines[@]}" -eq 1 ]]
@@ -711,7 +725,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 @test "each program's step is a mutation step of nine arguments, and its score a scorer step" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export PLAN_OUT=$'core/test_a key-a\ncore/test_b -\n'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run program_steps
   [[ "${#lines[@]}" -eq 2 ]]
@@ -728,7 +742,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 
 @test "the listing and the list check run in read-only steps, with every source" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   run steps 'read-only'
   [[ "${#lines[@]}" -eq 2 ]]
   [[ "${lines[0]}" == *"_print-test-programs"* ]]
@@ -738,7 +752,7 @@ reused 0 of 1 programs, unchanged since they passed" ]]
 # Covers: gui-toolchain Q1, R46
 @test "a C++ program is built with the C++ compiler of Mull's plugin" {
   export LISTING=$'core/test_a src/a.c\nudev-core/test_b src/b.cc'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run program_steps
   [[ "${lines[0]}" == *" sh core/test_a src/a.c clang-18 -fpass-plugin="* ]]
@@ -1559,7 +1573,7 @@ display_script() {
 # Covers: gui-toolchain Q3
 @test "the libudev programs run as the identity after the C mutation tests" {
   run grep -nE "^  check '(c mutation tests|udev tests as display)'" scripts/audit
-  [[ "${lines[0]}" == *"check 'c mutation tests' c_mutation_tests" ]]
+  [[ "${lines[0]}" == *"check 'c mutation tests' c_mutation_tests changed_programs" ]]
   [[ "${lines[1]}" == *"check 'udev tests as display' udev_tests_as_display" ]]
 }
 
@@ -1885,7 +1899,7 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
 @test "each program's mutation run prints its start and its end" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export FAILING_PROGRAM=core/test_a
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
 
   [[ "${status}" -eq 1 ]]
   grep -Eq "^${STAMP} start: mutating core/test_a$" <<<"${output}"
@@ -1905,14 +1919,15 @@ readonly STAMP='\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]'
 
 # Covers: dev-image-scan R1, vendor-sbom R4
 @test "the audit runs no vulnerability check, which scripts/scan-dev-image runs on request" {
-  run sed -n '/^main() {/,/^}/p' "${audit}"
+  run sed -n '/^audit_checks() {/,/^}/p' "${audit}"
   [[ "${output}" == *"check 'gate"* || "${output}" == *"gate_step"* ]]
   [[ "${output}" != *"vulnerabilit"* ]]
   [[ "${output}" != *"grype"* && "${output}" != *"trivy"* ]]
 }
 
 @test "the audit ends with its slowest steps" {
-  run grep -A1 '^  check .process helper tests' "${audit}"
+  # shellcheck disable=SC2016 # The script's own text.
+  run grep -A1 '^  "${checks}"' "${audit}"
   [[ "${lines[1]}" == '  step::print_slowest' ]]
 }
 
@@ -1991,7 +2006,7 @@ open command" ]]
 # Covers: shared-store R34
 @test "the C mutation tests end by trimming the store, in a store step" {
   export LISTING='core/test_a src/a.c'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 0 ]]
   run steps 'store'
   [[ "${#lines[@]}" -eq 1 ]]
@@ -2002,7 +2017,7 @@ open command" ]]
 # Covers: shared-store R34
 @test "the C mutation tests trim the store when they fail, and still fail" {
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c' FAILING_PROGRAM=core/test_a
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   run steps 'store'
   [[ "${#lines[@]}" -eq 1 ]]
@@ -2011,7 +2026,7 @@ open command" ]]
 # Covers: shared-store R34
 @test "the C mutation tests trim the store even when the listing fails" {
   export LIST_FAILS=1
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   [[ "${status}" -eq 1 ]]
   run steps 'store'
   [[ "${#lines[@]}" -eq 1 ]]
@@ -2022,7 +2037,7 @@ open command" ]]
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
   export MUTATION_PROGRAMS='core/test_c core/test_a'
 
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
 
   [[ "${status}" -eq 0 ]]
   [[ "$(<"${results}")" == "result for core/test_a
@@ -2037,7 +2052,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
   export LISTING='core/test_a src/a.c'
   export MUTATION_PROGRAMS='core/test_nope'
 
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
 
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == "no C test program has a source to mutate" ]]
@@ -2048,7 +2063,7 @@ reused 0 of 2 programs, unchanged since they passed" ]]
   export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
   export MUTATION_PROGRAMS='core/test_a'
 
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
 
   run steps 'read-only'
   [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
@@ -2057,12 +2072,274 @@ reused 0 of 2 programs, unchanged since they passed" ]]
 # Covers: shared-store R33
 @test "the audit's trim passes SOLIBRE_STORE_CAP_GB on only when it is set" {
   export LISTING='core/test_a src/a.c'
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   run steps 'store'
   [[ "${lines[0]}" != *SOLIBRE_STORE_CAP_GB* ]]
   : >"${LOG}"
   export SOLIBRE_STORE_CAP_GB=7
-  audit_function c_mutation_tests
+  audit_function c_mutation_tests every_program
   run steps 'store'
   [[ "${lines[0]}" == "step store --env SOLIBRE_STORE_CAP_GB=7 -- "* ]]
+}
+
+# The audit's scope (mutation-scope): which C test programs `c mutation tests`
+# takes up. The fake git answers the base and the changes from BASE, NO_MASTER,
+# NO_COMMON, GIT_FAILS, CHANGES and UNTRACKED, and the scope step from
+# SCOPE_OUT and SCOPE_FAILS.
+
+# Covers: mutation-scope R1, R10, R11
+@test "the audit takes up the programs the tool prints, in the listing's order, and plans and mutates no other" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c\ncore/test_c src/c.c'
+  export SCOPE_OUT=$'core/test_c\ncore/test_a\n'
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+result for core/test_c
+left out 1 of 3 programs, unchanged on this branch
+built 2 of 2 programs, the rest unchanged since they were built
+inputs unknown for 0 of 2 programs
+reused 0 of 2 programs, unchanged since they passed" ]]
+  run program_steps
+  [[ "${output}" != *core/test_b* ]]
+  [[ "${output}" == *core/test_a*core/test_c* ]]
+}
+
+# Covers: mutation-scope R2, R4, R5
+@test "the scope step gets the changes on stdin and the equivalent-mutant list checkout-relative" {
+  export LISTING='core/test_a src/a.c'
+  export SCOPE_OUT=$'core/test_a\n'
+  export CHANGES='M\0README.md\0D\0src/old.c\0' UNTRACKED='new file.txt\0'
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 0 ]]
+  run steps obj
+  [[ "${output}" == "step obj --stdin -- env VENV=/opt/solibre-python/bin sh -c "*" sh /os/build/obj/tests/gate --every tests/org.solibre.init/equivalent-mutants.txt " ]]
+  [[ "$(tr '\0' '|' <"${LOG}.stdin")" == "M|README.md|D|src/old.c|A|new file.txt|" ]]
+}
+
+# Covers: mutation-scope R6
+@test "with no master every program is taken up, and the line says so" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export NO_MASTER=1
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_a
+result for core/test_b
+no merge base with master: every program taken up
+left out 0 of 2 programs, unchanged on this branch
+built 2 of 2 programs, the rest unchanged since they were built
+inputs unknown for 0 of 2 programs
+reused 0 of 2 programs, unchanged since they passed" ]]
+  [[ -z "$(steps obj)" ]]
+}
+
+# Covers: mutation-scope R6
+@test "with no commit in common with master every program is taken up" {
+  export LISTING='core/test_a src/a.c'
+  export NO_COMMON=1
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == *"no merge base with master: every program taken up
+left out 0 of 1 programs"* ]]
+}
+
+# Covers: mutation-scope R7
+@test "another git failure fails the check with git's message, plans nothing and still trims" {
+  export LISTING='core/test_a src/a.c'
+  export GIT_FAILS=1
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"fatal: bad object HEAD"* ]]
+  [[ -z "$(steps mutation)" ]]
+  [[ "$(steps store | wc -l)" -eq 1 ]]
+}
+
+# Covers: mutation-scope R7
+@test "a failing scope step fails the check, plans nothing and still trims" {
+  export LISTING='core/test_a src/a.c'
+  export SCOPE_FAILS=1
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"scope tool failed"* ]]
+  [[ -z "$(steps mutation)" ]]
+  [[ "$(steps store | wc -l)" -eq 1 ]]
+}
+
+# Covers: mutation-scope R8, R11
+@test "MUTATION_PROGRAMS replaces the scope: no scope step, no left out line" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export MUTATION_PROGRAMS='core/test_b'
+  export SCOPE_OUT=$'core/test_a\n'
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "result for core/test_b
+built 1 of 1 programs, the rest unchanged since they were built
+inputs unknown for 0 of 1 programs
+reused 0 of 1 programs, unchanged since they passed" ]]
+  [[ -z "$(steps obj)" ]]
+}
+
+# Covers: mutation-scope R9
+@test "the list check covers every program, the left out ones too, and fails before the scope" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export SCOPE_OUT=$'core/test_a\n' CHECK_FAILS=1
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 1 ]]
+  run steps read-only
+  [[ "${lines[1]}" == *"equivalent-mutants.txt src/a.c src/b.c "* ]]
+  [[ -z "$(steps obj)" ]]
+}
+
+# Covers: mutation-scope R9, R12
+@test "with no program changed no plan or mutation step runs, the check passes with the zero lines, and the store is trimmed" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+  export SCOPE_OUT=''
+  export CHECK_OUT='unused exclusion: src/z.c:1:1: m'
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" == "unused exclusion: src/z.c:1:1: m
+left out 2 of 2 programs, unchanged on this branch
+built 0 of 0 programs, the rest unchanged since they were built
+inputs unknown for 0 of 0 programs
+reused 0 of 0 programs, unchanged since they passed" ]]
+  [[ -z "$(steps 'mutation|scorer')" ]]
+  [[ "$(steps store | wc -l)" -eq 1 ]]
+}
+
+# Covers: mutation-scope R12
+@test "an empty listing still fails with the old message under the scope" {
+  export LISTING='core/test_a -'
+
+  audit_function c_mutation_tests changed_programs
+
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "no C test program has a source to mutate" ]]
+}
+
+# Covers: mutation-scope R13
+@test "every_program keeps every program and prints no scope line" {
+  export LISTING=$'core/test_a src/a.c\ncore/test_b src/b.c'
+
+  audit_function c_mutation_tests every_program
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(<"${results}")" != *"left out"* ]]
+  [[ "$(<"${results}")" != *"no merge base"* ]]
+  [[ -z "$(steps obj)" ]]
+}
+
+# Covers: mutation-scope R2
+@test "the audit's checks pass changed_programs to the C mutation check" {
+  run grep -E "^  check 'c mutation tests'" "${audit}"
+  [[ "${output}" == "  check 'c mutation tests' c_mutation_tests changed_programs" ]]
+}
+
+# Real git, in a scratch repository, with the audit's functions sourced.
+scratch_function() {
+  cat >"${work}/scratch.sh" <<'RUN'
+cd "$1" && source "$2" && CLEANUP_DIR="$3" && mkdir -p "${CLEANUP_DIR}" \
+  && "${@:4}"
+RUN
+  run bash -c 'bash "$@" | tr "\0" "\n"; exit "${PIPESTATUS[0]}"' _ "${work}/scratch.sh" \
+    "${work}/scratch" "${audit}" "${work}/scratch-cleanup" "$@"
+}
+
+# Makes the scratch repository: master with a, c and "with space" and the
+# mutation steps file, and a branch of it checked out.
+scratch_repo() {
+  local repo="${work}/scratch"
+  mkdir -p "${repo}/scripts"
+  git -C "${repo}" init -q -b master
+  git -C "${repo}" config user.email t@example.org
+  git -C "${repo}" config user.name t
+  git -C "${repo}" config commit.gpgsign false
+  echo a >"${repo}/a.txt"
+  echo c >"${repo}/c.txt"
+  echo s >"${repo}/with space.txt"
+  printf '# a comment\nreadonly MULL_TIMEOUT_MS=1\n' >"${repo}/scripts/mutation-steps.sh"
+  git -C "${repo}" add -A
+  git -C "${repo}" commit -q -m base
+  git -C "${repo}" checkout -q -b feature
+}
+
+# Prints the changes as `<status> <path>` lines, sorted.
+changes_lines() {
+  paste -d' ' - - <<<"${output}" | sort
+}
+
+# Covers: mutation-scope R2
+@test "the branch changes: commits since the base, staged, unstaged and new files, a rename as D and A, a space intact" {
+  scratch_repo
+  local repo="${work}/scratch"
+  echo b >"${repo}/b.txt"
+  git -C "${repo}" add b.txt
+  git -C "${repo}" mv "with space.txt" "moved space.txt"
+  git -C "${repo}" rm -q c.txt
+  git -C "${repo}" commit -q -m branch
+  echo more >>"${repo}/a.txt"
+  echo staged >"${repo}/s.txt"
+  git -C "${repo}" add s.txt
+  echo new >"${repo}/u.txt"
+
+  scratch_function branch_changes "$(git -C "${repo}" merge-base HEAD master)"
+
+  [[ "${status}" -eq 0 ]]
+  [[ "$(changes_lines)" == "A b.txt
+A moved space.txt
+A s.txt
+A u.txt
+D c.txt
+D with space.txt
+M a.txt" ]]
+}
+
+# Covers: mutation-scope R4
+@test "a comment or blank line change to the mutation steps file is dropped, a code change kept" {
+  scratch_repo
+  local repo="${work}/scratch"
+  printf '# a changed comment\n\nreadonly MULL_TIMEOUT_MS=1\n' >"${repo}/scripts/mutation-steps.sh"
+  scratch_function branch_changes master
+  [[ "${status}" -eq 0 ]]
+  [[ -z "${output}" ]]
+
+  printf '# a comment\nreadonly MULL_TIMEOUT_MS=2\n' >"${repo}/scripts/mutation-steps.sh"
+  scratch_function branch_changes master
+  [[ "$(changes_lines)" == "M scripts/mutation-steps.sh" ]]
+}
+
+# Covers: mutation-scope R6
+@test "the base is the merge base with master, HEAD on master, and none without master" {
+  scratch_repo
+  local repo="${work}/scratch" base
+  base="$(git -C "${repo}" rev-parse HEAD)"
+  echo x >"${repo}/x.txt"
+  git -C "${repo}" add x.txt
+  git -C "${repo}" commit -q -m more
+  scratch_function scope_base
+  [[ "${output}" == "${base}" ]]
+
+  git -C "${repo}" checkout -q master
+  scratch_function scope_base
+  [[ "${output}" == "${base}" ]]
+
+  git -C "${repo}" branch -q -m master other
+  scratch_function scope_base
+  [[ "${status}" -eq 3 ]]
 }
