@@ -277,6 +277,43 @@ void TestTheSwitchIsOnWhenTheWindowIsReopenedAfterTurningDarkModeOn() {
   Expect(SentOf<app::SetSwitch>(rig.Platform()).back().on);
 }
 
+// Covers: system-settings R18: on any other error of `SetVariant`, here a
+// turn whose changes are full, nothing is said and it carries on: a flip of a
+// later turn asks again. (The set-back shares the full turn, so it is not seen
+// on the wire.)
+void TestAnotherErrorSaysNothingAndItCarriesOn() {
+  Rig rig;
+  const Shown shown(rig);
+  // The `environment` and the flip come in one turn; the first fills it.
+  rig.App().OnEnvironment([&rig](const Environment &) {
+    while (rig.App().OpenDocument("/home/user/a.txt").has_value()) {
+    }
+  });
+
+  Expect(rig.Run(
+             {Messages(app::Environment{256, 1280, 720, false, "", false, true},
+                       app::Flipped{1, kTrack, 1, true}),
+              Messages(app::Flipped{1, kTrack, 2, false})}) == 1);
+
+  Expect(rig.said.empty());
+  const auto asked = SentOf<app::SetVariant>(rig.Platform());
+  Expect(asked.size() == 1);
+  Expect(asked.at(0).variant == app::ThemeVariant::kLight);
+}
+
+// Covers: system-settings R18: when the desktop quits the app with the window
+// open, the window and its switch go before the `SettingsWindow` does, which
+// then touches neither (checked by the sanitizers).
+void TestQuitWithTheWindowOpenThenDestroyingTheWindowTouchesNothingFreed() {
+  Rig rig;
+  {
+    const Shown shown(rig);
+
+    Expect(rig.Run({Messages(app::Quit{})}) == 0);
+  }
+  Expect(rig.said.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -292,6 +329,8 @@ int main() {
   TestShowWhileTheWindowIsOpenMakesNoSecondWindow();
   TestShowAfterTheWindowClosedMakesAnother();
   TestTheSwitchIsOnWhenTheWindowIsReopenedAfterTurningDarkModeOn();
+  TestAnotherErrorSaysNothingAndItCarriesOn();
+  TestQuitWithTheWindowOpenThenDestroyingTheWindowTouchesNothingFreed();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

@@ -218,7 +218,9 @@ next.
   `Variant::kDark` when on and `Variant::kLight` when off. When
   `SetVariant` gives `Error::kNotPermitted`, as when System Settings is
   started from a shell, it prints [Messages](#messages)' line and sets the
-  switch back by `SetOn` to `CurrentVariant()`'s state, carrying on. The window
+  switch back by `SetOn` to `CurrentVariant()`'s state, carrying on. On any
+  other error of `SetVariant`, such as `Error::kTooManyChanges`, it sets the
+  switch back the same way, printing nothing. The window
   holds nothing else: no Apply or Cancel.
 - **R19:** System Settings' failure lines are as [Messages](#messages)
   says.
@@ -389,7 +391,7 @@ Settings` before `Text Editor` and `Toolkit Demo`.
 | system-settings | `system-settings: cannot connect to the display` | exit 1 |
 | system-settings | `system-settings: cannot make the window`, at its start (R17) | exit 1 |
 | system-settings | `system-settings: <cause>` (`Application::LastFailure()`) | exit 1, after `Run` |
-| system-settings | `system-settings: not permitted to change the variant`, on `Error::kNotPermitted` (R18) | the switch set back; carries on |
+| system-settings | `system-settings: not permitted to change the variant`, on `Error::kNotPermitted` (R18); no line on any other error of `SetVariant` | the switch set back; carries on |
 
 ### Reference cases
 
@@ -576,6 +578,12 @@ files:
   231 s, direct 7 s), still past 420 s, and every check passed; the run
   was not stopped to ask the user, and the rows' seconds are in the build
   report. Not chosen: dropping rows to fit 7 minutes, which would lose R30's rows.
+- Unattended decision (fix round 2): on a `SetVariant` error other than
+  `kNotPermitted`, R18 has the switch set back to the screen's variant with no
+  line, as the code does. Not chosen: a line for every error, which would add
+  a Messages row for errors that are the app's own state (a full turn) rather
+  than something the user can act on; and leaving the switch showing the
+  variant the screen is not in.
 - Unattended decision (fix round 1): `StoredVariant::OpenAt` and its
   `sys/internal.h` include stay in the display core's `stored_variant.cc`, and
   the spec's Constraint and config-server's `Now:` line say so. Not chosen:
@@ -627,3 +635,4 @@ None.
 | 2026-12-13 | Assumptions | Three Unattended decisions of the sixth build batch: Q3's smoke time, the mutation and fuzz runs left unrun, and the removal of `scene-boxes.txt` with the card | build batch 6, run unattended. |
 | 2026-12-13 | R8, Toolkit API | R8 sends `variant` after a switch to a variant other than the one the app last asked for or was told; `CurrentVariant()` is also the variant last asked for by a successful `SetVariant`; the table lists `Environment`'s `theme` and `SetVariant`'s other errors | review round 1: spec-reviewer 5 and 6, bug-reviewer 1 |
 | 2026-12-13 | Constraints, Assumptions | `StoredVariant::OpenAt` stays in the core, named as the one exception to the config library's public API; the jscpd, `default:` and audit-step decisions of fix round 1 | review round 1: project-docs-reviewer 1, the audit's findings, the user's go-faster choice |
+| 2026-12-13 | R18, Messages, Assumptions | R18 says what the code does on any `SetVariant` error other than `kNotPermitted`: the switch is set back, no line; an Unattended decision records the option not taken | review round 2: spec-reviewer 1 |

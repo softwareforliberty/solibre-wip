@@ -33,20 +33,22 @@ bool IsDark(toolkit::Variant variant) {
 }  // namespace
 
 SettingsWindow::SettingsWindow(toolkit::Application &application, Say say)
-    : application_(&application), say_(std::move(say)) {
-  application_->OnVariant([this](toolkit::Variant variant) {
-    if (toggle_ != nullptr) {
-      Ignore(toggle_->SetOn(IsDark(variant)));
+    : application_(&application),
+      say_(std::move(say)),
+      self_(std::make_shared<SettingsWindow *>(this)) {
+  application_->OnVariant([self = self_](toolkit::Variant variant) {
+    SettingsWindow *const window = *self;
+    if (window != nullptr && window->toggle_ != nullptr) {
+      Ignore(window->toggle_->SetOn(IsDark(variant)));
     }
   });
 }
 
 SettingsWindow::~SettingsWindow() {
+  // No toolkit calls: the window and its switch may be freed already, as when
+  // the desktop quits the app. A handler that runs later finds this null.
+  *self_ = nullptr;
   application_->OnVariant({});
-  if (toggle_ != nullptr) {
-    toggle_->OnFlipped({});
-    window_->OnClose({});
-  }
 }
 
 bool SettingsWindow::Show() {
@@ -76,11 +78,17 @@ bool SettingsWindow::Show() {
   }
   window_ = &window;
   toggle_ = &added->get();
-  toggle_->OnFlipped([this](bool on) { Flipped(on); });
+  toggle_->OnFlipped([self = self_](bool on) {
+    if (SettingsWindow *const window = *self; window != nullptr) {
+      window->Flipped(on);
+    }
+  });
   // The window and its switch go at the end of the turn that closes it.
-  window.OnClose([this] {
-    toggle_ = nullptr;
-    window_ = nullptr;
+  window.OnClose([self = self_] {
+    if (SettingsWindow *const window = *self; window != nullptr) {
+      window->toggle_ = nullptr;
+      window->window_ = nullptr;
+    }
     return true;
   });
   ShowCurrentVariant();

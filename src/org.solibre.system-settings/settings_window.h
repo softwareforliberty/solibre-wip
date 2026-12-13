@@ -4,6 +4,7 @@
 #define SOLIBRE_SYSTEM_SETTINGS_SETTINGS_WINDOW_H_
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -30,8 +31,9 @@ class SettingsWindow {
   SettingsWindow(SettingsWindow &&) = delete;
   SettingsWindow &operator=(SettingsWindow &&) = delete;
   /// Stops the application and the window telling this of a variant, a flip
-  /// or a close. The window, if open, is the toolkit's, and goes when the
-  /// loop ends.
+  /// or a close, without calling the window or its switch, which the toolkit
+  /// may have freed already. The window, if open, is the toolkit's, and goes
+  /// when the loop ends.
   ~SettingsWindow();
 
   /// Makes the window, its switch on while the variant is dark, unless one is
@@ -50,6 +52,9 @@ class SettingsWindow {
   // The open window and its switch, null when none is open.
   toolkit::Window *window_ = nullptr;
   toolkit::Switch *toggle_ = nullptr;
+  // What the handlers hold to reach this: null once this is destroyed, for
+  // the handlers outlive it in the toolkit's window.
+  std::shared_ptr<SettingsWindow *> self_;
 };
 
 }  // namespace solibre::systemsettings
