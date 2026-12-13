@@ -316,9 +316,12 @@ every checkout.
   trimmed; `make prune-checkouts` removes a vendor folder once no checkout
   pins it.
 - **The audit's fuzz check.** The audit explores a fuzz harness, searching for
-  new inputs, when the store has no pass record for its pass key (its build,
-  its seed corpus, its options and the ISO week), and replays every other
-  harness over its seed corpus and its fuzz corpus, which is quick. An
+  new inputs, when the store has no pass record for its pass key (its sources
+  and the files they include from the checkout, the pins of the vendor
+  libraries it links, its seed corpus, its options and the ISO week, not its
+  build), and replays every other harness over its seed corpus and its fuzz
+  corpus, which is quick. A toolchain or image change only replays, and
+  `FUZZ_ALL=1` gives a deep pass after one. An
   explored harness merges its new inputs into its fuzz corpus, the store's
   `fuzz-corpus/<harness>/`, which every checkout shares and no trim removes;
   a corpus over 16 MiB is minimised. `FUZZ_ALL` set to `1` explores every

@@ -80,6 +80,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [display-core](specs/display-core/)
 - [fewer-audit-containers](specs/fewer-audit-containers/) (overtaken by two-instances)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
+- [fuzz-explore](specs/fuzz-explore/)
 - [fuzz-memory](specs/fuzz-memory/)
 - [gate-speed](specs/gate-speed/)
 - [gate-speed-2](specs/gate-speed-2/)

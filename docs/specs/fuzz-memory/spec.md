@@ -72,6 +72,7 @@ reads its results, use it. It joins the ideas
   `tests/org.solibre.toolkit/fuzz/fuzz_icon.cc` explores `fuzz_icon`
   alone; a new seed file explores its harness; the first audit of a new
   ISO week explores every harness.
+  Now: fuzz-explore R1, R4.
 - **R3:** A fuzz pass record is written, under the harness's pass key,
   when an explored harness ran at least 60 seconds with no find and its
   fuzz corpus was kept (R11, R14). It is a record of the store (written
@@ -324,3 +325,4 @@ None.
 | 2026-12-05 | Interfaces | Which result line wins when several apply; only explored and find lines take the over-16-MiB suffix | spec-reviewer 2 (round 2) |
 | 2026-12-05 | R22 | Moved after R17, its id kept | spec-reviewer 3 (round 2) |
 | 2026-12-06 | R15, R16, R17, R18 | A harness that did not build keeps its finds folder; a failure to run make or the store prints `fuzz: <reason>`, no result lines, exit 1; make's and the merges' output goes to stderr as it runs | spec-reviewer 1, 3, 4 (rebuild 1) |
+| 2026-12-13 | R2 | The pass key now covers the harness's sources and pin files in place of its build key, falling back to the build key; see fuzz-explore R1, R4 | fuzz-explore |
