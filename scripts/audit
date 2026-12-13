@@ -259,10 +259,14 @@ disk_manifest() {
   # CLEANUP_DIR.
   cp config/paths.kdl "${PATHS_BACKUP}" || return 1
   printf '// audit\n' >>config/paths.kdl
-  make build >/dev/null || true
+  local log status=0
+  log="$(mktemp "${CLEANUP_DIR}/build.XXXXXX")"
+  make build >"${log}" 2>&1 || status=$?
   restore_paths
   if [[ "$(sha256sum build/solibre.img)" == "${before}" ]]; then
-    echo "build/solibre.img was not replaced after an input changed"
+    echo "build/solibre.img was not replaced after an input changed" \
+      "(make build exited ${status}; its output follows)"
+    cat -- "${log}"
     return 1
   fi
   make build >/dev/null

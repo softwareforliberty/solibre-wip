@@ -303,3 +303,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | Constraints | The audit's `disk manifest` check prints the output of its second `make build`, which it had discarded, when the disk image is not replaced. | The mutation-scope audit failed it once with no trace, and it could not be reproduced: the output is what the next failure needs. |
