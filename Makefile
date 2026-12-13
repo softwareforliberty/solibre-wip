@@ -1095,8 +1095,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     unit_kind = $(word 1,$(subst .objs/, ,$(1)))
     unit_source = $(addsuffix $(if $(call is_cxx,$(call unit_kind,$(1))),.cc,.c), \
         $(word 2,$(subst .objs/, ,$(1))))
-    unit_deps = $(call unit_source,$*) $(call test_deps,$(call unit_kind,$*)) \
-        $(TEST_OBJ)/$(call unit_kind,$*).flags
+    # The two names are read by the unit rule and by the audit's description
+    # of a program's build (scripts/mutation-describe.mk), so both see the
+    # same prerequisites: $(call unit_prereqs,<kind>.objs/<source>) and the
+    # order-only ones, the generated protocol headers.
+    unit_prereqs = $(call unit_source,$(1)) $(call test_deps,$(call unit_kind,$(1))) \
+        $(TEST_OBJ)/$(call unit_kind,$(1)).flags
+    UNIT_ORDER_DEPS = $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
     # The compile command of a unit, $(call test_unit_command,<kind>,<source>,
     # <key file>), and the link command of a program, which the unit rule, the
     # program rule and _print-test-builds all take, so that what the audit
@@ -1110,7 +1115,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # mutation step sets it.
     UNIT_RECORDS_IMAGE ?=
     unit_record_options = $(if $(UNIT_RECORDS_IMAGE),--image '$(UNIT_RECORDS_IMAGE)' --root $(CURDIR))
-    $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(unit_deps) | $(PROTOGEN_HEADERS) $(PROTOGEN_TEST_HEADER)
+    $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(call unit_prereqs,$$*) | $(UNIT_ORDER_DEPS)
 	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') $(unit_record_options) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
 
     PROGRAM_KEYS := $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))

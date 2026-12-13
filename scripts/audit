@@ -401,19 +401,62 @@ c_mutation_tests() {
   return "${status}"
 }
 
-# The step's script for the scope: makes the goal's facts about each program
-# in a scratch build folder, then has the scope tool read them, the branch
-# changes on stdin and the gate's test folder (the first argument) for the
-# header lists. The other arguments go to the tool.
+# The step's script for the scope: unpacks the tar on stdin (the branch
+# changes, and the two build descriptions when the Makefile changed), makes
+# the goal's facts about each program in a scratch build folder, then has the
+# scope tool read them, the changes on its stdin and the gate's test folder
+# (the first argument) for the header lists. The other arguments go to the
+# tool, and the descriptions with them (mutation-scope-narrow R1).
 # shellcheck disable=SC2016 # The step's shell expands these.
 readonly SCOPE_PROGRAMS='set -eu
+  input="$(mktemp -d)"
+  tar -x -f - -C "${input}"
   obj="$(mktemp -d)"
   make -s _paths OBJ="${obj}" >&2
   make -s _print-mutation-inputs OBJ="${obj}" >"${obj}/inputs"
   folder="$1"
   shift
+  if [ -f "${input}/base.desc" ]; then
+    set -- "$@" --descriptions "${input}/base.desc" "${input}/branch.desc"
+  fi
   exec "${VENV}/python" -m tools.mutationscope --inputs "${obj}/inputs" \
-    --obj "${obj}" --header-lists "${folder}" --root /os "$@"'
+    --obj "${obj}" --header-lists "${folder}" --root /os "$@" \
+    <"${input}/changes"'
+
+# The step's script for the description (mutation-scope-narrow R1, R3): with
+# the base's Makefile on stdin and the compilers of Mull's plugin as
+# arguments, makes a view of the checkout, every top-level entry of /os linked
+# but the Makefile, and describes every program in it twice, each side from an
+# empty scratch build folder at the same path, with the settings PLAN_BUILDS'
+# make uses (the description file makes the paths itself). Prints a tar of base.desc and branch.desc. Fails when a side's
+# make fails, and its make output goes to stderr. The step is read-only with a
+# /tmp of its own, so a recipe that starts a real build fails at its first
+# write elsewhere.
+# shellcheck disable=SC2016 # The step's shell expands these.
+readonly DESCRIBE_PROGRAMS='set -eu
+  cc="$1" cxx="$2"
+  work="$(mktemp -d)"
+  view="${work}/view"
+  mkdir "${view}" "${work}/out"
+  cat >"${work}/base.mk"
+  for entry in /os/* /os/.[!.]*; do
+    [ -e "${entry}" ] || [ -L "${entry}" ] || continue
+    [ "${entry}" = /os/Makefile ] || ln -s "${entry}" "${view}/${entry##*/}"
+  done
+  describe() {
+    rm -rf "${work}/obj" "${work}/obj.describe"
+    mkdir -p "${work}/obj/tests/mull"
+    rm -f "${view}/Makefile"
+    ln -s "$1" "${view}/Makefile"
+    make -C "${view}" -s -j "$(nproc)" -f Makefile \
+      -f /os/scripts/mutation-describe.mk _print-build-descriptions \
+      OBJ="${work}/obj" TEST_OBJ="${work}/obj/tests/mull" PRUNE_BEFORE_BUILD= \
+      TEST_CC_KEY= TESTDIR="${work}/test" TEST_CC="${cc}" TEST_CXX="${cxx}" \
+      >"${work}/out/$2"
+  }
+  describe "${work}/base.mk" base.desc
+  describe /os/Makefile branch.desc
+  tar -c -f - -C "${work}/out" base.desc branch.desc'
 
 # Prints the base of the branch: the merge base of HEAD and the base branch.
 # Returns:
@@ -432,15 +475,29 @@ scope_base() {
   }
 }
 
-# Succeeds when scripts/mutation-steps.sh differs from its text at the base in
-# more than comment and blank lines, or when it can't be compared (R4).
+# Succeeds when a file differs from its text at the base in more than comment
+# and blank lines, or when it can't be compared (R4).
 # Arguments:
-#   The base.
-mutation_steps_changed() {
-  local base="$1" old
-  [[ -f scripts/mutation-steps.sh ]] || return 0
-  old="$(git show "${base}:scripts/mutation-steps.sh" 2>/dev/null)" || return 0
-  [[ "$(code_lines <<<"${old}")" != "$(code_lines <scripts/mutation-steps.sh)" ]]
+#   The base, then the file.
+code_changed() {
+  local base="$1" path="$2" old
+  [[ -f "${path}" ]] || return 0
+  old="$(git show "${base}:${path}" 2>/dev/null)" || return 0
+  [[ "$(code_lines <<<"${old}")" != "$(code_lines <"${path}")" ]]
+}
+
+# Succeeds for a path that takes up every program when it changes but in
+# comment and blank lines: the mutation steps file and the description file
+# (mutation-scope R4, mutation-scope-narrow R4).
+# Arguments:
+#   The base, then the path.
+comment_only_change() {
+  case "$2" in
+    scripts/mutation-steps.sh | scripts/mutation-describe.mk)
+      ! code_changed "$1" "$2"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 # Prints its input without comment and blank lines.
@@ -451,18 +508,17 @@ code_lines() {
 # Prints the branch changes against a base, as NUL-separated pairs of a status
 # (A, M or D) and a path: what differs between the base and the working tree,
 # with the new files not ignored, a rename as D and A. The mutation steps file
-# is left out when it changed in comment and blank lines alone (R4).
+# and the description file are left out when they changed in comment and blank
+# lines alone (R4).
 # Arguments:
 #   The base.
 branch_changes() {
   local base="$1" tracked="${CLEANUP_DIR}/tracked" new="${CLEANUP_DIR}/new"
-  local status path keep_steps=0
+  local status path
   git diff --name-status -z --no-renames "${base}" >"${tracked}" || return 1
   git ls-files -z --others --exclude-standard >"${new}" || return 1
-  ! mutation_steps_changed "${base}" || keep_steps=1
   while IFS= read -r -d '' status && IFS= read -r -d '' path; do
-    ((keep_steps == 1)) || [[ "${path}" != scripts/mutation-steps.sh ]] \
-      || continue
+    ! comment_only_change "${base}" "${path}" || continue
     printf '%s\0%s\0' "${status}" "${path}"
   done <"${tracked}"
   while IFS= read -r -d '' path; do
@@ -470,11 +526,74 @@ branch_changes() {
   done <"${new}"
 }
 
-# Runs the scope step over the changes on stdin, which prints the changed
-# programs.
+# Runs the scope step over the tar on stdin (scope_input's), which prints the
+# changed programs and at most one scope line, starting `# `.
 scope_step() {
   instance::step obj --stdin -- env VENV="${VENV}" sh -c "${SCOPE_PROGRAMS}" \
     sh "$(gate_folder)" --every "${EQUIVALENT_MUTANTS#/os/}"
+}
+
+# Succeeds when the Makefile is a modified path among the branch changes, in
+# the file of NUL-separated pairs given (mutation-scope-narrow R1): an added
+# or deleted one has no description to compare (R3).
+# Arguments:
+#   The file of branch changes.
+makefile_modified() {
+  local status path
+  while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+    [[ "${status}:${path}" != M:Makefile ]] || return 0
+  done <"$1"
+  return 1
+}
+
+# Prints a tar of the files named, in the folder given, without the host tar's
+# own metadata (Instance's tracked tar leaves it out too).
+# Arguments:
+#   The folder, then the files.
+scope_tar() {
+  local -a flags=()
+  if tar --version 2>/dev/null | grep -q bsdtar; then
+    flags=(--no-mac-metadata --no-xattrs)
+  fi
+  COPYFILE_DISABLE=1 tar ${flags[@]+"${flags[@]}"} -c -f - -C "$@"
+}
+
+# Describes how every program is built under the base's Makefile and under the
+# branch's, in a read-only step (R1, R3), and prints the tar of the two
+# descriptions. The step's output is kept in the run's folder, for the check
+# when it fails.
+# Arguments:
+#   The base.
+# Returns:
+#   1 with git's message when the base's Makefile can't be read (R5), 2 when
+#   the step fails, which is R3's case.
+describe_step() {
+  local makefile="${CLEANUP_DIR}/base-makefile"
+  git show "$1:Makefile" >"${makefile}" || return 1
+  instance::step read-only --stdin -- sh -c "${DESCRIBE_PROGRAMS}" sh \
+    "${MULL_CC}" "${MULL_CXX}" <"${makefile}" 2>"${CLEANUP_DIR}/describe.err" \
+    || return 2
+}
+
+# Prints the scope step's input: a tar of the file `changes` (the branch
+# changes) and, when the Makefile is a modified path and its describe step
+# passed, `base.desc` and `branch.desc`. A failed describe step leaves them out
+# (R3); git failing to read the base's Makefile fails this (R5).
+# Arguments:
+#   The base, then the file of branch changes.
+scope_input() {
+  local base="$1" changes="$2" folder="${CLEANUP_DIR}/scope-input" status=0
+  local -a files=(changes)
+  mkdir -p -- "${folder}"
+  cp -- "${changes}" "${folder}/changes" || return 1
+  if makefile_modified "${changes}"; then
+    describe_step "${base}" >"${folder}/describe.tar" || status=$?
+    ((status != 1)) || return 1
+    if ((status == 0)) && tar -x -f "${folder}/describe.tar" -C "${folder}"; then
+      files+=(base.desc branch.desc)
+    fi
+  fi
+  scope_tar "${folder}" "${files[@]}"
 }
 
 # The audit's selector (R1 to R7, R11): keeps, in the caller's arrays programs
@@ -485,6 +604,7 @@ scope_step() {
 changed_programs() {
   local total="${#programs[@]}" base status=0 index name
   local changes="${CLEANUP_DIR}/changes" names="${CLEANUP_DIR}/scope"
+  local input="${CLEANUP_DIR}/scope-input.tar" reach=()
   local kept_programs=() kept_sources=()
   base="$(scope_base)" || status=$?
   if ((status == 3)); then
@@ -494,7 +614,8 @@ changed_programs() {
   fi
   ((status == 0)) || return 1
   branch_changes "${base}" >"${changes}" || return 1
-  scope_step <"${changes}" >"${names}" 2>"${names}.err" || {
+  scope_input "${base}" "${changes}" >"${input}" || return 1
+  scope_step <"${input}" >"${names}" 2>"${names}.err" || {
     cat -- "${names}.err" "${names}"
     return 1
   }
@@ -506,6 +627,10 @@ changed_programs() {
   done
   programs=("${kept_programs[@]+"${kept_programs[@]}"}")
   sources=("${kept_sources[@]+"${kept_sources[@]}"}")
+  # The tool's `# ` line, the Makefile change's reach (mutation-scope-narrow
+  # R2, R3), comes just before the left out line.
+  mapfile -t reach < <(sed -n 's/^# //p' "${names}")
+  scope_lines+=(${reach[@]+"${reach[@]}"})
   scope_lines+=("left out $((total - ${#programs[@]})) of ${total} programs, unchanged on this branch")
 }
 

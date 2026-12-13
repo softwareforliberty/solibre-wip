@@ -330,8 +330,14 @@ every checkout.
 - **The audit's mutation check.** The audit's `c mutation tests` check takes
   up only the C test programs whose inputs the branch changed against `master`
   (a program's sources, the headers its units included, the data of its test
-  bundle, and what the Makefile or the check's own scripts change for every
-  program), and mutates only those; its next-to-last result line, `left out
+  bundle, and what the check's own scripts change for every program), and
+  mutates only those. A `Makefile` change takes up only the programs whose
+  build commands, sources or what they are made from it changes (it makes
+  each program's build description under the base's `Makefile` and the
+  branch's, and compares them), and says so in the line `the Makefile's
+  change reaches <n> of <t> programs`; when it can't compare them, the line
+  `could not compare the programs' build descriptions: every program taken up`
+  says every program was taken up. The next-to-last result line, `left out
   <l> of <t> programs, unchanged on this branch`, says how many it left out.
   `scripts/mutation` runs the check over every program by hand, with the same
   reuse, minimum and result lines: whole-tree C mutation moved there and was

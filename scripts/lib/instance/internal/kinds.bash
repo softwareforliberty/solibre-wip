@@ -67,12 +67,14 @@ _instance::kind_options() {
   esac
 }
 
-# Succeeds for a kind that sees the checkout's vendor folders read-only.
+# Succeeds for a kind that sees the checkout's vendor folders read-only. The
+# read-only kind has them for the audit's description of the programs' builds,
+# whose make reads the vendor pins (mutation-scope-narrow R3).
 # Arguments:
 #   The kind.
 _instance::kind_has_vendor() {
   case "$1" in
-    obj | make | vendor | scorer | mutation) return 0 ;;
+    obj | make | vendor | read-only | scorer | mutation) return 0 ;;
     *) return 1 ;;
   esac
 }

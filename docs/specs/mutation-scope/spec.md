@@ -135,6 +135,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   with `scripts/mutation`; any other change to that file doesn't count,
   and neither does a change only to comment or blank lines, in those
   scripts' text included.
+  Now: mutation-scope-narrow R1.
 - **R5:** No other branch change makes a program changed. Acceptance: a
   branch that changes only `README.md`, `tests/store/test_trim.py`,
   `tools/store/trim.py` and the parts of `scripts/audit` R4 doesn't name
@@ -485,6 +486,7 @@ Each is measured once, at the finish, on the M4, warm, after a passing
   as it holds every program's sources, flags and arguments. A branch that
   changes the `Makefile` costs what an audit costs today. Not chosen:
   comparing each program's build commands at the base and the branch.
+  Now: mutation-scope-narrow R1.
 - Unattended decision: with no base every program is taken up (R6);
   on `master` only uncommitted changes count, and `scripts/mutation`
   covers the whole tree. Not chosen: failing the check; taking up every
@@ -521,3 +523,4 @@ steps.)
 | 2026-12-13 | Summary, Scope, R28 to R35 (removed), R36 to R40, Q3 (removed), Interfaces, Constraints, Assumptions, R5, Q1 | Every bats test outside `docker/` and what runs them go: the gate's `shell tests` and `sandbox`, the audit's `build outputs` and `amd64 tools`, `scripts/test-one`'s bats forms; R37 records what they verified; R38 keeps every line rule's breach biting; R5's and Q1's examples no longer name bats files | The user's explicit decision: bats tests the shell scripts, not the OS ("nuke that shit"); asked, they chose all bats |
 | 2026-12-13 | Constraints | Comments under `src/` that name a removed bats file may change (R39) | rebuild review: R39 and the constraint disagreed |
 | 2026-12-13 | R18, R24, R26, R36 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
+| 2026-12-13 | R4, Assumptions | R4 and the Assumption that a `Makefile` change reaches every program gain a `Now:` line naming mutation-scope-narrow R1. | mutation-scope-narrow R8. |

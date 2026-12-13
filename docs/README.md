@@ -88,6 +88,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [lint-test-caches](specs/lint-test-caches/)
 - [mutation-build-reuse](specs/mutation-build-reuse/)
 - [mutation-scope](specs/mutation-scope/)
+- [mutation-scope-narrow](specs/mutation-scope-narrow/)
 - [parallel-checkouts](specs/parallel-checkouts/)
 - [process-identities](specs/process-identities/)
 - [scene-workers](specs/scene-workers/)
