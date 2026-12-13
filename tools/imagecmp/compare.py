@@ -108,3 +108,71 @@ def screen_match(
     whole = _share(image, reference, _rows(image, everything, ignore))
     inside = _share(image, reference, _rows(image, regions, ignore))
     return Result(min(whole, inside), whole >= MATCHING_SHARE and inside == 1.0)
+
+
+def _is_bad(mine: bytes, theirs: bytes, at: int) -> bool:
+    """Whether the pixel at byte ``at`` differs by more than the channel limit."""
+    return any(
+        abs(mine[at + c] - theirs[at + c]) > CHANNEL_LIMIT for c in range(_CHANNELS)
+    )
+
+
+def _bad_over(
+    image: Image,
+    reference: Image,
+    rows: Sequence[tuple[int, int, int]],
+    allowed: int,
+) -> bool:
+    """Whether more than ``allowed`` pixels in ``rows`` are beyond the limit.
+
+    It stops at the pixel that settles it.
+    """
+    bad = 0
+    for y, left, right in rows:
+        start = (y * image.width + left) * _CHANNELS
+        end = (y * image.width + right) * _CHANNELS
+        mine, theirs = image.pixels[start:end], reference.pixels[start:end]
+        if mine == theirs:
+            continue
+        for at in range(0, len(mine), _CHANNELS):
+            if _is_bad(mine, theirs, at):
+                bad += 1
+                if bad > allowed:
+                    return True
+    return False
+
+
+def _allowed_bad(total: int) -> int:
+    """The most pixels of ``total`` that may differ and keep MATCHING_SHARE."""
+    allowed = int(total * (1 - MATCHING_SHARE))
+    while (total - allowed - 1) / total >= MATCHING_SHARE:
+        allowed += 1
+    while allowed > 0 and (total - allowed) / total < MATCHING_SHARE:
+        allowed -= 1
+    return allowed
+
+
+def matches(
+    image: Image,
+    reference: Image,
+    regions: Sequence[Rect] = (),
+    only: Sequence[Rect] = (),
+    ignore: Sequence[Rect] = (),
+) -> bool:
+    """Whether ``screen_match`` would match, stopping at the first pixel that says.
+
+    The answer is ``screen_match(...).matched`` for every input; only the share
+    is not worked out.
+    """
+    if (image.width, image.height) != (reference.width, reference.height):
+        return False
+    if only:
+        return not _bad_over(image, reference, _rows(image, only, ignore), 0)
+    inside = _rows(image, regions, ignore)
+    if _bad_over(image, reference, inside, 0):
+        return False
+    everything = _rows(image, [(0, 0, image.width, image.height)], ignore)
+    total = sum(right - left for _, left, right in everything)
+    return not _bad_over(
+        image, reference, everything, _allowed_bad(total) if total else 0
+    )

@@ -249,3 +249,9 @@ A harness's inputs found by fuzzing, the store's `fuzz-corpus/<harness>/`,
 shared by every checkout, grown by each audit that explores the harness
 and written only by `tools/store`. It is not an entry.
 _Avoid:_ fuzz cache, stored corpus
+
+**Image comparer:**
+The one long-lived step of kind `compare`, `python -m tools.imagecmp
+serve`, that a smoke run sends all its screen comparisons to, one request
+a line, instead of a step for each.
+_Avoid:_ compare server, comparator

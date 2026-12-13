@@ -94,6 +94,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [seat-helper-split](specs/seat-helper-split/)
 - [shared-store](specs/shared-store/)
 - [shared-tidy-cache](specs/shared-tidy-cache/)
+- [smoke-speed](specs/smoke-speed/)
 - [smoke-until](specs/smoke-until/)
 - [step-log](specs/step-log/)
 - [test-scaffolding](specs/test-scaffolding/)
