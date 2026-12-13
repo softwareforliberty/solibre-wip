@@ -1441,11 +1441,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),--root .)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
 	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
-	$(if $(CXX_PROGRAMS_RUN),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
+	$(if $(and $(TEST_ALL),$(CXX_PROGRAMS_RUN)),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
 		CXX_BUILD_FLAGS=--coverage)
 
     # The C++ programs built with --coverage, run, and read by gcovr against the
-    # same floor as the C ones. Made by _c-tests, with another TEST_OBJ.
+    # same floor as the C ones. Made by _c-tests, with another TEST_OBJ, only
+    # when TEST_ALL is set: a commit run skips this pass, a full run and the
+    # audit make it.
     .PHONY: _cxx-coverage
     _cxx-coverage: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN))) | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),--root . --gcov-executable 'llvm-cov-18 gcov')
