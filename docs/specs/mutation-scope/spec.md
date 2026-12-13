@@ -209,6 +209,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   checkout itself, which shares its build and scratch folders), the
   later one prints the README's `waiting for <what>: in use by <script>
   (pid <n>)` and goes on when the other ends.
+  Now: lint-test-caches R19.
 
 ### Documents
 
@@ -255,6 +256,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   markers and their coverage floor stay. Acceptance: an audit's output
   has no `python mutation tests` line, and neither `scripts/audit` nor
   `pyproject.toml` names mutmut.
+  Now: lint-test-caches R18, R19.
 - **R25:** These gain a last line `Now: mutation-scope R24.` (Python
   mutation testing was removed), joined to any `Now:` line they have, and
   each spec or design one change log row: two-instances R28 and its
@@ -274,6 +276,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   later task (Scope). Acceptance: an audit's output has no
   `shell coverage` line, and `scripts/audit` names neither kcov nor
   `coverage_summary`.
+  Now: lint-test-caches R16, R19.
 - **R27:** These gain a last line `Now: mutation-scope R26.` (the audit's
   shell coverage check was removed), joined to any `Now:` line they have,
   and each spec one change log row: test-scaffolding R14, R15 (the
@@ -311,6 +314,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   - `scripts/audit` loses its `build outputs` and `amd64 tools` checks.
   - `scripts/test-one` takes no bats file or bats test: such an argument
     is a usage error, exit 2, with its usage line.
+  Now: lint-test-caches R17.
 
   The `docker/` files (the sandbox tests, `bats` in the image) stay, for
   the later image task (Scope). Acceptance: `git ls-files '*.bats'` lists
@@ -516,3 +520,4 @@ steps.)
 | 2026-12-12 | Summary, Scope, R28 to R35, Q3, Interfaces, Assumptions | Bats files run only for infrastructure changes: the commit run by its changed files, `--all` and the audit's gate step by the branch changes; content bats files by their own content; every bats file with no base or on `master` | The user's decision to fold in follow-up 10: "I don't want any vibe to ever run that bats shit ever again unless we are doing specifically infra work" |
 | 2026-12-13 | Summary, Scope, R28 to R35 (removed), R36 to R40, Q3 (removed), Interfaces, Constraints, Assumptions, R5, Q1 | Every bats test outside `docker/` and what runs them go: the gate's `shell tests` and `sandbox`, the audit's `build outputs` and `amd64 tools`, `scripts/test-one`'s bats forms; R37 records what they verified; R38 keeps every line rule's breach biting; R5's and Q1's examples no longer name bats files | The user's explicit decision: bats tests the shell scripts, not the OS ("nuke that shit"); asked, they chose all bats |
 | 2026-12-13 | Constraints | Comments under `src/` that name a removed bats file may change (R39) | rebuild review: R39 and the constraint disagreed |
+| 2026-12-13 | R18, R24, R26, R36 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |

@@ -269,6 +269,7 @@ read-only by the first entry of the rebuild plan and written here.
   so the image is built without a provenance attestation (gate-speed R4 otherwise as before). A coverage report
   that passes is kept under the key of its programs' coverage records,
   `gcovr.cfg` and gcovr's version, and printed again instead of made again.
+  Now: lint-test-caches R8, R10, R12.
 - **R27:** `scripts/test-one` reads and writes no records, and runs every
   program it is given, as gate-speed R9 says.
 - **R28:** The audit's Mull pass records are store records, under the key
@@ -507,3 +508,4 @@ None.
 | 2026-12-10 | R28 | Gains `Now: gate-speed-3 R12.` (the mutation pass key covers the program's recorded inputs). | gate-speed-3 R26. |
 | 2026-12-11 | R33 | Gains `Now: gate-speed-3 R33, R34.` (the size-based trim never removes a pass record, whose expiry after 14 days unused is a trim of its own, and the over-cap line names pass records). | gate-speed-3 R26. |
 | 2026-12-13 | R5 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R26 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |

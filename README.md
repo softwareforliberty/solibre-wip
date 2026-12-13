@@ -83,10 +83,11 @@ holds small key files and links to the store's entries.
 could affect, so a typical commit's run takes minutes:
 
 - **clang-tidy** skips a C++ source that was clean before with the same
-  inputs: the source after preprocessing, comments included, so every header
-  it includes counts; its flags; clang-tidy's version and its configuration.
-  While none of the files a clean source came from has changed size or time,
-  it isn't even preprocessed. The record of clean sources is in the store's
+  inputs, in every run, a full run too: what its preprocessing read or looked
+  for and didn't find, by content (the store's unit records give the key, so
+  a file's time, the folder the checkout is in and a `Makefile` change that
+  alters no flag count for nothing); its flags; clang-tidy's version and its
+  configuration. A **clean result** is that remembered key, in the store's
   `tidy-cache/` folder, which every checkout shares, as a record holds in
   any checkout, so a new worktree's first run doesn't lint everything
   again. Each checkout lists the records its last full lint used, and
@@ -102,8 +103,10 @@ could affect, so a typical commit's run takes minutes:
   outputs` and `amd64 tools`) are gone, and the bats files with them. The
   build, the C and C++ unit tests, the Python tests, every line rule and the
   audit's smoke boot stay.
-- **A unit test program** runs only when it was rebuilt, or the test data
-  changed, since it last passed. Each one writes its coverage to a file of
+- **A unit test program** runs only when no **pass record** holds its build
+  (its objects, its link and the libraries it links) and the test data, in
+  every run, a full run too, so a `Makefile` edit that changes no program's
+  build runs none. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors
   still count the programs that didn't run, and only the ones that did are
   read again.
@@ -114,7 +117,9 @@ could affect, so a typical commit's run takes minutes:
   coverage objects, which name their folder, are the same entries. The gate
   ends by trimming the store to its cap.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
-  changed shell files with every shell file a `source` line joins to them.
+  changed shell files and the shell files that source them, through any
+  number of files, reading the files each sources; a full run checks every
+  shell file.
 - **The quick checks** (the formatters and linters) run as steps in the
   checkout's instance, whose container is kept running between runs and
   replaced when the build image changes.
@@ -165,9 +170,9 @@ check of that name, on the files a commit run would give it, and
 `scripts/check --all --only <name>` on every file, as a full run would, such as
 the check a boundary rule's breach fails; a host check needs no Docker, and a
 name no check has exits 2 with `no check named <name>`. A child worktree's
-full run takes clang-tidy's remembered clean results from the store for its
-`c++ lint`, instead of analysing every source again (an audit's or a
-check-all's).
+full run, like any run, takes clang-tidy's clean results and the test
+programs' pass records by content, so a change that leaves a source's or
+program's inputs as they were re-lints and reruns nothing.
 
 The audit skips its `gate` step, printing `ok: gate (already passed on this
 tree)`, when a full-run pass for its tree is in the store: a passing

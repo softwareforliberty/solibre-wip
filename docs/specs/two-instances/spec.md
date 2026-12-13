@@ -369,6 +369,7 @@ migrated.
   the `sandbox` check fails, printing `bats-core not found: brew install
   bats-core`, and the run's other checks run as usual.
   Now: mutation-scope R26, R36.
+  Now: lint-test-caches R17.
 
 ### Fixed folders
 
@@ -394,6 +395,7 @@ migrated.
   for it. No run makes a volume. Acceptance: `scripts/check` in a checkout
   where `make shell` is open runs without printing R16's line.
   Now: mutation-scope R18.
+  Now: lint-test-caches R19.
 - **R27:** The C mutation tests mutate one program at a time, each
   overwriting the last in `mutants/`, with `mull-runner --workers` set to
   the step's processors (R23). `MULL_JOBS` is no longer read. Each
@@ -404,12 +406,14 @@ migrated.
   checkout's own; with the same score
   line as today.
   Now: mutation-scope R24.
+  Now: lint-test-caches R19.
 - **R29:** Shell coverage writes kcov's parts in `coverage/`, and the
   merged report to `build/coverage/shell` and its summary line as today.
   Its shards run as steps, at most 6 at once, and no shard writes a copy of
   the checkout or of a build tree to Docker's disk; when the design can't
   show that for a shard, that shard runs alone.
   Now: mutation-scope R26.
+  Now: lint-test-caches R16, R19.
 
 ### Removal and cleanup
 
@@ -816,3 +820,4 @@ None.
 | 2026-12-12 | R28 | R28 gains `Now: mutation-scope R24.` (the audit no longer runs mutmut) | mutation-scope R25 |
 | 2026-12-12 | R25, R29, R49 | Each gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage, so its six shards and what it leaves out are gone) | mutation-scope R27 |
 | 2026-12-13 | R5, R19, R25, R43, R38, R49, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R25, R26, R28, R29 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |

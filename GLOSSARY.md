@@ -209,6 +209,17 @@ An audit or slow-test worktree vibes makes in a checkout,
 `.vibes/<name>/audit` or `.vibes/<name>/check-all`, which runs in that
 checkout's instance, its **parent checkout**'s, and has none of its own.
 
+**Clean result:**
+What clang-tidy's cache remembers of a C++ source it found clean: an empty
+file `tidy-cache/<key>` in the store, under a key of the source's inputs
+(by content) and clang-tidy's settings. It is not an entry: owner lists
+collect it, and the store's trim never removes one.
+
+**Pass record:**
+The store's record that a test program passed, under a key of its build, the
+test data and the image's id, with the coverage file a coverage build keeps in
+it.
+
 **Full-run pass:**
 The store's entry recording that `scripts/check --all` passed every check
 on a clean checkout of one tree, which lets the audit skip its `gate` step

@@ -319,10 +319,12 @@ empty, so the lines printed show that the earlier steps ran.
   Clang and Mull plugin R17 needs, each at an exact version, pinned as
   the Dockerfile pins its other tools: apt packages by version, and
   downloads checked against a SHA-256.
+  Now: lint-test-caches R16.
 - **R22:** `tests/build/tools.bats` has one case each that runs `kcov
   --version` and `mull-runner --version` and checks the pinned version,
   so the audit's `amd64 tools` check runs them on amd64.
   Now: mutation-scope R36.
+  Now: lint-test-caches R16.
 
 ### Scratch trees
 
@@ -411,6 +413,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   Now: mutation-scope R24.
 - **Q4:** The image builds, and `kcov` and `mull-runner` run, on
   `linux/arm64` and `linux/amd64`.
+  Now: lint-test-caches R16.
 - **Q5:** After a full audit, `scripts/check` still passes and `git
   status` shows no new or changed file.
 
@@ -546,3 +549,4 @@ None.
 | 2026-12-12 | Q3, Assumptions | Q3's "Python mutation 80%" and the Assumption naming the Python mutation tests' bar gain `Now: mutation-scope R24.` (the audit no longer runs Python mutation testing) | mutation-scope R25 |
 | 2026-12-12 | R14, R15, R16, Interfaces, Assumptions | R14, R15, R16, the Interfaces' summary line and the two shell coverage Assumptions gain `Now: mutation-scope R26.` (the audit no longer runs a `shell coverage` check) | mutation-scope R27 |
 | 2026-12-13 | R12, R14, R20, R30, R32, R22 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R21, R22, Q4 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |

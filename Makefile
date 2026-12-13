@@ -1231,18 +1231,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # Every file a test program may read besides itself, hashed into one file
     # that is installed only when its content changes, so that a change to any
-    # of them runs every program again (gate-speed R4): the files under tests/,
+    # of them runs every program again (gate-speed R4, lint-test-caches R12):
+    # the files under tests/,
     # config/ and src/ that aren't sources or scripts, such as the fixtures,
     # the Unicode data and the theme; the reference images decoded for the
-    # tests; each vendor package's pin and version stamp, for the fonts and
-    # test cases the programs read from the vendor sources; and the native
-    # libraries' stamps, for the shared libraries they load.
+    # tests; and each vendor package's pin and version stamp, for the fonts and
+    # test cases the programs read from the vendor sources. The native
+    # libraries a program loads are those its link names, whose content its
+    # key holds, and a build stamp holds recipe text, so none counts here.
     TEST_DATA_SUM = $(TEST_OBJ)/test-data.sum
     LIST_TEST_DATA = { find tests config src -type f ! -name '*.c' \
         ! -name '*.cc' ! -name '*.h' ! -name '*.py' \
         ! -name '*.sh' ! -name '*.md' -print0; \
         printf '%s\0' $(REFERENCE_PPMS) $(wildcard vendor/*/*/get.sh \
-        vendor/*/*/src/.get-version $(OBJ)/stamps/*); } | LC_ALL=C sort -z
+        vendor/*/*/src/.get-version); } | LC_ALL=C sort -z
     $(TEST_OBJ)/test-data.sum: FORCE | _references $(PRUNE_BEFORE_BUILD)
 	mkdir -p $(dir $@)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
@@ -1262,7 +1264,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # into one report against gcovr.cfg's floors. $(2) names the report. Its
     # key is the programs' record keys, gcovr.cfg and gcovr's version: a
     # report that passed before on the same is printed again instead of made
-    # again, unless TEST_ALL is set (gate-speed R4). A report that passes is
+    # again, in a full run too (gate-speed R4, lint-test-caches R9). A report that passes is
     # kept as a record; one under the floor never is.
     define coverage
 	programs="$(1)"; tracefiles=; texts=; \
@@ -1279,9 +1281,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	report="$(COUNTERS)/coverage-$(2).txt"; \
 	$(if $(SOLIBRE_IMAGE_ID),rk="$$($(RECORDS) key --file gcovr.cfg \
 	  --text "$$(gcovr --version)" $$texts)" || exit 1; \
-	if [ -z "$(TEST_ALL)" ]; then \
-	  kept="$$($(RECORDS) file "$$rk" "$${report##*/}")" || exit 1; \
-	  if [ -n "$$kept" ]; then cat "$$kept"; exit 0; fi; fi;) \
+	kept="$$($(RECORDS) file "$$rk" "$${report##*/}")" || exit 1; \
+	if [ -n "$$kept" ]; then cat "$$kept"; exit 0; fi;) \
 	mkdir -p "$(COUNTERS)"; \
 	gcovr --root . $$tracefiles >"$$report" 2>&1; status=$$?; \
 	cat "$$report"; \
@@ -1290,10 +1291,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     endef
 
     # The key files of the programs given, $(1), that must run: all of them
-    # with TEST_ALL or no image id; otherwise those with no pass record, which
+    # with no image id; otherwise those with no pass record, which
     # for a run that writes coverage, $(2), holds the coverage file.
     define to_run
-	$(if $(or $(TEST_ALL),$(if $(SOLIBRE_IMAGE_ID),,1)),printf '%s\n' $(addsuffix .key,$(1)), \
+	$(if $(if $(SOLIBRE_IMAGE_ID),,1),printf '%s\n' $(addsuffix .key,$(1)), \
 	$(if $(2),$(RECORDS) show $(RECORD_ARGS) --name cov.json $(addsuffix .key,$(1)) \
 	  | awk '$$3 == "-" { print $$1 }', \
 	$(RECORDS) todo $(RECORD_ARGS) $(addsuffix .key,$(1))))

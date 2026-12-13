@@ -2,9 +2,10 @@
 #
 # Run clang-tidy on the C++ sources named, as the gate's `c++ lint` runs it:
 # each with its program's flags, in the checkout's build tree, skipping a
-# source that was clean before with the same inputs. Run it on the sources a
-# change touched before committing, so a finding shows in seconds rather
-# than at the end of a gate run. The gate still lints every source.
+# source that was clean before with the same inputs, by content, as every run
+# of the gate does, a full run too (lint-test-caches R1). Run it on the
+# sources a change touched before committing, so a finding shows in seconds
+# rather than at the end of a gate run. The gate still lints every source.
 #
 # Usage: scripts/tidy-one <file.cc>...
 #

@@ -65,6 +65,7 @@ each batch.
   and GCC's analyzer compiles the C files as many at once as the container
   has processors.
   Now: gate-speed-3 R16.
+  Now: lint-test-caches R1.
 - **R3:** Outside a full run, a bats file in the gate's `SLOW_BATS` table
   runs only when a changed file matches one of the paths the table gives
   it, the build image's paths (`Dockerfile`, `docker/`), or the bats file
@@ -81,6 +82,7 @@ each batch.
   version are the same as when it last passed isn't made again: its
   output is printed again. A full run runs every program and makes every
   report.
+  Now: lint-test-caches R8, R9.
 - **R5:** Outside a full run, the secrets scan reads the changed files,
   with their paths, so the config's allowlist matches as in a scan of
   the tree. A full run scans the whole tree.
@@ -88,6 +90,7 @@ each batch.
   and every shell file joined to one of them by `source` lines or
   ShellCheck `source=` directives, in either direction and through any
   number of files. A full run checks every shell file.
+  Now: lint-test-caches R14.
 - **R7:** The gate starts its background checks, the bats files and the
   secrets scan, at the start of the run, beside clang-tidy and the unit
   tests: measured on a one-file C++ change, starting them after the
@@ -179,3 +182,4 @@ each batch.
 | 2026-12-10 | R1, R2, R3, R11, R12, R14, Q2 | Each gains `Now: gate-speed-3 R<n>.`: R1 (R5, `--only`), R2 (R16, clang-tidy in a child worktree), R3 (R1, heavy bats files), R11 (R2), R12 (R12, the inputs-keyed mutation pass), R14 (R19, the full-run pass), Q2 (R1). | gate-speed-3 R26. |
 | 2026-12-12 | R13 | R13 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
 | 2026-12-13 | R1, R3, R7, R9, R11, R13, R15 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R2, R4, R6 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |

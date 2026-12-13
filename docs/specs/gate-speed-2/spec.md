@@ -199,6 +199,7 @@ as approved, for that task to start from.
   source; removing `toolkit` from them re-lints every source whose
   selection held a file whose name holds `/org.solibre.toolkit/`, and no
   other.
+  Now: lint-test-caches R2, R3.
 - **R13:** A change to any option other than the header filter, such as
   `Checks`, `CheckOptions`, `WarningsAsErrors` or `SystemHeaders`,
   re-lints every source it is printed for: today every source, under the
@@ -216,6 +217,7 @@ as approved, for that task to start from.
 - **R15:** A full run analyses every source and remembers each clean one
   under the key R12 gives it, as before.
   Now: gate-speed-3 R16.
+  Now: lint-test-caches R1.
 - **R17:** The preprocessed text that R12's key and selection come from is
   the source's as clang-tidy compiles it: preprocessed by its path joined
   to the current folder, as clang-tidy does (the gate's is `/os`), a
@@ -226,6 +228,7 @@ as approved, for that task to start from.
   the name clang-tidy's `clang-tool` driver does, and marks the same files
   as system headers, for all 414 linted sources (source:
   research/driver-name.md).
+  Now: lint-test-caches R3, R7.
 - **R18:** A non-empty header filter that clang-tidy 18's engine,
   `llvm::Regex` with POSIX extended syntax, doesn't compile fails
   `c++ lint` with
@@ -342,3 +345,4 @@ None.
 | 2026-12-05 | R2 | R2's container for each static bats job is, by two-instances R5 and R19, a step as a commit run's are. | two-instances R43. |
 | 2026-12-10 | R4, R9, R10, R11, R15 | R4, R9, R10 and R11 gain `Now: gate-speed-3 R1.` (heavy bats files run only in a full run); the deferred R15 gains `Now: gate-speed-3 R16.` | gate-speed-3 R26. |
 | 2026-12-13 | R1, R2, R3, R4, R5, R7, R8, R9, R10, R11, R16, R19, Q2 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R12, R15, R17 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |

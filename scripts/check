@@ -25,8 +25,9 @@
 # that check needs a step, and exits 2 when no check has the name. A host
 # check needs no Docker. No bats test runs (mutation-scope R36); the unit
 # tests are the C and Python ones, and scripts/test-one runs one alone. A
-# child worktree's full run takes clang-tidy's remembered clean
-# results from the store for its `c++ lint` (an audit's or a check-all's).
+# run, a full one too, takes clang-tidy's remembered clean results, keyed on
+# what each source's preprocessing reads, for its `c++ lint`, and the test
+# programs' pass records for its tests (lint-test-caches R1, R8).
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
@@ -304,11 +305,72 @@ secrets_scan() {
     sh "${changed_list[@]}"
 }
 
+# Prints a path without its . and .. parts, as ShellCheck reads it.
+normalized_path() {
+  local part kept=() IFS=/
+  for part in $1; do
+    case "${part}" in
+      '' | .) ;;
+      ..) ((${#kept[@]} == 0)) || unset 'kept[-1]' ;;
+      *) kept+=("${part}") ;;
+    esac
+  done
+  printf '%s\n' "${kept[*]}"
+}
+
+# Prints where a source line of the file may mean its path: the top of the
+# checkout when the path exists there, else the file's folder, else both, so a
+# deleted file is found.
+sourced_candidates() {
+  local top beside
+  top="$(normalized_path "$2")"
+  beside="$(normalized_path "$(dirname -- "$1")/$2")"
+  if [[ -e "${top}" ]]; then
+    printf '%s\n' "${top}"
+  elif [[ -e "${beside}" ]]; then
+    printf '%s\n' "${beside}"
+  else
+    printf '%s\n%s\n' "${top}" "${beside}"
+  fi
+}
+
+# Prints the paths the given shell file sources (lint-test-caches R14): the
+# path each of its `# shellcheck source=` directives names, other than
+# /dev/null, and, on a source or . line under no directive, its path when it
+# is a constant string. A path built at run time sources nothing.
+sourced_paths() {
+  local file="$1" line word path named=() lines=()
+  local -a words
+  local -r source_line='^[[:space:]]*(source|\.)[[:space:]]+([^[:space:];|&]+)'
+  mapfile -t lines <"$1"
+  for line in "${lines[@]}"; do
+    if [[ "${line}" =~ ^[[:space:]]*#[[:space:]]*shellcheck[[:space:]] ]]; then
+      read -ra words <<<"${line}"
+      for word in "${words[@]}"; do
+        [[ "${word}" != source=* ]] || named+=("${word#source=}")
+      done
+    elif [[ "${line}" =~ ${source_line} ]]; then
+      if ((${#named[@]} == 0)); then
+        word="${BASH_REMATCH[2]}"
+        word="${word#[\"\']}"
+        word="${word%[\"\']}"
+        [[ "${word}" == *[\$\`*?\(\)]* ]] || named+=("${word}")
+      fi
+      for path in "${named[@]}"; do
+        [[ "${path}" == /dev/null ]] || sourced_candidates "${file}" "${path}"
+      done
+      named=()
+    elif [[ ! "${line}" =~ ^[[:space:]]*(#|$) ]]; then
+      named=()
+    fi
+  done
+}
+
 # Prints the given shell files that ShellCheck checks in this run: every one in
-# a full run, and otherwise the changed ones and every shell file joined to one
-# of them by source lines, either way and through any number of files, so that
-# ShellCheck reads each sourced file as it does when it checks them all: it
-# follows a source line only to a file it was also given (R6).
+# a full run, and otherwise the changed ones and every shell file that sources,
+# directly or through any number of files, a changed shell file or a path the
+# commit deletes, not the files a changed file sources (R14). ShellCheck's
+# result for a file doesn't depend on what else it is given (R15).
 # Globals:
 #   GATE_MODE
 shell_lint_files() {
@@ -316,32 +378,29 @@ shell_lint_files() {
     printf '%s\n' "$@"
     return
   fi
-  local -A chosen=() source_lines=()
-  local file other line grown=1
+  local -A picked=() sourced_by=() targets=()
+  local file path grown=1
   while IFS= read -r file; do
-    chosen[${file}]=1
-  done < <(changed_files)
-  # Each file's source lines and ShellCheck source directives.
-  while IFS= read -r line; do
-    source_lines[${line%%:*}]+="${line#*:}"$'\n'
-  done < <(grep -HE '^[[:space:]]*(source|\.)[[:space:]]|shellcheck[[:space:]]+source=' \
-    -- "$@" 2>/dev/null || true)
-  local -A picked=()
+    [[ -z "${file}" ]] || targets[${file}]=1
+  done < <(
+    changed_files
+    deleted_files
+  )
   for file; do
-    [[ -z "${chosen[${file}]+set}" ]] || picked[${file}]=1
+    [[ -z "${targets[${file}]+set}" ]] || picked[${file}]=1
+    sourced_by[${file}]="$(sourced_paths "${file}")"
   done
   while ((grown)); do
     grown=0
     for file; do
       [[ -z "${picked[${file}]+set}" ]] || continue
-      for other in "${!picked[@]}"; do
-        if [[ "${source_lines[${file}]-}" == *"${other##*/}"* ||
-          "${source_lines[${other}]-}" == *"${file##*/}"* ]]; then
-          picked[${file}]=1
-          grown=1
-          break
-        fi
-      done
+      while IFS= read -r path; do
+        [[ -n "${path}" && -n "${targets[${path}]+set}" ]] || continue
+        picked[${file}]=1
+        targets[${file}]=1
+        grown=1
+        break
+      done <<<"${sourced_by[${file}]}"
     done
   done
   for file; do
@@ -371,10 +430,12 @@ shell_files_listed() {
   mapfile -t shell_files <<<"${listing}"
 }
 
-# Lints the given shell files with ShellCheck; none passes.
+# Lints the given shell files with ShellCheck, which reads the files each
+# sources (-x), so its result for a file is the full run's (lint-test-caches
+# R15); none passes.
 shell_lint() {
   (($# > 0)) || return 0
-  dev shellcheck "$@"
+  dev shellcheck -x "$@"
 }
 
 failed=()
@@ -626,19 +687,18 @@ take_checkout_times() {
 # Builds and runs the unit tests in an obj step. The job
 # count is an argument, never part of the script text: -j${JOBS} when JOBS is
 # set and not empty, and otherwise a job for each processor of the container.
-# A full run runs every program; any other skips one that passed since it
-# and the test data last changed (R4).
+# Every run, a full one too, skips a program with a pass record for its build
+# and the test data (lint-test-caches R8).
 # Globals:
 #   GATE_MODE, JOBS (optional)
 unit_tests() {
-  local all='' image_id
-  [[ "${GATE_MODE}" != all ]] || all=1
+  local image_id
   image_id="$(instance::image_id)" || return
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
-      TEST_ALL="$3" SOLIBRE_IMAGE_ID="$4"' \
-    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${all}" "${image_id}"
+      SOLIBRE_IMAGE_ID="$3"' \
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}"
 }
 
 # Runs the Dockerfile's build checks, through the image builder, which makes no
@@ -892,26 +952,11 @@ cxx_lint() {
   return "${status}"
 }
 
-# Prints 1 when a lint takes a remembered clean result, and 0 when it analyses
-# every source: a full run does, except in a child worktree of check-all or
-# the audit, whose parent just ran the same tree (R16). The key and the cache
-# are as before, so a key found clean anywhere counts (R17).
-# Globals:
-#   GATE_MODE, CHECKOUT_KIND
-tidy_read() {
-  if [[ "${GATE_MODE}" == all && "${CHECKOUT_KIND:-}" != audit &&
-    "${CHECKOUT_KIND:-}" != check-all ]]; then
-    printf '0\n'
-  else
-    printf '1\n'
-  fi
-}
-
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
 # clang-tidy per file, as many at once as the container has processors, each
-# through scripts/tidy-cached.sh: a full run analyses every file, and any other
-# skips a file that was clean before with the same inputs (R2).
+# through scripts/tidy-cached.sh, which skips a file that was clean before with
+# the same inputs, by content, in every run (lint-test-caches R1).
 cxx_lint_group() {
   local program="$1" flags=() sources
   shift
@@ -925,11 +970,12 @@ cxx_lint_group() {
   # shellcheck disable=SC2016 # The container's shell expands these.
   local -r tidy_all='printf "%s\n" ${SOURCES} |
     xargs -P "$(nproc)" -I{} sh scripts/tidy-cached.sh {} "$@"'
-  local read
-  read="$(tidy_read)"
+  local image_id
+  image_id="$(instance::image_id)" || return
   # tidy_used is cxx_lint's: the full lint's running list, or empty.
   dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
-    TIDY_READ="${read}" TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
+    STORE="${STORE}" SOLIBRE_IMAGE_ID="${image_id}" \
+    TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
     --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
 }
 

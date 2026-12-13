@@ -149,6 +149,7 @@ took 155 to 817 s each.
   it. Acceptance: with one shell file changed, `--only 'shell lint'`
   lints it and the files `source` lines join to it (gate-speed R6), and
   `--all --only 'shell lint'` lints every shell file.
+  Now: lint-test-caches R14.
 - **R7:** `--only sandbox` runs the sandbox check, with or without
   `--all`, as a full run does. `--only 'shell tests'` runs the bats files
   a commit run selects; `--all --only 'shell tests'` runs every bats file,
@@ -274,10 +275,12 @@ took 155 to 817 s each.
   same key isn't analysed again (D3). It still replaces its owner's list
   with every key it found or took as clean (shared-tidy-cache R2). A full
   run anywhere else analyses every source, as before.
+  Now: lint-test-caches R1.
 - **R17:** The key and the cache's layout are as before, so a key found
   clean in any checkout counts. Acceptance: a check-all child's full run,
   after a passing full run in its parent on the same tree, analyses no
   source.
+  Now: lint-test-caches R7.
 
 ### The audit reuses a passing full run
 
@@ -546,3 +549,4 @@ None.
 | 2026-12-12 | Summary, Constraints | "No check is removed" gains `Now: mutation-scope R13, R24.` (the audit's `python mutation tests` check was removed by the user's decision) | mutation-scope R25 |
 | 2026-12-12 | Summary, Constraints | "No check is removed" gains `Now: mutation-scope R13, R24, R26.` (the audit's `shell coverage` check was removed by the user's decision) | mutation-scope R27 |
 | 2026-12-13 | R1, R2, R3, R4, R7, R11, R24, R25, R26, Q4 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R6, R16, R17 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
