@@ -98,11 +98,10 @@ could affect, so a typical commit's run takes minutes:
 - **cppcheck** keeps what it found in each file in `build/cppcheck/`, so it
   analyses again only the files that changed, and its whole-program checks
   still see every file. GCC's analyzer compiles the C files several at once.
-- **No bats tests run.** Neither the gate nor the audit runs a bats test:
-  the checks that ran them (`shell tests`, `sandbox`, and the audit's `build
-  outputs` and `amd64 tools`) are gone, and the bats files with them. The
-  build, the C and C++ unit tests, the Python tests, every line rule and the
-  audit's smoke boot stay.
+- **Shell scripts have no test files.** The checks that ran them (`shell
+  tests`, `sandbox`, and the audit's `build outputs` and `amd64 tools`) are
+  gone. The build, the C and C++ unit tests, the Python tests, every line rule
+  and the audit's smoke boot stay.
 - **A unit test program** runs only when no **pass record** holds its build
   (its objects, its link and the libraries it links) and the test data, in
   every run, a full run too, so a `Makefile` edit that changes no program's

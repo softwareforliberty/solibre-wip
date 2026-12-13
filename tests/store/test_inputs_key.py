@@ -143,9 +143,11 @@ def test_a_record_trimmed_then_the_tree_changed_gives_a_new_key(
     source: Source,
 ) -> None:
     first = source.key()
+    root = source.records()
+    assert len(root) == 1
     source.header.write_text("#define A 1\n", encoding="utf-8")
     second = source.key()
-    shutil.rmtree(source.records()[0])
+    shutil.rmtree(root[0])
     source.header.write_text("#define A 2\n", encoding="utf-8")
 
     assert len({first, second, source.key()}) == 3

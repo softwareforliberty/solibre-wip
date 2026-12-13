@@ -41,7 +41,9 @@ test data sum and the image's id. What reran every program on a
 `Makefile` edit is `$(OBJ)/stamps/*` in the test data. Those stamps are
 build keys that hold recipe text. They go from `LIST_TEST_DATA`. The
 shared libraries a program loads are those its link names with `-l`,
-whose content the program key already holds. `TEST_ALL` goes from the
+whose content the program key already holds, but for the native libc++,
+which `-stdlib=libc++` and the compiler's config file give the link:
+`TEST_CXX_LINK` names it with `-L` and `-lc++` too (R26). `TEST_ALL` goes from the
 Makefile and from `scripts/check`, so a full run takes records as a
 commit run does (R8, R9).
 
@@ -208,7 +210,8 @@ None new. The image loses kcov, bats and mutmut with its seven packages
   argument; a touched file with unchanged content; an unreadable record;
   a trace failure giving exit 3. They use the existing unit-record test
   fakes for the recorder.
-- **Scripts, Makefile and image:** no bats test (spec Constraints). R1 to
+- **Native runtime:** `tests/store/test_native_runtime_key.py` (R26).
+- **Scripts, Makefile and image:** no bats test (spec Assumptions). R1 to
   R5, R8 to R15 and R16 to R20 are checked by their acceptance at the
   finish, each one run once in the checkout's instance and recorded in
   the finish report. Examples: two full runs; a touched tree; R10's
@@ -245,6 +248,8 @@ None new. The image loses kcov, bats and mutmut with its seven packages
 | R22 | Gate, `scripts/tidy-one` (comments) |
 | R23 | `docs/README.md` |
 | R24 | Earlier specs' `Now:` lines and change logs |
+| R25 | `scripts/audit` (`disk_manifest`) |
+| R26 | Makefile (`TEST_CXX_LINK`) |
 | Q1 | clang-tidy runner, Store, Test rules |
 | Q2 | clang-tidy runner, Gate (`shell_lint_files`) |
 | Q3 | clang-tidy runner, Gate (`cxx_lint_group`) |
@@ -275,3 +280,4 @@ No new rule. These existing rules hold and cover the new code:
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | R25, R26 | The audit's disk manifest diagnostics and the native libc++ in the C++ link. | Rebuild review 1. |

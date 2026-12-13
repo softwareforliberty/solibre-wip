@@ -32,6 +32,8 @@ the result: vibes' commit gate, its check-all and audit, and developers.
 - The dev image: `Dockerfile`, `docker/requirements.txt`, `docker/step-sandbox/`,
   Instance's step kinds and fixed folders (`scripts/lib/instance/`,
   `scripts/instance`), `.editorconfig`.
+- `scripts/audit`'s `disk manifest` check, which prints more when it
+  fails (R25).
 - The README, `docs/README.md`, `GLOSSARY.md`, and the `Now:` lines and
   change log rows R24 gives earlier specs.
 
@@ -216,6 +218,16 @@ the result: vibes' commit gate, its check-all and audit, and developers.
   (R18, R19), R26 (R16, R19) and R36 (R17); two-instances R25 (R17), R26
   (R19), R28 (R19) and R29 (R16, R19); test-scaffolding R21, R22 and Q4
   (R16).
+- **R25:** When `scripts/audit`'s `disk manifest` check finds the disk
+  image not replaced after an input changed, its failure also prints the
+  exit status and the whole output of the `make build` that should have
+  replaced it, which the check discarded. Its pass and fail rules don't
+  change. Acceptance: by hand, a check whose `make build` fails shows
+  that output.
+- **R26:** A C++ test program's link names the native libc++ by `-L` and
+  `-l`, so the program's key holds its content (R10): the compiler's
+  config file alone gives the library and its folder to the link, where
+  no key reads them. Acceptance: `tests/store/test_native_runtime_key.py`.
 
 ## Interfaces
 
@@ -270,6 +282,17 @@ of the task's tip in the same checkout, with the image the task builds.
   follow-up 11's aim of `check --all` on an infrastructure change in 15
   to 20 minutes instead of about 85. Not chosen: full runs analysing and
   running everything, as today.
+- The user's decision (2026-12-13): no bats tests, so R1, R4, R5, R7 to
+  R11 and R13 to R15's Bash parts have no automated test. Their
+  evidence is by hand, in the finish report: two full runs and a touched
+  tree (R1, R8, R9); a source with a finding, a clean source and a
+  store that fails (R4); the commit run's `xargs -P` count (R5); an
+  owner-list `collect` run (R7); R10's edits to a Makefile line, a
+  fixture, a library and a vendor pin; R14's and R15's three commits
+  (`scripts/check`'s `sourced_paths` over a sourced file, a sourcing
+  file and a file nothing sources); and Q1 to Q3's measurements. The
+  logic in Python (`inputs_key`, the `inputs` command, a program's key)
+  has pytest tests in `tests/store/`.
 - Unattended decision: no option forces a full run to analyse or run
   everything. Not chosen: such an option.
 - Unattended decision: the test data stays one set for every program,
@@ -303,4 +326,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
-| 2026-12-13 | Constraints | The audit's `disk manifest` check prints the output of its second `make build`, which it had discarded, when the disk image is not replaced. | The mutation-scope audit failed it once with no trace, and it could not be reproduced: the output is what the next failure needs. |
+| 2026-12-13 | Scope, R25 | The audit's `disk manifest` check prints the output of its second `make build`, which it had discarded, when the disk image is not replaced. | The mutation-scope audit failed it once with no trace, and it could not be reproduced: the output is what the next failure needs. |
+| 2026-12-13 | R26, Assumptions | A C++ test program's link names the native libc++, and the Bash requirements are checked by hand. | The stamps leaving the test data (R12) left libc++ in no program's key, which R10 needs; there are no bats tests. |

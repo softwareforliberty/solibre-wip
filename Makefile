@@ -764,7 +764,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUILD_FLAGS ?= $(CXX_SANITIZE)
     TEST_CXXFLAGS ?= --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg \
         $(CXX_LANGUAGE) $(CXX_WARNINGS) -g $(CXX_BUILD_FLAGS)
-    TEST_CXX_LINK ?= -stdlib=libc++
+    # The native libc++ is named by -L and -l as well, which the config file
+    # alone doesn't do, so the program's key holds its bytes (R10).
+    TEST_CXX_LINK ?= -stdlib=libc++ -L$(LIBCXX_NATIVE_PREFIX)/lib -lc++
     # What a C++ object waits for besides its sources: the native runtime and
     # its config.
     NATIVE_CXX_DEPS = $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
