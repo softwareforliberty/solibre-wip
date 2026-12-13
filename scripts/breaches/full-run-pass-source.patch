@@ -1,6 +1,6 @@
 Rule: only scripts/check and scripts/audit source full-run-pass.sh
-Fails with: only scripts/check and scripts/audit source full-run-pass.sh
-Test: tests/scripts/full_run_pass.bats::only scripts/check and scripts/audit source full-run-pass.sh
+Fails with: ==> only scripts/check and scripts/audit source full-run-pass.sh failed (
+Check: only scripts/check and scripts/audit source full-run-pass.sh
 diff --git a/scripts/breach-full-run-pass.txt b/scripts/breach-full-run-pass.txt
 new file mode 100644
 index 0000000..f4a71c4

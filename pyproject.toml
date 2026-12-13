@@ -13,9 +13,7 @@ testpaths = [
   "tests/mutationscope",
 ]
 addopts = ["--import-mode=importlib"]
-markers = [
-  "subprocess: runs a tool with python -m, which mutmut's copy can't drive",
-]
+markers = ["subprocess: runs a tool with python -m, in a process of its own"]
 
 [tool.ruff]
 line-length = 88
@@ -81,9 +79,3 @@ source = [
 [tool.coverage.report]
 fail_under = 80
 show_missing = true
-
-[tool.mutmut]
-source_paths = ["tools/"]
-also_copy = ["config/", "src/org.solibre.init/"]
-pytest_add_cli_args = ["-m", "not subprocess"]
-pytest_add_cli_args_test_selection = ["tests/"]

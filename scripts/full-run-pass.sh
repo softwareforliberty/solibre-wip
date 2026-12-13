@@ -11,7 +11,6 @@
 # Usage: . scripts/full-run-pass.sh
 #
 # Guides: languages/BASH
-# Test: tests/scripts/full_run_pass.bats
 
 # Runs in a store step with the tree: forms the pass's key from the tag and the
 # tree, and records it with the tree in a file called `tree`.

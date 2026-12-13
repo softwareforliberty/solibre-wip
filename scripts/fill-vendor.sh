@@ -17,7 +17,6 @@
 # `true`, and its status is this script's.
 #
 # Guides: languages/SH
-# Test: tests/scripts/fill_vendor.bats
 
 set -eu
 

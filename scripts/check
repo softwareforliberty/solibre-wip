@@ -18,15 +18,14 @@
 # With no argument, the commit gate's run, the checks take only what the
 # change could affect; --all runs every check on every file, as vibes does at
 # the end of each batch; --static, as the gate runs for a commit of documents
-# only (gate-speed R1), runs the checks and the static bats files of
-# STATIC_BATS, the quick ones that most often failed a commit, but no unit
-# test (gate-speed-2 R2); --only <name> runs only the check of that name, on
+# only (gate-speed R1), runs every check but the unit tests
+# (gate-speed-2 R2); --only <name> runs only the check of that name, on
 # the files the mode gives it, as vibes' rules-bite proves a boundary rule
 # with (gate-speed-3 R5 to R11). It opens the checkout's instance only when
 # that check needs a step, and exits 2 when no check has the name. A host
-# check needs no Docker. The heavy bats files (HEAVY_BATS) run only in a full
-# run, never in a commit run, whatever changed; scripts/test-one runs one
-# alone. A child worktree's full run takes clang-tidy's remembered clean
+# check needs no Docker. No bats test runs (mutation-scope R36); the unit
+# tests are the C and Python ones, and scripts/test-one runs one alone. A
+# child worktree's full run takes clang-tidy's remembered clean
 # results from the store for its `c++ lint` (an audit's or a check-all's).
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
@@ -61,10 +60,6 @@ source "${BASH_SOURCE[0]%/*}/full-run-pass.sh"
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 readonly SCRIPTS_DIR
-
-# The command line of Instance, which each parallel bats job runs its step
-# through. The tests name their own.
-INSTANCE_CLI="${INSTANCE_CLI:-${SCRIPTS_DIR}/instance}"
 
 # Where every step that sees the store mounts it.
 readonly STORE='/store'
@@ -143,59 +138,8 @@ readonly VENV="/opt/solibre-python/bin"
 # headers, which sit beside it and so are named without a directory.
 readonly CORE_INCLUDES='^[^:]+:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+(<(assert|ctype|errno|inttypes|limits|stdarg|stdbool|stddef|stdint|stdio|stdlib|string)\.h>|"[a-z_-]+\.h")'
 
-# The bats files the gate runs; the audit's coverage run uses the same ones.
-readonly BATS_PATHSPEC=(
-  '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
-)
-
-# The heavy bats files: each took over 120 s in its slowest job in the `gate`
-# step of the d74ef737 audit (2026-12-09), so only a full run runs them, never
-# a commit run, whatever changed (gate-speed-3 R1). Slowest job of each: the
-# smoke test 539 to 817 s a shard, make_noop_build 550 and 778 s,
-# make_test_cache 766 s and noop_stand_ins 155 s. To run one alone, use
-# scripts/test-one.
-readonly HEAVY_BATS=(
-  tests/scripts/smoke_test.bats
-  tests/scripts/make_noop_build.bats
-  tests/scripts/make_test_cache.bats
-  tests/scripts/noop_stand_ins.bats
-)
-
-# The static bats files: the quick ones that failed vibe 6's first gate runs,
-# which a static run runs too, whatever changed (gate-speed-2 R1, R2). Each
-# took at most 30 s alone in its container (median of three warm runs on the
-# M4, 2026-11-30), so all five candidates joined: fuzz 6.45 s, check_lines
-# 5.69 s, docs 0.81 s, readme 0.65 s and manifests 0.48 s. A commit run and a
-# full run run them as any other bats file.
-readonly STATIC_BATS=(tests/scripts/fuzz.bats tests/scripts/check_lines.bats
-  tests/scripts/docs.bats tests/scripts/readme.bats
-  tests/scripts/manifests.bats)
-
 # One label of a bundle id.
 readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
-
-# How many bats files, or shards of one, run at once.
-readonly BATS_JOBS=6
-
-# The bats files that run as shards at once, each shard a step of its own,
-# with how many, and the options of each one's steps (R11): a /tmp of the size
-# and kind the file needs, and its environment, as the options of a step.
-# make_noop_build's tests all work at one tree path, so they can't run at
-# once in one step. Each copies a template of about 1.3 GB into that
-# tree, so four shards on the disk slowed each other 2.7 times; with the tree
-# in memory, and the template and bats' own files on the disk, two shards
-# took 188 s against 348 s for the file (measured 2026-11-25), for about
-# 1.3 GB of memory each. Four took 163 s, for twice the memory.
-# smoke_test.bats' 236 tests took 3260 s in one slot of the six-job pool while
-# the others idled (2026-12-05, check --all); six shards, which keep no state
-# in common, bring it down to the longest shard (two-instances R49).
-declare -grA BATS_SHARDS=(
-  ['tests/scripts/make_noop_build.bats']=2
-  ['tests/scripts/smoke_test.bats']=6
-)
-declare -grA BATS_DOCKER_OPTIONS=(
-  ['tests/scripts/make_noop_build.bats']='--tmp 2147483648,exec --env TMPDIR=/var/tmp'
-)
 
 # The C++ sources clang-tidy found clean, by the hash of their inputs (R2), in
 # the store's tidy-cache/ folder, which every checkout shares, as a key holds
@@ -308,7 +252,7 @@ only_check_ran() {
 }
 
 # Succeeds when this run runs the unit test programs: every run but a
-# --static one, which runs only the static bats files (gate-speed-2 R2).
+# --static one (gate-speed-2 R2).
 runs_unit_tests() {
   [[ "${GATE_MODE}" != static ]]
 }
@@ -406,7 +350,7 @@ shell_lint_files() {
 }
 
 # Prints the shell files shell format checks among the given files: those
-# shfmt finds by extension or #! line, every .bats file included, then the
+# shfmt finds by extension or #! line, then the
 # Bash bundle's profile, which has neither (gate-speed-2 R5).
 gate_shell_files() {
   dev shfmt -f "$@" || return
@@ -431,32 +375,6 @@ shell_files_listed() {
 shell_lint() {
   (($# > 0)) || return 0
   dev shellcheck "$@"
-}
-
-# Prints the given bats files that this run runs, and on stderr each heavy one
-# a commit run leaves out (R3). A static run runs only the static bats files,
-# whatever changed (gate-speed-2 R2); a commit run no heavy file, whatever
-# changed (R1); a full run all of them.
-# Globals:
-#   GATE_MODE, HEAVY_BATS, STATIC_BATS
-select_bats() {
-  local file
-  for file; do
-    case "${GATE_MODE}" in
-      static)
-        [[ " ${STATIC_BATS[*]} " != *" ${file} "* ]] || printf '%s\n' "${file}"
-        ;;
-      all) printf '%s\n' "${file}" ;;
-      *)
-        if [[ " ${HEAVY_BATS[*]} " == *" ${file} "* ]]; then
-          ! wants 'shell tests' \
-            || printf 'skipped: %s, which only a full run runs\n' "${file}" >&2
-        else
-          printf '%s\n' "${file}"
-        fi
-        ;;
-    esac
-  done
 }
 
 failed=()
@@ -502,8 +420,8 @@ background() {
     output="$("$@" 2>&1)" || status=$?
     step::report "${name}" "${status}" "${started}" "${output}" \
       >"${BACKGROUND_DIR}/${name}.out"
-    printf '%d\n' $((SECONDS - started)) >"${BACKGROUND_DIR}/${name}.seconds"
     ((status == 0)) || touch "${BACKGROUND_DIR}/${name}.failed"
+    printf '%d\n' $((SECONDS - started)) >"${BACKGROUND_DIR}/${name}.seconds"
   ) &
   background_names+=("${name}")
   background_pids+=("$!")
@@ -518,6 +436,13 @@ finish_background() {
     name="${background_names[i]}"
     status=0
     wait "${background_pids[i]}" || status=$?
+    # Bash answers 127 for a child it has already forgotten, which happens
+    # when many process substitutions ended since it did; the check's own
+    # seconds file, written last, says it finished, and its .failed file
+    # says how.
+    if ((status == 127)) && [[ -e "${out}/${name}.seconds" ]]; then
+      status=0
+    fi
     cat -- "${out}/${name}.out" 2>/dev/null || true
     step_seconds["${name}"]="$(cat -- "${out}/${name}.seconds" 2>/dev/null \
       || echo '?')"
@@ -555,45 +480,6 @@ set_names() {
   declare -gr CHECKOUT_KIND="${kind}"
 }
 
-# Prints a job for each of the bats files given, or for each shard of one in
-# BATS_SHARDS: the options of its step, BATS_SHARD (1/1 for a whole file) and
-# any in BATS_DOCKER_OPTIONS, then the file, each ended by a
-# NUL. The heavy files come first, so the longest jobs start first (R11,
-# gate-speed-3 R2).
-# Globals:
-#   BATS_DOCKER_OPTIONS, BATS_SHARDS, HEAVY_BATS
-bats_jobs() {
-  local file
-  for file in "$@"; do
-    [[ " ${HEAVY_BATS[*]} " != *" ${file} "* ]] || bats_file_jobs "${file}"
-  done
-  for file in "$@"; do
-    [[ " ${HEAVY_BATS[*]} " == *" ${file} "* ]] || bats_file_jobs "${file}"
-  done
-}
-
-# Prints the jobs of one bats file, as bats_jobs does, one for each shard.
-bats_file_jobs() {
-  local file="$1" shard count="${BATS_SHARDS[$1]:-1}"
-  for ((shard = 1; shard <= count; shard++)); do
-    printf -- '--env BATS_SHARD=%d/%d%s\0%s\0' "${shard}" "${count}" \
-      "${BATS_DOCKER_OPTIONS[${file}]:+ ${BATS_DOCKER_OPTIONS[${file}]}}" \
-      "${file}"
-  done
-}
-
-# Runs the bats files at the same time, each job of bats_jobs as a step of the
-# run (scripts/instance step joins it from the Run handle in the environment),
-# between start and end lines naming its file and shard. A job's options are
-# split into words, never expanded as globs.
-bats_in_parallel() {
-  # shellcheck disable=SC2016 # The job's shell expands these.
-  bats_jobs "$@" | xargs -0 -n2 -P "${BATS_JOBS}" bash -c \
-    'set -f; source "$1"; [[ "$2" =~ BATS_SHARD=([^ ]+) ]]
-    step::timed "$3 ${BASH_REMATCH[1]}" "$0" step plain $2 -- bats "$3"' \
-    "${INSTANCE_CLI}" "${STEP_TIMES_LIB}"
-}
-
 # Refuses to go on when the host disk, or Docker's, is under the floor, before
 # anything starts a step (shared-store R1). Docker's disk is measured in the
 # running instance (two-instances R37); with none running, the host's alone.
@@ -614,8 +500,7 @@ run_is_open() {
 }
 
 # Opens the run once, in main's shell, before the first step of any kind: the
-# disk floor, the copy's times, the checkout's instance, and the shared one
-# when the sandbox check runs (R10). It exits as main does on a failure, so
+# disk floor, the copy's times and the checkout's instance (R10). It exits as main does on a failure, so
 # the run and its cleanup stay this shell's.
 # Globals:
 #   RUN_OPENED (set)
@@ -629,11 +514,6 @@ open_run() {
   # close, registered with the cleanup library, ends the run's steps on every
   # way out.
   instance::open run || exit
-  # The sandbox check starts tests in the shared container too, which a run
-  # of a checkout that already has its instance may not have opened.
-  if runs_sandbox_tests; then
-    instance::open shared || exit
-  fi
   RUN_OPENED=1
 }
 
@@ -759,35 +639,6 @@ unit_tests() {
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       TEST_ALL="$3" SOLIBRE_IMAGE_ID="$4"' \
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${all}" "${image_id}"
-}
-
-# Runs the host's half of the sandbox tests (two-instances R25): the bats-core
-# of the host runs tests/host, which start the image's sandbox tests in the
-# checkout's container and in the shared one, by one docker exec each. With no
-# bats on the PATH the check fails and says how to get it; the other checks
-# go on.
-# Globals:
-#   INSTANCE_CONTAINER, SHARED_CONTAINER
-sandbox_tests() {
-  if ! command -v bats >/dev/null 2>&1; then
-    printf 'bats-core not found: brew install bats-core\n'
-    return 1
-  fi
-  SOLIBRE_INSTANCE_CONTAINER="${INSTANCE_CONTAINER}" \
-    SOLIBRE_SHARED_CONTAINER="${SHARED_CONTAINER}" bats tests/host
-}
-
-# Succeeds when this run runs the sandbox check: a full run without --only,
-# which is also what check-all and the audit run, or --only naming it, with or
-# without --all (R7). The commit's run and the static run never do.
-# Globals:
-#   GATE_MODE, ONLY_CHECK
-runs_sandbox_tests() {
-  if [[ -n "${ONLY_CHECK}" ]]; then
-    [[ "${ONLY_CHECK}" == sandbox ]]
-  else
-    [[ "${GATE_MODE}" == all ]]
-  fi
 }
 
 # Runs the Dockerfile's build checks, through the image builder, which makes no
@@ -1144,7 +995,7 @@ docs_pages() {
 # The boundary rules of two-instances (its design's Boundary rules), each a
 # check-lines.sh rule over the files it governs.
 boundary_rules() {
-  local docker_files exec_files shared_files host_files
+  local docker_files exec_files shared_files
   local entry_files image_files name_files writer_files fuzz_run_files
   local fuzz_entry_files fuzz_core_files fuzz_check_files
   local log_entry_files cpu_files pass_files inputs_files inputs_core_files
@@ -1164,13 +1015,10 @@ boundary_rules() {
     scripts/check-lines.sh shared-drop "${shared_files[@]}"
   mapfile -t entry_files < <(files Makefile 'scripts/*' 'docker/*' 'tests/*' \
     ':!scripts/lib/instance/*' ':!scripts/breaches/*' \
-    ':!scripts/check-lines.sh' ':!tests/scripts/check_lines.bats' \
+    ':!scripts/check-lines.sh' \
     ':!scripts/check') # The gate's rules name Instance's folders.
   host_check 'only instance.bash and scripts/instance enter Instance' \
     scripts/check-lines.sh instance-entry "${entry_files[@]}"
-  mapfile -t host_files < <(files 'tests/host/*.bats')
-  host_check 'host tests run only docker, bats and builtins' \
-    scripts/check-lines.sh host-tests "${host_files[@]}"
   mapfile -t image_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   host_check 'only the image builder exports a root filesystem' \
@@ -1183,15 +1031,13 @@ boundary_rules() {
     scripts/check-lines.sh store-writer "${writer_files[@]}"
   mapfile -t fuzz_run_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats')
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
     scripts/check-lines.sh fuzz-run "${fuzz_run_files[@]}"
   # The gate's own file spells the runner's paths to find them.
   mapfile -t fuzz_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats')
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only the fuzz runner package is its entry point' \
     scripts/check-lines.sh fuzz-entry "${fuzz_entry_files[@]}"
   mapfile -t fuzz_core_files < <(files 'tools/fuzz*/core.py')
@@ -1206,8 +1052,7 @@ boundary_rules() {
     scripts/check-lines.sh time-line-format "${docker_files[@]}"
   # The gate's own file spells the summariser's program to find it.
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
-    'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!tests/scripts/check_lines.bats')
+    'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   host_check 'only scripts/step-log runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
   # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
@@ -1227,8 +1072,7 @@ boundary_rules() {
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!tools/inputtrace/*' ':!scripts/mutation-steps.sh' ':!scripts/check' \
-    ':!tests/inputtrace/*' \
-    ':!tests/scripts/check_lines.bats' ':!tests/scripts/audit.bats')
+    ':!tests/inputtrace/*')
   host_check 'only the audit and the recorder run the inputs recorder' \
     scripts/check-lines.sh inputs-entry "${inputs_files[@]}"
   mapfile -t inputs_core_files < <(files 'tools/inputtrace/inputs.py')
@@ -1242,14 +1086,23 @@ boundary_rules() {
   # own file spells the file's name to find it.
   mapfile -t steps_home_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!scripts/mutation-steps.sh' ':!tests/scripts/check_lines.bats')
+    ':!scripts/mutation-steps.sh')
   host_check 'only scripts/mutation-steps.sh sets the mutation settings' \
     scripts/check-lines.sh mutation-steps-home "${steps_home_files[@]}"
   mapfile -t steps_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
-    ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
-    ':!tests/scripts/check_lines.bats')
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check')
   host_check 'only the audit sources scripts/mutation-steps.sh' \
     scripts/check-lines.sh mutation-steps-entry "${steps_entry_files[@]}"
+  # Only scripts/check and scripts/audit source full-run-pass.sh (gate-speed-3
+  # R18); every native prefix the Makefile sets lies inside the checkout
+  # (gate-speed-3 R30). The gate's own file spells the name to find it.
+  mapfile -t pass_source_files < <(files Makefile 'scripts/*' 'tools/*' \
+    'tests/*' 'docker/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
+    ':!scripts/check' ':!scripts/audit')
+  host_check 'only scripts/check and scripts/audit source full-run-pass.sh' \
+    scripts/check-lines.sh pass-library-entry "${pass_source_files[@]}"
+  host_check 'every native prefix the Makefile sets lies inside the checkout' \
+    scripts/check-lines.sh native-prefix-in-checkout Makefile
   # mutation-scope: the scope tool's core imports only pure modules, and
   # outside the tool and its tests only its package is named. The gate's own
   # file spells the tool's path to find it.
@@ -1258,20 +1111,17 @@ boundary_rules() {
     scripts/check-lines.sh scope-core-pure "${scope_core_files[@]}"
   mapfile -t scope_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats')
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only the scope tool package is its entry point' \
     scripts/check-lines.sh scope-entry "${scope_entry_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats')
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only instance-name.sh spells the project name' \
     scripts/check-lines.sh docker-name "${name_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile README.md 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam' \
-    ':!tests/scripts/check_lines.bats')
+    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'no file spells the old names' \
     scripts/check-lines.sh old-names "${name_files[@]}"
 }
@@ -1309,7 +1159,6 @@ main() {
 
   local all_files dockerfiles shell_files c_files c_format_files yaml_files
   local cxx_files cxx_host_files
-  local bats_files
   local py_files toml_files core_files make_files block_files
   local edge_files get_files sandbox_files sandbox_core_files arch_files
   local cxx_core_files cxx_edge_files udev_core_files udev_edge_files
@@ -1334,8 +1183,6 @@ main() {
   mapfile -t cxx_files < <(cxx_sources)
   mapfile -t cxx_host_files < <(cxx_host_sources)
   mapfile -t yaml_files < <(files '*.yaml' '*.yml')
-  mapfile -t bats_files < <(files "${BATS_PATHSPEC[@]}")
-  mapfile -t bats_files < <(select_bats "${bats_files[@]}")
   mapfile -t py_files < <(files '*.py')
   mapfile -t toml_files < <(files '*.toml')
   # The sandbox core includes Linux headers by design, so only the init's is
@@ -1465,10 +1312,6 @@ main() {
     'src/org.solibre.init/sys/console.c')
 
   background 'secrets' secrets_scan
-  # bats fails when it finds no tests, so this runs from the first one on.
-  if ((${#bats_files[@]} > 0)); then
-    background 'shell tests' bats_in_parallel "${bats_files[@]}"
-  fi
   check 'dockerfile build checks' build_check
   check 'dockerfile format' dev dockerfmt --check "${dockerfiles[@]}"
   check 'dockerfile lint' dev hadolint "${dockerfiles[@]}"
@@ -1644,9 +1487,6 @@ main() {
   check 'sandbox imports' dev_obj make -s _sandbox-imports
   if runs_unit_tests; then
     check 'tests' unit_tests
-  fi
-  if runs_sandbox_tests; then
-    check 'sandbox' sandbox_tests
   fi
   finish_background
   only_check_ran || exit

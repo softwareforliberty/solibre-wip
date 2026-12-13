@@ -185,6 +185,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   and rebuilds the edition image only when `sandbox-check`'s bytes change.
   `make_noop_build.bats`, `component_rebuilds.bats` and the audit's
   `no-change build` check cover these steps.
+  Now: mutation-scope R36.
 - **R21:** `src/org.solibre.sandbox/manifest.kdl` is a valid KDL v2
   document whose only content is a comment saying the manifest format is
   designed later, copied unchanged into the bundle.
@@ -195,6 +196,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   gains this spec's entries, and its [Smoke test](../console-shell/spec.md#smoke-test)
   the `sandbox` row, with one change log row naming process-identities
   R23. `tests/build/edition_image.bats` checks R17.
+  Now: mutation-scope R36.
 - **R24:** `docs/architecture/gui.md` says what holds the root powers the
   non-root display core lacks: the seat helper, a root process in the
   display bundle started by init, which on the core's request opens the
@@ -339,6 +341,7 @@ with one more row:
   the 80% gcovr branch floor over the helper and `sys/process.c`, and the
   Python gates over every changed module under `tools/`, the identities
   generator and the shared KDL edge among them.
+  Now: mutation-scope R24.
 - **Q2:** The helper's and the spawn edge's native tests run in the gate's
   container on its own architecture, amd64 or arm64, and in the audit's
   read-only container with only its kept capabilities (`CHOWN`, `SETUID`,
@@ -437,3 +440,5 @@ None.
 | 2026-11-28 | Q3 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
 | 2026-11-28 | Identities | The table gains `desktop` 105 105, with a `Now: desktop R11` line. | desktop R67 (rebuild-2 entry 10). |
 | 2026-11-30 | Identities | The `display-sweeper` row says its children end every process of the other four, `desktop` included. | desktop R67 (rebuild-1 project-docs-reviewer 3). |
+| 2026-12-12 | Q1 | Q1 gains `Now: mutation-scope R24.` (the Python gates no longer include mutation testing) | mutation-scope R25 |
+| 2026-12-13 | R20, R23 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

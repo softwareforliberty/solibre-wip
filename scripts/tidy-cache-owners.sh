@@ -18,7 +18,6 @@
 # print. TIDY_CACHE names the cache (default /tidy-cache).
 #
 # Guides: languages/SH
-# Test: tests/scripts/tidy_cache_owners.bats
 
 set -eu
 

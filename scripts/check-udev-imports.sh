@@ -11,7 +11,6 @@
 # Usage: check-udev-imports.sh <nm> <libudev.so.1>
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_udev_imports.bats
 
 set -euo pipefail
 

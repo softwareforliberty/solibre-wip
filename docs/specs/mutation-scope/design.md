@@ -165,20 +165,6 @@ What goes, and nothing else:
   uses.
 - `pyproject.toml`: `[tool.mutmut]`. The `subprocess` marker stays,
   since tests carry it; its description loses mutmut.
-- The `mutmut` step kind: its line in
-  `scripts/lib/instance/internal/kinds.bash`, its name in
-  `docker/step-sandbox/step-sandbox`'s `KINDS`, and its cases in
-  `instance_steps.bats` and `step_sandbox.bats`.
-- `docker/requirements.txt`, by hand, with no network: the entries whose
-  every `# via` line names only removed packages, which today are
-  `mutmut`, `click`, `libcst`, `pyyaml` (via `libcst` alone),
-  `setproctitle`, `textual` and `mdit-py-plugins` (via `textual` alone);
-  `mutmut` leaves the `# via` lists of `coverage` and `pytest` and the
-  header's list. `linkify-it-py` (and what only it needs) stays: its
-  `# via` names `markdown-it-py`, which `rich` and so `pip-audit` keep.
-  The rebuilt image's `pip check` shows the closure is right; if it
-  fails, the builder puts the file back and leaves mutmut installed,
-  recording it here.
 - Tests of what goes: `audit.bats`' mutmut cases and stub line. The
   Python unit tests stay.
 - Docs: R25's `Now:` lines and change log rows.
@@ -199,38 +185,64 @@ What goes, and nothing else:
   audit's bats list leaves out the host and sandbox tests checks
   `scripts/check` alone.
 
-- kcov itself: the `Dockerfile`'s `kcov` build stage and its `COPY
-  --from=kcov` line; `tests/build/tools.bats`' kcov case.
-- The `coverage` step kind: its lines in `kinds.bash`, its name in the
-  sandbox's `KINDS`, and its cases in `instance_steps.bats` and
-  `step_sandbox.bats`.
-- The work volume's `coverage/` folder: `_instance::run_holds`' audit
-  holds become `mutants reports`; `instance::empty` and `holds.bash`'s
-  names lose `coverage`; `instance_runs.bats`, the README's fixed folder
-  list and `readme.bats` follow. A volume made before keeps an empty
-  `coverage/` that nothing reads until it is next made.
-- `.editorconfig`'s `[coverage/**]` section: only kcov's report wrote
-  under a `coverage/` folder (gcovr writes into the store's records).
-- kcov in comments: `scripts/check`'s bats list comment and the tests'
-  comments that explain a workaround for kcov, reworded or dropped with
-  the workaround kept where it still guards `set -u` or `BASH_SOURCE`.
+What stays: everything the later task removes. (`scripts/check`'s bats
+lists and the bats tests go later, by R36.)
 
-What stays: `scripts/check`'s bats lists and shards, and `TEST_SHELL` in
-the POSIX sh scripts' tests.
+### Moved to a later task (follow-ups 9 and 3)
 
-### The image change (R24, R26)
+Not touched here: the `Dockerfile`, `docker/`, the `coverage` and
+`mutmut` step kinds, the `coverage/` folder, `bats` in the image and the
+step sandbox's bats tests, and `.editorconfig`'s `[coverage/**]`
+section. Found while designing it, for that task: kcov's stage
+is separate and its `COPY --from=kcov` is among the final lines, so
+removing both rebuilds only late layers; the `libcurl4t64`/`libdw1t64`
+`RUN` is early, and removing it would rerun Mull's pinned `apt-get`; by
+`requirements.txt`'s `# via` lines, mutmut alone needs `click`, `libcst`,
+`pyyaml`, `setproctitle`, `textual` and `mdit-py-plugins`.
 
-One change to the `Dockerfile` and `docker/`, late in the file: the
-`kcov` stage is a stage of its own and goes whole; the `COPY
---from=kcov` line is among the final `COPY` lines, so only the layers
-after it rebuild; `requirements.txt` changes the Python layer. The
-`RUN` that installs `libcurl4t64` and `libdw1t64` "for kcov" stays,
-with its comment changed (comments aren't part of a layer's key):
-removing it would rebuild every layer after it, Mull's pinned `apt-get`
-included, and stale apt pins have broken the gate before. It can go
-with the next planned image change. The first gate and audit on the
-new image replace each checkout's instance once, and the unit records,
-keyed on the image, miss once (ADR 0012).
+### Removed: the bats tests (R36 to R40)
+
+What goes, and nothing else:
+
+- Files: every `*.bats` outside `docker/`, and `tests/scripts/`,
+  `tests/build/` and `tests/host/` whole (their only other files are
+  the bats helpers `shard.bash`, `instance_support.bash` and
+  `disabled_applets.bash`).
+- `scripts/check`: the `shell tests` and `sandbox` checks;
+  `BATS_PATHSPEC`, `HEAVY_BATS`, `STATIC_BATS`, `BATS_JOBS`,
+  `BATS_SHARDS` and its `--tmp` options; `select_bats`, `bats_jobs`,
+  `bats_file_jobs`, `bats_in_parallel`, `sandbox_tests`,
+  `runs_sandbox_tests` and the `INSTANCE_CLI` comment about bats jobs
+  (the variable stays where other code uses it); the `host-tests` rule;
+  the rules' `':!tests/scripts/check_lines.bats'` and
+  `':!tests/scripts/audit.bats'` exclusions; the opening comment's bats
+  sentences; `--static` keeps its meaning (every check, no unit test).
+- `scripts/audit`: `build_outputs` and `amd64_tools` and their check
+  lines; `amd64 image` stays (spec Assumptions).
+- `scripts/test-one`: the `*.bats::*` and `*.bats` cases, `run_bats` and
+  `bats_filter`; a `.bats` argument falls to the usage line.
+- `# Test:` lines naming a bats file in `scripts/` (not `docker/`);
+  `.editorconfig`'s `[*.bats]`; the `Makefile`'s `! -name '*.bats'` and
+  its toolchain comment naming the bats file; GLOSSARY's Heavy bats file.
+- Line rules (R38): `full-run-pass-source` becomes a `check-lines.sh`
+  rule over `scripts/*` and `tests/*` (a `source` or `.` line naming
+  `full-run-pass.sh` in a file other than `scripts/check` and
+  `scripts/audit`), and `native-prefix-in-checkout` one over the
+  `Makefile` (a `*_NATIVE_PREFIX :=` or `=` line whose value doesn't start
+  with `$(CURDIR)/`, as the audit's bats test checked it), each run as a
+  `scripts/check` host check and named by a `Check:` line in its breach;
+  the
+  `helper-imports-streams` and `host-tests` breaches go. rules-bite runs
+  `scripts/check --only <check>` for every breach left, which needs no
+  bats file.
+- Docs (R40): the README sections the spec names, and `Now:` lines on
+  each earlier requirement that names a bats file or one of the four
+  checks, found by grep over `docs/specs/*/spec.md`.
+
+What stays: the step sandbox's own bats tests under `docker/`, `bats`
+in the image and `scripts/instance sandbox-tests`, for the later image
+task; `scripts/smoke-test.sh` and the audit's `smoke test`; the Python
+tests and the C and C++ unit tests.
 
 ## Boundary types
 
@@ -315,6 +327,11 @@ project's already.
 - **R17's acceptance** needs a new worktree's instance: run once at the
   finish.
 - **Q1, Q2:** audits at the finish, read from the `took:` summary.
+- **After R36:** the bats tests above, built in batches 1 to 4, are
+  deleted with every other bats file; the Bash requirements they covered
+  are checked by the finish's runs (spec Assumptions). R36 to R39 are
+  checked by their acceptance commands (`git ls-files`, `git grep`,
+  `rules-bite`) and a full run and an audit at the finish.
 
 ## Traceability
 
@@ -347,8 +364,15 @@ project's already.
 | R25 | Earlier specs' and designs' `Now:` lines and change logs |
 | R26 | Removed: the shell coverage check |
 | R27 | Earlier specs' `Now:` lines and change logs |
+| R28 to R35 | Removed |
+| R36 | Removed: the bats tests |
+| R37 | (a record in the spec) |
+| R38 | Removed: the bats tests (line rules) |
+| R39 | Removed: the bats tests |
+| R40 | README, earlier specs |
 | Q1 | C mutation check, Scope tool |
 | Q2 | C mutation check, Scope tool |
+| Q3 | Removed |
 
 ## Boundary rules
 
@@ -377,6 +401,10 @@ Each is a `scripts/check-lines.sh` rule run by `scripts/check`'s
   `scripts/mutation` reaches it through `scripts/audit`), gate-speed-3's
   also on its `start-priority.sh` rule, each with a change log row
   (spec R23).
+- R38: `full-run-pass-source` and `native-prefix-in-checkout` become
+  `check-lines.sh` rules run as `scripts/check` host checks, their
+  breaches naming them by `Check:`; `host-tests` and the
+  `helper-imports-streams` breach go (design, Removed: the bats tests).
 
 ## Change log
 
@@ -386,3 +414,6 @@ Each is a `scripts/check-lines.sh` rule run by `scripts/check`'s
 | 2026-12-12 | Boundary rules | `scope-entry` leaves out the tool's own tests (`tests/mutationscope/`) as well as the tool, as `fuzz-entry` does for its tests, so they may import its modules | Batch 1: the cli tests call `tools.mutationscope.cli` directly, since subprocess tests escape mutmut |
 | 2026-12-12 | Removed: the shell coverage check, Traceability | Lists what R26 removes and what stays | The user's explicit decision (spec R26) |
 | 2026-12-12 | Removed: Python mutation testing, Removed: the shell coverage check, The image change | kcov, the `coverage` step kind and folder, and the editorconfig section go; mutmut's package (by its `# via` closure, offline) and step kind go in the same late image change; the kcov libraries' layer stays to keep the apt layers cached | The user's decision to remove kcov now, accepting one image rebuild |
+| 2026-12-12 | Removed sections, Moved to a later task | The image change, step kinds, `coverage/` folder, kcov test and comments leave this task; what was found about them is kept for the later task | The user's decision to move the dev image change out (spec Scope) |
+| 2026-12-12 | Bats scope, Testing, Traceability, Boundary rules | New `scripts/change-scope.sh` holds the base, the branch changes (moved from the audit), R28's infrastructure rule and R29's table; `scripts/check`'s `select_bats` and `sandbox` check use it | Spec R28 to R35 (follow-up 10 folded in) |
+| 2026-12-13 | Removed: the bats tests, Testing, Traceability, Boundary rules | Bats scope and `change-scope.sh` are dropped; every bats file outside `docker/` and what runs them go; two line rules become gate checks | The user's decision to remove every bats test (spec R36 to R40) |

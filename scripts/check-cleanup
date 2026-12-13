@@ -15,7 +15,6 @@
 # Usage: scripts/check-cleanup
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_cleanup.bats
 
 set -euo pipefail
 

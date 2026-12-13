@@ -526,6 +526,7 @@ developer through `make run` and `make smoke-test`.
 - **R60:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout); `tests/build/edition_image.bats`
   checks them.
+  Now: mutation-scope R36.
 - **R61:** A no-change build runs no step of the desktop, Files or the
   icons; editing a toolkit source relinks only what links it.
 - **R62:** `make run` ends showing the desktop over the card, its menu bar
@@ -1218,3 +1219,4 @@ None.
 | 2026-12-08 | Edition layout | `Now: text-editor R31` line: the edition holds Text Editor's bundle, its program, manifest and two icons | rebuild batch 7 entry 7.11: R38 |
 | 2026-12-08 | Reference cases | `Now: text-editor R40` line: `desktop scale 2` draws three tiles, and `desktop-boxes.txt` names `tile-text-editor` | rebuild batch 8 entry 8.5: R38, R40 |
 | 2026-12-08 | Smoke test | `Now: text-editor R41` line: `notes.txt` written before boot 2's rows, Text Editor's five rows after `app about`, and the dock's third tile in every reference | rebuild batch 8 entry 8.6: R38, R41 |
+| 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

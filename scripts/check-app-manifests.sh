@@ -13,7 +13,6 @@
 # manifest passes, 1 when one doesn't.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_app_manifests.bats
 
 set -euo pipefail
 

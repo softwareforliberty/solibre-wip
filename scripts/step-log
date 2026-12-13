@@ -12,7 +12,6 @@
 # of scripts/instance log when that fails.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/step_log.bats
 
 set -euo pipefail
 

@@ -46,6 +46,7 @@ capabilities and `KEPT_CAPS`, `--limited`), and the gate's `dev_obj`
   container, `COVERAGE_JOBS` at once, each with its own scratch folder and
   `BATS_SHARD`; first checked that no bats file relies on a container of
   its own (a fixed path under `/tmp`, killing processes by name).
+  Now: mutation-scope R26, R36.
 - **R4:** `scripts/check-cleanup` and `scripts/prune-checkouts.sh` remove
   the scoring container with a removed worktree's other names.
 - **R5:** The audit's step times before and after, from one warm audit of
@@ -65,3 +66,5 @@ capabilities and `KEPT_CAPS`, `--limited`), and the gate's `dev_obj`
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-12 | R3 | R3 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
+| 2026-12-13 | R3 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

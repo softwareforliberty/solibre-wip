@@ -151,6 +151,7 @@ migrated.
   `disk-floor`, `check-cleanup`, `prune-checkouts`, `trim-store`,
   smoke-display's comparisons, `scripts/apt-pin-versions` (R45) and
   `scripts/scan-dev-image` (R46), with no exception.
+  Now: mutation-scope R36.
 - **R6:** The dev image is built on the host by `scripts/build-image.sh`,
   from the checkout's Dockerfile and `docker/`, and tagged
   `softwareforliberty-solibre-os-dev:<h>`, where `<h>` is the first 12 hex
@@ -292,6 +293,7 @@ migrated.
   other step, and gone when it ends, in which a root step can make and open
   device nodes as in today's container's; a bats file given
   `--tmpfs /tmp:exec,size=2g` today gets one of 2 GB that allows exec.
+  Now: mutation-scope R36.
 - **R20:** Each step sees the same paths read-only and writable as in
   today's container, with the run volume's `/report` replaced by the work
   volume's folder for it (R26). Outside those mounts it sees the image's
@@ -366,6 +368,7 @@ migrated.
   the sandbox tests' folder (R43). When `bats` isn't on the host's `PATH`,
   the `sandbox` check fails, printing `bats-core not found: brew install
   bats-core`, and the run's other checks run as usual.
+  Now: mutation-scope R26, R36.
 
 ### Fixed folders
 
@@ -400,11 +403,13 @@ migrated.
   read-only, so a mutant of a tool that deletes files can't delete the
   checkout's own; with the same score
   line as today.
+  Now: mutation-scope R24.
 - **R29:** Shell coverage writes kcov's parts in `coverage/`, and the
   merged report to `build/coverage/shell` and its summary line as today.
   Its shards run as steps, at most 6 at once, and no shard writes a copy of
   the checkout or of a build tree to Docker's disk; when the design can't
   show that for a shard, that shard runs alone.
+  Now: mutation-scope R26.
 
 ### Removal and cleanup
 
@@ -513,6 +518,7 @@ migrated.
     the audit's networked containers by R46, Trivy scanning the dev image's
     saved archive instead of its running file system and pip-audit the
     pinned requirements instead of the installed environment.
+  Now: mutation-scope R36.
 
 ### The amd64 checks
 
@@ -532,6 +538,7 @@ migrated.
   or QEMU, whichever the VM picks, with no `--platform linux/amd64`
   container (source: research/amd64-binfmt.md, research/bwrap-in-docker.md).
   No networked container is given the Docker socket.
+  Now: mutation-scope R36.
 
 ### The gate's test folder
 
@@ -591,6 +598,7 @@ migrated.
   once, each a step of the checkout's instance as gate-speed R11's shards
   are, and the audit's shell coverage splits it into the same six, so the
   six-job pool is not idle behind one long file.
+  Now: mutation-scope R26, R36.
 
 ### Documents
 
@@ -600,6 +608,7 @@ migrated.
   prune remove an instance, and drop the run, tree and short-lived
   container names and migrate-store's paragraph. The README's host
   prerequisites list bats-core (R25).
+  Now: mutation-scope R36.
 - **R40:** A new decision record says why steps share one container with
   `CAP_SYS_ADMIN`, sandboxed per step, and that the threat is runaway
   mutants and test bugs, not hostile code. A new record supersedes 0005,
@@ -804,3 +813,6 @@ None.
 | 2026-12-06 | R43, R48 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness. `FUZZ_TIME` still sets the seconds each explored harness runs, and a run under 60 seconds records no pass | fuzz-memory R1 to R6, R20. |
 | 2026-12-06 | R26, Interfaces | The work volume's fixed folders (R26's and Interfaces') gain `logs/`, which no run empties; `scripts/instance` has fifteen verbs (`log`); the new command `scripts/step-log` | step-log R19 |
 | 2026-12-12 | R26, R47 | R26 gains `Now: mutation-scope R18.` (`scripts/mutation` is a run that holds the audit's folders), R47 `Now: mutation-scope R8, R13.` (`MUTATION_PROGRAMS` replaces the audit's scope, and applies to `scripts/mutation`) | mutation-scope R23 |
+| 2026-12-12 | R28 | R28 gains `Now: mutation-scope R24.` (the audit no longer runs mutmut) | mutation-scope R25 |
+| 2026-12-12 | R25, R29, R49 | Each gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage, so its six shards and what it leaves out are gone) | mutation-scope R27 |
+| 2026-12-13 | R5, R19, R25, R43, R38, R49, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

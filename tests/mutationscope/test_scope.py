@@ -87,7 +87,7 @@ def test_the_result_keeps_the_listing_order_not_the_order_of_the_changes() -> No
 def test_a_change_to_nothing_a_program_has_takes_up_none() -> None:
     changes = [
         (M, "README.md"),
-        (M, "tests/scripts/audit.bats"),
+        (M, "tests/scripts/audit_notes.txt"),
         (M, "tools/store/trim.py"),
         (M, "scripts/audit"),
         (A, "docs/specs/mutation-scope/spec.md"),

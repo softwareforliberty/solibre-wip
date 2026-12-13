@@ -6,7 +6,6 @@
 # scripts folder. It runs no docker command.
 #
 # Guides: languages/SH
-# Test: tests/scripts/instance_name.bats
 
 readonly NAME_PREFIX='softwareforliberty-solibre-os'
 readonly SHARED_CONTAINER="${NAME_PREFIX}-shared"

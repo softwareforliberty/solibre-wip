@@ -39,7 +39,6 @@
 #        build-image.sh [--master] --check
 #
 # Guides: languages/SH
-# Test: tests/scripts/build_image.bats
 
 set -eu
 

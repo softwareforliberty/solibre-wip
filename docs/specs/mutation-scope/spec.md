@@ -8,7 +8,8 @@ inputs the branch changed against its base, and moves the whole-tree run
 to a new command the user starts by hand, `scripts/mutation`, with the
 same reuse, score minimum and result lines. The audit's `python mutation
 tests` and `shell coverage` checks are removed, by the user's explicit
-decisions (R24, R26). Whoever
+decisions (R24, R26), and so is every bats test, with the gate's and
+the audit's checks that ran them (R36 to R40). Whoever
 runs the audit uses the result: vibes' audit, which runs
 `scripts/audit` and needs no change, and developers.
 
@@ -34,14 +35,21 @@ one exception: the user removed it explicitly the same day (R24).
 - The README, `docs/README.md`, and the `Now:` lines and change log rows
   R23, R25 and R27 give earlier specs and designs.
 - Removing Python mutation testing (R24): the audit's `python mutation
-  tests` check, its code, mutmut's config in `pyproject.toml`, the
-  mutmut package and the `mutmut` step kind, and the tests of those.
-- Removing the audit's `shell coverage` check and kcov (R26): its kcov
-  run, the merge, the summary and its report, kcov in the dev image, the
-  `coverage` step kind and the work volume's `coverage/` folder, and the
-  tests of those. Not the bats tests themselves or anything `scripts/check
-  --all` uses. The dev image is rebuilt once, in one late change to the
-  `Dockerfile` and `docker/`.
+  tests` check, its code, mutmut's config in `pyproject.toml`, and the
+  tests of those.
+- Removing the audit's `shell coverage` check (R26): its kcov run, the
+  merge, the summary and its report, and the tests of those. Not the bats
+  tests themselves or anything `scripts/check --all` uses.
+- Removing every bats test and what runs them (R36 to R40): the bats
+  files outside `docker/`, the gate's `shell tests` and `sandbox` checks,
+  the audit's `build outputs` and `amd64 tools` checks,
+  `scripts/test-one`'s bats forms, and the docs.
+
+**Moved to a later task (follow-ups 9 and 3, combined):** the dev image
+change that removes kcov, mutmut and bats, the unused `coverage` and
+`mutmut` step kinds and the work volume's `coverage/` folder, the step
+sandbox's own bats tests under `docker/`, and `.editorconfig`'s
+`[coverage/**]` section.
 
 **Out of scope:**
 
@@ -128,7 +136,7 @@ one exception: the user removed it explicitly the same day (R24).
   and neither does a change only to comment or blank lines, in those
   scripts' text included.
 - **R5:** No other branch change makes a program changed. Acceptance: a
-  branch that changes only `README.md`, `tests/scripts/audit.bats`,
+  branch that changes only `README.md`, `tests/store/test_trim.py`,
   `tools/store/trim.py` and the parts of `scripts/audit` R4 doesn't name
   leaves every program out.
 - **R6:** When there is no base, because `master` doesn't exist or shares
@@ -194,8 +202,7 @@ one exception: the user removed it explicitly the same day (R24).
   check, and its failure exits 1.
 - **R18:** It is a run, as two-instances R26 defines one for the audit:
   it holds the same fixed folders an audit run in that checkout holds
-  (its scratch folder, `mutants/` and `reports/`; `coverage/` until R26
-  removes it), each
+  (its scratch folder, `mutants/`, `coverage/` and `reports/`), each
   emptied when it starts, as R26 says, until it ends. So
   while any run holding one of those folders runs in the same instance
   (an audit, another `scripts/mutation`, or a `scripts/check` in the
@@ -243,13 +250,11 @@ one exception: the user removed it explicitly the same day (R24).
 - **R24:** The audit no longer runs a `python mutation tests` check, and
   no command runs mutmut: `scripts/mutation` doesn't either. The check,
   its code and its config (`pyproject.toml`'s `[tool.mutmut]`) go, with
-  their tests, and so do the `mutmut` step kind and the mutmut package in
-  the dev image with the packages only it needs, as the design says. The
-  Python unit tests, their markers and their coverage floor stay.
-  Acceptance: an audit's output has no `python mutation tests` line; no
-  tracked file outside `docs/` names mutmut, but where the design records
-  that the package could not be removed offline; and the rebuilt image's
-  `pip check` passes.
+  their tests. The mutmut package and the `mutmut` step kind stay,
+  unused, until the later task (Scope). The Python unit tests, their
+  markers and their coverage floor stay. Acceptance: an audit's output
+  has no `python mutation tests` line, and neither `scripts/audit` nor
+  `pyproject.toml` names mutmut.
 - **R25:** These gain a last line `Now: mutation-scope R24.` (Python
   mutation testing was removed), joined to any `Now:` line they have, and
   each spec or design one change log row: two-instances R28 and its
@@ -264,26 +269,88 @@ one exception: the user removed it explicitly the same day (R24).
   the bats files under kcov, merges kcov's parts, prints the `shell
   coverage:` summary line or writes `build/coverage/shell/`. Its code in
   `scripts/audit`, `scripts/coverage_summary.py` and its tests, and the
-  audit's cleanup of `build/coverage/shell-parts` go. So does kcov: the
-  dev image's kcov build stage and its copy into the image,
-  `tests/build/tools.bats`' kcov case, the `coverage` step kind, the work
-  volume's `coverage/` folder (an audit run no longer holds or empties
-  it), `.editorconfig`'s `[coverage/**]` section, and kcov in comments.
-  Every bats file still runs in `scripts/check --all`, with its shards.
-  Acceptance: an audit's output has no `shell coverage` line; no tracked
-  file outside `docs/` names kcov; and `kcov` isn't on the rebuilt
-  image's `PATH`.
+  audit's cleanup of `build/coverage/shell-parts` go. kcov, the
+  `coverage` step kind and the `coverage/` folder stay, unused, until the
+  later task (Scope). Acceptance: an audit's output has no
+  `shell coverage` line, and `scripts/audit` names neither kcov nor
+  `coverage_summary`.
 - **R27:** These gain a last line `Now: mutation-scope R26.` (the audit's
   shell coverage check was removed), joined to any `Now:` line they have,
   and each spec one change log row: test-scaffolding R14, R15 (the
   coverage run that set `TEST_SHELL=bash`), R16, its Interfaces' summary
   line and its two Assumptions on shell coverage; gate-speed R13;
-  test-scaffolding R21, R22 and Q4 (the image's kcov and its test);
-  two-instances R25 (what shell coverage leaves out), R26 (the fixed
-  `coverage/` folder), R29 and R49 (the audit's six shards), and its
-  design's `coverage` row in Kinds; fewer-audit-containers R3; audit-fixes R6;
+  two-instances R25 (what shell coverage leaves out), R29 and R49 (the
+  audit's six shards); fewer-audit-containers R3; audit-fixes R6;
   console-shell Q3; and gate-speed-3's Summary and Constraints "No check
   is removed", beside R23's and R25's lines.
+
+### Bats files only for infrastructure changes
+
+- **R28:** Removed: R36 deletes every bats file (the user's decision of
+  2026-12-13), so no rule chooses which run.
+- **R29:** Removed: as R28.
+- **R30:** Removed: as R28.
+- **R31:** Removed: as R28.
+- **R32:** Removed: as R28.
+- **R33:** Removed: as R28.
+- **R34:** Removed: as R28.
+- **R35:** Removed: as R28.
+
+### Removing the bats tests
+
+- **R36:** No bats file is left outside `docker/`: every `*.bats` file
+  goes, with `tests/scripts/`, `tests/build/` and `tests/host/` and the
+  helpers in them (`shard.bash`, `instance_support.bash`,
+  `disabled_applets.bash`). Nothing runs bats any more:
+  - `scripts/check` loses its `shell tests` and `sandbox` checks, the bats
+    lists and settings (`BATS_PATHSPEC`, `HEAVY_BATS`, `STATIC_BATS`,
+    `BATS_SHARDS`, the shards' `--tmp` options, `BATS_JOBS`), the
+    functions that choose, shard and run bats files, the heavy files'
+    `skipped:` lines and the `host-tests` line rule. `--static` runs every
+    check but the unit tests, as before, with no bats file.
+  - `scripts/audit` loses its `build outputs` and `amd64 tools` checks.
+  - `scripts/test-one` takes no bats file or bats test: such an argument
+    is a usage error, exit 2, with its usage line.
+
+  The `docker/` files (the sandbox tests, `bats` in the image) stay, for
+  the later image task (Scope). Acceptance: `git ls-files '*.bats'` lists
+  only files under `docker/`; a full run and an audit start no bats
+  process.
+- **R37:** What the removed checks verified, recorded as what is no
+  longer checked:
+
+  | Check | Ran | Verified |
+  | --- | --- | --- |
+  | gate `shell tests` | `tests/scripts/*.bats` | every script under `scripts/` and the instance library; the Makefile's goals (paths, identities, vendor folders, toolchain, seed, offline builds, targets, the no-op build, the test cache, fuzz harnesses, reference image and fuzz seed updates); the smoke test's scripts against a fake QEMU; the line rules' patterns; and OS content: every app manifest valid (`manifests.bats`, `check_app_manifests.bats`), the bundles' API pages (`docs.bats`), the README's sentences (`readme.bats`), each font bundle's list naming files it holds, vendored packages and a licence (`font_fragments.bats`) |
+  | gate `sandbox` | `tests/host/*.bats`, which start `docker/step-sandbox/tests` | a step's isolation: its capabilities, mounts, read-only paths and limits, and that tests create no container or volume |
+  | audit `build outputs` | `tests/build/*.bats`, after `make build` | **the OS's build outputs**: the edition image's exact listing, types, modes and ownership, its LZ4 compression and zero UUID and time, copies of licences, manifests, fonts, xkb data and quirks, each ELF file's architecture, interpreter, NEEDED, RUNPATH and no RPATH or build path, libudev's exports, no exception symbols, static `init` and `sandbox-check`, toybox's links and disabled applets, Bash's build options (`edition_image.bats`); the disk's GPT, size, FAT32 boot partition with exactly its three files, main partition layout, byte copy of the image and ownership (`disk.bats`); the initramfs's format, entries and static `/init` (`initramfs.bats`); the UKI's sections, kernel, initramfs, command line and os-release (`uki.bats`); toybox's config (`toybox_config.bats`); the terminal descriptions (`terminal_description.bats`); libxkbcommon's folders (`xkbcommon.bats`); and which components a build remakes for each kind of change (`component_rebuilds.bats`) |
+  | audit `amd64 tools` | `tools.bats`, `sandbox_check.bats`, `toolchain.bats` on the amd64 root file system | the dev image's tools run on x86-64; `sandbox-check`'s usage and cases; the target toolchain: exceptions and RTTI don't compile, the runtime has no exception symbols, a library throw aborts, a failed hardening check traps, native variants likewise |
+
+  The build, the C and C++ unit tests, the Python tests, every other
+  gate and audit check, and the audit's real smoke boot stay.
+- **R38:** Every line rule keeps a breach that bites. The three breaches
+  whose `Test:` line names a bats test change: the rules of
+  `full-run-pass-source` (only `scripts/check` and `scripts/audit` source
+  `full-run-pass.sh`) and `native-prefix-in-checkout` (every native prefix
+  the Makefile sets lies inside the checkout) become `scripts/check`
+  checks, and their breaches name them by a `Check:` line;
+  `helper-imports-streams`' breach, which proved a bats test of
+  `check-helper-imports.sh` and no gate rule, goes. The `host-tests`
+  rule's breach goes with its rule. Acceptance: `rules-bite` with no
+  option prints `BITES` for every patch left.
+- **R39:** Nothing outside `docker/` and `docs/` names a removed bats
+  file: the scripts' `# Test:` lines naming one go, and so do the line
+  rules' file-list exclusions of `check_lines.bats` and `audit.bats`,
+  `.editorconfig`'s `[*.bats]` section, the Makefile's `*.bats`
+  exclusions and comments, and GLOSSARY's Heavy bats file.
+- **R40:** The README says the gate and audit run no bats tests, drops
+  the heavy and static bats files, `scripts/test-one`'s bats forms, the
+  `sandbox` check and bats-core from the host's prerequisites, and names
+  the audit's checks as they are. Each requirement of an earlier spec that
+  names a bats file, a bats test, or the `shell tests`, `sandbox`, `build
+  outputs` or `amd64 tools` check gains `Now: mutation-scope R36.` (or a
+  `Now:` line joined to the one it has), and each such spec a change log
+  row.
 
 ## Interfaces
 
@@ -307,6 +374,9 @@ one exception: the user removed it explicitly the same day (R24).
   the first two. Every other result line, option and exit status of
   `scripts/audit` is unchanged; it has no `python mutation tests` check
   (R24) and no `shell coverage` check (R26).
+- `scripts/check` has no `shell tests` or `sandbox` check, and the audit
+  no `build outputs` or `amd64 tools` check (R36). `scripts/test-one`
+  refuses a bats file or test with its usage line and exit 2.
 
 ## Quality requirements
 
@@ -314,24 +384,27 @@ Each is measured once, at the finish, on the M4, warm, after a passing
 `scripts/mutation` run on the base.
 
 - **Q1:** On an audit of a branch whose changes reach no program, such as
-  one that changes only a bats file, `c mutation tests` takes at most
+  one that changes only `README.md`, `c mutation tests` takes at most
   180 s (baseline: follow-up 1's audit, 2,242 s).
 - **Q2:** On an audit of a branch that changes only
   `tests/org.solibre.init/core/test_path.c`, `c mutation tests` takes at
   most 240 s more than its `mutating core/test_path` time line, and its
   R11 line is `left out <t - 1> of <t> programs` (baseline: audit A,
   16,915 s).
+- **Q3:** Removed: R36 removes the bats files whose time it measured.
 
 ## Constraints
 
-- No check is removed but `python mutation tests` (R24) and `shell
-  coverage` (R26), each the user's explicit decision: whole-tree C
-  mutation stays, in
+- No check is removed but `python mutation tests` (R24), `shell
+  coverage` (R26), and the gate's `shell tests` and `sandbox` and the
+  audit's `build outputs` and `amd64 tools` (R36), each the user's
+  explicit decision: whole-tree C mutation stays, in
   `scripts/mutation` (the user's decision, Summary); every other audit
   check runs as before.
 - Bash for `scripts/mutation`, sharing the check's code with
   `scripts/audit` rather than copying it (the gate's `duplication` check);
-  tests in `tests/scripts/` naming `Covers: mutation-scope R<n>`.
+  its Python tests name `Covers: mutation-scope R<n>`; no bats test is
+  added (R36).
 - The store is only added to, and this task adds nothing to it (ADR
   0006). Steps stay in the checkout's instance, sandboxed per step (ADR
   0007).
@@ -359,11 +432,33 @@ Each is measured once, at the finish, on the M4, warm, after a passing
   `scripts/check --all`. The fuzz check stays in the audit. Not chosen:
   keeping it in the audit; moving it to `scripts/mutation` or a command
   of its own.
-- The user's decision (2026-12-12): kcov goes entirely now, the user
-  accepting a rebuild of the dev image (R26). Its first audit sees a new
-  image once: unit records miss once and each checkout's instance is
-  replaced. Not chosen: leaving kcov installed, unused, until the next
-  planned image change.
+- The user's decisions (2026-12-12): kcov and mutmut are to be removed
+  entirely, the dev image rebuilt, and that work lands in a later task
+  that combines follow-ups 9 and 3, not in this one (Scope). Until then
+  kcov, mutmut, their step kinds and the `coverage/` folder stay,
+  unused. Not chosen: rebuilding the image in this task.
+- The user's explicit decision (2026-12-13), overriding "no check
+  removed": every bats test goes, with the machinery that runs it (R36 to
+  R40), replacing the 2026-12-12 decision to run bats only for
+  infrastructure changes (R28 to R35, now removed). Their reason: bats
+  tests the shell scripts, not the OS ("nuke that shit"). Asked to choose
+  between the two slow files, all bats, or keeping them, they chose all.
+  R37 records what is no longer checked, the OS's build outputs among it.
+  Not chosen: removing only `smoke_test.bats` and `make_noop_build.bats`;
+  running bats only for infrastructure changes; keeping them.
+- Unattended decision: the audit's `amd64 image` check stays, though its
+  amd64 root file system served only `amd64 tools`: it still shows the
+  dev image builds for x86-64 (two-instances R38). Not chosen: removing
+  it with `amd64 tools`.
+- Unattended decision: the two line rules proved by a bats test become
+  `scripts/check` checks, so they keep a breach that bites (R38); the
+  breach that proved only a test of `check-helper-imports.sh` goes. Not
+  chosen: dropping both rules; keeping their bats files.
+- With the bats files go the only tests of this task's Bash requirements
+  (R1, R6 to R18) and of many earlier specs' scripts and Makefile
+  requirements: their `Covers:` markers go too, and vibes'
+  `check-requirements --all` would report them uncovered. Those
+  requirements are checked only by the runs at the finish and by use.
 - Unattended decision: the base and branch changes join `python mutation
   tests`' base (the merge base with `master`) with the gate's changed
   files (staged, unstaged, new and not ignored), erring towards
@@ -402,15 +497,6 @@ Each is measured once, at the finish, on the M4, warm, after a passing
 - As before this task, an audit whose changes reach no program passes C
   mutation without mutating, the risk test-scaffolding's 2026-11-10
   decision named; `scripts/mutation` is the whole-tree check (R21).
-- Unattended decision: since R26 rebuilds the image anyway, R24 removes
-  the mutmut package and the `mutmut` step kind in the same change, by
-  deleting from `docker/requirements.txt` mutmut and the packages only it
-  needs by the file's `# via` lines, with no network and no pip-compile,
-  the image's `pip check` passing; where that can't be shown offline,
-  the package stays and the design says so. The `Dockerfile` change is
-  kept late, so the layers that install the pinned apt packages stay
-  cached. Not chosen: leaving them unused until the next planned image
-  change; regenerating the file with pip-compile.
 
 ## Open questions
 
@@ -425,3 +511,6 @@ steps.)
 | 2026-12-12 | Summary, Scope, R24, R25, Interfaces, Constraints, Assumptions | Python mutation testing is removed: the audit's `python mutation tests` check, its code and mutmut's config; the package and step kind stay unused until the next image change; earlier specs and designs get `Now:` lines | The user's explicit decision, overriding "no check removed" for this check: the Python is build and gate tooling, not the OS |
 | 2026-12-12 | Summary, Scope, R26, R27, Interfaces, Constraints, Assumptions | The audit's `shell coverage` check is removed, with its kcov run, merge, summary script and report; kcov, the `coverage` step kind and folder stay unused; earlier specs get `Now:` lines | The user's explicit decision, overriding "no check removed" for this check: 942 to 1,416 s an audit measuring tooling's coverage, while the same bats tests run in `scripts/check --all` |
 | 2026-12-12 | Scope, R18, R24, R26, R27, Assumptions | kcov goes entirely (its image stage, test, the `coverage` step kind and folder, the editorconfig section); mutmut's package and step kind go in the same image change, offline by the pinned file's `# via` lines, or stay where that can't be shown; R18's folders lose `coverage/`; R27 adds test-scaffolding R21, R22, Q4 and two-instances R26 and its design | The user's decision to remove kcov now, accepting one image rebuild |
+| 2026-12-12 | Scope, R18, R24, R26, R27, Assumptions | The image change, the unused step kinds and `coverage/` folder, `tools.bats`' kcov case and the kcov comments move to a later task (follow-ups 9 and 3); R24's and R26's acceptance narrow to the audit and `pyproject.toml`; R18 and R27 back to before the previous row | The user's decision to move the dev image change out of this task |
+| 2026-12-12 | Summary, Scope, R28 to R35, Q3, Interfaces, Assumptions | Bats files run only for infrastructure changes: the commit run by its changed files, `--all` and the audit's gate step by the branch changes; content bats files by their own content; every bats file with no base or on `master` | The user's decision to fold in follow-up 10: "I don't want any vibe to ever run that bats shit ever again unless we are doing specifically infra work" |
+| 2026-12-13 | Summary, Scope, R28 to R35 (removed), R36 to R40, Q3 (removed), Interfaces, Constraints, Assumptions, R5, Q1 | Every bats test outside `docker/` and what runs them go: the gate's `shell tests` and `sandbox`, the audit's `build outputs` and `amd64 tools`, `scripts/test-one`'s bats forms; R37 records what they verified; R38 keeps every line rule's breach biting; R5's and Q1's examples no longer name bats files | The user's explicit decision: bats tests the shell scripts, not the OS ("nuke that shit"); asked, they chose all bats |

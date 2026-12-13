@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 #
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
-# the git history, duplication, complexity, dead Python code, shell script
-# coverage and mutation testing of the changed Python modules and of the C
-# test programs the branch changed, which scripts/mutation mutates all of. It
-# runs no vulnerability (CVE) check: their verdict changes without any change
-# to the code, so scripts/scan-dev-image runs them on request, as when a package
-# is imported.
+# the git history, duplication, complexity, dead Python code and mutation
+# testing of the C test programs the branch changed, which scripts/mutation
+# mutates all of. It runs no vulnerability (CVE) check: their verdict changes
+# without any change to the code, so scripts/scan-dev-image runs them on
+# request, as when a package is imported.
 #
 # The audit skips its gate step when a full-run pass for its tree is in the
 # store, and runs at lower priority: its processes at a niceness 10 above its
@@ -44,7 +43,7 @@ source "${BASH_SOURCE[0]%/*}/mutation-steps.sh"
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 readonly SCRIPTS_DIR
 
-# The command line of Instance, which each parallel coverage job runs its step
+# The command line of Instance, which the timed checks run their steps
 # through. The tests name their own.
 INSTANCE_CLI="${INSTANCE_CLI:-${SCRIPTS_DIR}/instance}"
 
@@ -62,50 +61,6 @@ readonly BASE_BRANCH="master"
 readonly AUDIT_NICENESS=10
 readonly AUDIT_CPU_WEIGHT=10
 readonly DEFAULT_CPU_WEIGHT=100
-
-# The bats files the gate runs; the coverage run uses the same ones.
-readonly BATS_PATHSPEC=(
-  '*.bats' ':!tests/build/*' ':!tests/host/*' ':!docker/step-sandbox/tests/*'
-)
-
-# Where kcov writes its report, relative to the repository.
-readonly COVERAGE_DIR="build/coverage/shell"
-
-# Where each coverage step writes its part of the report, which kcov merges
-# into COVERAGE_DIR: the work volume's coverage/ folder, as the steps see it
-# (gate-speed R13, two-instances R29).
-readonly COVERAGE_PARTS="/os/build/coverage/shell-parts"
-
-# How many coverage steps run at once.
-readonly COVERAGE_JOBS=6
-
-# The bats files the coverage run starts first, as they take longest under
-# kcov, each with the number of shards it is split into (gate-speed R11,
-# R13). smoke_test.bats alone took 20 minutes, make_noop_build.bats 7. On
-# 2026-12-02 the smoke file's 3 shards took 1450 to 1703 s, bounding the
-# step; with SMOKE_UNTIL, 4 shards of about 11 min bring the bound down to
-# make_noop_build's 12 min (task 10 of the gate work). The gate's six shards
-# of the file match them (two-instances R49).
-declare -grA COVERAGE_SLOW=(
-  ['tests/scripts/smoke_test.bats']=6
-  ['tests/scripts/make_noop_build.bats']=1
-  ['tests/scripts/make_test_cache.bats']=1
-)
-
-# Prints the share of mutants the tests killed, and exits non-zero when it is
-# under the minimum given as the argument.
-readonly MUTATION_SCORE='
-import json
-import sys
-from pathlib import Path
-
-stats = json.loads(Path("mutants/mutmut-cicd-stats.json").read_text())
-killed = stats["killed"] + stats["timeout"]
-tested = killed + stats["survived"] + stats["no_tests"]
-score = 100 * killed / tested if tested else 100
-print(f"Mutation score: {score:.1f}%")
-sys.exit(score < int(sys.argv[1]))
-'
 
 # Holds the result lines of the check running, which `check` prints after its
 # status; `main` makes the file.
@@ -141,9 +96,8 @@ disk_floor() {
 # Starts a run of the audit or a command of scan-dev-image: the floor, then
 # the instance, opened the way the arguments say (instance::open's), then the
 # run's cleanup, which gives back what only the audit makes: the file the disk
-# manifest check changes, and the empty folder a coverage step's mount leaves
-# in the tree (shared-store R4, R9). The checks run in subshells, so these are
-# registered here, not where they are made. It makes the file the checks
+# manifest check changes (shared-store R4, R9). The checks run in subshells, so
+# this is registered here, not where it is made. It makes the file the checks
 # append their result lines to.
 # Globals:
 #   CLEANUP_DIR, PATHS_BACKUP, RESULTS (set)
@@ -156,7 +110,6 @@ start_run() {
   : >"${RESULTS}"
   PATHS_BACKUP="${CLEANUP_DIR}/paths.kdl"
   cleanup_call restore_paths
-  cleanup_path "${PWD}/build/coverage/shell-parts"
 }
 
 # Runs a command in a plain step of the audit's run, with the repository at
@@ -176,19 +129,6 @@ gate_folder() {
 # privileges.
 read_only() {
   instance::step read-only -- "$@"
-}
-
-# Runs the build-output tests in a make step, with the build tree and the
-# vendor folders, after `make build` (R14 to R19). They probe what a build
-# would remake with each digest taking its stamp's time, so a stamp left newer
-# than the objects built on it, by a library relinked to the same bytes (the
-# disk manifest check does it to libudev), would show as work to do for ever: a
-# build leaves the digest as it was. The digests are touched and the build
-# remade first, so every object follows its stamps.
-build_outputs() {
-  instance::step tree -- sh -c 'touch /os/build/obj/digests/*' || return 1
-  make build >/dev/null || return 1
-  instance::step make -- bats tests/build
 }
 
 # R17: our libudev imports only what it may, checked on the library the build
@@ -292,15 +232,6 @@ build_amd64_image() {
   instance::publish_rootfs "${INSTANCE_H}"
 }
 
-# Runs the R10 tool checks, sandbox-check's usage tests on the program the
-# build made and the toolchain's tests, whose programs run only on x86-64, in
-# an amd64 step: the root file system of the amd64 image, whose x86-64
-# programs the Docker Desktop VM's binfmt_misc handler runs.
-amd64_tools() {
-  instance::step amd64 -- bats tests/build/tools.bats \
-    tests/build/sandbox_check.bats tests/build/toolchain.bats
-}
-
 # Puts config/paths.kdl back from the copy disk_manifest made, when it made
 # one and the file differs from it; the run's cleanup calls it on every exit.
 # Globals:
@@ -344,91 +275,6 @@ make_targets() {
   for target in all check docs clean; do
     dev make --dry-run --always-make "${target}" >/dev/null || return 1
   done
-}
-
-# Mutation-tests the Python modules changed since the base branch, and fails
-# when under MUTATION_MIN percent of the mutants are killed. mutmut names a
-# mutant after its module, so each changed path becomes a module pattern. Its
-# copies are in the work volume's mutants/ folder, at /os/mutants, never in
-# the checkout (two-instances R28).
-mutation_tests() {
-  local modules
-  mapfile -t modules < <(
-    git diff --name-only --diff-filter=d "${BASE_BRANCH}..." -- 'tools/*.py' \
-      | sed -e 's|/__init__\.py$||' -e 's|\.py$||' -e 's|/|.|g' -e 's|$|.*|'
-  )
-  ((${#modules[@]} > 0)) || return 0
-  local status=0
-  instance::empty mutants || return 1
-  {
-    instance::step mutmut -- "${VENV}/mutmut" run "${modules[@]}" >/dev/null \
-      && instance::step mutmut -- "${VENV}/mutmut" results \
-      && instance::step mutmut -- "${VENV}/mutmut" export-cicd-stats \
-      && instance::step mutmut -- "${VENV}/python" -c "${MUTATION_SCORE}" \
-        "${MUTATION_MIN}"
-  } || status=$?
-  # The mutants have been scored, or the run failed: the copies go either way
-  # (R9).
-  instance::empty mutants || status=1
-  return "${status}"
-}
-
-# Prints each coverage step's shard, report folder and bats file (R15), NUL
-# separated, the slow files' first. A file run whole is shard 1/1, so no field
-# is empty, which BSD xargs would drop.
-coverage_jobs() {
-  local file
-  for file in "$@"; do
-    [[ -z "${COVERAGE_SLOW[${file}]+set}" ]] \
-      || coverage_file_jobs "${file}" "${COVERAGE_SLOW[${file}]}"
-  done
-  for file in "$@"; do
-    [[ -n "${COVERAGE_SLOW[${file}]+set}" ]] || coverage_file_jobs "${file}" 1
-  done
-}
-
-# Prints the jobs of one bats file split into the number of shards given.
-coverage_file_jobs() {
-  local file="$1" shards="$2" name="${1##*/}" shard
-  name="${name%.bats}"
-  for ((shard = 1; shard <= shards; shard++)); do
-    printf '%s\0%s\0%s\0' "${shard}/${shards}" \
-      "${COVERAGE_PARTS}/${name}-${shard}" "${file}"
-  done
-}
-
-# Runs the gate's bats files under kcov, with the POSIX sh scripts run by
-# Bash, which kcov can trace: each file, or shard of one, in a coverage step of
-# its own, COVERAGE_JOBS at once (gate-speed R13), each writing its part in the
-# work volume's coverage/ folder, in memory, never a copy of the checkout. It
-# merges their reports into COVERAGE_DIR, and appends the summary line (R16) to
-# RESULTS.
-shell_coverage() {
-  local bats_files jobs parts=() i
-  mapfile -t bats_files < <(
-    git ls-files --cached --others --exclude-standard -- "${BATS_PATHSPEC[@]}"
-  )
-  mapfile -d '' -t jobs < <(coverage_jobs "${bats_files[@]}")
-  for ((i = 1; i < ${#jobs[@]}; i += 3)); do
-    parts+=("${jobs[i]}")
-  done
-  instance::empty coverage || return 1
-  rm -rf -- "${COVERAGE_DIR}" || return 1
-  # kcov makes a report's folder, not the folders above it.
-  mkdir -p -- "${COVERAGE_DIR%/*}" || return 1
-  # shellcheck disable=SC2016 # The job's shell expands these.
-  printf '%s\0' "${jobs[@]}" | xargs -0 -n3 -P "${COVERAGE_JOBS}" bash -c \
-    'source "$2"
-    step::timed "$5 $3" "$1" step coverage \
-      --env PYTHONDONTWRITEBYTECODE=1 --env "BATS_SHARD=$3" -- \
-      env TEST_SHELL=bash kcov --include-path=/os/scripts "$4" bats "$5"' \
-    _ "${INSTANCE_CLI}" "${STEP_TIMES_LIB}" || return 1
-  instance::step coverage -- kcov --merge "${COVERAGE_DIR}" "${parts[@]}" \
-    || return 1
-  # The parts have been merged: they are no use now (R9).
-  instance::empty coverage || return 1
-  read_only "${VENV}/python" /os/scripts/coverage_summary.py \
-    "${COVERAGE_DIR}" >>"${RESULTS}"
 }
 
 # Runs each of our libudev's test programs as the non-root identity (Q3, R25):
@@ -869,7 +715,6 @@ audit_checks() {
   check 'vendor sources pristine' vendor_pristine
   check 'no-change build' no_change_build
   check 'smoke test' at_start_priority scripts/smoke-test.sh
-  check 'build outputs' build_outputs
   check 'udev imports' udev_imports
   check 'helper imports' helper_imports
   check 'c++ edges' cxx_edges
@@ -877,15 +722,12 @@ audit_checks() {
   check 'text area speed' text_area_speed
   check 'disk manifest' disk_manifest
   check 'amd64 image' build_amd64_image
-  check 'amd64 tools' amd64_tools
   check 'make targets' make_targets
   check 'secrets in history' dev gitleaks git --redact --no-banner .
   check 'duplication' dev jscpd .
   check 'c complexity' dev lizard -l cpp -C 10 -L 60 -w src
   check 'python complexity' dev lizard -l python -C 10 -L 60 -w tools
   check 'python dead code' dev "${VENV}/vulture"
-  check 'python mutation tests' mutation_tests
-  check 'shell coverage' shell_coverage
   check 'c mutation tests' c_mutation_tests changed_programs
   check 'udev tests as display' udev_tests_as_display
   check 'device folder tests' device_folder_tests

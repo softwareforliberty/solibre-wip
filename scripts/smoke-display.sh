@@ -15,7 +15,6 @@
 # screen, which smoke::screen sets) and smoke_opened.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/smoke_display.bats
 
 # Instance's library, whose steps run the comparisons; a seam for the tests.
 readonly SMOKE_INSTANCE_LIB="${SMOKE_INSTANCE_LIB:-${BASH_SOURCE[0]%/*}/lib/instance/instance.bash}"

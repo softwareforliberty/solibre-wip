@@ -579,6 +579,7 @@ the developer through `make run` and `make smoke-test`.
 - **R55:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout); `display-worker` and `test-client`
   meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
+  Now: mutation-scope R36.
 - **R56:** `src/org.solibre.sandbox` is also built for musl with the
   toolchain, as a static archive the worker links; the init's build of it
   is unchanged. It gains argument rules: a rule can allow a call only when
@@ -605,7 +606,7 @@ the developer through `make run` and `make smoke-test`.
   outputs and recompiles only what includes them; editing the worker
   recompiles only it. `make_noop_build.bats`, `component_rebuilds.bats` and
   the audit's `no-change build` check cover them.
-  Now: seat-helper-split R28, R29.
+  Now: seat-helper-split R28, R29; mutation-scope R36.
 - **R59:** display-core's [Theme file](../display-core/spec.md#theme-file)
   rules hold, and every role in [Decorations](#decorations) must appear as
   every role of the scene does. Two rules are added: a file over 64 KiB
@@ -1355,3 +1356,4 @@ None.
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | Scene nodes | A `Now: text-editor` paragraph: the `text-area` kind, childless, its text set only by `set-area-text` | text-editor R38. |
+| 2026-12-13 | R55, R58 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

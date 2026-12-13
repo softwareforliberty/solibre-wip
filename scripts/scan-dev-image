@@ -18,7 +18,6 @@
 # Usage: scripts/scan-dev-image
 #
 # Guides: languages/BASH
-# Test: tests/scripts/scan_dev_image.bats
 
 set -euo pipefail
 

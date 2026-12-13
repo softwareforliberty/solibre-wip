@@ -19,20 +19,19 @@
 #            toolkit-public-include|toolkit-escape|app-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
-#            docker-exec|shared-drop|instance-entry|host-tests|
+#            docker-exec|shared-drop|instance-entry|
 #            rootfs-export|sandbox-privilege|docker-name|old-names|store-writer|
 #            fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|
 #            step-log-file|time-line-format|step-log-entry|
 #            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|
 #            mutation-steps-home|mutation-steps-entry|scope-core-pure|
-#            scope-entry
+#            scope-entry|pass-library-entry|native-prefix-in-checkout
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
 # or when a file can't be read, whatever else matches.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_lines.bats
 
 set -euo pipefail
 
@@ -52,11 +51,12 @@ USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
-USAGE+=$'host-tests|rootfs-export|sandbox-privilege|docker-name|old-names|'
+USAGE+=$'rootfs-export|sandbox-privilege|docker-name|old-names|'
 USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
 USAGE+='step-log-file|time-line-format|step-log-entry|'
 USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
-USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry'
+USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry|'
+USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -353,8 +353,6 @@ rule_regex() {
       printf 'instance/internal/|internal/[[:alnum:]_.-]+\\.bash'
       printf '|(^|[^[:alnum:]_])_instance::'
       ;;
-    # Every line, for host_tests_lines to judge.
-    host-tests) printf '.' ;;
     # A root filesystem is exported by the image builder alone.
     rootfs-export)
       printf '(^|[^[:alnum:]_./-])docker[[:space:]]+(buildx[[:space:]]+)?build'
@@ -410,6 +408,17 @@ rule_regex() {
       ;;
     mutation-steps-entry)
       printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*mutation-steps[.]sh'
+      ;;
+    # Only scripts/check and scripts/audit source full-run-pass.sh
+    # (gate-speed-3 R18).
+    pass-library-entry)
+      printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*full-run-pass[.]sh'
+      ;;
+    # Every native prefix the Makefile sets names a folder inside the
+    # checkout, so a library a test program loads counts in its key
+    # (gate-speed-3 R30).
+    native-prefix-in-checkout)
+      printf '_NATIVE_PREFIX[[:space:]]*:?='
       ;;
     *) return 1 ;;
   esac
@@ -703,8 +712,14 @@ rule_allowed() {
       esac
       ;;
     # A comment: the files the gate scans leave out the owners.
-    cpu-weight | pass-tag | inputs-leaf | mutation-steps-home)
+    cpu-weight | pass-tag | inputs-leaf | mutation-steps-home | \
+      pass-library-entry)
       printf '%s' "${COMMENT_LINE}"
+      ;;
+    # A comment, and a prefix that starts inside the checkout.
+    native-prefix-in-checkout)
+      printf '%s' "${COMMENT_LINE}"
+      printf '|_NATIVE_PREFIX[[:space:]]*:?=[[:space:]]*[$][$]?[(]CURDIR[)]/'
       ;;
     # Every line of the scope tool and its tests, and a comment elsewhere.
     scope-entry)
@@ -889,74 +904,10 @@ filter_lines() {
 scan_file() {
   local rule="$1" file="$2" regex allowed denied
   [[ -f "${file}" ]] || return 2
-  if [[ "${rule}" == host-tests ]]; then
-    host_tests_lines "${file}"
-    return
-  fi
   regex="$(rule_regex "${rule}" "${file}")"
   allowed="$(rule_allowed "${rule}" "${file}")"
   denied="$(rule_denied "${rule}" "${file}")"
   match_lines "${regex}" "${allowed}" "${denied}" "${file}"
-}
-
-# Prints the names of the functions a file defines, separated and surrounded
-# by spaces.
-defined_functions() {
-  local names
-  names="$(grep -oE \
-    '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' \
-    -- "$1" | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' \
-    | tr '\n' ' ' || true)"
-  printf ' %s ' "${names}"
-}
-
-# Succeeds when a line of a host test writes a path outside BATS_TEST_TMPDIR,
-# or runs a command that is not docker, one of bats' own (run, load, skip), a
-# Bash builtin or keyword, or a function the file defines (the second
-# argument, as defined_functions prints them). Quoted strings that hold no
-# command substitution are blanked first, so what they say is not a command.
-host_line_breaches() {
-  local line="$1" defined="$2" rest segment word
-  local blank_re='^[[:space:]]*(#|$|@test[[:space:]])'
-  local write_re='[0-9&]?>>?[[:space:]]*[^&[:space:]]'
-  local word_re='^[A-Za-z_][A-Za-z0-9_.-]*$'
-  if [[ "${line}" =~ ${blank_re} ]]; then
-    return 1
-  fi
-  rest="$(sed -E "s/[0-9]?>>?[[:space:]]*\"?[\$]\{?BATS_TEST_TMPDIR\}?//g;
-    s/[0-9]?>&[0-9-]//g; s/'[^']*'/''/g; s/\"[^\"\$\`]*\"/\"\"/g" <<<"${line}")"
-  if [[ "${rest}" =~ ${write_re} ]]; then
-    return 0
-  fi
-  while IFS= read -r segment; do
-    segment="${segment#"${segment%%[![:space:]]*}"}"
-    segment="${segment#! }"
-    word="${segment%%[[:space:]]*}"
-    [[ "${word}" =~ ${word_re} ]] || continue
-    [[ "${defined}" != *" ${word} "* ]] || continue
-    case "${word}" in
-      docker | run | load | skip) continue ;;
-      *) ;;
-    esac
-    [[ "$(type -t -- "${word}")" =~ ^(builtin|keyword)$ ]] || return 0
-  done < <(sed -E 's/\|\||&&|[|;&(]|[$][(]/\n/g' <<<"${rest}")
-  return 1
-}
-
-# Prints each line of a host test that host_line_breaches fails, as
-# <file>:<line>:<text>, with match_lines's statuses.
-host_tests_lines() {
-  local file="$1" defined line number=0 found=1
-  [[ -r "${file}" ]] || return 2
-  defined="$(defined_functions "${file}")"
-  while IFS= read -r line || [[ -n "${line}" ]]; do
-    number=$((number + 1))
-    if host_line_breaches "${line}" "${defined}"; then
-      printf '%s:%d:%s\n' "${file}" "${number}" "${line}"
-      found=0
-    fi
-  done <"${file}"
-  return "${found}"
 }
 
 main() {

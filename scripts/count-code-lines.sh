@@ -10,7 +10,6 @@
 # Exit status: 0, or 2 when a file can't be read.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/count_code_lines.bats
 
 set -euo pipefail
 

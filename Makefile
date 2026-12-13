@@ -1239,7 +1239,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # libraries' stamps, for the shared libraries they load.
     TEST_DATA_SUM = $(TEST_OBJ)/test-data.sum
     LIST_TEST_DATA = { find tests config src -type f ! -name '*.c' \
-        ! -name '*.cc' ! -name '*.h' ! -name '*.bats' ! -name '*.py' \
+        ! -name '*.cc' ! -name '*.h' ! -name '*.py' \
         ! -name '*.sh' ! -name '*.md' -print0; \
         printf '%s\0' $(REFERENCE_PPMS) $(wildcard vendor/*/*/get.sh \
         vendor/*/*/src/.get-version $(OBJ)/stamps/*); } | LC_ALL=C sort -z

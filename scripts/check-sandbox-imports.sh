@@ -13,7 +13,6 @@
 # core's imports, and each edge to the edge's, which may call any core.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_sandbox_imports.bats
 
 set -euo pipefail
 

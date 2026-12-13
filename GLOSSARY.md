@@ -209,12 +209,6 @@ An audit or slow-test worktree vibes makes in a checkout,
 `.vibes/<name>/audit` or `.vibes/<name>/check-all`, which runs in that
 checkout's instance, its **parent checkout**'s, and has none of its own.
 
-**Heavy bats file:**
-A bats file so slow that only the gate's full run, `scripts/check --all`,
-runs it, never a commit run, such as `smoke_test.bats`; the gate lists
-them.
-_Avoid:_ slow bats file, which gate-speed-2 used for the path-triggered list
-
 **Full-run pass:**
 The store's entry recording that `scripts/check --all` passed every check
 on a clean checkout of one tree, which lets the audit skip its `gate` step

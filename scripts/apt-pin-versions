@@ -17,7 +17,6 @@
 # Usage: scripts/apt-pin-versions [<Dockerfile>]
 #
 # Guides: languages/BASH
-# Test: tests/scripts/apt_pin_versions.bats, tests/scripts/apt_archive_versions.bats
 
 set -euo pipefail
 

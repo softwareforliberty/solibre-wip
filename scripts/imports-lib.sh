@@ -7,7 +7,6 @@
 # check_imports.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_helper_imports.bats, check_udev_imports.bats
 
 # Prints the regex of the libc names allowed: the functions listed, and the
 # runtime's weak hooks.

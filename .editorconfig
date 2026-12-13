@@ -110,8 +110,8 @@ ij_shell_use_unix_line_separator = true
 [vendor/*/*/get.sh]
 shell_variant = posix
 
-# bats-core test files.
-[*.bats]
+# The step sandbox's bats-core test files, the only ones left.
+[docker/step-sandbox/tests/*.bats]
 indent_style = space
 indent_size = 2
 max_line_length = 80

@@ -543,6 +543,7 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R61:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout).
   `tests/build/edition_image.bats` checks them.
+  Now: mutation-scope R36.
 - **R62:** A no-change build runs no step of the toolkit, the demo or R7's
   libraries; editing a toolkit source rebuilds the toolkit and relinks only
   what links it.
@@ -1248,3 +1249,4 @@ None.
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | Out of scope, Definitions (Control), R23, R26, R31, R49, R50, Field keys, Scene nodes, Tree rules, Limits, Accessibility roles, Assumptions | `Now: text-editor` lines: multi-line text areas and undo are built, a `text-area` is a control and a node kind with a field's parent rules and 4 per window, fields and areas take Text keys with Super and Alt in place of Field keys' Ctrl, the I-beam shows over an enabled area, an area's behaviours go on while the app hangs, and Ctrl is left to apps | text-editor R38 |
 | 2026-12-08 | R26, R30 | `Now: text-editor` lines: printable text typed with Super or Alt held is not inserted and goes to the app | text-editor rebuild-2 project-docs-reviewer 1 |
+| 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

@@ -11,7 +11,6 @@
 # script and returns its status, as build-image.sh times each docker build.
 #
 # Guides: languages/SH
-# Test: tests/scripts/run_times.bats
 
 # Prints a step's start line on stderr.
 # Arguments: the step's name.

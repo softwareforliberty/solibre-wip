@@ -28,15 +28,19 @@
 ### The audit passes
 
 - **R1:** The `build outputs` check passes, by `d7e1a8d4` as it is: `tests/build/component_rebuilds.bats` no longer touches stamps for the four archives (kdl, service-kit, config-lib, display-graphics), which are links into the store, but follows their key files. It tells what a change remade from the store's `tools.store build --name` and `tools.store link --program` lines, and gives the installed init programs (`stamps/init-early-boot`, `stamps/init-edition`) their stamps' times. Each test still fails when a change remakes more or less than it says.
+  Now: mutation-scope R36.
 - **R2:** The `fuzz` check passes. Every fuzz harness links, `fuzz_text_layout` included, which needs `init_linebreak` and the SheenBidi symbols. Taken from `24fafeff`.
 - **R3:** The `amd64 tools` check passes. Its cause: the build tree's `toolchain/sysroot` is a link into the store's `builds/`, which the amd64 step did not see, so the link dangled and clang found no GCC installation. The amd64 step now sees the store read-only (`--store ro`), `amd64/<h>/` among it as before. In the amd64 step, `tests/build/toolchain.bats` 30 to 39 pass, and each still fails when the behaviour it names breaks: `throw`, `try`/`catch`, `typeid` or a downcast compiling; an upcast not compiling; a program not linking against the runtime with the loader as its interpreter; a program importing or defining an exception symbol; a reported throw not ending in SIGABRT; a failed hardening check not ending in SIGILL.
+  Now: mutation-scope R36.
 - **R4:** The `duplication` check passes with jscpd finding no clone: the lines shared by `tests/store/test_cli.py` (50 to 57) and `tests/store/test_vendor.py` (126 to 133) live in one place both use. Neither test loses an assertion.
 - **R5:** The `python complexity` check passes: every function under `tools/` is within lizard's limits (CCN 10, 60 lines), `_searched_libraries` in `tools/store/programs.py` included, with its behaviour unchanged as its tests show.
 - **R6:** The `shell coverage` check passes: every gate bats file passes under kcov and the summary line is written. `76e0ebf8` (tests run their scripts from files, as kcov's trace needs `BASH_SOURCE`) is the expected fix; any further kcov cause found is in scope.
+  Now: mutation-scope R26, R36.
 
 ### The gate
 
 - **R7:** `tests/scripts/step_times.bats` passes however loaded the machine is. A step's seconds are checked against the time it really took (or a clock the test controls), not against an exact number a slow machine overshoots. The tests still fail when the seconds are missing, wrong in form, or not the step's.
+  Now: mutation-scope R36.
 
 ### Prune
 
@@ -72,3 +76,5 @@ None.
 | 2026-12-05 | R1, R3, R6, R8, R9 | R6 is shell coverage, the full audit moves to R9 with Q1's start; R1 says what d7e1a8d4 does; R3 names behaviour, all of 30 to 39; R8 says output, dry run, store and which collection | spec-reviewer, spec round 1 |
 | 2026-12-05 | R10, Scope | R10 amends two-instances' R6, R38, flow 1 and Kinds table; the out-of-scope line allows it | project-docs-reviewer 1 and 2, rebuild round 1 |
 | 2026-12-05 | R3 | R3 names its cause and the fix: the amd64 step sees the store read-only | builder, found by running the check |
+| 2026-12-12 | R6 | R6 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
+| 2026-12-13 | R1, R3, R6, R7 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

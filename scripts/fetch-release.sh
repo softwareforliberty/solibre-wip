@@ -22,7 +22,6 @@
 # interpreter that runs vendortree (default: python3).
 #
 # Guides: languages/SH
-# Test: tests/scripts/fetch_release.bats
 
 set -eu
 

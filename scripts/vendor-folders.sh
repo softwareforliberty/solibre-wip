@@ -20,7 +20,6 @@
 # worktree's.
 #
 # Guides: languages/SH
-# Test: tests/scripts/vendor_folders.bats
 
 set -eu
 

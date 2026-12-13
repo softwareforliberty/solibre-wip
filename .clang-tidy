@@ -7,7 +7,7 @@
 # empties clang-tidy's cache, every source linted again. POSIX extended
 # syntax has no "but not", so each of the two is left out as every name it
 # isn't: one that differs from it at some letter, or stops short, or goes on
-# past it (tests/scripts/clang_tidy_filter.bats).
+# past it.
 Checks: >-
   bugprone-*,
   clang-analyzer-*,

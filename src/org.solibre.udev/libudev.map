@@ -1,6 +1,6 @@
 /*
  * The version script: the names libudev.so.1 exports, and nothing else.
- * libudev.h declares the same list (udev_header.bats checks it).
+ * libudev.h declares the same list.
  */
 {
   global:

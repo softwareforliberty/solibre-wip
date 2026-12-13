@@ -50,7 +50,7 @@ each batch.
   fails with its usage and status 2 on anything else. A static run runs
   every check but the bats files and the unit tests. A full run runs
   every check on every file, as the gate did before this task.
-  Now: gate-speed-2 R2; gate-speed-3 R5.
+  Now: gate-speed-2 R2; gate-speed-3 R5; mutation-scope R36.
 - **R2:** Outside a full run, clang-tidy doesn't analyse a C++ source
   again when it was clean the last time with the same key: the source
   after preprocessing, with its line markers and its comments; its
@@ -70,7 +70,7 @@ each batch.
   it, the build image's paths (`Dockerfile`, `docker/`), or the bats file
   itself; the gate names each one it leaves out. Every other bats file
   runs in every run that runs the tests. A full run runs every bats file.
-  Now: gate-speed-2 R2; gate-speed-3 R1.
+  Now: gate-speed-2 R2; gate-speed-3 R1; mutation-scope R36.
 - **R4:** Outside a full run, a unit test program runs only when it, or a
   file it reads, changed since it last passed. The coverage floors are
   checked against every program's counters, those of the programs that
@@ -92,6 +92,7 @@ each batch.
   secrets scan, at the start of the run, beside clang-tidy and the unit
   tests: measured on a one-file C++ change, starting them after the
   foreground checks made the run 16.1 minutes instead of 13.5.
+  Now: mutation-scope R36.
 - **R8:** The checks that run through the gate's `dev` helper run by
   `docker exec` in the gate container, each with a scratch `TMPDIR` of
   its own, removed after it. The gate starts the container when it is
@@ -110,6 +111,7 @@ each batch.
   coverage report. With no test it lists the test programs; a test it
   can't place fails with status 2 and says why. It fails when any test
   fails, after running the rest.
+  Now: mutation-scope R36.
 
 - **R10:** The gate's and `scripts/test-one`'s containers compile test
   objects through `ccache`, with the cache in the volume
@@ -122,7 +124,7 @@ each batch.
   own, with its working tree in memory; together the shards run each of
   its tests once. With `BATS_SHARD` unset every test of a file runs, and
   with a value other than `k/N`, k from 1 to N, every test fails.
-  Now: gate-speed-3 R2.
+  Now: gate-speed-3 R2; mutation-scope R36.
 - **R12:** The audit's `c mutation tests` (test-scaffolding R17) doesn't
   mutate a program again while nothing its result depends on changed
   since it passed: the built program, the test data it reads, Mull's
@@ -138,6 +140,7 @@ each batch.
   splits a file. It merges their reports with `kcov --merge` into the one
   report R16 names, and its summary line counts the same lines as one kcov
   run over every file. It fails when any container fails.
+  Now: mutation-scope R26, R36.
 - **R14:** The audit's `gate` check runs the gate in full,
   `scripts/check --all`, as it did before this task.
   Now: gate-speed-3 R19.
@@ -156,6 +159,7 @@ each batch.
   worktree's containers by it, and a main checkout's name never ends like
   one. The gate's long-lived container keeps its name,
   `myfoss-os-gate<suffix>` (R8).
+  Now: mutation-scope R36.
 
 ## Qualities
 
@@ -173,3 +177,5 @@ each batch.
 | 2026-12-05 | R3, R8, R9, R11, R13, R15 | Read as two-instances says: R8's new container per test and per check that needs the build objects volume, and its gate container, by R2 and R5; R13's container per bats file by R29; R15's container names by R2, R5 and R35; R9's "container and build objects volume" as the checkout instance and its build tree; R3's "every other bats file" and R13's bats files without `tests/host/` and the sandbox tests' folder, which R25's `sandbox` check runs in the full run only; R11's container of its own for each `make_noop_build` shard by R5 and R19, each shard a step with its own `/tmp`. | two-instances R43. |
 | 2026-12-05 | R13 | `smoke_test.bats` runs as six shards in the audit's coverage and the gate, not three. | two-instances R43 (R49). |
 | 2026-12-10 | R1, R2, R3, R11, R12, R14, Q2 | Each gains `Now: gate-speed-3 R<n>.`: R1 (R5, `--only`), R2 (R16, clang-tidy in a child worktree), R3 (R1, heavy bats files), R11 (R2), R12 (R12, the inputs-keyed mutation pass), R14 (R19, the full-run pass), Q2 (R1). | gate-speed-3 R26. |
+| 2026-12-12 | R13 | R13 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
+| 2026-12-13 | R1, R3, R7, R9, R11, R13, R15 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

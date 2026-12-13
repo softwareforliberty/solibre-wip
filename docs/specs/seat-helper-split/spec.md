@@ -358,11 +358,13 @@ developer, through `make run` and `make smoke-test`.
 - **R28:** The edition image loses `seat-helper` and gains exactly the
   entries in [Edition layout](#edition-layout). Both helpers meet
   gui-toolchain R40. `tests/build/edition_image.bats` checks them.
+  Now: mutation-scope R36.
 - **R29:** A no-change build runs no step of either helper. Editing one
   helper's sources recompiles only that helper, and editing `shared/` or
   `helper-common/` recompiles only what uses it. `make_noop_build.bats`,
   `component_rebuilds.bats` and the audit's `no-change build` check cover
   them.
+  Now: mutation-scope R36.
 - **R30:** The native tests cover:
   - the device helper's folder (R2), as uid 0 with only `CAP_CHOWN` in the
     audit's container, and its requests and take-back (R3 to R6) over
@@ -892,3 +894,4 @@ None.
 | 2026-11-28 | R11, R14 | `Now: desktop R11` and `Now: desktop R10, R11` lines: the desktop's and found apps' processes are claimed too; the helper opens the desktop's program and `start-bundle`'s entry. | desktop R67 (rebuild-3 entry 21). |
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-13 | R28, R29 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

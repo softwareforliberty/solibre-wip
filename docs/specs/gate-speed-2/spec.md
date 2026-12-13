@@ -101,6 +101,7 @@ an earlier section.
   Each candidate's measured time,
   and whether it joined, is in `measurements.md` and in the comment beside
   the gate's list of static bats files.
+  Now: mutation-scope R36.
 - **R2:** A static run runs every static bats file, whatever changed, as
   its `shell tests` check, in the background from the start of the run,
   each job in a container as a commit run's are (gate-speed R7, R11, R15).
@@ -109,18 +110,21 @@ an earlier section.
   This replaces the part of gate-speed R1 that says a static run runs no
   bats file, and, for a static run, gate-speed R3's "Every other bats file
   runs in every run that runs the tests".
+  Now: mutation-scope R36.
 - **R3:** A commit run and a full run run each static bats file once, in
   their `shell tests` check, as before.
+  Now: mutation-scope R36.
 - **R4:** A test fails, naming the file, when the list of static bats files
   names a file that doesn't exist, doesn't match the gate's
   `BATS_PATHSPEC`, or is a slow bats file.
-  Now: gate-speed-3 R1.
+  Now: gate-speed-3 R1; mutation-scope R36.
 - **R5:** In every run, `shell format` checks every `.bats` file under
   `tests/` with shfmt, and `shell lint` checks each changed one, with the
   shell files joined to it (gate-speed R6), as for the other shell files.
   Acceptance: a static run fails `shell format` when a changed bats file
   holds a line shfmt would reformat, and fails `shell lint` when one holds
   `'$(date)'` with no ShellCheck directive (SC2016).
+  Now: mutation-scope R36.
 - **R6:** In every run, the `api docs` check builds the API pages when a
   changed file, or a file deleted since `HEAD`, staged or not, is a `.h`
   file at any depth under a folder of `src/` (as `docs_pages` takes today)
@@ -132,6 +136,7 @@ an earlier section.
   take longer, the slowest of them stay in the candidate until the new file
   takes at most 30 s. Every test still runs once in
   a commit run and a full run.
+  Now: mutation-scope R36.
 
 ### Slow bats files' triggers
 
@@ -149,6 +154,7 @@ an earlier section.
     to every one of vibe 6's commits, whichever plugin version gated it;
   - `n'`, how many would under the narrowed paths proposed; and
   - the saving, `(n - n') × d`.
+  Now: mutation-scope R36.
 - **R9:** But for R10, a slow bats file's paths are narrowed only when its
   saving is at least 30 minutes, about one failed gate run, and then only
   by leaving out a path the file reads
@@ -157,19 +163,19 @@ an earlier section.
   when the file would read a file under it from the checkout, as
   `noop_stand_ins.bats` does for `make_noop_build.bats`. A slow bats file
   whose saving falls short keeps its paths, but for R10.
-  Now: gate-speed-3 R1.
+  Now: gate-speed-3 R1; mutation-scope R36.
 - **R10:** A test fails, naming each, when a file of `src/` that
   `make_noop_build.bats`'s stand-ins replace whole isn't under one of its
   left-out paths. A file is replaced whole when the copy after the
   stand-ins is the same whatever the file held in the checkout. The
   left-out paths grow to cover each such file, whatever its saving under
   R9.
-  Now: gate-speed-3 R1.
+  Now: gate-speed-3 R1; mutation-scope R36.
 - **R11:** A slow bats file still runs, outside a full run, on any change
   to itself, to `Dockerfile` or `docker/`, or to a file under its paths but
   outside its left-out paths; a full run runs every bats file, as
   gate-speed R3 says.
-  Now: gate-speed-3 R1.
+  Now: gate-speed-3 R1; mutation-scope R36.
 
 ### clang-tidy's cache across `.clang-tidy` changes (deferred)
 
@@ -240,6 +246,7 @@ as approved, for that task to start from.
   unit test, and that clang-tidy's key holds the sources' filter selection
   rather than the header filter's text. `docs/README.md`'s Specs list gains
   `gate-speed` and `gate-speed-2`, in alphabetical order.
+  Now: mutation-scope R36.
 - **R19:** gate-speed R1 and R3 each gain a last line
   `Now: gate-speed-2 R2.`, and gate-speed R2 one
   `Now: gate-speed-2 R12 to R14, R17.`. When R7 moves tests out of a
@@ -251,6 +258,7 @@ as approved, for that task to start from.
   `Now: gate-speed-2 R6.`. Each of those specs gains a change log row
   naming this spec's requirement; gate-speed's, which has no change log,
   gains one for it.
+  Now: mutation-scope R36.
 
 ## Interfaces
 
@@ -271,6 +279,7 @@ as approved, for that task to start from.
 - **Q2:** Replayed over vibe 6's commits, every check a commit run ran on
   a commit before this task still runs on it, but for a slow bats file
   left out under R9 or R10.
+  Now: mutation-scope R36.
 - **Q3 (deferred, with R12):** After adding `desktop` to the filter's bundle alternatives
   (R12's first acceptance case), a warm static run takes no more
   than 3 minutes longer than a warm static run with no change, by measured
@@ -332,3 +341,4 @@ None.
 | 2026-11-30 | R19, Scope | `Now: gate-speed-2 R7.` goes on every requirement naming a candidate R7 moves tests out of, parallel-checkouts R6 included; config-server R77 gains `Now: gate-speed-2 R6.`. | spec-2 spec-reviewer 3. |
 | 2026-12-05 | R2 | R2's container for each static bats job is, by two-instances R5 and R19, a step as a commit run's are. | two-instances R43. |
 | 2026-12-10 | R4, R9, R10, R11, R15 | R4, R9, R10 and R11 gain `Now: gate-speed-3 R1.` (heavy bats files run only in a full run); the deferred R15 gains `Now: gate-speed-3 R16.` | gate-speed-3 R26. |
+| 2026-12-13 | R1, R2, R3, R4, R5, R7, R8, R9, R10, R11, R16, R19, Q2 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

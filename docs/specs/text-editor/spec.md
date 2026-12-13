@@ -337,6 +337,7 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 - **R31:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout); `tests/build/edition_image.bats`
   checks them.
+  Now: mutation-scope R36.
 - **R32:** A no-change build runs no step of Text Editor or its icon;
   editing a toolkit source relinks only what links it.
 - **R33:** `make run` ends showing the desktop with a Text Editor tile, and
@@ -738,3 +739,4 @@ None.
 | 2026-12-08 | Smoke test (`editor open`) | The row's Sends begin with a click on Files' tile, which focuses Files before its sidebar is clicked | rebuild-1 spec-reviewer 5 |
 | 2026-12-08 | R22, Messages | `cannot make the window` is only for the untitled window at a start that opens nothing; a document window the display refuses, at start or later, shows nothing and Text Editor carries on | rebuild-1 spec-reviewer 4: a refused window for an `open` delivered during Start ended the run, against R22. Unattended decision: carry on without a line; not chosen: a Messages line for each refused document, which has nobody to read it |
 | 2026-12-08 | R25 | Unattended decision: a new file made by linking its temporary stays named by it when the temporary cannot be unlinked, as the file is already made; not chosen: removing the new file, which would lose the text just written | rebuild-2 resource-leak-reviewer 2 |
+| 2026-12-13 | R31 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

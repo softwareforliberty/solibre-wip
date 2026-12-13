@@ -22,7 +22,6 @@
 #        cleanup_call <function>
 #
 # Guides: languages/SH
-# Test: tests/scripts/cleanup.bats
 
 # Sets the traps and CLEANUP_DIR, a new folder under TMPDIR that every
 # temporary file of the run goes under, and exports it. A second call keeps the

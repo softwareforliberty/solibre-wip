@@ -559,11 +559,13 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R63:** The edition image gains exactly the entries of
   [Edition layout](#edition-layout), each ELF meeting gui-toolchain R40;
   `tests/build/edition_image.bats` checks them.
+  Now: mutation-scope R36.
 - **R64:** A no-change build (console-shell's definition) runs no step of
   the bundle, and a change to its sources recompiles only it and what
   links it, as gui-toolchain R14 defines; `make_noop_build.bats`,
   `component_rebuilds.bats` and the audit's `no-change build` check cover
   it.
+  Now: mutation-scope R36.
 - **R65:** `src/org.solibre.config/manifest.kdl` is a valid KDL v2 document
   whose only content is a comment saying the manifest format is designed
   later, copied unchanged into the bundle.
@@ -1132,3 +1134,4 @@ None.
 | 2026-11-30 | R77 | The gate builds the pages when a header or `Doxyfile` is changed or deleted, staged or not. | gate-speed-2 R6: a deleted header built no pages. |
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-13 | R63, R64 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

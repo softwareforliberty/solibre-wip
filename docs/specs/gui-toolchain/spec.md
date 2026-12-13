@@ -156,6 +156,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   `make build` runs; `component_rebuilds.bats` covers the native C++
   runtime, which `make build` never builds (R46), and makes its native
   goals itself before its first test.
+  Now: mutation-scope R36.
 - **R14:** A component recompiles when one of its build inputs changes,
   and not when only another component's inputs change, as console-shell R14
   defines it. The inputs are: the C++ runtime's pinned version, its
@@ -172,11 +173,13 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   rebuilds only the edition image. `component_rebuilds.bats` and the
   no-change checks of R13 cover every component here, the keymap data
   included, as for console-shell R14.
+  Now: mutation-scope R36.
 - **R15:** A rebuild that produces byte-identical bundle files doesn't
   rebuild the edition image or `build/solibre.img`.
 - **R16:** The build image gains only the tools these builds and checks
   need, each pinned as the Dockerfile pins its tools, with a
   `tests/build/tools.bats` case each. console-shell Q4 holds.
+  Now: mutation-scope R36.
 
 ### Our libudev
 
@@ -325,6 +328,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   against the built image, and R3 on `libudev.so.1` and `gui-check`; a
   `tests/build/` bats file checks R2 to R4 by compiling small programs with
   the toolchain and running them in the amd64 image.
+  Now: mutation-scope R36.
 - **R43:** The README's layout section names the new `vendor/` and `src/`
   folders and says `gui-check` lists input devices and shapes text in the
   booted system.
@@ -351,6 +355,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   x86-64. R42's toolchain bats file also builds its programs natively,
   without sanitizers, and checks R2 to R4 on them as this requirement
   states.
+  Now: mutation-scope R36.
 
 ## Interfaces
 
@@ -740,3 +745,4 @@ None.
 | 2026-11-12 | Unix paths | Added `/sys`, the alias of the sysfs root R18 accepts, which `strings` shows in `libudev.so.1`. | rebuild 5.9: the `strings` check over the new ELF files |
 | 2026-11-12 | R45 | R45 names both console-shell Smoke test rows and the change log row each has. | rebuild review 2: spec-reviewer |
 | 2026-11-28 | Q4 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
+| 2026-12-13 | R13, R14, R16, R42, R46 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

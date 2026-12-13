@@ -32,7 +32,6 @@
 # Usage: DRY_RUN=<any> prune-checkouts.sh
 #
 # Guides: languages/SH
-# Test: tests/scripts/prune_checkouts.bats
 
 set -eu
 

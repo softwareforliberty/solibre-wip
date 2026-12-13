@@ -13,7 +13,6 @@
 # Globals it sets: QMP_LOG, QMP_FD, QMP_READER and QMP_REPLY (the last reply).
 #
 # Guides: languages/BASH
-# Test: tests/scripts/qmp_session.bats
 
 # The tablet's absolute axes run from 0 to this value across the screen.
 readonly QMP_AXIS_MAX=32767

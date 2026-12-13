@@ -6,8 +6,7 @@ everyday people.
 ## Building and running
 
 **Prerequisites (host):** Docker, QEMU (`brew install qemu`), Bash 4.4 or
-later (`brew install bash`; macOS ships 3.2) and bats-core 1.14.0 (for the
-host tests in `tests/host/`).
+later (`brew install bash`; macOS ships 3.2).
 
 ```sh
 make run
@@ -98,14 +97,11 @@ could affect, so a typical commit's run takes minutes:
 - **cppcheck** keeps what it found in each file in `build/cppcheck/`, so it
   analyses again only the files that changed, and its whole-program checks
   still see every file. GCC's analyzer compiles the C files several at once.
-- **The heavy bats files,** `smoke_test.bats`, `make_noop_build.bats`,
-  `make_test_cache.bats` and `noop_stand_ins.bats`, run only in a full run
-  (`scripts/check --all`), never in a commit run, whatever changed; the
-  commit run names each it leaves out. Run one alone with
-  `scripts/test-one`. Every other bats file runs every time. In a full run
-  the heavy ones start first, the no-op build's tests run as two shards at
-  once and the smoke test's as six, each a step of its own with its working
-  tree in memory.
+- **No bats tests run.** Neither the gate nor the audit runs a bats test:
+  the checks that ran them (`shell tests`, `sandbox`, and the audit's `build
+  outputs` and `amd64 tools`) are gone, and the bats files with them. The
+  build, the C and C++ unit tests, the Python tests, every line rule and the
+  audit's smoke boot stay.
 - **A unit test program** runs only when it was rebuilt, or the test data
   changed, since it last passed. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors
@@ -124,8 +120,7 @@ could affect, so a typical commit's run takes minutes:
   replaced when the build image changes.
 
 While you work, `scripts/test-one <test>...` runs only the tests you name,
-in seconds: a bats file, or one of its tests as
-`tests/scripts/check_mode.bats::<test name>`, a Python test file or folder,
+in seconds: a Python test file or folder,
 a test program such as `udev-core/test_input_id`, or a C or C++ file. A source stands for every
 test program that compiles it, and a header for every one whose objects
 include it in the gate's last build. Its programs build in a folder of
@@ -162,13 +157,8 @@ removes nothing.
 
 `scripts/check --all` runs every check on every file, as the audit does, though
 the audit's C mutation takes up only the programs the branch changed, and
-`scripts/check --static` runs every check and the static bats files, but no
-unit test and no other bats file.
-The static bats files, `STATIC_BATS` in
-`scripts/check`, are the quick ones that most often failed a commit:
-`fuzz.bats`, `check_lines.bats`, `docs.bats`, `readme.bats` and
-`manifests.bats`. A changed file is one that differs from `HEAD`: staged,
-unstaged, or new and not ignored.
+`scripts/check --static` runs every check but no unit test. A changed file is
+one that differs from `HEAD`: staged, unstaged, or new and not ignored.
 
 `scripts/check --only <name>` runs only the
 check of that name, on the files a commit run would give it, and

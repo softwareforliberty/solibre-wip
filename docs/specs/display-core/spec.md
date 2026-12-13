@@ -371,13 +371,13 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R47:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout), and `display-core` and `seat-helper`
   meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
-  Now: seat-helper-split R28, R29.
+  Now: seat-helper-split R28, R29; mutation-scope R36.
 - **R48:** A no-change build runs no step of the core, the helper or the
   theme. A change to the display's sources recompiles only the display, and
   to the init's only the init, as gui-toolchain R14 defines it.
   `make_noop_build.bats`, `component_rebuilds.bats` and the audit's
   `no-change build` check cover them.
-  Now: seat-helper-split R28, R29.
+  Now: seat-helper-split R28, R29; mutation-scope R36.
 - **R49:** Nothing new is a legacy folder. After the smoke session, `/`
   still holds exactly the seven folders (`root listing after display`).
 - **R50:** `src/org.solibre.display/manifest.kdl` is a valid KDL v2 document
@@ -429,6 +429,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   builds them under `build/obj` before their first use, and rebuilds them
   only when one of their gui-toolchain R14 inputs changes, which
   `component_rebuilds.bats` checks. `make build` never builds them.
+  Now: mutation-scope R36.
 
 ### Shipped settings
 
@@ -1001,3 +1002,4 @@ None.
 | 2026-11-28 | Theme file | A `Now: desktop R59` line: `missing role` also names the desktop's additions, after toolkit-demo's. | desktop R67 (rebuild-1 entry 8). |
 | 2026-11-30 | R40, R43, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop over the card; the second boot's rows gain the desktop's, and the demo's title is `Toolkit Demo`. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
+| 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

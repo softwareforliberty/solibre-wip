@@ -22,7 +22,6 @@
 # (default /etc/os-release).
 #
 # Guides: languages/SH
-# Test: tests/scripts/apt_archive_versions.bats
 
 set -eu
 

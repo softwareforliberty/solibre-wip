@@ -1,6 +1,6 @@
 Rule: every native prefix the Makefile sets lies inside the checkout
-Fails with: every native prefix the Makefile sets lies inside the checkout
-Test: tests/scripts/audit.bats::every native prefix the Makefile sets lies inside the checkout
+Fails with: ==> every native prefix the Makefile sets lies inside the checkout failed (
+Check: every native prefix the Makefile sets lies inside the checkout
 Reads: Makefile
 diff --git a/Makefile b/Makefile
 --- a/Makefile

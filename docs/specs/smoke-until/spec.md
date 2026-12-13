@@ -50,6 +50,7 @@ time.
   and prints exactly what it did before this task.
   - Accept: every test of `smoke_test.bats` that leaves it unset passes
     unchanged.
+  Now: mutation-scope R36.
 - **R2:** With a stop point, the script runs only the named boot. It
   doesn't start QEMU for, copy a disk for, or print the heading of any
   other boot.
@@ -82,6 +83,7 @@ time.
   run as a whole (its boots, scratch files, QEMU's end, its totals or what
   the fake recorded), or checks a log check, which leaves it at the boot
   alone. Every test still passes.
+  Now: mutation-scope R36.
 - **R8:** New tests cover R1 to R6, each naming `Covers: smoke-until
   R<n>`.
 
@@ -100,6 +102,7 @@ time.
 
 - **Q1:** `scripts/test-one tests/scripts/smoke_test.bats`, warm and alone,
   takes at most half its time before this task.
+  Now: mutation-scope R36.
 
 ## Constraints
 
@@ -123,3 +126,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | R1, R7, Q1 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

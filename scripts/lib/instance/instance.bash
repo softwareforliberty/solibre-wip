@@ -12,9 +12,6 @@
 # this file and scripts/instance alone.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/instance_ensure.bats, instance_shared.bats,
-#   instance_runs.bats (holds and runs), instance_steps.bats,
-#   instance_views.bats, instance_cli.bats
 
 _INSTANCE_LIB="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 INSTANCE_SCRIPTS="$(cd -- "${_INSTANCE_LIB}/../.." && pwd)"

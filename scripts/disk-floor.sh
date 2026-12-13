@@ -16,7 +16,6 @@
 # Usage: disk-floor.sh
 #
 # Guides: languages/SH
-# Test: tests/scripts/disk_floor.bats
 
 set -eu
 

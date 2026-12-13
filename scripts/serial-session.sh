@@ -9,7 +9,6 @@
 # terminal control sequences removed too).
 #
 # Guides: languages/BASH
-# Test: tests/scripts/serial_session.bats
 
 readonly SESSION_PROMPT='bash-5.3# '
 # What ends a wait without a prompt: a boot failure or a panic.

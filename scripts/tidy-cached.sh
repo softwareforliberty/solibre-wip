@@ -29,7 +29,6 @@
 # clang++-18).
 #
 # Guides: languages/SH
-# Test: tests/scripts/tidy_cached.bats
 
 set -eu
 

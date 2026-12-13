@@ -9,7 +9,6 @@
 # Usage: scripts/tidy-one <file.cc>...
 #
 # Guides: languages/BASH
-# Test: tests/scripts/tidy_one.bats
 
 set -euo pipefail
 

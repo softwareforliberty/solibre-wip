@@ -17,7 +17,6 @@
 # can't be opened it fails with Instance's message.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/check_file.bats
 
 set -euo pipefail
 

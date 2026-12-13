@@ -157,6 +157,7 @@ empty, so the lines printed show that the earlier steps ran.
   order, the mix of a matching file and an unreadable one, and exit 0
   with no output when no file is given, each acceptance example as its
   own case, and runs in the gate.
+  Now: mutation-scope R36.
 
 ### Python render-before-write test
 
@@ -175,14 +176,17 @@ empty, so the lines printed show that the earlier steps ran.
 - **R14:** The audit runs a check named `shell coverage` that runs the
   gate's bats files under kcov in the build image, measuring only the
   scripts under `scripts/`.
+  Now: mutation-scope R26, R36.
 - **R15:** The tests of the POSIX sh scripts (`check-kconfig.sh`,
   `install-if-changed.sh`, `mkdisk.sh`) run each script as
   `"${TEST_SHELL:-sh}" scripts/<name>`. The coverage run sets
   `TEST_SHELL=bash`; the gate leaves it unset.
+  Now: mutation-scope R26.
 - **R16:** The check writes kcov's HTML report to
   `build/coverage/shell/`, replacing any earlier report, and on success
   prints the summary line in Interfaces. It fails only when a test fails
   or kcov can't run; no coverage figure fails it.
+  Now: mutation-scope R26.
 
 ### C mutation testing
 
@@ -220,6 +224,7 @@ empty, so the lines printed show that the earlier steps ran.
   first five; the device helper's lookup test makes device nodes, each helper's
   privileges test drops the bounding set, and init's sweep test ends a
   stopped child of another user); `audit.bats` shows the flags.
+  Now: mutation-scope R36.
 - **R27:** After this task `c mutation tests` passes: the rebuild adds
   cases to the C test programs (and to the fakes, where a case needs a
   result they can't script yet) until each R17 program scores at least
@@ -281,6 +286,7 @@ empty, so the lines printed show that the earlier steps ran.
   compiler), to the test flags or to `TEST_CC_KEY` recompiles every
   object of the programs it concerns. Acceptance:
   `tests/scripts/make_test_cache.bats` shows each case.
+  Now: mutation-scope R36.
 - **R31:** Before `_c-tests` runs its programs, `_prune-tests` deletes every
   coverage counter file (`*.gcda`) under `TEST_OBJ` and everything there
   that belongs to a program no longer in the tree, including the objects
@@ -305,6 +311,7 @@ empty, so the lines printed show that the earlier steps ran.
   as one is built by GCC and the other by Clang. Acceptance:
   `tests/scripts/audit.bats` shows the key and the folders; two consecutive
   audits compile no object the second time.
+  Now: mutation-scope R36.
 
 ### Tools in the build image
 
@@ -315,6 +322,7 @@ empty, so the lines printed show that the earlier steps ran.
 - **R22:** `tests/build/tools.bats` has one case each that runs `kcov
   --version` and `mull-runner --version` and checks the pinned version,
   so the audit's `amd64 tools` check runs them on amd64.
+  Now: mutation-scope R36.
 
 ### Scratch trees
 
@@ -369,6 +377,7 @@ line:
 
 `<percent>` has one decimal place and `<total>` is the number of lines
 kcov instrumented.
+Now: mutation-scope R26.
 
 The audit's `c mutation tests` check prints its result lines after its
 `ok:` line when it passes, and within its failure output when it fails:
@@ -399,6 +408,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
 - **Q3:** The gate runs neither kcov nor Mull, keeps every check it has
   under its name, and passes; no floor (gcovr branch 80%, Python coverage
   80%, Python mutation 80%) is lowered.
+  Now: mutation-scope R24.
 - **Q4:** The image builds, and `kcov` and `mull-runner` run, on
   `linux/arm64` and `linux/amd64`.
 - **Q5:** After a full audit, `scripts/check` still passes and `git
@@ -437,11 +447,13 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   keeping the fake with a comment.
 - Unattended decision: shell coverage is report-only, as both shell
   guides say kcov has no threshold. Not chosen: an 80% line floor.
+  Now: mutation-scope R26.
 - Unattended decision: Mull fails under 80% per program, the C guide's
   and the Python mutation tests' bar, and mutates only each program's own
   source, so a core mutant isn't scored against the step tests. Not
   chosen: one score over all programs; mutating every linked source;
   report-only.
+  Now: mutation-scope R24.
 - Unattended decision: seven programs scored under 80% in the spike, so
   the bar stays a failing check and the rebuild adds the C tests that
   bring each program to it (R27); only equivalent mutants are excluded,
@@ -485,6 +497,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
   program (R25). Not chosen: a warning only.
 - Unattended decision: only the gate's bats files run under kcov, since
   `tests/build/` needs a full build. Not chosen: adding them.
+  Now: mutation-scope R26.
 - A test program killed by a signal or a sanitizer abort may leave its
   scratch tree.
 
@@ -530,3 +543,6 @@ None.
 | 2026-12-05 | R14, R20, R30, Definitions | R20's read-only `--network none` containers with their caps are replaced by two-instances R17 to R22; R30's `myfoss-os-build-obj$S` volume by R8, and its `gate-<id>` folder and checkout id by R44; the "Gate's bats files" definition, and so R14's shell coverage, are without `tests/host/` and the sandbox tests' folder (R25). | two-instances R43. |
 | 2026-12-05 | R17 | With `MUTATION_PROGRAMS` set, Mull runs over the programs it names only; unset, over every program. | two-instances R43 (R47). |
 | 2026-12-12 | R17, Definitions, Assumptions | R17, the Base branch definition and the 2026-11-10 user decision gain `Now: mutation-scope R1, R13.` (the audit's C mutation takes up only the programs the branch changed; each program taken up is still mutated over every line) | mutation-scope R23 |
+| 2026-12-12 | Q3, Assumptions | Q3's "Python mutation 80%" and the Assumption naming the Python mutation tests' bar gain `Now: mutation-scope R24.` (the audit no longer runs Python mutation testing) | mutation-scope R25 |
+| 2026-12-12 | R14, R15, R16, Interfaces, Assumptions | R14, R15, R16, the Interfaces' summary line and the two shell coverage Assumptions gain `Now: mutation-scope R26.` (the audit no longer runs a `shell coverage` check) | mutation-scope R27 |
+| 2026-12-13 | R12, R14, R20, R30, R32, R22 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

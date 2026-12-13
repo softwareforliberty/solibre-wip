@@ -15,7 +15,6 @@
 # Usage: . scripts/start-priority.sh
 #
 # Guides: languages/BASH
-# Test: tests/scripts/start_priority.bats
 
 # shellcheck source=scripts/cleanup.sh
 source "${BASH_SOURCE[0]%/*}/cleanup.sh"

@@ -6,7 +6,6 @@
 # migration. Sourced by smoke-test.sh, which has the session's helpers.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/smoke_test.bats
 
 # The probe, the probe's settings folder and the server's entries.
 readonly CONFIG_PROBE='/system/current/services/org.solibre.config/config-probe'

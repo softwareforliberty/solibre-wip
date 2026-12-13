@@ -10,7 +10,6 @@
 # functions, which are found when it runs.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/smoke_windows.bats
 
 # The window record as the guest printed it, one line per window, bottom to
 # top: pid, id, x, y, width, height, focused, state, title (the spec's Window

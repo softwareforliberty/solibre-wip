@@ -422,6 +422,8 @@ is Docker's default set; KEPT is `scripts/audit`'s nine.
 | `receive` | (new) a gate copy's files | – | – | – | the run's `os/` scratch folder | default | root |
 | `seed` | (new) the seed build, in the shared container only | the shared container's `/os`, rw | in `/os` | rw | vendor ro | default | root; root in memory |
 
+Now: mutation-scope R24: the `mutmut` kind is unused, as the audit no longer runs mutmut; it goes with the next image change.
+
 Every step also has the sandbox's invariants (Approach), `/dev` as a
 container has it, and `-w /os`. A `/store` marked rw keeps `seed/` and
 `amd64/` read-only (R20). In a gate copy every step also sees the work
@@ -1042,3 +1044,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Kinds (`mutmut`) | The checkout is read-only, so a mutant of a file-deleting tool cannot delete its files | Audit-fix 1 (spec R28) |
 | 2026-12-05 | Callers (`scripts/check`, `scripts/check-cleanup`) | `scripts/check` in a check-all or audit child names the tidy cache's owner as the parent checkout, so the child's cleanup only empties its view | Review round 3: bug-reviewer 1, spec-reviewer 1 and 2 |
 | 2026-12-05 | Kinds (`amd64`), Instance (flow 1) | The `amd64` kind sees the store read-only; the collection also removes an amd64 image whose `<h>` no container's dev image has, with `amd64/<h>/` | audit-fixes R3 and R8, project-docs-reviewer 1 and 2 |
+| 2026-12-12 | Kinds (`mutmut`) | The `mutmut` kind is unused: the audit no longer runs mutmut, and the kind goes with the next image change | mutation-scope R25 |

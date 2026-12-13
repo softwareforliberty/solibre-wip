@@ -159,6 +159,7 @@ session. The developer uses the result through `make run` and
   stand-ins for their outputs, and the audit check `no-change build`,
   which runs `make build` a second time after its `build` check and fails
   if any of those steps, or any old R38 step, ran.
+  Now: mutation-scope R36.
 - **R14:** A component recompiles when one of its build inputs changes,
   and not when only other components' inputs change. Touching an input
   counts as changing it here, as old R38 allows. The build inputs are:
@@ -185,6 +186,7 @@ session. The developer uses the result through `make run` and
 - **R16:** The build image gains only the tools these builds and checks
   need, each pinned as the Dockerfile pins its tools, with a
   `tests/build/tools.bats` case for each.
+  Now: mutation-scope R36.
 
 ### Edition image
 
@@ -324,6 +326,7 @@ session. The developer uses the result through `make run` and
   comments no longer say init idles forever after the banner.
 - **R39:** `tests/build/edition_image.bats` checks R12, R17, R18, R19
   and R20 against the built image.
+  Now: mutation-scope R36.
 - **R40:** The README says `make run` gives a Bash prompt on the serial
   terminal, while the window shows the display (display-core R51), states
   that on the serial terminal Ctrl-C interrupts the running command, and
@@ -603,6 +606,7 @@ at scale 2` and before `powers off`).
   shell coverage and trivy; no floor or limit is lowered. The new init
   behaviour (R25 to R35, R42) is covered by step tests against the fakes,
   including spawn, respawn, reaping and the shutdown order.
+  Now: mutation-scope R26.
 - **Q4:** The build image builds for `linux/amd64` and `linux/arm64`, and
   every R16 tool runs in both; a full `make build` is verified on arm64.
 - **Q5:** Every new or changed file passes the gate's linters: new Bash
@@ -800,3 +804,5 @@ at scale 2` and before `powers off`).
 | 2026-11-26 | Smoke test | The second boot's paragraph gains a `Now: toolkit-demo R71` line for the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.3). |
 | 2026-11-27 | Edition layout | The list gains the `applications/` folder with `demo.app/`, and the toolkit's library under `libraries/`; the `Now:` line cites toolkit-demo R61. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 1). |
 | 2026-11-28 | Q1 | The `make smoke-test` limit becomes 7 minutes, with a `Now: desktop Q5` line; the base commit's timed run was 267 seconds. | desktop Q5, R67 (rebuild-1 entry 1). |
+| 2026-12-12 | Q3 | Q3 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
+| 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

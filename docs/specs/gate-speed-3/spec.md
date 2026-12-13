@@ -15,7 +15,7 @@ mutation key can be reused. No check is removed:
 each still runs in every full run, and so in vibes' check-all and the
 audit. Builders and developers use the result, through the vibes commit
 hook, check-all and the audit.
-Now: mutation-scope R13.
+Now: mutation-scope R13, R24, R26.
 
 Evidence, from the audits of `f1ffc84e` and `7e8eeb88` on 2026-12-09
 (`.claude/worktrees/text-editor/.vibes/text-editor/audit-*.log`): the
@@ -124,14 +124,18 @@ took 155 to 817 s each.
   is then run on a path trigger, the path triggers (gate-speed R3,
   gate-speed-2 R9 to R11), `make_noop_build.bats`' left-out paths and
   their test (gate-speed-2 R10) are removed (D12).
+  Now: mutation-scope R36.
 - **R2:** A full run runs every heavy bats file in its shards (gate-speed
   R11, two-instances R49), as before, and starts the heavy files' jobs
   first, `noop_stand_ins.bats` now among them.
+  Now: mutation-scope R36.
 - **R3:** A commit run prints `skipped: <file>, which only a full run runs`
   on stderr for each heavy bats file, and no other `skipped:` line.
+  Now: mutation-scope R36.
 - **R4:** A test fails, naming the file, when the list of heavy bats files
   names a file that doesn't exist, doesn't match the gate's
   `BATS_PATHSPEC`, or is a static bats file.
+  Now: mutation-scope R36.
 
 ### One check alone
 
@@ -149,6 +153,7 @@ took 155 to 817 s each.
   `--all`, as a full run does. `--only 'shell tests'` runs the bats files
   a commit run selects; `--all --only 'shell tests'` runs every bats file,
   the heavy ones included.
+  Now: mutation-scope R36.
 - **R8:** Every name a run's `check` and `background` lines give can be
   named, `shell format` and `shell lint` included. A name no check has
   prints `no check named <name>` on stderr and exits 2, before any image is
@@ -165,6 +170,7 @@ took 155 to 817 s each.
   and 1 when it fails. It never leaves a full-run pass (R18).
   `--only 'shell tests'` without `--all` prints R3's `skipped:` lines; any
   other `--only` run prints none.
+  Now: mutation-scope R36.
 
 ### The C mutation key
 
@@ -329,9 +335,11 @@ took 155 to 817 s each.
   priority, but for its timed checks, which run at the default priority
   so contention doesn't fail them (R32). `scripts/check`'s and `scripts/audit`'s opening comments say
   the same of themselves.
+  Now: mutation-scope R36.
 - **R25:** `docs/README.md`'s Specs list gains `gate-speed-3`, and
   `GLOSSARY.md` gains Heavy bats file and Full-run pass, as this spec
   defines them.
+  Now: mutation-scope R36.
 - **R26:** These requirements gain a last line `Now: gate-speed-3 R<n>.`
   naming the requirement that changes them, or `Now: gate-speed-3 R33,
   R34.` for two, joined to any `Now:` line they
@@ -341,6 +349,7 @@ took 155 to 817 s each.
     and Q2 (R1: a heavy bats file is checked only in a full run);
   - gate-speed-2 R4, R9, R10 and R11 (R1), and its deferred R15 (R16);
   - shared-store R28 (R12) and R33 (R33, R34).
+  Now: mutation-scope R36.
 
   shared-tidy-cache R2 gains none: its full lint already replaces the
   owner's list with the keys it took as clean, as R16 keeps.
@@ -382,6 +391,7 @@ otherwise, against the baseline where it names it.
 - **Q4:** Measured at the finish: a commit run of a commit that changes
   only the Makefile spends at most 300 s in `shell tests`, against the
   baseline's slowest heavy bats job.
+  Now: mutation-scope R36.
 - **Q5:** Measured at the finish, on a clean checkout:
   `scripts/check --all --only <name>` takes at most 5 s for every host
   check, and for each step check at most 20 s more than that check's time
@@ -399,7 +409,7 @@ otherwise, against the baseline where it names it.
 
 - No check is removed: every check the gate or audit runs today still runs
   in every full run and every audit, with its tools, flags and floors.
-  Now: mutation-scope R13.
+  Now: mutation-scope R13, R24, R26.
 - The store is only added to: the full-run passes and the records under
   the new mutation keys are new entries; no existing key, record, folder or layout of the store
   changes or is removed (ADR 0006). The one change to what exists is the
@@ -533,3 +543,6 @@ None.
 | 2026-12-11 | Interfaces | The `scripts/audit` bullet gains `Now: audit-unknown-inputs R1, R5.` (the mutation check's result lines name and count programs with unknown inputs, before R35's line) | audit-unknown-inputs Scope |
 | 2026-12-12 | R27, Interfaces | R27 gains `Now: mutation-build-reuse R1.`, and the `scripts/audit` bullet's `Now:` line adds mutation-build-reuse R13 (the mutation check's result lines count the programs built, before the `inputs unknown:` lines) | mutation-build-reuse R15 |
 | 2026-12-12 | R35, Interfaces, Summary, Constraints | R35 gains `Now: mutation-scope R11, R12.`, the `scripts/audit` bullet's `Now:` line adds mutation-scope R11, and the Summary's and Constraints' "No check is removed" gain `Now: mutation-scope R13.` (the audit's C mutation takes up only the changed programs; `scripts/mutation` runs the whole tree) | mutation-scope R23 |
+| 2026-12-12 | Summary, Constraints | "No check is removed" gains `Now: mutation-scope R13, R24.` (the audit's `python mutation tests` check was removed by the user's decision) | mutation-scope R25 |
+| 2026-12-12 | Summary, Constraints | "No check is removed" gains `Now: mutation-scope R13, R24, R26.` (the audit's `shell coverage` check was removed by the user's decision) | mutation-scope R27 |
+| 2026-12-13 | R1, R2, R3, R4, R7, R11, R24, R25, R26, Q4 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

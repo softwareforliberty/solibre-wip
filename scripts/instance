@@ -29,7 +29,6 @@
 # runs.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/instance_cli.bats
 
 set -euo pipefail
 

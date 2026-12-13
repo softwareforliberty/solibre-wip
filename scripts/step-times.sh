@@ -13,7 +13,6 @@
 # seconds in step_seconds, and ends with step::print_slowest.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/step_times.bats
 
 # Sourcing the file again, as a script and the library it sources may both
 # do, changes nothing: step_seconds keeps what it holds.

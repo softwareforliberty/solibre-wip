@@ -149,6 +149,7 @@ read-only by the first entry of the rebuild plan and written here.
   throwaway things it made. A script that starts its run with another's
   function, as `scripts/scan-dev-image` does with the audit's, is covered
   by the tests of that function and of the script's use of it.
+  Now: mutation-scope R36.
 - **R6:** A script ends with its own status after cleaning up: its result,
   or 130 after INT, 143 after TERM, 129 after HUP. A removal that fails
   prints `cleanup: could not remove <what>` on stderr and changes no
@@ -505,3 +506,4 @@ None.
 | 2026-12-03 | R26 | The build image is built with `--provenance=false`, so the same content gives the same id | spec-reviewer Q3: each build's new id missed every record |
 | 2026-12-10 | R28 | Gains `Now: gate-speed-3 R12.` (the mutation pass key covers the program's recorded inputs). | gate-speed-3 R26. |
 | 2026-12-11 | R33 | Gains `Now: gate-speed-3 R33, R34.` (the size-based trim never removes a pass record, whose expiry after 14 days unused is a trim of its own, and the over-cap line names pass records). | gate-speed-3 R26. |
+| 2026-12-13 | R5 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

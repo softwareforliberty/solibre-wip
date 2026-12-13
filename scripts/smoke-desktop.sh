@@ -9,7 +9,6 @@
 # references there.
 #
 # Guides: languages/BASH
-# Test: tests/scripts/smoke_test.bats
 
 # R4, R11, R70: the desktop runs as `desktop`: uid and gid 105, no groups, no
 # capabilities and no new privileges.
