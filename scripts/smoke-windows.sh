@@ -201,13 +201,16 @@ smoke::client_pids() {
 }
 
 #######################################
-# Succeed when no process has the pid, a second after the line is sent.
+# Succeed when no process has the pid, looking every 0.2 s for up to a second
+# after the line is sent (smoke-speed R11).
 # Arguments:
 #   The pid.
 #######################################
 smoke::await_gone() {
-  step_line "sleep 1; [ -e /virtual/processes/$1 ] && echo alive || echo gone" \
-    && step_has_line gone
+  local line='for try in 1 2 3 4 5; do'
+  line+=" [ -e /virtual/processes/$1 ] || break; sleep 0.2; done;"
+  line+=" [ -e /virtual/processes/$1 ] && echo alive || echo gone"
+  step_line "${line}" && step_has_line gone
 }
 
 #######################################
@@ -334,13 +337,12 @@ step_worker_killed() {
   local killed
   killed="$(sed -En 's/^killed ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
   smoke::click_window Two button || return 1
-  line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
-  line+=" case \"\$entry\" in *'display-core: worker ${pid} ended: killed by signal 9'*)"
-  line+=' stamp=${entry#*,*,}; echo "logged $((${stamp%%,*} / 10000))";; esac;'
-  line+=' done; exec 9<&-'
+  line="$(smoke::kmsg_find "*'display-core: worker ${pid} ended: killed by signal 9'*")"
   step_line "${line}" 5 || return 1
   local logged
-  logged="$(sed -En 's/^logged ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  logged="$(sed -En 's/^kmsg-found [0-9]+,[0-9]+,([0-9]+),.*/\1/p' \
+    <<<"${SESSION_OUT}")"
+  [[ -z "${logged}" ]] || logged=$((logged / 10000))
   [[ -n "${killed}" && -n "${logged}" ]] \
     && ((logged >= killed - 1 && logged - killed <= KILL_LOG_TICKS)) || return 1
   smoke::screen_matches killed-click 5 || return 1
@@ -484,11 +486,8 @@ smoke::kill_helper() {
 # Succeed when the kernel log holds no `display-core: lost` line.
 #######################################
 smoke::no_lost_line() {
-  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
-  line+=' case "$entry" in *"display-core: lost"*) echo "lost $entry";; esac;'
-  line+=' done; exec 9<&-; echo checked'
-  step_line "${line}" 5 && step_has_line checked \
-    && ! grep -q '^lost ' <<<"${SESSION_OUT}"
+  step_line "$(smoke::kmsg_absent '*"display-core: lost"*')" 5 \
+    && step_has_line kmsg-marked && ! grep -q '^kmsg-hit ' <<<"${SESSION_OUT}"
 }
 
 #######################################
@@ -498,10 +497,8 @@ smoke::no_lost_line() {
 #   What ended, as init words it ("the device helper"), and the signal.
 #######################################
 smoke::signal_line() {
-  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
-  line+=" case \"\$entry\" in *';init: $1 ended by signal $2'*) echo found;; esac;"
-  line+=' done; exec 9<&-; echo checked'
-  step_line "${line}" 5 && step_has_line found
+  step_line "$(smoke::kmsg_find "*';init: $1 ended by signal $2'*")" 5 \
+    && grep -q '^kmsg-found ' <<<"${SESSION_OUT}"
 }
 
 #######################################
@@ -614,9 +611,6 @@ step_window_close() {
   smoke::await_state One gone "${CLOSE_SECONDS}" || return 1
   smoke::await_gone "${pid}" || return 1
   smoke::await_gone "${client}" || return 1
-  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
-  line+=' case "$entry" in *";test-client:"*) echo "failed $entry";; esac; done;'
-  line+=' exec 9<&-; echo checked'
-  step_line "${line}" 5 || return 1
-  step_has_line checked && ! grep -q '^failed ' <<<"${SESSION_OUT}"
+  step_line "$(smoke::kmsg_absent '*";test-client:"*')" 5 || return 1
+  step_has_line kmsg-marked && ! grep -q '^kmsg-hit ' <<<"${SESSION_OUT}"
 }

@@ -25,7 +25,8 @@
 #            step-log-file|time-line-format|step-log-entry|
 #            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|
 #            mutation-steps-home|mutation-steps-entry|scope-core-pure|
-#            scope-entry|pass-library-entry|native-prefix-in-checkout
+#            scope-entry|pass-library-entry|native-prefix-in-checkout|
+#            compare-step|comparer-entry|kmsg-scan
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -56,7 +57,8 @@ USAGE+='store-writer|fuzz-run|fuzz-core-pure|fuzz-check-pure|fuzz-entry|'
 USAGE+='step-log-file|time-line-format|step-log-entry|'
 USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
 USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry|'
-USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout'
+USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
+USAGE+='comparer-entry|kmsg-scan'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -420,6 +422,16 @@ rule_regex() {
     native-prefix-in-checkout)
       printf '_NATIVE_PREFIX[[:space:]]*:?='
       ;;
+    # Only scripts/smoke-comparer.sh runs a compare step, and names its
+    # private functions and globals (smoke-speed design, boundary rules).
+    compare-step) printf 'instance::step[[:space:]]+compare([^[:alnum:]_-]|$)' ;;
+    comparer-entry) printf '_smoke_comparer::|_SMOKE_COMPARER_' ;;
+    # Only scripts/smoke-kmsg.sh reads the kernel log in a guest line; a line
+    # that only names the path is no read (smoke-speed design).
+    kmsg-scan)
+      printf '<[[:space:]]*/virtual/devices/kmsg'
+      printf '|cat[[:space:]][^|;#]*/virtual/devices/kmsg'
+      ;;
     *) return 1 ;;
   esac
 }
@@ -715,6 +727,20 @@ rule_allowed() {
     cpu-weight | pass-tag | inputs-leaf | mutation-steps-home | \
       pass-library-entry)
       printf '%s' "${COMMENT_LINE}"
+      ;;
+    # The comparer's own file, and every comment.
+    compare-step | comparer-entry)
+      case "$2" in
+        scripts/smoke-comparer.sh | */scripts/smoke-comparer.sh) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The scan builders' file, and every comment.
+    kmsg-scan)
+      case "$2" in
+        scripts/smoke-kmsg.sh | */scripts/smoke-kmsg.sh) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
       ;;
     # A comment, and a prefix that starts inside the checkout.
     native-prefix-in-checkout)

@@ -34,10 +34,9 @@ step_user_folders() {
 
 # The seconds boot 2's desktop rows wait: `desktop shown`, a launch row (a
 # row marked `launch` fails past 20 seconds, though its wait is 30), and each
-# other row, and how often a launch row polls (each poll is a serial line).
+# other row.
 readonly DESKTOP_SHOWN_SECONDS="${DESKTOP_SHOWN_SECONDS:-30}"
 readonly DESKTOP_LAUNCH_SECONDS="${DESKTOP_LAUNCH_SECONDS:-30}"
-readonly DESKTOP_LAUNCH_POLL="${DESKTOP_LAUNCH_POLL:-2}"
 readonly DESKTOP_ROW_SECONDS="${DESKTOP_ROW_SECONDS:-5}"
 # The seconds `hung quit` waits for the demo's window to be marked, and the
 # region of the screen `frozen-menu` compares: the bar and the menu below it,
@@ -89,36 +88,49 @@ smoke::left() {
 }
 
 #######################################
-# Succeed when a line of the apps record matches, waiting up to the seconds,
-# reading it every poll seconds. A read that times out counts as not yet.
+# Send one guest line that reads the apps record every 0.25 s until a line
+# matches the pattern (or, with `absent`, none does) or the seconds run out,
+# then prints the record (smoke-speed R13), and read it into APPS.
+# Globals:
+#   APPS
+#   DISPLAY_RUNTIME
+#   SESSION_OUT
 # Arguments:
-#   An extended regular expression, the seconds and optionally the poll.
+#   An extended regular expression, the seconds, and present or absent.
+# Returns:
+#   1 when the line sent timed out.
 #######################################
-smoke::await_apps() {
-  local deadline=$((SECONDS + $2)) poll="${3:-${SMOKE_POLL}}"
-  while :; do
-    if smoke::apps && grep -qE "$1" <<<"${APPS}"; then
-      return 0
-    fi
-    ((SECONDS < deadline)) || return 1
-    sleep "${poll}"
-  done
+smoke::apps_loop() {
+  local stop='[ -n "$hit" ]'
+  [[ "$3" == present ]] || stop='[ -z "$hit" ]'
+  local line="re='$1'; f=${DISPLAY_RUNTIME}/core/apps;"
+  line+=" for t in \$(seq 1 $(($2 * 4))); do hit=;"
+  line+=' while read -r l; do [[ $l =~ $re ]] && hit=1; done <$f;'
+  line+=" ${stop} && break; sleep 0.25; done; cat \$f; echo apps-end"
+  step_line "${line}" "$(($2 + 5))" || return 1
+  APPS="$(tr '\r' '\n' <<<"${SESSION_OUT}" \
+    | grep -oE 'org\.[a-z.-]+ [0-9]+ (starting|running|not-responding) [01] [0-9]+$' \
+    || true)"
 }
 
 #######################################
-# Succeed when no line of the apps record matches, waiting up to the seconds.
+# Succeed when a line of the apps record matches, waiting up to the seconds in
+# one guest loop (R13).
+# Arguments:
+#   An extended regular expression and the seconds.
+#######################################
+smoke::await_apps() {
+  smoke::apps_loop "$1" "$2" present && grep -qE "$1" <<<"${APPS}"
+}
+
+#######################################
+# Succeed when no line of the apps record matches, waiting up to the seconds in
+# one guest loop (R13).
 # Arguments:
 #   An extended regular expression and the seconds.
 #######################################
 smoke::await_no_apps() {
-  local deadline=$((SECONDS + $2))
-  while :; do
-    if smoke::apps && ! grep -qE "$1" <<<"${APPS}"; then
-      return 0
-    fi
-    ((SECONDS < deadline)) || return 1
-    sleep "${SMOKE_POLL}"
-  done
+  smoke::apps_loop "$1" "$2" absent && ! grep -qE "$1" <<<"${APPS}"
 }
 
 #######################################
@@ -234,7 +246,7 @@ step_dock_launch() {
   smoke::click_desktop tile-demo || return 1
   deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
   smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    "$(smoke::left "${deadline}")" \
     && smoke::desktop_matches dock-launched "$(smoke::left "${deadline}")"
 }
 
@@ -246,7 +258,7 @@ step_demo_relaunch() {
   deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
   DEMO_SET=""
   smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    "$(smoke::left "${deadline}")" \
     && smoke::await_title "Toolkit Demo" "$(smoke::left "${deadline}")"
 }
 
@@ -277,9 +289,9 @@ step_files_launch() {
   smoke::click_desktop tile-files || return 1
   deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
   smoke::await_apps '^org\.solibre\.files [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    "$(smoke::left "${deadline}")" \
     && smoke::await_apps '^org\.solibre\.demo [0-9]+ running 0 1$' \
-      "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+      "$(smoke::left "${deadline}")" \
     && smoke::desktop_matches files-home "$(smoke::left "${deadline}")"
 }
 
@@ -454,7 +466,7 @@ step_editor_open() {
   smoke::click_files row-notes double || return 1
   deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
   smoke::await_apps '^org\.solibre\.text-editor [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    "$(smoke::left "${deadline}")" \
     && smoke::desktop_matches editor-notes "$(smoke::left "${deadline}")"
 }
 
@@ -572,10 +584,8 @@ smoke::await_no_files_windows() {
 #   The program's name.
 #######################################
 smoke::no_failure_line() {
-  local line='exec 9</virtual/devices/kmsg; while read -r -t 1 -u 9 entry; do'
-  line+=" case \"\$entry\" in *';$1: '*) echo failed;; esac;"
-  line+=' done; exec 9<&-; echo checked'
-  step_line "${line}" 5 && step_has_line checked && ! step_has_line failed
+  step_line "$(smoke::kmsg_absent "*';$1: '*")" 5 \
+    && step_has_line kmsg-marked && ! grep -q '^kmsg-hit ' <<<"${SESSION_OUT}"
 }
 
 # R19, R25, R28, R70: a hung demo's menus still open, its Quit reads Force

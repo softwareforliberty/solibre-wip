@@ -571,6 +571,8 @@ says.
 
 ### Smoke test
 
+Now: smoke-speed R2 (the config rows run between the kill rows).
+
 The `sandbox` row passes on R37's seven `ok` lines. The rest rule covers
 the core and both helpers. `display identities`
 prints the status lines of `device-helper` and `process-helper` in place of
@@ -895,3 +897,4 @@ None.
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-13 | R28, R29 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |

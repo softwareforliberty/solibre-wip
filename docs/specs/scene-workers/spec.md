@@ -1029,6 +1029,8 @@ As display-core's, at scale 1 unless the row says.
 
 ### Smoke test
 
+Now: smoke-speed R2 (the config rows run between the kill rows).
+
 As display-core's [Smoke test](../display-core/spec.md#smoke-test). `One`
 and `Two` are the windows of those titles; their boxes, states and worker
 pids come from `core/windows` (the record), and their buttons, fields and
@@ -1357,3 +1359,4 @@ None.
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-07 | Scene nodes | A `Now: text-editor` paragraph: the `text-area` kind, childless, its text set only by `set-area-text` | text-editor R38. |
 | 2026-12-13 | R55, R58 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |

@@ -1045,6 +1045,7 @@ boundary_rules() {
   local entry_files image_files name_files writer_files fuzz_run_files
   local fuzz_entry_files fuzz_core_files fuzz_check_files
   local log_entry_files cpu_files pass_files inputs_files inputs_core_files
+  local comparer_files
   mapfile -t docker_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   host_check 'only Instance creates or starts a container or volume' \
@@ -1160,6 +1161,15 @@ boundary_rules() {
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only the scope tool package is its entry point' \
     scripts/check-lines.sh scope-entry "${scope_entry_files[@]}"
+  # smoke-speed: only scripts/smoke-comparer.sh runs a compare step and names
+  # its own functions. The gate's own file spells them to find them.
+  mapfile -t comparer_files < <(files 'scripts/smoke-*.sh' ':!scripts/breaches/*')
+  host_check 'only smoke-comparer.sh runs a compare step' \
+    scripts/check-lines.sh compare-step "${comparer_files[@]}"
+  host_check 'only smoke-comparer.sh names its private functions' \
+    scripts/check-lines.sh comparer-entry "${comparer_files[@]}"
+  host_check 'only smoke-kmsg.sh reads the kernel log in a guest line' \
+    scripts/check-lines.sh kmsg-scan "${comparer_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')

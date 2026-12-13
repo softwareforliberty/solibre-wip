@@ -540,6 +540,7 @@ Each case here succeeds for the client, with the outcome it gives.
   [Smoke test](#smoke-test) after `display falls back` and before
   `root listing after display`, and its whole-log checks gain
   `init: the config server keeps failing`.
+  Now: smoke-speed R2.
 - **R62:** The gate runs unit tests of `core/`, `file/`, `server/core/` and the KDL
   writer; a server integration test that runs the server against a
   temporary scope root and socket and covers R4 to R48, R52 and R74 to
@@ -1135,3 +1136,4 @@ None.
 | 2026-12-05 | fuzz quality requirement | With `FUZZ_TIME` set, the audit runs each harness for that many seconds, not 60; unset, 60. | two-instances R43 (R48). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-13 | R63, R64 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R61 | Gains `Now: smoke-speed R2.` (the config rows run between the kill rows) | smoke-speed smoke-speed R15. |

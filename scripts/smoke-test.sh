@@ -30,6 +30,8 @@ source "${HERE}/cleanup.sh"
 source "${HERE}/serial-session.sh"
 # shellcheck source=qmp-session.sh disable=SC1091
 source "${HERE}/qmp-session.sh"
+# shellcheck source=smoke-kmsg.sh disable=SC1091
+source "${HERE}/smoke-kmsg.sh"
 # shellcheck source=smoke-display.sh disable=SC1091
 source "${HERE}/smoke-display.sh"
 # shellcheck source=smoke-windows.sh disable=SC1091
@@ -129,18 +131,18 @@ readonly SESSION_STEPS=(
   "app killed|step_app_killed"
   "forced close|step_forced_close"
   "windows return|step_windows_return"
+  "config server|step_config_server"
+  "config fresh defaults|step_config_fresh_defaults"
+  "config survives restart|step_config_survives_restart"
   "device helper killed|step_device_helper_killed"
   "process helper killed|step_process_helper_killed"
   "window close|step_window_close"
   "display restarts|step_display_restarts"
-  "seat restarts|step_seat_restarts"
-  "display falls back|step_display_falls_back"
-  "config server|step_config_server"
-  "config fresh defaults|step_config_fresh_defaults"
-  "config survives restart|step_config_survives_restart"
   "config heals|step_config_heals"
   "config hand edit|step_config_hand_edit"
   "config migrates|step_config_migrates"
+  "seat restarts|step_seat_restarts"
+  "display falls back|step_display_falls_back"
   "root listing after display|step_root_listing"
   "powers off|step_poweroff"
 )
@@ -329,6 +331,7 @@ smoke_now() {
 #######################################
 cleanup() {
   qmp::close
+  smoke::comparer_close
   smoke::close_instance
   session::close
   stop_qemu
@@ -612,7 +615,9 @@ step_terminal() {
 # shellcheck disable=SC2016 # the guest expands the variables
 step_orphans() {
   # The grandchild's parent ends at once, so init adopts it and must reap it.
-  local line='p=$(bash -c "sleep 1 >&- 2>&- & echo \$!"); sleep 3;'
+  local line='p=$(bash -c "sleep 1 >&- 2>&- & echo \$!");'
+  line+=' for try in $(seq 1 15); do [ -e /virtual/processes/$p ] || break;'
+  line+=' sleep 0.2; done;'
   line+=' if [ -e /virtual/processes/$p ]; then echo not reaped;'
   line+=' else echo reaped; fi'
   step_line "${line}" \
@@ -878,6 +883,9 @@ uefi_boot() {
   shift 2
   start_boot "${name}"
   smoke::screen "${factor}"
+  # Before QEMU and its pipes, so the comparer inherits none of them.
+  smoke::comparer_open \
+    || printf 'smoke test: image comparer: cannot start\n' >&2
   mkfifo "${base}.in" "${base}.out" "${qmp}.in" "${qmp}.out"
   copy_image "${scratch}/${name}.img"
   "${QEMU_SH}" uefi "${scratch}/${name}.img" --vars "${scratch}/${name}.fd" \

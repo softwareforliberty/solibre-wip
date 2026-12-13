@@ -12,20 +12,21 @@
 # screendumps one second apart are equal, instead of comparing.
 #
 # Globals it sets: SMOKE_SCREEN_W, SMOKE_SCREEN_H and SMOKE_FACTOR (the boot's
-# screen, which smoke::screen sets) and smoke_opened.
+# screen, which smoke::screen sets).
 #
 # Guides: languages/BASH
 
-# Instance's library, whose steps run the comparisons; a seam for the tests.
-readonly SMOKE_INSTANCE_LIB="${SMOKE_INSTANCE_LIB:-${BASH_SOURCE[0]%/*}/lib/instance/instance.bash}"
-# shellcheck source=scripts/lib/instance/instance.bash
-source "${SMOKE_INSTANCE_LIB}"
+# The image comparer and the instance it runs in.
+# shellcheck source=scripts/smoke-comparer.sh
+source "${BASH_SOURCE[0]%/*}/smoke-comparer.sh"
 
 readonly SMOKE_REFERENCES="${SMOKE_REFERENCES:-tests/smoke/references}"
-readonly SMOKE_PYTHON="/opt/solibre-python/bin/python"
 # The seconds between two screendumps of a poll, and between the two of a
 # steady screen (a test may make them shorter).
 readonly SMOKE_POLL="${SMOKE_POLL:-0.5}"
+# The seconds between a screen match's comparison and its next screendump
+# (smoke-speed R6); a test may make it shorter.
+readonly SMOKE_SCREEN_POLL="${SMOKE_SCREEN_POLL:-0.25}"
 readonly SMOKE_STEADY_SECONDS="${SMOKE_STEADY_SECONDS:-1}"
 # The cursor's bounds in pixels at scale 1: from (-1, -1), 13 by 20 (the
 # spec's scene table).
@@ -106,7 +107,6 @@ smoke_input_at=0
 SMOKE_SCREEN_W=1280
 SMOKE_SCREEN_H=800
 SMOKE_FACTOR=1
-smoke_opened=""
 
 #######################################
 # Set the boot's screen size from its factor over 1280 x 800.
@@ -124,40 +124,14 @@ smoke::screen() {
 }
 
 #######################################
-# Opens the checkout's instance, if this shell has not: the comparisons are
-# steps of kind compare in it, which see the repository read-only, the tree's
-# build/smoke/scratch at /scratch, and have no network (two-instances R36).
-# Globals:
-#   smoke_opened
-# Returns:
-#   Instance's status when it can't be opened.
-#######################################
-smoke::open_instance() {
-  [[ -z "${smoke_opened}" ]] || return 0
-  instance::open command || return
-  smoke_opened=1
-}
-
-#######################################
-# Ends the run of the instance this shell opened, if it did; the run's cleanup
-# does it too, so a second end is no harm.
-# Globals:
-#   smoke_opened
-#######################################
-smoke::close_instance() {
-  if [[ -n "${smoke_opened}" ]]; then
-    instance::close
-    smoke_opened=""
-  fi
-}
-
-#######################################
-# Runs the image tool in a compare step.
+# Sends one command to the image comparer.
 # Arguments:
 #   The tool's command and arguments.
+# Returns:
+#   The tool's status for them; 1 when the comparer failed.
 #######################################
 smoke::imagecmp() {
-  instance::step compare -- "${SMOKE_PYTHON}" -m tools.imagecmp "$@"
+  smoke::comparer_call "$@"
 }
 
 #######################################
@@ -199,7 +173,7 @@ smoke::screen_matches() {
       return 0
     fi
     ((SECONDS < deadline)) || break
-    sleep "${SMOKE_POLL}"
+    sleep "${SMOKE_SCREEN_POLL}"
   done
   mkdir -p -- "${BUILD_DIR}/smoke"
   smoke::imagecmp encode /scratch/dump.ppm "/scratch/${name}.png" || return 1
@@ -435,10 +409,7 @@ step_display_identities() {
   line+=" ${DISPLAY_RUNTIME}/seat/devices ${DISPLAY_RUNTIME}/seat/processes"
   line+=" ${DISPLAY_RUNTIME}/core ${DISPLAY_RUNTIME}/core/frame-times"
   line+=" ${DISPLAY_RUNTIME}/apps ${DISPLAY_RUNTIME}/workers; echo '== log';"
-  line+=' exec 9</virtual/devices/kmsg;'
-  line+=' while read -r -t 1 -u 9 entry; do'
-  line+=' case "$entry" in *display-core:*) echo "$entry";; esac; done;'
-  line+=' exec 9<&-'
+  line+=" $(smoke::kmsg_find '*"display-core: cannot compile the keymap"*')"
   step_line "${line}" || return 1
   smoke::has_lines "$(smoke::section device-helper)" \
     "${DEVICE_HELPER_STATUS[@]}" \
@@ -447,7 +418,7 @@ step_display_identities() {
     && smoke::has_lines "$(smoke::section display-core)" "${CORE_STATUS[@]}" \
     && smoke::has_lines "$(smoke::section folder)" "${RUNTIME_LISTING[@]}" \
     && smoke::has_lines "$(smoke::section log)" \
-      'display-core: cannot compile the keymap; using the default'
+      'kmsg-found .*display-core: cannot compile the keymap; using the default'
 }
 
 # R59: SysRq and Ctrl-Alt-Del are both off.
@@ -1174,14 +1145,12 @@ step_seat_restarts() {
   line+=' [ -n "$nh" ] && [ -n "$nc" ] && [ "$nh" != "$oh" ]'
   line+=' && [ "$nc" != "$oc" ] && break; done;'
   line+=" ${LEFT_CHILDREN}"
-  line+=' echo "pids $oh $nh $oc $nc"; exec 9</virtual/devices/kmsg;'
-  line+=' while read -r -t 1 -u 9 entry; do'
-  line+=' case "$entry" in *"display-core: lost the device helper"*)'
-  line+=' echo "log $entry";; esac; done; exec 9<&-'
+  line+=' echo "pids $oh $nh $oc $nc";'
+  line+=" $(smoke::kmsg_find '*"display-core: lost the device helper"*')"
   step_line "${line}" 30 || return 1
   grep -qE '^pids [0-9]+ [0-9]+ [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" \
     && step_has_line 'left 0' \
-    && grep -q '^log .*display-core: lost the device helper' \
+    && grep -q '^kmsg-found .*display-core: lost the device helper' \
       <<<"${SESSION_OUT}" || return 1
   smoke::screen_matches scene-light 30
 }

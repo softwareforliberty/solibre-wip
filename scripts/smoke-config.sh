@@ -160,7 +160,7 @@ step_config_heals() {
   line+=" echo \"status \$?\";"
   line+=' for t in 1 2 3 4 5 6; do grep -q "^ *title " $F && break; sleep 0.5;'
   line+=' done; echo "mode $(stat -c %a $P/1) $(stat -c %a $F)"; cat $F;'
-  line+=' timeout 2 cat /virtual/devices/kmsg | grep "invalid value"'
+  line+=" $(smoke::kmsg_find "*'invalid value'*")"
   step_line "${line}" 30 || return 1
   [[ "$(config_show_output)" == "${CONFIG_HEALED}" ]] \
     && step_has_line 'status 0' && step_has_line 'mode 755 644' \

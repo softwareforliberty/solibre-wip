@@ -359,6 +359,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   failure, it keeps the last screendump as
   `build/smoke/<reference name>.png`. The comparison runs in the build image
   through Docker, as `python -m tools.<pkg>`.
+  Now: smoke-speed R4.
 - **R45:** The smoke test needs no host tool beyond those the scripts
   already need: it speaks QMP through R39's FIFOs from Bash.
 - **R46:** Native tests cover the init's display supervision (R32 to R37)
@@ -706,6 +707,8 @@ Each renders through the CPU renderer into a 256 × 160 pixel image at scale
 
 ### Smoke test
 
+Now: smoke-speed R2 (the config rows run between the kill rows).
+
 As console-shell's [Smoke test](../console-shell/spec.md#smoke-test). The
 rows' screendump limits are given in each row. Reference images are
 `tests/smoke/references/<name>.png`, taken at 1280 × 800. QMP points are in
@@ -1003,3 +1006,4 @@ None.
 | 2026-11-30 | R40, R43, Smoke test | `Now: desktop` lines: `make run` ends showing the desktop over the card; the second boot's rows gain the desktop's, and the demo's title is `Toolkit Demo`. | desktop R67 (rebuild-6 entries 43, 44 and 47). |
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |

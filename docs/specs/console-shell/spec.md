@@ -571,7 +571,7 @@ control character, `↑` is `ESC [ A`.
 | `line editing` | `cho edited`, `^A`, `e`, `⏎` | a line `edited` |
 | `history` | `echo recalled⏎`, then `↑⏎` | the second output is a line `recalled` |
 | `terminal description` | `^L` | the raw output holds `ESC [ H ESC [ J` |
-| `orphans reaped` | a line that starts `sleep 1` in the background of a `bash -c` that exits at once, records its pid `p`, sleeps 3 seconds, then prints `reaped` if `/virtual/processes/<p>` is gone and `not reaped` otherwise | a line `reaped` |
+| `orphans reaped` | a line that starts `sleep 1` in the background of a `bash -c` that exits at once, records its pid `p`, sleeps 3 seconds, then prints `reaped` if `/virtual/processes/<p>` is gone and `not reaped` otherwise (Now: smoke-speed R12) | a line `reaped` |
 | `shell restarts` | `exit⏎` | a prompt within 5 seconds |
 | `root listing` | `echo $(ls -A /)⏎` | a line `applications components library system users virtual volumes` |
 | `console log level` | `read -r level _ </virtual/processes/sys/kernel/printk; echo "level $level"⏎` | a line `level 4` |
@@ -579,7 +579,7 @@ control character, `↑` is `ESC [ A`.
 | `gui` | gui-toolchain's [Smoke test](../gui-toolchain/spec.md#smoke-test) row, after `sandbox` | as that row says (gui-toolchain R45) |
 | `root listing after gui` | as `root listing`, after `gui` | as `root listing` (gui-toolchain R39, R41) |
 | `display at scale 1`, `scene shown`, `display identities`, `machine keys off`, `cursor follows`, `relative move`, `button hover`, `button click`, `typing`, `keyboard hotplug`, `frame time`, `idle core`, `display restarts`, `seat restarts`, `display falls back` | display-core's [Smoke test](../display-core/spec.md#smoke-test) rows of those labels, in that order, after `root listing after gui` | as those rows say (display-core R43) |
-| `config server`, `config fresh defaults`, `config survives restart`, `config heals`, `config hand edit`, `config migrates` | the config server's [Smoke test](../config-server/spec.md#smoke-test) rows of those labels, in that order, after `display falls back` | as those rows say (config-server R61) |
+| `config server`, `config fresh defaults`, `config survives restart`, `config heals`, `config hand edit`, `config migrates` | the config server's [Smoke test](../config-server/spec.md#smoke-test) rows of those labels, in that order, after `display falls back` (Now: smoke-speed R2) | as those rows say (config-server R61) |
 | `root listing after display` | as `root listing`, after the display's rows | as `root listing` (display-core R49) |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
@@ -806,3 +806,4 @@ at scale 2` and before `powers off`).
 | 2026-11-28 | Q1 | The `make smoke-test` limit becomes 7 minutes, with a `Now: desktop Q5` line; the base commit's timed run was 267 seconds. | desktop Q5, R67 (rebuild-1 entry 1). |
 | 2026-12-12 | Q3 | Q3 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
 | 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Smoke test rows | The `orphans reaped` row gains `Now: smoke-speed R12.` and the config rows' row `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |

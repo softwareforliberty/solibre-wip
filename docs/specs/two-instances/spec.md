@@ -468,6 +468,7 @@ migrated.
   their guests in QEMU on the host, as today; smoke-display's screen
   comparisons, which run in a container today, run as steps in the
   checkout instance.
+  Now: smoke-speed R4.
 
 ### Existing requirements
 
@@ -821,3 +822,4 @@ None.
 | 2026-12-12 | R25, R29, R49 | Each gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage, so its six shards and what it leaves out are gone) | mutation-scope R27 |
 | 2026-12-13 | R5, R19, R25, R43, R38, R49, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R25, R26, R28, R29 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
+| 2026-12-13 | R36 | Gains `Now: smoke-speed R4.` (one long-lived compare step, the image comparer) | smoke-speed smoke-speed R15. |
