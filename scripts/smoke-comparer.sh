@@ -124,25 +124,26 @@ _smoke_comparer::fail() {
 # Outputs:
 #   On a comparer failure, its line on standard error.
 # Returns:
-#   The reply's status: 0, 1 or 2; 1 on a comparer failure.
+#   The reply's status: 0, 1 or 2; 3 on a comparer failure, which no
+#   comparison that expects a mismatch may take for one (R7).
 #######################################
 smoke::comparer_call() {
   local reply="" status=0 IFS=' '
-  smoke::comparer_open || return 1
+  smoke::comparer_open || return 3
   # The write is no subshell: bash closes a coproc's descriptors in those.
   { printf '%s\n' "$*"; } 1>&"${_SMOKE_COMPARER[1]}" 2>/dev/null || status=$?
   if ((status != 0)); then
     _smoke_comparer::fail ended
-    return 1
+    return 3
   fi
   read -r -t "${_SMOKE_COMPARER_REPLY_SECONDS}" -u "${_SMOKE_COMPARER[0]}" \
     reply || status=$?
   if ((status > 128)); then
     _smoke_comparer::fail "no reply within ${_SMOKE_COMPARER_REPLY_SECONDS} s"
-    return 1
+    return 3
   elif ((status != 0)) || [[ ! "${reply}" =~ ^[0-9]+$ ]]; then
     _smoke_comparer::fail ended
-    return 1
+    return 3
   fi
   return "${reply}"
 }

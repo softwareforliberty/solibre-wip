@@ -89,7 +89,8 @@ Alternatives not chosen:
   for the compare steps); `smoke::comparer_open` (start one if none runs;
   opens the instance first), `smoke::comparer_call <words>...` (returns
   the reply's status; on a comparer failure prints R7's line, ends the
-  comparer and returns 1; starts one first if none runs),
+  comparer and returns 3, which a row expecting a mismatch must not take
+  for the status 1 of one; starts one first if none runs),
   `smoke::comparer_close` (closes its input, waits up to 5 s for the step,
   then kills the host's `docker exec`; safe to call twice). Instance has
   no entry point that ends one step, so a comparer killed after a
@@ -165,7 +166,7 @@ Alternatives not chosen:
   `qmp::screendump` → `smoke::imagecmp compare ...` →
   `smoke::comparer_call` writes the request to the coproc, `read -t 60`
   for the reply → status; on no reply or end of output, R7's line,
-  `smoke::comparer_close`, status 1. The next call opens a new comparer.
+  `smoke::comparer_close`, status 3. The next call opens a new comparer.
   In the comparer: parse words → `main` → `matches` against the cached
   reference → status line, flushed.
 - **Start and end (R4):** `uefi_boot` → `smoke::comparer_open` →
@@ -274,3 +275,4 @@ Each is a `scripts/check-lines.sh` rule run by `scripts/check` over
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | Comparer client | A comparer failure returns status 3, not 1; `smoke::differs` takes only 1 as a difference | spec R7, spec-reviewer round 1. |

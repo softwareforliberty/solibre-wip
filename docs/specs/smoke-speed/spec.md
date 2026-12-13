@@ -108,7 +108,9 @@ audit keeps each row's time in its log. Whoever runs the audit or
   reply and the next `screendump`, in place of `SMOKE_POLL`'s 0.5 s. Its
   time limit and every other poll are unchanged.
 - **R7:** On a comparer failure the comparison fails, so its row fails
-  as on a mismatch; the smoke test prints `smoke test: image comparer:
+  as on a mismatch, and a row that expects a mismatch (`demo animates`'
+  progress bar) fails too: the failure has its own status, 3, which only
+  a mismatch (1) satisfies; the smoke test prints `smoke test: image comparer:
   no reply within 60 s` or `smoke test: image comparer: ended` to
   standard error, ends that comparer, and starts a new one at the next
   comparison.
@@ -239,3 +241,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | R7 | A comparer failure has its own status, 3, so a comparison that expects a mismatch (`demo animates`) fails on it instead of passing | spec-reviewer round 1. |

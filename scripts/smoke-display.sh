@@ -135,6 +135,19 @@ smoke::imagecmp() {
 }
 
 #######################################
+# Succeed when the comparer says two images differ: its status 1. A comparer
+# failure (status 3), a bad request or a match is not a difference, so a row
+# that expects one never passes on a comparer that failed (smoke-speed R7).
+# Arguments:
+#   The first image, the second, then the image tool's compare options.
+#######################################
+smoke::differs() {
+  local status=0
+  smoke::imagecmp compare "$@" >/dev/null || status=$?
+  ((status == 1))
+}
+
+#######################################
 # Poll screendumps until one is a screen match for a reference image, or the
 # seconds run out. On a failure, keep the last dump as build/smoke/<name>.png
 # (R44). With UPDATE_REFERENCES=1, write the reference instead, unless the
@@ -939,10 +952,10 @@ step_demo_animates() {
     qmp::screendump "${scratch}/${name}.ppm" || return 1
     sleep "${DEMO_ANIMATE_GAP}"
   done
-  if smoke::imagecmp compare "/scratch/${dumps[0]}.ppm" \
-    "/scratch/${dumps[1]}.ppm" --only "${progress}" >/dev/null \
-    && smoke::imagecmp compare "/scratch/${dumps[1]}.ppm" \
-      "/scratch/${dumps[2]}.ppm" --only "${progress}" >/dev/null; then
+  if ! smoke::differs "/scratch/${dumps[0]}.ppm" "/scratch/${dumps[1]}.ppm" \
+    --only "${progress}" \
+    && ! smoke::differs "/scratch/${dumps[1]}.ppm" "/scratch/${dumps[2]}.ppm" \
+      --only "${progress}"; then
     return 1
   fi
   smoke::imagecmp compare "/scratch/${dumps[0]}.ppm" \
