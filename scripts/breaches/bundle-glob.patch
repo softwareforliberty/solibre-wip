@@ -1,0 +1,11 @@
+Rule: no source glob reaches a bundle's tests
+Fails with: ==> source globs leave out tests failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/org.solibre.sandbox/breach-glob.mk b/src/org.solibre.sandbox/breach-glob.mk
+new file mode 100644
+index 00000000..1c094a18
+--- /dev/null
++++ b/src/org.solibre.sandbox/breach-glob.mk
+@@ -0,0 +1,2 @@
++# A breach: a glob that puts a wildcard folder under a bundle folder.
++BREACH_SOURCES := $(wildcard $(INIT_SRC_DIR)/*/*.c)

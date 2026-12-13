@@ -243,13 +243,24 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_OBJ    ?= $(OBJ)/tests/gate
     export COVERAGE_FILE := $(TESTDIR)/coverage
 
+    # Where each bundle's source folder is. The kind map lists a `<kind>/<id>`
+    # line for each folder under src/ (ADR 0015), and src_dir gives an id's
+    # folder or stops make for an id the map lacks. No other line spells a
+    # bundle's folder (source-layout R8).
+    KIND_MAP_FILE := config/kind-map.txt
+    KIND_MAP      := $(shell cat $(KIND_MAP_FILE))
+    src_dir        = src/$(if $(filter %/$(1),$(KIND_MAP)),$(1),$(error $(1) is not in $(KIND_MAP_FILE)))
+    # Source globs leave out the tests in a bundle's tests/ folder, so no test
+    # code is compiled into a shipped program (R10).
+    src_wildcard   = $(foreach f,$(wildcard $(1)),$(if $(findstring /tests/,$(f)),,$(f)))
+
     # Build-wide constants. They reach the init's C as -D macros and the build
     # scripts as arguments, so nothing else spells them.
     BOOT_CMDLINE  := $(shell cat config/boot.cmdline)
     EDITION       := $(patsubst solibre.edition=%,%, \
         $(lastword $(filter solibre.edition=%,$(BOOT_CMDLINE))))
-    INIT_SRC_DIR  := src/org.solibre.init
-    INIT_BUNDLE   := $(notdir $(INIT_SRC_DIR))
+    INIT_BUNDLE   := org.solibre.init
+    INIT_SRC_DIR  := $(call src_dir,$(INIT_BUNDLE))
     INIT_COMMAND  := init
     MAIN_PARTNAME := solibre-main
     BOOT_PARTNAME := solibre-boot
@@ -259,6 +270,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     MUSL_BUNDLE        := org.libc.musl
     BASH_BUNDLE        := org.gnu.bash
     TOYBOX_BUNDLE      := net.landley.toybox
+    MUSL_SRC_DIR       := $(call src_dir,$(MUSL_BUNDLE))
+    BASH_SRC_DIR       := $(call src_dir,$(BASH_BUNDLE))
+    TOYBOX_SRC_DIR     := $(call src_dir,$(TOYBOX_BUNDLE))
     BASH_COMMAND       := bash
     BASH_PROFILE       := profile
     BASH_TERMCAP       := termcap
@@ -266,7 +280,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # The sandbox helper's bundle and its sources.
     SANDBOX_BUNDLE        := org.solibre.sandbox
-    SANDBOX_SRC_DIR       := src/$(SANDBOX_BUNDLE)
+    SANDBOX_SRC_DIR       := $(call src_dir,$(SANDBOX_BUNDLE))
     SANDBOX_CHECK_COMMAND := sandbox-check
     SANDBOX_FILES         := $(SANDBOX_CHECK_COMMAND):0755 manifest.kdl:0644
 
@@ -283,7 +297,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     LIBINPUT_BUNDLE   := org.freedesktop.libinput
     XKBDATA_PACKAGE   := org.freedesktop.xkeyboard-config
     UDEV_BUNDLE       := org.solibre.udev
-    GUI_CHECK_BUNDLE  := org.solibre.gui-check
+    GUICHECK_BUNDLE   := org.solibre.gui-check
     KDL_BUNDLE        := org.solibre.kdl
     DISPLAY_BUNDLE    := org.solibre.display
     TOOLKIT_BUNDLE    := org.solibre.toolkit
@@ -292,6 +306,39 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILES_BUNDLE      := org.solibre.files
     TEXT_EDITOR_BUNDLE := org.solibre.text-editor
     SYSTEM_SETTINGS_BUNDLE := org.solibre.system-settings
+    SERVICE_KIT_BUNDLE := org.solibre.service-kit
+    CONFIG_BUNDLE     := org.solibre.config
+    # The fonts' bundles, which the font fragments' lists belong to.
+    INTER_FONT_BUNDLE    := me.rsms.inter
+    NOTOSANS_FONT_BUNDLE := io.github.notofonts.noto-sans
+    EMOJI_FONT_BUNDLE    := com.google.noto-color-emoji
+    MONO_FONT_BUNDLE     := com.jetbrains.mono
+    # Each bundle's folder, which every path into a bundle starts from.
+    LIBCXX_SRC_DIR     := $(call src_dir,$(LIBCXX_BUNDLE))
+    FREETYPE_SRC_DIR   := $(call src_dir,$(FREETYPE_BUNDLE))
+    HARFBUZZ_SRC_DIR   := $(call src_dir,$(HARFBUZZ_BUNDLE))
+    LIBEVDEV_SRC_DIR   := $(call src_dir,$(LIBEVDEV_BUNDLE))
+    MTDEV_SRC_DIR      := $(call src_dir,$(MTDEV_BUNDLE))
+    LIBUNIBREAK_SRC_DIR := $(call src_dir,$(LIBUNIBREAK_BUNDLE))
+    SHEENBIDI_SRC_DIR  := $(call src_dir,$(SHEENBIDI_BUNDLE))
+    XKBCOMMON_SRC_DIR  := $(call src_dir,$(XKBCOMMON_BUNDLE))
+    LIBINPUT_SRC_DIR   := $(call src_dir,$(LIBINPUT_BUNDLE))
+    UDEV_SRC_DIR       := $(call src_dir,$(UDEV_BUNDLE))
+    GUICHECK_SRC_DIR   := $(call src_dir,$(GUICHECK_BUNDLE))
+    KDL_SRC_DIR        := $(call src_dir,$(KDL_BUNDLE))
+    DISPLAY_SRC_DIR    := $(call src_dir,$(DISPLAY_BUNDLE))
+    TOOLKIT_SRC_DIR    := $(call src_dir,$(TOOLKIT_BUNDLE))
+    DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
+    DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
+    FILES_SRC_DIR      := $(call src_dir,$(FILES_BUNDLE))
+    TEXT_EDITOR_SRC_DIR := $(call src_dir,$(TEXT_EDITOR_BUNDLE))
+    SYSTEM_SETTINGS_SRC_DIR := $(call src_dir,$(SYSTEM_SETTINGS_BUNDLE))
+    SERVICE_KIT_SRC_DIR := $(call src_dir,$(SERVICE_KIT_BUNDLE))
+    CONFIG_SRC_DIR     := $(call src_dir,$(CONFIG_BUNDLE))
+    INTER_FONT_SRC_DIR    := $(call src_dir,$(INTER_FONT_BUNDLE))
+    NOTOSANS_FONT_SRC_DIR := $(call src_dir,$(NOTOSANS_FONT_BUNDLE))
+    EMOJI_FONT_SRC_DIR    := $(call src_dir,$(EMOJI_FONT_BUNDLE))
+    MONO_FONT_SRC_DIR     := $(call src_dir,$(MONO_FONT_BUNDLE))
     # The built-in user's name (desktop R3), which init and Files are built with.
     BUILT_IN_USER     := user
     # The protocol codecs (scene-workers R2): one stamp per schema, and the
@@ -299,13 +346,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_SRC := $(wildcard tools/protogen/*.py) $(KDLNODES_SRC)
     PROTOGEN_OUT := $(OBJ)/protogen
     PROTOGEN_DIR := $(PROTOGEN_OUT)/protocol
-    PROTOCOLS    := $(patsubst src/$(DISPLAY_BUNDLE)/protocol/%.kdl,%,\
-        $(wildcard src/$(DISPLAY_BUNDLE)/protocol/*.kdl))
+    PROTOCOLS    := $(patsubst $(DISPLAY_SRC_DIR)/protocol/%.kdl,%,\
+        $(wildcard $(DISPLAY_SRC_DIR)/protocol/*.kdl))
     PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
     PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
-    SERVICE_KIT_BUNDLE := org.solibre.service-kit
-    CONFIG_BUNDLE     := org.solibre.config
     CONFIG_SERVER_COMMAND := config-server
     CONFIG_PROBE_COMMAND := config-probe
     ACCOUNTS_BUNDLE   := org.solibre.accounts
@@ -362,12 +407,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SANDBOX_TEST_PROGRAMS := $(patsubst $(SANDBOX_TESTS)/%.c,sandbox-%, \
         $(wildcard $(SANDBOX_TESTS)/*/test_*.c))
     SUPPORT_HEADERS := $(wildcard tests/support/*.h)
-    INIT_HEADERS   := $(wildcard $(INIT_SRC_DIR)/*/*.h $(INIT_TESTS)/*.h \
-        $(INIT_TESTS)/*/*.h) $(SUPPORT_HEADERS)
+    INIT_HEADERS   := $(call src_wildcard,$(INIT_SRC_DIR)/*/*.h) \
+        $(wildcard $(INIT_TESTS)/*.h $(INIT_TESTS)/*/*.h) $(SUPPORT_HEADERS)
     # The helper's headers and its tests' are a list of their own, so a change
     # to one bundle's recompiles none of the other's tests.
-    SANDBOX_HEADERS := $(wildcard $(SANDBOX_SRC_DIR)/*.h \
-        $(SANDBOX_SRC_DIR)/*/*.h $(SANDBOX_TESTS)/*.h $(SANDBOX_TESTS)/*/*.h)
+    SANDBOX_HEADERS := $(wildcard $(SANDBOX_SRC_DIR)/*.h) \
+        $(call src_wildcard,$(SANDBOX_SRC_DIR)/*/*.h) \
+        $(wildcard $(SANDBOX_TESTS)/*.h $(SANDBOX_TESTS)/*/*.h)
     TEST_CFLAGS    := -std=c99 -Wall -Wextra -Werror -g --coverage \
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
@@ -487,8 +533,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_text-editor-sys := sys
     # Its titles name files as Files' folder list shows them, whose pure layer
     # it links.
-    CXX_INCLUDES_text-editor-core := -Isrc/$(FILES_BUNDLE)
-    CXX_ALSO_text-editor-core := $(wildcard src/$(FILES_BUNDLE)/browse/core/*.cc)
+    CXX_INCLUDES_text-editor-core := -I$(FILES_SRC_DIR)
+    CXX_ALSO_text-editor-core := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
     CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
     CXX_TESTS_files-render    := tests/$(FILES_BUNDLE)/render
     # Its system layer: the connection to the worker and the console.
@@ -497,7 +543,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_udev-sys       := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-device    := $(UDEV_BUNDLE)
     CXX_BUNDLE_udev-api       := $(UDEV_BUNDLE)
-    CXX_BUNDLE_gui-check-core := $(GUI_CHECK_BUNDLE)
+    CXX_BUNDLE_gui-check-core := $(GUICHECK_BUNDLE)
     CXX_BUNDLE_kdl-core       := $(KDL_BUNDLE)
     CXX_BUNDLE_kit            := $(SERVICE_KIT_BUNDLE)
     CXX_BUNDLE_config-core    := $(CONFIG_BUNDLE)
@@ -560,36 +606,36 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
-    CXX_INCLUDES_config-file  := -Isrc/$(KDL_BUNDLE)
+    CXX_INCLUDES_config-file  := -I$(KDL_SRC_DIR)
     # browse/'s sys layer names the built-in user's home folder from the user's
     # name, which the program takes from the same variable, and its files name
     # their own core/ from the folder browse/.
-    CXX_INCLUDES_files-browse := -Isrc/$(FILES_BUNDLE)/browse \
+    CXX_INCLUDES_files-browse := -I$(FILES_SRC_DIR)/browse \
         -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     TEST_SUBJECT_files-browse/test_folders := \
-        src/$(FILES_BUNDLE)/browse/sys/folders.cc
+        $(FILES_SRC_DIR)/browse/sys/folders.cc
     # The library's sys layer names its server's socket from the bundle id, so
     # this variable holds a preprocessor define as well as include flags.
-    CXX_INCLUDES_config-sys   := -Isrc/$(SERVICE_KIT_BUNDLE) \
+    CXX_INCLUDES_config-sys   := -I$(SERVICE_KIT_SRC_DIR) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
-    CXX_INCLUDES_device-helper-core := -Isrc/$(DISPLAY_BUNDLE)/device-helper
+    CXX_INCLUDES_device-helper-core := -I$(DISPLAY_SRC_DIR)/device-helper
     # They include the sandbox bundle's header, and link its archive. These
     # assignments are recursive (=) because SANDBOX_* is set further down.
-    CXX_INCLUDES_device-helper-sys  = -Isrc/$(DISPLAY_BUNDLE)/device-helper \
+    CXX_INCLUDES_device-helper-sys  = -I$(DISPLAY_SRC_DIR)/device-helper \
         -I$(SANDBOX_SRC_DIR)
     CXX_INCLUDES_device-helper-folder = $(CXX_INCLUDES_device-helper-sys)
     CXX_INCLUDES_device-helper-sandboxed = $(CXX_INCLUDES_device-helper-sys)
-    CXX_INCLUDES_process-helper-core := -Isrc/$(DISPLAY_BUNDLE)/process-helper
-    CXX_INCLUDES_process-helper-sys  := -Isrc/$(DISPLAY_BUNDLE)/process-helper
-    CXX_INCLUDES_process-helper-process := -Isrc/$(DISPLAY_BUNDLE)/process-helper
-    CXX_INCLUDES_config-probe := -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_config-server-core := -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_config-server-sys := -Isrc/$(KDL_BUNDLE) \
-        -Isrc/$(SERVICE_KIT_BUNDLE)
+    CXX_INCLUDES_process-helper-core := -I$(DISPLAY_SRC_DIR)/process-helper
+    CXX_INCLUDES_process-helper-sys  := -I$(DISPLAY_SRC_DIR)/process-helper
+    CXX_INCLUDES_process-helper-process := -I$(DISPLAY_SRC_DIR)/process-helper
+    CXX_INCLUDES_config-probe := -I$(KDL_SRC_DIR)
+    CXX_INCLUDES_config-server-core := -I$(KDL_SRC_DIR)
+    CXX_INCLUDES_config-server-sys := -I$(KDL_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR)
     CXX_INCLUDES_config-integration := $(CXX_INCLUDES_config-server-sys) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
-    CXX_INCLUDES_display-core := -Isrc/$(DISPLAY_BUNDLE)/display-core \
-        -Isrc/$(KDL_BUNDLE) -Isrc/$(SERVICE_KIT_BUNDLE)
+    CXX_INCLUDES_display-core := -I$(DISPLAY_SRC_DIR)/display-core \
+        -I$(KDL_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR)
     # The text and render kinds also read the native FreeType and HarfBuzz
     # (R56): their headers when they compile, their libraries and a runpath
     # to them when they link, and their stamps first. The libraries' folders
@@ -609,20 +655,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The core's edge on the config library, which it links (system-settings
     # R2): the library's folder, and its sys layer's socket name.
     CXX_INCLUDES_display-sys    := $(CXX_INCLUDES_display-core) \
-        -Isrc/$(CONFIG_BUNDLE) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
-    CXX_INCLUDES_display-drawing := -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_worker-core    := -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE)
-    CXX_INCLUDES_worker-sys     = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
+        -I$(CONFIG_SRC_DIR) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    CXX_INCLUDES_display-drawing := -I$(KDL_SRC_DIR)
+    CXX_INCLUDES_worker-core    := -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(KDL_SRC_DIR)
+    CXX_INCLUDES_worker-sys     = -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(KDL_SRC_DIR) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
         $(NATIVE_UNICODE_INCLUDES)
     CXX_INCLUDES_worker-sandboxed = $(CXX_INCLUDES_worker-sys)
-    CXX_INCLUDES_test-client-core := -Isrc/$(DISPLAY_BUNDLE)/test-client
-    CXX_INCLUDES_test-client-sys  := -Isrc/$(DISPLAY_BUNDLE)/test-client
-    CXX_INCLUDES_worker-render  = -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
-    CXX_INCLUDES_display-text   = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
-    CXX_INCLUDES_display-render = -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_test-client-core := -I$(DISPLAY_SRC_DIR)/test-client
+    CXX_INCLUDES_test-client-sys  := -I$(DISPLAY_SRC_DIR)/test-client
+    CXX_INCLUDES_worker-render  = -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_display-text   = -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
+    CXX_INCLUDES_display-render = -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
     CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
     CXX_LIBS_worker-render      = $(NATIVE_TEXT_LIBS)
     CXX_LIBS_display-render     = $(NATIVE_TEXT_LIBS)
@@ -631,20 +677,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_DEPS_worker-render      = $(CXX_DEPS_display-text)
     # Files of another bundle that a kind's programs link as well: the core
     # reads its files with the KDL parser.
-    CXX_ALSO_KDL              := $(wildcard src/$(KDL_BUNDLE)/core/*.cc)
+    CXX_ALSO_KDL              := $(wildcard $(KDL_SRC_DIR)/core/*.cc)
     CXX_ALSO_config-file      := $(CXX_ALSO_KDL)
-    CXX_ALSO_config-sys       := $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
+    CXX_ALSO_config-sys       := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
     CXX_ALSO_config-probe     := $(CXX_ALSO_KDL)
     CXX_ALSO_config-server-core := $(CXX_ALSO_KDL)
     CXX_ALSO_config-server-sys := $(CXX_ALSO_KDL) \
-        $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc)
+        $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
     CXX_ALSO_config-integration := $(CXX_ALSO_config-server-sys)
     # The core's model checks a worker's `hello` with the generated worker
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
-        $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc) $(PROTOGEN_DIR)/worker.cc \
-        src/$(DISPLAY_BUNDLE)/scene/menus.cc \
-        src/$(DISPLAY_BUNDLE)/scene/kept_messages.cc
+        $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc) $(PROTOGEN_DIR)/worker.cc \
+        $(DISPLAY_SRC_DIR)/scene/menus.cc \
+        $(DISPLAY_SRC_DIR)/scene/kept_messages.cc
     CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
     # The helper's tests and the core's system tests link the generated
@@ -666,8 +712,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_process-helper-process = $(PROTOGEN_DIR)/processes.cc
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc \
-        $(wildcard src/$(SERVICE_KIT_BUNDLE)/kit/*.cc) \
-        $(wildcard src/$(CONFIG_BUNDLE)/core/*.cc src/$(CONFIG_BUNDLE)/sys/*.cc)
+        $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
+        $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
@@ -676,12 +722,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The toolkit's files name the display's headers as scene/<file>.h and
     # shared/<file>.h, from the display's folder, and its own as core/<file>.h
     # and solibre/toolkit/<file>.h, from its folder and its include/.
-    CXX_INCLUDES_toolkit-core := -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(TOOLKIT_BUNDLE)/include
+    CXX_INCLUDES_toolkit-core := -I$(DISPLAY_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include
     CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
     CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
-    CXX_ALSO_toolkit-core     = $(wildcard src/$(DISPLAY_BUNDLE)/shared/*.cc \
-        src/$(DISPLAY_BUNDLE)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
+    CXX_ALSO_toolkit-core     = $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc \
+        $(DISPLAY_SRC_DIR)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
     CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-core)
     # The demo's tests also run the whole worker over the toolkit: the worker's
@@ -689,37 +735,37 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # libraries, and the worker's codec. The toolkit's folder comes before the
     # worker's, whose core/ and sys/ names it shares.
     CXX_INCLUDES_demo-render  = $(CXX_INCLUDES_toolkit-core) \
-        -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
-    CXX_ALSO_RENDER           = $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
-        src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
+        -I$(TOOLKIT_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
+    CXX_ALSO_RENDER           = $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
+        $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
-        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc \
-        src/$(DISPLAY_BUNDLE)/render/*.cc) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc
-    CXX_ALSO_demo-render      = src/$(DEMO_BUNDLE)/demo_window.cc \
-        src/$(DEMO_BUNDLE)/run_demo.cc $(CXX_ALSO_RENDER)
+        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
+        $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
+        $(DISPLAY_SRC_DIR)/render/*.cc) \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc
+    CXX_ALSO_demo-render      = $(DEMO_SRC_DIR)/demo_window.cc \
+        $(DEMO_SRC_DIR)/run_demo.cc $(CXX_ALSO_RENDER)
     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
     CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
     # The desktop's views, its run and its system layer, over the same.
-    DESKTOP_VIEW_SOURCES      = $(addprefix src/$(DESKTOP_BUNDLE)/,about_view.cc \
+    DESKTOP_VIEW_SOURCES      = $(addprefix $(DESKTOP_SRC_DIR)/,about_view.cc \
         bar_view.cc desktop_views.cc dock_view.cc menu_view.cc run_desktop.cc \
         view_support.cc) \
-        $(wildcard src/$(DESKTOP_BUNDLE)/sys/*.cc)
+        $(wildcard $(DESKTOP_SRC_DIR)/sys/*.cc)
     # Its `desktop scale 2` case also draws Files' window, so it also links
     # Files' views and core, whose headers it names from Files' folder.
-    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -Isrc/$(FILES_BUNDLE)
+    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -I$(FILES_SRC_DIR)
     CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
-        $(FILES_BROWSE_SOURCES) $(wildcard src/$(FILES_BUNDLE)/core/*.cc) \
+        $(FILES_BROWSE_SOURCES) $(wildcard $(FILES_SRC_DIR)/core/*.cc) \
         $(CXX_ALSO_RENDER)
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render)
     # Files' folder list, which Files and the desktop's render tests link.
-    FILES_BROWSE_SOURCES      = $(wildcard src/$(FILES_BUNDLE)/browse/*.cc \
-        src/$(FILES_BUNDLE)/browse/core/*.cc)
+    FILES_BROWSE_SOURCES      = $(wildcard $(FILES_SRC_DIR)/browse/*.cc \
+        $(FILES_SRC_DIR)/browse/core/*.cc)
     # Files' views and its run, over the same.
-    FILES_VIEW_SOURCES        = $(addprefix src/$(FILES_BUNDLE)/,files_main.cc \
+    FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc run_files.cc)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render)
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
@@ -729,11 +775,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Text Editor's views and its run (not its main.cc) and its pure layer, over
     # the same, with Files' folder list that its Save and Open windows show.
     TEXT_EDITOR_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
-        src/$(TEXT_EDITOR_BUNDLE)/*.cc))
+        $(TEXT_EDITOR_SRC_DIR)/*.cc))
     CXX_LAYERS_text-editor-render := core
     CXX_TESTS_text-editor-render := tests/$(TEXT_EDITOR_BUNDLE)/render
     CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
-        -Isrc/$(FILES_BUNDLE)
+        -I$(FILES_SRC_DIR)
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)
@@ -742,14 +788,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # over the toolkit's own sources and a fake platform, as the toolkit's API
     # tests are.
     SYSTEM_SETTINGS_VIEW_SOURCES = $(filter-out %/main.cc,$(wildcard \
-        src/$(SYSTEM_SETTINGS_BUNDLE)/*.cc))
+        $(SYSTEM_SETTINGS_SRC_DIR)/*.cc))
     CXX_LAYERS_system-settings :=
     CXX_TESTS_system-settings := tests/$(SYSTEM_SETTINGS_BUNDLE)/app
     CXX_INCLUDES_system-settings = $(CXX_INCLUDES_toolkit-core) \
-        -Isrc/$(TOOLKIT_BUNDLE)
+        -I$(TOOLKIT_SRC_DIR)
     CXX_ALSO_system-settings = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
-        $(wildcard src/$(TOOLKIT_BUNDLE)/core/*.cc \
-        src/$(TOOLKIT_BUNDLE)/api/*.cc src/$(TOOLKIT_BUNDLE)/sys/*.cc) \
+        $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
+        $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core)
     # Its window over the whole worker, as Text Editor's views are.
     CXX_LAYERS_system-settings-render :=
@@ -881,10 +927,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     is_sandbox = $(filter sandbox-%,$(call test_kind,$(1)))
     is_cxx = $(filter $(CXX_TEST_KINDS),$(call test_kind,$(1)))
     cxx_bundle = $(call cxx_kind_bundle,$(call test_kind,$(1)))
-    cxx_src_dir = src/$(call cxx_bundle,$(1))/$(call cxx_kind_layer,$(call test_kind,$(1)))
+    cxx_src_dir = $(call src_dir,$(call cxx_bundle,$(1)))/$(call cxx_kind_layer,$(call test_kind,$(1)))
     cxx_sources = $(call cxx_kind_tests,$(call test_kind,$(1)))/$(notdir $(1)).cc \
         $(foreach l,$(CXX_LAYERS_$(call test_kind,$(1))), \
-        $(wildcard src/$(call cxx_bundle,$(1))/$(l)/*.cc)) \
+        $(wildcard $(call src_dir,$(call cxx_bundle,$(1)))/$(l)/*.cc)) \
         $(CXX_ALSO_$(call test_kind,$(1)))
     sandbox_part = $(patsubst sandbox-%,%,$(call test_kind,$(1)))
     SANDBOX_CORE_SRCS := $(wildcard $(SANDBOX_SRC_DIR)/core/*.c)
@@ -920,9 +966,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # the codecs each program tests, several sources joined by commas.
     PROTOGEN_SUBJECTS := build/obj/protogen/protocol
     TEST_SUBJECT_display-protocol/test_transport := \
-        src/$(DISPLAY_BUNDLE)/shared/transport.cc
+        $(DISPLAY_SRC_DIR)/shared/transport.cc
     TEST_SUBJECT_display-protocol/test_sealed := \
-        src/$(DISPLAY_BUNDLE)/shared/sealed.cc
+        $(DISPLAY_SRC_DIR)/shared/sealed.cc
     PROTOGEN_CODECS := $(addprefix $(PROTOGEN_SUBJECTS)/,$(addsuffix .cc,$(PROTOCOLS)))
     TEST_SUBJECT_display-protocol/test_codecs := $(subst $(space),$(comma),$(PROTOGEN_CODECS))
     TEST_SUBJECT_display-protocol/test_generated := \
@@ -933,66 +979,66 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # and clock (several sources joined by commas).
     joined_sources = $(subst $(space),$(comma),$(addprefix $(strip $(1))/,$(strip $(2))))
     TEST_SUBJECT_worker-sys/test_driver := $(call joined_sources,\
-        src/$(DISPLAY_BUNDLE)/display-worker/sys,driver.cc loop.cc)
+        $(DISPLAY_SRC_DIR)/display-worker/sys,driver.cc loop.cc)
     TEST_SUBJECT_worker-core/test_text_layout := $(call joined_sources,\
-        src/$(DISPLAY_BUNDLE)/display-worker/core,text_layout.cc \
+        $(DISPLAY_SRC_DIR)/display-worker/core,text_layout.cc \
         text_paragraph.cc)
     # The toolkit's public API tests each hold the widgets of one part of it:
     # the core files they call have tests of their own, named for them.
     # image.cc is test_images' alone: its icon calls are tested there.
     TEST_SUBJECT_toolkit-api/test_structure := $(call joined_sources, \
-        src/$(TOOLKIT_BUNDLE)/api,scroll_view.cc list.cc progress_bar.cc)
+        $(TOOLKIT_SRC_DIR)/api,scroll_view.cc list.cc progress_bar.cc)
     TEST_SUBJECT_toolkit-api/test_text := $(call joined_sources, \
-        src/$(TOOLKIT_BUNDLE)/api,label.cc button.cc text_field.cc)
+        $(TOOLKIT_SRC_DIR)/api,label.cc button.cc text_field.cc)
     TEST_SUBJECT_toolkit-api/test_container := $(call joined_sources, \
-        src/$(TOOLKIT_BUNDLE)/api,container.cc box.cc column.cc row.cc)
+        $(TOOLKIT_SRC_DIR)/api,container.cc box.cc column.cc row.cc)
     TEST_SUBJECT_toolkit-api/test_application := $(call joined_sources, \
-        src/$(TOOLKIT_BUNDLE)/api,application.cc window.cc)
-    TEST_SUBJECT_toolkit-api/test_switch := src/$(TOOLKIT_BUNDLE)/api/switch.cc
+        $(TOOLKIT_SRC_DIR)/api,application.cc window.cc)
+    TEST_SUBJECT_toolkit-api/test_switch := $(TOOLKIT_SRC_DIR)/api/switch.cc
     TEST_SUBJECT_toolkit-api/test_widget := \
-        src/$(TOOLKIT_BUNDLE)/api/widget.cc,src/$(TOOLKIT_BUNDLE)/core/looks.cc
-    TEST_SUBJECT_toolkit-api/test_desktop := src/$(TOOLKIT_BUNDLE)/api/desktop.cc
-    TEST_SUBJECT_toolkit-api/test_menus := src/$(TOOLKIT_BUNDLE)/api/menu.cc
-    TEST_SUBJECT_toolkit-api/test_images := src/$(TOOLKIT_BUNDLE)/api/image.cc
+        $(TOOLKIT_SRC_DIR)/api/widget.cc,$(TOOLKIT_SRC_DIR)/core/looks.cc
+    TEST_SUBJECT_toolkit-api/test_desktop := $(TOOLKIT_SRC_DIR)/api/desktop.cc
+    TEST_SUBJECT_toolkit-api/test_menus := $(TOOLKIT_SRC_DIR)/api/menu.cc
+    TEST_SUBJECT_toolkit-api/test_images := $(TOOLKIT_SRC_DIR)/api/image.cc
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
-        src/$(DEMO_BUNDLE),demo_window.cc run_demo.cc)
+        $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
-        src/$(DESKTOP_BUNDLE),about_view.cc bar_view.cc desktop_views.cc \
+        $(DESKTOP_SRC_DIR),about_view.cc bar_view.cc desktop_views.cc \
         dock_view.cc menu_view.cc view_support.cc)
     TEST_SUBJECT_desktop-render/test_run_desktop := \
-        src/$(DESKTOP_BUNDLE)/run_desktop.cc
+        $(DESKTOP_SRC_DIR)/run_desktop.cc
     TEST_SUBJECT_desktop-render/test_system_info := \
-        $(wildcard src/$(DESKTOP_BUNDLE)/sys/*.cc)
+        $(wildcard $(DESKTOP_SRC_DIR)/sys/*.cc)
     TEST_SUBJECT_files-render/test_files_window := \
-        src/$(FILES_BUNDLE)/files_window.cc
+        $(FILES_SRC_DIR)/files_window.cc
     TEST_SUBJECT_files-render/test_files_main := \
-        src/$(FILES_BUNDLE)/files_main.cc
+        $(FILES_SRC_DIR)/files_main.cc
     TEST_SUBJECT_files-render/test_folder_view := \
-        src/$(FILES_BUNDLE)/browse/folder_view.cc
+        $(FILES_SRC_DIR)/browse/folder_view.cc
     TEST_SUBJECT_files-render/test_run_files := \
-        src/$(FILES_BUNDLE)/run_files.cc
+        $(FILES_SRC_DIR)/run_files.cc
     TEST_SUBJECT_text-editor-render/test_document_model := \
-        src/$(TEXT_EDITOR_BUNDLE)/document_model.cc
+        $(TEXT_EDITOR_SRC_DIR)/document_model.cc
     TEST_SUBJECT_text-editor-render/test_document_window := \
-        src/$(TEXT_EDITOR_BUNDLE)/document_window.cc
+        $(TEXT_EDITOR_SRC_DIR)/document_window.cc
     TEST_SUBJECT_text-editor-render/test_alert_window := \
-        src/$(TEXT_EDITOR_BUNDLE)/alert_window.cc
+        $(TEXT_EDITOR_SRC_DIR)/alert_window.cc
     TEST_SUBJECT_text-editor-render/test_file_dialog := \
-        src/$(TEXT_EDITOR_BUNDLE)/file_dialog.cc
+        $(TEXT_EDITOR_SRC_DIR)/file_dialog.cc
     TEST_SUBJECT_text-editor-render/test_editor_main := \
-        src/$(TEXT_EDITOR_BUNDLE)/editor_main.cc
+        $(TEXT_EDITOR_SRC_DIR)/editor_main.cc
     TEST_SUBJECT_text-editor-render/test_run_text_editor := \
-        src/$(TEXT_EDITOR_BUNDLE)/run_text_editor.cc
+        $(TEXT_EDITOR_SRC_DIR)/run_text_editor.cc
     TEST_SUBJECT_system-settings/test_settings_window := \
-        src/$(SYSTEM_SETTINGS_BUNDLE)/settings_window.cc
+        $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
     TEST_SUBJECT_system-settings/test_run_system_settings := \
-        src/$(SYSTEM_SETTINGS_BUNDLE)/run_system_settings.cc
+        $(SYSTEM_SETTINGS_SRC_DIR)/run_system_settings.cc
     TEST_SUBJECT_system-settings-render/test_settings_reference := \
-        src/$(SYSTEM_SETTINGS_BUNDLE)/settings_window.cc
+        $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
-        src/$(TEXT_EDITOR_BUNDLE)/editor_menu.cc
+        $(TEXT_EDITOR_SRC_DIR)/editor_menu.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
-        src/$(TOOLKIT_BUNDLE)/sys,socket_platform.cc event_fd_waker.cc \
+        $(TOOLKIT_SRC_DIR)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
     test_subject = $(or $(TEST_SUBJECT_$(1)),$(if $(call is_cxx,$(1)),$(wildcard \
         $(call cxx_src_dir,$(1))/$(call test_name,$(1)).cc),$(wildcard \
@@ -1000,8 +1046,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The init's tests take its flags, the helper's its feature macro alone.
     # A C++ test takes its bundle's folder, which its includes start from, and
     # the generated headers' (<solibre/paths.h>).
-    test_cppflags = $(if $(call is_cxx,$(1)),-Isrc/$(call cxx_bundle,$(1)) \
-        -Isrc/$(SERVICE_KIT_BUNDLE) \
+    test_cppflags = $(if $(call is_cxx,$(1)),-I$(call src_dir,$(call cxx_bundle,$(1))) \
+        -I$(SERVICE_KIT_SRC_DIR) \
         $(CXX_INCLUDES_$(call test_kind,$(1))) -I$(OBJ)/include \
         -I$(PROTOGEN_OUT), \
         $(if $(call is_sandbox,$(1)),$(SANDBOX_CPPFLAGS), \
@@ -1479,7 +1525,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     define print_generated_all
 	$(foreach f,$(PATHS_H) $(PATHS_MK),$(call print_generated,$(f),$(PATHS_INPUTS)))
 	$(call print_generated,$(IDENTITIES_H),$(IDENTITIES_INPUTS))
-	$(foreach p,$(PROTOCOLS),$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/$(p).$(e),src/$(DISPLAY_BUNDLE)/protocol/$(p).kdl $(PROTOGEN_SRC))))
+	$(foreach p,$(PROTOCOLS),$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/$(p).$(e),$(DISPLAY_SRC_DIR)/protocol/$(p).kdl $(PROTOGEN_SRC))))
 	$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/all_types.$(e),$(PROTOGEN_TEST_SCHEMA) $(PROTOGEN_SRC)))
     endef
     .PHONY: _print-mutation-inputs
@@ -1522,7 +1568,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # x86_64 programs: the early-boot stage and the edition init.
     BUILD_INIT   := $(OBJ)/init
     BUILD_OBJS   := $(patsubst $(INIT_SRC_DIR)/%.c,$(BUILD_INIT)/%.key, \
-        $(wildcard $(INIT_SRC_DIR)/*/*.c))
+        $(call src_wildcard,$(INIT_SRC_DIR)/*/*.c))
     BUILD_LIB    := $(filter-out $(BUILD_INIT)/steps/%,$(BUILD_OBJS))
     BUILD_STEPS  := $(BUILD_INIT)/steps/edition-id.key
 
@@ -1659,7 +1705,7 @@ here=$$(pwd); out="$$DESTDIR$$STORE_PREFIX"; "$$@" O="$$STORE_BUILD" x86_64_defc
 	touch $@
     endef
 
-    $(PROTOGEN_DIR)/%.stamp: src/$(DISPLAY_BUNDLE)/protocol/%.kdl $(PROTOGEN_SRC)
+    $(PROTOGEN_DIR)/%.stamp: $(DISPLAY_SRC_DIR)/protocol/%.kdl $(PROTOGEN_SRC)
 	$(protogen_run)
 
     # The generator's own test schema, whose file name has a hyphen where its
@@ -1807,7 +1853,7 @@ file /init $(BUILD_INIT)/early-boot 0755 0 0
     MUSL_FILES     := $(MUSL_BUILT) manifest.kdl:0644
     MUSL_OUTPUTS   := $(call bundle_inputs,$(MUSL_BUNDLE),$(MUSL_BUILT))
 
-    include src/$(MUSL_BUNDLE)/build.mk
+    include $(MUSL_SRC_DIR)/build.mk
     $(MUSL_BUNDLE)_ABI_MAJOR := $(MUSL_ABI_MAJOR)
 
     # Without the tree's own place, so that moving the tree changes nothing.
@@ -1830,11 +1876,11 @@ $(subst $(CURDIR)/,,$(MUSL_CONFIGURE_ARGS))
 here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) >/dev/null && $(MAKE) install DESTDIR="$$DESTDIR" syslibdir="$$STORE_PREFIX/syslib" >/dev/null
     endef
 
-    $(call stamped,musl): $(MUSL_SRC)/.get-version src/$(MUSL_BUNDLE)/build.mk \
+    $(call stamped,musl): $(MUSL_SRC)/.get-version $(MUSL_SRC_DIR)/build.mk \
         $(SETTINGS)/musl $(foreach f,$(MUSL_OUTPUTS),$(call missing,$(f)))
 	mkdir -p $(MUSL_WORK) $(BUNDLES)/$(MUSL_BUNDLE) $(dir $@)
 	$(call target_build,musl,$(call pin_of,$(MUSL_SRC)) \
-		src/$(MUSL_BUNDLE)/build.mk $(SETTINGS)/musl,$(CC) make) \
+		$(MUSL_SRC_DIR)/build.mk $(SETTINGS)/musl,$(CC) make) \
 		sh -c '$(MUSL_SCRIPT)' sh $(MUSL_SRC) $(MUSL_CONFIGURE_ARGS)
 	cp $(MUSL_PREFIX)/lib/libc.so $(BUNDLES)/$(MUSL_BUNDLE)/libc.so.new
 	cp $(MUSL_SRC)/COPYRIGHT $(BUNDLES)/$(MUSL_BUNDLE)/COPYRIGHT.new
@@ -1844,11 +1890,17 @@ here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@
     $(MUSL_OUTPUTS): $(call stamped,musl)
 	$(NO_COMMAND)
 
-    # The file our side of each bundle holds, copied with no build.
-    $(BUNDLES)/%/manifest.kdl: src/%/manifest.kdl
-	mkdir -p $(dir $@)
-	cp $< $@.new
-	$(INSTALL_NEW)
+    # The file our side of each bundle holds, copied with no build: a static
+    # pattern rule for each kind, whose stem is the bundle's id, as a pattern
+    # rule can't span the kind's folder (internal code has no manifest).
+    kind_bundles = $(patsubst $(1)/%,%,$(filter $(1)/%,$(KIND_MAP)))
+    define manifest_copy
+    $(foreach b,$(call kind_bundles,$(1)),$(BUNDLES)/$(b)/manifest.kdl): $(BUNDLES)/%/manifest.kdl: $(dir $(call src_dir,$(firstword $(call kind_bundles,$(1)))))%/manifest.kdl
+	mkdir -p $$(dir $$@)
+	cp $$< $$@.new
+	$$(INSTALL_NEW)
+    endef
+    $(foreach k,$(filter-out internal,$(sort $(patsubst %/,%,$(dir $(KIND_MAP))))),$(eval $(call manifest_copy,$(k))))
 
     # ── Bash ─────────────────────────────────────────────────────────────────
     # Linked dynamically against the musl just built. The shell's PATH is its
@@ -1867,7 +1919,7 @@ here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@
     BASH_OUTPUTS     := $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_BUILT))
     BASH_COPIED      := $(call bundle_inputs,$(BASH_BUNDLE),$(BASH_COPIES))
 
-    include src/$(BASH_BUNDLE)/build.mk
+    include $(BASH_SRC_DIR)/build.mk
 
     define SETTINGS_BASH
 $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $(BASH_LDFLAGS) $(subst $(CURDIR)/,,$(MUSL_GCC))
@@ -1884,12 +1936,12 @@ $(BASH_CONFIGURE_ARGS) $(BASH_CONFIGURE_CACHE) $(BASH_CPPFLAGS) $(BASH_CFLAGS) $
 here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) >/dev/null && mkdir -p "$$DESTDIR$$STORE_PREFIX" && cp bash "$$DESTDIR$$STORE_PREFIX/bash"
     endef
 
-    $(call stamped,bash): $(BASH_SRC)/.get-version src/$(BASH_BUNDLE)/build.mk \
+    $(call stamped,bash): $(BASH_SRC)/.get-version $(BASH_SRC_DIR)/build.mk \
         $(SETTINGS)/bash $(call stamped,musl) \
         $(foreach f,$(BASH_OUTPUTS),$(call missing,$(f)))
 	mkdir -p $(BASH_WORK) $(BUNDLES)/$(BASH_BUNDLE) $(dir $@)
 	$(call target_build,bash,$(call pin_of,$(BASH_SRC)) \
-		src/$(BASH_BUNDLE)/build.mk $(SETTINGS)/bash,make,\
+		$(BASH_SRC_DIR)/build.mk $(SETTINGS)/bash,make,\
 		$(call stamped,musl)) sh -c '$(BASH_SCRIPT)' sh $(BASH_SRC) \
 		$(BASH_CONFIGURE_ARGS) CC=$(MUSL_GCC) CFLAGS="$(BASH_CFLAGS)" \
 		LDFLAGS="$(BASH_LDFLAGS)" CPPFLAGS="$(BASH_CPPFLAGS)" \
@@ -1902,7 +1954,7 @@ here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@
     $(BASH_OUTPUTS): $(call stamped,bash)
 	$(NO_COMMAND)
 
-    $(BASH_COPIED): $(BUNDLES)/$(BASH_BUNDLE)/%: src/$(BASH_BUNDLE)/%
+    $(BASH_COPIED): $(BUNDLES)/$(BASH_BUNDLE)/%: $(BASH_SRC_DIR)/%
 	mkdir -p $(dir $@)
 	cp $< $@.new
 	$(INSTALL_NEW)
@@ -1931,7 +1983,7 @@ src=$$1 arch=$$2; $(MAKE) -C "$$src" O="$$STORE_BUILD" ARCH="$$arch" headers_ins
     TOYBOX_SRC     := vendor/commands/net.landley.toybox/src
     TOYBOX_WORK    := $(OBJ)/toybox
     TOYBOX_PREFIX   = $(CURDIR)/$(TOYBOX_WORK)/prefix
-    TOYBOX_CONFIG  := src/$(TOYBOX_BUNDLE)/config
+    TOYBOX_CONFIG  := $(TOYBOX_SRC_DIR)/config
     TOYBOX_APPLETS := $(OBJ)/toybox-applets
     TOYBOX_ARGS     = CC=$(MUSL_GCC) HOSTCC=gcc STRIP=$(CROSS_COMPILE)strip \
         CFLAGS="-isystem $(CURDIR)/$(KHEADERS)/include"
@@ -2193,7 +2245,7 @@ $(1): $(2) $(3)
     # toolchain's digest does too (R14).
     LIBCXX_SRC     := vendor/libraries/$(LIBCXX_BUNDLE)/src
 
-    include src/$(LIBCXX_BUNDLE)/build.mk
+    include $(LIBCXX_SRC_DIR)/build.mk
     $(LIBCXX_BUNDLE)_ABI_MAJOR := $(LIBCXX_ABI_MAJOR)
     $(LIBCXX_BUNDLE)_FILES     := $(call library_files,LIBCXX)
     LIBCXX_DIGEST := $(DIGESTS)/libcxx
@@ -2232,12 +2284,12 @@ $(subst $(CURDIR)/,,$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS) $(LIBCXX_TA
 src=$$1; shift; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_BUILD" -DCMAKE_INSTALL_PREFIX="$$STORE_PREFIX" "$$@" >/dev/null && ninja -C "$$STORE_BUILD" install-cxx install-cxx-headers >/dev/null
     endef
 
-    $(call stamped,libcxx): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
+    $(call stamped,libcxx): $(LIBCXX_SRC)/.get-version $(LIBCXX_SRC_DIR)/build.mk \
         $(SETTINGS)/libcxx $(DIGESTS)/toolchain \
         $(foreach f,$(LIBCXX_OUTPUTS),$(call missing,$(f))) $(call missing,$(LIBCXX_DIGEST))
 	mkdir -p $(LIBCXX_WORK) $(BUNDLES)/$(LIBCXX_BUNDLE) $(DIGESTS) $(dir $@)
 	$(call target_build,libcxx,$(call pin_of,$(LIBCXX_SRC)) \
-		src/$(LIBCXX_BUNDLE)/build.mk $(SETTINGS)/libcxx $(DIGESTS)/toolchain,\
+		$(LIBCXX_SRC_DIR)/build.mk $(SETTINGS)/libcxx $(DIGESTS)/toolchain,\
 		$(CLANG) $(CLANGXX) cmake ninja $(CROSS_COMPILE)ld) \
 		sh -c '$(LIBCXX_SCRIPT)' sh $(LIBCXX_SRC) $(LIBCXX_TARGET_FLAGS) \
 		$(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_TARGET_OPTIONS)
@@ -2292,11 +2344,11 @@ src=$$1; shift; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_BUILD" -DCMAKE_IN
 src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_BUILD" -DCMAKE_INSTALL_PREFIX="$$STORE_PREFIX" -DCMAKE_C_COMPILER="$$cc" -DCMAKE_CXX_COMPILER="$$cxx" "$$@" >/dev/null && ninja -C "$$STORE_BUILD" install-cxx install-cxx-headers >/dev/null
     endef
 
-    $(call stamped,libcxx-native): $(LIBCXX_SRC)/.get-version src/$(LIBCXX_BUNDLE)/build.mk \
+    $(call stamped,libcxx-native): $(LIBCXX_SRC)/.get-version $(LIBCXX_SRC_DIR)/build.mk \
         $(SETTINGS)/libcxx-native $(call missing,$(LIBCXX_NATIVE_PREFIX)/lib/$(LIBCXX_LIB))
 	mkdir -p $(dir $@)
 	$(STORE_BUILD) --name libcxx-native --prefix $(LIBCXX_NATIVE_PREFIX) --stamp $@ \
-		--input $(call pin_of,$(LIBCXX_SRC)) --input src/$(LIBCXX_BUNDLE)/build.mk \
+		--input $(call pin_of,$(LIBCXX_SRC)) --input $(LIBCXX_SRC_DIR)/build.mk \
 		--input $(SETTINGS)/libcxx-native --tool $(CLANG) --tool $(CLANGXX) \
 		--tool cmake --tool ninja -- sh -c '$(LIBCXX_NATIVE_SCRIPT)' sh \
 		$(LIBCXX_SRC) $(CLANG) $(CLANGXX) $(LIBCXX_CMAKE_OPTIONS) $(LIBCXX_NATIVE_OPTIONS)
@@ -2309,7 +2361,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     .PHONY: _compile-fail
     _compile-fail: $(NATIVE_CXX_DEPS) $(PATHS_H)
 	sh scripts/check-compile-fail.sh tests/$(CONFIG_BUNDLE)/compile-fail \
-		$(TEST_CXX) $(TEST_CXXFLAGS) -Isrc/$(CONFIG_BUNDLE)
+		$(TEST_CXX) $(TEST_CXXFLAGS) -I$(CONFIG_SRC_DIR)
 
     .PHONY: _libcxx
     _libcxx: $(LIBCXX_DIGEST) $(LIBCXX_OUTPUTS) $(call licence_files,LIBCXX) \
@@ -2323,7 +2375,6 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # object also follows the toolchain's and libc++'s digests, and a flags
     # file installed only when the flags change. The prefix holds what libinput
     # builds against: the header, the library and its pkg-config file.
-    UDEV_SRC_DIR   := src/$(UDEV_BUNDLE)
     UDEV_WORK      := $(OBJ)/udev
     UDEV_PREFIX    := $(CURDIR)/$(UDEV_WORK)/prefix
     include $(UDEV_SRC_DIR)/build.mk
@@ -2334,7 +2385,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $(UDEV_BUNDLE)_DIGEST    := $(DIGESTS)/udev
     $(UDEV_BUNDLE)_FILES     := $(UDEV_FILES)
 
-    UDEV_SOURCES := $(wildcard $(UDEV_SRC_DIR)/*/*.cc)
+    UDEV_SOURCES := $(call src_wildcard,$(UDEV_SRC_DIR)/*/*.cc)
     UDEV_OBJECTS := $(patsubst $(UDEV_SRC_DIR)/%.cc,$(UDEV_WORK)/%.key,$(UDEV_SOURCES))
     CXX_TARGET_DRIVER = $(CLANGXX) --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg
     CXX_TARGET        = $(CXX_TARGET_DRIVER) $(CXX_LANGUAGE) $(CXX_WARNINGS) -O2
@@ -2405,7 +2456,6 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # toolchain's and libc++'s digests, whose headers they read, and a flags
     # file installed only when the flags change. The archive is written again
     # only when an object changed.
-    KDL_SRC_DIR    := src/$(KDL_BUNDLE)
     KDL_WORK       := $(OBJ)/kdl
     KDL_LIB        := $(KDL_WORK)/libkdl.a
     KDL_SOURCES    := $(wildcard $(KDL_SRC_DIR)/core/*.cc)
@@ -2439,12 +2489,11 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # as the KDL parser is. Its objects follow the toolchain's and libc++'s
     # digests, whose headers they read, and a flags file installed only when
     # the flags change.
-    KIT_SRC_DIR    := src/$(SERVICE_KIT_BUNDLE)
     KIT_WORK       := $(OBJ)/service-kit
     KIT_LIB        := $(KIT_WORK)/libservicekit.a
-    KIT_SOURCES    := $(wildcard $(KIT_SRC_DIR)/kit/*.cc)
-    KIT_OBJECTS    := $(patsubst $(KIT_SRC_DIR)/%.cc,$(KIT_WORK)/%.key,$(KIT_SOURCES))
-    KIT_CXXFLAGS   := -I$(KIT_SRC_DIR)
+    KIT_SOURCES    := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
+    KIT_OBJECTS    := $(patsubst $(SERVICE_KIT_SRC_DIR)/%.cc,$(KIT_WORK)/%.key,$(KIT_SOURCES))
+    KIT_CXXFLAGS   := -I$(SERVICE_KIT_SRC_DIR)
     KIT_FLAGS_FILE := $(OBJ)/service-kit-flags
 
     $(KIT_FLAGS_FILE): FORCE
@@ -2454,7 +2503,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     KIT_OBJECT_DEPS := $(KIT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
-    $(KIT_WORK)/%.key: $(KIT_SRC_DIR)/%.cc $(KIT_OBJECT_DEPS)
+    $(KIT_WORK)/%.key: $(SERVICE_KIT_SRC_DIR)/%.cc $(KIT_OBJECT_DEPS)
 	$(unit_compile) $(CXX_TARGET) $(KIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(KIT_WORK)/*/*.d)
@@ -2475,13 +2524,12 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # that way, and the link is the check. The flags go in a file installed
     # only when they change, so an object follows them and the toolchain's and
     # libc++'s digests.
-    CONFIG_SRC_DIR    := src/$(CONFIG_BUNDLE)
     CONFIG_WORK       := $(OBJ)/config
     CONFIG_LINKS      := $(LIBCXX_BUNDLE)
     CONFIG_LIB        := $(CONFIG_WORK)/libconfig.a
     CONFIG_SOURCES    := $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CONFIG_OBJECTS    := $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.key,$(CONFIG_SOURCES))
-    CONFIG_CXXFLAGS   := -I$(CONFIG_SRC_DIR) -I$(KDL_SRC_DIR) -I$(KIT_SRC_DIR) \
+    CONFIG_CXXFLAGS   := -I$(CONFIG_SRC_DIR) -I$(KDL_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) \
         -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
         -DSOLIBRE_DISPLAY_BUNDLE='"$(DISPLAY_BUNDLE)"' \
@@ -2620,8 +2668,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     _sandbox-musl: $(SANDBOX_MUSL_KEY)
 
     # The facts the helpers and the core share, compiled into each of them.
-    SHARED_SRC_DIR    := src/$(DISPLAY_BUNDLE)/shared
-    SCENE_SRC_DIR     := src/$(DISPLAY_BUNDLE)/scene
+    SHARED_SRC_DIR    := $(DISPLAY_SRC_DIR)/shared
+    SCENE_SRC_DIR     := $(DISPLAY_SRC_DIR)/scene
 
     # ── The two helpers (seat-helper-split R1 to R14) ─────────────────────────
     # Each helper's own sources, its core and sys layers, the code both helpers
@@ -2635,9 +2683,9 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # that names its command, $(4) its interface, $(5) the archives it links,
     # $(6) the include folders it adds, $(7) its name for the imports check and
     # $(8) the shared units it compiles and $(9) the key files of the archives.
-    HELPER_COMMON_DIR := src/$(DISPLAY_BUNDLE)/helper-common
+    HELPER_COMMON_DIR := $(DISPLAY_SRC_DIR)/helper-common
     define helper_program
-    $(2)_SRC_DIR      := src/$$(DISPLAY_BUNDLE)/$(1)
+    $(2)_SRC_DIR      := $$(DISPLAY_SRC_DIR)/$(1)
     $(2)_WORK         := $$(OBJ)/$(1)
     $(2)_FILE         := $$(BUNDLES)/$$(DISPLAY_BUNDLE)/$$($(3))
     $(2)_SOURCES      := $$($(2)_SRC_DIR)/main.cc $$(wildcard $$($(2)_SRC_DIR)/core/*.cc \
@@ -2655,8 +2703,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # Each function has a section of its own and the link drops those nothing
     # reaches, so that a helper imports nothing of the shared transport that it
     # does not call (the transport also connects, which a helper never does).
-    $(2)_CXXFLAGS     := -I$$($(2)_SRC_DIR) -Isrc/$$(DISPLAY_BUNDLE) \
-        -Isrc/$$(SERVICE_KIT_BUNDLE) $(6) -I$$(OBJ)/include \
+    $(2)_CXXFLAGS     := -I$$($(2)_SRC_DIR) -I$$(DISPLAY_SRC_DIR) \
+        -I$$(SERVICE_KIT_SRC_DIR) $(6) -I$$(OBJ)/include \
         -I$$(PROTOGEN_OUT) -ffunction-sections
     $(2)_FLAGS_FILE   := $$(OBJ)/$(1)-flags
     $(2)_LINK_LIBS    ?= -nostdlib++ -lc++
@@ -2780,7 +2828,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # The prerequisites of a library's stamp: its pin, its fragment, its
     # settings file and the digests of the toolchain, of libc++ and of its
     # Links, and its files, if one is gone. $(call library_inputs,<ID>)
-    library_inputs = $($(1)_SRC)/.get-version src/$($(1)_BUNDLE)/build.mk \
+    library_inputs = $($(1)_SRC)/.get-version $($(1)_SRC_DIR)/build.mk \
         $(SETTINGS)/$($(1)_NAME) $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
         $(call link_digests,$($(1)_LINKS)) $(call missing,$($(1)_FILE)) \
         $(call missing,$(DIGESTS)/$($(1)_NAME))
@@ -2818,7 +2866,7 @@ src=$$1 cross=$$2 pc=$$3 meson=$$4 libdir=$$5; shift 5; env "$$pc" "$$meson" set
     $$(call stamped,$$($(1)_NAME)): $$(call library_inputs,$(1))
 	mkdir -p $$($(1)_WORK) $$(BUNDLES)/$$($(1)_BUNDLE) $$(DIGESTS) $$(dir $$@)
 	$$(call target_build,$$($(1)_NAME),$$(call pin_of,$$($(1)_SRC)) \
-		src/$$($(1)_BUNDLE)/build.mk $$(SETTINGS)/$$($(1)_NAME) \
+		$$($(1)_SRC_DIR)/build.mk $$(SETTINGS)/$$($(1)_NAME) \
 		$$(SETTINGS)/meson-cross.ini $$(DIGESTS)/toolchain $$(LIBCXX_DIGEST) \
 		$$(call link_digests,$$($(1)_LINKS)),$$(CLANG) $$(CLANGXX) $$(MESON) \
 		ninja pkg-config) sh -c '$$(MESON_CROSS_SCRIPT)' sh $$($(1)_SRC) \
@@ -2837,7 +2885,7 @@ src=$$1 cross=$$2 pc=$$3 meson=$$4 libdir=$$5; shift 5; env "$$pc" "$$meson" set
     MESON_LIBRARIES := FREETYPE HARFBUZZ LIBEVDEV XKBCOMMON
     LIBRARIES       := $(MESON_LIBRARIES) MTDEV LIBINPUT LIBUNIBREAK SHEENBIDI
 
-    include $(foreach id,$(LIBRARIES),src/$($(id)_BUNDLE)/build.mk)
+    include $(foreach id,$(LIBRARIES),$($(id)_SRC_DIR)/build.mk)
     $(foreach id,$(MESON_LIBRARIES),$(eval $(call meson_library,$(id))))
 
     # ── Native FreeType and HarfBuzz (R56) ────────────────────────────────────
@@ -2868,13 +2916,13 @@ src=$$1 native=$$2 pc=$$3 meson=$$4; shift 4; env "$$pc" "$$meson" setup "$$STOR
 	$$(INSTALL_NEW)
 
     $$(call stamped,$$($(1)_NATIVE_NAME)): $$($(1)_SRC)/.get-version \
-        src/$$($(1)_BUNDLE)/build.mk $$(SETTINGS)/$$($(1)_NATIVE_NAME) \
+        $$($(1)_SRC_DIR)/build.mk $$(SETTINGS)/$$($(1)_NATIVE_NAME) \
         $$(SETTINGS)/meson-native.ini $$(call stamped,libcxx-native) \
         $$(foreach d,$(2),$$(call stamped,$$($$(d)_NATIVE_NAME))) \
         $$(call missing,$$($(1)_NATIVE_PREFIX)/lib/$$($(1)_LIB))
 	mkdir -p $$(dir $$@)
 	$$(STORE_BUILD) --name $$($(1)_NATIVE_NAME) --prefix $$($(1)_NATIVE_PREFIX) --stamp $$@ \
-		--input $$(call pin_of,$$($(1)_SRC)) --input src/$$($(1)_BUNDLE)/build.mk \
+		--input $$(call pin_of,$$($(1)_SRC)) --input $$($(1)_SRC_DIR)/build.mk \
 		--input $$(SETTINGS)/$$($(1)_NATIVE_NAME) --input $$(SETTINGS)/meson-native.ini \
 		--after $$(call stamped,libcxx-native) \
 		$$(foreach d,$(2),--after $$(call stamped,$$($$(d)_NATIVE_NAME))) \
@@ -2906,7 +2954,7 @@ here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@
     $(call stamped,mtdev): $(call library_inputs,MTDEV)
 	mkdir -p $(MTDEV_WORK) $(BUNDLES)/$(MTDEV_BUNDLE) $(DIGESTS) $(dir $@)
 	$(call target_build,mtdev,$(call pin_of,$(MTDEV_SRC)) \
-		src/$(MTDEV_BUNDLE)/build.mk $(SETTINGS)/mtdev $(DIGESTS)/toolchain \
+		$(MTDEV_SRC_DIR)/build.mk $(SETTINGS)/mtdev $(DIGESTS)/toolchain \
 		$(call link_digests,$(MTDEV_LINKS)),$(CLANG) $(CROSS_COMPILE)strip \
 		$(CROSS_COMPILE)ld make) sh -c '$(CONFIGURE_SCRIPT)' sh $(MTDEV_SRC) \
 		$(MTDEV_CONFIGURE_ARGS) --prefix=$(MTDEV_PREFIX) \
@@ -2923,7 +2971,7 @@ here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@
     $(call stamped,libunibreak): $(call library_inputs,LIBUNIBREAK)
 	mkdir -p $(LIBUNIBREAK_WORK) $(BUNDLES)/$(LIBUNIBREAK_BUNDLE) $(DIGESTS) $(dir $@)
 	$(call target_build,libunibreak,$(call pin_of,$(LIBUNIBREAK_SRC)) \
-		src/$(LIBUNIBREAK_BUNDLE)/build.mk $(SETTINGS)/libunibreak \
+		$(LIBUNIBREAK_SRC_DIR)/build.mk $(SETTINGS)/libunibreak \
 		$(DIGESTS)/toolchain $(call link_digests,$(LIBUNIBREAK_LINKS)),$(CLANG) \
 		$(CROSS_COMPILE)strip $(CROSS_COMPILE)ld make) \
 		sh -c '$(CONFIGURE_SCRIPT)' sh $(LIBUNIBREAK_SRC) \
@@ -2948,7 +2996,7 @@ src=$$1 strip=$$2 lib=$$3; shift 3; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/l
     $(call stamped,sheenbidi): $(call library_inputs,SHEENBIDI)
 	mkdir -p $(SHEENBIDI_WORK) $(BUNDLES)/$(SHEENBIDI_BUNDLE) $(DIGESTS) $(dir $@)
 	$(call target_build,sheenbidi,$(call pin_of,$(SHEENBIDI_SRC)) \
-		src/$(SHEENBIDI_BUNDLE)/build.mk $(SETTINGS)/sheenbidi $(DIGESTS)/toolchain \
+		$(SHEENBIDI_SRC_DIR)/build.mk $(SETTINGS)/sheenbidi $(DIGESTS)/toolchain \
 		$(call link_digests,$(SHEENBIDI_LINKS)),$(CLANG) $(CROSS_COMPILE)strip \
 		$(CROSS_COMPILE)ld) sh -c '$(SHEENBIDI_SCRIPT)' sh $(SHEENBIDI_SRC) \
 		$(CROSS_COMPILE)strip $(SHEENBIDI_LIB) $(CLANG) \
@@ -2982,18 +3030,18 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     endef
 
     $(call stamped,libunibreak-native): $(LIBUNIBREAK_SRC)/.get-version \
-        src/$(LIBUNIBREAK_BUNDLE)/build.mk $(call missing,$(LIBUNIBREAK_NATIVE_LIB))
+        $(LIBUNIBREAK_SRC_DIR)/build.mk $(call missing,$(LIBUNIBREAK_NATIVE_LIB))
 	mkdir -p $(dir $@)
 	$(STORE_BUILD) --name libunibreak-native --prefix $(LIBUNIBREAK_NATIVE_PREFIX) --stamp $@ \
-		--input $(call pin_of,$(LIBUNIBREAK_SRC)) --input src/$(LIBUNIBREAK_BUNDLE)/build.mk \
+		--input $(call pin_of,$(LIBUNIBREAK_SRC)) --input $(LIBUNIBREAK_SRC_DIR)/build.mk \
 		--tool $(CLANG) --tool ar -- sh -c '$(LIBUNIBREAK_NATIVE_SCRIPT)' sh \
 		$(CLANG) $(LIBUNIBREAK_SRC)
 
     $(call stamped,sheenbidi-native): $(SHEENBIDI_SRC)/.get-version \
-        src/$(SHEENBIDI_BUNDLE)/build.mk $(call missing,$(SHEENBIDI_NATIVE_LIB))
+        $(SHEENBIDI_SRC_DIR)/build.mk $(call missing,$(SHEENBIDI_NATIVE_LIB))
 	mkdir -p $(dir $@)
 	$(STORE_BUILD) --name sheenbidi-native --prefix $(SHEENBIDI_NATIVE_PREFIX) --stamp $@ \
-		--input $(call pin_of,$(SHEENBIDI_SRC)) --input src/$(SHEENBIDI_BUNDLE)/build.mk \
+		--input $(call pin_of,$(SHEENBIDI_SRC)) --input $(SHEENBIDI_SRC_DIR)/build.mk \
 		--tool $(CLANG) --tool ar -- sh -c '$(SHEENBIDI_NATIVE_SCRIPT)' sh \
 		$(CLANG) $(SHEENBIDI_SRC) $(SHEENBIDI_CFLAGS)
 
@@ -3019,7 +3067,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
     FUZZ_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -g -fsanitize=fuzzer-no-link,address,undefined \
-        -fno-sanitize-recover=undefined -Isrc/$(SERVICE_KIT_BUNDLE)
+        -fno-sanitize-recover=undefined -I$(SERVICE_KIT_SRC_DIR)
 
     # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
     # harness>,<headers it follows>,<pin files of the vendor libraries it links>
@@ -3060,9 +3108,9 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     define codec_fuzzer
     $(eval $(call fuzz_program,fuzz_$(1)_from_$(2),\
         tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_$(1)_from_$(2).cc \
-        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/$(1).cc,\
-        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
-        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
+        $(DISPLAY_SRC_DIR)/shared/transport.cc $(PROTOGEN_DIR)/$(1).cc,\
+        -I$(DISPLAY_SRC_DIR) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        $(DISPLAY_BUNDLE),$(wildcard $(DISPLAY_SRC_DIR)/shared/*.h \
         tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
     endef
     CODEC_FUZZERS := devices_from_core devices_from_helper processes_from_core \
@@ -3071,53 +3119,53 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
     $(eval $(call fuzz_program,fuzz_parse,\
         tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
-        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
-        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
-        src/$(KDL_BUNDLE)/core/*.h)))
+        $(wildcard $(KDL_SRC_DIR)/core/*.cc),-I$(KDL_SRC_DIR),\
+        $(KDL_BUNDLE),$(wildcard $(KDL_SRC_DIR)/*.h \
+        $(KDL_SRC_DIR)/core/*.h)))
 
     $(eval $(call fuzz_program,fuzz_kdl_round_trip,\
         tests/$(KDL_BUNDLE)/fuzz/fuzz_kdl_round_trip.cc \
-        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),-Isrc/$(KDL_BUNDLE),\
-        $(KDL_BUNDLE),$(wildcard src/$(KDL_BUNDLE)/*.h \
-        src/$(KDL_BUNDLE)/core/*.h tests/$(KDL_BUNDLE)/equal.h)))
+        $(wildcard $(KDL_SRC_DIR)/core/*.cc),-I$(KDL_SRC_DIR),\
+        $(KDL_BUNDLE),$(wildcard $(KDL_SRC_DIR)/*.h \
+        $(KDL_SRC_DIR)/core/*.h tests/$(KDL_BUNDLE)/equal.h)))
 
     $(eval $(call fuzz_program,fuzz_client_message,\
         tests/$(CONFIG_BUNDLE)/fuzz/fuzz_client_message.cc \
-        $(wildcard src/$(CONFIG_BUNDLE)/core/*.cc),-Isrc/$(CONFIG_BUNDLE),\
-        $(CONFIG_BUNDLE),$(wildcard src/$(CONFIG_BUNDLE)/core/*.h)))
+        $(wildcard $(CONFIG_SRC_DIR)/core/*.cc),-I$(CONFIG_SRC_DIR),\
+        $(CONFIG_BUNDLE),$(wildcard $(CONFIG_SRC_DIR)/core/*.h)))
 
     # The device helper's check of an `open` path, over what the devices decoder
     # accepts (scene-workers Q2, R15). It starts from the seeds of
     # fuzz_devices_from_core, which hold an `open`.
     $(eval $(call fuzz_program,fuzz_devices_open_path,\
         tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_devices_open_path.cc \
-        src/$(DISPLAY_BUNDLE)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
-        src/$(DISPLAY_BUNDLE)/shared/devices.cc \
-        src/$(DISPLAY_BUNDLE)/device-helper/core/policy.cc,\
-        -Isrc/$(DISPLAY_BUNDLE) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
-        $(DISPLAY_BUNDLE),$(wildcard src/$(DISPLAY_BUNDLE)/shared/*.h \
-        src/$(DISPLAY_BUNDLE)/device-helper/core/*.h \
+        $(DISPLAY_SRC_DIR)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
+        $(DISPLAY_SRC_DIR)/shared/devices.cc \
+        $(DISPLAY_SRC_DIR)/device-helper/core/policy.cc,\
+        -I$(DISPLAY_SRC_DIR) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        $(DISPLAY_BUNDLE),$(wildcard $(DISPLAY_SRC_DIR)/shared/*.h \
+        $(DISPLAY_SRC_DIR)/device-helper/core/*.h \
         tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
 
     # The scene's value parsers (toolkit-demo Q2): every number they give is
     # finite and in range, over any input of 64 bytes or fewer.
     $(eval $(call fuzz_program,fuzz_property_values,\
         tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_property_values.cc \
-        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.cc),\
-        -Isrc/$(DISPLAY_BUNDLE),$(DISPLAY_BUNDLE),\
-        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h)))
+        $(wildcard $(DISPLAY_SRC_DIR)/scene/*.cc),\
+        -I$(DISPLAY_SRC_DIR),$(DISPLAY_BUNDLE),\
+        $(wildcard $(DISPLAY_SRC_DIR)/scene/*.h)))
 
     # The text layouter over the real libunibreak and SheenBidi (toolkit-demo
     # Q2): any UTF-8 of at most 4,096 bytes through R16 to R19.
     $(eval $(call fuzz_program,fuzz_text_layout,\
         tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_layout.cc \
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/text_*.cc) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
+        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/text_*.cc) \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
         $$(NATIVE_UNICODE_LIBS),\
-        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
+        -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h) \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode),$$(NATIVE_UNICODE_PINS)))
 
     # A text area in the worker's core (text-editor Q2): up to 64 KiB of text,
@@ -3125,20 +3173,20 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # SheenBidi and the tests' fake shaper and sample theme.
     $(eval $(call fuzz_program,fuzz_text_area,\
         tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_area.cc \
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
-        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/scene/*.cc \
-        src/$(DISPLAY_BUNDLE)/shared/*.cc src/$(KDL_BUNDLE)/core/*.cc) \
+        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
+        $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/scene/*.cc \
+        $(DISPLAY_SRC_DIR)/shared/*.cc $(KDL_SRC_DIR)/core/*.cc) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
         $$(NATIVE_UNICODE_LIBS),\
-        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),\
+        -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),\
         $(DISPLAY_BUNDLE),\
-        $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h \
-        src/$(DISPLAY_BUNDLE)/drawing/*.h src/$(DISPLAY_BUNDLE)/scene/*.h \
-        src/$(DISPLAY_BUNDLE)/shared/*.h tests/$(DISPLAY_BUNDLE)/drawing/*.h \
+        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
+        $(DISPLAY_SRC_DIR)/drawing/*.h $(DISPLAY_SRC_DIR)/scene/*.h \
+        $(DISPLAY_SRC_DIR)/shared/*.h tests/$(DISPLAY_BUNDLE)/drawing/*.h \
         tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode),\
         $$(NATIVE_UNICODE_PINS)))
 
@@ -3146,31 +3194,31 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # core's reader and writer.
     $(eval $(call fuzz_program,fuzz_document,\
         tests/$(TEXT_EDITOR_BUNDLE)/fuzz/fuzz_document.cc \
-        src/$(TEXT_EDITOR_BUNDLE)/core/document_text.cc,\
-        -Isrc/$(TEXT_EDITOR_BUNDLE),$(TEXT_EDITOR_BUNDLE),\
-        src/$(TEXT_EDITOR_BUNDLE)/core/document_text.h))
+        $(TEXT_EDITOR_SRC_DIR)/core/document_text.cc,\
+        -I$(TEXT_EDITOR_SRC_DIR),$(TEXT_EDITOR_BUNDLE),\
+        $(TEXT_EDITOR_SRC_DIR)/core/document_text.h))
 
     # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
     # core's reader, over our KDL parser. Its seeds are kept by hand.
     $(eval $(call fuzz_program,fuzz_manifest,\
         tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_manifest.cc \
-        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.cc \
-        src/$(DISPLAY_BUNDLE)/scene/menus.cc \
-        $(wildcard src/$(KDL_BUNDLE)/core/*.cc),\
-        -Isrc/$(KDL_BUNDLE) -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(DISPLAY_BUNDLE)/display-core,$(DISPLAY_BUNDLE),\
-        src/$(DISPLAY_BUNDLE)/display-core/core/manifest.h \
-        $(wildcard src/$(DISPLAY_BUNDLE)/scene/*.h src/$(KDL_BUNDLE)/*.h \
-        src/$(KDL_BUNDLE)/core/*.h)))
+        $(DISPLAY_SRC_DIR)/display-core/core/manifest.cc \
+        $(DISPLAY_SRC_DIR)/scene/menus.cc \
+        $(wildcard $(KDL_SRC_DIR)/core/*.cc),\
+        -I$(KDL_SRC_DIR) -I$(DISPLAY_SRC_DIR) \
+        -I$(DISPLAY_SRC_DIR)/display-core,$(DISPLAY_BUNDLE),\
+        $(DISPLAY_SRC_DIR)/display-core/core/manifest.h \
+        $(wildcard $(DISPLAY_SRC_DIR)/scene/*.h $(KDL_SRC_DIR)/*.h \
+        $(KDL_SRC_DIR)/core/*.h)))
 
     # An icon file (desktop Q2): any bytes of at most 40 KiB through the
     # toolkit's PAM decoder. Its seeds are kept by hand.
     $(eval $(call fuzz_program,fuzz_icon,\
         tests/$(TOOLKIT_BUNDLE)/fuzz/fuzz_icon.cc \
-        src/$(TOOLKIT_BUNDLE)/core/icons.cc,\
-        -Isrc/$(TOOLKIT_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE)/include \
-        -Isrc/$(DISPLAY_BUNDLE) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
-        src/$(TOOLKIT_BUNDLE)/core/icons.h src/$(TOOLKIT_BUNDLE)/core/ports.h \
+        $(TOOLKIT_SRC_DIR)/core/icons.cc,\
+        -I$(TOOLKIT_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        -I$(DISPLAY_SRC_DIR) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
+        $(TOOLKIT_SRC_DIR)/core/icons.h $(TOOLKIT_SRC_DIR)/core/ports.h \
         $(PROTOGEN_DIR)/app.h))
 
     # The harnesses, in the order they run: both goals below use this one list.
@@ -3195,33 +3243,33 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # through `make _text-area-speed` and a figure over its target fails the
     # run. Nothing here is in the gate.
     SPEED_OBJ     := $(OBJ)/speed
-    SPEED_SOURCES  = $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.cc \
-        src/$(DISPLAY_BUNDLE)/drawing/*.cc src/$(DISPLAY_BUNDLE)/scene/*.cc \
-        src/$(DISPLAY_BUNDLE)/shared/*.cc src/$(DISPLAY_BUNDLE)/text/*.cc \
-        src/$(DISPLAY_BUNDLE)/render/*.cc src/$(KDL_BUNDLE)/core/*.cc) \
+    SPEED_SOURCES  = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
+        $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/scene/*.cc \
+        $(DISPLAY_SRC_DIR)/shared/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
+        $(DISPLAY_SRC_DIR)/render/*.cc $(KDL_SRC_DIR)/core/*.cc) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.cc \
-        src/$(TOOLKIT_BUNDLE)/core/area_copy.cc \
-        src/$(TOOLKIT_BUNDLE)/core/area_text_body.cc \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
+        $(TOOLKIT_SRC_DIR)/core/area_copy.cc \
+        $(TOOLKIT_SRC_DIR)/core/area_text_body.cc \
         tests/$(DISPLAY_BUNDLE)/speed/text_area_speed.cc
     SPEED_UNITS    = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SPEED_SOURCES))
-    SPEED_HEADERS  = $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h \
-        src/$(DISPLAY_BUNDLE)/drawing/*.h src/$(DISPLAY_BUNDLE)/scene/*.h \
-        src/$(DISPLAY_BUNDLE)/shared/*.h src/$(DISPLAY_BUNDLE)/text/*.h \
-        src/$(DISPLAY_BUNDLE)/render/*.h src/$(TOOLKIT_BUNDLE)/core/*.h \
+    SPEED_HEADERS  = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
+        $(DISPLAY_SRC_DIR)/drawing/*.h $(DISPLAY_SRC_DIR)/scene/*.h \
+        $(DISPLAY_SRC_DIR)/shared/*.h $(DISPLAY_SRC_DIR)/text/*.h \
+        $(DISPLAY_SRC_DIR)/render/*.h $(TOOLKIT_SRC_DIR)/core/*.h \
         tests/$(DISPLAY_BUNDLE)/drawing/*.h tests/$(DISPLAY_BUNDLE)/text/*.h \
         tests/$(DISPLAY_BUNDLE)/render/*.h tests/support/check.h \
         tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
-        src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode) \
         $(CXX_DEPS_display-text)
     # The toolkit's folder is searched before the worker's: the program names
     # core/area_copy.h and core/scene_tree.h, which are in one each.
     SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
-        $(CXX_WARNINGS) -O2 -g -DNDEBUG -Isrc/$(SERVICE_KIT_BUNDLE) \
-        -Isrc/$(DISPLAY_BUNDLE) -Isrc/$(TOOLKIT_BUNDLE) \
-        -Isrc/$(TOOLKIT_BUNDLE)/include -Isrc/$(DISPLAY_BUNDLE)/display-worker \
-        -Isrc/$(KDL_BUNDLE) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
+        $(CXX_WARNINGS) -O2 -g -DNDEBUG -I$(SERVICE_KIT_SRC_DIR) \
+        -I$(DISPLAY_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
         $(NATIVE_TEXT_INCLUDES)
 
     $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
@@ -3265,7 +3313,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     XKBDATA_PREFIX := $(CURDIR)/$(XKBDATA_WORK)/prefix
     XKBDATA_TREE   := $(BUNDLES)/$(XKBCOMMON_BUNDLE)/xkb
 
-    include src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk
+    include $(XKBCOMMON_SRC_DIR)/xkeyboard-config.mk
 
     $(SETTINGS)/xkeyboard-config: FORCE | $(SETTINGS)
 	$(file >$@.new,$(XKBDATA_OPTIONS) $(XKBDATA_BASE))
@@ -3279,11 +3327,11 @@ src=$$1 meson=$$2; shift 2; "$$meson" setup "$$STORE_BUILD/build" "$$src" --buil
     endef
 
     $(call stamped,xkeyboard-config): $(XKBDATA_SRC)/.get-version \
-        src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config \
+        $(XKBCOMMON_SRC_DIR)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config \
         $(call missing,$(DIGESTS)/xkb-data)
 	mkdir -p $(XKBDATA_WORK) $(XKBDATA_TREE) $(DIGESTS) $(dir $@)
 	$(call target_build,xkeyboard-config,$(call pin_of,$(XKBDATA_SRC)) \
-		src/$(XKBCOMMON_BUNDLE)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config,\
+		$(XKBCOMMON_SRC_DIR)/xkeyboard-config.mk $(SETTINGS)/xkeyboard-config,\
 		$(MESON) ninja) sh -c '$(XKBDATA_SCRIPT)' sh $(XKBDATA_SRC) $(MESON) \
 		$(XKBDATA_OPTIONS)
 	rsync -rL --checksum --delete $(XKBDATA_PREFIX)/$(XKBDATA_BASE)/ $(XKBDATA_TREE)/
@@ -3308,10 +3356,10 @@ src=$$1 meson=$$2; shift 2; "$$meson" setup "$$STORE_BUILD/build" "$$src" --buil
     VENDOR_FONTS := vendor/fonts
     FONTS_WORK   := $(OBJ)/fonts
 
-    include src/me.rsms.inter/build.mk
-    include src/io.github.notofonts.noto-sans/build.mk
-    include src/com.google.noto-color-emoji/build.mk
-    include src/com.jetbrains.mono/build.mk
+    include $(INTER_FONT_SRC_DIR)/build.mk
+    include $(NOTOSANS_FONT_SRC_DIR)/build.mk
+    include $(EMOJI_FONT_SRC_DIR)/build.mk
+    include $(MONO_FONT_SRC_DIR)/build.mk
 
     FONT_BUNDLES := INTER NOTOSANS EMOJI MONO
 
@@ -3346,13 +3394,13 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $$(DIGESTS)/font-$$($(1)_FONT_BUNDLE): $$(call stamped,font-$$($(1)_FONT_BUNDLE))
 	$$(NO_COMMAND)
 
-    $$(call stamped,font-$$($(1)_FONT_BUNDLE)): src/$$($(1)_FONT_BUNDLE)/build.mk \
+    $$(call stamped,font-$$($(1)_FONT_BUNDLE)): $$($(1)_FONT_SRC_DIR)/build.mk \
         $$(call font_pins,$(1)) $$(call missing,$$(DIGESTS)/font-$$($(1)_FONT_BUNDLE)) \
         | $$(BUNDLES)/$$($(1)_FONT_BUNDLE)/manifest.kdl
 	mkdir -p $$(FONTS_WORK)/$$($(1)_FONT_BUNDLE) $$(call font_folder,$(1)) \
 		$$(DIGESTS) $$(dir $$@)
 	$$(call target_build,font-$$($(1)_FONT_BUNDLE),\
-		$$(call font_pin_files,$(1)) src/$$($(1)_FONT_BUNDLE)/build.mk,,,\
+		$$(call font_pin_files,$(1)) $$($(1)_FONT_SRC_DIR)/build.mk,,,\
 		$$(call font_prefix,$(1))) sh -c '$$(FONT_SCRIPT)' sh $$(call font_pairs,$(1))
 	$$(call font_copies,$(1))
 	$$(call font_prune,$(1))
@@ -3410,11 +3458,10 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # needs. Its objects follow the digests of the toolchain and of the
     # libraries, whose headers they read, and a flags file installed only when
     # the flags change.
-    GUICHECK_SRC_DIR  := src/$(GUI_CHECK_BUNDLE)
     GUICHECK_WORK     := $(OBJ)/gui-check
     GUICHECK_COMMAND  := gui-check
     GUICHECK_FILES    := $(GUICHECK_COMMAND):0755 manifest.kdl:0644
-    GUICHECK_FILE     := $(BUNDLES)/$(GUI_CHECK_BUNDLE)/$(GUICHECK_COMMAND)
+    GUICHECK_FILE     := $(BUNDLES)/$(GUICHECK_BUNDLE)/$(GUICHECK_COMMAND)
     GUICHECK_LINKS    := $(UDEV_BUNDLE) $(LIBINPUT_BUNDLE) $(XKBCOMMON_BUNDLE) \
         $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBCXX_BUNDLE)
     # What libinput needs in turn, which the linker finds but gui-check does not
@@ -3425,7 +3472,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     GUICHECK_LIBRARIES = $(foreach b,$(filter-out $(LIBCXX_BUNDLE),$(GUICHECK_LINKS)),\
         $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     GUICHECK_LINK_LIBS ?= -nostdlib++ -lc++
-    GUICHECK_SOURCES  := $(wildcard $(GUICHECK_SRC_DIR)/*.cc $(GUICHECK_SRC_DIR)/*/*.cc)
+    GUICHECK_SOURCES  := $(wildcard $(GUICHECK_SRC_DIR)/*.cc) \
+        $(call src_wildcard,$(GUICHECK_SRC_DIR)/*/*.cc)
     GUICHECK_OBJECTS  := $(GUICHECK_SOURCES:$(GUICHECK_SRC_DIR)/%.cc=$(GUICHECK_WORK)/%.key)
 
     # The bundle and the file of each font a case reads, from the fonts'
@@ -3486,13 +3534,13 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 		$(GUICHECK_OBJECTS) $(GUICHECK_LIBRARIES) $(GUICHECK_LINK_LIBS)
 
     $(call stamped,gui-check): $(GUICHECK_KEY) $(call missing,$(GUICHECK_FILE))
-	mkdir -p $(BUNDLES)/$(GUI_CHECK_BUNDLE) $(dir $@)
+	mkdir -p $(BUNDLES)/$(GUICHECK_BUNDLE) $(dir $@)
 	cp -L $(GUICHECK_PROGRAM) $(GUICHECK_FILE).new
 	$(CROSS_COMPILE)strip --strip-unneeded $(GUICHECK_FILE).new
 	$(call INSTALL_TO,$(GUICHECK_FILE)) && touch $@
 
     .PHONY: _gui-check
-    _gui-check: $(GUICHECK_FILE) $(BUNDLES)/$(GUI_CHECK_BUNDLE)/manifest.kdl
+    _gui-check: $(GUICHECK_FILE) $(BUNDLES)/$(GUICHECK_BUNDLE)/manifest.kdl
 
     # ── The display core (display-core R9 to R20, R29 to R31) ─────────────────
     # Compiled object by object with the target's C++ flags, from its own
@@ -3505,7 +3553,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # library that is remade to the same bytes recompiles nothing, and are
     # compiled after the libraries are made. The link follows the libraries'
     # digests.
-    DISPLAY_SRC_DIR   := src/$(DISPLAY_BUNDLE)/display-core
+    DISPLAY_CORE_SRC_DIR := $(DISPLAY_SRC_DIR)/display-core
     DISPLAY_WORK      := $(OBJ)/display
     DISPLAY_FILE      := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(DISPLAY_CORE_COMMAND)
     DISPLAY_LINKS     := $(UDEV_BUNDLE) $(LIBINPUT_BUNDLE) $(XKBCOMMON_BUNDLE) \
@@ -3518,11 +3566,12 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     DISPLAY_LIBRARIES = $(foreach b,$(filter-out $(LIBCXX_BUNDLE),$(DISPLAY_LINKS)),\
         $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     DISPLAY_LINK_LIBS ?= -nostdlib++ -lc++
-    DISPLAY_SOURCES   := $(wildcard $(DISPLAY_SRC_DIR)/*.cc $(DISPLAY_SRC_DIR)/*/*.cc)
+    DISPLAY_SOURCES   := $(wildcard $(DISPLAY_CORE_SRC_DIR)/*.cc) \
+        $(call src_wildcard,$(DISPLAY_CORE_SRC_DIR)/*/*.cc)
     DISPLAY_SHARED    := $(wildcard $(SHARED_SRC_DIR)/*.cc)
     # The generated codecs of the interfaces it speaks, for those that have a schema.
     DISPLAY_CODECS    := $(filter worker devices processes,$(PROTOCOLS))
-    DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.key,$(DISPLAY_SOURCES)) \
+    DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_CORE_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.key,$(DISPLAY_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.key,$(DISPLAY_SHARED)) \
         $(DISPLAY_WORK)/scene/menus.key $(DISPLAY_WORK)/scene/kept_messages.key \
         $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .key,$(DISPLAY_CODECS)))
@@ -3530,8 +3579,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     DISPLAY_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
         $(XKBCOMMON_PREFIX)/include $(FREETYPE_PREFIX)/include/freetype2 \
         $(HARFBUZZ_PREFIX)/include/harfbuzz
-    DISPLAY_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+    DISPLAY_CXXFLAGS = -I$(DISPLAY_CORE_SRC_DIR) -I$(DISPLAY_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
         -I$(PROTOGEN_OUT) -I$(CONFIG_SRC_DIR) \
         $(addprefix -isystem ,$(DISPLAY_LIBRARY_INCLUDES))
     DISPLAY_FLAGS_FILE := $(OBJ)/display-flags
@@ -3546,8 +3595,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # libraries, which read the libraries' headers and which the gate cannot
     # compile natively. Clang-tidy with the flags every object gets and the
     # target's config, and Cppcheck with the include folders.
-    DISPLAY_EDGE_SOURCES = $(DISPLAY_SRC_DIR)/main.cc $(DISPLAY_SRC_DIR)/display.cc \
-        $(wildcard $(DISPLAY_SRC_DIR)/devices/*.cc)
+    DISPLAY_EDGE_SOURCES = $(DISPLAY_CORE_SRC_DIR)/main.cc $(DISPLAY_CORE_SRC_DIR)/display.cc \
+        $(wildcard $(DISPLAY_CORE_SRC_DIR)/devices/*.cc)
     DISPLAY_TIDY = clang-tidy-18 --quiet $(DISPLAY_EDGE_SOURCES) -- \
         --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 $(DISPLAY_CXXFLAGS)
@@ -3555,8 +3604,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # the edges alone are not: the gate runs it over the whole tree.
     DISPLAY_CPPCHECK = cppcheck --std=c++20 --language=c++ --quiet \
         --enable=warning,portability --inline-suppr \
-        --error-exitcode=1 -I$(DISPLAY_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
+        --error-exitcode=1 -I$(DISPLAY_CORE_SRC_DIR) -I$(DISPLAY_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) -I$(OBJ)/include \
         $(addprefix -I,$(DISPLAY_LIBRARY_INCLUDES)) $(DISPLAY_EDGE_SOURCES)
 
     .PHONY: _lint-display
@@ -3571,7 +3620,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # dependency files.
     DISPLAY_ORDER := $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS) \
         $(call link_digests,$(DISPLAY_LINKS))
-    $(DISPLAY_WORK)/%.key: $(DISPLAY_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+    $(DISPLAY_WORK)/%.key: $(DISPLAY_CORE_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     # The drawing, render and text layers are built once, into an archive that
@@ -3581,14 +3630,13 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # libraries' (whose headers they read), and a flags file installed only
     # when the flags change. The archive is written again only when an object
     # changed.
-    GRAPHICS_SRC_DIR := src/$(DISPLAY_BUNDLE)
     GRAPHICS_WORK    := $(OBJ)/display-graphics
     GRAPHICS_LIB     := $(GRAPHICS_WORK)/libdisplay-graphics.a
-    GRAPHICS_SOURCES := $(wildcard $(addprefix $(GRAPHICS_SRC_DIR)/,\
+    GRAPHICS_SOURCES := $(wildcard $(addprefix $(DISPLAY_SRC_DIR)/,\
         $(addsuffix /*.cc,drawing render text)))
-    GRAPHICS_OBJECTS := $(patsubst $(GRAPHICS_SRC_DIR)/%.cc,$(GRAPHICS_WORK)/%.key,\
+    GRAPHICS_OBJECTS := $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(GRAPHICS_WORK)/%.key,\
         $(GRAPHICS_SOURCES))
-    GRAPHICS_CXXFLAGS = -I$(GRAPHICS_SRC_DIR) -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
+    GRAPHICS_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         $(addprefix -isystem ,$(FREETYPE_PREFIX)/include/freetype2 \
         $(HARFBUZZ_PREFIX)/include/harfbuzz)
     GRAPHICS_FLAGS_FILE := $(OBJ)/display-graphics-flags
@@ -3600,7 +3648,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 	$(file >$@.new,$(CXX_TARGET) $(GRAPHICS_CXXFLAGS))
 	$(INSTALL_NEW)
 
-    $(GRAPHICS_WORK)/%.key: $(GRAPHICS_SRC_DIR)/%.cc $(GRAPHICS_FLAGS_FILE) $(DIGESTS)/toolchain | $(GRAPHICS_ORDER)
+    $(GRAPHICS_WORK)/%.key: $(DISPLAY_SRC_DIR)/%.cc $(GRAPHICS_FLAGS_FILE) $(DIGESTS)/toolchain | $(GRAPHICS_ORDER)
 	$(unit_compile) $(CXX_TARGET) $(GRAPHICS_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(GRAPHICS_WORK)/*/*.d)
@@ -3616,10 +3664,10 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(DISPLAY_WORK)/shared/%.key: $(SHARED_SRC_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(DISPLAY_WORK)/scene/menus.key: src/$(DISPLAY_BUNDLE)/scene/menus.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+    $(DISPLAY_WORK)/scene/menus.key: $(DISPLAY_SRC_DIR)/scene/menus.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    $(DISPLAY_WORK)/scene/kept_messages.key: src/$(DISPLAY_BUNDLE)/scene/kept_messages.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+    $(DISPLAY_WORK)/scene/kept_messages.key: $(DISPLAY_SRC_DIR)/scene/kept_messages.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     $(DISPLAY_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
@@ -3656,7 +3704,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # archive, the KDL parser's, the sandbox's for musl, FreeType and
     # HarfBuzz, and libc++. Its objects follow the toolchain's and libc++'s
     # digests and a flags file installed only when the flags change.
-    WORKER_SRC_DIR    := src/$(DISPLAY_BUNDLE)/display-worker
+    WORKER_SRC_DIR    := $(DISPLAY_SRC_DIR)/display-worker
     WORKER_WORK       := $(OBJ)/display-worker
     WORKER_FILE       := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(DISPLAY_WORKER_COMMAND)
     WORKER_LINKS      := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBUNIBREAK_BUNDLE) \
@@ -3671,8 +3719,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(WORKER_WORK)/shared/%.key,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
         $(patsubst $(SCENE_SRC_DIR)/%.cc,$(WORKER_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
         $(addprefix $(WORKER_WORK)/protocol/,$(addsuffix .key,$(WORKER_CODECS)))
-    WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(KDL_SRC_DIR) \
+    WORKER_CXXFLAGS   := -I$(WORKER_SRC_DIR) -I$(DISPLAY_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
         -isystem $(LIBUNIBREAK_PREFIX)/include -isystem $(SHEENBIDI_PREFIX)/include
     WORKER_FLAGS_FILE := $(OBJ)/display-worker-flags
@@ -3726,7 +3774,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # the generated codec of the app interface, and linked with libc++ alone.
     # Its objects follow the toolchain's and libc++'s digests and a flags file
     # installed only when the flags change.
-    CLIENT_SRC_DIR    := src/$(DISPLAY_BUNDLE)/test-client
+    CLIENT_SRC_DIR    := $(DISPLAY_SRC_DIR)/test-client
     CLIENT_WORK       := $(OBJ)/test-client
     CLIENT_FILE       := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(TEST_CLIENT_COMMAND)
     CLIENT_LINKS      := $(LIBCXX_BUNDLE)
@@ -3737,8 +3785,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     CLIENT_OBJECTS    := $(patsubst $(CLIENT_SRC_DIR)/%.cc,$(CLIENT_WORK)/%.key,$(CLIENT_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(CLIENT_WORK)/shared/%.key,$(wildcard $(SHARED_SRC_DIR)/*.cc)) \
         $(addprefix $(CLIENT_WORK)/protocol/,$(addsuffix .key,$(CLIENT_CODECS)))
-    CLIENT_CXXFLAGS   := -I$(CLIENT_SRC_DIR) -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(SERVICE_KIT_BUNDLE) \
+    CLIENT_CXXFLAGS   := -I$(CLIENT_SRC_DIR) -I$(DISPLAY_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR) \
         -I$(OBJ)/include -I$(PROTOGEN_OUT)
     CLIENT_FLAGS_FILE := $(OBJ)/test-client-flags
 
@@ -3792,7 +3840,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # -MMD leaves out, and a flags file installed only when the flags change. Its
     # digest, which a program that links it waits for, is the library's own and
     # its public headers', and changes only when they do.
-    TOOLKIT_SRC_DIR   := src/$(TOOLKIT_BUNDLE)
     TOOLKIT_WORK      := $(OBJ)/toolkit
     TOOLKIT_ABI_MAJOR := 0
     TOOLKIT_LIB       := libsolibre-toolkit.so.$(TOOLKIT_ABI_MAJOR)
@@ -3811,8 +3858,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
         $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .key,$(filter app,$(PROTOCOLS))))
     TOOLKIT_CXXFLAGS := -fPIC -fvisibility=hidden -I$(TOOLKIT_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include -Isrc/$(DISPLAY_BUNDLE) \
-        -Isrc/$(SERVICE_KIT_BUNDLE) -I$(OBJ)/include -I$(PROTOGEN_OUT)
+        -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT)
     TOOLKIT_FLAGS_FILE := $(OBJ)/toolkit-flags
     TOOLKIT_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -3885,7 +3932,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam: $$(call stamped,icon-$(1)-$(2)-$(3)x)
 	$$(NO_COMMAND)
 
-    $$(call stamped,icon-$(1)-$(2)-$(3)x): src/$(1)/icons/$(2).svg $$(ICONGEN_SRC) \
+    $$(call stamped,icon-$(1)-$(2)-$(3)x): $(call src_dir,$(1))/icons/$(2).svg $$(ICONGEN_SRC) \
         $$(call missing,$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam)
 	mkdir -p $(BUNDLES)/$(1)/icons $(OBJ)/icons/$(1) $$(dir $$@)
 	rsvg-convert --width $(4) --height $(4) $$< -o $(OBJ)/icons/$(1)/$(2)-$(3)x.png
@@ -3917,7 +3964,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # objects follow the toolchain's and libc++'s digests and a flags file, as
     # the toolkit's do; a change to a public header of the toolkit recompiles
     # what includes it through -MMD.
-    DEMO_SRC_DIR     := src/$(DEMO_BUNDLE)
     DEMO_WORK        := $(OBJ)/demo
     DEMO_COMMAND     := demo
     DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
@@ -3970,7 +4016,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # to the toolkit by its bundle folder, so it relinks only when the toolkit's
     # digest changes. Its manifest is a comment, as display-core R50 says of a
     # service, and its icons are rasterised from its SVGs.
-    DESKTOP_SRC_DIR     := src/$(DESKTOP_BUNDLE)
     DESKTOP_WORK        := $(OBJ)/desktop
     DESKTOP_COMMAND     := desktop
     DESKTOP_FILE        := $(BUNDLES)/$(DESKTOP_BUNDLE)/$(DESKTOP_COMMAND)
@@ -4021,7 +4066,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # An app of the built-in application bundle, built as the demo is, linked to
     # the toolkit by its bundle folder, and reading the built-in user's home
     # folder (its icons are rasterised from its SVGs).
-    FILES_SRC_DIR     := src/$(FILES_BUNDLE)
     FILES_WORK        := $(OBJ)/files
     FILES_COMMAND     := files
     FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
@@ -4075,7 +4119,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # toolkit by its bundle folder. It also links the objects of Files' folder
     # list (browse/), which Files compiles, so an edit of the toolkit relinks it
     # and an edit of neither rebuilds none of it.
-    TEXT_EDITOR_SRC_DIR  := src/$(TEXT_EDITOR_BUNDLE)
     TEXT_EDITOR_WORK     := $(OBJ)/text-editor
     TEXT_EDITOR_COMMAND  := text-editor
     TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
@@ -4132,7 +4175,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # An app of the built-in application bundle, built as Text Editor is, linked
     # to the toolkit by its bundle folder, so an edit of the toolkit relinks it
     # and an edit of nothing it links rebuilds none of it.
-    SYSTEM_SETTINGS_SRC_DIR  := src/$(SYSTEM_SETTINGS_BUNDLE)
     SYSTEM_SETTINGS_WORK     := $(OBJ)/system-settings
     SYSTEM_SETTINGS_COMMAND  := system-settings
     SYSTEM_SETTINGS_FILE     := $(BUNDLES)/$(SYSTEM_SETTINGS_BUNDLE)/$(SYSTEM_SETTINGS_COMMAND)
@@ -4186,7 +4228,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # (The manifest is copied by the rule for every bundle's.)
     DISPLAY_FILES := $(DEVICE_HELPER_COMMAND):0755 $(PROCESS_HELPER_COMMAND):0755 $(DISPLAY_CORE_COMMAND):0755 $(DISPLAY_WORKER_COMMAND):0755 $(TEST_CLIENT_COMMAND):0755 manifest.kdl:0644 themes/solibre.kdl:0644
 
-    $(BUNDLES)/$(DISPLAY_BUNDLE)/themes/solibre.kdl: src/$(DISPLAY_BUNDLE)/themes/solibre.kdl
+    $(BUNDLES)/$(DISPLAY_BUNDLE)/themes/solibre.kdl: $(DISPLAY_SRC_DIR)/themes/solibre.kdl
 	mkdir -p $(dir $@)
 	cp $< $@.new
 	$(INSTALL_NEW)
@@ -4206,7 +4248,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     BASH_DIR      := $(call edition_relative,$(call command_bundle,$(BASH_BUNDLE)))
     TOYBOX_DIR    := $(call edition_relative,$(call command_bundle,$(TOYBOX_BUNDLE)))
     SANDBOX_DIR   := $(call edition_relative,$(call command_bundle,$(SANDBOX_BUNDLE)))
-    GUICHECK_DIR  := $(call edition_relative,$(call command_bundle,$(GUI_CHECK_BUNDLE)))
+    GUICHECK_DIR  := $(call edition_relative,$(call command_bundle,$(GUICHECK_BUNDLE)))
     DISPLAY_DIR   := $(call edition_relative,$(subst {bundle},$(DISPLAY_BUNDLE),\
         $(SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES_BUNDLE_FMT)))
     MUSL_STAGE    := $(EDITION_STAGE)/$(MUSL_DIR)
@@ -4242,7 +4284,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(call bundle_inputs,$(TOYBOX_BUNDLE),$(TOYBOX_FILES)) $(TOYBOX_APPLETS) \
         $(call bundle_inputs,$(SANDBOX_BUNDLE),$(SANDBOX_FILES)) \
         $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call bundle_inputs,$(b),$($(b)_FILES))) \
-        $(call bundle_inputs,$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES)) \
+        $(call bundle_inputs,$(GUICHECK_BUNDLE),$(GUICHECK_FILES)) \
         $(call bundle_inputs,$(DISPLAY_BUNDLE),$(DISPLAY_FILES)) \
         $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) \
         $(call bundle_inputs,$(DEMO_BUNDLE),$(DEMO_FILES)) \
@@ -4281,7 +4323,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 
     define STAGE_GUI :=
 $(foreach b,$(GUI_LIBRARY_BUNDLES),$(call stage_library,$(b))$(NL))
-$(call stage_bundle,$(GUICHECK_STAGE),$(GUI_CHECK_BUNDLE),$(GUICHECK_FILES))
+$(call stage_bundle,$(GUICHECK_STAGE),$(GUICHECK_BUNDLE),$(GUICHECK_FILES))
 $(call stage_bundle,$(DISPLAY_STAGE),$(DISPLAY_BUNDLE),$(DISPLAY_FILES))
 $(call stage_bundle,$(CONFIG_STAGE),$(CONFIG_BUNDLE),$(CONFIG_FILES))
 $(call stage_bundle,$(DEMO_STAGE),$(DEMO_BUNDLE),$(DEMO_FILES))
@@ -4401,8 +4443,8 @@ $(BOOT_OBJ)/loader.conf loader/loader.conf
     # map names a file on the build side and its place in the main partition.
     DISPLAY_SETTINGS_FOLDER := $(subst {bundle},$(DISPLAY_BUNDLE),\
         $(SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE_BUNDLE_FMT))
-    DISPLAY_SETTINGS_SOURCE := src/$(DISPLAY_BUNDLE)/display.kdl
-    STARTUP_SOURCE := src/$(DISPLAY_BUNDLE)/startup.kdl
+    DISPLAY_SETTINGS_SOURCE := $(DISPLAY_SRC_DIR)/display.kdl
+    STARTUP_SOURCE := $(DISPLAY_SRC_DIR)/startup.kdl
     MAIN_FILE_MAP := $(BOOT_OBJ)/main.map
     define MAIN_MAP :=
 $(DISPLAY_SETTINGS_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/display.kdl

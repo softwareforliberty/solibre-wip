@@ -1,0 +1,13 @@
+Rule: outside a reader only its entry points are named
+Fails with: ==> readers used through their entry points failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/breach-kind-map-entry.sh b/scripts/breach-kind-map-entry.sh
+new file mode 100644
+index 00000000..5c367a68
+--- /dev/null
++++ b/scripts/breach-kind-map-entry.sh
+@@ -0,0 +1,4 @@
++#!/usr/bin/env bash
++# A breach: a script that calls a private function of the kind map reader.
++source scripts/lib/kind-map.bash
++kind_map::lines

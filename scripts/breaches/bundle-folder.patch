@@ -1,0 +1,11 @@
+Rule: the Makefile spells no bundle folder
+Fails with: ==> makefile spells no bundle folder failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/org.solibre.sandbox/breach-folder.mk b/src/org.solibre.sandbox/breach-folder.mk
+new file mode 100644
+index 00000000..ec61197e
+--- /dev/null
++++ b/src/org.solibre.sandbox/breach-folder.mk
+@@ -0,0 +1,2 @@
++# A breach: a fragment that spells a bundle folder.
++BREACH_DIR := src/org.solibre.sandbox

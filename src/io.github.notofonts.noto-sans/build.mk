@@ -4,7 +4,6 @@
 # Arabic, Hebrew, Devanagari and Thai variable fonts, each with its release's
 # OFL.txt as <Family>-OFL.txt. Thai's release keeps its variable font in
 # `unhinted/variable`, the others' in `unhinted/variable-ttf`.
-NOTOSANS_FONT_BUNDLE := io.github.notofonts.noto-sans
 NOTOSANS_FONT_FILES := \
     io.github.notofonts.noto-sans:NotoSans/unhinted/variable-ttf/NotoSans[wdth,wght].ttf:NotoSans[wdth,wght].ttf \
     io.github.notofonts.noto-sans:NotoSans/unhinted/variable-ttf/NotoSans-Italic[wdth,wght].ttf:NotoSans-Italic[wdth,wght].ttf \

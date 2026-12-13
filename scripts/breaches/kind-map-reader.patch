@@ -1,0 +1,12 @@
+Rule: only the kind map readers open the kind map
+Fails with: ==> only the readers open the kind map failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/breach-kind-map-reader.sh b/scripts/breach-kind-map-reader.sh
+new file mode 100644
+index 00000000..9686dc7c
+--- /dev/null
++++ b/scripts/breach-kind-map-reader.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++# A breach: a script that opens the kind map.
++cat config/kind-map.txt

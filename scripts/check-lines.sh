@@ -27,7 +27,8 @@
 #            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|
 #            mutation-steps-home|mutation-steps-entry|scope-core-pure|
 #            scope-entry|pass-library-entry|native-prefix-in-checkout|
-#            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry
+#            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry|
+#            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -59,7 +60,8 @@ USAGE+='step-log-file|time-line-format|step-log-entry|'
 USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
 USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry|'
 USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
-USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry'
+USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry|'
+USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -117,6 +119,18 @@ sandbox_privilege_regex() {
   else
     printf 'SYS_ADMIN'
   fi
+}
+
+# Prints the extended regex of a kind_map:: name other than folder and
+# entries, the reader's two entry points: a name that begins with another
+# letter, that leaves one of the two words at its next letter, that stops
+# short of one, or that goes on past one.
+kind_map_entry_regex() {
+  printf 'kind_map::([a-dg-z_]|f[a-np-z_]|fo[a-km-z_]|fol[a-ce-z_]'
+  printf '|fold[a-df-z_]|folde[a-qs-z_]|folder[a-z_]'
+  printf '|e[a-mo-z_]|en[a-su-z_]|ent[a-qs-z_]|entr[a-hj-z_]'
+  printf '|entri[a-df-z_]|entrie[a-rt-z_]|entries[a-z_]'
+  printf '|(f|fo|fol|fold|folde|e|en|ent|entr|entri|entrie)([^a-z_]|$))'
 }
 
 # Prints the extended regex of a rule, or fails for an unknown rule. The
@@ -410,6 +424,20 @@ rule_regex() {
     # Only the audit runs the description file, and the scope tool names its
     # path (mutation-scope-narrow R4).
     mutation-describe-entry) printf 'mutation-describe[.]mk' ;;
+    # Only the three kind map readers open the map, and outside each reader's
+    # file only its entry points are named (source-layout design, boundary
+    # rules).
+    kind-map-reader) printf 'kind-map[.]txt' ;;
+    kind-map-entry) kind_map_entry_regex ;;
+    # The Makefile spells no bundle's folder: a path word that begins with
+    # src/, at the line's start or after a space, =, :, (, , or -I, but a
+    # vendor path's inner src/, which follows a slash (R8).
+    bundle-folder) printf '(^|[[:space:]=:(,]|-I)src/' ;;
+    # A glob that puts a wildcard folder directly under a folder reference
+    # leaves out tests with src_wildcard, which the reference then follows (R10).
+    bundle-glob)
+      printf '(^|[[:space:]])[$][(][A-Z_]*_SRC_DIR[)]/[*]/'
+      ;;
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
     # Only scripts/mutation-steps.sh assigns the check's settings and step
@@ -786,6 +814,24 @@ rule_allowed() {
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
+    # The Makefile's one line that names the map's file, and every comment of
+    # the files this rule reads.
+    kind-map-reader)
+      case "$2" in
+        Makefile | */Makefile)
+          printf '^[^:]*:[0-9]+:[[:space:]]*KIND_MAP_FILE[[:space:]]*:='
+          printf '[[:space:]]*config/kind-map[.]txt[[:space:]]*$'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # The definition of src_dir, and every comment.
+    bundle-folder)
+      printf '%s' "${COMMENT_LINE}"
+      printf '|^[^:]*:[0-9]+:[[:space:]]*src_dir[[:space:]]*=[[:space:]]*src/'
+      ;;
+    # Every comment.
+    bundle-glob) printf '%s' "${COMMENT_LINE}" ;;
     # The audit's own file, and every comment.
     mutation-steps-entry)
       case "$2" in
