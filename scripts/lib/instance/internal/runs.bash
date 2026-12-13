@@ -101,7 +101,7 @@ _instance::hold_folder() {
 
 # Prints, one a line, the holds a run of this context takes (R26), exclusively:
 # its own folders and its kind's scratch folder, and with --audit also the
-# audit's mutants/, coverage/ and reports/. A gate copy's cppcheck/ goes with
+# audit's mutants/ and reports/. A gate copy's cppcheck/ goes with
 # its gate/.
 # Arguments:
 #   audit, to hold the audit's folders too, or nothing.
@@ -110,7 +110,7 @@ _instance::run_holds() {
     checkout) printf '%s\n' scratch-checkout ;;
     *) printf '%s\n' "${INSTANCE_KIND}" "scratch-${INSTANCE_KIND}" ;;
   esac
-  [[ "${1:-}" != audit ]] || printf '%s\n' mutants coverage reports
+  [[ "${1:-}" != audit ]] || printf '%s\n' mutants reports
 }
 
 # Runs a command of the sandbox's setup in the checkout's container. Arguments:
@@ -388,14 +388,6 @@ _instance::empty_view() {
 _instance::vendor_in_use() {
   [[ "$(_instance::container_state "$1")" == true* ]] || return 0
   docker exec "$1" "${_INSTANCE_SANDBOX}" vendor-in-use
-}
-
-# Runs the image's sandbox tests in a container, beside the setup, which R17
-# allows. Arguments: the container, then the tests' options.
-_instance::sandbox_tests() {
-  local container="$1"
-  shift
-  docker exec "${container}" "${_INSTANCE_SANDBOX_TESTS}" "$@"
 }
 
 #######################################

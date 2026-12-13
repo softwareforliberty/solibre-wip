@@ -19,7 +19,6 @@
 #        scripts/instance vendor-in-use [<checkout name>]
 #        scripts/instance floor-df
 #        scripts/instance log
-#        scripts/instance sandbox-tests [<option>...]
 #        scripts/instance project-names
 #        scripts/instance prune-seeds [--dry-run]
 #        scripts/instance collect-images
@@ -40,7 +39,7 @@ source "${SCRIPTS_DIR}/lib/instance/instance.bash"
 # Prints the usage on stderr.
 usage() {
   printf 'usage: instance %s\n' \
-    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|log|sandbox-tests|project-names|prune-seeds|collect-images|remove-checkout' \
+    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|log|project-names|prune-seeds|collect-images|remove-checkout' \
     >&2
 }
 
@@ -64,10 +63,6 @@ main() {
     vendor-in-use) instance::vendor_in_use "$@" ;;
     floor-df) instance::floor_df ;;
     log) instance::log ;;
-    sandbox-tests)
-      instance::open command
-      instance::sandbox_tests "$@"
-      ;;
     project-names) instance::project_names ;;
     prune-seeds) instance::prune_seeds "$@" ;;
     collect-images) instance::collect_images ;;

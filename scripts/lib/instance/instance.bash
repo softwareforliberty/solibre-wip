@@ -271,12 +271,12 @@ instance::floor_df() {
 
 # Empties a folder of the work volume that this run holds (R26).
 # Arguments:
-#   mutants, coverage or reports.
+#   mutants or reports.
 instance::empty() {
   case "${1:-}" in
-    mutants | coverage | reports) _instance::empty_folder "$1" ;;
+    mutants | reports) _instance::empty_folder "$1" ;;
     *)
-      instance::err 'empty: mutants, coverage or reports'
+      instance::err 'empty: mutants or reports'
       return 2
       ;;
   esac
@@ -353,15 +353,4 @@ instance::collect_images() {
 instance::log() {
   _instance::start || return 1
   _instance::log_read
-}
-
-# Runs the sandbox tests in the checkout's container, or with --shared in the
-# shared one. Arguments: --shared, or nothing, then the tests' options.
-instance::sandbox_tests() {
-  local container="${INSTANCE_CONTAINER}"
-  if [[ "${1:-}" == --shared ]]; then
-    container="${SHARED_CONTAINER}"
-    shift
-  fi
-  _instance::sandbox_tests "${container}" "$@"
 }

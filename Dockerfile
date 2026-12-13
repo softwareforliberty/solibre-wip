@@ -47,42 +47,6 @@ build gitleaks github.com/zricethezav/gitleaks/v8@v8.30.1 \
 build shfmt mvdan.cc/sh/v3/cmd/shfmt@v3.14.1
 EOT
 
-# kcov is in no Ubuntu 24.04 package source, so it is built from its pinned
-# release tarball, checked against its SHA-256.
-FROM ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5 AS kcov
-ENV DEBIAN_FRONTEND=noninteractive
-# hadolint ignore=DL3008
-RUN <<EOT
-set -eu
-apt-get update
-apt-get install -y --no-install-recommends \
-    binutils-dev=2.42-4ubuntu2.11 \
-    build-essential=12.10ubuntu1 \
-    ca-certificates=20261130ubuntu0.24.04.1 \
-    cmake=3.28.3-1build7 \
-    curl=8.5.0-2ubuntu10.16 \
-    libcurl4-openssl-dev=8.5.0-2ubuntu10.16 \
-    libdw-dev=0.190-1.1ubuntu0.2 \
-    libelf-dev=0.190-1.1ubuntu0.2 \
-    libiberty-dev=20240117-1build1 \
-    libssl-dev=3.0.13-0ubuntu3.18 \
-    pkg-config=1.8.1-2build1 \
-    python3=3.12.3-0ubuntu2.1 \
-    zlib1g-dev=1:1.3.dfsg-3.1ubuntu2.3
-rm -rf /var/lib/apt/lists/*
-curl -fsSLo /tmp/kcov.tar.gz \
-    https://github.com/SimonKagstrom/kcov/archive/refs/tags/v43.tar.gz
-sha256sum -c - <<SUM
-4cbba86af11f72de0c7514e09d59c7927ed25df7cebdad087f6d3623213b95bf  /tmp/kcov.tar.gz
-SUM
-mkdir /tmp/kcov
-tar -xzf /tmp/kcov.tar.gz -C /tmp/kcov --strip-components=1
-cmake -S /tmp/kcov -B /tmp/kcov/build -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX=/out
-cmake --build /tmp/kcov/build --parallel
-cmake --install /tmp/kcov/build
-EOT
-
 FROM ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5 AS dev
 ENV DEBIAN_FRONTEND=noninteractive
 # Every package is pinned, the cross toolchain's inside ${cross}.
@@ -91,7 +55,7 @@ RUN <<EOT
 set -eu
 if [ "$(dpkg --print-architecture)" = amd64 ]; then
     cross="gcc=4:13.2.0-7ubuntu1 binutils=2.42-4ubuntu2.11"
-    cross="${cross} libc6-dev=2.39-0ubuntu8.12"
+    cross="${cross} libc6-dev=2.39-0ubuntu8.13"
 else
     cross="gcc-x86-64-linux-gnu=4:13.2.0-7ubuntu1"
     cross="${cross} binutils-x86-64-linux-gnu=2.42-4ubuntu2.11"
@@ -102,7 +66,6 @@ apt-get update
 apt-get install -y --no-install-recommends \
     ${cross} \
     apt=2.8.4ubuntu0.1 \
-    bats=1.10.0-1 \
     bc=1.07.1-3ubuntu4 \
     bison=2:3.8.2+dfsg-1ubuntu0.24.04.1 \
     build-essential=12.10ubuntu1 \
@@ -120,8 +83,8 @@ apt-get install -y --no-install-recommends \
     flex=2.6.4-8.2build1 \
     gcovr=7.0-1 \
     git=1:2.43.0-1ubuntu7.5 \
-    gnupg=2.4.4-2ubuntu17.6 \
-    gpgv=2.4.4-2ubuntu17.6 \
+    gnupg=2.4.4-2ubuntu17.7 \
+    gpgv=2.4.4-2ubuntu17.7 \
     libpcre2-8-0=10.42-4ubuntu2.2 \
     kmod=31+20240202-2ubuntu7.2 \
     libelf-dev=0.190-1.1ubuntu0.2 \
@@ -135,18 +98,6 @@ apt-get install -y --no-install-recommends \
     unzip=6.0-28ubuntu4.1 \
     xz-utils=5.6.1+really5.4.5-1ubuntu0.4 \
     yamllint=1.33.0-1
-rm -rf /var/lib/apt/lists/*
-EOT
-
-# kcov, built in its stage above, links against these libraries; their versions
-# are those of the stage's -dev packages.
-# hadolint ignore=DL3008
-RUN <<EOT
-set -eu
-apt-get update
-apt-get install -y --no-install-recommends \
-    libcurl4t64=8.5.0-2ubuntu10.16 \
-    libdw1t64=0.190-1.1ubuntu0.2
 rm -rf /var/lib/apt/lists/*
 EOT
 
@@ -270,7 +221,6 @@ EOT
 
 COPY --from=koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d \
     /bin/shellcheck /usr/local/bin/shellcheck
-COPY --from=kcov /out/ /usr/local/
 COPY --from=gotools /out/shfmt /usr/local/bin/shfmt
 COPY --from=hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d \
     /bin/hadolint /usr/local/bin/hadolint
@@ -320,8 +270,6 @@ rm -rf /var/lib/apt/lists/*
 EOT
 
 COPY docker/step-sandbox/step-sandbox /usr/local/libexec/solibre/step-sandbox
-COPY docker/step-sandbox/sandbox-tests /usr/local/libexec/solibre/sandbox-tests
-COPY docker/step-sandbox/tests/ /usr/local/libexec/solibre/sandbox-tests.d/
 COPY docker/instance/ /usr/local/share/solibre/instance/
 
 WORKDIR /os

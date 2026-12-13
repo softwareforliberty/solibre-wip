@@ -49,11 +49,6 @@ _instance::kind_options() {
         --caps "${_INSTANCE_KEPT_CAPS}" --no-new-privs \
         --pids "${_INSTANCE_MUTATION_PIDS}" --cpus "${_INSTANCE_MUTATION_CPUS}"
       ;;
-    mutmut) printf '%s\n' --os ro --work-bind mutants=/os/mutants ;;
-    coverage)
-      printf '%s\n' --os rw --root memory \
-        --work-bind coverage=/os/build/coverage/shell-parts
-      ;;
     helper)
       printf '%s\n' --os ro --obj ro --store ro --caps setuid,setgid,setpcap
       ;;

@@ -110,19 +110,6 @@ ij_shell_use_unix_line_separator = true
 [vendor/*/*/get.sh]
 shell_variant = posix
 
-# The step sandbox's bats-core test files, the only ones left.
-[docker/step-sandbox/tests/*.bats]
-indent_style = space
-indent_size = 2
-max_line_length = 80
-shell_variant = bats
-binary_next_line = true
-switch_case_indent = true
-
-# kcov's report holds its own helper scripts. shfmt skips this directory.
-[coverage/**]
-ignore = true
-
 # Dockerfiles: 4-space continuation lines and 80 columns. dockerfmt reads
 # indent_size and insert_final_newline from this section.
 [{Dockerfile,*.Dockerfile,Containerfile}]

@@ -239,7 +239,7 @@ _instance::release_holds() {
 _instance::reap_dead() {
   local name dir
   for name in container gate audit check-all scratch-checkout scratch-gate \
-    scratch-audit scratch-check-all mutants coverage reports shared seed-build \
+    scratch-audit scratch-check-all mutants reports shared seed-build \
     seeds image; do
     dir="$(_instance::lock_dir "${name}")/${name}"
     [[ -d "${dir}" ]] || continue

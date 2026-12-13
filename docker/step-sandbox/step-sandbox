@@ -14,7 +14,6 @@
 # the run's cgroup when it makes it (gate-speed-3 R22).
 #
 # Guides: languages/SH
-# Test: tests/scripts/step_sandbox.bats
 
 set -eu
 
@@ -36,7 +35,7 @@ readonly SETUP_WAIT_TENTHS=50
 readonly STORE=/store
 readonly STATE="${WORK}/.step-sandbox"
 readonly KINDS=" plain obj make vendor tree store read-only scorer mutation \
-mutmut coverage helper device display amd64 compare receive seed "
+helper device display amd64 compare receive seed "
 readonly DEFAULT_BOUNDING=',+chown,+dac_override,+fsetid,+fowner,+mknod,+net_raw,+setgid,+setuid,+setfcap,+setpcap,+net_bind_service,+sys_chroot,+kill,+audit_write'
 
 # Prints a refusal and ends with status 125.
