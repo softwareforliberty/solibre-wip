@@ -263,7 +263,7 @@ smoke::open_settings() {
   local deadline=$((SECONDS + SETTINGS_START_SECONDS))
   smoke::click_desktop tile-system-settings || return 1
   smoke::await_apps '^org\.solibre\.system-settings [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    "$(smoke::left "${deadline}")" \
     && smoke::await_title "${SETTINGS_TITLE}" "$(smoke::left "${deadline}")"
 }
 
@@ -687,7 +687,7 @@ step_settings_open() {
   local deadline=$((SECONDS + SETTINGS_START_SECONDS))
   smoke::click_desktop tile-system-settings || return 1
   smoke::await_apps '^org\.solibre\.system-settings [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    "$(smoke::left "${deadline}")" \
     && smoke::desktop_matches settings-light "$(smoke::left "${deadline}")"
 }
 

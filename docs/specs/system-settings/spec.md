@@ -571,13 +571,10 @@ files:
 - Unattended decision: the shell tests (bats) of the plan's entries 5.5 to 5.7 are
   not written or updated, and the commit gate runs none, as the user decided; the
   build and the C++ tests prove the behaviour instead.
-- Unattended decision: the full smoke run took 465 s in the compare run (boot 1
-  238 s, boot 2 218 s, direct 9 s) and 594 s with a failed boot 1, past
-  desktop Q5's 7 minutes, on an instance shared with a running audit; rerun
-  alone on 2026-12-13 after fix round 1 it took 455 s (boot 1 217 s, boot 2
-  231 s, direct 7 s), still past 420 s, and every check passed; the run
-  was not stopped to ask the user, and the rows' seconds are in the build
-  report. Not chosen: dropping rows to fit 7 minutes, which would lose R30's rows.
+- The full smoke run meets desktop Q5's 7 minutes: after the rebase onto
+  master's smoke-test speed-up it took 301 s (boot 1 158 s, boot 2 140 s,
+  direct 3 s) on 2026-12-13, and every check passed. Before that speed-up it
+  took 455 s, past 420 s, and no row was dropped to fit.
 - Unattended decision (fix round 2): on a `SetVariant` error other than
   `kNotPermitted`, R18 has the switch set back to the screen's variant with no
   line, as the code does. Not chosen: a line for every error, which would add
@@ -636,3 +633,4 @@ None.
 | 2026-12-13 | R8, Toolkit API | R8 sends `variant` after a switch to a variant other than the one the app last asked for or was told; `CurrentVariant()` is also the variant last asked for by a successful `SetVariant`; the table lists `Environment`'s `theme` and `SetVariant`'s other errors | review round 1: spec-reviewer 5 and 6, bug-reviewer 1 |
 | 2026-12-13 | Constraints, Assumptions | `StoredVariant::OpenAt` stays in the core, named as the one exception to the config library's public API; the jscpd, `default:` and audit-step decisions of fix round 1 | review round 1: project-docs-reviewer 1, the audit's findings, the user's go-faster choice |
 | 2026-12-13 | R18, Messages, Assumptions | R18 says what the code does on any `SetVariant` error other than `kNotPermitted`: the switch is set back, no line; an Unattended decision records the option not taken | review round 2: spec-reviewer 1 |
+| 2026-12-13 | Assumptions | The smoke-time Unattended decision gives way to a measurement within Q3: 301 s after the rebase onto master's smoke-test speed-up; the System Settings rows wait as master's launch rows now do | rebase onto master 5360ccf5 |
