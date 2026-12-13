@@ -45,7 +45,7 @@ are in it (R3) and the model knows nothing of waiting. From then the
 loop watches the config's descriptor like any other, and its listener
 gives the model each change from elsewhere.
 
-**Rights follow the connection** ([0012](../../adr/0012-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)).
+**Rights follow the connection** ([0014](../../adr/0014-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)).
 `FindApps` gives a `FoundApp` the theme right when its manifest claims it
 and its root is the edition's; `AppState` copies it when the core makes
 that app's connection, and the worker learns it from `start`. The worker

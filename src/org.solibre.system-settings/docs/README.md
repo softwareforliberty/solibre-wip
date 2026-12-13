@@ -22,7 +22,7 @@ Editor.
 
 - [The spec](../../../docs/specs/system-settings/spec.md) says exactly what System
   Settings does, and [the design](../../../docs/specs/system-settings/design.md)
-  how it is built; [the decision record](../../../docs/adr/0012-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)
+  how it is built; [the decision record](../../../docs/adr/0014-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)
   says why the right is claimed in the manifest.
 - [The toolkit's docs](../../org.solibre.toolkit/docs/README.md) cover the
   `Switch` it is built on and the variant calls.

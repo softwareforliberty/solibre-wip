@@ -1,4 +1,4 @@
-# 12. An app's rights are claimed in its manifest and honoured only for built-in bundles
+# 14. An app's rights are claimed in its manifest and honoured only for built-in bundles
 
 Some apps need a power others mustn't have, first System Settings' theme
 right. A manifest claims a right with `rights`, and the display core gives
