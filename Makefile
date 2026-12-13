@@ -1974,7 +1974,7 @@ src=$$1 config=$$2; shift 2; here=$$(pwd); cp -a "$$src/." "$$STORE_BUILD/" && c
     TARGET_LDFLAGS := --ld-path=$(BINUTILS_LD) -Wl,--dynamic-linker=$(LOADER) \
         -static-libgcc -Wl,--enable-new-dtags -Wl,--as-needed
     # The link flags a program of ours gets: the runtime's bundle folder is its
-    # runpath. The toolchain bats file reads them from here.
+    # runpath. Read from here by the tests of the toolchain.
     .PHONY: _print-target-link-flags
     _print-target-link-flags:
 	$(info $(TARGET_LDFLAGS) $(call runpath_flags,$(LIBCXX_BUNDLE)))

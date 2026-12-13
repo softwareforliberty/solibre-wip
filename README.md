@@ -247,7 +247,7 @@ A checkout's build tree is an overlay of a seed tree (a build of `master`'s
 head, made once in the store) over the work volume's `obj/`, so a new checkout
 compiles nothing the store has. The work volume has fixed folders that a run
 empties when it starts and holds until it ends: `obj/`, `scratch/`,
-`mutants/`, `coverage/`, `reports/`, `gate/`, `audit/`, `check-all/` and
+`mutants/`, `reports/`, `gate/`, `audit/`, `check-all/` and
 `cppcheck/`. Two runs that need the same folder, or a container another is
 replacing, print `waiting for <what>: in use by <script> (pid <n>)` and go on
 when the other ends.
