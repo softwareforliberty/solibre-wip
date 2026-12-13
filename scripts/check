@@ -438,9 +438,16 @@ shell_files_listed() {
 
 # Lints the given shell files with ShellCheck, which reads the files each
 # sources (-x), so its result for a file is the full run's (lint-test-caches
-# R15); none passes.
+# R15); none passes. Only a full run lints: a commit or static run says so on
+# stderr instead.
+# Globals:
+#   GATE_MODE
 shell_lint() {
   (($# > 0)) || return 0
+  if [[ "${GATE_MODE}" != all ]]; then
+    printf 'skipped: shell lint (ShellCheck), which only --all runs\n' >&2
+    return 0
+  fi
   dev shellcheck -x "$@"
 }
 
