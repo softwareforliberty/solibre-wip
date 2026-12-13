@@ -1,7 +1,7 @@
 # Glossary
 
 Solibre is an operating system on the Linux kernel, with its own
-filesystem hierarchy, display server, widget toolkit and desktop. These
+filesystem hierarchy, display service, widget toolkit and desktop. These
 are its own terms.
 
 ## Terms
@@ -21,12 +21,42 @@ _Avoid:_ bundle name, app name
 
 **Bundle:**
 A self-contained folder holding one component and its `manifest.kdl`, such
-as `files.app` or a library's `org.solibre.toolkit/0/`.
+as `files.app` or a library's `org.solibre.toolkit/0/`. Its source is
+`src/<kind>/<bundle id>/`, with its tests in that folder's `tests/`.
 _Avoid:_ package
+
+**Kind:**
+What a bundle installs as, the folder of `/system/current/` it installs
+under and of `src/` its source is in: `applications`, `services`,
+`commands`, `libraries` or `fonts`. The kind is never part of a bundle id.
+_Avoid:_ category, type
+
+**Service:**
+A bundle of the kind `services`, whose program runs for the whole session,
+such as the display, the desktop and the config service; the other side of
+a connection to one is its client.
+_Avoid:_ server, daemon
+
+**Internal code:**
+Our own source under `src/internal/`, such as the KDL parser, compiled into
+several of our programs at build time; nothing of it is installed. Its
+folders are named like bundle ids, but aren't bundles: they hold no
+manifest.
+_Avoid:_ private library, shared code
+
+**Public library:**
+A library bundle whose manifest says `visibility="public"`: any bundle or
+app may link it, a promise of a stable ABI.
+
+**Private library:**
+A library bundle whose manifest says `visibility="private"`: only the
+bundles its manifest names as linkers may link it.
+_Avoid:_ internal library
 
 **Manifest:**
 A bundle's `manifest.kdl`; an app's gives its id, name, entry program and
-icon, and any rights it claims.
+icon, and any rights it claims; a library's gives its visibility and, for
+a private library, its linkers.
 
 **Found app:**
 An app whose bundle the core found, with a valid manifest, when it
@@ -90,7 +120,7 @@ undecorated, at a place the desktop gives, above every app's window.
 **Variant:**
 The theme's `light` or `dark` set of colours, which the whole screen is
 drawn in; shown to the user as Dark mode off or on, and kept by the
-display core in the config server.
+display core in the config service.
 _Avoid:_ appearance, mode, theme (for the variant alone)
 
 **Menu bar:**
@@ -263,7 +293,8 @@ parser or decoder, such as `fuzz_parse` or `fuzz_icon`.
 _Avoid:_ fuzzer (for one harness), fuzz target
 
 **Seed corpus:**
-A harness's committed inputs, `tests/<bundle>/fuzz/corpus/<harness>/`,
+A harness's committed inputs, `src/<kind>/<bundle>/tests/fuzz/corpus/<harness>/`
+or, for internal code, `src/internal/<id>/tests/fuzz/corpus/<harness>/`,
 written by hand or by `make update-fuzz-seeds`, never by fuzzing.
 
 **Fuzz corpus:**
