@@ -28,6 +28,7 @@ from pathlib import Path
 
 from tools.inputtrace import library
 from tools.store import entries
+from tools.store import key as keys
 from tools.store.key import (
     unit_object_key,
     unit_record_child_key,
@@ -272,7 +273,25 @@ def find(
     Returns:
         Where the chain ended, the matching record and its object, if any.
     """
-    key = root_key(unit, root, image, env)
+    matched = _walk(store, root_key(unit, root, image, env), values)
+    if matched.record is None:
+        return Found(None, matched.end, None)
+    object_key = _find_object(store, matched.record, key_text)
+    return Found(matched.record, matched.end, object_key)
+
+
+@dataclass(frozen=True)
+class _Walked:
+    """Where a walk of a chain ended: the matching record, its digest, the end key."""
+
+    record: str | None
+    digest: str | None
+    end: str
+
+
+def _walk(store: Path, start: str, values: Values) -> _Walked:
+    """Walk a chain from its start key to the record that matches the tree."""
+    key = start
     while (entry := entries.find(store, UNITS, key)) is not None:
         entries.use(store, key)
         recorded = _read_record(entry)
@@ -284,9 +303,48 @@ def find(
         except library.CannotReadError:
             break
         if current == stored:
-            return Found(key, key, _find_object(store, key, key_text))
+            return _Walked(key, current, key)
         key = unit_record_child_key(key, current)
-    return Found(None, key, None)
+    return _Walked(None, None, key)
+
+
+def inputs_key(
+    store: Path,
+    command: Sequence[str],
+    root: Path,
+    image: str,
+    env: Mapping[str, str],
+    values: Values,
+) -> str:
+    """Return the key of a command's inputs: the same when they are the same.
+
+    The key is the hash of the chain's root key and the digest of what the
+    command read, never the key of a record, which after a trim can stand
+    for another state. When no record matches the tree, the command is
+    preprocessed once under the recorder and recorded.
+
+    Args:
+        store: The store's folder.
+        command: The preprocessing command, compiler first.
+        root: The checkout's root.
+        image: The id of the image the command runs in.
+        env: The environment of the command.
+        values: The cache the inputs' values are read through.
+
+    Returns:
+        The 64-digit key.
+
+    Raises:
+        UnknownInputs: If the command cannot be traced.
+        CannotReadError: If a value it read cannot be read.
+    """
+    start = root_key(UnitCommand(Path("inputs.key"), tuple(command)), root, image, env)
+    matched = _walk(store, start, values)
+    if matched.digest is not None:
+        return keys.inputs_key(start, matched.digest)
+    traced = traced_preprocess(command[0], command[1:], root, env)
+    record(store, matched.end, traced.inputs, values)
+    return keys.inputs_key(start, _digest(input_lines(traced.inputs, values)))
 
 
 @dataclass(frozen=True)

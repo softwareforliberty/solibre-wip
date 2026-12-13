@@ -7,20 +7,11 @@ import stat
 from pathlib import Path
 
 import pytest
+from store.helpers import WRAPPER
 
 from tools.store import entries, main, unit_records
 
 IMAGE = "sha256:" + "1" * 64
-
-_WRAPPER = """#!/bin/sh
-# Logs how the real compiler was run, and fails a traced preprocess on demand.
-[ "$1" = --version ] || echo "$*" >>{log}
-case " $* " in
-  *" -E "*"-o "*) [ -z "$FAIL_TRACED" ] || exit 1 ;;
-  *) ;;
-esac
-exec cc "$@"
-"""
 
 
 class Unit:
@@ -36,7 +27,7 @@ class Unit:
         self.source = self.root / "x.c"
         self.source.write_text("int f(void) { return 1; }\n", encoding="utf-8")
         self.compiler = tmp_path / "wrapper"
-        self.compiler.write_text(_WRAPPER.format(log=self.log), encoding="utf-8")
+        self.compiler.write_text(WRAPPER.format(log=self.log), encoding="utf-8")
         self.compiler.chmod(self.compiler.stat().st_mode | stat.S_IXUSR)
         self.key_file = self.work / "x.key"
         monkeypatch.chdir(tmp_path)

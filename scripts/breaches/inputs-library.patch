@@ -2,14 +2,13 @@ Rule: only the audit and the recorder run the inputs recorder
 Fails with: ==> only the audit and the recorder run the inputs recorder failed (
 Reads: scripts/check-lines.sh
 diff --git a/tools/store/unit_records.py b/tools/store/unit_records.py
-index 97629053..3a17383e 100644
 --- a/tools/store/unit_records.py
 +++ b/tools/store/unit_records.py
-@@ -27,6 +27,7 @@ from dataclasses import dataclass
+@@ -27,6 +27,7 @@ from pathlib import Path
  from pathlib import Path
  
  from tools.inputtrace import library
 +from tools.inputtrace import trace
  from tools.store import entries
+ from tools.store import key as keys
  from tools.store.key import (
-     unit_object_key,

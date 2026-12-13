@@ -240,6 +240,19 @@ def unit_record_child_key(key: str, digest: str) -> str:
     return _digest("unit-record-child", _text(key, digest))
 
 
+def inputs_key(root: str, digest: str) -> str:
+    """Return the key of a command's inputs, for a cache of its results.
+
+    Args:
+        root: The key at the root of the command's chain of unit records.
+        digest: The digest of what the command read, as a record holds it.
+
+    Returns:
+        The 64-digit key, the same exactly when the inputs are.
+    """
+    return _digest("inputs", _text(root, digest))
+
+
 def unit_object_key(record_key: str, texts: Sequence[str]) -> str:
     """Return the key of the record that names the object of a unit record.
 

@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from tools.store import corpora, entries, seeds, trim
+from tools.store import corpora, entries, seeds, trim, unit_records
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
 from tools.store.marks import mark_used
@@ -70,6 +70,8 @@ _TAKE_USAGE = "usage: take --program-key <key> --exe <file>"
 _PLAN_USAGE = "usage: plan --image <id> --root <dir> --keys <file> --builds <file>"
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
+_INPUTS_USAGE = "usage: inputs --image <id> --root <dir> -- <command>"
+_NO_INPUTS_KEY = 3
 _COMPILE_USAGE = (
     "usage: compile --unit <file>.key --deps <file> [--key-text <text>]...\n"
     "       [--image <id> --root <dir>] -- <command>"
@@ -148,6 +150,30 @@ def _compile(store: Path, args: Sequence[str]) -> int:
             root=Path(roots[0]) if roots else None,
         )
     )
+
+
+def _inputs(store: Path, args: Sequence[str]) -> int:
+    parsed = _parse(args)
+    images, roots = parsed.all("--image"), parsed.all("--root")
+    if len(images) != 1 or len(roots) != 1 or not parsed.command:
+        raise StoreError(_INPUTS_USAGE)
+    try:
+        key = unit_records.inputs_key(
+            store,
+            parsed.command,
+            Path(roots[0]),
+            images[0],
+            os.environ,
+            unit_records.Values(),
+        )
+    except unit_records.UnknownInputs as err:
+        print(f"store: no inputs key: {err.reason}", file=sys.stderr)
+        return _NO_INPUTS_KEY
+    except unit_records.CannotReadError as err:
+        print(f"store: no inputs key: {err}", file=sys.stderr)
+        return _NO_INPUTS_KEY
+    print(key)
+    return 0
 
 
 def _read(path: Path) -> bytes:
@@ -534,6 +560,7 @@ def _init(store: Path, args: Sequence[str]) -> int:
 _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "lock": _lock,
     "compile": _compile,
+    "inputs": _inputs,
     "link": _link,
     "plan": _plan,
     "take": _take,
