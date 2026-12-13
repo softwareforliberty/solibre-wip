@@ -733,6 +733,12 @@ Each renders through the CPU renderer into a 256 × 160 pixel image at scale
 | `damage` | a frame, then a second from damage over a canary-filled buffer that the core treats as holding the first frame: every pixel outside the damage keeps its canary value, and inside the damage the result is an offline match for the full redraw (R27, R28) |
 | `scene light`, `scene dark` | the scene with the shipped theme, 1280 × 800, typed text `Hi`, the pointer at the centre, the button in its normal state |
 
+Now: system-settings R29: `scene light` and `scene dark` are replaced by
+`background light` and `background dark`: the screen with no window, the
+pointer at the centre. The card, its text, its field and its button are gone,
+so there is no `scene-boxes.txt`; `make update-references` writes
+`settings-boxes.txt` and `desktop-boxes.txt` for the smoke test.
+
 ### Smoke test
 
 Now: smoke-speed R2 (the config rows run between the kill rows).
@@ -746,6 +752,15 @@ writes from the scene's layout at 1280 × 800 and scale 1, and which the
 gate's `scene light` case checks against that layout. It has a line for
 each box, `<name> <x> <y> <width> <height>`, in screen pixels, `button`
 first, then `field`.
+
+Now: system-settings R30: the steps take no box from `scene-boxes.txt`,
+which is gone. `cursor follows` moves the pointer to (1000, 560) and `relative
+move` matches the background there; `button hover` and `button click` are
+gone, and with them the `scene-dark` reference; `typing` and `keyboard
+hotplug` type into `Two`'s field, which has the focus from the start;
+`settings start`, new, follows `keyboard hotplug`; and `frame time` clicks
+System Settings' switch ten times, then `Two`'s button ten times, where it
+clicked the card's button and the top window's, so `Two` ends focused.
 
 The rows run with the windows that scene-workers' R66 starts (`One` and
 `Two`, and `Solibre` in the second boot), so the references show them.
@@ -1042,3 +1057,4 @@ None.
 | 2026-12-12 | Edition layout | A `Now: system-settings R21` line: the core links the config library statically and needs no library more | system-settings R21, R27 (build batch 5). |
 | 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |
+| 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `background light` and `background dark` replace `scene light` and `scene dark`, `scene-boxes.txt` is gone, and the first boot's steps aim at `Two`'s field, System Settings' switch and the background | system-settings R29, R30, R27 (build batch 6). |

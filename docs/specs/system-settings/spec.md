@@ -564,6 +564,18 @@ files:
 - Unattended decision: the shell tests (bats) of the plan's entries 5.5 to 5.7 are
   not written or updated, and the commit gate runs none, as the user decided; the
   build and the C++ tests prove the behaviour instead.
+- Unattended decision: the full smoke run took 465 s in the compare run (boot 1
+  238 s, boot 2 218 s, direct 9 s) and 594 s with a failed boot 1, past
+  desktop Q5's 7 minutes, on an instance shared with a running audit; the run
+  was not stopped to ask the user, and the rows' seconds are in the build
+  report. Not chosen: dropping rows to fit 7 minutes, which would lose R30's rows.
+- Unattended decision: the mutation and fuzz runs (Q2's harnesses, the Mull
+  subjects) were left unrun at the user's request: the seeds and subjects are
+  written, and the targets they measure are unmeasured.
+- Unattended decision: the smoke test's `scene-boxes.txt`, `smoke::box` and
+  `smoke::middle` are removed with the card, and the version 5 seeds come from
+  `make update-fuzz-seeds`. Not chosen: keeping `scene-boxes.txt` with no step
+  reading it.
 
 ## Open questions
 

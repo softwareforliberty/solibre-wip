@@ -10,9 +10,9 @@ an app sends a tree of boxes and text, never pixels (apart from an image).
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | change the theme and the startup file and see the result |
-| [How-to guides](how-to.md) | add a colour, a role or a font, start an app at boot, make an app open text files, show editable text, set the scale or the keyboard |
-| [Reference](reference.md) | look up the theme file's nodes and roles, the startup file, the settings, the `app` interface, text areas, the text keys and opening documents |
-| [Explanation](explanation.md) | understand why the server draws everything, how the processes fit, why the worker holds a text area's text and why the core opens documents |
+| [How-to guides](how-to.md) | add a colour, a role or a font, start an app at boot, make an app open text files, let an app change the theme, show editable text, set the scale or the keyboard |
+| [Reference](reference.md) | look up the theme file's nodes and roles, the startup file, the settings, the `app` interface, the `switch` node, the theme right and the stored variant, text areas, the text keys and opening documents |
+| [Explanation](explanation.md) | understand why the server draws everything, how the processes fit, why the worker holds a text area's text, why the core opens documents and why it keeps the variant |
 
 ## Also
 
@@ -21,7 +21,8 @@ an app sends a tree of boxes and text, never pixels (apart from an image).
   demo task, [display-core](../../../docs/specs/display-core/spec.md),
   [scene-workers](../../../docs/specs/scene-workers/spec.md) and
   [seat-helper-split](../../../docs/specs/seat-helper-split/spec.md) and
-  [text-editor](../../../docs/specs/text-editor/spec.md) say
+  [text-editor](../../../docs/specs/text-editor/spec.md) and
+  [system-settings](../../../docs/specs/system-settings/spec.md) say
   exactly what each part does.
 - [The toolkit's docs](../../org.solibre.toolkit/docs/README.md) are for
   writing an app, and [the demo's](../../org.solibre.demo/docs/README.md) show

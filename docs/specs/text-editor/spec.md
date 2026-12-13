@@ -591,7 +591,7 @@ says.
 | `save window`, `open window` | each on a fake `documents` folder |
 | `alerts` | Save changes and Not text |
 | `files downloads` | Files' window on a fake `downloads` holding `notes.txt`; writes `files-boxes.txt`'s `notes.txt` row and sidebar `Downloads` too |
-| `desktop scale 2` | as before, with three tiles |
+| `desktop scale 2` | as before, with three tiles. Now: system-settings R29: with four tiles, System Settings' second |
 
 ### Smoke test
 
@@ -748,3 +748,4 @@ None.
 | 2026-12-08 | R25 | Unattended decision: a new file made by linking its temporary stays named by it when the temporary cannot be unlinked, as the file is already made; not chosen: removing the new file, which would lose the text just written | rebuild-2 resource-leak-reviewer 2 |
 | 2026-12-09 | Summary, Scope, R1, Assumptions | `Now: system-settings` lines: `terminal` is task 9, after `system-settings` | system-settings R1, R27. |
 | 2026-12-13 | R31 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Reference cases | A `Now: system-settings R29` line: `desktop scale 2` has four tiles | system-settings R29, R27 (build batch 6). |

@@ -32,6 +32,15 @@ set; `Application::StartedToOpen()` says the app was started to open one, so it
 need not show an empty window first. Files sends the open when a document row
 is activated, with a second click, a double click or Enter.
 
+## Let an app change the theme
+
+Add `rights="theme"` to the `app` node of the manifest of a bundle that ships in
+the edition (the display honours it for no other), then call
+`Application::SetVariant` with `Variant::kLight` or `Variant::kDark`, and
+`Application::OnVariant` to hear every change, including those other apps make.
+The core switches every window and stores the choice. An app without the right
+gets `Error::kNotPermitted`. System Settings is the example.
+
 ## Show text that can be edited
 
 Use a `TextArea` of the toolkit: `SetText` gives it text, `Text()` reads the

@@ -23,9 +23,10 @@ and `missing role`. Only the first is reported.
 
 | Group | Roles |
 | --- | --- |
-| Desktop and card | `desktop.background`, `card.fill`, `card.border`, `card.radius`, `card.padding`, `card.gap` |
+| Desktop and card | `desktop.background`, the screen with no window; the core draws no card (since system-settings), so `card.fill`, `card.border` and `card.radius` colour nothing the display draws, and apps read `card.padding` and `card.gap` for their own spacing |
 | Text and fonts | `text.title`, `text.secondary`, `text.body`, `font.title`, `font.body`, `font.window.title` |
 | Fields | `field.fill`, `field.border`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `field.radius` |
+| Switches | `switch.track`, `switch.track.hover`, `switch.track.pressed`, `switch.track.on`, `switch.track.on.hover`, `switch.track.on.pressed`, `switch.track.disabled`, `switch.track.on.disabled`, `switch.knob`, `switch.knob.disabled` |
 | Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius` |
 | Windows | `window.background`, `window.title.fill`, `window.title.fill.inactive`, `window.title.fill.unresponsive`, `window.title.text`, `window.close.fill`, `window.close.fill.hover`, `window.border`, `window.unresponsive.overlay` |
 | Scrolling and lists | `scroll.indicator`, `scroll.bar.track`, `scroll.bar.thumb`, `scroll.bar.thumb.hover`, `scroll.bar.thumb.pressed`, `scroll.bar.width`, `list.row.fill`, `list.row.placeholder` |
@@ -67,6 +68,28 @@ app: `set-area-text` and `open-document`; from the worker: `area-edited`,
 (set with `set-text-area`), `raise-window` may come from any app for its own
 normal window, and `environment` gains `opening`. Byte offsets and `memfd`
 sizes in these messages are 64-bit, so only memory limits a text.
+
+Version 5 adds the `switch` node and the theme right. A `switch` node (set
+with `set-switch`, which carries `on`, `enabled` and the serial `seen` of the
+latest flip the app has handled) is a 40 by 24 unit track with a knob; the
+worker flips it at once on a click, or on Space when it has the focus, and tells
+the app with `flipped`, which names the flip's serial. Only a connection that
+holds the theme right may send `set-variant`, and only its worker sends `variant`
+to the app; `environment` gains `theme`, true on such a connection.
+
+## The theme right and the stored variant
+
+An app's manifest may say `rights="theme"`, a claim that the core honours only
+for a bundle of the edition (any other value is `invalid rights`); desktop's
+manifest rules otherwise hold. The core keeps the variant, `light` or `dark`, in
+the config server, as the config named `variant` of the app id
+`org.solibre.display`, `/library/settings/editions/<edition>/org.solibre.display/1/variant.kdl`.
+At its start it draws its first frame in the stored variant, waiting at most 1
+second for the config server; a `set-variant` from the app holding the theme right
+switches every worker's theme at once and stores the new variant, and a hand
+edit of the file switches it too. When the config cannot be opened the core
+prints `display-core: cannot keep the variant: <the library's message>` and keeps
+the variant in memory alone.
 
 The core also keeps `core/apps` beside `core/windows`: one line for each running
 app, `<app id> <pid> <state> <focused> <windows>`.

@@ -1057,7 +1057,9 @@ close buttons from
 [Decorations](#decorations). References are taken at 1280 × 800, scale 1.
 The rows from `windows shown` to `worker stuck` run in `dark`, as their
 references show: display-core's `frame time` clicks the card's button an
-even number of times after its `button click`. A row that ends the core
+even number of times after its `button click`. Now: system-settings R30: they
+run in `light`: `frame time` clicks System Settings' switch ten times, an even
+number, and the variant stays `light` until `theme to a stopped app`. A row that ends the core
 or the helper (`windows return`, and display-core's `display restarts` and
 `seat restarts`) starts no sooner than 11 seconds after the running core
 and helper started, so init doesn't count their end as a display failure's
@@ -1082,7 +1084,7 @@ processes as they check the workers' and test clients').
 | `window move` | a press on `One`'s title bar, moves to 300 pixels lower in 10 steps, a release | `window-moved` within 5 seconds; the record gives `One` 300 pixels lower |
 | `worker killed` | `SIGKILL` to `One`'s worker, then at once a click on `Two`'s button | within 2 seconds the kernel log holds `display-core: worker <pid> ended: killed by signal 9` with `One`'s old worker pid; `killed-click` (`Two`'s count 12) within 5 seconds, in `Two`'s frame; within 10 seconds `One` `ok` with a new worker pid and `worker-restored` (its field still `x`) in its frame; the core's pid unchanged |
 | `worker stuck` | `SIGSTOP` to `Two`'s worker, then a click on `Two`'s button, then a click on `One`'s button | within 3 seconds `Two` unresponsive; `stuck-click` (`One`'s count 1) within 5 seconds, in `One`'s frame; within 10 seconds `Two` `ok` with a new worker pid and `stuck-restored` (its count still 12: the click the stuck worker held is lost) in its frame, and no process has the old pid; the core's pid unchanged |
-| `theme to a stopped app` | `SIGSTOP` to `Two`'s test client, then a click on the card's button | `stopped-light` within 10 seconds: both windows and the card in `light` |
+| `theme to a stopped app` | `SIGSTOP` to `Two`'s test client, then a click on the card's button | `stopped-light` within 10 seconds: both windows and the card in `light`. Now: system-settings R30: the click is on System Settings' switch and the row passes on `stopped-dark` (both test clients' windows and System Settings' in `dark`) within 10 seconds; a second click then gives `stopped-light` within 10 seconds |
 | `app killed` | `SIGKILL` to `One`'s test client; then a click on `One`'s close button | `One` unresponsive in the record within 5 seconds; after the click, `One` gone from the record and its worker ended within 5 seconds |
 | `forced close` | a click on `Two`'s close button (its app still stopped); then `SIGCONT` to its test client | `Two` gone from the record within 5 seconds, and its worker ended; then its test client ended within 5 seconds |
 | `windows return` | `SIGKILL` to the core | a new core within 5 seconds; no old worker or test client remains; `scene-light` within 30 seconds |
@@ -1383,3 +1385,4 @@ None.
 | 2026-12-09 | R28, R36, R38, R39, R46, R62, R63, R66, Assumptions, User decisions | `Now: system-settings` lines: the card is removed, the screen behind the windows is `desktop.background`, a key with no window focused goes to no worker, and `start` and `variant` gain the theme right's fields | system-settings R27. |
 | 2026-12-13 | R55, R58 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
+| 2026-12-13 | Smoke test | `Now: system-settings R30` lines: the rows run in `light`, and `theme to a stopped app` clicks System Settings' switch | system-settings R30, R27 (build batch 6). |

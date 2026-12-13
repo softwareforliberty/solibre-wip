@@ -7,13 +7,19 @@
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <optional>
 #include <string>
+#include <variant>
 
 #include "../../org.solibre.display/render/reference.h"
 #include "../../org.solibre.toolkit/loopback_platform.h"
 #include "../../support/check.h"
 #include "../../support/cxx/expect.h"
+#include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "protocol/app.h"
 // jscpd:ignore-end
 
 // The numbers are the window's size in units.
@@ -21,10 +27,14 @@
 namespace {
 
 using solibre::display::Variant;
+using solibre::display::testing::BoxFileLine;
+using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::systemsettings::SettingsWindow;
 using solibre::testing::Expect;
+namespace app = solibre::toolkit::testing::app;
+using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::StageOptions;
 
@@ -60,11 +70,47 @@ void TestTheSettingsWindowInTheDarkThemeMatchesItsReference() {
       MatchesReference("settings-window-dark", SettingsImage(Variant::kDark)));
 }
 
+// Covers: system-settings R30, Smoke test (settings-boxes.txt): the switch's
+// box in the Settings window, in screen pixels at scale 2 from the window's
+// content box, as the smoke test clicks it, is written by name and has a size.
+void TestTheSmokeTestsSettingsBoxIsTheSwitch() {
+  Joined joined(StageOptions{2, false, kBundle, 1280, 720});
+  SettingsWindow window(joined.application, [](const std::string &) {});
+  Expect(window.Show());
+  Expect(joined.Run() == 1);
+  std::uint32_t node = 0;
+  for (const auto &message : joined.loop->Sent()) {
+    if (const auto *add = std::get_if<app::NodeAdd>(&message);
+        add != nullptr && add->kind == app::NodeKind::kSwitch) {
+      node = add->node;
+    }
+  }
+  Expect(node != 0);
+  const auto box =
+      BoxOf(joined.stage.Laid(joined.loop->Mirror().Committed(kWindow)->tree,
+                              {400, 72}),
+            node);
+  const auto placed = solibre::display::RoundOut(
+      {box.x * 2, box.y * 2, box.width * 2, box.height * 2});
+  Expect(placed.width > 0 && placed.height > 0);
+  const std::string wanted =
+      BoxFileLine("switch", placed.x, placed.y, placed.width, placed.height);
+  if (const std::optional<std::string> folder = FolderToWrite()) {
+    std::ofstream(*folder + "/settings-boxes.txt") << wanted;
+    return;
+  }
+  std::ifstream file("tests/smoke/references/settings-boxes.txt");
+  const std::string held((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
+  Expect(held == wanted);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestTheSettingsWindowInTheLightThemeMatchesItsReference();
   TestTheSettingsWindowInTheDarkThemeMatchesItsReference();
+  TestTheSmokeTestsSettingsBoxIsTheSwitch();
   return check_status();
 }

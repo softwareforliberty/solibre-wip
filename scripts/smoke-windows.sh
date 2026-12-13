@@ -30,6 +30,18 @@ readonly WINDOW_CLOSE_X=16
 readonly WINDOW_CLOSE_Y=-14
 readonly WINDOW_BLANK_X=8
 readonly WINDOW_BLANK_Y=100
+# `Two`'s field in the same units: its left, top, width and height.
+readonly WINDOW_FIELD_LEFT=16
+readonly WINDOW_FIELD_TOP=108
+readonly WINDOW_FIELD_WIDTH=288
+readonly WINDOW_FIELD_HEIGHT=36
+# System Settings' window: its title in the record, where a drag leaves its
+# content box in logical units, and the seconds its start, its drag and its
+# record may take (system-settings Smoke test).
+readonly SETTINGS_TITLE="System Settings"
+readonly SETTINGS_PLACE_X=840
+readonly SETTINGS_PLACE_Y=120
+readonly SETTINGS_START_SECONDS="${SETTINGS_START_SECONDS:-30}"
 # The seconds a state may take to show in the record, a stuck worker's window
 # to be marked, a restarted worker's to be back, and a closed window to go.
 readonly WORKER_BACK_SECONDS="${WORKER_BACK_SECONDS:-10}"
@@ -116,6 +128,62 @@ smoke::wpoint() {
     blank) echo "$((x + WINDOW_BLANK_X * factor)) $((y + WINDOW_BLANK_Y * factor))" ;;
     *) return 1 ;;
   esac
+}
+
+#######################################
+# Print the region "x,y,w,h" of a test client's field in the boot's pixels,
+# from the record read last.
+# Globals:
+#   SMOKE_FACTOR
+# Arguments:
+#   The window's title.
+#######################################
+smoke::field_region() {
+  local x y factor="${SMOKE_FACTOR}"
+  x="$(smoke::wfield "$1" 3)"
+  y="$(smoke::wfield "$1" 4)"
+  [[ -n "${x}" && -n "${y}" ]] || return 1
+  echo "$((x + WINDOW_FIELD_LEFT * factor)),$((y + WINDOW_FIELD_TOP * factor)),$((WINDOW_FIELD_WIDTH * factor)),$((WINDOW_FIELD_HEIGHT * factor))"
+}
+
+#######################################
+# Print "x y w h" of System Settings' switch in the boot's pixels: the box of
+# settings-boxes.txt, which holds it at scale 2 from the window's content box,
+# scaled to the boot and offset by the window's place in the record read last.
+# Globals:
+#   SMOKE_FACTOR
+#   SMOKE_REFERENCES
+# Outputs:
+#   The box.
+#######################################
+smoke::settings_box() {
+  local x y w h left top factor="${SMOKE_FACTOR}"
+  read -r x y w h < <(awk '$1 == "switch" { print $2, $3, $4, $5; found = 1 }
+    END { exit !found }' "${SMOKE_REFERENCES}/settings-boxes.txt") || return 1
+  left="$(smoke::wfield "${SETTINGS_TITLE}" 3)"
+  top="$(smoke::wfield "${SETTINGS_TITLE}" 4)"
+  [[ -n "${left}" && -n "${top}" ]] || return 1
+  echo "$((left + x * factor / 2)) $((top + y * factor / 2)) $((w * factor / 2)) $((h * factor / 2))"
+}
+
+#######################################
+# Print "x y" at the middle of System Settings' switch, from the record read
+# last.
+#######################################
+smoke::settings_middle() {
+  local x y w h
+  read -r x y w h < <(smoke::settings_box) || return 1
+  echo "$((x + w / 2)) $((y + h / 2))"
+}
+
+#######################################
+# Click the middle of System Settings' switch once, reading the record first.
+#######################################
+smoke::click_switch() {
+  local x y
+  smoke::windows || return 1
+  read -r x y < <(smoke::settings_middle) || return 1
+  smoke::click_at "${x}" "${y}"
 }
 
 #######################################
@@ -232,10 +300,52 @@ smoke::rest_display() {
   step_line "${line}" 20 && step_has_line rested
 }
 
-# R66: both windows are listed, `Two` on top and focused.
+#######################################
+# Drag System Settings' window by its title bar so that its content box is at
+# (SETTINGS_PLACE_X, SETTINGS_PLACE_Y) logical units, in ten steps, and wait for
+# the record to show it there.
+# Globals:
+#   SETTINGS_PLACE_X
+#   SETTINGS_PLACE_Y
+#   SMOKE_FACTOR
+#######################################
+smoke::place_settings() {
+  local x y left top step factor="${SMOKE_FACTOR}" dx dy
+  smoke::windows || return 1
+  read -r x y < <(smoke::wpoint "${SETTINGS_TITLE}" title) || return 1
+  left="$(smoke::wfield "${SETTINGS_TITLE}" 3)"
+  top="$(smoke::wfield "${SETTINGS_TITLE}" 4)"
+  dx=$((SETTINGS_PLACE_X * factor - left))
+  dy=$((SETTINGS_PLACE_Y * factor - top))
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true || return 1
+  for ((step = 1; step <= MOVE_STEPS; step++)); do
+    smoke::point_at $((x + dx * step / MOVE_STEPS)) \
+      $((y + dy * step / MOVE_STEPS)) || return 1
+    sleep "${MOVE_STEP_GAP}"
+  done
+  qmp::button false || return 1
+  smoke::await_field "${SETTINGS_TITLE}" 3 $((SETTINGS_PLACE_X * factor)) \
+    "${MOVE_RECORD_SECONDS}" \
+    && smoke::await_field "${SETTINGS_TITLE}" 4 $((SETTINGS_PLACE_Y * factor)) \
+      "${MOVE_RECORD_SECONDS}"
+}
+
+# system-settings R23, Smoke test: a click on System Settings' tile starts it,
+# running and focused with one window, within 30 seconds; a drag of its title
+# bar then puts its content box at (840, 120), clear of `One` and `Two`.
+step_settings_start() {
+  smoke::open_settings || return 1
+  smoke::place_settings
+}
+
+# R66: the windows are listed, `Two` on top and focused, System Settings
+# between it and `One`.
 step_windows_shown() {
   smoke::windows || return 1
-  [[ "$(smoke::titles | paste -sd, -)" == One,Two && "$(smoke::wfield Two 7)" == 1 ]]
+  [[ "$(smoke::titles | paste -sd, -)" == "One,${SETTINGS_TITLE},Two" &&
+  "$(smoke::wfield Two 7)" == 1 ]]
 }
 
 #######################################
@@ -374,13 +484,17 @@ step_worker_stuck() {
   [[ "$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")" == "${core}" ]]
 }
 
-# R28: a stopped app's window follows the theme.
+# R28, system-settings Smoke test: a stopped app's window follows the theme. With
+# `Two`'s test client stopped, a click on System Settings' switch makes every
+# window dark, within 10 seconds; a second click makes them light again, within
+# 10 seconds, so the rows that restart the core start in `light`.
 step_theme_to_stopped_app() {
-  local one two x y
+  local one two
   read -r one two < <(smoke::client_pids) || return 1
   step_line "kill -STOP ${two}" || return 1
-  read -r x y < <(smoke::middle button) || return 1
-  smoke::click_at "${x}" "${y}" || return 1
+  smoke::click_switch || return 1
+  smoke::screen_matches stopped-dark 10 || return 1
+  smoke::click_switch || return 1
   smoke::screen_matches stopped-light 10
 }
 
@@ -553,9 +667,12 @@ smoke::helper_killed() {
   after="$(smoke::display_pids)" || return 1
   [[ "${after}" == "${core} ${device} ${process} ${clients} ${workers}" ]] \
     || return 1
-  qmp::move_abs 320 200 "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
+  qmp::move_abs $((SMOKE_CURSOR_AT_X * SMOKE_FACTOR)) \
+    $((SMOKE_CURSOR_AT_Y * SMOKE_FACTOR)) "${SMOKE_SCREEN_W}" \
+    "${SMOKE_SCREEN_H}" || return 1
   smoke::screen_matches cursor-moved 5 \
-    --only "$(smoke::cursor_region 320 200)" || return 1
+    --only "$(smoke::cursor_region "${SMOKE_CURSOR_AT_X}" "${SMOKE_CURSOR_AT_Y}")" \
+    || return 1
   smoke::screen_matches scene-light 10 \
     --only "$((SMOKE_SCREEN_W - 100)),$((SMOKE_SCREEN_H - 100)),100,100" \
     || return 1

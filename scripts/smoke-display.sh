@@ -33,6 +33,10 @@ readonly SMOKE_STEADY_SECONDS="${SMOKE_STEADY_SECONDS:-1}"
 readonly SMOKE_CURSOR_MIN=-1
 readonly SMOKE_CURSOR_W=13
 readonly SMOKE_CURSOR_H=20
+# Where `cursor follows` puts the pointer, at scale 1: over the background,
+# clear of every window of the first boot (system-settings Smoke test).
+readonly SMOKE_CURSOR_AT_X=1000
+readonly SMOKE_CURSOR_AT_Y=560
 # The seconds `keyboard hotplug` waits for the new keyboard to be read, and
 # after the Shift press and after `y`: events of two keyboards are read in no
 # fixed order, and Shift's state can't be seen until `y` lands (0.3 flaked).
@@ -252,25 +256,6 @@ smoke::same_dumps() {
 }
 
 #######################################
-# Print a named box of the scene, "x y w h", in the boot's pixels. The file
-# holds each box at 1280 x 800 and scale 1.
-# Globals:
-#   SMOKE_FACTOR
-#   SMOKE_REFERENCES
-# Arguments:
-#   The box's name (button or field).
-# Returns:
-#   0 when the file has the box.
-#######################################
-smoke::box() {
-  local box
-  box="$(awk -v name="$1" -v factor="${SMOKE_FACTOR}" \
-    '$1 == name { print $2 * factor, $3 * factor, $4 * factor, $5 * factor; found = 1 }
-     END { exit !found }' "${SMOKE_REFERENCES}/scene-boxes.txt")" || return 1
-  echo "${box}"
-}
-
-#######################################
 # Print the region "x,y,w,h" of the cursor's bounds with its hotspot at a
 # pixel of a scale 1 screen.
 # Arguments:
@@ -441,49 +426,26 @@ step_machine_keys_off() {
   step_line "${line}" && step_has_line 'keys 0 0'
 }
 
-#######################################
-# Print the pixel at the middle of the named box, "x y".
-# Arguments:
-#   The box's name.
-#######################################
-smoke::middle() {
-  local x y w h
-  read -r x y w h < <(smoke::box "$1") || return 1
-  echo "$((x + w / 2)) $((y + h / 2))"
-}
-
 # R15, R16: the cursor follows an absolute move.
 step_cursor_follows() {
-  qmp::move_abs 320 200 "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
+  qmp::move_abs $((SMOKE_CURSOR_AT_X * SMOKE_FACTOR)) \
+    $((SMOKE_CURSOR_AT_Y * SMOKE_FACTOR)) "${SMOKE_SCREEN_W}" \
+    "${SMOKE_SCREEN_H}" || return 1
   smoke::screen_matches cursor-moved 5 \
     --region "$(smoke::cursor_region 640 400)" \
-    --region "$(smoke::cursor_region 320 200)"
+    --region "$(smoke::cursor_region "${SMOKE_CURSOR_AT_X}" "${SMOKE_CURSOR_AT_Y}")"
 }
 
 # R15, R39: a relative move with no device reaches the PS/2 mouse, so the
 # cursor leaves where the absolute move put it.
 step_relative_move() {
   qmp::move_rel 200 0 || return 1
-  smoke::screen_matches scene-light 5 --only "$(smoke::cursor_region 320 200)"
+  smoke::screen_matches scene-light 5 \
+    --only "$(smoke::cursor_region "${SMOKE_CURSOR_AT_X}" "${SMOKE_CURSOR_AT_Y}")"
 }
 
-# R21: the button's hover fill.
-step_button_hover() {
-  local x y
-  read -r x y < <(smoke::middle button) || return 1
-  qmp::move_abs "${x}" "${y}" "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" \
-    || return 1
-  smoke::screen_matches button-hover 5 \
-    --region "$(smoke::box button | tr ' ' ,)"
-}
-
-# R22: a click switches to the dark variant.
-step_button_click() {
-  qmp::button true && qmp::button false || return 1
-  smoke::screen_matches scene-dark 10
-}
-
-# R23: typing and BackSpace: `Hi, there!` then BackSpace leaves `Hi, there`.
+# R23: typing and BackSpace: `Hi, there!` then BackSpace leaves `Hi, there` in
+# `Two`'s field, which has the focus from the start.
 step_typing() {
   local key
   qmp::key_state shift true && qmp::key h && qmp::key_state shift false \
@@ -494,7 +456,8 @@ step_typing() {
   qmp::key_state shift true && qmp::key 1 && qmp::key_state shift false \
     || return 1
   qmp::key backspace || return 1
-  smoke::screen_matches typed 5 --region "$(smoke::box field | tr ' ' ,)"
+  smoke::windows || return 1
+  smoke::screen_matches typed 5 --region "$(smoke::field_region Two)"
 }
 
 # R12, R14: a keyboard added while running, read through the helper, and gone
@@ -511,8 +474,9 @@ step_keyboard_hotplug() {
   qmp::key y || return 1
   sleep "${HOTPLUG_ORDER_WAIT}"
   qmp::key_state shift false gpu0 || return 1
+  smoke::windows || return 1
   smoke::screen_matches typed-hotplug 10 \
-    --region "$(smoke::box field | tr ' ' ,)" || return 1
+    --region "$(smoke::field_region Two)" || return 1
   qmp::execute '{"execute":"device_del","arguments":{"id":"kbd2"}}' \
     || return 1
   local line="${PIDOF}; core=\$(pidof_ display-core);"
@@ -663,14 +627,15 @@ smoke::demo_matches() {
   smoke::screen_matches "$1" "$2" "${@:3}" --ignore "${progress}"
 }
 
-# Q3, R31: moves between two points, clicks on the button, then the core's
-# frame times against the boot's limits. The points and the button are the first
-# boot's, scaled by the factor. With the name of a box of the demo's window
-# (demo-boxes.txt) it ends by clicking the middle of that box where it would
-# click the window on top, so the demo ends focused (toolkit-demo R71).
+# Q3, R31, system-settings R34: moves between two points, then clicks ten
+# times on System Settings' switch, so the variant ends `light`, then the core's
+# frame times against the boot's limits. The points are the first boot's, scaled
+# by the factor. Boot 1 ends with ten clicks on `Two`'s button, so `Two` ends
+# focused (R39). With the name of a box of the demo's window (demo-boxes.txt)
+# it quits System Settings by Super+Q instead, then clicks the middle of that
+# box where it would click `Two`, so the demo ends focused (toolkit-demo R71).
 step_frame_time() {
-  local factor="${SMOKE_FACTOR}" x y move click demo_box="${1:-}"
-  read -r x y < <(smoke::middle button) || return 1
+  local factor="${SMOKE_FACTOR}" move demo_box="${1:-}"
   for ((move = 0; move < FRAME_MOVE_PAIRS; move++)); do
     qmp::move_abs $((100 * factor)) $((100 * factor)) \
       "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
@@ -679,17 +644,12 @@ step_frame_time() {
       "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" || return 1
     sleep "${FRAME_MOVE_GAP}"
   done
-  qmp::move_abs "${x}" "${y}" "${SMOKE_SCREEN_W}" "${SMOKE_SCREEN_H}" \
-    || return 1
-  for ((click = 0; click < FRAME_CLICKS; click++)); do
-    qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
-      || return 1
-    sleep "${FRAME_CLICK_GAP}"
-  done
+  smoke::click_switch_times || return 1
   if [[ -n "${demo_box}" ]]; then
+    smoke::quit_settings || return 1
     smoke::click_demo_box "${demo_box}" || return 1
   else
-    smoke::click_top_window_button || return 1
+    smoke::click_window_button Two || return 1
   fi
   sleep "${FRAME_SETTLE}"
   step_line "cat ${DISPLAY_RUNTIME}/core/frame-times" || return 1
@@ -703,52 +663,61 @@ step_frame_time() {
 }
 
 #######################################
-# Toolkit-demo R71: click the middle of the demo's named box ten times, each a
-# press and a release 100 ms apart and 500 ms after the previous click, so the
-# demo ends focused. It reads the window record first.
+# Move to a pixel and click there FRAME_CLICKS times, each a press and a
+# release 100 ms apart and 500 ms after the previous click.
 # Globals:
 #   FRAME_CLICKS
 #   FRAME_CLICK_GAP
 #   FRAME_CLICK_HOLD
 # Arguments:
-#   The box's name.
+#   x and y.
 #######################################
-smoke::click_demo_box() {
-  local x y w h click
-  smoke::windows || return 1
-  read -r x y w h < <(smoke::demo_box "$1") || return 1
-  smoke::point_at $((x + w / 2)) $((y + h / 2)) || return 1
+smoke::click_times_at() {
+  local click
+  smoke::point_at "$1" "$2" || return 1
   for ((click = 0; click < FRAME_CLICKS; click++)); do
     qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
       || return 1
     sleep "${FRAME_CLICK_GAP}"
   done
+}
+
+#######################################
+# Toolkit-demo R71: click the middle of the demo's named box ten times, so the
+# demo ends focused. It reads the window record first.
+# Arguments:
+#   The box's name.
+#######################################
+smoke::click_demo_box() {
+  local x y w h
+  smoke::windows || return 1
+  read -r x y w h < <(smoke::demo_box "$1") || return 1
+  smoke::click_times_at $((x + w / 2)) $((y + h / 2)) || return 1
   smoke::input_done
 }
 
 #######################################
-# R66: click the button of the window on top ten times, each a press and a
-# release 100 ms apart and 500 ms after the previous click, so that window ends
-# focused. It reads the window record first, and does nothing when no window is
-# listed.
-# Globals:
-#   FRAME_CLICKS
-#   FRAME_CLICK_GAP
-#   FRAME_CLICK_HOLD
-#   WINDOWS
+# R66: click the button of the named window ten times, so that window ends
+# focused. It reads the window record first.
+# Arguments:
+#   The window's title.
 #######################################
-smoke::click_top_window_button() {
-  local x y click title
+smoke::click_window_button() {
+  local x y
   smoke::windows || return 1
-  title="$(smoke::titles | tail -n 1)"
-  [[ -n "${title}" ]] || return 0
-  read -r x y < <(smoke::wpoint "${title}" button) || return 1
-  smoke::point_at "${x}" "${y}" || return 1
-  for ((click = 0; click < FRAME_CLICKS; click++)); do
-    qmp::button true && sleep "${FRAME_CLICK_HOLD}" && qmp::button false \
-      || return 1
-    sleep "${FRAME_CLICK_GAP}"
-  done
+  read -r x y < <(smoke::wpoint "$1" button) || return 1
+  smoke::click_times_at "${x}" "${y}"
+}
+
+#######################################
+# System Settings' switch: click its middle ten times, reading the window
+# record first.
+#######################################
+smoke::click_switch_times() {
+  local x y
+  smoke::windows || return 1
+  read -r x y < <(smoke::settings_middle) || return 1
+  smoke::click_times_at "${x}" "${y}"
 }
 
 #######################################
@@ -768,14 +737,16 @@ smoke::await_windows() {
 
 # Q3, R43: the second boot starts at scale 2: wait for the core to have written
 # its frame times and for the startup file's demo to be listed, then measure,
-# clicking the demo's Count button (toolkit-demo R71).
+# starting System Settings from its tile, clicking its switch, quitting it,
+# then clicking the demo's Count button (system-settings R34, toolkit-demo R71).
 step_frame_time_scale2() {
   local line='for try in $(seq 1 120); do'
   line+=" [ -e ${DISPLAY_RUNTIME}/core/frame-times ] && break; sleep 0.5; done;"
   line+=' echo waited'
   step_line "${line}" 70 && step_has_line waited \
     && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" \
-    && smoke::titles | grep -qxF "Toolkit Demo" && step_frame_time count
+    && smoke::titles | grep -qxF "Toolkit Demo" \
+    && smoke::open_settings && step_frame_time count
 }
 
 # Toolkit-demo R71: the demo's window shows, its count at 10 from frame time's
@@ -1094,7 +1065,8 @@ step_worker_frame_times() {
     "${Q4_FULL_P95}"
 }
 
-# R29, desktop Q8: an idle core, and the desktop and its worker, use no CPU.
+# R29, desktop Q8: an idle core, and the desktop and its worker, and System
+# Settings and its worker, use no CPU.
 # The desktop's worker is the display-worker that no window of the record
 # names: the record lists the test clients' workers' windows, and the desktop's
 # bar and dock are not among them.
@@ -1105,13 +1077,20 @@ step_idle_core() {
   line+=" <${DISPLAY_RUNTIME}/core/windows)\";"
   line+=' for p in $(pidof_ display-worker); do'
   line+=' case "$named" in *" $p "*) ;; *) worker=$p;; esac; done;'
+  line+=' settings=$(pidof_ system-settings); sw=;'
+  line+=" while read -r p _ _ _ _ _ _ _ t; do"
+  line+=' [ "$t" = "System Settings" ] && sw=$p;'
+  line+=" done <${DISPLAY_RUNTIME}/core/windows;"
   line+=' sleep 2; ca=$(cpu_ $core); da=$(cpu_ $desktop); wa=$(cpu_ $worker);'
+  line+=' sa=$(cpu_ $settings); xa=$(cpu_ $sw);'
   line+=' sleep 3; cb=$(cpu_ $core); db=$(cpu_ $desktop); wb=$(cpu_ $worker);'
+  line+=' sb=$(cpu_ $settings); xb=$(cpu_ $sw);'
   line+=' echo "idle core $ca | $cb"; echo "idle desktop $da | $db";'
-  line+=' echo "idle worker $wa | $wb"'
+  line+=' echo "idle worker $wa | $wb";'
+  line+=' echo "idle settings $sa | $sb"; echo "idle settings-worker $xa | $xb"'
   step_line "${line}" 15 || return 1
   local who got
-  for who in core desktop worker; do
+  for who in core desktop worker settings settings-worker; do
     got="$(grep -E "^idle ${who} [0-9]+ [0-9]+ \| [0-9]+ [0-9]+\$" \
       <<<"${SESSION_OUT}")"
     [[ "${got#idle "${who}" }" =~ ^([0-9]+\ [0-9]+)\ \|\ ([0-9]+\ [0-9]+)$ ]] \

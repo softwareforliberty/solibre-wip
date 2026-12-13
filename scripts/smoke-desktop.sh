@@ -135,12 +135,16 @@ smoke::await_no_apps() {
 
 #######################################
 # Print "x y w h" of a named box of the desktop, in the pixels of the boot's
-# screen: desktop-boxes.txt holds each at scale 2, which boot 2 is.
+# screen: desktop-boxes.txt holds each at scale 2, which boot 2 is, and boot 1's
+# screen of the same units is half of it.
 # Arguments:
 #   The box's name.
 #######################################
 smoke::desktop_box() {
-  awk -v name="$1" '$1 == name { print $2, $3, $4, $5; found = 1 }
+  awk -v name="$1" -v factor="${SMOKE_FACTOR}" '$1 == name {
+      print int($2 * factor / 2), int($3 * factor / 2),
+        int($4 * factor / 2), int($5 * factor / 2)
+      found = 1 }
     END { exit !found }' "${SMOKE_REFERENCES}/desktop-boxes.txt"
 }
 
@@ -237,6 +241,67 @@ step_desktop_shown() {
   smoke::write_notes || return 1
   smoke::screen_matches desktop-shown "${DESKTOP_SHOWN_SECONDS}" \
     && smoke::apps && [[ -z "${APPS}" ]]
+}
+
+# The stored variant's file in the guest (system-settings Stored variant): the
+# display's config, in the edition's settings, at schema version 1.
+readonly VARIANT_FILE='/library/settings/editions/dev/org.solibre.display/1/variant.kdl'
+# The seconds each of boot 2's settings rows waits for its screen and for the
+# stored variant's file, and the seconds a stopped System Settings is left
+# before the screen is read (system-settings Smoke test).
+readonly SETTINGS_ROW_SECONDS="${SETTINGS_ROW_SECONDS:-5}"
+readonly SETTINGS_HUNG_WAIT="${SETTINGS_HUNG_WAIT:-2}"
+
+#######################################
+# Click System Settings' tile and wait for it to be running and focused with
+# its one window.
+# Globals:
+#   SETTINGS_START_SECONDS
+#   SETTINGS_TITLE
+#######################################
+smoke::open_settings() {
+  local deadline=$((SECONDS + SETTINGS_START_SECONDS))
+  smoke::click_desktop tile-system-settings || return 1
+  smoke::await_apps '^org\.solibre\.system-settings [0-9]+ running 1 1$' \
+    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::await_title "${SETTINGS_TITLE}" "$(smoke::left "${deadline}")"
+}
+
+#######################################
+# Quit System Settings with Super+Q, its window focused: within 5 seconds its
+# window is gone, it has left the apps record and the kernel log has no line of
+# its own failing (as `editor quit` checks Text Editor).
+# Globals:
+#   DESKTOP_ROW_SECONDS
+#   SETTINGS_TITLE
+#######################################
+smoke::quit_settings() {
+  local deadline
+  smoke::super q || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_no_apps '^org\.solibre\.system-settings ' \
+    "$(smoke::left "${deadline}")" \
+    && smoke::await_state "${SETTINGS_TITLE}" gone "$(smoke::left "${deadline}")" \
+    && smoke::no_failure_line system-settings
+}
+
+#######################################
+# Succeed when the stored variant's file holds the variant, waiting up to the
+# seconds.
+# Arguments:
+#   The variant (light or dark) and the seconds.
+#######################################
+smoke::await_variant() {
+  local deadline=$((SECONDS + $2))
+  while :; do
+    step_line "cat ${VARIANT_FILE}; echo variant-end" || return 1
+    if tr '\r' '\n' <<<"${SESSION_OUT}" \
+      | grep -qE "^[[:space:]]*variant \"$1\""; then
+      return 0
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
 }
 
 # R17, R38, R70: a click on the demo's tile starts it, and it is the focused
@@ -613,4 +678,72 @@ step_hung_quit() {
     && smoke::await_state "Toolkit Demo" gone "$(smoke::left "${deadline}")" \
     && smoke::await_gone "${pid}" \
     && smoke::desktop_matches hung-quit "$(smoke::left "${deadline}")"
+}
+
+# system-settings R23, Smoke test: System Settings' tile starts it, the window
+# in the light theme with the switch off, running and focused with 1 window,
+# within 30 seconds.
+step_settings_open() {
+  local deadline=$((SECONDS + SETTINGS_START_SECONDS))
+  smoke::click_desktop tile-system-settings || return 1
+  smoke::await_apps '^org\.solibre\.system-settings [0-9]+ running 1 1$' \
+    "$(smoke::left "${deadline}")" "${DESKTOP_LAUNCH_POLL}" \
+    && smoke::desktop_matches settings-light "$(smoke::left "${deadline}")"
+}
+
+# system-settings R4, R5, Smoke test: a click on the switch makes the whole
+# screen dark, the switch on, within 5 seconds, and the stored variant's file
+# holds `dark` within 5 seconds.
+step_settings_dark() {
+  smoke::click_switch || return 1
+  smoke::desktop_matches settings-dark "${SETTINGS_ROW_SECONDS}" \
+    && smoke::await_variant dark "${SETTINGS_ROW_SECONDS}"
+}
+
+# system-settings R11, R14, Smoke test: with System Settings stopped, a click on
+# the switch flips it in the worker at once and nothing else: 2 seconds later
+# the screen is dark with the switch off. Once it is continued the app answers,
+# the screen is light within 5 seconds and the stored variant's file holds
+# `light` within 5 seconds.
+step_settings_hung() {
+  local pid status=0
+  step_line "${PIDOF}; echo \"settings \$(pidof_ system-settings)\"" \
+    || return 1
+  pid="$(sed -En 's/^settings ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  [[ -n "${pid}" ]] || return 1
+  step_line "kill -STOP ${pid}" || return 1
+  smoke::click_switch || status=1
+  ((status != 0)) || sleep "${SETTINGS_HUNG_WAIT}"
+  ((status != 0)) \
+    || smoke::desktop_matches settings-hung "${SETTINGS_ROW_SECONDS}" \
+    || status=1
+  step_line "kill -CONT ${pid}" || status=1
+  ((status != 0)) || {
+    smoke::desktop_matches settings-light "${SETTINGS_ROW_SECONDS}" \
+      && smoke::await_variant light "${SETTINGS_ROW_SECONDS}"
+  } || status=1
+  return "${status}"
+}
+
+# system-settings R19, Smoke test: Tab then Space reach the switch from the
+# keyboard: the screen is dark with the focus ring on the switch within 5
+# seconds, and the stored variant's file holds `dark` within 5 seconds.
+step_settings_keyboard() {
+  qmp::key tab && qmp::key spc || return 1
+  smoke::desktop_matches settings-dark-focused "${SETTINGS_ROW_SECONDS}" \
+    && smoke::await_variant dark "${SETTINGS_ROW_SECONDS}"
+}
+
+# system-settings R3, Smoke test: a killed core comes back, and init restarts
+# it, with the stored variant: the desktop is shown dark with no window within
+# 30 seconds.
+step_settings_kept() {
+  smoke::rest_display || return 1
+  local line="${PIDOF}; old=\$(pidof_ display-core); kill -9 \$old;"
+  line+=' for try in $(seq 1 10); do sleep 0.5; new=$(pidof_ display-core);'
+  line+=' [ -n "$new" ] && [ "$new" != "$old" ] && break; done;'
+  line+=' echo "pids $old $new"'
+  step_line "${line}" 20 || return 1
+  grep -qE '^pids [0-9]+ [0-9]+$' <<<"${SESSION_OUT}" || return 1
+  smoke::desktop_matches desktop-dark "${DESKTOP_SHOWN_SECONDS}"
 }

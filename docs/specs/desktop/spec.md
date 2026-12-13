@@ -935,11 +935,13 @@ toolkit-demo's Component docs say.
 | `alpha surface` | 128 × 64: an alpha icon over two fills |
 | `about` | both About windows |
 | `files home`, `files empty`, `files error` | Files' window on a fake folder, each drawn twice: as first shown, which is the reference, and after the window has shown another of the three and come back, which is the same below the toolbar (its Back and Forward buttons say where the window has been), so the header row and the list or message are each there once; the home case also writes `files-boxes.txt`, the `documents` row, the `‹` button and the sidebar's `Documents` by name, in screen pixels at scale 2 from the window's content box's corner, as `files browse` clicks them |
-| `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name. Now: text-editor R40: the dock has three tiles, Files, Text Editor and the demo in dock order, and the boxes file names `tile-text-editor` too |
+| `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name. Now: text-editor R40: the dock has three tiles, Files, Text Editor and the demo in dock order, and the boxes file names `tile-text-editor` too. Now: system-settings R29: four tiles, Files, System Settings, Text Editor and the demo, and the boxes file names `tile-system-settings` too |
 
 ### Smoke test
 
 Now: text-editor R41: before boot 2's rows the smoke test writes `notes.txt` in the user's downloads, and after `app about` boot 2 has Text Editor's rows `editor open`, `editor typing`, `editor hung typing`, `editor save` and `editor quit`; every reference showing the dock shows its third tile.
+
+Now: system-settings R30: every reference showing the dock shows its fourth tile, System Settings' second. Boot 1 gains `settings start` after `keyboard hotplug` (a click on its tile, then a drag of its window to (840, 120)), and its `windows shown` lists `One`, `System Settings` and `Two`; boot 2 starts System Settings from its tile in `frame time at scale 2` and quits it by Super+Q, and gains `settings open`, `settings dark`, `settings hung`, `settings keyboard` and `settings kept` after `worker frame times`. Boot 1's tile clicks read `desktop-boxes.txt` at half its scale 2 pixels.
 
 Boot 1's startup file is `desktop`, `test-client "One"`,
 `test-client "Two"`; its rows pass as before, their references retaken,
@@ -1234,3 +1236,4 @@ None.
 | 2026-12-09 | R5, R36, R62, Manifest | `Now: system-settings` lines: a manifest may have `rights="theme"`, the card is gone and the bar and the dock stand over `desktop.background`, and `make run` shows System Settings' tile | system-settings R27. |
 | 2026-12-12 | Edition layout | A `Now: system-settings R21` line: the edition holds System Settings' bundle, its tile the dock's second | system-settings R21, R27 (build batch 5). |
 | 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `desktop scale 2` has four tiles, System Settings' second, and the smoke test starts, drags and quits System Settings | system-settings R29, R30, R27 (build batch 6). |

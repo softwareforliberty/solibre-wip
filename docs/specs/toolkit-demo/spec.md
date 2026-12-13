@@ -628,6 +628,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   before `frame time at scale 2`, its references are taken again with the
   bar and the dock on screen, and `demo frozen` and `demo killed` gain the
   checks Smoke test says.
+  Now: system-settings R34: `frame time at scale 2` starts System Settings,
+  clicks its switch ten times and quits it by Super+Q, then clicks the demo's
+  `Count`; boot 2's `settings` rows follow `worker frame times`.
 
 ## Interfaces
 
@@ -1016,7 +1019,9 @@ As scene-workers', at scale 1 unless the row says.
 
 Boot 2's rows, after `frame time at scale 2`, which now clicks the demo's
 `Count` button where it clicked the window on top, and checks the record's
-title `Demo` where it checked `Solibre`. Boxes come from
+title `Demo` where it checked `Solibre` (Now: system-settings R34: it first
+starts System Settings, clicks its switch ten times and quits it by Super+Q;
+five `settings` rows follow `worker frame times`). Boxes come from
 `tests/smoke/references/demo-boxes.txt`, whose lines are each
 `<name> <x> <y> <width> <height>` in screen pixels, offset by the window's
 place in the record: first `field`, `digits`, `count`, `progress`, `list`
@@ -1261,3 +1266,4 @@ None.
 | 2026-12-08 | R26, R30 | `Now: text-editor` lines: printable text typed with Super or Alt held is not inserted and goes to the app | text-editor rebuild-2 project-docs-reviewer 1 |
 | 2026-12-09 | R26, R36, R63, Scene nodes, Accessibility roles | `Now: system-settings` lines: a focused switch takes Space, there is no card for keys to go to, `make run` shows the desktop with System Settings' tile, and the `switch` node and role | system-settings R27. |
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |

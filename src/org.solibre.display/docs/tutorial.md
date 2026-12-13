@@ -28,6 +28,7 @@ accent shows when the machine boots. A mistake makes the display print one line
 desktop, the menu bar and dock, when it starts, and the dock starts the apps. To
 open an app at boot too, add `app "org.solibre.files"`; the core activates it as
 a click on its tile would. Remove the `desktop` line and the display shows only
-its card.
+its plain background, with no window and no menu bar. To see the dark theme you
+have edited, start System Settings from its tile and turn on `Dark mode`.
 
 Next, the [how-to guides](how-to.md) add a role and a font.

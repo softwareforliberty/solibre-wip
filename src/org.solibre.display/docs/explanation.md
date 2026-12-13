@@ -43,7 +43,17 @@ answer within 5 seconds is marked not responding, in the window's title, and its
 windows go on working. A worker that stops is killed and replaced, and its window
 shows its last frame, dimmed, until the new one draws.
 
+## Why the variant is the core's, and kept
+
+Light and dark are the whole system's, not an app's: the core sends every worker
+the variant, so one switch changes every window at once, even a stopped app's.
+The core, not an app, keeps the choice in the config server so that it is the
+first frame of the next start, and only an app that claims the theme right in its
+manifest, in a bundle of the edition, may change it. The core draws no card of its
+own any more: with System Settings there is a window to change the variant from,
+so the screen with no window is the plain background.
+
 ## What is left to later
 
-The theme is read once at start; a theme change needs a restart. Settings for
-the key repeat and a clipboard come later.
+The theme file is read once at start; a change to its colours needs a restart.
+Settings for the key repeat and a clipboard come later.
