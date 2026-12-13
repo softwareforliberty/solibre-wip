@@ -1,13 +1,21 @@
 """The scope core: which programs a branch's changes reach.
 
 Covers: mutation-scope R1, R2, R3, R4, R5
+Covers: mutation-scope-narrow R1, R4
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from tools.mutationscope import Change, ProgramInputs, Status, changed_programs
+from tools.mutationscope import (
+    Change,
+    Description,
+    ProgramInputs,
+    Status,
+    changed_programs,
+    differing,
+)
 
 A, M, D = Status.ADDED, Status.MODIFIED, Status.DELETED
 
@@ -43,6 +51,7 @@ def reached(
     decoded: Mapping[str, Sequence[str]] | None = None,
     header_lists: Mapping[str, Sequence[str]] | None = None,
     every: Sequence[str] = (),
+    described: Sequence[str] = (),
 ) -> list[str]:
     return changed_programs(
         [Change(status, path) for status, path in changes],
@@ -52,6 +61,7 @@ def reached(
         BUNDLES,
         header_lists,
         every,
+        described,
     )
 
 
@@ -276,7 +286,7 @@ def test_a_change_to_a_decoded_folders_input_is_a_data_file_there() -> None:
 
 def test_each_shared_input_takes_up_every_program() -> None:
     for path in (
-        "Makefile",
+        "scripts/mutation-describe.mk",
         "mull.yml",
         "scripts/mull_score.py",
         "scripts/mutation-steps.sh",
@@ -304,3 +314,84 @@ def test_a_path_given_in_every_takes_up_every_program() -> None:
 def test_names_beside_the_shared_inputs_do_not_take_up_every_program() -> None:
     for path in ("Makefile.bak", "dockerfile", "docker", "vendors/x", "mull.yml.orig"):
         assert reached([(M, path)]) == [], path
+
+
+def test_a_makefile_change_alone_takes_up_no_program() -> None:
+    for status in (A, M, D):
+        assert reached([(status, "Makefile")]) == []
+
+
+def test_the_described_programs_are_changed_in_the_listing_order() -> None:
+    assert reached([], described=["core/test_path"]) == ["core/test_path"]
+    assert reached([], described=["core/test_path", "core/test_time"]) == [
+        "core/test_time",
+        "core/test_path",
+    ]
+    assert reached([(M, "Makefile")], described=["core/test_time"]) == [
+        "core/test_time"
+    ]
+
+
+def test_the_described_programs_join_those_a_change_reaches() -> None:
+    assert reached([(M, PATH)], described=["core/test_time"]) == [
+        "core/test_time",
+        "core/test_path",
+    ]
+
+
+def test_a_described_name_that_is_no_program_is_ignored() -> None:
+    assert reached([], described=["core/test_none"]) == []
+
+
+def described_with(*lines: str) -> Description:
+    return tuple(lines)
+
+
+OWN = described_with("own core/test_path cc -c", "needs core/test_path gen/paths.h")
+
+
+def test_equal_descriptions_differ_in_no_program() -> None:
+    assert differing({"core/test_path": OWN}, {"core/test_path": OWN}) == frozenset()
+
+
+def test_a_changed_own_line_makes_the_program_differ() -> None:
+    new = described_with("own core/test_path cc -O2 -c", OWN[1])
+
+    assert differing({"core/test_path": OWN}, {"core/test_path": new}) == {
+        "core/test_path"
+    }
+
+
+def test_a_changed_made_line_of_a_needed_target_makes_the_program_differ() -> None:
+    old = (*OWN, "made gen/paths.h write a")
+    new = (*OWN, "made gen/paths.h write b")
+
+    assert differing({"core/test_path": old}, {"core/test_path": new}) == {
+        "core/test_path"
+    }
+
+
+def test_only_a_changed_wrote_digest_of_a_needed_target_makes_it_differ() -> None:
+    old = (*OWN, "made gen/paths.h write a", "wrote gen/paths.h /x aa")
+    new = (*OWN, "made gen/paths.h write a", "wrote gen/paths.h /x bb")
+
+    assert differing({"core/test_path": old}, {"core/test_path": new}) == {
+        "core/test_path"
+    }
+
+
+def test_a_target_only_another_program_needs_does_not_make_this_one_differ() -> None:
+    other_old = ("own core/test_time cc", "needs core/test_time gen/other.h")
+    other_new = (*other_old, "made gen/other.h write b")
+    base = {"core/test_path": OWN, "core/test_time": other_old}
+    branch = {"core/test_path": OWN, "core/test_time": other_new}
+
+    assert differing(base, branch) == {"core/test_time"}
+
+
+def test_a_program_new_at_the_branch_differs() -> None:
+    assert differing({}, {"core/test_path": OWN}) == {"core/test_path"}
+
+
+def test_a_program_only_the_base_describes_is_no_changed_program() -> None:
+    assert differing({"core/test_path": OWN}, {}) == frozenset()

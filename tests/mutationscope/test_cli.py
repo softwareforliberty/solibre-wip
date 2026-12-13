@@ -1,6 +1,7 @@
 """The scope tool's command line.
 
 Covers: mutation-scope R2, R3
+Covers: mutation-scope-narrow R1, R2, R3
 """
 
 from __future__ import annotations
@@ -40,6 +41,13 @@ class Setup:
         path = self.gate / f"{unit}.d"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def descriptions(self, base: str, branch: str) -> list[str]:
+        """Write the two description files and return the option's words."""
+        base_file, branch_file = self.root / "base.desc", self.root / "branch.desc"
+        base_file.write_text(base, encoding="utf-8")
+        branch_file.write_text(branch, encoding="utf-8")
+        return ["--descriptions", str(base_file), str(branch_file)]
 
     def run(
         self,
@@ -178,8 +186,101 @@ def test_each_every_option_takes_up_every_program(
 def test_the_shared_inputs_take_up_every_program(
     setup: Setup, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert setup.run(b"M\0Makefile\0") == 0
+    assert setup.run(b"M\0mull.yml\0") == 0
     assert out(capsys) == ["core/test_path", "core/test_time"]
+
+
+DESC = (
+    "program core/test_path\nown core/test_path cc\n"
+    "program core/test_time\nown core/test_time cc\n"
+)
+CHANGED = DESC.replace("own core/test_time cc", "own core/test_time cc -O2")
+COULD_NOT = (
+    "# could not compare the programs' build descriptions: every program taken up"
+)
+
+
+def test_a_makefile_change_takes_up_the_programs_whose_description_differs(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    option = setup.descriptions(DESC, CHANGED)
+
+    assert setup.run(b"M\0Makefile\0", *option) == 0
+    assert out(capsys) == [
+        "core/test_time",
+        "# the Makefile's change reaches 1 of 2 programs",
+    ]
+
+
+def test_a_makefile_change_that_alters_no_description_takes_up_none(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    option = setup.descriptions(DESC, DESC)
+
+    assert setup.run(b"M\0Makefile\0", *option) == 0
+    assert out(capsys) == ["# the Makefile's change reaches 0 of 2 programs"]
+
+
+def test_the_makefile_changes_programs_join_the_other_changes_programs(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    option = setup.descriptions(DESC, CHANGED)
+
+    assert setup.run(f"M\0Makefile\0M\0{SUBJECT_C}\0".encode(), *option) == 0
+    assert out(capsys) == [
+        "core/test_path",
+        "core/test_time",
+        "# the Makefile's change reaches 1 of 2 programs",
+    ]
+
+
+def test_a_makefile_change_with_no_descriptions_takes_up_every_program(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert setup.run(b"M\0Makefile\0") == 0
+    assert out(capsys) == ["core/test_path", "core/test_time", COULD_NOT]
+
+
+@pytest.mark.parametrize("status", ["A", "D"])
+def test_an_added_or_deleted_makefile_takes_up_every_program(
+    setup: Setup, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    option = setup.descriptions(DESC, DESC)
+
+    assert setup.run(f"{status}\0Makefile\0".encode(), *option) == 0
+    assert out(capsys) == ["core/test_path", "core/test_time", COULD_NOT]
+
+
+def test_no_makefile_change_prints_no_scope_line_and_reads_no_description(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    option = setup.descriptions(DESC, CHANGED)
+
+    assert setup.run(f"M\0{SUBJECT_C}\0".encode(), *option) == 0
+    assert out(capsys) == ["core/test_path"]
+    assert setup.run(b"", *option) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_a_malformed_description_exits_2_with_a_message(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    option = setup.descriptions(DESC, DESC + "own core/test_path\n")
+
+    assert setup.run(b"M\0Makefile\0", *option) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "own core/test_path" in captured.err
+
+
+def test_a_missing_description_file_exits_2_with_a_message(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    option = setup.descriptions(DESC, DESC)
+    (setup.root / "base.desc").unlink()
+
+    assert setup.run(b"M\0Makefile\0", *option) == 2
+    assert "base.desc" in capsys.readouterr().err
 
 
 def test_a_header_list_takes_up_the_programs_whose_units_included_the_header(

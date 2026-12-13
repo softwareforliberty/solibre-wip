@@ -2,6 +2,7 @@
 
     python -m tools.mutationscope --inputs <file> --obj <prefix>
         --header-lists <folder> --root <checkout> [--every <path>]...
+        [--descriptions <base file> <branch file>]
 
 Reads the branch changes on stdin, as NUL-separated pairs of a status
 (`A`, `M` or `D`) and a path, and prints the changed programs, one a line.
@@ -15,8 +16,12 @@ Reads the branch changes on stdin, as NUL-separated pairs of a status
 
 `--obj` is the scratch build folder those facts were made in, which becomes
 `build/obj`. `--header-lists` is the gate's test folder, whose units' `.d`
-files list the headers each included. Exits 0, or 2 on a usage or input
-error, with its message on stderr.
+files list the headers each included. `--descriptions` holds the build
+descriptions under the base's `Makefile` and the branch's, which a `Makefile`
+change among the changes is compared by (mutation-scope-narrow R1 to R3).
+After the programs, it prints at most one line starting `# `: R2's, or R3's
+when that change can't be compared. Exits 0, or 2 on a usage or input error,
+with its message on stderr.
 """
 
 from __future__ import annotations
@@ -29,11 +34,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
+from tools.mutationscope.descriptions import parse
+from tools.mutationscope.errors import InputError
 from tools.mutationscope.scope import (
     Change,
     ProgramInputs,
     Status,
     changed_programs,
+    differing,
 )
 
 _ERROR_STATUS = 2
@@ -41,10 +49,10 @@ _WORDS_A_LINE = 3
 _BUILD_TREE = "build/obj"
 _HEADER = re.compile(r"\.(h|hh|hpp|hxx)$")
 _KINDS = frozenset({"program", "source", "include", "generated", "decoded"})
-
-
-class InputError(Exception):
-    """An input the tool can't read."""
+_MAKEFILE = "Makefile"
+_COULD_NOT_COMPARE = (
+    "# could not compare the programs' build descriptions: every program taken up"
+)
 
 
 @dataclass
@@ -92,12 +100,14 @@ def run(argv: Sequence[str] | None = None, stdin: BinaryIO | None = None) -> int
     """
     try:
         args = _parser().parse_args(argv)
-        names = _changed(args, stdin or sys.stdin.buffer)
+        names, note = _changed(args, stdin or sys.stdin.buffer)
     except InputError as error:
         sys.stderr.write(f"mutationscope: {error}\n")
         return _ERROR_STATUS
     for name in names:
         sys.stdout.write(f"{name}\n")
+    if note:
+        sys.stdout.write(f"{note}\n")
     return 0
 
 
@@ -108,22 +118,58 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--header-lists", required=True)
     parser.add_argument("--root", required=True)
     parser.add_argument("--every", action="append", default=[])
+    parser.add_argument("--descriptions", nargs=2, metavar=("BASE", "BRANCH"))
     return parser
 
 
-def _changed(args: argparse.Namespace, stdin: BinaryIO) -> list[str]:
+def _changed(args: argparse.Namespace, stdin: BinaryIO) -> tuple[list[str], str]:
+    """Return the changed programs and the scope line, empty when there is none."""
     root = args.root.rstrip("/")
     normal = _normaliser(root, args.obj.rstrip("/"))
     goal = _read_goal(_read(Path(args.inputs)), normal)
-    return changed_programs(
-        _read_changes(stdin.read(), normal),
-        goal.programs(),
+    programs = goal.programs()
+    changes = _read_changes(stdin.read(), normal)
+    every = [_normaliser(root, "")(path) for path in args.every]
+    described: frozenset[str] | None = frozenset()
+    note = ""
+    makefile = [change for change in changes if change.path == _MAKEFILE]
+    if makefile:
+        described = _described(args.descriptions, makefile)
+        if described is None:
+            every.append(_MAKEFILE)
+            note = _COULD_NOT_COMPARE
+        else:
+            reached = sum(program.name in described for program in programs)
+            note = (
+                f"# the Makefile's change reaches {reached} of {len(programs)} programs"
+            )
+    names = changed_programs(
+        changes,
+        programs,
         goal.generated,
         goal.decoded,
         _bundles(Path(root)),
         _read_header_lists(Path(args.header_lists), _normaliser(root, "")),
-        [_normaliser(root, "")(path) for path in args.every],
+        every,
+        described or (),
     )
+    return names, note
+
+
+def _described(
+    files: list[str] | None, makefile: list[Change]
+) -> frozenset[str] | None:
+    """Return the programs the Makefile's change reaches, or None.
+
+    None says the descriptions can't be compared: there are none, or the
+    Makefile was added or deleted.
+    """
+    if files is None or any(
+        change.status is not Status.MODIFIED for change in makefile
+    ):
+        return None
+    base, branch = (parse(_read(Path(path))) for path in files)
+    return differing(base, branch)
 
 
 def _normaliser(root: str, obj: str) -> Callable[[str], str]:

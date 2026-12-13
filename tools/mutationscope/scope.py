@@ -14,9 +14,9 @@ from enum import Enum
 # list's path is the caller's, so it has one home.
 _EVERY_PATHS = frozenset(
     {
-        "Makefile",
         "mull.yml",
         "scripts/mull_score.py",
+        "scripts/mutation-describe.mk",
         "scripts/mutation-steps.sh",
         "Dockerfile",
     }
@@ -65,6 +65,28 @@ class ProgramInputs:
     includes: tuple[str, ...]
 
 
+# A program's build description (mutation-scope-narrow R1): its `own` and
+# `needs` lines, then the `made` and `wrote` lines of each target it needs, in
+# the order the Makefile's description printed them.
+Description = tuple[str, ...]
+
+
+def differing(
+    base: Mapping[str, Description], branch: Mapping[str, Description]
+) -> frozenset[str]:
+    """Return the programs whose build description the Makefile's change alters.
+
+    Args:
+        base: Each program's description under the base's `Makefile`.
+        branch: Each program's description under the branch's.
+
+    Returns:
+        The programs of `branch` whose description `base` lacks or holds
+        otherwise.
+    """
+    return frozenset(name for name, lines in branch.items() if base.get(name) != lines)
+
+
 def changed_programs(
     changes: Iterable[Change],
     programs: Sequence[ProgramInputs],
@@ -73,6 +95,7 @@ def changed_programs(
     bundles: Collection[str],
     header_lists: Mapping[str, Collection[str]] | None,
     every: Collection[str],
+    described: Collection[str] = (),
 ) -> list[str]:
     """Return the names of the programs a branch's changes reach.
 
@@ -88,6 +111,8 @@ def changed_programs(
             unit (`<kind>.objs/<source without extension>`), or `None`
             when there are none.
         every: Paths a change to which takes up every program.
+        described: The programs a `Makefile` change reaches, which are
+            changed whatever else the branch changed.
 
     Returns:
         The names of the changed programs, in the programs' order.
@@ -98,7 +123,8 @@ def changed_programs(
     return [
         program.name
         for program in programs
-        if any(_reaches(change, program, bundles, header_lists) for change in reaching)
+        if program.name in described
+        or any(_reaches(change, program, bundles, header_lists) for change in reaching)
     ]
 
 
