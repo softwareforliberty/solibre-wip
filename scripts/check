@@ -3,7 +3,9 @@
 # Run every pre-commit check: formatting (C by clang-format, to .clang-format),
 # lint and static analysis for the shell scripts, the C sources, the Python
 # generator, the Makefile, the Dockerfile and the YAML and TOML tool configs,
-# then the architecture's boundary rules and the tests.
+# then the architecture's boundary rules and the tests, and four quick checks
+# the audit used to run alone: duplication (jscpd), complexity of the C and of
+# the Python (lizard) and dead Python code (vulture).
 #
 # The tools run as steps in the checkout's instance, which this script opens
 # before its first step (open_run): it builds the image of the Dockerfile
@@ -1161,6 +1163,14 @@ boundary_rules() {
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only the scope tool package is its entry point' \
     scripts/check-lines.sh scope-entry "${scope_entry_files[@]}"
+  # mutation-scope-narrow: only the audit runs the description file (the scope
+  # tool and its tests name its path). The gate's own file spells the name.
+  mapfile -t describe_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' \
+    ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
+    ':!scripts/mutation-describe.mk' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' \
+    ':!*.pam')
+  host_check 'only the audit runs scripts/mutation-describe.mk' \
+    scripts/check-lines.sh mutation-describe-entry "${describe_files[@]}"
   # smoke-speed: only scripts/smoke-comparer.sh runs a compare step and names
   # its own functions. The gate's own file spells them to find them.
   mapfile -t comparer_files < <(files 'scripts/smoke-*.sh' ':!scripts/breaches/*')
@@ -1368,6 +1378,12 @@ main() {
     'src/org.solibre.init/sys/console.c')
 
   background 'secrets' secrets_scan
+  # The audit's quick checks, run here in every mode so a failure shows at the
+  # commit (mutation-scope-narrow R9).
+  background 'duplication' dev jscpd .
+  background 'c complexity' dev lizard -l cpp -C 10 -L 60 -w src
+  background 'python complexity' dev lizard -l python -C 10 -L 60 -w tools
+  background 'python dead code' dev "${VENV}/vulture"
   check 'dockerfile build checks' build_check
   check 'dockerfile format' dev dockerfmt --check "${dockerfiles[@]}"
   check 'dockerfile lint' dev hadolint "${dockerfiles[@]}"

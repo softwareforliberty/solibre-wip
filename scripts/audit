@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
-# the git history, duplication, complexity, dead Python code and mutation
-# testing of the C test programs the branch changed, which scripts/mutation
-# mutates all of. It runs no vulnerability (CVE) check: their verdict changes
+# the git history and mutation testing of the C test programs the branch
+# changed, which scripts/mutation mutates all of. Its gate step runs
+# scripts/check --all, which includes duplication, complexity and dead Python
+# code. It runs no vulnerability (CVE) check: their verdict changes
 # without any change to the code, so scripts/scan-dev-image runs them on
 # request, as when a package is imported.
 #
@@ -745,10 +746,6 @@ audit_checks() {
   check 'amd64 image' build_amd64_image
   check 'make targets' make_targets
   check 'secrets in history' dev gitleaks git --redact --no-banner .
-  check 'duplication' dev jscpd .
-  check 'c complexity' dev lizard -l cpp -C 10 -L 60 -w src
-  check 'python complexity' dev lizard -l python -C 10 -L 60 -w tools
-  check 'python dead code' dev "${VENV}/vulture"
   check 'c mutation tests' c_mutation_tests changed_programs
   check 'udev tests as display' udev_tests_as_display
   check 'device folder tests' device_folder_tests

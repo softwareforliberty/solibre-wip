@@ -26,7 +26,7 @@
 #            cpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|
 #            mutation-steps-home|mutation-steps-entry|scope-core-pure|
 #            scope-entry|pass-library-entry|native-prefix-in-checkout|
-#            compare-step|comparer-entry|kmsg-scan
+#            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -58,7 +58,7 @@ USAGE+='step-log-file|time-line-format|step-log-entry|'
 USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
 USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry|'
 USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
-USAGE+='comparer-entry|kmsg-scan'
+USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -399,6 +399,9 @@ rule_regex() {
     # Outside the scope tool, code names only its package (mutation-scope
     # design, boundary rules).
     scope-entry) printf 'tools[./]mutationscope[./][A-Za-z_]' ;;
+    # Only the audit runs the description file, and the scope tool names its
+    # path (mutation-scope-narrow R4).
+    mutation-describe-entry) printf 'mutation-describe[.]mk' ;;
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
     # Only scripts/mutation-steps.sh assigns the check's settings and step
@@ -752,6 +755,15 @@ rule_allowed() {
       case "$2" in
         tools/mutationscope/* | */tools/mutationscope/* | \
           tests/mutationscope/* | */tests/mutationscope/*) printf '.' ;;
+        *) printf '%s' "${COMMENT_LINE}" ;;
+      esac
+      ;;
+    # The audit's own file, the scope tool and its tests, and every comment.
+    mutation-describe-entry)
+      case "$2" in
+        scripts/audit | */scripts/audit | tools/mutationscope/* | \
+          */tools/mutationscope/* | tests/mutationscope/* | \
+          */tests/mutationscope/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;

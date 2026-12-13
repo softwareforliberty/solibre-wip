@@ -160,8 +160,11 @@ copies and the gate's, just before removing each. In a main checkout it
 removes nothing.
 
 `scripts/check --all` runs every check on every file, as the audit does, though
-the audit's C mutation takes up only the programs the branch changed, and
-`scripts/check --static` runs every check but no unit test. A changed file is
+the audit's C mutation takes up only the programs the branch changed. Every
+run of `scripts/check`, the commit's too, runs four quick checks over the whole
+tree: `duplication`, `c complexity`, `python complexity` and `python dead
+code`, which the audit gets from its gate step. `scripts/check --static` runs
+every check but no unit test. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.
 
 `scripts/check --only <name>` runs only the
