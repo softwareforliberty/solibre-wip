@@ -101,6 +101,7 @@ checkouts at once use the result.
 
 Acceptance for R1 to R4: `tests/scripts/checkout_suffix.bats` shows each
 case.
+Now: mutation-scope R36.
 
 ### Names
 
@@ -223,6 +224,7 @@ Acceptance for R20 to R23: `qemu_boot.bats` with a stubbed
 `qemu-system-x86_64` shows `-name <text>` only with `--title`, and the
 usage error; `make -n run`, `make -n run-direct` and `make -n stop` show
 the absolute paths, the title and the pattern.
+Now: mutation-scope R36.
 
 ### Job count
 
@@ -237,6 +239,7 @@ the absolute paths, the title and the pattern.
 Acceptance for R24 and R25: `make_jobs.bats` shows `-j4` with `JOBS=4`
 and `nproc` without it; stubbed-docker runs of the gate and the audit
 show `-j4` with `JOBS=4`.
+Now: mutation-scope R36.
 
 ### Docs
 
@@ -353,4 +356,4 @@ None.
 | 2026-11-14 | R20, R21, R22, R23 | The paths are quoted words; `-name` is `guest=<text>` with doubled commas, and the disk's commas are doubled in `-drive` and in `make stop`'s pattern. | bug-reviewer 2 and 3, security-reviewer 3 (rebuild-1): a folder with a space or a comma broke `make run`. |
 | 2026-11-15 | R18, R21 | R18 also covers a helper failure for a listed folder that exists; R21 doubles the commas of the variable store's and the firmware code's paths in `-drive` as well as the disk's. | spec-reviewer 2 and 4, bug-reviewer 1 (rebuild-2): `make run` still broke on a comma in the path, through the variable store. |
 | 2026-12-05 | R5, R6, R15, R16, R17 | R5's suffix-free names in the main checkout and R6's names with S are replaced by two-instances R2 and R42; R15 and R16 by R30; R17's orphaned volumes and images by R31; its out-of-scope line keeping `scripts/checkout-id.sh` and its test folders unchanged by R44 (its Assumption's `<hash6>` still hashes the path as `checkout-suffix.sh` does). | two-instances R43. |
-| 2026-12-13 | R6 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R1–R4, R6, R20–R25 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |

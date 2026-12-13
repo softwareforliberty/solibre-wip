@@ -408,8 +408,9 @@ Each is measured once, at the finish, on the M4, warm, after a passing
 - The store is only added to, and this task adds nothing to it (ADR
   0006). Steps stay in the checkout's instance, sandboxed per step (ADR
   0007).
-- Vendor sources stay unmodified, nothing under `src/` changes, and the
-  vibes plugin isn't changed.
+- Vendor sources stay unmodified, nothing under `src/` changes but
+  comments that name a removed bats file (R39), and the vibes plugin
+  isn't changed.
 
 ## Assumptions
 
@@ -514,3 +515,4 @@ steps.)
 | 2026-12-12 | Scope, R18, R24, R26, R27, Assumptions | The image change, the unused step kinds and `coverage/` folder, `tools.bats`' kcov case and the kcov comments move to a later task (follow-ups 9 and 3); R24's and R26's acceptance narrow to the audit and `pyproject.toml`; R18 and R27 back to before the previous row | The user's decision to move the dev image change out of this task |
 | 2026-12-12 | Summary, Scope, R28 to R35, Q3, Interfaces, Assumptions | Bats files run only for infrastructure changes: the commit run by its changed files, `--all` and the audit's gate step by the branch changes; content bats files by their own content; every bats file with no base or on `master` | The user's decision to fold in follow-up 10: "I don't want any vibe to ever run that bats shit ever again unless we are doing specifically infra work" |
 | 2026-12-13 | Summary, Scope, R28 to R35 (removed), R36 to R40, Q3 (removed), Interfaces, Constraints, Assumptions, R5, Q1 | Every bats test outside `docker/` and what runs them go: the gate's `shell tests` and `sandbox`, the audit's `build outputs` and `amd64 tools`, `scripts/test-one`'s bats forms; R37 records what they verified; R38 keeps every line rule's breach biting; R5's and Q1's examples no longer name bats files | The user's explicit decision: bats tests the shell scripts, not the OS ("nuke that shit"); asked, they chose all bats |
+| 2026-12-13 | Constraints | Comments under `src/` that name a removed bats file may change (R39) | rebuild review: R39 and the constraint disagreed |
