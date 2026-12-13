@@ -597,6 +597,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     NATIVE_UNICODE_INCLUDES = -isystem $(CURDIR)/$(LIBUNIBREAK_SRC)/src \
         -isystem $(CURDIR)/$(SHEENBIDI_SRC)/Headers
     NATIVE_UNICODE_LIBS = $(LIBUNIBREAK_NATIVE_LIB) $(SHEENBIDI_NATIVE_LIB)
+    NATIVE_UNICODE_PINS = $(call pin_of,$(LIBUNIBREAK_SRC)) $(call pin_of,$(SHEENBIDI_SRC))
     CXX_DEPS_unicode = $(call stamped,libunibreak-native) $(call stamped,sheenbidi-native)
     NATIVE_TEXT_LIBS = -L$(FREETYPE_NATIVE_PREFIX)/lib -L$(HARFBUZZ_NATIVE_PREFIX)/lib \
         -lfreetype -lharfbuzz -Wl,-rpath,$(FREETYPE_NATIVE_PREFIX)/lib \
@@ -2982,12 +2983,13 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -fno-sanitize-recover=undefined -Isrc/$(SERVICE_KIT_BUNDLE)
 
     # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
-    # harness>,<headers it follows>
+    # harness>,<headers it follows>,<pin files of the vendor libraries it links>
     define fuzz_program
     # The sources are units of the harness's own folder, whose include folders
     # they take; the archives among them are linked as they are.
     $(1)_UNITS := $$(patsubst %.cc,$(FUZZ_OBJ)/$(1).objs/%.key,$$(filter %.cc,$(2)))
     $(1)_ARCHIVES := $$(filter-out %.cc,$(2))
+    $(1)_PINS := $(6)
 
     $(FUZZ_OBJ)/$(1).objs/%.key: %.cc $(5) $(NATIVE_CXX_DEPS)
 	$$(unit_compile) $(TEST_CXX) $(FUZZ_FLAGS) $(3) -c -o $$(@:.key=.o) $$<
@@ -3077,7 +3079,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
         $(wildcard src/$(DISPLAY_BUNDLE)/display-worker/core/*.h) \
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
-        $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode)))
+        $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode),$$(NATIVE_UNICODE_PINS)))
 
     # A text area in the worker's core (text-editor Q2): up to 64 KiB of text,
     # then keys, pointer events and scrolls, over the real libunibreak and
@@ -3098,7 +3100,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         src/$(DISPLAY_BUNDLE)/shared/*.h tests/$(DISPLAY_BUNDLE)/drawing/*.h \
         tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
         src/$(DISPLAY_BUNDLE)/display-worker/sys/unicode.h \
-        $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode)))
+        $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode),\
+        $$(NATIVE_UNICODE_PINS)))
 
     # A file Text Editor reads (text-editor Q2): up to 64 KiB through the
     # core's reader and writer.
@@ -3141,9 +3144,11 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     .PHONY: _fuzz-programs _print-fuzz-harnesses
     _fuzz-programs: $(addprefix _fuzz-built-,$(FUZZ_HARNESSES))
 
-    # One line a harness: <harness> <program> <key file> <seed corpus folder>.
+    # One line a harness: <harness> <program> <key file> <seed corpus folder>
+    # <header list>... [-- <pin file>...]: a header list for each unit, as the
+    # compile writes it beside the unit's key file.
     _print-fuzz-harnesses:
-	@$(foreach harness,$(FUZZ_HARNESSES),echo '$(harness) $(FUZZ_OBJ)/$(harness) $(call stamped,fuzz-$(harness)).key $($(harness)_SEEDS)';)
+	@$(foreach harness,$(FUZZ_HARNESSES),echo '$(harness) $(FUZZ_OBJ)/$(harness) $(call stamped,fuzz-$(harness)).key $($(harness)_SEEDS) $(patsubst %.key,%.d,$($(harness)_UNITS))$(if $($(harness)_PINS), -- $($(harness)_PINS))';)
 
     # ── text-area-speed (text-editor Q3) ──────────────────────────────────────
     # A native program, optimised and unsanitised, that times a text area over

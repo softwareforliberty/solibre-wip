@@ -6,7 +6,7 @@ the environment, the clock, a file or a process.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
@@ -93,19 +93,130 @@ def iso_week(day: date) -> str:
     return f"{year}-W{week:02d}"
 
 
-def pass_texts(build_key: str, seed_names: Iterable[str], week: str) -> list[str]:
-    """Return the texts of a harness's pass key, besides its seeds' bytes.
+class HeaderListError(FuzzCheckError):
+    """A header list that is not in the compiler's dependency format."""
+
+
+def _words(line: str) -> list[str]:
+    """Split a make rule's line into words, undoing the compiler's escapes."""
+    words: list[str] = []
+    word = ""
+    at = 0
+    while at < len(line):
+        pair = line[at : at + 2]
+        if line[at] in " \t":
+            if word:
+                words.append(word)
+            word = ""
+            at += 1
+        elif pair in ("\\ ", "\\#"):
+            word += pair[1]
+            at += 2
+        elif pair == "$$":
+            word += "$"
+            at += 2
+        else:
+            word += line[at]
+            at += 1
+    return [*words, word] if word else words
+
+
+def _prerequisites(text: str) -> list[str]:
+    """Return every prerequisite of every rule in a header list's text."""
+    found: list[str] = []
+    rules = 0
+    for line in text.replace("\\\n", " ").splitlines():
+        words = _words(line)
+        if not words:
+            continue
+        colon = next((i for i, word in enumerate(words) if word.endswith(":")), None)
+        if colon is None:
+            raise HeaderListError(f"not a make rule: '{line}'")
+        rules += 1
+        found += words[colon + 1 :]
+    if rules == 0:
+        raise HeaderListError("a header list with no rule")
+    return found
+
+
+def _within(path: str, root: tuple[str, ...]) -> str | None:
+    """Return a path relative to the root, or None when it lies outside it."""
+    absolute = path.startswith("/")
+    parts: list[str] = []
+    for part in path.split("/"):
+        if part in ("", "."):
+            continue
+        if part != "..":
+            parts.append(part)
+        elif parts:
+            parts.pop()
+        elif not absolute:
+            return None
+    if absolute:
+        if tuple(parts[: len(root)]) != root:
+            return None
+        parts = parts[len(root) :]
+    return "/".join(parts) or None
+
+
+def source_paths(header_lists: Sequence[str], root: str) -> list[str]:
+    """Return the checkout files the header lists name.
 
     Args:
-        build_key: The key of the harness's program in the store.
+        header_lists: The texts of the header lists, in the compiler's
+            dependency format: make rules, with backslash-newline
+            continuations, a backslash before a space and `$$` for a dollar.
+        root: The checkout's folder, an absolute path.
+
+    Returns:
+        Each file under the root that any rule names, by its path relative
+        to the root with `.` and `..` resolved, without repeats, sorted.
+
+    Raises:
+        HeaderListError: If a text holds no rule.
+    """
+    root_parts = tuple(part for part in root.split("/") if part)
+    paths = {
+        relative
+        for text in header_lists
+        for path in _prerequisites(text)
+        if (relative := _within(path, root_parts)) is not None
+    }
+    return sorted(paths)
+
+
+def source_texts(paths: Iterable[str], pins: Iterable[str]) -> list[str]:
+    """Return the texts of a pass key that stands for the harness's sources.
+
+    Args:
+        paths: The source files, relative to the checkout.
+        pins: The pin files of the libraries it links.
+
+    Returns:
+        A text for each source, then one for each pin file.
+    """
+    return [*(f"source {path}" for path in paths), *(f"pin {pin}" for pin in pins)]
+
+
+def build_texts(build_key: str) -> list[str]:
+    """Return the text of a pass key that stands for the harness's build."""
+    return [f"build {build_key}"]
+
+
+def pass_texts(basis: Sequence[str], seed_names: Iterable[str], week: str) -> list[str]:
+    """Return the texts of a harness's pass key, besides its files' bytes.
+
+    Args:
+        basis: What the key stands on: `source_texts` or `build_texts`.
         seed_names: The names of the files of its seed corpus.
         week: The ISO week, from iso_week.
 
     Returns:
-        One text for each part of the key, the seed names in sorted order.
+        The basis, then a text for the options and one for the week, then
+        one for each seed name in sorted order.
     """
     return [
-        f"build {build_key}",
+        *basis,
         f"options {' '.join(RUN_OPTIONS)}",
         f"week {week}",
         *(f"seed {name}" for name in sorted(seed_names)),

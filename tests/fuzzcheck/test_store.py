@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from tools.fuzzcheck.check import Harness, Merge
-from tools.fuzzcheck.core import RUN_OPTIONS, pass_texts
+from tools.fuzzcheck.core import RUN_OPTIONS, build_texts, pass_texts, source_texts
 from tools.fuzzcheck.store import Store, StoreToolError
 
 # A stand-in for libFuzzer's merge: copies the files of each folder after
@@ -34,6 +34,26 @@ for other in args[at + 2 :]:
 """
 
 
+_PIN_NAME = "vendor/v/get.sh"
+_SOURCES = {
+    "src/a.cc": "int a;\n",
+    "src/a.h": "// a\n",
+    _PIN_NAME: "pin one\n",
+}
+_HEADER_LIST = "build/unit.d"
+_PIN = _PIN_NAME
+_HEADER_TEXT = (
+    "build/unit.o: src/a.cc src/a.h /usr/include/outside.h\nsrc/a.cc:\nsrc/a.h:\n"
+)
+
+
+@pytest.fixture(autouse=True)
+def in_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run each test in a checkout, the folder the header lists are read from."""
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2]))
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> Store:
     (tmp_path / "scratch").mkdir()
@@ -50,7 +70,21 @@ def make_harness(tmp_path: Path, build_key: str = "build-1", **seeds: str) -> Ha
     program = tmp_path / "fuzz_a"
     program.write_text(_FAKE_FUZZER.format(python=sys.executable), encoding="utf-8")
     program.chmod(program.stat().st_mode | stat.S_IXUSR)
-    return Harness(name="fuzz_a", program=program, key_file=key_file, seeds=seed_folder)
+    for name, text in _SOURCES.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    header_list = tmp_path / _HEADER_LIST
+    header_list.parent.mkdir(exist_ok=True)
+    header_list.write_text(_HEADER_TEXT, encoding="utf-8")
+    return Harness(
+        name="fuzz_a",
+        program=program,
+        key_file=key_file,
+        seeds=seed_folder,
+        header_lists=(Path(_HEADER_LIST),),
+        pins=(Path(_PIN),),
+    )
 
 
 def inputs_folder(tmp_path: Path, **files: str) -> Path:
@@ -73,7 +107,7 @@ def test_the_pass_key_is_the_same_for_the_same_inputs(
 
 # Covers: fuzz-memory R2
 @pytest.mark.subprocess
-@pytest.mark.parametrize("change", ["build", "week", "seed bytes", "seed name"])
+@pytest.mark.parametrize("change", ["week", "seed bytes", "seed name"])
 def test_each_part_of_the_pass_key_changes_it(
     store: Store, tmp_path: Path, change: str
 ) -> None:
@@ -81,9 +115,7 @@ def test_each_part_of_the_pass_key_changes_it(
     before = store.pass_key(harness, "2026-W49")
     week = "2026-W49"
 
-    if change == "build":
-        harness.key_file.write_text("build-2\n", encoding="utf-8")
-    elif change == "week":
+    if change == "week":
         week = "2026-W50"
     elif change == "seed bytes":
         (harness.seeds / "a").write_text("changed", encoding="utf-8")
@@ -191,7 +223,119 @@ def store_arguments(tmp_path: Path, *words: str) -> list[str]:
     return ["--store", str(tmp_path / "store"), *words]
 
 
-# Covers: fuzz-memory R2
+def _build_fallback(tmp_path: Path, harness: Harness) -> list[str]:
+    """The arguments of the key asked with the build key in place of sources."""
+    expected = ["records", "key"]
+    for text in pass_texts(build_texts("build-1"), ["a"], "2026-W49"):
+        expected += ["--text", text]
+    expected += ["--file", str(harness.seeds / "a")]
+    return store_arguments(tmp_path, *expected)
+
+
+def _break(tmp_path: Path, case: str) -> None:
+    if case == "missing header list":
+        (tmp_path / _HEADER_LIST).unlink()
+    elif case == "header list not UTF-8":
+        (tmp_path / _HEADER_LIST).write_bytes(b"\xff\xfe: x\n")
+    elif case == "header list with no rule":
+        (tmp_path / _HEADER_LIST).write_text("nothing here\n", encoding="utf-8")
+    elif case == "source gone":
+        (tmp_path / "src/a.h").unlink()
+    else:
+        (tmp_path / _PIN).unlink()
+
+
+# Covers: fuzz-explore R4
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing header list",
+        "header list not UTF-8",
+        "header list with no rule",
+        "source gone",
+        "pin gone",
+    ],
+)
+def test_a_header_list_or_file_that_cannot_be_used_gives_the_build_key(
+    tmp_path: Path, case: str
+) -> None:
+    command = FakeStoreCommand(stdout="k\n")
+    harness = make_harness(tmp_path, a="1")
+    _break(tmp_path, case)
+
+    faked(tmp_path, command).pass_key(harness, "2026-W49")
+
+    assert command.calls == [_build_fallback(tmp_path, harness)]
+
+
+# Covers: fuzz-explore R1, R3
+@pytest.mark.subprocess
+def test_the_same_sources_give_the_same_key_in_two_checkouts(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys = []
+    for name in ("one", "two"):
+        folder = tmp_path / name
+        folder.mkdir()
+        monkeypatch.chdir(folder)
+        keys.append(store.pass_key(make_harness(folder, a="1"), "2026-W49"))
+
+    assert keys[0] == keys[1]
+
+
+# Covers: fuzz-explore R1, R2
+@pytest.mark.subprocess
+@pytest.mark.parametrize(
+    "change", ["source", "other source", "pin", "added unit", "seed", "outside"]
+)
+def test_the_pass_key_follows_the_sources_pins_and_seeds_only(
+    store: Store, tmp_path: Path, change: str
+) -> None:
+    harness = make_harness(tmp_path, a="1")
+    before = store.pass_key(harness, "2026-W49")
+
+    if change == "source":
+        (tmp_path / "src/a.cc").write_text("int b;\n", encoding="utf-8")
+    elif change == "other source":
+        (tmp_path / "src/a.h").write_text("// b\n", encoding="utf-8")
+    elif change == "pin":
+        (tmp_path / _PIN).write_text("pin two\n", encoding="utf-8")
+    elif change == "added unit":
+        (tmp_path / "src/b.cc").write_text("int c;\n", encoding="utf-8")
+        text = (tmp_path / _HEADER_LIST).read_text(encoding="utf-8")
+        (tmp_path / _HEADER_LIST).write_text(
+            text + "build/b.o: src/b.cc\n", encoding="utf-8"
+        )
+    elif change == "seed":
+        (harness.seeds / "b").write_text("2", encoding="utf-8")
+    else:
+        text = (tmp_path / _HEADER_LIST).read_text(encoding="utf-8")
+        (tmp_path / _HEADER_LIST).write_text(
+            text + "build/c.o: /usr/include/other.h ../elsewhere.h\n", encoding="utf-8"
+        )
+
+    after = store.pass_key(harness, "2026-W49")
+    assert (after == before) is (change == "outside")
+
+
+# Covers: fuzz-explore Q1
+@pytest.mark.subprocess
+def test_only_the_build_key_changing_leaves_the_pass_key_and_a_source_changes_it(
+    store: Store, tmp_path: Path
+) -> None:
+    harness = make_harness(tmp_path, a="1")
+    before = store.pass_key(harness, "2026-W49")
+
+    harness.key_file.write_text("a different toolchain\n", encoding="utf-8")
+    same = store.pass_key(harness, "2026-W49")
+    (tmp_path / "src/a.cc").write_text("int a; // edit\n", encoding="utf-8")
+    changed = store.pass_key(harness, "2026-W49")
+
+    assert same == before
+    assert changed != before
+
+
+# Covers: fuzz-explore R1
 def test_the_pass_key_is_asked_of_the_store_with_the_texts_and_each_seed(
     tmp_path: Path,
 ) -> None:
@@ -200,10 +344,14 @@ def test_the_pass_key_is_asked_of_the_store_with_the_texts_and_each_seed(
 
     key = faked(tmp_path, command).pass_key(harness, "2026-W49")
 
-    texts = pass_texts("build-1", ["a", "b"], "2026-W49")
+    basis = source_texts(["src/a.cc", "src/a.h"], [_PIN])
+    texts = pass_texts(basis, ["a", "b"], "2026-W49")
     expected = ["records", "key"]
     for text in texts:
         expected += ["--text", text]
+    root = Path.cwd()
+    for name in ("src/a.cc", "src/a.h", _PIN):
+        expected += ["--file", str(root / name)]
     expected += ["--file", str(harness.seeds / "a"), "--file", str(harness.seeds / "b")]
     assert key == "the-key"
     assert command.calls == [store_arguments(tmp_path, *expected)]

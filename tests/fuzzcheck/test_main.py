@@ -22,10 +22,12 @@ _DAY = date(2026, 12, 6)
 
 def _harness(name: str) -> Harness:
     return Harness(
-        name=name,
-        program=Path(f"/obj/{name}"),
-        key_file=Path(f"/keys/{name}"),
-        seeds=Path(f"/seeds/{name}"),
+        name,
+        Path(f"/obj/{name}"),
+        Path(f"/keys/{name}"),
+        Path(f"/seeds/{name}"),
+        (Path(f"/deps/{name}.d"),),
+        (),
     )
 
 

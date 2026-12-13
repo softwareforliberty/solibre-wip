@@ -121,10 +121,10 @@ def test_the_iso_week_is_the_iso_year_and_a_two_digit_week(
     assert core.iso_week(day) == week
 
 
-# Covers: fuzz-memory R2
-def test_the_pass_texts_hold_the_build_key_the_options_the_week_and_the_seeds() -> None:
-    texts = core.pass_texts("abc123", ["b", "a"], "2026-W49")
-    assert "build abc123" in texts
+# Covers: fuzz-memory R2, fuzz-explore R1
+def test_the_pass_texts_hold_the_basis_the_options_the_week_and_the_seeds() -> None:
+    texts = core.pass_texts(["build abc123"], ["b", "a"], "2026-W49")
+    assert texts[0] == "build abc123"
     assert "week 2026-W49" in texts
     assert f"options {' '.join(core.RUN_OPTIONS)}" in texts
     assert "seed a" in texts
@@ -138,8 +138,8 @@ def test_the_run_options_are_the_per_input_timeout() -> None:
 
 # Covers: fuzz-memory R2
 def test_the_seed_names_come_sorted_whatever_their_order() -> None:
-    first = core.pass_texts("k", ["c", "a", "b"], "2026-W49")
-    second = core.pass_texts("k", ["b", "c", "a"], "2026-W49")
+    first = core.pass_texts(["k"], ["c", "a", "b"], "2026-W49")
+    second = core.pass_texts(["k"], ["b", "c", "a"], "2026-W49")
     assert first == second
     assert [t for t in first if t.startswith("seed ")] == [
         "seed a",
@@ -148,15 +148,97 @@ def test_the_seed_names_come_sorted_whatever_their_order() -> None:
     ]
 
 
-# Covers: fuzz-memory R2
+# Covers: fuzz-memory R2, fuzz-explore R1
 @pytest.mark.parametrize(
-    ("build_key", "seeds", "week"),
-    [("k2", ["a"], "w"), ("k", ["a", "b"], "w"), ("k", ["a"], "w2"), ("k", [], "w")],
+    ("basis", "seeds", "week"),
+    [
+        (["k2"], ["a"], "w"),
+        (["k"], ["a", "b"], "w"),
+        (["k"], ["a"], "w2"),
+        (["k"], [], "w"),
+    ],
 )
 def test_each_part_of_the_pass_key_changes_its_texts(
-    build_key: str, seeds: list[str], week: str
+    basis: list[str], seeds: list[str], week: str
 ) -> None:
-    assert core.pass_texts(build_key, seeds, week) != core.pass_texts("k", ["a"], "w")
+    assert core.pass_texts(basis, seeds, week) != core.pass_texts(["k"], ["a"], "w")
+
+
+# Covers: fuzz-explore R1
+def test_the_source_texts_name_each_source_then_each_pin() -> None:
+    assert core.source_texts(["a.cc", "b.h"], ["v/get.sh"]) == [
+        "source a.cc",
+        "source b.h",
+        "pin v/get.sh",
+    ]
+
+
+# Covers: fuzz-explore R4
+def test_the_build_texts_name_the_build_key() -> None:
+    assert core.build_texts("abc") == ["build abc"]
+
+
+_ROOT = "/work/checkout"
+_CLANG = (
+    "build/obj/fuzz/a.o: tests/x/fuzz_a.cc src/y/a.h \\\n"
+    "  /usr/include/stdio.h src/y/b.h\n"
+    "\n"
+    "tests/x/fuzz_a.cc:\n"
+    "\n"
+    "src/y/a.h:\n"
+)
+
+
+# Covers: fuzz-explore R1, R2
+def test_a_clang_header_list_gives_its_checkout_files_sorted() -> None:
+    assert core.source_paths([_CLANG], _ROOT) == [
+        "src/y/a.h",
+        "src/y/b.h",
+        "tests/x/fuzz_a.cc",
+    ]
+
+
+# Covers: fuzz-explore R1
+def test_escaped_spaces_and_dollars_are_read_back() -> None:
+    text = "o.o: dir\\ name/a.h b$$c.h\n"
+
+    assert core.source_paths([text], _ROOT) == ["b$c.h", "dir name/a.h"]
+
+
+# Covers: fuzz-explore R1
+def test_dot_and_dotdot_parts_are_resolved_lexically() -> None:
+    text = "o.o: ./a.h x/../b.h x/./y/../../c.h\n"
+
+    assert core.source_paths([text], _ROOT) == ["a.h", "b.h", "c.h"]
+
+
+# Covers: fuzz-explore R1, R3
+def test_an_absolute_path_under_the_root_is_made_relative() -> None:
+    text = f"o.o: {_ROOT}/src/a.h {_ROOT}/../other/b.h {_ROOT}2/c.h /usr/x.h\n"
+
+    assert core.source_paths([text], _ROOT) == ["src/a.h"]
+
+
+# Covers: fuzz-explore R2
+def test_a_relative_path_leaving_the_checkout_is_left_out() -> None:
+    text = "o.o: ../outside/a.h x/../../b.h in.h\n"
+
+    assert core.source_paths([text], _ROOT) == ["in.h"]
+
+
+# Covers: fuzz-explore R1
+def test_repeats_across_lists_are_given_once() -> None:
+    first = "o.o: b.h a.h\n"
+    second = "p.o: a.h ./c.h b.h\n"
+
+    assert core.source_paths([first, second], _ROOT) == ["a.h", "b.h", "c.h"]
+
+
+# Covers: fuzz-explore R4
+@pytest.mark.parametrize("text", ["", "\n\n", "just words\n", "o.o x.h\n"])
+def test_a_text_with_no_rule_is_an_error(text: str) -> None:
+    with pytest.raises(core.HeaderListError):
+        core.source_paths([text], _ROOT)
 
 
 def _facts(**changes: object) -> core.Outcome:

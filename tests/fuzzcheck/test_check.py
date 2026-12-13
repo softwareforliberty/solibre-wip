@@ -18,6 +18,8 @@ def _harness(name: str) -> Harness:
         program=Path(f"/obj/{name}"),
         key_file=Path(f"/keys/{name}"),
         seeds=Path(f"/seeds/{name}"),
+        header_lists=(Path(f"/deps/{name}.d"),),
+        pins=(),
     )
 
 

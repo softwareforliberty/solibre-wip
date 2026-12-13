@@ -48,11 +48,15 @@ class Project:
         for name, text in seeds.items():
             (seed_folder / name).write_text(text, encoding="utf-8")
         key_file = folder / "program.key"
+        header_list = folder / "unit.d"
         key_file.write_text("build-1\n", encoding="utf-8")
-        self.harness = Harness("fuzz_a", program, key_file, seed_folder)
+        self.harness = Harness(
+            "fuzz_a", program, key_file, seed_folder, (header_list,), ()
+        )
         listing = folder / "listing"
         listing.write_text(
-            f"fuzz_a {program} {key_file} {seed_folder}\n", encoding="utf-8"
+            f"fuzz_a {program} {key_file} {seed_folder} {header_list}\n",
+            encoding="utf-8",
         )
         self.env = {
             **{k: v for k, v in os.environ.items() if not k.startswith("FUZZ_")},

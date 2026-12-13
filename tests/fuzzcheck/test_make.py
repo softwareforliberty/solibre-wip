@@ -28,9 +28,11 @@ exit "${FAKE_STATUS:-0}"
 
 _LISTING = (
     "fuzz_a build/obj/fuzz/fuzz_a build/obj/stamps/fuzz-fuzz_a.key "
-    "tests/x/fuzz/corpus/fuzz_a\n"
+    "tests/x/fuzz/corpus/fuzz_a build/obj/fuzz/fuzz_a.objs/a.d "
+    "build/obj/fuzz/fuzz_a.objs/b.d\n"
     "fuzz_b build/obj/fuzz/fuzz_b build/obj/stamps/fuzz-fuzz_b.key "
-    "tests/y/fuzz/corpus/fuzz_b\n"
+    "tests/y/fuzz/corpus/fuzz_b build/obj/fuzz/fuzz_b.objs/c.d "
+    "-- vendor/x/get.sh vendor/y/get.sh\n"
 )
 
 
@@ -50,7 +52,7 @@ def fake_make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "calls"
 
 
-# Covers: fuzz-memory R16, R22
+# Covers: fuzz-memory R16, R22, fuzz-explore R1
 def test_the_listing_gives_each_harness_in_order(fake_make: Path) -> None:
     found = make.harnesses()
 
@@ -60,24 +62,41 @@ def test_the_listing_gives_each_harness_in_order(fake_make: Path) -> None:
             program=Path("build/obj/fuzz/fuzz_a"),
             key_file=Path("build/obj/stamps/fuzz-fuzz_a.key"),
             seeds=Path("tests/x/fuzz/corpus/fuzz_a"),
+            header_lists=(
+                Path("build/obj/fuzz/fuzz_a.objs/a.d"),
+                Path("build/obj/fuzz/fuzz_a.objs/b.d"),
+            ),
+            pins=(),
         ),
         Harness(
             name="fuzz_b",
             program=Path("build/obj/fuzz/fuzz_b"),
             key_file=Path("build/obj/stamps/fuzz-fuzz_b.key"),
             seeds=Path("tests/y/fuzz/corpus/fuzz_b"),
+            header_lists=(Path("build/obj/fuzz/fuzz_b.objs/c.d"),),
+            pins=(Path("vendor/x/get.sh"), Path("vendor/y/get.sh")),
         ),
     ]
     assert "_print-fuzz-harnesses" in fake_make.read_text()
 
 
-# Covers: fuzz-memory R22
-def test_a_malformed_listing_line_is_an_error(fake_make: Path, tmp_path: Path) -> None:
-    (tmp_path / "listing").write_text(
-        "fuzz_a build/obj/fuzz/fuzz_a\n", encoding="utf-8"
-    )
+# Covers: fuzz-memory R22, fuzz-explore R1
+@pytest.mark.parametrize(
+    "line",
+    [
+        "fuzz_a build/obj/fuzz/fuzz_a",
+        "fuzz_a prog key seeds",
+        "fuzz_a prog key seeds --",
+        "fuzz_a prog key seeds -- pin",
+        "fuzz_a prog key seeds a.d --",
+    ],
+)
+def test_a_malformed_listing_line_is_an_error(
+    fake_make: Path, tmp_path: Path, line: str
+) -> None:
+    (tmp_path / "listing").write_text(line + "\n", encoding="utf-8")
 
-    with pytest.raises(make.MakeError, match="fuzz_a build/obj/fuzz/fuzz_a"):
+    with pytest.raises(make.MakeError, match="not a harness"):
         make.harnesses()
 
 

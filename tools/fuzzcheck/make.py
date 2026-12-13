@@ -56,11 +56,18 @@ def build(list_file: Path) -> set[str]:
 
 def _harness(line: str) -> Harness:
     fields = line.split()
-    if len(fields) != 4:
+    split = fields.index("--") if "--" in fields else len(fields)
+    head, pins = fields[:split], fields[split + 1 :]
+    if len(head) < 5 or (split < len(fields) and not pins):
         raise MakeError(f"not a harness: '{line}'")
-    name, program, key_file, seeds = fields
+    name, program, key_file, seeds, *header_lists = head
     return Harness(
-        name=name, program=Path(program), key_file=Path(key_file), seeds=Path(seeds)
+        name=name,
+        program=Path(program),
+        key_file=Path(key_file),
+        seeds=Path(seeds),
+        header_lists=tuple(Path(path) for path in header_lists),
+        pins=tuple(Path(path) for path in pins),
     )
 
 

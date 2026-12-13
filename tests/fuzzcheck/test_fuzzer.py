@@ -23,7 +23,12 @@ def make_harness(tmp_path: Path, program: Path, **seeds: str) -> Harness:
     for name, text in seeds.items():
         (folder / name).write_text(text, encoding="utf-8")
     return Harness(
-        name="fuzz_a", program=program, key_file=tmp_path / "key", seeds=folder
+        name="fuzz_a",
+        program=program,
+        key_file=tmp_path / "key",
+        seeds=folder,
+        header_lists=(),
+        pins=(),
     )
 
 

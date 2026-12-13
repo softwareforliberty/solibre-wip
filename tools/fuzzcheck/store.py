@@ -6,13 +6,22 @@ audit gave, so the store alone writes it.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from tools.fuzzcheck.check import Harness, Merge
-from tools.fuzzcheck.core import RUN_OPTIONS, FuzzCheckError, pass_texts
+from tools.fuzzcheck.core import (
+    RUN_OPTIONS,
+    FuzzCheckError,
+    HeaderListError,
+    build_texts,
+    pass_texts,
+    source_paths,
+    source_texts,
+)
 
 _ERROR_PREFIX = "store: "
 _COMMIT_FILE = "commit"
@@ -60,17 +69,18 @@ class Store:
             week: The ISO week.
 
         Returns:
-            The key, which covers the harness's build, options and week, and the
-            names and bytes of its seed corpus.
+            The key, which covers the harness's sources and pin files, its
+            options and week, and the names and bytes of its seed corpus; or
+            its build in place of the sources when they can't be found.
         """
-        build_key = harness.key_file.read_text(encoding="utf-8").strip()
+        basis, files = _basis(harness)
         seeds = sorted(path for path in harness.seeds.iterdir() if path.is_file())
-        texts = pass_texts(build_key, [path.name for path in seeds], week)
+        texts = pass_texts(basis, [path.name for path in seeds], week)
         command = ["records", "key"]
         for text in texts:
             command += ["--text", text]
-        for seed in seeds:
-            command += ["--file", str(seed)]
+        for file in [*files, *seeds]:
+            command += ["--file", str(file)]
         return self._run(command).stdout.strip()
 
     def passed_commit(self, key: str) -> str | None:
@@ -129,6 +139,22 @@ class Store:
         if check and done.returncode != 0:
             raise StoreToolError(_message(done.stderr))
         return done
+
+
+def _basis(harness: Harness) -> tuple[list[str], list[Path]]:
+    """Return the texts and files a harness's pass key stands on (R1, R4)."""
+    root = Path.cwd()
+    try:
+        texts = [path.read_text(encoding="utf-8") for path in harness.header_lists]
+        paths = source_paths(texts, str(root))
+        files = [root / path for path in paths] + [root / pin for pin in harness.pins]
+        if all(os.access(file, os.R_OK) and file.is_file() for file in files):
+            pins = [str(pin) for pin in harness.pins]
+            return source_texts(paths, pins), files
+    except (OSError, UnicodeDecodeError, HeaderListError):
+        pass
+    build_key = harness.key_file.read_text(encoding="utf-8").strip()
+    return build_texts(build_key), []
 
 
 def _answer(stdout: str) -> tuple[int, bool]:

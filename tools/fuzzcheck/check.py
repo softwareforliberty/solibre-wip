@@ -30,6 +30,8 @@ class Harness:
     program: Path
     key_file: Path
     seeds: Path
+    header_lists: tuple[Path, ...]
+    pins: tuple[Path, ...]
 
 
 @dataclass(frozen=True)
