@@ -27,7 +27,7 @@ the developer through `make run` and `make smoke-test`.
 
 **In scope:**
 
-- `src/org.solibre.display/`: the schema (R1), `display-worker`, the test
+- `src/services/org.solibre.display/`: the schema (R1), `display-worker`, the test
   client, the helper's process side, and the core's app socket,
   compositing, decorations, input routing and watchdog;
   `tools/protogen/`; the sandbox helper built for musl, with argument
@@ -128,7 +128,7 @@ the developer through `make run` and `make smoke-test`.
 
 ### Protocol schema and generator
 
-- **R1:** `src/org.solibre.display/protocol/` holds `seat.kdl`,
+- **R1:** `src/services/org.solibre.display/protocol/` holds `seat.kdl`,
   `worker.kdl` and `app.kdl`, one interface each, version 1, in the format
   [Schema files](#schema-files) gives, with the messages of
   [Interfaces and messages](#interfaces-and-messages).
@@ -321,7 +321,7 @@ the developer through `make run` and `make smoke-test`.
   agrees a version with the core (R5), receives `start` and the theme
   (R23, R28), binds its reconnect socket (R33), makes itself non-dumpable
   (`PR_SET_DUMPABLE` 0), and enters its sandbox through
-  `src/org.solibre.sandbox`. Its allow-list holds no call that opens a
+  `src/commands/org.solibre.sandbox`. Its allow-list holds no call that opens a
   path, creates a socket other than by accepting on its reconnect socket,
   creates a process or a thread, executes a program,
   connects, binds, traces, signals another process, or reads or writes
@@ -592,7 +592,7 @@ the developer through `make run` and `make smoke-test`.
   [Edition layout](#edition-layout); `display-worker` and `test-client`
   meet gui-toolchain R40. `tests/build/edition_image.bats` checks them.
   Now: mutation-scope R36.
-- **R56:** `src/org.solibre.sandbox` is also built for musl with the
+- **R56:** `src/commands/org.solibre.sandbox` is also built for musl with the
   toolchain, as a static archive the worker links; the init's build of it
   is unchanged. It gains argument rules: a rule can allow a call only when
   one given argument equals one of the rule's values, and the call with any
@@ -608,7 +608,7 @@ the developer through `make run` and `make smoke-test`.
 - **R57:** `build/solibre.img`'s main partition holds
   `/library/settings/machine/org.solibre.display/startup.kdl`, whose only
   node is `test-client "Solibre"`, a copy of
-  `src/org.solibre.display/startup.kdl`, as display-core R57 holds
+  `src/services/org.solibre.display/startup.kdl`, as display-core R57 holds
   `display.kdl`; filesystem-hierarchy's R18 and R20 list it, each with a
   change log row naming this spec's R57.
   Now: toolkit-demo R5 (the shipped startup file's only node is `app
@@ -642,7 +642,7 @@ the developer through `make run` and `make smoke-test`.
   the helper ends the workers and apps when the core ends (R13) and init
   ends the display identities' leftover processes (R52, R53).
 - **R62:** The README says `make run` shows the test client's window over
-  the card, and its layout section names `src/org.solibre.display/protocol/`
+  the card, and its layout section names `src/services/org.solibre.display/protocol/`
   and `tools/protogen/`.
   Now: toolkit-demo R64 (the README says `make run` shows the demo).
   Now: system-settings R24 (the README says how to switch to dark mode with
@@ -1126,10 +1126,10 @@ passes only when no process then runs as `display`, `display-worker` or
   Now: toolkit-demo Q3 and Q4 (the second boot's limits hold with the demo
   on screen, and `worker frame times` reads the worker's own frames after
   the demo's rows).
-- **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
+- **Q4:** The seat helper's sources and `src/services/org.solibre.display/shared/`
   hold at most 2,300 lines, counted by `scripts/count-code-lines.sh`;
   generated code and the shared message transport the sides' codecs use,
-  `src/org.solibre.display/shared/transport.h` and `transport.cc`, and its
+  `src/services/org.solibre.display/shared/transport.h` and `transport.cc`, and its
   sealed memory, `sealed.h` and `sealed.cc` there, don't count.
   Now: seat-helper-split Q2, Q3.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
@@ -1141,8 +1141,8 @@ passes only when no process then runs as `display`, `display-worker` or
 - **Vendor rule, zero legacy folders, incremental builds, C++ and
   earlier tasks** as display-core's Constraints say: C++23 on musl with
   `-fno-exceptions`, `-fno-rtti` and `std::expected` errors; identities from
-  `config/identities.kdl`; the sandbox helper `src/org.solibre.sandbox`;
-  our libudev `src/org.solibre.udev`; Python tools import as
+  `config/identities.kdl`; the sandbox helper `src/commands/org.solibre.sandbox`;
+  our libudev `src/libraries/org.solibre.udev`; Python tools import as
   `tools.<pkg>` and run as `python -m tools.<pkg>`.
 - **Init:** C99, static, on the container's glibc; only `sys/pid1.c` and
   `sys/sweep.c` (R52 and R53's sweep) signal processes.
@@ -1386,3 +1386,4 @@ None.
 | 2026-12-13 | R55, R58 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Smoke test | `Now: system-settings R30` lines: the rows run in `light`, and `theme to a stopped app` clicks System Settings' switch | system-settings R30, R27 (build batch 6). |
+| 2026-12-13 | Scope, R1, R21, R56, R57, R62, Q4, Constraints | Paths moved by source-layout. | source-layout R14. |

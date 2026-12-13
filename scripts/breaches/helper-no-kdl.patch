@@ -1,9 +1,9 @@
 Rule: the process helper reads no manifest
 Fails with: ==> the process helper reads no manifest failed (
-diff --git a/src/org.solibre.display/process-helper/breach.h b/src/org.solibre.display/process-helper/breach.h
+diff --git a/src/services/org.solibre.display/process-helper/breach.h b/src/services/org.solibre.display/process-helper/breach.h
 new file mode 100644
 index 0000000..1764fee
 --- /dev/null
-+++ b/src/org.solibre.display/process-helper/breach.h
++++ b/src/services/org.solibre.display/process-helper/breach.h
 @@ -0,0 +1 @@
 +#include <kdl.h>

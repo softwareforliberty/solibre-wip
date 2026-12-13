@@ -1,0 +1,2636 @@
+// Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
+// R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
+// R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28
+//
+// The worker against a fake port: the handshake, the order of `window`,
+// `buffer` and `frame`, damage and the two buffers, syncs, region events,
+// the app's end, and a new core channel.
+#include "core/worker.h"
+
+#include <unistd.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../../../../../tests/support/check.h"
+#include "../../../../../../tests/support/cxx/expect.h"
+#include "fake_output.h"
+#include "fake_unicode.h"
+#include "kit/unique_fd.h"
+#include "placed.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+
+// The numbers are the cases' ids, sizes and scales.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+using solibre::display::Worker;
+using solibre::display::testing::Added;
+using solibre::display::testing::FakeUnicode;
+using solibre::display::testing::FakeWorkerOutput;
+using solibre::display::testing::Placed;
+using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
+namespace app = solibre::display::protocol::app;
+namespace worker = solibre::display::protocol::worker;
+
+using Log = std::vector<std::string>;
+
+// The core's handshake on a channel: `hello`, `start` when it is the first
+// channel, the theme at `scale` (in 256ths) and its three fonts.
+void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
+               std::uint32_t session = 3, int fonts = 3, bool hello = true,
+               int screen_width = 1920, int screen_height = 1080,
+               bool desktop = false, const std::string &bundle = "",
+               bool opening = false, bool theme_right = false,
+               worker::ThemeVariant variant = worker::ThemeVariant::kLight) {
+  if (hello) {
+    Expect(worker.OnCore(worker::Hello{5, 5}).has_value());
+  }
+  if (first) {
+    Expect(worker
+               .OnCore(worker::Start{session, desktop, bundle, opening,
+                                     theme_right})
+               .has_value());
+  }
+  if (screen_width > 0) {
+    Expect(
+        worker.OnCore(worker::Screen{screen_width, screen_height}).has_value());
+  }
+  worker::Theme theme;
+  theme.text.bytes = 1;
+  theme.variant = variant;
+  theme.scale = scale;
+  theme.fonts = 3;
+  Expect(worker.OnCore(std::move(theme)).has_value());
+  for (int i = 0; i < fonts; ++i) {
+    worker::Font font;
+    font.font = UniqueFd(::dup(1));
+    Expect(worker.OnCore(std::move(font)).has_value());
+  }
+}
+
+// The app's side: it answers `session 3`, then makes window 1, 100 by 80.
+void Join(Worker &worker, std::uint32_t session = 3) {
+  Expect(worker.OnApp(app::Hello{5, 5}).has_value());
+  Expect(worker.OnApp(app::Join{session}).has_value());
+}
+
+void Apply(Worker &worker, app::FromApp message) {
+  Expect(worker.OnApp(std::move(message)).has_value());
+}
+
+void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
+                int height = 80) {
+  Apply(worker, app::CreateWindow{id, "t", width, height, 64, 64, false});
+  Apply(worker, app::Commit{});
+}
+
+// A box at (1, 1) of 10 by 10 on the card's fill, a real change to draw.
+void AddBox(Worker &worker, std::uint32_t node) {
+  Apply(worker, Added(node, app::NodeKind::kBox));
+  auto box = Placed<app::SetBox>(node, 1, 1, 10, 10);
+  box.container.fill = "card.fill";
+  Apply(worker, box);
+  Apply(worker, app::Commit{});
+}
+
+// A text of 50 by 20 on the button's colour, which the worker lays out.
+void SetText(Worker &worker, std::uint32_t node, const std::string &text) {
+  auto set = Placed<app::SetText>(node, 0, 0, 50, 20);
+  set.text = text;
+  set.colour = "button.text";
+  Apply(worker, set);
+  Apply(worker, app::Commit{});
+}
+
+void AddText(Worker &worker, std::uint32_t node, const std::string &text) {
+  Apply(worker, Added(node, app::NodeKind::kText));
+  SetText(worker, node, text);
+}
+
+// A worker with its first handshake done and the app joined.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that the cases read.
+struct Rig {
+  Rig() : worker(output, unicode) {
+    Handshake(worker, true);
+    Join(worker);
+    output.ForgetLog();
+  }
+
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void TestAWorkerStartsWithItsHelloToTheCore() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  const Worker worker(output, unicode);
+  Expect(output.Log() == Log{"core hello"});
+  Expect(!worker.Ready());
+}
+
+void TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 384, 5);
+  Expect(worker.Ready());
+  Expect(output.Scale() == 1.5);
+  Expect(output.FontsGiven() == 3);
+  Expect((Log(output.Log().end() - 2, output.Log().end()) ==
+          Log{"app hello", "app session 5"}));
+}
+
+void TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady() {
+  FakeWorkerOutput output;
+  output.FailTheme("cannot load font x");
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 2);
+  const auto last = worker.OnCore(worker::Font{});
+  Expect(!last.has_value());
+  Expect(last.error() == "cannot load font x");
+  Expect(!worker.Ready());
+}
+
+void TestAHandshakeProblemIsTheCoresProblem() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  const auto problem = worker.OnCore(worker::Start{3, false, ""});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "expected hello");
+}
+
+void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true);
+  Expect(!worker.Decodes(app::MessageId::kCreateWindow));
+  Expect(worker.Decodes(app::MessageId::kHello));
+  Join(worker);
+  Expect(worker.Decodes(app::MessageId::kCreateWindow));
+}
+
+void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
+  Rig rig;
+  const auto problem = rig.worker.OnCore(worker::Hello{5, 5});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "unexpected message");
+}
+
+void TestANewWindowIsToldBeforeItsBuffersAndFramedAfterThem() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  const FakeWorkerOutput &out = rig.output;
+  Expect(out.Index("core window 1 \"t\" 100x80") == 0);
+  Expect(out.Index("buffer 1 for 1") < out.Index("buffer 2 for 1"));
+  Expect(out.Index("core window") < out.Index("buffer 1 for 1"));
+  Expect(out.Index("buffer 2 for 1") < out.Index("core frame"));
+  Expect(out.Count("make 1 100x80") == 1);
+  Expect(out.Count("make 2 100x80") == 1);
+}
+
+void TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Expect(rig.output.Count("draw 1 commands 1 area 8000") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 1 [0,0 100x80]") == 1);
+}
+
+void TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(rig.output.Count("core frame 1 buffer 2") == 1);
+  AddBox(rig.worker, 6);
+  Expect(rig.output.Count("core frame") == 2);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("core frame 1 buffer 1") == 2);
+}
+
+void TestAFrameListsTheDamageOfTheBufferItDrewInto() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  AddBox(rig.worker, 6);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  // Buffer 1 has not shown the two boxes yet: they and their place are its
+  // damage, which is the bounds of both boxes.
+  Expect(rig.output.Count("core frame 1 buffer 1 [1,1 10x10]") == 1);
+}
+
+// Covers: toolkit-demo R8: a `frame` says the microseconds its work took,
+// from the start of the frame to its send, and never over 10,000,000.
+void TestAFramesDrawTimeIsTheTimeItsWorkTook() {
+  Rig rig;
+  rig.output.SetDrawCost(1500);
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(rig.output.Count("core frame") >= 1);
+  Expect(rig.output.LastDrawTime() == 1500);
+}
+
+void TestADrawTimeIsKeptWithinItsRange() {
+  Rig rig;
+  rig.output.SetDrawCost(60000000);
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(rig.output.LastDrawTime() == 10000000);
+}
+
+// Covers: toolkit-demo R11: a window is laid out when its tree changed, and
+// again at each theme, and a commit that changes nothing sends no frame.
+void TestACommitThatChangesNothingSendsNoFrameAndLaysNothingOutAgain() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddText(rig.worker, 5, "abc");
+  const std::size_t runs = rig.output.ShapeRuns();
+  Expect(runs > 0);
+  rig.output.ForgetLog();
+  SetText(rig.worker, 5, "abc");
+  Expect(rig.output.Count("core frame") == 0);
+  Expect(rig.output.Count("draw") == 0);
+  Expect(rig.output.ShapeRuns() == runs);
+}
+
+void TestANewThemeLaysEveryWindowOutAgain() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddText(rig.worker, 5, "abc");
+  const std::size_t runs = rig.output.ShapeRuns();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false);
+  Expect(rig.output.ShapeRuns() > runs);
+}
+
+// A box of 10 by 10 whose opacity animates for ever.
+void AnimateBox(Worker &worker, std::uint32_t node) {
+  Apply(worker, Added(node, app::NodeKind::kBox));
+  auto box = Placed<app::SetBox>(node, 0, 0, 10, 10);
+  box.container.fill = "card.fill";
+  Apply(worker, box);
+  Apply(worker, app::Animate{1, node, app::Property::kOpacity, "0", "100",
+                             "1000", app::Easing::kLinear, 0, false});
+  Apply(worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R46: a window that moves gets a frame at most every
+// 16 ms, each into a buffer the core released, and with nothing moving the
+// worker has no deadline.
+void TestAWorkerWithNothingMovingHasNoDeadline() {
+  Rig rig;
+  Expect(!rig.worker.NextDeadline().has_value());
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+void TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AnimateBox(rig.worker, 5);
+  // The core shows the first frame and releases its buffer.
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  const std::size_t frames = rig.output.Count("core frame");
+  const auto deadline = rig.worker.NextDeadline();
+  Expect(deadline.has_value());
+  // Before it, a time that is not due makes no frame.
+  rig.output.Advance(5000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames);
+  rig.output.Advance(deadline.value_or(0) - rig.output.Now() + 1);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames + 1);
+}
+
+// An animation added with its window, in the transaction that creates it,
+// runs from that commit.
+void TestAWindowCreatedWithAnAnimationRunsItFromItsFirstCommit() {
+  Rig rig;
+  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  Apply(rig.worker, Added(5, app::NodeKind::kBox));
+  Apply(rig.worker, app::Animate{1, 5, app::Property::kOpacity, "0", "100",
+                                 "1000", app::Easing::kLinear, 0, false});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.NextDeadline().has_value());
+}
+
+void TestAMovingWindowWithBothBuffersHeldWaitsForARelease() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AnimateBox(rig.worker, 5);
+  rig.output.Advance(20000);
+  rig.worker.OnTime();
+  // Both buffers are held: no deadline, no spinning.
+  Expect(!rig.worker.NextDeadline().has_value());
+  const std::size_t frames = rig.output.Count("core frame");
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("core frame") == frames + 1);
+}
+
+void TestASyncIsAnsweredAtOnceWhenNothingWaits() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Sync{9}).has_value());
+  Expect(rig.output.Log() == Log{"core synced 9"});
+}
+
+void TestASyncWaitsForTheFramesItsMessagesNeedAndAnswersAfterThem() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  // Both buffers are held now, and this change has no buffer to be drawn in.
+  AddBox(rig.worker, 6);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Sync{4}).has_value());
+  Expect(rig.output.Count("core synced") == 0);
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  Expect(rig.output.Index("core frame") < rig.output.Index("core synced 4"));
+  Expect(rig.output.Count("core synced 4") == 1);
+}
+
+void TestAReleaseOfABufferItDoesNotHoldChangesNothing() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Release{77}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
+// The core turns the theme dark, with the log forgotten before.
+void TurnDark(Rig &rig) {
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
+             .has_value());
+}
+
+// The core closes window 1, which the worker answers by ending, after the
+// app has gone.
+void CloseWindowOneAfterTheAppEnded(Rig &rig) {
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect((rig.output.Log() ==
+          Log{"core window-gone 1", "drop 1", "drop 2", "exit 0"}));
+}
+
+// The channel is lost and made again, and the core's `hello` is the first
+// message on the new one; its log is forgotten.
+void ReconnectUntilTheHandshake(Rig &rig) {
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Expect(rig.worker.OnCore(worker::Hello{5, 5}).has_value());
+  rig.output.ForgetLog();
+}
+
+void TestAVariantRedrawsEveryWindowInFull() {
+  Rig rig;
+  MakeWindow(rig.worker, 1);
+  MakeWindow(rig.worker, 2, 64, 64);
+  TurnDark(rig);
+  Expect(rig.output.Count("core frame 1 buffer 2 [0,0 100x80]") == 1);
+  Expect(rig.output.Count("core frame 2 buffer 4 [0,0 64x64]") == 1);
+  Expect(rig.output.Count("draw 2 commands 1 area 8000") == 1);
+  Expect(rig.output.Count("draw 4 commands 1 area 4096") == 1);
+}
+
+// The core has shown both frames and lets the buffers go; the log starts anew.
+void LetTheBuffersGo(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  rig.output.ForgetLog();
+}
+
+// A window with a region, node 5, from (10, 10) of 20 by 20.
+void AddRegion(Rig &rig) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kRegion));
+  auto region = Placed<app::SetRegion>(5, 10, 10, 20, 20);
+  Apply(rig.worker, region);
+  Apply(rig.worker, app::Commit{});
+  // The core shows both frames and lets the buffers go.
+  LetTheBuffersGo(rig);
+}
+
+void PressRegion(Rig &rig) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 15 * 256, 15 * 256})
+             .has_value());
+}
+
+void ReleaseRegion(Rig &rig) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 15 * 256, 15 * 256})
+             .has_value());
+}
+
+void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  ReleaseRegion(rig);
+  // The ping follows the first event's message, and the second event's wait
+  // for its pong (R48).
+  Expect((rig.output.Log() == Log{"app region 5 pressed", "app ping 0",
+                                  "app region 5 released",
+                                  "app region 5 clicked"}));
+}
+
+// Covers: toolkit-demo R48: a ping follows the last app message of each event,
+// at once while none is outstanding, else when the outstanding one is answered.
+void TestOnePingStandsForTheEventsWhileOneIsOutstanding() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  ReleaseRegion(rig);
+  Expect(rig.output.Count("app ping") == 1);
+
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  Expect(rig.output.Count("app ping") == 2);
+  Expect(rig.output.Index("app ping 1") == rig.output.Log().size() - 1);
+  // The answer to that one, with nothing since, leaves none due.
+  Expect(rig.worker.OnApp(app::Pong{1}).has_value());
+  Expect(rig.output.Count("app ping") == 2);
+}
+
+void TestAnEventThatSendsTheAppNothingMakesNoPing() {
+  Rig rig;
+  AddRegion(rig);
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 50 * 256, 50 * 256})
+             .has_value());
+  TurnDark(rig);
+  Expect(rig.output.Count("app ") == 0);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R46, R48: the 5 seconds are the only timer, and an idle
+// app is never pinged.
+void TestAnIdleAppIsNeverPingedAndHasNoTimer() {
+  Rig rig;
+  AddRegion(rig);
+  rig.output.Advance(100000000);
+  rig.worker.OnTime();
+  Expect(!rig.worker.NextDeadline().has_value());
+  Expect(rig.output.Log().empty());
+}
+
+// The freeze button: a press, then a release whose click the app never
+// answers, as an app busy in its handler.
+void TestAnAppThatDoesNotAnswerAPingIsMarkedAfterFiveSecondsAndAnswersEndsIt() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+  rig.output.ForgetLog();
+  ReleaseRegion(rig);
+  Expect((rig.output.Log() ==
+          Log{"app region 5 released", "app region 5 clicked", "app ping 1"}));
+  const std::int64_t sent = rig.output.Now();
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(sent + 5000000));
+
+  rig.output.Advance(4999999);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 0);
+  rig.output.Advance(1);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+  // Said once, and no timer after.
+  Expect(!rig.worker.NextDeadline().has_value());
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+
+  Expect(rig.worker.OnApp(app::Pong{1}).has_value());
+  Expect(rig.output.Count("core responding") == 1);
+}
+
+void TestAPingTheAppConnectionCouldNotTakeIsKeptSentFirstAndTimedFromItsKeeping() {
+  Rig rig;
+  AddRegion(rig);
+  rig.output.SetAppRoom(0);
+  PressRegion(rig);
+  Expect(rig.output.Count("app ") == 0);
+  Expect(rig.worker.WantsAppWritable());
+  // A pong of a ping that was never taken is the app's mistake.
+  Expect(!rig.worker.OnApp(app::Pong{0}).has_value());
+
+  const std::int64_t kept = rig.output.Now();
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(kept + 5000000));
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app ping 0") == 1);
+  Expect(!rig.worker.WantsAppWritable());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+}
+
+void TestAKeptPingMarksTheAppAfterFiveSecondsFromWhenItWasKept() {
+  Rig rig;
+  AddRegion(rig);
+  rig.output.SetAppRoom(0);
+  PressRegion(rig);
+  rig.output.Advance(5000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+}
+
+void TestAPongOfNoPingIsAProtocolErrorOfTheApp() {
+  Rig rig;
+  AddRegion(rig);
+  const auto problem = rig.worker.OnApp(app::Pong{3});
+  Expect(!problem.has_value());
+}
+
+void TestWhenTheAppEndsThereIsNoMoreMarkNoPingAndNoTimer() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  rig.worker.OnAppGone();
+  rig.output.Advance(100000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 0);
+  Expect(!rig.worker.NextDeadline().has_value());
+  Expect(!rig.worker.WantsAppWritable());
+  // Interaction goes on: a variant still redraws, and nothing goes to the app.
+  rig.output.ForgetLog();
+  PressRegion(rig);
+  TurnDark(rig);
+  Expect(rig.output.Count("app ") == 0);
+  Expect(rig.output.Count("core frame") == 1);
+}
+
+void TestAMarkedAppStillDrawsItsWindowsAndAChannelThatIsNewIsToldAgain() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  rig.output.Advance(5000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core not-responding") == 1);
+  TurnDark(rig);
+  Expect(rig.output.Count("core frame 1") == 1);
+
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core not-responding") == 1);
+}
+
+void TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt() {
+  Rig rig;
+  AddRegion(rig);
+  PressRegion(rig);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  rig.output.Advance(5000000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core") == 0);
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core not-responding") == 1);
+}
+
+// A window of 100 by 80 that the core may resize, at least 64 by 64.
+void MakeResizableWindow(Worker &worker, std::uint32_t id = 1) {
+  Apply(worker, app::CreateWindow{id, "t", 100, 80, 64, 64, true});
+  Apply(worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R47: `window` tells the core the minimum and whether
+// the window may be resized.
+void TestTheWindowMessageCarriesTheMinimumAndResizable() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.output.Index("core window 1 \"t\" 100x80 min 64x64 resizable") ==
+         0);
+}
+
+// Covers: toolkit-demo R47: a `resize` is answered by `resized`, the buffers of
+// the new size and a frame of one, in that order.
+void TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  const FakeWorkerOutput &out = rig.output;
+  Expect(out.Index("core resized 1 150x90") < out.Index("make 3 150x90"));
+  Expect(out.Index("buffer 3 for 1") < out.Index("buffer 4 for 1"));
+  Expect(out.Index("buffer 4 for 1") < out.Index("core frame"));
+  Expect(out.Count("core frame 1 buffer 3 [0,0 150x90]") == 1);
+  Expect(out.Count("app resized 1 150x90") == 1);
+}
+
+// Covers: toolkit-demo Limits: an old buffer the core released is closed at
+// once, one it holds when it releases it.
+void TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  // Buffer 2 was the core's to hold never; buffer 1 holds the first frame.
+  Expect(rig.output.Count("drop 2") == 1);
+  Expect(rig.output.Count("drop 1") == 0);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("drop 1") == 1);
+  // The new-size buffer the core releases is kept for the next frame.
+  Expect(rig.worker.OnCore(worker::Release{3}).has_value());
+  Expect(rig.output.Count("drop 3") == 0);
+}
+
+// Covers: toolkit-demo Limits: all of a window's buffers are closed when it
+// goes, those of the old size the core still holds among them.
+void TestAWindowGoneWhileItsOldBufferIsHeldClosesEveryBuffer() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("drop 1") == 1);
+  Expect(rig.output.Count("drop 3") == 1);
+  Expect(rig.output.Count("drop 4") == 1);
+}
+
+// Covers: toolkit-demo R49: an app that takes no message still has its window
+// resized and laid out again, and its `resized` is kept for it.
+void TestASilentAppsWindowStillResizesAndItsResizedIsKept() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  Expect(rig.output.Count("core resized 1 150x90") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 3 [0,0 150x90]") == 1);
+  Expect(rig.output.Count("app resized") == 0);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app resized 1 150x90") == 1);
+}
+
+// Covers: toolkit-demo R47: the worker lays out and draws at the new size.
+void TestAResizeLaysTheTreeOutAtTheNewSize() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  Expect(rig.output.Count("draw 3 commands") == 1);
+  Expect(rig.output.Count("draw 3 commands 2 area 13500") == 1);
+}
+
+// A resize of a window the worker does not have is ignored.
+void TestAResizeOfAWindowItDoesNotHaveIsIgnored() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Resize{2, 150, 90}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
+// Covers: toolkit-demo R47: a new core channel is told the window at the size
+// it has been resized to, with its buffers at that size.
+void TestANewCoreChannelIsToldTheResizedWindowAtItsSize() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core window 1 \"t\" 150x90 min 64x64 resizable") ==
+         1);
+  Expect(rig.output.Count("core frame 1 buffer 3 [0,0 150x90]") +
+             rig.output.Count("core frame 1 buffer 4 [0,0 150x90]") ==
+         1);
+}
+
+void TestANewCoreChannelDropsTheOldBuffersTheOldChannelHeld() {
+  Rig rig;
+  MakeResizableWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("drop 1") == 1);
+}
+
+void TestAPointerEventForAWindowItDoesNotHaveIsIgnored() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker
+             .OnCore(worker::Pointer{2, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 15 * 256, 15 * 256})
+             .has_value());
+  Expect(rig.output.Log().empty());
+}
+
+void TestKeyFocusAndCloseGoToTheAppUnchanged() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect((rig.output.Log() == Log{"app key 1 a down", "app ping 0",
+                                  "app focus in", "app close 1"}));
+}
+
+// A window with an enabled button, node 6, from (40, 10) of 30 by 20, and an
+// enabled field, node 7, from (40, 40) of 30 by 20.
+void AddButtonAndField(Rig &rig) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(6, app::NodeKind::kButton));
+  auto button = Placed<app::SetButton>(6, 40, 10, 30, 20);
+  button.enabled = true;
+  Apply(rig.worker, button);
+  Apply(rig.worker, Added(7, app::NodeKind::kField));
+  auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
+  field.max_length = 10;
+  field.enabled = true;
+  Apply(rig.worker, field);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+}
+
+// The window takes the keyboard focus and the app answers the worker's ping.
+void FocusTheWindow(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnApp(app::Pong{0}).has_value());
+}
+
+// As FocusTheWindow, and the log starts anew.
+void FocusAndForget(Rig &rig) {
+  FocusTheWindow(rig);
+  rig.output.ForgetLog();
+}
+
+// What the app was sent, of everything logged.
+Log AppLog(Rig &rig) {
+  Log sent;
+  for (const std::string &line : rig.output.Log()) {
+    if (line.starts_with("app ")) {
+      sent.push_back(line);
+    }
+  }
+  return sent;
+}
+
+constexpr std::uint32_t kTab = 0xff09;
+constexpr std::uint32_t kSpace = 0x20;
+constexpr std::uint32_t kReturn = 0xff0d;
+
+void SendKey(Rig &rig, std::uint32_t keysym, bool pressed) {
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, "", pressed}).has_value());
+}
+
+// Covers: toolkit-demo R23, R25, R26: a taken key, and its release, never
+// reach the app; its effects do.
+void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusAndForget(rig);
+  // The window's first field took the focus; Tab wraps to the button.
+  SendKey(rig, kTab, true);
+  SendKey(rig, kTab, false);
+  Expect(rig.output.Count("app key") == 0);
+  SendKey(rig, kSpace, true);
+  Expect((AppLog(rig) == Log{"app region 6 pressed", "app ping 1"}));
+  SendKey(rig, kSpace, false);
+  Expect(rig.output.Count("app region 6 released") == 1);
+  Expect(rig.output.Count("app region 6 clicked") == 1);
+  Expect(rig.output.Count("app key") == 0);
+  // A key that no control takes goes to the app.
+  SendKey(rig, 0xffbe, true);
+  Expect(rig.output.Count("app key") == 1);
+}
+
+void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusAndForget(rig);
+  SendKey(rig, kReturn, true);
+  Expect((AppLog(rig) == Log{"app submitted 1 7", "app ping 1"}));
+  SendKey(rig, kReturn, false);
+  Expect(rig.output.Count("app key") == 0);
+}
+
+// Covers: toolkit-demo R26, R30: typed text and the Field keys, and their
+// releases, are the focused field's and never reach the app.
+void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusAndForget(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
+  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.output.Count("app edited") == 1);
+}
+
+// Covers: toolkit-demo R37: the worker takes a `scroll` of a window it shows
+// and of one it does not, and sends the app nothing for it.
+void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
+  Rig rig;
+  AddButtonAndField(rig);
+  rig.output.ForgetLog();
+  const worker::Scroll scroll{1, worker::ScrollSource::kWheel, 0, -120, false};
+  Expect(rig.worker.OnCore(scroll).has_value());
+  worker::Scroll elsewhere = scroll;
+  elsewhere.window = 9;
+  Expect(rig.worker.OnCore(elsewhere).has_value());
+  Expect(rig.output.Count("app ") == 0);
+}
+
+// A list, node 7, of `rows` rows of 20 units in a box of 100 by 60.
+void AddList(Worker &worker, std::uint32_t rows) {
+  Apply(worker, Added(7, app::NodeKind::kList));
+  auto list = Placed<app::SetList>(7, 0, 0, 100, 60);
+  list.rows = rows;
+  list.row_height = 20;
+  Apply(worker, list);
+  Apply(worker, app::Commit{});
+}
+
+// Answers the ping that the worker sent last, when it has sent one since the
+// `answered` pings that were. The pings are the only deadline that is left
+// once nothing moves.
+void AnswerPing(Rig &rig, std::size_t &answered) {
+  std::size_t count = 0;
+  std::uint32_t last = 0;
+  for (const std::string &line : rig.output.Log()) {
+    if (line.starts_with("app ping ")) {
+      ++count;
+      last = static_cast<std::uint32_t>(std::stoul(line.substr(9)));
+    }
+  }
+  if (count > answered) {
+    Expect(rig.worker.OnApp(app::Pong{last}).has_value());
+    answered = count;
+  }
+}
+
+// A window with a list of a thousand rows, the pointer over it, and the core
+// holding neither buffer.
+void ScrollRig(Rig &rig) {
+  MakeWindow(rig.worker);
+  AddList(rig.worker, 1000);
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 50 * 256, 30 * 256})
+             .has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+}
+
+// Covers: toolkit-demo R37, R38, R42: a `scroll` over a list moves it in the
+// next frame, and the rows it then wants are asked of the app.
+void TestAScrollOverAListIsShownInTheNextFrameAndAsksForTheRowsItWants() {
+  Rig rig;
+  ScrollRig(rig);
+  rig.output.ForgetLog();
+  const worker::Scroll finger{1, worker::ScrollSource::kFinger, 0, 200 * 256,
+                              false};
+  Expect(rig.worker.OnCore(finger).has_value());
+  Expect(rig.output.Count("core frame") == 1);
+  // 200 units down shows the rows 10 to 12: wanted from 7 to 15.
+  Expect(rig.output.Count("app rows-wanted 1 7 7-15") == 1);
+  // A scroll of a window the worker does not show is ignored.
+  worker::Scroll elsewhere = finger;
+  elsewhere.window = 9;
+  Expect(rig.worker.OnCore(elsewhere).has_value());
+  Expect(rig.output.Count("core frame") == 1);
+}
+
+// The core shows what it was sent and releases both buffers.
+void ReleaseBoth(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+}
+
+// Moves the clock on by `microseconds`, releases the buffers and lets the
+// worker do what is due.
+void Tick(Rig &rig, std::int64_t microseconds) {
+  rig.output.Advance(microseconds);
+  ReleaseBoth(rig);
+  rig.worker.OnTime();
+}
+
+// Covers: toolkit-demo R40, R46: the worker wakes for each frame of a scroll's
+// ease, at the pace, and for the fade at the end of the hold, and then has no
+// deadline.
+void TestAWheelNotchGivesTheWorkerDeadlinesThroughTheEaseTheHoldAndTheFade() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+  const std::int64_t start = rig.output.Now();
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 120, false})
+             .has_value());
+  AnswerPing(rig, answered);
+  // It eases: the next frame is due 16 ms after the one just made.
+  const auto easing = rig.worker.NextDeadline();
+  Expect(easing.has_value());
+  Expect(easing.value_or(0) <= start + 16000);
+  // Once it has ended and its last frame is shown, the hold: the next
+  // deadline is where the fade starts.
+  Tick(rig, 200000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(start + 160000 + 800000));
+  // At it the fade begins, frame by frame, until nothing is left.
+  Tick(rig, start + 960000 - rig.output.Now());
+  Expect(rig.worker.NextDeadline().has_value());
+  Tick(rig, 300000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R38: a list that goes takes its scroll's deadlines
+// with it.
+void TestARemovedListEndsItsScrollsDeadlines() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 120, false})
+             .has_value());
+  AnswerPing(rig, answered);
+  Expect(rig.worker.NextDeadline().has_value());
+  Apply(rig.worker, app::NodeRemove{1, 7});
+  Apply(rig.worker, app::Commit{});
+  Tick(rig, 20000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R75: a press held in the track pages again at the
+// repeat times, which the worker wakes for.
+void TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  const std::int64_t start = rig.output.Now();
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 94 * 256, 50 * 256})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 94 * 256, 50 * 256})
+             .has_value());
+  AnswerPing(rig, answered);
+  Tick(rig, 400000);
+  const std::size_t paged = rig.output.Count("core frame");
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(start + 500000));
+  Tick(rig, 100000);
+  Expect(rig.output.Count("core frame") > paged);
+  AnswerPing(rig, answered);
+  Expect(rig.worker.NextDeadline().has_value());
+  // The release ends the repeat.
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 94 * 256, 50 * 256})
+             .has_value());
+  Tick(rig, 50000);
+  Tick(rig, 2000000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: toolkit-demo R73, R74: a list that goes while its thumb is dragged
+// ends the drag and its deadlines.
+void TestARemovedListEndsItsDragAndItsDeadlines() {
+  Rig rig;
+  ScrollRig(rig);
+  std::size_t answered = 0;
+  AnswerPing(rig, answered);
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 94 * 256, 10 * 256})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 94 * 256, 10 * 256})
+             .has_value());
+  Apply(rig.worker, app::NodeRemove{1, 7});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 94 * 256, 40 * 256})
+             .has_value());
+  Tick(rig, 20000);
+  Tick(rig, 20000);
+  AnswerPing(rig, answered);
+  Tick(rig, 3000000);
+  AnswerPing(rig, answered);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+void TypeInto(Rig &rig, const std::string &text) {
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, false}).has_value());
+}
+
+// Covers: toolkit-demo R34: each edit is sent with the field's whole text and
+// the edit's serial, and shown in the next frame without the app.
+void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusTheWindow(rig);
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  rig.output.ForgetLog();
+  TypeInto(rig, "a");
+  Expect(rig.output.Count("app edited 1 7 serial 1 a") == 1);
+  Expect(rig.output.Count("core frame") == 1);
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  TypeInto(rig, "b");
+  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
+  Expect(rig.output.Count("core frame") == 2);
+}
+
+// A window with an enabled switch, node 5, at (10, 10) of 40 by 24.
+void AddSwitch(Rig &rig) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kSwitch));
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.enabled = true;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+}
+
+// A left click on the switch, and the core letting its two frames go.
+void ClickTheSwitch(Rig &rig) {
+  for (const auto kind :
+       {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
+    Expect(rig.worker
+               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, 20 * 256,
+                                       20 * 256})
+               .has_value());
+  }
+}
+
+void LetTheFramesGo(Rig &rig) {
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+}
+
+// Covers: system-settings R12, R28: a click flips the switch at once, shown in
+// the next frame, and the app is sent `flipped` with the new `on` and the
+// flip's serial and no region event.
+void TestAClickFlipsASwitchAndTellsTheApp() {
+  Rig rig;
+  AddSwitch(rig);
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 1 on") == 1);
+  Expect(rig.output.Count("app region") == 0);
+  Expect(rig.output.Count("core frame") >= 1);
+  LetTheFramesGo(rig);
+  rig.output.ForgetLog();
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+}
+
+// Covers: system-settings R13, R28: the app's set of a switch it has not seen
+// the latest flip of never undoes the flip.
+void TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn() {
+  Rig rig;
+  AddSwitch(rig);
+  ClickTheSwitch(rig);
+  LetTheFramesGo(rig);
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.enabled = true;
+  set.on = false;
+  set.seen = 0;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  // The switch is still on, so the next click turns it off.
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+  // A set that has seen the latest flip does set it.
+  LetTheFramesGo(rig);
+  set.seen = 2;
+  set.on = true;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("app flipped 1 5 serial 3 off") == 1);
+}
+
+// A newer `seen` than the switch's latest flip is the app's protocol error.
+void TestASetSwitchOfANewerSeenIsAProblemOfTheApp() {
+  Rig rig;
+  AddSwitch(rig);
+  auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
+  set.seen = 1;
+  const auto problem = rig.worker.OnApp(set);
+  Expect(!problem.has_value());
+}
+
+// Covers: system-settings R12, R31, R28: while the app's connection can't take
+// messages, flips go on and only the newest `flipped` is kept for it.
+void TestFlipsGoOnWhileTheAppCannotTakeMessages() {
+  Rig rig;
+  AddSwitch(rig);
+  rig.output.SetAppRoom(0);
+  ClickTheSwitch(rig);
+  LetTheFramesGo(rig);
+  ClickTheSwitch(rig);
+  Expect(rig.output.Count("core frame") >= 1);
+  Expect(rig.output.Count("app flipped") == 0);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app flipped") == 1);
+  Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
+}
+
+// The text of the last `edited` the app was sent for field 7.
+std::string LastEdited(Rig &rig) {
+  const std::string start = "app edited 1 7 serial ";
+  std::string text;
+  for (const std::string &line : rig.output.Log()) {
+    if (line.starts_with(start)) {
+      text = line.substr(line.find(' ', start.size()) + 1);
+    }
+  }
+  return text;
+}
+
+// The field in a window that moves, focused, and `a` and `b` typed into it
+// within one frame interval of the move.
+void TypeABInAMovingWindow(Rig &rig) {
+  AddButtonAndField(rig);
+  AnimateBox(rig.worker, 9);
+  FocusTheWindow(rig);
+  rig.output.Advance(1000000);
+  rig.worker.OnTime();
+  rig.output.Advance(20000);
+  TypeInto(rig, "a");
+  TypeInto(rig, "b");
+}
+
+// Covers: toolkit-demo R30, R34: keys typed within one 16 ms frame interval of
+// a moving window (R46) are each edited into the text the one before left, in
+// the order typed.
+void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
+  Rig rig;
+  TypeABInAMovingWindow(rig);
+  TypeInto(rig, "c");
+  Expect(LastEdited(rig) == "abc");
+}
+
+// Covers: toolkit-demo R30, R31, R34: a caret key and the key after it, within
+// one frame interval of a moving window, act on the text the keys before them
+// left.
+void TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped() {
+  Rig rig;
+  TypeABInAMovingWindow(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
+  TypeInto(rig, "X");
+  Expect(LastEdited(rig) == "aXb");
+}
+
+// Covers: toolkit-demo R34: while the app's connection is full the newest
+// edit of a field is kept and sent once it can take it.
+void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  rig.output.SetAppRoom(0);
+  rig.output.ForgetLog();
+  TypeInto(rig, "a");
+  TypeInto(rig, "b");
+  Expect(rig.output.Count("app edited") == 0);
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app edited") == 1);
+  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
+}
+
+void SetFieldText(Rig &rig, const std::string &text, std::uint32_t seen) {
+  auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
+  field.max_length = 10;
+  field.enabled = true;
+  field.text = text;
+  field.seen = seen;
+  Apply(rig.worker, field);
+  Apply(rig.worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R35: a `set-field` with the latest serial sets the
+// text, with an older one it is ignored, and one with a newer serial is the
+// app's mistake.
+void TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  TypeInto(rig, "a");
+  SetFieldText(rig, "zzz", 0);
+  TypeInto(rig, "b");
+  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
+  SetFieldText(rig, "xy", 2);
+  rig.output.ForgetLog();
+  TypeInto(rig, "c");
+  // The caret went to the end of the text the app set.
+  Expect(rig.output.Count("app edited 1 7 serial 3 xyc") == 1);
+  app::SetField later;
+  later.window = 1;
+  later.node = 7;
+  later.seen = 9;
+  later.max_length = 10;
+  Expect(!rig.worker.OnApp(later).has_value());
+}
+
+// Covers: toolkit-demo R36: a repeat of a taken key is the scene's again, and
+// a repeat of a key no control takes goes to the app as a press.
+void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  TypeInto(rig, "ab");
+  rig.output.ForgetLog();
+  const auto backspace = [&rig](bool repeat) {
+    Expect(rig.worker.OnCore(worker::Key{1, 0xff08, "", true, repeat})
+               .has_value());
+  };
+  backspace(false);
+  backspace(true);
+  backspace(true);
+  Expect(rig.output.Count("app edited 1 7 serial 2 a") == 1);
+  Expect(rig.output.Count("app edited 1 7 serial 3 ") == 1);
+  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffbe, "", true, true}).has_value());
+  Expect(rig.output.Count("app key") == 1);
+  // Covers: desktop R68: the app is told it is a repeat (`Window::OnKey`).
+  Expect(rig.output.Count("app key 1  down repeat") == 1);
+}
+
+void MovePointer(Rig &rig, int x, int y) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, x * 256, y * 256})
+             .has_value());
+}
+
+// Covers: toolkit-demo R50: the worker sends `cursor` `text` when the pointer
+// comes over an enabled field and `arrow` when it leaves, once for each change.
+void TestTheWorkerSendsTheCursorShapeWhenItChanges() {
+  Rig rig;
+  AddButtonAndField(rig);
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("core cursor") == 0);
+  MovePointer(rig, 50, 50);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+  MovePointer(rig, 55, 52);
+  Expect(rig.output.Count("core cursor") == 1);
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("core cursor 1 arrow") == 1);
+}
+
+// Covers: desktop R26: the app is told the pointer came onto and left a button
+// that asked for hover events, and nothing for one that did not.
+void TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(6, app::NodeKind::kButton));
+  auto asking = Placed<app::SetButton>(6, 40, 10, 30, 20);
+  asking.enabled = true;
+  asking.hover_events = true;
+  Apply(rig.worker, asking);
+  Apply(rig.worker, Added(7, app::NodeKind::kButton));
+  auto silent = Placed<app::SetButton>(7, 40, 40, 30, 20);
+  silent.enabled = true;
+  Apply(rig.worker, silent);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("app hovered 1 6 in") == 1);
+  MovePointer(rig, 55, 18);
+  Expect(rig.output.Count("app hovered") == 1);
+  MovePointer(rig, 50, 45);
+  Expect(rig.output.Count("app hovered 1 6 out") == 1);
+  Expect(rig.output.Count("app hovered") == 2);
+}
+
+// Covers: desktop R54: a title the app sets reaches the core at the commit,
+// not before, and once.
+void TestATitleTheAppSetsIsToldToTheCoreAtItsCommit() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::SetTitle{1, "Documents"});
+  Expect(rig.output.Count("core window-title") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window-title 1 \"Documents\"") == 1);
+  Apply(rig.worker, app::SetTitle{1, "Documents"});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window-title") == 1);
+  Expect(!rig.worker.OnApp(app::SetTitle{9, "x"}).has_value());
+}
+
+// Covers: toolkit-demo R50: a new core channel knows no shape, so the shape
+// over a field is sent again once the handshake is done.
+void TestTheShapeIsSentAgainToANewCoreChannel() {
+  Rig rig;
+  AddButtonAndField(rig);
+  MovePointer(rig, 50, 50);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+}
+
+// Covers: toolkit-demo R28, R46: a focused field's caret changes every 500 ms,
+// which is the worker's one deadline then, and a frame is made only at it.
+void TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(!rig.worker.NextDeadline().has_value());
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  const std::int64_t focused = rig.output.Now();
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(focused + 500000));
+  const std::size_t frames = rig.output.Count("core frame");
+  rig.output.Advance(499999);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames);
+  rig.output.Advance(1);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames + 1);
+  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(focused + 1000000));
+  // Without keyboard focus there is no caret and no deadline.
+  Expect(rig.worker.OnCore(worker::Focus{1, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  // Only the ping's 5 seconds are left, which the focus message made due.
+  Expect(rig.worker.NextDeadline().value_or(0) >= rig.output.Now() + 4000000);
+}
+
+// Covers: toolkit-demo R28, R46: a blink waits for a buffer the core
+// released, as a moving window does.
+void TestABlinkingWindowWithBothBuffersHeldWaitsForARelease() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  rig.output.Advance(500000);
+  rig.worker.OnTime();
+  // Both buffers are held now: no blink deadline, no spinning; the ping's 5
+  // seconds, which the focus message made due, are the only timer.
+  Expect(rig.worker.NextDeadline().value_or(0) >= rig.output.Now() + 4000000);
+  const std::size_t frames = rig.output.Count("core frame");
+  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
+  Expect(rig.output.Count("core frame") == frames);
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(rig.output.Now() + 500000));
+}
+
+void TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  SendKey(rig, kTab, true);
+  SendKey(rig, kTab, false);
+  SendKey(rig, kSpace, true);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Focus{1, false}).has_value());
+  const Log log = AppLog(rig);
+  Expect(log.size() >= 2);
+  Expect(log.at(0) == "app region 6 released");
+  Expect(rig.output.Count("app region 6 clicked") == 0);
+  Expect(rig.output.Count("app focus out") == 1);
+  SendKey(rig, kSpace, false);
+  Expect(rig.output.Count("app region 6 clicked") == 0);
+}
+
+void TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore() {
+  Rig rig;
+  AddButtonAndField(rig);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{2, kTab, "", true}).has_value());
+  Expect(rig.output.Count("app key 2") == 1);
+}
+
+void TestARejectedSceneMessageIsTheAppsProblem() {
+  Rig rig;
+  const auto problem = rig.worker.OnApp(app::DestroyWindow{9});
+  Expect(!problem.has_value());
+  Expect(problem.error() == "window 9 is not in use");
+}
+
+void TestASurfacesPixelsComeThroughThePort() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kSurface));
+  auto surface = Placed<app::SetSurface>(5, 0, 0, 8, 8);
+  surface.pixels.bytes = std::uint64_t{4} * 2 * 4;
+  surface.pixel_width = 2;
+  surface.pixel_height = 2;
+  surface.stride = 8;
+  Apply(rig.worker, std::move(surface));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core frame") == 2);
+}
+
+void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kSurface));
+  rig.output.FailPixels("not sealed");
+  app::SetSurface surface;
+  surface.window = 1;
+  surface.node = 5;
+  surface.pixel_width = 2;
+  surface.pixel_height = 2;
+  surface.stride = 8;
+  surface.pixels.bytes = 16;
+  const auto problem = rig.worker.OnApp(std::move(surface));
+  Expect(!problem.has_value());
+  Expect(problem.error() == "not sealed");
+}
+
+// A text area 5 in window 1, shown.
+void AddArea(Worker &worker) {
+  Apply(worker, Added(5, app::NodeKind::kTextArea));
+  auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
+  area.font = "font.body";
+  area.enabled = true;
+  Apply(worker, area);
+  Apply(worker, app::Commit{});
+}
+
+app::SetAreaText SetAreaTextOf(std::uint32_t seen) {
+  app::SetAreaText set;
+  set.window = 1;
+  set.node = 5;
+  set.seen = seen;
+  set.text.bytes = 5;
+  return set;
+}
+
+// Covers: text-editor R10: a set is mapped, decided at the commit and
+// answered with `area-set`.
+void TestASetAreaTextIsMappedAndAnsweredAtTheCommit() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaText("hello");
+  rig.output.ForgetLog();
+  Apply(rig.worker, SetAreaTextOf(0));
+  Expect(rig.output.Count("app area-set") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app area-set 1 5") == 1);
+}
+
+// Covers: text-editor R10: a newer seen is a protocol error.
+void TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaText("hello");
+  Apply(rig.worker, SetAreaTextOf(0));
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  // Not one the worker could have: a newer seen is a protocol error.
+  const auto newer = rig.worker.OnApp(SetAreaTextOf(1));
+  Expect(!newer.has_value());
+}
+
+// Covers: text-editor R10: a text that isn't text is a protocol error.
+void TestASetOfBytesThatAreNoTextIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaText(std::string("a\0b", 3));
+  const auto problem = rig.worker.OnApp(SetAreaTextOf(0));
+  Expect(!problem.has_value());
+  Expect(problem.error() == "the text is not text");
+}
+
+// Covers: text-editor R10: a memfd the port refuses is a problem of the app.
+void TestASetTheWorkerCannotMapIsAProblemOfTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.RefuseAreaText("not sealed");
+  const auto problem = rig.worker.OnApp(SetAreaTextOf(0));
+  Expect(!problem.has_value());
+  Expect(problem.error() == "not sealed");
+}
+
+// A shown text area 5, focused, and a log that starts anew.
+void FocusedArea(Rig &rig) {
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  LetTheBuffersGo(rig);
+  FocusAndForget(rig);
+}
+
+// Covers: text-editor R5, R9: typed text in a focused area is sent to the app
+// as an `area-edited` with the area's next serial, and no `key`.
+void TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited() {
+  Rig rig;
+  FocusedArea(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
+  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.output.Log().size() >= 2);
+  Expect(rig.output.Count("app area-edited 1 5 serial 1 [0,0) \"a\"") == 1);
+  Expect(rig.output.Count("app area-edited 1 5 serial 2 [1,1) \"b\"") == 1);
+}
+
+// Covers: text-editor R9, R11: edits go on while the connection is full, and
+// are sent in order when it can take them.
+void TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Index("app area-edited 1 5 serial 1") <
+         rig.output.Index("app area-edited 1 5 serial 2"));
+  Expect(rig.output.Count("app area-edited") == 2);
+}
+
+// Covers: text-editor R9: a seal that fails is tried again at the worker's
+// deadline.
+void TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  const std::string thirty_two(32, 'x');
+  for (int i = 0; i < 257; ++i) {
+    Expect(
+        rig.worker.OnCore(worker::Key{1, 0x78, thirty_two, true}).has_value());
+  }
+  rig.output.SetAppRoom(-1);
+  rig.output.FailSeals(12);
+  rig.output.ForgetLog();
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app area-edited") == 0);
+  const auto due = rig.worker.NextDeadline();
+  Expect(due.has_value());
+  rig.output.FailSeals(0);
+  rig.output.Advance(200'000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("app area-edited") >= 1);
+}
+
+// ----- A text area's bounds through the worker (text-editor R11, R45).
+
+// A text of `bytes` bytes of the same line over and over.
+std::shared_ptr<const std::string> RepeatedLines(std::size_t bytes) {
+  const std::string line = "the quick brown fox jumps over the lazy dog\n";
+  std::string text;
+  text.reserve(bytes);
+  while (text.size() + line.size() <= bytes) {
+    text += line;
+  }
+  return std::make_shared<const std::string>(std::move(text));
+}
+
+void SendKeyEvent(Rig &rig, std::uint32_t keysym, const std::string &text) {
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, false}).has_value());
+}
+
+// The bytes shaped for the same keys, presses, scrolls and frames over a text
+// of `bytes` bytes, with the app's connection full throughout.
+std::size_t ShapedForTheSameEvents(std::size_t bytes) {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  rig.output.SayAreaTextShared(RepeatedLines(bytes));
+  Apply(rig.worker, SetAreaTextOf(0));
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  FocusAndForget(rig);
+  rig.output.SetAppRoom(0);
+  rig.output.ForgetShaped();
+  // Typing, a press, a scroll with the pointer over the area, and undo.
+  SendKeyEvent(rig, 0x61, "a");
+  SendKeyEvent(rig, 0x62, "b");
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 30 * 256, 10 * 256,
+                                     1000})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 30 * 256, 10 * 256,
+                                     2000})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Scroll{1, worker::ScrollSource::kWheel, 0, -240,
+                                    false})
+             .has_value());
+  rig.output.Advance(300'000);
+  rig.worker.OnTime();
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
+  SendKeyEvent(rig, 0x7a, "");
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", false}).has_value());
+  rig.output.Advance(300'000);
+  rig.worker.OnTime();
+  return rig.output.ShapedBytes();
+}
+
+// Covers: text-editor R45: what is laid out and shaped for typing, presses,
+// scrolls and undo while the app's connection is full is the same in a text
+// of 1 MiB and one of 128 MiB.
+void TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB() {
+  const std::size_t small = ShapedForTheSameEvents(std::size_t{1} << 20);
+  const std::size_t large = ShapedForTheSameEvents(std::size_t{128} << 20);
+  Expect(small > 0);
+  Expect(small == large);
+}
+
+void TestADestroyedWindowIsGoneAndItsBuffersAreDropped() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  Expect((rig.output.Log() == Log{"core window-gone 1", "drop 1", "drop 2"}));
+}
+
+void TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::CreateWindow{1, "again", 120, 90, 64, 64, false});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Index("core window-gone 1") <
+         rig.output.Index("core window 1 \"again\" 120x90"));
+  Expect(rig.output.Count("make 3 120x90") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 3") == 1);
+}
+
+void TestABufferThePortCannotMakeEndsTheWorker() {
+  Rig rig;
+  rig.output.FailBuffers(24);
+  MakeWindow(rig.worker);
+  Expect(rig.output.Count("exit 1") == 1);
+}
+
+void TestWhenTheAppEndsTheCoreIsToldAndTheWindowsStay() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  rig.worker.OnAppGone();
+  Expect(rig.output.Log() == Log{"core app-gone"});
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("core app-gone") == 1);
+}
+
+void TestAWorkerWithNoWindowAndNoAppExits() {
+  Rig rig;
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("exit 0") == 1);
+}
+
+void TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  CloseWindowOneAfterTheAppEnded(rig);
+}
+
+void TestAfterTheAppEndsSyncsAreStillAnsweredAndKeysAreNot() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Sync{2}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.output.Log() == Log{"core synced 2"});
+}
+
+void TestAfterTheAppEndsAVariantStillRedrawsTheWindowsInFull() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  TurnDark(rig);
+  Expect(rig.output.Count("core frame 1 buffer 2 [0,0 100x80]") == 1);
+}
+
+void TestAfterTheAppEndsItsMessagesChangeNothing() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnApp(app::Commit{}).has_value());
+  Expect(rig.worker.OnApp(app::CreateWindow{2, "t", 64, 64, 64, 64, false})
+             .has_value());
+  Expect(rig.output.Log().empty());
+}
+
+void TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  // A window made and one destroyed, neither committed, then the app dies.
+  Apply(rig.worker, app::CreateWindow{2, "t", 64, 64, 64, 64, false});
+  Apply(rig.worker, app::DestroyWindow{1});
+  rig.worker.OnAppGone();
+  CloseWindowOneAfterTheAppEnded(rig);
+}
+
+void TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  for (int change = 0; change < 4096; ++change) {
+    auto box = Placed<app::SetBox>(0, 0, 0, 100, 80);
+    Apply(rig.worker, box);
+  }
+  rig.worker.OnAppGone();
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Close{1}).has_value());
+  Expect(rig.output.Count("core window-gone 1") == 1);
+}
+
+void TestNothingIsSentOnANewChannelUntilItsHandshakeIsDone() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  ReconnectUntilTheHandshake(rig);
+  // The app goes on: a window made, a change to the first, a window gone.
+  MakeWindow(rig.worker, 2, 64, 64);
+  AddBox(rig.worker, 7);
+  Apply(rig.worker, app::DestroyWindow{2});
+  Apply(rig.worker, app::Commit{});
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("core ") == 0);
+  Expect(rig.output.Count("buffer") == 0);
+  Expect(rig.output.Count("draw") == 0);
+  // The handshake ends: the windows that are there are told once, in full.
+  Handshake(rig.worker, false, 256, 3, 3, false);
+  Expect(rig.output.Count("core window 1 \"t\" 100x80") == 1);
+  Expect(rig.output.Count("core window 2") == 0);
+  Expect(rig.output.Count("core window-gone") == 0);
+  Expect(rig.output.Count("core frame 1 buffer") == 1);
+  Expect(rig.output.Count("core app-gone") == 1);
+}
+
+void TestAWindowMadeDuringANewChannelsHandshakeIsToldOnceAfterIt() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  ReconnectUntilTheHandshake(rig);
+  MakeWindow(rig.worker, 2, 64, 64);
+  Expect(rig.output.Count("core ") == 0);
+  Handshake(rig.worker, false, 256, 3, 3, false);
+  Expect(rig.output.Count("core window 1") == 1);
+  Expect(rig.output.Count("core window 2 \"t\" 64x64") == 1);
+  Expect(rig.output.Count("buffer 3 for 2") == 1);
+  Expect(rig.output.Count("buffer 4 for 2") == 1);
+  Expect(rig.output.Count("core frame 2 buffer") == 1);
+}
+
+void TestALostChannelKeepsTheWorkerAndANewOneStartsWithAHello() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.output.ForgetLog();
+  rig.worker.OnReconnected();
+  Expect(rig.output.Log() == Log{"core hello"});
+  Expect(rig.worker.Ready());
+}
+
+void TestANewChannelsWindowsAreToldAgainWithTheirBuffersAndAFullFrame() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  // The same scale: the buffers stay, are sent again and are released.
+  Expect(rig.output.Count("make") == 0);
+  Expect(rig.output.Count("drop") == 0);
+  Expect(rig.output.Index("core window 1 \"t\" 100x80") <
+         rig.output.Index("buffer 1 for 1"));
+  Expect(rig.output.Index("buffer 2 for 1") < rig.output.Index("core frame"));
+  Expect(rig.output.Count("core frame 1 buffer") == 1);
+  Expect(rig.output.Count("draw") == 1);
+}
+
+void TestANewChannelAtAnotherScaleRemakesTheBuffersAtTheNewSize() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false, 512);
+  Expect(rig.output.Count("drop 1") == 1);
+  Expect(rig.output.Count("drop 2") == 1);
+  Expect(rig.output.Count("make 3 200x160") == 1);
+  Expect(rig.output.Count("make 4 200x160") == 1);
+  Expect(rig.output.Count("core frame 1 buffer 3 [0,0 200x160]") == 1);
+}
+
+void TestANewChannelTellsTheCoreOfAnEndedAppAfterTheWindows() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.worker.OnAppGone();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Index("core frame") < rig.output.Index("core app-gone"));
+  Expect(rig.output.Count("core app-gone") == 1);
+}
+
+void TestALostChannelDropsTheSyncItWasToAnswer() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddBox(rig.worker, 5);
+  AddBox(rig.worker, 6);
+  Expect(rig.worker.OnCore(worker::Sync{4}).has_value());
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  Handshake(rig.worker, false);
+  Expect(rig.output.Count("core synced") == 0);
+}
+
+// A list of 1000 rows of 20 units in a box of 100 by 60, node 1 of window 1.
+void AddList(Worker &worker) {
+  Apply(worker, Added(1, app::NodeKind::kList));
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
+  list.rows = 1000;
+  list.row_height = 20;
+  Apply(worker, list);
+  Apply(worker, app::Commit{});
+}
+
+// Covers: toolkit-demo R42, R48: the rows a list wants go to the app as a
+// message, and the ping follows it.
+void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  AddList(rig.worker);
+  Expect(rig.output.Count("app rows-wanted 1 1 0-5") == 1);
+  Expect(rig.output.Index("app rows-wanted") < rig.output.Index("app ping"));
+}
+
+// A `set-menu` of one item.
+app::SetMenu MenuOf(std::uint32_t menu, std::uint32_t item,
+                    const std::string &title = "File") {
+  return app::SetMenu{menu, title, {app::MenuItem{item, "Item", true, ""}}};
+}
+
+// Covers: desktop R22: the app menus are sent after the commit that changed
+// them, `menus-begin`, a `menu` for each and `menus-end`.
+void TestTheMenusAreSentAfterTheCommitThatChangedThem() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, MenuOf(1, 2, "Edit"));
+  Apply(rig.worker, app::SetApp{true});
+  Expect(rig.output.Count("core menus") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect((rig.output.Log() ==
+          Log{"core menus-begin", "core menu 0 \"File\" 1 items",
+              "core menu 1 \"Edit\" 1 items", "core menus-end 2 settings"}));
+  // A commit that changes nothing in them sends nothing.
+  rig.output.ForgetLog();
+  Apply(rig.worker, MenuOf(1, 2, "Edit"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus") == 0);
+}
+
+// Covers: desktop R22, R49: a transaction that breaks a Limits rule as a
+// whole is a protocol error at its commit, and sends nothing.
+void TestAMenuTransactionThatBreaksALimitIsAProtocolError() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, MenuOf(1, 1));
+  Expect(!rig.worker.OnApp(app::Commit{}).has_value());
+  Expect(rig.output.Count("core menus") == 0);
+}
+
+// Covers: desktop R22: a set that was never committed is never sent.
+void TestMenusTheAppLeftUncommittedAreNeverSent() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  rig.worker.OnAppGone();
+  Expect(rig.output.Count("core menus") == 0);
+}
+
+// Covers: desktop R22: the set goes again, whole, after a new core channel's
+// handshake, and not while it runs.
+void TestTheMenusAreSentAgainAfterANewChannelsHandshake() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, app::Commit{});
+  ReconnectUntilTheHandshake(rig);
+  Apply(rig.worker, MenuOf(0, 1, "New"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus") == 0);
+  Handshake(rig.worker, false, 256, 3, 3, false);
+  Expect(rig.output.Count("core menus-begin") == 1);
+  Expect(rig.output.Count("core menu 0 \"New\" 1 items") == 1);
+  Expect(rig.output.Count("core menus-end 1") == 1);
+}
+
+// Covers: desktop R22: a set the channel refused part of stops at the first
+// refusal, and goes again whole 16 ms later.
+void TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater() {
+  Rig rig;
+  rig.output.SetCoreRoom(2);
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, MenuOf(1, 2, "Edit"));
+  Apply(rig.worker, app::Commit{});
+  Expect((rig.output.Log() ==
+          Log{"core menus-begin", "core menu 0 \"File\" 1 items"}));
+  Expect(rig.worker.NextDeadline().has_value());
+  rig.output.ForgetLog();
+  // Not before its time, whatever room the channel has.
+  rig.output.SetCoreRoom(-1);
+  rig.output.Advance(15000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus") == 0);
+  rig.output.Advance(1000);
+  rig.worker.OnTime();
+  Expect((rig.output.Log() ==
+          Log{"core menus-begin", "core menu 0 \"File\" 1 items",
+              "core menu 1 \"Edit\" 1 items", "core menus-end 2"}));
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+// Covers: desktop R22: a set refused again waits another 16 ms, and a later
+// commit that changes the menus sends the new set whole at once.
+void TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt() {
+  Rig rig;
+  rig.output.SetCoreRoom(0);
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, app::Commit{});
+  rig.output.Advance(16000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus") == 0);
+  Expect(rig.worker.NextDeadline().has_value());
+  rig.output.SetCoreRoom(-1);
+  Apply(rig.worker, MenuOf(0, 1, "Other"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus-begin") == 1);
+  Expect(rig.output.Count("core menu 0 \"Other\" 1 items") == 1);
+  Expect(!rig.worker.NextDeadline().has_value());
+}
+
+}  // namespace
+
+// ----- The environment and the desktop's windows (desktop R34, R35, R42).
+
+bool Logged(const FakeWorkerOutput &output, const std::string &entry) {
+  const Log &log = output.Log();
+  return std::ranges::find(log, entry) != log.end();
+}
+
+void TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 384);
+  output.ForgetLog();
+  Join(worker);
+  Expect(Logged(output, "app environment 384 1920x1080"));
+}
+
+void TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1280, 720, true, "/b/desktop");
+  output.ForgetLog();
+  Join(worker);
+  Expect(Logged(output, "app environment 256 1280x720 desktop /b/desktop"));
+}
+
+void TestANewScreenSizeIsSentOnAsANewEnvironment() {
+  Rig rig;
+  Expect(rig.worker.OnCore(worker::Screen{1024, 768}).has_value());
+  Expect(rig.output.Log() == Log{"app environment 256 1024x768"});
+}
+
+void TestANewScaleOnAReconnectIsSentOnAsANewEnvironment() {
+  Rig rig;
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 512);
+  Expect(Logged(rig.output, "app environment 512 1920x1080"));
+}
+
+void TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0);
+  Join(worker);
+  Expect(!Logged(output, "app environment 256 1920x1080"));
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(output.Log() == Log{"app environment 256 1920x1080"});
+}
+
+// ----- The theme right and the variant (system-settings R7, R8, R28).
+
+constexpr auto kDark = worker::ThemeVariant::kDark;
+constexpr auto kLight = worker::ThemeVariant::kLight;
+
+// A worker whose app holds the theme right, joined, with the core in `light`
+// and the log forgotten.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that the cases read.
+struct ThemeRig {
+  explicit ThemeRig(worker::ThemeVariant variant = kLight)
+      : worker(output, unicode) {
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, true,
+              variant);
+    Join(worker);
+    output.ForgetLog();
+  }
+
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: system-settings R8: an app with the right is told the variant
+// before its first environment, which says it holds the right.
+void TestAnAppWithTheThemeRightIsToldTheVariantBeforeItsFirstEnvironment() {
+  for (const auto variant : {kLight, kDark}) {
+    FakeWorkerOutput output;
+    FakeUnicode unicode;
+    Worker worker(output, unicode);
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, true,
+              variant);
+    output.ForgetLog();
+    Join(worker);
+    Expect(output.Log() ==
+           (Log{variant == kDark ? "app variant dark" : "app variant light",
+                "app environment 256 1920x1080 theme"}));
+  }
+}
+
+// Covers: system-settings R8: no other connection is sent `variant`, and its
+// environment says it holds no right.
+void TestAnAppWithoutTheThemeRightIsNeverToldTheVariant() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, false,
+            kDark);
+  output.ForgetLog();
+  Join(worker);
+  Expect(output.Log() == Log{"app environment 256 1920x1080"});
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(output.Count("app variant") == 0);
+}
+
+// Covers: system-settings R8: the variant waits for the first environment
+// when the screen isn't known yet, and goes with it.
+void TestTheVariantGoesWithTheEnvironmentThatWaitsForTheScreen() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0, false, "", false, true,
+            kLight);
+  Join(worker);
+  Expect(worker.OnCore(worker::Variant{kDark, false}).has_value());
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(output.Log() ==
+         (Log{"app variant dark", "app environment 256 1920x1080 theme"}));
+}
+
+// Covers: system-settings R8: a `variant` the core didn't make for this
+// worker's app, when it differs from the one the app knows, is told.
+void TestAVariantThatIsNotRequestedAndDiffersIsToldToTheApp() {
+  ThemeRig rig;
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(rig.output.Count("app variant dark") == 1);
+  rig.output.ForgetLog();
+  // The same again changes nothing for the app.
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(rig.output.Count("app variant") == 0);
+  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(rig.output.Count("app variant light") == 1);
+}
+
+// Covers: system-settings R8: no `variant` for a switch the app's own
+// `set-variant` made, which the app asked for.
+void TestTheVariantTheAppAskedForIsNotToldBack() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  Expect(rig.output.Count("core set-variant dark") == 1);
+  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(rig.output.Count("app variant") == 0);
+  // A later switch that wasn't asked for is told.
+  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(rig.output.Count("app variant light") == 1);
+}
+
+// Covers: system-settings R8: two quick asks never flicker back as the
+// core's answers arrive.
+void TestTwoAsksInARowAreNeverToldBackWhenTheAnswersArrive() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kLight});
+  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{kLight, true}).has_value());
+  Expect(rig.output.Count("app variant") == 0);
+}
+
+// Covers: system-settings R8: a request a restarted core lost is corrected by
+// the new channel's theme, in the variant it holds.
+void TestANewChannelInAnotherVariantCorrectsALostRequest() {
+  ThemeRig rig;
+  // jscpd:ignore-start (each test sets up its own channel)
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  rig.output.ForgetLog();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 256, 3, 3, true, 1920, 1080, false, "", false,
+            false, kLight);
+  // jscpd:ignore-end
+  Expect(rig.output.Count("app variant light") == 1);
+}
+
+// Covers: system-settings R8: a new channel in the variant the app knows
+// tells it nothing.
+void TestANewChannelInTheVariantTheAppKnowsTellsItNothing() {
+  ThemeRig rig;
+  Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  // jscpd:ignore-start (each test sets up its own channel)
+  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  rig.output.ForgetLog();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 256, 3, 3, true, 1920, 1080, false, "", false,
+            false, kDark);
+  // jscpd:ignore-end
+  Expect(rig.output.Count("app variant") == 0);
+}
+
+// Covers: system-settings R8: while the app's connection is full, the outbox
+// keeps the newest `variant` for it.
+void TestAFullConnectionKeepsTheNewestVariantForTheApp() {
+  ThemeRig rig;
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app variant") == 1);
+  Expect(rig.output.Count("app variant dark") == 1);
+}
+
+// Covers: system-settings R7: a `set-variant` from an app that holds no right
+// is the app's protocol error.
+void TestASetVariantFromAnAppWithoutTheRightIsAProtocolError() {
+  Rig rig;
+  const auto problem =
+      rig.worker.OnApp(app::SetVariant{app::ThemeVariant::kDark});
+  Expect(!problem.has_value());
+  Expect(rig.output.Count("core set-variant") == 0);
+}
+
+// ----- Opening documents and raising a window (text-editor R14 to R16).
+
+// Covers: text-editor R14: the first environment says `opening` when the
+// core's start did.
+void TestTheFirstEnvironmentSaysOpeningWhenTheStartDid() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", true);
+  output.ForgetLog();
+  Join(worker);
+  Expect(output.Log() == Log{"app environment 256 1920x1080 opening"});
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1024, 768}).has_value());
+  Expect(output.Log() == Log{"app environment 256 1024x768"});
+}
+
+// The log less the pings the events make due.
+Log NoPings(Log log) {
+  std::erase_if(log, [](const std::string &line) {
+    return line.starts_with("app ping");
+  });
+  return log;
+}
+
+// Covers: text-editor R14, R15: an `open` that comes before the first
+// environment is held, and the environment says `opening`.
+void TestAnOpenBeforeTheFirstEnvironmentIsHeldAndSentAfterIt() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0);
+  Join(worker);
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Open{"/a"}).has_value());
+  Expect(worker.OnCore(worker::Open{"/b"}).has_value());
+  Expect(output.Log().empty());
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(NoPings(output.Log()) == (Log{"app environment 256 1920x1080 opening",
+                                       "app open /a", "app open /b"}));
+}
+
+// Covers: text-editor R15: at most 8 are held, a ninth dropped.
+void TestANinthOpenBeforeTheFirstEnvironmentIsDropped() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 0, 0);
+  Join(worker);
+  for (int i = 1; i <= 9; ++i) {
+    Expect(worker.OnCore(worker::Open{"/" + std::to_string(i)}).has_value());
+  }
+  output.ForgetLog();
+  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(output.Count("app open") == 8U);
+  Expect(!Logged(output, "app open /9"));
+}
+
+// Covers: text-editor R14: after the environment an `open` goes at once, and
+// is kept for a full connection like `picked`.
+void TestAnOpenAfterTheEnvironmentGoesAtOnceOrWaitsForAFullConnection() {
+  Rig rig;
+  Expect(rig.worker.OnCore(worker::Open{"/c"}).has_value());
+  Expect(Logged(rig.output, "app open /c"));
+  rig.output.ForgetLog();
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Open{"/d"}).has_value());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(Logged(rig.output, "app open /d"));
+}
+
+// Covers: text-editor R14: any app but the desktop may ask to open a path,
+// which goes to the core.
+void TestAnOpenDocumentGoesToTheCore() {
+  Rig rig;
+  Apply(rig.worker, app::OpenDocument{"/home/a.txt"});
+  Expect(rig.output.Log() == Log{"core open-document /home/a.txt"});
+}
+
+// Covers: text-editor R14: a path that isn't absolute, or the desktop's own
+// request, is a protocol error.
+void TestAnOpenDocumentOfARelativePathOrFromTheDesktopIsAProblem() {
+  Rig rig;
+  Expect(!rig.worker.OnApp(app::OpenDocument{"a.txt"}).has_value());
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker desktop(output, unicode);
+  Handshake(desktop, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+  Join(desktop);
+  Expect(!desktop.OnApp(app::OpenDocument{"/a.txt"}).has_value());
+}
+
+// Covers: text-editor R16: an app raises its own normal window, and no other.
+void TestAnAppRaisesItsOwnNormalWindowOnly() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, app::RaiseWindow{1});
+  Expect(rig.output.Log().back() == "core raise-window 1");
+  rig.output.ForgetLog();
+  Expect(!rig.worker.OnApp(app::RaiseWindow{9}).has_value());
+  Expect(rig.output.Log().empty());
+}
+
+void TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds() {
+  Rig rig;
+  const auto problem = rig.worker.OnApp(app::CreateWindow{
+      1, "t", 1920, 28, 64, 64, false, app::WindowKind::kBar, 0, 0, -1});
+  Expect(!problem.has_value());
+}
+
+// A desktop worker with its first handshake done and the app joined.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain triple that the cases read.
+struct DesktopRig {
+  DesktopRig() : worker(output, unicode) {
+    Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true, "/b/desktop");
+    Join(worker);
+    output.ForgetLog();
+  }
+
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+void TestTheCoreIsToldAWindowsKindAndPlace() {
+  DesktopRig rig;
+  Apply(rig.worker, app::CreateWindow{1, "t", 1920, 28, 64, 64, false,
+                                      app::WindowKind::kBar, 4, 5, -1});
+  Apply(rig.worker, app::Commit{});
+  Expect(Logged(rig.output, "core window 1 \"t\" 1920x28 bar at 4,5"));
+}
+
+// The desktop's bar, 1920 by 28, holding a title (node 3) at 100, 0 of 60 by
+// 28, and a fitted menu anchored to it, holding a box of 150 by 90.
+void MakeABarAndAnAnchoredMenu(Worker &worker) {
+  Apply(worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
+                                  app::WindowKind::kBar, 0, 0, -1});
+  Apply(worker, Added(3, app::NodeKind::kBox));
+  Apply(worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
+  Apply(worker, app::Commit{});
+  Apply(worker, app::CreateWindow{2, "menu", 0, 0, 64, 64, false,
+                                  app::WindowKind::kMenu, 7, 7, 3});
+  auto add = Added(1, app::NodeKind::kBox);
+  add.window = 2;
+  Apply(worker, add);
+  auto box = Placed<app::SetBox>(1, 0, 0, 150, 90);
+  box.window = 2;
+  Apply(worker, box);
+  Apply(worker, app::Commit{});
+}
+
+void TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar() {
+  DesktopRig rig;
+  MakeABarAndAnAnchoredMenu(rig.worker);
+  Expect(Logged(rig.output, "core window 2 \"menu\" 150x90 menu at 100,28"));
+}
+
+void TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards() {
+  DesktopRig rig;
+  MakeABarAndAnAnchoredMenu(rig.worker);
+  rig.output.ForgetLog();
+  Apply(rig.worker, Placed<app::SetBox>(3, 300, 0, 60, 28));
+  Apply(rig.worker, app::Commit{});
+  for (const std::string &entry : rig.output.Log()) {
+    Expect(!entry.starts_with("core window "));
+  }
+}
+
+// The log without the pings that follow what the app is sent (R48).
+Log WithoutPings(const Log &log) {
+  Log kept;
+  for (const std::string &entry : log) {
+    if (!entry.starts_with("app ping")) {
+      kept.push_back(entry);
+    }
+  }
+  return kept;
+}
+
+// Covers: desktop R27, R33, R34: the core's desktop messages reach the
+// desktop as the app interface's.
+void TestTheCoresDesktopMessagesReachTheDesktop() {
+  DesktopRig rig;
+  Expect(
+      rig.worker.OnCore(worker::FoundApp{0, 2, "org.a.0", "App 0", "/a0", ""})
+          .has_value());
+  Expect(rig.worker.OnCore(worker::AppState{0, worker::RunState::kRunning, 1})
+             .has_value());
+  Expect(rig.worker.OnCore(worker::FocusedApp{0, true}).has_value());
+  Expect(rig.worker.OnCore(worker::FocusedMenu{0, "File", {}}).has_value());
+  Expect(rig.worker.OnCore(worker::FocusedMenusEnd{}).has_value());
+  Expect(rig.worker.OnCore(worker::Dismiss{}).has_value());
+  Expect(WithoutPings(rig.output.Log()) ==
+         (Log{"app found-app 0 of 2 org.a.0", "app app-state 0 running 1",
+              "app focused-app 0 settings", "app focused-menu 0 File",
+              "app focused-menus-end", "app dismiss"}));
+}
+
+// Covers: desktop R28, R39: the desktop's requests reach the core.
+void TestTheDesktopsRequestsReachTheCore() {
+  DesktopRig rig;
+  Apply(rig.worker, app::Activate{1});
+  Apply(rig.worker, app::QuitApp{2});
+  Apply(rig.worker, app::OpenSettings{3});
+  Apply(rig.worker, app::Pick{4, 50});
+  Apply(rig.worker, app::RaiseWindow{6});
+  Expect(rig.output.Log() ==
+         (Log{"core activate 1", "core quit-app 2", "core open-settings 3",
+              "core pick 4 50", "core raise-window 6"}));
+}
+
+// Covers: desktop R28: any app is sent `quit`, `reopen`, `settings` and
+// `picked`, and the app that is not responding gets them when it can.
+void TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked() {
+  Rig rig;
+  Expect(rig.worker.OnCore(worker::Quit{}).has_value());
+  Expect(rig.worker.OnCore(worker::Reopen{}).has_value());
+  Expect(rig.worker.OnCore(worker::Settings{}).has_value());
+  Expect(rig.worker.OnCore(worker::Picked{9}).has_value());
+  Expect(WithoutPings(rig.output.Log()) ==
+         (Log{"app quit", "app reopen", "app settings", "app picked 9"}));
+}
+
+void TestAPickedIsKeptWhileTheAppsConnectionIsFull() {
+  Rig rig;
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Picked{9}).has_value());
+  Expect(rig.output.Log().empty());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(WithoutPings(rig.output.Log()) == Log{"app picked 9"});
+  Expect(!rig.worker.WantsAppWritable());
+}
+
+// Covers: desktop R34: an app that is not the desktop sends no request of the
+// desktop's, and is sent none of its messages.
+void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
+  Rig rig;
+  const auto request = rig.worker.OnApp(app::Activate{0});
+  Expect(!request.has_value());
+  Expect(request.error().find("not the desktop") != std::string::npos);
+  const auto sent = rig.worker.OnCore(worker::Dismiss{});
+  Expect(!sent.has_value());
+  Expect(rig.output.Log().empty());
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheCoresDesktopMessagesReachTheDesktop();
+  TestTheDesktopsRequestsReachTheCore();
+  TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked();
+  TestAPickedIsKeptWhileTheAppsConnectionIsFull();
+  TestAnAppThatIsNotTheDesktopHasNoDesktopMessages();
+  TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen();
+  TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle();
+  TestANewScreenSizeIsSentOnAsANewEnvironment();
+  TestANewScaleOnAReconnectIsSentOnAsANewEnvironment();
+  TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown();
+  TestAnAppWithTheThemeRightIsToldTheVariantBeforeItsFirstEnvironment();
+  TestAnAppWithoutTheThemeRightIsNeverToldTheVariant();
+  TestTheVariantGoesWithTheEnvironmentThatWaitsForTheScreen();
+  TestAVariantThatIsNotRequestedAndDiffersIsToldToTheApp();
+  TestTheVariantTheAppAskedForIsNotToldBack();
+  TestTwoAsksInARowAreNeverToldBackWhenTheAnswersArrive();
+  TestANewChannelInAnotherVariantCorrectsALostRequest();
+  TestANewChannelInTheVariantTheAppKnowsTellsItNothing();
+  TestAFullConnectionKeepsTheNewestVariantForTheApp();
+  TestASetVariantFromAnAppWithoutTheRightIsAProtocolError();
+  TestTheFirstEnvironmentSaysOpeningWhenTheStartDid();
+  TestAnOpenBeforeTheFirstEnvironmentIsHeldAndSentAfterIt();
+  TestANinthOpenBeforeTheFirstEnvironmentIsDropped();
+  TestAnOpenAfterTheEnvironmentGoesAtOnceOrWaitsForAFullConnection();
+  TestAnOpenDocumentGoesToTheCore();
+  TestAnOpenDocumentOfARelativePathOrFromTheDesktopIsAProblem();
+  TestAnAppRaisesItsOwnNormalWindowOnly();
+  TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds();
+  TestTheCoreIsToldAWindowsKindAndPlace();
+  TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar();
+  TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards();
+  TestTheWindowMessageCarriesTheMinimumAndResizable();
+  TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame();
+  TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem();
+  TestAWindowGoneWhileItsOldBufferIsHeldClosesEveryBuffer();
+  TestASilentAppsWindowStillResizesAndItsResizedIsKept();
+  TestAResizeLaysTheTreeOutAtTheNewSize();
+  TestAResizeOfAWindowItDoesNotHaveIsIgnored();
+  TestANewCoreChannelIsToldTheResizedWindowAtItsSize();
+  TestANewCoreChannelDropsTheOldBuffersTheOldChannelHeld();
+  TestAWorkerStartsWithItsHelloToTheCore();
+  TestTheFirstHandshakeUsesTheThemeAndGreetsTheAppWithItsSession();
+  TestATroubleWithTheThemeIsAProblemAndTheWorkerIsNotReady();
+  TestAHandshakeProblemIsTheCoresProblem();
+  TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding();
+  TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem();
+  TestANewWindowIsToldBeforeItsBuffersAndFramedAfterThem();
+  TestTheFirstFrameIsWholeAndDrawnIntoTheFirstBuffer();
+  TestTheSecondFrameGoesIntoTheOtherBufferAndTheThirdWaitsForARelease();
+  TestAFrameListsTheDamageOfTheBufferItDrewInto();
+  TestAFramesDrawTimeIsTheTimeItsWorkTook();
+  TestADrawTimeIsKeptWithinItsRange();
+  TestACommitThatChangesNothingSendsNoFrameAndLaysNothingOutAgain();
+  TestANewThemeLaysEveryWindowOutAgain();
+  TestAWorkerWithNothingMovingHasNoDeadline();
+  TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast();
+  TestAWindowCreatedWithAnAnimationRunsItFromItsFirstCommit();
+  TestAMovingWindowWithBothBuffersHeldWaitsForARelease();
+  TestASyncIsAnsweredAtOnceWhenNothingWaits();
+  TestASyncWaitsForTheFramesItsMessagesNeedAndAnswersAfterThem();
+  TestAReleaseOfABufferItDoesNotHoldChangesNothing();
+  TestAVariantRedrawsEveryWindowInFull();
+  TestPointerEventsOfARegionBecomeRegionEventsForTheApp();
+  TestOnePingStandsForTheEventsWhileOneIsOutstanding();
+  TestAnEventThatSendsTheAppNothingMakesNoPing();
+  TestAnIdleAppIsNeverPingedAndHasNoTimer();
+  TestAnAppThatDoesNotAnswerAPingIsMarkedAfterFiveSecondsAndAnswersEndsIt();
+  TestAPingTheAppConnectionCouldNotTakeIsKeptSentFirstAndTimedFromItsKeeping();
+  TestAKeptPingMarksTheAppAfterFiveSecondsFromWhenItWasKept();
+  TestAPongOfNoPingIsAProtocolErrorOfTheApp();
+  TestWhenTheAppEndsThereIsNoMoreMarkNoPingAndNoTimer();
+  TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing();
+  TestAMarkedAppStillDrawsItsWindowsAndAChannelThatIsNewIsToldAgain();
+  TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt();
+  TestAPointerEventForAWindowItDoesNotHaveIsIgnored();
+  TestKeyFocusAndCloseGoToTheAppUnchanged();
+  TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
+  TestEnterOnTheFirstFieldIsSubmittedToTheApp();
+  TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
+  TestAScrollIsAcceptedAndIsNotAnAppMessage();
+  TestAScrollOverAListIsShownInTheNextFrameAndAsksForTheRowsItWants();
+  TestAWheelNotchGivesTheWorkerDeadlinesThroughTheEaseTheHoldAndTheFade();
+  TestARemovedListEndsItsScrollsDeadlines();
+  TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt();
+  TestARemovedListEndsItsDragAndItsDeadlines();
+  TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
+  TestAClickFlipsASwitchAndTellsTheApp();
+  TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn();
+  TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
+  TestFlipsGoOnWhileTheAppCannotTakeMessages();
+  TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
+  TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder();
+  TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped();
+  TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();
+  TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
+  TestTheWorkerSendsTheCursorShapeWhenItChanges();
+  TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked();
+  TestATitleTheAppSetsIsToldToTheCoreAtItsCommit();
+  TestTheShapeIsSentAgainToANewCoreChannel();
+  TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline();
+  TestABlinkingWindowWithBothBuffersHeldWaitsForARelease();
+  TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst();
+  TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore();
+  TestARejectedSceneMessageIsTheAppsProblem();
+  TestASurfacesPixelsComeThroughThePort();
+  TestASurfaceThePortCannotMapIsAProblemOfTheApp();
+  TestASetAreaTextIsMappedAndAnsweredAtTheCommit();
+  TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp();
+  TestASetOfBytesThatAreNoTextIsAProblemOfTheApp();
+  TestASetTheWorkerCannotMapIsAProblemOfTheApp();
+  TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited();
+  TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder();
+  TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline();
+  TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB();
+  TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
+  TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
+  TestABufferThePortCannotMakeEndsTheWorker();
+  TestWhenTheAppEndsTheCoreIsToldAndTheWindowsStay();
+  TestAWorkerWithNoWindowAndNoAppExits();
+  TestAfterTheAppEndsACloseRemovesTheWindowAtOnceAndEndsTheWorker();
+  TestAfterTheAppEndsSyncsAreStillAnsweredAndKeysAreNot();
+  TestAfterTheAppEndsAVariantStillRedrawsTheWindowsInFull();
+  TestAfterTheAppEndsItsMessagesChangeNothing();
+  TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter();
+  TestACloseAfterTheAppEndedWithTheMostChangesPendingStillRemovesTheWindow();
+  TestNothingIsSentOnANewChannelUntilItsHandshakeIsDone();
+  TestAWindowMadeDuringANewChannelsHandshakeIsToldOnceAfterIt();
+  TestALostChannelKeepsTheWorkerAndANewOneStartsWithAHello();
+  TestANewChannelsWindowsAreToldAgainWithTheirBuffersAndAFullFrame();
+  TestANewChannelAtAnotherScaleRemakesTheBuffersAtTheNewSize();
+  TestANewChannelTellsTheCoreOfAnEndedAppAfterTheWindows();
+  TestALostChannelDropsTheSyncItWasToAnswer();
+  TestTheMenusAreSentAfterTheCommitThatChangedThem();
+  TestAMenuTransactionThatBreaksALimitIsAProtocolError();
+  TestMenusTheAppLeftUncommittedAreNeverSent();
+  TestTheMenusAreSentAgainAfterANewChannelsHandshake();
+  TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater();
+  TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt();
+  return check_status();
+}

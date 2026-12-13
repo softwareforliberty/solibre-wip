@@ -249,7 +249,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # bundle's folder (source-layout R8).
     KIND_MAP_FILE := config/kind-map.txt
     KIND_MAP      := $(shell cat $(KIND_MAP_FILE))
-    src_dir        = src/$(if $(filter %/$(1),$(KIND_MAP)),$(1),$(error $(1) is not in $(KIND_MAP_FILE)))
+    src_dir        = src/$(or $(filter %/$(1),$(KIND_MAP)),$(error $(1) is not in $(KIND_MAP_FILE)))
     # Source globs leave out the tests in a bundle's tests/ folder, so no test
     # code is compiled into a shipped program (R10).
     src_wildcard   = $(foreach f,$(wildcard $(1)),$(if $(findstring /tests/,$(f)),,$(f)))
@@ -350,7 +350,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOCOLS    := $(patsubst $(DISPLAY_SRC_DIR)/protocol/%.kdl,%,\
         $(wildcard $(DISPLAY_SRC_DIR)/protocol/*.kdl))
     PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
-    PROTOGEN_TEST_SCHEMA := tests/$(DISPLAY_BUNDLE)/protocol/all-types.kdl
+    PROTOGEN_TEST_SCHEMA := $(DISPLAY_SRC_DIR)/tests/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     CONFIG_SERVER_COMMAND := config-server
     CONFIG_PROBE_COMMAND := config-probe
@@ -397,14 +397,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # portable C with no I/O, so each module has its own binary, from
     # core/test_<module>.c and the core. The steps are tested against
     # fake sys/ edges, one binary per test file.
-    INIT_TESTS     := tests/org.solibre.init
+    INIT_TESTS     := $(INIT_SRC_DIR)/tests
     CORE_TEST_SRCS := $(wildcard $(INIT_TESTS)/core/test_*.c)
     CORE_TESTS     := $(patsubst $(INIT_TESTS)/core/test_%.c,%,$(CORE_TEST_SRCS))
     STEP_TESTS     := $(patsubst $(INIT_TESTS)/steps/test_%.c,%, \
         $(wildcard $(INIT_TESTS)/steps/test_*.c))
     SYS_TESTS      := $(patsubst $(INIT_TESTS)/sys/test_%.c,%, \
         $(wildcard $(INIT_TESTS)/sys/test_*.c))
-    SANDBOX_TESTS  := tests/$(SANDBOX_BUNDLE)
+    SANDBOX_TESTS  := $(SANDBOX_SRC_DIR)/tests
     SANDBOX_TEST_PROGRAMS := $(patsubst $(SANDBOX_TESTS)/%.c,sandbox-%, \
         $(wildcard $(SANDBOX_TESTS)/*/test_*.c))
     SUPPORT_HEADERS := $(wildcard tests/support/*.h)
@@ -419,7 +419,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                       -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
     # Our libudev's, gui-check's and the KDL parser's C++ test programs (R46). A program of kind
-    # <bundle>-<layer> is tests/<bundle>/<layer>/test_<name>.cc, linked with
+    # <bundle>-<layer> is <bundle>/tests/<layer>/test_<name>.cc, linked with
     # the .cc files of that layer and of the layers below it, so a layer's
     # tests never see the layers above it.
     CXX_LAYERS_udev-core      := core
@@ -453,12 +453,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # uid 0 (the audit's `device folder tests` step holds only CAP_CHOWN), so it
     # sits apart from the sys tests that the layer names.
     CXX_LAYERS_device-helper-folder := $(CXX_LAYERS_device-helper-sys)
-    CXX_TESTS_device-helper-folder := tests/$(DISPLAY_BUNDLE)/device-helper/folder
+    CXX_TESTS_device-helper-folder := $(DISPLAY_SRC_DIR)/tests/device-helper/folder
     # Its sandboxed session: the same layers, with tests of their own that enter
     # the real sandbox, so a build without the sanitizers (their runtimes make
     # calls the list does not hold).
     CXX_LAYERS_device-helper-sandboxed := $(CXX_LAYERS_device-helper-sys)
-    CXX_TESTS_device-helper-sandboxed := tests/$(DISPLAY_BUNDLE)/device-helper/sandboxed
+    CXX_TESTS_device-helper-sandboxed := $(DISPLAY_SRC_DIR)/tests/device-helper/sandboxed
     # The process helper's own layers, as the device helper's: its core names
     # its files as core/<file>.h from the helper's folder.
     CXX_LAYERS_process-helper-core := shared helper-common/core process-helper/core
@@ -467,7 +467,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Its programs start real processes, so they sit apart from the sys tests
     # that the layer names: the audit runs them as an unprivileged user.
     CXX_LAYERS_process-helper-process := $(CXX_LAYERS_process-helper-sys)
-    CXX_TESTS_process-helper-process := tests/$(DISPLAY_BUNDLE)/process-helper/process
+    CXX_TESTS_process-helper-process := $(DISPLAY_SRC_DIR)/tests/process-helper/process
     # The drawing, text and render layers are the bundle's, shared by the
     # programs; the display core's own layers sit above them. Its renderer test
     # draws the card, so it also links the core's pure layer, listed first so
@@ -497,8 +497,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The Unicode edge over the native libunibreak and SheenBidi, with
     # HarfBuzz to check the scripts it gives.
     CXX_LAYERS_worker-text    := $(CXX_LAYERS_worker-sys)
-    CXX_TESTS_worker-text     := tests/$(DISPLAY_BUNDLE)/display-worker/text
-    CXX_TESTS_worker-sandboxed := tests/$(DISPLAY_BUNDLE)/display-worker/sandboxed
+    CXX_TESTS_worker-text     := $(DISPLAY_SRC_DIR)/tests/display-worker/text
+    CXX_TESTS_worker-sandboxed := $(DISPLAY_SRC_DIR)/tests/display-worker/sandboxed
     CXX_UNSANITIZED_KINDS := worker-sandboxed device-helper-sandboxed
     CXX_LAYERS_test-client-core := shared test-client/core
     # The scene's pure rules, which read the app interface's generated codec.
@@ -514,17 +514,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # fake platform.
     CXX_LAYERS_demo-core      := core
     CXX_LAYERS_demo-render    := core
-    CXX_TESTS_demo-render     := tests/$(DEMO_BUNDLE)/render
+    CXX_TESTS_demo-render     := $(DEMO_SRC_DIR)/tests/render
     # The desktop's pure layer: its state and the models its views draw.
     CXX_LAYERS_desktop-core   := core
     # Its views over the toolkit and the whole worker, as the demo's window.
     CXX_LAYERS_desktop-render := core
     # Files' pure layer, and its folder list (browse/), which Text Editor also
     # links: its pure layer and its system layer over a real folder, tested
-    # together from tests/<bundle>/browse/.
+    # together from <bundle>/tests/browse/.
     CXX_LAYERS_files-core     := core
     CXX_LAYERS_files-browse   := browse/sys browse/core
-    CXX_TESTS_files-browse    := tests/$(FILES_BUNDLE)/browse
+    CXX_TESTS_files-browse    := $(FILES_SRC_DIR)/tests/browse
     # Its views over the toolkit and the whole worker, as the desktop's.
     CXX_LAYERS_files-render   := core
     # Text Editor's pure layer: its documents' text, titles and state.
@@ -536,8 +536,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # it links.
     CXX_INCLUDES_text-editor-core := -I$(FILES_SRC_DIR)
     CXX_ALSO_text-editor-core := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
-    CXX_TESTS_desktop-render  := tests/$(DESKTOP_BUNDLE)/render
-    CXX_TESTS_files-render    := tests/$(FILES_BUNDLE)/render
+    CXX_TESTS_desktop-render  := $(DESKTOP_SRC_DIR)/tests/render
+    CXX_TESTS_files-render    := $(FILES_SRC_DIR)/tests/render
     # Its system layer: the connection to the worker and the console.
     CXX_LAYERS_test-client-sys  := shared test-client/core test-client/sys
     CXX_BUNDLE_udev-core      := $(UDEV_BUNDLE)
@@ -778,7 +778,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEXT_EDITOR_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
         $(TEXT_EDITOR_SRC_DIR)/*.cc))
     CXX_LAYERS_text-editor-render := core
-    CXX_TESTS_text-editor-render := tests/$(TEXT_EDITOR_BUNDLE)/render
+    CXX_TESTS_text-editor-render := $(TEXT_EDITOR_SRC_DIR)/tests/render
     CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
         -I$(FILES_SRC_DIR)
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
@@ -791,7 +791,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SYSTEM_SETTINGS_VIEW_SOURCES = $(filter-out %/main.cc,$(wildcard \
         $(SYSTEM_SETTINGS_SRC_DIR)/*.cc))
     CXX_LAYERS_system-settings :=
-    CXX_TESTS_system-settings := tests/$(SYSTEM_SETTINGS_BUNDLE)/app
+    CXX_TESTS_system-settings := $(SYSTEM_SETTINGS_SRC_DIR)/tests/app
     CXX_INCLUDES_system-settings = $(CXX_INCLUDES_toolkit-core) \
         -I$(TOOLKIT_SRC_DIR)
     CXX_ALSO_system-settings = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
@@ -800,7 +800,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_ALSO_toolkit-core)
     # Its window over the whole worker, as Text Editor's views are.
     CXX_LAYERS_system-settings-render :=
-    CXX_TESTS_system-settings-render := tests/$(SYSTEM_SETTINGS_BUNDLE)/render
+    CXX_TESTS_system-settings-render := $(SYSTEM_SETTINGS_SRC_DIR)/tests/render
     CXX_INCLUDES_system-settings-render = $(CXX_INCLUDES_demo-render)
     CXX_ALSO_system-settings-render = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
         $(CXX_ALSO_RENDER)
@@ -825,7 +825,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
-    cxx_kind_tests = $(or $(CXX_TESTS_$(1)),tests/$(call cxx_kind_bundle,$(1))/$(call cxx_kind_layer,$(1)))
+    cxx_kind_tests = $(or $(CXX_TESTS_$(1)),$(call src_dir,$(call cxx_kind_bundle,$(1)))/tests/$(call cxx_kind_layer,$(1)))
     CXX_TEST_PROGRAMS := $(foreach k,$(CXX_TEST_KINDS),$(patsubst \
         $(call cxx_kind_tests,$(k))/test_%.cc,$(k)/test_%,$(wildcard \
         $(call cxx_kind_tests,$(k))/test_*.cc)))
@@ -1431,12 +1431,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     C_PROGRAMS_RUN = $(filter-out $(CXX_PROGRAMS_RUN),$(ALL_TEST_PROGRAMS))
     # The renderer's reference images, committed as PNGs, which the tests read
     # as the PPMs that tools.imagecmp decodes from them (R41).
-    REFERENCE_PNGS := $(wildcard tests/$(DISPLAY_BUNDLE)/references/*.png)
-    REFERENCE_PPMS := $(patsubst tests/$(DISPLAY_BUNDLE)/references/%.png,\
+    REFERENCE_PNGS := $(wildcard $(DISPLAY_SRC_DIR)/tests/references/*.png)
+    REFERENCE_PPMS := $(patsubst $(DISPLAY_SRC_DIR)/tests/references/%.png,\
         $(OBJ)/references/%.ppm,$(REFERENCE_PNGS))
     IMAGECMP_SRC := $(wildcard tools/imagecmp/*.py)
     REFERENCE_INPUTS := $(REFERENCE_PNGS) $(IMAGECMP_SRC)
-    $(REFERENCE_PPMS): $(OBJ)/references/%.ppm: tests/$(DISPLAY_BUNDLE)/references/%.png $(IMAGECMP_SRC)
+    $(REFERENCE_PPMS): $(OBJ)/references/%.ppm: $(DISPLAY_SRC_DIR)/tests/references/%.png $(IMAGECMP_SRC)
 	mkdir -p $(dir $@)
 	$(PYBIN)/python -m tools.imagecmp decode $< $@
 
@@ -1465,7 +1465,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	. scripts/cleanup.sh && cleanup_init && cleanup_path $(REFERENCES_NEW) && rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references && \
 	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' PRUNE_BEFORE_BUILD= && \
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(TEST_OBJ)/$$p $(TESTDIR) || exit 1; done && \
-	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm tests/$(DISPLAY_BUNDLE)/references/$$(basename $$ppm .ppm).png || exit 1; done && \
+	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm $(DISPLAY_SRC_DIR)/tests/references/$$(basename $$ppm .ppm).png || exit 1; done && \
 	for box in demo-boxes desktop-boxes files-boxes settings-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
@@ -1473,7 +1473,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # name (scene-workers Q2). The other harnesses' corpora stay as they are.
     SEEDS_NEW     := $(OBJ)/fuzz-seeds-new
     SEEDS_PROGRAM := display-protocol/test_codecs
-    SEEDS_CORPORA := tests/$(DISPLAY_BUNDLE)/fuzz/corpus
+    SEEDS_CORPORA := $(DISPLAY_SRC_DIR)/tests/fuzz/corpus
 
     .PHONY: _update-fuzz-seeds
     _update-fuzz-seeds: _libcxx-native
@@ -1533,7 +1533,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _print-mutation-inputs:
 	$(foreach p,$(TEST_PROGRAMS),$(call print_mutation_facts,$(p)))
 	$(print_generated_all)
-	$(foreach i,$(REFERENCE_INPUTS),$(info decoded tests/$(DISPLAY_BUNDLE)/references/ $(i)))
+	$(foreach i,$(REFERENCE_INPUTS),$(info decoded $(DISPLAY_SRC_DIR)/tests/references/ $(i)))
 	@:
 
     # The test programs that compile any of the sources in SRC, one a line,
@@ -1553,9 +1553,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _test
     _test: _c-tests
 	mkdir -p $(TESTDIR) && $(mark_stamps)
-	$(PYBIN)/coverage run -m pytest -p no:cacheprovider tests/pathgen \
-		tests/identgen tests/protogen tests/kdlnodes tests/vendortree tests/store tests/imagecmp \
-		tests/icongen tests/sbom tests/fuzzcheck tests/inputtrace tests/mutationscope
+	$(PYBIN)/coverage run -m pytest -p no:cacheprovider $(wildcard tools/*/tests)
 	$(PYBIN)/coverage report
 
     # The compile flags the gate's C checks share with the build.
@@ -2365,11 +2363,11 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     .PHONY: _libcxx-native
     _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
 
-    # config-server R2, R62: each file of tests/<bundle>/compile-fail/ must fail
+    # config-server R2, R62: each file of <bundle>/tests/compile-fail/ must fail
     # to compile, with a diagnostic that names what its `expect:` line says.
     .PHONY: _compile-fail
     _compile-fail: $(NATIVE_CXX_DEPS) $(PATHS_H)
-	sh scripts/check-compile-fail.sh tests/$(CONFIG_BUNDLE)/compile-fail \
+	sh scripts/check-compile-fail.sh $(CONFIG_SRC_DIR)/tests/compile-fail \
 		$(TEST_CXX) $(TEST_CXXFLAGS) -I$(CONFIG_SRC_DIR)
 
     .PHONY: _libcxx
@@ -2529,7 +2527,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # libconfig.a, the client side of the config bundle: its core and sys
     # layers, which include no KDL, compiled with the target's C++ flags and
     # archived as the service kit is. An app links it, then libservicekit.a,
-    # and nothing else; a small app (tests/<bundle>/link/app.cc) is linked
+    # and nothing else; a small app (<bundle>/tests/link/app.cc) is linked
     # that way, and the link is the check. The flags go in a file installed
     # only when they change, so an object follows them and the toolchain's and
     # libc++'s digests.
@@ -2563,7 +2561,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $(CONFIG_KEY): $(CONFIG_OBJECTS) $(call missing,$(CONFIG_LIB))
 	$(call program_link,$@,$(CONFIG_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(CONFIG_OBJECTS)
 
-    CONFIG_APP_SRC  := tests/$(CONFIG_BUNDLE)/link/app.cc
+    CONFIG_APP_SRC  := $(CONFIG_SRC_DIR)/tests/link/app.cc
     CONFIG_APP_OBJ  := $(CONFIG_WORK)/link-app.key
     CONFIG_APP_FILE := $(CONFIG_WORK)/link-app
 
@@ -2776,7 +2774,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     $(eval $(call helper_program,process-helper,PROCESS,PROCESS_HELPER_COMMAND,processes,,,process,runtime_layout transport,))
 
     # ── Vendored Meson libraries (R6, R11, R14, R34) ──────────────────────────
-    # Each library's fragment, src/<bundle>/build.mk, sets variables keyed by
+    # Each library's fragment, src/<kind>/<bundle>/build.mk, sets variables keyed by
     # its ID (such as FREETYPE): <ID>_ABI_MAJOR, <ID>_LIB, <ID>_LINKS (bundle
     # ids), <ID>_OPTIONS and <ID>_LICENCES. meson_library derives the rest: the
     # component name (the ID in lower case), its work folder, prefix, digest,
@@ -3106,7 +3104,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 
     # The fuzz runner builds every harness with `make -k _fuzz-programs`: a
     # harness whose link succeeds adds its name to the file FUZZ_BUILT names.
-    $(1)_SEEDS := tests/$(strip $(4))/fuzz/corpus/$(1)
+    $(1)_SEEDS := $(call src_dir,$(strip $(4)))/tests/fuzz/corpus/$(1)
 
     .PHONY: _fuzz-built-$(1)
     _fuzz-built-$(1): $$(call stamped,fuzz-$(1)).key
@@ -3117,30 +3115,30 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # shared transport and the interface's generated codec.
     define codec_fuzzer
     $(eval $(call fuzz_program,fuzz_$(1)_from_$(2),\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_$(1)_from_$(2).cc \
+        $(DISPLAY_SRC_DIR)/tests/fuzz/fuzz_$(1)_from_$(2).cc \
         $(DISPLAY_SRC_DIR)/shared/transport.cc $(PROTOGEN_DIR)/$(1).cc,\
-        -I$(DISPLAY_SRC_DIR) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/tests/fuzz -I$(PROTOGEN_OUT),\
         $(DISPLAY_BUNDLE),$(wildcard $(DISPLAY_SRC_DIR)/shared/*.h \
-        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
+        $(DISPLAY_SRC_DIR)/tests/fuzz/*.h) $(PROTOGEN_DIR)/$(1).h))
     endef
     CODEC_FUZZERS := devices_from_core devices_from_helper processes_from_core \
         processes_from_helper \
         worker_from_core worker_from_worker app_from_app app_from_worker
     $(foreach f,$(CODEC_FUZZERS),$(eval $(call codec_fuzzer,$(firstword $(subst _from_, ,$(f))),$(lastword $(subst _from_, ,$(f))))))
     $(eval $(call fuzz_program,fuzz_parse,\
-        tests/$(KDL_BUNDLE)/fuzz/fuzz_parse.cc \
+        $(KDL_SRC_DIR)/tests/fuzz/fuzz_parse.cc \
         $(wildcard $(KDL_SRC_DIR)/core/*.cc),-I$(KDL_SRC_DIR),\
         $(KDL_BUNDLE),$(wildcard $(KDL_SRC_DIR)/*.h \
         $(KDL_SRC_DIR)/core/*.h)))
 
     $(eval $(call fuzz_program,fuzz_kdl_round_trip,\
-        tests/$(KDL_BUNDLE)/fuzz/fuzz_kdl_round_trip.cc \
+        $(KDL_SRC_DIR)/tests/fuzz/fuzz_kdl_round_trip.cc \
         $(wildcard $(KDL_SRC_DIR)/core/*.cc),-I$(KDL_SRC_DIR),\
         $(KDL_BUNDLE),$(wildcard $(KDL_SRC_DIR)/*.h \
-        $(KDL_SRC_DIR)/core/*.h tests/$(KDL_BUNDLE)/equal.h)))
+        $(KDL_SRC_DIR)/core/*.h $(KDL_SRC_DIR)/tests/equal.h)))
 
     $(eval $(call fuzz_program,fuzz_client_message,\
-        tests/$(CONFIG_BUNDLE)/fuzz/fuzz_client_message.cc \
+        $(CONFIG_SRC_DIR)/tests/fuzz/fuzz_client_message.cc \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc),-I$(CONFIG_SRC_DIR),\
         $(CONFIG_BUNDLE),$(wildcard $(CONFIG_SRC_DIR)/core/*.h)))
 
@@ -3148,19 +3146,19 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # accepts (scene-workers Q2, R15). It starts from the seeds of
     # fuzz_devices_from_core, which hold an `open`.
     $(eval $(call fuzz_program,fuzz_devices_open_path,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_devices_open_path.cc \
+        $(DISPLAY_SRC_DIR)/tests/fuzz/fuzz_devices_open_path.cc \
         $(DISPLAY_SRC_DIR)/shared/transport.cc $(PROTOGEN_DIR)/devices.cc \
         $(DISPLAY_SRC_DIR)/shared/devices.cc \
         $(DISPLAY_SRC_DIR)/device-helper/core/policy.cc,\
-        -I$(DISPLAY_SRC_DIR) -Itests/$(DISPLAY_BUNDLE)/fuzz -I$(PROTOGEN_OUT),\
+        -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/tests/fuzz -I$(PROTOGEN_OUT),\
         $(DISPLAY_BUNDLE),$(wildcard $(DISPLAY_SRC_DIR)/shared/*.h \
         $(DISPLAY_SRC_DIR)/device-helper/core/*.h \
-        tests/$(DISPLAY_BUNDLE)/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
+        $(DISPLAY_SRC_DIR)/tests/fuzz/*.h) $(PROTOGEN_DIR)/devices.h))
 
     # The scene's value parsers (toolkit-demo Q2): every number they give is
     # finite and in range, over any input of 64 bytes or fewer.
     $(eval $(call fuzz_program,fuzz_property_values,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_property_values.cc \
+        $(DISPLAY_SRC_DIR)/tests/fuzz/fuzz_property_values.cc \
         $(wildcard $(DISPLAY_SRC_DIR)/scene/*.cc),\
         -I$(DISPLAY_SRC_DIR),$(DISPLAY_BUNDLE),\
         $(wildcard $(DISPLAY_SRC_DIR)/scene/*.h)))
@@ -3168,7 +3166,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # The text layouter over the real libunibreak and SheenBidi (toolkit-demo
     # Q2): any UTF-8 of at most 4,096 bytes through R16 to R19.
     $(eval $(call fuzz_program,fuzz_text_layout,\
-        tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_layout.cc \
+        $(DISPLAY_SRC_DIR)/tests/display-worker/fuzz/fuzz_text_layout.cc \
         $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/text_*.cc) \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
         $$(NATIVE_UNICODE_LIBS),\
@@ -3182,7 +3180,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # then keys, pointer events and scrolls, over the real libunibreak and
     # SheenBidi and the tests' fake shaper and sample theme.
     $(eval $(call fuzz_program,fuzz_text_area,\
-        tests/$(DISPLAY_BUNDLE)/display-worker/fuzz/fuzz_text_area.cc \
+        $(DISPLAY_SRC_DIR)/tests/display-worker/fuzz/fuzz_text_area.cc \
         $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
         $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/scene/*.cc \
         $(DISPLAY_SRC_DIR)/shared/*.cc $(KDL_SRC_DIR)/core/*.cc) \
@@ -3194,8 +3192,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_BUNDLE),\
         $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
         $(DISPLAY_SRC_DIR)/drawing/*.h $(DISPLAY_SRC_DIR)/scene/*.h \
-        $(DISPLAY_SRC_DIR)/shared/*.h tests/$(DISPLAY_BUNDLE)/drawing/*.h \
-        tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
+        $(DISPLAY_SRC_DIR)/shared/*.h $(DISPLAY_SRC_DIR)/tests/drawing/*.h \
+        $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h) \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode),\
         $$(NATIVE_UNICODE_PINS)))
@@ -3203,7 +3201,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # A file Text Editor reads (text-editor Q2): up to 64 KiB through the
     # core's reader and writer.
     $(eval $(call fuzz_program,fuzz_document,\
-        tests/$(TEXT_EDITOR_BUNDLE)/fuzz/fuzz_document.cc \
+        $(TEXT_EDITOR_SRC_DIR)/tests/fuzz/fuzz_document.cc \
         $(TEXT_EDITOR_SRC_DIR)/core/document_text.cc,\
         -I$(TEXT_EDITOR_SRC_DIR),$(TEXT_EDITOR_BUNDLE),\
         $(TEXT_EDITOR_SRC_DIR)/core/document_text.h))
@@ -3211,7 +3209,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
     # core's reader, over our KDL parser. Its seeds are kept by hand.
     $(eval $(call fuzz_program,fuzz_manifest,\
-        tests/$(DISPLAY_BUNDLE)/fuzz/fuzz_manifest.cc \
+        $(DISPLAY_SRC_DIR)/tests/fuzz/fuzz_manifest.cc \
         $(DISPLAY_SRC_DIR)/display-core/core/manifest.cc \
         $(DISPLAY_SRC_DIR)/scene/menus.cc \
         $(wildcard $(KDL_SRC_DIR)/core/*.cc),\
@@ -3224,7 +3222,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # An icon file (desktop Q2): any bytes of at most 40 KiB through the
     # toolkit's PAM decoder. Its seeds are kept by hand.
     $(eval $(call fuzz_program,fuzz_icon,\
-        tests/$(TOOLKIT_BUNDLE)/fuzz/fuzz_icon.cc \
+        $(TOOLKIT_SRC_DIR)/tests/fuzz/fuzz_icon.cc \
         $(TOOLKIT_SRC_DIR)/core/icons.cc,\
         -I$(TOOLKIT_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
         -I$(DISPLAY_SRC_DIR) -I$(PROTOGEN_OUT),$(TOOLKIT_BUNDLE),\
@@ -3261,15 +3259,15 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
         $(TOOLKIT_SRC_DIR)/core/area_copy.cc \
         $(TOOLKIT_SRC_DIR)/core/area_text_body.cc \
-        tests/$(DISPLAY_BUNDLE)/speed/text_area_speed.cc
+        $(DISPLAY_SRC_DIR)/tests/speed/text_area_speed.cc
     SPEED_UNITS    = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SPEED_SOURCES))
     SPEED_HEADERS  = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
         $(DISPLAY_SRC_DIR)/drawing/*.h $(DISPLAY_SRC_DIR)/scene/*.h \
         $(DISPLAY_SRC_DIR)/shared/*.h $(DISPLAY_SRC_DIR)/text/*.h \
         $(DISPLAY_SRC_DIR)/render/*.h $(TOOLKIT_SRC_DIR)/core/*.h \
-        tests/$(DISPLAY_BUNDLE)/drawing/*.h tests/$(DISPLAY_BUNDLE)/text/*.h \
-        tests/$(DISPLAY_BUNDLE)/render/*.h tests/support/check.h \
-        tests/$(DISPLAY_BUNDLE)/display-worker/core/placed.h) \
+        $(DISPLAY_SRC_DIR)/tests/drawing/*.h $(DISPLAY_SRC_DIR)/tests/text/*.h \
+        $(DISPLAY_SRC_DIR)/tests/render/*.h tests/support/check.h \
+        $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h) \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode) \
         $(CXX_DEPS_display-text)

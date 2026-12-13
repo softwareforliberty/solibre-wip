@@ -25,13 +25,13 @@ desktop and later GUI tasks, and the developer through `make run` and
 **In scope:**
 
 - `docs/architecture/gui.md`, changed first (R1) and settled last (R2).
-- `src/org.solibre.display/`: the `app`, `worker` and `processes`
+- `src/services/org.solibre.display/`: the `app`, `worker` and `processes`
   interfaces' version 2,
   the worker's layout, text, states, focus, editing, scrolling, scroll bars,
   lists and animations, the core's resizing, scroll events, key repeat, cursors and
   not-responding mark, the process helper's start of the demo, the theme,
   the startup file, and the test client's port to version 2.
-- `src/org.solibre.toolkit/` and `src/org.solibre.demo/`, new bundles.
+- `src/libraries/org.solibre.toolkit/` and `src/applications/org.solibre.demo/`, new bundles.
 - The line-breaking and bidi libraries (R7), vendored as gui-toolchain's.
 - Component docs and their `docs/README.md` entries (R66, R76), the
   Makefile, `scripts/check`, `scripts/audit`, the smoke test, the tests,
@@ -126,13 +126,13 @@ desktop and later GUI tasks, and the developer through `make run` and
 ### Bundles and starting the demo
 
 - **R3:** The toolkit is a shared library in the library bundle
-  `org.solibre.toolkit`, ABI 0, built from `src/org.solibre.toolkit/` with
+  `org.solibre.toolkit`, ABI 0, built from `src/libraries/org.solibre.toolkit/` with
   gui-toolchain's flags, linking only musl and the C++ runtime. It meets
   gui-toolchain R40 as `display-worker` does, and its bundle gui-toolchain
   R35.
 - **R4:** The demo is the program `demo` in the built-in app bundle
   `/system/current/applications/demo.app/`, built from
-  `src/org.solibre.demo/`, linking the toolkit, and meets gui-toolchain
+  `src/applications/org.solibre.demo/`, linking the toolkit, and meets gui-toolchain
   R40. Its `manifest.kdl` holds
   one node, `app id="org.solibre.demo" name="Demo" entry="demo"`; nothing
   reads it at run time in M1, and the gate checks it parses with our KDL
@@ -484,7 +484,7 @@ desktop and later GUI tasks, and the developer through `make run` and
 
 - **R51:** The toolkit offers the classes and calls of
   [Toolkit API](#toolkit-api), in C++23 headers under
-  `src/org.solibre.toolkit/include/solibre/toolkit/`, as retained widget
+  `src/libraries/org.solibre.toolkit/include/solibre/toolkit/`, as retained widget
   objects with stable identity: each widget object is one node from its
   creation to its removal, through sessions (R54), and each of its
   properties and children is changed only through its own calls, so a
@@ -560,21 +560,21 @@ desktop and later GUI tasks, and the developer through `make run` and
   Now: system-settings R23: the dock's tiles include System Settings', and
   the window is over `desktop.background`, with no card.
 - **R64:** The README says `make run` shows the demo, and its layout section
-  names `src/org.solibre.toolkit/`, `src/org.solibre.demo/` and the
+  names `src/libraries/org.solibre.toolkit/`, `src/applications/org.solibre.demo/` and the
   folders of [Vendored libraries](#vendored-libraries).
   Now: desktop R63: the README says `make run` shows the desktop and how to
-  launch the apps, and its layout section also names `src/org.solibre.desktop/`
-  and `src/org.solibre.files/`.
+  launch the apps, and its layout section also names `src/services/org.solibre.desktop/`
+  and `src/applications/org.solibre.files/`.
 - **R65:** scene-workers' and display-core's smoke steps and references of
   boot 1 pass unchanged but for R68's edits.
   Now: desktop R70: they run with the desktop, which the startup file starts,
   and their references are taken again.
-- **R66:** `src/org.solibre.toolkit/docs/`, `src/org.solibre.demo/docs/` and
-  `src/org.solibre.display/docs/` each hold `README.md`, `tutorial.md`,
+- **R66:** `src/libraries/org.solibre.toolkit/docs/`, `src/applications/org.solibre.demo/docs/` and
+  `src/services/org.solibre.display/docs/` each hold `README.md`, `tutorial.md`,
   `how-to.md`, `reference.md` and `explanation.md`, as
   [Component docs](#component-docs) says, and `docs/README.md` links each,
   and this task's spec folder, as config-server R78 says.
-- **R76:** `src/org.solibre.toolkit/docs/Doxyfile` has Doxygen build API
+- **R76:** `src/libraries/org.solibre.toolkit/docs/Doxyfile` has Doxygen build API
   pages from the toolkit's public headers into
   `build/docs/org.solibre.toolkit/html/`, never committed, by config-server
   R77's rules: it warns of every undocumented public declaration and fails
@@ -1268,3 +1268,4 @@ None.
 | 2026-12-09 | R26, R36, R63, Scene nodes, Accessibility roles | `Now: system-settings` lines: a focused switch takes Space, there is no card for keys to go to, `make run` shows the desktop with System Settings' tile, and the `switch` node and role | system-settings R27. |
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |
+| 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. | source-layout R14. |

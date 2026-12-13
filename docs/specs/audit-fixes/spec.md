@@ -32,7 +32,7 @@
 - **R2:** The `fuzz` check passes. Every fuzz harness links, `fuzz_text_layout` included, which needs `init_linebreak` and the SheenBidi symbols. Taken from `24fafeff`.
 - **R3:** The `amd64 tools` check passes. Its cause: the build tree's `toolchain/sysroot` is a link into the store's `builds/`, which the amd64 step did not see, so the link dangled and clang found no GCC installation. The amd64 step now sees the store read-only (`--store ro`), `amd64/<h>/` among it as before. In the amd64 step, `tests/build/toolchain.bats` 30 to 39 pass, and each still fails when the behaviour it names breaks: `throw`, `try`/`catch`, `typeid` or a downcast compiling; an upcast not compiling; a program not linking against the runtime with the loader as its interpreter; a program importing or defining an exception symbol; a reported throw not ending in SIGABRT; a failed hardening check not ending in SIGILL.
   Now: mutation-scope R36.
-- **R4:** The `duplication` check passes with jscpd finding no clone: the lines shared by `tests/store/test_cli.py` (50 to 57) and `tests/store/test_vendor.py` (126 to 133) live in one place both use. Neither test loses an assertion.
+- **R4:** The `duplication` check passes with jscpd finding no clone: the lines shared by `tools/store/tests/test_cli.py` (50 to 57) and `tools/store/tests/test_vendor.py` (126 to 133) live in one place both use. Neither test loses an assertion.
 - **R5:** The `python complexity` check passes: every function under `tools/` is within lizard's limits (CCN 10, 60 lines), `_searched_libraries` in `tools/store/programs.py` included, with its behaviour unchanged as its tests show.
 - **R6:** The `shell coverage` check passes: every gate bats file passes under kcov and the summary line is written. `76e0ebf8` (tests run their scripts from files, as kcov's trace needs `BASH_SOURCE`) is the expected fix; any further kcov cause found is in scope.
   Now: mutation-scope R26, R36.
@@ -78,3 +78,4 @@ None.
 | 2026-12-05 | R3 | R3 names its cause and the fix: the amd64 step sees the store read-only | builder, found by running the check |
 | 2026-12-12 | R6 | R6 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
 | 2026-12-13 | R1, R3, R6, R7 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | R4 | Paths moved by source-layout. | source-layout R14. |

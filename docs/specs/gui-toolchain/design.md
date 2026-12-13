@@ -88,7 +88,7 @@ Alternatives considered, each an unattended decision:
 - **A `.clang-format` in each C++ folder**, the C++ guide's file, so
   editors and the gate apply it and the C sources keep the root file (Q2).
   clang-format 18 has no separate C language. The file lives once, in
-  `src/org.solibre.udev/`, and the other three are relative symlinks to
+  `src/libraries/org.solibre.udev/`, and the other three are relative symlinks to
   it, so the style can't drift. Not chosen: `--style=file:` in the gate,
   which editors don't follow; byte-identical copies with a gate check.
 
@@ -154,7 +154,7 @@ Alternatives considered, each an unattended decision:
     of their library bundle folders and `-Wl,-rpath-link` of their
     `build/obj/bundles/` folders (R40).
 
-### C++ runtime: `src/org.llvm.libcxx/`, components `libcxx` and `libcxx-native`
+### C++ runtime: `src/libraries/org.llvm.libcxx/`, components `libcxx` and `libcxx-native`
 
 - **Job:** R4, R5, R46.
 - **Depends on:** the vendored `llvm-project`, the toolchain, `cmake`,
@@ -178,7 +178,7 @@ Alternatives considered, each an unattended decision:
     the pin, `build.mk` and its settings file only (R14). Only the native
     C++ test programs depend on it, so `make build` never builds it (R46).
 
-### Vendored libraries: `src/<bundle>/build.mk` and the `meson_library` template
+### Vendored libraries: `src/<kind>/<bundle>/build.mk` and the `meson_library` template
 
 - **Job:** R6, R10 to R12, R28's build, R34, R37.
 - **Depends on:** the toolchain, the runtime, the Links rows' digests,
@@ -233,7 +233,7 @@ Alternatives considered, each an unattended decision:
     and finds `libudev.pc` in our libudev's prefix.
   - **mtdev:** its own stamp rule, as Bash's: `configure --host` with the
     target config, out of tree, installed into its prefix.
-  - **xkeyboard-config:** `src/org.xkbcommon/xkeyboard-config.mk` holds its
+  - **xkeyboard-config:** `src/libraries/org.xkbcommon/xkeyboard-config.mk` holds its
     options, so they rebuild the keymap data and not `libxkbcommon.so.0`
     (R14). Its stamp rule runs `meson setup` with no cross file (it has no
     compiled parts), installs into its prefix, then syncs the folder
@@ -242,7 +242,7 @@ Alternatives considered, each an unattended decision:
     `build/obj/digests/xkb-data`, the tree's listing with each file's hash
     (R37).
 
-### Our libudev: `src/org.solibre.udev/`
+### Our libudev: `src/libraries/org.solibre.udev/`
 
 - **Job:** R17 to R27.
 - **Depends on:** the C++ standard library; `sys/` on the C library and
@@ -362,7 +362,7 @@ Alternatives considered, each an unattended decision:
   `lib/libudev.so`, and `lib/pkgconfig/libudev.pc` with `Version: 258`)
   and installs `build/obj/digests/udev`.
 
-### gui-check: `src/org.solibre.gui-check/`
+### gui-check: `src/commands/org.solibre.gui-check/`
 
 - **Job:** R29 to R32, and R28's proof in the booted system.
 - **Depends on:** `core/` on the standard library only; `sys/` on our
@@ -470,7 +470,7 @@ Alternatives considered, each an unattended decision:
   gui-check's edges, for the audit: every source outside `core/`
   (`GUICHECK_EDGE_SOURCES`).
 
-### Fonts: `src/<font bundle>/build.mk` and `manifest.kdl`
+### Fonts: `src/<kind>/<font bundle>/build.mk` and `manifest.kdl`
 
 - **Job:** R33, R35.
 - **Interface:** each fragment sets `<BUNDLE>_FONT_FILES`, a list of
@@ -510,8 +510,8 @@ Alternatives considered, each an unattended decision:
     digests and the `xkb-data` digest.
   - The test-program mapping gains C++ kinds: `udev-core`, `udev-sys`,
     `udev-device`, `udev-api` and `gui-check-core`.
-    `<bundle>-<layer>/test_<name>` is `tests/<bundle>/<layer>/test_<name>.cc`,
-    and its subject `src/<bundle>/<layer>/<name>.cc`. A test links its
+    `<bundle>-<layer>/test_<name>` is `src/<kind>/<bundle>/tests/<layer>/test_<name>.cc`,
+    and its subject `src/<kind>/<bundle>/<layer>/<name>.cc`. A test links its
     layer and every layer below it. It is compiled with `TEST_CXX`
     (`clang++-18`), `TEST_CXXFLAGS` (`native-cxx.cfg`, `CXX_LANGUAGE`,
     `CXX_WARNINGS`, `-g` and `CXX_BUILD_FLAGS`: ASan and UBSan), and the C
@@ -560,15 +560,15 @@ Alternatives considered, each an unattended decision:
 - **Interface:**
   - New config files: the C++ guide's `.clang-tidy` at the root, with
     `clang-analyzer-*` added and `HeaderFilterRegex` naming the two C++
-    bundles; its `.clang-format` in `src/org.solibre.udev/`, with relative
-    symlinks to it in the other three C++ folders (`tests/org.solibre.udev/`
+    bundles; its `.clang-format` in `src/libraries/org.solibre.udev/`, with relative
+    symlinks to it in the other three C++ folders (`src/libraries/org.solibre.udev/tests/`
     and the `src/` and `tests/` of `org.solibre.gui-check`); and
     `.opengrep/cpp.yaml`. `.opengrep/solibre.yaml` also covers `cpp`.
     `.jscpd.json` adds the `cpp` format, and `gcovr.cfg` adds our libudev
     and `gui-check`'s `core/`.
   - `Makefile` test kinds for the C++ (R46): `udev-core`, `udev-sys`,
     `udev-device`, `udev-api` and `gui-check-core`. A program of kind
-    `<bundle>-<layer>` is `tests/<bundle>/<layer>/test_<name>.cc`, linked with
+    `<bundle>-<layer>` is `src/<kind>/<bundle>/tests/<layer>/test_<name>.cc`, linked with
     the `.cc` files of that layer and the layers below it, each object built
     once under `TEST_OBJ`. `TEST_CXX` (`clang++-18`) and `TEST_CXXFLAGS` (the
     native runtime's `native-cxx.cfg`, `CXX_LANGUAGE`, `CXX_WARNINGS`, `-g`
@@ -613,7 +613,7 @@ Alternatives considered, each an unattended decision:
       the target flags and the include folders `make build` made (the
       Makefile's `_lint-gui-check`), in a container with the build and vendor
       volumes. The split is stated once, by layout: everything under
-      `src/org.solibre.gui-check/` outside `core/` is an edge, as `gcovr.cfg`
+      `src/commands/org.solibre.gui-check/` outside `core/` is an edge, as `gcovr.cfg`
       has it. The gate leaves the edges out of its own lint and analysis
       (`cxx_host_sources`), as it cannot see the libraries' headers; their
       format and risky functions are still checked there;
@@ -743,7 +743,7 @@ Alternatives considered, each an unattended decision:
   - **libudev core:**
     - `test_uevent` (file and message parsing, each R24 drop);
     - `test_input_id`, against
-      `tests/org.solibre.udev/fixtures/input-id/*.txt`: one per device R21
+      `src/libraries/org.solibre.udev/tests/fixtures/input-id/*.txt`: one per device R21
       names, holding its capability files and its expected properties,
       with their provenance;
     - `test_syspath`: the alias, `..`, link chains and loops, escapes;
@@ -938,11 +938,11 @@ Each is checked in `scripts/check` unless it says otherwise.
   - `STEP_LIBC_FNS`;
   - the `fetch` rule, now with `unzip`;
   - the make fragments set variables only, a `check_lines.bats` case, now
-    over `src/*/*.mk`;
-  - no string literal under `src/org.solibre.*/` begins with `/`, now
+    over `src/*/*/*.mk`;
+  - no string literal under `src/*/org.solibre.*/` begins with `/`, now
     over C++ too, with only R18's `/sys/` alias suppressed.
-- The two C++ cores, `src/org.solibre.udev/core/` and
-  `src/org.solibre.gui-check/core/`, include only standard headers, plus
+- The two C++ cores, `src/libraries/org.solibre.udev/core/` and
+  `src/commands/org.solibre.gui-check/core/`, include only standard headers, plus
   `<fnmatch.h>` and their own headers: `check-lines.sh cxx-core-include`.
   So they include no system, kernel or library header and make no system
   call.
@@ -955,7 +955,7 @@ Each is checked in `scripts/check` unless it says otherwise.
   `core/`, `sys/` and `device/`. `gui-check`'s core includes no `sys/`
   header: `sys-include`.
 - Our libudev opens files only beneath its root descriptor (R26):
-  `check-lines.sh udev-path-io` over `src/org.solibre.udev/`.
+  `check-lines.sh udev-path-io` over `src/libraries/org.solibre.udev/`.
 - `libudev.so.1` exports exactly `libudev.map`'s names (R17):
   `edition_image.bats` (audit). It imports only the libc functions its
   edges need, libc++'s and `operator new`'s and `delete`'s symbols, and
@@ -995,7 +995,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Our libudev | `api/handles.h` holds `NewHandle` and `DeleteHandle`; each handle helper is defined in the file of its functions; `udev_device_unref` gives `NULL` always and `udev_unref` the context while referenced, as the Ubuntu libudev does (measured with a small C program against libudev.so.1). The C++ test programs take `-I$(OBJ)/include` and wait for `paths.h`; the gate's lint and analysis include it; the include cleaner ignores `<sys/types.h>` for `dev_t`. | rebuild 4.4; spike-1 architecture-reviewer 4 |
 | 2026-11-12 | Our libudev | `udev_enumerate` and `udev_monitor` are not reference counted, as no `_ref` is exported for them: their one `unref` frees them and drops their context. `udev_monitor_new_from_netlink` takes `"udev"` and `"kernel"` and reads the kernel's socket for both. | rebuild 4.5 |
 | 2026-11-12 | Our libudev, Build | libudev's link takes the target driver and its config alone, not the language and warning flags (`-Werror` would fail a link flag the link does not use); `UDEV_LINK_LIBS` (`-nostdlib++ -lc++`) is what follows the objects, which `make_noop_build.bats` overrides because its stand-in runtime has nothing to link; `libudev.h` and `libudev.map` are prerequisites of the link and `_udev` is in `_compile`. | rebuild 4.6 |
-| 2026-11-12 | Our libudev | `src/org.solibre.udev/build.mk` holds the library's name, ABI major, version and Links, so the Makefile names no library file (`make_toolchain.bats`). | rebuild 4.6 |
+| 2026-11-12 | Our libudev | `src/libraries/org.solibre.udev/build.mk` holds the library's name, ABI major, version and Links, so the Makefile names no library file (`make_toolchain.bats`). | rebuild 4.6 |
 | 2026-11-11 | Boundary rules | `_udev-imports` allows `std::__libcpp_verbose_abort` and checks only the import allowlist. | spec-reviewer 11 (spike-1) |
 | 2026-11-12 | Gates and tests | `udev tests as display` runs the gate's programs in a container with no capability, so `test_netlink` skips the cases that send (the kernel lets only root with `CAP_NET_ADMIN` send to a port) unless it is root, and the R25 cases' unreadable files have mode 0. | rebuild 4.8: the programs failed as `display` before |
 | 2026-11-12 | Vendored libraries | libinput is built by the template after mtdev, which it links, and our libudev's section comes before the libraries; `<ID>_BUILT` (the staged `<ID>_LIBDIR` folder or the prefix's `lib`) and `<ID>_LIBFLAG` are derived once in `library_common`, and `<ID>_LINK_ONLY` adds `-rpath-link` only; each `quirks/*.quirks` of the source has a copy rule. | rebuild 4.9; spike-2 spec-reviewer 1, architecture-reviewer 1 |
@@ -1008,7 +1008,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | Gates and tests | R10's check is `readelf -d` on `RPATH` and `RUNPATH`; the `.dynstr` text isn't checked. | spec-reviewer 1, architecture-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | Gates and tests | R10's check leaves out the `__FILE__` source paths R10 now allows. | spec-reviewer 1 (spike-1); the user's answer |
 | 2026-11-12 | gui-check | `Shaper` is `Face` (`Face::Load`, `Shape`), its handles owned by `unique_ptr`s with their destroy functions; `sys/output.h` holds `PrintLine` and `PrintError`, so the files outside `sys/` use no C function; `CurrentUid()` is in `sys/child_process.h`. | rebuild 6.2: architecture and idioms of the edges; the lint of the edges |
-| 2026-11-12 | Gates and tests, Build | gui-check's core/edge split is stated once, by layout: every source outside `core/` is an edge. `GUICHECK_EDGE_SOURCES` filters `core/` out of the sources; the gate's `cxx_host_sources` excludes `src/org.solibre.gui-check/` and adds back its `core/`; `cxx-system-include` covers `gui_check_top_files`. A new top-level file is linted with the target flags and held to the system-header rule with no list to edit. `CXX_TARGET_FILES` is gone. | rebuild review 1: architecture-reviewer 1, cleanliness-reviewer 4 |
+| 2026-11-12 | Gates and tests, Build | gui-check's core/edge split is stated once, by layout: every source outside `core/` is an edge. `GUICHECK_EDGE_SOURCES` filters `core/` out of the sources; the gate's `cxx_host_sources` excludes `src/commands/org.solibre.gui-check/` and adds back its `core/`; `cxx-system-include` covers `gui_check_top_files`. A new top-level file is linted with the target flags and held to the system-header rule with no list to edit. `CXX_TARGET_FILES` is gone. | rebuild review 1: architecture-reviewer 1, cleanliness-reviewer 4 |
 | 2026-11-12 | gui-check | The libinput event variant is in `values.h` and the wait conditions in `checks.h` (tested natively); the `libinput sees hotplug` wait ends on the release of key 30, not of any key; `Escaped` is in `lines.h` and the hotplug report's parent name and the failure reason quoting it are escaped; `sys/errno_text.h` holds the one `DescribeErrno`; `UinputKeyboard`, `LibinputSession` and `Face` are made by `std::make_unique` through a private passkey, not `new`. | rebuild review 1: architecture-reviewer 2, bug-reviewer 4, security-reviewer 1, idioms-reviewer 1 and 4 |
 | 2026-11-12 | Our libudev | `api/monitor.cc` opens the kernel's `NetlinkSource` itself, and `MakeMonitor` is the internal seam for a scripted source; the design records it rather than adding a `device/` factory. | rebuild review 1: architecture-reviewer 6 |
 | 2026-11-12 | Build | `CXX_BUNDLE_<kind>` beside `CXX_LAYERS_<kind>` names a C++ test kind's bundle; the bundle ids sit with the other bundle constants; `LIBCXX_DIGEST` is set beside libc++'s other bundle facts and named wherever libc++'s digest is a prerequisite. | rebuild review 1: architecture-reviewer 3, 5 |
@@ -1020,3 +1020,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | gui-check | `RunAllCases` owns the libinput session, opened before the table and passed to the three libinput cases by reference; `Keymap` is a class with `Compile` and `LookUp`; `Face` gains `RenderHasInk`; `InitialDevices()` skips events that are not device adds. | rebuild 6.5: spike-1 architecture-reviewer 10 |
 | 2026-11-12 | gui-check | `sys/readiness.h` holds `WaitReadable(fd, Deadline)`, the one bounded wait that `ChildProcess`, `LibinputSession` and the hotplug watcher share; `InitialDevices()` goes on past events that are not device adds, as the design says. | rebuild 6.5: the audit's jscpd (a duplicate poll loop) and lizard (the watcher's complexity) |
 | 2026-11-12 | Gates and tests | The body states the test objects' dependency rule (the `.d` headers, the pruning before any compile); the unused `cxx_headers` macro is gone. | rebuild review 2: architecture-reviewer |
+| 2026-12-13 | Approach, C++ runtime: `src/libraries/org.llvm.libcxx/`, components `libcxx` and `libcxx-native`, Vendored libraries: `src/<kind>/<bundle>/build.mk` and the `meson_library` template, Our libudev: `src/libraries/org.solibre.udev/`, gui-check: `src/commands/org.solibre.gui-check/`, Fonts: `src/<kind>/<font bundle>/build.mk` and `manifest.kdl`, Build: the Makefile, Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, configs, `tests/`, Testing, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |

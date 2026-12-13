@@ -170,7 +170,7 @@ Decisions, each with what wasn't chosen:
 
 ## Components
 
-`<D>` is `src/org.solibre.display`; `<DH>`, `<PH>`, `<HC>`, `<C>` and `<W>`
+`<D>` is `src/services/org.solibre.display`; `<DH>`, `<PH>`, `<HC>`, `<C>` and `<W>`
 are its `device-helper/`, `process-helper/`, `helper-common/`,
 `display-core/` and `display-worker/`. Each helper compiles with `-I` of
 its own folder, `<D>` and `build/obj/protogen`, and `<HC>`'s own test
@@ -528,7 +528,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
 
     `FailOr` asks both clients before choosing its message.
 
-### Init: `src/org.solibre.init/`
+### Init: `src/commands/org.solibre.init/`
 
 - **Job:** R22 to R25.
 - **Interface:**
@@ -557,7 +557,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
   - `steps/console-shells.c`: `pid1_disable_cad()` before the first start
     of the device helper.
 
-### Sandbox: `src/org.solibre.sandbox/` and the kernel config
+### Sandbox: `src/commands/org.solibre.sandbox/` and the kernel config
 
 - **Job:** R36, R37.
 - **Depends on:** as now. `sys/paths.c` includes no `<linux/landlock.h>`:
@@ -651,7 +651,7 @@ own layers as `"core/…"` and `"sys/…"`, and the rest as
       (`fuzz_<iface>_from_<side>.cc`), `fuzz_open_path` over the `devices`
       decoder, and the KDL harness.
     - `TEST_SUBJECT` of `test_codecs` names the four generated sources.
-  - `gcovr.cfg` gains filters for `src/org.solibre.sandbox/core/paths.c`
+  - `gcovr.cfg` gains filters for `src/commands/org.solibre.sandbox/core/paths.c`
     and `sys/paths.c`, beside the sandbox's other files (Q1), and leaves
     out what [Testing](#testing) names.
 
@@ -1103,3 +1103,4 @@ otherwise. The rules of display-core and scene-workers stand, with
 | 2026-11-21 | Display core `helper_connection`, `device_client`, `process_client`, `shared/transport`, Device helper `main`, Testing, Gates | Built as: `HelperConnection<Iface>::CreateClient` makes a client around a new connection with the client's own `new` (its constructor is private), in place of the copy in each client's `Create`; `transport.cc`'s `BindAt` and `ConnectTo` share `OpenAndApply`. The clone check (`jscpd`, which fails on any clone) found 64 clones on this branch and none on master (`jscpd` run on the master tree offline: 0 clones, so none is master's). The `.jscpd.json` `ignore` list, with each file's reason under `_ignored_because`, keeps the clones that follow from the design: each sandboxed binary's own allow-list and sandbox setup (device helper and display worker), the two helpers' `main.cc` and `sys/service.cc`, whose shared code would count in both helpers' budgets (1,999 and 1,997 of 2,000, since `check-lines` counts `helper-common` in each), and the tests that repeat their set-up or match another binary's; two bats cases carry `jscpd:ignore-start` markers. R35's last sentence (the device helper prints display-core's `<what failed>` line and exits 1 when `EnterSandbox` fails) is shown by `main.cc`'s `Fail("sandbox", ...)` alone: the call fails only on a kernel without Landlock, which `check_kconfig` rules out, and `main.cc` has no line to spare for a seam. Unattended decision: the options not chosen were sharing the test fixtures of the core's client tests and the helpers' test set-up (some 35 clones), and a failing `EnterSandbox` case | rebuild-2 cleanliness-reviewer, test-reviewer, spec-reviewer 1 |
 | 2026-11-21 | Testing (Q1) | `test_serve` gains a read error that ends the connection (a peer that closes with the helper's packet unread), `test_helper_connection` checks the timer re-armed by an early `OnTimer` for what is left of the second and of the 100 ms, and `test_paths` gains a two-rule list with an entry past its count, a file as the second rule, descriptor 0 as the ruleset, and a kernel whose Landlock call fails with `ENOSYS` or `EPERM` (a seccomp filter in the child); `nothing_changed` compares `no_new_privs` with its value at the start, since the audit's read-only container sets it before the test runs. Two `sandbox/sys/paths.c` mutants of `abi < 0` (ground (d)) are listed in `equivalent-mutants.txt`; five others survive at 82.1% of 28 (the probe of bits past the table, which this kernel accepts none of, and a descriptor 0 in `kernel_takes`). Mull at this head: `test_serve` 100.0% of 9, `test_helper_connection` 100.0% of 12 | audit on 949868f: `test_serve` 77.7%, `test_helper_connection` 71.4%, and `test_paths`'s warm-up failed |
 | 2026-11-21 | Display core `helper_connection`, `device_client`, `process_client`, Device helper `sandbox_folders`, `runtime_folder`, Testing, Gates | `HelperConnection<Iface>::CreateClient` is dropped: each client's `Create` is `Connection::Create(path, clock).transform(...)` with the client's own `new`, as the standard library gives it. `OpenFolderAt` is named in `sandbox_folders`' bullet, as the one folder open `runtime_folder` also uses. The earlier row's `.jscpd.json` ignore list is undone: `.jscpd.json` is master's again, and the clones it kept are removed. The tests share their set-up in headers: the core's client tests in `display-core/sys/helper_scenes.h` (the helper bodies that greet and then do one thing, the fake clock, the reads of what waits), the helpers' service tests in `service_packets.h`, the capability tests in `capability_status.h`, both allow-list tests in `allow_list_checks.h`, and a `WaitForChild` in `child_process.h`; `helper_client.h`, a copy of `socket_client.h`, goes. What stays is marked with `jscpd:ignore-start` and `jscpd:ignore-end` around only the cloned lines, each with its reason: the helpers' `main.cc` and `sys/service.cc` (the `check-lines` budgets count `helper-common` in both helpers, 1,999 and 1,997 of 2,000), and the device helper's `sys/allow_list.h` and `sys/sandbox.cc` against the worker's (each binary keeps its own list, and only its own sandbox file may include the sandbox header). Unattended decision: the options not chosen were sharing those four pairs over the budget or beyond the include rule, and whole-file ignores, which process-identities' design rejects. `test_paths`' two-rule cases share `restrict_two_and_close`, and its descriptor-0 case moves the rule's descriptor above 0 first, so it holds with standard input closed; `test_helper_connection`'s early-timer check for the retry phase is its own case | rebuild-3 project-docs-reviewer 1, cleanliness-reviewer 1 to 5, spec-reviewer 1, architecture-reviewer 1 and 2, test-reviewer 2 and 3, resource-leak-reviewer 1 |
+| 2026-12-13 | Components, Init: `src/commands/org.solibre.init/`, Sandbox: `src/commands/org.solibre.sandbox/` and the kernel config, Gates: `scripts/check`, `scripts/audit`, the imports checks | Paths moved by source-layout. | source-layout R14. |

@@ -106,7 +106,7 @@ def changed_programs(
             made from.
         decoded: Each folder of decoded reference images, ending in a
             slash, with the repository files they are made from.
-        bundles: The bundles' folders, such as `src/org.solibre.init`.
+        bundles: The bundles' folders, such as `src/commands/org.solibre.init`.
         header_lists: The headers each unit's last build included, by
             unit (`<kind>.objs/<source without extension>`), or `None`
             when there are none.
@@ -212,12 +212,8 @@ def _bundles_of(program: ProgramInputs, bundles: Collection[str]) -> set[str]:
 
 
 def _in_folder_of(path: str, folder: str) -> bool:
-    """Say whether a path is below a bundle's folder, or its tests' folder.
-
-    The tests' folder is `tests/<name>/` until the tests move into the bundle.
-    """
-    name = folder.rpartition("/")[2]
-    return path.startswith((f"{folder}/", f"tests/{name}/"))
+    """Say whether a path is below a bundle's folder, its `tests/` included."""
+    return path.startswith(f"{folder}/")
 
 
 def _in_a_folder_of(path: str, program: ProgramInputs) -> bool:

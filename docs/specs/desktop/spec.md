@@ -24,16 +24,16 @@ developer through `make run` and `make smoke-test`.
 **In scope:**
 
 - `docs/architecture/gui.md`, changed first (R1) and settled last (R2).
-- `src/org.solibre.display/`: the `app`, `worker` and `processes`
+- `src/services/org.solibre.display/`: the `app`, `worker` and `processes`
   interfaces' version 3; the core's app finding, app identity, focused
   app, desktop windows, menu relaying, shortcuts and `core/apps`; the
   worker's menus and alpha surfaces; the process helper's bundle and
   desktop starts; the startup file and the theme.
-- `src/org.solibre.toolkit/`: the stay-open default, menus, quit, reopen,
+- `src/libraries/org.solibre.toolkit/`: the stay-open default, menus, quit, reopen,
   Settings, the scale, alpha images and the desktop's calls.
-- New bundles `src/org.solibre.desktop/` and `src/org.solibre.files/`;
-  `src/org.solibre.demo/` renamed in its manifest and given an icon.
-- `src/org.solibre.init/`: the built-in user's folders and the `desktop`
+- New bundles `src/services/org.solibre.desktop/` and `src/applications/org.solibre.files/`;
+  `src/applications/org.solibre.demo/` renamed in its manifest and given an icon.
+- `src/commands/org.solibre.init/`: the built-in user's folders and the `desktop`
   identity's sweep; `config/identities.kdl`.
 - Icon SVGs and their build-time rasterising; the dev image's rasteriser.
 - Component docs, `docs/README.md`, the Makefile, `scripts/check`,
@@ -345,7 +345,7 @@ developer through `make run` and `make smoke-test`.
 
 - **R31:** The desktop is the program `desktop` in the service bundle
   `/system/current/services/org.solibre.desktop/`, built from
-  `src/org.solibre.desktop/` with gui-toolchain's flags, linking the
+  `src/services/org.solibre.desktop/` with gui-toolchain's flags, linking the
   toolkit, and meeting gui-toolchain R40. It uses only the toolkit's
   public API, its `Desktop` calls included (R51).
 - **R32:** The [Startup file](#startup-file) takes `desktop`, for which the
@@ -480,7 +480,7 @@ developer through `make run` and `make smoke-test`.
 
 - **R52:** Files is the program `files` in the built-in app bundle
   `/system/current/applications/files.app/`, built from
-  `src/org.solibre.files/`, linking the toolkit, using only its public API
+  `src/applications/org.solibre.files/`, linking the toolkit, using only its public API
   and meeting gui-toolchain R40. Its manifest is
   `app id="org.solibre.files" name="Files" entry="files" icon="files"`.
 - **R53:** At its start, and on `reopen`, Files opens a
@@ -542,8 +542,8 @@ developer through `make run` and `make smoke-test`.
   the apps; that on a Mac, Command is Super, and reaches Solibre only once
   the pointer is in QEMU's window or has clicked in it, Cmd+Q otherwise
   asking to quit QEMU; and its layout section names
-  `src/org.solibre.desktop/` and `src/org.solibre.files/`.
-- **R64:** `src/org.solibre.desktop/docs/` and `src/org.solibre.files/docs/`
+  `src/services/org.solibre.desktop/` and `src/applications/org.solibre.files/`.
+- **R64:** `src/services/org.solibre.desktop/docs/` and `src/applications/org.solibre.files/docs/`
   each hold `README.md`, `tutorial.md`, `how-to.md`, `reference.md` and
   `explanation.md`, as [Component docs](#component-docs) says; the
   toolkit's, the demo's and the display bundle's pages cover this task's
@@ -1237,3 +1237,4 @@ None.
 | 2026-12-12 | Edition layout | A `Now: system-settings R21` line: the edition holds System Settings' bundle, its tile the dock's second | system-settings R21, R27 (build batch 5). |
 | 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `desktop scale 2` has four tiles, System Settings' second, and the smoke test starts, drags and quits System Settings | system-settings R29, R30, R27 (build batch 6). |
+| 2026-12-13 | Scope, R31, R52, R63, R64 | Paths moved by source-layout. | source-layout R14. |

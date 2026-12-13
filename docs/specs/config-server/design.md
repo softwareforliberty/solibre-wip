@@ -39,7 +39,7 @@ every change, so a member the schema doesn't bind always reads its `T{}`
 value (R3).
 
 The edges the server, the display and the library share move into a new
-static-library bundle, `src/org.solibre.service-kit/` (see Service kit).
+static-library bundle, `src/internal/org.solibre.service-kit/` (see Service kit).
 Init's display supervisor becomes a table-driven service supervisor whose
 rows are the config server, the device helper, the process helper and the
 display core.
@@ -109,16 +109,16 @@ Alternatives considered:
 
 ## Components
 
-`<C>` is `src/org.solibre.config`, and `<K>` is
-`src/org.solibre.service-kit`. All C++ is in namespace `solibre::config`,
+`<C>` is `src/services/org.solibre.config`, and `<K>` is
+`src/internal/org.solibre.service-kit`. All C++ is in namespace `solibre::config`,
 with `solibre::kit` for the kit, and compiles with gui-toolchain's flags.
 It uses no exceptions and no RTTI. `<C>`'s files compile with `-I<C>`,
-`-I<K>` and `-Isrc/org.solibre.kdl`. A file names a header in its own
+`-I<K>` and `-Isrc/internal/org.solibre.kdl`. A file names a header in its own
 folder with no folder, and any other header by its folder from the bundle
 root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 `"probe/core/…"`, or `"kit/…"` for the kit.
 
-### KDL writer: `src/org.solibre.kdl/`
+### KDL writer: `src/internal/org.solibre.kdl/`
 
 - **Job:** R58.
 - **Depends on:** the C++ standard library.
@@ -749,7 +749,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
 - **Job:** R65. `manifest.kdl` holds one comment.
 
-### Init: `src/org.solibre.init/`
+### Init: `src/commands/org.solibre.init/`
 
 - **Job:** R49, R54 to R57, display-core R33 to R37 kept as they are, in
   C99.
@@ -826,7 +826,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
     The display-core rule links `libservicekit.a`; the helpers link none.
     `STAGE_EDITION` stages `services/org.solibre.config/`.
 
-    `_config` also links a small app (`tests/org.solibre.config/link/app.cc`)
+    `_config` also links a small app (`src/services/org.solibre.config/tests/link/app.cc`)
     with `libconfig.a` then `libservicekit.a` and nothing else, so R59's
     promise is a build step and not only a rule.
   - **Test kinds:**
@@ -844,7 +844,7 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
     `CXX_ALSO_<kind>` adds the KDL sources and the kit.
     `kdl-core` gains `test_writer`. `_compile-fail` compiles each
-    `tests/org.solibre.config/compile-fail/*.cc` and passes only when every
+    `src/services/org.solibre.config/tests/compile-fail/*.cc` and passes only when every
     one fails with a diagnostic naming its concept (R2).
   - **`config/`:**
     - `identities.kdl` gains R66's line.
@@ -889,10 +889,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
 
 - **Job:** R43's and R70's usage docs, R66, R68, R69, R71, R73, R77, R78.
 - Each document is edited in the commit of the part it describes:
-  - the bundle's `src/org.solibre.config/docs/`: `README.md`, `tutorial.md`,
+  - the bundle's `src/services/org.solibre.config/docs/`: `README.md`, `tutorial.md`,
     `how-to.md`, `reference.md` and `explanation.md`, each section of the
     old guide on one page (R70);
-  - `src/org.solibre.config/docs/Doxyfile`, which covers `config.h` and
+  - `src/services/org.solibre.config/docs/Doxyfile`, which covers `config.h` and
     `core/types.h` without `detail::`, warns of every undocumented public
     declaration and fails on a warning, and writes
     `build/docs/org.solibre.config/html/` (R77);
@@ -1405,7 +1405,7 @@ whose name has a folder.
 - **The server and the probe link only musl and libc++ (R51):** checked
   in the audit by `edition_image.bats`, from `readelf -d`'s `NEEDED`.
 - **No path literal:** the opengrep rule that no string literal under
-  `src/org.solibre.*/` begins with `/` covers the new C++. Paths come from
+  `src/*/org.solibre.*/` begins with `/` covers the new C++. Paths come from
   `paths.h`.
 
 ## Change log
@@ -1465,7 +1465,8 @@ whose name has a folder.
 | 2026-11-17 | Testing | The integration test gains an R41 scenario through a forwarding `Files` with a failing `Read`, and holds the server with `SIGSTOP` for R31 and R12 instead of racing a timing window; its waits are on what is seen; the leave-out paragraph no longer names R41 | spec-reviewer 1, test-reviewer 1, 2 and 3 (rebuild 2); the R62 wording is left to the user |
 | 2026-11-17 | Testing | The R16 unsent-drop scenario and the leave-out paragraph are added; the leave-out paragraph names only R16's undecodable or misfit message and R18's `unsupported-version` as left to `config-sys`, and a scenario covers R18's `write` refusal through the 1000 writes a second limit, settling the R62 wording | spec-reviewer 1 and 3 (rebuild 3) |
 | 2026-11-17 | Server edges, Server core, Testing | A send that fails with `ECONNRESET` is treated like `EPIPE`, and any other send error ends the connection once what the peer sent is read; the port describes `Flush` once, as the three-phase primitive with `Write` a batch of one; the fake pins `FlushAll`'s chunks of 64 | bug-reviewer 1 (rebuild 3), architecture-reviewer 2 (rebuild 4) |
-| 2026-11-19 | Documents | The guide `docs/guides/config.md` is split into the bundle's `src/org.solibre.config/docs/`, in the four Diátaxis kinds and a README, and `docs/README.md` indexes the docs of every bundle (R70, R73, R78) | User decision (2026-11-19): component docs live in their bundle, and a global index links them |
+| 2026-11-19 | Documents | The guide `docs/guides/config.md` is split into the bundle's `src/services/org.solibre.config/docs/`, in the four Diátaxis kinds and a README, and `docs/README.md` indexes the docs of every bundle (R70, R73, R78) | User decision (2026-11-19): component docs live in their bundle, and a global index links them |
 | 2026-11-19 | Documents, Gates and tests | The Doxyfile, the `make docs` target, the gate's `docs` step and the pinned `doxygen` package give R77's generated API pages | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
 | 2026-11-21 | Init, Server edges, Reuse, Gates | The service table's rows are the config server, the device helper, the process helper and the display core (`SERVICE_NEEDS` masks, a row that sweeps, and the leftovers' rounds come from seat-helper-split and scene-workers); the kit's seqpacket serves the config programs alone, as the display's helpers keep `shared/transport`; the config identity is 104, since 103 is `display-sweeper`'s | port onto master: seat-helper-split, scene-workers |
 | 2026-12-09 | Library, Boundary rules | A `Now: system-settings` line on `sys/internal.h`: display-core's `sys/stored_variant.cc` (its `OpenAt` seam, which `test_stored_variant` calls) also opens the library through `detail::Internal` | system-settings R27, design Boundary rules. |
+| 2026-12-13 | Approach, Components, KDL writer: `src/internal/org.solibre.kdl/`, Init: `src/commands/org.solibre.init/`, Build: the Makefile, `config/`, Documents, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |

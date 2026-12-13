@@ -121,7 +121,7 @@ main() {
       *.py) py_files+=("${path}") ;;
       *.toml) toml_files+=("${path}") ;;
       # The Bash bundle's profile has no extension and no #! line.
-      src/org.gnu.bash/profile) shell_files+=("${path}") ;;
+      src/commands/org.gnu.bash/profile) shell_files+=("${path}") ;;
       # Never shell, so not worth a trip to shfmt to find out.
       *.md | *.txt | *.json | *.svg | *.png | *.patch | *.diff | *.css | \
         *.html | *.cfg | *.conf | *.ld | *.S) ;;

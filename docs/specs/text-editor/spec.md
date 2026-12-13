@@ -22,12 +22,12 @@ the next, is task 9.
 **In scope:**
 
 - `docs/architecture/gui.md`, changed first (R1).
-- `src/org.solibre.display/`: the `app` and `worker` interfaces' version 4;
+- `src/services/org.solibre.display/`: the `app` and `worker` interfaces' version 4;
   the worker's text area and its fields' keys; the core's routing of
   `open-document`; the theme.
-- `src/org.solibre.toolkit/`: `TextArea`, opening documents and
+- `src/libraries/org.solibre.toolkit/`: `TextArea`, opening documents and
   `Window::Raise`.
-- A new bundle `src/org.solibre.text-editor/`; Files opening a document.
+- A new bundle `src/applications/org.solibre.text-editor/`; Files opening a document.
 - Component docs, `docs/README.md`, the Makefile, `scripts/check`,
   `scripts/audit`, the smoke test, tests, references, fuzz seeds, the
   README, and the edits to earlier specs R38 names.
@@ -263,7 +263,7 @@ the next, is task 9.
 
 - **R18:** Text Editor is the program `text-editor` in the built-in app
   bundle `/system/current/applications/text-editor.app/`, built from
-  `src/org.solibre.text-editor/` in the namespace `solibre::texteditor`,
+  `src/applications/org.solibre.text-editor/` in the namespace `solibre::texteditor`,
   linking the toolkit, using only its public API and the headers of
   Files' folder list library (`browse/`, which this task splits out of
   Files so the Save and Open windows show Files' list; its entry headers
@@ -351,8 +351,8 @@ the next, is task 9.
   mouse and keyboard, a document opened from Files included, the Super
   keys within QEMU's grab (desktop R62).
 - **R34:** The README says how to open a text file from Files and edit it,
-  and its layout section names `src/org.solibre.text-editor/`.
-- **R35:** `src/org.solibre.text-editor/docs/` holds `README.md`,
+  and its layout section names `src/applications/org.solibre.text-editor/`.
+- **R35:** `src/applications/org.solibre.text-editor/docs/` holds `README.md`,
   `tutorial.md`, `how-to.md`, `reference.md` and `explanation.md`, for its
   users, as desktop's Component docs say of Files; the toolkit's, the
   display's and Files' pages cover this task's changes, the new text keys
@@ -749,3 +749,4 @@ None.
 | 2026-12-09 | Summary, Scope, R1, Assumptions | `Now: system-settings` lines: `terminal` is task 9, after `system-settings` | system-settings R1, R27. |
 | 2026-12-13 | R31 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Reference cases | A `Now: system-settings R29` line: `desktop scale 2` has four tiles | system-settings R29, R27 (build batch 6). |
+| 2026-12-13 | Scope, R18, R34, R35 | Paths moved by source-layout. | source-layout R14. |

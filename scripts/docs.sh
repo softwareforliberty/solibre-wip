@@ -11,7 +11,7 @@
 set -eu
 
 main() {
-  for doxyfile in src/*/docs/Doxyfile; do
+  for doxyfile in src/*/*/docs/Doxyfile; do
     [ -e "${doxyfile}" ] || continue
     # Doxygen makes only the last folder of its output path.
     mkdir -p build/docs

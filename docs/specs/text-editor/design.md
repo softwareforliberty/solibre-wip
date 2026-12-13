@@ -18,10 +18,10 @@ lint), which this design extends:
 - **Build tooling and tests:** the Makefile, protogen, the gates, the
   audit's measurement and the smoke test.
 
-`<D>` is `src/org.solibre.display`; `<C>` and `<W>` are its
-`display-core/` and `display-worker/`; `<K>` is `src/org.solibre.toolkit`;
-`<F>` is `src/org.solibre.files`; `<TE>` is
-`src/org.solibre.text-editor`.
+`<D>` is `src/services/org.solibre.display`; `<C>` and `<W>` are its
+`display-core/` and `display-worker/`; `<K>` is `src/libraries/org.solibre.toolkit`;
+`<F>` is `src/applications/org.solibre.files`; `<TE>` is
+`src/applications/org.solibre.text-editor`.
 
 ## Approach
 
@@ -746,3 +746,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-07 | Documents | A row in toolkit-demo's design change log records `scene-include`'s intrinsic headers in `text_rope.cc` | design-5 project-docs-reviewer 1 |
 | 2026-12-08 | Interface, Boundary rules, Build | Departures the build made, recorded: (1) `AreaChange` also holds `text`, the whole text after the edit, and `SceneTrees::ApplyAreaEdit` takes that rope, so a kept edit can be coalesced without the trees; (2) `AreaProps` repeats `container`, `font`, `colour` and `enabled` of `FieldProps` rather than factoring a shared look struct; (3) `IsText` lives in `scene/text_check.h` and `.cc`, the one file `scene-include` lets name the intrinsic headers, and `text_rope.h` is no longer its entry point; (4) Text Editor's `core/` names Files' `browse/core/listing.h` under `app-include`; (5) `browse/` is not a static archive: Files and Text Editor each link its objects from Files' work folder. Not chosen: changing the code to the design, which adds a copy of the text or an archive step for no behaviour | rebuild-1 architecture-reviewer 1 |
 | 2026-12-08 | Documents | The demo's and the desktop's pages say Ctrl edits no text, and the README's File menu lists what it holds | rebuild-1 project-docs-reviewer 1, 3 |
+| 2026-12-13 | Kind of software | Paths moved by source-layout. | source-layout R14. |

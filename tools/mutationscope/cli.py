@@ -240,15 +240,14 @@ def _program(goal: _Goal, name: str, line: str) -> None:
 def _bundles(root: Path) -> list[str]:
     """Return each bundle's folder, read from the checkout's kind map.
 
-    A line of the map is `<kind>/<id>`; until the bundles move under their
-    kinds, the folder is `src/<id>`.
+    A line of the map is `<kind>/<id>`; the folder is `src/<kind>/<id>`.
     """
     folders = []
     for line in _read(root / _KIND_MAP).splitlines():
         kind, slash, name = line.partition("/")
         if not (kind and slash and name) or "/" in name:
             raise InputError(f"malformed line in the kind map: {line}")
-        folders.append(f"src/{name}")
+        folders.append(f"src/{line}")
     return sorted(folders)
 
 

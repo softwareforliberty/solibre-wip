@@ -25,8 +25,8 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 - The `get.sh` of each package in [Vendored sources](#vendored-sources),
   `scripts/fetch-release.sh` taking zip archives and single files, and the
   signing keys.
-- `src/<bundle-id>/` for each new bundle: build settings and manifests;
-  `src/org.solibre.udev/` (our libudev) and `src/org.solibre.gui-check/`.
+- `src/<kind>/<bundle-id>/` for each new bundle: build settings and manifests;
+  `src/libraries/org.solibre.udev/` (our libudev) and `src/commands/org.solibre.gui-check/`.
 - The Makefile and Dockerfile rules, `config/kernel.config`, the smoke test,
   `scripts/check`, `scripts/audit`, the tests under `tests/`, the README,
   and console-shell's Edition layout and Smoke test (R45).
@@ -65,7 +65,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   `uevent` file, as systemd's libudev defines it.
 - **Our C++:** every C++ source under `src/` and `tests/`.
 - **Library bundle folder:** `/system/current/libraries/<bundle>/<abi-major>`.
-- **Our libudev:** `libudev.so.1`, built from `src/org.solibre.udev/`.
+- **Our libudev:** `libudev.so.1`, built from `src/libraries/org.solibre.udev/`.
 - **Sysfs root:** `/virtual/kernel`. **Device root:** `/virtual/devices`.
 - **Input device:** a device whose subsystem is `input`; an **event
   device** is one whose sysname is `event` followed by digits.
@@ -141,7 +141,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 ### Building
 
 - **R11:** Each vendored library is configured and built out of tree
-  under `build/obj`, with the options in its `src/<bundle-id>/build.mk`,
+  under `build/obj`, with the options in its `src/<kind>/<bundle-id>/build.mk`,
   including those in [Library options](#library-options), and its outputs
   are installed into its bundle only when their bytes change.
 - **R12:** libinput's quirks folder and override file, and xkbcommon's
@@ -183,7 +183,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 
 ### Our libudev
 
-- **R17:** `src/org.solibre.udev/`, written in C++23 behind a C interface
+- **R17:** `src/libraries/org.solibre.udev/`, written in C++23 behind a C interface
   (its header's declarations in `extern "C"` when compiled as C++, and
   usable from C), builds `libudev.so.1` (soname
   `libudev.so.1`), its header `libudev.h`, and a `libudev.pc` used only to
@@ -294,7 +294,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
   from its pinned release, and `manifest.kdl`.
 - **R34:** Each new library bundle's licence files are byte-for-byte
   copies of those its row in [Library bundles](#library-bundles) names.
-- **R35:** Each new bundle has `src/<bundle-id>/manifest.kdl`, a valid KDL
+- **R35:** Each new bundle has `src/<kind>/<bundle-id>/manifest.kdl`, a valid KDL
   v2 document whose only content is a comment saying the manifest format is
   designed later, copied unchanged into the bundle.
 - **R36:** The edition image gains exactly the entries in
@@ -602,7 +602,7 @@ one more row, whose step waits up to 60 seconds, followed by the
   path comes from `paths.h`, identities from `identities.h`, and bundle
   ids from the Makefile, as the init's do.
 - **Earlier tasks:** identities come from `config/identities.kdl`; the
-  sandbox helper stays `src/org.solibre.sandbox`; Python tools import as
+  sandbox helper stays `src/commands/org.solibre.sandbox`; Python tools import as
   `tools.<pkg>` and run as `python -m tools.<pkg>`. The init and its
   checks are unchanged.
 - **Host:** as console-shell: QEMU 11.1 from Homebrew and Bash 4.4 or
@@ -746,3 +746,4 @@ None.
 | 2026-11-12 | R45 | R45 names both console-shell Smoke test rows and the change log row each has. | rebuild review 2: spec-reviewer |
 | 2026-11-28 | Q4 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
 | 2026-12-13 | R13, R14, R16, R42, R46 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Scope, Definitions, R11, R17, R35, Constraints | Paths moved by source-layout. | source-layout R14. |

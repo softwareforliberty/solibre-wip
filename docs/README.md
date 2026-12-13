@@ -1,54 +1,54 @@
 # Docs
 
 The index of the docs. Each bundle keeps its usage docs in its own
-`src/<bundle-id>/docs/` folder, as a README and the four kinds (a tutorial,
+`src/<kind>/<bundle-id>/docs/` folder, as a README and the four kinds (a tutorial,
 how-to guides, a reference and an explanation); the specs and the architecture,
 which span bundles, stay here.
 
 ## Component docs
 
-- [The config library](../src/org.solibre.config/docs/README.md), for app and
-  component authors: [tutorial](../src/org.solibre.config/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.config/docs/how-to.md),
-  [reference](../src/org.solibre.config/docs/reference.md) and
-  [explanation](../src/org.solibre.config/docs/explanation.md).
-- [The toolkit](../src/org.solibre.toolkit/docs/README.md), for app authors:
-  [tutorial](../src/org.solibre.toolkit/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.toolkit/docs/how-to.md),
-  [reference](../src/org.solibre.toolkit/docs/reference.md) and
-  [explanation](../src/org.solibre.toolkit/docs/explanation.md).
-- [The demo](../src/org.solibre.demo/docs/README.md), for anyone running it:
-  [tutorial](../src/org.solibre.demo/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.demo/docs/how-to.md),
-  [reference](../src/org.solibre.demo/docs/reference.md) and
-  [explanation](../src/org.solibre.demo/docs/explanation.md).
-- [The display](../src/org.solibre.display/docs/README.md), for theme and
+- [The config library](../src/services/org.solibre.config/docs/README.md), for app and
+  component authors: [tutorial](../src/services/org.solibre.config/docs/tutorial.md),
+  [how-to guides](../src/services/org.solibre.config/docs/how-to.md),
+  [reference](../src/services/org.solibre.config/docs/reference.md) and
+  [explanation](../src/services/org.solibre.config/docs/explanation.md).
+- [The toolkit](../src/libraries/org.solibre.toolkit/docs/README.md), for app authors:
+  [tutorial](../src/libraries/org.solibre.toolkit/docs/tutorial.md),
+  [how-to guides](../src/libraries/org.solibre.toolkit/docs/how-to.md),
+  [reference](../src/libraries/org.solibre.toolkit/docs/reference.md) and
+  [explanation](../src/libraries/org.solibre.toolkit/docs/explanation.md).
+- [The demo](../src/applications/org.solibre.demo/docs/README.md), for anyone running it:
+  [tutorial](../src/applications/org.solibre.demo/docs/tutorial.md),
+  [how-to guides](../src/applications/org.solibre.demo/docs/how-to.md),
+  [reference](../src/applications/org.solibre.demo/docs/reference.md) and
+  [explanation](../src/applications/org.solibre.demo/docs/explanation.md).
+- [The display](../src/services/org.solibre.display/docs/README.md), for theme and
   toolkit authors:
-  [tutorial](../src/org.solibre.display/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.display/docs/how-to.md),
-  [reference](../src/org.solibre.display/docs/reference.md) and
-  [explanation](../src/org.solibre.display/docs/explanation.md).
-- [The desktop](../src/org.solibre.desktop/docs/README.md), for users and app
+  [tutorial](../src/services/org.solibre.display/docs/tutorial.md),
+  [how-to guides](../src/services/org.solibre.display/docs/how-to.md),
+  [reference](../src/services/org.solibre.display/docs/reference.md) and
+  [explanation](../src/services/org.solibre.display/docs/explanation.md).
+- [The desktop](../src/services/org.solibre.desktop/docs/README.md), for users and app
   authors:
-  [tutorial](../src/org.solibre.desktop/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.desktop/docs/how-to.md),
-  [reference](../src/org.solibre.desktop/docs/reference.md) and
-  [explanation](../src/org.solibre.desktop/docs/explanation.md).
-- [Files](../src/org.solibre.files/docs/README.md), for its users:
-  [tutorial](../src/org.solibre.files/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.files/docs/how-to.md),
-  [reference](../src/org.solibre.files/docs/reference.md) and
-  [explanation](../src/org.solibre.files/docs/explanation.md).
-- [Text Editor](../src/org.solibre.text-editor/docs/README.md), for its users:
-  [tutorial](../src/org.solibre.text-editor/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.text-editor/docs/how-to.md),
-  [reference](../src/org.solibre.text-editor/docs/reference.md) and
-  [explanation](../src/org.solibre.text-editor/docs/explanation.md).
-- [System Settings](../src/org.solibre.system-settings/docs/README.md), for its users:
-  [tutorial](../src/org.solibre.system-settings/docs/tutorial.md),
-  [how-to guides](../src/org.solibre.system-settings/docs/how-to.md),
-  [reference](../src/org.solibre.system-settings/docs/reference.md) and
-  [explanation](../src/org.solibre.system-settings/docs/explanation.md).
+  [tutorial](../src/services/org.solibre.desktop/docs/tutorial.md),
+  [how-to guides](../src/services/org.solibre.desktop/docs/how-to.md),
+  [reference](../src/services/org.solibre.desktop/docs/reference.md) and
+  [explanation](../src/services/org.solibre.desktop/docs/explanation.md).
+- [Files](../src/applications/org.solibre.files/docs/README.md), for its users:
+  [tutorial](../src/applications/org.solibre.files/docs/tutorial.md),
+  [how-to guides](../src/applications/org.solibre.files/docs/how-to.md),
+  [reference](../src/applications/org.solibre.files/docs/reference.md) and
+  [explanation](../src/applications/org.solibre.files/docs/explanation.md).
+- [Text Editor](../src/applications/org.solibre.text-editor/docs/README.md), for its users:
+  [tutorial](../src/applications/org.solibre.text-editor/docs/tutorial.md),
+  [how-to guides](../src/applications/org.solibre.text-editor/docs/how-to.md),
+  [reference](../src/applications/org.solibre.text-editor/docs/reference.md) and
+  [explanation](../src/applications/org.solibre.text-editor/docs/explanation.md).
+- [System Settings](../src/applications/org.solibre.system-settings/docs/README.md), for its users:
+  [tutorial](../src/applications/org.solibre.system-settings/docs/tutorial.md),
+  [how-to guides](../src/applications/org.solibre.system-settings/docs/how-to.md),
+  [reference](../src/applications/org.solibre.system-settings/docs/reference.md) and
+  [explanation](../src/applications/org.solibre.system-settings/docs/explanation.md).
 
 ## Architecture
 
@@ -72,6 +72,8 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0012 Unit records key a unit's object on what its traced preprocessing read](adr/0012-unit-records-key-a-units-object-on-what-its-traced-preprocessing-read.md)
 - [0013 clang-tidy's clean results key on the store's unit records](adr/0013-clean-results-key-on-unit-records.md)
 - [0014 An app's rights are claimed in its manifest and honoured only for built-in bundles](adr/0014-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)
+- [0015 Source folders mirror the installed kinds](adr/0015-source-folders-mirror-the-installed-kinds.md)
+- [0016 Library visibility is a manifest property, not a folder](adr/0016-library-visibility-is-a-manifest-property.md)
 
 ## Specs
 
@@ -104,6 +106,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [shared-tidy-cache](specs/shared-tidy-cache/)
 - [smoke-speed](specs/smoke-speed/)
 - [smoke-until](specs/smoke-until/)
+- [source-layout](specs/source-layout/)
 - [step-log](specs/step-log/)
 - [system-settings](specs/system-settings/)
 - [test-scaffolding](specs/test-scaffolding/)

@@ -24,9 +24,9 @@ tasks, and the developer through `make run` and `make smoke-test`.
 
 **In scope:**
 
-- `src/org.solibre.display/`: the core, the helper, the theme and the
+- `src/services/org.solibre.display/`: the core, the helper, the theme and the
   manifest; our KDL v2 parser (R55); the init's display supervision
-  (`src/org.solibre.init/`); native FreeType and HarfBuzz builds for the
+  (`src/commands/org.solibre.init/`); native FreeType and HarfBuzz builds for the
   gate (R56).
 - `config/kernel.config`, the Makefile and Dockerfile rules,
   `scripts/qemu.sh`, the smoke test, `scripts/check`, `scripts/audit`, the
@@ -401,7 +401,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   Now: seat-helper-split R28, R29; mutation-scope R36.
 - **R49:** Nothing new is a legacy folder. After the smoke session, `/`
   still holds exactly the seven folders (`root listing after display`).
-- **R50:** `src/org.solibre.display/manifest.kdl` is a valid KDL v2 document
+- **R50:** `src/services/org.solibre.display/manifest.kdl` is a valid KDL v2 document
   whose only content is a comment saying the manifest format is designed
   later, copied unchanged into the bundle.
 - **R51:** The README says `make run` shows the display's scene in the
@@ -411,7 +411,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   quits QEMU (console-shell R36, R40). It says the image
   ships `display scale=2` for the default 2560x1600, and that a different
   `QEMU_RES` needs a matching `scale` in the display settings (R25). Its
-  layout section names `src/org.solibre.display/`.
+  layout section names `src/services/org.solibre.display/`.
 - **R52:** console-shell changes, each with a change log row naming this
   spec's R52. R36 says the window shows the display, and `tty1` only
   after a display failure, and that the serial port is `-serial mon:stdio`
@@ -457,14 +457,14 @@ tasks, and the developer through `make run` and `make smoke-test`.
 - **R57:** `build/solibre.img`'s main partition holds
   `/library/settings/machine/org.solibre.display/display.kdl`, whose only
   node is `display scale=2`. It is a byte-for-byte copy of
-  `src/org.solibre.display/display.kdl`, file 0644, in folders 0755, all
+  `src/services/org.solibre.display/display.kdl`, file 0644, in folders 0755, all
   owned by uid and gid 0. That source file is an input of
   `build/solibre.img` under filesystem-hierarchy R20. Early boot's
   filesystem-hierarchy R26 leaves it in place.
 - **R58:** filesystem-hierarchy's R18 lists the folders `library`,
   `library/settings`, `library/settings/machine` and
   `library/settings/machine/org.solibre.display`, and R57's file; its
-  R20 lists `src/org.solibre.display/display.kdl` among the inputs; its
+  R20 lists `src/services/org.solibre.display/display.kdl` among the inputs; its
   R36 says each of the smoke test's boots runs on its own fresh scratch
   copy of `build/solibre.img` (R43); its `make smoke-test` row says
   the target boots fresh scratch copies headless; and its Assumptions line
@@ -835,7 +835,7 @@ Now: desktop Smoke test (the title is `Toolkit Demo`, the demo is started by a c
   Now: system-settings R34: the clicks of `frame time` and `frame time at
   scale 2` land on System Settings' switch, the card's button being gone;
   the limits are unchanged.
-- **Q4:** The seat helper's sources and `src/org.solibre.display/shared/`
+- **Q4:** The seat helper's sources and `src/services/org.solibre.display/shared/`
   hold at most the lines scene-workers' Q4 gives, counting every line that
   is not blank and not a comment line.
   Now: seat-helper-split Q2, Q3.
@@ -857,8 +857,8 @@ Now: desktop Smoke test (the title is `Toolkit Demo`, the demo is started by a c
 - **Init:** C99, static, on the container's glibc. Its step-import
   allowlist doesn't grow.
 - **Earlier tasks:** identities come from `config/identities.kdl`; the
-  sandbox helper stays `src/org.solibre.sandbox`; our libudev is
-  `src/org.solibre.udev`; Python tools import as `tools.<pkg>` and run as
+  sandbox helper stays `src/commands/org.solibre.sandbox`; our libudev is
+  `src/libraries/org.solibre.udev`; Python tools import as `tools.<pkg>` and run as
   `python -m tools.<pkg>`.
 - **Host:** as console-shell: QEMU 11.1 from Homebrew and Bash 4.4 or
   later, plus Docker.
@@ -1058,3 +1058,4 @@ None.
 | 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `background light` and `background dark` replace `scene light` and `scene dark`, `scene-boxes.txt` is gone, and the first boot's steps aim at `Two`'s field, System Settings' switch and the background | system-settings R29, R30, R27 (build batch 6). |
+| 2026-12-13 | Scope, R50, R51, R57, R58, Q4, Constraints | Paths moved by source-layout. | source-layout R14. |

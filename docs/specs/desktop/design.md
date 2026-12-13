@@ -18,11 +18,11 @@ the edge lint), which this design extends:
 - **Build tooling and tests:** `tools/icongen/` (a small tool), the
   Makefile, the dev image, the gates and the smoke test.
 
-`<D>` is `src/org.solibre.display`; `<C>`, `<W>`, `<PH>` and `<T>` are its
+`<D>` is `src/services/org.solibre.display`; `<C>`, `<W>`, `<PH>` and `<T>` are its
 `display-core/`, `display-worker/`, `process-helper/` and `test-client/`;
-`<K>` is `src/org.solibre.toolkit`; `<A>` is `src/org.solibre.demo`;
-`<DT>` is `src/org.solibre.desktop`; `<F>` is `src/org.solibre.files`;
-`<I>` is `src/org.solibre.init`.
+`<K>` is `src/libraries/org.solibre.toolkit`; `<A>` is `src/applications/org.solibre.demo`;
+`<DT>` is `src/services/org.solibre.desktop`; `<F>` is `src/applications/org.solibre.files`;
+`<I>` is `src/commands/org.solibre.init`.
 
 ## Approach
 
@@ -719,7 +719,7 @@ Unattended decisions, each with what wasn't chosen:
 - **Interface:** `solibre.kdl` gains [Theme additions](spec.md#theme-additions);
   `startup.kdl` holds `desktop`.
 
-### Icons: `tools/icongen/`, `src/*/icons/*.svg`, `Dockerfile`
+### Icons: `tools/icongen/`, `src/*/*/icons/*.svg`, `Dockerfile`
 
 - **Job:** R43 to R45, R71.
 - **Interface:** `python -m tools.icongen <png> <pam>`: `tools.imagecmp.png`'s
@@ -997,8 +997,8 @@ Unattended decisions, each with what wasn't chosen:
     icons drawn from fixed test rasters (R71).
   - Init's step tests against its fakes: R3's table, a symlink, `ENOTDIR`,
     `poweroff`.
-  - `tests/icongen/`: colour types 6 and 2 and one it rejects (R43);
-    `tests/imagecmp/` still passes.
+  - `tools/icongen/tests/`: colour types 6 and 2 and one it rejects (R43);
+    `tools/imagecmp/tests/` still passes.
   - bats: `edition_image.bats` (R60; each PAM's header and size, R71; each
     `.app`'s manifest by `tools.kdlnodes` with its entry and icons present,
     R5), `make_noop_build.bats` and `component_rebuilds.bats` (R61),
@@ -1154,6 +1154,7 @@ fail on a planted breach, before the code it covers.
 | 2026-11-27 | Schemas, Scene worker core | The worker stops a menu set at its first refused message and sends it again whole; a `menus-end` outside a begun set is a protocol error. | design-3 architecture-reviewer 1: a `menu` taken after a refused one made `menus-end`'s `count` wrong, killing the worker. |
 | 2026-11-28 | Smoke test, Testing | Time budget (Q5): the base commit timed first (267 seconds), then console-shell Q1 raised to 7 minutes; `report_step` keeps R36's check line and adds a `  time` line; totals on every run and a near-limit line; a launch row past 20 seconds fails | rebuild-1 entries 1 and 2 (spike-2 spec-reviewer 1, performance-reviewer 1, 2, 4; spike-spec-1 spec-reviewer 2) |
 | 2026-11-28 | Boundary rules, Process helper, Documents | `display-escape` gains `scene/menus.h` and `scene/kept_messages.h` alone, not all of `scene/`, which leaves toolkit-demo's reason for `Escaped` standing; the process helper's budget bullet and the Documents bullet say the imports check allows `std::filesystem` (through its `std::error_code` overloads) and forbids streams, file and string streams included | rebuild-1 entries 3 and 4 (toolkit-demo's design row of 2026-11-27; spike-spec-1 project-docs-reviewer 2) |
+| 2026-12-13 | Kind of software, Icons: `tools/icongen/`, `src/*/*/icons/*.svg`, `Dockerfile`, Testing | Paths moved by source-layout. | source-layout R14. |
 \n
 | 2026-11-28 | Scene rules | `scene/kept_messages.h`, the kept-message policy as one pure unit; `Set` returns false past the count and checks no Limits rule, `CheckMenus` is the one predicate over a whole set, with `IsDisplayText` | rebuild-1 entries 5 and 6 (spike-design-1 architecture-reviewer 2) |
 | 2026-11-28 | Display core edges, Toolkit | Manifests and icons opened non-blocking, regular files only | rebuild-2 entry 12 (spike-1 security-reviewer 4, resource-leak-reviewer 4) |

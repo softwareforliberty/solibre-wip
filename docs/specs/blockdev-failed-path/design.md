@@ -42,7 +42,7 @@ Alternatives considered, each an unattended decision:
 
 ## Components
 
-### Block devices edge: `src/org.solibre.init/sys/blockdev.c`, `.h`
+### Block devices edge: `src/commands/org.solibre.init/sys/blockdev.c`, `.h`
 
 - **Job:** list the block devices folder and parse each device's `uevent`
   file into `struct part`, as before (old spec R24), and name the folder
@@ -68,7 +68,7 @@ Alternatives considered, each an unattended decision:
   with a `(void)` cast and a comment saying why it always fits. A device
   whose `uevent` path doesn't fit is still skipped, as now.
 
-### Early-boot steps: `src/org.solibre.init/steps/early-boot-steps.c`
+### Early-boot steps: `src/commands/org.solibre.init/steps/early-boot-steps.c`
 
 - **Job:** `scan_partitions` fails the boot with
   `cannot read <failed>: <strerror>` (R6).
@@ -80,7 +80,7 @@ Alternatives considered, each an unattended decision:
   for the scan. The step's other uses of `path.h` and
   `SOLIBRE_PATH_VIRTUAL_KERNEL` stay.
 
-### Fake edges: `tests/org.solibre.init/fakes/`
+### Fake edges: `src/commands/org.solibre.init/tests/fakes/`
 
 - **Job:** a fake `blockdev_scan` with the real signature (R9).
 - **Interface:** `struct fake` gains `const char *scan_failed`, the path
@@ -105,11 +105,11 @@ Alternatives considered, each an unattended decision:
     `files.c` to `SYS_TEST_DEPS`, which links it into every edge test, and
     a checkmake suppression. `BLOCKDEV_TEST_SRCS` is shared with
     `_c-test-programs`.
-  - `gcovr.cfg`: a `filter` line for `src/org.solibre.init/sys/blockdev.c`,
+  - `gcovr.cfg`: a `filter` line for `src/commands/org.solibre.init/sys/blockdev.c`,
     with the other edges that run in a temporary directory. The 80% floor
     stays.
   - `scripts/check`: one `check` line running `scripts/check-lines.sh
-    class-block` over `files 'src/org.solibre.init/*' 'tests/org.solibre.init/fakes/*' ':!src/org.solibre.init/sys/blockdev.c'`.
+    class-block` over `files 'src/commands/org.solibre.init/*' 'src/commands/org.solibre.init/tests/fakes/*' ':!src/commands/org.solibre.init/sys/blockdev.c'`.
 
 ### The old design: `docs/specs/filesystem-hierarchy/design.md`
 
@@ -124,8 +124,8 @@ The builder makes three edits in the implementing commit:
   either names the folder in `failed`, so only `blockdev.c` builds it. It
   calls `blockdev_scan_dir(dir, …)`, which does the same for any folder,
   so a native test can scan a temporary directory."
-- Boundary rules gain: "No file in `src/org.solibre.init/` or
-  `tests/org.solibre.init/fakes/` but `sys/blockdev.c` contains
+- Boundary rules gain: "No file in `src/commands/org.solibre.init/` or
+  `src/commands/org.solibre.init/tests/fakes/` but `sys/blockdev.c` contains
   `class/block`. A grep checks it."
 - The change log gains the row: `| <date> | Init edges, Boundary rules |
   blockdev_scan names the block devices folder in
@@ -170,7 +170,7 @@ None new.
 
 ## Testing
 
-- **Native edge test, `tests/org.solibre.init/sys/test_blockdev.c`**,
+- **Native edge test, `src/commands/org.solibre.init/tests/sys/test_blockdev.c`**,
   built with `sys/blockdev.c`, `sys/files.c` and the core under the
   sanitizers and coverage, writing under the scratch directory (with
   `scratch.h`). Its header names `blockdev-failed-path R2, R3, R4` and
@@ -190,7 +190,7 @@ None new.
     64-byte `failed` is unchanged (R3).
   - The same folder with `cap` 1 returns `-E2BIG` and names the folder
     (R2, R4).
-- **Step tests, `tests/org.solibre.init/steps/test_early_boot_steps.c`:**
+- **Step tests, `src/commands/org.solibre.init/tests/steps/test_early_boot_steps.c`:**
   the three scan-failure cases set `fake.scan_failed` to a test-local
   `SOLIBRE_PATH_VIRTUAL_KERNEL "/class/block"` and keep their exact
   messages (R7). A new case scripts `-EIO` with `/fake/class/block` and
@@ -223,8 +223,8 @@ None new.
 
 - The old design's rules all stand: the steps call only `steps/`, `sys/`,
   core and allowlisted libc functions (`nm -u`), and no C string literal
-  under `src/org.solibre.*/` begins with `/` (opengrep).
-- No file in `src/org.solibre.init/` or `tests/org.solibre.init/fakes/`
+  under `src/*/org.solibre.*/` begins with `/` (opengrep).
+- No file in `src/commands/org.solibre.init/` or `src/commands/org.solibre.init/tests/fakes/`
   but `sys/blockdev.c` contains `class/block`. `scripts/check-lines.sh class-block`,
   run by the gate, checks it.
 - The steps never call `blockdev_scan_dir`. Linking the step tests against
@@ -237,3 +237,4 @@ None new.
 | 2026-11-09 | Gate | `test_blockdev` gets an explicit rule with a copy of the `sys/test_%` recipe instead of a recipe-less rule. | spec-reviewer 2, architecture-reviewer 2 (spike-1): checkmake's `phonydeclared` rejects the recipe-less rule. |
 | 2026-11-09 | The old design | The new boundary rule goes after the whole R8 bullet. | spec-reviewer 1, architecture-reviewer 1, bug-reviewer 1 (spike-1): the spike split the R8 bullet from its opengrep sentence. |
 | 2026-11-09 | Gate, Boundary rules | The class/block rule runs through scripts/check-lines.sh, and the blockdev test's extra source is a variable that `test_sources` adds in the one test rule, which replaces the explicit rule and its copied recipe. | test-scaffolding R6, R7. |
+| 2026-12-13 | Block devices edge: `src/commands/org.solibre.init/sys/blockdev.c`, `.h`, Early-boot steps: `src/commands/org.solibre.init/steps/early-boot-steps.c`, Fake edges: `src/commands/org.solibre.init/tests/fakes/`, Gate: `scripts/check`, `Makefile`, `gcovr.cfg`, The old design: `docs/specs/filesystem-hierarchy/design.md`, Testing, Boundary rules | Paths moved by source-layout. | source-layout R14. |

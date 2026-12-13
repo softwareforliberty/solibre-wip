@@ -1,10 +1,10 @@
 Rule: no system header in browse outside sys
 Fails with: ==> c++ system headers only in sys failed (
 Reads: scripts/check-lines.sh
-diff --git a/src/org.solibre.files/browse/core/breach.h b/src/org.solibre.files/browse/core/breach.h
+diff --git a/src/applications/org.solibre.files/browse/core/breach.h b/src/applications/org.solibre.files/browse/core/breach.h
 new file mode 100644
 index 0000000..1111111
 --- /dev/null
-+++ b/src/org.solibre.files/browse/core/breach.h
++++ b/src/applications/org.solibre.files/browse/core/breach.h
 @@ -0,0 +1 @@
 +#include <sys/stat.h>

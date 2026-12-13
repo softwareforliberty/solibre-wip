@@ -296,8 +296,8 @@ standard library, and `tools/store`.
 - **Q1, Q2:** the builder's audit runs: a second audit with nothing
   changed shows every harness replayed and the check's seconds; the
   store's `fuzz-corpus/` versions measured after it.
-- `tests/fuzzcheck` joins the gate's pytest list and coverage sources, as
-  `tests/store` is.
+- `tools/fuzzcheck/tests` joins the gate's pytest list and coverage sources, as
+  `tools/store/tests` is.
 
 ## Traceability
 
@@ -367,3 +367,4 @@ breach in `scripts/breaches/` that `bin/rules-bite` proves bites.
 | 2026-12-05 | Store fuzz corpora, Fuzz runner (core), Traceability | The 16 MiB cap is `corpora`'s constant `CAP_BYTES`; `fuzz merge` loses `--cap-bytes` and the core its `CAP_BYTES` | architecture-reviewer 3, design round 1 |
 | 2026-12-06 | Fuzz runner (`core`, `check`, edges), Boundary types | The design's interfaces match the built `check` and `core`: `Edges`' calls and the types `check` owns (`Harness`, `Run`, `Merge`, `Result`); `count_inputs` is an edge; `Run` carries the explored run's scratch folder and no log argument; `Merge` has no total; `outcome` takes keyword facts | build 2 differences, builder |
 | 2026-12-06 | Fuzz runner (interface, depends on) | Make's and the merges' output stream to stderr as they run; a make or store failure is one `fuzz:` line with exit 1; the store edge spells the merge's libFuzzer options | architecture-reviewer 1, 2, spec-reviewer 1, 4 (rebuild 1) |
+| 2026-12-13 | Testing | Paths moved by source-layout. | source-layout R14. |

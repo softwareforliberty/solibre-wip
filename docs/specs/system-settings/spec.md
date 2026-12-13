@@ -21,12 +21,12 @@ next.
 **In scope:**
 
 - `docs/architecture/gui.md`, changed first (R1).
-- `src/org.solibre.display/`: the `app` and `worker` interfaces' version 5;
+- `src/services/org.solibre.display/`: the `app` and `worker` interfaces' version 5;
   the worker's `switch` node; the core's stored variant, theme right and
   the card's removal; the theme.
-- `src/org.solibre.toolkit/`: `Switch` and the variant calls.
+- `src/libraries/org.solibre.toolkit/`: `Switch` and the variant calls.
 - The manifest's `rights` property.
-- A new bundle `src/org.solibre.system-settings/`.
+- A new bundle `src/applications/org.solibre.system-settings/`.
 - Component docs, `docs/README.md`, the Makefile, `scripts/check`,
   `scripts/audit`, the smoke test, tests, references, fuzz seeds, the
   README, and the edits to earlier specs R27 names.
@@ -86,14 +86,14 @@ next.
   [Stored variant](#stored-variant-1), and of no other. Unreachable,
   missing, invalid and unreadable values are the config library's to settle:
   a value that isn't `light` or `dark` is served as `light`, the default
-  (source: src/org.solibre.config/docs/explanation.md).
+  (source: src/services/org.solibre.config/docs/explanation.md).
 - **R3:** At its start, a restart included, the core draws its first frame
   and sends each worker's `theme` in the stored variant as it holds it
   once the values have arrived, or 1 second after it opened the config,
   whichever is first. The library's `Open` returns once the values arrive,
   or after 1 second, but at once when the server's socket is missing, the
   values then arriving later as a change event (source:
-  src/org.solibre.config/docs/explanation.md); init starts the config
+  src/services/org.solibre.config/docs/explanation.md); init starts the config
   server just before the display's helpers without waiting for it
   (config-server R56), so the core waits for that event too, within the
   same 1 second. Values that arrive later still switch to the stored
@@ -109,7 +109,7 @@ next.
   prints the library's `config: org.solibre.display variant: refused:
   <refusal>` and leaves the variant switched until the core restarts; the
   library then stops talking to the server, so R6 no longer applies until
-  the core restarts (source: src/org.solibre.config/docs/explanation.md).
+  the core restarts (source: src/services/org.solibre.config/docs/explanation.md).
 - **R33:** When the library's `Open` fails, for any refusal
   (`not-permitted` and `limit` being the ones the core can meet at run
   time), the core prints [Messages](#messages)' `display-core` line and
@@ -202,7 +202,7 @@ next.
 - **R16:** System Settings is the program `system-settings` in the
   built-in app bundle
   `/system/current/applications/system-settings.app/`, built from
-  `src/org.solibre.system-settings/` in the namespace
+  `src/applications/org.solibre.system-settings/` in the namespace
   `solibre::systemsettings`, as Text Editor's are named, linking the
   toolkit, using only its public API, and meeting gui-toolchain R40. Its
   manifest is
@@ -245,8 +245,8 @@ next.
   image (desktop R4), with R31 and R32 included.
 - **R24:** The README says how to switch to dark mode with System Settings
   and that the choice is kept, replaces its line on the card, and its
-  layout section names `src/org.solibre.system-settings/`.
-- **R25:** `src/org.solibre.system-settings/docs/` holds `README.md`,
+  layout section names `src/applications/org.solibre.system-settings/`.
+- **R25:** `src/applications/org.solibre.system-settings/docs/` holds `README.md`,
   `tutorial.md`, `how-to.md`, `reference.md` and `explanation.md`, as
   desktop's Component docs say of Files; the toolkit's pages cover `Switch`
   and the variant calls, and the display's the `switch` node, the theme
@@ -555,7 +555,7 @@ files:
 
 - Unattended decision: System Settings' tests are two kinds, `system-settings`
   (the window and its run over the toolkit's own sources and a fake platform, in
-  `tests/org.solibre.system-settings/app/`) and `system-settings-render` (the
+  `src/applications/org.solibre.system-settings/tests/app/`) and `system-settings-render` (the
   window over the whole worker, in `.../render/`), neither with a layer since the
   bundle has no `core/` or `sys/`. Not chosen: one kind for both, which would link
   the whole worker into the tests that need a fake platform alone.
@@ -634,3 +634,4 @@ None.
 | 2026-12-13 | Constraints, Assumptions | `StoredVariant::OpenAt` stays in the core, named as the one exception to the config library's public API; the jscpd, `default:` and audit-step decisions of fix round 1 | review round 1: project-docs-reviewer 1, the audit's findings, the user's go-faster choice |
 | 2026-12-13 | R18, Messages, Assumptions | R18 says what the code does on any `SetVariant` error other than `kNotPermitted`: the switch is set back, no line; an Unattended decision records the option not taken | review round 2: spec-reviewer 1 |
 | 2026-12-13 | Assumptions | The smoke-time Unattended decision gives way to a measurement within Q3: 301 s after the rebase onto master's smoke-test speed-up; the System Settings rows wait as master's launch rows now do | rebase onto master 5360ccf5 |
+| 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. | source-layout R14. |

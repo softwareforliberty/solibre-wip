@@ -1,9 +1,9 @@
 Rule: no source of the desktop writes a path that begins with a slash
 Fails with: ==> opengrep failed (
-diff --git a/src/org.solibre.desktop/sys/system_info.cc b/src/org.solibre.desktop/sys/system_info.cc
+diff --git a/src/services/org.solibre.desktop/sys/system_info.cc b/src/services/org.solibre.desktop/sys/system_info.cc
 index ccc969cf..b7bbb3fc 100644
---- a/src/org.solibre.desktop/sys/system_info.cc
-+++ b/src/org.solibre.desktop/sys/system_info.cc
+--- a/src/services/org.solibre.desktop/sys/system_info.cc
++++ b/src/services/org.solibre.desktop/sys/system_info.cc
 @@ -30,3 +30,4 @@ SystemInfo ReadSystemInfo() {
  }
  

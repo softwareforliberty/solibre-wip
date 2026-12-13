@@ -35,7 +35,7 @@ and developers.
 - Every other rule of mutation-scope R2 to R9: a program's sources,
   headers, generated files and data, R4's other paths and settings, no
   base, `MUTATION_PROGRAMS`. A change to a make file the `Makefile`
-  includes (`src/*/build.mk`, `src/*/xkeyboard-config.mk`) still counts
+  includes (`src/*/*/build.mk`, `src/*/*/xkeyboard-config.mk`) still counts
   as R2's data of its bundle.
 - `scripts/mutation`, which takes up every program, as before.
 - What happens to a program taken up (build reuse, inputs recording,
@@ -212,3 +212,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | Scope | Paths moved by source-layout. | source-layout R14. |

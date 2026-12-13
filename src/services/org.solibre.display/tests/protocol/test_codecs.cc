@@ -1,0 +1,1674 @@
+// Covers: scene-workers R1, R4, R5, R6, R7, R64; seat-helper-split R26, R27;
+// toolkit-demo R8; desktop R22, R27, R28, R33, R34, R39
+//
+// The shipped interfaces' codecs: every message of each over a real
+// socket pair, each interface's limits, its descriptor counts and senders, a
+// packet that was truncated or came with stray control data, `no common
+// version`, and that each `Out` struct encodes as the message it was decoded
+// from. With WRITE_SEEDS=<folder> the test also writes one real message per id
+// for each decoder, as the fuzzers' seed corpora.
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <expected>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "../../../../../tests/support/check.h"
+#include "kit/unique_fd.h"
+#include "packet_ends.h"
+#include "protocol/app.h"
+#include "protocol/devices.h"
+#include "protocol/processes.h"
+#include "protocol/worker.h"
+#include "shared/transport.h"
+
+// The values below are test data: the limits of the schemas, byte counts and
+// the socket constants.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
+namespace {
+
+namespace devices = solibre::display::protocol::devices;
+namespace processes = solibre::display::protocol::processes;
+namespace worker = solibre::display::protocol::worker;
+namespace app = solibre::display::protocol::app;
+using solibre::display::Incoming;
+using solibre::display::Outgoing;
+using solibre::display::Send;
+using solibre::display::testing::MakePacketEnds;
+using solibre::display::testing::PacketEnds;
+using solibre::display::testing::TakePacket;
+using solibre::kit::UniqueFd;
+using Bytes = std::vector<std::byte>;
+
+// A check that takes no branch of its own, so a table of limits stays one
+// simple function: the line and the text are those of the call.
+void Expect(bool holds, int line, const char *text) {
+  if (!holds) {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg,modernize-use-std-print)
+    std::printf("%s:%d: check failed: %s\n", __FILE__, line, text);
+    ++check_failures;
+  }
+}
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
+#define EXPECT(...) Expect((__VA_ARGS__), __LINE__, #__VA_ARGS__)
+
+constexpr std::uint32_t kIdMax = 2147483647U;
+
+// The least width and height a window may have.
+constexpr std::uint32_t kSmallestWindow = 64;
+
+// Descriptors that stay open while packets that name them are in flight.
+class Descriptors {
+ public:
+  int Next() {
+    std::array<int, 2> ends{};
+    CHECK(::pipe(ends.data()) == 0);
+    held_.emplace_back(ends[0]);
+    held_.emplace_back(ends[1]);
+    return ends[0];
+  }
+
+ private:
+  std::vector<UniqueFd> held_;
+};
+
+// One message: its id, which side sends it (0 or 1, in the schema's order),
+// and its encoding.
+struct Sample {
+  std::uint8_t id = 0;
+  int side = 0;
+  Outgoing wire;
+};
+
+template <typename M>
+Sample Make(int side, const M &message) {
+  auto encoded = Encode(message);
+  CHECK(encoded.has_value());
+  Sample sample;
+  sample.side = side;
+  if (encoded.has_value()) {
+    sample.id = static_cast<std::uint8_t>(encoded->bytes[0]);
+    sample.wire = std::move(*encoded);
+  }
+  return sample;
+}
+
+std::string Text(std::size_t size) {
+  std::string text(size, 'a');
+  return text;
+}
+
+Incoming Copy(const Outgoing &wire, Descriptors *descriptors) {
+  Incoming incoming;
+  incoming.bytes = wire.bytes;
+  for (std::size_t i = 0; i < wire.fds.size(); ++i) {
+    incoming.fds.emplace_back(::dup(descriptors->Next()));
+  }
+  return incoming;
+}
+
+// Encodes a decoded message again, borrowing its descriptors when it has any.
+template <typename M>
+Outgoing Again(const M &message) {
+  if constexpr (requires { Borrow(message); }) {
+    auto encoded = Encode(Borrow(message));
+    CHECK(encoded.has_value());
+    return encoded.has_value() ? std::move(*encoded) : Outgoing{};
+  } else {
+    auto encoded = Encode(message);
+    CHECK(encoded.has_value());
+    return encoded.has_value() ? std::move(*encoded) : Outgoing{};
+  }
+}
+
+template <typename Decoded>
+std::optional<Outgoing> Reencode(const Decoded &decoded) {
+  EXPECT(decoded.has_value());
+  if (!decoded.has_value()) {
+    return std::nullopt;
+  }
+  return std::visit([](const auto &message) { return Again(message); },
+                    *decoded);
+}
+
+// Whether the encoder allows the message (R7). One it allows must also be
+// accepted by the side that receives it, and decode to a message that encodes
+// as the same bytes (R4): so every limit that holds at its edge is held by
+// the decoder too.
+template <typename T, typename M>
+bool Allowed(const M &message) {
+  const auto encoded = Encode(message);
+  if (!encoded.has_value()) {
+    return false;
+  }
+  Descriptors fds;
+  const auto first = T::DecodeFirst(Copy(*encoded, &fds));
+  const auto second = T::DecodeSecond(Copy(*encoded, &fds));
+  EXPECT(first.has_value() || second.has_value());
+  const std::optional<Outgoing> again =
+      first.has_value() ? Reencode(first) : Reencode(second);
+  EXPECT(again.has_value() && again->bytes == encoded->bytes);
+  return true;
+}
+
+// The packet of a message that has one text field, holding `text`. The
+// encoder refuses a text that is no UTF-8, so the packet is made with a text of
+// `Z`s as long, which is then put over with `text`.
+template <typename Make>
+Outgoing WithText(const Make &make, std::string_view text) {
+  const std::string stand_in(text.size(), 'Z');
+  auto encoded = make(stand_in);
+  CHECK(encoded.has_value());
+  Outgoing wire = encoded.has_value() ? std::move(*encoded) : Outgoing{};
+  const auto at =
+      std::search(wire.bytes.begin(), wire.bytes.end(), stand_in.begin(),
+                  stand_in.end(), [](std::byte byte, char letter) {
+                    return static_cast<char>(byte) == letter;
+                  });
+  CHECK(at != wire.bytes.end());
+  if (at != wire.bytes.end()) {
+    std::ranges::transform(
+        text, at, [](char letter) { return static_cast<std::byte>(letter); });
+  }
+  return wire;
+}
+
+// Whether the receiving side takes the packet as a message.
+template <typename T>
+bool Decodes(const Outgoing &wire) {
+  Descriptors fds;
+  return T::DecodeFirst(Copy(wire, &fds)).has_value() ||
+         T::DecodeSecond(Copy(wire, &fds)).has_value();
+}
+
+// The two sides of a helper's interface: its core and the helper.
+struct CoreAndHelper {
+  static const char *Side(int side) { return side == 0 ? "core" : "helper"; }
+};
+
+// ------------------------------------------------------------ devices
+
+struct Devices : CoreAndHelper {
+  static constexpr const char *kName = "devices";
+  using Hello = devices::Hello;
+  static constexpr std::size_t kMaxSize = devices::kMaxSize;
+  static constexpr int kVersion = 1;
+  static auto DecodeFirst(Incoming &&incoming) {
+    return devices::DecodeFromCore(std::move(incoming));
+  }
+  static auto DecodeSecond(Incoming &&incoming) {
+    return devices::DecodeFromHelper(std::move(incoming));
+  }
+  static std::optional<std::uint16_t> Agree(const Hello &hello) {
+    return devices::Agree(hello);
+  }
+  static std::vector<Sample> Samples(Descriptors *fds) {
+    std::vector<Sample> all;
+    all.push_back(Make(0, devices::Hello{1, 1}));
+    all.push_back(Make(0, devices::Open{0x80002U, "/a/b"}));
+    all.push_back(Make(0, devices::Close{0x7000007U}));
+    all.push_back(Make(1, devices::Hello{1, 1}));
+    all.push_back(
+        Make(1, devices::Reply{devices::ReplyStatus::kError, 0x10000D}));
+    all.push_back(Make(1, devices::OpenedOut{0x7000007U, fds->Next()}));
+    all.push_back(Make(1, devices::Stopping{}));
+    return all;
+  }
+};
+
+// Each interface speaks one version, with a limit of 512 bytes to a packet,
+// but for the app's, which speaks version 3 with 16,384 (toolkit-demo R8).
+void TestInterfaceVersionsAndSizes() {
+  EXPECT(devices::kMinVersion == 1 && devices::kMaxVersion == 1);
+  EXPECT(devices::kMaxSize == 512);
+  EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
+  EXPECT(processes::kMaxSize == 1024);
+  EXPECT(worker::kMinVersion == 5 && worker::kMaxVersion == 5);
+  EXPECT(app::kMinVersion == 5 && app::kMaxVersion == 5);
+  EXPECT(app::kMaxSize == 16384);
+}
+
+void TestDevicesLimits() {
+  devices::Open open{0, "x"};
+  EXPECT(Allowed<Devices>(open));
+  open.path = Text(255);
+  EXPECT(Allowed<Devices>(open));
+  open.path = Text(256);
+  EXPECT(!Allowed<Devices>(open));
+  open.path.clear();
+  EXPECT(!Allowed<Devices>(open));
+  EXPECT(Allowed<Devices>(devices::Stopping{}));
+  EXPECT(Allowed<Devices>(devices::Close{0}));
+}
+
+void TestDevicesDescriptorIsRequired() {
+  Descriptors fds;
+
+  EXPECT(Allowed<Devices>(devices::OpenedOut{1, fds.Next()}));
+  EXPECT(!Allowed<Devices>(devices::OpenedOut{1, -1}));
+}
+
+// ----------------------------------------------------------- processes
+
+struct Processes : CoreAndHelper {
+  static constexpr const char *kName = "processes";
+  using Hello = processes::Hello;
+  static constexpr std::size_t kMaxSize = processes::kMaxSize;
+  static constexpr int kVersion = 3;
+  static auto DecodeFirst(Incoming &&incoming) {
+    return processes::DecodeFromCore(std::move(incoming));
+  }
+  static auto DecodeSecond(Incoming &&incoming) {
+    return processes::DecodeFromHelper(std::move(incoming));
+  }
+  static std::optional<std::uint16_t> Agree(const Hello &hello) {
+    return processes::Agree(hello);
+  }
+  static std::vector<Sample> Samples(Descriptors *fds) {
+    std::vector<Sample> all;
+    all.push_back(Make(0, processes::Hello{3, 3}));
+    all.push_back(Make(
+        0, processes::Claim{{{4321}, {55}}, {{77}, {2147483647}}, {{88}}}));
+    all.push_back(Make(0, processes::StartWorkerOut{fds->Next(), fds->Next()}));
+    all.push_back(Make(0, processes::StartTestClient{"Solibre"}));
+    all.push_back(
+        Make(0, processes::StartBundleOut{processes::BundleRoot::kMachine,
+                                          "one.app", "run", fds->Next()}));
+    all.push_back(Make(0, processes::StartDesktopOut{fds->Next()}));
+    all.push_back(Make(0, processes::Signal{4321, 15}));
+    all.push_back(Make(1, processes::Hello{3, 3}));
+    all.push_back(
+        Make(1, processes::Reply{processes::ReplyStatus::kError, 0x10000D}));
+    all.push_back(
+        Make(1, processes::Ended{4321, processes::EndedHow::kGone, 0}));
+    all.push_back(Make(1, processes::Stopping{}));
+    return all;
+  }
+};
+
+// A claim of the workers' and apps' lists of `count` processes each, every
+// pid `pid`.
+processes::Claim ClaimOf(std::size_t count, std::int32_t pid) {
+  const std::vector<processes::Process> list(count, processes::Process{pid});
+  return processes::Claim{list, list, {}};
+}
+
+void TestProcessesLimits() {
+  EXPECT(Allowed<Processes>(processes::Claim{}));
+  EXPECT(Allowed<Processes>(ClaimOf(1, 1)));
+  EXPECT(Allowed<Processes>(ClaimOf(16, 2147483647)));
+  EXPECT(!Allowed<Processes>(ClaimOf(18, 5)));
+  EXPECT(!Allowed<Processes>(ClaimOf(1, 0)));
+  EXPECT(!Allowed<Processes>(ClaimOf(1, -1)));
+  // The lists' limits are 17 workers, 16 apps and 1 desktop (desktop Limits),
+  // each over its limit with the others within theirs.
+  processes::Claim workers = ClaimOf(16, 5);
+  workers.workers.push_back(processes::Process{6});
+  EXPECT(Allowed<Processes>(workers));
+  workers.workers.push_back(processes::Process{7});
+  EXPECT(!Allowed<Processes>(workers));
+  processes::Claim long_apps = ClaimOf(16, 5);
+  long_apps.apps.push_back(processes::Process{6});
+  EXPECT(!Allowed<Processes>(long_apps));
+  processes::Claim desktop = ClaimOf(1, 5);
+  desktop.desktop.push_back(processes::Process{6});
+  EXPECT(Allowed<Processes>(desktop));
+  desktop.desktop.push_back(processes::Process{7});
+  EXPECT(!Allowed<Processes>(desktop));
+  desktop.desktop = {processes::Process{0}};
+  EXPECT(!Allowed<Processes>(desktop));
+  processes::Claim zero_app = ClaimOf(2, 5);
+  zero_app.apps.back().pid = 0;
+  EXPECT(!Allowed<Processes>(zero_app));
+  processes::StartTestClient start{Text(64)};
+  EXPECT(Allowed<Processes>(start));
+  start.title = Text(65);
+  EXPECT(!Allowed<Processes>(start));
+  // The test client's title is one byte or more (desktop R12).
+  start.title.clear();
+  EXPECT(!Allowed<Processes>(start));
+  // A bundle's folder and entry are 1 to 255 bytes (desktop R10).
+  Descriptors fds;
+  EXPECT(Allowed<Processes>(processes::StartDesktopOut{fds.Next()}));
+  EXPECT(!Allowed<Processes>(processes::StartDesktopOut{-1}));
+  const auto bundle = [&fds](std::string folder, std::string entry) {
+    return processes::StartBundleOut{processes::BundleRoot::kEdition,
+                                     std::move(folder), std::move(entry),
+                                     fds.Next()};
+  };
+  EXPECT(Allowed<Processes>(bundle(Text(255), Text(255))));
+  EXPECT(!Allowed<Processes>(bundle(Text(256), "run")));
+  EXPECT(!Allowed<Processes>(bundle("one.app", Text(256))));
+  EXPECT(!Allowed<Processes>(bundle("", "run")));
+  EXPECT(!Allowed<Processes>(bundle("one.app", "")));
+  EXPECT(Allowed<Processes>(processes::Signal{1, 1}));
+  EXPECT(Allowed<Processes>(processes::Signal{2147483647, 64}));
+  EXPECT(!Allowed<Processes>(processes::Signal{0, 15}));
+  EXPECT(!Allowed<Processes>(processes::Signal{-1, 15}));
+  EXPECT(!Allowed<Processes>(processes::Signal{5, 0}));
+  EXPECT(!Allowed<Processes>(processes::Signal{5, 65}));
+  EXPECT(
+      Allowed<Processes>(processes::Ended{1, processes::EndedHow::kExited, 0}));
+  EXPECT(
+      Allowed<Processes>(processes::Ended{1, processes::EndedHow::kGone, 0}));
+  EXPECT(
+      !Allowed<Processes>(processes::Ended{0, processes::EndedHow::kGone, 0}));
+  EXPECT(Allowed<Processes>(processes::Stopping{}));
+}
+
+void TestProcessesDescriptorsAreRequired() {
+  Descriptors fds;
+
+  EXPECT(Allowed<Processes>(processes::StartWorkerOut{fds.Next(), fds.Next()}));
+  EXPECT(!Allowed<Processes>(processes::StartWorkerOut{-1, fds.Next()}));
+  EXPECT(!Allowed<Processes>(processes::StartWorkerOut{fds.Next(), -1}));
+}
+
+// ------------------------------------------------------------- worker
+
+struct Worker {
+  static constexpr const char *kName = "worker";
+  using Hello = worker::Hello;
+  static constexpr std::size_t kMaxSize = worker::kMaxSize;
+  static constexpr int kVersion = 5;
+  static auto DecodeFirst(Incoming &&incoming) {
+    return worker::DecodeFromCore(std::move(incoming));
+  }
+  static auto DecodeSecond(Incoming &&incoming) {
+    return worker::DecodeFromWorker(std::move(incoming));
+  }
+  static std::optional<std::uint16_t> Agree(const Hello &hello) {
+    return worker::Agree(hello);
+  }
+  static const char *Side(int side) { return side == 0 ? "core" : "worker"; }
+
+  static std::vector<Sample> Samples(Descriptors *fds) {
+    using worker::Button;
+    using worker::PointerKind;
+    using worker::ThemeVariant;
+    std::vector<Sample> all;
+    all.push_back(Make(0, worker::Hello{5, 5}));
+    all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
+    all.push_back(Make(
+        0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
+    all.push_back(
+        Make(0, worker::Start{0xFFFFFFF3U, false,
+                              "/bundles/org.solibre.text-editor", true}));
+    all.push_back(Make(
+        0, worker::Start{0xFFFFFFF3U, false,
+                         "/bundles/org.solibre.system-settings", false, true}));
+    all.push_back(Make(0, worker::Open{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(0, worker::Screen{1920, 1080}));
+    all.push_back(Make(
+        0,
+        worker::ThemeOut{{fds->Next(), 40000}, ThemeVariant::kDark, 512, 2}));
+    all.push_back(Make(0, worker::FontOut{fds->Next()}));
+    all.push_back(Make(0, worker::Variant{ThemeVariant::kLight}));
+    all.push_back(Make(0, worker::Variant{ThemeVariant::kDark, true}));
+    all.push_back(Make(0, worker::Pointer{1, PointerKind::kPress, Button::kLeft,
+                                          -256, 512, 0x1122334455667788ULL}));
+    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, false}));
+    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, true}));
+    all.push_back(Make(0, worker::Scroll{2, worker::ScrollSource::kFinger,
+                                         -2147483647 - 1, 2147483647, true}));
+    all.push_back(Make(0, worker::Focus{2, true}));
+    all.push_back(Make(0, worker::Resize{2, 4096, 64}));
+    all.push_back(Make(0, worker::Close{2}));
+    all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
+    all.push_back(Make(0, worker::Release{0x7FFFFF04U}));
+    all.push_back(Make(0, worker::Quit{}));
+    all.push_back(Make(0, worker::Reopen{}));
+    all.push_back(Make(0, worker::Settings{}));
+    all.push_back(Make(0, worker::Picked{2147483647}));
+    all.push_back(
+        Make(0, worker::FoundApp{15, 16, "org.solibre.files", "Files",
+                                 "/bundles/org.solibre.files", "icons/files"}));
+    all.push_back(Make(0, worker::AppState{15, worker::RunState::kRunning, 8}));
+    all.push_back(Make(0, worker::FocusedApp{-1, true}));
+    all.push_back(
+        Make(0, worker::FocusedMenu{
+                    7,
+                    "File",
+                    {worker::MenuItem{2147483647, "Open", true, "Super+O"},
+                     worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(0, worker::FocusedMenusEnd{}));
+    all.push_back(Make(0, worker::Dismiss{}));
+    all.push_back(Make(1, worker::Hello{5, 5}));
+    all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
+    all.push_back(
+        Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
+    all.push_back(
+        Make(1, worker::Window{3, "", 1, 1, 64, 64, false,
+                               worker::WindowKind::kMenu, 8192, 8192}));
+    all.push_back(Make(1, worker::WindowGone{2}));
+    all.push_back(Make(
+        1,
+        worker::BufferOut{2, 0x7FFFFF04U, {fds->Next(), 4096}, 32, 32, 128}));
+    all.push_back(Make(
+        1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}, 1234}));
+    all.push_back(Make(1, worker::Resized{2, 64, 4096}));
+    all.push_back(Make(1, worker::Cursor{2, worker::CursorShape::kText}));
+    all.push_back(Make(1, worker::AppGone{}));
+    all.push_back(Make(1, worker::NotResponding{}));
+    all.push_back(Make(1, worker::Responding{}));
+    all.push_back(Make(1, worker::MenusBegin{}));
+    all.push_back(Make(
+        1, worker::Menu{7,
+                        "File",
+                        {worker::MenuItem{2147483647, "Open", true, "Super+O"},
+                         worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(1, worker::MenusEnd{true, 8}));
+    all.push_back(Make(1, worker::Activate{15}));
+    all.push_back(Make(1, worker::QuitApp{0}));
+    all.push_back(Make(1, worker::OpenSettings{7}));
+    all.push_back(Make(1, worker::Pick{15, 2147483647}));
+    all.push_back(Make(1, worker::RaiseWindow{2147483647}));
+    all.push_back(
+        Make(1, worker::OpenDocument{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(1, worker::SetVariant{ThemeVariant::kDark}));
+    all.push_back(Make(1, worker::WindowTitle{2147483647, "Documents"}));
+    return all;
+  }
+};
+
+worker::ThemeOut ValidTheme(Descriptors *fds) {
+  return {{fds->Next(), 1}, worker::ThemeVariant::kLight, 256, 1};
+}
+
+worker::BufferOut ValidBuffer(Descriptors *fds) {
+  return {1, 1, {fds->Next(), 4}, 1, 1, 4};
+}
+
+void TestWorkerThemeLimits() {
+  Descriptors fds;
+  worker::ThemeOut theme = ValidTheme(&fds);
+  EXPECT(Allowed<Worker>(theme));
+  theme.text.bytes = 65536;
+  EXPECT(Allowed<Worker>(theme));
+  theme.text.bytes = 65537;
+  EXPECT(!Allowed<Worker>(theme));
+  theme.text.bytes = 0;
+  EXPECT(!Allowed<Worker>(theme));
+  theme = ValidTheme(&fds);
+  theme.text.fd = -1;
+  EXPECT(!Allowed<Worker>(theme));
+  theme = ValidTheme(&fds);
+  theme.scale = 0;
+  EXPECT(!Allowed<Worker>(theme));
+  theme.scale = 4096;
+  EXPECT(Allowed<Worker>(theme));
+  theme.scale = 4097;
+  EXPECT(!Allowed<Worker>(theme));
+  theme = ValidTheme(&fds);
+  theme.fonts = 0;
+  EXPECT(!Allowed<Worker>(theme));
+  theme.fonts = 8;
+  EXPECT(Allowed<Worker>(theme));
+  theme.fonts = 9;
+  EXPECT(!Allowed<Worker>(theme));
+  EXPECT(!Allowed<Worker>(worker::FontOut{-1}));
+}
+
+// Window and buffer ids run from 1 to 2^31 - 1.
+void TestWorkerIdLimits() {
+  Descriptors fds;
+  const worker::Pointer pointer{
+      1, worker::PointerKind::kMotion, worker::Button::kNone, 0, 0, 0};
+  worker::Pointer low = pointer;
+  low.window = 0;
+  worker::Pointer high = pointer;
+  high.window = kIdMax;
+  worker::Pointer past = pointer;
+  past.window = kIdMax + 1;
+  EXPECT(Allowed<Worker>(pointer));
+  EXPECT(!Allowed<Worker>(low));
+  EXPECT(Allowed<Worker>(high));
+  EXPECT(!Allowed<Worker>(past));
+  EXPECT(!Allowed<Worker>(worker::Focus{0, true}));
+  // Covers: toolkit-demo R37: a scroll names a window from 1 to 2^31 - 1.
+  const worker::Scroll scroll{1, worker::ScrollSource::kWheel, 0, 120, false};
+  EXPECT(Allowed<Worker>(scroll));
+  EXPECT(!Allowed<Worker>(worker::Scroll{0, scroll.source, 0, 120, false}));
+  EXPECT(Allowed<Worker>(worker::Scroll{kIdMax, scroll.source, 0, 120, false}));
+  EXPECT(!Allowed<Worker>(
+      worker::Scroll{kIdMax + 1, scroll.source, 0, 120, false}));
+  EXPECT(!Allowed<Worker>(worker::Close{0}));
+  EXPECT(!Allowed<Worker>(worker::Close{kIdMax + 1}));
+  EXPECT(!Allowed<Worker>(worker::Release{0}));
+  EXPECT(Allowed<Worker>(worker::Release{kIdMax}));
+  EXPECT(!Allowed<Worker>(worker::WindowGone{0}));
+  EXPECT(!Allowed<Worker>(worker::Frame{0, 1, {worker::Rect{0, 0, 1, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 0, {worker::Rect{0, 0, 1, 1}}}));
+  worker::BufferOut buffer = ValidBuffer(&fds);
+  buffer.window = 0;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer = ValidBuffer(&fds);
+  buffer.buffer = kIdMax + 1;
+  EXPECT(!Allowed<Worker>(buffer));
+}
+
+// Covers: toolkit-demo R47: `resize` and `resized` name a window from 1 to
+// 2^31 - 1 and a size from 64 to 4,096 units along each edge; `window` adds a
+// minimum of the same range.
+void TestWorkerResizeLimits() {
+  EXPECT(Allowed<Worker>(worker::Resize{1, 64, 4096}));
+  EXPECT(!Allowed<Worker>(worker::Resize{0, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{kIdMax + 1, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 63, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 64, 63}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 4097, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resize{1, 64, 4097}));
+  EXPECT(Allowed<Worker>(worker::Resized{kIdMax, 4096, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{0, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{kIdMax + 1, 64, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{1, 63, 64}));
+  EXPECT(!Allowed<Worker>(worker::Resized{1, 64, 4097}));
+  worker::Window window{1, "t", 320, 200, 64, 4096, true};
+  EXPECT(Allowed<Worker>(window));
+  window.min_width = 63;
+  EXPECT(!Allowed<Worker>(window));
+  window.min_width = 4097;
+  EXPECT(!Allowed<Worker>(window));
+  window.min_width = 64;
+  window.min_height = 63;
+  EXPECT(!Allowed<Worker>(window));
+  window.min_height = 4097;
+  EXPECT(!Allowed<Worker>(window));
+  // A `window` that gives no minimum has the smallest.
+  const worker::Window plain{1, "t", 320, 200};
+  EXPECT(plain.min_width == 64 && plain.min_height == 64 && !plain.resizable);
+}
+
+// Covers: toolkit-demo Limits: a cursor names a window from 1 to 2^31 - 1.
+void TestWorkerCursorLimits() {
+  worker::Cursor cursor{1, worker::CursorShape::kArrow};
+  EXPECT(Allowed<Worker>(cursor));
+  cursor.window = 0;
+  EXPECT(!Allowed<Worker>(cursor));
+  cursor.window = 2147483648U;
+  EXPECT(!Allowed<Worker>(cursor));
+}
+
+void TestWorkerKeyAndWindowLimits() {
+  worker::Key key{1, 0, Text(32), false};
+  EXPECT(Allowed<Worker>(key));
+  key.text = Text(33);
+  EXPECT(!Allowed<Worker>(key));
+  key.text = std::string("a\0", 2);
+  EXPECT(!Allowed<Worker>(key));
+  worker::Window window{1, Text(128), 64, 64};
+  EXPECT(Allowed<Worker>(window));
+  window.title = Text(129);
+  EXPECT(!Allowed<Worker>(window));
+  window = {1, "", 4096, 4096};
+  EXPECT(Allowed<Worker>(window));
+  window.width = 1;
+  EXPECT(Allowed<Worker>(window));
+  window.width = 0;
+  EXPECT(!Allowed<Worker>(window));
+  window.width = 4097;
+  EXPECT(!Allowed<Worker>(window));
+  window.width = 64;
+  window.height = 0;
+  EXPECT(!Allowed<Worker>(window));
+  window.height = 4097;
+  EXPECT(!Allowed<Worker>(window));
+}
+
+// The worker's `start` and `screen`, and a window's kind and place, with the
+// bounds of the schema (scene-workers R34, R35).
+void TestWorkerDesktopLimits() {
+  worker::Start start{1, true, Text(255)};
+  EXPECT(Allowed<Worker>(start));
+  start.bundle = Text(256);
+  EXPECT(!Allowed<Worker>(start));
+  EXPECT(Allowed<Worker>(worker::Screen{1, 1}));
+  EXPECT(Allowed<Worker>(worker::Screen{8192, 8192}));
+  EXPECT(!Allowed<Worker>(worker::Screen{0, 1}));
+  EXPECT(!Allowed<Worker>(worker::Screen{1, 0}));
+  EXPECT(!Allowed<Worker>(worker::Screen{8193, 1}));
+  EXPECT(!Allowed<Worker>(worker::Screen{1, 8193}));
+  worker::Window window{
+      1, "", 64, 64, 64, 64, false, worker::WindowKind::kBar, 8192, 8192};
+  EXPECT(Allowed<Worker>(window));
+  window.x = 8193;
+  EXPECT(!Allowed<Worker>(window));
+  window.x = 0;
+  window.y = 8193;
+  EXPECT(!Allowed<Worker>(window));
+}
+
+void TestWorkerBufferAndFrameLimits() {
+  Descriptors fds;
+  worker::BufferOut buffer = ValidBuffer(&fds);
+  EXPECT(Allowed<Worker>(buffer));
+  buffer.width = 8192;
+  buffer.height = 8192;
+  buffer.stride = 33024;
+  buffer.pixels.bytes = 270532608;
+  EXPECT(Allowed<Worker>(buffer));
+  buffer.width = 8193;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.width = 0;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.width = 8192;
+  buffer.height = 8193;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.height = 0;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.height = 8192;
+  buffer.stride = 33025;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.stride = 3;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.stride = 33024;
+  buffer.pixels.bytes = 270532609;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.pixels.bytes = 0;
+  EXPECT(!Allowed<Worker>(buffer));
+  buffer.pixels.fd = -1;
+  buffer.pixels.bytes = 4;
+  EXPECT(!Allowed<Worker>(buffer));
+}
+
+void TestWorkerDamageLimits() {
+  const worker::Rect rect{0, 0, 1, 1};
+  worker::Frame frame{1, 1, std::vector<worker::Rect>(16, rect)};
+  EXPECT(Allowed<Worker>(frame));
+  frame.damage.push_back(rect);
+  EXPECT(!Allowed<Worker>(frame));
+  frame.damage.clear();
+  EXPECT(!Allowed<Worker>(frame));
+  EXPECT(Allowed<Worker>(
+      worker::Frame{1, 1, {worker::Rect{8192, 8192, 8192, 8192}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{-1, 0, 1, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 8193, 1, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 0, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 8193, 1}}}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 1, 0}}}));
+  // `draw-time`: microseconds from 0 to 10,000,000 (toolkit-demo R8).
+  const std::vector<worker::Rect> one{worker::Rect{0, 0, 1, 1}};
+  EXPECT(Allowed<Worker>(worker::Frame{1, 1, one, 0}));
+  EXPECT(Allowed<Worker>(worker::Frame{1, 1, one, 10000000}));
+  EXPECT(!Allowed<Worker>(worker::Frame{1, 1, one, 10000001}));
+}
+
+// ---------------------------------------------------------------- app
+
+// The properties of the samples, each field a value of its own.
+app::Item SampleItem() {
+  app::Item item;
+  item.role = "r";
+  item.label = "l";
+  item.opacity = 128;
+  item.offset_x = "10%";
+  item.offset_y = "-4";
+  item.x = 1;
+  item.y = 2;
+  item.width = 30;
+  item.height = -1;
+  item.min_width = 4;
+  item.min_height = 5;
+  item.max_width = 600;
+  item.max_height = -1;
+  item.grow = 2;
+  item.shrink = 0;
+  item.align_self = app::AlignSelf::kEnd;
+  return item;
+}
+
+app::Container SampleContainer() {
+  app::Container container;
+  container.fill = "fill";
+  container.border = "border";
+  container.border_width = 2;
+  container.radius = "radius";
+  container.clip = true;
+  container.padding_top = "4";
+  container.padding_right = "space.small";
+  container.padding_bottom = "8";
+  container.padding_left = "1000";
+  return container;
+}
+
+struct App {
+  static constexpr const char *kName = "app";
+  using Hello = app::Hello;
+  static constexpr std::size_t kMaxSize = app::kMaxSize;
+  static constexpr int kVersion = 5;
+  static auto DecodeFirst(Incoming &&incoming) {
+    return app::DecodeFromApp(std::move(incoming));
+  }
+  static auto DecodeSecond(Incoming &&incoming) {
+    return app::DecodeFromWorker(std::move(incoming));
+  }
+  static std::optional<std::uint16_t> Agree(const Hello &hello) {
+    return app::Agree(hello);
+  }
+  static const char *Side(int side) { return side == 0 ? "app" : "worker"; }
+
+  static std::vector<Sample> Samples(Descriptors *fds) {
+    std::vector<Sample> all;
+    all.push_back(Make(0, app::Hello{5, 5}));
+    all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
+    all.push_back(
+        Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
+    all.push_back(Make(
+        0, app::CreateWindow{3, "Menu", 0, 0, 64, 64, false,
+                             app::WindowKind::kMenu, 8192, 8192, 2147483647}));
+    all.push_back(Make(0, app::CreateWindow{4, "Bar", 0, 0, 64, 64, false,
+                                            app::WindowKind::kBar, 0, 0, -1}));
+    all.push_back(Make(0, app::DestroyWindow{2}));
+    all.push_back(Make(0, app::NodeAdd{2, 0x7FFFFF01U, 0x7FFFFF00U,
+                                       app::NodeKind::kText, 7, 0x7FFFFF02U}));
+    all.push_back(Make(
+        0,
+        app::SetBox{2, 0, SampleItem(), SampleContainer(), app::Direction::kRow,
+                    app::Justify::kSpaceBetween, app::Align::kStretch, "gap"}));
+    all.push_back(
+        Make(0, app::SetText{2, 1, SampleItem(), "Hello", "font.body", "colour",
+                             app::TextAlign::kEnd, app::TextWrap::kWords, 3,
+                             app::Overflow::kEllipsis}));
+    all.push_back(
+        Make(0, app::SetSurfaceOut{
+                    2, 2, SampleItem(), {fds->Next(), 256}, 8, 8, 32, true}));
+    all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
+    all.push_back(Make(0, app::NodeRemove{2, 3}));
+    all.push_back(Make(0, app::Commit{}));
+    all.push_back(Make(1, app::Hello{5, 5}));
+    all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
+    all.push_back(
+        Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
+    all.push_back(Make(1, app::Key{2, 0x1000061, "a", true}));
+    all.push_back(Make(1, app::Focus{2, false}));
+    all.push_back(Make(1, app::Environment{256, 1920, 1080, true,
+                                           "/bundles/org.solibre.files"}));
+    all.push_back(Make(1, app::Environment{4096, 8192, 8192, false, ""}));
+    all.push_back(
+        Make(1, app::Environment{256, 1920, 1080, false,
+                                 "/bundles/org.solibre.text-editor", true}));
+    all.push_back(
+        Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
+                                 "font.mono", "colour", true}));
+    all.push_back(Make(
+        0, app::SetAreaTextOut{2, 8, 5, {fds->Next(), 9223372036854775807LL}}));
+    all.push_back(Make(0, app::SetAreaTextOut{2, 8, 0, {-1, 0}}));
+    all.push_back(
+        Make(1, app::AreaEditedOut{
+                    2, 8, 3, 0, 9223372036854775807LL, "typed", {-1, 0}}));
+    all.push_back(Make(
+        1, app::AreaEditedOut{2, 8, 4, 10, 20, "", {fds->Next(), 100000000}}));
+    all.push_back(Make(1, app::AreaSet{2, 8}));
+    all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory}));
+    all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kStale}));
+    all.push_back(
+        Make(0, app::OpenDocument{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(1, app::Open{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(
+        1,
+        app::Environment{256, 1920, 1080, false,
+                         "/bundles/org.solibre.system-settings", false, true}));
+    all.push_back(Make(0, app::NodeAdd{2, 9, 0, app::NodeKind::kSwitch, 0, 0}));
+    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), true, true, 4}));
+    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), false, false, 0}));
+    all.push_back(Make(1, app::Flipped{2, 9, 5, true}));
+    all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
+    all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
+    all.push_back(Make(1, app::Close{2}));
+    all.push_back(
+        Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
+                               app::Direction::kColumn, app::Justify::kEnd,
+                               app::Align::kCentre, "gap", false, true}));
+    all.push_back(
+        Make(0, app::SetScroll{2, 5, SampleItem(), SampleContainer()}));
+    all.push_back(Make(
+        0, app::SetList{2, 6, SampleItem(), SampleContainer(), 1000000, 1024}));
+    all.push_back(
+        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
+                              "hint", "font.body", "colour", 1024, true, 9}));
+    all.push_back(
+        Make(0, app::SetTransition{2, 1, app::Property::kOffset, "motion.state",
+                                   app::Easing::kEaseInOut}));
+    all.push_back(
+        Make(0, app::Animate{2, 1, app::Property::kOpacity, "0", "255", "300",
+                             app::Easing::kEaseOut, 1000, true}));
+    all.push_back(Make(0, app::StopAnimation{2, 1, app::Property::kFill}));
+    all.push_back(Make(0, app::Pong{0xFFFFFFF3U}));
+    all.push_back(Make(1, app::Edited{2, 7, 9, "typed"}));
+    all.push_back(Make(1, app::Submitted{2, 7}));
+    all.push_back(Make(1, app::RowsWanted{2, 6, 0, 999999}));
+    all.push_back(Make(1, app::Resized{2, 320, 200}));
+    all.push_back(Make(1, app::Ping{0xFFFFFFF3U}));
+    all.push_back(Make(
+        0, app::SetMenu{7,
+                        "File",
+                        {app::MenuItem{2147483647, "Open", true, "Super+O"},
+                         app::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(0, app::RemoveMenu{7}));
+    all.push_back(Make(0, app::SetApp{true}));
+    all.push_back(Make(0, app::Activate{15}));
+    all.push_back(Make(0, app::QuitApp{0}));
+    all.push_back(Make(0, app::OpenSettings{7}));
+    all.push_back(Make(0, app::Pick{15, 2147483647}));
+    all.push_back(Make(0, app::RaiseWindow{2147483647}));
+    all.push_back(Make(0, app::SetTitle{2147483647, "Documents"}));
+    all.push_back(Make(1, app::Hovered{2147483647, 2147483647, true}));
+    all.push_back(Make(1, app::Picked{2147483647}));
+    all.push_back(Make(1, app::Settings{}));
+    all.push_back(Make(1, app::Quit{}));
+    all.push_back(Make(1, app::Reopen{}));
+    all.push_back(
+        Make(1, app::FoundApp{15, 16, "org.solibre.files", "Files",
+                              "/bundles/org.solibre.files", "icons/files"}));
+    all.push_back(Make(1, app::AppState{15, app::RunState::kRunning, 8}));
+    all.push_back(Make(1, app::FocusedApp{-1, true}));
+    all.push_back(Make(
+        1, app::FocusedMenu{7,
+                            "File",
+                            {app::MenuItem{2147483647, "Open", true, "Super+O"},
+                             app::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(1, app::FocusedMenusEnd{}));
+    all.push_back(Make(1, app::Dismiss{}));
+    return all;
+  }
+};
+
+app::SetBox ValidBox() {
+  app::SetBox box;
+  box.window = 1;
+  return box;
+}
+
+// The app's `environment`: the scale, the screen's size and the bundle's path
+// (scene-workers R42).
+void TestAppEnvironmentLimits() {
+  app::Environment environment{1, 1, 1, false, Text(255)};
+  EXPECT(Allowed<App>(environment));
+  environment.bundle = Text(256);
+  EXPECT(!Allowed<App>(environment));
+  EXPECT(!Allowed<App>(app::Environment{0, 1, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{4097, 1, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 0, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 1, 0, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 8193, 1, false, ""}));
+  EXPECT(!Allowed<App>(app::Environment{1, 1, 8193, false, ""}));
+}
+
+// Covers: system-settings R4, R12, R13: a switch's and the variant's messages
+// take every node, window and serial the interfaces allow, and none outside.
+void TestSwitchAndVariantLimits() {
+  EXPECT(Allowed<App>(app::SetSwitch{1, 0, SampleItem(), true, true, 0}));
+  EXPECT(Allowed<App>(app::SetSwitch{2147483647, 2147483647, SampleItem(),
+                                     false, false, 0xFFFFFFFFU}));
+  EXPECT(!Allowed<App>(app::SetSwitch{0, 0, SampleItem(), true, true, 0}));
+  EXPECT(!Allowed<App>(
+      app::SetSwitch{1, 2147483648U, SampleItem(), true, true, 0}));
+  EXPECT(Allowed<App>(app::Flipped{1, 0, 0xFFFFFFFFU, true}));
+  EXPECT(!Allowed<App>(app::Flipped{0, 0, 1, true}));
+  EXPECT(Allowed<App>(app::SetVariant{app::ThemeVariant::kDark}));
+  EXPECT(Allowed<App>(app::Variant{app::ThemeVariant::kLight}));
+  EXPECT(Allowed<Worker>(worker::SetVariant{worker::ThemeVariant::kDark}));
+  EXPECT(Allowed<Worker>(worker::Variant{worker::ThemeVariant::kLight, true}));
+}
+
+// Covers: text-editor R9, R10, R14: a text area's messages, whose memfds may
+// hold up to 2^63 - 1 bytes, and an optional one holds none.
+void TestTextAreaLimits() {
+  Descriptors fds;
+  const std::int64_t most = 9223372036854775807LL;
+  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, 0, {fds.Next(), most}}));
+  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, 0, {-1, 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{0, 0, 0, {-1, 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, 0, {fds.Next(), 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, 0, {-1, 5}}));
+  EXPECT(Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, most, "", {-1, 0}}));
+  EXPECT(Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, Text(8192), {-1, 0}}));
+  EXPECT(!Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, Text(8193), {-1, 0}}));
+  EXPECT(!Allowed<App>(app::AreaEditedOut{0, 0, 0, 0, 0, "", {-1, 0}}));
+  EXPECT(!Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, "", {fds.Next(), 0}}));
+  EXPECT(Allowed<App>(app::OpenDocument{"/a"}));
+  EXPECT(Allowed<App>(app::OpenDocument{Text(4095)}));
+  EXPECT(!Allowed<App>(app::OpenDocument{Text(4096)}));
+  EXPECT(!Allowed<App>(app::OpenDocument{""}));
+  EXPECT(Allowed<App>(app::Open{Text(4095)}));
+  EXPECT(!Allowed<App>(app::Open{Text(4096)}));
+  EXPECT(!Allowed<App>(app::Open{""}));
+  EXPECT(Allowed<Worker>(worker::Open{Text(4095)}));
+  EXPECT(!Allowed<Worker>(worker::Open{Text(4096)}));
+  EXPECT(!Allowed<Worker>(worker::Open{""}));
+  EXPECT(Allowed<Worker>(worker::OpenDocument{Text(4095)}));
+  EXPECT(!Allowed<Worker>(worker::OpenDocument{Text(4096)}));
+  EXPECT(!Allowed<Worker>(worker::OpenDocument{""}));
+}
+
+// Desktop R22, Limits: a menu is 0 to 7 with a title of 1 to 64 bytes and at
+// most 32 items, whose titles are at most 64 bytes and shortcuts at most 16.
+template <typename Menu, typename Item>
+void CheckMenuLimits(Menu menu, const Item &item) {
+  using Side =
+      std::conditional_t<std::is_same_v<Menu, app::SetMenu>, App, Worker>;
+  EXPECT(Allowed<Side>(menu));
+  menu.menu = 8;
+  EXPECT(!Allowed<Side>(menu));
+  menu.menu = 7;
+  menu.title.clear();
+  EXPECT(!Allowed<Side>(menu));
+  menu.title = Text(65);
+  EXPECT(!Allowed<Side>(menu));
+  menu.title = Text(64);
+  EXPECT(Allowed<Side>(menu));
+  menu.items.assign(32, item);
+  EXPECT(Allowed<Side>(menu));
+  menu.items.push_back(item);
+  EXPECT(!Allowed<Side>(menu));
+  menu.items.assign(1, item);
+  menu.items[0].title = Text(65);
+  EXPECT(!Allowed<Side>(menu));
+  menu.items[0].title = Text(64);
+  menu.items[0].shortcut = Text(17);
+  EXPECT(!Allowed<Side>(menu));
+}
+
+void TestMenuLimits() {
+  CheckMenuLimits(app::SetMenu{0, "File", {}},
+                  app::MenuItem{1, "Open", true, "Super+O"});
+  CheckMenuLimits(worker::Menu{0, "File", {}},
+                  worker::MenuItem{1, "Open", true, "Super+O"});
+  EXPECT(Allowed<App>(app::RemoveMenu{7}));
+  EXPECT(!Allowed<App>(app::RemoveMenu{8}));
+  EXPECT(Allowed<Worker>(worker::MenusEnd{false, 8}));
+  EXPECT(!Allowed<Worker>(worker::MenusEnd{false, 9}));
+  EXPECT(!Allowed<App>(
+      app::SetMenu{0, "x", {app::MenuItem{2147483648U, "", true, ""}}}));
+}
+
+// Desktop R27, R28, R33, R34, R39, Limits: the desktop's messages name an app
+// of the 16 found, a window of 1 up, an item of 1 up, and at most 256 windows.
+template <typename Side, typename Found, typename State, typename Focused>
+void CheckDesktopFeedLimits(Found found, State state, Focused focused) {
+  EXPECT(Allowed<Side>(found));
+  found.app = 16;
+  EXPECT(!Allowed<Side>(found));
+  found.app = 15;
+  found.count = 0;
+  EXPECT(!Allowed<Side>(found));
+  found.count = 17;
+  EXPECT(!Allowed<Side>(found));
+  found.count = 16;
+  found.id = Text(129);
+  EXPECT(!Allowed<Side>(found));
+  found.id = Text(128);
+  found.name = Text(65);
+  EXPECT(!Allowed<Side>(found));
+  found.name = Text(64);
+  found.bundle = Text(256);
+  EXPECT(!Allowed<Side>(found));
+  found.bundle = Text(255);
+  found.icon = Text(256);
+  EXPECT(!Allowed<Side>(found));
+  EXPECT(Allowed<Side>(state));
+  state.app = 16;
+  EXPECT(!Allowed<Side>(state));
+  state.app = 0;
+  state.windows = 257;
+  EXPECT(!Allowed<Side>(state));
+  EXPECT(Allowed<Side>(focused));
+  focused.app = 16;
+  EXPECT(!Allowed<Side>(focused));
+  focused.app = -2;
+  EXPECT(!Allowed<Side>(focused));
+}
+
+template <typename Side, typename Activate, typename Pick, typename Raise,
+          typename Picked>
+void CheckDesktopRequestLimits(Activate activate, Pick pick, Raise raise,
+                               Picked picked) {
+  EXPECT(Allowed<Side>(activate));
+  activate.app = 16;
+  EXPECT(!Allowed<Side>(activate));
+  EXPECT(Allowed<Side>(pick));
+  pick.item = 0;
+  EXPECT(!Allowed<Side>(pick));
+  pick.item = 1;
+  pick.app = 16;
+  EXPECT(!Allowed<Side>(pick));
+  EXPECT(Allowed<Side>(raise));
+  raise.window = 0;
+  EXPECT(!Allowed<Side>(raise));
+  EXPECT(Allowed<Side>(picked));
+  picked.item = 0;
+  EXPECT(!Allowed<Side>(picked));
+}
+
+void TestDesktopMessageLimits() {
+  CheckDesktopFeedLimits<Worker>(
+      worker::FoundApp{15, 16, "id", "name", "bundle", "icon"},
+      worker::AppState{15, worker::RunState::kStopped, 8},
+      worker::FocusedApp{15, false});
+  CheckDesktopFeedLimits<App>(
+      app::FoundApp{15, 16, "id", "name", "bundle", "icon"},
+      app::AppState{15, app::RunState::kStopped, 8},
+      app::FocusedApp{15, false});
+  CheckDesktopRequestLimits<Worker>(worker::Activate{15}, worker::Pick{15, 1},
+                                    worker::RaiseWindow{1}, worker::Picked{1});
+  CheckDesktopRequestLimits<App>(app::Activate{15}, app::Pick{15, 1},
+                                 app::RaiseWindow{1}, app::Picked{1});
+  EXPECT(Allowed<Worker>(worker::FocusedApp{-1, false}));
+  EXPECT(Allowed<App>(app::QuitApp{15}));
+  EXPECT(!Allowed<App>(app::QuitApp{16}));
+  EXPECT(!Allowed<App>(app::OpenSettings{16}));
+  EXPECT(!Allowed<Worker>(worker::QuitApp{16}));
+  EXPECT(!Allowed<Worker>(worker::OpenSettings{16}));
+}
+
+// Covers: desktop R54: a `window-title` names a window and a title of 1 to
+// 128 bytes, as `create-window`'s is.
+void TestWorkerWindowTitleLimits() {
+  worker::WindowTitle titled{kIdMax, Text(128)};
+  EXPECT(Allowed<Worker>(titled));
+  titled.title = Text(129);
+  EXPECT(!Allowed<Worker>(titled));
+  titled.title.clear();
+  EXPECT(!Allowed<Worker>(titled));
+  titled = {1, "x"};
+  EXPECT(Allowed<Worker>(titled));
+  titled.window = 0;
+  EXPECT(!Allowed<Worker>(titled));
+  titled.window = kIdMax + 1;
+  EXPECT(!Allowed<Worker>(titled));
+}
+
+// Covers: desktop R54, R26: a `set-title` names a window and a title of 1 to
+// 128 bytes, and a `hovered` a window and a node.
+void TestAppTitleAndHoveredLimits() {
+  app::SetTitle titled{kIdMax, Text(128)};
+  EXPECT(Allowed<App>(titled));
+  titled.title = Text(129);
+  EXPECT(!Allowed<App>(titled));
+  titled.title.clear();
+  EXPECT(!Allowed<App>(titled));
+  titled = {1, "x"};
+  EXPECT(Allowed<App>(titled));
+  titled.window = 0;
+  EXPECT(!Allowed<App>(titled));
+  titled.window = kIdMax + 1;
+  EXPECT(!Allowed<App>(titled));
+  app::Hovered hovered{kIdMax, kIdMax, false};
+  EXPECT(Allowed<App>(hovered));
+  hovered.window = 0;
+  EXPECT(!Allowed<App>(hovered));
+  hovered = {1, 0, true};
+  EXPECT(Allowed<App>(hovered));
+  hovered.node = kIdMax + 1;
+  EXPECT(!Allowed<App>(hovered));
+}
+
+void TestAppWindowLimits() {
+  app::CreateWindow window{1, "x", 64, 64, 64, 64, false};
+  EXPECT(Allowed<App>(window));
+  window.title = Text(128);
+  EXPECT(Allowed<App>(window));
+  window.title = Text(129);
+  EXPECT(!Allowed<App>(window));
+  window.title.clear();
+  EXPECT(!Allowed<App>(window));
+  window = {kIdMax, "x", 4096, 4096, 64, 64, false};
+  EXPECT(Allowed<App>(window));
+  window.window = 0;
+  EXPECT(!Allowed<App>(window));
+  window.window = kIdMax + 1;
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 0, 0, 64, 64, false};
+  EXPECT(Allowed<App>(window));
+  window = {1, "x", -1, 64, 64, 64, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 4097, 64, 64, 64, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 64, 4097, 64, 64, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 64, 64, 63, 64, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 64, 64, 64, 4097, false};
+  EXPECT(!Allowed<App>(window));
+  window = {1, "x", 4096, 4096, 4096, 4096, true};
+  EXPECT(Allowed<App>(window));
+  window = {1,    "x",  0,         0, 64, 64, false, app::WindowKind::kMenu,
+            8192, 8192, 2147483647};
+  EXPECT(Allowed<App>(window));
+  window.x = 8193;
+  EXPECT(!Allowed<App>(window));
+  window.x = -1;
+  EXPECT(!Allowed<App>(window));
+  window.x = 0;
+  window.y = 8193;
+  EXPECT(!Allowed<App>(window));
+  window.y = 0;
+  window.anchor = -2;
+  EXPECT(!Allowed<App>(window));
+  window.anchor = -1;
+  EXPECT(Allowed<App>(window));
+  EXPECT(!Allowed<App>(app::DestroyWindow{0}));
+  EXPECT(!Allowed<App>(app::Region{0, 0, app::RegionKind::kPressed, 0}));
+}
+
+void TestAppNodeIdLimits() {
+  const auto add = [](std::uint32_t window, std::uint32_t node,
+                      std::uint32_t parent) {
+    return app::NodeAdd{window, node, parent, app::NodeKind::kBox, 0, 0};
+  };
+  EXPECT(Allowed<App>(add(1, 1, 0)));
+  EXPECT(Allowed<App>(add(1, kIdMax, kIdMax)));
+  EXPECT(!Allowed<App>(add(1, kIdMax + 1, 0)));
+  EXPECT(!Allowed<App>(add(1, 1, kIdMax + 1)));
+  EXPECT(!Allowed<App>(add(0, 1, 0)));
+  EXPECT(!Allowed<App>(app::NodeRemove{1, kIdMax + 1}));
+  EXPECT(Allowed<App>(app::NodeRemove{1, 0}));
+  EXPECT(!Allowed<App>(app::SetRegion{1, kIdMax + 1, app::Item{}}));
+  EXPECT(Allowed<App>(app::Session{0}));
+  EXPECT(Allowed<App>(app::Join{0xFFFFFFFFU}));
+}
+
+// `node-add`'s `row` and `before`: a row from 0 to 999,999, and a `before`
+// node id of any node.
+void TestAppNodeAddLimits() {
+  app::NodeAdd add{1, 1, 0, app::NodeKind::kButton, 0, 0};
+  EXPECT(Allowed<App>(add));
+  for (const app::NodeKind kind :
+       {app::NodeKind::kField, app::NodeKind::kScroll, app::NodeKind::kList}) {
+    add.kind = kind;
+    EXPECT(Allowed<App>(add));
+  }
+  add.row = 999999;
+  add.before = kIdMax;
+  EXPECT(Allowed<App>(add));
+  add.row = 1000000;
+  EXPECT(!Allowed<App>(add));
+  add.row = 0;
+  add.before = kIdMax + 1;
+  EXPECT(!Allowed<App>(add));
+}
+
+// The common and item properties of every `set-` message: lengths from -1
+// where `auto` or `none` is one, and the strings' lengths.
+void TestAppItemLimits() {
+  const auto item_allowed = [](const app::Item &item) {
+    const app::SetRegion region{1, 1, item};
+    return Allowed<App>(region);
+  };
+  EXPECT(item_allowed(app::Item{}));
+  app::Item item;
+  item.x = 8192;
+  item.y = 8192;
+  item.width = 8192;
+  item.height = 8192;
+  item.min_width = 8192;
+  item.min_height = 8192;
+  item.max_width = 8192;
+  item.max_height = 8192;
+  item.grow = 1000;
+  item.shrink = 1000;
+  item.role = Text(32);
+  item.label = Text(256);
+  item.offset_x = Text(16);
+  item.offset_y = Text(16);
+  EXPECT(item_allowed(item));
+  EXPECT(app::Item{}.width == -1 && app::Item{}.height == -1);
+  EXPECT(app::Item{}.max_width == -1 && app::Item{}.max_height == -1);
+  EXPECT(app::Item{}.shrink == 1 && app::Item{}.opacity == 255);
+  const auto without = [&](auto change) {
+    app::Item broken;
+    change(broken);
+    return item_allowed(broken);
+  };
+  EXPECT(!without([](app::Item &i) { i.x = -1; }));
+  EXPECT(!without([](app::Item &i) { i.y = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.width = -2; }));
+  EXPECT(!without([](app::Item &i) { i.height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.min_width = -1; }));
+  EXPECT(!without([](app::Item &i) { i.min_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.max_width = -2; }));
+  EXPECT(!without([](app::Item &i) { i.max_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.grow = 1001; }));
+  EXPECT(!without([](app::Item &i) { i.shrink = 1001; }));
+  EXPECT(!without([](app::Item &i) { i.role = Text(33); }));
+  EXPECT(!without([](app::Item &i) { i.label = Text(257); }));
+  EXPECT(!without([](app::Item &i) { i.offset_x = Text(17); }));
+  EXPECT(!without([](app::Item &i) { i.offset_y = Text(17); }));
+}
+
+void TestAppBoxLimits() {
+  app::SetBox box = ValidBox();
+  EXPECT(Allowed<App>(box));
+  box.container.fill = Text(64);
+  box.container.border = Text(64);
+  box.container.radius = Text(64);
+  box.container.border_width = 64;
+  box.container.padding_top = Text(64);
+  box.container.padding_right = Text(64);
+  box.container.padding_bottom = Text(64);
+  box.container.padding_left = Text(64);
+  box.gap = Text(64);
+  EXPECT(Allowed<App>(box));
+  box.container.fill = Text(65);
+  EXPECT(!Allowed<App>(box));
+  box.container.fill.clear();
+  box.container.border_width = 65;
+  EXPECT(!Allowed<App>(box));
+  box.container.border_width = 0;
+  box.container.padding_left = Text(65);
+  EXPECT(!Allowed<App>(box));
+  box.container.padding_left.clear();
+  box.gap = Text(65);
+  EXPECT(!Allowed<App>(box));
+  box = ValidBox();
+  box.item.role = Text(33);
+  EXPECT(!Allowed<App>(box));
+}
+
+void TestAppKindLimits() {
+  app::SetText text{1,
+                    1,
+                    app::Item{},
+                    Text(4096),
+                    Text(64),
+                    Text(64),
+                    app::TextAlign::kStart,
+                    app::TextWrap::kNone,
+                    1000,
+                    app::Overflow::kClip};
+  EXPECT(Allowed<App>(text));
+  text.text = Text(4097);
+  EXPECT(!Allowed<App>(text));
+  text.text.clear();
+  text.font = Text(65);
+  EXPECT(!Allowed<App>(text));
+  text.font.clear();
+  text.colour = Text(65);
+  EXPECT(!Allowed<App>(text));
+  text.colour.clear();
+  text.max_lines = 1001;
+  EXPECT(!Allowed<App>(text));
+
+  app::SetList list{1, 1, app::Item{}, app::Container{}, 1000000, 1};
+  EXPECT(Allowed<App>(list));
+  list.row_height = 1024;
+  EXPECT(Allowed<App>(list));
+  list.row_height = 0;
+  EXPECT(!Allowed<App>(list));
+  list.row_height = 1025;
+  EXPECT(!Allowed<App>(list));
+  list.row_height = 1;
+  list.rows = 1000001;
+  EXPECT(!Allowed<App>(list));
+
+  app::SetField field{1,    1, app::Item{}, app::Container{}, "", "", "", "", 1,
+                      true, 0};
+  EXPECT(Allowed<App>(field));
+  field.max_length = 1024;
+  field.text = Text(1024);
+  field.placeholder = Text(256);
+  field.font = Text(64);
+  field.colour = Text(64);
+  EXPECT(Allowed<App>(field));
+  field.max_length = 0;
+  EXPECT(!Allowed<App>(field));
+  field.max_length = 1025;
+  EXPECT(!Allowed<App>(field));
+  field.max_length = 1;
+  field.text = Text(1025);
+  EXPECT(!Allowed<App>(field));
+  field.text.clear();
+  field.placeholder = Text(257);
+  EXPECT(!Allowed<App>(field));
+
+  EXPECT(!Allowed<App>(app::SetRegion{1, 1, [] {
+                                        app::Item item;
+                                        item.role = Text(33);
+                                        return item;
+                                      }()}));
+}
+
+// The motion messages: a property, an easing and the lengths of the values.
+void TestAppMotionLimits() {
+  EXPECT(Allowed<App>(app::SetTransition{1, 0, app::Property::kFill, Text(64),
+                                         app::Easing::kLinear}));
+  EXPECT(!Allowed<App>(app::SetTransition{1, 0, app::Property::kFill, Text(65),
+                                          app::Easing::kLinear}));
+  EXPECT(!Allowed<App>(app::SetTransition{0, 0, app::Property::kFill, "0",
+                                          app::Easing::kLinear}));
+  app::Animate animate{1,        0,   app::Property::kColour, Text(64),
+                       Text(64), "0", app::Easing::kLinear,   1000,
+                       false};
+  EXPECT(Allowed<App>(animate));
+  animate.repeat = 1001;
+  EXPECT(!Allowed<App>(animate));
+  animate.repeat = 0;
+  animate.from = Text(65);
+  EXPECT(!Allowed<App>(animate));
+  animate.from.clear();
+  animate.to = Text(65);
+  EXPECT(!Allowed<App>(animate));
+  animate.to.clear();
+  animate.duration = Text(65);
+  EXPECT(!Allowed<App>(animate));
+  EXPECT(
+      !Allowed<App>(app::StopAnimation{kIdMax + 1, 0, app::Property::kFill}));
+  EXPECT(Allowed<App>(app::Pong{0xFFFFFFFFU}));
+}
+
+// What the worker sends: an edit's text, a rows range and a resize.
+void TestAppWorkerMessageLimits() {
+  EXPECT(Allowed<App>(app::Edited{1, 0, 0, Text(1024)}));
+  EXPECT(!Allowed<App>(app::Edited{1, 0, 0, Text(1025)}));
+  EXPECT(!Allowed<App>(app::Edited{0, 0, 0, ""}));
+  EXPECT(Allowed<App>(app::Submitted{1, kIdMax}));
+  EXPECT(!Allowed<App>(app::Submitted{1, kIdMax + 1}));
+  EXPECT(Allowed<App>(app::RowsWanted{1, 1, 0, 999999}));
+  EXPECT(!Allowed<App>(app::RowsWanted{1, 1, 0, 1000000}));
+  EXPECT(!Allowed<App>(app::RowsWanted{1, 1, 1000000, 0}));
+  EXPECT(Allowed<App>(app::Resized{1, 64, 4096}));
+  EXPECT(!Allowed<App>(app::Resized{1, 63, 64}));
+  EXPECT(!Allowed<App>(app::Resized{1, 64, 4097}));
+  EXPECT(Allowed<App>(app::Ping{0}));
+}
+
+app::SetSurfaceOut ValidSurface(Descriptors *fds) {
+  return {1, 1, app::Item{}, {fds->Next(), 4}, 1, 1, 4, false};
+}
+
+void TestAppSurfaceLimits() {
+  Descriptors fds;
+  app::SetSurfaceOut surface = ValidSurface(&fds);
+  EXPECT(Allowed<App>(surface));
+  surface.pixel_width = 2048;
+  surface.pixel_height = 2048;
+  surface.stride = 8448;
+  surface.pixels.bytes = 17301504;
+  EXPECT(Allowed<App>(surface));
+  surface.pixel_width = 2049;
+  EXPECT(!Allowed<App>(surface));
+  surface.pixel_width = 0;
+  EXPECT(!Allowed<App>(surface));
+  surface.pixel_width = 2048;
+  surface.pixel_height = 2049;
+  EXPECT(!Allowed<App>(surface));
+  surface.pixel_height = 0;
+  EXPECT(!Allowed<App>(surface));
+  surface.pixel_height = 2048;
+  surface.stride = 8449;
+  EXPECT(!Allowed<App>(surface));
+  surface.stride = 3;
+  EXPECT(!Allowed<App>(surface));
+  surface.stride = 8448;
+  surface.pixels.bytes = 17301505;
+  EXPECT(!Allowed<App>(surface));
+  surface.pixels.bytes = 0;
+  EXPECT(!Allowed<App>(surface));
+  surface = ValidSurface(&fds);
+  surface.pixels.fd = -1;
+  EXPECT(!Allowed<App>(surface));
+}
+
+// Text is UTF-8 of no more than U+10FFFF, with no NUL, no overlong form and no
+// surrogate (R4): each class of lead byte at the edges of its range, and each
+// way to fall outside them.
+template <typename T, typename Make>
+void CheckText(const Make &make) {
+  const std::vector<std::string_view> accepted = {
+      "a",
+      "\xC2\x80",
+      "\xDF\xBF",
+      "\xE0\xA0\x80",
+      "\xED\x9F\xBF",
+      "\xEE\x80\x80",
+      "\xEF\xBF\xBF",
+      "\xF0\x90\x80\x80",
+      "\xF4\x8F\xBF\xBF",
+      "a\xC3\xA9z",
+  };
+  const std::vector<std::string_view> rejected = {
+      std::string_view("a\0b", 3),
+      "\x80",
+      "\xBF",
+      "\xF8\x88\x80\x80\x80",
+      "\xFF",
+      "\xC2",
+      "\xE0\xA0",
+      "\xF0\x90\x80",
+      "\xC2\x41",
+      "\xE2\x82\x28",
+      "\xF0\x90\x80\x28",
+      "\xC1\xBF",
+      "\xE0\x9F\xBF",
+      "\xF0\x8F\xBF\xBF",
+      "\xED\xA0\x80",
+      "\xED\xBF\xBF",
+      "\xF4\x90\x80\x80",
+      "\xF7\xBF\xBF\xBF",
+  };
+  for (const std::string_view text : accepted) {
+    EXPECT(Decodes<T>(WithText(make, text)));
+  }
+  for (const std::string_view text : rejected) {
+    EXPECT(!Decodes<T>(WithText(make, text)));
+  }
+}
+
+// ------------------------------------------------- every interface
+
+// Each message over a real socket pair arrives as it was sent, decodes, and
+// encodes again, through its `Out` struct, to the same bytes and descriptors.
+template <typename T>
+void CheckRoundTrips() {
+  Descriptors fds;
+  for (const Sample &sample : T::Samples(&fds)) {
+    const PacketEnds pair = MakePacketEnds();
+    EXPECT(Send(pair.left.Get(), sample.wire).has_value());
+    Incoming incoming = TakePacket(pair.right.Get(), T::kMaxSize);
+    EXPECT(incoming.bytes == sample.wire.bytes);
+    EXPECT(incoming.fds.size() == sample.wire.fds.size());
+    EXPECT(!incoming.truncated && !incoming.other_control);
+
+    std::optional<Outgoing> again;
+    if (sample.side == 0) {
+      again = Reencode(T::DecodeFirst(std::move(incoming)));
+    } else {
+      again = Reencode(T::DecodeSecond(std::move(incoming)));
+    }
+
+    EXPECT(again.has_value());
+    if (again.has_value()) {
+      EXPECT(again->bytes == sample.wire.bytes);
+      EXPECT(again->fds.size() == sample.wire.fds.size());
+    }
+  }
+}
+
+// A message is accepted from the side that sends it and rejected from the
+// other, but for `hello`, which either may send.
+template <typename T>
+void CheckSenders() {
+  Descriptors fds;
+  for (const Sample &sample : T::Samples(&fds)) {
+    const bool from_first = T::DecodeFirst(Copy(sample.wire, &fds)).has_value();
+    const bool from_second =
+        T::DecodeSecond(Copy(sample.wire, &fds)).has_value();
+    EXPECT(from_first == (sample.side == 0 || sample.id == 0));
+    EXPECT(from_second == (sample.side == 1 || sample.id == 0));
+  }
+}
+
+// One descriptor too many or too few, and one byte too many or too few, is
+// rejected.
+template <typename T>
+void CheckCountsAndLengths() {
+  Descriptors fds;
+  for (const Sample &sample : T::Samples(&fds)) {
+    const auto decode = [&](Incoming &&incoming) {
+      return sample.side == 0
+                 ? T::DecodeFirst(std::move(incoming)).has_value()
+                 : T::DecodeSecond(std::move(incoming)).has_value();
+    };
+    Incoming extra_fd = Copy(sample.wire, &fds);
+    extra_fd.fds.emplace_back(::dup(fds.Next()));
+    EXPECT(!decode(std::move(extra_fd)));
+    Incoming too_few = Copy(sample.wire, &fds);
+    if (!too_few.fds.empty()) {
+      too_few.fds.pop_back();
+      EXPECT(!decode(std::move(too_few)));
+    }
+    Incoming longer = Copy(sample.wire, &fds);
+    longer.bytes.push_back(std::byte{0});
+    EXPECT(!decode(std::move(longer)));
+    Incoming shorter = Copy(sample.wire, &fds);
+    shorter.bytes.pop_back();
+    EXPECT(!decode(std::move(shorter)));
+  }
+}
+
+// A packet over the limit arrives truncated, and one that came with control
+// data besides descriptors is reported: both are rejected.
+template <typename T>
+void CheckTruncatedAndStrayPackets() {
+  Descriptors fds;
+  const Sample sample = T::Samples(&fds).front();
+  Outgoing padded = sample.wire;
+  padded.bytes.resize(T::kMaxSize + 1);
+  const PacketEnds truncated_pair = MakePacketEnds();
+  EXPECT(Send(truncated_pair.left.Get(), padded).has_value());
+  Incoming truncated = TakePacket(truncated_pair.right.Get(), T::kMaxSize);
+  EXPECT(truncated.truncated);
+  EXPECT(!T::DecodeFirst(std::move(truncated)).has_value());
+
+  const PacketEnds stray_pair = MakePacketEnds();
+  const int on = 1;
+  EXPECT(::setsockopt(stray_pair.right.Get(), SOL_SOCKET, SO_PASSCRED, &on,
+                      sizeof(on)) == 0);
+  EXPECT(Send(stray_pair.left.Get(), sample.wire).has_value());
+  Incoming stray = TakePacket(stray_pair.right.Get(), T::kMaxSize);
+  EXPECT(stray.other_control);
+  EXPECT(!T::DecodeFirst(std::move(stray)).has_value());
+}
+
+// The interface speaks one version: a peer whose range holds it agrees, any
+// other gives no common version.
+template <typename T>
+void CheckAgreement() {
+  const auto version = static_cast<std::uint16_t>(T::kVersion);
+  const auto next = static_cast<std::uint16_t>(version + 1);
+  const auto after = static_cast<std::uint16_t>(version + 2);
+  const auto before = static_cast<std::uint16_t>(version - 1);
+  EXPECT(T::Agree(typename T::Hello{version, version}) == version);
+  EXPECT(T::Agree(typename T::Hello{0, 9}) == version);
+  EXPECT(!T::Agree(typename T::Hello{next, after}).has_value());
+  EXPECT(!T::Agree(typename T::Hello{0, before}).has_value());
+}
+
+template <typename T>
+void CheckInterface() {
+  CheckRoundTrips<T>();
+  CheckSenders<T>();
+  CheckCountsAndLengths<T>();
+  CheckTruncatedAndStrayPackets<T>();
+  CheckAgreement<T>();
+}
+
+// With WRITE_SEEDS=<folder>, one real message per id for each decoder: a
+// byte for the descriptor count, then the packet, as the fuzzers read them.
+template <typename T>
+void WriteSeeds(const std::filesystem::path &folder) {
+  Descriptors fds;
+  for (const Sample &sample : T::Samples(&fds)) {
+    const std::filesystem::path directory =
+        folder /
+        (std::string("fuzz_") + T::kName + "_from_" + T::Side(sample.side));
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    EXPECT(!error);
+    std::ofstream out(directory / ("id_" + std::to_string(sample.id)),
+                      std::ios::binary);
+    std::string seed(1, static_cast<char>(sample.wire.fds.size()));
+    for (const std::byte byte : sample.wire.bytes) {
+      seed.push_back(static_cast<char>(byte));
+    }
+    out << seed;
+    EXPECT(out.good());
+  }
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
+
+int main() {
+  CheckInterface<Devices>();
+  CheckInterface<Processes>();
+  CheckInterface<Worker>();
+  CheckInterface<App>();
+  TestInterfaceVersionsAndSizes();
+  TestDevicesLimits();
+  TestDevicesDescriptorIsRequired();
+  TestProcessesLimits();
+  TestProcessesDescriptorsAreRequired();
+  TestWorkerThemeLimits();
+  TestWorkerIdLimits();
+  TestWorkerCursorLimits();
+  TestWorkerResizeLimits();
+  TestWorkerKeyAndWindowLimits();
+  TestWorkerDesktopLimits();
+  TestWorkerBufferAndFrameLimits();
+  TestWorkerDamageLimits();
+  TestWorkerWindowTitleLimits();
+  TestAppTitleAndHoveredLimits();
+  TestAppWindowLimits();
+  TestAppEnvironmentLimits();
+  TestTextAreaLimits();
+  TestSwitchAndVariantLimits();
+  TestMenuLimits();
+  TestDesktopMessageLimits();
+  TestAppNodeIdLimits();
+  TestAppNodeAddLimits();
+  TestAppItemLimits();
+  TestAppBoxLimits();
+  TestAppKindLimits();
+  TestAppMotionLimits();
+  TestAppWorkerMessageLimits();
+  TestAppSurfaceLimits();
+  CheckText<Devices>(
+      [](const std::string &text) { return Encode(devices::Open{0, text}); });
+  CheckText<Processes>([](const std::string &text) {
+    return Encode(processes::StartTestClient{text});
+  });
+  CheckText<Worker>([](const std::string &text) {
+    return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});
+  });
+  CheckText<App>([](const std::string &text) {
+    return Encode(app::CreateWindow{1, text, kSmallestWindow, kSmallestWindow,
+                                    kSmallestWindow, kSmallestWindow, false});
+  });
+  // The tests run one after another, and the folder only says where a
+  // developer's run writes.
+  // NOLINTNEXTLINE(concurrency-mt-unsafe)
+  const char *folder = std::getenv("WRITE_SEEDS");  // flawfinder: ignore
+  if (folder != nullptr) {
+    WriteSeeds<Devices>(folder);
+    WriteSeeds<Processes>(folder);
+    WriteSeeds<Worker>(folder);
+    WriteSeeds<App>(folder);
+  }
+  return check_status();
+}

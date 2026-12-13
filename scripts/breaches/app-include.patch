@@ -1,9 +1,9 @@
 Rule: the apps use only the public toolkit API
 Fails with: ==> the apps use only the public toolkit API failed (
-diff --git a/src/org.solibre.desktop/core/breach.h b/src/org.solibre.desktop/core/breach.h
+diff --git a/src/services/org.solibre.desktop/core/breach.h b/src/services/org.solibre.desktop/core/breach.h
 new file mode 100644
 index 0000000..48762e3
 --- /dev/null
-+++ b/src/org.solibre.desktop/core/breach.h
++++ b/src/services/org.solibre.desktop/core/breach.h
 @@ -0,0 +1 @@
 +#include <solibre/toolkit/toolkit.h>

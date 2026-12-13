@@ -27,7 +27,7 @@ Each change goes in the one place that already owns the decision:
 - **R5:** `shell format` and `shell lint` take their files from
   `shfmt -f` over every file, which lists `.bats` files by extension. A new
   function, `gate_shell_files`, takes that list and the
-  `src/org.gnu.bash/profile` that `main` adds to it today out of `main`, so
+  `src/commands/org.gnu.bash/profile` that `main` adds to it today out of `main`, so
   a test can pin both; if the spike finds a bats file it leaves out, it adds
   `files 'tests/*.bats'` explicitly.
 - **R6:** `docs_pages` keeps its arguments; `main` gives it
@@ -89,7 +89,7 @@ Alternatives considered:
   none it leaves out; in other runs as gate-speed R3. `runs_unit_tests`
   succeeds outside a static run. `gate_shell_files <file>...` prints the
   shell files `shell format` checks: those `shfmt -f` finds among the
-  given files, then `src/org.gnu.bash/profile`. `deleted_files` prints the
+  given files, then `src/commands/org.gnu.bash/profile`. `deleted_files` prints the
   paths deleted since `HEAD`, staged or not, a moved file's old path
   included. `cxx_lint` passes its groups' output through a filter that
   drops every copy of the Cache's R18 line after the first.
@@ -255,7 +255,7 @@ R<n>`; tests already pinning a requirement gain the line.
 | --- | --- |
 | `check_mode.bats` | `runs_unit_tests` per mode (R2) |
 | `check_bats_selection.bats` | a static run prints exactly the static files, whatever changed, and no other (R2); commit and full runs include each once (R3); R4's test, naming each file that is missing, outside `BATS_PATHSPEC` or slow; a `docker/` change runs every slow file (R11); each R9 guard for a path never copied, named or read |
-| `check_changed_only.bats` | R5's acceptance: `gate_shell_files` lists every `tests/**/*.bats` and `src/org.gnu.bash/profile`; a misformatted changed bats file fails `shfmt -d`, and one with `'$(date)'` is picked by `shell_lint_files` in a static run and fails ShellCheck with SC2016 |
+| `check_changed_only.bats` | R5's acceptance: `gate_shell_files` lists every `tests/**/*.bats` and `src/commands/org.gnu.bash/profile`; a misformatted changed bats file fails `shfmt -d`, and one with `'$(date)'` is picked by `shell_lint_files` in a static run and fails ShellCheck with SC2016 |
 | `check_cxx.bats` | two sources in two groups each print R18's line, through the copied `tidy-cached.sh` and stand-in tools: `c++ lint` fails and shows the line once (R18) |
 | `docs.bats` | `deleted_files` and `changed_files` in a scratch repository: a header changed unstaged, a new one, one deleted unstaged, one `git rm`ed, and one `git mv`ed to a path `docs_pages` doesn't match each build the pages (R6) |
 | `noop_stand_ins.bats` | R10: below |
@@ -282,7 +282,7 @@ left-out paths that `real` lost or changed is a candidate. A candidate is
 replaced whole when overwriting it in the other copy and running the
 stand-ins leaves `diff -r` against `real` empty; the test names each such
 file. All candidates are tried at once first, and one by one only when
-that differs. `stand_in_shared` removes `src/org.solibre.display/protocol/*.kdl`,
+that differs. `stand_in_shared` removes `src/services/org.solibre.display/protocol/*.kdl`,
 so it should name those first.
 
 ### Measurements (`measurements.md`)
@@ -302,7 +302,7 @@ the date. Timing uses `/usr/bin/time -p`. Each container gets a name from
 - **R8 `d`:** for each slow file, a change that triggers it and no other
   slow file, chosen to trigger few other checks (such as a comment in
   `scripts/serial-session.sh`, a `src/` file outside the left-out paths,
-  and a test of `tests/org.solibre.init/`), recorded. A warm-up commit run,
+  and a test of `src/commands/org.solibre.init/tests/`), recorded. A warm-up commit run,
   then three runs as is and three with a scratch copy of the gate whose
   table gives that file no paths; `d` is the difference of the medians.
 - **R8 `n`, `n'` and Q2:** a replay script, given in `measurements.md`,
@@ -404,3 +404,4 @@ Test first throughout, each step through the gate.
 | 2026-11-30 | All | Design approved in review round design-2. | Review. |
 | 2026-11-30 | Cache (`header_filter`) | A filter holding a NUL, found from its escape while decoding, isn't probed, but is keyed by its printed value and linted. | Design open question 1, taken as recommended under the user's "go with your recommended answers"; the user may override. |
 | 2026-11-30 | Cache (`exact`), Tests (`tidy_cached.bats`) | The directive-line scan drops a leading byte-order mark, joins a `\` followed by spaces, tabs, `\v`, `\f` or `\r` before the line's end, no longer matches `??=`, and lists its three alternatives plainly; the table test gains the `/* c`+`*/ #line`, CRLF splice, `#\ ` splice and byte-order mark rows, and `??=line` moves to the rows not matched. | architecture-reviewer design-2 1: clang reads those forms as directives, and trigraphs don't exist under `-std=c++23`. |
+| 2026-12-13 | R5, Gate (`scripts/check`), Testing, R1 | Paths moved by source-layout. | source-layout R14. |

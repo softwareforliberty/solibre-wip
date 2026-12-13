@@ -64,7 +64,7 @@ Alternatives considered, each an unattended decision:
 
 ## Components
 
-### Fake edges: `tests/org.solibre.init/fakes/`
+### Fake edges: `src/commands/org.solibre.init/tests/fakes/`
 
 - **Job:** record the event order (R1 to R4) without changing what
   `said`, `calls` and `message` hold (Q2).
@@ -81,7 +81,7 @@ Alternatives considered, each an unattended decision:
   loses a symbol; R27's cases may add `struct fake` fields that script a
   result, cleared by `fake_reset`.
 
-### Step order tests: `tests/org.solibre.init/steps/`
+### Step order tests: `src/commands/org.solibre.init/tests/steps/`
 
 - **Job:** R1 and R2 in `test_early_boot_steps.c`, R3 and R4 in
   `test_edition_init_steps.c`, each one case, so R5 holds.
@@ -102,7 +102,7 @@ Alternatives considered, each an unattended decision:
   `test_<name>.c`, one behaviour each, in the file's style, starting from
   the spike's killing cases, until its score reaches 80%; the order cases
   above count towards the two step programs. A survivor goes in
-  `tests/org.solibre.init/equivalent-mutants.txt` only on one of R28's
+  `src/commands/org.solibre.init/tests/equivalent-mutants.txt` only on one of R28's
   grounds, its reason naming the ground, which a reviewer checks against
   the source; any other survivor stays counted. The list starts with a
   comment giving its line form and R28's grounds.
@@ -136,7 +136,7 @@ Alternatives considered, each an unattended decision:
   check name `class/block only in blockdev.c`, and `scripts/check` has
   no `forbid_`; `scripts/check` names neither `kcov` nor `mull`, and
   `scripts/audit` names `gcc` or `clang` only on `MULL_CC`'s line and
-  never `src/org.solibre.init`; and the `BATS_PATHSPEC` lines of
+  never `src/commands/org.solibre.init`; and the `BATS_PATHSPEC` lines of
   `scripts/check` and `scripts/audit` are equal.
 
 ### Gate: `scripts/check`
@@ -151,7 +151,7 @@ Alternatives considered, each an unattended decision:
   declared the same in `scripts/audit`; `check_lines.bats` joins the
   shell tests through it.
 
-### Pathgen CLI test: `tests/pathgen/test_cli.py`
+### Pathgen CLI test: `tools/pathgen/tests/test_cli.py`
 
 - **Job:** R13.
 - **Interface:** `test_both_outputs_are_rendered_before_either_is_written`
@@ -269,7 +269,7 @@ Alternatives considered, each an unattended decision:
     10000, set well above the slowest program's run); then runs
     `"${VENV}/python" /os/scripts/mull_score.py score` with the report, the
     program, the list's path
-    (`/os/tests/org.solibre.init/equivalent-mutants.txt`), `MUTATION_MIN`
+    (`/os/src/commands/org.solibre.init/tests/equivalent-mutants.txt`), `MUTATION_MIN`
     and the source. `MULL_PROGRAM` takes the program, source, compiler,
     timeout, minimum and list as its six arguments and names them at its
     top; it escapes the source into the `includePaths` regex itself, so
@@ -369,7 +369,7 @@ Alternatives considered, each an unattended decision:
   - `tools.bats` gains `kcov runs` and `mull-runner runs`, each matching
     the pinned version in `--version`'s output.
 
-### Scratch trees: `tests/org.solibre.init/sys/scratch.h`
+### Scratch trees: `src/commands/org.solibre.init/tests/sys/scratch.h`
 
 - **Job:** R23 to R26, the only cleanup the three programs use.
 - **Interface:**
@@ -600,7 +600,7 @@ folder; programs, and each program's mutants, run one at a time.
   programs only through `_c-test-programs`, never with compile lines of
   its own, and takes each program's R18 source only from
   `_print-test-programs`. A boundary case in `check_lines.bats` checks
-  all three (`MULL_CC` aside; no `src/org.solibre.init` in the audit).
+  all three (`MULL_CC` aside; no `src/commands/org.solibre.init` in the audit).
 - The audit's containers get the gate's offline options only through
   `dev_offline`, and Mull's run only with the repository read-only.
 - The gate and the audit run the same bats files: a boundary case in
@@ -621,7 +621,7 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-09 | Approach, Mutant-killing cases (new), Audit, Boundary types, Flows, Errors, Testing, Traceability | Mull runs with one worker, a fixed timeout and threshold 0, writing its Elements report; `MULL_SCORE` scores it less `equivalent-mutants.txt` and prints scores and survivors; new C cases bring each program to 80%. | spike-1: spec-reviewer 1; main agent's decision on the Mull results (spec R27 to R29). |
 | 2026-11-09 | Audit | The program list's status is checked and an empty list fails. | spike-1: bug-reviewer 1. |
 | 2026-11-09 | Audit, Boundary rules | One `dev_offline [--read-only]` helper holds the offline container options; the coverage summary runs through it in the image and reads `bats.*/coverage.json`; the listing and Mull run read-only, Mull working in its temporary folder with `make -C /os`. | spike-1: architecture-reviewer 1 and 4, spec-reviewer 5, bug-reviewer 4, security-reviewer 1. |
-| 2026-11-09 | Test-program build, Audit, Boundary rules, Line rules test | A `test_subject` function gives each program's R18 source; `_print-test-programs` prints `<program> <source>` lines and the audit's `mull_source` and `INIT_SRC` go; a boundary case keeps `src/org.solibre.init` out of the audit. | spike-1: architecture-reviewer 3. |
+| 2026-11-09 | Test-program build, Audit, Boundary rules, Line rules test | A `test_subject` function gives each program's R18 source; `_print-test-programs` prints `<program> <source>` lines and the audit's `mull_source` and `INIT_SRC` go; a boundary case keeps `src/commands/org.solibre.init` out of the audit. | spike-1: architecture-reviewer 3. |
 | 2026-11-09 | Test-program build | Objects depend on their program's `test_deps` and on a `TEST_CC` file rewritten when `TEST_CC` changes. | spike-1: architecture-reviewer 2, bug-reviewer 3. |
 | 2026-11-09 | Build image | kcov's runtime libraries get their own `RUN`, apart from Clang and Mull. | spike-1: architecture-reviewer 5. |
 | 2026-11-09 | Approach, Test-program build, Build image, Earlier designs | The body now says what the first three rows changed; the text for the filesystem-hierarchy design drops the `mull-runner` link. | spike-1: architecture-reviewer 6. |
@@ -647,4 +647,5 @@ folder; programs, and each program's mutants, run one at a time.
 | 2026-11-14 | Test-program build (`TEST_OBJ`) | `TEST_OBJ` lives in the `myfoss-os-build-obj$S` volume, and the checkouts sharing it are those with the same `$S`. | parallel-checkouts R27: each worktree has its own Docker names. |
 | 2026-11-17 | Audit, Score script | A program's source may be several, joined by commas: `MULL_PROGRAM` writes an `includePaths` entry for each and `mull_score.py` scores the mutants of all of them together, with the list's lines for each (scene-workers Q1: the generated codecs). | Building scene-workers 6.7. |
 | 2026-11-17 | Audit (`MULL_PROGRAM`, `MULL_SCORE`) | The runner is the container's first process (`exec mull-runner`), with its report in the volume, and a second container, `MULL_SCORE`, scores it; a mutant of the seat helper's sweep over the display's processes ends every process it can reach, and only the first process of a container ignores that (scene-workers Q1: `seat-process/test_process_ops`). A program whose run fails is not scored. | Building scene-workers 6.7. |
+| 2026-12-13 | Fake edges: `src/commands/org.solibre.init/tests/fakes/`, Step order tests: `src/commands/org.solibre.init/tests/steps/`, Mutant-killing cases: the C test programs, Line rules test: `tests/scripts/check_lines.bats`, Pathgen CLI test: `tools/pathgen/tests/test_cli.py`, Scratch trees: `src/commands/org.solibre.init/tests/sys/scratch.h`, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |
 

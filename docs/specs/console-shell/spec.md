@@ -24,12 +24,12 @@ session. The developer uses the result through `make run` and
   `vendor/commands/net.landley.toybox/get.sh`, one shared fetch helper
   under `scripts/`, the committed signing keys, the kernel's `get.sh` (R6)
   and `.gitignore` for the keys.
-- `src/org.libc.musl/`, `src/org.gnu.bash/`, `src/net.landley.toybox/`:
+- `src/libraries/org.libc.musl/`, `src/commands/org.gnu.bash/`, `src/commands/net.landley.toybox/`:
   manifests, build settings, the Bash profile and terminal description,
   the toybox config.
 - The Makefile and Dockerfile rules that build musl, Bash and toybox and
   stage them in the edition image.
-- The edition init's new session behaviour (`src/org.solibre.init/`), its
+- The edition init's new session behaviour (`src/commands/org.solibre.init/`), its
   fakes and tests.
 - `scripts/qemu.sh`, `scripts/smoke-test.sh`, `scripts/audit`,
   `scripts/check`, the tests under `tests/`, the README, and the old
@@ -144,7 +144,7 @@ session. The developer uses the result through `make run` and
   [Unix paths](#unix-paths) and native language support disabled. In the
   booted shell, `BASH_VERSION` is `5.3.0(1)-release`.
 - **R11:** toybox is built from its copy (R8) with the config in
-  `src/net.landley.toybox/` and linked dynamically against that musl. The
+  `src/commands/net.landley.toybox/` and linked dynamically against that musl. The
   enabled applets are exactly those the pinned release's `defconfig`
   enables, minus [Disabled applets](#disabled-applets); no `pending` or
   example applet is enabled. The config enables each of them explicitly;
@@ -163,14 +163,14 @@ session. The developer uses the result through `make run` and
 - **R14:** A component recompiles when one of its build inputs changes,
   and not when only other components' inputs change. Touching an input
   counts as changing it here, as old R38 allows. The build inputs are:
-  - musl: its pinned version or `src/org.libc.musl/build.mk`;
-  - Bash: its pinned version, `src/org.gnu.bash/build.mk`, or musl's
+  - musl: its pinned version or `src/libraries/org.libc.musl/build.mk`;
+  - Bash: its pinned version, `src/commands/org.gnu.bash/build.mk`, or musl's
     build output;
-  - toybox: its pinned version, `src/net.landley.toybox/config`, the
+  - toybox: its pinned version, `src/commands/net.landley.toybox/config`, the
     kernel's pinned version (for the kernel headers it builds against), or
     musl's build output.
 
-  The bundles' copied files, each `src/<bundle-id>/manifest.kdl` and
+  The bundles' copied files, each `src/<kind>/<bundle-id>/manifest.kdl` and
   Bash's `profile` and `termcap`, are no component's build input: editing
   one copies it into its bundle and rebuilds the edition image, and
   recompiles nothing.
@@ -196,7 +196,7 @@ session. The developer uses the result through `make run` and
   hold, and the init stays a static executable.
 - **R18:** Each bundle's licence file is a byte-for-byte copy of the one
   in its source: musl's `COPYRIGHT`, Bash's `COPYING`, toybox's `LICENSE`.
-- **R19:** Each new bundle has `src/<bundle-id>/manifest.kdl`, a valid
+- **R19:** Each new bundle has `src/<kind>/<bundle-id>/manifest.kdl`, a valid
   KDL v2 document whose only content is a comment saying the manifest
   format is designed later, copied unchanged into the bundle.
 - **R20:** The toybox bundle holds one symlink, with the relative target
@@ -624,7 +624,7 @@ at scale 2` and before `powers off`).
   says (old R38).
 - **Init:** C99, static, on the container's glibc. Steps reach Linux only
   through `sys/`; fork, wait, signals and the terminal calls are new
-  `sys/` edges with fakes in `tests/org.solibre.init/fakes/`. The step
+  `sys/` edges with fakes in `src/commands/org.solibre.init/tests/fakes/`. The step
   import allowlist (`STEP_LIBC_FNS`) doesn't grow. Every path init uses
   comes from `paths.h` (old R8), and the Makefile types no hierarchy path
   (old R9).
@@ -807,3 +807,4 @@ at scale 2` and before `powers off`).
 | 2026-12-12 | Q3 | Q3 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
 | 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test rows | The `orphans reaped` row gains `Now: smoke-speed R12.` and the config rows' row `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
+| 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. | source-layout R14. |

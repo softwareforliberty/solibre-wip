@@ -201,7 +201,7 @@ None new. The image loses kcov, bats and mutmut with its seven packages
 
 ## Testing
 
-- **Store:** pytest in `tests/store/` (`Covers: lint-test-caches R<n>`)
+- **Store:** pytest in `tools/store/tests/` (`Covers: lint-test-caches R<n>`)
   for `inputs_key` and the `inputs` command. Cases: a record trimmed
   from the chain's start, then the tree changed, gives a key different
   from the old state's; the same state traced again after a trim gives
@@ -210,7 +210,7 @@ None new. The image loses kcov, bats and mutmut with its seven packages
   argument; a touched file with unchanged content; an unreadable record;
   a trace failure giving exit 3. They use the existing unit-record test
   fakes for the recorder.
-- **Native runtime:** `tests/store/test_native_runtime_key.py` (R26).
+- **Native runtime:** `tools/store/tests/test_native_runtime_key.py` (R26).
 - **Scripts, Makefile and image:** no bats test (spec Assumptions). R1 to
   R5, R8 to R15 and R16 to R20 are checked by their acceptance at the
   finish, each one run once in the checkout's instance and recorded in
@@ -281,3 +281,4 @@ No new rule. These existing rules hold and cover the new code:
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-13 | R25, R26 | The audit's disk manifest diagnostics and the native libc++ in the C++ link. | Rebuild review 1. |
+| 2026-12-13 | Testing | Paths moved by source-layout. | source-layout R14. |

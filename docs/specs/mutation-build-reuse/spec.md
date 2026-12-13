@@ -27,10 +27,10 @@ object (`tools/store/units.py`); the link then finds the program
 - The mutation step's build in `scripts/audit` (`MULL_PROGRAM`), the
   Makefile's test program rules where the step needs them, `tools/store`
   where reuse needs it, their tests under `tests/scripts/` and
-  `tests/store/`, the README, `docs/README.md` and `GLOSSARY.md`.
+  `tools/store/tests/`, the README, `docs/README.md` and `GLOSSARY.md`.
 - A second entry point of the inputs recorder, a library module that
   `tools/store` uses to trace a unit's preprocessing, with its tests in
-  `tests/inputtrace/`; the recorder's command line and output stay as
+  `tools/inputtrace/tests/`; the recorder's command line and output stay as
   they are.
 - The gate's line rules for that boundary (`scripts/check`,
   `scripts/check-lines.sh`, a breach patch and `check_lines.bats`): the
@@ -216,7 +216,7 @@ took 2,242 s with 13 programs of unknown inputs mutated.
   their instance's container, sandboxed per step (ADR 0007). Nothing
   creates a container or volume.
 - Bash in `scripts/audit`, Python 3 in `tools/store`, to their guides;
-  tests in `tests/scripts/` and `tests/store/`, each naming
+  tests in `tests/scripts/` and `tools/store/tests/`, each naming
   `Covers: mutation-build-reuse R<n>`.
 - Vendor sources stay unmodified, nothing under `src/` changes, and the
   vibes plugin isn't changed.
@@ -284,3 +284,4 @@ None.
 | 2026-12-12 | Interfaces | Names the plan step's failure line and time lines, and the store's no-record line | spec-reviewer 3 (rebuild-1): the code printed them and the spec did not describe them |
 | 2026-12-12 | Scope, Out of scope, R16, Assumptions | New R16: the checks that run the gate's programs make them again from the store first; Scope and Out of scope name it; an unattended decision records the options not chosen | The first audit: `udev tests as display` found dangling program links after a trim; spec-reviewer 1 (rebuild-3) found the code did what the spec did not describe |
 | 2026-12-12 | R13 | R13 gains `Now: mutation-scope R11.` (`left out <l> of <t> programs, unchanged on this branch` comes just before the `built` line) | mutation-scope R23 |
+| 2026-12-13 | Scope, Constraints | Paths moved by source-layout. | source-layout R14. |

@@ -368,10 +368,19 @@ every checkout.
 
 ## Layout
 
-- `src/<bundle-id>/` holds our own system components, one self-contained
-  folder per bundle, e.g. `src/org.solibre.init/`.
+- `src/<kind>/<bundle-id>/` holds our own system components, one
+  self-contained folder per bundle, under the kind (`applications`,
+  `services`, `commands`, `libraries` or `fonts`) it installs as in
+  `/system/current/`, e.g. `src/commands/org.solibre.init/`.
+  `src/internal/<bundle-id>/` holds our own source that is compiled into
+  several of our programs at build time and is never installed.
+  `config/kind-map.txt` lists every folder.
+- Each bundle's tests are in its own `tests/` folder, e.g.
+  `src/commands/org.solibre.init/tests/`, and each tool's are in
+  `tools/<tool>/tests/`. The root `tests/` holds only `smoke/`, the test that
+  boots the OS, and `support/`, the helpers shared by tests.
 - `docs/README.md` indexes the docs. Each bundle's usage docs are in its own
-  `docs/` folder, such as `src/org.solibre.config/docs/`, and `make docs` builds
+  `docs/` folder, such as `src/services/org.solibre.config/docs/`, and `make docs` builds
   the API pages from its public header.
 - `config/paths.kdl` declares every path of the Solibre filesystem hierarchy
   once. The build generates the C header and the make fragment from it.
@@ -382,21 +391,21 @@ every checkout.
   display core, the scene workers and apps): one uid and gid each. The build
   compiles it into a C header, and the edition init can start a program as
   one of them.
-- `src/org.solibre.sandbox/` is the seccomp sandbox helper that a process
+- `src/commands/org.solibre.sandbox/` is the seccomp sandbox helper that a process
   links to drop to a fixed allow-list of system calls. Its `sandbox-check`
   command checks the sandbox in the booted system.
-- `src/org.solibre.udev/` is our `libudev`-compatible library (C++23 behind a C
-  interface) that libinput runs on, and `src/org.solibre.gui-check/` is the
+- `src/libraries/org.solibre.udev/` is our `libudev`-compatible library (C++23 behind a C
+  interface) that libinput runs on, and `src/commands/org.solibre.gui-check/` is the
   `gui-check` command, which lists input devices and shapes text in the booted
-  system. `src/org.llvm.libcxx/` holds the build settings of the C++ runtime,
-  and `src/org.freetype/`, `src/io.github.harfbuzz/`,
-  `src/org.freedesktop.libevdev/`, `src/org.bitmath.mtdev/`,
-  `src/org.freedesktop.libinput/`, `src/org.xkbcommon/`,
-  `src/io.github.adah1972.libunibreak/` and `src/io.github.tehreer.sheenbidi/`
-  those of the vendored libraries. The font bundles are `src/me.rsms.inter/`,
-  `src/io.github.notofonts.noto-sans/`, `src/com.google.noto-color-emoji/` and
-  `src/com.jetbrains.mono/`.
-- `src/org.solibre.display/` is the display bundle: two helpers, each
+  system. `src/libraries/org.llvm.libcxx/` holds the build settings of the C++ runtime,
+  and `src/libraries/org.freetype/`, `src/libraries/io.github.harfbuzz/`,
+  `src/libraries/org.freedesktop.libevdev/`, `src/libraries/org.bitmath.mtdev/`,
+  `src/libraries/org.freedesktop.libinput/`, `src/libraries/org.xkbcommon/`,
+  `src/libraries/io.github.adah1972.libunibreak/` and `src/libraries/io.github.tehreer.sheenbidi/`
+  those of the vendored libraries. The font bundles are `src/fonts/me.rsms.inter/`,
+  `src/fonts/io.github.notofonts.noto-sans/`, `src/fonts/com.google.noto-color-emoji/` and
+  `src/fonts/com.jetbrains.mono/`.
+- `src/services/org.solibre.display/` is the display bundle: two helpers, each
   root and with a socket of its own, the device helper (`device-helper`, which
   opens the screen and input devices for the core and makes the runtime
   folder) and the process helper (`process-helper`, which starts, signals and
@@ -405,34 +414,34 @@ every checkout.
   scene and reads input), the scene worker (`display-worker`, running as
   `display-worker`, one for each app, which holds the app's scene and draws its
   windows), the test client (`test-client`, an app), the theme and the settings,
-  and the protocol schemas in `src/org.solibre.display/protocol/`;
-  `src/org.solibre.kdl/` is our KDL parser (C++23), which the core reads its
+  and the protocol schemas in `src/services/org.solibre.display/protocol/`;
+  `src/internal/org.solibre.kdl/` is our KDL parser (C++23), which the core reads its
   theme and settings with. `tools/protogen/` generates the C++ encoders and
   decoders from the schemas.
-- `src/org.solibre.config/` is the config server (`config-server`, running as
+- `src/services/org.solibre.config/` is the config server (`config-server`, running as
   `config`, which owns every app's and component's settings and watches
   their files), the C++23 client library apps link (`config.h`, namespace
   `solibre::config`) and `config-probe`, the test client; its usage docs for app
-  authors are in `src/org.solibre.config/docs/`. `src/org.solibre.service-kit/`
+  authors are in `src/services/org.solibre.config/docs/`. `src/internal/org.solibre.service-kit/`
   holds the edges the services share.
-- `src/org.solibre.toolkit/` is the app toolkit (C++23, namespace
+- `src/libraries/org.solibre.toolkit/` is the app toolkit (C++23, namespace
   `solibre::toolkit`) that builds windows and widgets on the app interface, and
-  `src/org.solibre.demo/` is the demo app built on it, which the dock starts;
-  their usage docs are in `src/org.solibre.toolkit/docs/`,
-  `src/org.solibre.demo/docs/` and `src/org.solibre.display/docs/` (the
+  `src/applications/org.solibre.demo/` is the demo app built on it, which the dock starts;
+  their usage docs are in `src/libraries/org.solibre.toolkit/docs/`,
+  `src/applications/org.solibre.demo/docs/` and `src/services/org.solibre.display/docs/` (the
   toolkit-demo spec in `docs/specs/toolkit-demo/`).
-- `src/org.solibre.desktop/` is the desktop, the menu bar and the dock, which
-  the display's startup file starts, and `src/org.solibre.files/` is Files, the
+- `src/services/org.solibre.desktop/` is the desktop, the menu bar and the dock, which
+  the display's startup file starts, and `src/applications/org.solibre.files/` is Files, the
   browser of your folders; both are built on the toolkit, and their usage docs
-  are in `src/org.solibre.desktop/docs/` and `src/org.solibre.files/docs/` (the
+  are in `src/services/org.solibre.desktop/docs/` and `src/applications/org.solibre.files/docs/` (the
   desktop spec in `docs/specs/desktop/`, and `docs/adr/` for its decisions).
   Their icons, and the demo's, are SVG files in `icons/`, which the build
   rasterises on the host with `rsvg-convert` and `tools/icongen/` into the PAM
   files the toolkit reads.
-- `src/org.solibre.text-editor/` is Text Editor, which edits text files in
+- `src/applications/org.solibre.text-editor/` is Text Editor, which edits text files in
   windows of the toolkit's multi-line text area and shows Files' folder list in
   its Save and Open windows (the spec in `docs/specs/text-editor/`).
-- `src/org.solibre.system-settings/` is System Settings, whose one window holds
+- `src/applications/org.solibre.system-settings/` is System Settings, whose one window holds
   the `Dark mode` switch, built on the toolkit's public API alone (the spec in
   `docs/specs/system-settings/`).
 - `config/kernel.config` is our kernel config fragment, merged over the
@@ -443,8 +452,8 @@ every checkout.
   directory, which is never committed. The shell comes from three of them:
   `vendor/libraries/org.libc.musl/` (the C library), `vendor/commands/org.gnu.bash/`
   (Bash 5.3) and `vendor/commands/net.landley.toybox/` (the commands). Their
-  settings, profile and terminal description are `src/org.libc.musl/`,
-  `src/org.gnu.bash/` and `src/net.landley.toybox/`. The GUI toolchain's
+  settings, profile and terminal description are `src/libraries/org.libc.musl/`,
+  `src/commands/org.gnu.bash/` and `src/commands/net.landley.toybox/`. The GUI toolchain's
   libraries are `vendor/libraries/org.llvm.libcxx/` (the C++ runtime),
   `vendor/libraries/org.freetype/`, `vendor/libraries/io.github.harfbuzz/`,
   `vendor/libraries/org.freedesktop.libevdev/`,

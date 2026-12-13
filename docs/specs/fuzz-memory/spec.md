@@ -67,9 +67,9 @@ reads its results, use it. It joins the ideas
   of every file of its seed corpus; the libFuzzer options the fuzz check
   passes it other than its time; and the current ISO week in UTC, such as
   `2026-W49`. Acceptance: an edit that changes the preprocessed text of
-  `src/org.solibre.display/shared/transport.h` explores every harness
+  `src/services/org.solibre.display/shared/transport.h` explores every harness
   whose units include it, and no other; an edit to
-  `tests/org.solibre.toolkit/fuzz/fuzz_icon.cc` explores `fuzz_icon`
+  `src/libraries/org.solibre.toolkit/tests/fuzz/fuzz_icon.cc` explores `fuzz_icon`
   alone; a new seed file explores its harness; the first audit of a new
   ISO week explores every harness.
   Now: fuzz-explore R1, R4.
@@ -326,3 +326,4 @@ None.
 | 2026-12-05 | R22 | Moved after R17, its id kept | spec-reviewer 3 (round 2) |
 | 2026-12-06 | R15, R16, R17, R18 | A harness that did not build keeps its finds folder; a failure to run make or the store prints `fuzz: <reason>`, no result lines, exit 1; make's and the merges' output goes to stderr as it runs | spec-reviewer 1, 3, 4 (rebuild 1) |
 | 2026-12-13 | R2 | The pass key now covers the harness's sources and pin files in place of its build key, falling back to the build key; see fuzz-explore R1, R4 | fuzz-explore |
+| 2026-12-13 | R2 | Paths moved by source-layout. | source-layout R14. |

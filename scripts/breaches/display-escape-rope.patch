@@ -1,10 +1,10 @@
 Rule: the display core never names scene/text_rope.h
 Fails with: ==> display core includes stay in its folder failed (
 Reads: scripts/check-lines.sh
-diff --git a/src/org.solibre.display/display-core/breach.h b/src/org.solibre.display/display-core/breach.h
+diff --git a/src/services/org.solibre.display/display-core/breach.h b/src/services/org.solibre.display/display-core/breach.h
 new file mode 100644
 index 00000000..ce0b4d61
 --- /dev/null
-+++ b/src/org.solibre.display/display-core/breach.h
++++ b/src/services/org.solibre.display/display-core/breach.h
 @@ -0,0 +1 @@
 +#include "scene/text_rope.h"

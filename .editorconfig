@@ -60,7 +60,7 @@ cpp_space_after_cast_close_parenthesis = false
 
 # C++ sources and headers of our libudev and gui-check: 2 spaces, 80 columns
 # (the C++ guide). This follows the C section above, so it wins.
-[{src,tests}/org.solibre.{udev,gui-check}/**.{cc,h}]
+[src/{libraries/org.solibre.udev,commands/org.solibre.gui-check}/**.{cc,h}]
 indent_style = space
 indent_size = 2
 max_line_length = 80

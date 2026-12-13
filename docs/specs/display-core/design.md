@@ -83,7 +83,7 @@ Alternatives considered:
   no unlisted device is ever opened (opening some, such as a watchdog, has
   effects) and a swap between check and open is caught. Not chosen: open,
   then check.
-- **KDL as a static archive**, `src/org.solibre.kdl/`, linked into
+- **KDL as a static archive**, `src/internal/org.solibre.kdl/`, linked into
   `display-core`, so the edition gains no library (R47) and later consumers
   link the same archive. Not chosen: sources inside the display bundle.
 - **Offline references committed as PNG**, decoded to PPM under `build/obj`
@@ -98,14 +98,14 @@ Alternatives considered:
 
 ## Components
 
-`<D>` is `src/org.solibre.display`. All C++ is in namespace
+`<D>` is `src/services/org.solibre.display`. All C++ is in namespace
 `solibre::display` (`solibre::kdl` for the parser), compiled with
 gui-toolchain's flags. The parser compiles with `-I` of its bundle folder;
 each display program with `-I` of its own folder and of `<D>`, so a file
 names another layer of its program as `"<layer>/<file>.h"` and a shared
 header as `"shared/<file>.h"`.
 
-### KDL parser: `src/org.solibre.kdl/`
+### KDL parser: `src/internal/org.solibre.kdl/`
 
 - **Job:** R55.
 - **Depends on:** the C++ standard library only.
@@ -454,7 +454,7 @@ header as `"shared/<file>.h"`.
   of [The scene](spec.md#the-scene) and Inter fonts; `display.kdl`
   (`display scale=2`).
 
-### Init: `src/org.solibre.init/`
+### Init: `src/commands/org.solibre.init/`
 
 - **Job:** R32 to R37 and R59's call, in C99.
 - **Interface:**
@@ -517,13 +517,13 @@ header as `"shared/<file>.h"`.
     `render`); `display-text` (`display-core/core`, `text`);
     `display-sys` (`display-core/core`, `sys`); `seat-core` and `seat-sys`
     (`seat-helper/core`, then `sys`). `CXX_ALSO_<kind>` adds
-    `src/org.solibre.kdl/core/*.cc` to the `display-` kinds and
+    `src/internal/org.solibre.kdl/core/*.cc` to the `display-` kinds and
     `<D>/shared/*.cc` to `display-sys`, `seat-core` and `seat-sys`, and
     `CXX_LIBS_<kind>` the native FreeType and HarfBuzz (include, link and
     runpath) to the text and render kinds.
   - `update-references`: builds `display-render/test_cpu_renderer`, runs it
     with `WRITE_REFERENCES=<folder>`, then `python -m tools.imagecmp
-    encode` into `tests/org.solibre.display/references/`; the same run
+    encode` into `src/services/org.solibre.display/tests/references/`; the same run
     writes `tests/smoke/references/scene-boxes.txt` (R42). The test
     reads PPMs that `python -m tools.imagecmp decode` makes from those PNGs
     under `build/obj/references/`.
@@ -610,7 +610,7 @@ header as `"shared/<file>.h"`.
     `scripts/check-seat-imports.sh` on `seat-helper`, whose allowlist
     includes `prctl` and `capset` for `DropPrivileges`; `fuzz` runs `make
     _fuzz`, which builds the generated decoders' harnesses (scene-workers Q2)
-    and `tests/org.solibre.kdl/fuzz/fuzz_parse.cc` (over `Parse`) with `-fsanitize=fuzzer-no-link,address,undefined`, linked
+    and `src/internal/org.solibre.kdl/tests/fuzz/fuzz_parse.cc` (over `Parse`) with `-fsanitize=fuzzer-no-link,address,undefined`, linked
     with the driver's `libclang_rt.fuzzer` archive and `libstdc++.so.6` after
     it (the archive is built against libstdc++, so `-fsanitize=fuzzer` alone
     fails to link against libc++), and the native runtime into `build/obj/fuzz/`, and runs each for 60 seconds
@@ -782,7 +782,7 @@ header as `"shared/<file>.h"`.
   - Init: `core/test_services`, `core/test_supervisor`'s hold cases, and
     `steps/test_services` and `steps/test_console_shells` against fakes (R32
     to R37, R59's call and its failure line, R46).
-  - Python: `tests/imagecmp/` with pytest, coverage and mutmut, and its
+  - Python: `tools/imagecmp/tests/` with pytest, coverage and mutmut, and its
     imports test.
   - Bats: `check_lines.bats` (each new rule), `check_seat_imports.bats`,
     `qmp_session.bats`, `smoke_test.bats` (display steps passing, failing,
@@ -888,7 +888,7 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 
 - **Pure layers include only standard headers and their own:**
   `cxx-core-include`, whose allowed list gains `<kdl.h>`, over `<C>/core/`,
-  `<D>/shared/` and `src/org.solibre.kdl/` (so they make no system call
+  `<D>/shared/` and `src/internal/org.solibre.kdl/` (so they make no system call
   and include no library). New rule `seat-core-include` over `<S>/core/`:
   the same, but also allowing a quoted `"shared/<file>.h"`.
 - **The renderer sees only the core:** new rule `render-pure-include` over
@@ -925,7 +925,7 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
   `edition_image.bats`, from `readelf -d`'s `NEEDED`.
 - **The helper stays small** (Q4): `seat helper size`.
 - **No path literal:** the opengrep rule that no string literal under
-  `src/org.solibre.*/` begins with `/` covers the new C++.
+  `src/*/org.solibre.*/` begins with `/` covers the new C++.
 
 ## Change log
 
@@ -973,6 +973,7 @@ rules stand. `<C>` is `<D>/display-core` and `<S>` is `<D>/seat-helper`.
 | 2026-11-14 | Shared seat facts, Decisions | `shared/interface.h` is listed, with why the core's ports keep their own copy of its rule; `seat_client`'s entry names `Waits`; the check-before-open decision names `openat2`, not `O_NOFOLLOW`. | rebuild-4 architecture-reviewer 2, spec-reviewer 2. |
 | 2026-11-15 | Shared seat facts, Boundary types, Gates and tests | `shared/protocol` and `test_protocol` are gone, and the seat messages are decoded by `protocol/seat.h`; the `fuzz` gate builds the generated decoders' harnesses in place of `fuzz_seat_request`. | scene-workers R60, R8 and Q2. |
 | 2026-11-15 | System edges (stop, server, main) | `StopOnSigterm` becomes `WatchSignals`, which also takes `SIGCHLD`, with `TakeSignals`; `Serve` reads its signal descriptor. | scene-workers R12: the helper reaps its children when `SIGCHLD` arrives. |
-| 2026-11-15 | Shared seat facts, System edges (listener, loop, clock), Testing | `unique_fd.h`, the core's `clock.h` and `loop.h` and the helper's `listener` move to `src/org.solibre.service-kit/kit/` as `unique_fd.h`, `clock.h`, `event_loop.h` and `seqpacket.h`, in `solibre::kit`; the loop gains `Unwatch` and `SetWritable`, the socket calls `Connect` and a `Receive` with its limit that tells an empty message from a hang-up; `test_loop`, `test_clock` and `test_listener` move with them as the kit's `test_event_loop`, `test_clock` and `test_seqpacket`; the display behaves as before. | config-server: the display's shared edges moved into the service kit. |
+| 2026-11-15 | Shared seat facts, System edges (listener, loop, clock), Testing | `unique_fd.h`, the core's `clock.h` and `loop.h` and the helper's `listener` move to `src/internal/org.solibre.service-kit/kit/` as `unique_fd.h`, `clock.h`, `event_loop.h` and `seqpacket.h`, in `solibre::kit`; the loop gains `Unwatch` and `SetWritable`, the socket calls `Connect` and a `Receive` with its limit that tells an empty message from a hang-up; `test_loop`, `test_clock` and `test_listener` move with them as the kit's `test_event_loop`, `test_clock` and `test_seqpacket`; the display behaves as before. | config-server: the display's shared edges moved into the service kit. |
 | 2026-11-15 | Init | `core/display.c` and `steps/display.c` are replaced by `core/services.c` and `steps/services.c`, which run the display's two processes as two rows of a table, and the config server as another that backs off; the display's cases and tests are kept as they were, and R33 to R37 hold unchanged. | config-server R57: one supervisor for both services. |
 | 2026-12-09 | Boundary rules, System edges | `display-config-include` keeps the config library's headers to `display-core/sys/stored_variant.cc` and its test; the core is a client of the config server, and of no other, through `sys/stored_variant.h` | system-settings R2, R27: the core's config client. |
+| 2026-12-13 | Approach, Components, KDL parser: `src/internal/org.solibre.kdl/`, Init: `src/commands/org.solibre.init/`, Build: the Makefile, `scripts/mkdisk.sh`, `vendor/`, Gates and tests, Testing, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |

@@ -22,9 +22,9 @@ lint), which this design extends:
   (`tools/imagecmp/`), scaled to small tools.
 - **Build tooling, vendored libraries, test tooling and gates.**
 
-`<D>` is `src/org.solibre.display`; `<W>`, `<C>`, `<PH>` and `<T>` are its
+`<D>` is `src/services/org.solibre.display`; `<W>`, `<C>`, `<PH>` and `<T>` are its
 `display-worker/`, `display-core/`, `process-helper/` and `test-client/`;
-`<K>` is `src/org.solibre.toolkit`; `<A>` is `src/org.solibre.demo`.
+`<K>` is `src/libraries/org.solibre.toolkit`; `<A>` is `src/applications/org.solibre.demo`.
 
 ## Approach
 
@@ -171,9 +171,9 @@ Decisions, each with what wasn't chosen:
   about 190, inside the 312 units of the minimum width; the `demo narrow`
   case fails if a row's content passes its box.
 - **The docs step needs no change.** In a Bash `case` pattern `*` matches
-  `/`, so `scripts/check`'s `src/*/*.h` already matches
-  `src/org.solibre.toolkit/include/solibre/toolkit/widget.h`, and
-  `scripts/docs.sh` already finds `src/*/docs/Doxyfile`. A `check_docs.bats`
+  `/`, so `scripts/check`'s `src/*/*/*.h` already matches
+  `src/libraries/org.solibre.toolkit/include/solibre/toolkit/widget.h`, and
+  `scripts/docs.sh` already finds `src/*/*/docs/Doxyfile`. A `check_docs.bats`
   case pins it. Not chosen: widening the pattern.
 - **The list's height is checked, not forced.** At 560 × 640 the parts above
   the list take about 356 units, leaving it about 236 (472 pixels at scale
@@ -723,11 +723,11 @@ Decisions, each with what wasn't chosen:
   standard error, taking no option and never changing its identity (the
   process helper starts it as `app`, R6). `manifest.kdl`: R4's node.
 
-### Vendored libraries: `vendor/libraries/<folder>/`, `src/<bundle>/`
+### Vendored libraries: `vendor/libraries/<folder>/`, `src/<kind>/<bundle>/`
 
 - **Job:** R7.
 - **Interface:** each library's `get.sh` through `scripts/fetch-release.sh`
-  with its SHA-256; `src/<bundle>/build.mk` (ABI, options, licence words)
+  with its SHA-256; `src/<kind>/<bundle>/build.mk` (ABI, options, licence words)
   and `manifest.kdl`. libunibreak builds with `configure --host`, as mtdev
   does; SheenBidi 3.0.0 by compiling its unity source (`Source/SheenBidi.c`,
   `SB_CONFIG_UNITY`) with the toolchain in its own stamp rule, as the spike
@@ -791,10 +791,10 @@ Decisions, each with what wasn't chosen:
   Q6, Q7.
 - **Interface:**
   - `scripts/check`: its new rules and `# No guide` lines (the manifests,
-    the theme, `toolkit.map`, `tests/*/unicode/*.txt`); `CXX_FOLDERS` gains
-    `<K>`, `<A>`, `tests/org.solibre.toolkit` and `tests/org.solibre.demo`,
+    the theme, `toolkit.map`, `src/*/*/tests/unicode/*.txt`); `CXX_FOLDERS` gains
+    `<K>`, `<A>`, `src/libraries/org.solibre.toolkit/tests` and `src/applications/org.solibre.demo/tests`,
     and each of those four folders gets a `.clang-format` relative symlink
-    to `src/org.solibre.udev/.clang-format` (gui-toolchain's rule).
+    to `src/libraries/org.solibre.udev/.clang-format` (gui-toolchain's rule).
     `cxx_lint` gives the display worker's group, its tests included, the
     native libunibreak and SheenBidi include folders beside `text_flags`'
     FreeType and HarfBuzz ones, through `_print-text-includes`, so
@@ -802,7 +802,7 @@ Decisions, each with what wasn't chosen:
     checks.
   - `.clang-tidy`'s `HeaderFilterRegex` gains `toolkit` and `demo`.
   - `scripts/audit`: two new fuzz harnesses,
-    `tests/org.solibre.display/fuzz/fuzz_text_layout.cc` and
+    `src/services/org.solibre.display/tests/fuzz/fuzz_text_layout.cc` and
     `fuzz_property_values.cc`, with corpora; Mull subjects for the new
     code; jscpd and lizard over it, which their whole-tree runs already
     give.
@@ -975,7 +975,7 @@ Decisions, each with what wasn't chosen:
   - `scene-rules` (new kind): each predicate of `rules.h` and
     `WindowCounts` at and past each bound, shared by both callers.
   - `worker-text`: R69's four conformance files, committed under
-    `tests/org.solibre.display/unicode/` at the versions R69 names, through
+    `src/services/org.solibre.display/tests/unicode/` at the versions R69 names, through
     `UnicodeText` (and `Lay` once it exists), the skipped cases named in the
     test with libunibreak's reasons and checked against the `test_skips.h` of
     the vendored archive; fallback, ellipsis and emoji advances with the
@@ -1005,7 +1005,7 @@ Decisions, each with what wasn't chosen:
   - `toolkit-sys`: `SocketPlatform`'s wait (message, wake, deadline), a
     wake from another thread, a full socket, `MemfdSealer`'s seals.
   - `demo-core`.
-  - `tests/protogen/`: struct fields; `display-protocol`: version 2's
+  - `tools/protogen/tests/`: struct fields; `display-protocol`: version 2's
     codecs.
   - bats: `edition_image.bats` (R61, R4's manifest parsed with
     `tools.kdlnodes`, `NEEDED` and `RUNPATH`), `make_noop_build.bats` and
@@ -1226,7 +1226,7 @@ otherwise; the earlier rules stand.
 | 2026-11-26 | Gates and tests, Quality | Unattended decisions for the audit's Mull over the new code (entry 7.6): (1) the C++ programs whose test and source share a name were scored, 57 of them; the ones under 80% were brought over it with tests for the survivors that a behaviour reaches (key repeat's late repeat, `CannotStartAppMessage`, fallback faces and runs in `Fonts`, a zero maximum and a zero length in the layout, the window side limit) and with `equivalent-mutants.txt` lines, each with its ground, for eight mutants no input reaches differently (the toolkit's closing set, its non-blocking socket calls, and zero-duration motions). Not chosen: lowering the 80% floor, or excluding whole sources. (2) The test programs with no subject of the same name (`test_structure`, `test_text`, `test_types`, the demo's two render programs, the worker's `regions`, `text_paragraph` and `loop`) were not given one: no mutation score was taken for them, and this entry leaves them for a later task, to be scored by naming their sources in `TEST_SUBJECT_<program>`. (3) `process-helper-process/test_process_ops`, whose Mull run ends when a mutant of the sweep ends the runner at mutant 64 of 76, and `worker-sys/test_driver`, which times out in Mull's warm-up run, were not scored. (4) The seeds `make update-fuzz-seeds` writes did not change. | build batch 7, entry 7.6 (C26) |
 | 2026-11-26 | Scene worker core | `WindowScene::EditField` edits over `LayFieldText`'s layout of the field's current text, and `OnKey` and `OnPointer` take the `Styling`; the 16 ms pacing limits frames only; the smoke test's typing rows send their keys with no gap (`DEMO_KEY_GAP` is gone), undoing decision (4) of the demo-references entry above | keyorder diagnosis (spec R34). Unattended decision: not chosen: resolving a frame after each edit (breaks R46's pacing); a per-field layout kept in `Editing` (a second copy to keep in step). |
 | 2026-11-26 | Gates and tests, Quality | Unattended decisions for the audit's Mull, finishing entry 7.6 (the part its first change log row left): (1) `worker-sys/test_driver` timed out in Mull's 30-second warm-up run because the test helper `ReadVendored` read each font file a byte at a time (a loop of `emplace_back` under the sanitizers: about 2 seconds a case, 35 seconds in all); it reads a file as one block now, and the whole program runs in a few seconds. Not chosen: raising `MULL_TIMEOUT_MS`, which would have hidden the cost. (2) `driver.cc` and `loop.cc` are scored together by `test_driver` (`TEST_SUBJECT_worker-sys/test_driver`). The wait's arithmetic is `Driver::MillisecondsUntil(deadline, now)`, a static function with exact cases (it rounds up, never goes negative and is clamped to `INT_MAX` without the old overflow of `microseconds + 999`); three new cases cover the loop (a read of the core that is interrupted or finds nothing is made again; the app's connection is watched for writing only while the handler wants it written). Score 87.0% of 31 mutants; one is listed in `equivalent-mutants.txt` (`poll` with a timeout of -1 never gives 0). The four survivors are tests that need descriptor 0 for a channel or an `epoll_pwait` that fails with `EINTR`, which the fault script does not give. (3) `process-helper-process/test_process_ops` gave no score because the mutant `child != 0` for `fork`'s result in `EndEveryProcessWith` makes the process that calls it run the sweep's child and end with 0, while the tests went on in the process it forked: the mutation tester took that for a pass and went on to the next mutant with the first one's tests still running beside it, which together took the runner's machine over (a stopper of the test that spins a core also went on for ever). The test's `main` now runs the tests in a child and passes only when that child says it reached their end, then ends every orphan it was left; the stopper ends with its parent and after 20 seconds. Score 84.2% of 76 mutants, none excluded. Not chosen: listing the mutant in `equivalent-mutants.txt` (it is not equivalent: the caller is gone), or a `--pids-limit` on the audit's containers (it bounds the storm and ends the runner, but gives no score). (4) `TEST_SUBJECT_worker-core/test_text_layout` adds `text_paragraph.cc` (84.3% of 236) and `TEST_SUBJECT_toolkit-sys/test_socket_platform` adds `event_fd_waker.cc` and `steady_clock.cc` (100% of 4, 2 excluded). (5) The worker has no `regions.cc`: the first row's list named a source that does not exist. | fix of build batch 7, entry 7.6 (C26) |
-| 2026-11-26 | Gates and tests, Quality | Unattended decisions for the Mull subjects of the toolkit and the demo, finishing entry 7.6: (1) The toolkit's core files `node_state`, `edits` and `widget_node` each have a test program of their own (`test_node_state`, `test_edits`, `test_widget_node`, in `tests/org.solibre.toolkit/core/`), whose default subject is the file of the same name: the public API's tests killed only half of `node_state`'s 28 mutants, and which ones depended on the widget the test used, so no API program could carry them. The new tests are the limits at their exact edges (a field's text 1,024 bytes, a placeholder and a label 256), the bytes of text each kind holds, where a child goes (last, or before a child, and the errors for a node that is not one and for `before` under a list), a list's rows (held, out of range, and the row count that must stay above the highest row held), what leaving takes away, the motions that stand (replaced by property, a transition and an animation apart, a zero transition and a stop taking theirs away), and the window's 256 KiB of text and its counts; scores 100% of 28, 100% of 2 and 100% of 1 mutants. (2) `looks.cc` joins `widget.cc` as the subject of `toolkit-api/test_widget` (`TEST_SUBJECT_toolkit-api/test_widget`); `test_structure` has `scroll_view`, `list`, `progress_bar` and `image`, `test_text` has `label`, `button` and `text_field`, `test_container` adds `box`, `column` and `row` to `container`, `test_application` adds `window` to `application`, and `test_demo_window` has `demo_window.cc`. These files are thin: Mull finds 0 to 2 mutants in each program's sources (a call that forwards, and few conditions), so their scores are 100% of 0 to 2 mutants. They are named so that a later change that adds a condition is scored; nothing is excluded. (3) `toolkit-core/test_types` and `demo-render/test_demo_worker` keep no subject: `types.h` has no source file, and `demo_window.cc` is scored by `test_demo_window`. (4) The key-order fix's sources were scored again, with no new test: `frame.cc` 82.9% of 123 mutants, `window_scene.cc` 91.1% of 34 and `worker.cc` 89.4% of 19. | fix of build batch 7, entry 7.6 (C26) |
+| 2026-11-26 | Gates and tests, Quality | Unattended decisions for the Mull subjects of the toolkit and the demo, finishing entry 7.6: (1) The toolkit's core files `node_state`, `edits` and `widget_node` each have a test program of their own (`test_node_state`, `test_edits`, `test_widget_node`, in `src/libraries/org.solibre.toolkit/tests/core/`), whose default subject is the file of the same name: the public API's tests killed only half of `node_state`'s 28 mutants, and which ones depended on the widget the test used, so no API program could carry them. The new tests are the limits at their exact edges (a field's text 1,024 bytes, a placeholder and a label 256), the bytes of text each kind holds, where a child goes (last, or before a child, and the errors for a node that is not one and for `before` under a list), a list's rows (held, out of range, and the row count that must stay above the highest row held), what leaving takes away, the motions that stand (replaced by property, a transition and an animation apart, a zero transition and a stop taking theirs away), and the window's 256 KiB of text and its counts; scores 100% of 28, 100% of 2 and 100% of 1 mutants. (2) `looks.cc` joins `widget.cc` as the subject of `toolkit-api/test_widget` (`TEST_SUBJECT_toolkit-api/test_widget`); `test_structure` has `scroll_view`, `list`, `progress_bar` and `image`, `test_text` has `label`, `button` and `text_field`, `test_container` adds `box`, `column` and `row` to `container`, `test_application` adds `window` to `application`, and `test_demo_window` has `demo_window.cc`. These files are thin: Mull finds 0 to 2 mutants in each program's sources (a call that forwards, and few conditions), so their scores are 100% of 0 to 2 mutants. They are named so that a later change that adds a condition is scored; nothing is excluded. (3) `toolkit-core/test_types` and `demo-render/test_demo_worker` keep no subject: `types.h` has no source file, and `demo_window.cc` is scored by `test_demo_window`. (4) The key-order fix's sources were scored again, with no new test: `frame.cc` 82.9% of 123 mutants, `window_scene.cc` 91.1% of 34 and `worker.cc` 89.4% of 19. | fix of build batch 7, entry 7.6 (C26) |
 | 2026-11-27 | Toolkit (`toolkit_core`, `list`), Scene worker core | Unattended decisions after review round 1: (1) a session's replay is split into transactions of at most `scene::kMaxChanges` (4,096) changes, each ending in a `commit`, parents before children and a list's `set-list` before its rows, so a window of more than about 2,000 nodes is replayed whole (not chosen: refusing the replay, which dropped the app). (2) `List::SetRowCount` below a built row drops the rows held at or past the count, with their `node-remove`s in the same transaction before the `set-list`, and accepts the count; `kRowsBelowChild` is no longer given by a public call (not chosen: refusing the count, which left the app to drop the rows first). | review round 1, fixes C1 |
 | 2026-11-27 | Toolkit (`toolkit_core`) | `ToolkitCore::Flush` splits a turn's messages into transactions of at most 4,096 changes, each ending in a `commit`, with the same helper as the replay; removals are not refused, so a turn may pass the limit (not chosen: a reserve for removals) | rebuild-2 review: bug-reviewer 2 |
 | 2026-11-27 | Toolkit (`edits`, `node_state`, `window_model`, `list`), Scene worker core (`scene_tree`) | Unattended decisions after review round 2: (1) `ReplaceChild` tests that the new child can take the old one's place (`NodeState::CheckReplacement`: `CheckJoin` with the old subtree's nodes, text and motions counted out and its `node-remove` counted in) before it releases the old child, so a refusal changes nothing and the restore path is gone (not chosen: re-adopting the old child, which fails whenever it is over half a transaction). (2) `List::SetRowCount` checks the transaction has room for the removals of the rows it drops and its own change before it drops any (not chosen: dropping first, which left a refusal with the rows gone). (3) `SceneTrees::EndAnimation` leaves the pending copy alone for a (node, property) the app sent an `animate` or `stop-animation` for since the last commit (`Pending::motion_sent`), equal to the ended one or not (not chosen: comparing values, which dropped an equal restart). | rebuild-2 review: bug-reviewer 1 to 3 |
@@ -1241,3 +1241,4 @@ otherwise; the earlier rules stand.
 | 2026-11-28 | Gates and tests (`audit`, `equivalent-mutants.txt`, `list`) | The audit's Mull containers get `--pids-limit 4096`, not 1024: a mutant of sandbox-check's case runner forks without end, and Mull needs a thread for each mutant, so `sandbox-sys/test_check` got no score at 512 processes and one run at 1024 (it scores 93.3% of 15 at 768 and above). Four excluded mutants moved to their current lines (grounds checked, unchanged), and `list.cc`'s room check for the drop (`dropped + 1`) has a test at the exact edge of the transaction | final audit, Q1 |
 | 2026-12-07 | Boundary rules (`scene-include`) | `Now: text-editor` (design, Boundary rules): scene rules also allow the compiler's intrinsic headers `arm_neon.h`, `tmmintrin.h` and `cpuid.h` in `text_rope.cc` alone, for `IsText`'s vector validators | text-editor design-5 project-docs-reviewer 1 |
 | 2026-12-08 | Boundary rules (`scene-include`) | `Now: text-editor`: the intrinsic headers are allowed in `text_check.cc` alone, where `IsText`'s vector validators moved, not in `text_rope.cc` | text-editor rebuild-1 project-docs-reviewer 2 |
+| 2026-12-13 | Kind of software, Approach, Vendored libraries: `vendor/libraries/<folder>/`, `src/<kind>/<bundle>/`, Gates and tests, Testing, Change log | Paths moved by source-layout. | source-layout R14. |

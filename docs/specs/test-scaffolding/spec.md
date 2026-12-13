@@ -12,7 +12,7 @@ finding 1):
    and stop where they should.
 2. The gate's line rules (R9 paths, R12 privileges, `class/block`) move
    into their own script, with a bats test.
-3. `tests/pathgen/test_cli.py` checks render-before-write without faking
+3. `tools/pathgen/tests/test_cli.py` checks render-before-write without faking
    an error the real code can't raise.
 4. `scripts/audit` measures shell-script coverage with kcov and
    mutation-tests the C with Mull, and the C tests gain the cases
@@ -55,7 +55,7 @@ Nothing a booting machine does changes.
 ## Definitions
 
 - **Gate:** `scripts/check`. **Audit:** `scripts/audit`.
-- **Fakes:** the fake `sys/` edges in `tests/org.solibre.init/fakes/`.
+- **Fakes:** the fake `sys/` edges in `src/commands/org.solibre.init/tests/fakes/`.
 - **Event order:** the order, relative to each other, in which a step run
   against the fakes prints console lines, reads a file (`files_read`),
   lists a folder (`files_names`), and makes each call `fake.calls`
@@ -161,7 +161,7 @@ empty, so the lines printed show that the earlier steps ran.
 
 ### Python render-before-write test
 
-- **R13:** `tests/pathgen/test_cli.py` replaces
+- **R13:** `tools/pathgen/tests/test_cli.py` replaces
   `test_both_outputs_are_rendered_before_either_is_written` with a test
   that lets the real `render.render_make` run and checks, at the moment
   it's called, that the header and the fragment still hold their old
@@ -199,7 +199,7 @@ empty, so the lines printed show that the earlier steps ran.
   changed since, keeps that result without running Mull (gate-speed R12).
   Now: mutation-scope R1, R13.
 - **R18:** Each program's mutants come from every line of its own source,
-  not only those changed since the base branch: `src/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
+  not only those changed since the base branch: `src/commands/org.solibre.init/core/<m>.c` for `core/test_<m>.c`,
   `sys/<e>.c` for `sys/test_<e>.c`, and `steps/<s>.c` for
   `steps/test_<t>.c`, where `<t>` is `<s>` with `-` as `_`. No file under
   `tests/` and no source without such a test program is mutated.
@@ -211,7 +211,7 @@ empty, so the lines printed show that the earlier steps ran.
   check prints its result lines (Interfaces): each program's score, and
   each counted surviving mutant as `<source>:<line>:<column>: <mutator>`,
   `<source>` relative to the repository and `<mutator>` Mull's mutator
-  id, such as `src/org.solibre.init/core/path.c:18:8: cxx_lt_to_le`.
+  id, such as `src/commands/org.solibre.init/core/path.c:18:8: cxx_lt_to_le`.
 - **R20:** Mull's report and each program's scratch files go to a temporary
   folder in the container, fresh for each run; the check leaves no file in
   the repository. The programs' objects are not temporary: they build into
@@ -253,7 +253,7 @@ empty, so the lines printed show that the earlier steps ran.
   A mutant some input could reach with a different behaviour, however
   hard to drive from a test, is never listed: it stays a counted
   survivor. An exclusion is a line in
-  `tests/org.solibre.init/equivalent-mutants.txt` of the form
+  `src/commands/org.solibre.init/tests/equivalent-mutants.txt` of the form
   `<source>:<line>:<column>: <mutator>: <reason>`: the mutant as R19
   prints it, then a non-empty reason naming its ground and why no
   behaviour changes. Blank lines and lines starting `#` are ignored. A
@@ -345,7 +345,7 @@ empty, so the lines printed show that the earlier steps ran.
   tree, and run as a non-root user, it prints `cannot remove <that
   file>: Permission denied` and exits 1.
 - **R26:** The three programs share one cleanup, in
-  `tests/org.solibre.init/sys/scratch.h`.
+  `src/commands/org.solibre.init/tests/sys/scratch.h`.
 
 ## Interfaces
 
@@ -395,7 +395,7 @@ then its counted survivors in line, column then mutator order, then the
 `unused exclusion` lines for its source, in file order; after all
 programs, the `unused exclusion` lines naming no program's source, in
 file order. `<program>` is the program's path under
-`tests/org.solibre.init/`, such as `core/test_path`. `<score>` is the
+`src/commands/org.solibre.init/tests/`, such as `core/test_path`. `<score>` is the
 killed share of counted mutants, to one decimal place, rounded down, so
 a printed score of `80.0` or more meets R19's bar and one under it
 fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
@@ -419,7 +419,7 @@ fails; with no counted mutants it is `100.0`. `ok:`, `==>` and
 
 ## Constraints
 
-- C99 tests in the style of `tests/org.solibre.init/`: `check.h`,
+- C99 tests in the style of `src/commands/org.solibre.init/tests/`: `check.h`,
   `CHECK`, no shared state between cases, `Covers: test-scaffolding
   R<n>` markers.
 - `check-lines.sh` is Bash 4.4 or later, run by the gate on the macOS
@@ -550,3 +550,4 @@ None.
 | 2026-12-12 | R14, R15, R16, Interfaces, Assumptions | R14, R15, R16, the Interfaces' summary line and the two shell coverage Assumptions gain `Now: mutation-scope R26.` (the audit no longer runs a `shell coverage` check) | mutation-scope R27 |
 | 2026-12-13 | R12, R14, R20, R30, R32, R22 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R21, R22, Q4 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
+| 2026-12-13 | Summary, Definitions, R13, R18, R19, R28, R26, Interfaces, Constraints | Paths moved by source-layout. | source-layout R14. |

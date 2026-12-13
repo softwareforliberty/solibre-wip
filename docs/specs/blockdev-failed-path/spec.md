@@ -3,10 +3,10 @@
 ## Summary
 
 In Solibre's early-boot init, the block-device scan `blockdev_scan`
-(`src/org.solibre.init/sys/blockdev.c`, `.h`) names the folder it failed
+(`src/commands/org.solibre.init/sys/blockdev.c`, `.h`) names the folder it failed
 on through a `failed` out-argument, as `rootfs_delete_initramfs` already
 does. The early-boot step that calls it, `scan_partitions` in
-`src/org.solibre.init/steps/early-boot-steps.c`, prints that path instead
+`src/commands/org.solibre.init/steps/early-boot-steps.c`, prints that path instead
 of building its own copy, so it drops its `path too long` branch, and
 `blockdev.h` stops exporting `BLOCKDEV_NAME`. This closes the deferred
 findings architecture-reviewer 2 and cleanliness-reviewer 4 of
@@ -19,7 +19,7 @@ What a booting machine prints does not change.
 
 - `blockdev_scan`'s interface and its comment in `blockdev.h`.
 - `scan_partitions`' failure message.
-- The fake `blockdev_scan` in `tests/org.solibre.init/fakes/` and the
+- The fake `blockdev_scan` in `src/commands/org.solibre.init/tests/fakes/` and the
   early-boot step tests that use it.
 - The entries of `docs/specs/filesystem-hierarchy/design.md` this change
   makes untrue, starting with `blockdev.h` under Init edges, with a change
@@ -87,8 +87,8 @@ What a booting machine prints does not change.
 ### The folder's name stays in the edge
 
 - **R8:** No file under `src/` or `tests/`, nor the `Makefile`, contains
-  `BLOCKDEV_NAME`. In `src/org.solibre.init/` and
-  `tests/org.solibre.init/fakes/`, no file but `sys/blockdev.c` contains
+  `BLOCKDEV_NAME`. In `src/commands/org.solibre.init/` and
+  `src/commands/org.solibre.init/tests/fakes/`, no file but `sys/blockdev.c` contains
   the text `class/block`.
 - **R9:** The fake `blockdev_scan` has the real one's signature, and on a
   scripted scan failure writes a scripted path to `failed` the way R2
@@ -160,3 +160,4 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-11-10 | Interfaces | `blockdev.h` exports `BLOCKDEV_NAMES_MAX`, the entries a scan can hold, so the limit test uses it instead of a copy. | User request: deferred review finding cleanliness-reviewer 8. |
+| 2026-12-13 | Summary, Scope, R8 | Paths moved by source-layout. | source-layout R14. |

@@ -35,7 +35,7 @@ took 155 to 817 s each.
   sandbox's setup `docker/step-sandbox/step-sandbox` for R22 (a change
   under `docker/` rebuilds the image and replaces each instance's container
   once, as two-instances R4 allows),
-  their tests under `tests/scripts/` and `tests/store/`, the README, `docs/README.md`,
+  their tests under `tests/scripts/` and `tools/store/tests/`, the README, `docs/README.md`,
   `GLOSSARY.md`, and the `Now:` lines and change log rows R26 gives
   earlier specs.
 
@@ -422,8 +422,8 @@ otherwise, against the baseline where it names it.
   0007); nothing creates a container or volume (two-instances R5).
 - Bash for `scripts/check` and `scripts/audit`, POSIX sh for
   `tidy-cached.sh`, Python 3 for `tools/`, to their guides; tests in
-  `tests/scripts/`, the recorder's Python tests in `tests/inputtrace/`
-  beside the project's other tool tests and the trim's in `tests/store/`,
+  `tests/scripts/`, the recorder's Python tests in `tools/inputtrace/tests/`
+  beside the project's other tool tests and the trim's in `tools/store/tests/`,
   each naming `Covers: gate-speed-3
   R<n>`.
 - Vendor sources stay unmodified, nothing under `src/` changes, and the
@@ -540,7 +540,7 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-10 | Constraints | Cites ADR 0006 alone for the store's add-only rule, no longer ADR 0004 | project-docs-reviewer 1 (design-1): ADR 0004 is superseded by 0006 |
 | 2026-12-10 | R22, D15 | The weight is passed to a checkout's container only, not to the shared container's calls | spec-reviewer 1: the shared instance runs master's image, which refuses `--weight` |
-| 2026-12-10 | Constraints, Interfaces | The recorder's Python tests live in `tests/inputtrace/`; the internal failures' stderr lines and the setup's `weight` command are listed | spec-reviewer 1, rebuild-1 |
+| 2026-12-10 | Constraints, Interfaces | The recorder's Python tests live in `tools/inputtrace/tests/`; the internal failures' stderr lines and the setup's `weight` command are listed | spec-reviewer 1, rebuild-1 |
 | 2026-12-11 | R22, D15 | Names a checkout's runs and their steps, not drops; wording only | spec-reviewer R2-2 |
 | 2026-12-11 | R33 to R36, D16, R14, R18, R26, Q3, Scope, Interfaces, Constraints, Assumptions | Pass records leave the size-based trim and expire after 14 days unused, and the over-cap line names them; the mutation check reports how many programs it reused; Q3's measurement reads that line | Q3 missed at the finish: the trim evicted the first audit's Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`); the user's decision D16 |
 | 2026-12-11 | Interfaces | The `scripts/audit` bullet gains `Now: audit-unknown-inputs R1, R5.` (the mutation check's result lines name and count programs with unknown inputs, before R35's line) | audit-unknown-inputs Scope |
@@ -550,3 +550,4 @@ None.
 | 2026-12-12 | Summary, Constraints | "No check is removed" gains `Now: mutation-scope R13, R24, R26.` (the audit's `shell coverage` check was removed by the user's decision) | mutation-scope R27 |
 | 2026-12-13 | R1, R2, R3, R4, R7, R11, R24, R25, R26, Q4 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R6, R16, R17 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
+| 2026-12-13 | Scope, Constraints, Change log | Paths moved by source-layout. | source-layout R14. |

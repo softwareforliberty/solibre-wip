@@ -1,16 +1,16 @@
 [tool.pytest.ini_options]
-pythonpath = [".", "tests"]
+pythonpath = [".", "tests/support"]
 testpaths = [
-  "tests/pathgen",
-  "tests/protogen",
-  "tests/identgen",
-  "tests/kdlnodes",
-  "tests/vendortree",
-  "tests/imagecmp",
-  "tests/icongen",
-  "tests/sbom",
-  "tests/inputtrace",
-  "tests/mutationscope",
+  "tools/pathgen/tests",
+  "tools/protogen/tests",
+  "tools/identgen/tests",
+  "tools/kdlnodes/tests",
+  "tools/vendortree/tests",
+  "tools/imagecmp/tests",
+  "tools/icongen/tests",
+  "tools/sbom/tests",
+  "tools/inputtrace/tests",
+  "tools/mutationscope/tests",
 ]
 addopts = ["--import-mode=importlib"]
 markers = ["subprocess: runs a tool with python -m, in a process of its own"]
@@ -42,10 +42,11 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 # pytest uses assert, and tests need no docstrings.
 "tests/**" = ["S101", "D"]
+"tools/*/tests/**" = ["S101", "D"]
 
 [tool.mypy]
 strict = true
-mypy_path = [".", "tests"]
+mypy_path = [".", "tests/support"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -76,6 +77,8 @@ source = [
   "tools/inputtrace",
   "tools/mutationscope",
 ]
+
+omit = ["tools/*/tests/*"]
 
 [tool.coverage.report]
 fail_under = 80

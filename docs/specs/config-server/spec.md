@@ -23,12 +23,12 @@ through `make smoke-test` and `make run`.
 
 **In scope:**
 
-- `src/org.solibre.config/`: the public `config.h`, the library, the
+- `src/services/org.solibre.config/`: the public `config.h`, the library, the
   server, the probe (R60) and the manifest; the KDL writer in
-  `src/org.solibre.kdl/` (R58).
-- `src/org.solibre.service-kit/`, a new static library of the edges the
+  `src/internal/org.solibre.kdl/` (R58).
+- `src/internal/org.solibre.service-kit/`, a new static library of the edges the
   server, the library and the display share, moved out of
-  `src/org.solibre.display/`, with the display bundle's includes, test
+  `src/services/org.solibre.display/`, with the display bundle's includes, test
   kinds and Makefile rules changed to match and its behaviour unchanged.
 - Init: one supervisor for the config server and the display, the
   settings roots and the server's runtime folder (R54 to R57).
@@ -501,7 +501,7 @@ Each case here succeeds for the client, with the outcome it gives.
   prints nothing else when it starts or ends, reaps it as
   console-shell R32 says, and on a shutdown request signals it as every
   other process (console-shell R33) and doesn't start it again.
-- **R57:** One supervisor in `src/org.solibre.init/`, generalised from
+- **R57:** One supervisor in `src/commands/org.solibre.init/`, generalised from
   `core/display.h` and `steps/display.c` rather than copied, runs the
   config server and the display, from a table that gives each service its
   program, identity, texts and failure policy. display-core R33 to R37
@@ -509,7 +509,7 @@ Each case here succeeds for the client, with the outcome it gives.
 
 ### KDL writer
 
-- **R58:** `src/org.solibre.kdl/` gains `Write(document)`, which returns
+- **R58:** `src/internal/org.solibre.kdl/` gains `Write(document)`, which returns
   the document as KDL v2 text, or an error for a string that isn't UTF-8
   or nesting deeper than 64. For every document `d` that `Parse` returns,
   `Parse(Write(d))` equals `d`, and `Write(Parse(Write(d)))` equals
@@ -521,7 +521,7 @@ Each case here succeeds for the client, with the outcome it gives.
 
 ### Library and bundle form
 
-- **R59:** The library is the public header `src/org.solibre.config/config.h`
+- **R59:** The library is the public header `src/services/org.solibre.config/config.h`
   and the static library `libconfig.a`, which each client links with the
   service kit's `libservicekit.a`, in namespace `solibre::config`,
   C++23 without exceptions or RTTI, with errors as `std::expected`. The
@@ -567,7 +567,7 @@ Each case here succeeds for the client, with the outcome it gives.
   `component_rebuilds.bats` and the audit's `no-change build` check cover
   it.
   Now: mutation-scope R36.
-- **R65:** `src/org.solibre.config/manifest.kdl` is a valid KDL v2 document
+- **R65:** `src/services/org.solibre.config/manifest.kdl` is a valid KDL v2 document
   whose only content is a comment saying the manifest format is designed
   later, copied unchanged into the bundle.
 - **R66:** `config/identities.kdl` gains `identity "config" uid=104
@@ -587,7 +587,7 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R69:** gui.md's Protocol section names the config server's protocol
   as the second exception to the generator rule, hand-written in its
   bundle and fuzzed until `scene-workers` moves it onto the generator.
-- **R70:** The bundle's usage docs are in `src/org.solibre.config/docs/`,
+- **R70:** The bundle's usage docs are in `src/services/org.solibre.config/docs/`,
   in the four kinds and a README, for app authors, each section of the old
   guide on one page. `README.md` says what the library is, who each page is
   for, and links the other four, this spec, the design and `docs/README.md`.
@@ -624,11 +624,11 @@ Synced (R74, R75);
   this spec's R71.
 - **R72:** `config/kernel.config` sets `CONFIG_INOTIFY_USER=y`, so
   `scripts/check-kconfig.sh` fails the build if it doesn't take.
-- **R73:** The README's layout section names `src/org.solibre.config/` and
-  says its usage docs for app authors are in `src/org.solibre.config/docs/`,
+- **R73:** The README's layout section names `src/services/org.solibre.config/` and
+  says its usage docs for app authors are in `src/services/org.solibre.config/docs/`,
   that `docs/README.md` indexes the docs, and that `make docs` builds the API
   pages.
-- **R77:** `src/org.solibre.config/docs/Doxyfile` has Doxygen build API pages
+- **R77:** `src/services/org.solibre.config/docs/Doxyfile` has Doxygen build API pages
   from `config.h` and `core/types.h`, without the `detail` namespace, into
   `build/docs/org.solibre.config/html/`, which is never committed. It warns of
   every undocumented public declaration and fails on any warning. `make docs`
@@ -639,7 +639,7 @@ Synced (R74, R75);
   Now: gate-speed-2 R6.
 - **R78:** `docs/README.md` is the global index: it links the usage docs of
   each bundle that has them (R70), the architecture and each task's spec
-  folder, and says each bundle keeps its usage docs in `src/<bundle-id>/docs/`.
+  folder, and says each bundle keeps its usage docs in `src/<kind>/<bundle-id>/docs/`.
 
 ## Interfaces
 
@@ -964,7 +964,7 @@ services/org.solibre.config/manifest.kdl      file 0644
   where shared code lives.
 - **Init:** C99, static, on the container's glibc; its step-import
   allowlist doesn't grow.
-- **Sandbox:** `src/org.solibre.sandbox`, unchanged.
+- **Sandbox:** `src/commands/org.solibre.sandbox`, unchanged.
 - **Host:** as console-shell: QEMU 11.1 from Homebrew, Bash 4.4 or later,
   and Docker.
 
@@ -1021,7 +1021,7 @@ services/org.solibre.config/manifest.kdl      file 0644
   rewrite loses a file's comments and layout while keeping every node and
   value; each file's header comment and the guide say so. Not chosen:
   making the parser and writer keep comments and layout, a larger change
-  to `src/org.solibre.kdl/` and its fuzzing.
+  to `src/internal/org.solibre.kdl/` and its fuzzing.
 - User decision, system components' settings folders (R76, R24,
   [Access](#access)): app ids that belong to system components are
   reserved, refused to `app` callers, and their app folders are never
@@ -1075,7 +1075,7 @@ None.
 | 2026-11-15 | R24 | The copy of a wrong-owned folder goes at most 16 folders deep, takes regular files of at most 256 KiB and at most 1024 entries; the rest stays in the moved-aside folder | Design author's finding: the copy had no bound on depth or size |
 | 2026-11-15 | R21 | The once-a-second spacing excepts an open's writes (R24, R27, R28, R33), the write on close or a connection's end, and `SIGTERM`'s (R52) | Design author's finding: the spacing contradicted R21's own close write and the open's writes |
 | 2026-11-15 | R24, Limits | R24's 1024 entries count only the folders and files copied, and which entries are past the 1024th is unspecified; the config file limit's row adds "left out of a copy (R24)" | spec-reviewer 1 and 2 (round 3): the count's order and the row's outcome were unstated |
-| 2026-11-15 | Scope | In scope adds `src/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
+| 2026-11-15 | Scope | In scope adds `src/internal/org.solibre.service-kit/` and the display bundle's moved files, includes, test kinds and Makefile rules | architecture-reviewer 13 (design round 1): the design moves shared edges into a new bundle the scope didn't name |
 | 2026-11-15 | R56 | A run of more than 10 seconds, not 10 seconds or more, brings the wait back to 1 second | Spike: "within 10 seconds" is a quick end, so a run of exactly 10 seconds was both quick and not; display-core R35's tests keep the 10 seconds quick |
 | 2026-11-15 | Protocol | `written` carries the value the server holds for each rejected key | Spike: R39 sets the key back to the server's value, which the library can't know from the path alone |
 | 2026-11-15 | Q4 | The 64 configs are of 64 app ids | Spike: the limit of 64 config names for one app id, which the probe's own `probe` counts in, refused the 64th |
@@ -1127,8 +1127,8 @@ None.
 | 2026-11-16 | Probe | The probe prints `config-probe: no server` and exits 3 also when Open fails | Rebuild batch 2: the probe's failed Open had no stated outcome |
 | 2026-11-17 | R62 | The integration test also covers R16's drop past 256 KiB unsent against the real server; R62 leaves out only what needs init, uids or QEMU and the library's reactions to messages the real server never sends | spec-reviewer 1 (rebuild 2): the user chose to cover every id the real server can reach, not to narrow R62 |
 | 2026-11-17 | R62, R46 | R62 leaves out only R16's undecodable or misfit message and R18's `unsupported-version` refusal, which the real server never sends; R18's `write` refusal is reachable (the server refuses `limit` past 1000 writes a second, and a manual-save Config's `Save` sends at once), so the integration test covers it; R46 says what the server does with a connection whose client has stopped reading | spec-reviewer 1 and 2 (rebuild 3): the first wording named `write` among the messages the real server never sends, and gave "not to narrow R62" as the reason for a row that narrowed it |
-| 2026-11-19 | R70, R73, R78, Scope, Summary, R23, R43 | The usage guide `docs/guides/config.md` becomes the bundle's `src/org.solibre.config/docs/`: a README, a tutorial, how-to guides, a reference and an explanation, each section of the old guide on one page; R73 names the folder, and R78 adds the global `docs/README.md` index | User decision (2026-11-19): each bundle keeps its docs in `src/<bundle-id>/docs/` in the four Diátaxis kinds, indexed from `docs/README.md` |
-| 2026-11-19 | R77, R70 | The reference is also built from the public headers by Doxygen (`make docs`, `src/org.solibre.config/docs/Doxyfile`), and `scripts/check` fails a commit that leaves a public declaration undocumented | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
+| 2026-11-19 | R70, R73, R78, Scope, Summary, R23, R43 | The usage guide `docs/guides/config.md` becomes the bundle's `src/services/org.solibre.config/docs/`: a README, a tutorial, how-to guides, a reference and an explanation, each section of the old guide on one page; R73 names the folder, and R78 adds the global `docs/README.md` index | User decision (2026-11-19): each bundle keeps its docs in `src/<kind>/<bundle-id>/docs/` in the four Diátaxis kinds, indexed from `docs/README.md` |
+| 2026-11-19 | R77, R70 | The reference is also built from the public headers by Doxygen (`make docs`, `src/services/org.solibre.config/docs/Doxyfile`), and `scripts/check` fails a commit that leaves a public declaration undocumented | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
 | 2026-11-21 | R69 | gui.md names the config server's protocol as the one exception to the generator rule, until a later task, not `scene-workers` | port onto master: scene-workers moved the seat helper's decoder onto the generator and left this one hand-written |
 | 2026-11-21 | R66, smoke rows | The `config` identity is 104 104, not 103 103 | port onto master: scene-workers gave 103 to `display-sweeper` |
 | 2026-11-21 | R56, R71, Reuse | Init starts the server before the display's helpers, the device helper and the process helper, in place of the seat helper that seat-helper-split split in two; Reuse names the former seat helper's listener and the device helper's repair model | port onto master: seat-helper-split |
@@ -1137,3 +1137,4 @@ None.
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-13 | R63, R64 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R61 | Gains `Now: smoke-speed R2.` (the config rows run between the kill rows) | smoke-speed smoke-speed R15. |
+| 2026-12-13 | Scope, R57, R58, R59, R65, R70, R73, R77, R78, Constraints, Assumptions, Change log | Paths moved by source-layout. | source-layout R14. |

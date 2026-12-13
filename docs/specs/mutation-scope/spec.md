@@ -76,8 +76,9 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   rename counts as both its old and its new path.
 - **Changed program:** a program that R3 to R5 say a branch change
   reaches. Every other program is **left out**.
-- **Test bundle folder:** a folder `tests/<name>/` where `src/<name>/` is
-  a bundle, such as `tests/org.solibre.init/`.
+- **Test bundle folder:** a folder `src/<kind>/<name>/tests/` where
+  `src/<kind>/<name>/` is a bundle, such as
+  `src/commands/org.solibre.init/tests/`. Now: source-layout R38.
 - **Taken up:** gate-speed-3 R35's `<m>`: the programs the check builds or
   reuses and mutates or keeps.
 
@@ -88,7 +89,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
 - **R1:** The audit's `c mutation tests` takes up only the changed
   programs, in the listing's order. No step plans, builds, records or
   mutates a left-out program. Acceptance: on a branch whose only change
-  is `tests/org.solibre.init/core/test_path.c`, the check takes up
+  is `src/commands/org.solibre.init/tests/core/test_path.c`, the check takes up
   `core/test_path` alone.
 - **R2:** A program is changed when a branch change is one of its own
   inputs:
@@ -101,12 +102,12 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
     parent's and may be of another tree. When the gate's test folder
     holds no header lists, every changed header reaches every program;
   - a file in the test bundle folder that holds its test source, or in
-    `src/<name>/` or `tests/<name>/` of a bundle it compiles a source
-    of, other
-    than a C or C++ source or header, a `.bats`, `.py` or `.md` file, or
-    a file under a `docs/` folder;
+    `src/<kind>/<name>/` (its `tests/` included) of a bundle it compiles a
+    source of, other than a C or C++ source or header, a `.bats`, `.py` or
+    `.md` file, or a file under a `docs/` folder;
   - a deleted or renamed-away C or C++ source or header in a folder that
     holds one of its sources, or that one of its `-I` flags names.
+  Now: source-layout R38.
 - **R3:** A generated file is one the Makefile makes under the build
   tree that a program compiles (its source list) or that its header
   lists name, or a file `_references` makes for the programs' runs (the
@@ -122,10 +123,10 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   `config/paths.kdl` takes up exactly the programs whose header lists
   name the generated `paths.h`; one whose only change is under
   `tools/imagecmp/` takes up exactly the programs R2's data rule gives
-  for a file in `tests/<display bundle>/references/`.
+  for a file in `src/<kind>/<display bundle>/tests/references/`.
 - **R4:** Every program is changed when a branch change is: the
   `Makefile`, `mull.yml`, `scripts/mull_score.py`, the equivalent-mutant
-  list (`tests/org.solibre.init/equivalent-mutants.txt`), the
+  list (`src/commands/org.solibre.init/tests/equivalent-mutants.txt`), the
   `Dockerfile` or any file under `docker/` or `vendor/`; a change to the
   value of `MUTATION_MIN`, `MULL_TIMEOUT_MS`, `MULL_CC`, `MULL_CXX` or
   `EQUIVALENT_MUTANTS`; or a change to the text of any of the scripts
@@ -137,7 +138,7 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   scripts' text included.
   Now: mutation-scope-narrow R1.
 - **R5:** No other branch change makes a program changed. Acceptance: a
-  branch that changes only `README.md`, `tests/store/test_trim.py`,
+  branch that changes only `README.md`, `tools/store/tests/test_trim.py`,
   `tools/store/trim.py` and the parts of `scripts/audit` R4 doesn't name
   leaves every program out.
 - **R6:** When there is no base, because `master` doesn't exist or shares
@@ -392,7 +393,7 @@ Each is measured once, at the finish, on the M4, warm, after a passing
   one that changes only `README.md`, `c mutation tests` takes at most
   180 s (baseline: follow-up 1's audit, 2,242 s).
 - **Q2:** On an audit of a branch that changes only
-  `tests/org.solibre.init/core/test_path.c`, `c mutation tests` takes at
+  `src/commands/org.solibre.init/tests/core/test_path.c`, `c mutation tests` takes at
   most 240 s more than its `mutating core/test_path` time line, and its
   R11 line is `left out <t - 1> of <t> programs` (baseline: audit A,
   16,915 s).
@@ -524,3 +525,4 @@ steps.)
 | 2026-12-13 | Constraints | Comments under `src/` that name a removed bats file may change (R39) | rebuild review: R39 and the constraint disagreed |
 | 2026-12-13 | R18, R24, R26, R36 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
 | 2026-12-13 | R4, Assumptions | R4 and the Assumption that a `Makefile` change reaches every program gain a `Now:` line naming mutation-scope-narrow R1. | mutation-scope-narrow R8. |
+| 2026-12-13 | Definitions, R1, R2, R3, R4, R5, Q2 | Paths moved by source-layout. | source-layout R14, R38. |

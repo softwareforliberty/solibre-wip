@@ -22,11 +22,11 @@ developer, through `make run` and `make smoke-test`.
 
 **In scope:**
 
-- `src/org.solibre.display/`: the two helpers in place of `seat-helper/`,
+- `src/services/org.solibre.display/`: the two helpers in place of `seat-helper/`,
   the code they share in `helper-common/`, the core's side of both
   connections, `shared/`, and the schemas in `protocol/`.
-- `src/org.solibre.init/`'s display supervision.
-- `src/org.solibre.sandbox/`'s path rules, `sandbox-check`'s seventh case
+- `src/commands/org.solibre.init/`'s display supervision.
+- `src/commands/org.solibre.sandbox/`'s path rules, `sandbox-check`'s seventh case
   and `config/kernel.config`'s Landlock options (R36, R37).
 - The Makefile, `scripts/check`, `scripts/audit`, the import checks, the
   smoke scripts, the tests and fuzz seeds under `tests/`, and the README.
@@ -112,7 +112,7 @@ developer, through `make run` and `make smoke-test`.
   the process helper, also uid 0, could trace it or take its descriptors.
   It reads no request before then.
 - **R6:** Next, still before it listens, the device helper enters its
-  sandbox through `src/org.solibre.sandbox`: first R35's path rules, then
+  sandbox through `src/commands/org.solibre.sandbox`: first R35's path rules, then
   a seccomp allow-list. The list holds no call
   that signals a process, changes a file's owner or mode, starts a process
   or runs a program. It allows `ioctl` only with `EVIOCREVOKE` and
@@ -145,7 +145,7 @@ developer, through `make run` and `make smoke-test`.
 
 ### Sandbox helper and kernel
 
-- **R36:** `src/org.solibre.sandbox` gains `sandbox_restrict_paths`,
+- **R36:** `src/commands/org.solibre.sandbox` gains `sandbox_restrict_paths`,
   declared in [Sandbox path rules](#sandbox-path-rules). It sets
   `no_new_privs`, then restricts the calling thread, and every thread and
   process it starts later, with a Landlock ruleset that handles every
@@ -632,8 +632,8 @@ drew the button unhovered.
   report or timeout fails the audit.
 - **Q3:** Each helper holds at most 2,000 lines, counted
   by `scripts/count-code-lines.sh` as scene-workers Q4 counts:
-  - over its own sources, `src/org.solibre.display/helper-common/` and
-    `src/org.solibre.display/shared/`, with code the two helpers share
+  - over its own sources, `src/services/org.solibre.display/helper-common/` and
+    `src/services/org.solibre.display/shared/`, with code the two helpers share
     counted in both;
   - without generated code, `shared/transport.*` or `shared/sealed.*`.
 
@@ -648,7 +648,7 @@ drew the button unhovered.
   folders, incremental builds, and C++23 on musl with `-fno-exceptions`,
   `-fno-rtti` and `std::expected` errors. Identities come from
   `config/identities.kdl`, and the sandbox helper is
-  `src/org.solibre.sandbox`. Our libudev, `src/org.solibre.udev`, is
+  `src/commands/org.solibre.sandbox`. Our libudev, `src/libraries/org.solibre.udev`, is
   unchanged. Python tools import as `tools.<pkg>` and run as
   `python -m tools.<pkg>`.
 - **Init:** C99, static, on the container's glibc. Its step-import
@@ -839,7 +839,7 @@ drew the button unhovered.
   header may not be included beyond each binary's own sandbox files; and
   whole-file entries in `.jscpd.json`, which process-identities' design
   rejects as loosening a gate for new code. The tests share their set-up in
-  headers under `tests/org.solibre.display/` and add no marker.
+  headers under `src/services/org.solibre.display/tests/` and add no marker.
 
 ## Open questions
 
@@ -898,3 +898,4 @@ None.
 | 2026-12-06 | Q2 | Each fuzz harness explored runs at least 60 seconds from its seed corpus and its fuzz corpus, and an unchanged harness replays them instead; `FUZZ_ALL=1` explores every harness | fuzz-memory R1 to R6, R20. |
 | 2026-12-13 | R28, R29 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
+| 2026-12-13 | Scope, R6, R36, Q3, Constraints, Assumptions | Paths moved by source-layout. | source-layout R14. |

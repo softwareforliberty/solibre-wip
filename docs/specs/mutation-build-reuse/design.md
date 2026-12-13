@@ -336,13 +336,13 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 
 ## Testing
 
-- **`tests/inputtrace/test_library.py`:**
+- **`tools/inputtrace/tests/test_library.py`:**
   - `trace_inputs` returns the same inputs, and `input_lines` the same
     lines, as the command line's digest for the same run;
   - `UnknownInputs` on a failing exit, a timeout and an untraceable run;
   - `Values` reads each value once.
-- **`tests/store/test_unit_records.py`,** through `unit_records` only, with
-  a real `cc -E` on a temporary tree, as `tests/inputtrace` traces real
+- **`tools/store/tests/test_unit_records.py`,** through `unit_records` only, with
+  a real `cc -E` on a temporary tree, as `tools/inputtrace/tests` traces real
   processes:
   - a miss when one `PREPROCESSOR_ENV` variable is set;
   - a match after an unchanged tree;
@@ -352,13 +352,13 @@ None new. The image's Python, Clang 18 and Mull, and the existing
     that `__has_include` probed appears (R4);
   - the chain's child keys;
   - an unreadable path is a miss.
-- **`tests/store/test_plans.py`:**
+- **`tools/store/tests/test_plans.py`:**
   - the plan reuses only when every unit and the program entry are found;
   - `link_key` equals the key `link_program` writes;
   - `take` links and marks, and `plan` marks the libraries of what it
     reuses;
   - `take` reports a trimmed entry.
-- **`tests/store/test_units.py`:** record mode's three cases, a trace
+- **`tools/store/tests/test_units.py`:** record mode's three cases, a trace
   failure, and the gate's mode unchanged.
 - **`tests/scripts/make_test_builds.bats`:** for a C and a C++ program,
   the argv `_print-test-builds` prints equals what a stub `STORE_TOOL`
@@ -413,7 +413,7 @@ None new. The image's Python, Clang 18 and Mull, and the existing
   `rule_allowed` gains one allowance, for
   `tools/store/unit_records.py` only, matching only the line
   `from tools.inputtrace import library`. Any other import of the
-  recorder, in that file or any other, `tests/store/` included, is still
+  recorder, in that file or any other, `tools/store/tests/` included, is still
   found. A breach patch, `scripts/breaches/inputs-library.patch`, adds
   `from tools.inputtrace import trace` to `unit_records.py`, and the rule
   must find it. Now: mutation-scope (design, Boundary rules): the
@@ -443,3 +443,4 @@ None new. The image's Python, Clang 18 and Mull, and the existing
 | 2026-12-12 | Test program rules | `_print-test-builds` prints each program's name, each unit and its link in a recipe line of its own, not the program in one | The first audit: a program's one line was over 131072 bytes, which a shell cannot take, so the plan step failed and every program was built |
 | 2026-12-12 | Audit | `run_programs` makes its programs again in a make step first (R16) | The first audit: the gate's program links named entries a trim had removed; spec-reviewer 1 (rebuild-3) |
 | 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): the `inputs-entry` rule leaves out `scripts/mutation-steps.sh`, which holds the recorder's text, in place of `scripts/audit` | mutation-scope R23 |
+| 2026-12-13 | Testing, Boundary rules | Paths moved by source-layout. | source-layout R14. |

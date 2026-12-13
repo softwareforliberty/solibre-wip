@@ -156,7 +156,7 @@ fallback or this design revisited.
   `fuzz_icon`'s pass key with the store edge's `pass_key` over the real
   listing; again with a `Harness` whose key file is a scratch copy holding
   another key (equal); and again with a comment appended to
-  `tests/org.solibre.toolkit/fuzz/fuzz_icon.cc` and the harness rebuilt
+  `src/libraries/org.solibre.toolkit/tests/fuzz/fuzz_icon.cc` and the harness rebuilt
   (different), the edit undone after. No image change and no timing.
 - R5, R6: read in review.
 
@@ -188,3 +188,4 @@ The header list parsing and the lexical resolving of `.` and `..` live in
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | Q1 | Paths moved by source-layout. | source-layout R14. |

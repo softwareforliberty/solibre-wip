@@ -20,10 +20,10 @@
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: docker/instance/capabilities docker/instance/step-log
-# No guide: *.bats *.kdl *.md *.txt *.asc src/net.landley.toybox/config
+# No guide: *.bats *.kdl *.md *.txt *.asc src/commands/net.landley.toybox/config
 # No guide: libudev.map *.quirks .clang-tidy .clang-format
-# No guide: src/org.gnu.bash/termcap src/org.gnu.bash/profile
-# No guide: *.png *.ppm tests/*/fuzz/corpus/*
+# No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
+# No guide: *.png *.ppm src/*/*/tests/*fuzz/corpus/*
 # No guide: *.svg *.pam *.awk
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
 

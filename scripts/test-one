@@ -8,8 +8,7 @@
 # Usage: scripts/test-one <test>...
 #
 # A test is one of:
-#   a Python test file, or a folder of them under tests/, such as
-#     tests/pathgen;
+#   a Python test file, or a folder of them, such as tools/pathgen/tests;
 #   a test program, such as udev-core/test_input_id;
 #   a C or C++ source, under tests/ or src/: every test program that
 #     compiles it;
@@ -104,7 +103,7 @@ main() {
         fi
         programs+=("${found[@]}")
         ;;
-      tests/*)
+      tests/* | tools/*/tests*)
         [[ -d "${test}" ]] || die "no folder ${test}"
         python+=("${test}")
         ;;

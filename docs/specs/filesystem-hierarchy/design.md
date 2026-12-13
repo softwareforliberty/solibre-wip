@@ -42,7 +42,7 @@ not chosen:
   but leave more to prove.
 - **Generator layout:** `tools/pathgen/`, outside `src/`, because it's a
   build tool and `src/` mirrors what ships. Not chosen: a
-  `src/org.solibre.paths/` bundle.
+  `src/<kind>/org.solibre.paths/` bundle.
 - **Disk assembly:** a POSIX sh script run by one make rule. Not chosen:
   `systemd-repart --offline`, which is declarative but hides the exact
   offsets and names of [Disk image](spec.md#disk-image); and loop devices,
@@ -56,7 +56,7 @@ not chosen:
   the Dockerfile's hash, which needs `shasum` on the host.
 - **Build-wide constants:** the Makefile owns them. `EDITION` comes from
   `config/boot.cmdline`, and `INIT_BUNDLE` is the name of
-  `src/org.solibre.init/`. The partition names are set there too. They reach
+  `src/commands/org.solibre.init/`. The partition names are set there too. They reach
   C as `-D` macros and scripts as arguments. Not chosen: a second copy in a
   C header.
 - **x86_64 systemd-boot and stub:** on both architectures, download the
@@ -116,16 +116,16 @@ not chosen:
   `qemu.sh` reads it verbatim from `--cmdline-file`, stripping only the
   newline.
 
-### Repository layout: `src/` and `src/org.solibre.init/manifest.kdl`
+### Repository layout: `src/` and `src/commands/org.solibre.init/manifest.kdl`
 
 - **Job:** R1 and R2. The init's sources move from `src/init/` to
-  `src/org.solibre.init/` with `git mv`, and `manifest.kdl` holds one KDL
+  `src/commands/org.solibre.init/` with `git mv`, and `manifest.kdl` holds one KDL
   comment saying the manifest format is designed later.
 - **Depends on:** nothing.
 - **Interface:** every directory directly under `src/` is a bundle id, as
   the spec defines it.
 
-### Init core: `src/org.solibre.init/core/`
+### Init core: `src/commands/org.solibre.init/core/`
 
 - **Job:** the init's pure logic, with no I/O. It works on caller buffers
   and fixed bounds, and never allocates.
@@ -159,7 +159,7 @@ not chosen:
     and `path_cat(char *dst, size_t size, const char *prefix, const char *path)`,
     which return `-ENAMETOOLONG` on truncation.
 
-### Init edges: `src/org.solibre.init/sys/`
+### Init edges: `src/commands/org.solibre.init/sys/`
 
 - **Job:** the thin Linux side. Each edge returns a negative errno and
   doesn't print, apart from `console` and `pid1`.
@@ -399,11 +399,11 @@ not chosen:
 
 - **Job:** run the tests in [Testing](#testing) and enforce the
   [boundary rules](#boundary-rules).
-- **Interface:** `tests/pathgen/` holds pytest tests, and
-  `tests/org.solibre.init/` holds C unit tests with a minimal `check.h`
+- **Interface:** `tools/pathgen/tests/` holds pytest tests, and
+  `src/commands/org.solibre.init/tests/` holds C unit tests with a minimal `check.h`
   harness, one binary per core module and one per program's steps, laid out as
   the sources are (`core/`, `sys/`, `steps/`), with the fake edges in
-  `tests/org.solibre.init/fakes/`. Shell tests are `tests/scripts/*.bats`,
+  `src/commands/org.solibre.init/tests/fakes/`. Shell tests are `tests/scripts/*.bats`,
   and build-output tests are `tests/build/*.bats`. The gate runs every
   `.bats` file except those under `tests/build/`.
 
@@ -621,10 +621,10 @@ Each rule is checked in `scripts/check` unless it says otherwise.
   and an allowlist of libc string and formatting functions. An `nm -u` of each
   object against the allowlist checks it, and so does linking the step
   tests against the fakes.
-- No C string literal under `src/org.solibre.*/` begins with `/` (R8).
+- No C string literal under `src/*/org.solibre.*/` begins with `/` (R8).
   This is the opengrep rule `solibre-no-absolute-path-literal`, matching
   `"=~/^\//"`.
-- No file in `src/org.solibre.init/` or `tests/org.solibre.init/fakes/` but
+- No file in `src/commands/org.solibre.init/` or `src/commands/org.solibre.init/tests/fakes/` but
   `sys/blockdev.c` contains `class/block`. `scripts/check-lines.sh
   class-block` checks it.
 - No Makefile line matches R9's regex. `scripts/check-lines.sh r9` checks it, over
@@ -674,3 +674,4 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Init edges, Flows, State and concurrency | `pid1_finish` idles in `pid1_idle`; the banner and finish are followed by the console shells; the early-boot stage alone neither forks nor handles signals. | console-shell R38. |
 | 2026-11-11 | Paths generator | `pathgen` runs as `python -m tools.pathgen` from the repository root. | process-identities: every tool under `tools/` is imported as `tools.<pkg>`, so mutmut's mutant names match the modules the tests import. |
 | 2026-11-11 | Paths generator, Boundary types, Errors, Dependencies, Testing, Boundary rules | The KDL edge (`kdl_input.py`) and `RawNode` move to the shared `tools/kdlnodes/`; `__main__` catches `KdlInputError` beside `PathgenError`, with the same message and status. | process-identities: `identgen` needs the same edge, and a copy fails the audit's `jscpd`. |
+| 2026-12-13 | R11, Repository layout: `src/` and `src/commands/org.solibre.init/manifest.kdl`, Init core: `src/commands/org.solibre.init/core/`, Init edges: `src/commands/org.solibre.init/sys/`, Gates and tests: `scripts/check`, `scripts/audit`, `tests/`, `pyproject.toml` and `.opengrep/solibre.yaml`, Boundary rules | Paths moved by source-layout. | source-layout R14. |

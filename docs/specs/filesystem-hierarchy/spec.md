@@ -26,9 +26,9 @@ Every later Solibre component uses the hierarchy.
 - The edition image, the initramfs, the UKI, the EFI and main partitions,
   and `build/solibre.img`.
 - The early-boot stage and the edition init, both in
-  `src/org.solibre.init/`.
+  `src/commands/org.solibre.init/`.
 - `make run` booting under OVMF, `make run-direct`, and the smoke test.
-- Moving `src/init/` to `src/org.solibre.init/`, and updating the README.
+- Moving `src/init/` to `src/commands/org.solibre.init/`, and updating the README.
 - This spec is the human-readable form of the standard. It lives in
   `docs/specs/filesystem-hierarchy/`, replacing the planned
   `docs/specs/filesystem-hierarchy.md`, which isn't created.
@@ -86,7 +86,7 @@ holds whatever rules are already decided for them):
 - **Early-boot stage:** `/init` in the initramfs.
 - **Edition init:** `/system/current/commands/org.solibre.init/init`,
   which runs as PID 1 after the switch to the main partition. Both it and
-  the early-boot stage are built from `src/org.solibre.init/`.
+  the early-boot stage are built from `src/commands/org.solibre.init/`.
 - **Init message:** a line `init: <text>`. Init writes it to every console
   listed in `/virtual/kernel/class/tty/console/active`, so it appears on the
   serial port and in the window. Before `/virtual/kernel` and
@@ -110,11 +110,12 @@ holds whatever rules are already decided for them):
 
 ### Repository layout
 
-- **R1:** `src/init/` no longer exists. `src/org.solibre.init/` holds the
+- **R1:** `src/init/` no longer exists. `src/commands/org.solibre.init/` holds the
   init's C sources and `manifest.kdl`. That file is a valid KDL v2 document
   whose only content is a comment saying the manifest format is designed
   later.
 - **R2:** Every directory directly under `src/` is named by a bundle id.
+  Now: source-layout R15.
 - **R3:** `config/paths.kdl` declares each path in
   [The tree](#the-tree) exactly once, and no other path. Acceptance: the
   values in the generated `paths.mk` are exactly the tree's paths, with
@@ -122,7 +123,7 @@ holds whatever rules are already decided for them):
   follows the id convention in [Paths files](#paths-files).
 - **R4:** The README calls the OS Solibre. Its targets table lists every
   target in [Make targets](#make-targets), and its layout section
-  describes `src/<bundle-id>/`, `config/paths.kdl` and
+  describes `src/<kind>/<bundle-id>/`, `config/paths.kdl` and
   `docs/specs/filesystem-hierarchy/`.
 
 ### Vendor sources
@@ -145,7 +146,7 @@ holds whatever rules are already decided for them):
   the generator prints the matching message from the error table to
   stderr, exits with status 1 and doesn't update either output.
   `make build` then stops with a non-zero status.
-- **R8:** No C source or header under `src/org.solibre.*/` contains a
+- **R8:** No C source or header under `src/*/org.solibre.*/` contains a
   string literal that begins with `/`. Every hierarchy path the code uses
   comes from `paths.h`.
 - **R9:** The Makefile takes every hierarchy path it uses from `paths.mk`.
@@ -212,17 +213,17 @@ holds whatever rules are already decided for them):
   0755. It also holds the file `system/editions/dev.img`, a byte-for-byte
   copy of `build/obj/editions/dev.img` with mode 0644, and the file
   `library/settings/machine/org.solibre.display/display.kdl`, a
-  byte-for-byte copy of `src/org.solibre.display/display.kdl` with mode
+  byte-for-byte copy of `src/services/org.solibre.display/display.kdl` with mode
   0644, and the file `library/settings/machine/org.solibre.display/startup.kdl`,
-  a byte-for-byte copy of `src/org.solibre.display/startup.kdl` with mode
+  a byte-for-byte copy of `src/services/org.solibre.display/startup.kdl` with mode
   0644. Everything is owned by uid and gid 0.
 - **R19:** `build/solibre.img` is a GPT disk image laid out as in
   [Disk image](#disk-image).
 - **R20:** The inputs of `build/solibre.img` are `build/bzImage`,
   `build/initramfs.cpio`, `build/obj/editions/dev.img`, the systemd-boot
   binary, the x86_64 UKI stub, `loader.conf`, the os-release, the boot
-  command line, `config/paths.kdl`, `src/org.solibre.display/display.kdl`,
-  `src/org.solibre.display/startup.kdl`, the layout in
+  command line, `config/paths.kdl`, `src/services/org.solibre.display/display.kdl`,
+  `src/services/org.solibre.display/startup.kdl`, the layout in
   [Disk image](#disk-image), and the commands that build the UKI and
   assemble `build/solibre.img`, wherever the build keeps them. If none of
   them has changed in content since
@@ -392,7 +393,7 @@ only what the requirements above say.
   - the Linux kernel, `vendor/kernel/org.kernel.linux/src`, unmodified;
   - kernel shims in `src/`, only when needed;
   - libc (musl);
-  - the Solibre system layer, `src/org.solibre.*`;
+  - the Solibre system layer, `src/*/org.solibre.*`;
   - apps and components.
 - **Vendor ground rule:** no `vendor/*/*/src` is ever edited. A dependency
   is adapted only through its build configuration and through shims or
@@ -756,14 +757,15 @@ None.
 | 2026-11-10 | R20, R38 | The systemd-boot binary and the UKI stub are checked by the hash of their content on every build, not by time. | bug-reviewer 3 (build-cache-1): a switch of branch could put an older image layer's files back with an older time and leave a stale boot loader in the disk. |
 | 2026-11-10 | R14, R32, Smoke test, Q1 | R14's entries come from console-shell R17; R32 starts the console shells instead of idling; the Smoke test section and Q1 are replaced by console-shell's. | console-shell R38. |
 | 2026-11-13 | R18 | The main partition gains the folders `library/settings`, `library/settings/machine` and `library/settings/machine/org.solibre.display`, and the file `display.kdl` in the last. | display-core R58, R57 |
-| 2026-11-13 | R20 | `src/org.solibre.display/display.kdl` is an input of `build/solibre.img`. | display-core R58, R57 |
+| 2026-11-13 | R20 | `src/services/org.solibre.display/display.kdl` is an input of `build/solibre.img`. | display-core R58, R57 |
 | 2026-11-13 | R36 | Each of the smoke test's boots runs on its own fresh scratch copy of `build/solibre.img`. | display-core R58, R43: the second smoke boot needs the shipped settings, which a copy the first boot changed doesn't have. |
 | 2026-11-13 | Make targets (`make smoke-test` row) | The row says the target boots fresh scratch copies headless and checks the logs. | display-core R58, R43. |
 | 2026-11-13 | Assumptions (`poweroff`) | The direct boot is the last boot, not the second. | display-core R58, R43: the smoke test gains a second UEFI boot before it. |
 | 2026-11-14 | The container, R11, Assumptions (host) | The image and volumes are given with `$S`, the checkout suffix (empty in the main checkout). | parallel-checkouts R27: each worktree has its own Docker names. |
-| 2026-11-16 | R18 | The main partition also holds the file `library/settings/machine/org.solibre.display/startup.kdl`, a copy of `src/org.solibre.display/startup.kdl`, mode 0644. | scene-workers R57. |
-| 2026-11-16 | R20 | `src/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |
+| 2026-11-16 | R18 | The main partition also holds the file `library/settings/machine/org.solibre.display/startup.kdl`, a copy of `src/services/org.solibre.display/startup.kdl`, mode 0644. | scene-workers R57. |
+| 2026-11-16 | R20 | `src/services/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |
 | 2026-11-15 | Out of scope, Formats, tree, R26 | The settings API leaves Out of scope; the config server stores program-written settings; the tree lists `/virtual/runtime/machine/{bundle}/socket`; R26's roots go to `config`. | config-server R68. |
 | 2026-11-28 | Q1 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
 | 2026-12-05 | R12 | R12's container without added capabilities is replaced: the checkout instance's container holds `CAP_SYS_ADMIN` and `CAP_NET_ADMIN` (two-instances R17), so read "the container" as each make step, which holds Docker's default set (R21); the build still creates no loop device and mounts nothing, the overlays being the sandbox setup's. | two-instances R43. |
 | 2026-12-13 | R38 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Scope, Definitions, R1, R2, R4, R8, R18, R20, The hierarchy standard, Change log | Paths moved by source-layout. | source-layout R14, R15. |

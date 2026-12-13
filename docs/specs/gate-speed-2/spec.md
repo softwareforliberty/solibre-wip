@@ -195,7 +195,7 @@ as approved, for that task to start from.
   another option printed for it, or its filter selection; a change
   `--dump-config` doesn't show, such as a comment, re-lints nothing.
   Acceptance: adding `desktop` to the filter's bundle alternatives, where
-  no source includes a file under `src/org.solibre.desktop/`, re-lints no
+  no source includes a file under `src/services/org.solibre.desktop/`, re-lints no
   source; removing `toolkit` from them re-lints every source whose
   selection held a file whose name holds `/org.solibre.toolkit/`, and no
   other.
@@ -346,3 +346,4 @@ None.
 | 2026-12-10 | R4, R9, R10, R11, R15 | R4, R9, R10 and R11 gain `Now: gate-speed-3 R1.` (heavy bats files run only in a full run); the deferred R15 gains `Now: gate-speed-3 R16.` | gate-speed-3 R26. |
 | 2026-12-13 | R1, R2, R3, R4, R5, R7, R8, R9, R10, R11, R16, R19, Q2 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R12, R15, R17 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
+| 2026-12-13 | R12 | Paths moved by source-layout. | source-layout R14. |

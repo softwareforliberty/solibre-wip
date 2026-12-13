@@ -227,7 +227,7 @@ the result: vibes' commit gate, its check-all and audit, and developers.
 - **R26:** A C++ test program's link names the native libc++ by `-L` and
   `-l`, so the program's key holds its content (R10): the compiler's
   config file alone gives the library and its folder to the link, where
-  no key reads them. Acceptance: `tests/store/test_native_runtime_key.py`.
+  no key reads them. Acceptance: `tools/store/tests/test_native_runtime_key.py`.
 
 ## Interfaces
 
@@ -292,7 +292,7 @@ of the task's tip in the same checkout, with the image the task builds.
   (`scripts/check`'s `sourced_paths` over a sourced file, a sourcing
   file and a file nothing sources); and Q1 to Q3's measurements. The
   logic in Python (`inputs_key`, the `inputs` command, a program's key)
-  has pytest tests in `tests/store/`.
+  has pytest tests in `tools/store/tests/`.
 - Unattended decision: no option forces a full run to analyse or run
   everything. Not chosen: such an option.
 - Unattended decision: the test data stays one set for every program,
@@ -328,3 +328,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-13 | Scope, R25 | The audit's `disk manifest` check prints the output of its second `make build`, which it had discarded, when the disk image is not replaced. | The mutation-scope audit failed it once with no trace, and it could not be reproduced: the output is what the next failure needs. |
 | 2026-12-13 | R26, Assumptions | A C++ test program's link names the native libc++, and the Bash requirements are checked by hand. | The stamps leaving the test data (R12) left libc++ in no program's key, which R10 needs; there are no bats tests. |
+| 2026-12-13 | R26, Assumptions | Paths moved by source-layout. | source-layout R14. |

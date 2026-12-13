@@ -8,7 +8,7 @@ survival") lays down: one uid and gid each for the display core, the scene
 workers and apps, declared once in `config/identities.kdl` and compiled
 into a C header. The edition init can start a program as a given uid and
 gid with no supplementary groups, and stays uid 0 itself. A sandbox helper
-in `src/org.solibre.sandbox/` lets any of our C or C++ processes drop to a
+in `src/commands/org.solibre.sandbox/` lets any of our C or C++ processes drop to a
 fixed seccomp system call allow-list. A `sandbox-check` command proves the
 helper on the booted x86-64 system. The users are the coming GUI tasks
 (`display-core`, `scene-workers`), and the developer through
@@ -22,7 +22,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 - The edition init's spawn edge starting a program as an identity, on a
   terminal or without one; the console shells going through it as uid and
   gid 0.
-- The sandbox helper, `src/org.solibre.sandbox/`, and its `sandbox-check`
+- The sandbox helper, `src/commands/org.solibre.sandbox/`, and its `sandbox-check`
   command in the edition (R17 to R19).
 - `config/kernel.config`, the Makefile, the tests under `tests/`, the smoke
   test, the README, console-shell's Edition layout and gui.md's Open items.
@@ -111,7 +111,7 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 
 ### Sandbox helper
 
-- **R9:** `src/org.solibre.sandbox/sandbox.h` declares the interface in
+- **R9:** `src/commands/org.solibre.sandbox/sandbox.h` declares the interface in
   [Sandbox helper](#sandbox-helper). The helper compiles for x86-64 and
   aarch64; on any other architecture, any file that includes `sandbox.h`
   fails to compile with
@@ -186,11 +186,11 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
   `make_noop_build.bats`, `component_rebuilds.bats` and the audit's
   `no-change build` check cover these steps.
   Now: mutation-scope R36.
-- **R21:** `src/org.solibre.sandbox/manifest.kdl` is a valid KDL v2
+- **R21:** `src/commands/org.solibre.sandbox/manifest.kdl` is a valid KDL v2
   document whose only content is a comment saying the manifest format is
   designed later, copied unchanged into the bundle.
 - **R22:** The README's layout section names `config/identities.kdl` and
-  `src/org.solibre.sandbox/`, and says `sandbox-check` checks the sandbox
+  `src/commands/org.solibre.sandbox/`, and says `sandbox-check` checks the sandbox
   in the booted system.
 - **R23:** console-shell's [Edition layout](../console-shell/spec.md#edition-layout)
   gains this spec's entries, and its [Smoke test](../console-shell/spec.md#smoke-test)
@@ -442,3 +442,4 @@ None.
 | 2026-11-30 | Identities | The `display-sweeper` row says its children end every process of the other four, `desktop` included. | desktop R67 (rebuild-1 project-docs-reviewer 3). |
 | 2026-12-12 | Q1 | Q1 gains `Now: mutation-scope R24.` (the Python gates no longer include mutation testing) | mutation-scope R25 |
 | 2026-12-13 | R20, R23 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-13 | Summary, Scope, R9, R21, R22 | Paths moved by source-layout. | source-layout R14. |

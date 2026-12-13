@@ -7,7 +7,7 @@ else, such as a script"), with a core and its edges where it pays. The
 Bash guide's Architecture section says how boundaries are enforced: by
 layout, names and `scripts/check-lines.sh` rules with breaches in
 `scripts/breaches/`. The Python guide's rules hold for `tools/imagecmp`,
-whose existing import rule (`tests/imagecmp/test_imports.py`) stays.
+whose existing import rule (`tools/imagecmp/tests/test_imports.py`) stays.
 
 ## Approach
 
@@ -211,7 +211,7 @@ None new. The guest lines use Bash 5.3 builtins and toybox's `sleep`,
 
 ## Testing
 
-- **Image tool:** pytest in `tests/imagecmp/` (`Covers: smoke-speed
+- **Image tool:** pytest in `tools/imagecmp/tests/` (`Covers: smoke-speed
   R<n>`). `test_compare.py`: `matches` equals `screen_match(...).matched`
   over the existing cases plus `only`, `regions`, `ignore`, a size
   mismatch and a share just over and under 99.5%. `test_cli.py`: `serve`
@@ -276,3 +276,4 @@ Each is a `scripts/check-lines.sh` rule run by `scripts/check` over
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-13 | Comparer client | A comparer failure returns status 3, not 1; `smoke::differs` takes only 1 as a difference | spec R7, spec-reviewer round 1. |
+| 2026-12-13 | Kind of software, Testing | Paths moved by source-layout. | source-layout R14. |

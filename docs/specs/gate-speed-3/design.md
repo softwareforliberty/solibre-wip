@@ -336,7 +336,7 @@ Alternatives considered:
   `$(CURDIR)/` (or `$$(CURDIR)/`), so a prefix moved outside the root
   can't silently drop out of the key.
 - **Entry points:** the package, run as `python -m tools.inputtrace`, by
-  `MULL_PROGRAM` and its tests only; the tests, in `tests/inputtrace/`, also
+  `MULL_PROGRAM` and its tests only; the tests, in `tools/inputtrace/tests/`, also
   import its modules, as fuzz-memory's design says for fuzzcheck.
   Now: mutation-build-reuse also uses `tools.inputtrace.library`, imported
   by `tools/store/unit_records.py` alone.
@@ -454,12 +454,12 @@ Every test runs in the build image, but `tests/host`. New tests name
 | `full_run_pass.bats` (new) | `clean_tree`; `record` then `found` on a scratch store; another tree not found; an unreadable store not found (R18, R20) |
 | `check_full_run_pass.bats` (new) | the pass is left only when every R18 condition holds: one case per condition broken, and none removed |
 | `audit.bats` | `already_passed` cases (R19, R20); `MULL_PROGRAM` with stand-in recorder and Mull: the digest in the key, a changed digest mutates (R12), `unknown` mutates with R28's line and records nothing (R13), unchanged lines (R14), `mull-runner`'s environment as before (R29); every Makefile `*_NATIVE_PREFIX` under `$(CURDIR)` (R30); with stand-in steps, R35's line last, counting reused programs, `0 of <m>` when none, present when a program fails, absent on an early return |
-| `tests/store/test_trim.py` | a record used 7 hours ago survives a trim over the cap that removes an object used 6.5 hours ago, 30 minutes after the record, and the over-cap line names pass records (R33); a record used 15 days ago goes and one used 13 days ago stays, under the cap and over it, and the expired count in `removed` (R34) |
+| `tools/store/tests/test_trim.py` | a record used 7 hours ago survives a trim over the cap that removes an object used 6.5 hours ago, 30 minutes after the record, and the over-cap line names pass records (R33); a record used 15 days ago goes and one used 13 days ago stays, under the cap and over it, and the expired count in `removed` (R34) |
 | `start_priority.bats` (new) | a served command's niceness is the front's and the body's is 10 more, capped at 19 (`ps -o nice=`); stdout and stderr streamed each to its own stream, stderr never on stdout; statuses, 127 included; the body's status passed through; a TERM to the front ends the body and a served command's whole process group, leaves no process and exits 143; a gone server fails `run` at once; an inherited `START_PRIORITY_DIR` is ignored (R21, R32) |
 | `audit_priority.bats` (new) | `at_start_priority` sets 100, then 10 after a pass and a failure; the body has `SOLIBRE_RUN_WEIGHT=10`; the front's commands don't; `text_area_speed`'s stderr stays out of `RESULTS` (R22, R23, R32) |
 | `instance_steps.bats` | `--weight` on every step of the checkout's container only with `SOLIBRE_RUN_WEIGHT`, and on no shared-container call; a bad value; `instance::run_weight` (R22) |
 | `step_sandbox.bats`, `docker/step-sandbox/sandbox-tests` | a run's first step writes `cpu.weight`, later steps leave it, `weight` sets it, `drop --weight`, refused values, no weight without the option (R22) |
-| `tests/inputtrace/` (pytest, run by the gate's Python tests; new) | small C programs built in the test and traced for real: each of R15's changes changes the digest and a file outside the inputs doesn't; writes excluded; R30's paths, a link into the root and `lstat` of a link; forks, threads and execs followed; each R28 reason, a timed-out run leaving no process; a TERM to the recorder leaving no process, nothing on stdout and status 143; an ASan program with `detect_leaks=0`; each architecture's table against the image's `unistd` headers (R27, R28, R30) |
+| `tools/inputtrace/tests/` (pytest, run by the gate's Python tests; new) | small C programs built in the test and traced for real: each of R15's changes changes the digest and a file outside the inputs doesn't; writes excluded; R30's paths, a link into the root and `lstat` of a link; forks, threads and execs followed; each R28 reason, a timed-out run leaving no process; a TERM to the recorder leaving no process, nothing on stdout and status 143; an ASan program with `detect_leaks=0`; each architecture's table against the image's `unistd` headers (R27, R28, R30) |
 | `check_lines.bats` | each new rule's matches and non-matches |
 | `readme.bats` | R24's sentences, R25's list and terms, R26's `Now:` lines and rows, R36's sentences |
 
@@ -534,7 +534,7 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
   `inputs-entry` finds `tools[./]inputtrace[./]` and `-m
   tools.inputtrace` in the Makefile, `scripts/`, `tools/` and `tests/`
   outside `tools/inputtrace/`, `scripts/audit`, `scripts/check`,
-  `tests/inputtrace/`, `tests/scripts/audit.bats` and
+  `tools/inputtrace/tests/`, `tests/scripts/audit.bats` and
   `tests/scripts/check_lines.bats`. Now: mutation-build-reuse (design,
   Inputs recorder, Boundary rules): it also finds the package form, and its
   one allowance is the line `from tools.inputtrace import library` in
@@ -565,9 +565,10 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
-| 2026-12-10 | Audit, Start priority, Inputs recorder, Testing, Boundary rules | The design now describes the built structure: the folder is the body's last argument and the body a process group; `PTRACE_GET_SYSCALL_INFO` with a shared `syscalls.py`; waits by `waitpid` polling; tests in `tests/inputtrace/`; the `inputs-entry` rule's real exclusions; the Makefile lists `tests/inputtrace/` among the Python tests | architecture-reviewer 1, spec-reviewer 1 |
+| 2026-12-10 | Audit, Start priority, Inputs recorder, Testing, Boundary rules | The design now describes the built structure: the folder is the body's last argument and the body a process group; `PTRACE_GET_SYSCALL_INFO` with a shared `syscalls.py`; waits by `waitpid` polling; tests in `tools/inputtrace/tests/`; the `inputs-entry` rule's real exclusions; the Makefile lists `tools/inputtrace/tests/` among the Python tests | architecture-reviewer 1, spec-reviewer 1 |
 | 2026-12-11 | Instance, Start priority, Testing | The weight goes only to a checkout's container steps, never to the shared container's seed `run` or `drop`s; the Instance interface, overview and Testing row say so | spec D15, architecture-reviewer 1, spec-reviewer 1 |
 | 2026-12-11 | Kind of software, Approach, Audit, Store trim (new), Flows, State and concurrency, Testing, Traceability | The trim expires records after 14 days unused and its size pass skips them, and the over-cap line names them; `mutate_c_programs` appends the reuse count | spec R33 to R36, D16: Q3 missed because the trim evicted the Mull records (`.vibes/gate-speed-3/diagnosis-reuse.md`) |
 | 2026-12-12 | Inputs recorder, Boundary rules | Now: mutation-build-reuse (design, Inputs recorder, Boundary rules): the recorder's library entry point `tools.inputtrace.library` is named in its entry points and in the `inputs-entry` rule, whose one allowance is `tools/store/unit_records.py` | mutation-build-reuse R15 |
 | 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): the `inputs-entry` rule leaves out `scripts/mutation-steps.sh`, which holds the recorder's text, in place of `scripts/audit` | mutation-scope R23 |
 | 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): `scripts/mutation` reaches `start-priority.sh` only through `scripts/audit` (`audit_run`), so the rule that only `scripts/audit` sources it holds | mutation-scope R23 |
+| 2026-12-13 | Inputs recorder (`tools/inputtrace/`), Testing, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |

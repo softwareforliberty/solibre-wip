@@ -121,7 +121,7 @@ Alternatives not chosen:
     --obj <prefix> --header-lists <folder> --root <checkout>
     --every <path>`, the
     changes on stdin; parses the goal's lines and the units' `.d` files,
-    lists the bundles (`src/*/`), normalises every path to the
+    lists the bundles (`src/*/*/`), normalises every path to the
     checkout's relative form, the goal's `<prefix>` becoming
     `build/obj`; prints one changed program a line; exits 2 on a usage
     or input error, with its message on stderr.
@@ -309,9 +309,9 @@ project's already.
 
 ## Testing
 
-- **Scope core:** pytest in `tests/mutationscope/`, which joins the
+- **Scope core:** pytest in `tools/mutationscope/tests/`, which joins the
   Makefile's Python test folders (`_test`) and `pyproject.toml`'s, as
-  `tests/inputtrace/` did; plain values, one
+  `tools/inputtrace/tests/` did; plain values, one
   test per rule of R2 to R5 and each acceptance in the spec (the
   `paths.h` and `tools/imagecmp/` ones with the goal's lines for those
   generators). The cli: parsing of the NUL pairs, `.d` files with
@@ -411,9 +411,10 @@ Each is a `scripts/check-lines.sh` rule run by `scripts/check`'s
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-12 | Removed: Python mutation testing, Traceability | Lists what R24 removes: the check and its code, mutmut's config and their tests; the package and step kind stay unused | The user's explicit decision (spec R24) |
-| 2026-12-12 | Boundary rules | `scope-entry` leaves out the tool's own tests (`tests/mutationscope/`) as well as the tool, as `fuzz-entry` does for its tests, so they may import its modules | Batch 1: the cli tests call `tools.mutationscope.cli` directly, since subprocess tests escape mutmut |
+| 2026-12-12 | Boundary rules | `scope-entry` leaves out the tool's own tests (`tools/mutationscope/tests/`) as well as the tool, as `fuzz-entry` does for its tests, so they may import its modules | Batch 1: the cli tests call `tools.mutationscope.cli` directly, since subprocess tests escape mutmut |
 | 2026-12-12 | Removed: the shell coverage check, Traceability | Lists what R26 removes and what stays | The user's explicit decision (spec R26) |
 | 2026-12-12 | Removed: Python mutation testing, Removed: the shell coverage check, The image change | kcov, the `coverage` step kind and folder, and the editorconfig section go; mutmut's package (by its `# via` closure, offline) and step kind go in the same late image change; the kcov libraries' layer stays to keep the apt layers cached | The user's decision to remove kcov now, accepting one image rebuild |
 | 2026-12-12 | Removed sections, Moved to a later task | The image change, step kinds, `coverage/` folder, kcov test and comments leave this task; what was found about them is kept for the later task | The user's decision to move the dev image change out (spec Scope) |
 | 2026-12-12 | Bats scope, Testing, Traceability, Boundary rules | New `scripts/change-scope.sh` holds the base, the branch changes (moved from the audit), R28's infrastructure rule and R29's table; `scripts/check`'s `select_bats` and `sandbox` check use it | Spec R28 to R35 (follow-up 10 folded in) |
 | 2026-12-13 | Removed: the bats tests, Testing, Traceability, Boundary rules | Bats scope and `change-scope.sh` are dropped; every bats file outside `docker/` and what runs them go; two line rules become gate checks | The user's decision to remove every bats test (spec R36 to R40) |
+| 2026-12-13 | Scope tool (`tools/mutationscope/`), Testing, Change log | Paths moved by source-layout. | source-layout R14. |

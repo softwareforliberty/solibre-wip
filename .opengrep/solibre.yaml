@@ -10,7 +10,9 @@ rules:
       - cpp
     paths:
       include:
-        - src/org.solibre.*/
+        - src/*/org.solibre.*/
+      exclude:
+        - src/*/org.solibre.*/tests/
     patterns:
       - pattern-regex: '"/[^"]*"'
       # The one alias R18 accepts for the sysfs root.

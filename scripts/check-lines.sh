@@ -688,10 +688,9 @@ rule_allowed() {
     # store's corpora module and its test for -merge=1.
     fuzz-run)
       case "$2" in
-        tools/fuzzcheck/* | */tools/fuzzcheck/* | tests/fuzzcheck/* | \
-          */tests/fuzzcheck/*) printf '.' ;;
+        tools/fuzzcheck/* | */tools/fuzzcheck/*) printf '.' ;;
         tools/store/corpora.py | */tools/store/corpora.py | \
-          tests/store/test_corpora.py | */tests/store/test_corpora.py)
+          tools/store/tests/test_corpora.py | */tools/store/tests/test_corpora.py)
           printf '%s|-merge=1' "${COMMENT_LINE}"
           ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
@@ -749,8 +748,7 @@ rule_allowed() {
     # Every line of the runner and its tests, and a comment elsewhere.
     fuzz-entry)
       case "$2" in
-        tools/fuzzcheck/* | */tools/fuzzcheck/* | tests/fuzzcheck/* | \
-          */tests/fuzzcheck/*) printf '.' ;;
+        tools/fuzzcheck/* | */tools/fuzzcheck/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
@@ -800,8 +798,7 @@ rule_allowed() {
     # Every line of the scope tool and its tests, and a comment elsewhere.
     scope-entry)
       case "$2" in
-        tools/mutationscope/* | */tools/mutationscope/* | \
-          tests/mutationscope/* | */tests/mutationscope/*) printf '.' ;;
+        tools/mutationscope/* | */tools/mutationscope/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
@@ -809,8 +806,7 @@ rule_allowed() {
     mutation-describe-entry)
       case "$2" in
         scripts/audit | */scripts/audit | tools/mutationscope/* | \
-          */tools/mutationscope/* | tests/mutationscope/* | \
-          */tests/mutationscope/*) printf '.' ;;
+          */tools/mutationscope/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
@@ -950,8 +946,7 @@ app_denied() {
     */org.solibre.system-settings/*)
       denied+='|"(core|sys)/[^"/]*"'
       ;;
-    */org.solibre.files/* | tests/org.solibre.desktop/render/* | \
-      */tests/org.solibre.desktop/render/*) ;;
+    */org.solibre.files/* | */org.solibre.desktop/tests/render/*) ;;
     *) denied+='|"([^"]*/)?files_(window|main)\.h"' ;;
   esac
   printf 'include[[:space:]]+(%s)' "${denied}"

@@ -134,12 +134,12 @@ Alternatives considered, each an unattended decision:
     difference, a missing or unparsable record giving the `no release
     record` line. Nothing else names the record's file.
 
-### Our side of the bundles: `src/org.libc.musl/`, `src/org.gnu.bash/`, `src/net.landley.toybox/`
+### Our side of the bundles: `src/libraries/org.libc.musl/`, `src/commands/org.gnu.bash/`, `src/commands/net.landley.toybox/`
 
 - **Job:** R11, R19, R21, R22, R24.
 - **Interface:**
   - Each holds `manifest.kdl` (R19).
-  - `src/org.libc.musl/build.mk` and `src/org.gnu.bash/build.mk`: make
+  - `src/libraries/org.libc.musl/build.mk` and `src/commands/org.gnu.bash/build.mk`: make
     fragments that set only that component's variables: musl's configure
     arguments and ABI major (`1`); Bash's configure arguments
     (`--without-bash-malloc`, `--disable-nls`, cross mode on both
@@ -147,10 +147,10 @@ Alternatives considered, each an unattended decision:
     `confstr`), and `CPPFLAGS` (`DEFAULT_PATH_VALUE`,
     `STANDARD_UTILS_PATH`, the bundled termcap's file macro), built from
     `paths.mk` and the bundle constants. They hold no rule.
-  - `src/org.gnu.bash/profile` (R21), with a `# shellcheck shell=bash`
-    line, and `src/org.gnu.bash/termcap`
+  - `src/commands/org.gnu.bash/profile` (R21), with a `# shellcheck shell=bash`
+    line, and `src/commands/org.gnu.bash/termcap`
     ([Terminal description](spec.md#terminal-description)).
-  - `src/net.landley.toybox/config`: the `CONFIG_*=y` lines of R11 and
+  - `src/commands/net.landley.toybox/config`: the `CONFIG_*=y` lines of R11 and
     toybox's global options, with a comment per
     [Disabled applets](spec.md#disabled-applets) row.
 
@@ -335,7 +335,7 @@ Alternatives considered, each an unattended decision:
   - `session_finish` keeps old R32's power-off path (R26) and otherwise
     calls the two in turn.
 
-### Fake edges: `tests/org.solibre.init/fakes/`
+### Fake edges: `src/commands/org.solibre.init/tests/fakes/`
 
 - **Job:** every new `sys/` function, with the real signature, scripted
   and recorded in `fake.events`.
@@ -399,11 +399,11 @@ Alternatives considered, each an unattended decision:
     `build/obj/toybox-applets` out), `fetch`
     (`curl`, `gpg`, `sha256sum`, `tar`) and `pid1-only` (a call of `kill`
     or `reboot`).
-  - `scripts/check`: `src/org.gnu.bash/profile` joins the shell files;
-    `src/*/build.mk` joins R9's files; a `fetch` check over
+  - `scripts/check`: `src/commands/org.gnu.bash/profile` joins the shell files;
+    `src/*/*/build.mk` joins R9's files; a `fetch` check over
     `vendor/*/*/get.sh` and a `pid1-only` check over `sys/process.c`,
     `sys/events.c` and `sys/console.c`; the `# No guide` lines add `*.asc`,
-    `src/net.landley.toybox/config` and `src/org.gnu.bash/termcap`, as the
+    `src/commands/net.landley.toybox/config` and `src/commands/org.gnu.bash/termcap`, as the
     audit's do.
   - `scripts/audit`: `vendor_volumes` prints the read-only mounts;
     `build outputs` uses them; after `build`, `check 'vendor sources
@@ -411,7 +411,7 @@ Alternatives considered, each an unattended decision:
     container with them, and `check 'no-change build'` runs `make build`
     and fails when `check-lines.sh build-steps` matches its output.
   - `gcovr.cfg` adds `sys/process.c`, `sys/events.c` and `sys/console.c`.
-  - `pyproject.toml` adds `tests/vendortree` to pytest's `testpaths`,
+  - `pyproject.toml` adds `tools/vendortree/tests` to pytest's `testpaths`,
     `tests` to its `pythonpath` (for `import_rule`) and
     `--import-mode=importlib` to its `addopts`, so the two folders'
     same-named `test_imports.py` don't clash, `tests` to mypy's `mypy_path`
@@ -419,8 +419,8 @@ Alternatives considered, each an unattended decision:
     `tools/vendortree` to coverage's `source`; mutmut (`tools/`) and
     vulture (`tools`, `tests`) already cover it. The Makefile's test rule
     runs pytest over both test folders.
-  - `tests/import_rule.py`: pathgen's `imported_names` and `is_import_of`
-    moved out of `tests/pathgen/test_imports.py`, with `imported_names`
+  - `tests/support/import_rule.py`: pathgen's `imported_names` and `is_import_of`
+    moved out of `tools/pathgen/tests/test_imports.py`, with `imported_names`
     taking the package name for relative imports; both packages'
     `test_imports.py` import it and declare only their core modules and
     forbidden names.
@@ -584,8 +584,8 @@ The builder edits them in the commits that implement each part:
     doesn't hang up a pty, `TIOCVHANGUP` and `vhangup` need
     `CAP_SYS_TTY_CONFIG`, which Mull's container drops, and a closed
     master's slave node is gone.
-  - Python: `tests/vendortree/` under pytest and coverage, as
-    `tests/pathgen/` is: `test_record.py` for the format, parsing and
+  - Python: `tools/vendortree/tests/` under pytest and coverage, as
+    `tools/pathgen/tests/` is: `test_record.py` for the format, parsing and
     `compare` (each difference kind, order, remedies, a missing record),
     `test_main.py` for `record`, `has-record` and `check` on fixture trees
     (trees given out of path order printing in path order), and
@@ -604,7 +604,7 @@ The builder edits them in the commits that implement each part:
     reinstalling identical files runs no `mkfs.erofs`);
     `terminal_description.bats` (R21's profile, and the termcap against
     `infocmp -C`); `check_lines.bats` for the two rules and the audit's
-    volume prefix. The manifest test covers every `src/*/manifest.kdl`.
+    volume prefix. The manifest test covers every `src/*/*/manifest.kdl`.
 - **Audit:** `make build` with the volumes read-only (R8);
   `vendor sources pristine`; `no-change build`; `tests/build/` with the
   vendor volumes: `edition_image.bats` (R12 with `readelf`, R17's listing
@@ -677,7 +677,7 @@ The builder edits them in the commits that implement each part:
 | R4 | Fetching, Gates and tests (`fetch_release.bats`) |
 | R5 | Fetching, Gates and tests (`fetch` rule) |
 | R6 | Fetching |
-| R7 | Release record, Gates and tests (audit, `tests/vendortree/`) |
+| R7 | Release record, Gates and tests (audit, `tools/vendortree/tests/`) |
 | R8 | Build, Gates and tests (audit build) |
 | R9 | Build, Our side of the bundles |
 | R10 | Build, Our side of the bundles, Smoke test |
@@ -725,19 +725,19 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 
 - The old design's rules stand: core includes only C standard and core
   headers; the steps' `nm -u` allowlist, `STEP_LIBC_FNS`, doesn't grow;
-  no string literal under `src/org.solibre.*/` begins with `/`; the
-  `class/block`, R9 (now over `src/*/build.mk` too) and R12 rules.
+  no string literal under `src/*/org.solibre.*/` begins with `/`; the
+  `class/block`, R9 (now over `src/*/*/build.mk` too) and R12 rules.
 - `sys/process.c`, `sys/events.c` and `sys/console.c` call none of `kill`,
   `reboot` and `klogctl`; only `pid1.c` does, so the native tests can't
   signal, stop or quiet the host: `check-lines.sh pid1-only` over the three
   files.
 - `vendortree.record` imports neither `vendortree.__main__` nor `os`,
-  `sys`, `io` or `pathlib`: `tests/vendortree/test_imports.py`, using the
-  shared `tests/import_rule.py` with the package name `vendortree`.
+  `sys`, `io` or `pathlib`: `tools/vendortree/tests/test_imports.py`, using the
+  shared `tests/support/import_rule.py` with the package name `vendortree`.
 - No `get.sh` downloads, verifies or extracts: `check-lines.sh fetch` over
   `vendor/*/*/get.sh` (R5).
 - The make fragments set variables only: a `check_lines.bats` case finds
-  no rule or recipe line in `src/*/build.mk`.
+  no rule or recipe line in `src/*/*/build.mk`.
 - The audit's volume prefix equals the Makefile's `VOLPFX`: a
   `check_lines.bats` case.
 - No build step writes under `vendor/*/*/src` (R8): every container run
@@ -762,12 +762,13 @@ Each rule is checked in `scripts/check` unless it says otherwise.
 | 2026-11-10 | Init edges, Gates and tests | `console_open_from` takes the active file and devices folder, `console_open_active` passing the compiled-in ones; `struct console` keeps each fd's device path (`paths[]`, replacing `source[]`) and the `EIO` reopen goes through it, so `sys/test_console.c` builds its consoles on pseudo-terminal slaves and covers the whole of `console.c`. | architecture-reviewer 1 (design-3), spec-reviewer 1 and 2 (spec-5) |
 | 2026-11-10 | Gates and tests, Boundary rules | `sys/console.c` joins the `pid1-only` check and its rule and `gcovr.cfg`; `sys/test_console` links `sys/files.c`; the audit's Q3 bars are gcovr's and Mull's over the six new C test programs. | architecture-reviewer 2 (design-3), spec-reviewer 1 (spec-5) |
 | 2026-11-10 | Release record | `vendortree check` sorts its trees by path bytes, giving the Pristine check's path order; R3's readable record is traced to the Release record. | architecture-reviewer 3 and 4 (design-3) |
-| 2026-11-10 | Gates and tests | `tests/vendortree/test_cli.py` is `test_main.py`, because mypy rejects two modules named `test_cli`; `--import-mode=importlib` stays. mypy rejects the two `test_imports.py` too, so `pyproject.toml` gives mypy `tests` on its path and `explicit_package_bases`. | spike; rebuild |
+| 2026-11-10 | Gates and tests | `tools/vendortree/tests/test_cli.py` is `test_main.py`, because mypy rejects two modules named `test_cli`; `--import-mode=importlib` stays. mypy rejects the two `test_imports.py` too, so `pyproject.toml` gives mypy `tests` on its path and `explicit_package_bases`. | spike; rebuild |
 | 2026-11-10 | Gates and tests | `sys/test_console.c` gets R41's `EIO` from a pty whose master is closed and reopens through a second, live pty named in `paths[]`, instead of a session leader's exit, which doesn't hang up a pty; its active file names `pts/<n>` relative to `/dev`. | spec-reviewer 2, architecture-reviewer 1 (spike-2); spike Fix 1, proofs (a) and (b) |
 | 2026-11-10 | Init edges, Gates and tests | `CONSOLE_PATH_BYTES` (128) bounds `paths[]`; `test_console.c` covers every line of `console.c` but three named ones, not the whole. | spec-reviewer 10 (spike-2) |
 | 2026-11-10 | Init edges | `names` skips a word of `CONSOLE_NAME_BYTES` or more, as R27 now says. | spec-reviewer 11 (spike-2) |
 | 2026-11-10 | Init edges, Gates and tests | `console_open_from` opens only the kept names, not a skipped word (the spike opened one); `test_console.c` covers a skipped word of 32 bytes or more among the first 8. | spec-reviewer 1 and 2 (spec-6) |
 | 2026-11-10 | Smoke test | `session_*` becomes `session::*` (the Bash guide's library prefix); `session::open` takes the guest's pid; `session::drain` is the one place that ends the reader and captures the output (`step_poweroff` used the globals itself); `session::await` also stops by the clock; `SESSION_POLL`, `JOB_SETTLE` and `QUICK_TIMEOUT` can be set so the tests need not wait; `sys/test_process.c` spawns its own binary, not `/bin/sh`. | architecture-reviewer 1, bug-reviewer 2, performance-reviewer 1-3, style-reviewer 6, spec-reviewer 3 (rebuild-1) |
-| 2026-11-10 | Gates and tests | `src/org.gnu.bash/profile` stays on the gate's `# No guide` lines: the commit hook maps a file to a guide by extension or `#!`, and the profile has neither. The Bash guide still holds it, since `shell_files` adds it to shfmt and shellcheck (R21, Q5). | architecture-reviewer 2, spec-reviewer 2 (rebuild-1) |
+| 2026-11-10 | Gates and tests | `src/commands/org.gnu.bash/profile` stays on the gate's `# No guide` lines: the commit hook maps a file to a guide by extension or `#!`, and the profile has neither. The Bash guide still holds it, since `shell_files` adds it to shfmt and shellcheck (R21, Q5). | architecture-reviewer 2, spec-reviewer 2 (rebuild-1) |
 | 2026-11-10 | Testing | The R28 terminal-taking clause and Q2's 3 seconds are recorded as untested by the gate, with the reason. `test_process.c` waits for children with `waitid` and `WNOWAIT` before `process_reap`, and checks its timer fired. | spec-reviewer 4, 5, test-reviewer 5, 9 (rebuild-1) |
 | 2026-11-11 | Release record | `vendortree` runs as `$PYTHON -m tools.vendortree` from the repository root, not with `PYTHONPATH=<repo>/tools`. | process-identities: every tool under `tools/` is imported as `tools.<pkg>`, so mutmut's mutant names match the modules the tests import. |
+| 2026-12-13 | Our side of the bundles: `src/libraries/org.libc.musl/`, `src/commands/org.gnu.bash/`, `src/commands/net.landley.toybox/`, Fake edges: `src/commands/org.solibre.init/tests/fakes/`, Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, `tests/`, Testing, Traceability, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |

@@ -19,7 +19,7 @@ readonly MULL_CC='clang-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g -grecor
 readonly MULL_CXX='clang++-18 -fpass-plugin=/usr/lib/mull-ir-frontend-18 -g -grecord-command-line'
 
 # The equivalent mutants the C tests can't kill (R28), as a step sees it.
-readonly EQUIVALENT_MUTANTS="/os/tests/org.solibre.init/equivalent-mutants.txt"
+readonly EQUIVALENT_MUTANTS="/os/src/commands/org.solibre.init/tests/equivalent-mutants.txt"
 
 # Mull's timeout for one test run, set well above the slowest program's run so
 # a timeout never decides a mutant (R29).

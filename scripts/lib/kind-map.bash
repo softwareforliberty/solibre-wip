@@ -21,7 +21,7 @@ mapfile -t _KIND_MAP_LINES <"${_KIND_MAP_FILE}"
 
 #######################################
 # Print the source folder of a bundle, or fail when the map lacks its id.
-# Until the bundles move under their kinds, the folder is src/<id>.
+# The folder is src/<kind>/<id>.
 # Arguments:
 #   The bundle id.
 # Outputs:
@@ -34,7 +34,7 @@ kind_map::folder() {
   local id="$1" line
   for line in "${_KIND_MAP_LINES[@]}"; do
     if [[ "${line##*/}" == "${id}" ]]; then
-      printf 'src/%s\n' "${id}"
+      printf 'src/%s\n' "${line}"
       return 0
     fi
   done

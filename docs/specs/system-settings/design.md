@@ -18,10 +18,10 @@ extends:
 - **Build tooling and tests:** the Makefile, protogen's schemas, the
   gates, the audit and the smoke test.
 
-`<D>` is `src/org.solibre.display`; `<C>` and `<W>` are its
-`display-core/` and `display-worker/`; `<K>` is `src/org.solibre.toolkit`;
-`<SS>` is `src/org.solibre.system-settings`; `<CF>` is
-`src/org.solibre.config`.
+`<D>` is `src/services/org.solibre.display`; `<C>` and `<W>` are its
+`display-core/` and `display-worker/`; `<K>` is `src/libraries/org.solibre.toolkit`;
+`<SS>` is `src/applications/org.solibre.system-settings`; `<CF>` is
+`src/services/org.solibre.config`.
 
 ## Approach
 
@@ -451,7 +451,7 @@ and seen to fail on a planted breach, before the code it covers.
 
 - **Only the core's edge names the config library**
   (`display-config-include`, new): over `<D>/` and
-  `tests/org.solibre.display/`, a quoted `config.h` include only in
+  `src/services/org.solibre.display/tests/`, a quoted `config.h` include only in
   `display-core/sys/stored_variant.cc` and
   `display-core/sys/test_stored_variant.cc`, and `sys/internal.h` only in
   the test, the one client outside `<CF>` given the library's socket-path
@@ -490,3 +490,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-13 | Toolkit | `Application::SetVariant` makes the theme-right check, giving `kNotPermitted`, and sets the variant `CurrentVariant()` gives; `DesktopPort::SetVariant` only queues the message | review round 1: architecture-reviewer 2, bug-reviewer 1: the display never sends the asker a `variant` |
 | 2026-12-10 | Scene worker core | The worker keeps the variant its app was last told or asked for; a switch resolves its knob beside its track, and `Animator` gains `ShownPlace` | build batch 3: the design left how the knob moves and what R8 compares open |
 | 2026-12-10 | Toolkit | `NodeState::Flip` keeps a switch's state and serial, `Dispatch` tells the node only a changed state, `Environment` gains `theme`, and `ToolkitCore::Turn` skips each flip a later one of the node follows | build batch 4: the design left where R14's comparison and R32's skipping live open |
+| 2026-12-13 | Kind of software, Boundary rules | Paths moved by source-layout. | source-layout R14. |

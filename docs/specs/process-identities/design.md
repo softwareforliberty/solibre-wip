@@ -129,7 +129,7 @@ Alternatives considered, each an unattended decision:
   - `pyproject.toml`: pytest's `pythonpath` and mypy's `mypy_path` name `.`
     where they named `tools`. mutmut keeps `source_paths = ["tools/"]` and
     gains `also_copy` for the files the tests read (`config/` and
-    `src/org.solibre.init/`) and `pytest_add_cli_args = ["-m",
+    `src/commands/org.solibre.init/`) and `pytest_add_cli_args = ["-m",
     "not subprocess"]`: a test that runs a tool with `python -m`, which
     mutmut's copy can't drive, carries the registered `subprocess` marker
     and still runs in the gate.
@@ -165,7 +165,7 @@ Alternatives considered, each an unattended decision:
     needs no localising step.
   - **Consumer interface:** a program using the helper, `sandbox-check`
     now and the display core and scene workers later, compiles with
-    `-Isrc/org.solibre.sandbox`, includes `"sandbox.h"`, the only header
+    `-Isrc/commands/org.solibre.sandbox`, includes `"sandbox.h"`, the only header
     at the bundle's top level, and links `$(OBJ)/sandbox/libsandbox.a`;
     `SANDBOX_INCLUDE` and `SANDBOX_LIB` name the two.
   - **`sandbox-check`:** a stamp rule on `sandbox-check.o`, `sys/check.o`
@@ -174,8 +174,8 @@ Alternatives considered, each an unattended decision:
     bundle file follows the stamp. `sys/check.o` isn't archived.
   - **Tests:** a test program's kind may be `sandbox-core` or
     `sandbox-sys`, mapping `sandbox-<k>/test_<name>` to
-    `tests/org.solibre.sandbox/<k>/test_<name>.c`, and to the subject
-    `src/org.solibre.sandbox/<k>/<name>.c` for Mull. A core test links
+    `src/commands/org.solibre.sandbox/tests/<k>/test_<name>.c`, and to the subject
+    `src/commands/org.solibre.sandbox/<k>/<name>.c` for Mull. A core test links
     with the helper's core alone; a sys test with the core and
     `sys/<name>.c`. `SANDBOX_HEADERS`, the bundle's and its tests'
     headers, is a list of its own, not part of `INIT_HEADERS`; through
@@ -183,7 +183,7 @@ Alternatives considered, each an unattended decision:
     `test_deps` only `SANDBOX_HEADERS` and `tests/support/*.h`, so a
     sandbox header recompiles no init test and an init header no sandbox
     test. The init's test objects depend on `tests/support/*.h` too.
-    `_test` runs pytest over `tests/identgen` and `tests/kdlnodes` too.
+    `_test` runs pytest over `tools/identgen/tests` and `tools/kdlnodes/tests` too.
   - `_sandbox-imports` runs `scripts/check-sandbox-imports.sh`, which calls
     `scripts/check-step-imports.sh` on the helper's core and edge objects
     and lists the library's global symbols ([Boundary rules](#boundary-rules)).
@@ -212,7 +212,7 @@ Alternatives considered, each an unattended decision:
   `spawn <device> <program> <argv…> | <envp…> <folder> <umask> uid=<u>
   gid=<g> terminal|service`.
 
-### Sandbox helper: `src/org.solibre.sandbox/`
+### Sandbox helper: `src/commands/org.solibre.sandbox/`
 
 - **Job:** R9 to R15, R21.
 - **Depends on:** the C library and the kernel's UAPI headers
@@ -249,7 +249,7 @@ Alternatives considered, each an unattended decision:
     errno (R12, R13). R14's narrowing and inheritance are the kernel's.
   - `manifest.kdl`: R21's comment.
 
-### Sandbox check: `src/org.solibre.sandbox/sandbox-check.c`
+### Sandbox check: `src/commands/org.solibre.sandbox/sandbox-check.c`
 
 - **Job:** R17, R18.
 - **Depends on:** `sandbox.h`, the C library and its threads.
@@ -295,12 +295,12 @@ Alternatives considered, each an unattended decision:
     host, whose `grep` has no lookahead) and `sys-include` (a `#include "`
     whose name holds `sys/`).
   - `scripts/check`: `INIT_FLAGS` makes `_headers`; the existing `core
-    includes` check narrows to `src/org.solibre.init/core/*`, as the sandbox
+    includes` check narrows to `src/commands/org.solibre.init/core/*`, as the sandbox
     core includes Linux headers by design; checks for `_sandbox-imports`, `arch-test` over `core/filter.c`, `core/filter.h`,
     `sys/sandbox.c`, `sys/check.c` and `sys/check.h`, `nested-include` over the bundle's files, and
     `sys-include` over its `core/`.
   - `gcovr.cfg` adds `core/filter.c`, `sys/sandbox.c` and `sys/check.c`;
-    `pyproject.toml` adds `tests/identgen` and `tests/kdlnodes` to
+    `pyproject.toml` adds `tools/identgen/tests` and `tools/kdlnodes/tests` to
     `testpaths` and `tools/identgen` and `tools/kdlnodes` to coverage's
     `source`.
 
@@ -377,25 +377,25 @@ Alternatives considered, each an unattended decision:
 ## Testing
 
 - **Shared test support:** `tests/support/check.h`, moved from
-  `tests/org.solibre.init/`, and `tests/support/self.h`, which both
+  `src/commands/org.solibre.init/tests/`, and `tests/support/self.h`, which both
   bundles' tests include by relative path.
 - **Gate:**
-  - Python, under pytest and coverage as `tests/pathgen/` is, and mutmut
+  - Python, under pytest and coverage as `tools/pathgen/tests/` is, and mutmut
     through the [Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers):
-    `tests/identgen/`: `test_identities.py` (each table row, first
+    `tools/identgen/tests/`: `test_identities.py` (each table row, first
     offender and first row, the header's text, fed `RawNode`s);
     `test_main.py` (success, an error writing nothing, invalid KDL, usage);
     `test_config.py` (R1 against the real file); `test_imports.py` (the
-    import rule). `tests/kdlnodes/`: `test_parse.py`, pathgen's
+    import rule). `tools/kdlnodes/tests/`: `test_parse.py`, pathgen's
     `test_kdl_input.py` moved, and `test_imports.py`. pathgen's other
     tests stand, importing `RawNode` from `kdlnodes.nodes`.
-  - `tests/org.solibre.sandbox/core/test_filter.c`, with `bpf_run.h`, a
+  - `src/commands/org.solibre.sandbox/tests/core/test_filter.c`, with `bpf_run.h`, a
     test-side interpreter of the three opcodes the core emits that fails
     on any other: every R12 rejection with nothing written, the edges (0
     and 4095, 512 and 513 rules, count 0), and, for both audit
     architectures, the native arch with an allowed, an errno and an
     unlisted number, another arch, and an x32 number.
-  - `tests/org.solibre.sandbox/sys/test_sandbox.c`, native, one forked child
+  - `src/commands/org.solibre.sandbox/tests/sys/test_sandbox.c`, native, one forked child
     per case (an errno case uses `getgid`, not `getppid`: LeakSanitizer's
     exit-time tracer calls `getppid` and hangs on a failure): R10's three outcomes, from a second thread too; R11 under
     `#if defined(__x86_64__)` in the test; R12 in the parent, with
@@ -406,7 +406,7 @@ Alternatives considered, each an unattended decision:
     across `fork` and `execve` of the test itself). The children that must
     keep their coverage counters enter with every number below
     `SANDBOX_MAX_RULES` allowed and `exit` normally.
-  - `tests/org.solibre.sandbox/sys/test_check.c`, native, `check_run`
+  - `src/commands/org.solibre.sandbox/tests/sys/test_check.c`, native, `check_run`
     over cases of its own writing to a temporary stream (R18): a passing
     exit and a passing `SIGSYS` give `ok` lines and 0; a case expected to
     exit 0 that exits 3, one expected to be killed that exits 0, and one
@@ -495,7 +495,7 @@ Each is checked in `scripts/check` unless it says otherwise.
 
 - The console-shell rules stand: the init core's includes, the step
   allowlist `STEP_LIBC_FNS` (unchanged), no string literal under
-  `src/org.solibre.*/` beginning with `/` (now covering the sandbox
+  `src/*/org.solibre.*/` beginning with `/` (now covering the sandbox
   bundle), `pid1-only` over `sys/process.c`.
 - `core/filter.o` calls nothing but `memset`, `memcpy` and
   `__stack_chk_fail`, and `sys/sandbox.o` nothing but `core/filter.o`,
@@ -507,15 +507,15 @@ Each is checked in `scripts/check` unless it says otherwise.
   `check-lines.sh arch-test` over `core/filter.c`, `core/filter.h` and
   `sys/sandbox.c`.
 - The sandbox bundle includes only system headers and its own:
-  `check-lines.sh nested-include` over `src/org.solibre.sandbox/` and its
+  `check-lines.sh nested-include` over `src/commands/org.solibre.sandbox/` and its
   subfolders. Its core includes no edge header: `check-lines.sh
-  sys-include` over `src/org.solibre.sandbox/core/`.
+  sys-include` over `src/commands/org.solibre.sandbox/core/`.
 - `identgen.identities` and `kdlnodes.nodes` import neither
   `kdlnodes.parse`, a `__main__`, `ckdl`, `os`, `sys`, `io` nor
   `pathlib`; `pathgen`'s rule names `kdlnodes.parse` where it named
   `pathgen.kdl_input`; and only `kdlnodes.parse` imports `ckdl`:
-  `tests/identgen/test_imports.py`, `tests/kdlnodes/test_imports.py` and
-  `tests/pathgen/test_imports.py`, using `tests/import_rule.py`, with the
+  `tools/identgen/tests/test_imports.py`, `tools/kdlnodes/tests/test_imports.py` and
+  `tools/pathgen/tests/test_imports.py`, using `tests/support/import_rule.py`, with the
   full `tools.` names of the [Python import root](#python-import-root-pyprojecttoml-and-the-tools-callers).
 - Only `core/filter.o` and `sys/sandbox.o` are archived into
   `libsandbox.a`; `sys/check.o` links into `sandbox-check` alone, so
@@ -537,5 +537,6 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-11 | Sandbox check | `check_run`'s child `_exit`s 1 when a case function returns. | spike-2 spec-reviewer 4: the design said 0, which would pass such a case. |
 | 2026-11-11 | Python import root, Boundary rules | The import-rule tests pass `tools.<pkg>` to `imported_names`, forbid `tools.kdlnodes.parse` and `tools.<pkg>.__main__`, and each finder self-test catches a `from tools.kdlnodes import parse` and a relative import. | design-4 architecture-reviewer 1: with bare names the rules match nothing under the new import root. |
 | 2026-11-11 | Documents | Console-shell's and filesystem-hierarchy's designs get the `$PYTHON -m tools.<pkg>` invocations, with change log rows. | design-4 architecture-reviewer 2: their documented commands would no longer run. |
-| 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |
+| 2026-11-11 | Python import root | mutmut's `also_copy` names the folder `src/commands/org.solibre.init/` for the manifest, not the file. | 1.3: mutmut 3 fails copying a file whose folder it hasn't made. |
 | 2026-11-11 | Sandbox helper | `sandbox.h` marks `sandbox_enter` `warn_unused_result` through `SANDBOX_MUST_USE`. | rebuild-2 spec-reviewer 1 (security-reviewer 1). |
+| 2026-12-13 | Python import root: `pyproject.toml` and the tools' callers, Build: the Makefile, Sandbox helper: `src/commands/org.solibre.sandbox/`, Sandbox check: `src/commands/org.solibre.sandbox/sandbox-check.c`, Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, `tests/`, Testing, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |

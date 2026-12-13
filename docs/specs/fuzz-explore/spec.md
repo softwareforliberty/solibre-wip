@@ -72,10 +72,10 @@ fuzz check, build key, pass key, explored and replayed are fuzz-memory's
   harness with a pass record this ISO week:
   - an image or toolchain change that changes no checkout file replays
     every harness (Q1);
-  - an edit to `src/org.solibre.display/shared/transport.h`, a comment
+  - an edit to `src/services/org.solibre.display/shared/transport.h`, a comment
     included, explores every harness whose header lists name it, and no
     other;
-  - an edit to `tests/org.solibre.toolkit/fuzz/fuzz_icon.cc` explores
+  - an edit to `src/libraries/org.solibre.toolkit/tests/fuzz/fuzz_icon.cc` explores
     `fuzz_icon` alone;
   - adding a unit to a harness's source list in the `Makefile` explores
     that harness;
@@ -189,3 +189,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-13 | R1 | Paths moved by source-layout. | source-layout R14. |
