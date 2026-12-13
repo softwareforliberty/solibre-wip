@@ -20,6 +20,7 @@
 #include "solibre/toolkit/switch.h"
 
 // The numbers are ids and serials: the row is node 1, its text 2, the switch 3.
+// jscpd:ignore-start (each file names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 namespace {
 
@@ -29,6 +30,7 @@ using solibre::toolkit::Box;
 using solibre::toolkit::Button;
 using solibre::toolkit::Error;
 using solibre::toolkit::Switch;
+// jscpd:ignore-end
 // jscpd:ignore-start (each file names the harness symbols it uses)
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
@@ -44,8 +46,8 @@ constexpr std::uint32_t kTrack = 3;
 
 void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
   Harness harness;
-  const Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
-  Expect(!toggle.IsOn());
+  const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(!flipper.IsOn());
 
   Expect(harness.Run() == 1);
 
@@ -70,12 +72,12 @@ void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
 
 void TestTheSettersSendTheValuesOfTheInterface() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
-  Expect(toggle.SetText("Night").has_value());
-  Expect(toggle.SetOn(true).has_value());
-  Expect(toggle.IsOn());
-  Expect(toggle.SetEnabled(false).has_value());
-  Expect(Is(toggle.SetText(std::string(4097, 'a')), Error::kTextTooLong));
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(flipper.SetText("Night").has_value());
+  Expect(flipper.SetOn(true).has_value());
+  Expect(flipper.IsOn());
+  Expect(flipper.SetEnabled(false).has_value());
+  Expect(Is(flipper.SetText(std::string(4097, 'a')), Error::kTextTooLong));
 
   Expect(harness.Run() == 1);
 
@@ -87,26 +89,26 @@ void TestTheSettersSendTheValuesOfTheInterface() {
 
 void TestAFlipThatChangesTheSwitchCallsTheHandlerOnce() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
   std::vector<bool> flips;
-  toggle.OnFlipped([&flips](bool on) { flips.push_back(on); });
+  flipper.OnFlipped([&flips](bool on) { flips.push_back(on); });
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true}),
                       Messages(app::Flipped{1, kTrack, 2, true}),
                       Messages(app::Flipped{1, kTrack, 3, false})}) == 1);
 
   Expect(flips == (std::vector<bool>{true, false}));
-  Expect(!toggle.IsOn());
+  Expect(!flipper.IsOn());
   // Nothing of the worker's flips is sent back.
   Expect(SentOf<app::SetSwitch>(harness.Platform()).size() == 1);
 }
 
 void TestTheHandlerSeesTheNewStateInIsOn() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
   bool seen_on = false;
-  toggle.OnFlipped(
-      [&toggle, &seen_on](bool on) { seen_on = on && toggle.IsOn(); });
+  flipper.OnFlipped(
+      [&flipper, &seen_on](bool on) { seen_on = on && flipper.IsOn(); });
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
 
@@ -115,9 +117,9 @@ void TestTheHandlerSeesTheNewStateInIsOn() {
 
 void TestSetOnAfterAFlipSendsTheLatestSerialAsSeen() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
-  toggle.OnFlipped(
-      [&toggle](bool) { Expect(toggle.SetOn(false).has_value()); });
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  flipper.OnFlipped(
+      [&flipper](bool) { Expect(flipper.SetOn(false).has_value()); });
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 4, true})}) == 1);
 
@@ -128,24 +130,24 @@ void TestSetOnAfterAFlipSendsTheLatestSerialAsSeen() {
 
 void TestAFlipToTheStateTheAppSetCallsNoHandler() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
-  Expect(toggle.SetOn(true).has_value());
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(flipper.SetOn(true).has_value());
   int calls = 0;
-  toggle.OnFlipped([&calls](bool) { ++calls; });
+  flipper.OnFlipped([&calls](bool) { ++calls; });
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 6, true})}) == 1);
 
   Expect(calls == 0);
-  Expect(toggle.IsOn());
+  Expect(flipper.IsOn());
 }
 
 void TestASwitchNeedsNoHandlerToTakeAFlip() {
   Harness harness;
-  const Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
 
-  Expect(toggle.IsOn());
+  Expect(flipper.IsOn());
 }
 
 void TestASwitchInAButtonIsRefusedAsAControl() {
@@ -160,11 +162,11 @@ void TestASwitchInAButtonIsRefusedAsAControl() {
 // toolkit reads, only the last is handled, and its serial is the one sent.
 void TestOnlyTheLastOfTheFlipsThatWaitIsHandled() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
   std::vector<bool> flips;
-  toggle.OnFlipped([&toggle, &flips](bool on) {
+  flipper.OnFlipped([&flipper, &flips](bool on) {
     flips.push_back(on);
-    Expect(toggle.SetOn(on).has_value());
+    Expect(flipper.SetOn(on).has_value());
   });
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true},
@@ -179,15 +181,15 @@ void TestOnlyTheLastOfTheFlipsThatWaitIsHandled() {
 
 void TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip() {
   Harness harness;
-  Switch &toggle = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
   int calls = 0;
-  toggle.OnFlipped([&calls](bool) { ++calls; });
+  flipper.OnFlipped([&calls](bool) { ++calls; });
 
   Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true},
                                app::Flipped{1, kTrack, 2, false})}) == 1);
 
   Expect(calls == 0);
-  Expect(!toggle.IsOn());
+  Expect(!flipper.IsOn());
 }
 
 void TestTheFlipsOfTwoSwitchesAreHandledApart() {
@@ -197,7 +199,6 @@ void TestTheFlipsOfTwoSwitchesAreHandledApart() {
   auto second = box.Add(std::make_unique<Switch>(std::string("Two")));
   Expect(first.has_value() && second.has_value());
   std::vector<bool> heard;
-  first->get();
   static_cast<Switch &>(first->get()).OnFlipped([&heard](bool) {
     heard.push_back(true);
   });

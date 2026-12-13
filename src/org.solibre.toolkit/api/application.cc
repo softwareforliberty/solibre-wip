@@ -282,7 +282,12 @@ std::expected<void, Error> Application::SetVariant(Variant variant) {
   if (!impl_->environment.theme) {
     return std::unexpected(Error::kNotPermitted);
   }
-  return impl_->core->DesktopRequests().SetVariant(variant);
+  const auto asked = impl_->core->DesktopRequests().SetVariant(variant);
+  if (asked) {
+    // The display never sends a `variant` back to the app that asked.
+    impl_->variant = variant;
+  }
+  return asked;
 }
 
 void Application::OnOpen(std::function<void(const std::string &)> handler) {

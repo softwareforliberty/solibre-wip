@@ -48,8 +48,6 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 // The scene rules' name for a kind of node.
 scene::Kind RuleKind(NodeKind kind) {
   switch (kind) {
-    case NodeKind::kBox:
-      return scene::Kind::kBox;
     case NodeKind::kText:
       return scene::Kind::kText;
     case NodeKind::kSurface:
@@ -68,15 +66,14 @@ scene::Kind RuleKind(NodeKind kind) {
       return scene::Kind::kTextArea;
     case NodeKind::kSwitch:
       return scene::Kind::kSwitch;
+    default:  // A box.
+      return scene::Kind::kBox;
   }
-  return scene::Kind::kBox;
 }
 
 // A node of that kind with every property at its starting value.
 Props StartingProps(NodeKind kind) {
   switch (kind) {
-    case NodeKind::kBox:
-      return BoxProps{};
     case NodeKind::kText:
       return TextProps{};
     case NodeKind::kSurface:
@@ -95,8 +92,9 @@ Props StartingProps(NodeKind kind) {
       return AreaProps{};
     case NodeKind::kSwitch:
       return SwitchProps{};
+    default:  // A box.
+      return BoxProps{};
   }
-  return BoxProps{};
 }
 
 // An offset, parsed; an empty one is the property's default, 0.

@@ -133,8 +133,10 @@ next.
   included, is a protocol error.
 - **R8:** The worker of a connection holding the theme right sends its app
   `variant` with the current variant before its first `environment`, and
-  again after each switch that wasn't made by its own `set-variant` (R3's
-  late values and R6's). No other connection is sent `variant`.
+  again after each switch (R3's late values and R6's) to a variant other
+  than the one its app last asked for or was told, so a switch made
+  elsewhere to the variant its app had just asked for tells it nothing. No
+  other connection is sent `variant`.
 
 ### The card removed
 
@@ -340,7 +342,8 @@ desktop's Manifest gains one optional property:
 | --- | --- |
 | `Switch` | made with its text; `SetText`, `SetOn(bool)`, `IsOn()`, `SetEnabled`; `OnFlipped(handler(bool on))` (R14). Default look: a row, gap `card.gap`, aligned `centre`: its text in `font.body` and `text.body`, grow 1, then the `switch` node, 40 × 24 |
 | `Variant` | a new enum: `Variant::kLight`, `Variant::kDark` |
-| `Application` | `CurrentVariant()`, the latest `variant`, `Variant::kLight` before any and on a connection without the theme right; `OnVariant(handler(Variant))`, called on each `variant`; `SetVariant(Variant)`, sending `set-variant`, or giving `Error::kNotPermitted` on a connection whose `environment` has `theme` false |
+| `Application` | `CurrentVariant()`, the latest `variant` or the variant last asked for by a successful `SetVariant`, `Variant::kLight` before any and on a connection without the theme right; `OnVariant(handler(Variant))`, called on each `variant`; `SetVariant(Variant)`, sending `set-variant`, or giving `Error::kNotPermitted` on a connection whose `environment` has `theme` false, `Error::kNotConnected` before the connection, or `Error::kTooManyChanges` when the turn's transaction has no room |
+| `Environment` | gains `theme`, true when the connection holds the theme right |
 | `Error` | gains `kNotPermitted` |
 
 ### Settings window
@@ -444,7 +447,9 @@ files:
   folders, with paths only from `config/paths.kdl`; incremental builds.
 - The core reaches the config server only through the config library's
   public API, as uid `display`, which config-server's Access maps to
-  `org.solibre.display` alone.
+  `org.solibre.display` alone; the one exception is `StoredVariant::OpenAt`,
+  the seam that opens the same schema at a test socket through
+  `detail::Internal` (Unattended decision, Assumptions).
 - The worker's allow-list gains no call.
 
 ## Assumptions
@@ -566,9 +571,32 @@ files:
   build and the C++ tests prove the behaviour instead.
 - Unattended decision: the full smoke run took 465 s in the compare run (boot 1
   238 s, boot 2 218 s, direct 9 s) and 594 s with a failed boot 1, past
-  desktop Q5's 7 minutes, on an instance shared with a running audit; the run
+  desktop Q5's 7 minutes, on an instance shared with a running audit; rerun
+  alone on 2026-12-13 after fix round 1 it took 455 s (boot 1 217 s, boot 2
+  231 s, direct 7 s), still past 420 s, and every check passed; the run
   was not stopped to ask the user, and the rows' seconds are in the build
   report. Not chosen: dropping rows to fit 7 minutes, which would lose R30's rows.
+- Unattended decision (fix round 1): `StoredVariant::OpenAt` and its
+  `sys/internal.h` include stay in the display core's `stored_variant.cc`, and
+  the spec's Constraint and config-server's `Now:` line say so. Not chosen:
+  moving the seam into a source linked into the test alone, which the
+  project-docs reviewer offered, for a Makefile and rule change that the
+  user's go-faster choice leaves out.
+- Unattended decision (fix round 1): the display's duplicated test boilerplate
+  that jscpd reports (the scripted config server of `test_stored_variant.cc`,
+  which copies the config library's own test, and short set-ups in four other
+  test files) is wrapped in `jscpd:ignore` markers, as other tests of the
+  project do, and the clones in sources are removed. Not chosen: a shared
+  scripted-server test header, which would touch the config library's test.
+- Unattended decision (fix round 1): to bring a switch kind's functions under
+  CCN 10, seven `switch` statements on node kinds name the kind that is the
+  fallback (a box, or a kind with nothing to do) by `default:` instead of a
+  `case`. Not chosen: a lookup table per switch, which would change more code.
+- Unattended decision (fix round 1): the full `scripts/audit` was replaced by
+  rerunning only its failed steps (`lizard -l cpp -C 10 -L 60 -w src`, `jscpd .`,
+  `make -s _text-area-speed`, `make smoke-test`) on the final code, by the
+  user's go-faster choice; the bats failures of its build outputs step stay
+  reported, not fixed, with the shell tests the user skipped.
 - Unattended decision: the mutation and fuzz runs (Q2's harnesses, the Mull
   subjects) were left unrun at the user's request: the seeds and subjects are
   written, and the targets they measure are unmeasured.
@@ -596,3 +624,6 @@ None.
 | 2026-12-10 | Assumptions | Two Unattended decisions of the third build batch: the variant the app knows, and the order of the switch entries with the knob parts | build batch 3, run unattended. |
 | 2026-12-10 | Assumptions | Four Unattended decisions of the fourth build batch: `Environment::theme`, the core comparing a flip with the state shown, the `Switch`'s row and sizes, and the reference page and Makefile entries made with the `Switch` | build batch 4, run unattended. |
 | 2026-12-12 | Assumptions | Four Unattended decisions of the fifth build batch: the two test kinds, the two references of the Settings window, `Show` making one window at most, and the shell tests not written | build batch 5, run unattended. |
+| 2026-12-13 | Assumptions | Three Unattended decisions of the sixth build batch: Q3's smoke time, the mutation and fuzz runs left unrun, and the removal of `scene-boxes.txt` with the card | build batch 6, run unattended. |
+| 2026-12-13 | R8, Toolkit API | R8 sends `variant` after a switch to a variant other than the one the app last asked for or was told; `CurrentVariant()` is also the variant last asked for by a successful `SetVariant`; the table lists `Environment`'s `theme` and `SetVariant`'s other errors | review round 1: spec-reviewer 5 and 6, bug-reviewer 1 |
+| 2026-12-13 | Constraints, Assumptions | `StoredVariant::OpenAt` stays in the core, named as the one exception to the config library's public API; the jscpd, `default:` and audit-step decisions of fix round 1 | review round 1: project-docs-reviewer 1, the audit's findings, the user's go-faster choice |

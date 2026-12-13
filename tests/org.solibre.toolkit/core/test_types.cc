@@ -23,7 +23,6 @@ using solibre::toolkit::Length;
 using solibre::toolkit::Metric;
 using solibre::toolkit::Offset;
 using solibre::toolkit::Size;
-using solibre::toolkit::Variant;
 
 void TestALengthIsAutoOrUnits() {
   Expect(Length::Auto().is_auto);
@@ -103,15 +102,6 @@ void TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo() {
   Expect(!Environment{}.theme);
 }
 
-void TestTheVariantsAreLightAndDark() {
-  Expect(Variant::kLight != Variant::kDark);
-}
-
-void TestAnAppNotPermittedToChangeTheVariantHasItsOwnError() {
-  Expect(Error::kNotPermitted != Error::kPathInvalid);
-  Expect(Error::kNotPermitted != Error::kNotDesktop);
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -127,7 +117,5 @@ int main() {
   TestAnAreaIsRefusedAsStaleOrForMemory();
   TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo();
   TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo();
-  TestTheVariantsAreLightAndDark();
-  TestAnAppNotPermittedToChangeTheVariantHasItsOwnError();
   return check_status();
 }

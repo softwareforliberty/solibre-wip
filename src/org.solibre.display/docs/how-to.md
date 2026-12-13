@@ -32,7 +32,7 @@ set; `Application::StartedToOpen()` says the app was started to open one, so it
 need not show an empty window first. Files sends the open when a document row
 is activated, with a second click, a double click or Enter.
 
-## Let an app change the theme
+## Let an app change the variant
 
 Add `rights="theme"` to the `app` node of the manifest of a bundle that ships in
 the edition (the display honours it for no other), then call

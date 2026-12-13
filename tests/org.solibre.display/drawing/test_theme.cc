@@ -920,6 +920,7 @@ void TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder() {
 
 // Covers: desktop R59, R37
 void TestTheShippedThemeHasTheDesktopsRoles() {
+  // jscpd:ignore-start (each test loads the shipped theme)
   const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
   Expect(theme.has_value());
   if (!theme.has_value()) {
@@ -927,6 +928,7 @@ void TestTheShippedThemeHasTheDesktopsRoles() {
   }
   const auto light = Resolve(*theme, Variant::kLight);
   const auto dark = Resolve(*theme, Variant::kDark);
+  // jscpd:ignore-end
   // The `active` token, a green, light and dark.
   Expect(light.At(ColourRole::kDockActive) == (Colour{0x2f, 0xa8, 0x4f, 255}));
   Expect(dark.At(ColourRole::kDockActive) == (Colour{0x3c, 0xc4, 0x63, 255}));
@@ -1032,6 +1034,7 @@ void TestEachOfTheSwitchRolesIsRequired() {
 // Covers: system-settings R20: each switch role is the existing token named
 // after it, so each is the colour of a role that already names that token.
 void TestTheShippedThemeMapsTheSwitchRolesToTheirTokens() {
+  // jscpd:ignore-start (each test loads the shipped theme)
   const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
   Expect(theme.has_value());
   if (!theme.has_value()) {
@@ -1039,6 +1042,7 @@ void TestTheShippedThemeMapsTheSwitchRolesToTheirTokens() {
   }
   const auto light = Resolve(*theme, Variant::kLight);
   const auto dark = Resolve(*theme, Variant::kDark);
+  // jscpd:ignore-end
   const std::array<std::pair<ColourRole, ColourRole>, 10> same = {{
       {ColourRole::kSwitchTrack, ColourRole::kCardBorder},
       {ColourRole::kSwitchTrackHover, ColourRole::kWindowBorder},

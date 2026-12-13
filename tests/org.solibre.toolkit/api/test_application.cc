@@ -368,6 +368,8 @@ void TestSetVariantIsSentInTheTransactionWithTheThemeRight() {
   const auto sent = SentOf<app::SetVariant>(harness.Platform());
   Expect(sent.size() == 1 && sent.at(0).variant == app::ThemeVariant::kDark);
   Expect(harness.Platform().Count<app::Commit>() == 1);
+  // The display sends no `variant` back to the asker, so it is the one asked.
+  Expect(harness.App().CurrentVariant() == Variant::kDark);
 }
 
 void TestSetVariantWithoutTheThemeRightIsNotPermittedAndSendsNothing() {

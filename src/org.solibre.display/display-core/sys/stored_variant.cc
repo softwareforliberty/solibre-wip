@@ -3,6 +3,7 @@
 #include <poll.h>  // NOLINT(misc-include-cleaner): musl and glibc both have it.
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -47,14 +48,27 @@ cfg::Schema<VariantConfig> VariantSchema() {
 // <sys/poll.h>.
 void WaitReadable(int fd, double wait_ms) {
   pollfd wait{.fd = fd, .events = POLLIN, .revents = 0};
-  static_cast<void>(::poll(&wait, 1, static_cast<int>(std::max(wait_ms, 0.0))));
+  // Rounded up, so that less than a millisecond left does not spin.
+  const double rounded = std::ceil(std::max(wait_ms, 0.0));
+  static_cast<void>(::poll(&wait, 1, static_cast<int>(rounded)));
+}
+
+// The library's config for the variant when it opened, else nothing, after
+// printing why (R33).
+template <typename Opened>
+std::unique_ptr<cfg::Config<VariantConfig>> Kept(Opened opened) {
+  if (!opened.has_value()) {
+    PrintError(CannotKeepVariantMessage(opened.error().message));
+    return nullptr;
+  }
+  return std::make_unique<cfg::Config<VariantConfig>>(std::move(*opened));
 }
 // NOLINTEND(misc-include-cleaner)
 
 }  // namespace
 
 struct StoredVariant::Impl {
-  /// Nothing after a refused `Open`.
+  // Nothing after a refused `Open`.
   std::unique_ptr<cfg::Config<VariantConfig>> config;
 };
 
@@ -65,26 +79,15 @@ StoredVariant::~StoredVariant() = default;
 
 StoredVariant StoredVariant::Open() {
   auto impl = std::make_unique<Impl>();
-  auto opened = cfg::Config<VariantConfig>::Open(kOptions, VariantSchema());
-  if (opened.has_value()) {
-    impl->config =
-        std::make_unique<cfg::Config<VariantConfig>>(std::move(*opened));
-  } else {
-    PrintError(CannotKeepVariantMessage(opened.error().message));
-  }
+  impl->config =
+      Kept(cfg::Config<VariantConfig>::Open(kOptions, VariantSchema()));
   return StoredVariant(std::move(impl));
 }
 
 StoredVariant StoredVariant::OpenAt(const std::string &socket_path) {
   auto impl = std::make_unique<Impl>();
-  auto opened =
-      cfg::detail::Internal::Open(kOptions, VariantSchema(), socket_path);
-  if (opened.has_value()) {
-    impl->config =
-        std::make_unique<cfg::Config<VariantConfig>>(std::move(*opened));
-  } else {
-    PrintError(CannotKeepVariantMessage(opened.error().message));
-  }
+  impl->config =
+      Kept(cfg::detail::Internal::Open(kOptions, VariantSchema(), socket_path));
   return StoredVariant(std::move(impl));
 }
 

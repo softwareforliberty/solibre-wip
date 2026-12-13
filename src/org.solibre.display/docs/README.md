@@ -10,7 +10,7 @@ an app sends a tree of boxes and text, never pixels (apart from an image).
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | change the theme and the startup file and see the result |
-| [How-to guides](how-to.md) | add a colour, a role or a font, start an app at boot, make an app open text files, let an app change the theme, show editable text, set the scale or the keyboard |
+| [How-to guides](how-to.md) | add a colour, a role or a font, start an app at boot, make an app open text files, let an app change the variant, show editable text, set the scale or the keyboard |
 | [Reference](reference.md) | look up the theme file's nodes and roles, the startup file, the settings, the `app` interface, the `switch` node, the theme right and the stored variant, text areas, the text keys and opening documents |
 | [Explanation](explanation.md) | understand why the server draws everything, how the processes fit, why the worker holds a text area's text, why the core opens documents and why it keeps the variant |
 

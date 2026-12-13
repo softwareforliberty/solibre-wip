@@ -234,6 +234,29 @@ AnimatedValue ValueNow(const AnimatedValue &from, const AnimatedValue &target,
       {}, scene::Rgba{mixed.red, mixed.green, mixed.blue, mixed.alpha}};
 }
 
+// What a state track shows at `now`: its end, or the eased mix of its ends.
+template <typename TrackType>
+auto TrackShown(const TrackType &track, std::int64_t now) {
+  const std::int64_t elapsed = now - track.start;
+  if (track.duration <= 0 || elapsed >= track.duration) {
+    return track.to;
+  }
+  return Mix(track.from, track.to,
+             Ease(Easing::kEaseOut, static_cast<double>(elapsed) /
+                                        static_cast<double>(track.duration)));
+}
+
+// Starts a state track from what it shows at `now` towards `target`.
+template <typename TrackType, typename Value>
+void Retarget(TrackType &track, const Value &target, std::int64_t now,
+              double duration_ms) {
+  track.from = TrackShown(track, now);
+  track.to = target;
+  track.start = now;
+  track.duration =
+      static_cast<std::int64_t>(duration_ms * kMicrosecondsPerMillisecond);
+}
+
 }  // namespace
 
 void Animator::StartTransition(const Node &node, NodeId id, const OldValue &old,
@@ -358,23 +381,10 @@ Colour Animator::ShownColour(NodeId node, int slot, const Colour &target,
   const auto [found, inserted] =
       tracks_.try_emplace({node, slot}, Track{target, target, now, 0});
   Track &track = found->second;
-  const auto current = [&] {
-    const std::int64_t elapsed = now - track.start;
-    if (track.duration <= 0 || elapsed >= track.duration) {
-      return track.to;
-    }
-    return Mix(track.from, track.to,
-               Ease(Easing::kEaseOut, static_cast<double>(elapsed) /
-                                          static_cast<double>(track.duration)));
-  };
   if (!inserted && !(target == track.to)) {
-    track.from = current();
-    track.to = target;
-    track.start = now;
-    track.duration =
-        static_cast<std::int64_t>(duration_ms * kMicrosecondsPerMillisecond);
+    Retarget(track, target, now, duration_ms);
   }
-  return current();
+  return TrackShown(track, now);
 }
 
 double Animator::ShownPlace(NodeId node, double target, std::int64_t now,
@@ -382,23 +392,10 @@ double Animator::ShownPlace(NodeId node, double target, std::int64_t now,
   const auto [found, inserted] =
       places_.try_emplace(node, PlaceTrack{target, target, now, 0});
   PlaceTrack &track = found->second;
-  const auto current = [&] {
-    const std::int64_t elapsed = now - track.start;
-    if (track.duration <= 0 || elapsed >= track.duration) {
-      return track.to;
-    }
-    return Mix(track.from, track.to,
-               Ease(Easing::kEaseOut, static_cast<double>(elapsed) /
-                                          static_cast<double>(track.duration)));
-  };
   if (!inserted && target != track.to) {
-    track.from = current();
-    track.to = target;
-    track.start = now;
-    track.duration =
-        static_cast<std::int64_t>(duration_ms * kMicrosecondsPerMillisecond);
+    Retarget(track, target, now, duration_ms);
   }
-  return current();
+  return TrackShown(track, now);
 }
 
 bool Animator::Running(std::int64_t now) const {

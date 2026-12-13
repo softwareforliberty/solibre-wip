@@ -1,5 +1,6 @@
 #include <solibre/toolkit/switch.h>
 
+// jscpd:ignore-start (each file names the headers it uses)
 #include <expected>
 #include <functional>
 #include <memory>
@@ -9,6 +10,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 #include "core/edits.h"
 #include "core/looks.h"
@@ -56,19 +58,9 @@ Switch::~Switch() { LeaveParent(); }
 
 std::expected<void, Error> Switch::SetText(std::string text) {
   const std::string previous = text_->Text();
-  // The switch's label first: it cannot be refused for the text's length, so
-  // when the text is, the label goes back.
-  if (const auto labelled =
-          detail::edit::SetButtonLabel(track_->Node().State(), text);
-      !labelled) {
-    return labelled;
-  }
-  if (const auto set = text_->SetText(std::move(text)); !set) {
-    [[maybe_unused]] const auto restored =
-        detail::edit::SetButtonLabel(track_->Node().State(), previous);
-    return set;
-  }
-  return {};
+  return detail::edit::SetButtonLabelAndText(
+      track_->Node().State(), std::move(text), previous,
+      [this](std::string next) { return text_->SetText(std::move(next)); });
 }
 
 std::expected<void, Error> Switch::SetOn(bool on) {

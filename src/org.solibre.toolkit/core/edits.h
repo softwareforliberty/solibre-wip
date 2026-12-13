@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -79,6 +80,13 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetOn(NodeState &node, bool on);
 /// Sets a button's label unless the app set it.
 [[nodiscard]] Result SetButtonLabel(NodeState &node, std::string_view text);
+/// Sets a button's or switch's label to `text` and then the text of its own
+/// label widget by `set_text`; when that is refused, the label goes back to
+/// `previous`. The label goes first: it cannot be refused for the text's
+/// length, so when the text is, only the label has to go back.
+[[nodiscard]] Result SetButtonLabelAndText(
+    NodeState &node, std::string text, std::string_view previous,
+    const std::function<Result(std::string)> &set_text);
 [[nodiscard]] Result SetFieldText(NodeState &node, std::string text);
 /// Sets the placeholder, and the label too unless the app set it.
 [[nodiscard]] Result SetPlaceholder(NodeState &node, std::string text);

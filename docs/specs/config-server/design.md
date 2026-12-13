@@ -326,9 +326,10 @@ root: `"core/…"`, `"file/…"`, `"server/core/…"`, `"server/sys/…"`,
       defines. `sys/internal.h` defines it, for the probe and the tests
       only: `Open(options, schema, socket path)`, each key's `KeySpec` by `KeyId`,
       and each key's `Value` read from or written to a `T` by `KeyId`.
-      Now: system-settings: display's `test_stored_variant` also opens the
-      library through `detail::Internal`, so `sys/internal.h` is for the probe
-      and the tests of the config server and of the display core.
+      Now: system-settings: display-core's `sys/stored_variant.cc` also opens
+      the library through `detail::Internal`, in its `OpenAt` seam that
+      `test_stored_variant` calls, so `sys/internal.h` is for the probe, the
+      tests of the config server and that seam of the display core.
     - The facade, non-template, declared here and defined in
       `sys/facade.cc`:
       - `detail::SchemaBuilder` adds keys (path, `Kind`, constraints,
@@ -1467,4 +1468,4 @@ whose name has a folder.
 | 2026-11-19 | Documents | The guide `docs/guides/config.md` is split into the bundle's `src/org.solibre.config/docs/`, in the four Diátaxis kinds and a README, and `docs/README.md` indexes the docs of every bundle (R70, R73, R78) | User decision (2026-11-19): component docs live in their bundle, and a global index links them |
 | 2026-11-19 | Documents, Gates and tests | The Doxyfile, the `make docs` target, the gate's `docs` step and the pinned `doxygen` package give R77's generated API pages | User decision (2026-11-19): the reference is both a hand-written page and generated API pages |
 | 2026-11-21 | Init, Server edges, Reuse, Gates | The service table's rows are the config server, the device helper, the process helper and the display core (`SERVICE_NEEDS` masks, a row that sweeps, and the leftovers' rounds come from seat-helper-split and scene-workers); the kit's seqpacket serves the config programs alone, as the display's helpers keep `shared/transport`; the config identity is 104, since 103 is `display-sweeper`'s | port onto master: seat-helper-split, scene-workers |
-| 2026-12-09 | Library, Boundary rules | A `Now: system-settings` line on `sys/internal.h`: display-core's `test_stored_variant` also opens the library through `detail::Internal` | system-settings R27, design Boundary rules. |
+| 2026-12-09 | Library, Boundary rules | A `Now: system-settings` line on `sys/internal.h`: display-core's `sys/stored_variant.cc` (its `OpenAt` seam, which `test_stored_variant` calls) also opens the library through `detail::Internal` | system-settings R27, design Boundary rules. |

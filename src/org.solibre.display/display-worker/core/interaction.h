@@ -224,6 +224,10 @@ class Interaction {
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
   void PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                     Effects &effects);
+  /// Starts the press that `key` makes of the focused button or switch, and
+  /// whether it did.
+  [[nodiscard]] bool PressControl(const KeyInput &key, const ResolvedNode &node,
+                                  Effects &effects);
   /// Makes the edit a key press makes of the focused field or text area, and
   /// whether it made one.
   [[nodiscard]] bool EditFocused(const KeyInput &key, const ResolvedNode &node,

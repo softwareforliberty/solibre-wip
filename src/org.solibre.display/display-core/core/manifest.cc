@@ -105,6 +105,11 @@ bool Valid(const Property &property, bool (*check)(std::string_view)) {
   return property.text != nullptr && check(*property.text);
 }
 
+// Whether the property is absent, or valid.
+bool Optional(const Property &property, bool (*check)(std::string_view)) {
+  return !property.present || Valid(property, check);
+}
+
 // The manifest the node's properties make, or what is wrong with one.
 std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   const Property id = Find(node, "id");
@@ -122,13 +127,13 @@ std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   if (!Valid(entry, IsFileName)) {
     return Problem("invalid entry");
   }
-  if (icon.present && !Valid(icon, IsFileName)) {
+  if (!Optional(icon, IsFileName)) {
     return Problem("invalid icon");
   }
-  if (opens.present && !Valid(opens, IsText)) {
+  if (!Optional(opens, IsText)) {
     return Problem("invalid opens");
   }
-  if (rights.present && !Valid(rights, IsTheme)) {
+  if (!Optional(rights, IsTheme)) {
     return Problem("invalid rights");
   }
   return Manifest{*id.text,      *name.text,

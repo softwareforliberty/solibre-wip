@@ -2189,12 +2189,14 @@ void TestTwoAsksInARowAreNeverToldBackWhenTheAnswersArrive() {
 // the new channel's theme, in the variant it holds.
 void TestANewChannelInAnotherVariantCorrectsALostRequest() {
   ThemeRig rig;
+  // jscpd:ignore-start (each test sets up its own channel)
   Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
   rig.output.ForgetLog();
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
   Handshake(rig.worker, false, 256, 3, 3, true, 1920, 1080, false, "", false,
             false, kLight);
+  // jscpd:ignore-end
   Expect(rig.output.Count("app variant light") == 1);
 }
 
@@ -2203,12 +2205,14 @@ void TestANewChannelInAnotherVariantCorrectsALostRequest() {
 void TestANewChannelInTheVariantTheAppKnowsTellsItNothing() {
   ThemeRig rig;
   Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
+  // jscpd:ignore-start (each test sets up its own channel)
   Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
   rig.output.ForgetLog();
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
   Handshake(rig.worker, false, 256, 3, 3, true, 1920, 1080, false, "", false,
             false, kDark);
+  // jscpd:ignore-end
   Expect(rig.output.Count("app variant") == 0);
 }
 

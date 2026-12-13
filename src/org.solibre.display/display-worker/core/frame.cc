@@ -43,6 +43,19 @@ double Clamped(double value) {
   return std::isnan(value) ? 0.0 : std::clamp(value, -kLimit, kLimit);
 }
 
+// Whether a node's control is enabled, for the kinds that have the property.
+std::optional<bool> EnabledOf(const Props &props) {
+  return std::visit(
+      [](const auto &concrete) -> std::optional<bool> {
+        if constexpr (requires { concrete.enabled; }) {
+          return concrete.enabled;
+        } else {
+          return std::nullopt;
+        }
+      },
+      props);
+}
+
 // The one conversion from a length to whole pixels: saturating, and rounding
 // to the nearest, halves up.
 int Saturate(double value) {
@@ -225,14 +238,8 @@ class Resolver {
   }
 
   static void SetEnabled(const Node &node, ResolvedNode &out) {
-    if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
-      out.enabled = button->enabled;
-    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
-      out.enabled = field->enabled;
-    } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
-      out.enabled = area->enabled;
-    } else if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
-      out.enabled = flipper->enabled;
+    if (const std::optional<bool> enabled = EnabledOf(node.props)) {
+      out.enabled = *enabled;
     }
   }
 
@@ -403,14 +410,8 @@ class Resolver {
     if (inputs_->states != nullptr && *inputs_->states) {
       look.states = (*inputs_->states)(id);
     }
-    if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
-      look.states.disabled = look.states.disabled || !button->enabled;
-    } else if (const auto *field = std::get_if<FieldProps>(&node.props)) {
-      look.states.disabled = look.states.disabled || !field->enabled;
-    } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
-      look.states.disabled = look.states.disabled || !area->enabled;
-    } else if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
-      look.states.disabled = look.states.disabled || !flipper->enabled;
+    if (const std::optional<bool> enabled = EnabledOf(node.props)) {
+      look.states.disabled = look.states.disabled || !*enabled;
     }
     look.moves = node.kind != NodeKind::kList;
     return look;

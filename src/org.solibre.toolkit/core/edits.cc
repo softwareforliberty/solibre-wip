@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -289,6 +290,19 @@ Result SetOn(NodeState &node, bool on) {
 
 Result SetHoverEvents(NodeState &node, bool wanted) {
   return node.Edit([&](Properties &record) { record.hover_events = wanted; });
+}
+
+Result SetButtonLabelAndText(
+    NodeState &node, std::string text, std::string_view previous,
+    const std::function<Result(std::string)> &set_text) {
+  if (const auto labelled = SetButtonLabel(node, text); !labelled) {
+    return labelled;
+  }
+  const Result set = set_text(std::move(text));
+  if (!set) {
+    [[maybe_unused]] const auto restored = SetButtonLabel(node, previous);
+  }
+  return set;
 }
 
 Result SetButtonLabel(NodeState &node, std::string_view text) {

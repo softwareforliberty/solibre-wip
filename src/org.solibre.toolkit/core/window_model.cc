@@ -44,8 +44,6 @@ Properties RootProperties() {
 
 app::NodeKind NodeKindOf(scene::Kind kind) {
   switch (kind) {
-    case scene::Kind::kBox:
-      return app::NodeKind::kBox;
     case scene::Kind::kButton:
       return app::NodeKind::kButton;
     case scene::Kind::kScroll:
@@ -64,8 +62,9 @@ app::NodeKind NodeKindOf(scene::Kind kind) {
       return app::NodeKind::kSurface;
     case scene::Kind::kRegion:
       return app::NodeKind::kRegion;
+    default:  // A box.
+      return app::NodeKind::kBox;
   }
-  return app::NodeKind::kBox;
 }
 
 // The common start of a node's `set-` message.
@@ -581,12 +580,6 @@ void WindowModel::Describe(const NodeState &node,
                            std::vector<Outbound> &out) const {
   const Properties &p = node.Props();
   switch (node.NodeKind()) {
-    case scene::Kind::kBox: {
-      auto set = SetOf<app::SetBox>(id_, node);
-      TakeFlex(set, p);
-      out.push_back({std::move(set), nullptr});
-      break;
-    }
     case scene::Kind::kButton: {
       auto set = SetOf<app::SetButton>(id_, node);
       TakeFlex(set, p);
@@ -618,9 +611,6 @@ void WindowModel::Describe(const NodeState &node,
     case scene::Kind::kTextArea:
       out.push_back({TextAreaOf(id_, node), nullptr});
       break;
-    case scene::Kind::kRegion:
-      out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
-      break;
     case scene::Kind::kSwitch: {
       auto set = SetOf<app::SetSwitch>(id_, node);
       set.on = p.on;
@@ -632,6 +622,15 @@ void WindowModel::Describe(const NodeState &node,
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
       break;
+    case scene::Kind::kRegion:
+      out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
+      break;
+    default: {  // A box.
+      auto set = SetOf<app::SetBox>(id_, node);
+      TakeFlex(set, p);
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
   }
 }
 

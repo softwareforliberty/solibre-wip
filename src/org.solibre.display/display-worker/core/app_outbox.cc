@@ -26,6 +26,12 @@ namespace {
 
 namespace app = protocol::app;
 
+// Whether the message is one of the kinds.
+template <typename... Kinds>
+bool HoldsAny(const app::FromWorker &message) {
+  return (std::holds_alternative<Kinds>(message) || ...);
+}
+
 /// The first retry of a seal, and the longest wait between two, in
 /// microseconds (R9).
 constexpr std::int64_t kFirstRetry = 100'000;
@@ -134,16 +140,10 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 }
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
-  return std::holds_alternative<app::Edited>(message) ||
-         std::holds_alternative<app::Flipped>(message) ||
-         std::holds_alternative<app::Variant>(message) ||
-         std::holds_alternative<app::RowsWanted>(message) ||
-         std::holds_alternative<app::Resized>(message) ||
-         std::holds_alternative<app::AreaSet>(message) ||
-         std::holds_alternative<app::AreaRefused>(message) ||
-         std::holds_alternative<app::FoundApp>(message) ||
-         std::holds_alternative<app::AppState>(message) ||
-         std::holds_alternative<app::Dismiss>(message) || InFocusedSet(message);
+  return HoldsAny<app::Edited, app::Flipped, app::Variant, app::RowsWanted,
+                  app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
+                  app::AppState, app::Dismiss>(message) ||
+         InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
@@ -169,11 +169,8 @@ bool AppOutbox::Same(const app::FromWorker &kept,
   if (const auto *state = std::get_if<app::AppState>(&message)) {
     return SameKey(kept, *state, [](const auto &one) { return one.app; });
   }
-  if (std::holds_alternative<app::Dismiss>(message)) {
-    return std::holds_alternative<app::Dismiss>(kept);
-  }
-  if (std::holds_alternative<app::Variant>(message)) {
-    return std::holds_alternative<app::Variant>(kept);
+  if (HoldsAny<app::Dismiss, app::Variant>(message)) {
+    return kept.index() == message.index();
   }
   const auto *resized = std::get_if<app::Resized>(&message);
   return resized != nullptr &&

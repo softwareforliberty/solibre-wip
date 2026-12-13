@@ -38,7 +38,6 @@ using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::RunOutcome;
 using solibre::toolkit::testing::SentOf;
-// jscpd:ignore-end
 
 RunOutcome RunTheSettings(Application &application) {
   RunOutcome outcome;

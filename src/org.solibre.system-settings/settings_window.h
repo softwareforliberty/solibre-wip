@@ -5,15 +5,21 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/switch.h>
+#include <solibre/toolkit/window.h>
 
 namespace solibre::systemsettings {
 
 /// Where System Settings says why it failed: one line, with no newline.
 using Say = std::function<void(const std::string &)>;
 
+/// What each line System Settings says begins with.
+inline constexpr std::string_view kLinePrefix = "system-settings: ";
+
+/// System Settings' one window, with its `Dark mode` switch.
 class SettingsWindow {
  public:
   /// A Settings window of `application`, which is connected and outlives it.
@@ -23,8 +29,9 @@ class SettingsWindow {
   SettingsWindow &operator=(const SettingsWindow &) = delete;
   SettingsWindow(SettingsWindow &&) = delete;
   SettingsWindow &operator=(SettingsWindow &&) = delete;
-  /// Stops the application telling the window of a variant. The window, if
-  /// open, is the toolkit's, and goes when the loop ends.
+  /// Stops the application and the window telling this of a variant, a flip
+  /// or a close. The window, if open, is the toolkit's, and goes when the
+  /// loop ends.
   ~SettingsWindow();
 
   /// Makes the window, its switch on while the variant is dark, unless one is
@@ -40,7 +47,8 @@ class SettingsWindow {
 
   toolkit::Application *application_;
   Say say_;
-  // The switch of the open window, null when none is open.
+  // The open window and its switch, null when none is open.
+  toolkit::Window *window_ = nullptr;
   toolkit::Switch *toggle_ = nullptr;
 };
 

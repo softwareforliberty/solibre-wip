@@ -475,8 +475,9 @@ void TestASwitchsKnobJumpsWhenTheDurationIsZeroOrTheAnimatorSnaps() {
   Expect(!animator.Running(kStart + 2 * kMs));
 }
 
-// Covers: system-settings R11: a node that is gone has no knob track.
-void TestARemovedSwitchLosesItsKnobTrack() {
+// Covers: system-settings R11: a node that is gone has no place track (a
+// switch's knob has one).
+void TestARemovedNodeLosesItsPlaceTrack() {
   Rig rig;
   rig.Box(1, "", 255);
   rig.Commit(kStart);
@@ -543,7 +544,7 @@ int main() {
   TestAControlsStateColoursMoveOverTheDurationEasedOut();
   TestASwitchsKnobPlaceMovesOverTheDurationEasedOut();
   TestASwitchsKnobJumpsWhenTheDurationIsZeroOrTheAnimatorSnaps();
-  TestARemovedSwitchLosesItsKnobTrack();
+  TestARemovedNodeLosesItsPlaceTrack();
   TestSnapJumpsEveryTransitionAndStateToItsEndAndKeepsAnimations();
   TestNothingRunsOnAnAnimatorThatWasToldNothing();
   return check_status();

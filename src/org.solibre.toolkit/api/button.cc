@@ -1,5 +1,6 @@
 #include <solibre/toolkit/button.h>
 
+// jscpd:ignore-start (each file names the headers it uses)
 #include <algorithm>
 #include <cstdint>
 #include <expected>
@@ -12,6 +13,7 @@
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
+// jscpd:ignore-end
 
 #include "core/edits.h"
 #include "core/looks.h"
@@ -37,15 +39,10 @@ Button::~Button() { LeaveParent(); }
 
 std::expected<void, Error> Button::SetText(std::string text) {
   const std::string previous = text_->Text();
-  // The button's label first: it cannot be refused for the text's length, so
-  // when the text is, the label goes back.
-  if (const auto labelled = detail::edit::SetButtonLabel(Node().State(), text);
-      !labelled) {
-    return labelled;
-  }
-  if (const auto set = text_->SetText(std::move(text)); !set) {
-    [[maybe_unused]] const auto restored =
-        detail::edit::SetButtonLabel(Node().State(), previous);
+  if (const auto set = detail::edit::SetButtonLabelAndText(
+          Node().State(), std::move(text), previous,
+          [this](std::string next) { return text_->SetText(std::move(next)); });
+      !set) {
     return set;
   }
   if (!content_) {

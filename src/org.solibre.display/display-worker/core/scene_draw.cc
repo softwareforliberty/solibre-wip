@@ -186,14 +186,12 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
       DrawAreaText(list, node);
       DrawCaret(list, node);
       break;
-    case NodeKind::kBox:
-    case NodeKind::kButton:
-    case NodeKind::kScroll:
-      DrawBox(list, node);
-      break;
     case NodeKind::kSwitch:
       DrawBox(list, node);
       DrawKnob(list, node);
+      break;
+    default:  // A box, button or scroll: its box alone.
+      DrawBox(list, node);
       break;
   }
 }

@@ -91,14 +91,7 @@ Result CheckKindRecord(scene::Kind kind, const Properties &record) {
       return Mapped(scene::CheckText(record.text));
     case scene::Kind::kField:
       return CheckFieldRecord(record);
-    case scene::Kind::kBox:
-    case scene::Kind::kButton:
-    case scene::Kind::kScroll:
-    case scene::Kind::kList:
-    case scene::Kind::kTextArea:
-    case scene::Kind::kSwitch:
-    case scene::Kind::kSurface:
-    case scene::Kind::kRegion:
+    default:  // The other kinds have nothing more.
       break;
   }
   return {};

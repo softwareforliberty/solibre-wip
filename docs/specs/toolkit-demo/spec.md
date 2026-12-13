@@ -716,6 +716,7 @@ only by `set-area-text`.
 Now: system-settings R11 (Scene nodes): also `switch`: the common properties;
 `on`; `enabled`; an `auto` width or height is 40 or 24 units; no children;
 a control, whose parent rules are a `field`'s (`seen` is the app's `set-switch`'s).
+
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
 (for node 0, the content box): its width for `offset-x`, its height for

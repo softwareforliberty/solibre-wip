@@ -15,6 +15,9 @@ namespace solibre::systemsettings {
 template <typename T>
 void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
+/// Drops whether a window was shown: a refused window changes nothing.
+inline void Ignore(bool /*shown*/) {}
+
 }  // namespace solibre::systemsettings
 
 #endif  // SOLIBRE_SYSTEM_SETTINGS_IGNORE_H_

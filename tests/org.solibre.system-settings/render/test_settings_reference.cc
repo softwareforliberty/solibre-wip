@@ -26,12 +26,14 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (each test names the symbols it uses)
 using solibre::display::Variant;
 using solibre::display::testing::BoxFileLine;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::systemsettings::SettingsWindow;
+// jscpd:ignore-end
 using solibre::testing::Expect;
 namespace app = solibre::toolkit::testing::app;
 using solibre::toolkit::testing::BoxOf;

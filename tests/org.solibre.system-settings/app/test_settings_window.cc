@@ -259,6 +259,24 @@ void TestShowAfterTheWindowClosedMakesAnother() {
   Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 2);
 }
 
+// Covers: system-settings R18: after the switch is turned on, the window
+// closed and shown again, the new switch is on, for the display sends no
+// `variant` back to the app that asked.
+void TestTheSwitchIsOnWhenTheWindowIsReopenedAfterTurningDarkModeOn() {
+  Rig rig;
+  Shown shown(rig);
+  rig.App().OnEnvironment(
+      [&shown](const Environment &) { Expect(shown.window.Show()); });
+
+  Expect(rig.Run({Messages(app::Flipped{1, kTrack, 1, true}),
+                  Messages(app::Close{1}),
+                  Messages(app::Environment{256, 1280, 720, false, "", false,
+                                            true})}) == 1);
+
+  Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 2);
+  Expect(SentOf<app::SetSwitch>(rig.Platform()).back().on);
+}
+
 }  // namespace
 
 int main() {
@@ -273,6 +291,7 @@ int main() {
   TestAVariantAfterTheWindowClosedChangesNothing();
   TestShowWhileTheWindowIsOpenMakesNoSecondWindow();
   TestShowAfterTheWindowClosedMakesAnother();
+  TestTheSwitchIsOnWhenTheWindowIsReopenedAfterTurningDarkModeOn();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

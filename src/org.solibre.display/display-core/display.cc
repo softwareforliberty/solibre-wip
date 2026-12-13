@@ -781,9 +781,10 @@ std::optional<std::string> RunDisplay() {
   // R15: both helpers are tried for 10 seconds from here.
   const double started_at = kit::NowMs();
   // The config is opened first, so that the library's reconnects overlap the
-  // start of the helpers; its values are awaited for 1 second from here.
+  // start of the helpers; its values are awaited for 1 second from here, the
+  // open included (R3).
+  const double first_variant_deadline = started_at + kFirstVariantWaitMs;
   StoredVariant stored = StoredVariant::Open();
-  const double first_variant_deadline = kit::NowMs() + kFirstVariantWaitMs;
   RunInputs inputs;
   inputs.scale = RoundedScale(LoadScale());
   inputs.keyboard = LoadKeyboardSettings();

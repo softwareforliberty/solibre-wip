@@ -110,12 +110,14 @@ struct Scene {
   /// The frame resolved at the scale, over `layouter`.
   ResolvedFrame Resolved(double scale, Variant variant, const Theme &theme,
                          TextLayouter &layouter) {
+    // jscpd:ignore-start (each test lays out its own tree)
     const auto &tree = Tree();
     const solibre::display::Layout layout = solibre::display::LayOut(
         tree,
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
         theme, layouter);
     ResolvedFrame frame;
+    // jscpd:ignore-end
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout, &theme, variant, &layouter}, frame);
     (void)scale;
@@ -828,12 +830,14 @@ DrawList DrawASwitch(double scale, Variant variant, bool on,
   FakeShaper shaper(scale);
   RuleUnicode unicode;
   TextLayouter layouter(shaper, unicode, scale);
+  // jscpd:ignore-start (each test lays out its own tree)
   const Theme theme = SampleTheme();
   const solibre::display::Layout layout = solibre::display::LayOut(
       tree,
       {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
       theme, layouter);
   const solibre::display::StatesOf of = [&](solibre::display::NodeId) {
+    // jscpd:ignore-end
     return states;
   };
   ResolvedFrame frame;

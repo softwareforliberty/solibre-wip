@@ -591,21 +591,31 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
   if (focused == nullptr) {
     return;
   }
-  if (focused->kind == NodeKind::kButton &&
-      (key.keysym == keysym::kSpace || IsEnter(key.keysym))) {
-    key_presses_[key.keysym] = focused->id;
-    effects.events.push_back({window_, focused->id, RegionKind::kPressed, 0});
-    effects.redraw = true;
-  } else if (focused->kind == NodeKind::kSwitch &&
-             key.keysym == keysym::kSpace) {
-    key_presses_[key.keysym] = focused->id;
-    effects.redraw = true;
-  } else if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
-    effects.submitted.push_back({window_, focused->id});
-  } else if (!EditFocused(key, *focused, effects)) {
-    return;
+  if (!PressControl(key, *focused, effects)) {
+    if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
+      effects.submitted.push_back({window_, focused->id});
+    } else if (!EditFocused(key, *focused, effects)) {
+      return;
+    }
   }
   effects.taken = true;
+}
+
+bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
+                               Effects &effects) {
+  const bool space = key.keysym == keysym::kSpace;
+  const bool presses = node.kind == NodeKind::kButton
+                           ? space || IsEnter(key.keysym)
+                           : node.kind == NodeKind::kSwitch && space;
+  if (!presses) {
+    return false;
+  }
+  key_presses_[key.keysym] = node.id;
+  if (node.kind == NodeKind::kButton) {
+    effects.events.push_back({window_, node.id, RegionKind::kPressed, 0});
+  }
+  effects.redraw = true;
+  return true;
 }
 
 bool Interaction::EditFocused(const KeyInput &key, const ResolvedNode &node,
