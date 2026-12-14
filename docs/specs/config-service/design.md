@@ -330,6 +330,10 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
       the library through `detail::Internal`, in its `OpenAt` seam that
       `test_stored_variant` calls, so `sys/internal.h` is for the probe, the
       tests of the config server and that seam of the display core.
+      Now: files-app: Files' `browse/sys/config_driver.h` also opens the
+      library through `detail::Internal`, behind its `OpenAt` seam, until a
+      public test seam in `config.h`, opening the library at a given socket,
+      replaces it.
     - The facade, non-template, declared here and defined in
       `sys/facade.cc`:
       - `detail::SchemaBuilder` adds keys (path, `Kind`, constraints,
@@ -1470,3 +1474,4 @@ whose name has a folder.
 | 2026-11-21 | Init, Server edges, Reuse, Gates | The service table's rows are the config server, the device helper, the process helper and the display core (`SERVICE_NEEDS` masks, a row that sweeps, and the leftovers' rounds come from seat-helper-split and scene-workers); the kit's seqpacket serves the config programs alone, as the display's helpers keep `shared/transport`; the config identity is 104, since 103 is `display-sweeper`'s | port onto master: seat-helper-split, scene-workers |
 | 2026-12-09 | Library, Boundary rules | A `Now: system-settings` line on `sys/internal.h`: display-core's `sys/stored_variant.cc` (its `OpenAt` seam, which `test_stored_variant` calls) also opens the library through `detail::Internal` | system-settings R27, design Boundary rules. |
 | 2026-12-13 | Approach, Components, KDL writer: `src/internal/org.solibre.kdl/`, Init: `src/commands/org.solibre.init/`, Build: the Makefile, `config/`, Documents, Boundary rules, Change log | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R25, R36. |
+| 2026-12-14 | Library, Boundary rules | A `Now: files-app` line on `sys/internal.h`: Files' `browse/sys/config_driver.h` (one driver for Files' two configs and Text Editor's) also opens the library through `detail::Internal`, behind its `OpenAt` seam, until a public test seam in `config.h` replaces it | files-app R19, R29, design Documents and Boundary rules. |

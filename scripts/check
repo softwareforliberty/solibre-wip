@@ -1024,6 +1024,30 @@ cxx_lint() {
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
       cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
         "${group[@]}" || status=1
+    elif [[ "${program}" == "${FILES_DIR}" ]] && {
+      browse_group=()
+      rest_group=()
+      for file in "${group[@]}"; do
+        if [[ "${file}" == */tests/browse/* || "${file}" == */browse/sys/* ]]; then
+          browse_group+=("${file}")
+        else
+          rest_group+=("${file}")
+        fi
+      done
+      ((${#browse_group[@]} > 0))
+    }; then
+      # Files' folder list tests and its edges name the config library's and
+      # the service kit's headers, and not the toolkit's, whose core/ would
+      # hide the library's core/values.h.
+      cxx_lint_group "${program}" "${flags[@]}" "-I${FILES_DIR}" \
+        "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KIT_DIR}" -- \
+        "${browse_group[@]}" || status=1
+      if ((${#rest_group[@]} > 0)); then
+        cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+          "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
+          "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
+          "-I${FILES_DIR}/browse" -- "${rest_group[@]}" || status=1
+      fi
     elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
       "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ||
       "${program}" == "${SYSTEM_SETTINGS_DIR}" || "${program}" == "${SPEED_DIR}" ]]; then

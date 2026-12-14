@@ -6,43 +6,30 @@
 // refused `Open`.
 #include "sys/stored_variant.h"
 
-#include <fcntl.h>
 #include <poll.h>  // NOLINT(misc-include-cleaner): musl and glibc both have it.
-#include <signal.h>  // NOLINT(modernize-deprecated-headers): kill is POSIX.
-#include <sys/wait.h>
-#include <unistd.h>
 
-#include <algorithm>
-#include <array>
 #include <chrono>
-#include <csignal>
-#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
 #include <thread>
-#include <utility>
 #include <variant>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
+#include "../../../../../../tests/support/cxx/config_service.h"
 #include "../../../../../../tests/support/cxx/scratch_tree.h"
 #include "core/protocol.h"
 #include "core/types.h"
 #include "core/values.h"
 #include "drawing/theme.h"
 #include "kit/clock.h"
-#include "kit/seqpacket.h"
-#include "kit/unique_fd.h"
 
 // The numbers below are waits in milliseconds.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::config::ClientMessage;
-using solibre::config::Hello;
 // jscpd:ignore-start (a scripted config service, as the config library's own
 // tests have, and the scripts each case sets up)
 using solibre::config::KeyValue;
@@ -53,72 +40,16 @@ using solibre::config::WireRefusal;
 using solibre::config::Write;
 using solibre::display::StoredVariant;
 using solibre::display::Variant;
-using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
+using solibre::testing::config_service::AcceptWithin;
+using solibre::testing::config_service::CapturedError;
+using solibre::testing::config_service::Peer;
+using solibre::testing::config_service::Readable;
+using solibre::testing::config_service::ScriptedService;
 namespace kit = solibre::kit;
+// jscpd:ignore-end
 
-// ── The scripted service, in a child process ─────────────────────────────────
-
-// poll.h is the header musl and glibc both have; the check wants glibc's
-// <sys/poll.h>.
-// NOLINTBEGIN(misc-include-cleaner)
-bool Readable(int fd, int wait_ms) {
-  pollfd wait{.fd = fd, .events = POLLIN, .revents = 0};
-  return ::poll(&wait, 1, wait_ms) > 0;
-}
-// NOLINTEND(misc-include-cleaner)
-
-// One accepted connection, from the script's side.
-class Peer {
- public:
-  explicit Peer(kit::UniqueFd fd) : fd_(std::move(fd)) {}
-
-  // The next message, or none when the client closed or sent nothing in time.
-  std::optional<ClientMessage> Next(int wait_ms) {
-    if (!Readable(fd_.Get(), wait_ms)) {
-      return std::nullopt;
-    }
-    auto incoming = kit::Receive(fd_.Get(), solibre::config::kMaxMessageBytes);
-    if (!incoming.has_value() || incoming->closed) {
-      return std::nullopt;
-    }
-    auto message = solibre::config::DecodeClient(incoming->bytes);
-    return message.has_value() ? std::optional<ClientMessage>(*message)
-                               : std::nullopt;
-  }
-
-  void Send(const ServiceMessage &message) {
-    const auto sent =
-        kit::Send(fd_.Get(), solibre::config::Encode(message), std::nullopt);
-    Expect(sent.has_value(), "the service sends a message");
-  }
-
-  // Whether the client closes, whatever it sends before.
-  bool Closed(int wait_ms) {
-    while (Readable(fd_.Get(), wait_ms)) {
-      const auto incoming =
-          kit::Receive(fd_.Get(), solibre::config::kMaxMessageBytes);
-      if (!incoming.has_value() || incoming->closed) {
-        return true;
-      }
-    }
-    return false;
-  }
-
- private:
-  kit::UniqueFd fd_;
-};
-
-std::optional<Peer> AcceptWithin(int listener, int wait_ms) {
-  if (!Readable(listener, wait_ms)) {
-    return std::nullopt;
-  }
-  auto accepted = kit::Accept(listener);
-  if (!accepted.has_value()) {
-    return std::nullopt;
-  }
-  return Peer(std::move(accepted->fd));
-}
+// ── The scripted service: tests/support/cxx/config_service.h ───────────────
 
 // What the service answers an open with.
 struct Answer {
@@ -129,21 +60,9 @@ struct Answer {
 };
 
 // Answers hello, then the open with the values `answer` says.
-bool Handshake(Peer &peer, const Answer &answer) {
-  const auto hello = peer.Next(3000);
-  if (!hello.has_value() || !std::holds_alternative<Hello>(*hello)) {
-    return false;
-  }
-  peer.Send(ServiceMessage(solibre::config::Welcome{1}));
-  const auto open = peer.Next(3000);
-  if (!open.has_value() ||
-      !std::holds_alternative<solibre::config::Open>(*open)) {
-    return false;
-  }
-  std::this_thread::sleep_for(std::chrono::milliseconds(answer.delay_ms));
-  peer.Send(ServiceMessage(
-      solibre::config::Opened{1, Values{Value::String(answer.variant)}}));
-  return true;
+bool Greet(Peer &peer, const Answer &answer) {
+  return solibre::testing::config_service::Handshake(
+      peer, Values{Value::String(answer.variant)}, answer.delay_ms);
 }
 
 void SendChanged(Peer &peer, const std::string &variant) {
@@ -151,66 +70,12 @@ void SendChanged(Peer &peer, const std::string &variant) {
       1, {KeyValue{"variant", Value::String(variant)}}}));
 }
 
-// A service that runs `script` on its listener in a child process, whose exit
-// status says whether it found what it expected.
-class ScriptedService {
- public:
-  using Script = std::function<bool(int listener)>;
-
-  ScriptedService(const std::string &path, const Script &script)
-      : listener_(Listening(path)), child_(::fork()) {
-    if (child_ == 0) {
-      const bool found = script(listener_.Get());
-      ::_exit(found && check_status() == 0 ? 0 : 1);
-    }
-    Expect(child_ > 0, "the service forks");
-    // The child holds the listener from here.
-    listener_.Reset();
-  }
-
-  ~ScriptedService() {
-    if (child_ > 0) {
-      ::kill(child_, SIGKILL);
-      ::waitpid(child_, nullptr, 0);
-    }
-  }
-  ScriptedService(const ScriptedService &) = delete;
-  ScriptedService &operator=(const ScriptedService &) = delete;
-  ScriptedService(ScriptedService &&) = delete;
-  ScriptedService &operator=(ScriptedService &&) = delete;
-
-  // Waits for the script to end, and says whether it found what it expected.
-  bool Finished() {
-    if (child_ > 0) {
-      Expect(::waitpid(child_, &status_, 0) == child_, "the service ends");
-      child_ = -1;
-    }
-    // The wait macros come from headers behind <sys/wait.h>.
-    // NOLINTBEGIN(misc-include-cleaner)
-    return WIFEXITED(status_) && WEXITSTATUS(status_) == 0;
-    // NOLINTEND(misc-include-cleaner)
-  }
-
- private:
-  static kit::UniqueFd Listening(const std::string &path) {
-    auto bound = kit::Bind(path, 0666, std::nullopt);
-    Expect(bound.has_value() && kit::Listen(bound->Get()).has_value(),
-           "the service listens");
-    return bound.has_value() ? std::move(*bound) : kit::UniqueFd();
-  }
-
-  kit::UniqueFd listener_;
-  pid_t child_;
-  int status_ = 0;
-};
-// jscpd:ignore-end
-
 // A script that accepts one client, answers it as `answer` says, and reads it
 // to its close.
 ScriptedService::Script Serves(const Answer &answer) {
   return [answer](int listener) {
     auto peer = AcceptWithin(listener, 3000);
-    return peer.has_value() && Handshake(*peer, answer) && peer->Closed(3000);
+    return peer.has_value() && Greet(*peer, answer) && peer->Closed(3000);
   };
 }
 
@@ -219,46 +84,6 @@ ScriptedService::Script Serves(const Answer &answer) {
 std::string SocketIn(const ScratchTree &tree) {
   return tree.Root() + "/socket";
 }
-
-// What opening a stored variant prints to standard error, for the case where
-// it prints.
-class CapturedError {
- public:
-  CapturedError() {
-    std::array<int, 2> ends{};
-    CHECK(::pipe2(ends.data(), O_CLOEXEC | O_NONBLOCK) == 0);
-    read_end_.Reset(ends[0]);
-    write_end_.Reset(ends[1]);
-    saved_.Reset(::dup(STDERR_FILENO));
-    ::dup2(write_end_.Get(), STDERR_FILENO);
-  }
-  ~CapturedError() { Restore(); }
-  CapturedError(const CapturedError &) = delete;
-  CapturedError &operator=(const CapturedError &) = delete;
-  CapturedError(CapturedError &&) = delete;
-  CapturedError &operator=(CapturedError &&) = delete;
-
-  // Everything written so far.
-  std::string Text() {
-    Restore();
-    std::array<char, 512> text{};
-    const ssize_t length = ::read(read_end_.Get(), text.data(), text.size());
-    return {text.data(),
-            static_cast<std::size_t>(std::max<ssize_t>(length, 0))};
-  }
-
- private:
-  void Restore() {
-    if (saved_.Get() >= 0) {
-      ::dup2(saved_.Get(), STDERR_FILENO);
-      saved_.Reset();
-    }
-  }
-
-  kit::UniqueFd read_end_;
-  kit::UniqueFd write_end_;
-  kit::UniqueFd saved_;
-};
 
 // Dispatches while `done` is false, for at most `wait_ms`, waking when the
 // stored variant's descriptor is readable.
@@ -326,7 +151,7 @@ void TestAChangeFromElsewhereIsHeardOnce() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
   ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer, {})) {
+    if (!peer.has_value() || !Greet(*peer, {})) {
       return false;
     }
     // jscpd:ignore-end
@@ -415,7 +240,7 @@ void TestStoreWritesTheKeyAndIsCurrentAtOnce() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
   ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer, {})) {
+    if (!peer.has_value() || !Greet(*peer, {})) {
       return false;
     }
     const auto message = peer->Next(3000);
@@ -453,7 +278,7 @@ void TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
   ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
-    if (!peer.has_value() || !Handshake(*peer, {})) {
+    if (!peer.has_value() || !Greet(*peer, {})) {
       return false;
     }
     const auto message = peer->Next(3000);
