@@ -168,6 +168,17 @@ login.
 The built-in user's folder, `/users/user/`, shown in Files as `Home`.
 _Avoid:_ home directory
 
+**Trash:**
+Where Files moves what the user throws away, each with a record of where
+it came from, so it can be put back until the Trash is emptied; shown as
+the sidebar's `Trash` place.
+_Avoid:_ recycle bin, wastebasket, deleted items
+
+**Pinned folder:**
+A folder the user added to Files' sidebar, below its seven places; Files
+keeps the list in the config service.
+_Avoid:_ favourite, bookmark, shortcut (a shortcut is a key combination)
+
 ### Build
 
 **Store:**
