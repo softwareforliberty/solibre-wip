@@ -19,8 +19,8 @@ questions on 2026-12-14, taking every recommended answer.
 **In scope:**
 
 - `docs/architecture/gui.md`, changed first (R1).
-- `src/services/org.solibre.display/`: the `app` and `worker` interfaces'
-  version 6; the worker's `grid` node; the core's routing of
+- `src/services/org.solibre.display/`: the `app` interface's version 6;
+  the worker's `grid` node; the core's routing of
   `open-document` by document format (R31); the theme.
 - `src/libraries/org.solibre.toolkit/`: `Grid`.
 - A new bundle `src/applications/org.solibre.spreadsheet/`.
@@ -82,6 +82,11 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 - **Edit field:** the `TextField` an edit opens in over its cell
   ([Document window](#document-window)); the edit is in it and the
   formula bar (R21), its **fields**.
+- **Grid event:** each thing a grid tells the app (R34), kept by the
+  worker until the app reads it; a pending text change kept right after
+  another pending text change for the same grid, or a selection move
+  right after another selection move for it, replaces that one instead
+  of adding one.
 - **Line break:** CR LF, a lone CR or a lone LF, each one line break.
 - **CSV field:** a field as RFC 4180 means it, one value of a record;
   distinct from a field, the text control.
@@ -165,7 +170,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   error. Numbers are right-aligned and the rest left-aligned, all in
   `font.body` with padding 4. Text and errors are clipped at the cell's
   edge, and each line break (Definitions) in a text shows as a space.
-- **R15:** A number is shown, locale-free, rounded to the most significant
+- **R15:** A number is shown, locale-free, rounded half away from zero,
+  from the value's shortest round-trip digits, to the most significant
   digits, at most 15, whose text fits the cell less its padding: plain
   decimal (`-1234.5`, `0.001`) when 0 or 10⁻⁵ ≤ |v| < 10¹⁵, |v| being
   the value rounded to 15 significant digits, else scientific
@@ -174,7 +180,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   scientific instead; when not even one digit of that fits, it shows
   `###`. Acceptance: `=0.1+0.2` shows `0.3`; `=1/3` shows as many 3s as
   fit; `=10^12` in a 100-unit column shows in scientific;
-  `=999999999999999.9` is scientific.
+  `=999999999999999.9` is scientific; `0.125` in a cell that fits
+  `0.12` but not `0.125` shows `0.13`.
 - **R16:** One cell is selected at a time, outlined in `grid.selection`,
   with its column's and row's headers in `grid.header.selected`. A new
   document selects `A1`, scrolled to the top left. A press on a cell
@@ -202,30 +209,41 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Until Spreadsheet opens it, the edit is pending: the grid keeps the
   focus and draws the pending text in the cell, left-aligned: in place of
   the shown text when typing started it, after the shown text otherwise.
-  Typed text adds to the pending text; BackSpace removes its last
-  character, an emptied one drawn as nothing, and does nothing when it is
-  empty; Delete and F2 do nothing; a press on the selected cell, of any
-  count, changes nothing; a press on the formula bar makes the edit open
+  Typed text adds to the pending text, up to [Limits](#limits)' 1,024
+  bytes, past which it is not taken, as in a full field; BackSpace
+  removes its last character, an emptied one drawn as nothing, and does
+  nothing when it is empty; Delete and F2 do nothing; a press on the
+  selected cell, of any count, changes nothing; a press on the formula bar makes the edit open
   there; Escape drops the pending edit, the cell showing its shown text
   again. A move (R16's keys, a press on another cell) ends a pending edit
   and stands: one started by typing commits its pending text, even
   empty, to its cell (R20's commit), and one started otherwise commits
-  the input with the pending text after it, an unchanged commit when
-  there is none; either is told to the app as a commit with its text
-  (R34). A commit's text is drawn in its cell, left-aligned, until
-  Spreadsheet sets that cell; it is no pending edit, so BackSpace, Delete
-  and Escape after the move act on the newly selected cell. With no move,
-  the edit opens in the edit field over the cell, or the formula bar if
-  pressed, holding the edit's text and all of its pending text, however
-  much was typed before it opened, caret after it, that field taking the
-  focus. Text typed on the grid is never lost or reordered, however busy
-  the app, but by the user's own Escape, Undo or Redo (R23) and a commit
-  Spreadsheet can't hold (R49), which loses at most that commit's text:
-  Spreadsheet takes the grid's keys in the order typed, each against the
-  cell selected when it was typed. Acceptance:
+  the input with the pending text after it, cut at 1,024 bytes on a
+  character boundary, an unchanged commit when there is none; either is
+  told to the app as a commit with its text (R34). Until Spreadsheet sets
+  that cell, the grid draws in it, left-aligned, what it drew during the
+  pending edit: the committed text for one started by typing, the shown
+  text with the pending text after it otherwise (input `=1+2` shown as `3`
+  with pending `4` draws `34`). That is no pending edit, so BackSpace,
+  Delete and Escape after the move act on the newly selected cell. With
+  no move, the edit opens in the edit field over the cell, or the formula
+  bar if pressed, holding the edit's text then all of its pending text,
+  cut at 1,024 bytes on a character boundary, caret after it, that field
+  taking the focus. With [Limits](#limits)' 4,096 grid events kept, the
+  grid takes no key or press that would add one, as a full field takes no
+  text, until the app reads them. Text typed on the grid is never lost or
+  reordered, however busy the app, but by the user's own Escape, Undo or
+  Redo (R23), a commit Spreadsheet can't hold (R49), which loses at most
+  that commit's text, the 1,024-byte cuts above, and keys and presses not
+  taken at either limit: Spreadsheet takes the grid's keys in the order
+  typed, each against the cell selected when it was typed. Acceptance:
   `5`, Enter typed on `A1` within one frame commits 5 to `A1` with `A2`
   selected, and so do they with the app stopped between them and
-  resumed; `5`, BackSpace, `6` while stopped opens an edit holding `6`.
+  resumed; `5`, BackSpace, `6` while stopped opens an edit holding `6`;
+  F2 on `A1` holding `=1+2`, then `4`, Enter while stopped draws `34` in
+  `A1`; 1,100 `a`s typed while stopped open an edit holding 1,024; with
+  4,096 grid events kept, the last a clear, a press on another cell
+  changes nothing, and after the app reads, one selects it.
 - **R20:** While editing, the focused one of the edit's fields takes Text
   keys (text-editor) and these, in place of toolkit-demo R23's traversal,
   R25's `submitted` and R26's `key`: Enter commits and moves down,
@@ -264,8 +282,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   because the user moved, started an edit or typed since the app last
   heard from the grid, the selection and its pending edit stay as they
   are, and the step is still undone or redone, as R49 says of its own
-  ignored `Select`. A new step drops every redo. A document keeps at most 100 steps, dropping the
-  oldest. Each document window has its own undo steps, starting with none
+  ignored `Select`. A new step drops every redo. A document keeps at
+  most 100 steps, dropping the oldest. Each document window has its own undo steps, starting with none
   when it opens; Save keeps them.
 
 ### While the app hangs
@@ -275,7 +293,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   still move the selection; text typed on the grid shows as pending text
   (R19); an open edit's focused field keeps taking Text keys as any field
   does (toolkit-demo R49), and R20's keys still end the edit, so typing
-  goes on, as gui.md's GUI-first goal says. The address box, keeping the
+  goes on, as gui.md's GUI-first goal says, until R19's limits: pending
+  text past 1,024 bytes, and any key or press that would add a grid event
+  once 4,096 are kept, are not taken. The address box, keeping the
   fields in step (R21), opening an edit, and each commit's new input and
   values wait for the app; when it resumes, keys typed meanwhile act as
   R19 and R20 say.
@@ -303,7 +323,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   every cell is evaluated (R11).
 - **R27:** Save, Save As, closing and quitting act as text-editor R24, R25,
   R27 and R28 say, writing the sheet as CSV (R30). Save, Save As, Close
-  Window and Quit while editing commit the edit first. Edited (text-editor's
+  Window and Quit while editing commit the edit first; when that commit
+  is one Spreadsheet can't hold (R49), the Save, Save As, close or quit
+  doesn't go on, and the user asks again. Edited (text-editor's
   Definitions) is: the sheet's inputs differ from the file's as last read
   or saved; an untitled one, while any cell isn't empty.
 
@@ -353,16 +375,19 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 ### Toolkit
 
 - **R33:** The toolkit gains `Grid` ([Toolkit API](#toolkit-api)). A
-  `Grid` holds each cell's shown text and alignment as the app last set
+  `Grid` holds each cell's shown text and `CellKind` as the app last set
   it; the worker holds them too, so it draws any cell it shows without
   asking the app. `SetCell` on a cell outside the grid gives
   `kOutOfRange`; a shown text over [Limits](#limits)' gives `kTooLong`;
-  one the toolkit can't hold gives `kNoMemory`, changing nothing. The
-  worker holds each cell set whole or not at all: one it can't hold
-  changes none of its cells and is refused with `memory`, the toolkit
-  then keeping its earlier copy of those cells and calling `OnRefused`
-  with `kNoMemory`. On a new session (toolkit-demo R54) the toolkit sends
-  every cell again.
+  a `kNumber` one that isn't a finite number in Number syntax gives
+  `kTextInvalid`; one the toolkit can't hold gives `kNoMemory`, changing
+  nothing. Each `SetCell` is sent, its text unchanged or not. The
+  worker holds each transaction's cell sets of a grid whole or not at
+  all: one it can't hold changes none of their cells and is refused with
+  `memory`, the toolkit then calling `OnRefused` with `kNoMemory`,
+  keeping those cells as the app set them and sending them again with
+  the next cell sets the app makes, until they take. On a new session
+  (toolkit-demo R54) the toolkit sends every cell again.
 - **R34:** A `grid` node ([Scene nodes](#scene-nodes)) is a control: it has
   the focus ring and state colours, and takes the focus on a press. A
   window's first focus is its first `grid` by tree order, ahead of any
@@ -404,7 +429,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   a CSV opened from Files included.
 - **R39:** The README says how to open a CSV file from Files, enter a
   formula and save it, and its layout section names
-  `src/applications/org.solibre.spreadsheet/`.
+  `src/applications/org.solibre.spreadsheet/` and
+  `src/libraries/org.solibre.documents/`, with their `docs/`.
 - **R40:** `src/applications/org.solibre.spreadsheet/docs/` holds
   `README.md`, `tutorial.md`, `how-to.md`, `reference.md` and
   `explanation.md` for its users, the reference giving the formula grammar,
@@ -466,8 +492,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   leaves the selection too, the commit's text then lost.
   When the toolkit can't hold a change the worker sent, `Run` ends with
   `LastFailure()` `out of memory`, as text-editor R12 says. When the grid
-  refuses a cell set after the window is shown (R33), Spreadsheet sends
-  those cells again with its next cell set, until one takes.
+  refuses a transaction's cell sets after the window is shown, none of
+  their cells changing, the toolkit sends those cells again with
+  Spreadsheet's next cell sets, until they take (R33).
 
 ### Testing
 
@@ -531,13 +558,14 @@ name       = letters                        (a function's, or R4's #NAME?)
 ### App interface
 
 `app`, version 6. Version 5's messages stay, and gain the `grid` node: its
-cells' shown texts and alignments set by the app, in bounded messages,
+cells' shown texts and `CellKind`s set by the app, in bounded messages,
 only those that changed; the selection, the formula bar, opening an edit
 and ending one set by the app; and from the worker, in order, each
 selection move, edit start, pending text, dropped pending edit, edit
 opened, commit, cancel and clear on it (R34), and each cell set refused
-(R33). The `worker` interface's version 6 carries the core's `opens`
-formats. The design names the messages.
+(R33). The `worker` interface stays at version 5, unchanged: the core
+routes `open-document` by format itself (R31). The design names the
+messages.
 
 ### Scene nodes
 
@@ -552,7 +580,7 @@ keys are R34's, an open edit's fields' keys R20's.
 
 | Class | Calls |
 | --- | --- |
-| `Grid` | constructed with the `Application`; `SetSize(rows, columns)`, 1 to 1,000,000 and 1 to 1,024, `kOutOfRange` outside them, a smaller size dropping the cells past it and moving a selection past it to the last row or column; `SetCell(row, column, shown, alignment)`; `Select(row, column)`, ignored when a move, edit start or pending text change that the app hadn't yet had when it called came first, else dropping a pending edit; `Selected()`; `OnSelected(handler(row, column))`, called for the worker's moves only, never for the app's own `Select`; `SetFormulaBar(field)`, the formula bar (R19, R20); `OnStartEdit(handler(in_bar))` for F2 or a press of count 2 starting an edit, or, `in_bar` true, a press on the formula bar starting one or during one pending; `OnPending(handler(text))`, the whole pending text after each change, typing's first one starting an edit; `OnDropped(handler())` for Escape dropping a pending edit, or the app's `Select` during one; `OpenEdit(field, text)`, opening the edit on the selected cell in `field`, the edit field or the formula bar: the field holds `text` followed by the pending text the worker holds then, the pending edit ending, caret after it, and takes the focus; ignored when a move, or a pending edit dropped, that the app hadn't yet had when it called came first; `OnOpened(handler())` when one opens; `OnCommit(handler(text))` for an open edit committed, or a pending edit a move ends (R19, an unchanged one included), with the committed text, before its move's `OnSelected`; `OnCancel(handler())` for Escape cancelling one; `EndEdit()`, committing an open edit with no move, answered by `OnCommit`, doing nothing with none open; `OnClear(handler())` for BackSpace or Delete with no edit open or pending (R34); `OnRefused(handler(error))` (R33); `CellBox(row, column)`, the cell's box in the grid's units relative to the grid's top left as if unscrolled, headers included, for laying the edit field over it, the worker showing that field at that box moved by the grid's scroll and clipped as R21 says; `SetEnabled`. `Select` and `CellBox` outside the grid, and `SetFormulaBar` and `OpenEdit` with a field outside the grid's window, give `kOutOfRange`; a second `Grid` placed in one window gives `kLimit` and isn't placed. Column headers are letters `A` to `Z` then `AA` onwards, row headers numbers from 1. Default look: columns 100 units, rows 24, row headers 48 wide; role `grid` |
+| `Grid` | constructed with the `Application`; `SetSize(rows, columns)`, 1 to 1,000,000 and 1 to 1,024, `kOutOfRange` outside them, a smaller size dropping the cells past it and moving a selection past it to the last row or column; `SetCell(row, column, shown, kind)`, `kind` a `CellKind`: `kStart` or `kEnd` (aligned so) or `kNumber` (at the end, fitted by R15), `kTextInvalid` for a `kNumber` shown text that isn't a finite number in Number syntax; `Select(row, column)`, ignored when a move, edit start or pending text change that the app hadn't yet had when it called came first, else dropping a pending edit; `Selected()`; `OnSelected(handler(row, column))`, called for the worker's moves only, never for the app's own `Select`; `SetFormulaBar(field)`, the formula bar (R19, R20); `OnStartEdit(handler(in_bar))` for F2 or a press of count 2 starting an edit, or, `in_bar` true, a press on the formula bar starting one or during one pending; `OnPending(handler(text))`, the whole pending text after each change, typing's first one starting an edit; `OnDropped(handler())` for Escape dropping a pending edit, or the app's `Select` during one; `OpenEdit(field, text)`, opening the edit on the selected cell in `field`, the edit field or the formula bar: the field holds `text` followed by the pending text the worker holds then, the pending edit ending, caret after it, and takes the focus; ignored when a move, or a pending edit dropped, that the app hadn't yet had when it called came first; `OnOpened(handler())` when one opens; `OnCommit(handler(GridCommit))` for an open edit committed, or a pending edit a move ends (R19, an unchanged one included), with `GridCommit {text, after_input}`, `after_input` true when the committed text is the cell's input then `text` (a pending edit started by F2, a press of count 2 or the formula bar), before its move's `OnSelected`; `OnCancel(handler())` for Escape cancelling one; `EndEdit()`, committing an open edit with no move, answered by `OnCommit`, doing nothing with none open; `OnClear(handler())` for BackSpace or Delete with no edit open or pending (R34); `OnRefused(handler(error))` (R33); `CellBox(row, column)`, the cell's box in the grid's units relative to the grid's top left as if unscrolled, headers included, for laying the edit field over it, the worker showing that field at that box moved by the grid's scroll and clipped as R21 says; `SetEnabled`. `Select` and `CellBox` outside the grid, and `SetFormulaBar` and `OpenEdit` with a field outside the grid's window, give `kOutOfRange`; a second `Grid` placed in one window gives `kLimit` and isn't placed. Column headers are letters `A` to `Z` then `AA` onwards, row headers numbers from 1. Default look: columns 100 units, rows 24, row headers 48 wide; role `grid` |
 
 ### Document window
 
@@ -603,6 +631,8 @@ Accessibility roles gain `grid`.
 | A grid's shown texts | none but memory (R33); not counted in toolkit-demo's 256 KiB of a window's text |
 | Cells in one cell set | 256; one cell set is one of scene-workers' 4,096 pending changes, so a full sheet's 26,000 cells take 102 sets, within one transaction |
 | A cell's input | 1,024 bytes |
+| A pending edit's pending text | 1,024 bytes (R19) |
+| Grid events kept for the app | 4,096 per app, coalesced as Definitions say (R19) |
 | Formula nesting | 64 brackets and calls (R3) |
 | Undo steps | 100 per document (R23) |
 
@@ -661,7 +691,7 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor or
   limit lowered, as desktop Q1 says, over the new and changed C++.
-- **Q2:** The audit's harnesses cover version 6 of `app` and `worker` by
+- **Q2:** The audit's harnesses cover version 6 of `app` by
   seat-helper-split Q2's rules, and the manifest harness `opens`' list; two
   more take any bytes of at most 64 KiB, one as a formula (R3 to R9), one as
   a CSV file (R28, R29).
@@ -725,7 +755,7 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   app with `out of memory`; an alert; reopening at once, dropping later
   typing.
 - Unattended decision: a move ending a pending edit is told to the app
-  as `OnCommit(text)` before its `OnSelected`, an unchanged F2 commit
+  as `OnCommit` before its `OnSelected`, an unchanged F2 commit
   included (R19, R34), so the app never infers commits. Not chosen: only
   `OnSelected`, the app inferring the commit from earlier events.
 - Unattended decision: the worker keeps an open edit's field over its
@@ -759,6 +789,35 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   in one step (R20, R34); a commit Spreadsheet can't hold may reopen its
   edit (R49). Not chosen: the app ending each edit, which leaves keys typed
   after Enter in a field about to close.
+- Unattended decision (design): `OnCommit` gives `GridCommit {text,
+  after_input}`, `after_input` true for a pending edit started by F2, a
+  press of count 2 or the formula bar that a move ended, whose committed
+  text is the cell's input then `text`, as only the app holds inputs (R25).
+  Not chosen: the toolkit composing it from `OpenEdit`'s text.
+- Unattended decision (design): `SetCell`'s alignment is a `CellKind`,
+  `kStart`, `kEnd` or `kNumber`; a `kNumber` cell's shown text is the
+  value's shortest round-trip digits, which the worker rounds, half away
+  from zero, to the most that fit (R15); one that isn't a finite number in
+  Number syntax gives `kTextInvalid`. Not chosen: the app measuring text,
+  which has no fonts.
+- Unattended decision (design): with 4,096 grid events kept for an app that
+  can't take them, the grid takes no key or press that would add one, as a
+  full field takes no text, until the app reads (R19, R24); pending text
+  takes at most 1,024 bytes. Not chosen: no bound; dropping events.
+- Unattended decision (spec review): until Spreadsheet sets its cell, a
+  commit a move made of a pending edit started by F2, a press of count 2
+  or the formula bar draws the shown text with the pending text after it,
+  as during the pending edit; that commit's text, and an opened edit's
+  text with its pending text, are cut at 1,024 bytes on a character
+  boundary (R19). Not chosen: drawing the pending text alone; drawing
+  nothing new; refusing pending text that would make them too long.
+- Unattended decision (design): the worker holds one transaction's cell
+  sets of a grid whole or not at all, refusing them together (R33). Not
+  chosen: an answer per set.
+- Unattended decision (design review): a Save, Save As, close or quit
+  whose first commit Spreadsheet can't hold doesn't go on (R27, R49).
+  Not chosen: going on without the edit, which loses its text; ending
+  the app with `out of memory`.
 
 ## Open questions
 
@@ -768,3 +827,13 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | Scope, App interface, Q2 | The `worker` interface stays at version 5; harnesses cover `app` version 6 alone | architecture-reviewer 1 (design-1): the core routes by format itself, so no worker message changes |
+| 2026-12-14 | R33, R49 | The toolkit keeps a refused cell set's cells as the app set them and sends them again with the next cell set; every `SetCell` is sent, unchanged text included | architecture-reviewer 2 and 9 (design-1): one owner for R49's resend; an unchanged commit's drawn text must be dropped |
+| 2026-12-14 | R27, Assumptions | A Save, Save As, close or quit whose commit Spreadsheet can't hold doesn't go on | architecture-reviewer 3 (design-1): the wait must always end |
+| 2026-12-14 | R33, App interface, Toolkit API, Assumptions | `SetCell` takes a `CellKind` (`kTextInvalid` for a bad number); `OnCommit` gives `GridCommit` | architecture-reviewer 13 (design-1): the table now matches the design's decisions |
+| 2026-12-14 | R39 | The README's layout section also names `src/libraries/org.solibre.documents/` | project-docs-reviewer 4 (design-1) |
+| 2026-12-14 | Definitions, R19, R24, Limits, Assumptions | Grid event defined; pending text holds at most 1,024 bytes and, with 4,096 grid events kept, the grid takes no key or press that would add one, both excepted from "never lost", with acceptance lines | architecture-reviewer 10 (design-1) and the design's kept-events and pending-text decisions; spec-reviewer 1 (spec-6) |
+| 2026-12-14 | R19, Assumptions | An `after_input` commit draws the shown text with the pending text after it until Spreadsheet sets the cell; it and an opened edit's text are cut at 1,024 bytes | architecture-reviewer 13 (design-1) `GridCommit`; spec-reviewer 2 (spec-6) |
+| 2026-12-14 | R33, R49, Assumptions | The worker holds a transaction's cell sets of a grid whole or not at all, refusing them together | the design's whole-group decision (design-1); spec-reviewer 3 (spec-6) |
+| 2026-12-14 | R15, Assumptions | Numbers round half away from zero from their shortest round-trip digits, with an acceptance line | the design's `number_fit` decision (design-1, ADR 0018); spec-reviewer 4 (spec-6) |
+| 2026-12-14 | R33, App interface | "kind" of a cell written `CellKind`, the glossary's Kind being a bundle's | spec-reviewer 5 (spec-6) |
