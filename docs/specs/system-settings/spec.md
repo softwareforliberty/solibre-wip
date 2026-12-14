@@ -16,6 +16,8 @@ users are the user, through `make run`; app authors, through the toolkit;
 and the developer, through `make smoke-test`. Task 9, `terminal`, comes
 next.
 
+Now: image-editor R1, R44: `image-editor` is task 9 and `terminal` is task 10.
+
 ## Scope
 
 **In scope:**
@@ -635,3 +637,4 @@ None.
 | 2026-12-13 | R18, Messages, Assumptions | R18 says what the code does on any `SetVariant` error other than `kNotPermitted`: the switch is set back, no line; an Unattended decision records the option not taken | review round 2: spec-reviewer 1 |
 | 2026-12-13 | Assumptions | The smoke-time Unattended decision gives way to a measurement within Q3: 301 s after the rebase onto master's smoke-test speed-up; the System Settings rows wait as master's launch rows now do | rebase onto master 5360ccf5 |
 | 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-14 | Summary | A `Now: image-editor` line: `image-editor` is task 9, `terminal` task 10 | image-editor R1, R44. |

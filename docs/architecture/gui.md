@@ -10,7 +10,7 @@ for the user, and changes this document first.
 - **Built in house:** the display service, the widget toolkit and the
   desktop environment are ours. Third-party libraries are used only
   outside our core competencies, such as glyph rasterizing, text shaping,
-  input devices and SVG. They're vendored pristine, never modified.
+  input devices, SVG and image file decoding (libpng and zlib). They're vendored pristine, never modified.
 - **Themeable:** the whole system's look comes from one theme, and
   changing it repaints every app at once.
 - **GUI first:** the interface stays responsive when an app is busy, hung
@@ -39,7 +39,8 @@ The service draws every pixel of the UI; apps describe it.
 - **Retained scene tree:** an app, through the toolkit, sends each
   window's composition as a tree of nodes: boxes, shapes, fills, borders,
   text, images and raw surfaces. It also sends regions that report
-  interactions, such as clicks within a boundary. The worker keeps the
+  interactions, such as clicks within a boundary, and a region may report the pointer's
+  place and button while pressed, as a drawing canvas needs. The worker keeps the
   tree and draws it whenever needed, without asking the app.
 - **Layout:** the worker lays a window out as CSS flexbox does, for the
   properties the scene lists (direction, justify, align, gap, padding, grow,
@@ -90,6 +91,8 @@ The worker runs these for its app with no round trip to the app:
   such as a number field that refuses letters. Text is edited with Super
   and Alt as on a Mac, Ctrl being left to apps.
 - **Switches:** they flip at once and tell the app, as edits do.
+- **Sliders:** they move at once and tell the app, as switches flip.
+- **Scrolling across** as well as down, for content wider than its view.
 
 Actions still need the app. What a click does, such as saving a file, is
 the app's job, so a hung app's button lights up but does nothing. What a
@@ -356,7 +359,8 @@ before 5 merged.
 | 6 | `desktop` | large | The app-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple file browser; the demo as its own dock app | — |
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
 | 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
-| 9 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
+| 9 | `image-editor` | large | Image Editor, the toolkit's color widgets, `Slider`, `PointerArea` and scrolling across, the shared document handling, vendored libpng and zlib | — |
+| 10 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -403,5 +407,11 @@ before 5 merged.
   drag and drop; find and replace, line numbers, a status bar, printing,
   autosave and versions, reloading a file changed on disk, encodings other
   than UTF-8, rich text and syntax colouring; input methods; horizontal
-  scrolling and unwrapped lines; limiting `raise-window` to an app the user
+  scrolling of text areas and unwrapped lines; limiting `raise-window` to an app the user
   has just acted on, such as by an activation token.
+- In Image Editor: custom colors kept through the config service and shared
+  across apps; selections, cut, copy and paste; layers, editing
+  transparency and blend modes; a text tool, and resizing, cropping,
+  rotating and flipping the canvas; tablet pressure, filters and
+  adjustments, and any format but PNG; an eyedropper that reads other
+  windows' pixels; Files opening PNG documents in Image Editor.

@@ -16,6 +16,7 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 
 Now: system-settings R1, R27: `system-settings` is task 8 and `terminal`,
 the next, is task 9.
+Now: image-editor R1, R44: `image-editor` is task 9 and `terminal` is task 10.
 
 ## Scope
 
@@ -47,6 +48,7 @@ the next, is task 9.
 - Anything of task 8: Terminal, pseudo-terminals, escape codes, a
   monospace grid and the shell's identity.
   Now: system-settings R1, R27: Terminal is task 9.
+  Now: image-editor R1, R44: Terminal is task 10.
 
 ## Definitions
 
@@ -673,6 +675,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   such as Terminal's shell in task 8. Home, End, Page Up and Page Down keep
   their meanings.
   Now: system-settings R27: Terminal's shell is in task 9.
+  Now: image-editor R44: Terminal's shell is in task 10.
 - The 1 second that ends an undo step's typing, and the 50 ms auto-scroll,
   are fixed until there are settings, as key repeat's are.
 - Unattended decision: printable text typed with Super or Alt held (not
@@ -750,3 +753,4 @@ None.
 | 2026-12-13 | R31 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Reference cases | A `Now: system-settings R29` line: `desktop scale 2` has four tiles | system-settings R29, R27 (build batch 6). |
 | 2026-12-13 | Scope, R18, R34, R35 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-14 | Summary, Scope, R1, Assumptions | `Now: image-editor` lines: `image-editor` is task 9, `terminal` task 10 | image-editor R1, R44. |
