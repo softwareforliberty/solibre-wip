@@ -41,6 +41,7 @@ using solibre::display::NewWindow;
 using solibre::display::Node;
 using solibre::display::NodeChange;
 using solibre::display::SceneTrees;
+using solibre::display::SliderProps;
 using solibre::display::SurfacePixels;
 using solibre::display::SwitchProps;
 using solibre::display::TextProps;
@@ -1395,6 +1396,186 @@ void TestAChangedSwitchIsReportedAsPaintAlone() {
   Expect(off != nullptr && off->paint);
 }
 
+// ----- Sliders, tracked regions and keep-center (image-editor R2, R4, R5).
+
+app::SetSlider Slider(std::uint32_t node, int min, int max, int value,
+                      std::uint32_t seen, bool enabled = true) {
+  app::SetSlider message;
+  message.window = 1;
+  message.node = node;
+  message.min = min;
+  message.max = max;
+  message.value = value;
+  message.enabled = enabled;
+  message.seen = seen;
+  return message;
+}
+
+// Window 1, shown, with a slider 5 from 0 to 100 at 40, enabled, committed.
+SceneTrees WithASlider() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSlider)));
+  Expect(Takes(trees, Slider(5, 0, 100, 40, 0)));
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: image-editor R4, R5
+void TestASliderKeepsItsRangeValueAndEnabledFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kSlider)));
+  Expect(Takes(trees, Slider(5, -10, 10, 3, 0)));
+  Expect(PropsOf<SliderProps>(trees, 1, 5).max != 10);
+  (void)trees.Commit();
+  const auto props = PropsOf<SliderProps>(trees, 1, 5);
+  Expect(props.min == -10 && props.max == 10 && props.value == 3 &&
+         props.enabled && props.serial == 0);
+  Expect(Shown(trees, 1, 5).kind == NodeKind::kSlider);
+}
+
+// Covers: image-editor R4, Scene nodes: a slider's parent rules are a field's.
+void TestASliderFollowsTheTreeRulesOfAField() {
+  SceneTrees trees = WithEveryContainer();
+  Expect(Says(trees, Add(1, 10, 1, NodeKind::kSlider)) ==
+         "a control is under a button");
+  Expect(Takes(trees, Add(1, 11, 2, NodeKind::kSlider)));
+  Expect(Takes(trees, Add(1, 12, 0, NodeKind::kSlider)));
+  Expect(Says(trees, Add(1, 13, 12)) ==
+         "parent is a text, field, surface or region");
+}
+
+// Covers: image-editor R4, Limits: 32 sliders in a window.
+void TestAThirtyThirdSliderInAWindowIsAProblem() {
+  SceneTrees trees = Shown();
+  for (std::uint32_t node = 1; node <= 32; ++node) {
+    Expect(Takes(trees, Add(1, node, 0, NodeKind::kSlider)));
+  }
+  Expect(Says(trees, Add(1, 33, 0, NodeKind::kSlider)) ==
+         "more than 32 sliders in a window");
+  // A removed slider makes room, in the window's pending count.
+  Expect(Takes(trees, Remove(1, 7)));
+  Expect(Takes(trees, Add(1, 33, 0, NodeKind::kSlider)));
+}
+
+// Covers: image-editor R5
+void TestASetSliderNeedsANodeOfItsKind() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(!Takes(trees, Slider(5, 0, 1, 0, 0)));
+  Expect(!Takes(trees, Slider(9, 0, 1, 0, 0)));
+}
+
+// Covers: image-editor R5: a seen equal to the latest serial sets the value,
+// an older one ignores it and applies the rest, a newer one is a problem.
+void TestASlidesSerialDecidesWhetherASetSliderSetsTheValue() {
+  SceneTrees trees = WithASlider();
+  Expect(trees.Slide(1, 5, 50) == 1U);
+  Expect(trees.Slide(1, 5, 60) == 2U);
+  // An older seen keeps the value and applies the other properties.
+  Expect(Takes(trees, Slider(5, 0, 200, 10, 1, false)));
+  (void)trees.Commit();
+  auto props = PropsOf<SliderProps>(trees, 1, 5);
+  Expect(props.value == 60 && props.max == 200 && !props.enabled &&
+         props.serial == 2);
+  Expect(Says(trees, Slider(5, 0, 200, 10, 3)) ==
+         "seen is newer than the slider's latest change");
+  Expect(Takes(trees, Slider(5, 0, 200, 10, 2)));
+  (void)trees.Commit();
+  props = PropsOf<SliderProps>(trees, 1, 5);
+  Expect(props.value == 10 && props.serial == 2);
+}
+
+// Covers: image-editor R5: a slider with no change has seen 0 and no other.
+void TestASliderWithNoChangeTakesASeenOfZeroAndNoOther() {
+  SceneTrees trees = WithASlider();
+  Expect(Says(trees, Slider(5, 0, 100, 1, 1)) ==
+         "seen is newer than the slider's latest change");
+  Expect(Takes(trees, Slider(5, 0, 100, 1, 0)));
+}
+
+// Covers: image-editor R5: a min not below max is a problem, a value outside
+// the range is clamped.
+void TestASliderNeedsMinBelowMaxAndClampsItsValue() {
+  SceneTrees trees = WithASlider();
+  Expect(Says(trees, Slider(5, 5, 5, 5, 0)) == "min is not below max");
+  Expect(Says(trees, Slider(5, 6, 5, 5, 0)) == "min is not below max");
+  Expect(Takes(trees, Slider(5, 0, 10, 99, 0)));
+  Expect(Takes(trees, Slider(5, 0, 10, 99, 0)));
+  (void)trees.Commit();
+  Expect(PropsOf<SliderProps>(trees, 1, 5).value == 10);
+  Expect(Takes(trees, Slider(5, 0, 10, -99, 0)));
+  (void)trees.Commit();
+  Expect(PropsOf<SliderProps>(trees, 1, 5).value == 0);
+}
+
+// Covers: image-editor R5: a narrowed range clamps the value an older seen
+// keeps.
+void TestANarrowedRangeClampsTheValueAnOlderSeenKeeps() {
+  SceneTrees trees = WithASlider();
+  Expect(trees.Slide(1, 5, 90) == 1U);
+  Expect(Takes(trees, Slider(5, 0, 50, 0, 0)));
+  (void)trees.Commit();
+  Expect(PropsOf<SliderProps>(trees, 1, 5).value == 50);
+}
+
+// Covers: image-editor R4: a change is numbered from 1, clamped, and changes
+// both copies, so a commit never loses it; no change is no serial.
+void TestASlideTakesTheNextSerialAndSurvivesACommit() {
+  SceneTrees trees = WithASlider();
+  Expect(Takes(trees, Add(1, 6, 0)));
+  Expect(Takes(trees, Slider(5, 0, 100, 40, 0, false)));
+  Expect(trees.Slide(1, 5, 400) == 1U);
+  Expect(PropsOf<SliderProps>(trees, 1, 5).value == 100);
+  (void)trees.Commit();
+  Expect(PropsOf<SliderProps>(trees, 1, 5).value == 100);
+  Expect(!PropsOf<SliderProps>(trees, 1, 5).enabled);
+  Expect(trees.Slide(1, 5, 100) == std::nullopt);
+  Expect(trees.Slide(1, 5, 7) == 2U);
+  Expect(trees.Slide(1, 6, 7) == std::nullopt);
+  Expect(trees.Slide(1, 9, 7) == std::nullopt);
+  Expect(trees.Slide(2, 5, 7) == std::nullopt);
+}
+
+// Covers: image-editor R4: a changed value is a change of paint alone.
+void TestAChangedSliderIsReportedAsPaintAlone() {
+  SceneTrees trees = WithASlider();
+  Expect(Takes(trees, Slider(5, 0, 100, 40, 0)));
+  Expect(trees.Commit().changed.empty());
+  Expect(Takes(trees, Slider(5, 0, 100, 41, 0)));
+  const CommitResult moved = trees.Commit();
+  const NodeChange *change = NodeOf(moved, 1, 5);
+  Expect(change != nullptr && change->paint && !change->layout &&
+         !change->text);
+}
+
+// Covers: image-editor R2: a region's `track` is kept from the commit.
+void TestARegionKeepsItsTrackFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kRegion)));
+  app::SetRegion tracked = Region(1, 5);
+  tracked.track = true;
+  Expect(Takes(trees, tracked));
+  Expect(!PropsOf<solibre::display::RegionProps>(trees, 1, 5).track);
+  (void)trees.Commit();
+  Expect(PropsOf<solibre::display::RegionProps>(trees, 1, 5).track);
+  Expect(Takes(trees, Region(1, 5)));
+  (void)trees.Commit();
+  Expect(!PropsOf<solibre::display::RegionProps>(trees, 1, 5).track);
+}
+
+// Covers: image-editor R21: a scroll's `keep-center` is kept from the commit.
+void TestAScrollKeepsItsKeepCenterFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kScroll)));
+  app::SetScroll scroll;
+  scroll.window = 1;
+  scroll.node = 5;
+  scroll.keep_center = true;
+  Expect(Takes(trees, scroll));
+  (void)trees.Commit();
+  Expect(PropsOf<solibre::display::ScrollProps>(trees, 1, 5).keep_center);
+}
+
 // Covers: system-settings R13: a switch takes the common rules.
 void TestASwitchTakesTheCommonRules() {
   SceneTrees trees = WithASwitch();
@@ -2156,6 +2337,18 @@ int main() {
   TestASetSwitchNeedsANodeOfItsKind();
   TestAFlipsSerialDecidesWhetherASetSwitchSetsOn();
   TestASwitchWithNoFlipTakesASeenOfZeroAndNoOther();
+  TestASliderKeepsItsRangeValueAndEnabledFromTheCommit();
+  TestASliderFollowsTheTreeRulesOfAField();
+  TestAThirtyThirdSliderInAWindowIsAProblem();
+  TestASetSliderNeedsANodeOfItsKind();
+  TestASlidesSerialDecidesWhetherASetSliderSetsTheValue();
+  TestASliderWithNoChangeTakesASeenOfZeroAndNoOther();
+  TestASliderNeedsMinBelowMaxAndClampsItsValue();
+  TestANarrowedRangeClampsTheValueAnOlderSeenKeeps();
+  TestASlideTakesTheNextSerialAndSurvivesACommit();
+  TestAChangedSliderIsReportedAsPaintAlone();
+  TestARegionKeepsItsTrackFromTheCommit();
+  TestAScrollKeepsItsKeepCenterFromTheCommit();
   TestAFlipTakesTheNextSerialAndSurvivesACommit();
   TestAFlipIsInThePendingCopyToo();
   TestAChangedSwitchIsReportedAsPaintAlone();

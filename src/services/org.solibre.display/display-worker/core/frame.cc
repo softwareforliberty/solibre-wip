@@ -23,6 +23,7 @@
 #include "scene/values.h"
 #include "scene_tree.h"
 #include "scroller.h"
+#include "slider_track.h"
 #include "text_layout.h"
 #include "tokens.h"
 
@@ -100,7 +101,7 @@ bool AlwaysClips(const Node &node) {
 bool IsControl(const Node &node) {
   return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
          node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kSwitch;
+         node.kind == NodeKind::kSwitch || node.kind == NodeKind::kSlider;
 }
 
 // How a node's colours follow the innermost control it is or lies inside:
@@ -129,12 +130,18 @@ constexpr double kIndicatorInset = 2.0;
 constexpr double kBarThumbLess = 4.0;
 constexpr double kBarThumbInset = 2.0;
 constexpr int kThumbSlot = 3;
+constexpr int kThumbAcrossSlot = 5;
 
 // A switch's knob is 4 units less than its track's height and 2 units in from
 // its ends (system-settings R11); its colour is the fifth of a node's slots.
 constexpr double kKnobLess = 4.0;
 constexpr double kKnobInset = 2.0;
 constexpr int kKnobSlot = 4;
+
+// A slider's track is 4 units high and its knob a circle 1 unit bordered
+// (image-editor Theme additions); the knob's radius is `kSliderKnobRadius`.
+constexpr double kSliderTrackHeight = 4.0;
+constexpr double kSliderKnobBorder = 1.0;
 
 bool Scrolls(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
@@ -218,12 +225,7 @@ class Resolver {
     const ScrollShown scroll =
         Scrolls(node) ? ScrollOf(entry.id) : ScrollShown{};
     Place(entry, node, scroll, frame, out);
-    if (const Container *container = ContainerOf(node)) {
-      ResolveContainer(*container, node, out);
-    }
-    if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
-      ResolveSwitch(*flipper, out);
-    }
+    ResolveOfKind(node, out);
     SetEnabled(node, out);
     if (out.visible.Empty()) {
       return;
@@ -235,6 +237,22 @@ class Resolver {
       ResolveScrollParts(entry.id, scroll, out);
     }
     ResolveContent(node, entry.id, scroll, out);
+  }
+
+  // What only a container, a switch, a slider or a region has.
+  void ResolveOfKind(const Node &node, ResolvedNode &out) {
+    if (const Container *container = ContainerOf(node)) {
+      ResolveContainer(*container, node, out);
+    }
+    if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
+      ResolveSwitch(*flipper, out);
+    }
+    if (const auto *slider = std::get_if<SliderProps>(&node.props)) {
+      ResolveSlider(*slider, out);
+    }
+    if (const auto *region = std::get_if<RegionProps>(&node.props)) {
+      out.track = region->track;
+    }
   }
 
   static void SetEnabled(const Node &node, ResolvedNode &out) {
@@ -269,7 +287,8 @@ class Resolver {
     // A scroll's content is moved up by its offset, from the scroll's own
     // top-left, which stays where it is.
     out.child_base = IsFrame(entry.id, node)
-                         ? PointF{out.box.x, out.box.y - scroll.offset}
+                         ? PointF{out.box.x - scroll.across_offset,
+                                  out.box.y - scroll.offset}
                          : PointF{base.x + shift.x, base.y + shift.y};
     out.child_clip = clip;
   }
@@ -312,11 +331,12 @@ class Resolver {
 
   // The scroll bar's thumb colour: the role of its state, moving over
   // `motion.state` when it changes (R72, R43).
-  [[nodiscard]] Colour ThumbColour(NodeId id, const ScrollShown &scroll) const {
+  [[nodiscard]] Colour ThumbColour(NodeId id, bool pressed, bool hover,
+                                   int slot) const {
     std::string_view role = "scroll.bar.thumb";
-    if (scroll.thumb_pressed) {
+    if (pressed) {
       role = "scroll.bar.thumb.pressed";
-    } else if (scroll.thumb_hover) {
+    } else if (hover) {
       role = "scroll.bar.thumb.hover";
     }
     const Colour target =
@@ -324,34 +344,53 @@ class Resolver {
     if (inputs_->motion == nullptr) {
       return target;
     }
-    return inputs_->motion->ShownColour(id, kThumbSlot, target, inputs_->now,
+    return inputs_->motion->ShownColour(id, slot, target, inputs_->now,
                                         state_ms_);
   }
 
-  // The parts of a scroll or list whose content is taller than it: the band
-  // that takes the pointer and its thumb, and either the scroll bar while it
-  // shows (R72), or the indicator while that shows (R40).
+  // The parts of a scroll or list whose content is taller than it, and of a
+  // scroll whose content is wider: each band that takes the pointer and its
+  // thumb, and either the scroll bar while it shows (R72), or the indicator
+  // while that shows (R40). Where both bars show, each stops short of the
+  // corner square (image-editor R6).
   void ResolveScrollParts(NodeId id, const ScrollShown &scroll,
                           ResolvedNode &out) const {
     const std::optional<double> content =
         scroll.content ? scroll.content : inputs_->layout->ContentHeight(id);
-    if (!content || *content <= out.box.height) {
+    const std::optional<double> wide = inputs_->layout->ContentWidth(id);
+    const bool down = content && *content > out.box.height;
+    const bool across = wide && *wide > out.box.width;
+    if (!down && !across) {
       return;
     }
-    const Theme &theme = *inputs_->theme;
     const double bar =
-        ResolveSpacing(theme, scene::Quantity{"scroll.bar.width", 0});
+        ResolveSpacing(*inputs_->theme, scene::Quantity{"scroll.bar.width", 0});
+    const double corner = down && across ? bar : 0.0;
+    if (down) {
+      ResolveBarDown(id, scroll, *content, bar, corner, out);
+    }
+    if (across) {
+      ResolveBarAcross(id, scroll, *wide, bar, corner, out);
+    }
+  }
+
+  // The bar down the node's right edge, or its indicator.
+  void ResolveBarDown(NodeId id, const ScrollShown &scroll, double content,
+                      double bar, double corner, ResolvedNode &out) const {
+    const Theme &theme = *inputs_->theme;
     const double thumb_width = std::max(0.0, bar - kBarThumbLess);
-    const ThumbBox thumb = Thumb(out.box.height, *content, scroll.offset);
+    const ThumbBox thumb = Thumb(out.box.height, content, scroll.offset);
     const double right = out.box.x + out.box.width;
-    out.band = Intersect(
-        DeviceOf({right - bar, out.box.y, bar, out.box.height}, scale_),
-        out.child_clip);
-    out.thumb =
+    out.band = Intersect(DeviceOf({right - bar, out.box.y, bar,
+                                   std::max(0.0, out.box.height - corner)},
+                                  scale_),
+                         out.child_clip);
+    out.thumb = Intersect(
         Intersect(DeviceOf({right - kBarThumbInset - thumb_width,
                             out.box.y + thumb.top, thumb_width, thumb.length},
                            scale_),
-                  out.child_clip);
+                  out.child_clip),
+        out.band);
     if (scroll.bar > 0) {
       const std::uint8_t fade = FadeOf(scroll.bar);
       out.track_colour = WithOpacity(
@@ -359,7 +398,10 @@ class Resolver {
               ResolveColour(theme, inputs_->variant, "scroll.bar.track"), fade),
           out.opacity);
       out.thumb_colour =
-          WithOpacity(WithOpacity(ThumbColour(id, scroll), fade), out.opacity);
+          WithOpacity(WithOpacity(ThumbColour(id, scroll.thumb_pressed,
+                                              scroll.thumb_hover, kThumbSlot),
+                                  fade),
+                      out.opacity);
       out.thumb_radius = thumb_width / 2 * scale_;
     } else if (scroll.indicator > 0) {
       const double left = right - kIndicatorInset - kIndicatorWidth;
@@ -372,6 +414,40 @@ class Resolver {
               ResolveColour(theme, inputs_->variant, "scroll.indicator"),
               FadeOf(scroll.indicator)),
           out.opacity);
+    }
+  }
+
+  // The bar along the node's bottom edge, which has no indicator.
+  void ResolveBarAcross(NodeId id, const ScrollShown &scroll, double content,
+                        double bar, double corner, ResolvedNode &out) const {
+    const double thumb_width = std::max(0.0, bar - kBarThumbLess);
+    const ThumbBox thumb = Thumb(out.box.width, content, scroll.across_offset);
+    const double bottom = out.box.y + out.box.height;
+    out.band_across =
+        Intersect(DeviceOf({out.box.x, bottom - bar,
+                            std::max(0.0, out.box.width - corner), bar},
+                           scale_),
+                  out.child_clip);
+    out.thumb_across =
+        Intersect(Intersect(DeviceOf({out.box.x + thumb.top,
+                                      bottom - kBarThumbInset - thumb_width,
+                                      thumb.length, thumb_width},
+                                     scale_),
+                            out.child_clip),
+                  out.band_across);
+    if (scroll.across_bar > 0) {
+      const std::uint8_t fade = FadeOf(scroll.across_bar);
+      out.track_across_colour = WithOpacity(
+          WithOpacity(ResolveColour(*inputs_->theme, inputs_->variant,
+                                    "scroll.bar.track"),
+                      fade),
+          out.opacity);
+      out.thumb_across_colour = WithOpacity(
+          WithOpacity(ThumbColour(id, scroll.across_thumb_pressed,
+                                  scroll.across_thumb_hover, kThumbAcrossSlot),
+                      fade),
+          out.opacity);
+      out.thumb_radius = thumb_width / 2 * scale_;
     }
   }
 
@@ -478,6 +554,46 @@ class Resolver {
     out.knob_radius = diameter / 2 * scale_;
     out.knob_colour = WithOpacity(
         ColourOf(out.id, Property::kColour, kKnobSlot, "switch.knob"),
+        out.opacity);
+  }
+
+  // A slider's track across its middle, its fill from the start to the knob,
+  // and the knob over both, whose center is where the value is
+  // (image-editor R4, Theme additions).
+  void ResolveSlider(const SliderProps &props, ResolvedNode &out) const {
+    out.slider_min = props.min;
+    out.slider_max = props.max;
+    out.slider_value = props.value;
+    const double middle = out.box.y + out.box.height / 2;
+    const double place = out.box.x + SliderKnobPlace(props.value, out.box.width,
+                                                     props.min, props.max);
+    out.slider_track =
+        Intersect(DeviceOf({out.box.x, middle - kSliderTrackHeight / 2,
+                            out.box.width, kSliderTrackHeight},
+                           scale_),
+                  out.clip);
+    out.slider_fill =
+        Intersect(DeviceOf({out.box.x, middle - kSliderTrackHeight / 2,
+                            place - out.box.x, kSliderTrackHeight},
+                           scale_),
+                  out.clip);
+    out.slider_track_radius = kSliderTrackHeight / 2 * scale_;
+    out.knob = DeviceOf({place - kSliderKnobRadius, middle - kSliderKnobRadius,
+                         2 * kSliderKnobRadius, 2 * kSliderKnobRadius},
+                        scale_);
+    out.knob_radius = kSliderKnobRadius * scale_;
+    out.knob_border_width = kSliderKnobBorder * scale_;
+    out.slider_track_colour = WithOpacity(
+        ColourOf(out.id, Property::kFill, kFillSlot, "slider.track"),
+        out.opacity);
+    out.slider_fill_colour = WithOpacity(
+        ColourOf(out.id, Property::kColour, kColourSlot, "slider.fill"),
+        out.opacity);
+    out.knob_colour = WithOpacity(
+        ColourOf(out.id, Property::kColour, kKnobSlot, "slider.knob"),
+        out.opacity);
+    out.knob_border_colour = WithOpacity(
+        ColourOf(out.id, Property::kBorder, kBorderSlot, "slider.knob.border"),
         out.opacity);
   }
 

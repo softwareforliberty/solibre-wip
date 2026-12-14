@@ -52,6 +52,27 @@ void DrawKnob(DrawList &list, const ResolvedNode &node) {
                                     node.knob_colour, node.clip});
 }
 
+// A slider: its track, its fill to the knob, and the knob with its border.
+void DrawSlider(DrawList &list, const ResolvedNode &node) {
+  if (!node.slider_track.Empty()) {
+    list.emplace_back(FillRoundedRect{AsRect(node.slider_track),
+                                      node.slider_track_radius,
+                                      node.slider_track_colour, node.clip});
+  }
+  if (!node.slider_fill.Empty()) {
+    list.emplace_back(FillRoundedRect{AsRect(node.slider_fill),
+                                      node.slider_track_radius,
+                                      node.slider_fill_colour, node.clip});
+  }
+  list.emplace_back(FillRoundedRect{AsRect(node.knob), node.knob_radius,
+                                    node.knob_colour, node.clip});
+  if (node.knob_border_width > 0 && node.knob_border_colour.alpha > 0) {
+    list.emplace_back(StrokeRoundedRect{AsRect(node.knob), node.knob_radius,
+                                        node.knob_border_width,
+                                        node.knob_border_colour, node.clip});
+  }
+}
+
 // The lines of a node's text, each run from its place on the line's baseline.
 void DrawText(DrawList &list, const ResolvedNode &node) {
   if (node.text == nullptr || node.colour.alpha == 0) {
@@ -160,6 +181,15 @@ void DrawBar(DrawList &list, const ResolvedNode &node) {
                                     node.thumb_colour, node.child_clip});
 }
 
+// A scroll's bar across its bottom edge, drawn as the bar down is.
+void DrawBarAcross(DrawList &list, const ResolvedNode &node) {
+  list.emplace_back(FillRect{AsRect(node.band_across), node.track_across_colour,
+                             node.child_clip});
+  list.emplace_back(FillRoundedRect{AsRect(node.thumb_across),
+                                    node.thumb_radius, node.thumb_across_colour,
+                                    node.child_clip});
+}
+
 void DrawNode(DrawList &list, const ResolvedNode &node) {
   switch (node.kind) {
     case NodeKind::kText:
@@ -190,6 +220,9 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
       DrawBox(list, node);
       DrawKnob(list, node);
       break;
+    case NodeKind::kSlider:
+      DrawSlider(list, node);
+      break;
     default:  // A box, button or scroll: its box alone.
       DrawBox(list, node);
       break;
@@ -200,6 +233,12 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
 bool RingDrawn(const ResolvedNode &node, const Region &damage) {
   return !node.ring.Empty() && node.ring_colour.alpha > 0 &&
          (Meets(damage, node.ring) || Meets(damage, node.visible));
+}
+
+// Whether a node's scroll bar across is drawn for a damage.
+bool BarAcrossDrawn(const ResolvedNode &node, const Region &damage) {
+  return !node.band_across.Empty() && node.track_across_colour.alpha > 0 &&
+         Meets(damage, node.band_across);
 }
 
 // Whether a node's scroll bar is drawn for a damage.
@@ -230,6 +269,9 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
     }
     if (BarDrawn(node, damage)) {
       DrawBar(list, node);
+    }
+    if (BarAcrossDrawn(node, damage)) {
+      DrawBarAcross(list, node);
     }
   }
 }

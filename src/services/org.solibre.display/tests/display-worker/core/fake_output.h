@@ -446,6 +446,22 @@ class FakeWorkerOutput final : public WorkerOutput {
   static std::optional<std::string> DescribeSwitching(
       const protocol::app::FromWorker &message) {
     namespace app = protocol::app;
+    if (const auto *slid = std::get_if<app::Slid>(&message)) {
+      return "slid " + std::to_string(slid->window) + " " +
+             std::to_string(slid->node) + " serial " +
+             std::to_string(slid->serial) + " " + std::to_string(slid->value);
+    }
+    if (const auto *pointer = std::get_if<app::Pointer>(&message)) {
+      static constexpr std::array<const char *, 3> kKinds = {"press", "motion",
+                                                             "release"};
+      return std::string("pointer ") + std::to_string(pointer->window) + " " +
+             std::to_string(pointer->region) + " " +
+             kKinds.at(static_cast<std::size_t>(pointer->kind)) +
+             (pointer->button == app::PointerButton::kLeft ? " left"
+                                                           : " right") +
+             " " + std::to_string(pointer->x) + "," +
+             std::to_string(pointer->y) + (pointer->shift ? " shift" : "");
+    }
     if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
       return "flipped " + std::to_string(flipped->window) + " " +
              std::to_string(flipped->node) + " serial " +

@@ -9,6 +9,8 @@
 // release, and the hover.
 #include "core/interaction.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -129,6 +131,26 @@ class Fixture {
     Ensure(node, app::NodeKind::kSwitch);
     auto set = Placed<app::SetSwitch>(node, x, y, w, h);
     set.enabled = enabled;
+    Add(set);
+  }
+
+  // A slider under the root, from `min` to `max` at `value`.
+  void SetSlider(std::uint32_t node, int x, int y, int w, int h, int min,
+                 int max, int value, bool enabled) {
+    Ensure(node, app::NodeKind::kSlider);
+    auto set = Placed<app::SetSlider>(node, x, y, w, h);
+    set.min = min;
+    set.max = max;
+    set.value = value;
+    set.enabled = enabled;
+    Add(set);
+  }
+
+  // A region under the root that is a pointer area's.
+  void TrackRegion(std::uint32_t node, int x, int y, int w, int h) {
+    Ensure(node, app::NodeKind::kRegion);
+    auto set = Placed<app::SetRegion>(node, x, y, w, h);
+    set.track = true;
     Add(set);
   }
 
@@ -891,15 +913,15 @@ void TestTheBandTakesTheHoverFromTheNodesUnderIt() {
 void TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, false));
   Expect(Move(interaction, frame, 104, 30).redraw);
-  Expect(interaction.ThumbHovered(1));
+  Expect(interaction.ThumbHovered(1, false));
   Expect(Move(interaction, frame, 104, 70).redraw);
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, false));
   (void)Move(interaction, frame, 104, 30);
   (void)Press(interaction, frame, 104, 30);
   // A press holds: the thumb has its pressed colour, not its hover one.
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, false));
 }
 
 // Covers: toolkit-demo R73, R74: a left press on the thumb begins a drag, and
@@ -975,7 +997,7 @@ void TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease() {
   // that was pressed still has the pointer.
   Expect(Kinds(Move(interaction, frame, 104, 35)).empty());
   Expect(interaction.States(3).pressed);
-  Expect(!interaction.ThumbHovered(1));
+  Expect(!interaction.ThumbHovered(1, false));
   const Effects released = Release(interaction, frame, 104, 35);
   Expect(released.events.size() == 2);
   // Once it is over, the band has the pointer again.
@@ -1034,7 +1056,7 @@ void TestARemovedNodeEndsItsBarPressAndForgetsItsHover() {
   other.Retain([](NodeId id) {
     return id == 1 ? NodeState::kGone : NodeState::kEnabled;
   });
-  Expect(!other.ThumbHovered(1));
+  Expect(!other.ThumbHovered(1, false));
   Expect(Kinds(Move(other, frame, 91, 35)).empty());
 }
 
@@ -2059,10 +2081,339 @@ void TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease() {
   }
 }
 
+// jscpd:ignore-start (each case builds its own frame)
+// ----- Sliders (image-editor R4) and pointer areas (image-editor R2).
+
+// Slider 30 is enabled, from 0 to 100 at 40, 160 wide at (20, 0), so its knob
+// center runs from 28 to 172; slider 31 is disabled.
+constexpr std::uint32_t kSlider = 30;
+constexpr std::uint32_t kDisabledSlider = 31;
+
+ResolvedFrame WithSliders(Fixture &fixture) {
+  fixture.SetSlider(kSlider, 20, 0, 160, 24, 0, 100, 40, true);
+  fixture.SetSlider(kDisabledSlider, 20, 30, 160, 24, 0, 100, 40, false);
+  return fixture.Frame();
+}
+
+using Slides = std::vector<std::pair<NodeId, int>>;
+
+Slides SlidesOf(const Effects &effects) {
+  Slides slides;
+  for (const auto &change : effects.slides) {
+    slides.emplace_back(change.node, change.value);
+  }
+  return slides;
+}
+
+void TestAResolvedSliderHoldsItsRangeAndValue() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  for (const ResolvedNode &node : frame.nodes) {
+    if (node.id == kSlider) {
+      Expect(node.slider_min == 0 && node.slider_max == 100 &&
+             node.slider_value == 40 && node.enabled);
+    }
+    if (node.id == kDisabledSlider) {
+      Expect(!node.enabled);
+    }
+  }
+}
+
+void TestALeftPressOnASliderSetsTheValueUnderThePointerAndFocusesIt() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 100, 12), frame);
+  Expect(SlidesOf(down) == Slides{{kSlider, 50}});
+  Expect(down.events.empty() && down.flips.empty() && down.redraw);
+  Expect(interaction.Focused() == kSlider);
+  Expect(interaction.States(kSlider).pressed);
+  // The ends of the track are the range's ends, and past them are held.
+  Expect(SlidesOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 28, 12), frame)) ==
+         Slides{{kSlider, 0}});
+  Expect(SlidesOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 172, 12), frame)) ==
+         Slides{{kSlider, 100}});
+  Expect(SlidesOf(interaction.OnPointer(At(worker::PointerKind::kMotion, 5, 90),
+                                        frame)) == Slides{{kSlider, 0}});
+  Expect(SlidesOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 400, 90), frame)) ==
+         Slides{{kSlider, 100}});
+}
+
+void TestADragOfASliderEndsAtTheRelease() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 100, 12), frame);
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 100, 12), frame);
+  Expect(up.slides.empty() && up.events.empty() && up.redraw);
+  Expect(!interaction.States(kSlider).pressed);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 60, 12), frame)
+             .slides.empty());
+}
+
+void TestOnlyTheLeftButtonSetsASlider() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  Interaction interaction(1);
+  Expect(interaction
+             .OnPointer(At(worker::PointerKind::kPress, 100, 12,
+                           worker::Button::kRight),
+                        frame)
+             .slides.empty());
+  Expect(!interaction.Focused().has_value());
+}
+
+void TestADisabledSliderTakesNoPressAndNoFocus() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 100, 42), frame);
+  Expect(down.slides.empty() && !interaction.Focused().has_value());
+  for (int tabs = 0; tabs < 8; ++tabs) {
+    (void)interaction.OnKey(Key(keys::kTab), frame);
+    (void)interaction.OnKey(Key(keys::kTab, false), frame);
+    Expect(interaction.Focused() != kDisabledSlider);
+  }
+}
+
+void TestAFocusedSliderTakesItsKeys() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 100, 12), frame);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 100, 12),
+                              frame);
+  const auto key = [&](std::uint32_t keysym) {
+    const Effects pressed = interaction.OnKey(Key(keysym), frame);
+    Expect(pressed.taken);
+    Expect(interaction.OnKey(Key(keysym, false), frame).taken);
+    return SlidesOf(pressed);
+  };
+  // The frame still shows 40, so each key is from that.
+  Expect(key(keys::kLeft) == Slides{{kSlider, 39}});
+  Expect(key(keys::kDown) == Slides{{kSlider, 39}});
+  Expect(key(keys::kRight) == Slides{{kSlider, 41}});
+  Expect(key(keys::kUp) == Slides{{kSlider, 41}});
+  Expect(key(keys::kHome) == Slides{{kSlider, 0}});
+  Expect(key(keys::kEnd) == Slides{{kSlider, 100}});
+}
+
+void TestASliderKeyIsNotTakenWithNoSliderFocusedOrForAnotherKey() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithSliders(fixture);
+  Interaction interaction(1);
+  Expect(!interaction.OnKey(Key(keys::kRight), frame).taken);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 100, 12), frame);
+  const Effects other = interaction.OnKey(Key(keys::kPageUp), frame);
+  Expect(!other.taken && other.slides.empty());
+}
+
+void TestARemovedSliderLosesItsPressAndFocus() {
+  Fixture fixture;
+  (void)WithSliders(fixture);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 100, 12), frame);
+  interaction.Retain([](NodeId id) {
+    return id == kSlider ? NodeState::kGone : NodeState::kEnabled;
+  });
+  Expect(!interaction.Focused().has_value());
+  Expect(!interaction.States(kSlider).pressed);
+}
+
+constexpr std::uint32_t kTracked = 40;
+
+using Pointers = std::vector<std::string>;
+
+// The pointers of the effects as `kind button x,y` text.
+Pointers PointersOf(const Effects &effects) {
+  Pointers made;
+  for (const app::Pointer &pointer : effects.pointers) {
+    static constexpr std::array<const char *, 3> kKinds = {"press", "motion",
+                                                           "release"};
+    made.push_back(
+        std::string(kKinds.at(static_cast<std::size_t>(pointer.kind))) +
+        (pointer.button == app::PointerButton::kLeft ? " left " : " right ") +
+        std::to_string(pointer.x) + "," + std::to_string(pointer.y) +
+        (pointer.shift ? " shift" : ""));
+  }
+  return made;
+}
+
+// A pointer area at (110, 30), 70 by 25, over the other nodes.
+ResolvedFrame WithATrackedRegion(Fixture &fixture) {
+  fixture.TrackRegion(kTracked, 110, 30, 70, 25);
+  return fixture.Frame();
+}
+
+void TestAResolvedTrackedRegionSaysSo() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  for (const ResolvedNode &node : frame.nodes) {
+    Expect(node.track == (node.id == kTracked));
+  }
+}
+
+void TestAPressDragAndReleaseOnATrackedRegionGivePointers() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 115, 35), frame);
+  Expect(PointersOf(down) == Pointers{"press left 5,5"});
+  Expect(down.events.empty());
+  Expect(down.pointers.at(0).window == 1 && down.pointers.at(0).region == 40);
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 120, 40), frame)) ==
+         Pointers{"motion left 10,10"});
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 125, 41), frame);
+  Expect(PointersOf(up) == Pointers{"release left 15,11"});
+  Expect(up.events.empty());
+  // Nothing after the release.
+  Expect(PointersOf(interaction.OnPointer(
+                        At(worker::PointerKind::kMotion, 130, 42), frame))
+             .empty());
+}
+
+void TestMotionOfADragGoesWhereverThePointerIsWithPlacesBeyondTheRegion() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 115, 35), frame);
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 100, 20), frame)) ==
+         Pointers{"motion left -10,-10"});
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 190, 98), frame)) ==
+         Pointers{"motion left 80,68"});
+  // A place is in units, fractions floored.
+  Expect(PointersOf(
+             interaction.OnPointer(AtPoints(worker::PointerKind::kMotion,
+                                            111 * 256 + 128, 31 * 256 + 255),
+                                   frame)) == Pointers{"motion left 1,1"});
+}
+
+void TestARightPressDragsToo() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kPress, 115, 35, worker::Button::kRight),
+             frame)) == Pointers{"press right 5,5"});
+  // The left button's release and press during it send nothing.
+  Expect(PointersOf(interaction.OnPointer(At(worker::PointerKind::kPress, 116,
+                                             36, worker::Button::kLeft),
+                                          frame))
+             .empty());
+  Expect(PointersOf(interaction.OnPointer(At(worker::PointerKind::kRelease, 116,
+                                             36, worker::Button::kLeft),
+                                          frame))
+             .empty());
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kRelease, 117, 37, worker::Button::kRight),
+             frame)) == Pointers{"release right 7,7"});
+}
+
+void TestAMiddlePressAndMotionWithNoDragSendNothing() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  Expect(PointersOf(interaction.OnPointer(
+                        At(worker::PointerKind::kMotion, 115, 35), frame))
+             .empty());
+  const Effects middle = interaction.OnPointer(
+      At(worker::PointerKind::kPress, 115, 35, worker::Button::kMiddle), frame);
+  Expect(middle.pointers.empty() && middle.events.empty());
+  Expect(PointersOf(interaction.OnPointer(
+                        At(worker::PointerKind::kMotion, 116, 36), frame))
+             .empty());
+  Expect(interaction
+             .OnPointer(At(worker::PointerKind::kRelease, 116, 36,
+                           worker::Button::kMiddle),
+                        frame)
+             .pointers.empty());
+}
+
+void TestShiftHeldIsCarriedByEachPointer() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kPress, 115, 35), frame)) ==
+         Pointers{"press left 5,5 shift"});
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  Expect(PointersOf(interaction.OnPointer(
+             At(worker::PointerKind::kMotion, 116, 35), frame)) ==
+         Pointers{"motion left 6,5"});
+}
+
+void TestATrackedRegionSendsNoRegionEvents() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 115, 35), frame)
+             .events.empty());
+  Expect(
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 115, 35), frame)
+          .events.empty());
+}
+
+void TestADragEndsWithNothingSentWhenItsRegionIsRemoved() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 115, 35), frame);
+  interaction.Retain([](NodeId id) {
+    return id == kTracked ? NodeState::kGone : NodeState::kEnabled;
+  });
+  Expect(PointersOf(interaction.OnPointer(
+                        At(worker::PointerKind::kMotion, 116, 36), frame))
+             .empty());
+  Expect(PointersOf(interaction.OnPointer(
+                        At(worker::PointerKind::kRelease, 116, 36), frame))
+             .empty());
+}
+
+void TestARegionThatIsNotTrackedStillSendsRegionEvents() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithATrackedRegion(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 20, 20), frame);
+  Expect(Pairs(down) == Wanted{{5, RegionKind::kPressed}});
+  Expect(down.pointers.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// jscpd:ignore-end
 
 int main() {
+  TestAResolvedSliderHoldsItsRangeAndValue();
+  TestALeftPressOnASliderSetsTheValueUnderThePointerAndFocusesIt();
+  TestADragOfASliderEndsAtTheRelease();
+  TestOnlyTheLeftButtonSetsASlider();
+  TestADisabledSliderTakesNoPressAndNoFocus();
+  TestAFocusedSliderTakesItsKeys();
+  TestASliderKeyIsNotTakenWithNoSliderFocusedOrForAnotherKey();
+  TestARemovedSliderLosesItsPressAndFocus();
+  TestAResolvedTrackedRegionSaysSo();
+  TestAPressDragAndReleaseOnATrackedRegionGivePointers();
+  TestMotionOfADragGoesWhereverThePointerIsWithPlacesBeyondTheRegion();
+  TestARightPressDragsToo();
+  TestAMiddlePressAndMotionWithNoDragSendNothing();
+  TestShiftHeldIsCarriedByEachPointer();
+  TestATrackedRegionSendsNoRegionEvents();
+  TestADragEndsWithNothingSentWhenItsRegionIsRemoved();
+  TestARegionThatIsNotTrackedStillSendsRegionEvents();
   TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
   TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
   TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();

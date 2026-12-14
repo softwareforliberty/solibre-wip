@@ -650,6 +650,23 @@ void TestASwitchsAutoSizeIs40By24Units() {
   Expect(Is(fixture.Laid(), 1, {0, 0, 60, 24}));
 }
 
+// Covers: image-editor R4, Scene nodes: a slider's auto width is 160 units and
+// its auto height 24, at any scale, and a length it is given wins.
+void TestASlidersAutoSizeIs160By24Units() {
+  for (const double scale : {1.0, 2.0}) {
+    Fixture fixture(512, scale);
+    fixture.Node(1, 0, app::NodeKind::kSlider);
+    fixture.Add(app::SetSlider{1, 1, app::Item{}, 0, 1, 0, true, 0});
+    Expect(Is(fixture.Laid(), 1, {0, 0, 160, 24}));
+  }
+  Fixture fixture;
+  fixture.Node(1, 0, app::NodeKind::kSlider);
+  app::SetSlider given{1, 1, app::Item{}, 0, 1, 0, true, 0};
+  given.item.width = 60;
+  fixture.Add(given);
+  Expect(Is(fixture.Laid(), 1, {0, 0, 60, 24}));
+}
+
 // Covers: toolkit-demo R13, text-editor R4
 void TestContentSizesAreInUnitsWhenTheScaleIsNotOne() {
   Fixture fixture(512, 2);
@@ -743,6 +760,55 @@ void TestAScrollOrListHasAContentHeightThatTheOffsetIsHeldWithin() {
   Expect(!layout.ContentHeight(0).has_value());
   Expect(!layout.ContentHeight(2).has_value());
   Expect(!layout.ContentHeight(99).has_value());
+}
+
+// Covers: image-editor R6: a scroll's content is as wide as its child and its
+// padding, the child as wide as the scroll less its padding or as wide as it
+// says when that is wider.
+void TestAScrollHasAContentWidthThatTheOffsetAcrossIsHeldWithin() {
+  Fixture fixture;
+  Look scroll = Fixed(100, 50);
+  scroll.padding = "5";
+  fixture.Scroll(1, 0, scroll);
+  fixture.Box(2, 1, Fixed(300, 40), 0);
+  fixture.Scroll(3, 0, scroll);
+  fixture.Box(4, 3, Fixed(50, 40), 0);
+  fixture.Scroll(5, 0, scroll);
+  Look narrow;
+  narrow.min_width = 400;
+  fixture.Box(6, 5, narrow, 0);
+  fixture.Scroll(7, 0, scroll);
+  fixture.List(8, 0, 4, 20, Fixed(100, 60));
+  const Layout layout = fixture.Laid();
+  Expect(layout.ContentWidth(1) == std::optional<double>(310));
+  Expect(Is(layout, 2, {5, 5, 300, 40}));
+  // A narrower child is as wide as the scroll less its padding.
+  Expect(layout.ContentWidth(3) == std::optional<double>(100));
+  Expect(Is(layout, 4, {5, 5, 90, 40}));
+  // A minimum width makes it wider, with `auto`.
+  Expect(layout.ContentWidth(5) == std::optional<double>(410));
+  // A scroll with no content has none; nodes that do not scroll across have
+  // none.
+  Expect(!layout.ContentWidth(7).has_value());
+  Expect(!layout.ContentWidth(8).has_value());
+  Expect(!layout.ContentWidth(0).has_value());
+  Expect(!layout.ContentWidth(2).has_value());
+  Expect(!layout.ContentWidth(99).has_value());
+}
+
+// Covers: image-editor R6: a wider child's own children are laid out against
+// its width.
+void TestAWideScrollChildHoldsItsChildrenAtItsWidth() {
+  Fixture fixture;
+  fixture.Scroll(1, 0, Fixed(100, 50));
+  Look wide = Fixed(300, 40);
+  wide.direction = app::Direction::kRow;
+  fixture.Box(2, 1, wide, 0);
+  fixture.Region(3, 2, Fixed(50, 40));
+  fixture.Region(4, 2, Fixed(50, 40));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 3, {0, 0, 50, 40}));
+  Expect(Is(layout, 4, {50, 0, 50, 40}));
 }
 
 void TestAScrollWithNoContentHasItsPaddingAndAListWithNoRowsBuiltAllItsRows() {
@@ -847,6 +913,8 @@ void TestADeepNestOfAutoRowsIsLaidOutInTimeLinearInItsDepth() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAScrollHasAContentWidthThatTheOffsetAcrossIsHeldWithin();
+  TestAWideScrollChildHoldsItsChildrenAtItsWidth();
   TestTheRootIsTheContentBoxWhateverItsOwnSize();
   TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize();
   TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding();
@@ -875,6 +943,7 @@ int main() {
   TestAFieldsAutoSizeIsItsPlaceholderPlusPadding();
   TestATextAreasAutoSizeIsALineOfItsFontPlusPadding();
   TestASwitchsAutoSizeIs40By24Units();
+  TestASlidersAutoSizeIs160By24Units();
   TestContentSizesAreInUnitsWhenTheScaleIsNotOne();
   TestAWrappedTextIsLaidOutInDevicePixelsAndSizedInUnits();
   TestAScrollsContentIsAtItsWidthAndItsContentsHeight();

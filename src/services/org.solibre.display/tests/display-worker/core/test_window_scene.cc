@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -793,6 +794,214 @@ void TestAScrollWithNoRoomPassesTheEventToTheOneOutside() {
   ScrollBy(rig, ScrollSourceKind::kWheel, -120, false, kNow + 300 * kMs);
   (void)rig.Frame(kNow + 600 * kMs);
   Expect(Near(Resolved(rig, 2).box.y, 0));
+}
+
+// ----- Scrolling across (image-editor R6) and keep-center (R21).
+
+constexpr std::uint32_t kShiftLeftKey = 0xffe1;
+
+// A scroll of 100 by 60 holding a box of `width` by `height`, the pointer over
+// it, shown. `keep_center` is the scroll's.
+void ScrollOfAWideBox(Rig &rig, int width, int height,
+                      bool keep_center = false) {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kScroll, 0)).has_value());
+  auto scroll = Placed<app::SetScroll>(1, 0, 0, 100, 60);
+  scroll.keep_center = keep_center;
+  Expect(rig.Trees().Apply(scroll).has_value());
+  AddBoxNode(rig, 2, 1, 0, 0, width, height);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, Kind::kMotion, 50, 30);
+  (void)rig.Frame();
+}
+
+void WheelAcross(Rig &rig, int dx, int dy = 0, std::int64_t now = kNow) {
+  rig.Scene().OnScroll({1, ScrollSourceKind::kWheel, dx, dy, false}, now);
+}
+
+// Covers: image-editor R6: a wheel's `dx` scrolls a scroll across by a notch
+// of 48 units, eased, and not down.
+void TestAWheelDxScrollsAScrollAcrossAndNotDown() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 40);
+  Expect(!rig.Scene().WantsFrame(kNow));
+  WheelAcross(rig, 120);
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame(kNow + 80 * kMs);
+  Expect(Resolved(rig, 2).box.x < -24 && Resolved(rig, 2).box.x > -48);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  // A negative `dx` goes back.
+  WheelAcross(rig, -120, 0, kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, 0));
+}
+
+// Covers: image-editor R6: the offset across is from 0 to the content's width
+// less the node's.
+void TestTheOffsetAcrossStopsAtTheContentsWidthLessTheNodes() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 40);
+  WheelAcross(rig, 120 * 10);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -200));
+  WheelAcross(rig, 120, 0, kNow + 700 * kMs);
+  (void)rig.Frame(kNow + 1000 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -200));
+}
+
+// Covers: image-editor R6: content no wider than the node scrolls nothing
+// across.
+void TestContentNoWiderThanTheNodeScrollsNothingAcross() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 100, 40);
+  WheelAcross(rig, 120);
+  Expect(!rig.Scene().WantsFrame(kNow + 1000 * kMs));
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, 0));
+  Expect(Resolved(rig, 1).band_across.Empty());
+}
+
+// Covers: image-editor R6: a wheel with Shift held and `dx` 0 scrolls across by
+// its `dy`, not down; without Shift, `dy` scrolls down as before.
+void TestShiftWithAWheelAndNoDxScrollsAcrossByDy() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 200);
+  (void)Key(rig, kShiftLeftKey);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+  (void)Key(rig, kShiftLeftKey, false, kNow + 300 * kMs);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, -48));
+}
+
+// Covers: image-editor R6: with Shift held and a `dx`, `dx` scrolls across and
+// `dy` does not take its place.
+void TestShiftWithADxScrollsAcrossByDxAlone() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 200);
+  (void)Key(rig, kShiftLeftKey);
+  WheelAcross(rig, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  Expect(Near(Resolved(rig, 2).box.y, 0));
+}
+
+// Covers: image-editor R6: a finger's `dx` moves the content across at once.
+void TestAFingerMovesAScrollAcrossAtOnce() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 40);
+  rig.Scene().OnScroll({1, ScrollSourceKind::kFinger, 2560, 0, false}, kNow);
+  (void)rig.Frame(kNow);
+  Expect(Near(Resolved(rig, 2).box.x, -10));
+}
+
+// Covers: image-editor R6: a scroll bar along the bottom edge, as the bar down
+// the right edge is, and none down when the content is no taller.
+void TestAScrollWiderThanItIsHasABarAlongItsBottomEdge() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 40);
+  WheelAcross(rig, 120);
+  (void)rig.Frame(kNow + 100 * kMs);
+  // The bar shows while the pointer is over it.
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 50,
+          54);
+  (void)rig.Frame(kNow + 100 * kMs);
+  const auto &node = Resolved(rig, 1);
+  Expect(node.band.Empty());
+  Expect(node.band_across == (PixelRect{0, 48, 100, 12}));
+  Expect(!node.thumb_across.Empty() && node.thumb_across.x >= 0 &&
+         node.thumb_across.Right() <= 100 && node.thumb_across.y >= 48);
+  Expect(node.track_across_colour.alpha > 0);
+  Expect(node.thumb_across_colour.alpha > 0);
+}
+
+// Covers: image-editor R6: when both bars show, each stops short of the
+// corner square, which shows the node's background.
+void TestBothBarsStopShortOfTheCornerSquare() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 200);
+  WheelAcross(rig, 120);
+  (void)rig.Frame(kNow + 100 * kMs);
+  const auto &node = Resolved(rig, 1);
+  Expect(node.band == (PixelRect{88, 0, 12, 48}));
+  Expect(node.band_across == (PixelRect{0, 48, 88, 12}));
+  Expect(node.thumb.Bottom() <= 48 && node.thumb_across.Right() <= 88);
+  // Nothing of the corner is drawn.
+  solibre::display::DrawList list;
+  rig.Scene().Draw(list, Region(PixelRect{88, 48, 12, 12}));
+  for (const auto &command : list) {
+    const auto *fill = std::get_if<solibre::display::FillRect>(&command);
+    if (fill != nullptr && fill->rect.x >= 88 && fill->rect.y >= 48) {
+      Expect(fill->colour.alpha == 0 || fill->rect.width == 0);
+    }
+  }
+}
+
+// Covers: image-editor R21: a `keep-center` scroll keeps the content's point
+// at the view's center when the content's size changes at a commit.
+void TestAKeepCenterScrollKeepsTheViewsCenterWhenTheContentGrows() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 40, true);
+  WheelAcross(rig, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+  // The point at the center was 48 + 50; the content is twice as wide.
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(2, 0, 0, 600, 40)).has_value());
+  rig.Commit(kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 300 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -146));
+  // Half as wide again: back to the first.
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(2, 0, 0, 300, 40)).has_value());
+  rig.Commit(kNow + 400 * kMs);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+}
+
+// Covers: image-editor R21: a scroll without it keeps its offset, held in the
+// new range.
+void TestAScrollWithoutKeepCenterKeepsItsOffset() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 40);
+  WheelAcross(rig, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(2, 0, 0, 600, 40)).has_value());
+  rig.Commit(kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 300 * kMs);
+  Expect(Near(Resolved(rig, 2).box.x, -48));
+}
+
+// Covers: image-editor R21: content no wider than the view is centered, so
+// growing it past the view keeps its center at the view's.
+void TestKeepCenterOfContentNarrowerThanTheViewKeepsItCentered() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 60, 40, true);
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(2, 0, 0, 600, 40)).has_value());
+  rig.Commit(kNow + 100 * kMs);
+  (void)rig.Frame(kNow + 100 * kMs);
+  // The content's center, 300, is at the view's center, 50.
+  Expect(Near(Resolved(rig, 2).box.x, -250));
+}
+
+// Covers: image-editor R21: each axis keeps its own center.
+void TestKeepCenterKeepsEachAxisItsOwnCenter() {
+  Rig rig;
+  ScrollOfAWideBox(rig, 300, 200, true);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  WheelAcross(rig, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+  Expect(rig.Trees().Apply(Placed<app::SetBox>(2, 0, 0, 600, 400)).has_value());
+  rig.Commit(kNow + 300 * kMs);
+  (void)rig.Frame(kNow + 300 * kMs);
+  // Across: (48 + 50) * 2 - 50. Down: (48 + 30) * 2 - 30.
+  Expect(Near(Resolved(rig, 2).box.x, -146));
+  Expect(Near(Resolved(rig, 2).box.y, -126));
 }
 
 // Covers: toolkit-demo R38, R39: a finger moves the list at once, and its lift
@@ -2121,6 +2330,18 @@ void TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAWheelDxScrollsAScrollAcrossAndNotDown();
+  TestTheOffsetAcrossStopsAtTheContentsWidthLessTheNodes();
+  TestContentNoWiderThanTheNodeScrollsNothingAcross();
+  TestShiftWithAWheelAndNoDxScrollsAcrossByDy();
+  TestShiftWithADxScrollsAcrossByDxAlone();
+  TestAFingerMovesAScrollAcrossAtOnce();
+  TestAScrollWiderThanItIsHasABarAlongItsBottomEdge();
+  TestBothBarsStopShortOfTheCornerSquare();
+  TestAKeepCenterScrollKeepsTheViewsCenterWhenTheContentGrows();
+  TestAScrollWithoutKeepCenterKeepsItsOffset();
+  TestKeepCenterOfContentNarrowerThanTheViewKeepsItCentered();
+  TestKeepCenterKeepsEachAxisItsOwnCenter();
   TestDraggingTheThumbAtAScaleOf2MovesTheListByTheSameShare();
   TestAnAreasCaretBlinksAndOnlyAChangeWantsAFrame();
   TestTextTheAppSetsScrollsTheAreaToTheTop();

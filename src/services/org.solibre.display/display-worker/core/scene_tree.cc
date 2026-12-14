@@ -45,56 +45,63 @@ std::unexpected<std::string> Broke(scene::Rule rule) {
 
 std::string Number(std::uint32_t value) { return std::to_string(value); }
 
-// The scene rules' name for a kind of node.
+// The scene rules' name for a kind of node; a box for any other.
 scene::Kind RuleKind(NodeKind kind) {
-  switch (kind) {
-    case NodeKind::kText:
-      return scene::Kind::kText;
-    case NodeKind::kSurface:
-      return scene::Kind::kSurface;
-    case NodeKind::kRegion:
-      return scene::Kind::kRegion;
-    case NodeKind::kButton:
-      return scene::Kind::kButton;
-    case NodeKind::kField:
-      return scene::Kind::kField;
-    case NodeKind::kScroll:
-      return scene::Kind::kScroll;
-    case NodeKind::kList:
-      return scene::Kind::kList;
-    case NodeKind::kTextArea:
-      return scene::Kind::kTextArea;
-    case NodeKind::kSwitch:
-      return scene::Kind::kSwitch;
-    default:  // A box.
-      return scene::Kind::kBox;
-  }
+  static constexpr std::array<std::pair<NodeKind, scene::Kind>, 10> kKinds{{
+      {NodeKind::kText, scene::Kind::kText},
+      {NodeKind::kSurface, scene::Kind::kSurface},
+      {NodeKind::kRegion, scene::Kind::kRegion},
+      {NodeKind::kButton, scene::Kind::kButton},
+      {NodeKind::kField, scene::Kind::kField},
+      {NodeKind::kScroll, scene::Kind::kScroll},
+      {NodeKind::kList, scene::Kind::kList},
+      {NodeKind::kTextArea, scene::Kind::kTextArea},
+      {NodeKind::kSwitch, scene::Kind::kSwitch},
+      {NodeKind::kSlider, scene::Kind::kSlider},
+  }};
+  const auto *const found =
+      std::ranges::find(kKinds, kind, &std::pair<NodeKind, scene::Kind>::first);
+  return found == kKinds.end() ? scene::Kind::kBox : found->second;
 }
 
-// A node of that kind with every property at its starting value.
+// A node of that kind with every property at its starting value; a box's for
+// any other.
 Props StartingProps(NodeKind kind) {
-  switch (kind) {
-    case NodeKind::kText:
-      return TextProps{};
-    case NodeKind::kSurface:
-      return SurfaceProps{};
-    case NodeKind::kRegion:
-      return RegionProps{};
-    case NodeKind::kButton:
-      return ButtonProps{};
-    case NodeKind::kField:
-      return FieldProps{};
-    case NodeKind::kScroll:
-      return ScrollProps{};
-    case NodeKind::kList:
-      return ListProps{};
-    case NodeKind::kTextArea:
-      return AreaProps{};
-    case NodeKind::kSwitch:
-      return SwitchProps{};
-    default:  // A box.
-      return BoxProps{};
+  using Make = Props (*)();
+  static constexpr std::array<std::pair<NodeKind, Make>, 10> kStarts{{
+      {NodeKind::kText, [] { return Props{TextProps{}}; }},
+      {NodeKind::kSurface, [] { return Props{SurfaceProps{}}; }},
+      {NodeKind::kRegion, [] { return Props{RegionProps{}}; }},
+      {NodeKind::kButton, [] { return Props{ButtonProps{}}; }},
+      {NodeKind::kField, [] { return Props{FieldProps{}}; }},
+      {NodeKind::kScroll, [] { return Props{ScrollProps{}}; }},
+      {NodeKind::kList, [] { return Props{ListProps{}}; }},
+      {NodeKind::kTextArea, [] { return Props{AreaProps{}}; }},
+      {NodeKind::kSwitch, [] { return Props{SwitchProps{}}; }},
+      {NodeKind::kSlider, [] { return Props{SliderProps{}}; }},
+  }};
+  const auto *const found =
+      std::ranges::find(kStarts, kind, &std::pair<NodeKind, Make>::first);
+  return found == kStarts.end() ? Props{BoxProps{}} : found->second();
+}
+
+// Whether a window holding `counts` has room for one more node of `kind`,
+// which only a text area and a slider have a limit of their own for.
+std::expected<void, scene::Rule> CheckRoom(const scene::WindowCounts &counts,
+                                           NodeKind kind) {
+  if (kind == NodeKind::kTextArea) {
+    return counts.CheckTextArea();
   }
+  if (kind == NodeKind::kSlider) {
+    return counts.CheckSlider();
+  }
+  return {};
+}
+
+// Counts a node of `kind` just added.
+void CountAdded(scene::WindowCounts &counts, NodeKind kind) {
+  counts.text_areas += kind == NodeKind::kTextArea ? 1 : 0;
+  counts.sliders += kind == NodeKind::kSlider ? 1 : 0;
 }
 
 // An offset, parsed; an empty one is the property's default, 0.
@@ -220,6 +227,7 @@ scene::WindowCounts CountsOf(const Tree &tree) {
     counts.text_bytes += TextBytesOf(node);
     counts.motions += MotionsOf(node);
     counts.text_areas += node.kind == NodeKind::kTextArea ? 1 : 0;
+    counts.sliders += node.kind == NodeKind::kSlider ? 1 : 0;
   }
   return counts;
 }
@@ -522,11 +530,7 @@ std::expected<void, std::string> SceneTrees::Handle(
           .and_then([&] {
             return scene::CheckBefore(message.before, parent_kind, is_child);
           })
-          .and_then([&] {
-            return message.kind == NodeKind::kTextArea
-                       ? window.counts.CheckTextArea()
-                       : std::expected<void, scene::Rule>();
-          });
+          .and_then([&] { return CheckRoom(window.counts, message.kind); });
   if (const auto *list = std::get_if<ListProps>(&parent->props)) {
     const bool held = std::ranges::any_of(parent->children, [&](NodeId id) {
       return tree.Find(id)->row == message.row;
@@ -546,7 +550,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   tree.nodes_.emplace(message.node, std::move(node));
   window.touched.insert({message.node, message.parent});
   window.counts.nodes = tree.Size();
-  window.counts.text_areas += message.kind == NodeKind::kTextArea ? 1 : 0;
+  CountAdded(window.counts, message.kind);
   return {};
 }
 
@@ -570,6 +574,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     counts.text_bytes -= TextBytesOf(*tree.Find(id));
     counts.motions -= MotionsOf(*tree.Find(id));
     counts.text_areas -= tree.Find(id)->kind == NodeKind::kTextArea ? 1 : 0;
+    counts.sliders -= tree.Find(id)->kind == NodeKind::kSlider ? 1 : 0;
     tree.nodes_.erase(id);
   }
   counts.nodes = tree.Size();
@@ -663,6 +668,19 @@ std::expected<void, std::string> SetItem(Node &target,
   return {};
 }
 
+// The found node with its item set from the message's, or the problem.
+std::expected<Node *, std::string> WithItem(
+    const std::expected<Node *, std::string> &target,
+    const protocol::app::Item &raw) {
+  if (!target) {
+    return Problem(target.error());
+  }
+  if (const auto set = SetItem(**target, raw); !set) {
+    return Problem(set.error());
+  }
+  return *target;
+}
+
 }  // namespace
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -698,7 +716,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(common.error());
   }
   (*target)->item = std::move(common->item);
-  (*target)->props = ScrollProps{std::move(common->container)};
+  (*target)->props = ScrollProps{std::move(common->container), m.keep_center};
   return {};
 }
 
@@ -919,11 +937,13 @@ const scene::TextRope &SceneTrees::Text(WindowId window, NodeId node) const {
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetRegion &m) {
-  auto target = Target(m.window, m.node, NodeKind::kRegion);
+  const auto target =
+      WithItem(Target(m.window, m.node, NodeKind::kRegion), m.item);
   if (!target) {
     return Problem(target.error());
   }
-  return SetItem(**target, m.item);
+  (*target)->props = RegionProps{m.track};
+  return {};
 }
 
 namespace {
@@ -971,12 +991,10 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto problem = SurfaceProblem(m, pixels)) {
     return Problem(*problem);
   }
-  auto target = Target(m.window, m.node, NodeKind::kSurface);
+  const auto target =
+      WithItem(Target(m.window, m.node, NodeKind::kSurface), m.item);
   if (!target) {
     return Problem(target.error());
-  }
-  if (auto set = SetItem(**target, m.item); !set) {
-    return set;
   }
   (*target)->props = SurfaceProps{pixels, static_cast<int>(m.pixel_width),
                                   static_cast<int>(m.pixel_height), m.alpha};
@@ -1168,6 +1186,62 @@ std::optional<std::uint32_t> SceneTrees::ApplyEdit(WindowId window, NodeId node,
   return serial;
 }
 
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetSlider &m) {
+  auto target = Target(m.window, m.node, NodeKind::kSlider);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
+  }
+  const SliderProps &was = std::get<SliderProps>((*target)->props);
+  if (m.seen > was.serial) {
+    return Problem("seen is newer than the slider's latest change");
+  }
+  if (m.min >= m.max) {
+    return Problem("min is not below max");
+  }
+  // An older `seen` keeps the value: the app hasn't seen the changes since.
+  const bool sets_value = m.seen == was.serial;
+  const int value = std::clamp(sets_value ? m.value : was.value, m.min, m.max);
+  (*target)->item = *std::move(item);
+  (*target)->props = SliderProps{m.min, m.max, value, m.enabled, was.serial};
+  return {};
+}
+
+std::optional<std::uint32_t> SceneTrees::Slide(WindowId window, NodeId node,
+                                               int value) {
+  // The slider a tree's node is, when it is one.
+  const auto slider_of = [](Tree &tree, NodeId id) -> SliderProps * {
+    Node *found = tree.Mutable(id);
+    return found == nullptr ? nullptr : std::get_if<SliderProps>(&found->props);
+  };
+  const auto shown = committed_.find(window);
+  if (shown == committed_.end()) {
+    return std::nullopt;
+  }
+  SliderProps *sliding = slider_of(shown->second.tree, node);
+  if (sliding == nullptr) {
+    return std::nullopt;
+  }
+  const int held = std::clamp(value, sliding->min, sliding->max);
+  if (held == sliding->value) {
+    return std::nullopt;
+  }
+  ++sliding->serial;
+  sliding->value = held;
+  const std::uint32_t serial = sliding->serial;
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    if (SliderProps *copy = slider_of(pending->second.window.tree, node)) {
+      copy->serial = serial;
+      copy->value = sliding->value;
+    }
+  }
+  return serial;
+}
+
 std::optional<std::uint32_t> SceneTrees::Flip(WindowId window, NodeId node) {
   // The switch a tree's node is, when it is one.
   const auto switch_of = [](Tree &tree, NodeId id) -> SwitchProps * {
@@ -1225,6 +1299,7 @@ struct PaintKey {
   std::optional<Container> container;
   bool enabled = false;
   bool on = false;
+  std::array<int, 3> slider{};
   bool hover_events = false;
   std::string colour;
   protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
@@ -1299,6 +1374,10 @@ void AddProps(Keys &keys, const AreaProps &p) {
 void AddProps(Keys &keys, const SwitchProps &p) {
   keys.paint.enabled = p.enabled;
   keys.paint.on = p.on;
+}
+void AddProps(Keys &keys, const SliderProps &p) {
+  keys.paint.enabled = p.enabled;
+  keys.paint.slider = {p.min, p.max, p.value};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;

@@ -65,14 +65,13 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 76);
+  CHECK(kColourRoleNames.size() == 88);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 6);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kSwitchKnobDisabled) ==
-        kColourRoleNames.size() - 1);
+  CHECK(IndexOf(ColourRole::kCanvasSurround) == kColourRoleNames.size() - 1);
 }
 
 // Covers: toolkit-demo R60
@@ -188,6 +187,30 @@ void TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder() {
   }
 }
 
+// Covers: image-editor R42: the image editor's twelve colours follow the
+// switch's, in the spec's Theme additions order.
+void TestTheImageEditorAdditionsFollowTheSwitchesInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 12> wanted = {{
+      {ColourRole::kSliderTrack, "slider.track"},
+      {ColourRole::kSliderFill, "slider.fill"},
+      {ColourRole::kSliderKnob, "slider.knob"},
+      {ColourRole::kSliderKnobBorder, "slider.knob.border"},
+      {ColourRole::kSliderFillDisabled, "slider.fill.disabled"},
+      {ColourRole::kSliderTrackDisabled, "slider.track.disabled"},
+      {ColourRole::kColorWellBorder, "color-well.border"},
+      {ColourRole::kSwatchBorder, "swatch.border"},
+      {ColourRole::kToolFill, "tool.fill"},
+      {ColourRole::kToolFillHover, "tool.fill.hover"},
+      {ColourRole::kToolFillSelected, "tool.fill.selected"},
+      {ColourRole::kCanvasSurround, "canvas.surround"},
+  }};
+  std::size_t index = IndexOf(ColourRole::kSwitchKnobDisabled);
+  for (const auto &[role, name] : wanted) {
+    CHECK(IndexOf(role) == ++index);
+    CHECK(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -198,5 +221,6 @@ int main() {
   TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
   TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();
   TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder();
+  TestTheImageEditorAdditionsFollowTheSwitchesInTheTablesOrder();
   return check_status();
 }

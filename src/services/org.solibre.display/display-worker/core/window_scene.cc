@@ -58,6 +58,8 @@ NodeState StateOf(const Tree &tree, NodeId id) {
     enabled = area->enabled;
   } else if (const auto *flipper = std::get_if<SwitchProps>(&node->props)) {
     enabled = flipper->enabled;
+  } else if (const auto *slider = std::get_if<SliderProps>(&node->props)) {
+    enabled = slider->enabled;
   }
   return enabled ? NodeState::kEnabled : NodeState::kDisabled;
 }
@@ -199,6 +201,9 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
     submitted_.push_back(submitted);
   }
   flips_.insert(flips_.end(), effects.flips.begin(), effects.flips.end());
+  slides_.insert(slides_.end(), effects.slides.begin(), effects.slides.end());
+  pointers_.insert(pointers_.end(), effects.pointers.begin(),
+                   effects.pointers.end());
   for (const BarCall &call : effects.bars) {
     ApplyBar(call, now);
   }
@@ -235,13 +240,32 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
     LiftFinger(event, now);
     return;
   }
-  if (event.dy == 0) {
+  // A wheel with Shift held and no `dx` scrolls across by its `dy` (R6).
+  const bool sideways =
+      event.source == protocol::worker::ScrollSource::kWheel && event.dx == 0 &&
+      interaction_.ShiftHeld();
+  ScrollAxis(false, event, sideways ? 0 : event.dy, now);
+  ScrollAxis(true, event, sideways ? event.dy : event.dx, now);
+}
+
+Scroller *WindowScene::ScrollerOf(NodeId id, bool across) {
+  auto &scrollers = across ? across_ : scrollers_;
+  const auto found = scrollers.find(id);
+  return found == scrollers.end() ? nullptr : &found->second;
+}
+
+void WindowScene::ScrollAxis(bool across, const protocol::worker::Scroll &event,
+                             std::int32_t amount, std::int64_t now) {
+  if (amount == 0) {
     return;
   }
+  const bool finger = event.source == protocol::worker::ScrollSource::kFinger;
+  std::optional<NodeId> &gesture = across ? gesture_across_ : gesture_;
   // A finger's gesture stays with the scroll it began on.
-  std::optional<NodeId> target = finger ? gesture_ : std::nullopt;
+  std::optional<NodeId> target = finger ? gesture : std::nullopt;
   for (const NodeId id : HeldScrollTargets()) {
-    if (!target && scrollers_.find(id)->second.CanMove(event.dy, now)) {
+    const Scroller *scroller = ScrollerOf(id, across);
+    if (!target && scroller != nullptr && scroller->CanMove(amount, now)) {
       target = id;
     }
   }
@@ -249,9 +273,9 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
     return;
   }
   if (finger) {
-    gesture_ = target;
+    gesture = target;
   }
-  scrollers_.at(*target).OnScroll(event.source, event.dy, false, now);
+  ScrollerOf(*target, across)->OnScroll(event.source, amount, false, now);
   stale_ = true;
 }
 
@@ -265,10 +289,20 @@ void WindowScene::LiftFinger(const protocol::worker::Scroll &event,
     stale_ = true;
   }
   gesture_.reset();
+  if (const auto moved =
+          gesture_across_ ? across_.find(*gesture_across_) : across_.end();
+      moved != across_.end()) {
+    moved->second.OnScroll(event.source, 0, true, now);
+    stale_ = true;
+  }
+  gesture_across_.reset();
 }
 
 void WindowScene::OnTime(std::int64_t now) {
   for (auto &entry : scrollers_) {
+    entry.second.OnTime(now);
+  }
+  for (auto &entry : across_) {
     entry.second.OnTime(now);
   }
   AutoScrollAreas(now);
@@ -301,12 +335,13 @@ void WindowScene::AutoScrollAreas(std::int64_t now) {
 // Does what one event asked of the scroller of a node's scroll bar (R72,
 // R74, R75): `y` is the pointer's, in device pixels from the window's top.
 void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
-  const auto found = scrollers_.find(call.node);
+  Scroller *scroller = ScrollerOf(call.node, call.across);
   const ResolvedNode *node = ShownNode(shown_, call.node);
-  if (found == scrollers_.end() || node == nullptr) {
+  if (scroller == nullptr || node == nullptr) {
     return;
   }
-  CallBar(found->second, call, call.y / shown_.scale - node->box.y, now);
+  const double from = call.across ? node->box.x : node->box.y;
+  CallBar(*scroller, call, call.y / shown_.scale - from, now);
   stale_ = true;
 }
 
@@ -322,6 +357,9 @@ std::vector<NodeId> WindowScene::HeldScrollTargets() const {
 void WindowScene::StopGlides(std::int64_t now) {
   for (const NodeId id : HeldScrollTargets()) {
     scrollers_.find(id)->second.StopGlide(now);
+    if (Scroller *across = ScrollerOf(id, true)) {
+      across->StopGlide(now);
+    }
   }
 }
 
@@ -359,6 +397,11 @@ void WindowScene::Reveal(NodeId id, std::int64_t now) {
 std::optional<std::int64_t> WindowScene::NextDeadline(std::int64_t now) const {
   std::optional<std::int64_t> next = NextBlink(now);
   for (const auto &entry : scrollers_) {
+    if (const auto due = entry.second.NextDeadline(now)) {
+      next = next ? std::min(*next, *due) : *due;
+    }
+  }
+  for (const auto &entry : across_) {
     if (const auto due = entry.second.NextDeadline(now)) {
       next = next ? std::min(*next, *due) : *due;
     }
@@ -496,6 +539,14 @@ std::vector<NodeId> WindowScene::TakeFlips() {
   return std::exchange(flips_, {});
 }
 
+std::vector<SliderChange> WindowScene::TakeSlides() {
+  return std::exchange(slides_, {});
+}
+
+std::vector<protocol::app::Pointer> WindowScene::TakePointers() {
+  return std::exchange(pointers_, {});
+}
+
 std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {
   return std::exchange(submitted_, {});
 }
@@ -524,21 +575,42 @@ void WindowScene::TrackRows() {
   rows_ = std::move(kept);
 }
 
-void WindowScene::TrackScrollers() {
+namespace {
+
+// The scrollers of the nodes `wanted` accepts, each the one it had or a new
+// one.
+template <typename Tree, typename Wanted>
+std::map<NodeId, Scroller> KeptScrollers(const Tree &tree,
+                                         std::map<NodeId, Scroller> &before,
+                                         Wanted wanted) {
   std::map<NodeId, Scroller> kept;
-  for (const NodeId id : tree_->Ids()) {
-    const protocol::app::NodeKind kind = tree_->Find(id)->kind;
-    if (kind == protocol::app::NodeKind::kScroll ||
-        kind == protocol::app::NodeKind::kList ||
-        kind == protocol::app::NodeKind::kTextArea) {
-      const auto before = scrollers_.find(id);
-      kept.emplace(id, before == scrollers_.end() ? Scroller{}
-                                                  : std::move(before->second));
+  for (const NodeId id : tree.Ids()) {
+    if (wanted(tree.Find(id)->kind)) {
+      const auto old = before.find(id);
+      kept.emplace(id,
+                   old == before.end() ? Scroller{} : std::move(old->second));
     }
   }
-  scrollers_ = std::move(kept);
+  return kept;
+}
+
+}  // namespace
+
+void WindowScene::TrackScrollers() {
+  scrollers_ =
+      KeptScrollers(*tree_, scrollers_, [](protocol::app::NodeKind kind) {
+        return kind == protocol::app::NodeKind::kScroll ||
+               kind == protocol::app::NodeKind::kList ||
+               kind == protocol::app::NodeKind::kTextArea;
+      });
   if (gesture_ && !scrollers_.contains(*gesture_)) {
     gesture_.reset();
+  }
+  across_ = KeptScrollers(*tree_, across_, [](protocol::app::NodeKind kind) {
+    return kind == protocol::app::NodeKind::kScroll;
+  });
+  if (gesture_across_ && !across_.contains(*gesture_across_)) {
+    gesture_across_.reset();
   }
 }
 
@@ -547,6 +619,14 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
   const ScrollTiming timing{
       ResolveDuration(theme, scene::Quantity{"motion.scroll", 0}),
       ResolveDuration(theme, scene::Quantity{"motion.fade", 0})};
+  for (auto &[id, scroller] : across_) {
+    scroller.SetTiming(timing);
+    const std::optional<RectF> box = layout_.Box(id);
+    if (const std::optional<double> content = layout_.ContentWidth(id);
+        box && content) {
+      scroller.SetExtent(box->width, *content, now);
+    }
+  }
   for (auto &[id, scroller] : scrollers_) {
     scroller.SetTiming(timing);
     const std::optional<RectF> box = layout_.Box(id);
@@ -826,9 +906,11 @@ void WindowScene::NoteAreas(const ChangedWindow &changed, std::int64_t now) {
 }
 
 bool WindowScene::ScrollersAnimating(std::int64_t now) const {
-  return std::ranges::any_of(scrollers_, [now](const auto &entry) {
+  const auto animating = [now](const auto &entry) {
     return entry.second.Animating(now);
-  });
+  };
+  return std::ranges::any_of(scrollers_, animating) ||
+         std::ranges::any_of(across_, animating);
 }
 
 void WindowScene::FindWantedRows(std::int64_t now) {
@@ -881,8 +963,95 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   NoteSetTexts(changed);
   TrackRows();
   TrackScrollers();
+  KeepCenters(now, styling);
   NoteAreas(changed, now);
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
+}
+
+namespace {
+
+// An offset along one axis that keeps the content's point at the view's
+// center there when the content goes from `was` to `is` long and the view from
+// `was_view` to `is_view`: a content no longer than its view is centered
+// (image-editor R21).
+double CenteredOffset(double offset, double was, double was_view, double is,
+                      double is_view) {
+  if (was <= 0) {
+    return offset;
+  }
+  const double point = was > was_view ? offset + was_view / 2 : was / 2;
+  const double kept = std::clamp(point, 0.0, was) * is / was;
+  return std::clamp(kept - is_view / 2, 0.0, std::max(0.0, is - is_view));
+}
+
+// One axis of a scroll node's view and content, before a layout and after.
+struct Axis {
+  double was_view = 0;
+  double was_content = 0;
+  double is_view = 0;
+  double is_content = 0;
+};
+
+// A node's two axes, down then across, when both layouts give them.
+struct Axes {
+  Axis down;
+  Axis across;
+};
+
+std::optional<Axes> AxesOf(const Layout &was, const Layout &is, NodeId id) {
+  const std::optional<RectF> was_box = was.Box(id);
+  const std::optional<RectF> is_box = is.Box(id);
+  const std::optional<double> was_height = was.ContentHeight(id);
+  const std::optional<double> was_width = was.ContentWidth(id);
+  const std::optional<double> is_height = is.ContentHeight(id);
+  const std::optional<double> is_width = is.ContentWidth(id);
+  if (!was_box || !is_box || !was_height || !was_width || !is_height ||
+      !is_width) {
+    return std::nullopt;
+  }
+  return Axes{{was_box->height, *was_height, is_box->height, *is_height},
+              {was_box->width, *was_width, is_box->width, *is_width}};
+}
+
+// Moves the scroller's offset so the content's point at the view's center
+// stays there, as the view and content change.
+void Recenter(Scroller &scroller, const Axis &axis, std::int64_t now) {
+  const double offset =
+      CenteredOffset(scroller.Offset(now), axis.was_content, axis.was_view,
+                     axis.is_content, axis.is_view);
+  scroller.SetExtent(axis.is_view, axis.is_content, now);
+  scroller.ScrollBy(offset - scroller.Offset(now), now);
+}
+
+}  // namespace
+
+// At a commit that changes the size of a `keep-center` scroll's content, each
+// axis's offset is scaled so the content's point at the view's center stays
+// there (image-editor R21).
+void WindowScene::KeepCenters(std::int64_t now, const Styling &styling) {
+  const auto keeps = [this](NodeId id) {
+    const auto *scroll = std::get_if<ScrollProps>(&tree_->Find(id)->props);
+    return scroll != nullptr && scroll->keep_center;
+  };
+  const std::vector<NodeId> ids = tree_->Ids();
+  if (!std::ranges::any_of(ids, keeps)) {
+    return;
+  }
+  const Layout next = LayOut(*tree_, size_, *styling.theme, *styling.text);
+  for (const NodeId id : ids) {
+    Scroller *down = ScrollerOf(id, false);
+    Scroller *across = ScrollerOf(id, true);
+    if (!keeps(id) || down == nullptr || across == nullptr) {
+      continue;
+    }
+    const std::optional<Axes> axes = AxesOf(layout_, next, id);
+    if (!axes || (axes->down.was_content == axes->down.is_content &&
+                  axes->across.was_content == axes->across.is_content)) {
+      continue;
+    }
+    Recenter(*down, axes->down, now);
+    Recenter(*across, axes->across, now);
+  }
 }
 
 void WindowScene::Resize(SizeD size) {
@@ -968,8 +1137,15 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
     }
     const Scroller &scroller = found->second;
     ScrollShown shown{scroller.Offset(now), scroller.IndicatorOpacity(now),
-                      scroller.BarOpacity(now), interaction_.ThumbHovered(id),
+                      scroller.BarOpacity(now),
+                      interaction_.ThumbHovered(id, false),
                       scroller.Dragging()};
+    if (const auto across = across_.find(id); across != across_.end()) {
+      shown.across_offset = across->second.Offset(now);
+      shown.across_bar = across->second.BarOpacity(now);
+      shown.across_thumb_hover = interaction_.ThumbHovered(id, true);
+      shown.across_thumb_pressed = across->second.Dragging();
+    }
     if (const auto area = areas_.find(id); area != areas_.end()) {
       shown.content = area->second.content;
     }

@@ -110,6 +110,9 @@ struct ButtonProps {
 };
 struct ScrollProps {
   Container container;
+  /// Whether a commit that changes the content's size keeps the content's
+  /// point at the view's center there (image-editor R21).
+  bool keep_center = false;
   friend bool operator==(const ScrollProps &, const ScrollProps &) = default;
 };
 struct ListProps {
@@ -183,6 +186,16 @@ struct SwitchProps {
   std::uint32_t serial = 0;
   friend bool operator==(const SwitchProps &, const SwitchProps &) = default;
 };
+/// A slider: its range, its value, whether it takes input, and the serial of
+/// its latest change, 0 before any (image-editor R4, R5).
+struct SliderProps {
+  int min = 0;
+  int max = 1;
+  int value = 0;
+  bool enabled = false;
+  std::uint32_t serial = 0;
+  friend bool operator==(const SliderProps &, const SliderProps &) = default;
+};
 struct SurfaceProps {
   SurfacePixels pixels;
   int pixel_width = 0;
@@ -192,13 +205,15 @@ struct SurfaceProps {
   friend bool operator==(const SurfaceProps &, const SurfaceProps &) = default;
 };
 struct RegionProps {
+  /// Whether the region is a pointer area (image-editor R2).
+  bool track = false;
   friend bool operator==(const RegionProps &, const RegionProps &) = default;
 };
 
 /// The properties of a node's kind.
-using Props =
-    std::variant<BoxProps, ButtonProps, ScrollProps, ListProps, TextProps,
-                 FieldProps, AreaProps, SwitchProps, SurfaceProps, RegionProps>;
+using Props = std::variant<BoxProps, ButtonProps, ScrollProps, ListProps,
+                           TextProps, FieldProps, AreaProps, SwitchProps,
+                           SliderProps, SurfaceProps, RegionProps>;
 
 /// A transition of one property (`set-transition`): its duration and easing.
 struct Transition {
@@ -425,6 +440,13 @@ class SceneTrees {
   /// node isn't a switch.
   [[nodiscard]] std::optional<std::uint32_t> Flip(WindowId window, NodeId node);
 
+  /// The worker's change of a slider's value (image-editor R4), written into
+  /// the pending and committed copies so a commit never loses it. It gives the
+  /// change's serial, numbered from 1, or nothing when the window or node
+  /// isn't a slider or the clamped value is the one it has.
+  [[nodiscard]] std::optional<std::uint32_t> Slide(WindowId window, NodeId node,
+                                                   int value);
+
   /// The worker's edit of a field's text (R35), written into the pending and
   /// committed copies so a commit never loses it. It gives the edit's serial,
   /// or nothing when the window or node isn't a field.
@@ -477,6 +499,8 @@ class SceneTrees {
       const protocol::app::SetField &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetSwitch &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetSlider &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetTextArea &message);
   std::expected<void, std::string> Handle(

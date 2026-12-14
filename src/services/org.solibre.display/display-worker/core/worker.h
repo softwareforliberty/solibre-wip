@@ -179,6 +179,7 @@ class Worker {
   void SendFieldChanges(WindowId window, WindowScene &scene);
   /// Flips the switches the scene's events flipped in the trees and tells the
   /// app each new `on` with the flip's serial (system-settings R12).
+  void SendSlides(WindowId window, WindowScene &scene);
   void SendFlips(WindowId window, WindowScene &scene);
   /// Writes the area edits the scene made into the trees and sends them.
   void SendAreaChanges(WindowId window, WindowScene &scene);

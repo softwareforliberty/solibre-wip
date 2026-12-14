@@ -6,6 +6,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
@@ -106,6 +107,16 @@ bool SameNode(const app::FromWorker &kept, const Kind &message) {
          other->node == message.node;
 }
 
+// Whether the message is one of the kinds, and the kept message is of its kind
+// for the same node of the same window.
+template <typename... Kinds>
+bool SameNodeOfAny(const app::FromWorker &kept,
+                   const app::FromWorker &message) {
+  return ((std::holds_alternative<Kinds>(message) &&
+           SameNode(kept, std::get<Kinds>(message))) ||
+          ...);
+}
+
 // Whether `kept` is an answer for the text area of `message`, a set or a
 // refusal, of which only the newest is kept.
 template <typename Answer>
@@ -140,22 +151,19 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 }
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
-  return HoldsAny<app::Edited, app::Flipped, app::Variant, app::RowsWanted,
-                  app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
-                  app::AppState, app::Dismiss>(message) ||
+  return HoldsAny<app::Edited, app::Flipped, app::Slid, app::Pointer,
+                  app::Variant, app::RowsWanted, app::Resized, app::AreaSet,
+                  app::AreaRefused, app::FoundApp, app::AppState, app::Dismiss>(
+             message) ||
          InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
-  if (const auto *edited = std::get_if<app::Edited>(&message)) {
-    return SameNode(kept, *edited);
-  }
-  if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
-    return SameNode(kept, *flipped);
-  }
-  if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
-    return SameNode(kept, *wanted);
+  if (HoldsAny<app::Edited, app::Flipped, app::Slid, app::RowsWanted>(
+          message)) {
+    return SameNodeOfAny<app::Edited, app::Flipped, app::Slid, app::RowsWanted>(
+        kept, message);
   }
   if (const auto *set = std::get_if<app::AreaSet>(&message)) {
     return SameArea(kept, *set);
@@ -207,7 +215,49 @@ void AppOutbox::JoinEdits() {
   }
 }
 
+void AppOutbox::KeepPointer(const app::Pointer &pointer) {
+  if (pointer.kind == app::PointerKind::kMotion) {
+    // The motions kept since the window's last press or release are the
+    // drag's.
+    std::size_t kept = 0;
+    Entry *newest = nullptr;
+    for (Entry &entry : std::views::reverse(queue_)) {
+      const auto *other =
+          entry.message ? std::get_if<app::Pointer>(&*entry.message) : nullptr;
+      if (other == nullptr || other->window != pointer.window) {
+        continue;
+      }
+      if (other->kind != app::PointerKind::kMotion) {
+        break;
+      }
+      ++kept;
+      newest = newest == nullptr ? &entry : newest;
+    }
+    if (kept >= scene::kMaxKeptMotions && newest != nullptr) {
+      newest->message = app::FromWorker{pointer};
+      return;
+    }
+  }
+  queue_.push_back({Entry::Kind::kMessage, app::FromWorker{pointer}, {}});
+  Barrier();
+}
+
+void AppOutbox::WindowClosed(std::uint32_t window) {
+  const std::size_t dropped = std::erase_if(queue_, [&](const Entry &entry) {
+    const auto *pointer =
+        entry.message ? std::get_if<app::Pointer>(&*entry.message) : nullptr;
+    return pointer != nullptr && pointer->window == window;
+  });
+  if (dropped > 0) {
+    JoinEdits();
+  }
+}
+
 void AppOutbox::Keep(const app::FromWorker &message) {
+  if (const auto *pointer = std::get_if<app::Pointer>(&message)) {
+    KeepPointer(*pointer);
+    return;
+  }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
   const std::size_t replaced = std::erase_if(queue_, [&](const Entry &older) {
