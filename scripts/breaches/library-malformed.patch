@@ -1,0 +1,11 @@
+Rule: a library manifest holds one node of the Library manifest form
+Fails with: ==> library visibility failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash config/kind-map.txt
+diff --git a/src/libraries/org.freetype/manifest.kdl b/src/libraries/org.freetype/manifest.kdl
+index 20c471a1..ebd8d1a9 100644
+--- a/src/libraries/org.freetype/manifest.kdl
++++ b/src/libraries/org.freetype/manifest.kdl
+@@ -1,2 +1,2 @@
+ // The manifest format is designed later.
+-library visibility="private" linkers="org.solibre.display org.solibre.gui-check io.github.harfbuzz"
++library visibility=private linkers="org.solibre.display org.solibre.gui-check io.github.harfbuzz"

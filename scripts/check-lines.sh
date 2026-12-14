@@ -1051,10 +1051,6 @@ filter_lines() {
 scan_file() {
   local rule="$1" file="$2" regex allowed denied
   [[ -f "${file}" ]] || return 2
-  if [[ "${rule}" == service-line ]]; then
-    service_lines "${file}"
-    return
-  fi
   regex="$(rule_regex "${rule}" "${file}")"
   allowed="$(rule_allowed "${rule}" "${file}")"
   denied="$(rule_denied "${rule}" "${file}")"
@@ -1079,23 +1075,33 @@ service_paths() {
   return "${status}"
 }
 
-# Prints each line of a file that names server or daemon, as
+# Prints each line of the given files that names server or daemon, as
 # `<file>:<line number>:<line>`, once `jobserver` and `NBD_SERVER` are taken
-# out of the line. Fails with status 1 when it prints none, as scan_file
-# does. grep can't take a name out of a line before it matches, so awk does.
+# out of the line. Fails with status 1 when it prints one and 0 when it prints
+# none, as main does; 2 for a file it can't read. grep can't take a name out
+# of a line before it matches, so awk does, once for all the files, since a
+# process for each of thousands costs seconds (source-layout Q3).
 service_lines() {
-  LC_ALL=C awk -v file="$1" -v words="$(rule_regex service-line)" '
+  local file
+  for file in "$@"; do
+    [[ -f "${file}" && -r "${file}" ]] || {
+      printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
+      return 2
+    }
+  done
+  ((${#} > 0)) || return 0
+  LC_ALL=C awk -v words="$(rule_regex service-line)" '
     {
       text = $0
       gsub(/jobserver/, "", text)
       gsub(/NBD_SERVER/, "", text)
       if (tolower(text) ~ words) {
-        printf "%s:%d:%s\n", file, NR, $0
+        printf "%s:%d:%s\n", FILENAME, FNR, $0
         found = 1
       }
     }
-    END { exit found ? 0 : 1 }
-  ' "$1"
+    END { exit found ? 1 : 0 }
+  ' "$@"
 }
 
 main() {
@@ -1107,6 +1113,10 @@ main() {
   shift
   if [[ "${rule}" == service-path ]]; then
     service_paths "$@"
+    return
+  fi
+  if [[ "${rule}" == service-line ]]; then
+    service_lines "$@"
     return
   fi
 

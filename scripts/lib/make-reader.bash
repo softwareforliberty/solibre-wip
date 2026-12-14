@@ -724,6 +724,37 @@ _mr_add_rule() {
 make_reader::load() {
   [[ -z "${_MR_LOADED_ONCE}" ]] || return 0
   _MR_LOADED_ONCE=1
+  if [[ -n "${MAKE_READER_STATE:-}" && -s "${MAKE_READER_STATE}" ]]; then
+    _mr_restore
+    return 0
+  fi
+  _mr_read_all
+  if [[ -n "${MAKE_READER_STATE:-}" ]]; then _mr_save; fi
+}
+
+# Writes what the load read to the file MAKE_READER_STATE names, so the gate's
+# next check that reads the Makefile restores it, not reads it again.
+_mr_save() {
+  local name flags file="${MAKE_READER_STATE}"
+  local -a state=()
+  for name in "${!_MR_@}"; do
+    # declare -p begins "declare -<flags> ": a readonly one can't be restored.
+    flags="$(declare -p "${name}")"
+    flags="${flags#declare }"
+    [[ "${flags%% *}" == *r* ]] || state+=("${name}")
+  done
+  # A file of its own, moved whole, so a reader never sees half of it.
+  declare -p "${state[@]}" >"${file}.$$" && mv -- "${file}.$$" "${file}"
+}
+
+# Reads back what _mr_save wrote, into the globals the reader keeps.
+_mr_restore() {
+  # shellcheck disable=SC1090 # The file is the one _mr_save wrote.
+  source <(sed 's/^declare /declare -g /' "${MAKE_READER_STATE}")
+}
+
+# Reads the Makefile and every file it includes.
+_mr_read_all() {
   _MR_RAW[CURDIR]="${PWD}"
   _mr_read_file Makefile
   local entry file line text next=0

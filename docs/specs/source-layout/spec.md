@@ -223,7 +223,9 @@ document `.vibes/ideas/source-layout.md` (decisions 1 to 15, settled).
   private library <library>, which allows only <linker>, ...`.
 - **R28:** It also fails, printing `<manifest>: <problem>`, when a library
   bundle's manifest has no `library` node (`missing library node`), more
-  than one (`more than one library node`), a visibility other than
+  than one (`more than one library node`), a single line that isn't a
+  node of that form, such as a bare value, a child block or another node
+  name (`malformed node`), a visibility other than
   `public` or `private` (`invalid visibility <value>`), a private one with
   no linkers (`private library names no linker`), a public one with
   linkers (`public library names linkers`), a linker that isn't a bundle
@@ -373,3 +375,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-13 | R24, Constraints | A line match prints `<path>:<line number>:<line>`, check-lines.sh's form; the path check is a `check-lines.sh` rule given paths, amending test-scaffolding's Interfaces. | Design review 1, project-docs-reviewer 1. |
 | 2026-12-13 | R24 | The Now line R24 gives test-scaffolding's Interfaces also says a path rule prints each matching path as `<path>: <message>`. | Spec review 3, spec-reviewer 1. |
+| 2026-12-14 | R28, Q3 | R28 names the `malformed node` case; the three checks that read the Makefile share one read of it in a gate run. | Rebuild review 1, spec-reviewer 1 and 6. |

@@ -3308,7 +3308,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     LIBINPUT_QUIRK_FILES := $(addprefix $(LIBINPUT_QUIRK_DIR)/,$(LIBINPUT_QUIRKS))
     $(foreach q,$(LIBINPUT_QUIRKS),$(eval $(call copy_file,$(LIBINPUT_QUIRK_DIR)/$(q),\
         $(LIBINPUT_SRC)/quirks/$(q),$(LIBINPUT_SRC)/.get-version)))
-    $(LIBINPUT_BUNDLE)_FILES += $(addprefix libinput/,$(addsuffix :0644,$(LIBINPUT_QUIRKS)))
+    LIBINPUT_FILES += $(addprefix libinput/,$(addsuffix :0644,$(LIBINPUT_QUIRKS)))
+    $(LIBINPUT_BUNDLE)_FILES := $(LIBINPUT_FILES)
 
     # ── xkeyboard-config ──────────────────────────────────────────────────────
     # The keymap data, installed by its own Meson build (it has no compiled

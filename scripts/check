@@ -87,6 +87,7 @@ bundle_dir INIT_DIR org.solibre.init
 bundle_dir SANDBOX_DIR org.solibre.sandbox
 bundle_dir UDEV_DIR org.solibre.udev
 bundle_dir KDL_DIR org.solibre.kdl
+bundle_dir BASH_DIR org.gnu.bash
 # gui-check's core is the folder ${GUI_CHECK_DIR}/core/. Everything else of
 # gui-check is an edge: it includes the target's libraries' headers, which the
 # gate's native compile can't see, and the audit lints it with the target
@@ -432,7 +433,7 @@ shell_lint_files() {
 # Bash bundle's profile, which has neither (gate-speed-2 R5).
 gate_shell_files() {
   dev shfmt -f "$@" || return
-  printf '%s\n' src/commands/org.gnu.bash/profile
+  printf '%s\n' "${BASH_DIR}/profile"
 }
 
 # Fills the caller's shell_files with the shell files among the given files.
@@ -470,6 +471,10 @@ failed=()
 # shellcheck disable=SC2119 # No suffix yet.
 cleanup_init
 readonly BACKGROUND_DIR="${CLEANUP_DIR}"
+# The three bundle checks read the Makefile once between them: the first saves
+# what the reader read here, in the run's folder, and the others restore it
+# (source-layout Q3).
+export MAKE_READER_STATE="${CLEANUP_DIR}/make-reader.state"
 
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
@@ -847,7 +852,8 @@ cxx_host_sources() {
     excludes+=(":(exclude)${edge}")
   done
   cxx_sources "${excludes[@]}"
-  files "${GUI_CHECK_DIR}/core/*.cc" "${GUI_CHECK_DIR}/core/*.h"
+  files "${GUI_CHECK_DIR}/core/*.cc" "${GUI_CHECK_DIR}/core/*.h" \
+    "${GUI_CHECK_DIR}/tests/*.cc" "${GUI_CHECK_DIR}/tests/*.h"
 }
 
 # Each helper's limit on lines of code, over its own sources, the code both
@@ -888,7 +894,7 @@ helper_sizes() {
 # Lists gui-check's C++ files that are neither in core/ nor in sys/: the top
 # of the program, which may include system headers only through sys/ (R26).
 gui_check_top_files() {
-  files "${GUI_CHECK_DIR}/*.cc" "${GUI_CHECK_DIR}/*.h" \
+  source_files "${GUI_CHECK_DIR}/*.cc" "${GUI_CHECK_DIR}/*.h" \
     ":(exclude)${GUI_CHECK_DIR}/core/*" ":(exclude)${GUI_CHECK_DIR}/sys/*"
 }
 
@@ -1117,7 +1123,7 @@ boundary_rules() {
   mapfile -t shared_files < <(files 'scripts/lib/instance/internal/*')
   host_check 'a shared exec runs the sandbox' \
     scripts/check-lines.sh shared-drop "${shared_files[@]}"
-  mapfile -t entry_files < <(files Makefile 'scripts/*' 'docker/*' 'tests/*' 'src/*/*/tests/*' \
+  mapfile -t entry_files < <(files Makefile 'scripts/*' 'docker/*' 'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' \
     ':!scripts/lib/instance/*' ':!scripts/breaches/*' \
     ':!scripts/check-lines.sh' \
     ':!scripts/check') # The gate's rules name Instance's folders.
@@ -1156,7 +1162,8 @@ boundary_rules() {
     scripts/check-lines.sh time-line-format "${docker_files[@]}"
   # The gate's own file spells the summariser's program to find it.
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
-    'tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh')
+    'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
+    ':!scripts/check-lines.sh')
   host_check 'only scripts/step-log runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
   # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
@@ -1183,7 +1190,7 @@ boundary_rules() {
   mapfile -t inputs_core_files < <(files 'tools/inputtrace/inputs.py')
   host_check 'the inputs recorder core imports only pure modules' \
     scripts/check-lines.sh inputs-core-pure "${inputs_core_files[@]}"
-  mapfile -t inputs_leaf_files < <(files 'tools/inputtrace/*')
+  mapfile -t inputs_leaf_files < <(files 'tools/inputtrace/*' ':!tools/inputtrace/tests/*')
   host_check 'the inputs recorder never names the store' \
     scripts/check-lines.sh inputs-leaf "${inputs_leaf_files[@]}"
   # mutation-scope: only scripts/mutation-steps.sh assigns the check's
@@ -1253,13 +1260,13 @@ boundary_rules() {
   host_check 'source globs leave out tests' \
     scripts/check-lines.sh bundle-glob "${make_text_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
-    'tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
+    'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
+    ':!scripts/check-lines.sh' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only instance-name.sh spells the project name' \
     scripts/check-lines.sh docker-name "${name_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile README.md 'scripts/*' 'docker/*' \
-    'tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
+    'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
+    ':!scripts/check-lines.sh' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'no file spells the old names' \
     scripts/check-lines.sh old-names "${name_files[@]}"
   # source-layout R24: no tracked path outside vendor/ and no line of our code
@@ -1450,7 +1457,7 @@ main() {
   mapfile -t scene_files < <(source_files "${DISPLAY_DIR}/scene/*")
   mapfile -t unicode_files < <(
     source_files 'src/*' ":(exclude)${WORKER_DIR}/sys/unicode.cc"
-    files 'tests/*' 'src/*/*/tests/*'
+    files 'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*'
   )
   mapfile -t toolkit_public_files < <(source_files "${TOOLKIT_DIR}/include/*")
   mapfile -t toolkit_layer_files < <(source_files "${TOOLKIT_DIR}/core/*" \

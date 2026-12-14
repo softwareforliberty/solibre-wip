@@ -174,7 +174,8 @@ Alternatives considered:
   - `visibility`: each library manifest, by the
     [Library manifest](spec.md#library-manifest) form, as `scripts/check-
     app-manifests.sh` reads an app's (R28); a `library` node in any other
-    bundle's manifest; then each link to a private library whose
+    bundle's manifest, and a library manifest line that isn't a node of
+    the form is `malformed node`; then each link to a private library whose
     `linkers` don't name the owner (R27).
 - **Entry points:** the script's command line.
 
@@ -299,8 +300,10 @@ Alternatives considered:
   nodes and `library visibility`; then `bundle kinds`, `tests not in
   image`, `service naming`, the other new line rules and their breaches.
 - **A gate run:** `scripts/check` sources `kind-map.bash`; each new host
-  check runs without Docker; `check-bundles.sh` loads the reader once per
-  rule.
+  check runs without Docker; the first `check-bundles.sh` of a run saves
+  what the reader read to the file `MAKE_READER_STATE` names, in the run's
+  folder, and the next two restore it, so the Makefile is read once a run
+  (Q3). Without the variable each rule reads it itself.
 
 ## State and concurrency
 
@@ -428,3 +431,4 @@ Each is a host check of `scripts/check` unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | Bundle checks, Gate wiring | `visibility` prints `malformed node` (R28); the reader's state is shared through `MAKE_READER_STATE`; `tests-in-image` exits 2 for an image file list word it can't resolve. | Rebuild review 1. |

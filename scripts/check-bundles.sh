@@ -114,12 +114,18 @@ from_tests() {
 # "<bundle id> ships <file> from tests", and remembers each list's files, in
 # LISTS, for the rules.
 list_problems() {
-  local kind id list word file
+  local kind id list word file value
   local -a words=()
   while read -r kind id list; do
     [[ -n "${list}" ]] || continue
     LISTS["${id}"]=' '
-    read -ra words <<<"$(make_reader::value "${list}")"
+    value="$(make_reader::value "${list}")" || return 2
+    if [[ "${value}" == *\$\(* || "${value}" == *\$\{* ]]; then
+      printf '%s: cannot read the image file list %s of %s\n' \
+        "${0##*/}" "${list}" "${id}" >&2
+      return 2
+    fi
+    read -ra words <<<"${value}"
     for word in "${words[@]}"; do
       file="${word%:*}"
       LISTS["${id}"]+="${file} "
@@ -154,9 +160,9 @@ check_tests_in_image() {
   local problems
   local -A LISTS=()
   problems="$({
-    list_problems
+    list_problems || exit 2
     rule_problems
-  } | sort -u)"
+  } | sort -u)" || return 2
   [[ -z "${problems}" ]] || {
     printf '%s\n' "${problems}"
     return 1
