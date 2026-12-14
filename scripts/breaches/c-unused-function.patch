@@ -1,0 +1,16 @@
+Rule: cppcheck finds a C function nothing calls, in a commit run too
+Fails with: ==> c static analysis failed (
+Reads: Dockerfile
+diff --git a/src/commands/org.solibre.init/edition-init.c b/src/commands/org.solibre.init/edition-init.c
+index 558d4a03..96e85c52 100644
+--- a/src/commands/org.solibre.init/edition-init.c
++++ b/src/commands/org.solibre.init/edition-init.c
+@@ -15,3 +15,8 @@ int main(int argc, char **argv)
+ 	s.pid1.poweroff = cmdline_args_poweroff(argc, argv);
+ 	session_run(&s);
+ }
++
++int edition_init_unused(void)
++{
++	return 0;
++}

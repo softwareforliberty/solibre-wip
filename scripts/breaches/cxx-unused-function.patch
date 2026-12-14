@@ -1,0 +1,14 @@
+Rule: cppcheck finds a C++ function nothing calls, in a commit run too
+Fails with: ==> c++ static analysis failed (
+Reads: Dockerfile
+diff --git a/src/internal/org.solibre.kdl/core/utf8.cc b/src/internal/org.solibre.kdl/core/utf8.cc
+index 2368452d..c8747b6c 100644
+--- a/src/internal/org.solibre.kdl/core/utf8.cc
++++ b/src/internal/org.solibre.kdl/core/utf8.cc
+@@ -106,4 +106,6 @@ void AppendUtf8(std::string &out, char32_t code_point) {
+   }
+ }
+ 
++int UnusedBreach() { return 0; }
++
+ }  // namespace solibre::kdl

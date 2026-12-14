@@ -178,6 +178,19 @@ TIDY_OWNER=''
 # folder (R2). The tests name their own.
 readonly CPPCHECK_DIR="${CPPCHECK_DIR:-build/cppcheck}"
 
+# A sh function the static analysis steps run cppcheck through. Keeping a
+# build folder, cppcheck 2.13 prints what its whole-program checks, such as
+# unusedFunction, find, yet exits 0, so a commit run passed them. Under
+# --quiet it prints nothing else, so any output fails the step too.
+# shellcheck disable=SC2016 # The step's shell expands these.
+readonly CPPCHECK_STRICT='cppcheck_strict() {
+  status=0
+  out="$(cppcheck "$@" 2>&1)" || status=$?
+  [ -z "${out}" ] || { printf "%s\n" "${out}"; return 1; }
+  return "${status}"
+}
+'
+
 # What this run checks: commit (the default), all or static (R1).
 GATE_MODE=commit
 # With --only, the one check to run, and whether it ran.
@@ -803,10 +816,10 @@ c_static_analysis() {
   local build_dir
   build_dir="$(cppcheck_build_dir c)"
   # shellcheck disable=SC2016 # The step's shell expands these.
-  dev sh -c "${INIT_FLAGS}"'
+  dev sh -c "${CPPCHECK_STRICT}${INIT_FLAGS}"'
     build_dir=""
     [ -z "${0}" ] || { mkdir -p -- "${0}" && build_dir="--cppcheck-build-dir=${0}"; }
-    eval "cppcheck ${build_dir} --std=c99 --quiet --enable=warning,portability,unusedFunction \
+    eval "cppcheck_strict ${build_dir} --std=c99 --quiet --enable=warning,portability,unusedFunction \
       --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' "${build_dir}" "$@"
 }
 
@@ -1030,13 +1043,13 @@ cxx_static_analysis() {
   local build_dir
   build_dir="$(cppcheck_build_dir cxx)"
   # shellcheck disable=SC2016 # The step's shell expands these.
-  dev sh -c 'build_dir="$1"
+  dev sh -c "${CPPCHECK_STRICT}"'build_dir="$1"
     shift
     if [ -n "${build_dir}" ]; then
       mkdir -p -- "${build_dir}" || exit
       set -- "--cppcheck-build-dir=${build_dir}" "$@"
     fi
-    exec cppcheck --std=c++20 --language=c++ --quiet \
+    cppcheck_strict --std=c++20 --language=c++ --quiet \
       --enable=warning,portability,unusedFunction --inline-suppr \
       --error-exitcode=1 "$@"' sh "${build_dir}" "${CXX_INCLUDES[@]}" "$@"
 }
