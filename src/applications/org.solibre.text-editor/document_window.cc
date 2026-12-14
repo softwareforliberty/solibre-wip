@@ -130,6 +130,14 @@ toolkit::AreaText DocumentWindow::Text() const {
   return shared_->area != nullptr ? shared_->area->Text() : toolkit::AreaText();
 }
 
+void DocumentWindow::SetEnding(Ending ending) {
+  shared_->model.SetEnding(ending);
+}
+
+Ending DocumentWindow::LineEnding() const {
+  return shared_->model.LineEnding();
+}
+
 void DocumentWindow::Saved(toolkit::AreaText text) {
   shared_->model.SetSaved(std::move(text));
 }

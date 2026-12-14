@@ -7,12 +7,12 @@
 #include <solibre/toolkit/application.h>
 
 #include "browse/sys/folders.h"
+#include "documents/sys/document_files.h"
 #include "run_text_editor.h"
-#include "sys/document_files.h"
 
 int main() {
   solibre::toolkit::Application application;
-  solibre::texteditor::SysDocumentFiles files;
+  solibre::documents::SysDocumentFiles files;
   solibre::files::SysFolders folders;
   return solibre::texteditor::RunTextEditor(
       application, files, folders, solibre::files::HomeFolder(),

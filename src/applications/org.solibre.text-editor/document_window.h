@@ -17,6 +17,7 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include "core/document_text.h"
 #include "document_model.h"
 
 namespace solibre::texteditor {
@@ -72,6 +73,9 @@ class DocumentWindow {
   void Close();
   /// The text area's text.
   [[nodiscard]] toolkit::AreaText Text() const;
+  /// The line ending of the document's file, which a save writes.
+  void SetEnding(Ending ending);
+  [[nodiscard]] Ending LineEnding() const;
   /// The text written to the document's file: edits are compared with it.
   void Saved(toolkit::AreaText text);
 

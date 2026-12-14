@@ -10,7 +10,7 @@
 #include <solibre/toolkit/application.h>
 
 #include "browse/core/files_ports.h"
-#include "core/editor_ports.h"
+#include "documents/core/document_ports.h"
 
 namespace solibre::texteditor {
 
@@ -26,7 +26,7 @@ using Say = std::function<void(const std::string &)>;
 /// `text-editor: <cause>`. The exit status is what `Run` gave, and 1 for each
 /// failure above.
 [[nodiscard]] int RunTextEditor(toolkit::Application &application,
-                                DocumentFiles &files,
+                                documents::DocumentFiles &files,
                                 files::FolderSource &folders,
                                 const std::string &home,
                                 const std::string &icons, const Say &say);

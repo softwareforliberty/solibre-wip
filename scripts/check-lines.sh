@@ -598,7 +598,7 @@ rule_allowed() {
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
           */org.solibre.files/browse/sys/* | \
-          */org.solibre.text-editor/sys/*)
+          */org.solibre.documents/documents/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         *) printf 'include[[:space:]]+<solibre/' ;;
@@ -925,11 +925,14 @@ toolkit_allowed() {
 # Files or Text Editor) may make, by where it is. A test names anything its
 # bundle may, and app_denied takes out main.cc. A source file in core/ names
 # standard headers; one in sys/ also system headers, <solibre/paths.h>, core/
-# and Files' browse/sys/folders.h (Text Editor's core also Files' browse core
-# entry headers, which are pure); main.cc the public API, core/, sys/, the
-# browse entry headers and browse/sys/folders.h; Files' browse/ folder list
-# the public API and its own core/; any other the public API, core/ and the
-# browse entry headers. A quoted name with no folder is the bundle's own.
+# and Files' browse/sys/folders.h (the documents' core also Files' browse core
+# entry headers, which are pure; their sys/ names documents/core/); main.cc
+# the public API, core/, sys/, the browse entry headers, browse/sys/folders.h
+# and the documents' session, ports and system files; Files' browse/ folder
+# list the public API and its own core/; the documents' views the public API,
+# their own core/ and the browse entry headers; any other the public API,
+# core/, the browse entry headers and the documents' session and ports. A
+# quoted name with no folder is the bundle's own.
 # System Settings has no core/ or sys/ (system-settings R16): its files name
 # standard headers, their own files and the public API, and its tests name
 # anything but core/, sys/ and main.cc, app_denied taking those out.
@@ -938,6 +941,8 @@ app_allowed() {
   local browse='"browse/(core/(browser|listing|files_ports)|folder_view)\.h"'
   local folders='"browse/sys/folders\.h"'
   local browse_core='"browse/core/(browser|listing|files_ports)\.h"'
+  local documents_api='"documents/(document_session|core/document_ports)\.h"'
+  local documents_main='"documents/(sys/document_files|document_session|core/document_ports)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -948,26 +953,31 @@ app_allowed() {
       esac
       ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
-    */org.solibre.text-editor/core/*)
+    */org.solibre.documents/documents/core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */sys/*)
-      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
+      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"(documents/)?core/[^"/]*"' \
         "${std}" "${own}"
       printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${folders}"
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${folders}" \
+        "${documents_main}"
       ;;
     */browse/*)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
         "${std}" "${own}" "${toolkit}"
       ;;
-    *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s)' \
+    */org.solibre.documents/documents/*)
+      printf 'include[[:space:]]+(%s|%s|%s|"documents/core/[^"/]*"|%s)' \
         "${std}" "${own}" "${toolkit}" "${browse}"
+      ;;
+    *)
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${documents_api}"
       ;;
   esac
 }

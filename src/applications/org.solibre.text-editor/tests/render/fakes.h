@@ -14,11 +14,17 @@
 #include <utility>
 #include <vector>
 
-#include "core/editor_ports.h"
+#include "documents/core/document_ports.h"
 
 // The fakes keep what the tests read and set.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 namespace solibre::texteditor::testing {
+
+using documents::ByteChunks;
+using documents::DocumentFiles;
+using documents::FileBytes;
+using documents::FileId;
+using documents::ReadFailure;
 
 /// Files in memory: a path reads as the bytes put there, or as the failure put
 /// there, and a save is kept. Each path has an identity of its own unless two
@@ -49,7 +55,7 @@ class FakeFiles : public DocumentFiles {
   }
 
   [[nodiscard]] std::expected<FileId, int> Save(const std::string &path,
-                                                const TextChunks &chunks,
+                                                const ByteChunks &chunks,
                                                 bool replace) override {
     saves.push_back({path, replace});
     if (save_error != 0) {

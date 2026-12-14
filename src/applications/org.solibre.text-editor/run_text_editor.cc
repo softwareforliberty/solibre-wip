@@ -6,14 +6,15 @@
 #include <solibre/toolkit/error.h>
 
 #include "browse/core/files_ports.h"
-#include "core/editor_ports.h"
+#include "documents/core/document_ports.h"
 #include "editor_main.h"
 
 namespace solibre::texteditor {
 
-int RunTextEditor(toolkit::Application &application, DocumentFiles &files,
-                  files::FolderSource &folders, const std::string &home,
-                  const std::string &icons, const Say &say) {
+int RunTextEditor(toolkit::Application &application,
+                  documents::DocumentFiles &files, files::FolderSource &folders,
+                  const std::string &home, const std::string &icons,
+                  const Say &say) {
   const auto connected = application.Connect();
   if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
     say("text-editor: cannot connect to the display");

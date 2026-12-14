@@ -19,9 +19,9 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../org.solibre.files/tests/render/fakes.h"
-#include "core/editor_ports.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
+#include "documents/core/document_ports.h"
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -33,11 +33,11 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::SizeD;
+using solibre::documents::ReadFailure;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::texteditor::EditorMain;
-using solibre::texteditor::ReadFailure;
 using solibre::texteditor::testing::FakeFiles;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;

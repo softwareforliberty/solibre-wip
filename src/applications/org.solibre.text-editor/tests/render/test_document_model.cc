@@ -17,6 +17,7 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::texteditor::DocumentModel;
+using solibre::texteditor::Ending;
 using solibre::toolkit::AreaText;
 using solibre::toolkit::TextArea;
 using solibre::toolkit::testing::ContentOf;
@@ -92,6 +93,17 @@ void TestASaveMovesWhatIsComparedWith() {
   Expect(rig.told == (std::vector<bool>{true, false, true}));
 }
 
+// Covers: text-editor R23: the model keeps the line ending of its document's
+// file, LF until it is told.
+void TestAModelKeepsItsFilesLineEnding() {
+  Rig rig;
+  Expect(rig.model.LineEnding() == Ending::kLf);
+
+  rig.model.SetEnding(Ending::kCrLf);
+
+  Expect(rig.model.LineEnding() == Ending::kCrLf);
+}
+
 }  // namespace
 
 int main() {
@@ -100,5 +112,6 @@ int main() {
   TestEditingBackToTheSavedTextIsNotEdited();
   TestANewDocumentSavesTheEmptyText();
   TestASaveMovesWhatIsComparedWith();
+  TestAModelKeepsItsFilesLineEnding();
   return check_status();
 }

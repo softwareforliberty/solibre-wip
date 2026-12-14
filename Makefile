@@ -542,15 +542,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_image-editor-png := $(IMAGE_EDITOR_SRC_DIR)/tests/png
     CXX_LIBS_image-editor-png = $(EDITOR_PNG_NATIVE_LIB)
     CXX_DEPS_image-editor-png = $(call stamped,editor-png-native)
-    # Text Editor's pure layer: its documents' text, titles and state.
+    # Text Editor's pure layer: its documents' text.
     CXX_LAYERS_text-editor-core := core
+    # The documents' pure layer (documents/core/): the state, titles and alert
+    # words of both editors. Its titles name files as Files' folder list shows
+    # them, whose pure layer it links. Its tests are in <bundle>/tests/<layer>.
+    CXX_LAYERS_documents-core := documents/core
+    CXX_TESTS_documents-core := $(DOCUMENTS_SRC_DIR)/tests/core
+    CXX_INCLUDES_documents-core := -I$(FILES_SRC_DIR)
+    CXX_ALSO_documents-core := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
     # Its system layer over a real folder; it names the pure layer's headers
     # alone.
-    CXX_LAYERS_text-editor-sys := sys
-    # Its titles name files as Files' folder list shows them, whose pure layer
-    # it links.
-    CXX_INCLUDES_text-editor-core := -I$(FILES_SRC_DIR)
-    CXX_ALSO_text-editor-core := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
+    CXX_LAYERS_documents-sys := documents/sys
+    CXX_TESTS_documents-sys := $(DOCUMENTS_SRC_DIR)/tests/sys
     CXX_TESTS_desktop-render  := $(DESKTOP_SRC_DIR)/tests/render
     CXX_TESTS_files-render    := $(FILES_SRC_DIR)/tests/render
     # Its system layer: the connection to the worker and the console.
@@ -600,7 +604,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_image-editor-core := $(IMAGE_EDITOR_BUNDLE)
     CXX_BUNDLE_image-editor-png := $(IMAGE_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
-    CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
+    CXX_BUNDLE_documents-core := $(DOCUMENTS_BUNDLE)
+    CXX_BUNDLE_documents-sys := $(DOCUMENTS_BUNDLE)
+    CXX_BUNDLE_documents-render := $(DOCUMENTS_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_system-settings := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_system-settings-render := $(SYSTEM_SETTINGS_BUNDLE)
@@ -621,7 +627,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
     CXX_TEST_KINDS += image-editor-core image-editor-png
-    CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
+    CXX_TEST_KINDS += documents-core documents-sys documents-render
+    CXX_TEST_KINDS += text-editor-core text-editor-render \
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
@@ -791,6 +798,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render)
     CXX_DEPS_files-render     = $(CXX_DEPS_demo-render)
+    # The documents' views (the session, the Save, Open and alert windows and
+    # the File menu) and their pure layer, which both editors compile in.
+    DOCUMENTS_VIEW_SOURCES    = $(wildcard $(DOCUMENTS_SRC_DIR)/documents/*.cc)
+    DOCUMENTS_CORE_SOURCES    = $(wildcard $(DOCUMENTS_SRC_DIR)/documents/core/*.cc)
+    # Their own tests, over the toolkit's sources and a fake platform and
+    # Files' folder list, as Text Editor's are.
+    CXX_LAYERS_documents-render := documents/core
+    CXX_TESTS_documents-render := $(DOCUMENTS_SRC_DIR)/tests/render
+    CXX_INCLUDES_documents-render = $(CXX_INCLUDES_demo-render) \
+        -I$(FILES_SRC_DIR)
+    CXX_ALSO_documents-render = $(DOCUMENTS_VIEW_SOURCES) \
+        $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_LIBS_documents-render = $(CXX_LIBS_demo-render)
+    CXX_DEPS_documents-render = $(CXX_DEPS_demo-render)
     # Text Editor's views and its run (not its main.cc) and its pure layer, over
     # the same, with Files' folder list that its Save and Open windows show.
     TEXT_EDITOR_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
@@ -798,8 +819,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_text-editor-render := core
     CXX_TESTS_text-editor-render := $(TEXT_EDITOR_SRC_DIR)/tests/render
     CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
-        -I$(FILES_SRC_DIR)
+        -I$(FILES_SRC_DIR) -I$(DOCUMENTS_SRC_DIR)
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
+        $(DOCUMENTS_VIEW_SOURCES) $(DOCUMENTS_CORE_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)
     CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render)
@@ -1040,10 +1062,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TEXT_EDITOR_SRC_DIR)/document_model.cc
     TEST_SUBJECT_text-editor-render/test_document_window := \
         $(TEXT_EDITOR_SRC_DIR)/document_window.cc
-    TEST_SUBJECT_text-editor-render/test_alert_window := \
-        $(TEXT_EDITOR_SRC_DIR)/alert_window.cc
-    TEST_SUBJECT_text-editor-render/test_file_dialog := \
-        $(TEXT_EDITOR_SRC_DIR)/file_dialog.cc
+    TEST_SUBJECT_documents-render/test_alert_window := \
+        $(DOCUMENTS_SRC_DIR)/documents/alert_window.cc
+    TEST_SUBJECT_documents-render/test_file_dialog := \
+        $(DOCUMENTS_SRC_DIR)/documents/file_dialog.cc
+    TEST_SUBJECT_documents-render/test_document_session := \
+        $(DOCUMENTS_SRC_DIR)/documents/document_session.cc
     TEST_SUBJECT_text-editor-render/test_editor_main := \
         $(TEXT_EDITOR_SRC_DIR)/editor_main.cc
     TEST_SUBJECT_text-editor-render/test_run_text_editor := \
@@ -1054,8 +1078,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(SYSTEM_SETTINGS_SRC_DIR)/run_system_settings.cc
     TEST_SUBJECT_system-settings-render/test_settings_reference := \
         $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
-    TEST_SUBJECT_text-editor-render/test_editor_menu := \
-        $(TEXT_EDITOR_SRC_DIR)/editor_menu.cc
+    TEST_SUBJECT_documents-render/test_file_menu := \
+        $(DOCUMENTS_SRC_DIR)/documents/file_menu.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         $(TOOLKIT_SRC_DIR)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
@@ -1474,8 +1498,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-render/test_demo_worker desktop-render/test_desktop_views \
         files-render/test_files_window \
         text-editor-render/test_document_window \
-        text-editor-render/test_alert_window \
-        text-editor-render/test_file_dialog \
+        documents-render/test_alert_window \
+        documents-render/test_file_dialog \
         system-settings-render/test_settings_reference
 
     .PHONY: _update-references
@@ -4240,13 +4264,21 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(call icon_files,$(TEXT_EDITOR_ICONS))
     TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
-        $(TEXT_EDITOR_SRC_DIR)/core/*.cc $(TEXT_EDITOR_SRC_DIR)/sys/*.cc)
+        $(TEXT_EDITOR_SRC_DIR)/core/*.cc)
+    # The documents' sources, compiled here with Text Editor's flags.
+    TEXT_EDITOR_DOCUMENT_SOURCES := $(wildcard \
+        $(DOCUMENTS_SRC_DIR)/documents/*.cc \
+        $(DOCUMENTS_SRC_DIR)/documents/core/*.cc \
+        $(DOCUMENTS_SRC_DIR)/documents/sys/*.cc)
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
         $(TEXT_EDITOR_SOURCES)) \
+        $(patsubst $(DOCUMENTS_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
+        $(TEXT_EDITOR_DOCUMENT_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
         $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc))
-    TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
+    TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(DOCUMENTS_SRC_DIR) \
+        -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
     TEXT_EDITOR_FLAGS_FILE := $(OBJ)/text-editor-flags
     TEXT_EDITOR_LINK_LIBS ?= -nostdlib++ -lc++
@@ -4261,7 +4293,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(TEXT_EDITOR_WORK)/%.key: $(TEXT_EDITOR_SRC_DIR)/%.cc $(TEXT_EDITOR_OBJECT_DEPS) | $(PATHS_H)
 	$(unit_compile) $(CXX_TARGET) $(TEXT_EDITOR_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    -include $(wildcard $(TEXT_EDITOR_WORK)/*.d $(TEXT_EDITOR_WORK)/*/*.d)
+    $(TEXT_EDITOR_WORK)/documents/%.key: $(DOCUMENTS_SRC_DIR)/documents/%.cc $(TEXT_EDITOR_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(TEXT_EDITOR_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(TEXT_EDITOR_WORK)/*.d $(TEXT_EDITOR_WORK)/*/*.d \
+        $(TEXT_EDITOR_WORK)/*/*/*.d)
 
     $(TEXT_EDITOR_FILE): $(call stamped,text-editor)
 	$(NO_COMMAND)
