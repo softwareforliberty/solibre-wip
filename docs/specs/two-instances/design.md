@@ -89,8 +89,8 @@ Alternatives considered:
   `checkout-suffix.sh` suffix without its `-`, or, where that prints
   nothing (the main checkout), `main-` and what `checkout-suffix.sh --hash`
   prints for the root (R2). The root is always the resolved path
-  (`pwd -P`), the same the hash and the `org.solibre.root` label use. `instance_container <checkout name>`,
-  `instance_volume <checkout name>`, `SHARED_CONTAINER`, `STORE_VOLUME`,
+  (`pwd -P`), the same the hash and the `org.solibre.root` label use. `instance_container <checkout name>`
+  (its work volume's name too), `SHARED_CONTAINER`, `STORE_VOLUME`,
   `dev_image <h>`, `amd64_image <h>`, and the patterns of every known name
   for prune. It runs no `docker` command.
 - **Entry points:** `scripts/instance-name.sh` (sourced, POSIX sh). It

@@ -21,12 +21,6 @@ instance_container() {
   printf '%s-%s\n' "${NAME_PREFIX}" "$1"
 }
 
-# Prints the work volume's name of a checkout instance. Arguments: the
-# checkout name.
-instance_volume() {
-  instance_container "$1"
-}
-
 # Prints the dev image's tag. Arguments: the inputs' hash.
 dev_image() {
   printf '%s-dev:%s\n' "${NAME_PREFIX}" "$1"
