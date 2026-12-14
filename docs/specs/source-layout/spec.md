@@ -95,7 +95,9 @@ document `.vibes/ideas/source-layout.md` (decisions 1 to 15, settled).
 - **R5:** The root `tests/` holds only `smoke/` and `support/`;
   `tests/import_rule.py` is `tests/support/import_rule.py`.
 - **R6:** `git log --follow` on any moved file shows its commits from
-  before the move.
+  before the move, except the 43 files listed under R6 in
+  `measurements.md`, small files with identical copies that git can't pair
+  to one source.
 - **R7:** Bundle ids, the build folders `build/obj/bundles/<bundle-id>/`,
   and every installed path except R19's are as at the base. Object and
   test-program paths under `build/obj/` that mirror a source path, such as
@@ -376,3 +378,4 @@ None.
 | 2026-12-13 | R24, Constraints | A line match prints `<path>:<line number>:<line>`, check-lines.sh's form; the path check is a `check-lines.sh` rule given paths, amending test-scaffolding's Interfaces. | Design review 1, project-docs-reviewer 1. |
 | 2026-12-13 | R24 | The Now line R24 gives test-scaffolding's Interfaces also says a path rule prints each matching path as `<path>: <message>`. | Spec review 3, spec-reviewer 1. |
 | 2026-12-14 | R28, Q3 | R28 names the `malformed node` case; the three checks that read the Makefile share one read of it in a gate run. | Rebuild review 1, spec-reviewer 1 and 6. |
+| 2026-12-14 | R6 | R6 excepts the 43 moved files whose history `git log --follow` doesn't find, listed in `measurements.md`. | The user's decision (2026-12-14): rewriting the history meant redoing the move and every later commit. |

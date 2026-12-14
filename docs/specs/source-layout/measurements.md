@@ -71,13 +71,56 @@ steps are `scripts/instance step obj`, run in each tree.
   files under `src/` outside `tests/` are the same files, 87,815 lines at the
   base and 87,816 on the branch, the one line `service/sys/service.h`'s new
   header (R22).
-- **R6, history:** over every file whose path changed, 1592 at the base: `git
-  diff -M` finds 1557 as renames. `git log --follow` on the new path lists
-  each of the base's commits for all but 46: 3 fuzz corpus inputs and 1 more,
-  `equivalent-mutants.txt` (2 commits against 45), the 12 library and 9 other
-  manifests, `log.h` and `sandbox.h`, and the `.clang-format` links. R6 is not
-  met for these; the fix is to rework the branch's history, so it is left to
-  the user.
+- **R6, history:** for every path the move commit d90e185b changed, 1592
+  in all (`git show -M --name-status d90e185b`): 1569 show as renames and 23
+  as an add with a delete. `git log --follow` on the new path lists every
+  commit the old path had before the move for all but these 43, which the
+  revised R6 excepts, so R6 is met: 16 manifests and 4 fuzz corpus inputs,
+  small files git pairs with another copy, and 23 that git sees only as
+  added: 22 `.clang-format` links and `equivalent-mutants.txt`.
+  - `src/applications/org.solibre.demo/.clang-format`
+  - `src/applications/org.solibre.demo/tests/.clang-format`
+  - `src/applications/org.solibre.files/.clang-format`
+  - `src/applications/org.solibre.files/tests/.clang-format`
+  - `src/applications/org.solibre.system-settings/.clang-format`
+  - `src/applications/org.solibre.system-settings/tests/.clang-format`
+  - `src/applications/org.solibre.text-editor/.clang-format`
+  - `src/applications/org.solibre.text-editor/tests/.clang-format`
+  - `src/commands/org.solibre.gui-check/.clang-format`
+  - `src/commands/org.solibre.gui-check/manifest.kdl`
+  - `src/commands/org.solibre.gui-check/tests/.clang-format`
+  - `src/commands/org.solibre.init/manifest.kdl`
+  - `src/commands/org.solibre.init/tests/equivalent-mutants.txt`
+  - `src/fonts/com.google.noto-color-emoji/manifest.kdl`
+  - `src/fonts/me.rsms.inter/manifest.kdl`
+  - `src/internal/org.solibre.kdl/.clang-format`
+  - `src/internal/org.solibre.kdl/tests/.clang-format`
+  - `src/internal/org.solibre.service-kit/.clang-format`
+  - `src/internal/org.solibre.service-kit/tests/.clang-format`
+  - `src/libraries/io.github.adah1972.libunibreak/manifest.kdl`
+  - `src/libraries/io.github.harfbuzz/manifest.kdl`
+  - `src/libraries/io.github.tehreer.sheenbidi/manifest.kdl`
+  - `src/libraries/org.freedesktop.libinput/manifest.kdl`
+  - `src/libraries/org.freetype/manifest.kdl`
+  - `src/libraries/org.libc.musl/manifest.kdl`
+  - `src/libraries/org.llvm.libcxx/manifest.kdl`
+  - `src/libraries/org.solibre.toolkit/manifest.kdl`
+  - `src/libraries/org.solibre.toolkit/tests/.clang-format`
+  - `src/libraries/org.solibre.udev/tests/.clang-format`
+  - `src/libraries/org.xkbcommon/manifest.kdl`
+  - `src/services/org.solibre.config/.clang-format`
+  - `src/services/org.solibre.config/manifest.kdl`
+  - `src/services/org.solibre.config/tests/.clang-format`
+  - `src/services/org.solibre.config/tests/fuzz/corpus/fuzz_client_message/empty`
+  - `src/services/org.solibre.desktop/.clang-format`
+  - `src/services/org.solibre.desktop/manifest.kdl`
+  - `src/services/org.solibre.desktop/tests/.clang-format`
+  - `src/services/org.solibre.display/.clang-format`
+  - `src/services/org.solibre.display/manifest.kdl`
+  - `src/services/org.solibre.display/tests/.clang-format`
+  - `src/services/org.solibre.display/tests/fuzz/corpus/fuzz_devices_open_path/id_0`
+  - `src/services/org.solibre.display/tests/fuzz/corpus/fuzz_devices_open_path/id_1`
+  - `src/services/org.solibre.display/tests/fuzz/corpus/fuzz_devices_open_path/id_2`
 - **R12, R36:** `git grep` for the old-form paths, and for `config-server( R\d|/)`,
   outside the records the spec leaves out: nothing.
 - **R17, R19:** audit at 4f015abc, result in the finish report; `make stop` and
