@@ -54,17 +54,17 @@ std::string TrashItems(const Places &places) {
   return places.trash + '/' + std::string(kItems);
 }
 
-std::string TrashRecords(const Places &places) {
+std::string TrashRecordsFolder(const Places &places) {
   return places.trash + '/' + std::string(kRecords);
 }
 
 bool ShowsTrash(const Places &places, const std::string &path) {
   return path == places.trash || AtOrBelow(path, TrashItems(places)) ||
-         AtOrBelow(path, TrashRecords(places));
+         AtOrBelow(path, TrashRecordsFolder(places));
 }
 
 std::string TrashShown(const Places &places, const std::string &path) {
-  if (path == places.trash || AtOrBelow(path, TrashRecords(places))) {
+  if (path == places.trash || AtOrBelow(path, TrashRecordsFolder(places))) {
     return TrashItems(places);
   }
   return path;

@@ -22,7 +22,7 @@ using solibre::files::ShowsTrash;
 using solibre::files::SidebarButton;
 using solibre::files::SidebarButtons;
 using solibre::files::TrashItems;
-using solibre::files::TrashRecords;
+using solibre::files::TrashRecordsFolder;
 using solibre::files::TrashShown;
 using solibre::testing::Expect;
 
@@ -54,7 +54,7 @@ void TestTheTrashHasItemsAndRecords() {
   const Places places = PlacesOf(kHome);
 
   Expect(TrashItems(places) == kTrash + "/items");
-  Expect(TrashRecords(places) == kTrash + "/records");
+  Expect(TrashRecordsFolder(places) == kTrash + "/records");
 }
 
 void TestTheTrashFolderItsItemsAndWhatIsAtOrBelowItsRecordsShowTheTrash() {

@@ -355,6 +355,8 @@ Value ToValue(const M &member, const EnumTable &table) {
   if constexpr (ListOf<M>::kIs) {
     std::vector<Scalar> list;
     list.reserve(member.size());
+    // A list of bool gives its elements as proxies, which convert to bool.
+    // NOLINTNEXTLINE(performance-implicit-conversion-in-loop)
     for (const Element &element : member) {
       list.push_back(ToScalar<Element>(element, table));
     }

@@ -1028,7 +1028,8 @@ cxx_lint() {
       browse_group=()
       rest_group=()
       for file in "${group[@]}"; do
-        if [[ "${file}" == */tests/browse/* || "${file}" == */browse/sys/* ]]; then
+        if [[ "${file}" == */tests/browse/* || "${file}" == */browse/sys/* ||
+          "${file}" == */tests/sys/* || "${file}" == */"${FILES_DIR##*/}"/sys/* ]]; then
           browse_group+=("${file}")
         else
           rest_group+=("${file}")
@@ -1036,11 +1037,11 @@ cxx_lint() {
       done
       ((${#browse_group[@]} > 0))
     }; then
-      # Files' folder list tests and its edges name the config library's and
-      # the service kit's headers, and not the toolkit's, whose core/ would
-      # hide the library's core/values.h.
+      # Files' folder list and system tests and their edges name the config
+      # library's, the KDL library's and the service kit's headers, and not
+      # the toolkit's, whose core/ would hide the library's core/values.h.
       cxx_lint_group "${program}" "${flags[@]}" "-I${FILES_DIR}" \
-        "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KIT_DIR}" -- \
+        "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KDL_DIR}" "-I${KIT_DIR}" -- \
         "${browse_group[@]}" || status=1
       if ((${#rest_group[@]} > 0)); then
         cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \

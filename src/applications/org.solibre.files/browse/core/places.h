@@ -37,7 +37,7 @@ struct Places {
 
 /// The Trash's entries' folder, and its records' folder.
 [[nodiscard]] std::string TrashItems(const Places &places);
-[[nodiscard]] std::string TrashRecords(const Places &places);
+[[nodiscard]] std::string TrashRecordsFolder(const Places &places);
 
 /// Whether `path` shows the Trash: it is the Trash folder, its `items/`, at
 /// or below its `records/`, or below its `items/`.

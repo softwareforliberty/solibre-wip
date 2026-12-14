@@ -1,0 +1,29 @@
+// The Trash's rules (files-app R4, R7, R9, Trash folder): which entries Rename
+// and Move to Trash leave alone, and which origins a Trash record may name.
+// Pure.
+#ifndef SOLIBRE_FILES_CORE_TRASH_H_
+#define SOLIBRE_FILES_CORE_TRASH_H_
+
+#include <cstddef>
+#include <string>
+
+#include "browse/core/places.h"
+
+namespace solibre::files {
+
+/// The most bytes a Trash record's origin has.
+inline constexpr std::size_t kMostOriginBytes = 1024;
+
+/// Whether the entry at `path` is a protected entry: one of the home folder's
+/// six place folders, its `library` folder, or a folder of the Trash folder's
+/// path. Rename and Move to Trash are disabled on one.
+[[nodiscard]] bool IsProtected(const Places &places, const std::string &path);
+
+/// Whether a Trash record's `origin` is one Put Back may move an entry to: an
+/// absolute path of at most 1,024 bytes, below the home folder and outside the
+/// Trash folder, with no empty, `.` or `..` segment.
+[[nodiscard]] bool ValidOrigin(const Places &places, const std::string &origin);
+
+}  // namespace solibre::files
+
+#endif  // SOLIBRE_FILES_CORE_TRASH_H_

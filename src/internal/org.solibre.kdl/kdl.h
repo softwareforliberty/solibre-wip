@@ -31,7 +31,7 @@ struct Value {
   std::optional<std::string> type;
 };
 
-struct Node {
+struct Node {  // NOLINT(misc-no-recursion): copying a node copies its children
   std::optional<std::string> type;
   std::string name;
   std::vector<Value> arguments;

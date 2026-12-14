@@ -525,6 +525,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_files-core     := core
     CXX_LAYERS_files-browse   := browse/sys browse/core
     CXX_TESTS_files-browse    := $(FILES_SRC_DIR)/tests/browse
+    # Files' system layer, over its pure layer: its file system, its Trash's
+    # records and its remembered windows, tested from <bundle>/tests/sys/.
+    CXX_LAYERS_files-sys      := sys core
+    CXX_TESTS_files-sys       := $(FILES_SRC_DIR)/tests/sys
     # Its views over the toolkit and the whole worker, as the desktop's.
     CXX_LAYERS_files-render   := core
     # Text Editor's pure layer: its documents' text, titles and state.
@@ -581,6 +585,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_desktop-render := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
+    CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
@@ -602,7 +607,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
-        files-render
+        files-sys files-render
     CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
@@ -617,8 +622,22 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_files-browse := -I$(FILES_SRC_DIR)/browse \
         -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' -I$(CONFIG_SRC_DIR) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    # Files' system layer names its pure layer's files from Files' folder, and
+    # the folder list's headers as browse/..., as the pure layer does; it opens
+    # the config library for the remembered windows and reads the Trash's
+    # records in KDL.
+    # The config library's folder comes first: its core/ names files Files' core/
+    # names too (core/names.h), which only the config's own are meant.
+    CXX_INCLUDES_files-sys    := -I$(CONFIG_SRC_DIR) -I$(FILES_SRC_DIR) \
+        -I$(FILES_SRC_DIR)/browse -I$(KDL_SRC_DIR) \
+        -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     TEST_SUBJECT_files-browse/test_folders := \
         $(FILES_SRC_DIR)/browse/sys/folders.cc
+    # Files' pure layer names the folder list's pure layer's entry headers as
+    # browse/core/<file>.h from Files' folder, and links its files.
+    CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR)
+    CXX_ALSO_files-core       := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
     # The library's sys layer names its service's socket from the bundle id, so
     # this variable holds a preprocessor define as well as include flags.
     CXX_INCLUDES_config-sys   := -I$(SERVICE_KIT_SRC_DIR) \
@@ -718,6 +737,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_display-sys      = $(CXX_ALSO_display-core) \
         $(PROTOGEN_DIR)/devices.cc $(PROTOGEN_DIR)/processes.cc \
         $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
+        $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
+    CXX_ALSO_files-sys        := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc) \
+        $(CXX_ALSO_KDL) $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CXX_ALSO_files-browse     := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
@@ -4100,10 +4122,10 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
         $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
-        $(FILES_SRC_DIR)/browse/sys/*.cc)
+        $(FILES_SRC_DIR)/browse/sys/*.cc $(FILES_SRC_DIR)/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
     FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
-        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) \
+        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
         -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     FILES_FLAGS_FILE  := $(OBJ)/files-flags
@@ -4127,11 +4149,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILES_KEY := $(call stamped,files).key
     FILES_PROGRAM := $(FILES_WORK)/files
 
-    $(call stamped,files).key: $(FILES_OBJECTS) $(CONFIG_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
+    $(call stamped,files).key: $(FILES_OBJECTS) $(CONFIG_KEY) $(KDL_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
 	$(call program_link,$@,$(FILES_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(KIT_LIB) \
+		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(KDL_LIB) $(KIT_LIB) \
 		$(TOOLKIT_FILE) $(FILES_LINK_LIBS)
 
     $(call stamped,files): $(FILES_KEY) $(call missing,$(FILES_FILE))
