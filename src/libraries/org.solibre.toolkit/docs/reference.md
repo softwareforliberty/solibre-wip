@@ -59,7 +59,7 @@ the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
 | Text areas | 4 per window; each holds a text as large as memory allows, not counted in a window's 256 KiB of text |
 | List rows | 0 to 1,000,000, each 1 to 1,024 units high |
 | Transitions and running animations in a window | 256 |
-| A widget's size and position | 0 to 8,192 units |
+| A widget's size and position | 0 to 32,768 units |
 
 ## Threads
 
