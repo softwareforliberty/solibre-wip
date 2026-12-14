@@ -522,6 +522,43 @@ void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
   Expect(fixture.node->Props().seen == 0);
 }
 
+// Covers: image-editor R2.
+void TestAPointerReachesTheRegionItNamesWithItsPlaceAndShift() {
+  Fixture fixture(Kind::kRegion);
+  fixture.dispatch.Handle(app::Pointer{1, fixture.node->Id(),
+                                       app::PointerKind::kMotion,
+                                       app::PointerButton::kRight, -4, 900,
+                                       true});
+  fixture.dispatch.Handle(app::Pointer{1, 77, app::PointerKind::kPress,
+                                       app::PointerButton::kLeft, 0, 0, false});
+
+  Expect(fixture.events.pointers.size() == 1);
+  const auto &event = fixture.events.pointers.at(0);
+  Expect(event.kind == solibre::toolkit::PointerKind::kMotion);
+  Expect(event.button == solibre::toolkit::PointerButton::kRight);
+  Expect(event.place.x == -4 && event.place.y == 900 && event.shift);
+}
+
+// Covers: image-editor R8.
+void TestASlidThatChangesASliderIsKeptAndToldToItsNode() {
+  Fixture fixture(Kind::kSlider);
+  fixture.dispatch.Handle(app::Slid{1, fixture.node->Id(), 2, 40});
+  fixture.dispatch.Handle(app::Slid{1, fixture.node->Id(), 3, 40});
+
+  Expect(fixture.events.slides == std::vector<int>{40});
+  Expect(fixture.node->Props().slider_value == 40);
+  Expect(fixture.node->Props().seen == 3);
+  Expect(fixture.model.Flush().empty());
+}
+
+void TestASlidForANodeThatIsNoSliderIsIgnored() {
+  Fixture fixture(Kind::kSwitch);
+  fixture.dispatch.Handle(app::Slid{1, fixture.node->Id(), 1, 40});
+
+  Expect(fixture.events.slides.empty());
+  Expect(fixture.node->Props().seen == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -561,5 +598,8 @@ int main() {
   TestAFlipThatChangesASwitchIsKeptAndToldToItsNode();
   TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode();
   TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored();
+  TestAPointerReachesTheRegionItNamesWithItsPlaceAndShift();
+  TestASlidThatChangesASliderIsKeptAndToldToItsNode();
+  TestASlidForANodeThatIsNoSliderIsIgnored();
   return check_status();
 }
