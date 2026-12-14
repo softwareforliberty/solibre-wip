@@ -308,6 +308,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DESKTOP_BUNDLE    := org.solibre.desktop
     FILES_BUNDLE      := org.solibre.files
     TEXT_EDITOR_BUNDLE := org.solibre.text-editor
+    IMAGE_EDITOR_BUNDLE := org.solibre.image-editor
+    DOCUMENTS_BUNDLE  := org.solibre.documents
     SYSTEM_SETTINGS_BUNDLE := org.solibre.system-settings
     SERVICE_KIT_BUNDLE := org.solibre.service-kit
     CONFIG_BUNDLE     := org.solibre.config
@@ -337,6 +339,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
     FILES_SRC_DIR      := $(call src_dir,$(FILES_BUNDLE))
     TEXT_EDITOR_SRC_DIR := $(call src_dir,$(TEXT_EDITOR_BUNDLE))
+    IMAGE_EDITOR_SRC_DIR := $(call src_dir,$(IMAGE_EDITOR_BUNDLE))
+    DOCUMENTS_SRC_DIR := $(call src_dir,$(DOCUMENTS_BUNDLE))
     SYSTEM_SETTINGS_SRC_DIR := $(call src_dir,$(SYSTEM_SETTINGS_BUNDLE))
     SERVICE_KIT_SRC_DIR := $(call src_dir,$(SERVICE_KIT_BUNDLE))
     CONFIG_SRC_DIR     := $(call src_dir,$(CONFIG_BUNDLE))
@@ -531,6 +535,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_files-browse    := $(FILES_SRC_DIR)/tests/browse
     # Its views over the toolkit and the whole worker, as the desktop's.
     CXX_LAYERS_files-render   := core
+    # Image Editor's pure layer, and its PNG codec, which is C: the codec's
+    # tests link the native archive of libpng, zlib and the codec (R47).
+    CXX_LAYERS_image-editor-core := core
+    CXX_LAYERS_image-editor-png :=
+    CXX_TESTS_image-editor-png := $(IMAGE_EDITOR_SRC_DIR)/tests/png
+    CXX_LIBS_image-editor-png = $(EDITOR_PNG_NATIVE_LIB)
+    CXX_DEPS_image-editor-png = $(call stamped,editor-png-native)
     # Text Editor's pure layer: its documents' text, titles and state.
     CXX_LAYERS_text-editor-core := core
     # Its system layer over a real folder; it names the pure layer's headers
@@ -586,6 +597,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
+    CXX_BUNDLE_image-editor-core := $(IMAGE_EDITOR_BUNDLE)
+    CXX_BUNDLE_image-editor-png := $(IMAGE_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
@@ -607,6 +620,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-render
+    CXX_TEST_KINDS += image-editor-core image-editor-png
     CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
@@ -3111,6 +3125,43 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _libunibreak-native: $(call stamped,libunibreak-native)
     _sheenbidi-native: $(call stamped,sheenbidi-native)
     _unicode-native: _libunibreak-native _sheenbidi-native
+
+    # ── Native libpng, zlib and Image Editor's codec (image-editor R47) ───────
+    # The same sources and flags as the target's, compiled by the build image's
+    # Clang into one static archive for the codec's native tests. The codec is
+    # C, which the C++ test kinds can't compile, so it is built here with the
+    # libraries it reads, from its own folder.
+    EDITOR_PNG_NATIVE_WORK   := $(OBJ)/editor-png-native
+    EDITOR_PNG_NATIVE_PREFIX := $(CURDIR)/$(EDITOR_PNG_NATIVE_WORK)/prefix
+    EDITOR_PNG_NATIVE_LIB    := $(EDITOR_PNG_NATIVE_PREFIX)/lib/libeditor-png.a
+    EDITOR_PNG_SOURCES := $(wildcard $(IMAGE_EDITOR_SRC_DIR)/png/*.c)
+
+    # Arguments: the C compiler, zlib's sources, libpng's, the DFA_XTRA file,
+    # the codec's bundle folder, zlib's sources, libpng's, then the flags.
+    define EDITOR_PNG_NATIVE_SCRIPT
+cc=$$1 zsrc=$$2 psrc=$$3 dfa=$$4 ie=$$5 zsources=$$6 psources=$$7; shift 7; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/lib" "$$STORE_BUILD" && cd "$$STORE_BUILD" && make -f "$$psrc/scripts/pnglibconf.mak" srcdir="$$psrc" DFA_XTRA="$$dfa" CC="$$cc" CPP="$$cc -E" CPPFLAGS="-I$$zsrc" AWK=awk pnglibconf.h >&2 && for f in $$zsources; do "$$cc" "$$@" -DZ_SOLO -I"$$zsrc" -c -o "z_$$f.o" "$$zsrc/$$f.c" || exit 1; done && for f in $$psources; do "$$cc" "$$@" -I. -I"$$psrc" -I"$$zsrc" -c -o "p_$$f.o" "$$psrc/$$f.c" || exit 1; done && "$$cc" "$$@" -I. -I"$$psrc" -I"$$zsrc" -I"$$ie" -c -o editor_png.o "$$ie/png/editor_png.c" && ar rcsD "$$p/lib/libeditor-png.a" *.o
+    endef
+
+    $(call stamped,editor-png-native): $(ZLIB_SRC)/.get-version $(LIBPNG_SRC)/.get-version \
+        $(ZLIB_SRC_DIR)/build.mk $(LIBPNG_SRC_DIR)/build.mk \
+        $(LIBPNG_SRC_DIR)/image-editor.dfa $(EDITOR_PNG_SOURCES) \
+        $(IMAGE_EDITOR_SRC_DIR)/png/editor_png.h $(call missing,$(EDITOR_PNG_NATIVE_LIB))
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name editor-png-native --prefix $(EDITOR_PNG_NATIVE_PREFIX) --stamp $@ \
+		--input $(call pin_of,$(ZLIB_SRC)) --input $(call pin_of,$(LIBPNG_SRC)) \
+		--input $(ZLIB_SRC_DIR)/build.mk --input $(LIBPNG_SRC_DIR)/build.mk \
+		--input $(LIBPNG_SRC_DIR)/image-editor.dfa \
+		--input $(IMAGE_EDITOR_SRC_DIR)/png/editor_png.c \
+		--input $(IMAGE_EDITOR_SRC_DIR)/png/editor_png.h \
+		--tool $(CLANG) --tool ar --tool make --tool awk \
+		-- sh -c '$(EDITOR_PNG_NATIVE_SCRIPT)' sh $(CLANG) $(CURDIR)/$(ZLIB_SRC) \
+		$(CURDIR)/$(LIBPNG_SRC) $(CURDIR)/$(LIBPNG_SRC_DIR)/image-editor.dfa \
+		$(CURDIR)/$(IMAGE_EDITOR_SRC_DIR) '$(ZLIB_SOURCES)' '$(LIBPNG_SOURCES)' \
+		-O1 -g -fPIC -DPNG_ARM_NEON_OPT=0 -DPNG_INTEL_SSE_OPT=0 \
+		-DPNG_MIPS_MSA_OPT=0 -DPNG_POWERPC_VSX_OPT=0 -DPNG_LOONGARCH_LSX_OPT=0
+
+    .PHONY: _editor-png-native
+    _editor-png-native: $(call stamped,editor-png-native)
 
     # ── Fuzzers (display-core Q2) ──────────────────────────────────────────────
     # Placed after the native libraries it links: a harness reads its archives
