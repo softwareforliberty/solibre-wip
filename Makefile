@@ -3033,7 +3033,7 @@ src=$$1 strip=$$2 lib=$$3; shift 3; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/l
     # Arguments: the sources' folder, strip, the library name, the sources, then
     # the compile command and its flags.
     define ZLIB_SCRIPT
-src=$$1 strip=$$2 lib=$$3 sources=$$4; shift 4; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/lib" "$$p/include" "$$STORE_BUILD" && for f in $$sources; do "$$@" -I"$$src" -c -o "$$STORE_BUILD/$$f.o" "$$src/$$f.c" || exit 1; done && cd "$$STORE_BUILD" && "$$@" -shared -o "$$p/lib/$$lib" $$(for f in $$sources; do printf '%s.o ' "$$f"; done) -Wl,-soname,$$lib -Wl,--version-script,"$$src/zlib.map" && "$$strip" --strip-unneeded "$$p/lib/$$lib" && cp "$$src/zlib.h" "$$src/zconf.h" "$$p/include/"
+src=$$1 strip=$$2 lib=$$3 sources=$$4; shift 4; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/lib" "$$p/include" "$$STORE_BUILD" && for f in $$sources; do "$$@" -Qunused-arguments -I"$$src" -c -o "$$STORE_BUILD/$$f.o" "$$src/$$f.c" || exit 1; done && cd "$$STORE_BUILD" && "$$@" -shared -o "$$p/lib/$$lib" $$(for f in $$sources; do echo "$$f.o"; done) -Wl,-soname,$$lib -Wl,--version-script,"$$src/zlib.map" && "$$strip" --strip-unneeded "$$p/lib/$$lib" && cp "$$src/zlib.h" "$$src/zconf.h" "$$p/include/"
     endef
 
     $(call stamped,zlib): $(call library_inputs,ZLIB)
@@ -3041,7 +3041,7 @@ src=$$1 strip=$$2 lib=$$3 sources=$$4; shift 4; p="$$DESTDIR$$STORE_PREFIX"; mkd
 	$(call target_build,zlib,$(call pin_of,$(ZLIB_SRC)) \
 		$(ZLIB_SRC_DIR)/build.mk $(SETTINGS)/zlib $(DIGESTS)/toolchain \
 		$(call link_digests,$(ZLIB_LINKS)),$(CLANG) $(CROSS_COMPILE)strip \
-		$(CROSS_COMPILE)ld) sh -c '$(ZLIB_SCRIPT)' sh $(ZLIB_SRC) \
+		$(CROSS_COMPILE)ld) sh -c '$(ZLIB_SCRIPT)' sh $(CURDIR)/$(ZLIB_SRC) \
 		$(CROSS_COMPILE)strip $(ZLIB_LIB) '$(ZLIB_SOURCES)' $(CLANG) \
 		--config=$(CURDIR)/$(SETTINGS)/target-c.cfg $(ZLIB_CFLAGS) \
 		$(call library_ldflags,$(ZLIB_LINKS))
@@ -3052,7 +3052,7 @@ src=$$1 strip=$$2 lib=$$3 sources=$$4; shift 4; p="$$DESTDIR$$STORE_PREFIX"; mkd
     # its flags. libpng's headers and the generated pnglibconf.h are installed;
     # zlib's own header is read from zlib's pin.
     define LIBPNG_SCRIPT
-src=$$1 zsrc=$$2 dfa=$$3 strip=$$4 lib=$$5 zlib=$$6 sources=$$7; shift 7; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/lib" "$$p/include" "$$STORE_BUILD" && cd "$$STORE_BUILD" && make -f "$$src/scripts/pnglibconf.mak" srcdir="$$src" DFA_XTRA="$$dfa" CC="$$1" CPP="$$1 -E" AWK=awk pnglibconf.h >&2 && for f in $$sources; do "$$@" -I. -I"$$src" -I"$$zsrc" -c -o "$$f.o" "$$src/$$f.c" || exit 1; done && "$$@" -E -P -DPNGLIB_LIBNAME=PNG16_0 -DSYMBOL_PREFIX= -DPNG_NO_USE_READ_MACROS -DPNG_BUILDING_SYMBOL_TABLE -DPNG_DFN='"@@"' -I. -I"$$src" "$$src/scripts/vers.c" >vers.tf1 && awk -f "$$src/scripts/dfn.awk" out=vers.out vers.tf1 >&2 && "$$@" -shared -o "$$p/lib/$$lib" $$(for f in $$sources; do printf '%s.o ' "$$f"; done) -Wl,-soname,$$lib -Wl,--version-script,vers.out "$$zlib" && "$$strip" --strip-unneeded "$$p/lib/$$lib" && cp "$$src/png.h" "$$src/pngconf.h" pnglibconf.h "$$p/include/"
+src=$$1 zsrc=$$2 dfa=$$3 strip=$$4 lib=$$5 zlib=$$6 sources=$$7; shift 7; p="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$p/lib" "$$p/include" "$$STORE_BUILD" && cd "$$STORE_BUILD" && make -f "$$src/scripts/pnglibconf.mak" srcdir="$$src" DFA_XTRA="$$dfa" CC="$$1" CPP="$$1 -E" CPPFLAGS="-I$$zsrc" AWK=awk pnglibconf.h >&2 && for f in $$sources; do "$$@" -Qunused-arguments -I. -I"$$src" -I"$$zsrc" -c -o "$$f.o" "$$src/$$f.c" || exit 1; done && "$$@" -Qunused-arguments -E -DPNGLIB_LIBNAME=PNG16_0 -DSYMBOL_PREFIX= -DPNG_NO_USE_READ_MACROS -DPNG_BUILDING_SYMBOL_TABLE -I. -I"$$src" "$$src/scripts/vers.c" >vers.tf1 && awk -f "$$src/scripts/dfn.awk" out=vers.out vers.tf1 >&2 && "$$@" -shared -o "$$p/lib/$$lib" $$(for f in $$sources; do echo "$$f.o"; done) -Wl,-soname,$$lib -Wl,--version-script,vers.out "$$zlib" && "$$strip" --strip-unneeded "$$p/lib/$$lib" && cp "$$src/png.h" "$$src/pngconf.h" pnglibconf.h "$$p/include/"
     endef
 
     $(call stamped,libpng): $(call library_inputs,LIBPNG) $(call stamped,zlib)
@@ -3061,7 +3061,7 @@ src=$$1 zsrc=$$2 dfa=$$3 strip=$$4 lib=$$5 zlib=$$6 sources=$$7; shift 7; p="$$D
 		$(LIBPNG_SRC_DIR)/build.mk $(LIBPNG_SRC_DIR)/image-editor.dfa \
 		$(SETTINGS)/libpng $(DIGESTS)/toolchain \
 		$(call link_digests,$(LIBPNG_LINKS)),$(CLANG) $(CROSS_COMPILE)strip \
-		$(CROSS_COMPILE)ld make awk) sh -c '$(LIBPNG_SCRIPT)' sh $(LIBPNG_SRC) \
+		$(CROSS_COMPILE)ld make awk) sh -c '$(LIBPNG_SCRIPT)' sh $(CURDIR)/$(LIBPNG_SRC) \
 		$(CURDIR)/$(ZLIB_SRC) $(CURDIR)/$(LIBPNG_SRC_DIR)/image-editor.dfa \
 		$(CROSS_COMPILE)strip $(LIBPNG_LIB) $(CURDIR)/$(BUNDLES)/$(ZLIB_BUNDLE)/$(ZLIB_LIB) \
 		'$(LIBPNG_SOURCES)' $(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg \

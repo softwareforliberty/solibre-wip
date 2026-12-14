@@ -1,5 +1,6 @@
 applications/org.solibre.demo
 applications/org.solibre.files
+applications/org.solibre.image-editor
 applications/org.solibre.system-settings
 applications/org.solibre.text-editor
 commands/net.landley.toybox
@@ -11,16 +12,19 @@ fonts/com.google.noto-color-emoji
 fonts/com.jetbrains.mono
 fonts/io.github.notofonts.noto-sans
 fonts/me.rsms.inter
+internal/org.solibre.documents
 internal/org.solibre.kdl
 internal/org.solibre.service-kit
 libraries/io.github.adah1972.libunibreak
 libraries/io.github.harfbuzz
 libraries/io.github.tehreer.sheenbidi
+libraries/net.zlib
 libraries/org.bitmath.mtdev
 libraries/org.freedesktop.libevdev
 libraries/org.freedesktop.libinput
 libraries/org.freetype
 libraries/org.libc.musl
+libraries/org.libpng
 libraries/org.llvm.libcxx
 libraries/org.solibre.toolkit
 libraries/org.solibre.udev
