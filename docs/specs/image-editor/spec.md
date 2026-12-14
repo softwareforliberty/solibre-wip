@@ -24,6 +24,9 @@ authors, through the toolkit; and the developer, through
   the theme.
 - `src/libraries/org.solibre.toolkit/`: `Color`, `ColorWell`, `Palette`,
   `ColorPicker`, `PointerArea`, `Slider`, and `ScrollView` scrolling across.
+- `src/applications/org.solibre.text-editor/`: its document handling
+  moved, unchanged in behavior, to the internal code
+  `src/internal/org.solibre.documents/`, which both apps compile in.
 - New bundles: `src/applications/org.solibre.image-editor/`, and libpng and
   zlib under `src/libraries/` with their `vendor/libraries/*/get.sh` pins.
 - Component docs, `docs/README.md`, the Makefile, `scripts/check`,
@@ -194,7 +197,8 @@ authors, through the toolkit; and the developer, through
   `src/applications/org.solibre.image-editor/` in the namespace
   `solibre::imageeditor`, linking the toolkit, libpng and zlib, using only
   the toolkit's public API, the headers of Files' `browse/` library and
-  libpng's `png.h`, and meeting gui-toolchain R40. Its manifest is
+  the `org.solibre.documents` internal code, and libpng's `png.h`, and meeting
+  gui-toolchain R40. Its manifest is
   `app id="org.solibre.image-editor" name="Image Editor" entry="image-editor" icon="image-editor"`.
   It doesn't handle Settings.
 - **R17:** At its start and on `reopen`, Image Editor opens an untitled
@@ -346,7 +350,8 @@ authors, through the toolkit; and the developer, through
   five tiles); source-layout's Layout and Visibility tables (`org.libpng`
   private, linkers `org.solibre.image-editor`; `net.zlib` private, linkers
   `org.libpng`); and each other the design finds. `config/kind-map.txt`
-  pairs each of the three new bundles with its kind (ADR 0015).
+  pairs each of the three new bundles with its kind, and
+  `org.solibre.documents` with `internal` (ADR 0015).
 - **R45:** `make run` ends showing the desktop with an Image Editor tile,
   every behavior of R2 to R39 working under the host's mouse and keyboard.
 - **R46:** The README says how to draw and save a picture in Image Editor,
@@ -386,6 +391,7 @@ the design names its messages.
 | --- | --- | --- |
 | `node-add` | app | `kind` also `slider` |
 | `set-region` | app | version 5's, and `track` (R2) |
+| `set-scroll` | app | version 5's, and `keep-center` (boolean, default false): at a commit that changes the content's size, the offsets are scaled so the content's point at the view's center stays there, clamped (R21) |
 | `pointer` | worker | `window`, `region`, `kind` (`press`, `motion`, `release`), `button` (`left`, `right`), `x`, `y` (units, signed), `shift` (R2) |
 | `set-slider` | app | `window`, `node`, `seen`, then [Scene nodes](#scene-nodes)' properties of a `slider` (R5) |
 | `slid` | worker | `window`, `node`, `serial`, `value` (R4) |
@@ -396,7 +402,8 @@ the design names its messages.
 | --- | --- | --- |
 | `region` | version 5's; `track` (R2) | none |
 | `slider` | common; `min`, `max`, `value` (each −32,768 to 32,767); `enabled`; an `auto` width or height is 160 or 24 units | none |
-| `scroll` | as before; its content may be wider than it (R6) | as before |
+| `scroll` | as before; its content may be wider than it (R6); `keep-center` (R21) | as before |
+| every kind | `x`, `y`, `width`, `height` and the `min-` and `max-` sizes up to 32,768 units, not 8,192 (Constraints) | as before |
 
 Tree rules: a `slider`'s parent rules are a `field`'s. Accessibility roles
 gain `slider`, `color-well` and `swatch`.
@@ -409,10 +416,11 @@ gain `slider`, `color-well` and `swatch`.
 | `PointerButton` | a new enum: `kLeft`, `kRight` |
 | `PointerArea` | a `region` with `track` true (R2); `OnPointer(handler(const PointerEvent &))`, `PointerEvent` holding `kind` (`kPress`, `kMotion`, `kRelease`), `button` (a `PointerButton`), `place` (`Point`, units), `shift` |
 | `Slider` | made with `min`, `max` and value; `SetRange`, `SetValue`, `Value()`, `SetEnabled`, `OnChanged(handler(int))`; errors as R8 says. Default look: the `slider` node, 160 × 24 |
-| `ScrollView` | its content may be wider than it, and scrolls across (R6) |
+| `ScrollView` | its content may be wider than it, and scrolls across (R6); `SetKeepsCenter(bool)`, `keep-center`, off by default (R21) |
+| `Widget` | places and sizes up to 32,768 units |
 | `ColorWell` | made with the `Application`; `SetColor`, `GetColor()`, `SetEnabled`, `OnChanged(handler(Color))` (R10). Default look: [Color well](#color-well) |
 | `Palette` | `SetColors(span<const Color>, columns)`, 1 to 256 colors and 1 to 32 columns, else `Error::kOutOfRange`; `OnPicked(handler(std::size_t index, PointerButton))`; `DefaultColors()` (R11) |
-| `ColorPicker` | `Application::Picker()`, the app's one picker: `IsShown()`, `Close()`, `ActiveWell()` (a `ColorWell *`, or null) (R12, R15) |
+| `ColorPicker` | `ColorPicker::Of(application)`, the app's one picker: `IsShown()`, `Close()`, `ActiveWell()` (a `ColorWell *`, or null) (R12, R15) |
 | `Error` | gains `kColorInvalid` and `kTooManySliders` |
 
 New names, `Color` among them, are spelled American; the toolkit's and
@@ -686,3 +694,9 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | Scope, R16 | Text Editor's document handling in scope, moved to `documents/`; Image Editor may name Text Editor's `documents/` headers | design: R35's document handling shared, not copied (unattended decision) |
+| 2026-12-14 | R21, App interface, Scene nodes, Toolkit API | `set-scroll`'s `keep-center` and `ScrollView::SetKeepsCenter` | design: the app never knows the scroll offset (unattended decision) |
+| 2026-12-14 | Scene nodes, Toolkit API | Node places and sizes up to 32,768 units | design: Constraints' 4,096-pixel canvas at 800% (ADR 0017) |
+| 2026-12-14 | Scope, R16, R44 | Document handling moves to the internal code `src/internal/org.solibre.documents/`, not Text Editor's `documents/`; its kind map line | design-1 project-docs-reviewer 1: ADR 0015 puts code compiled into several programs in `src/internal/` |
+| 2026-12-14 | Toolkit API | `ColorPicker::Of(application)` in place of `Application::Picker()` | design-1 architecture-reviewer 3: `Application` names no widget built on it (unattended decision) |
+| 2026-12-14 | App interface, Toolkit API | `keep-center` is a boolean, off by default | spec-3 spec-reviewer 1: existing scroll views keep today's behavior |
