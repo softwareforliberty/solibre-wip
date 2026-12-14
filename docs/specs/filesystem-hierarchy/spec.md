@@ -491,6 +491,7 @@ fonts/{bundle}/      plugins/{host-bundle}/{bundle}/   drivers/{edition-id}/{bun
 /users/{user}/components/              components shape
 /users/{user}/library/{settings,state,caches}/editions/{edition-id}/{bundle}/
 /users/{user}/library/logs/{bundle}/
+/users/{user}/library/trash/           the Trash folder (files-app)
 /virtual/devices/  /virtual/processes/  /virtual/kernel/   devtmpfs, proc, sysfs
 /virtual/runtime/machine/{bundle}/     tmpfs
 /virtual/runtime/machine/{bundle}/socket   the config server's socket
@@ -505,7 +506,11 @@ fonts/{bundle}/      plugins/{host-bundle}/{bundle}/   drivers/{edition-id}/{bun
 | state | yes | yes | no |
 | caches | yes | yes | any time |
 | logs | no | yes | rotated |
+| trash | no | yes | by the user |
 | runtime, temp | no | no (RAM) | cleared at boot |
+
+Now: files-app R1: the tree gains `/users/{user}/library/trash/`, the Trash
+folder, and the table the row `trash | no | yes | by the user`.
 
 ### Paths files
 
@@ -770,3 +775,4 @@ None.
 | 2026-12-13 | R38 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Scope, Definitions, R1, R2, R4, R8, R18, R20, The hierarchy standard, Change log | Paths moved by source-layout. | source-layout R14, R15. |
 | 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |
+| 2026-12-14 | The tree, data kinds | Gain `/users/{user}/library/trash/` and a `trash` row in the data kinds, each with a `Now: files-app R1` line. | files-app R1. |

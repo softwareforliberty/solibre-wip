@@ -155,6 +155,7 @@ dir "users" id="users" {
             dir "logs" id="users-user-library-logs" {
                 dir "{bundle}" id="users-user-library-logs-bundle"
             }
+            dir "trash" id="users-user-library-trash"
         }
     }
 }

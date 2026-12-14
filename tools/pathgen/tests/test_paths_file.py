@@ -112,6 +112,7 @@ EXPANDED_TREE = [
     "/users/{user}/library/caches/editions/{edition-id}/{bundle}",
     "/users/{user}/library/logs",
     "/users/{user}/library/logs/{bundle}",
+    "/users/{user}/library/trash",
     "/virtual",
     "/virtual/devices",
     "/virtual/processes",

@@ -356,7 +356,8 @@ before 5 merged.
 | 6 | `desktop` | large | The app-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple file browser; the demo as its own dock app | — |
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
 | 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
-| 9 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
+| 9 | `files-app` | large | Files managing files, the Trash, pinned folders, remembered windows, and the toolkit's field focus and list scrolling | — |
+| 10 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -388,15 +389,17 @@ before 5 merged.
 - Graphical notifications.
 - SVG drawn at run time, by lunasvg with plutovg or by ThorVG, each to be
   checked against the `-fno-exceptions -fno-rtti` runtime.
-- Logins, accounts, more than one user, and the user's `library`,
-  `applications` and `components` folders; installing apps.
+- Logins, accounts, more than one user, and the user's `applications` and
+  `components` folders; installing apps. Files keeps the Trash in the
+  user's `library` folder; the rest of `library` waits for accounts.
 - Minimising and hiding apps, Force Quit, and settings of the
   system other than the variant, a clock and status items in the menu bar, keyboard navigation of
   menus, submenus, checked items, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
-- In Files: dates, live updates, going above the home folder, copying,
-  moving, renaming, deleting, and icon and column views, opening a
+- In Files: live updates, going above the home folder, copying or moving
+  between folders, deleting outright other than emptying the Trash, and
+  icon views, opening a
   document in an app other than the one the core picks, and opening a link
   or a folder's contents in an app.
 - In text editing: the text clipboard (cut, copy, paste) and an Edit menu,
