@@ -274,8 +274,9 @@ no protocol change.
 - **A dock** shows every app.
 - **Desktop shortcuts use Super,** leaving Ctrl to apps.
 - **Apps may open documents:** an app asks the core to open one, and the
-  core opens it in the found app whose manifest says it opens text. Files
-  asks the core this way to open a text file.
+  core picks the found app by the document's format: the one whose manifest
+  says it opens that format, text or CSV. Files asks the core this way to
+  open a document.
 - **Icons are SVG files,** rasterised on the host at build time at 1× and
   2×, and shown through surface nodes.
 
@@ -357,7 +358,8 @@ before 5 merged.
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
 | 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
 | 9 | `files-app` | large | Files managing files, the Trash, pinned folders, remembered windows, and the toolkit's field focus and list scrolling | — |
-| 10 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
+| 10 | `spreadsheet` | large | Spreadsheet, the toolkit's `Grid` widget, a formula engine, CSV documents, Text Editor's document pieces shared | — |
+| 11 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -402,9 +404,16 @@ before 5 merged.
   icon and column views, opening a
   document in an app other than the one the core picks, and opening a link
   or a folder's contents in an app.
-- In text editing: the text clipboard (cut, copy, paste) and an Edit menu,
-  drag and drop; find and replace, line numbers, a status bar, printing,
-  autosave and versions, reloading a file changed on disk, encodings other
+- In spreadsheets: the clipboard (copy, cut, paste); range selection (drag,
+  Shift+arrows) and fill-down; inserting or deleting rows and columns, and
+  the reference shifting this needs; absolute references (`$A$1`), more than
+  one sheet, and references between sheets; number formats, cell styling,
+  resizing columns and freezing panes; sorting, filtering, charts, and
+  `.xlsx` or `.ods` import or export; a native file format of our own.
+- In text editing: the text clipboard (cut, copy, paste) and a text-editing
+  Edit menu (clipboard items; Spreadsheet's Edit menu holds only sheet Undo
+  and Redo), drag and drop; find and replace, line numbers, a status bar,
+  printing, autosave and versions, reloading a file changed on disk, encodings other
   than UTF-8, rich text and syntax colouring; input methods; horizontal
   scrolling and unwrapped lines; limiting `raise-window` to an app the user
   has just acted on, such as by an activation token.
