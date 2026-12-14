@@ -1397,6 +1397,7 @@ main() {
   local docs_files scene_files unicode_files toolkit_public_files
   local toolkit_layer_files toolkit_files app_files foreign_files
   local display_config_files
+  local files_config_files
   local demo_files desktop_files files_app_files text_editor_files
   local system_settings_files
   local lint_files cleanup_files
@@ -1520,6 +1521,14 @@ main() {
   mapfile -t files_app_files < <(source_files "${FILES_DIR}/*")
   mapfile -t text_editor_files < <(source_files "${TEXT_EDITOR_DIR}/*")
   mapfile -t system_settings_files < <(source_files "${SYSTEM_SETTINGS_DIR}/*")
+  # Files' and Text Editor's sources and tests, which only the config driver,
+  # its two edges and its test may let name the config library, and only the
+  # record edge and its test the KDL parser (files-app R33).
+  files_config_files=("${files_app_files[@]}" "${text_editor_files[@]}")
+  mapfile -t -O "${#files_config_files[@]}" files_config_files < <(
+    files "${FILES_DIR}/tests/*.cc" "${FILES_DIR}/tests/*.h" \
+      "${TEXT_EDITOR_DIR}/tests/*.cc" "${TEXT_EDITOR_DIR}/tests/*.h"
+  )
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
     "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
     "${system_settings_files[@]}")
@@ -1719,6 +1728,10 @@ main() {
     scripts/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
   host_check 'the apps use only the public toolkit API' \
     scripts/check-lines.sh app-include "${app_files[@]}"
+  host_check 'only the config driver and its edges name the config library' \
+    scripts/check-lines.sh files-config-include "${files_config_files[@]}"
+  host_check 'only the trash record edge names the KDL parser' \
+    scripts/check-lines.sh files-kdl-include "${files_config_files[@]}"
   host_check 'the toolkit and the apps include no Wayland, X11 or xcb header' \
     scripts/check-lines.sh no-foreign-display "${foreign_files[@]}"
   check 'config compile-fail cases' dev_obj make -s _compile-fail

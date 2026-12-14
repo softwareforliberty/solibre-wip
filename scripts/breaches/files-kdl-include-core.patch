@@ -1,0 +1,10 @@
+Rule: Only the trash record edge names the KDL parser
+Fails with: ==> only the trash record edge names the KDL parser failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/applications/org.solibre.files/core/breach.h b/src/applications/org.solibre.files/core/breach.h
+new file mode 100644
+index 00000000..1764fee6
+--- /dev/null
++++ b/src/applications/org.solibre.files/core/breach.h
+@@ -0,0 +1 @@
++#include <kdl.h>
