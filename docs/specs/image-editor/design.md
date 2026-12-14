@@ -97,7 +97,9 @@ button, Super+W and a quit reach `DocumentSession` first, which calls
 a quit) before passing the command to `DocumentState`. Image Editor's
 `EndDrag` ends the drag as its release would and returns the document's
 Edited, which the session applies itself before `DocumentState` decides,
-so the drag's step is counted.
+so the drag's step is counted; when the drag is taken back (R50) it
+returns No memory for drawing's text too, which the session shows through
+`Notice` before passing the command on.
 
 Decisions the brief left to the design:
 
@@ -310,7 +312,8 @@ Unattended decisions, each with what wasn't chosen:
     with the app's title that changes no document (`AlertKind::kNotice`).
     A document window
     tells the session through the `DocumentEvents` `Show` is given
-    (`close_asked`, `focused`, `edited`, `refused`, `notice`), so the kind
+    (`close_asked`, `focused`, `edited`, `refused`, and `notice`, a
+    `std::function<void(const std::string &message)>`), so the kind
     holds no pointer to the session. `document_session.h` names only the
     toolkit's public headers, `browse/` core entry headers and
     `documents/core/document_ports.h`: the state and views sit behind a
@@ -320,9 +323,11 @@ Unattended decisions, each with what wasn't chosen:
     `kNoMemory`, `kRefused`); `Raise`, `Retitle` and `Close` a document
     window; `Write(doc) -> std::expected<ByteChunks, WriteFailure>`
     (`kNoMemory`, `kGone`) with `Saved(doc)` once the session wrote them;
-    `EndDrag(doc) -> std::optional<bool>`, the document's Edited when the
-    drag changed it, which the session applies with `SetEdited` itself,
-    so the port never calls back into the session during a command;
+    `EndDrag(doc) -> DragEnded {std::optional<bool> edited,
+    std::optional<std::string> notice}`, the document's Edited when the
+    drag changed it and the notice's text when it was taken back (R50),
+    which the session applies with `SetEdited` and shows with `Notice`
+    itself, so the port never calls back into the session during a command;
     `New() -> bool`, asked only by File ▸ New: true for Text Editor, whose
     untitled window the session adds at once, false for Image Editor,
     which shows its New Image window and calls `AddUntitled` once Create
@@ -335,9 +340,11 @@ Unattended decisions, each with what wasn't chosen:
     less the text: `Document` loses `ending`; `ReadDone(path, OpenResult)`,
     `OpenResult` a `std::variant<Opened {FileId}, ReadFailure, Unreadable
     {int reason}>`; `AlertKind::kUnreadable` with its reason;
-    `AlertKind::kNotice` with the kind's message, OK only;
+    `AlertKind::kNotice` with the kind's message, OK only, carried in the
+    `ShowAlert` effect's own `message` field, never `name`;
     `Refused(doc)`, Text Editor's `TextRefused`. `titles`, `save_name`,
-    `alert_texts` (`AlertTextOf(kind, title, name, error, unreadable)`:
+    `alert_texts` (`AlertTextOf(kind, title, name, error, unreadable,
+    message)`, `kNotice` reading `message`:
     every alert's words, titled with the app's title, the `kUnreadable`
     clause from the port) and `document_ports.h` (`DocId`, `FileId`,
     `ReadFailure`, `FileBytes`, `ByteChunks`, `DocumentFiles` whose `Save`
@@ -389,7 +396,10 @@ Unattended decisions, each with what wasn't chosen:
     (R33), never for a drag's `NoMemory`.
   - `image_document`: `ImageDocument`, a canvas, its undo history and the
     drag in progress: `Press`, `Motion`, `Release`, `EndDrag` (R22),
-    `Undo`, `Redo`, `ClearCanvas` (R34), `Dragging()`, `Edited()`.
+    `Undo`, `Redo`, `ClearCanvas` (R34: `NoMemory`, nothing changed, when
+    it can't make its step's pixels), `Dragging()`, `Edited()`. A drag's
+    `NoMemory`, at `End` too, restores the press's pixels and keeps the
+    history.
   - `zoom`: the four zooms, the pointer pixel of a place (Definitions).
   - `checker`: a piece's display pixels at a zoom, each over its
     checkerboard square (R20).
@@ -423,8 +433,9 @@ Unattended decisions, each with what wasn't chosen:
     colors; turns `PointerEvent`s into the document's calls by the zoom
     (R22), ignores a drag ended early or taken back (R50) until its
     release, and tells the view what to redisplay, the title's edited
-    state, the menu states (R19) and No memory for drawing, which the view
-    passes to `DocumentEvents::notice`, never `refused`.
+    state, the menu states (R19) and No memory for drawing or for
+    clearing (R34), which the view passes to `DocumentEvents::notice`,
+    never `refused`.
   - `image_codec`: reads a file's bytes into a `Canvas` through the codec
     (an `OpenResult`), and a canvas into PNG chunks for
     `DocumentFiles::Save`.
@@ -587,9 +598,10 @@ Unattended decisions, each with what wasn't chosen:
   but what R33 says; the codec's status values.
 - **Image Editor views:** codec statuses become `Unreadable` reasons or
   `ReadFailure::kNoMemory` in `image_codec`, then alerts through
-  `DocumentSession`; a canvas New can't make is No memory for New, and a
-  drag's `NoMemory` No memory for drawing, each through `Notice`, keeping
-  every document (R50);
+  `DocumentSession`; a canvas New can't make is No memory for New, a
+  drag's `NoMemory` No memory for drawing, and Clear Canvas's No memory
+  for clearing, each through `Notice` or `notice`, keeping every document
+  (R34, R50);
   `run_image_editor` prints Messages' lines.
 
 ## Dependencies
@@ -617,14 +629,17 @@ Unattended decisions, each with what wasn't chosen:
   - `documents`, `text-editor-core`, `text-editor-render`: the moved
     tests, unchanged in what they check; `documents` also checks, over a
     fake `DocumentKind`, that `EndDrag` and `SetEdited` come before Save,
-    Save As…, Close and a quit reach `DocumentState`, that the start and
+    Save As…, Close and a quit reach `DocumentState`, that an `EndDrag`
+    notice shows before the command goes on, that the start and
     `reopen` add an untitled document without calling `New`, that a
     `Notice` keeps every document, that the kind never calls back into
     the session during a command, and that every alert carries the app's
     title.
   - `image-editor-core`: `raster` (R24 to R29's acceptance and coverage
     bounds), `flood_fill`, `drag` (a stroke crossing itself, a shape's
-    restore, the smallest rectangle, no step for no change),
+    restore, the smallest rectangle, no step for no change, `End` short
+    of memory for its step taken back with the history kept),
+    `image_document` (`ClearCanvas` short of memory changing nothing),
     `undo_history` (both limits, Edited after a dropped saved step, a step
     that can't be held), `checker`, `zoom`, `new_size`, each failing
     allocation.
@@ -674,7 +689,7 @@ Unattended decisions, each with what wasn't chosen:
 | R31 | Image Editor core (`drag`), Image Editor views (`color_bar`) |
 | R32 | Image Editor views (`color_bar`, `document_model`), Image Editor core (`drag`) |
 | R33 | Image Editor core (`undo_history`, `image_document`) |
-| R34 | Image Editor core (`image_document`) |
+| R34 | Image Editor core (`image_document`), Image Editor views (`document_model`, `document_window`) |
 | R35 | Document handling (`document_session`, `alert_texts`), Image Editor views (`image_main`, `image_codec`) |
 | R36 | PNG codec, Image Editor views (`image_codec`), Document handling (`sys/`) |
 | R37 | PNG codec, Image Editor views (`image_codec`, `image_main`) |
@@ -752,3 +767,6 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-14 | Approach (libpng, zlib) | GNU ld, not lld: no `--undefined-version`; `pnglibconf.mak` needs zlib's `CPPFLAGS`; the `.dfa` leaves `READ_INTERLACING` unset; `png_get_IHDR` | spike report: the design's points to confirm |
 | 2026-12-14 | Image Editor core | `Drag::End`'s `NoMemory` covers its step's pixels (R50); `UndoHistory::Clear` only when `Push` can't keep a made step (R33) | spec-5 spec-reviewer 1: R50 and R33's boundary |
 | 2026-12-14 | Image Editor views | `ImageMain` owns `ImageKind` and the session as separate members and reaches the session itself; Create hands its canvas to `ImageKind`, `AddUntitled` runs `Show` before returning, an untaken canvas freed; `Notice` for callers with no document window | design-3 architecture-reviewer 1 and 2: the owner was unnamed, risking the cycle back, and the canvas hand-off's timing was unsaid |
+| 2026-12-14 | Document handling, Approach, Testing | `EndDrag` gives `DragEnded` with the notice's text, which the session shows before the command goes on; a drag's `NoMemory` at `End` restores the press's pixels and keeps the history | spike-2 spec-reviewer 1, bug-reviewer 1: the early end's alert had no way to the session, and the spike dropped the history |
+| 2026-12-14 | Image Editor core, Image Editor views, Errors, Testing | `ClearCanvas` gives `NoMemory`, nothing changed, shown as No memory for clearing | spike-2 spec-reviewer 2: spec R34's new clause |
+| 2026-12-14 | Document handling | `DocumentEvents::notice` takes the message; `kNotice` carries it in the effect's own `message`, not `name` | spike-2 architecture-reviewer 1 and the spike's `notice` signature |

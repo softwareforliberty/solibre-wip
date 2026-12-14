@@ -299,10 +299,13 @@ authors, through the toolkit; and the developer, through
   drops every redo. A document keeps at most 100 steps and at most 256 MiB
   of their pixels, dropping the oldest steps to stay within both. When the
   history can't keep a step whose pixels are already made (a drag short
-  of memory for its step's pixels is R50's), its change stays made, every step is
+  of memory for its step's pixels is R50's, Clear Canvas's R34's), its
+  change stays made, every step is
   dropped, and the document stays Edited.
 - **R34:** Clear Canvas sets every pixel to `#ffffff`, alpha 255, as one
-  undo step.
+  undo step. When it can't get the memory for that step's pixels, no pixel
+  changes, the undo steps and Edited stay as they were, and No memory for
+  clearing ([Alerts](#alerts)) shows.
 
 ### Documents and files
 
@@ -529,8 +532,10 @@ text-editor's [Alerts](../text-editor/spec.md#alerts), titled
 | Damaged | `“<name>” can't be opened because it is damaged.` | OK |
 | No memory for New | `There isn't enough memory for a <w> × <h> image.` | OK |
 | No memory for drawing | `There isn't enough memory to finish this drawing.` (R50) | OK |
+| No memory for clearing | `There isn't enough memory to clear the canvas.` (R34) | OK |
 
-No memory for New and No memory for drawing change no document.
+No memory for New, No memory for drawing and No memory for clearing change
+no document.
 
 ### Theme additions
 
@@ -700,8 +705,13 @@ These boot 2 rows follow text-editor's, clicking by the boxes files:
   drag end it first, its change kept as an undo step (R22); not chosen:
   waiting for the release.
 - Unattended decision: a drag short of memory is taken back whole and
-  No memory for drawing shows, the document kept open (R50); not chosen:
-  keeping what it drew so far as an undo step; taking it back silently.
+  No memory for drawing shows, the document not closed by the failure
+  (R50); not chosen: keeping what it drew so far as an undo step; taking
+  it back silently.
+- Unattended decision: Clear Canvas short of memory for its step's pixels
+  changes nothing and No memory for clearing shows (R34); not chosen:
+  clearing anyway and dropping every undo step, with or without an alert;
+  reusing No memory for drawing's text.
 
 ## Open questions
 
@@ -725,3 +735,5 @@ None.
 | 2026-12-14 | R50 | At an early end (R22) taken back, the alert shows, then the action goes ahead | spec-5 spec-reviewer 2: the order was unsaid |
 | 2026-12-14 | R50 | Edited used as an adjective | spec-5 spec-reviewer 3 |
 | 2026-12-14 | R29 | Refers to R28's flat Ellipse | spec-5 spec-reviewer 4: R29 read alone contradicted R28 |
+| 2026-12-14 | R34, R33, Alerts, Assumptions | Clear Canvas short of memory for its step changes nothing and shows the new No memory for clearing alert (unattended decision) | spike-2 spec-reviewer 2: no requirement covered the case |
+| 2026-12-14 | Assumptions | R50's assumption says the failure doesn't close the document, not that it stays open | spec-6 spec-reviewer 1: "kept open" read against an early end's Close or quit |
