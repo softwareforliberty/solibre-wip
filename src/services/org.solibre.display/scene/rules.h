@@ -23,6 +23,7 @@ enum class Kind : std::uint8_t {
   kField,
   kTextArea,
   kSwitch,
+  kSlider,
   kSurface,
   kRegion,
 };
@@ -59,6 +60,7 @@ enum class Rule : std::uint8_t {
   kShortcutInvalid,
   kShortcutRepeated,
   kWindowTooSmall,
+  kTooManySliders,
   kCount,  ///< Not a rule: how many there are.
 };
 
@@ -143,6 +145,8 @@ struct WindowCounts {
   std::size_t motions = 0;
   /// Text areas.
   std::size_t text_areas = 0;
+  /// Sliders.
+  std::size_t sliders = 0;
 
   /// Whether one more node fits.
   [[nodiscard]] Check CheckNode() const;
@@ -152,6 +156,8 @@ struct WindowCounts {
   [[nodiscard]] Check CheckMotion() const;
   /// Whether one more text area fits.
   [[nodiscard]] Check CheckTextArea() const;
+  /// Whether one more slider fits.
+  [[nodiscard]] Check CheckSlider() const;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

@@ -94,8 +94,10 @@ void TestOnlyAContainerHoldsChildren() {
     Expect(Passes(scene::CheckChild(parent, Kind::kText, 0)));
   }
   // Covers: system-settings R11: a switch's parent rules are a field's.
-  for (const Kind parent : {Kind::kText, Kind::kField, Kind::kTextArea,
-                            Kind::kSwitch, Kind::kSurface, Kind::kRegion}) {
+  // Covers: image-editor R4: so are a slider's.
+  for (const Kind parent :
+       {Kind::kText, Kind::kField, Kind::kTextArea, Kind::kSwitch,
+        Kind::kSlider, Kind::kSurface, Kind::kRegion}) {
     Expect(Fails(scene::CheckChild(parent, Kind::kBox, 0),
                  Rule::kParentHoldsNothing));
   }
@@ -103,7 +105,7 @@ void TestOnlyAContainerHoldsChildren() {
 
 void TestAControlIsNotUnderAButton() {
   for (const Kind control : {Kind::kButton, Kind::kField, Kind::kTextArea,
-                             Kind::kSwitch, Kind::kList}) {
+                             Kind::kSwitch, Kind::kSlider, Kind::kList}) {
     Expect(Fails(scene::CheckChild(Kind::kButton, control, 0),
                  Rule::kControlUnderButton));
     Expect(Passes(scene::CheckChild(Kind::kBox, control, 0)));
@@ -183,6 +185,24 @@ void TestAWindowHoldsFourTextAreas() {
   Expect(Fails(counts.CheckTextArea(), Rule::kTooManyTextAreas));
 }
 
+// Covers: image-editor R4, Limits
+void TestAWindowHoldsThirtyTwoSliders() {
+  scene::WindowCounts counts;
+  counts.sliders = 31;
+  Expect(Passes(counts.CheckSlider()));
+  counts.sliders = 32;
+  Expect(Fails(counts.CheckSlider(), Rule::kTooManySliders));
+  Expect(scene::Describe(Rule::kTooManySliders) ==
+         "more than 32 sliders in a window");
+}
+
+// Covers: image-editor R3, R4, Limits, ADR 0017
+void TestTheLimitsOfSlidersMotionsAndLengthsAreTheSpecs() {
+  Expect(scene::kMaxSliders == 32);
+  Expect(scene::kMaxKeptMotions == 1024);
+  Expect(scene::kMaxLengthUnits == 32768);
+}
+
 void TestTheLimitsOfTextAreasAndOpensAreTheSpecs() {
   Expect(scene::kMaxTextAreas == 4);
   Expect(scene::kMaxPendingAreaEdits == 256);
@@ -225,6 +245,18 @@ void TestTheAccessibilityRolesAreTheSpecsFifteen() {
   }
 }
 
+// Covers: image-editor R4, R10, R11: the roles gain `slider`, `color-well`
+// and `swatch`.
+void TestTheAccessibilityRolesGainSliderColorWellAndSwatch() {
+  for (const char *role : {"slider", "color-well", "swatch"}) {
+    Expect(scene::IsAccessibilityRole(role));
+    Expect(scene::CheckRole(role).has_value());
+  }
+  for (const char *role : {"color", "colour-well", "Slider", "swatches"}) {
+    Expect(!scene::IsAccessibilityRole(role));
+  }
+}
+
 // R27: a role is one of the thirteen, or empty.
 void TestARoleIsAnAccessibilityRoleOrEmpty() {
   Expect(scene::CheckRole("").has_value());
@@ -252,6 +284,9 @@ void TestEveryRuleHasAProblemText() {
 
 int main() {
   TestTheCountsPassBelowTheirLimitAndFailAt();
+  TestAWindowHoldsThirtyTwoSliders();
+  TestTheLimitsOfSlidersMotionsAndLengthsAreTheSpecs();
+  TestTheAccessibilityRolesGainSliderColorWellAndSwatch();
   TestAWindowsDevicePixelsAreLimitedAcrossAndInAll();
   TestAWindowsMinimumIs64UpToItsSize();
   TestADesktopWindowIsAtLeastOneUnitAndANormalOneItsMinimum();

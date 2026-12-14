@@ -191,7 +191,8 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** the App interface's wire.
 - **Interface:** `app.kdl` version 6: `node-kind` `slider`; `item`'s
   `x`, `y`, `width`, `height`, `min-` and `max-` sizes to 32,768;
-  `set-region`'s `track`; `set-scroll`'s `keep-center`; `pointer`,
+  `set-region`'s `track`; `set-scroll`'s `keep-center`; `pointer` (`x`,
+  `y` `i32` −1,048,576 to 1,048,576, which `PointerDrag` clamps to),
   `set-slider` (`min`, `max`, `value` `i32` −32,768 to 32,767, `enabled`,
   `seen`) and `slid` as the spec's App interface. `worker.kdl` version 6,
   its messages unchanged.
@@ -688,3 +689,4 @@ and seen to fail on a planted breach, before the code it covers.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | Schemas, Toolkit | `pointer`'s ±1,048,576 bound | spike-1 spec-reviewer 4: spec's App interface now says so |

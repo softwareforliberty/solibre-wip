@@ -392,7 +392,7 @@ the design names its messages.
 | `node-add` | app | `kind` also `slider` |
 | `set-region` | app | version 5's, and `track` (R2) |
 | `set-scroll` | app | version 5's, and `keep-center` (boolean, default false): at a commit that changes the content's size, the offsets are scaled so the content's point at the view's center stays there, clamped (R21) |
-| `pointer` | worker | `window`, `region`, `kind` (`press`, `motion`, `release`), `button` (`left`, `right`), `x`, `y` (units, signed), `shift` (R2) |
+| `pointer` | worker | `window`, `region`, `kind` (`press`, `motion`, `release`), `button` (`left`, `right`), `x`, `y` (units, signed, −1,048,576 to 1,048,576, a place beyond clamped to that range), `shift` (R2) |
 | `set-slider` | app | `window`, `node`, `seen`, then [Scene nodes](#scene-nodes)' properties of a `slider` (R5) |
 | `slid` | worker | `window`, `node`, `serial`, `value` (R4) |
 
@@ -700,3 +700,4 @@ None.
 | 2026-12-14 | Scope, R16, R44 | Document handling moves to the internal code `src/internal/org.solibre.documents/`, not Text Editor's `documents/`; its kind map line | design-1 project-docs-reviewer 1: ADR 0015 puts code compiled into several programs in `src/internal/` |
 | 2026-12-14 | Toolkit API | `ColorPicker::Of(application)` in place of `Application::Picker()` | design-1 architecture-reviewer 3: `Application` names no widget built on it (unattended decision) |
 | 2026-12-14 | App interface, Toolkit API | `keep-center` is a boolean, off by default | spec-3 spec-reviewer 1: existing scroll views keep today's behavior |
+| 2026-12-14 | App interface | `pointer`'s `x` and `y` bounded at ±1,048,576 units, a place beyond clamped | spike-1 spec-reviewer 4: the spike's schema bound it with no spec line |

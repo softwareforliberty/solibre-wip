@@ -1419,6 +1419,9 @@ void TestEveryRuleMapsToItsOwnError() {
          Error::kShortcutRepeated);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kWindowTooSmall) ==
          Error::kWindowTooSmall);
+  // Covers: image-editor R4
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kTooManySliders) ==
+         Error::kTooManySliders);
 }
 
 void TestTheRootIsTheWindowsNodeWithTheWindowRole() {

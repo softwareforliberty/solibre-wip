@@ -103,6 +103,8 @@ enum class Error : std::uint8_t {
   /// A call the connection has no right to make: setting the variant without
   /// the theme right (system-settings R15).
   kNotPermitted,
+  /// A window's 33rd slider (image-editor R4).
+  kTooManySliders,
 };
 
 }  // namespace solibre::toolkit

@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 5 && worker::kMaxVersion == 5);
-  EXPECT(app::kMinVersion == 5 && app::kMaxVersion == 5);
+  EXPECT(worker::kMinVersion == 6 && worker::kMaxVersion == 6);
+  EXPECT(app::kMinVersion == 6 && app::kMaxVersion == 6);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -385,7 +385,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 5;
+  static constexpr int kVersion = 6;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -402,7 +402,7 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{5, 5}));
+    all.push_back(Make(0, worker::Hello{6, 6}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
     all.push_back(Make(
         0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
@@ -448,7 +448,7 @@ struct Worker {
                      worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::Dismiss{}));
-    all.push_back(Make(1, worker::Hello{5, 5}));
+    all.push_back(Make(1, worker::Hello{6, 6}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
@@ -750,7 +750,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 5;
+  static constexpr int kVersion = 6;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -764,7 +764,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{5, 5}));
+    all.push_back(Make(0, app::Hello{6, 6}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -790,7 +790,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{5, 5}));
+    all.push_back(Make(1, app::Hello{6, 6}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
@@ -827,6 +827,16 @@ struct App {
     all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), true, true, 4}));
     all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), false, false, 0}));
     all.push_back(Make(1, app::Flipped{2, 9, 5, true}));
+    all.push_back(Make(0, app::SetRegion{2, 3, SampleItem(), true}));
+    all.push_back(Make(
+        0, app::SetSlider{2, 11, SampleItem(), -32768, 32767, 0, true, 7}));
+    all.push_back(Make(1, app::Slid{2, 11, 8, -5}));
+    all.push_back(
+        Make(1, app::Pointer{2, 3, app::PointerKind::kPress,
+                             app::PointerButton::kLeft, -4, 9000, true}));
+    all.push_back(
+        Make(1, app::Pointer{2, 3, app::PointerKind::kRelease,
+                             app::PointerButton::kRight, 5, -6, false}));
     all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
     all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
     all.push_back(Make(1, app::Close{2}));
@@ -920,6 +930,26 @@ void TestSwitchAndVariantLimits() {
       app::SetSwitch{1, 2147483648U, SampleItem(), true, true, 0}));
   EXPECT(Allowed<App>(app::Flipped{1, 0, 0xFFFFFFFFU, true}));
   EXPECT(!Allowed<App>(app::Flipped{0, 0, 1, true}));
+  EXPECT(Allowed<App>(
+      app::SetSlider{1, 0, SampleItem(), -32768, 32767, 32767, true, 0}));
+  EXPECT(!Allowed<App>(app::SetSlider{0, 0, SampleItem(), 0, 1, 0, true, 0}));
+  EXPECT(
+      !Allowed<App>(app::SetSlider{1, 0, SampleItem(), -32769, 1, 0, true, 0}));
+  EXPECT(
+      !Allowed<App>(app::SetSlider{1, 0, SampleItem(), 0, 32768, 0, true, 0}));
+  EXPECT(
+      !Allowed<App>(app::SetSlider{1, 0, SampleItem(), 0, 1, 32768, true, 0}));
+  EXPECT(Allowed<App>(app::Slid{1, 0, 0xFFFFFFFFU, -32768}));
+  EXPECT(!Allowed<App>(app::Slid{0, 0, 1, 0}));
+  EXPECT(!Allowed<App>(app::Slid{1, 0, 1, 32768}));
+  EXPECT(Allowed<App>(app::Pointer{1, 0, app::PointerKind::kMotion,
+                                   app::PointerButton::kLeft, -1048576, 1048576,
+                                   false}));
+  EXPECT(!Allowed<App>(app::Pointer{0, 0, app::PointerKind::kMotion,
+                                    app::PointerButton::kLeft, 0, 0, false}));
+  EXPECT(!Allowed<App>(app::Pointer{1, 0, app::PointerKind::kMotion,
+                                    app::PointerButton::kLeft, 1048577, 0,
+                                    false}));
   EXPECT(Allowed<App>(app::SetVariant{app::ThemeVariant::kDark}));
   EXPECT(Allowed<App>(app::Variant{app::ThemeVariant::kLight}));
   EXPECT(Allowed<Worker>(worker::SetVariant{worker::ThemeVariant::kDark}));
@@ -1236,13 +1266,13 @@ void TestAppItemLimits() {
     return item_allowed(broken);
   };
   EXPECT(!without([](app::Item &i) { i.x = -1; }));
-  EXPECT(!without([](app::Item &i) { i.y = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.y = 32769; }));
   EXPECT(!without([](app::Item &i) { i.width = -2; }));
-  EXPECT(!without([](app::Item &i) { i.height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.height = 32769; }));
   EXPECT(!without([](app::Item &i) { i.min_width = -1; }));
-  EXPECT(!without([](app::Item &i) { i.min_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.min_height = 32769; }));
   EXPECT(!without([](app::Item &i) { i.max_width = -2; }));
-  EXPECT(!without([](app::Item &i) { i.max_height = 8193; }));
+  EXPECT(!without([](app::Item &i) { i.max_height = 32769; }));
   EXPECT(!without([](app::Item &i) { i.grow = 1001; }));
   EXPECT(!without([](app::Item &i) { i.shrink = 1001; }));
   EXPECT(!without([](app::Item &i) { i.role = Text(33); }));

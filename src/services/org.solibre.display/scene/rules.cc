@@ -26,7 +26,7 @@ bool IsContainer(Kind kind) {
 bool IsControl(Kind kind) {
   return kind == Kind::kButton || kind == Kind::kField ||
          kind == Kind::kTextArea || kind == Kind::kSwitch ||
-         kind == Kind::kList;
+         kind == Kind::kSlider || kind == Kind::kList;
 }
 
 // Whether a `max-` that is set is below its `min-`.
@@ -38,10 +38,11 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 15> kRoles = {
-    "window", "group",     "button",  "text-field", "label",
-    "list",   "list-item", "image",   "progress",   "menu-bar",
-    "menu",   "menu-item", "toolbar", "text-area",  "switch"};
+constexpr std::array<std::string_view, 18> kRoles = {
+    "window", "group",      "button",  "text-field", "label",
+    "list",   "list-item",  "image",   "progress",   "menu-bar",
+    "menu",   "menu-item",  "toolbar", "text-area",  "switch",
+    "slider", "color-well", "swatch"};
 
 }  // namespace
 
@@ -50,7 +51,7 @@ std::string_view Describe(Rule rule) {
     Rule rule;
     std::string_view text;
   };
-  static constexpr std::array<Described, 30> kDescribed{{
+  static constexpr std::array<Described, 31> kDescribed{{
       {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
       {Rule::kTooManyWindows, "more than 256 windows"},
       {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
@@ -89,6 +90,7 @@ std::string_view Describe(Rule rule) {
        "than Super+Q and Super+W"},
       {Rule::kShortcutRepeated, "shortcut is held by another item"},
       {Rule::kWindowTooSmall, "window is smaller than its kind allows"},
+      {Rule::kTooManySliders, "more than 32 sliders in a window"},
   }};
   static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
                 "a rule of the scene has no description");
@@ -204,6 +206,10 @@ Check WindowCounts::CheckMotion() const {
 
 Check WindowCounts::CheckTextArea() const {
   return Require(text_areas < kMaxTextAreas, Rule::kTooManyTextAreas);
+}
+
+Check WindowCounts::CheckSlider() const {
+  return Require(sliders < kMaxSliders, Rule::kTooManySliders);
 }
 
 bool IsAccessibilityRole(std::string_view name) {

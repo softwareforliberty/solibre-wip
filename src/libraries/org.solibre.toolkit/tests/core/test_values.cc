@@ -46,11 +46,11 @@ using std::chrono::milliseconds;
 // caller names.
 void TestAnIntegerIsKeptToTheRangeOfItsField() {
   Expect(Checked(app::kItemX, 0).value() == 0);
-  Expect(Checked(app::kItemX, 8192).value() == 8192);
-  Expect(Checked(app::kItemX, 8193).error() == Error::kOutOfRange);
+  Expect(Checked(app::kItemX, 32768).value() == 32768);
+  Expect(Checked(app::kItemX, 32769).error() == Error::kOutOfRange);
   Expect(Checked(app::kItemX, -1).error() == Error::kOutOfRange);
-  Expect(Checked(app::kItemY, 8192).value() == 8192);
-  Expect(!Checked(app::kItemMinWidth, 8193));
+  Expect(Checked(app::kItemY, 32768).value() == 32768);
+  Expect(!Checked(app::kItemMinWidth, 32769));
   Expect(Checked(app::kItemGrow, 1000).value() == 1000);
   Expect(!Checked(app::kItemShrink, 1001));
   Expect(Checked(kOpacityBounds, 255).value() == 255);
@@ -73,8 +73,8 @@ void TestAnIntegerIsKeptToTheRangeOfItsField() {
 void TestALengthIsAutoOrUnitsInTheRangeOfItsField() {
   Expect(LengthWire(Length::Auto(), app::kItemWidth).value() == -1);
   Expect(LengthWire(Length::Units(0), app::kItemWidth).value() == 0);
-  Expect(LengthWire(Length::Units(8192), app::kItemHeight).value() == 8192);
-  Expect(LengthWire(Length::Units(8193), app::kItemMaxWidth).error() ==
+  Expect(LengthWire(Length::Units(32768), app::kItemHeight).value() == 32768);
+  Expect(LengthWire(Length::Units(32769), app::kItemMaxWidth).error() ==
          Error::kOutOfRange);
   Expect(LengthWire(Length::Units(-5), app::kItemMaxHeight).error() ==
          Error::kOutOfRange);

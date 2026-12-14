@@ -718,6 +718,13 @@ Now: system-settings R11 (Scene nodes): also `switch`: the common properties;
 `on`; `enabled`; an `auto` width or height is 40 or 24 units; no children;
 a control, whose parent rules are a `field`'s (`seen` is the app's `set-switch`'s).
 
+Now: image-editor R2, R4, R6, R21 (Scene nodes): also `slider`: the common
+properties; `min`, `max`, `value` (each −32,768 to 32,767); `enabled`; an
+`auto` width or height is 160 or 24 units; no children; a control, whose
+parent rules are a `field`'s. A `region` gains `track`; a `scroll`'s content
+may be wider than it and it gains `keep-center`; every kind's `x`, `y`,
+`width`, `height` and `min-` and `max-` sizes go up to 32,768 units.
+
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
 (for node 0, the content box): its width for `offset-x`, its height for
@@ -810,6 +817,7 @@ Now: desktop R67: also `menu-bar`, `menu`, `menu-item` and `toolbar`.
 
 Now: text-editor (Accessibility roles): also `text-area`.
 Now: system-settings R14: also `switch`.
+Now: image-editor (Accessibility roles): also `slider`, `color-well` and `swatch`.
 
 ### Tokens
 
