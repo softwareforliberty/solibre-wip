@@ -44,6 +44,13 @@ inline constexpr std::size_t kMaxUndoSteps = 100;
 inline constexpr std::size_t kMaxKeptOpens = 8;
 /// The longest path an `open-document` and an `open` hold, in bytes (R14).
 inline constexpr std::size_t kMaxOpenPathBytes = 4095;
+/// Sliders in one window (image-editor R8's Limits).
+inline constexpr std::size_t kMaxSliders = 32;
+/// The `motion`s of one drag a worker keeps for an app that can't take them
+/// (image-editor R3).
+inline constexpr std::size_t kMaxKeptMotions = 1024;
+/// A node's place or size, in units: a 4,096-pixel canvas at 800% (ADR 0017).
+inline constexpr int kMaxLengthUnits = 32768;
 /// Transitions and running animations of one window.
 inline constexpr std::size_t kMaxMotions = 256;
 /// A list's rows, and the highest row a child can hold below them.

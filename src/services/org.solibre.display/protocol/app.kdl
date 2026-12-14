@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=5 max-size=16384 {
+interface "app" version=6 max-size=16384 {
   side "app"
   side "worker"
 
@@ -14,6 +14,7 @@ interface "app" version=5 max-size=16384 {
     value "list" 7
     value "text-area" 8
     value "switch" 9
+    value "slider" 10
   }
   enum "theme-variant" {
     value "light" 0
@@ -27,6 +28,15 @@ interface "app" version=5 max-size=16384 {
   enum "area-refusal" {
     value "stale" 0
     value "memory" 1
+  }
+  enum "pointer-kind" {
+    value "press" 0
+    value "motion" 1
+    value "release" 2
+  }
+  enum "pointer-button" {
+    value "left" 0
+    value "right" 1
   }
   enum "region-kind" {
     value "pressed" 0
@@ -109,14 +119,14 @@ interface "app" version=5 max-size=16384 {
     field "opacity" "u8" default=255
     field "offset-x" "string" max=16
     field "offset-y" "string" max=16
-    field "x" "i32" min=0 max=8192
-    field "y" "i32" min=0 max=8192
-    field "width" "i32" min=-1 max=8192 default=-1
-    field "height" "i32" min=-1 max=8192 default=-1
-    field "min-width" "i32" min=0 max=8192
-    field "min-height" "i32" min=0 max=8192
-    field "max-width" "i32" min=-1 max=8192 default=-1
-    field "max-height" "i32" min=-1 max=8192 default=-1
+    field "x" "i32" min=0 max=32768
+    field "y" "i32" min=0 max=32768
+    field "width" "i32" min=-1 max=32768 default=-1
+    field "height" "i32" min=-1 max=32768 default=-1
+    field "min-width" "i32" min=0 max=32768
+    field "min-height" "i32" min=0 max=32768
+    field "max-width" "i32" min=-1 max=32768 default=-1
+    field "max-height" "i32" min=-1 max=32768 default=-1
     field "grow" "u16" max=1000
     field "shrink" "u16" max=1000 default=1
     field "align-self" "enum" of="align-self"
@@ -200,6 +210,7 @@ interface "app" version=5 max-size=16384 {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
     field "item" "struct" of="item"
+    field "track" "bool"
   }
   message "node-remove" id=10 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -244,6 +255,7 @@ interface "app" version=5 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "item" "struct" of="item"
     field "container" "struct" of="container"
+    field "keep-center" "bool"
   }
   message "set-list" id=18 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -465,5 +477,35 @@ interface "app" version=5 max-size=16384 {
   }
   message "variant" id=60 from="worker" {
     field "variant" "enum" of="theme-variant"
+  }
+  // A tracked region's drag (image-editor R2): `pointer` carries the button,
+  // the place in units from the region's top left, and Shift.
+  message "pointer" id=61 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "region" "u32" min=0 max=2147483647
+    field "kind" "enum" of="pointer-kind"
+    field "button" "enum" of="pointer-button"
+    field "x" "i32" min=-1048576 max=1048576
+    field "y" "i32" min=-1048576 max=1048576
+    field "shift" "bool"
+  }
+  // A slider moves in the worker at once; `slid` tells the app, and `seen` of
+  // `set-slider` is the latest change's serial it has handled (image-editor
+  // R4, R5).
+  message "set-slider" id=62 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "min" "i32" min=-32768 max=32767
+    field "max" "i32" min=-32768 max=32767
+    field "value" "i32" min=-32768 max=32767
+    field "enabled" "bool"
+    field "seen" "u32"
+  }
+  message "slid" id=63 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "value" "i32" min=-32768 max=32767
   }
 }

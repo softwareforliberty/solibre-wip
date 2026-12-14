@@ -1062,6 +1062,51 @@ void TestTheShippedThemeMapsTheSwitchRolesToTheirTokens() {
   }
 }
 
+// Covers: image-editor R42
+void TestEachOfTheImageEditorRolesIsRequired() {
+  for (const std::string_view role :
+       {"slider.track", "slider.fill", "slider.knob", "slider.knob.border",
+        "slider.fill.disabled", "slider.track.disabled", "color-well.border",
+        "swatch.border", "tool.fill", "tool.fill.hover", "tool.fill.selected",
+        "canvas.surround"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: image-editor R42: each role is the colour of the role that already
+// names the token the spec's Theme additions give it.
+void TestTheShippedThemeMapsTheImageEditorRolesToTheirTokens() {
+  // jscpd:ignore-start (each test loads the shipped theme)
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  // jscpd:ignore-end
+  const std::array<std::pair<ColourRole, ColourRole>, 12> same = {{
+      {ColourRole::kSliderTrack, ColourRole::kCardBorder},
+      {ColourRole::kSliderFill, ColourRole::kButtonFill},
+      {ColourRole::kSliderKnob, ColourRole::kButtonText},
+      {ColourRole::kSliderKnobBorder, ColourRole::kWindowBorder},
+      {ColourRole::kSliderFillDisabled, ColourRole::kButtonFillDisabled},
+      {ColourRole::kSliderTrackDisabled, ColourRole::kButtonFillDisabled},
+      {ColourRole::kColorWellBorder, ColourRole::kWindowBorder},
+      {ColourRole::kSwatchBorder, ColourRole::kCardBorder},
+      {ColourRole::kToolFill, ColourRole::kCardFill},
+      {ColourRole::kToolFillHover, ColourRole::kListRowPlaceholder},
+      {ColourRole::kToolFillSelected, ColourRole::kFieldSelection},
+      {ColourRole::kCanvasSurround, ColourRole::kCardFill},
+  }};
+  for (const auto *variant : {&light, &dark}) {
+    for (const auto &[role, named] : same) {
+      Expect(variant->At(role) == variant->At(named));
+    }
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1072,6 +1117,8 @@ int main() {
   TestTheShippedThemeHasTheTextEditorsRoles();
   TestEachOfTheSwitchRolesIsRequired();
   TestTheShippedThemeMapsTheSwitchRolesToTheirTokens();
+  TestEachOfTheImageEditorRolesIsRequired();
+  TestTheShippedThemeMapsTheImageEditorRolesToTheirTokens();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

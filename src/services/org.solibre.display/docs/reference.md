@@ -27,6 +27,7 @@ and `missing role`. Only the first is reported.
 | Text and fonts | `text.title`, `text.secondary`, `text.body`, `font.title`, `font.body`, `font.window.title` |
 | Fields | `field.fill`, `field.border`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `field.radius` |
 | Switches | `switch.track`, `switch.track.hover`, `switch.track.pressed`, `switch.track.on`, `switch.track.on.hover`, `switch.track.on.pressed`, `switch.track.disabled`, `switch.track.on.disabled`, `switch.knob`, `switch.knob.disabled` |
+| Sliders and the image editor | `slider.track`, `slider.fill`, `slider.knob`, `slider.knob.border`, `slider.fill.disabled`, `slider.track.disabled`, `color-well.border`, `swatch.border`, `tool.fill`, `tool.fill.hover`, `tool.fill.selected`, `canvas.surround` |
 | Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius` |
 | Windows | `window.background`, `window.title.fill`, `window.title.fill.inactive`, `window.title.fill.unresponsive`, `window.title.text`, `window.close.fill`, `window.close.fill.hover`, `window.border`, `window.unresponsive.overlay` |
 | Scrolling and lists | `scroll.indicator`, `scroll.bar.track`, `scroll.bar.thumb`, `scroll.bar.thumb.hover`, `scroll.bar.thumb.pressed`, `scroll.bar.width`, `list.row.fill`, `list.row.placeholder` |
@@ -76,6 +77,21 @@ worker flips it at once on a click, or on Space when it has the focus, and tells
 the app with `flipped`, which names the flip's serial. Only a connection that
 holds the theme right may send `set-variant`, and only its worker sends `variant`
 to the app; `environment` gains `theme`, true on such a connection.
+
+Version 6 adds the `slider` node, pointer areas and scrolling across. A
+`slider` node (set with `set-slider`: `min`, `max`, `value`, `enabled` and the
+serial `seen` of the latest change the app has handled) is a 160 by 24 unit
+track with a knob; a left press or drag sets its value, and Left, Down, Right,
+Up, Home and End change it while it has the focus. The worker shows the change
+at once and tells the app with `slid`, which names the change's serial. A
+`set-region` with `track` true makes a pointer area: a left or right press, the
+motions while that button is held wherever the pointer is, and its release come
+as `pointer` messages (a button, a place in units from the region's top left, and
+whether Shift was held), and the region sends no `region` messages. A `scroll`
+node scrolls across as well as down, by `dx` or by `dy` with Shift held, with a
+bar along its bottom edge; its `set-scroll` gains `keep-center`, which scales
+its offsets at a commit that changes the content's size so the point at the
+view's center stays there. Places and sizes go up to 32,768 units.
 
 ## The theme right and the stored variant
 
