@@ -28,7 +28,6 @@ constexpr int kStripWidth = 168;
 constexpr int kToolSide = 36;
 constexpr int kToolIcon = 24;
 constexpr int kSliderWidth = 120;
-constexpr int kPaletteColumns = 10;
 
 struct ToolInfo {
   Tool tool;
