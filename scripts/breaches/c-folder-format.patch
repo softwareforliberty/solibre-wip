@@ -1,0 +1,10 @@
+Rule: a C file in a C folder of a C++ bundle is formatted as C
+Fails with: ==> c format failed (
+Reads: .clang-format
+diff --git a/src/applications/org.solibre.image-editor/png/breach.c b/src/applications/org.solibre.image-editor/png/breach.c
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/applications/org.solibre.image-editor/png/breach.c
+@@ -0,0 +1 @@
++int   breach=1;

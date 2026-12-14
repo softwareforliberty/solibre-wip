@@ -24,7 +24,7 @@
 # No guide: libudev.map *.quirks .clang-tidy .clang-format
 # No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
 # No guide: *.png *.ppm src/*/*/tests/*fuzz/corpus/*
-# No guide: *.svg *.pam *.awk
+# No guide: *.svg *.pam *.awk *.dfa
 # (The profile is still linted and formatted as Bash: shell_files adds it.)
 
 set -euo pipefail

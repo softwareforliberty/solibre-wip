@@ -1,0 +1,10 @@
+Rule: nothing names zlib's headers, not even the codec
+Fails with: ==> only the PNG codec includes libpng's headers and nobody zlib's failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/applications/org.solibre.image-editor/png/breach.h b/src/applications/org.solibre.image-editor/png/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/applications/org.solibre.image-editor/png/breach.h
+@@ -0,0 +1 @@
++#include <zlib.h>

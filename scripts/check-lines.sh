@@ -18,6 +18,7 @@
 #            config-service-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
+#            image-editor-core-include|png-include|documents-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
 #            docker-exec|shared-drop|instance-entry|
@@ -53,6 +54,7 @@ USAGE+=$'config-service-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-service-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
+USAGE+=$'\n\timage-editor-core-include|png-include|documents-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'rootfs-export|sandbox-privilege|docker-name|old-names|'
@@ -335,6 +337,17 @@ rule_regex() {
     toolkit-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+("[^"]*/|<solibre/)'
       ;;
+    # Image Editor's core and the documents' layers name only what their
+    # lists allow: any include is a line that may be wrong.
+    image-editor-core-include | documents-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      ;;
+    # libpng's headers are named by the codec alone, and zlib's by nobody
+    # (libpng's own build reads them from vendor/, which no check lists).
+    png-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]([^>"]*/)?'
+      printf '(png|pngconf|pnglibconf|zlib|zconf)\\.h[>"]'
+      ;;
     # No bundle that draws for itself names a Wayland, X11 or xcb header.
     no-foreign-display)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
@@ -598,6 +611,7 @@ rule_allowed() {
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
           */org.solibre.files/browse/sys/* | \
+          */org.solibre.documents/documents/sys/* | \
           */org.solibre.text-editor/sys/*)
           printf 'include[[:space:]]+<'
           ;;
@@ -620,6 +634,18 @@ rule_allowed() {
       ;;
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
+    image-editor-core-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"[^"/]*"|"core/[^"/]*")'
+      ;;
+    png-include)
+      case "$2" in
+        */org.solibre.image-editor/png/*)
+          printf 'include[[:space:]]+[<"]([^>"]*/)?(png|pngconf|pnglibconf)\\.h[>"]'
+          ;;
+        *) ;;
+      esac
+      ;;
+    documents-include) documents_allowed "$2" ;;
     # A bare standard name, <kdl.h>, or a quoted name with no folder or the
     # folder core/ (and, for the service's core, file/).
     config-file-include)
@@ -927,9 +953,12 @@ toolkit_allowed() {
 # standard headers; one in sys/ also system headers, <solibre/paths.h>, core/
 # and Files' browse/sys/folders.h (Text Editor's core also Files' browse core
 # entry headers, which are pure); main.cc the public API, core/, sys/, the
-# browse entry headers and browse/sys/folders.h; Files' browse/ folder list
-# the public API and its own core/; any other the public API, core/ and the
-# browse entry headers. A quoted name with no folder is the bundle's own.
+# browse entry headers, browse/sys/folders.h and the documents' session,
+# ports and system files; Files' browse/ folder list the public API and its
+# own core/; Image Editor's png/ standard C headers and libpng's (png-include
+# says who names those); any other the public API, core/, the browse entry
+# headers and the documents' session and ports, Image Editor's also
+# png/editor_png.h. A quoted name with no folder is the bundle's own.
 # System Settings has no core/ or sys/ (system-settings R16): its files name
 # standard headers, their own files and the public API, and its tests name
 # anything but core/, sys/ and main.cc, app_denied taking those out.
@@ -938,6 +967,9 @@ app_allowed() {
   local browse='"browse/(core/(browser|listing|files_ports)|folder_view)\.h"'
   local folders='"browse/sys/folders\.h"'
   local browse_core='"browse/core/(browser|listing|files_ports)\.h"'
+  local documents_api='"documents/(document_session|core/document_ports)\.h"'
+  local documents_main='"documents/(sys/document_files|document_session|core/document_ports)\.h"'
+  local png_api='"png/editor_png\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -957,17 +989,59 @@ app_allowed() {
         "${std}" "${own}"
       printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
+    */org.solibre.image-editor/png/*)
+      printf 'include[[:space:]]+(%s|%s|<[a-z0-9_]+\\.h>)' "${std}" "${own}"
+      ;;
+    */org.solibre.image-editor/*)
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${documents_api}" \
+        "${png_api}"
+      case "$1" in
+        */main.cc) printf '|"sys/[^"/]*"|%s|%s' "${folders}" "${documents_main}" ;;
+        *) ;;
+      esac
+      printf ')'
+      ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${folders}"
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${folders}" \
+        "${documents_main}"
       ;;
     */browse/*)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
         "${std}" "${own}" "${toolkit}"
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${documents_api}"
+      ;;
+  esac
+}
+
+# Prints the regex of the includes a file of the documents' bundle may make,
+# by its layer: documents/core/ names standard headers and its own core/;
+# documents/sys/ also system headers, <solibre/paths.h> and its own sys/; the
+# views and document_session the public toolkit API, the browse entry headers
+# and core/, never sys/; the tests anything. A quoted name with no folder is
+# the file's own folder's, and "documents/..." names the bundle's from its
+# root.
+documents_allowed() {
+  local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
+  local browse='"browse/(core/(browser|listing|files_ports)|folder_view)\.h"'
+  local core='"(documents/)?core/[^"/]*"'
+  case "$1" in
+    */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
+    */documents/core/*)
+      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${core}"
+      ;;
+    */documents/sys/*)
+      printf 'include[[:space:]]+(%s|%s|%s|"(documents/)?sys/[^"/]*"' \
+        "${std}" "${own}" "${core}"
+      printf '|<solibre/paths\\.h>|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
+      ;;
+    *)
+      printf 'include[[:space:]]+(%s|%s|%s|%s|"documents/[^"/]*"|%s)' \
+        "${std}" "${own}" "${toolkit}" "${core}" "${browse}"
       ;;
   esac
 }

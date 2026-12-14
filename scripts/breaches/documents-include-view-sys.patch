@@ -1,0 +1,10 @@
+Rule: the documents' views name no system layer
+Fails with: ==> the documents' layers include only what their layer allows failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/internal/org.solibre.documents/documents/breach.h b/src/internal/org.solibre.documents/documents/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/internal/org.solibre.documents/documents/breach.h
+@@ -0,0 +1 @@
++#include "documents/sys/document_files.h"

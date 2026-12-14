@@ -1,0 +1,10 @@
+Rule: Image Editor's core names no codec header
+Fails with: ==> Image Editor's core includes standard headers and its own core only failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/applications/org.solibre.image-editor/core/breach.h b/src/applications/org.solibre.image-editor/core/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/applications/org.solibre.image-editor/core/breach.h
+@@ -0,0 +1 @@
++#include "png/editor_png.h"

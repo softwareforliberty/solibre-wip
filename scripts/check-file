@@ -82,9 +82,13 @@ directive_sources() {
   done
 }
 
-# Succeeds when a path is in one of the C++ folders.
+# Succeeds when a path is in one of the C++ folders and in none of the C
+# folders inside them.
 in_cxx_folder() {
   local folder
+  for folder in "${C_FOLDERS[@]}"; do
+    [[ "$1" != "${folder}/"* ]] || return 1
+  done
   for folder in "${CXX_FOLDERS[@]}"; do
     [[ "$1" != "${folder}/"* ]] || return 0
   done
