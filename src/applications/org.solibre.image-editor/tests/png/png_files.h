@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_IMAGE_EDITOR_TESTS_PNG_PNG_FILES_H_
 #define SOLIBRE_IMAGE_EDITOR_TESTS_PNG_PNG_FILES_H_
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
