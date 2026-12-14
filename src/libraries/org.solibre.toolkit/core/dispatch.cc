@@ -120,6 +120,45 @@ void Dispatch::On(const display::protocol::app::Flipped &flipped) {
   }
 }
 
+void Dispatch::On(const display::protocol::app::Pointer &pointer) {
+  namespace app = display::protocol::app;
+  const NodeState *node = FindNode(pointer.window, pointer.region);
+  if (node == nullptr || node->NodeKind() != display::scene::Kind::kRegion) {
+    return;
+  }
+  PointerEvent event;
+  switch (pointer.kind) {
+    case app::PointerKind::kPress:
+      event.kind = PointerKind::kPress;
+      break;
+    case app::PointerKind::kMotion:
+      event.kind = PointerKind::kMotion;
+      break;
+    case app::PointerKind::kRelease:
+      event.kind = PointerKind::kRelease;
+      break;
+  }
+  event.button = pointer.button == app::PointerButton::kRight
+                     ? PointerButton::kRight
+                     : PointerButton::kLeft;
+  event.place = Point{pointer.x, pointer.y};
+  event.shift = pointer.shift;
+  node->Events()->Pointer(event);
+}
+
+void Dispatch::On(const display::protocol::app::Slid &slid) {
+  NodeState *node = FindNode(slid.window, slid.node);
+  if (node == nullptr || node->NodeKind() != display::scene::Kind::kSlider) {
+    return;
+  }
+  const bool changed = node->Props().slider_value != slid.value;
+  // The record follows the move first, so the app's callback reads it.
+  node->Slide(slid.value, slid.serial);
+  if (changed) {
+    node->Events()->Slid(slid.value);
+  }
+}
+
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
   if (window != nullptr && window->Events() != nullptr) {

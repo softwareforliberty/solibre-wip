@@ -57,6 +57,22 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SwitchTrackLook(std::string_view text);
 /// An image.
 [[nodiscard]] Properties ImageLook();
+/// A slider node, 160 by 24 units (image-editor R4).
+[[nodiscard]] Properties SliderLook(int min, int max, int value);
+/// A pointer area: a region that tracks drags (image-editor R2).
+[[nodiscard]] Properties PointerAreaLook();
+/// A color well, 32 by 32 units, whose label is its color's hex text.
+[[nodiscard]] Properties ColorWellLook(std::string_view hex);
+/// The box inside a color well, which shows the color.
+[[nodiscard]] Properties ColorWellInnerLook(std::string_view hex);
+/// The border width of a color well, active or not.
+[[nodiscard]] int ColorWellBorderWidth(bool active);
+/// The border color role of a color well, active or not.
+[[nodiscard]] std::string_view ColorWellBorder(bool active);
+/// A palette: a box of absolutely placed swatches.
+[[nodiscard]] Properties PaletteLook();
+/// A swatch of a palette, 16 by 16 units in the color's hex text.
+[[nodiscard]] Properties SwatchLook(std::string_view hex);
 
 }  // namespace solibre::toolkit::detail
 

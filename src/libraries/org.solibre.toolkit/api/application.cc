@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/color_picker.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/menu.h>
@@ -127,8 +128,14 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   detail::IconCache icons;
   // The images that show an icon, which each environment shows again.
   detail::ImageSet images;
+  // What the picker and the wells share, which outlives the windows' wells.
+  std::shared_ptr<detail::PickerLink> picker_link =
+      std::make_shared<detail::PickerLink>();
   // Last, so that the windows go first: they are registered with the core.
   std::map<std::uint32_t, std::unique_ptr<Window>> windows;
+  // After the windows, so that it goes before them: it keeps pointers into
+  // its own window, which it does not touch as it goes.
+  std::unique_ptr<ColorPicker> picker;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -166,6 +173,16 @@ std::expected<void, Error> Application::AttachAndAwait(
     return std::unexpected(Error::kNotConnected);
   }
   return {};
+}
+
+std::unique_ptr<ColorPicker> &detail::CoreAccess::PickerSlot(
+    Application &application) {
+  return application.impl_->picker;
+}
+
+std::shared_ptr<detail::PickerLink> detail::CoreAccess::Link(
+    Application &application) {
+  return application.impl_->picker_link;
 }
 
 detail::MenuModel &detail::CoreAccess::Menus(Application &application) {

@@ -51,6 +51,13 @@ class NodeEvents {
   /// record already holds the new state (system-settings R14).
   virtual void Flipped(bool on) = 0;
 
+  /// A `pointer` event of a drag in a tracked region (image-editor R2).
+  virtual void Pointer(const PointerEvent &event) = 0;
+
+  /// A slider was moved to `value`, which differs from what it showed: its
+  /// record already holds the new value (image-editor R8).
+  virtual void Slid(int value) = 0;
+
   /// An `area-edited` was applied to a text area's copy, which already holds
   /// the edit (text-editor R12).
   virtual void AreaEdited(const AppliedEdit &edit) = 0;

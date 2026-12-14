@@ -53,6 +53,9 @@ std::vector<bool> SupersededFlips(
     if (const auto *flipped = std::get_if<app::Flipped>(&messages[at - 1])) {
       superseded[at - 1] =
           !followed.emplace(flipped->window, flipped->node).second;
+    } else if (const auto *slid = std::get_if<app::Slid>(&messages[at - 1])) {
+      // A slider's node ids never meet a switch's, so one set holds both.
+      superseded[at - 1] = !followed.emplace(slid->window, slid->node).second;
     }
   }
   return superseded;

@@ -66,6 +66,14 @@ class WidgetNode final : public NodeEvents {
   void OnFlipped(std::function<void(bool)> handler);
   /// Runs the flip handler.
   void Flipped(bool on) override;
+  /// Sets what runs for each event of a drag in the node.
+  void OnPointer(std::function<void(const PointerEvent &)> handler);
+  /// Runs the pointer handler.
+  void Pointer(const PointerEvent &event) override;
+  /// Sets what runs when the worker moves the slider, given its new value.
+  void OnSlid(std::function<void(int)> handler);
+  /// Runs the slide handler.
+  void Slid(int value) override;
   /// Sets what runs after each edit the worker made to a text area, which the
   /// area's copy already holds.
   void OnAreaEdited(std::function<void(const AppliedEdit &)> handler);
@@ -84,6 +92,8 @@ class WidgetNode final : public NodeEvents {
   std::function<void(const RowsChange &)> on_rows_wanted_;
   std::function<void(bool)> on_hovered_;
   std::function<void(bool)> on_flipped_;
+  std::function<void(const PointerEvent &)> on_pointer_;
+  std::function<void(int)> on_slid_;
   std::function<void(const AppliedEdit &)> on_area_edited_;
   std::function<void(AreaRefusal)> on_area_refused_;
 };

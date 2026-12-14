@@ -32,6 +32,13 @@ constexpr std::uint16_t kRestGrow = 7;
 // The size of a switch node, in units.
 constexpr std::int32_t kSwitchWidth = 40;
 constexpr std::int32_t kSwitchHeight = 24;
+// A slider's default size, a color well's side and its inset, and a swatch's
+// side, in units.
+constexpr std::int32_t kSliderWidth = 160;
+constexpr std::int32_t kSliderHeight = 24;
+constexpr std::int32_t kColorWellSide = 32;
+constexpr std::string_view kColorWellInset = "3";
+constexpr std::int32_t kSwatchSide = 16;
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -176,5 +183,62 @@ Properties SwitchTrackLook(std::string_view text) {
 }
 
 Properties ImageLook() { return WithRole("image"); }
+
+Properties SliderLook(int min, int max, int value) {
+  Properties properties = WithRole("slider");
+  properties.item.width = kSliderWidth;
+  properties.item.height = kSliderHeight;
+  properties.slider_min = min;
+  properties.slider_max = max;
+  properties.slider_value = value;
+  return properties;
+}
+
+Properties PointerAreaLook() {
+  Properties properties = WithRole(kGroup);
+  properties.track = true;
+  return properties;
+}
+
+Properties ColorWellLook(std::string_view hex) {
+  Properties properties = WithRole("color-well");
+  properties.item.label = LabelFor(hex);
+  properties.item.width = kColorWellSide;
+  properties.item.height = kColorWellSide;
+  properties.container.border = std::string(ColorWellBorder(false));
+  properties.container.border_width =
+      static_cast<std::uint8_t>(ColorWellBorderWidth(false));
+  properties.container.radius = "field.radius";
+  PadAll(properties, kColorWellInset, kColorWellInset);
+  properties.direction = app::Direction::kRow;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties ColorWellInnerLook(std::string_view hex) {
+  Properties properties = WithRole(kGroup);
+  properties.item.grow = 1;
+  properties.container.fill = std::string(hex);
+  return properties;
+}
+
+int ColorWellBorderWidth(bool active) { return active ? 2 : 1; }
+
+std::string_view ColorWellBorder(bool active) {
+  return active ? "focus.ring" : "color-well.border";
+}
+
+Properties PaletteLook() { return BoxLook(Axis::kNone); }
+
+Properties SwatchLook(std::string_view hex) {
+  Properties properties = WithRole("swatch");
+  properties.item.label = LabelFor(hex);
+  properties.item.width = kSwatchSide;
+  properties.item.height = kSwatchSide;
+  properties.container.fill = std::string(hex);
+  properties.container.border = "swatch.border";
+  properties.container.border_width = 1;
+  return properties;
+}
 
 }  // namespace solibre::toolkit::detail

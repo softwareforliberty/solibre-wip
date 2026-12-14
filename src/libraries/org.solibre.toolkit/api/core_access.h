@@ -7,10 +7,13 @@
 
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <functional>
 #include <set>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/color_picker.h>
+#include <solibre/toolkit/color_well.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/menu.h>
@@ -43,8 +46,24 @@ class ImageSet {
   std::set<Image *> images_;
 };
 
+/// What the application's picker and its wells know of each other: the
+/// active well, and the picker while it lives. It outlives both, as each holds
+/// it, so neither reaches the other after it is gone.
+struct PickerLink {
+  /// The active well, or null.
+  ColorWell *active = nullptr;
+  /// The picker, or null once it is destroyed.
+  ColorPicker *picker = nullptr;
+};
+
 class CoreAccess {
  public:
+  /// The application's picker, null until the first `ColorPicker::Of`.
+  [[nodiscard]] static std::unique_ptr<ColorPicker> &PickerSlot(
+      Application &application);
+  /// What the picker and the wells share.
+  [[nodiscard]] static std::shared_ptr<PickerLink> Link(
+      Application &application);
   /// The model of the application's menus.
   [[nodiscard]] static MenuModel &Menus(Application &application);
   /// Takes `menu` out of the application's menus and destroys it, with its

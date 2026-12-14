@@ -56,16 +56,16 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   virtual ~Widget();
 
   /// Where the widget is, from the top left of its parent's content, when its
-  /// parent is a `Box`: `x` across and `y` down, 0 to 8,192 units each.
+  /// parent is a `Box`: `x` across and `y` down, 0 to 32,768 units each.
   [[nodiscard]] std::expected<void, Error> SetPosition(int x, int y);
-  /// The widget's width: `auto`, or 0 to 8,192 units.
+  /// The widget's width: `auto`, or 0 to 32,768 units.
   [[nodiscard]] std::expected<void, Error> SetWidth(Length width);
-  /// The widget's height: `auto`, or 0 to 8,192 units.
+  /// The widget's height: `auto`, or 0 to 32,768 units.
   [[nodiscard]] std::expected<void, Error> SetHeight(Length height);
-  /// The least size the widget shrinks to, each side 0 to 8,192 units.
+  /// The least size the widget shrinks to, each side 0 to 32,768 units.
   [[nodiscard]] std::expected<void, Error> SetMinSize(Size size);
   /// The most the widget grows to, each side `auto` (no maximum) or 0 to
-  /// 8,192 units. A maximum below the minimum is refused.
+  /// 32,768 units. A maximum below the minimum is refused.
   [[nodiscard]] std::expected<void, Error> SetMaxSize(Length width,
                                                       Length height);
   /// How much of the free space along its parent's main axis the widget takes,
@@ -115,8 +115,10 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
                  std::unique_ptr<Widget> content);
 
  private:
+  friend class ColorWell;
   friend class Container;
   friend class Button;
+  friend class Palette;
   friend class List;
   friend class ProgressBar;
   friend class ScrollView;
