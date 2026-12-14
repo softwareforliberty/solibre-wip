@@ -212,7 +212,7 @@ Error ErrorFor(scene::Rule rule) {
     scene::Rule rule;
     Error error;
   };
-  static constexpr std::array<Mapping, 30> kMappings{{
+  static constexpr std::array<Mapping, 31> kMappings{{
       {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
       {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
       {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
@@ -243,6 +243,7 @@ Error ErrorFor(scene::Rule rule) {
       {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},
       {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
       {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
+      {scene::Rule::kTooManySliders, Error::kTooManySliders},
   }};
   static_assert(
       kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),

@@ -103,6 +103,11 @@ enum class Error : std::uint8_t {
   /// A call the connection has no right to make: setting the variant without
   /// the theme right (system-settings R15).
   kNotPermitted,
+  /// A text that is not a hex color, `#rrggbb` with or without its `#`
+  /// (image-editor R9).
+  kColorInvalid,
+  /// A 33rd slider in a window (image-editor R8).
+  kTooManySliders,
 };
 
 }  // namespace solibre::toolkit
