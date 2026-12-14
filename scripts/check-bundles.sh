@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 #
 # The layout checks of source-layout (its design, Bundle checks), each a rule
-# of the gate: library visibility (R26 to R29). They read the kind map, the
-# Makefile through its reader and the manifests, and run no Docker.
+# of the gate: bundle kinds (R2, R31, R32), tests not in the image (R33) and
+# library visibility (R26 to R29). They read the kind map, the Makefile
+# through its reader, the folders under src/ and the manifests, and run no
+# Docker.
 #
-# Usage: check-bundles.sh visibility
+# Usage: check-bundles.sh kinds|tests-in-image|visibility
 #
 # Each problem is printed on its own line, in the spec's words. Exit status: 0
 # when there is none, 1 when there is one, 2 for a usage error or when the
@@ -19,7 +21,8 @@ source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
 # shellcheck source=scripts/lib/make-reader.bash
 source "${BASH_SOURCE[0]%/*}/lib/make-reader.bash"
 
-readonly USAGE='usage: check-bundles.sh visibility'
+readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility'
+readonly KINDS=' applications services commands libraries fonts internal '
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly LIBRARY_NODE='^library( [a-z]+="[^"]*")*$'
 
@@ -38,6 +41,126 @@ map_kind() {
       return 0
     fi
   done <<<"${KIND_ENTRIES}"
+}
+
+# Prints each problem of the folders under src/ against the kind map: a folder
+# that isn't a kind, a folder the map lacks, and a map entry with no folder.
+folder_problems() {
+  local name kind path id
+  local -A present=()
+  while read -r name; do
+    [[ -z "${name}" || "${KINDS}" == *" ${name} "* ]] \
+      || printf 'src/%s is not a kind\n' "${name}"
+  done < <(files 'src/*' | cut -d/ -f2 | sort -u)
+  while read -r path; do
+    kind="${path%%/*}"
+    [[ -n "${path}" && "${KINDS}" == *" ${kind} "* ]] || continue
+    present["${path}"]=1
+    grep -qxF "${kind} ${path#*/}" <<<"${KIND_ENTRIES}" \
+      || printf 'src/%s is not in the kind map\n' "${path}"
+  done < <(files 'src/*/*/*' | cut -d/ -f2,3 | sort -u)
+  while read -r kind id; do
+    path="${kind}/${id}"
+    [[ -n "${present[${path}]:-}" ]] \
+      || printf '%s has no folder under src/\n' "${id}"
+  done <<<"${KIND_ENTRIES}"
+}
+
+# Prints each problem of the edition table against the kind map: a bundle
+# staged under another kind than its folder's, internal code that is
+# installed, and a bundle that isn't.
+table_problems() {
+  local kind id list folder_kind
+  local -A staged=()
+  while read -r kind id list; do
+    staged["${id}"]=1
+    folder_kind="$(map_kind "${id}")"
+    if [[ "${folder_kind}" == internal ]]; then
+      printf 'src/internal/%s is installed\n' "${id}"
+    elif [[ -n "${folder_kind}" && "${folder_kind}" != "${kind}" ]]; then
+      printf 'src/%s/%s installs as %s\n' "${folder_kind}" "${id}" "${kind}"
+    fi
+  done <<<"${EDITION}"
+  while read -r kind id; do
+    if [[ "${kind}" != internal ]]; then
+      [[ -n "${staged[${id}]:-}" ]] || printf '%s is not installed\n' "${id}"
+    elif [[ -n "$(files "src/internal/${id}/manifest.kdl")" ]]; then
+      printf 'src/internal/%s is installed\n' "${id}"
+    fi
+  done <<<"${KIND_ENTRIES}"
+}
+
+# R2, R31, R32: the folders under src/ and the edition table against the kind
+# map.
+check_kinds() {
+  local problems
+  problems="$({
+    folder_problems
+    table_problems
+  } | sort -u)"
+  [[ -z "${problems}" ]] || {
+    printf '%s\n' "${problems}"
+    return 1
+  }
+}
+
+# Succeeds when the path has a `tests` component, or is under the tests'
+# build folder.
+from_tests() {
+  [[ "/$1" == */tests/* || "$1" == build/obj/tests/* ]]
+}
+
+# Prints each file of an image file list that has a `tests` component, as
+# "<bundle id> ships <file> from tests", and remembers each list's files, in
+# LISTS, for the rules.
+list_problems() {
+  local kind id list word file
+  local -a words=()
+  while read -r kind id list; do
+    [[ -n "${list}" ]] || continue
+    LISTS["${id}"]=' '
+    read -ra words <<<"$(make_reader::value "${list}")"
+    for word in "${words[@]}"; do
+      file="${word%:*}"
+      LISTS["${id}"]+="${file} "
+      if from_tests "${file}"; then
+        printf '%s ships %s from tests\n' "${id}" "${file}"
+      fi
+    done
+  done <<<"${EDITION}"
+}
+
+# Prints each file of an image file list that a rule makes from a prerequisite
+# under a tests folder, as "<bundle id> ships <file> from tests".
+rule_problems() {
+  local target prereqs prereq bundles rel id
+  bundles="$(make_reader::value BUNDLES)"
+  bundles="${bundles#"${PWD}/"}"
+  while IFS=$'\t' read -r target prereqs; do
+    rel="${target#"${bundles}/"}"
+    id="${rel%%/*}"
+    rel="${rel#*/}"
+    [[ "${LISTS[${id}]:-}" == *" ${rel} "* ]] || continue
+    for prereq in ${prereqs}; do
+      if from_tests "${prereq}"; then
+        printf '%s ships %s from tests\n' "${id}" "${rel}"
+      fi
+    done
+  done <<<"${RULES}"
+}
+
+# R33: each file of an image file list that comes from a tests folder.
+check_tests_in_image() {
+  local problems
+  local -A LISTS=()
+  problems="$({
+    list_problems
+    rule_problems
+  } | sort -u)"
+  [[ -z "${problems}" ]] || {
+    printf '%s\n' "${problems}"
+    return 1
+  }
 }
 
 # Prints each problem of one library manifest, in R28's words, and nothing for
@@ -162,6 +285,17 @@ main() {
   fi
   KIND_ENTRIES="$(kind_map::entries)"
   case "$1" in
+    kinds)
+      make_reader::load
+      EDITION="$(make_reader::edition)" || return 2
+      check_kinds
+      ;;
+    tests-in-image)
+      make_reader::load
+      EDITION="$(make_reader::edition)" || return 2
+      RULES="$(make_reader::rules)" || return 2
+      check_tests_in_image
+      ;;
     visibility)
       make_reader::load
       LINKS="$(make_reader::links)" || return 2

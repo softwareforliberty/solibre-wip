@@ -1,0 +1,10 @@
+Rule: internal code has no manifest and no image file list
+Fails with: ==> bundle kinds failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/src/internal/org.solibre.kdl/manifest.kdl b/src/internal/org.solibre.kdl/manifest.kdl
+new file mode 100644
+index 00000000..c4146a40
+--- /dev/null
++++ b/src/internal/org.solibre.kdl/manifest.kdl
+@@ -0,0 +1 @@
++// A breach: internal code that has a manifest.

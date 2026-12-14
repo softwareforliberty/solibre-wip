@@ -1,0 +1,16 @@
+Rule: no file of an image file list is made from a prerequisite under a tests folder
+Fails with: ==> tests not in image failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index 57ea7263..61eabd68 100644
+--- a/Makefile
++++ b/Makefile
+@@ -263,6 +263,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+     INIT_SRC_DIR  := $(call src_dir,$(INIT_BUNDLE))
+     INIT_COMMAND  := init
+     INIT_FILES    := $(INIT_COMMAND):0755 manifest.kdl:0644
++    INIT_FILES    += extra:0644
++    $(BUNDLES)/$(INIT_BUNDLE)/extra: $(INIT_SRC_DIR)/tests/equivalent-mutants.txt
+     MAIN_PARTNAME := solibre-main
+     BOOT_PARTNAME := solibre-boot
+ 

@@ -1545,6 +1545,8 @@ main() {
   fi
   host_check 'bundle ids' bundle_ids
   host_check 'app manifests' scripts/check-app-manifests.sh "${manifest_files[@]}"
+  host_check 'bundle kinds' scripts/check-bundles.sh kinds
+  host_check 'tests not in image' scripts/check-bundles.sh tests-in-image
   host_check 'library visibility' scripts/check-bundles.sh visibility
   host_check 'helper sizes' helper_sizes
   host_check 'core includes' core_includes "${core_files[@]}"

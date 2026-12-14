@@ -1,0 +1,16 @@
+Rule: a bundle's folder is under the kind its image file list is staged under
+Fails with: ==> bundle kinds failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index 57ea7263..6a66b871 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4260,7 +4260,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     # list is made from the fragment's (R34).
+     EDITION_BUNDLES := commands:INIT commands:BASH commands:TOYBOX
+     EDITION_BUNDLES += commands:SANDBOX commands:GUICHECK
+-    EDITION_BUNDLES += libraries:MUSL libraries:LIBCXX libraries:UDEV
++    EDITION_BUNDLES += commands:MUSL libraries:LIBCXX libraries:UDEV
+     EDITION_BUNDLES += libraries:TOOLKIT libraries:FREETYPE libraries:HARFBUZZ
+     EDITION_BUNDLES += libraries:LIBEVDEV libraries:XKBCOMMON libraries:MTDEV
+     EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK

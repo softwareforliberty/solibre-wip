@@ -1,0 +1,13 @@
+Rule: no file of an image file list comes from a tests folder
+Fails with: ==> tests not in image failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/src/libraries/org.freetype/build.mk b/src/libraries/org.freetype/build.mk
+index e74ccfb4..6c13457b 100644
+--- a/src/libraries/org.freetype/build.mk
++++ b/src/libraries/org.freetype/build.mk
+@@ -19,4 +19,4 @@ FREETYPE_OPTIONS := \
+     -Dtests=disabled
+ 
+ # <path in src>:<name in the bundle>
+-FREETYPE_LICENCES := LICENSE.TXT:LICENSE.TXT docs/FTL.TXT:FTL.TXT
++FREETYPE_LICENCES := LICENSE.TXT:LICENSE.TXT docs/FTL.TXT:FTL.TXT tests/NOTICE:tests/NOTICE
