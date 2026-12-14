@@ -110,7 +110,7 @@ void ServeOne(const UniqueFd &connection, const processes::FromCore &request,
 
 // Serves the requests of one connection after its claim: each answered `ok`
 // with the number of requests served so far.
-void ServeRequests(const UniqueFd &connection) {
+void AnswerRequests(const UniqueFd &connection) {
   std::uint32_t served = 0;
   while (const auto request = Next(connection)) {
     ServeOne(connection, *request, ++served);
@@ -139,7 +139,7 @@ solibre::display::HelperBody AfterTheClaim(Then then) {
 }
 
 // Greets, answers the claim `ok`, serves requests, and runs on.
-solibre::display::HelperBody Serves() { return AfterTheClaim(ServeRequests); }
+solibre::display::HelperBody Serves() { return AfterTheClaim(AnswerRequests); }
 
 // Sends a packet that `Encode` made of `message`.
 template <typename Message>
@@ -151,7 +151,7 @@ void Say(const UniqueFd &connection, const Message &message) {
 solibre::display::HelperBody ServesAndReportsAnEnd() {
   return AfterTheClaim([](const UniqueFd &connection) {
     Say(connection, processes::Ended{7, processes::EndedHow::kGone, 0});
-    ServeRequests(connection);
+    AnswerRequests(connection);
   });
 }
 
@@ -196,7 +196,7 @@ template <typename First>
 solibre::display::HelperBody EndsTheFirstTryAfter(First first) {
   return [first](const auto &helper) {
     GreetsThen<ProcessesInterface>(first)(helper);
-    AfterTheClaim(ServeRequests)(helper);
+    AfterTheClaim(AnswerRequests)(helper);
   };
 }
 

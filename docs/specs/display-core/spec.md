@@ -289,7 +289,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
 ### Init
 
 - **R32:** After console-shell R25's setup, unless the command line has
-  `poweroff`, init starts the config server (config-server R56), then the
+  `poweroff`, init starts the config server (config-service R56), then the
   helper, then the core, then a console shell on each console other than
   `tty1`.
   Now: seat-helper-split R22 to R25.
@@ -1041,7 +1041,7 @@ None.
 | 2026-11-16 | R25 | The core rounds the scale to the nearest 1/256 once, and the card, the windows and the `theme` message use the rounded scale. | scene-workers R60, and the Definitions' scale. |
 | 2026-11-17 | Smoke test | The rows run with scene-workers' startup windows; the restart rows check that no worker or test client remains, and `display falls back` that no process runs as a display identity; rows that end the core or the helper wait as scene-workers says. | scene-workers R60 and R66. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
-| 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-server R71. |
+| 2026-11-15 | R32 | Init starts the config server before the seat helper. | config-service R71. |
 | 2026-11-22 | Frame times | The file gains `Now: toolkit-demo` for its two lines over every worker's `draw-time`. | toolkit-demo R68 (build batch 1). |
 | 2026-11-23 | Theme file | The table gains `fallback` nodes and duration roles, and `missing role` the new roles, as a `Now: toolkit-demo R60` line says. | toolkit-demo R68 (build batch 2). |
 | 2026-11-26 | Out of scope, Damage | Out of scope names the core's resizing of windows, and Damage gains the row for a resize, as `Now: toolkit-demo R47` lines say. | toolkit-demo R68 (build batch 6, entry 6.5). |
@@ -1058,4 +1058,4 @@ None.
 | 2026-12-13 | R47, R48, R56 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `background light` and `background dark` replace `scene light` and `scene dark`, `scene-boxes.txt` is gone, and the first boot's steps aim at `Two`'s field, System Settings' switch and the background | system-settings R29, R30, R27 (build batch 6). |
-| 2026-12-13 | Scope, R50, R51, R57, R58, Q4, Constraints | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, R50, R51, R57, R58, Q4, Constraints | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

@@ -73,7 +73,7 @@ init: mount /virtual/runtime tmpfs rw"
 readonly UEFI_ABSENT=(
   "init: cannot start a shell"
   "init: cannot start the"
-  "init: the config server keeps failing"
+  "init: the config service keeps failing"
   "no job control"
 )
 readonly DIRECT_STOP='init: error:|Kernel panic'
@@ -130,7 +130,7 @@ readonly SESSION_STEPS=(
   "app killed|step_app_killed"
   "forced close|step_forced_close"
   "windows return|step_windows_return"
-  "config server|step_config_server"
+  "config service|step_config_service"
   "config fresh defaults|step_config_fresh_defaults"
   "config survives restart|step_config_survives_restart"
   "device helper killed|step_device_helper_killed"

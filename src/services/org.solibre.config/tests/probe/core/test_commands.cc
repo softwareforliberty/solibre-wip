@@ -1,4 +1,4 @@
-// Covers: config-server R60
+// Covers: config-service R60
 //
 // The probe's whole run against fakes: its command line, every line it prints
 // and each exit status.
@@ -28,7 +28,7 @@ using solibre::config::KeySpec;
 using solibre::config::Kind;
 using solibre::config::Value;
 using solibre::config::probe::Command;
-using solibre::config::probe::kExitNoServer;
+using solibre::config::probe::kExitNoService;
 using solibre::config::probe::kExitOk;
 using solibre::config::probe::kExitTimedOut;
 using solibre::config::probe::kExitUsage;
@@ -254,15 +254,15 @@ void TestShowPrintsAKeyPathAndItsValueAsTheFileWritesItPerKey() {
   CHECK((config.calls == Lines{"synced 5000", "current"}));
 }
 
-void TestEveryCommandGivesNoServerWhenTheFirstWaitPasses() {
+void TestEveryCommandGivesNoServiceWhenTheFirstWaitPasses() {
   for (const Command::Kind kind :
        {Command::Kind::kShow, Command::Kind::kSet, Command::Kind::kWatch}) {
     FakeConfig config;
     config.synced = {false};
     const Ran ran =
         Run(Command{.kind = kind, .assignments = {}, .seconds = 1}, config);
-    CHECK(ran.status == kExitNoServer);
-    CHECK((ran.lines == Lines{"config-probe: no server"}));
+    CHECK(ran.status == kExitNoService);
+    CHECK((ran.lines == Lines{"config-probe: no service"}));
     CHECK((config.calls == Lines{"synced 5000"}));
   }
 }
@@ -280,15 +280,15 @@ void TestSetEditsOnceAndPrintsEachRejectedPath() {
   CHECK(config.set == command.assignments);
 }
 
-void TestSetGivesNoServerWhenTheSecondWaitPasses() {
+void TestSetGivesNoServiceWhenTheSecondWaitPasses() {
   FakeConfig config;
   config.synced = {true, false};
   const Ran ran = Run(Command{.kind = Command::Kind::kSet,
                               .assignments = {{0, Value::Int(7)}},
                               .seconds = 0},
                       config);
-  CHECK(ran.status == kExitNoServer);
-  CHECK((ran.lines == Lines{"config-probe: no server"}));
+  CHECK(ran.status == kExitNoService);
+  CHECK((ran.lines == Lines{"config-probe: no service"}));
 }
 
 void TestWatchPrintsWatchingThenTheChangesThenTheValues() {
@@ -359,12 +359,12 @@ void TestTheRunTakesTheKeysThenOpensThenRunsTheCommand() {
   CHECK(opener.made != nullptr);
 }
 
-void TestAnOpenThatFailsGivesNoServer() {
+void TestAnOpenThatFailsGivesNoService() {
   FakeOpener opener;
   opener.opens = false;
   const Ran ran = Probe(Args{"show", "1"}, opener);
-  CHECK(ran.status == kExitNoServer);
-  CHECK((ran.lines == Lines{"config-probe: no server"}));
+  CHECK(ran.status == kExitNoService);
+  CHECK((ran.lines == Lines{"config-probe: no service"}));
 }
 
 }  // namespace
@@ -379,14 +379,14 @@ int main() {
   TestWatchTakesWholeSeconds();
   TestOtherWordsAreNoCommand();
   TestShowPrintsAKeyPathAndItsValueAsTheFileWritesItPerKey();
-  TestEveryCommandGivesNoServerWhenTheFirstWaitPasses();
+  TestEveryCommandGivesNoServiceWhenTheFirstWaitPasses();
   TestSetEditsOnceAndPrintsEachRejectedPath();
-  TestSetGivesNoServerWhenTheSecondWaitPasses();
+  TestSetGivesNoServiceWhenTheSecondWaitPasses();
   TestWatchPrintsWatchingThenTheChangesThenTheValues();
   TestWatchThatRunsOutOfTimeExitsWithOne();
   TestAUsageErrorPrintsTheUsageLineAndOpensNothing();
   TestAVersionThatIsNotKnownAsksForNoKeys();
   TestTheRunTakesTheKeysThenOpensThenRunsTheCommand();
-  TestAnOpenThatFailsGivesNoServer();
+  TestAnOpenThatFailsGivesNoService();
   return check_status();
 }

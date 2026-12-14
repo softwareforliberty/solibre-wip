@@ -63,7 +63,7 @@ bool HasKind(const Kind &kind, const Value &value) {
       value.data);
 }
 
-// A value the server sent for a key, which must be of the key's kind. One that
+// A value the service sent for a key, which must be of the key's kind. One that
 // fails the key's other checks is the key's default (R16).
 std::optional<Value> Served(const KeySpec &spec, const Value &value) {
   if (!HasKind(spec.kind, value)) {
@@ -77,8 +77,8 @@ std::optional<Value> Served(const KeySpec &spec, const Value &value) {
 ClientSession::ClientSession(SchemaTree tree, SessionOptions options)
     : tree_(std::move(tree)),
       options_(std::move(options)),
-      server_(Defaults(tree_)),
-      current_(server_) {}
+      service_(Defaults(tree_)),
+      current_(service_) {}
 
 std::vector<std::string> ClientSession::PathsOf(std::vector<KeyId> keys) const {
   std::ranges::sort(keys);
@@ -91,7 +91,7 @@ std::vector<std::string> ClientSession::PathsOf(std::vector<KeyId> keys) const {
 }
 
 void ClientSession::Recompute() {
-  current_ = server_;
+  current_ = service_;
   for (const auto &[key, pending] : pending_) {
     current_[key] = pending.value;
   }
@@ -101,7 +101,7 @@ void ClientSession::Emit(const Values &before) {
   const std::vector<KeyId> changed = Diff(before, current_);
   if (!changed.empty()) {
     changes_.push_back(
-        ChangeEvent{.paths = PathsOf(changed), .values = server_});
+        ChangeEvent{.paths = PathsOf(changed), .values = service_});
   }
 }
 
@@ -328,7 +328,7 @@ bool ClientSession::OnOpened(const Opened &opened, double now_ms) {
     awaiting_.pop_front();
   }
   const Values before = current_;
-  server_ = std::move(served);
+  service_ = std::move(served);
   handle_ = opened.handle;
   open_ready_ = true;
   backoff_.Reset();
@@ -337,7 +337,7 @@ bool ClientSession::OnOpened(const Opened &opened, double now_ms) {
   if (outcome_.state == OpenState::kWaiting) {
     outcome_.state = OpenState::kReady;
   }
-  // What the server hasn't acknowledged goes on, merged (R17).
+  // What the service hasn't acknowledged goes on, merged (R17).
   ScheduleSend(now_ms);
   return true;
 }
@@ -364,8 +364,8 @@ void ClientSession::SettleWrite(
   for (const auto &[key, value] : await.keys) {
     const auto held =
         std::ranges::find(rejected, key, &std::pair<KeyId, Value>::first);
-    // The server holds this write's value, or for a rejected key its own.
-    server_[key] = held != rejected.end() ? held->second : value;
+    // The service holds this write's value, or for a rejected key its own.
+    service_[key] = held != rejected.end() ? held->second : value;
     const auto pending = pending_.find(key);
     if (pending != pending_.end() &&
         pending->second.state == PendingState::kSent &&
@@ -399,14 +399,14 @@ bool ClientSession::OnChanged(const Changed &changed) {
   }
   const Values before = current_;
   for (auto &[key, value] : *held) {
-    server_[key] = std::move(value);
+    service_[key] = std::move(value);
   }
   Recompute();
   Emit(before);
   return true;
 }
 
-bool ClientSession::Received(const ServerMessage &message, double now_ms) {
+bool ClientSession::Received(const ServiceMessage &message, double now_ms) {
   if (stopped_) {
     return true;
   }

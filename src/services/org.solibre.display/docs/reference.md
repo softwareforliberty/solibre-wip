@@ -82,10 +82,10 @@ to the app; `environment` gains `theme`, true on such a connection.
 An app's manifest may say `rights="theme"`, a claim that the core honours only
 for a bundle of the edition (any other value is `invalid rights`); desktop's
 manifest rules otherwise hold. The core keeps the variant, `light` or `dark`, in
-the config server, as the config named `variant` of the app id
+the config service, as the config named `variant` of the app id
 `org.solibre.display`, `/library/settings/editions/<edition>/org.solibre.display/1/variant.kdl`.
 At its start it draws its first frame in the stored variant, waiting at most 1
-second for the config server; a `set-variant` from the app holding the theme right
+second for the config service; a `set-variant` from the app holding the theme right
 switches every worker to the variant at once and stores the new variant, and a hand
 edit of the file switches it too. When the config cannot be opened the core
 prints `display-core: cannot keep the variant: <the library's message>` and keeps

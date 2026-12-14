@@ -1,4 +1,4 @@
-// Covers: display-core R20, R29; config-server R52, R53
+// Covers: display-core R20, R29; config-service R52, R53
 //
 // The event loop: descriptors, SIGTERM through a signalfd and a
 // timer, with every start failure reported.

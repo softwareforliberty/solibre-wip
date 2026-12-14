@@ -58,7 +58,7 @@ developer through `make run` and `make smoke-test`.
 ## Definitions
 
 - **gui.md, display-core, scene-workers, seat-helper-split, gui-toolchain,
-  filesystem-hierarchy, process-identities, console-shell, config-server,
+  filesystem-hierarchy, process-identities, console-shell, config-service,
   toolkit-demo:** as toolkit-demo defines them; "toolkit-demo R57" is its
   R57.
 - **Core, worker, test client, process helper, app socket, app connection,
@@ -548,7 +548,7 @@ developer through `make run` and `make smoke-test`.
   `explanation.md`, as [Component docs](#component-docs) says; the
   toolkit's, the demo's and the display bundle's pages cover this task's
   changes; and `docs/README.md` links the new pages and this spec's folder,
-  as config-server R78 says.
+  as config-service R78 says.
 - **R65:** The toolkit's `Doxyfile` covers its new public headers by
   toolkit-demo R76's rules.
 - **R66:** gui.md's other sections hold: no Wayland or X11 path, no
@@ -1237,4 +1237,4 @@ None.
 | 2026-12-12 | Edition layout | A `Now: system-settings R21` line: the edition holds System Settings' bundle, its tile the dock's second | system-settings R21, R27 (build batch 5). |
 | 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `desktop scale 2` has four tiles, System Settings' second, and the smoke test starts, drags and quits System Settings | system-settings R29, R30, R27 (build batch 6). |
-| 2026-12-13 | Scope, R31, R52, R63, R64 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, R31, R52, R63, R64 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

@@ -464,7 +464,7 @@ class Core {
     Apply(pump_.AfterInput(Now()));
   }
 
-  // The config server's work: a change of the stored variant from elsewhere
+  // The config service's work: a change of the stored variant from elsewhere
   // switches the model to it (system-settings R6), and a write that was due
   // is sent (R5).
   void OnStoredVariant() {

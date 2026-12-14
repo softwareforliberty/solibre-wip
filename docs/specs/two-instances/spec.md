@@ -514,7 +514,7 @@ migrated.
   - gate-speed R13's three shards of `smoke_test.bats` by R49's six;
     test-scaffolding R17's Mull run over every C test program, when
     R47's `MUTATION_PROGRAMS` is set; the 60-second runs of the fuzz
-    harnesses that config-server Q2, scene-workers and seat-helper-split
+    harnesses that config-service Q2, scene-workers and seat-helper-split
     ask for, when R48's `FUZZ_TIME` is set (unset, they hold).
   - dev-image-scan R5's container of the base image by R45, and with it
     R5's `<current>` (now the newer of the arm64 and amd64 archives'), its
@@ -823,3 +823,4 @@ None.
 | 2026-12-13 | R5, R19, R25, R43, R38, R49, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R25, R26, R28, R29 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
 | 2026-12-13 | R36 | Gains `Now: smoke-speed R4.` (one long-lived compare step, the image comparer) | smoke-speed smoke-speed R15. |
+| 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |

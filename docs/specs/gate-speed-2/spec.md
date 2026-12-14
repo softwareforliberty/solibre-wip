@@ -25,7 +25,7 @@ the vibes commit hook and by running the gate by hand.
   `docs/specs/gate-speed-2/measurements.md`.
 - The `Now:` lines and change log rows R19 gives the specs
   `gate-speed`, `test-scaffolding`, `parallel-checkouts` and
-  `config-server`, under `docs/specs/`.
+  `config-service`, under `docs/specs/`.
 
 **Out of scope:**
 
@@ -256,7 +256,7 @@ as approved, for that task to start from.
   candidate, every requirement of another spec that names that candidate
   gains `Now: gate-speed-2 R7.`: today test-scaffolding R12 and
   parallel-checkouts R6 name `check_lines.bats`, and none names the other
-  candidates. config-server R77, which says the gate builds the API pages
+  candidates. config-service R77, which says the gate builds the API pages
   "when a commit changes" a header or `Doxyfile`, gains
   `Now: gate-speed-2 R6.`. Each of those specs gains a change log row
   naming this spec's requirement; gate-speed's, which has no change log,
@@ -341,9 +341,9 @@ None.
 | 2026-11-30 | Q11 | Removed. | Answered by research/regex-validity.md. |
 | 2026-11-30 | Header filter, Plain filter, R18 | The header filter is the printed value with YAML's quoting undone; control characters aren't ordinary characters, so a filter holding one falls under R14; R18 prints the unquoted filter. | spec-2 spec-reviewer 1: `--dump-config` prints `it's` as `'it''s'`, and grep splits patterns on a newline. |
 | 2026-11-30 | Q3 | Names R12's first acceptance case, adding `desktop`. | spec-2 spec-reviewer 2: R12 has two acceptance changes. |
-| 2026-11-30 | R19, Scope | `Now: gate-speed-2 R7.` goes on every requirement naming a candidate R7 moves tests out of, parallel-checkouts R6 included; config-server R77 gains `Now: gate-speed-2 R6.`. | spec-2 spec-reviewer 3. |
+| 2026-11-30 | R19, Scope | `Now: gate-speed-2 R7.` goes on every requirement naming a candidate R7 moves tests out of, parallel-checkouts R6 included; config-service R77 gains `Now: gate-speed-2 R6.`. | spec-2 spec-reviewer 3. |
 | 2026-12-05 | R2 | R2's container for each static bats job is, by two-instances R5 and R19, a step as a commit run's are. | two-instances R43. |
 | 2026-12-10 | R4, R9, R10, R11, R15 | R4, R9, R10 and R11 gain `Now: gate-speed-3 R1.` (heavy bats files run only in a full run); the deferred R15 gains `Now: gate-speed-3 R16.` | gate-speed-3 R26. |
 | 2026-12-13 | R1, R2, R3, R4, R5, R7, R8, R9, R10, R11, R16, R19, Q2 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R12, R15, R17 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
-| 2026-12-13 | R12 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | R12 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

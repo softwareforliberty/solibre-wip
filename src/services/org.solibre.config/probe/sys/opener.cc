@@ -135,7 +135,7 @@ class LibraryProbe final : public ProbeConfig {
   std::vector<std::string> changed_;
 };
 
-// Opens a version's config at `socket_path`, or at the server's own when it
+// Opens a version's config at `socket_path`, or at the service's own when it
 // is empty, and wraps it.
 template <class T>
 std::unique_ptr<ProbeConfig> OpenProbe(std::expected<Schema<T>, Error> schema,

@@ -48,24 +48,24 @@
 #define RUNTIME_DIR \
 	SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_CONFIG_BUNDLE
 
-/* R54's two gives, desktop R3's folders, and the start of the config server: R55's folder, then
+/* R54's two gives, desktop R3's folders, and the start of the config service: R55's folder, then
  * the program, whose one argument is the edition id (R49). */
 #define GIVES                                          \
 	"give " EDITION_ROOT " uid=104 gid=104 0755\n" \
 	"give " SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE  \
 	" uid=104 gid=104 0755\n" USER_FOLDERS
-#define CONFIG_START                                                   \
-	"make-folder " RUNTIME_DIR " uid=104 gid=104 0755\n"           \
-	"spawn " KMSG " " CONFIG_DIR "/" SOLIBRE_CONFIG_SERVER_COMMAND \
-	" " SOLIBRE_CONFIG_SERVER_COMMAND                              \
+#define CONFIG_START                                                    \
+	"make-folder " RUNTIME_DIR " uid=104 gid=104 0755\n"            \
+	"spawn " KMSG " " CONFIG_DIR "/" SOLIBRE_CONFIG_SERVICE_COMMAND \
+	" " SOLIBRE_CONFIG_SERVICE_COMMAND                              \
 	" edition-test |  / 022 uid=104 gid=104 service\n"
 
-/* What a start does first: R59's call, R54's gives, then the config server,
+/* What a start does first: R59's call, R54's gives, then the config service,
  * the device helper, the process helper and the core (seat-helper-split
  * R22). */
 #define DISPLAY_UP "disable-cad\n" GIVES CONFIG_START DEVICE PROCESS CORE
 
-/* The pids of the config server and the display's processes, which start
+/* The pids of the config service and the display's processes, which start
  * first, and the shell's. */
 #define DEVICE_PID (FAKE_FIRST_PID + 1)
 #define PROCESS_PID (FAKE_FIRST_PID + 2)
@@ -243,7 +243,7 @@ static void gives_up_a_console_whose_device_cannot_be_named(void)
 			     "File name too long\n");
 	CHECK_STR(fake.message, NO_SHELL);
 	CHECK(fake.spawns ==
-	      4); /* the config server, the two helpers and the core */
+	      4); /* the config service, the two helpers and the core */
 }
 
 /* R30 and R34: the boot failure, and nothing waited for or reaped after. */

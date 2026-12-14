@@ -22,7 +22,7 @@ namespace solibre::config::probe {
 
 namespace {
 
-// How long a command waits for the server to hold what it holds (R60).
+// How long a command waits for the service to hold what it holds (R60).
 constexpr double kSyncWaitMs = 5000;
 constexpr double kMillisecondsPerSecond = 1000;
 
@@ -30,7 +30,7 @@ constexpr double kMillisecondsPerSecond = 1000;
 constexpr int kMostWatchSeconds = 86400;
 constexpr int kDecimalBase = 10;
 
-constexpr std::string_view kNoServer = "config-probe: no server";
+constexpr std::string_view kNoService = "config-probe: no service";
 
 // Whole seconds as decimal digits, within a day.
 std::optional<int> SecondsOf(std::string_view text) {
@@ -127,8 +127,8 @@ int RunSet(const Command &command, ProbeConfig &config, Output &output) {
     output.Line("rejected " + path);
   }
   if (!config.WaitSynced(kSyncWaitMs)) {
-    output.Line(std::string(kNoServer));
-    return kExitNoServer;
+    output.Line(std::string(kNoService));
+    return kExitNoService;
   }
   return kExitOk;
 }
@@ -193,8 +193,8 @@ std::optional<Command> ParseCommand(std::span<const std::string_view> args,
 int RunCommand(const Command &command, const std::vector<KeySpec> &keys,
                ProbeConfig &config, Output &output) {
   if (!config.WaitSynced(kSyncWaitMs)) {
-    output.Line(std::string(kNoServer));
-    return kExitNoServer;
+    output.Line(std::string(kNoService));
+    return kExitNoService;
   }
   switch (command.kind) {
     case Command::Kind::kShow:
@@ -221,8 +221,8 @@ int RunProbe(std::span<const std::string_view> args, ProbeOpener &opener,
   }
   const std::unique_ptr<ProbeConfig> config = opener.Open(*version);
   if (config == nullptr) {
-    output.Line(std::string(kNoServer));
-    return kExitNoServer;
+    output.Line(std::string(kNoService));
+    return kExitNoService;
   }
   return RunCommand(*command, keys, *config, output);
 }

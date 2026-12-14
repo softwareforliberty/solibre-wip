@@ -28,5 +28,5 @@ the state of the system. Started from the dock it has the right, from its manife
 
 ## Change the look by hand
 
-The choice is kept in the config server as the `variant` of the display, `light` or
+The choice is kept in the config service as the `variant` of the display, `light` or
 `dark`. A hand edit of its file switches the screen at once, and the switch follows.

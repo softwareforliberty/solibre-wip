@@ -1,4 +1,4 @@
-// Covers: config-server R1, R4, R38
+// Covers: config-service R1, R4, R38
 //
 // The untyped schema and its checks: each of the Schema rules, in order, the
 // message that names the key path and the rule, R38's comparison, the lookup of

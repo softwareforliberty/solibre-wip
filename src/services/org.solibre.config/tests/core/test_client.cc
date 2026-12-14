@@ -1,5 +1,5 @@
-// Covers: config-server R5, R7, R8, R9, R10, R12, R13, R15, R16,
-// Covers: config-server R17, R18, R39, R74, R75
+// Covers: config-service R5, R7, R8, R9, R10, R12, R13, R15, R16,
+// Covers: config-service R17, R18, R39, R74, R75
 //
 // The library's session over scripted messages and times: the edits it
 // applies, merges and sends, what Synced means, and the pending edits that
@@ -40,7 +40,7 @@ using solibre::config::Open;
 using solibre::config::Opened;
 using solibre::config::SchemaTree;
 using solibre::config::Scope;
-using solibre::config::ServerMessage;
+using solibre::config::ServiceMessage;
 using solibre::config::SessionOptions;
 using solibre::config::Value;
 using solibre::config::Welcome;
@@ -101,15 +101,15 @@ class Rig {
   ClientSession &Session() { return session_; }
 
   // Connects, and takes hello, welcome, open and opened, with the values the
-  // server holds.
+  // service holds.
   void Open(double now, std::int64_t a = 1, std::int64_t b = 2) {
     session_.Connected(now);
     Expect(session_.TakeSends().size() == 1, "hello");
-    Expect(session_.Received(ServerMessage(Welcome{1}), now), "welcome");
+    Expect(session_.Received(ServiceMessage(Welcome{1}), now), "welcome");
     Expect(session_.TakeSends().size() == 1, "open");
     const std::vector<Value> values = {Value::Int(a), Value::Int(b),
                                        Value::Bool(false), Value::String("")};
-    Expect(session_.Received(ServerMessage(Opened{kHandle, values}), now),
+    Expect(session_.Received(ServiceMessage(Opened{kHandle, values}), now),
            "opened");
   }
 
@@ -128,17 +128,17 @@ class Rig {
     ExpectWrite({Pair("a", Value::Int(9))});
   }
 
-  // The server tells of changes made elsewhere.
+  // The service tells of changes made elsewhere.
   void ChangedElsewhere(std::vector<KeyValue> keys, double now) {
-    Expect(session_.Received(ServerMessage(Changed{kHandle, std::move(keys)}),
+    Expect(session_.Received(ServiceMessage(Changed{kHandle, std::move(keys)}),
                              now),
            "changed");
   }
 
-  // The server answers the oldest write, rejecting the given keys.
+  // The service answers the oldest write, rejecting the given keys.
   void Answer(double now, std::vector<KeyValue> rejected = {}) {
     Expect(session_.Received(
-               ServerMessage(Written{kHandle, std::move(rejected)}), now),
+               ServiceMessage(Written{kHandle, std::move(rejected)}), now),
            "written");
   }
 
@@ -184,7 +184,7 @@ void TestConnectingSaysHelloThenOpensWithTheSchema() {
   rig.Session().Connected(0);
   const Hello hello{.lowest = 1, .highest = 1, .app = "org.solibre.x"};
   CHECK(rig.Session().TakeSends() == std::vector<ClientMessage>{hello});
-  CHECK(rig.Session().Received(ServerMessage(Welcome{1}), 0));
+  CHECK(rig.Session().Received(ServiceMessage(Welcome{1}), 0));
   const Open open{
       .scope = WireScope::kMachine, .name = "settings", .schema = Tree()};
   CHECK(rig.Session().TakeSends() == std::vector<ClientMessage>{open});
@@ -336,7 +336,7 @@ void TestAnEditBeforeTheOpenRepliesIsSentOnceItDoes() {
   rig.ExpectValue(kA, Value::Int(9));
   rig.ExpectNothingSent();
   rig.Open(10);
-  // The edit goes on, over the values the server sent.
+  // The edit goes on, over the values the service sent.
   rig.ExpectValue(kA, Value::Int(9));
   rig.ExpectWrite({Pair("a", Value::Int(9))});
 }
@@ -439,7 +439,7 @@ void TestASentEditMasksAChangeFromElsewhere() {
   rig.ExpectValue(kA, Value::Int(10));
 }
 
-void TestOnceTheWriteIsAnsweredTheEditsValueIsTheServers() {
+void TestOnceTheWriteIsAnsweredTheEditsValueIsTheServices() {
   Rig rig;
   rig.OpenAndSendA();
   rig.ChangedElsewhere({Pair("a", Value::Int(50))}, 110);
@@ -450,7 +450,7 @@ void TestOnceTheWriteIsAnsweredTheEditsValueIsTheServers() {
   rig.ExpectValue(kA, Value::Int(60));
 }
 
-void TestARejectedKeyTakesTheValueTheServerHolds() {
+void TestARejectedKeyTakesTheValueTheServiceHolds() {
   Rig rig;
   rig.Open(0);
   rig.Edit({Set(kA, Value::Int(9)), Set(kB, Value::Int(8))}, 100);
@@ -552,15 +552,15 @@ void ExpectNoEvent(Rig &rig) {
 }
 
 // The session takes the message, or says it doesn't fit.
-bool Takes(Rig &rig, const ServerMessage &message, double now) {
+bool Takes(Rig &rig, const ServiceMessage &message, double now) {
   return rig.Session().Received(message, now);
 }
 
-// Connects and takes the server's welcome, for a test of what follows it.
+// Connects and takes the service's welcome, for a test of what follows it.
 void TakeWelcome(Rig &rig) {
   rig.Session().Connected(0);
   static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 0), "welcome");
+  Expect(Takes(rig, ServiceMessage(Welcome{1}), 0), "welcome");
   static_cast<void>(rig.Session().TakeSends());
 }
 
@@ -587,7 +587,7 @@ void TestTheReconnectWaitsDoubleFrom100MillisecondsUpTo2Seconds() {
   }
 }
 
-void TestAnOpenThatFindsNoServerWaitsTheFirstWaitToo() {
+void TestAnOpenThatFindsNoServiceWaitsTheFirstWaitToo() {
   Rig rig;
   Expect(!rig.Session().WantsConnect(1000), "nothing was lost yet");
   rig.Session().Lost(0);
@@ -603,10 +603,10 @@ void TestAnAnsweredOpenGoesBackToTheFirstWait() {
   rig.ExpectDue(350.0);
   rig.Session().Connected(350);
   static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 350), "welcome");
+  Expect(Takes(rig, ServiceMessage(Welcome{1}), 350), "welcome");
   static_cast<void>(rig.Session().TakeSends());
   Expect(Takes(rig,
-               ServerMessage(
+               ServiceMessage(
                    Opened{kHandle, Opened4(Value::Int(1), Value::Int(2))}),
                350),
          "opened");
@@ -636,7 +636,7 @@ void TestAnEditWhileLostIsKeptAndSentOnReconnect() {
   rig.ExpectWrite({Pair("b", Value::Int(7))});
 }
 
-void TestEditsTheServerNeverAnsweredAreSentAgainMerged() {
+void TestEditsTheServiceNeverAnsweredAreSentAgainMerged() {
   Rig rig;
   rig.OpenAndSendA();
   rig.Edit({Set(kB, Value::Int(8))}, 110);
@@ -656,7 +656,7 @@ void TestUnsavedEditsAreNotSentOnReconnectButStayInGet() {
   rig.ExpectValue(kB, Value::Int(6));
 }
 
-void TestOnReconnectTheServersNewValuesGiveOneEventForTheKeysThatChanged() {
+void TestOnReconnectTheServicesNewValuesGiveOneEventForTheKeysThatChanged() {
   Rig rig;
   rig.Open(0);
   ExpectNoEvent(rig);
@@ -665,7 +665,7 @@ void TestOnReconnectTheServersNewValuesGiveOneEventForTheKeysThatChanged() {
   ExpectOneEvent(rig, Paths{"b"});
 }
 
-void TestTheFirstValuesFromTheServerAreAnEventWhenTheyDifferFromTheDefaults() {
+void TestTheFirstValuesFromTheServiceAreAnEventWhenTheyDifferFromTheDefaults() {
   Rig rig;
   rig.Open(0, 5, 2);
   ExpectOneEvent(rig, Paths{"a"});
@@ -702,7 +702,7 @@ void TestAChangeToAKeyWithAnEditMakesNoEvent() {
   ExpectNoEvent(rig);
 }
 
-void TestAKeyTheServerRejectedIsAnEvent() {
+void TestAKeyTheServiceRejectedIsAnEvent() {
   Rig rig;
   rig.OpenAndSendA();
   rig.Answer(110, {Pair("a", Value::Int(4))});
@@ -758,7 +758,7 @@ void TestAnOpenedWithTheWrongNumberOfValuesDoesNotFit() {
   Rig rig;
   TakeWelcome(rig);
   const bool took = Takes(
-      rig, ServerMessage(Opened{kHandle, {Value::Int(1), Value::Int(2)}}), 0);
+      rig, ServiceMessage(Opened{kHandle, {Value::Int(1), Value::Int(2)}}), 0);
   CHECK(!took);
   rig.ExpectSynced(false);
   ExpectNoEvent(rig);
@@ -768,19 +768,20 @@ void TestAnOpenedValueOfAnotherKindDoesNotFit() {
   Rig rig;
   TakeWelcome(rig);
   CHECK(!Takes(
-      rig, ServerMessage(Opened{kHandle, Opened4(WrongKind(), Value::Int(2))}),
+      rig, ServiceMessage(Opened{kHandle, Opened4(WrongKind(), Value::Int(2))}),
       0));
 }
 
 void TestAChangedValueOfAnotherKindOrOfAKeyTheSchemaLacksDoesNotFit() {
   Rig rig;
   rig.Open(0);
-  CHECK(!Takes(rig, ServerMessage(Changed{kHandle, {Pair("a", WrongKind())}}),
+  CHECK(!Takes(rig, ServiceMessage(Changed{kHandle, {Pair("a", WrongKind())}}),
                10));
-  CHECK(!Takes(
-      rig, ServerMessage(Changed{kHandle, {Pair("nope", Value::Int(1))}}), 10));
   CHECK(!Takes(rig,
-               ServerMessage(Changed{kHandle, {Pair("g", Value::Bool(true))}}),
+               ServiceMessage(Changed{kHandle, {Pair("nope", Value::Int(1))}}),
+               10));
+  CHECK(!Takes(rig,
+               ServiceMessage(Changed{kHandle, {Pair("g", Value::Bool(true))}}),
                10));
   rig.ExpectValue(kA, Value::Int(1));
   ExpectNoEvent(rig);
@@ -791,7 +792,7 @@ void TestAMisfitChangedAppliesNoneOfItsKeys() {
   rig.Open(0);
   CHECK(!Takes(
       rig,
-      ServerMessage(Changed{
+      ServiceMessage(Changed{
           kHandle, {Pair("a", Value::Int(8)), Pair("nope", Value::Int(1))}}),
       10));
   rig.ExpectValue(kA, Value::Int(1));
@@ -801,9 +802,9 @@ void TestAWrittenNamingAKeyTheSchemaLacksDoesNotFit() {
   Rig rig;
   rig.OpenAndSendA();
   CHECK(!Takes(rig,
-               ServerMessage(Written{kHandle, {Pair("nope", Value::Int(1))}}),
+               ServiceMessage(Written{kHandle, {Pair("nope", Value::Int(1))}}),
                110));
-  CHECK(!Takes(rig, ServerMessage(Written{kHandle, {Pair("a", WrongKind())}}),
+  CHECK(!Takes(rig, ServiceMessage(Written{kHandle, {Pair("a", WrongKind())}}),
                110));
 }
 
@@ -813,21 +814,22 @@ void TestAValueOfTheRightKindThatFailsTheChecksIsHeldAsTheDefault() {
   // 101 is an int, past a's range of 0 to 100.
   CHECK(Takes(
       rig,
-      ServerMessage(Opened{kHandle, Opened4(Value::Int(101), Value::Int(7))}),
+      ServiceMessage(Opened{kHandle, Opened4(Value::Int(101), Value::Int(7))}),
       0));
   rig.ExpectValue(kA, Value::Int(1));
   rig.ExpectValue(kB, Value::Int(7));
   rig.ExpectSynced(true);
-  CHECK(Takes(rig, ServerMessage(Changed{kHandle, {Pair("b", Value::Int(-1))}}),
-              10));
+  CHECK(Takes(
+      rig, ServiceMessage(Changed{kHandle, {Pair("b", Value::Int(-1))}}), 10));
   rig.ExpectValue(kB, Value::Int(2));
 }
 
 void TestAFailingValueInAWrittenIsHeldAsTheDefaultToo() {
   Rig rig;
   rig.OpenAndSendA();
-  CHECK(Takes(
-      rig, ServerMessage(Written{kHandle, {Pair("a", Value::Int(500))}}), 110));
+  CHECK(Takes(rig,
+              ServiceMessage(Written{kHandle, {Pair("a", Value::Int(500))}}),
+              110));
   rig.ExpectValue(kA, Value::Int(1));
 }
 
@@ -841,7 +843,7 @@ void AtOpen(Rig &rig) { TakeWelcome(rig); }
 void ExpectOpenFailsWith(WireRefusal wire, Refusal named) {
   Rig rig;
   AtOpen(rig);
-  Expect(Takes(rig, ServerMessage(RefusedWith(wire)), 0), "refused");
+  Expect(Takes(rig, ServiceMessage(RefusedWith(wire)), 0), "refused");
   const solibre::config::OpenResult outcome = rig.Session().OpenOutcome();
   Expect(outcome.state == OpenState::kFailed, "the open failed");
   Expect(outcome.error.refusal == named, "with the refusal named");
@@ -860,7 +862,7 @@ void TestARefusedHelloOpenWaitsForFailsTheOpenToo() {
   Rig rig;
   rig.Session().Connected(0);
   static_cast<void>(rig.Session().TakeSends());
-  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kNotPermitted)), 0));
+  CHECK(Takes(rig, ServiceMessage(RefusedWith(WireRefusal::kNotPermitted)), 0));
   CHECK(rig.Session().OpenOutcome().state == OpenState::kFailed);
   CHECK(rig.Session().OpenOutcome().error.refusal == Refusal::kNotPermitted);
 }
@@ -871,7 +873,7 @@ void TestTheOpenIsWaitingUntilTheValuesArriveThenReady() {
   AtOpen(rig);
   CHECK(rig.Session().OpenOutcome().state == OpenState::kWaiting);
   Expect(Takes(rig,
-               ServerMessage(
+               ServiceMessage(
                    Opened{kHandle, Opened4(Value::Int(1), Value::Int(2))}),
                0),
          "opened");
@@ -882,7 +884,7 @@ void TestALateRefusalOfOpenPrintsTheLineOnceAndStops() {
   Rig rig;
   AtOpen(rig);
   rig.Session().OpenReturned();
-  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 0));
+  CHECK(Takes(rig, ServiceMessage(RefusedWith(WireRefusal::kLimit)), 0));
   CHECK(rig.Session().Stopped());
   CHECK(rig.Session().TakeStopLine() ==
         std::optional<std::string>("config: org.solibre.x settings: refused: "
@@ -899,10 +901,10 @@ void TestARefusalOnAReconnectStops() {
   rig.Session().Lost(10);
   rig.Session().Connected(110);
   static_cast<void>(rig.Session().TakeSends());
-  Expect(Takes(rig, ServerMessage(Welcome{1}), 110), "welcome");
+  Expect(Takes(rig, ServiceMessage(Welcome{1}), 110), "welcome");
   static_cast<void>(rig.Session().TakeSends());
-  CHECK(
-      Takes(rig, ServerMessage(RefusedWith(WireRefusal::kInvalidSchema)), 110));
+  CHECK(Takes(rig, ServiceMessage(RefusedWith(WireRefusal::kInvalidSchema)),
+              110));
   CHECK(rig.Session().Stopped());
   CHECK(rig.Session().TakeStopLine() ==
         std::optional<std::string>("config: org.solibre.x settings: refused: "
@@ -912,7 +914,7 @@ void TestARefusalOnAReconnectStops() {
 void TestAWriteRefusalStops() {
   Rig rig;
   rig.OpenAndSendA(true);
-  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 110));
+  CHECK(Takes(rig, ServiceMessage(RefusedWith(WireRefusal::kLimit)), 110));
   CHECK(rig.Session().Stopped());
   CHECK(rig.Session().TakeStopLine() ==
         std::optional<std::string>("config: org.solibre.x settings: refused: "
@@ -923,8 +925,8 @@ void TestUnsupportedVersionStopsWhileOpenIsWaitingToo() {
   Rig rig;
   rig.Session().Connected(0);
   static_cast<void>(rig.Session().TakeSends());
-  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kUnsupportedVersion)),
-              0));
+  CHECK(Takes(
+      rig, ServiceMessage(RefusedWith(WireRefusal::kUnsupportedVersion)), 0));
   CHECK(rig.Session().Stopped());
   CHECK(rig.Session().TakeStopLine() ==
         std::optional<std::string>("config: org.solibre.x settings: refused: "
@@ -936,7 +938,7 @@ void TestUnsupportedVersionStopsWhileOpenIsWaitingToo() {
 void TestAStoppedSessionSendsNothingAndGetsNoEventsButKeepsEditing() {
   Rig rig;
   rig.OpenAndSendA(true);
-  CHECK(Takes(rig, ServerMessage(RefusedWith(WireRefusal::kLimit)), 110));
+  CHECK(Takes(rig, ServiceMessage(RefusedWith(WireRefusal::kLimit)), 110));
   rig.ExpectNothingSent();
   rig.ExpectSynced(false);
   CHECK(rig.Edit({Set(kB, Value::Int(8))}, 200).empty());
@@ -944,7 +946,7 @@ void TestAStoppedSessionSendsNothingAndGetsNoEventsButKeepsEditing() {
   rig.Session().Tick(300);
   rig.Session().Save(310);
   rig.ExpectNothingSent();
-  CHECK(Takes(rig, ServerMessage(Changed{kHandle, {Pair("a", Value::Int(3))}}),
+  CHECK(Takes(rig, ServiceMessage(Changed{kHandle, {Pair("a", Value::Int(3))}}),
               320));
   rig.ExpectValue(kA, Value::Int(9));
   ExpectNoEvent(rig);
@@ -982,8 +984,8 @@ int main() {
   TestWritesAreAnsweredInOrder();
   TestAChangeFromElsewhereToAKeyWithAnUnsavedOrMergedEditDoesNotChangeGet();
   TestASentEditMasksAChangeFromElsewhere();
-  TestOnceTheWriteIsAnsweredTheEditsValueIsTheServers();
-  TestARejectedKeyTakesTheValueTheServerHolds();
+  TestOnceTheWriteIsAnsweredTheEditsValueIsTheServices();
+  TestARejectedKeyTakesTheValueTheServiceHolds();
   TestANewerEditSurvivesTheAnswerToAnOlderWriteOfTheSameKey();
   TestARejectionOfAnOlderWriteDoesNotUndoANewerEdit();
   TestSaveOverwritesAChangeMadeElsewhereToAnUnsavedKey();
@@ -991,19 +993,19 @@ int main() {
   TestClosingDiscardsUnsavedEditsAndSendsOnlyTheClose();
   TestClosingAnUnconnectedSessionSendsNothing();
   TestTheReconnectWaitsDoubleFrom100MillisecondsUpTo2Seconds();
-  TestAnOpenThatFindsNoServerWaitsTheFirstWaitToo();
+  TestAnOpenThatFindsNoServiceWaitsTheFirstWaitToo();
   TestAnAnsweredOpenGoesBackToTheFirstWait();
   TestALostConnectionIsNotSyncedAndSendsNothing();
   TestAnEditWhileLostIsKeptAndSentOnReconnect();
-  TestEditsTheServerNeverAnsweredAreSentAgainMerged();
+  TestEditsTheServiceNeverAnsweredAreSentAgainMerged();
   TestUnsavedEditsAreNotSentOnReconnectButStayInGet();
-  TestOnReconnectTheServersNewValuesGiveOneEventForTheKeysThatChanged();
-  TestTheFirstValuesFromTheServerAreAnEventWhenTheyDifferFromTheDefaults();
+  TestOnReconnectTheServicesNewValuesGiveOneEventForTheKeysThatChanged();
+  TestTheFirstValuesFromTheServiceAreAnEventWhenTheyDifferFromTheDefaults();
   TestOwnEditsMakeNoEvent();
   TestAChangeFromElsewhereIsOneEventInSchemaOrder();
   TestAChangeThatLeavesGetAsItWasMakesNoEvent();
   TestAChangeToAKeyWithAnEditMakesNoEvent();
-  TestAKeyTheServerRejectedIsAnEvent();
+  TestAKeyTheServiceRejectedIsAnEvent();
   TestTwoChangesInOneCallAreTwoEventsEachWithItsOwnValues();
   TestEventsAreTakenOnce();
   TestOverlayLaysThePendingEditsOverAnEventsValues();

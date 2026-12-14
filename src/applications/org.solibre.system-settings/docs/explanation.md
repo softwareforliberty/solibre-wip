@@ -13,7 +13,7 @@ The display core draws the whole screen. When System Settings asks for a variant
 the core sends every window's worker the new variant and draws what it draws
 itself, the background, the decorations and the cursor, in it, so every window
 turns, a stopped app's included. The core then stores the variant in the config
-server, which is why the next start shows it from the first frame.
+service, which is why the next start shows it from the first frame.
 
 ## Why only this app may ask
 

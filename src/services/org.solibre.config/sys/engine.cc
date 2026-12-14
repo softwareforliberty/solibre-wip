@@ -113,7 +113,7 @@ void Engine::DiscardUnread() {
     return;
   }
   // A socket closed with a message still unread resets the connection, and
-  // the server then loses what it hasn't read of ours (R12). Nothing more may
+  // the service then loses what it hasn't read of ours (R12). Nothing more may
   // arrive once reading is shut, and what has is read away.
   static_cast<void>(::shutdown(socket_.Get(), SHUT_RD));
   while (true) {
@@ -139,7 +139,7 @@ bool Engine::MakeDescriptors() {
 void Engine::Connect(double now_ms) {
   auto connected = kit::Connect(path_);
   if (!connected.has_value()) {
-    // No server, or no socket to ask one with: the reconnect is due (R16).
+    // No service, or no socket to ask one with: the reconnect is due (R16).
     session_.Lost(now_ms);
     Arm();
     return;
@@ -204,7 +204,7 @@ void Engine::Flush(double now_ms) {
     out_.pop_front();
   }
   if (Unsent() > kMaxUnsent) {
-    // The server isn't reading: the connection is dropped, and the merged
+    // The service isn't reading: the connection is dropped, and the merged
     // Edits go again on the next one (R16, R17).
     Drop(now_ms);
     return;
@@ -213,7 +213,7 @@ void Engine::Flush(double now_ms) {
 }
 
 bool Engine::Take(const std::vector<std::byte> &bytes, double now_ms) {
-  const auto message = DecodeServer(bytes);
+  const auto message = DecodeService(bytes);
   return message.has_value() && session_.Received(*message, now_ms);
 }
 

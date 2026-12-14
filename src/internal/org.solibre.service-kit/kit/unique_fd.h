@@ -1,5 +1,5 @@
 // An owned file descriptor, closed when it goes out of scope. The one copy
-// for the display, the config server and the config library.
+// for the display, the config service and the config library.
 #ifndef SOLIBRE_SERVICE_KIT_KIT_UNIQUE_FD_H_
 #define SOLIBRE_SERVICE_KIT_KIT_UNIQUE_FD_H_
 

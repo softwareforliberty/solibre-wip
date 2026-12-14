@@ -1,4 +1,4 @@
-// Covers: config-server R1, R4, R19
+// Covers: config-service R1, R4, R19
 //
 // The names a config is addressed by: an app id, a config name and a key
 // name, and the text rule the strings of a config follow.

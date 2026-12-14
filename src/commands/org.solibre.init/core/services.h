@@ -1,6 +1,6 @@
 /*
  * The services supervisor's decisions (display-core R32 to R37,
- * seat-helper-split R22 to R25, config-server R56 and R57): when to start
+ * seat-helper-split R22 to R25, config-service R56 and R57): when to start
  * each service of a table, when a run of quick ends is the failure of a
  * group, what follows one, when to end the leftover processes of the display
  * identities (scene-workers R52 to R54), and how a service that only backs

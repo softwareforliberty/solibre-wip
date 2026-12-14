@@ -608,7 +608,7 @@ class Config {
   using Listener = std::function<void(const T &, const ChangedKeys &)>;
 
   /// Opens the config. It fails only for a name that breaks its rule, and for
-  /// a schema, a permission or a limit the server refuses, or no descriptor
+  /// a schema, a permission or a limit the service refuses, or no descriptor
   /// for the event loop (R4).
   static std::expected<Config, Error> Open(const Options &options,
                                            const Schema<T> &schema) {
@@ -622,7 +622,7 @@ class Config {
   /// The current values, with every bound key valid. Does no I/O.
   [[nodiscard]] const T &Get() const { return value_; }
 
-  /// Whether the server holds what this Config holds (R74).
+  /// Whether the service holds what this Config holds (R74).
   [[nodiscard]] bool Synced() const { return session_.Synced(); }
 
   /// Calls `fn` once on a copy of the values, and applies the keys it changed.

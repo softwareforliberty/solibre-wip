@@ -1,7 +1,7 @@
-// Covers: config-server R25, R26, R29, R58
+// Covers: config-service R25, R26, R29, R58
 //
 // The file's side of the type table: reading each key from its node, the
-// effective values of a `config` node, and the nodes and text the server
+// effective values of a `config` node, and the nodes and text the service
 // writes.
 #include "file/fixup.h"
 

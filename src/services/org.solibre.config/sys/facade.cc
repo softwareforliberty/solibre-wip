@@ -136,8 +136,8 @@ namespace {
 // Room for the socket's path.
 constexpr std::size_t kPathBytes = 256;
 
-// The server's socket (R50, R67), in its bundle's runtime folder. The bundle
-// is the server's own id, the config bundle's.
+// The service's socket (R50, R67), in its bundle's runtime folder. The bundle
+// is the service's own id, the config bundle's.
 std::string DefaultSocketPath() {
   std::array<char, kPathBytes> path{};
   // The format is the generated header's literal; snprintf is variadic.

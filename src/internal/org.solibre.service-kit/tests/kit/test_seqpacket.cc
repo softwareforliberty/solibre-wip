@@ -1,4 +1,4 @@
-// Covers: display-core R3, R6, R7; config-server R42, R45, R46
+// Covers: display-core R3, R6, R7; config-service R42, R45, R46
 //
 // The kit's sockets over real sockets in the test's scratch folder: bound
 // with its mode and group, listening, accepted with the peer's uid, messages

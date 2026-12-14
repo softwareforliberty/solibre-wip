@@ -1,4 +1,4 @@
-// Covers: config-server R1, R2, R3
+// Covers: config-service R1, R2, R3
 //
 // The typed builder over the facade: what a struct's members become in the
 // untyped schema (keys, groups, kinds, constraints, defaults, members and

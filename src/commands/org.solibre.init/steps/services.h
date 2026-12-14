@@ -1,6 +1,6 @@
 /*
  * The services init supervises (display-core R1, R13, R33 to R35;
- * seat-helper-split R22, R23; config-server R56, R57): the device helper, the
+ * seat-helper-split R22, R23; config-service R56, R57): the device helper, the
  * process helper and the display core, from one table. It starts each as a
  * service, ends a group after its failure, ends the leftovers of the display
  * identities and hands tty1 back. It reaches Linux only through sys/.

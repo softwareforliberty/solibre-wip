@@ -4,7 +4,7 @@ You will give an app, `org.solibre.paint`, two settings, read them, change one,
 run the event loop, and then edit the config file by hand and watch your app
 notice. It takes about ten minutes. Every step builds on the last.
 
-You need a booted Solibre system with the config server running, and the
+You need a booted Solibre system with the config service running, and the
 library's header, `config.h`.
 
 ## 1. Declare your settings as a struct
@@ -62,8 +62,8 @@ changes it, and it is always between 1 and 20.
 config->Edit([](PaintSettings &s) { s.brushes = 5; });
 ```
 
-The library applies the change and sends it to the server. If you had set
-`brushes` to 50, the server would have kept the old value, and `Edit` would have
+The library applies the change and sends it to the service. If you had set
+`brushes` to 50, the service would have kept the old value, and `Edit` would have
 returned `brushes` among the keys that kept it.
 
 ## 6. Run the event loop
@@ -100,7 +100,7 @@ config schema=1 {
 
 Change `brushes 5` to `brushes 8` and save. Within a second your app prints
 `brushes: 8`. Now change it to `brushes 99`, which breaks the `Range`. Your app
-keeps serving a valid value, the default, and the server tells you the key
+keeps serving a valid value, the default, and the service tells you the key
 changed.
 
 You have declared a schema, opened a config, read and edited it, and run it in an

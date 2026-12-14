@@ -1,4 +1,4 @@
-// The library's logic over a schema: the server's values, the edits pending
+// The library's logic over a schema: the service's values, the edits pending
 // over them and their merging, reconnecting, the change events, and what
 // `Synced` means (R5, R7 to R10, R13, R15 to R18, R74, R75). It owns no
 // socket and reads no clock: the engine tells it what arrived and what time
@@ -43,7 +43,7 @@ struct KeyChange {
 /// How far Open's wait has got.
 enum class OpenState { kWaiting, kReady, kFailed };
 
-/// What Open waits on (R5): the config's values arrived, or the server refused
+/// What Open waits on (R5): the config's values arrived, or the service refused
 /// it. A session that stopped (R18) is ready: the Config works locally.
 struct OpenResult {
   OpenState state = OpenState::kWaiting;
@@ -51,7 +51,7 @@ struct OpenResult {
 };
 
 /// One change event (R13): the key paths whose value in Get changed, in schema
-/// order, and the server's values the event leaves.
+/// order, and the service's values the event leaves.
 struct ChangeEvent {
   std::vector<std::string> paths;
   Values values;
@@ -72,15 +72,15 @@ class ClientSession {
   /// A socket is connected: the session says `hello`.
   void Connected(double now_ms);
 
-  /// The connection is lost, a connect failed or Open found no server: the
+  /// The connection is lost, a connect failed or Open found no service: the
   /// reconnect is due after its next wait (R16).
   void Lost(double now_ms);
 
-  /// A message from the server. False when it doesn't fit the schema (a value
+  /// A message from the service. False when it doesn't fit the schema (a value
   /// count, a kind or a key path unlike the keys'), when nothing was applied
   /// and the engine takes the connection as lost, with no line (R16). A value
   /// of its key's kind that fails the key's checks is held as the default.
-  [[nodiscard]] bool Received(const ServerMessage &message, double now_ms);
+  [[nodiscard]] bool Received(const ServiceMessage &message, double now_ms);
 
   /// Time has passed: a merged send that is due goes out.
   void Tick(double now_ms);
@@ -101,7 +101,7 @@ class ClientSession {
   /// Unsaved Edits are dropped.
   void Closing(double now_ms);
 
-  /// The values Get serves: the server's with every pending Edit over them
+  /// The values Get serves: the service's with every pending Edit over them
   /// (R17, R75).
   [[nodiscard]] const Values &Current() const { return current_; }
 
@@ -121,7 +121,7 @@ class ClientSession {
   /// Whether the engine should connect now (R16).
   [[nodiscard]] bool WantsConnect(double now_ms) const;
 
-  /// R74: holds the values the server sent on this connection and has
+  /// R74: holds the values the service sent on this connection and has
   /// answered every write sent, with no merged send due.
   [[nodiscard]] bool Synced() const;
 
@@ -137,7 +137,7 @@ class ClientSession {
  private:
   enum class PendingState { kUnsaved, kMerged, kSent };
 
-  /// An Edit the server hasn't answered. A sent one remembers its write's
+  /// An Edit the service hasn't answered. A sent one remembers its write's
   /// place in order, so the answer to an older write leaves a newer Edit.
   struct Pending {
     Value value;
@@ -162,11 +162,11 @@ class ClientSession {
   void OnRefused(WireRefusal refusal);
   bool OnOpened(const Opened &opened, double now_ms);
   bool OnWritten(const Written &written);
-  /// The keys and values of entries the server sent, each as `Served` has it;
+  /// The keys and values of entries the service sent, each as `Served` has it;
   /// none when an entry names no key or is of the wrong kind.
   [[nodiscard]] std::optional<std::vector<std::pair<KeyId, Value>>> ServedPairs(
       const std::vector<KeyValue> &entries) const;
-  /// Settles the keys of a write the server answered.
+  /// Settles the keys of a write the service answered.
   void SettleWrite(const Await &await,
                    const std::vector<std::pair<KeyId, Value>> &rejected);
   /// Whether the values with `applied` on them stay within R8's limit.
@@ -178,7 +178,7 @@ class ClientSession {
 
   SchemaTree tree_;
   SessionOptions options_;
-  Values server_;
+  Values service_;
   Values current_;
   std::map<KeyId, Pending> pending_;
   std::deque<Await> awaiting_;

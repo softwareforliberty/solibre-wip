@@ -1,5 +1,5 @@
 // The config library's vocabulary: what the public header re-exports and the
-// untyped engine, the protocol and the server share. Pure; no system call.
+// untyped engine, the protocol and the service share. Pure; no system call.
 #ifndef SOLIBRE_CONFIG_CORE_TYPES_H_
 #define SOLIBRE_CONFIG_CORE_TYPES_H_
 
@@ -21,10 +21,10 @@ inline constexpr std::size_t kValuesLimit = std::size_t{32} * 1024;
 /// Where a config lives.
 enum class Scope { kEdition, kMachine };
 
-/// Why the server, or the library, refused.
+/// Why the service, or the library, refused.
 enum class Refusal { kInvalidName, kInvalidSchema, kNotPermitted, kLimit };
 
-/// A refusal of the server, or of the schema or name the app gave.
+/// A refusal of the service, or of the schema or name the app gave.
 struct Error {
   /// Which rule or limit refused.
   Refusal refusal = Refusal::kInvalidName;

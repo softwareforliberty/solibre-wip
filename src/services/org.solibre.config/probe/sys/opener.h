@@ -14,7 +14,7 @@ namespace solibre::config::probe {
 
 /// `ProbeOpener` over the library: each version's keys come from its schema,
 /// and its config is opened as an app opens one. A socket path other than the
-/// server's own is for the tests.
+/// service's own is for the tests.
 class LibraryOpener final : public ProbeOpener {
  public:
   LibraryOpener() = default;
@@ -25,7 +25,7 @@ class LibraryOpener final : public ProbeOpener {
   std::unique_ptr<ProbeConfig> Open(int version) override;
 
  private:
-  /// The socket to connect to, or empty for the server's own.
+  /// The socket to connect to, or empty for the service's own.
   std::string socket_path_;
 };
 

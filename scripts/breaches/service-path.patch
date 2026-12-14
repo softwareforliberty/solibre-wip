@@ -1,0 +1,10 @@
+Rule: no tracked path outside vendor names server or daemon
+Fails with: ==> service naming failed (
+Reads: scripts/check-lines.sh
+diff --git a/docs/breach-server-path.txt b/docs/breach-server-path.txt
+new file mode 100644
+index 00000000..99f51994
+--- /dev/null
++++ b/docs/breach-server-path.txt
+@@ -0,0 +1 @@
++A breach: a path that names a server.

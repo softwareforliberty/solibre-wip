@@ -1,9 +1,9 @@
 // Covers: system-settings R2, R3, R5, R6, R28, R33
 //
-// The stored variant against a scripted config server in a child process,
+// The stored variant against a scripted config service in a child process,
 // reached through the config library's socket-path seam: values in time, late,
-// never, invalid, a missing socket then a server, a refused write and a refused
-// `Open`.
+// never, invalid, a missing socket then a service, a refused write and a
+// refused `Open`.
 #include "sys/stored_variant.h"
 
 #include <fcntl.h>
@@ -43,10 +43,10 @@ namespace {
 
 using solibre::config::ClientMessage;
 using solibre::config::Hello;
-// jscpd:ignore-start (a scripted config server, as the config library's own
+// jscpd:ignore-start (a scripted config service, as the config library's own
 // tests have, and the scripts each case sets up)
 using solibre::config::KeyValue;
-using solibre::config::ServerMessage;
+using solibre::config::ServiceMessage;
 using solibre::config::Value;
 using solibre::config::Values;
 using solibre::config::WireRefusal;
@@ -57,7 +57,7 @@ using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
 namespace kit = solibre::kit;
 
-// ── The scripted server, in a child process ─────────────────────────────────
+// ── The scripted service, in a child process ─────────────────────────────────
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
 // <sys/poll.h>.
@@ -87,10 +87,10 @@ class Peer {
                                : std::nullopt;
   }
 
-  void Send(const ServerMessage &message) {
+  void Send(const ServiceMessage &message) {
     const auto sent =
         kit::Send(fd_.Get(), solibre::config::Encode(message), std::nullopt);
-    Expect(sent.has_value(), "the server sends a message");
+    Expect(sent.has_value(), "the service sends a message");
   }
 
   // Whether the client closes, whatever it sends before.
@@ -120,7 +120,7 @@ std::optional<Peer> AcceptWithin(int listener, int wait_ms) {
   return Peer(std::move(accepted->fd));
 }
 
-// What the server answers an open with.
+// What the service answers an open with.
 struct Answer {
   // The variant's value as the file holds it, `light` or `dark`, or anything.
   std::string variant = "light";
@@ -134,55 +134,55 @@ bool Handshake(Peer &peer, const Answer &answer) {
   if (!hello.has_value() || !std::holds_alternative<Hello>(*hello)) {
     return false;
   }
-  peer.Send(ServerMessage(solibre::config::Welcome{1}));
+  peer.Send(ServiceMessage(solibre::config::Welcome{1}));
   const auto open = peer.Next(3000);
   if (!open.has_value() ||
       !std::holds_alternative<solibre::config::Open>(*open)) {
     return false;
   }
   std::this_thread::sleep_for(std::chrono::milliseconds(answer.delay_ms));
-  peer.Send(ServerMessage(
+  peer.Send(ServiceMessage(
       solibre::config::Opened{1, Values{Value::String(answer.variant)}}));
   return true;
 }
 
 void SendChanged(Peer &peer, const std::string &variant) {
-  peer.Send(ServerMessage(solibre::config::Changed{
+  peer.Send(ServiceMessage(solibre::config::Changed{
       1, {KeyValue{"variant", Value::String(variant)}}}));
 }
 
-// A server that runs `script` on its listener in a child process, whose exit
+// A service that runs `script` on its listener in a child process, whose exit
 // status says whether it found what it expected.
-class ScriptedServer {
+class ScriptedService {
  public:
   using Script = std::function<bool(int listener)>;
 
-  ScriptedServer(const std::string &path, const Script &script)
+  ScriptedService(const std::string &path, const Script &script)
       : listener_(Listening(path)), child_(::fork()) {
     if (child_ == 0) {
       const bool found = script(listener_.Get());
       ::_exit(found && check_status() == 0 ? 0 : 1);
     }
-    Expect(child_ > 0, "the server forks");
+    Expect(child_ > 0, "the service forks");
     // The child holds the listener from here.
     listener_.Reset();
   }
 
-  ~ScriptedServer() {
+  ~ScriptedService() {
     if (child_ > 0) {
       ::kill(child_, SIGKILL);
       ::waitpid(child_, nullptr, 0);
     }
   }
-  ScriptedServer(const ScriptedServer &) = delete;
-  ScriptedServer &operator=(const ScriptedServer &) = delete;
-  ScriptedServer(ScriptedServer &&) = delete;
-  ScriptedServer &operator=(ScriptedServer &&) = delete;
+  ScriptedService(const ScriptedService &) = delete;
+  ScriptedService &operator=(const ScriptedService &) = delete;
+  ScriptedService(ScriptedService &&) = delete;
+  ScriptedService &operator=(ScriptedService &&) = delete;
 
   // Waits for the script to end, and says whether it found what it expected.
   bool Finished() {
     if (child_ > 0) {
-      Expect(::waitpid(child_, &status_, 0) == child_, "the server ends");
+      Expect(::waitpid(child_, &status_, 0) == child_, "the service ends");
       child_ = -1;
     }
     // The wait macros come from headers behind <sys/wait.h>.
@@ -195,7 +195,7 @@ class ScriptedServer {
   static kit::UniqueFd Listening(const std::string &path) {
     auto bound = kit::Bind(path, 0666, std::nullopt);
     Expect(bound.has_value() && kit::Listen(bound->Get()).has_value(),
-           "the server listens");
+           "the service listens");
     return bound.has_value() ? std::move(*bound) : kit::UniqueFd();
   }
 
@@ -207,7 +207,7 @@ class ScriptedServer {
 
 // A script that accepts one client, answers it as `answer` says, and reads it
 // to its close.
-ScriptedServer::Script Serves(const Answer &answer) {
+ScriptedService::Script Serves(const Answer &answer) {
   return [answer](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     return peer.has_value() && Handshake(*peer, answer) && peer->Closed(3000);
@@ -283,7 +283,7 @@ bool DispatchUntil(StoredVariant &stored, int wait_ms,
 // once, and the wait for them returns at once.
 void TestValuesInTimeAreCurrentAtOnce() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), Serves({.variant = "dark"}));
+  ScriptedService service(SocketIn(tree), Serves({.variant = "dark"}));
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     const double start = kit::NowMs();
@@ -292,19 +292,19 @@ void TestValuesInTimeAreCurrentAtOnce() {
     CHECK(stored.Current() == Variant::kDark);
     CHECK(stored.EventFd() >= 0);
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // Covers: system-settings R3, R6: values that come after the wait are the
 // variant when they do, and are heard as a change.
 void TestLateValuesAreHeardAsAChange() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree),
-                        Serves({.variant = "dark", .delay_ms = 1300}));
+  ScriptedService service(SocketIn(tree),
+                          Serves({.variant = "dark", .delay_ms = 1300}));
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
-    // jscpd:ignore-start (a scripted config server, as the config library's own
-    // tests have, and the scripts each case sets up)
+    // jscpd:ignore-start (a scripted config service, as the config library's
+    // own tests have, and the scripts each case sets up)
     stored.AwaitFirst(kit::NowMs() + 100);
     CHECK(stored.Current() == Variant::kLight);
     std::vector<Variant> heard;
@@ -315,16 +315,16 @@ void TestLateValuesAreHeardAsAChange() {
     CHECK(heard == std::vector<Variant>{Variant::kDark});
     CHECK(stored.Current() == Variant::kDark);
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
-// Covers: system-settings R6: a change the server reports after the values,
+// Covers: system-settings R6: a change the service reports after the values,
 // such as a hand edit of the file, is heard once with its variant.
-// jscpd:ignore-start (a scripted config server, as the config library's own
+// jscpd:ignore-start (a scripted config service, as the config library's own
 // tests have, and the scripts each case sets up)
 void TestAChangeFromElsewhereIsHeardOnce() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !Handshake(*peer, {})) {
       return false;
@@ -336,8 +336,8 @@ void TestAChangeFromElsewhereIsHeardOnce() {
   });
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
-    // jscpd:ignore-start (a scripted config server, as the config library's own
-    // tests have, and the scripts each case sets up)
+    // jscpd:ignore-start (a scripted config service, as the config library's
+    // own tests have, and the scripts each case sets up)
     stored.AwaitFirst(kit::NowMs() + 1000);
     CHECK(stored.Current() == Variant::kLight);
     std::vector<Variant> heard;
@@ -350,14 +350,14 @@ void TestAChangeFromElsewhereIsHeardOnce() {
         [] { return false; }));
     CHECK(heard == std::vector<Variant>{Variant::kDark});
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // Covers: system-settings R3: values that never come leave `light` at the
 // deadline.
 void TestValuesThatNeverComeLeaveLightAtTheDeadline() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     // The hello and the open are read and never answered.
     return peer.has_value() && peer->Next(3000).has_value() &&
@@ -371,49 +371,49 @@ void TestValuesThatNeverComeLeaveLightAtTheDeadline() {
     CHECK(waited >= 250);
     CHECK(stored.Current() == Variant::kLight);
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // Covers: system-settings R2: a value that isn't `light` or `dark` is served
 // as `light`.
 void TestAnInvalidValueIsLight() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), Serves({.variant = "blue"}));
+  ScriptedService service(SocketIn(tree), Serves({.variant = "blue"}));
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     stored.AwaitFirst(kit::NowMs() + 1000);
     CHECK(stored.Current() == Variant::kLight);
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // Covers: system-settings R3: with no socket the open returns at once, and the
-// values of a server that comes later are heard as a change.
-void TestAMissingSocketThenAServerIsHeardAsAChange() {
+// values of a service that comes later are heard as a change.
+void TestAMissingSocketThenAServiceIsHeardAsAChange() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  std::optional<ScriptedServer> server;
+  std::optional<ScriptedService> service;
   {
     const double start = kit::NowMs();
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     CHECK(kit::NowMs() - start < 900);
     CHECK(stored.Current() == Variant::kLight);
-    server.emplace(SocketIn(tree), Serves({.variant = "dark"}));
+    service.emplace(SocketIn(tree), Serves({.variant = "dark"}));
     std::vector<Variant> heard;
     CHECK(DispatchUntil(
         stored, 5000, [&heard](Variant variant) { heard.push_back(variant); },
         [&heard] { return !heard.empty(); }));
     CHECK(heard == std::vector<Variant>{Variant::kDark});
   }
-  CHECK(server->Finished());
+  CHECK(service->Finished());
 }
 
 // Covers: system-settings R5: `Store` sends the variant as a write of the key
 // `variant`, and the stored variant is current at once.
-// jscpd:ignore-start (a scripted config server, as the config library's own
+// jscpd:ignore-start (a scripted config service, as the config library's own
 // tests have, and the scripts each case sets up)
 void TestStoreWritesTheKeyAndIsCurrentAtOnce() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !Handshake(*peer, {})) {
       return false;
@@ -442,16 +442,16 @@ void TestStoreWritesTheKeyAndIsCurrentAtOnce() {
     // Its own write is not a change from elsewhere.
     CHECK(heard.empty());
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
-// Covers: system-settings R5: a write the server refuses prints the library's
+// Covers: system-settings R5: a write the service refuses prints the library's
 // line, leaves the variant switched and hears no change after.
-// jscpd:ignore-start (a scripted config server, as the config library's own
+// jscpd:ignore-start (a scripted config service, as the config library's own
 // tests have, and the scripts each case sets up)
 void TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !Handshake(*peer, {})) {
       return false;
@@ -461,7 +461,7 @@ void TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing() {
       return false;
     }
     // jscpd:ignore-end
-    peer->Send(ServerMessage(solibre::config::Refused{WireRefusal::kLimit}));
+    peer->Send(ServiceMessage(solibre::config::Refused{WireRefusal::kLimit}));
     return peer->Closed(3000);
   });
   std::string line;
@@ -479,7 +479,7 @@ void TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing() {
     line = captured.Text();
   }
   CHECK(line == "config: org.solibre.display variant: refused: limit\n");
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // What a stored variant that was refused is: `light` at once, no descriptor,
@@ -501,21 +501,21 @@ void ExpectItKeepsNothing(StoredVariant &stored) {
 // line and leaves a stored variant that is `light` at once, has no
 // descriptor and stores nothing.
 void TestARefusedOpenPrintsR33sLineAndStoresNothing() {
-  // jscpd:ignore-start (a scripted config server, as the config library's own
+  // jscpd:ignore-start (a scripted config service, as the config library's own
   // tests have, and the scripts each case sets up)
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !peer->Next(3000).has_value()) {
       return false;
     }
-    peer->Send(ServerMessage(solibre::config::Welcome{1}));
+    peer->Send(ServiceMessage(solibre::config::Welcome{1}));
     // jscpd:ignore-end
     if (!peer->Next(3000).has_value()) {
       return false;
     }
     peer->Send(
-        ServerMessage(solibre::config::Refused{WireRefusal::kNotPermitted}));
+        ServiceMessage(solibre::config::Refused{WireRefusal::kNotPermitted}));
     // Nothing is stored: the client sends nothing more before it closes.
     return peer->Closed(2000);
   });
@@ -527,7 +527,7 @@ void TestARefusedOpenPrintsR33sLineAndStoresNothing() {
   const std::string line = captured.Text();
   CHECK(line.starts_with("display-core: cannot keep the variant: "));
   CHECK(line.ends_with("\n"));
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 }  // namespace
@@ -539,7 +539,7 @@ int main() {
   TestAChangeFromElsewhereIsHeardOnce();
   TestValuesThatNeverComeLeaveLightAtTheDeadline();
   TestAnInvalidValueIsLight();
-  TestAMissingSocketThenAServerIsHeardAsAChange();
+  TestAMissingSocketThenAServiceIsHeardAsAChange();
   TestStoreWritesTheKeyAndIsCurrentAtOnce();
   TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing();
   TestARefusedOpenPrintsR33sLineAndStoresNothing();

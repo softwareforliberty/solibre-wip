@@ -182,7 +182,7 @@ reads its results, use it. It joins the ideas
   `fuzz-corpus/` among what is neither counted nor trimmed; and its
   `make update-fuzz-seeds` row says "the harnesses' seed corpora" for
   "the fuzzers' seed corpora".
-- **R20:** A change log row in two-instances (R43, R48), config-server
+- **R20:** A change log row in two-instances (R43, R48), config-service
   (Q2), display-core (Q2), scene-workers (Q2), seat-helper-split (Q2),
   toolkit-demo (Q2) and desktop (Q2) says: each harness explored runs at
   least 60 seconds from its seed corpus and its fuzz corpus, and an
@@ -326,4 +326,4 @@ None.
 | 2026-12-05 | R22 | Moved after R17, its id kept | spec-reviewer 3 (round 2) |
 | 2026-12-06 | R15, R16, R17, R18 | A harness that did not build keeps its finds folder; a failure to run make or the store prints `fuzz: <reason>`, no result lines, exit 1; make's and the merges' output goes to stderr as it runs | spec-reviewer 1, 3, 4 (rebuild 1) |
 | 2026-12-13 | R2 | The pass key now covers the harness's sources and pin files in place of its build key, falling back to the build key; see fuzz-explore R1, R4 | fuzz-explore |
-| 2026-12-13 | R2 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | R2 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

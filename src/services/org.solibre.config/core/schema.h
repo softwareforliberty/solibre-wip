@@ -62,7 +62,7 @@ struct MigrationStep {
   bool operator==(const MigrationStep &) const = default;
 };
 
-/// A schema as the library builds it and the server decodes it: its version,
+/// A schema as the library builds it and the service decodes it: its version,
 /// its keys and groups in schema order (preorder, each with its depth), and
 /// its migration steps sorted by `from`.
 struct SchemaTree {

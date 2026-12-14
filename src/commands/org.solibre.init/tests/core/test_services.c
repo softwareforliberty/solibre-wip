@@ -1,4 +1,4 @@
-/* Covers: display-core R32, R33, R35, R36, R37, R46; config-server R56, R57; scene-workers R51, R52, R53, R54 */
+/* Covers: display-core R32, R33, R35, R36, R37, R46; config-service R56, R57; scene-workers R51, R52, R53, R54 */
 /* Covers: seat-helper-split R22, R24, R25 */
 #include "../../../../../tests/support/check.h"
 #include "../../core/services.h"
@@ -554,50 +554,51 @@ static void a_failure_after_a_core_sweep_begins_its_five_seconds_again(void)
 }
 
 /*
- * A table of the config server, which backs off (R56), and the display's two,
+ * A table of the config service, which backs off (R56), and the display's two,
  * which fail their group.
  */
-enum { SERVER, HELPER, SHOW };
-#define SERVER_GROUP 0
+enum { SERVICE, HELPER, SHOW };
+#define SERVICE_GROUP 0
 #define SCREEN_GROUP 1
-#define SERVER_PID 200
+#define SERVICE_PID 200
 
 static const struct service_rule MIXED_RULES[] = {
-	{ SERVER_GROUP, 0, SERVICE_BACKS_OFF, false },
+	{ SERVICE_GROUP, 0, SERVICE_BACKS_OFF, false },
 	{ SCREEN_GROUP, 0, SERVICE_FAILS_GROUP, false },
 	{ SCREEN_GROUP, SERVICE_NEEDS(HELPER), SERVICE_FAILS_GROUP, false },
 };
 
-static void init_server(void)
+static void init_service(void)
 {
 	init(MIXED_RULES, 1);
 }
 
 /*
- * The server runs from @started_ms and ends at @ended_ms. Return: the notes of
+ * The service runs from @started_ms and ends at @ended_ms. Return: the notes of
  * its end.
  */
-static struct service_notes run_server(long long started_ms, long long ended_ms)
+static struct service_notes run_service(long long started_ms,
+					long long ended_ms)
 {
-	services_started(&svc, SERVER, SERVER_PID, started_ms);
-	return services_ended(&svc, SERVER_PID, ended_ms);
+	services_started(&svc, SERVICE, SERVICE_PID, started_ms);
+	return services_ended(&svc, SERVICE_PID, ended_ms);
 }
 
-/* Ends the server quickly, @start_ms after its start and that start's wait
+/* Ends the service quickly, @start_ms after its start and that start's wait
  * later, and gives the wait that follows. */
 static long long wait_after_a_quick_end(long long started_ms)
 {
-	CHECK(run_server(started_ms, started_ms + 50).ours);
+	CHECK(run_service(started_ms, started_ms + 50).ours);
 	CHECK(next(started_ms + 50) == SERVICES_WAIT);
 	return wait_ms + 50;
 }
 
-static void the_server_starts_before_the_display_rows(void)
+static void the_service_starts_before_the_display_rows(void)
 {
 	init(MIXED_RULES, 3);
 	CHECK(next(0) == SERVICES_START);
-	CHECK(which == SERVER);
-	services_started(&svc, SERVER, SERVER_PID, 0);
+	CHECK(which == SERVICE);
+	services_started(&svc, SERVICE, SERVICE_PID, 0);
 	CHECK(next(0) == SERVICES_START);
 	CHECK(which == HELPER);
 }
@@ -608,19 +609,19 @@ static void the_wait_after_quick_ends_doubles_from_1_second_to_60_seconds(void)
 					   16000, 32000, 60000, 60000 };
 	long long now = 0;
 
-	init_server();
+	init_service();
 	for (size_t i = 0; i < sizeof(WAITS) / sizeof(WAITS[0]); i++) {
 		CHECK(wait_after_a_quick_end(now) == WAITS[i]);
 		now += WAITS[i];
 		CHECK(next(now) == SERVICES_START);
-		CHECK(which == SERVER);
+		CHECK(which == SERVICE);
 	}
 }
 
 static void a_restart_waits_from_the_previous_start_not_the_end(void)
 {
-	init_server();
-	CHECK(run_server(5000, 5400).ours);
+	init_service();
+	CHECK(run_service(5000, 5400).ours);
 	CHECK(next(5400) == SERVICES_WAIT);
 	CHECK(wait_ms == 600);
 	CHECK(next(5999) == SERVICES_WAIT);
@@ -629,43 +630,43 @@ static void a_restart_waits_from_the_previous_start_not_the_end(void)
 }
 
 static void
-a_run_of_exactly_10_seconds_is_still_a_quick_end_for_the_server(void)
+a_run_of_exactly_10_seconds_is_still_a_quick_end_for_the_service(void)
 {
-	init_server();
-	CHECK(!run_server(0, 10000).keeps_failing);
-	CHECK(!run_server(11000, 21000).keeps_failing);
-	CHECK(run_server(22000, 32000).keeps_failing);
+	init_service();
+	CHECK(!run_service(0, 10000).keeps_failing);
+	CHECK(!run_service(11000, 21000).keeps_failing);
+	CHECK(run_service(22000, 32000).keeps_failing);
 }
 
 static void a_run_of_more_than_10_seconds_brings_the_wait_back_to_1_second(void)
 {
-	init_server();
-	CHECK(run_server(0, 50).ours);
-	CHECK(run_server(1000, 1050).ours);
-	CHECK(run_server(3000, 3050).ours);
-	CHECK(run_server(7000, 17001).ours);
+	init_service();
+	CHECK(run_service(0, 50).ours);
+	CHECK(run_service(1000, 1050).ours);
+	CHECK(run_service(3000, 3050).ours);
+	CHECK(run_service(7000, 17001).ours);
 	CHECK(next(17001) == SERVICES_START);
-	CHECK(run_server(17001, 17051).ours);
+	CHECK(run_service(17001, 17051).ours);
 	CHECK(next(17051) == SERVICES_WAIT);
 	CHECK(wait_ms == 950);
 }
 
-static void the_third_quick_end_says_the_server_keeps_failing_once(void)
+static void the_third_quick_end_says_the_service_keeps_failing_once(void)
 {
 	struct service_notes notes;
 
-	init_server();
-	notes = run_server(0, 50);
+	init_service();
+	notes = run_service(0, 50);
 	CHECK(!notes.keeps_failing);
-	notes = run_server(1000, 1050);
+	notes = run_service(1000, 1050);
 	CHECK(!notes.keeps_failing);
-	notes = run_server(3000, 3050);
+	notes = run_service(3000, 3050);
 	CHECK(notes.keeps_failing);
 	CHECK(!notes.group_failed);
 	CHECK(!notes.cannot_start);
-	notes = run_server(7000, 7050);
+	notes = run_service(7000, 7050);
 	CHECK(!notes.keeps_failing);
-	notes = run_server(15000, 15050);
+	notes = run_service(15000, 15050);
 	CHECK(!notes.keeps_failing);
 }
 
@@ -673,63 +674,63 @@ static void a_run_of_more_than_10_seconds_lets_it_say_so_again(void)
 {
 	struct service_notes notes;
 
-	init_server();
-	CHECK(!run_server(0, 50).keeps_failing);
-	CHECK(!run_server(1000, 1050).keeps_failing);
-	CHECK(run_server(3000, 3050).keeps_failing);
-	CHECK(!run_server(7000, 18000).keeps_failing);
-	CHECK(!run_server(19000, 19050).keeps_failing);
-	CHECK(!run_server(20000, 20050).keeps_failing);
-	notes = run_server(22000, 22050);
+	init_service();
+	CHECK(!run_service(0, 50).keeps_failing);
+	CHECK(!run_service(1000, 1050).keeps_failing);
+	CHECK(run_service(3000, 3050).keeps_failing);
+	CHECK(!run_service(7000, 18000).keeps_failing);
+	CHECK(!run_service(19000, 19050).keeps_failing);
+	CHECK(!run_service(20000, 20050).keeps_failing);
+	notes = run_service(22000, 22050);
 	CHECK(notes.keeps_failing);
 }
 
 static void a_run_of_exactly_10_seconds_does_not_let_it_say_so_again(void)
 {
-	init_server();
-	CHECK(!run_server(0, 50).keeps_failing);
-	CHECK(!run_server(1000, 1050).keeps_failing);
-	CHECK(run_server(3000, 3050).keeps_failing);
-	CHECK(!run_server(7000, 17000).keeps_failing);
-	CHECK(!run_server(25000, 25050).keeps_failing);
+	init_service();
+	CHECK(!run_service(0, 50).keeps_failing);
+	CHECK(!run_service(1000, 1050).keeps_failing);
+	CHECK(run_service(3000, 3050).keeps_failing);
+	CHECK(!run_service(7000, 17000).keeps_failing);
+	CHECK(!run_service(25000, 25050).keeps_failing);
 }
 
 static void the_first_start_failure_of_a_run_says_it_cannot_start(void)
 {
 	struct service_notes notes;
 
-	init_server();
-	notes = services_start_failed(&svc, SERVER, 0);
+	init_service();
+	notes = services_start_failed(&svc, SERVICE, 0);
 	CHECK(notes.cannot_start);
 	CHECK(!notes.keeps_failing);
 	CHECK(!notes.group_failed);
-	CHECK(notes.row == SERVER);
-	notes = services_start_failed(&svc, SERVER, 1000);
+	CHECK(notes.row == SERVICE);
+	notes = services_start_failed(&svc, SERVICE, 1000);
 	CHECK(!notes.cannot_start);
 	CHECK(!notes.keeps_failing);
 }
 
 static void a_start_failure_counts_as_a_quick_end_and_sets_the_wait(void)
 {
-	init_server();
-	services_start_failed(&svc, SERVER, 5000);
+	init_service();
+	services_start_failed(&svc, SERVICE, 5000);
 	CHECK(next(5000) == SERVICES_WAIT);
 	CHECK(wait_ms == 1000);
-	services_start_failed(&svc, SERVER, 6000);
+	services_start_failed(&svc, SERVICE, 6000);
 	CHECK(next(6000) == SERVICES_WAIT);
 	CHECK(wait_ms == 2000);
 	CHECK(next(8000) == SERVICES_START);
-	CHECK(which == SERVER);
+	CHECK(which == SERVICE);
 }
 
 static void the_third_start_failure_says_it_keeps_failing(void)
 {
 	struct service_notes notes;
 
-	init_server();
-	services_start_failed(&svc, SERVER, 0);
-	services_start_failed(&svc, SERVER, 1000);
-	notes = services_start_failed(&svc, SERVER, 3000);
+	init_service();
+	services_start_failed(&svc, SERVICE, 0);
+	services_start_failed(&svc, SERVICE, 1000);
+	notes = services_start_failed(&svc, SERVICE, 3000);
 	CHECK(notes.keeps_failing);
 	CHECK(!notes.cannot_start);
 }
@@ -737,21 +738,21 @@ static void the_third_start_failure_says_it_keeps_failing(void)
 static void
 a_run_of_more_than_10_seconds_lets_it_say_it_cannot_start_again(void)
 {
-	init_server();
-	CHECK(services_start_failed(&svc, SERVER, 0).cannot_start);
-	services_started(&svc, SERVER, SERVER_PID, 1000);
-	CHECK(ends(SERVER_PID, 11001));
-	CHECK(services_start_failed(&svc, SERVER, 12001).cannot_start);
+	init_service();
+	CHECK(services_start_failed(&svc, SERVICE, 0).cannot_start);
+	services_started(&svc, SERVICE, SERVICE_PID, 1000);
+	CHECK(ends(SERVICE_PID, 11001));
+	CHECK(services_start_failed(&svc, SERVICE, 12001).cannot_start);
 }
 
 static void the_notes_come_together(void)
 {
 	struct service_notes notes;
 
-	init_server();
-	CHECK(run_server(0, 50).ours);
-	CHECK(run_server(1000, 1050).ours);
-	notes = services_start_failed(&svc, SERVER, 3000);
+	init_service();
+	CHECK(run_service(0, 50).ours);
+	CHECK(run_service(1000, 1050).ours);
+	notes = services_start_failed(&svc, SERVICE, 3000);
 	CHECK(notes.cannot_start);
 	CHECK(notes.keeps_failing);
 	CHECK(!notes.group_failed);
@@ -769,25 +770,26 @@ static void a_start_failure_of_a_display_row_says_it_and_fails_the_group(void)
 	CHECK(notes.row == HELPER);
 }
 
-static void the_server_is_never_signalled_or_released_and_keeps_restarting(void)
+static void
+the_service_is_never_signalled_or_released_and_keeps_restarting(void)
 {
 	init(MIXED_RULES, 3);
-	services_started(&svc, SERVER, SERVER_PID, 0);
+	services_started(&svc, SERVICE, SERVICE_PID, 0);
 	services_start_failed(&svc, HELPER, 0);
 	CHECK(next(0) == SERVICES_RELEASE);
 	CHECK(which == SCREEN_GROUP);
 	services_released(&svc, SCREEN_GROUP);
-	CHECK(ends(SERVER_PID, 50));
+	CHECK(ends(SERVICE_PID, 50));
 	CHECK(next(50) == SERVICES_WAIT);
 	CHECK(wait_ms == 950);
 	CHECK(next(1000) == SERVICES_START);
-	CHECK(which == SERVER);
+	CHECK(which == SERVICE);
 }
 
-static void a_group_failure_signals_its_rows_and_not_the_server(void)
+static void a_group_failure_signals_its_rows_and_not_the_service(void)
 {
 	init(MIXED_RULES, 3);
-	services_started(&svc, SERVER, SERVER_PID, 0);
+	services_started(&svc, SERVICE, SERVICE_PID, 0);
 	services_started(&svc, HELPER, 201, 0);
 	services_started(&svc, SHOW, 202, 0);
 	services_start_failed(&svc, HELPER, 0);
@@ -800,10 +802,10 @@ static void a_group_failure_signals_its_rows_and_not_the_server(void)
 	CHECK(next(0) == SERVICES_WAIT);
 }
 
-static void stop_ends_the_servers_restarts_too(void)
+static void stop_ends_the_services_restarts_too(void)
 {
-	init_server();
-	CHECK(run_server(0, 50).ours);
+	init_service();
+	CHECK(run_service(0, 50).ours);
 	services_stop(&svc);
 	CHECK(next(5000) == SERVICES_WAIT);
 	CHECK(wait_ms == -1);
@@ -812,15 +814,15 @@ static void stop_ends_the_servers_restarts_too(void)
 static void the_earliest_wait_among_the_rows_is_given(void)
 {
 	init(MIXED_RULES, 3);
-	services_started(&svc, SERVER, SERVER_PID, 0);
+	services_started(&svc, SERVICE, SERVICE_PID, 0);
 	services_started(&svc, HELPER, 201, 0);
 	services_started(&svc, SHOW, 202, 0);
 	CHECK(ends(202, 100));
-	CHECK(ends(SERVER_PID, 100));
+	CHECK(ends(SERVICE_PID, 100));
 	CHECK(next(100) == SERVICES_WAIT);
 	CHECK(wait_ms == 900);
 	CHECK(next(1000) == SERVICES_START);
-	CHECK(which == SERVER);
+	CHECK(which == SERVICE);
 }
 
 static void the_core_waits_for_the_process_helper_as_well(void)
@@ -900,12 +902,12 @@ static void a_table_of_more_than_the_most_rows_keeps_the_first_ones(void)
 static void the_waits_of_two_rows_give_the_earlier(void)
 {
 	init(MIXED_RULES, 3);
-	services_started(&svc, SERVER, SERVER_PID, 0);
+	services_started(&svc, SERVICE, SERVICE_PID, 0);
 	services_started(&svc, HELPER, 201, 50);
 	services_started(&svc, SHOW, 202, 80);
 	CHECK(ends(202, 100));
 	CHECK(ends(201, 100));
-	CHECK(ends(SERVER_PID, 100));
+	CHECK(ends(SERVICE_PID, 100));
 	CHECK(next(100) == SERVICES_WAIT);
 	CHECK(wait_ms == 900);
 }
@@ -944,12 +946,12 @@ int main(void)
 	rounds_come_100_ms_apart_while_some_remain();
 	the_line_comes_at_5_seconds_and_the_start_carries_on();
 	a_failure_after_a_core_sweep_begins_its_five_seconds_again();
-	the_server_starts_before_the_display_rows();
+	the_service_starts_before_the_display_rows();
 	the_wait_after_quick_ends_doubles_from_1_second_to_60_seconds();
 	a_restart_waits_from_the_previous_start_not_the_end();
-	a_run_of_exactly_10_seconds_is_still_a_quick_end_for_the_server();
+	a_run_of_exactly_10_seconds_is_still_a_quick_end_for_the_service();
 	a_run_of_more_than_10_seconds_brings_the_wait_back_to_1_second();
-	the_third_quick_end_says_the_server_keeps_failing_once();
+	the_third_quick_end_says_the_service_keeps_failing_once();
 	a_run_of_more_than_10_seconds_lets_it_say_so_again();
 	a_run_of_exactly_10_seconds_does_not_let_it_say_so_again();
 	the_first_start_failure_of_a_run_says_it_cannot_start();
@@ -958,9 +960,9 @@ int main(void)
 	a_run_of_more_than_10_seconds_lets_it_say_it_cannot_start_again();
 	the_notes_come_together();
 	a_start_failure_of_a_display_row_says_it_and_fails_the_group();
-	the_server_is_never_signalled_or_released_and_keeps_restarting();
-	a_group_failure_signals_its_rows_and_not_the_server();
-	stop_ends_the_servers_restarts_too();
+	the_service_is_never_signalled_or_released_and_keeps_restarting();
+	a_group_failure_signals_its_rows_and_not_the_service();
+	stop_ends_the_services_restarts_too();
 	the_earliest_wait_among_the_rows_is_given();
 	the_core_waits_for_the_process_helper_as_well();
 	end_all_sees_a_failed_group_other_than_the_first();

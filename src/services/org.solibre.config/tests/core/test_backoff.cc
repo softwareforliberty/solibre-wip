@@ -1,7 +1,7 @@
-// Covers: config-server R16, R40
+// Covers: config-service R16, R40
 //
 // The wait that doubles up to a cap, which the library's reconnect and the
-// server's retries use.
+// service's retries use.
 #include "core/backoff.h"
 
 #include <array>

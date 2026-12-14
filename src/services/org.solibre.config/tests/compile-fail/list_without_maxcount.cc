@@ -1,4 +1,4 @@
-// Covers: config-server R2
+// Covers: config-service R2
 //
 // Compile-fail (R2): a list member without MaxCount.
 // expect: ListHasMaxCount

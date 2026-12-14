@@ -1,4 +1,4 @@
-// The protocol between the library and the server, version 1 (config-server
+// The protocol between the library and the service, version 1 (config-service
 // R44, R45): its messages as plain structs, their bytes, and the decoders that
 // turn any bytes into one message or a rejection. Pure; no system call.
 #ifndef SOLIBRE_CONFIG_CORE_PROTOCOL_H_
@@ -23,10 +23,10 @@ namespace solibre::config {
 /// The most bytes of a message (the spec's Limits); a longer one is rejected.
 inline constexpr std::size_t kMaxMessageBytes = std::size_t{64} * 1024;
 
-/// The one protocol version the library and the server speak (R44).
+/// The one protocol version the library and the service speak (R44).
 inline constexpr std::uint16_t kProtocolVersion = 1;
 
-/// The scope of an `open`. `user` is reserved: the server refuses it.
+/// The scope of an `open`. `user` is reserved: the service refuses it.
 enum class WireScope : std::uint8_t { kEdition = 0, kMachine = 1, kUser = 2 };
 
 /// The refusals of the spec's Refusals, as `refused` carries them.
@@ -38,7 +38,7 @@ enum class WireRefusal : std::uint8_t {
   kLimit
 };
 
-/// What R18's line, Open's error and the server's log call a refusal.
+/// What R18's line, Open's error and the service's log call a refusal.
 [[nodiscard]] const char *RefusalName(WireRefusal refusal);
 
 /// A key path and a value, as `write`, `written` and `changed` carry them.
@@ -82,7 +82,7 @@ struct Close {
   bool operator==(const Close &) const = default;
 };
 
-/// The protocol version the server speaks with this client.
+/// The protocol version the service speaks with this client.
 struct Welcome {
   std::uint16_t version = 0;
 
@@ -103,7 +103,7 @@ struct Opened {
   bool operator==(const Opened &) const = default;
 };
 
-/// Each key a write named that was not applied, with the value the server
+/// Each key a write named that was not applied, with the value the service
 /// holds for it (R39).
 struct Written {
   std::uint32_t handle = 0;
@@ -121,7 +121,7 @@ struct Changed {
 };
 
 using ClientMessage = std::variant<Hello, Open, Write, Close>;
-using ServerMessage = std::variant<Welcome, Refused, Opened, Written, Changed>;
+using ServiceMessage = std::variant<Welcome, Refused, Opened, Written, Changed>;
 
 /// Why bytes are no message: `truncated`, `nonzero flags`, `unknown kind`,
 /// `unknown tag`, `count past a limit`, `not UTF-8`, `bad structure`,
@@ -140,14 +140,14 @@ struct Rejection {
 /// tag, a `u16` count and each element's payload; a schema is as
 /// `EncodedSchemaSize` says.
 std::vector<std::byte> Encode(const ClientMessage &message);
-std::vector<std::byte> Encode(const ServerMessage &message);
+std::vector<std::byte> Encode(const ServiceMessage &message);
 
 /// The message the bytes are, or why they are none. Any bytes give one or the
-/// other, whatever their length and content: this is the server's decoder, the
+/// other, whatever their length and content: this is the service's decoder, the
 /// one R45 fuzzes.
 std::expected<ClientMessage, Rejection> DecodeClient(
     std::span<const std::byte> bytes);
-std::expected<ServerMessage, Rejection> DecodeServer(
+std::expected<ServiceMessage, Rejection> DecodeService(
     std::span<const std::byte> bytes);
 
 }  // namespace solibre::config

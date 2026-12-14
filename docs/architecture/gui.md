@@ -1,13 +1,13 @@
 # Architecture: the Solibre GUI
 
-The agreed design for Solibre's graphical system: the display server, the
+The agreed design for Solibre's graphical system: the display service, the
 widget toolkit and the desktop. Every GUI task builds from this document.
 A task that finds part of it can't work raises that as an open question
 for the user, and changes this document first.
 
 ## Goals
 
-- **Built in house:** the display server, the widget toolkit and the
+- **Built in house:** the display service, the widget toolkit and the
   desktop environment are ours. Third-party libraries are used only
   outside our core competencies, such as glyph rasterizing, text shaping,
   input devices and SVG. They're vendored pristine, never modified.
@@ -26,13 +26,13 @@ From the hardware up:
 | --- | --- | --- |
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
-| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and server-side behaviours; draws its windows into shared buffers |
+| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and service-side behaviours; draws its windows into shared buffers |
 | Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps widgets and turns them into scene descriptions and protocol messages |
 | Apps | one process each | App logic: what a click does, what text means |
 | Desktop | `org.solibre.desktop`, one client with extra rights | The menu bar and the dock, drawn from what the core tells it of the apps and the focused app's menus |
 
-The display core and the scene workers together are the display server.
-The server draws every pixel of the UI; apps describe it.
+The display core and the scene workers together are the display service.
+The service draws every pixel of the UI; apps describe it.
 
 ## Scene and theme model
 
@@ -46,7 +46,7 @@ The server draws every pixel of the UI; apps describe it.
   shrink, size bounds and alignment of one item), so its behaviour is known
   and testable.
 - **Atomic commits:** an app batches changes to its tree and commits them
-  as one transaction, so the server never draws half an update.
+  as one transaction, so the service never draws half an update.
 - **Theme tokens:** node properties name theme tokens or roles, such as
   `fill: accent` or `border: control.border`, not concrete values. The
   worker resolves them against the current theme. An app may give a
@@ -58,13 +58,13 @@ The server draws every pixel of the UI; apps describe it.
 - **A theme change** is broadcast by the core to every worker, which
   resolves, lays out and repaints its app again. Hung apps change too,
   because the app takes no part. The chosen variant, light or dark, is
-  kept in the config server, so the core starts in it, and only an app
+  kept in the config service, so the core starts in it, and only an app
   holding the theme right, claimed in its built-in manifest, may change it.
 - **Layout runs in the worker:** apps declare structure and constraints
   in a flexbox-like model, and the worker computes positions and sizes.
   So a theme, font or scale change lays out every app again, hung ones
   included.
-- **Logical units:** apps and themes work in logical units. The server
+- **Logical units:** apps and themes work in logical units. The service
   renders at each display's scale, fractional scales included, crisply,
   since it draws everything itself.
 - **Raw surfaces:** a node can hold a buffer the app draws itself, for
@@ -75,7 +75,7 @@ The server draws every pixel of the UI; apps describe it.
   keyboard. The screen-reader API comes in a later phase, from the same
   tree.
 
-## Server-side behaviours and bindings
+## Service-side behaviours and bindings
 
 The worker runs these for its app with no round trip to the app:
 
@@ -102,7 +102,7 @@ flip does, such as changing the variant, waits for the app too.
 - **Full control:** editors that need it, such as code editors, use a raw
   surface or an app-controlled text model.
 - **Not responding:** when an app doesn't answer within a timeout, the
-  server marks its window as not responding, in its title bar, and the
+  service marks its window as not responding, in its title bar, and the
   window can still be closed. The timeout is 5 seconds, counted from a ping
   that follows a message to the app, and the marked window stays live: hover,
   editing, scrolling and animation go on, since the worker does them.
@@ -193,7 +193,7 @@ flip does, such as changing the variant, waits for the app too.
   app's UI with it.
 - **Core crash survival (M2, designed in from M1):**
   - workers outlive the core, and init, as PID 1, adopts and reaps them;
-  - each worker publishes a reconnect socket in the server's runtime
+  - each worker publishes a reconnect socket in the service's runtime
     folder, `/virtual/runtime/machine/org.solibre.display/`;
   - the core keeps a small state record in that folder: window stacking,
     focus and positions;
@@ -217,7 +217,7 @@ no protocol change.
 - **Defined by a schema:** our own interface description, in KDL, from
   which a generator emits the C++ encoders and decoders. Every parser of
   untrusted data comes from the one generator, so it can be reviewed and
-  fuzzed in one place. The one exception for now is the config server's
+  fuzzed in one place. The one exception for now is the config service's
   protocol, hand-written in its bundle and fuzzed, until a later task moves it
   onto the generator.
 - **Versioned interfaces:** each interface has an explicit version, and
@@ -252,7 +252,7 @@ no protocol change.
   serial shell stays. If the core can't start or keeps crashing, init
   falls back to the `tty1` text shell. There's no virtual terminal
   switching yet.
-- **Windows:** floating, moved and resized by the pointer. The server draws
+- **Windows:** floating, moved and resized by the pointer. The service draws
   the decorations, so they're always themed and a hung app can always be
   closed. Snapping and tiling come later.
 - **App lifecycle:** apps are bundles under `/applications` (and the
@@ -302,13 +302,13 @@ no protocol change.
 
 ## Language and code
 
-- **C++23** for the server, the toolkit and the desktop, built with
+- **C++23** for the service, the toolkit and the desktop, built with
   `-fno-exceptions`. Errors are `std::expected` values.
 - **Safety rests on engineering:**
   - a libFuzzer harness for every generated decoder, run time-boxed in the
     audit;
   - tests also run under AddressSanitizer and UndefinedBehaviorSanitizer;
-  - a clear line between untrusted client data and the server's own
+  - a clear line between untrusted client data and the service's own
     state.
 - **Settled by `gui-toolchain`:** the C++ runtime on musl is LLVM's libc++
   and libc++abi 18.1, built with Clang 18 as one shared `libc++.so.1`;
@@ -338,7 +338,7 @@ no protocol change.
     list of 1,000 rows, laid out by its worker;
   - basic typing and editing;
   - the app frozen or killed while its window stays on screen and the
-    button still reacts, and the server marking it as not responding.
+    button still reacts, and the service marking it as not responding.
 - **M2:** core crash survival, input methods and bindings.
 
 ## Task sequence
@@ -352,10 +352,10 @@ before 5 merged.
 | 2 | `gui-toolchain` | large | The C++23 toolchain on musl; vendored FreeType, HarfBuzz, libevdev, mtdev, libinput and xkbcommon; our `libudev`; the fonts. A command in the booted OS lists input devices and shapes text | libc++ on musl; our `libudev` satisfying libinput |
 | 3 | `display-core` | large | The seat helper's device side (opening the screen and input devices and passing them to the core, hotplug included) and the runtime folder; DRM/KMS, the CPU renderer with damage tracking, the cursor, libinput input, a built-in themed scene; renderer reference tests; QEMU screendumps and QMP input in the smoke test | DRM dumb buffers on QEMU's virtio-gpu; the core keeping DRM master through a passed descriptor; screendump and input injection |
 | 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
-| 5 | `toolkit-demo` | large | Layout, text, server-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
+| 5 | `toolkit-demo` | large | Layout, text, service-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
 | 6 | `desktop` | large | The app-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple file browser; the demo as its own dock app | — |
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
-| 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config server, the card removed | — |
+| 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
 | 9 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items

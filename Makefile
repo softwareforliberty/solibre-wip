@@ -138,7 +138,7 @@ update-fuzz-seeds: build
 
 # Builds the API pages of every bundle that has a docs/Doxyfile, with Doxygen,
 # into build/docs/<bundle-id>/html/. It fails on a public declaration that has
-# no doc comment (config-server R77).
+# no doc comment (config-service R77).
 .PHONY: docs
 docs: docker-image vendor
 	$(DOCKER) sh -c 'cd /os && exec sh scripts/docs.sh'
@@ -352,7 +352,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
     PROTOGEN_TEST_SCHEMA := $(DISPLAY_SRC_DIR)/tests/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
-    CONFIG_SERVER_COMMAND := config-server
+    CONFIG_SERVICE_COMMAND := config-service
     CONFIG_PROBE_COMMAND := config-probe
     ACCOUNTS_BUNDLE   := org.solibre.accounts
     DEVICE_HELPER_COMMAND := device-helper
@@ -378,7 +378,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                      -DSOLIBRE_DISPLAY_CORE_COMMAND='"$(DISPLAY_CORE_COMMAND)"' \
                      -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' \
                      -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
-                     -DSOLIBRE_CONFIG_SERVER_COMMAND='"$(CONFIG_SERVER_COMMAND)"' \
+                     -DSOLIBRE_CONFIG_SERVICE_COMMAND='"$(CONFIG_SERVICE_COMMAND)"' \
                      -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
 
     # The flags in a file, so that editing a constant recompiles every object
@@ -433,9 +433,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_config-file    := core file
     CXX_LAYERS_config-sys     := core sys
     CXX_LAYERS_config-probe   := core file probe/core
-    CXX_LAYERS_config-server-core := core file server/core
-    CXX_LAYERS_config-server-sys := core file server/core server/sys
-    CXX_LAYERS_config-integration := core file sys server/core server/sys \
+    CXX_LAYERS_config-service-core := core file service/core
+    CXX_LAYERS_config-service-sys := core file service/core service/sys
+    CXX_LAYERS_config-integration := core file sys service/core service/sys \
         probe/core probe/sys integration
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
@@ -551,8 +551,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_config-file    := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-sys     := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-probe   := $(CONFIG_BUNDLE)
-    CXX_BUNDLE_config-server-core := $(CONFIG_BUNDLE)
-    CXX_BUNDLE_config-server-sys := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_config-service-core := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_config-service-sys := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-integration := $(CONFIG_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
@@ -594,7 +594,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_test-client-core := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_test-client-sys  := $(DISPLAY_BUNDLE)
     CXX_TEST_KINDS := udev-core udev-sys udev-device udev-api gui-check-core \
-        kdl-core kit config-core config-file config-sys config-probe config-server-core config-server-sys config-integration display-shared display-protocol helper-common-core \
+        kdl-core kit config-core config-file config-sys config-probe config-service-core config-service-sys config-integration display-shared display-protocol helper-common-core \
         helper-common-sys device-helper-core device-helper-sys \
         device-helper-folder device-helper-sandboxed process-helper-core \
         process-helper-sys process-helper-process \
@@ -615,7 +615,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     TEST_SUBJECT_files-browse/test_folders := \
         $(FILES_SRC_DIR)/browse/sys/folders.cc
-    # The library's sys layer names its server's socket from the bundle id, so
+    # The library's sys layer names its service's socket from the bundle id, so
     # this variable holds a preprocessor define as well as include flags.
     CXX_INCLUDES_config-sys   := -I$(SERVICE_KIT_SRC_DIR) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
@@ -630,10 +630,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_process-helper-sys  := -I$(DISPLAY_SRC_DIR)/process-helper
     CXX_INCLUDES_process-helper-process := -I$(DISPLAY_SRC_DIR)/process-helper
     CXX_INCLUDES_config-probe := -I$(KDL_SRC_DIR)
-    CXX_INCLUDES_config-server-core := -I$(KDL_SRC_DIR)
-    CXX_INCLUDES_config-server-sys := -I$(KDL_SRC_DIR) \
+    CXX_INCLUDES_config-service-core := -I$(KDL_SRC_DIR)
+    CXX_INCLUDES_config-service-sys := -I$(KDL_SRC_DIR) \
         -I$(SERVICE_KIT_SRC_DIR)
-    CXX_INCLUDES_config-integration := $(CXX_INCLUDES_config-server-sys) \
+    CXX_INCLUDES_config-integration := $(CXX_INCLUDES_config-service-sys) \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_INCLUDES_display-core := -I$(DISPLAY_SRC_DIR)/display-core \
         -I$(KDL_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR)
@@ -682,10 +682,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_config-file      := $(CXX_ALSO_KDL)
     CXX_ALSO_config-sys       := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
     CXX_ALSO_config-probe     := $(CXX_ALSO_KDL)
-    CXX_ALSO_config-server-core := $(CXX_ALSO_KDL)
-    CXX_ALSO_config-server-sys := $(CXX_ALSO_KDL) \
+    CXX_ALSO_config-service-core := $(CXX_ALSO_KDL)
+    CXX_ALSO_config-service-sys := $(CXX_ALSO_KDL) \
         $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
-    CXX_ALSO_config-integration := $(CXX_ALSO_config-server-sys)
+    CXX_ALSO_config-integration := $(CXX_ALSO_config-service-sys)
     # The core's model checks a worker's `hello` with the generated worker
     # codec, which the shared transport comes with.
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
@@ -2363,7 +2363,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     .PHONY: _libcxx-native
     _libcxx-native: $(call stamped,libcxx-native) $(SETTINGS)/native-cxx.cfg
 
-    # config-server R2, R62: each file of <bundle>/tests/compile-fail/ must fail
+    # config-service R2, R62: each file of <bundle>/tests/compile-fail/ must fail
     # to compile, with a diagnostic that names what its `expect:` line says.
     .PHONY: _compile-fail
     _compile-fail: $(NATIVE_CXX_DEPS) $(PATHS_H)
@@ -2490,8 +2490,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     .PHONY: _kdl
     _kdl: $(KDL_KEY)
 
-    # ── The service kit (config-server R42, R45, R46, R52, R53) ───────────────
-    # The edges the display core and the config server share,
+    # ── The service kit (config-service R42, R45, R46, R52, R53) ───────────────
+    # The edges the display core and the config service share,
     # compiled with the target's C++ flags and archived into libservicekit.a,
     # as the KDL parser is. Its objects follow the toolchain's and libc++'s
     # digests, whose headers they read, and a flags file installed only when
@@ -2523,7 +2523,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     .PHONY: _service-kit
     _service-kit: $(KIT_KEY)
 
-    # ── The config library (config-server R59) ────────────────────────────────
+    # ── The config library (config-service R59) ────────────────────────────────
     # libconfig.a, the client side of the config bundle: its core and sys
     # layers, which include no KDL, compiled with the target's C++ flags and
     # archived as the service kit is. An app links it, then libservicekit.a,
@@ -2580,7 +2580,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) -o $@ \
 		$(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(CONFIG_LINK_LIBS)
 
-    # The server and the probe (R49 to R51, R60, R63). The server links the
+    # The service and the probe (R49 to R51, R60, R63). The service links the
     # core, the file layer and its own layers with the KDL parser, the kit and
     # the sandbox, and libc++ alone. The probe links the library and the kit as
     # an app does, with the file layer its commands need and the KDL parser
@@ -2588,36 +2588,36 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     config_objects = $(patsubst $(CONFIG_SRC_DIR)/%.cc,$(CONFIG_WORK)/%.key,$(1))
     CONFIG_CORE_OBJECTS   := $(call config_objects,$(wildcard $(CONFIG_SRC_DIR)/core/*.cc))
     CONFIG_FILE_OBJECTS   := $(call config_objects,$(wildcard $(CONFIG_SRC_DIR)/file/*.cc))
-    CONFIG_SERVER_OBJECTS := $(call config_objects,$(CONFIG_SRC_DIR)/server/main.cc \
-        $(CONFIG_SRC_DIR)/server/sandbox_rules.cc \
-        $(wildcard $(CONFIG_SRC_DIR)/server/core/*.cc \
-        $(CONFIG_SRC_DIR)/server/sys/*.cc))
+    CONFIG_SERVICE_OBJECTS := $(call config_objects,$(CONFIG_SRC_DIR)/service/main.cc \
+        $(CONFIG_SRC_DIR)/service/sandbox_rules.cc \
+        $(wildcard $(CONFIG_SRC_DIR)/service/core/*.cc \
+        $(CONFIG_SRC_DIR)/service/sys/*.cc))
     CONFIG_PROBE_OBJECTS  := $(call config_objects,$(CONFIG_SRC_DIR)/probe/main.cc \
         $(wildcard $(CONFIG_SRC_DIR)/probe/core/*.cc \
         $(CONFIG_SRC_DIR)/probe/sys/*.cc))
-    CONFIG_SERVER_FILE    := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_SERVER_COMMAND)
+    CONFIG_SERVICE_FILE    := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_SERVICE_COMMAND)
     CONFIG_PROBE_FILE     := $(BUNDLES)/$(CONFIG_BUNDLE)/$(CONFIG_PROBE_COMMAND)
-    BUILD_CONFIG_SERVER   := $(CONFIG_WORK)/server/config-server
+    BUILD_CONFIG_SERVICE   := $(CONFIG_WORK)/service/config-service
     BUILD_CONFIG_PROBE    := $(CONFIG_WORK)/probe/config-probe
 
-    $(CONFIG_SERVER_FILE): $(call stamped,config-server)
+    $(CONFIG_SERVICE_FILE): $(call stamped,config-service)
 	$(NO_COMMAND)
 
-    CONFIG_SERVER_KEY := $(call stamped,config-server).key
+    CONFIG_SERVICE_KEY := $(call stamped,config-service).key
 
-    $(call stamped,config-server).key: $(CONFIG_SERVER_OBJECTS) $(CONFIG_CORE_OBJECTS) \
+    $(call stamped,config-service).key: $(CONFIG_SERVICE_OBJECTS) $(CONFIG_CORE_OBJECTS) \
         $(CONFIG_FILE_OBJECTS) $(KDL_KEY) $(KIT_KEY) $(SANDBOX_LIB_KEY) \
-        $(call link_digests,$(CONFIG_LINKS)) $(call missing,$(BUILD_CONFIG_SERVER))
-	$(call program_link,$@,$(BUILD_CONFIG_SERVER),$(call digest_text,$(call link_digests,$(CONFIG_LINKS)))) \
+        $(call link_digests,$(CONFIG_LINKS)) $(call missing,$(BUILD_CONFIG_SERVICE))
+	$(call program_link,$@,$(BUILD_CONFIG_SERVICE),$(call digest_text,$(call link_digests,$(CONFIG_LINKS)))) \
 		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) \
-		$(CONFIG_SERVER_OBJECTS) $(CONFIG_CORE_OBJECTS) $(CONFIG_FILE_OBJECTS) \
+		$(CONFIG_SERVICE_OBJECTS) $(CONFIG_CORE_OBJECTS) $(CONFIG_FILE_OBJECTS) \
 		$(KDL_LIB) $(KIT_LIB) $(SANDBOX_LIB) $(CONFIG_LINK_LIBS)
 
-    $(call stamped,config-server): $(CONFIG_SERVER_KEY) $(call missing,$(CONFIG_SERVER_FILE))
-	mkdir -p $(dir $(CONFIG_SERVER_FILE)) $(dir $@)
-	cp -L $(BUILD_CONFIG_SERVER) $(CONFIG_SERVER_FILE).new
-	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_SERVER_FILE).new
-	$(call INSTALL_TO,$(CONFIG_SERVER_FILE)) && touch $@
+    $(call stamped,config-service): $(CONFIG_SERVICE_KEY) $(call missing,$(CONFIG_SERVICE_FILE))
+	mkdir -p $(dir $(CONFIG_SERVICE_FILE)) $(dir $@)
+	cp -L $(BUILD_CONFIG_SERVICE) $(CONFIG_SERVICE_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_SERVICE_FILE).new
+	$(call INSTALL_TO,$(CONFIG_SERVICE_FILE)) && touch $@
 
     $(CONFIG_PROBE_FILE): $(call stamped,config-probe)
 	$(NO_COMMAND)
@@ -2638,7 +2638,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 	$(CROSS_COMPILE)strip --strip-unneeded $(CONFIG_PROBE_FILE).new
 	$(call INSTALL_TO,$(CONFIG_PROBE_FILE)) && touch $@
 
-    CONFIG_FILES := $(CONFIG_SERVER_COMMAND):0755 $(CONFIG_PROBE_COMMAND):0755 manifest.kdl:0644
+    CONFIG_FILES := $(CONFIG_SERVICE_COMMAND):0755 $(CONFIG_PROBE_COMMAND):0755 manifest.kdl:0644
 
     .PHONY: _config
     _config: $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) $(CONFIG_APP_KEY)

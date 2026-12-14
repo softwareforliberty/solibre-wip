@@ -17,11 +17,11 @@
 namespace solibre::config::probe {
 
 /// The exit statuses: 0, 1 when a watch ran out of time, 2 for usage, 3 when
-/// no server answered.
+/// no service answered.
 inline constexpr int kExitOk = 0;
 inline constexpr int kExitTimedOut = 1;
 inline constexpr int kExitUsage = 2;
-inline constexpr int kExitNoServer = 3;
+inline constexpr int kExitNoService = 3;
 
 /// The usage line, which every other command line gets.
 inline constexpr std::string_view kUsage =
@@ -61,7 +61,7 @@ class ProbeConfig {
   /// Edits the keys, and gives the paths that kept their value.
   virtual std::vector<std::string> Set(
       const std::vector<std::pair<KeyId, Value>> &keys) = 0;
-  /// Waits until the server holds what the config holds, or the time is up
+  /// Waits until the service holds what the config holds, or the time is up
   /// (R74). Whether it does.
   virtual bool WaitSynced(double limit_ms) = 0;
   /// Waits for a change event, and gives its key paths, or none when the time

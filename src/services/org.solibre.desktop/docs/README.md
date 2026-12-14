@@ -27,5 +27,5 @@ again if it ends.
 - [Files' docs](../../../applications/org.solibre.files/docs/README.md) are for the first app
   that runs on it, [the toolkit's](../../../libraries/org.solibre.toolkit/docs/README.md)
   for writing one, and [the display's](../../org.solibre.display/docs/README.md)
-  for the server it talks to.
+  for the service it talks to.
 - [The docs index](../../../../docs/README.md) links the docs of every component.

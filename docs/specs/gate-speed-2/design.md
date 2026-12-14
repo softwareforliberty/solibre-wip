@@ -376,7 +376,7 @@ Test first throughout, each step through the gate.
 | R16 | README, Gate (opening comment), `docs/README.md`, Tests (`readme.bats`) |
 | R17 | Cache (`preprocess`), Tests (`tidy_header_filter.bats`) |
 | R18 | Cache (`header_filter`, `filter_compiles`), Gate (`cxx_lint`), Tests (`tidy_header_filter.bats`, `check_cxx.bats`) |
-| R19 | `docs/specs/` of gate-speed, test-scaffolding, parallel-checkouts, config-server, Tests (`readme.bats`) |
+| R19 | `docs/specs/` of gate-speed, test-scaffolding, parallel-checkouts, config-service, Tests (`readme.bats`) |
 | Q1 | measurements (static run before and after) |
 | Q2 | measurements (replay) |
 | Q3 | measurements (filter change) |
@@ -404,4 +404,4 @@ Test first throughout, each step through the gate.
 | 2026-11-30 | All | Design approved in review round design-2. | Review. |
 | 2026-11-30 | Cache (`header_filter`) | A filter holding a NUL, found from its escape while decoding, isn't probed, but is keyed by its printed value and linted. | Design open question 1, taken as recommended under the user's "go with your recommended answers"; the user may override. |
 | 2026-11-30 | Cache (`exact`), Tests (`tidy_cached.bats`) | The directive-line scan drops a leading byte-order mark, joins a `\` followed by spaces, tabs, `\v`, `\f` or `\r` before the line's end, no longer matches `??=`, and lists its three alternatives plainly; the table test gains the `/* c`+`*/ #line`, CRLF splice, `#\ ` splice and byte-order mark rows, and `??=line` moves to the rows not matched. | architecture-reviewer design-2 1: clang reads those forms as directives, and trigraphs don't exist under `-std=c++23`. |
-| 2026-12-13 | R5, Gate (`scripts/check`), Testing, R1 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | R5, Gate (`scripts/check`), Testing, R1 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

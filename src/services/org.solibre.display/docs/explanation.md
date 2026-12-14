@@ -1,6 +1,6 @@
 # Explanation
 
-## Why the server draws everything
+## Why the service draws everything
 
 An app that draws its own pixels cannot be themed, scaled, kept responsive when
 it stalls, or sandboxed tightly. So an app sends a tree of boxes and text and
@@ -47,7 +47,7 @@ shows its last frame, dimmed, until the new one draws.
 
 Light and dark are the whole system's, not an app's: the core sends every worker
 the variant, so one switch changes every window at once, even a stopped app's.
-The core, not an app, keeps the choice in the config server so that it is the
+The core, not an app, keeps the choice in the config service so that it is the
 first frame of the next start, and only an app that claims the theme right in its
 manifest, in a bundle of the edition, may change it. The core draws no card of its
 own any more: with System Settings there is a window to change the variant from,

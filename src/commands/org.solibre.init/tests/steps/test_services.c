@@ -1,4 +1,4 @@
-/* Covers: desktop R3, R11; display-core R1, R13, R33, R34, R35, R37, R46; config-server R49, R54, R55, R56, R57; scene-workers R52, R53, R54 */
+/* Covers: desktop R3, R11; display-core R1, R13, R33, R34, R35, R37, R46; config-service R49, R54, R55, R56, R57; scene-workers R52, R53, R54 */
 /* Covers: seat-helper-split R22, R23, R24 */
 #include <errno.h>
 #include <signal.h>
@@ -31,7 +31,7 @@
 
 #define KEEPS_FAILING "the display keeps failing; starting a shell on tty1\n"
 
-#define CONFIG_KEEPS_FAILING "the config server keeps failing\n"
+#define CONFIG_KEEPS_FAILING "the config service keeps failing\n"
 #define EDITION_ROOT SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS "/" EDITION
 #define MACHINE_ROOT SOLIBRE_PATH_LIBRARY_SETTINGS_MACHINE
 #define RUNTIME_DIR \
@@ -42,12 +42,12 @@
 #define GIVE(path) "give " path " " CONFIG_IDS "0755\n"
 #define MAKE_FOLDER(path) "make-folder " path " " CONFIG_IDS "0755\n"
 
-/* The spawn of the config server: the edition id is its one argument. */
-#define CONFIG_SPAWN                                                     \
-	"spawn " KMSG " " SERVICES_DIR_OF(                               \
-		SOLIBRE_CONFIG_BUNDLE) "/" SOLIBRE_CONFIG_SERVER_COMMAND \
-				       " " SOLIBRE_CONFIG_SERVER_COMMAND \
-				       " " EDITION                       \
+/* The spawn of the config service: the edition id is its one argument. */
+#define CONFIG_SPAWN                                                      \
+	"spawn " KMSG " " SERVICES_DIR_OF(                                \
+		SOLIBRE_CONFIG_BUNDLE) "/" SOLIBRE_CONFIG_SERVICE_COMMAND \
+				       " " SOLIBRE_CONFIG_SERVICE_COMMAND \
+				       " " EDITION                        \
 				       " |  / 022 uid=104 gid=104 service\n"
 
 static struct pid1 pid1;
@@ -248,7 +248,7 @@ static void leaves_tty1_alone_when_it_is_no_console(void)
 }
 
 static void
-starts_the_config_server_then_the_helpers_then_the_display_core(void)
+starts_the_config_service_then_the_helpers_then_the_display_core(void)
 {
 	size_t which = SERVICE_ROWS;
 	long long wait_ms = 0;
@@ -419,7 +419,7 @@ static void says_which_root_it_could_not_give_and_gives_the_other(void)
 	CHECK_STR(fake.calls,
 		  GIVE(EDITION_ROOT) GIVE(MACHINE_ROOT) USER_FOLDERS);
 	CHECK_STR(fake.said, "cannot give " EDITION_ROOT
-			     " to the config server: Input/output error\n");
+			     " to the config service: Input/output error\n");
 }
 
 static void says_a_root_that_is_no_folder_is_not_one(void)
@@ -431,7 +431,7 @@ static void says_a_root_that_is_no_folder_is_not_one(void)
 	services_step_prepare(&pid1, EDITION);
 
 	CHECK_STR(fake.said, "cannot give " MACHINE_ROOT
-			     " to the config server: Not a directory\n");
+			     " to the config service: Not a directory\n");
 }
 
 static void says_a_root_that_does_not_fit_with_the_path_it_could_hold(void)
@@ -450,7 +450,7 @@ static void says_a_root_that_does_not_fit_with_the_path_it_could_hold(void)
 		     "cannot give " SOLIBRE_PATH_LIBRARY_SETTINGS_EDITIONS
 		     "/eeee") == fake.said);
 	CHECK(strstr(fake.said,
-		     " to the config server: File name too long\n") != NULL);
+		     " to the config service: File name too long\n") != NULL);
 }
 
 /* The edition's root with this many characters of edition id, prepared. */
@@ -476,7 +476,7 @@ static void a_root_of_exactly_the_buffers_size_is_cut_and_refused(void)
 	CHECK(strstr(fake.said, "File name too long") != NULL);
 }
 
-static void makes_the_runtime_folder_then_starts_the_config_server(void)
+static void makes_the_runtime_folder_then_starts_the_config_service(void)
 {
 	fresh();
 
@@ -496,13 +496,13 @@ static void a_runtime_folder_that_cannot_be_made_is_a_start_failure(void)
 
 	CHECK_STR(fake.calls, MAKE_FOLDER(RUNTIME_DIR));
 	CHECK_STR(fake.said,
-		  "cannot start the config server: Permission denied\n");
+		  "cannot start the config service: Permission denied\n");
 	CHECK(svc.procs[SERVICE_CONFIG].pid == 0);
 	CHECK(svc.procs[SERVICE_CONFIG].quick_ends == 1);
 	CHECK(!svc.failed[0]);
 }
 
-static void says_why_the_config_server_did_not_start_once_per_run(void)
+static void says_why_the_config_service_did_not_start_once_per_run(void)
 {
 	fresh();
 	fake.spawn_err[0] = -ENOENT;
@@ -511,11 +511,11 @@ static void says_why_the_config_server_did_not_start_once_per_run(void)
 	services_step_start(&pid1, &svc, SERVICE_CONFIG, 0, EDITION);
 	services_step_start(&pid1, &svc, SERVICE_CONFIG, 1000, EDITION);
 
-	CHECK_STR(fake.said, "cannot start the config server: "
+	CHECK_STR(fake.said, "cannot start the config service: "
 			     "No such file or directory\n");
 }
 
-static void says_the_config_server_keeps_failing_at_the_third_quick_end(void)
+static void says_the_config_service_keeps_failing_at_the_third_quick_end(void)
 {
 	fresh();
 	services_started(&svc, SERVICE_CONFIG, 1, 0);
@@ -571,7 +571,7 @@ int main(void)
 	the_line_is_said_once_5_seconds_pass_with_some_left();
 	flushes_tty1_and_releases_its_shell_when_tty1_is_a_console();
 	leaves_tty1_alone_when_it_is_no_console();
-	starts_the_config_server_then_the_helpers_then_the_display_core();
+	starts_the_config_service_then_the_helpers_then_the_display_core();
 	writes_the_line_of_a_helper_ended_by_a_signal_to_the_kernel_log();
 	writes_the_line_of_a_core_ended_by_a_signal_to_the_kernel_log();
 	writes_no_line_for_an_exit_whatever_its_status();
@@ -585,10 +585,10 @@ int main(void)
 	says_a_root_that_is_no_folder_is_not_one();
 	says_a_root_that_does_not_fit_with_the_path_it_could_hold();
 	a_root_of_exactly_the_buffers_size_is_cut_and_refused();
-	makes_the_runtime_folder_then_starts_the_config_server();
+	makes_the_runtime_folder_then_starts_the_config_service();
 	a_runtime_folder_that_cannot_be_made_is_a_start_failure();
-	says_why_the_config_server_did_not_start_once_per_run();
-	says_the_config_server_keeps_failing_at_the_third_quick_end();
+	says_why_the_config_service_did_not_start_once_per_run();
+	says_the_config_service_keeps_failing_at_the_third_quick_end();
 	a_bundle_folder_of_exactly_the_buffers_size_is_cut_and_refused();
 	return check_status();
 }

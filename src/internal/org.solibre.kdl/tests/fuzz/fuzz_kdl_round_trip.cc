@@ -1,4 +1,4 @@
-// A libFuzzer harness over the KDL writer (config-server R58, Q2): any bytes
+// A libFuzzer harness over the KDL writer (config-service R58, Q2): any bytes
 // that parse must write, and R58's two equalities must hold: the text parses
 // to an equal document, and writing that again gives the same text.
 #include <kdl.h>

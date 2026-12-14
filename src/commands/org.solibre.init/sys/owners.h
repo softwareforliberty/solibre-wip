@@ -1,6 +1,6 @@
 /*
  * Owners: giving a folder to an identity, and making a service's runtime
- * folder (config-server R54, R55). A thin edge over openat(2), fchown(2) and
+ * folder (config-service R54, R55). A thin edge over openat(2), fchown(2) and
  * fchmod(2) that follows no symlink; it returns negative errnos and prints
  * nothing.
  */

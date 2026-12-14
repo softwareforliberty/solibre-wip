@@ -1,4 +1,4 @@
-// Covers: config-server R2
+// Covers: config-service R2
 //
 // Compile-fail (R2): a Range on a string.
 // expect: EveryConstraintFits

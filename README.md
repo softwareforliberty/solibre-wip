@@ -418,7 +418,7 @@ every checkout.
   `src/internal/org.solibre.kdl/` is our KDL parser (C++23), which the core reads its
   theme and settings with. `tools/protogen/` generates the C++ encoders and
   decoders from the schemas.
-- `src/services/org.solibre.config/` is the config server (`config-server`, running as
+- `src/services/org.solibre.config/` is the config service (`config-service`, running as
   `config`, which owns every app's and component's settings and watches
   their files), the C++23 client library apps link (`config.h`, namespace
   `solibre::config`) and `config-probe`, the test client; its usage docs for app

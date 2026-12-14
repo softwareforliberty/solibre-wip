@@ -1,5 +1,5 @@
 // The config file's side of the type table: reading a key from its node, the
-// effective values of a `config` node, and the nodes and text the server
+// effective values of a `config` node, and the nodes and text the service
 // writes. Pure; no system call.
 #ifndef SOLIBRE_CONFIG_FILE_FIXUP_H_
 #define SOLIBRE_CONFIG_FILE_FIXUP_H_
@@ -58,11 +58,11 @@ bool IsGroupNode(const kdl::Node &node);
 /// invalid.
 EffectiveResult Effective(const kdl::Node &config, const SchemaTree &tree);
 
-/// The node the server writes for a key: one argument per element of a list,
+/// The node the service writes for a key: one argument per element of a list,
 /// else one, with no properties, children or annotation.
 kdl::Node KeyNode(const std::string &name, const Value &value);
 
-/// The node the server writes for a group, with no children yet.
+/// The node the service writes for a group, with no children yet.
 kdl::Node GroupNode(const std::string &name);
 
 /// An integer as KDL writes it (decimal, hex, octal or binary, with `_`

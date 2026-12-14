@@ -817,9 +817,9 @@ Decisions, each with what wasn't chosen:
   in the commit of the part it describes; the README; the three bundles'
   `docs/` pages and `docs/README.md`'s entries, its Specs list also
   gaining the missing `scene-workers` and `seat-helper-split`, so it links
-  every spec folder (config-server R78);
+  every spec folder (config-service R78);
   `<K>/docs/Doxyfile` over `<K>/include/solibre/toolkit/`, excluding
-  `solibre::toolkit::detail`, with config-server's settings.
+  `solibre::toolkit::detail`, with config-service's settings.
 
 ## Boundary types
 
@@ -1241,4 +1241,4 @@ otherwise; the earlier rules stand.
 | 2026-11-28 | Gates and tests (`audit`, `equivalent-mutants.txt`, `list`) | The audit's Mull containers get `--pids-limit 4096`, not 1024: a mutant of sandbox-check's case runner forks without end, and Mull needs a thread for each mutant, so `sandbox-sys/test_check` got no score at 512 processes and one run at 1024 (it scores 93.3% of 15 at 768 and above). Four excluded mutants moved to their current lines (grounds checked, unchanged), and `list.cc`'s room check for the drop (`dropped + 1`) has a test at the exact edge of the transaction | final audit, Q1 |
 | 2026-12-07 | Boundary rules (`scene-include`) | `Now: text-editor` (design, Boundary rules): scene rules also allow the compiler's intrinsic headers `arm_neon.h`, `tmmintrin.h` and `cpuid.h` in `text_rope.cc` alone, for `IsText`'s vector validators | text-editor design-5 project-docs-reviewer 1 |
 | 2026-12-08 | Boundary rules (`scene-include`) | `Now: text-editor`: the intrinsic headers are allowed in `text_check.cc` alone, where `IsText`'s vector validators moved, not in `text_rope.cc` | text-editor rebuild-1 project-docs-reviewer 2 |
-| 2026-12-13 | Kind of software, Approach, Vendored libraries: `vendor/libraries/<folder>/`, `src/<kind>/<bundle>/`, Gates and tests, Testing, Change log | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Kind of software, Approach, Vendored libraries: `vendor/libraries/<folder>/`, `src/<kind>/<bundle>/`, Gates and tests, Testing, Change log | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

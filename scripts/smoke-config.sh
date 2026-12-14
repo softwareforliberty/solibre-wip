@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# The smoke test's config server steps (config-server R61, Q3): the server's
+# The smoke test's config service steps (config-service R61, Q3): the service's
 # identity, sandbox and idle CPU, a fresh config's defaults, a value that
 # survives a restart, a config that heals, a hand edit's change event, and a
 # migration. Sourced by smoke-test.sh, which has the session's helpers.
 #
 # Guides: languages/BASH
 
-# The probe, the probe's settings folder and the server's entries.
+# The probe, the probe's settings folder and the service's entries.
 readonly CONFIG_PROBE='/system/current/services/org.solibre.config/config-probe'
 readonly CONFIG_FOLDER='/library/settings/editions/dev/org.solibre.config-probe'
 readonly CONFIG_FILE="${CONFIG_FOLDER}/1/probe.kdl"
@@ -75,7 +75,7 @@ config_show_output() {
 }
 
 #######################################
-# Succeed when the status lines of the step's output give the server's
+# Succeed when the status lines of the step's output give the service's
 # identity: uid and gid 104, no group, no capability, and the sandbox.
 # Arguments:
 #   The step's output, with its carriage returns removed.
@@ -92,11 +92,11 @@ config_identity_holds() {
   done
 }
 
-# R49 to R51, R53, R55: the server runs as `config` with no group, no
+# R49 to R51, R53, R55: the service runs as `config` with no group, no
 # capability and the sandbox, owns its entries, and uses no CPU while idle.
 # shellcheck disable=SC2016 # The guest expands the variables.
-step_config_server() {
-  local line="${PIDOF}; p=\$(pidof_ config-server);"
+step_config_service() {
+  local line="${PIDOF}; p=\$(pidof_ config-service);"
   local out entry
   line+=" grep -E '^(Uid|Gid|Groups|CapPrm|CapEff|CapAmb|NoNewPrivs|Seccomp):'"
   line+=' /virtual/processes/$p/status;'
@@ -131,14 +131,14 @@ step_config_fresh_defaults() {
     && config_within_q3
 }
 
-# R21, R52: a value survives a restart of the server, which ends on SIGTERM.
+# R21, R52: a value survives a restart of the service, which ends on SIGTERM.
 # shellcheck disable=SC2016 # The guest expands the variables.
 step_config_survives_restart() {
   local line="${PIDOF}; ${CONFIG_TIMED};"
   line+=" cfg ${CONFIG_PROBE} set 1 count=7 tool=\\\"pen\\\"; echo \"status \$?\";"
-  line+=' old=$(pidof_ config-server); kill -TERM $old;'
+  line+=' old=$(pidof_ config-service); kill -TERM $old;'
   line+=' for t in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5;'
-  line+=' new=$(pidof_ config-server);'
+  line+=' new=$(pidof_ config-service);'
   line+=' [ -n "$new" ] && [ "$new" != "$old" ] && break; done;'
   line+=' echo "pids $([ -n "$new" ] && [ "$new" != "$old" ] && echo changed)";'
   line+=" cfg ${CONFIG_PROBE} show 1; echo \"status \$?\""

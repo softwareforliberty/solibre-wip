@@ -1,5 +1,5 @@
 # Doxygen for the toolkit's public headers (toolkit-demo R76), by
-# config-server R77's rules: it warns of every undocumented public declaration
+# config-service R77's rules: it warns of every undocumented public declaration
 # and fails on any warning. `make docs` runs it from the top of the checkout, and
 # the pages go to build/docs/org.solibre.toolkit/html/, never committed.
 PROJECT_NAME           = "The toolkit"

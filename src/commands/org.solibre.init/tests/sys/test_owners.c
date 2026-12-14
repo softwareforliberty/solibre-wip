@@ -1,4 +1,4 @@
-/* Covers: config-server R54, R55; desktop R3 */
+/* Covers: config-service R54, R55; desktop R3 */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>

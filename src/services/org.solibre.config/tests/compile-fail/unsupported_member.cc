@@ -1,4 +1,4 @@
-// Covers: config-server R2
+// Covers: config-service R2
 //
 // Compile-fail (R2): a member of a type the table doesn't list.
 // expect: ConfigMember

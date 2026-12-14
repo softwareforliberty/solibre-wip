@@ -2,12 +2,12 @@
 #
 # Runs a command at the priority of the script that started the body it is
 # called from (gate-speed-3 R21, R32): a front starts the body at a higher
-# niceness and a server beside it; the body asks the server, through FIFOs, to
+# niceness and a runner beside it; the body asks the runner, through FIFOs, to
 # run a command, which runs at the front's own niceness, and gets back its
 # output, each on its own stream, and its status. The front owns the body, the
-# server and every served command, and ends them on every exit.
+# runner and every served command, and ends them on every exit.
 #
-# A folder holds `requests`, the FIFO the server reads, `server.pid`, and one
+# A folder holds `requests`, the FIFO the runner reads, `runner.pid`, and one
 # numbered folder for each request, with `request` (the caller's folder,
 # SOLIBRE_RUN and the command's words, NUL separated) and the FIFOs `stdout`,
 # `stderr` and `status`.
@@ -22,17 +22,17 @@ source "${BASH_SOURCE[0]%/*}/cleanup.sh"
 # The count of requests this shell has made, for their folders' names.
 _START_PRIORITY_SEQ=0
 
-# What the front owns, for its stop: the folder, and the server's and the
+# What the front owns, for its stop: the folder, and the runner's and the
 # body's pids.
 _START_PRIORITY_FOLDER=''
-_START_PRIORITY_SERVER=0
+_START_PRIORITY_RUNNER=0
 _START_PRIORITY_BODY=0
 
-# The job the server is serving, for its TERM handler to end.
+# The job the runner is serving, for its TERM handler to end.
 _START_PRIORITY_JOB=0
 
 #######################################
-# The front: make the folder and its FIFO, start the server, run the body at
+# The front: make the folder and its FIFO, start the runner, run the body at
 # a niceness above this shell's with the folder as its last argument, and
 # stop them all, through cleanup.sh, on every exit of the shell.
 # Arguments:
@@ -48,9 +48,9 @@ start_priority::launch() {
   cleanup_call start_priority::stop
   mkfifo -- "${_START_PRIORITY_FOLDER}/requests"
   START_PRIORITY_DIR="${_START_PRIORITY_FOLDER}" start_priority::serve &
-  _START_PRIORITY_SERVER=$!
-  printf '%s\n' "${_START_PRIORITY_SERVER}" \
-    >"${_START_PRIORITY_FOLDER}/server.pid"
+  _START_PRIORITY_RUNNER=$!
+  printf '%s\n' "${_START_PRIORITY_RUNNER}" \
+    >"${_START_PRIORITY_FOLDER}/runner.pid"
   # The body learns the folder from its argument, not from the environment.
   unset START_PRIORITY_DIR
   # The body is a process group of its own, so its stop reaches the command it
@@ -65,18 +65,18 @@ start_priority::launch() {
 
 #######################################
 # The front's one stop, on every exit: TERM to the body if it still runs, the
-# server stopped, which ends its served command's process group, then the
+# runner stopped, which ends its served command's process group, then the
 # folder removed. The body gets a few seconds to end, then a KILL.
 #######################################
 start_priority::stop() {
-  local body="${_START_PRIORITY_BODY}" server="${_START_PRIORITY_SERVER}"
+  local body="${_START_PRIORITY_BODY}" runner="${_START_PRIORITY_RUNNER}"
   local tries=0
   if ((body > 0)) && kill -0 "${body}" 2>/dev/null; then
     kill -TERM -- "-${body}" 2>/dev/null || true
   fi
-  if ((server > 0)); then
-    kill -TERM "${server}" 2>/dev/null || true
-    wait "${server}" 2>/dev/null || true
+  if ((runner > 0)); then
+    kill -TERM "${runner}" 2>/dev/null || true
+    wait "${runner}" 2>/dev/null || true
   fi
   while ((body > 0)) && kill -0 "${body}" 2>/dev/null; do
     if ((++tries > 50)); then
@@ -90,7 +90,7 @@ start_priority::stop() {
 
 #######################################
 # Serve the requests in START_PRIORITY_DIR, one at a time, until a TERM ends
-# the server and, with it, the command it is running.
+# the runner and, with it, the command it is running.
 # Globals:
 #   START_PRIORITY_DIR
 #######################################
@@ -110,7 +110,7 @@ start_priority::serve() {
 }
 
 #######################################
-# End the server: the job it is serving, then itself, with the status of the
+# End the runner: the job it is serving, then itself, with the status of the
 # signal that ended it.
 # Arguments:
 #   The status of the signal.
@@ -150,21 +150,21 @@ start_priority::serve_one() {
 }
 
 #######################################
-# Run a command through the server, in the caller's folder with the caller's
+# Run a command through the runner, in the caller's folder with the caller's
 # SOLIBRE_RUN, and print its output, each stream on its own.
 # Globals:
 #   START_PRIORITY_DIR
 # Arguments:
 #   The command and its arguments.
 # Returns:
-#   The command's status, 127 when it can't start; 1 when the server is gone
+#   The command's status, 127 when it can't start; 1 when the runner is gone
 #   or ended before it wrote a status.
 #######################################
 start_priority::run() {
   local dir="${START_PRIORITY_DIR}" pid='' request status='' out err
-  read -r pid <"${dir}/server.pid" || true
+  read -r pid <"${dir}/runner.pid" || true
   if ! kill -0 "${pid}" 2>/dev/null; then
-    printf 'start priority: server %s is gone\n' "${pid}" >&2
+    printf 'start priority: runner %s is gone\n' "${pid}" >&2
     return 1
   fi
   request="${dir}/${BASHPID}.$((++_START_PRIORITY_SEQ))"

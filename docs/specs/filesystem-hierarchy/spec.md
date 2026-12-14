@@ -307,7 +307,7 @@ holds whatever rules are already decided for them):
 
   A failure is the boot failure `cannot create <path>: <strerror>`. The
   edition init then gives the two settings roots to `config`
-  (config-server R54).
+  (config-service R54).
 - **R27:** The stage mounts a tmpfs, mode 0755, at `/virtual/runtime`, and
   creates `machine` and `users` in it. A failure to create either is
   R26's boot failure `cannot create <path>: <strerror>`.
@@ -764,8 +764,9 @@ None.
 | 2026-11-14 | The container, R11, Assumptions (host) | The image and volumes are given with `$S`, the checkout suffix (empty in the main checkout). | parallel-checkouts R27: each worktree has its own Docker names. |
 | 2026-11-16 | R18 | The main partition also holds the file `library/settings/machine/org.solibre.display/startup.kdl`, a copy of `src/services/org.solibre.display/startup.kdl`, mode 0644. | scene-workers R57. |
 | 2026-11-16 | R20 | `src/services/org.solibre.display/startup.kdl` is an input of `build/solibre.img`. | scene-workers R57. |
-| 2026-11-15 | Out of scope, Formats, tree, R26 | The settings API leaves Out of scope; the config server stores program-written settings; the tree lists `/virtual/runtime/machine/{bundle}/socket`; R26's roots go to `config`. | config-server R68. |
+| 2026-11-15 | Out of scope, Formats, tree, R26 | The settings API leaves Out of scope; the config server stores program-written settings; the tree lists `/virtual/runtime/machine/{bundle}/socket`; R26's roots go to `config`. | config-service R68. |
 | 2026-11-28 | Q1 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
 | 2026-12-05 | R12 | R12's container without added capabilities is replaced: the checkout instance's container holds `CAP_SYS_ADMIN` and `CAP_NET_ADMIN` (two-instances R17), so read "the container" as each make step, which holds Docker's default set (R21); the build still creates no loop device and mounts nothing, the overlays being the sandbox setup's. | two-instances R43. |
 | 2026-12-13 | R38 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Scope, Definitions, R1, R2, R4, R8, R18, R20, The hierarchy standard, Change log | Paths moved by source-layout. | source-layout R14, R15. |
+| 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |

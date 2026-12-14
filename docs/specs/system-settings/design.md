@@ -38,7 +38,7 @@ the config library: it opens [Stored variant](spec.md#stored-variant-1)
 as the first step of `RunDisplay`, before the helpers are reached, so the
 library's reconnects overlap the core's start. Just before the model is
 made, `AwaitFirst` dispatches the config on its descriptor until
-`Synced()` (the values have arrived, R74 of config-server, as nothing has
+`Synced()` (the values have arrived, R74 of config-service, as nothing has
 been edited yet) or until 1 second after the open, and the model is made
 in the variant it then holds. So the first frame and every first `theme`
 are in it (R3) and the model knows nothing of waiting. From then the
@@ -105,7 +105,7 @@ Decisions, each with what wasn't chosen:
   display-core's user decision on the scene, scene-workers R46 (no card
   goes on) and scene-workers' assumption that keys go to the card's field,
   a row in display-core's design change log for `display-config-include`
-  and the core's config client, and in config-server's design a `Now:
+  and the core's config client, and in config-service's design a `Now:
   system-settings` line on `sys/internal.h`'s "for the probe and the
   tests only" with a change log row: display's `test_stored_variant`
   also opens the library through `detail::Internal` (Boundary rules).
@@ -202,7 +202,7 @@ Decisions, each with what wasn't chosen:
 - **Interface:** `sys/stored_variant.h` (new): `StoredVariant`, which
   implements `VariantStore` and hides the library's types behind its
   `Impl`: `Open() -> StoredVariant` (an `Open` the library refuses, which
-  config-server allows only for a refused permission or limit, gives one
+  config-service allows only for a refused permission or limit, gives one
   that is current at once with `Current()` `light`, whose `Store` does
   nothing, has no descriptor to watch, and prints R33's line; `Session`
   alone then holds the variant in memory, as it always does);
@@ -455,7 +455,7 @@ and seen to fail on a planted breach, before the code it covers.
   `display-core/sys/stored_variant.cc` and
   `display-core/sys/test_stored_variant.cc`, and `sys/internal.h` only in
   the test, the one client outside `<CF>` given the library's socket-path
-  seam (config-server's design gains its `Now:` line, Documents);
+  seam (config-service's design gains its `Now:` line, Documents);
   Now: build batch 2 also allows `sys/internal.h` in `stored_variant.cc`,
   behind `StoredVariant::OpenAt`, so the test reaches the production schema
   (spec Assumptions);
@@ -490,4 +490,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-13 | Toolkit | `Application::SetVariant` makes the theme-right check, giving `kNotPermitted`, and sets the variant `CurrentVariant()` gives; `DesktopPort::SetVariant` only queues the message | review round 1: architecture-reviewer 2, bug-reviewer 1: the display never sends the asker a `variant` |
 | 2026-12-10 | Scene worker core | The worker keeps the variant its app was last told or asked for; a switch resolves its knob beside its track, and `Animator` gains `ShownPlace` | build batch 3: the design left how the knob moves and what R8 compares open |
 | 2026-12-10 | Toolkit | `NodeState::Flip` keeps a switch's state and serial, `Dispatch` tells the node only a changed state, `Environment` gains `theme`, and `ToolkitCore::Turn` skips each flip a later one of the node follows | build batch 4: the design left where R14's comparison and R32's skipping live open |
-| 2026-12-13 | Kind of software, Boundary rules | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Kind of software, Boundary rules | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

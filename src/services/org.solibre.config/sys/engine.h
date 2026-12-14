@@ -24,7 +24,7 @@ namespace solibre::config {
 class Engine {
  public:
   /// Checks the names (`invalid-name`, with no contact), makes its descriptors
-  /// (`limit` when it can't) and connects without waiting. With a server it
+  /// (`limit` when it can't) and connects without waiting. With a service it
   /// then waits up to 1 second for the config's values, and without one,
   /// or when the socket can't be made, it returns at once (R4, R5).
   static std::expected<std::unique_ptr<Engine>, Error> Open(
@@ -66,7 +66,7 @@ class Engine {
   void Connect(double now_ms);
   void Drop(double now_ms);
   void QueueSends();
-  /// Reads away what the server sent that nobody read, before the close.
+  /// Reads away what the service sent that nobody read, before the close.
   void DiscardUnread();
   void Flush(double now_ms);
   [[nodiscard]] std::size_t Unsent() const;

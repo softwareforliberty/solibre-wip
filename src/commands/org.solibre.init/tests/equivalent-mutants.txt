@@ -1,5 +1,5 @@
 # Mutants of the init's and the sandbox helper's C sources, and of our
-# libudev's, the config server's, the toolkit's and the display worker's C++ ones, that no test can kill, because they behave as the
+# libudev's, the config service's, the toolkit's and the display worker's C++ ones, that no test can kill, because they behave as the
 # original does for every input (test-scaffolding R28). One per line:
 #   <source>:<line>:<column>: <mutator>: <reason>
 # The reason starts with the ground it rests on, and why no behaviour changes:
@@ -58,7 +58,7 @@ src/commands/org.solibre.init/core/services.c:241:26: cxx_gt_to_ge: ground (a): 
 src/commands/org.solibre.init/core/services.c:304:35: cxx_lt_to_le: ground (d): the row after the last has no pid, and the loop runs only for a pid that is not 0, so it never matches
 src/commands/org.solibre.init/core/services.c:326:35: cxx_lt_to_le: ground (d): the row after the last has no pid, and the loop runs only for a pid that is not 0, so it never matches
 src/commands/org.solibre.init/steps/services.c:101:11: cxx_lt_to_le: ground (a): snprintf of a format with a bundle name gives 0 only for an empty name, and no row's bundle is empty
-src/commands/org.solibre.init/steps/services.c:151:40: cxx_post_inc_to_post_dec: ground (a): the loop then visits the first row only, the config server's, which is the only row with a prepare hook
+src/commands/org.solibre.init/steps/services.c:151:40: cxx_post_inc_to_post_dec: ground (a): the loop then visits the first row only, the config service's, which is the only row with a prepare hook
 src/commands/org.solibre.init/steps/services.c:167:8: cxx_lt_to_le: ground (a): the format starts with a slash, so snprintf never returns 0
 src/services/org.solibre.display/render/cpu_renderer.cc:58:13: cxx_le_to_lt: ground (d): a rectangle with no width has an edge column of no coverage, which blends nothing, so it draws no pixel whether or not it returns first
 src/services/org.solibre.display/render/cpu_renderer.cc:58:31: cxx_le_to_lt: ground (d): a rectangle with no height has no row of any coverage, so it draws no pixel whether or not it returns first
@@ -67,11 +67,11 @@ src/services/org.solibre.display/render/cpu_renderer.cc:63:22: cxx_gt_to_ge: gro
 src/services/org.solibre.display/render/cpu_renderer.cc:222:25: cxx_le_to_lt: ground (d): at radius 0 the rounded path's straight row gives every column the coverage byte DrawRectRow gives (the edge columns ToByte(CellCoverage * vertical), the solid ones ToByte(vertical)), and columns outside the rectangle blend at coverage 0, which BlendRun skips, so the same pixels are drawn
 src/commands/org.solibre.sandbox/sys/paths.c:60:10: cxx_lt_to_le: ground (d): the version call returns the ABI, which is 1 or more, or -1, never 0, so `abi <= 0` and `abi < 0` agree
 src/commands/org.solibre.sandbox/sys/paths.c:84:10: cxx_lt_to_le: ground (d): landlock_abi gives an ABI of SANDBOX_LANDLOCK_MIN_ABI (5) or more, or a negative errno, never 0, so `abi <= 0` and `abi < 0` agree
-src/services/org.solibre.config/server/sys/locations.cc:22:14: cxx_le_to_lt: ground (d): a length of 0 gives an empty text either way, as an empty string before the resize and as the early return
-src/services/org.solibre.config/server/sys/watcher.cc:86:10: cxx_lt_to_le: ground (d): the kernel numbers watch descriptors from 1, so inotify_add_watch never returns 0
-src/services/org.solibre.config/server/sys/watcher.cc:151:13: cxx_le_to_lt: ground (d): read on the non-blocking inotify descriptor gives a positive count or -1 with EAGAIN, never 0, so `got <= 0` and `got < 0` agree
-src/services/org.solibre.config/server/sys/tree.cc:188:19: cxx_gt_to_ge: ground (d): a text of exactly limit + 1 bytes is resized to limit + 1, which changes nothing
-src/services/org.solibre.config/server/core/configs.cc:232:52: cxx_lt_to_le: ground (d): two due times that are equal are the same value, so replacing one by the other changes nothing
+src/services/org.solibre.config/service/sys/locations.cc:22:14: cxx_le_to_lt: ground (d): a length of 0 gives an empty text either way, as an empty string before the resize and as the early return
+src/services/org.solibre.config/service/sys/watcher.cc:86:10: cxx_lt_to_le: ground (d): the kernel numbers watch descriptors from 1, so inotify_add_watch never returns 0
+src/services/org.solibre.config/service/sys/watcher.cc:151:13: cxx_le_to_lt: ground (d): read on the non-blocking inotify descriptor gives a positive count or -1 with EAGAIN, never 0, so `got <= 0` and `got < 0` agree
+src/services/org.solibre.config/service/sys/tree.cc:188:19: cxx_gt_to_ge: ground (d): a text of exactly limit + 1 bytes is resized to limit + 1, which changes nothing
+src/services/org.solibre.config/service/core/configs.cc:232:52: cxx_lt_to_le: ground (d): two due times that are equal are the same value, so replacing one by the other changes nothing
 src/services/org.solibre.config/sys/engine.cc:278:56: cxx_ne_to_eq: ground (d): Pump ends with a Flush that sends what waits whether or not the descriptor said the socket could take more, so the Flush before it only sends sooner
 src/services/org.solibre.config/sys/engine.cc:300:14: cxx_le_to_lt: ground (d): a left time of exactly 0 ms makes the loop poll for 1 ms and come round to the same check with a negative one
 src/services/org.solibre.config/sys/engine.cc:304:54: cxx_gt_to_ge: ground (d): a poll that timed out makes ReadMessages find the socket empty and return, as no call does

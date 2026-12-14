@@ -1,6 +1,6 @@
-// Covers: config-server R4, R5, R12, R13, R14, R16, R18
+// Covers: config-service R4, R5, R12, R13, R14, R16, R18
 //
-// The library's engine against a scripted server in a child process: Open's
+// The library's engine against a scripted service in a child process: Open's
 // outcomes, the descriptor that signals work, change events and their
 // listeners, sends that wait for the socket, a connection dropped for what the
 // library can't take, and R18's line.
@@ -59,7 +59,7 @@ using solibre::config::Options;
 using solibre::config::Range;
 using solibre::config::Refusal;
 using solibre::config::Schema;
-using solibre::config::ServerMessage;
+using solibre::config::ServiceMessage;
 using solibre::config::Value;
 using solibre::config::Values;
 using solibre::config::WireRefusal;
@@ -93,7 +93,7 @@ Schema<Settings> SettingsSchema() {
 
 constexpr Options kOptions{.app = "org.solibre.x", .name = "settings"};
 
-// ── The scripted server, in a child process ─────────────────────────────────
+// ── The scripted service, in a child process ─────────────────────────────────
 
 // poll.h is the header musl and glibc both have; the check wants glibc's
 // <sys/poll.h>.
@@ -123,16 +123,16 @@ class Peer {
                                : std::nullopt;
   }
 
-  void Send(const ServerMessage &message) {
+  void Send(const ServiceMessage &message) {
     const auto sent =
         kit::Send(fd_.Get(), solibre::config::Encode(message), std::nullopt);
-    Expect(sent.has_value(), "the server sends a message");
+    Expect(sent.has_value(), "the service sends a message");
   }
 
   // Bytes that need not be a message of the protocol.
   void SendRaw(std::vector<std::byte> bytes) {
     const auto sent = kit::Send(fd_.Get(), bytes, std::nullopt);
-    Expect(sent.has_value(), "the server sends bytes");
+    Expect(sent.has_value(), "the service sends bytes");
   }
 
   // Whether the client closes, whatever it sends before.
@@ -169,7 +169,7 @@ bool Handshake(Peer &peer, const std::optional<Values> &values = std::nullopt) {
   if (!hello.has_value() || !std::holds_alternative<Hello>(*hello)) {
     return false;
   }
-  peer.Send(ServerMessage(solibre::config::Welcome{1}));
+  peer.Send(ServiceMessage(solibre::config::Welcome{1}));
   const auto open = peer.Next(3000);
   if (!open.has_value() ||
       !std::holds_alternative<solibre::config::Open>(*open)) {
@@ -177,12 +177,12 @@ bool Handshake(Peer &peer, const std::optional<Values> &values = std::nullopt) {
   }
   Values served = values.value_or(
       solibre::config::Defaults(std::get<solibre::config::Open>(*open).schema));
-  peer.Send(ServerMessage(solibre::config::Opened{1, std::move(served)}));
+  peer.Send(ServiceMessage(solibre::config::Opened{1, std::move(served)}));
   return true;
 }
 
 void SendChanged(Peer &peer, std::vector<KeyValue> keys) {
-  peer.Send(ServerMessage(solibre::config::Changed{1, std::move(keys)}));
+  peer.Send(ServiceMessage(solibre::config::Changed{1, std::move(keys)}));
 }
 
 // The next message, if it is a write.
@@ -194,33 +194,33 @@ std::optional<Write> NextWrite(Peer &peer, int wait_ms) {
   return std::nullopt;
 }
 
-// A server that runs `script` on its listener in a child process, whose exit
+// A service that runs `script` on its listener in a child process, whose exit
 // status says whether it found what it expected.
-class ScriptedServer {
+class ScriptedService {
  public:
   using Script = std::function<bool(int listener)>;
 
-  ScriptedServer(const std::string &path, const Script &script)
+  ScriptedService(const std::string &path, const Script &script)
       : listener_(Listening(path)), child_(::fork()) {
     if (child_ == 0) {
       const bool found = script(listener_.Get());
       ::_exit(found && check_status() == 0 ? 0 : 1);
     }
-    Expect(child_ > 0, "the server forks");
+    Expect(child_ > 0, "the service forks");
     // The child holds the listener from here.
     listener_.Reset();
   }
 
-  ~ScriptedServer() {
+  ~ScriptedService() {
     if (child_ > 0) {
       ::kill(child_, SIGKILL);
       ::waitpid(child_, nullptr, 0);
     }
   }
-  ScriptedServer(const ScriptedServer &) = delete;
-  ScriptedServer &operator=(const ScriptedServer &) = delete;
-  ScriptedServer(ScriptedServer &&) = delete;
-  ScriptedServer &operator=(ScriptedServer &&) = delete;
+  ScriptedService(const ScriptedService &) = delete;
+  ScriptedService &operator=(const ScriptedService &) = delete;
+  ScriptedService(ScriptedService &&) = delete;
+  ScriptedService &operator=(ScriptedService &&) = delete;
 
   // Whether the script has ended, without waiting for it.
   bool Ended() {
@@ -233,7 +233,7 @@ class ScriptedServer {
   // Waits for the script to end, and says whether it found what it expected.
   bool Finished() {
     if (child_ > 0) {
-      Expect(::waitpid(child_, &status_, 0) == child_, "the server ends");
+      Expect(::waitpid(child_, &status_, 0) == child_, "the service ends");
       child_ = -1;
     }
     // The wait macros come from headers behind <sys/wait.h>.
@@ -246,7 +246,7 @@ class ScriptedServer {
   static kit::UniqueFd Listening(const std::string &path) {
     auto bound = kit::Bind(path, 0666, std::nullopt);
     Expect(bound.has_value() && kit::Listen(bound->Get()).has_value(),
-           "the server listens");
+           "the service listens");
     return bound.has_value() ? std::move(*bound) : kit::UniqueFd();
   }
 
@@ -257,7 +257,7 @@ class ScriptedServer {
 
 // A script that accepts one client, takes its handshake and hands it to `body`.
 template <typename Body>
-ScriptedServer::Script WithPeer(Body body) {
+ScriptedService::Script WithPeer(Body body) {
   return [body](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !Handshake(*peer)) {
@@ -270,7 +270,7 @@ ScriptedServer::Script WithPeer(Body body) {
 // A script whose first client gets `provoke` and is expected to be ended, and
 // whose second is served a of 4 and read to its close.
 template <typename Provoke>
-ScriptedServer::Script ReconnectsAfter(Provoke provoke) {
+ScriptedService::Script ReconnectsAfter(Provoke provoke) {
   return [provoke](int listener) {
     auto first = AcceptWithin(listener, 3000);
     if (!first.has_value() || !Handshake(*first)) {
@@ -290,7 +290,7 @@ ScriptedServer::Script ReconnectsAfter(Provoke provoke) {
 
 // A script whose one client is sent a of 10 and then a of 11, and read to its
 // close.
-ScriptedServer::Script SendsTwoChangesOfA() {
+ScriptedService::Script SendsTwoChangesOfA() {
   return WithPeer([](Peer &peer) {
     SendChanged(peer, {KeyValue{"a", Value::Int(10)}});
     SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
@@ -346,7 +346,7 @@ void TestOpenWithNoSocketReturnsAtOnceWithTheDefaults() {
   const ScratchTree tree(Scratch());
   const double start = kit::NowMs();
   auto config = OpenAt(SocketIn(tree));
-  Expect(config.has_value(), "Open succeeds with no server");
+  Expect(config.has_value(), "Open succeeds with no service");
   Expect(Millis(start) < 500, "Open returns at once");
   if (!config.has_value()) {
     return;
@@ -379,9 +379,9 @@ void TestAnAppIdOrNameThatBreaksItsRuleIsRefusedWithNoContact() {
   CHECK(!Readable(bound->Get(), 100));
 }
 
-void TestOpenReturnsWhenTheServersValuesArrive() {
+void TestOpenReturnsWhenTheServicesValuesArrive() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     return peer.has_value() &&
            Handshake(*peer,
@@ -398,23 +398,23 @@ void TestOpenReturnsWhenTheServersValuesArrive() {
       CHECK(config->Synced());
     }
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 void TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !peer->Next(3000).has_value()) {
       return false;
     }
-    peer->Send(ServerMessage(solibre::config::Welcome{1}));
+    peer->Send(ServiceMessage(solibre::config::Welcome{1}));
     const auto open = peer->Next(3000);
     if (!open.has_value()) {
       return false;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1300));
-    peer->Send(ServerMessage(solibre::config::Opened{
+    peer->Send(ServiceMessage(solibre::config::Opened{
         1, Values{Value::Int(5), Value::Int(2), Value::Int(3)}}));
     return peer->Closed(3000);
   });
@@ -434,14 +434,14 @@ void TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater() {
   CHECK(DispatchUntil(*config, 3000, [&] { return config->Get().a == 5; }));
   CHECK(heard == 1);
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // ── The event descriptor ────────────────────────────────────────────────────
 
 void TestEventFdIsReadableWhileDispatchHasWork() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(
+  ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
@@ -464,14 +464,14 @@ void TestEventFdIsReadableWhileDispatchHasWork() {
   Holds(!Readable(event_fd, 0));
   Holds(config->EventFd() == event_fd);
   config = std::unexpected(Error{});
-  Holds(server.Finished());
+  Holds(service.Finished());
 }
 
 // ── Sends ───────────────────────────────────────────────────────────────────
 
 void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(
+  ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
         const auto first = NextWrite(peer, 3000);
         const auto last = NextWrite(peer, 3000);
@@ -490,33 +490,33 @@ void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
     // Within 50 ms of the write: merged, and sent by the destructor (R12).
     CHECK(config->Edit([](Settings &s) { s.b = 8; }).empty());
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
-// A server message the Config never read must not make the close a reset,
-// which would throw away the writes the server had not yet read (R12).
-void TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites() {
+// A service message the Config never read must not make the close a reset,
+// which would throw away the writes the service had not yet read (R12).
+void TestADestroyedConfigWithAnUnreadServiceMessageStillDeliversItsWrites() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), WithPeer([](Peer &peer) {
-                          SendChanged(peer, {{"a", Value::Int(5)}});
-                          const auto first = NextWrite(peer, 3000);
-                          const auto last = NextWrite(peer, 3000);
-                          const auto closed = peer.Next(3000);
-                          return first.has_value() && last.has_value() &&
-                                 closed.has_value() &&
-                                 std::holds_alternative<Close>(*closed);
-                        }));
+  ScriptedService service(SocketIn(tree), WithPeer([](Peer &peer) {
+                            SendChanged(peer, {{"a", Value::Int(5)}});
+                            const auto first = NextWrite(peer, 3000);
+                            const auto last = NextWrite(peer, 3000);
+                            const auto closed = peer.Next(3000);
+                            return first.has_value() && last.has_value() &&
+                                   closed.has_value() &&
+                                   std::holds_alternative<Close>(*closed);
+                          }));
   {
     auto config = OpenAt(SocketIn(tree));
     if (!Opened(config)) {
       return;
     }
-    // The server's message is in the Config's queue, unread.
+    // The service's message is in the Config's queue, unread.
     CHECK(Readable(config->EventFd(), 3000));
     CHECK(config->Edit([](Settings &s) { s.a = 9; }).empty());
     CHECK(config->Edit([](Settings &s) { s.b = 8; }).empty());
   }
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // What a client does to be dropped is `provoke`d on its connection, and the
@@ -524,21 +524,21 @@ void TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites() {
 template <typename Provoke>
 void ExpectAReconnectAfter(Provoke provoke) {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), ReconnectsAfter(provoke));
+  ScriptedService service(SocketIn(tree), ReconnectsAfter(provoke));
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
     return;
   }
   CHECK(DispatchUntil(*config, 4000, [&] { return config->Get().a == 4; }));
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // ── Change events and their listeners ───────────────────────────────────────
 
 void TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(
+  ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
         SendChanged(peer, {KeyValue{"a", Value::Int(10)}});
         SendChanged(peer, {KeyValue{"c", Value::Int(30)}});
@@ -566,12 +566,12 @@ void TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt() {
   CHECK(config->Get().a == 10);
   CHECK(config->Get().c == 30);
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 void TestAListenerThatAddsAListenerChangesNothingForTheEventRunning() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), SendsTwoChangesOfA());
+  ScriptedService service(SocketIn(tree), SendsTwoChangesOfA());
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
     return;
@@ -588,12 +588,12 @@ void TestAListenerThatAddsAListenerChangesNothingForTheEventRunning() {
   // Added during the first event, so it runs for the second alone.
   CHECK(added == 1);
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 void TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !Handshake(*peer)) {
       return false;
@@ -613,7 +613,7 @@ void TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop() {
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
   config->Dispatch();
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 void TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects() {
@@ -624,7 +624,7 @@ void TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects() {
 
 void TestListenersRunInTheOrderTheyWereAdded() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), SendsTwoChangesOfA());
+  ScriptedService service(SocketIn(tree), SendsTwoChangesOfA());
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
     return;
@@ -637,13 +637,13 @@ void TestListenersRunInTheOrderTheyWereAdded() {
   CHECK(DispatchUntil(*config, 3000, [&] { return order.size() == 4; }));
   CHECK((order == std::vector<int>{1, 2, 1, 2}));
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
-void TestAServerMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects() {
+void TestAServiceMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects() {
   ExpectAReconnectAfter([](Peer &first) {
     // A changed message cut short.
-    std::vector<std::byte> bytes = solibre::config::Encode(ServerMessage(
+    std::vector<std::byte> bytes = solibre::config::Encode(ServiceMessage(
         solibre::config::Changed{1, {KeyValue{"a", Value::Int(10)}}}));
     bytes.resize(bytes.size() - 3);
     first.SendRaw(std::move(bytes));
@@ -658,7 +658,7 @@ struct Nested {
   std::int64_t unbound = 7;
 };
 
-// The server of the Reset test: it holds top 5 and inner/deep 6, and wants one
+// The service of the Reset test: it holds top 5 and inner/deep 6, and wants one
 // write that sets both to their defaults, and then nothing.
 bool ResetScript(int listener) {
   auto peer = AcceptWithin(listener, 3000);
@@ -679,7 +679,7 @@ bool ResetScript(int listener) {
 
 void TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), ResetScript);
+  ScriptedService service(SocketIn(tree), ResetScript);
   auto schema = Schema<Nested>::Builder(1)
                     .Key("top", &Nested::top)
                     .Group("inner", &Nested::inner,
@@ -703,7 +703,7 @@ void TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults() {
   CHECK(DispatchUntil(*config, 600, [&] { return events > 0; }) == false);
   CHECK(events == 0);
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // ── Sends that wait, and R18's line ─────────────────────────────────────────
@@ -753,7 +753,7 @@ void FillBlobs(Config<Blobs> &config, char fill) {
 
 void TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto first = AcceptWithin(listener, 3000);
     if (!first.has_value() || !Handshake(*first)) {
       return false;
@@ -780,20 +780,20 @@ void TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged() {
   }
   FillBlobs(*config, 'z');
   // The reconnect has the merged Edit once the script has read it.
-  CHECK(DispatchUntil(*config, 5000, [&] { return server.Ended(); }));
+  CHECK(DispatchUntil(*config, 5000, [&] { return service.Ended(); }));
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 void TestARefusedWritePrintsR18sLineOnceAndStopsTheConfig() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 3000);
     if (!peer.has_value() || !Handshake(*peer) ||
         !NextWrite(*peer, 3000).has_value()) {
       return false;
     }
-    peer->Send(ServerMessage(solibre::config::Refused{WireRefusal::kLimit}));
+    peer->Send(ServiceMessage(solibre::config::Refused{WireRefusal::kLimit}));
     // The client closes, and sends nothing more.
     return peer->Closed(3000);
   });
@@ -825,18 +825,18 @@ void TestARefusedWritePrintsR18sLineOnceAndStopsTheConfig() {
   const std::string line(
       text.data(), static_cast<std::size_t>(std::max<ssize_t>(length, 0)));
   Holds(line == "config: org.solibre.x settings: refused: limit\n");
-  Holds(server.Finished());
+  Holds(service.Finished());
 }
 
 // ── Reconnecting, and the descriptors ───────────────────────────────────────
 
-void TestAReconnectFindsAServerThatCameUpLater() {
+void TestAReconnectFindsAServiceThatCameUpLater() {
   const ScratchTree tree(Scratch());
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
     return;
   }
-  ScriptedServer server(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [](int listener) {
     auto peer = AcceptWithin(listener, 5000);
     return peer.has_value() &&
            Handshake(*peer,
@@ -845,7 +845,7 @@ void TestAReconnectFindsAServerThatCameUpLater() {
   });
   CHECK(DispatchUntil(*config, 5000, [&] { return config->Get().a == 7; }));
   config = std::unexpected(Error{});
-  CHECK(server.Finished());
+  CHECK(service.Finished());
 }
 
 // The most descriptors the child may have open.
@@ -866,7 +866,7 @@ int OpenWithFewDescriptors() {
   const auto none = OpenAt(path);
   ExpectRefused(none, Refusal::kLimit);
   // With two descriptors free the epoll and the timer are made, and the
-  // socket that can't be is an unreachable server.
+  // socket that can't be is an unreachable service.
   held.pop_back();
   held.pop_back();
   const auto unreachable = OpenAt(path);
@@ -880,7 +880,7 @@ void TestOpenGivesLimitWhenTheLoopsDescriptorsCantBeMade() {
   CHECK(RunInChild(OpenWithFewDescriptors) == 0);
 }
 
-void TestOpenAtTheRealSocketWithNoServerReturnsAConfig() {
+void TestOpenAtTheRealSocketWithNoServiceReturnsAConfig() {
   const auto schema = SettingsSchema();
   const double start = kit::NowMs();
   auto config = SettingsConfig::Open(kOptions, schema);
@@ -889,11 +889,11 @@ void TestOpenAtTheRealSocketWithNoServerReturnsAConfig() {
 }
 
 // A socket that takes no more for a while is waited on, not dropped, while
-// what waits is under 256 KiB: the server reads it all later, in order, on
+// what waits is under 256 KiB: the service reads it all later, in order, on
 // the one connection, and the descriptor tells when the socket can take more.
 void TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(
+  ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         int writes = 0;
@@ -918,18 +918,18 @@ void TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes() {
   for (char fill = 'a'; fill <= 'i'; ++fill) {
     FillBlobs(*config, fill);
   }
-  // The server reads again after half a second: the socket can take more.
+  // The service reads again after half a second: the socket can take more.
   Holds(Readable(config->EventFd(), 3000));
-  Holds(DispatchUntil(*config, 3000, [&] { return server.Ended(); }));
+  Holds(DispatchUntil(*config, 3000, [&] { return service.Ended(); }));
   config = std::unexpected(Error{});
-  Holds(server.Finished());
+  Holds(service.Finished());
 }
 
 // An Edit within 50 ms of the last send waits for the merge window, and the
 // descriptor wakes when it ends, not before and not much after.
 void TestAMergedEditWakesTheDescriptorWhenItsWindowEnds() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(
+  ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
         const auto first = NextWrite(peer, 3000);
         const auto second = NextWrite(peer, 3000);
@@ -948,17 +948,17 @@ void TestAMergedEditWakesTheDescriptorWhenItsWindowEnds() {
   Holds(Readable(event_fd, 1000));
   config->Dispatch();
   config = std::unexpected(Error{});
-  Holds(server.Finished());
+  Holds(service.Finished());
 }
 
-// What the server sent together is all read by one Dispatch.
-void TestOneDispatchReadsEveryMessageTheServerSentTogether() {
+// What the service sent together is all read by one Dispatch.
+void TestOneDispatchReadsEveryMessageTheServiceSentTogether() {
   const ScratchTree tree(Scratch());
-  ScriptedServer server(SocketIn(tree), WithPeer([](Peer &peer) {
-                          SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
-                          SendChanged(peer, {KeyValue{"b", Value::Int(12)}});
-                          return peer.Closed(3000);
-                        }));
+  ScriptedService service(SocketIn(tree), WithPeer([](Peer &peer) {
+                            SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+                            SendChanged(peer, {KeyValue{"b", Value::Int(12)}});
+                            return peer.Closed(3000);
+                          }));
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
     return;
@@ -969,7 +969,7 @@ void TestOneDispatchReadsEveryMessageTheServerSentTogether() {
   Holds(config->Get().a == 11);
   Holds(config->Get().b == 12);
   config = std::unexpected(Error{});
-  Holds(server.Finished());
+  Holds(service.Finished());
 }
 
 }  // namespace
@@ -978,25 +978,25 @@ void TestOneDispatchReadsEveryMessageTheServerSentTogether() {
 int main() {
   TestOpenWithNoSocketReturnsAtOnceWithTheDefaults();
   TestAnAppIdOrNameThatBreaksItsRuleIsRefusedWithNoContact();
-  TestOpenReturnsWhenTheServersValuesArrive();
+  TestOpenReturnsWhenTheServicesValuesArrive();
   TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater();
   TestEventFdIsReadableWhileDispatchHasWork();
   TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses();
-  TestADestroyedConfigWithAnUnreadServerMessageStillDeliversItsWrites();
+  TestADestroyedConfigWithAnUnreadServiceMessageStillDeliversItsWrites();
   TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt();
   TestAListenerThatAddsAListenerChangesNothingForTheEventRunning();
   TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop();
   TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects();
-  TestAServerMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects();
+  TestAServiceMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects();
   TestListenersRunInTheOrderTheyWereAdded();
   TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults();
   TestASocketThatStopsReadingIsDroppedPast256KiBAndTheEditsGoAgainMerged();
   TestARefusedWritePrintsR18sLineOnceAndStopsTheConfig();
-  TestAReconnectFindsAServerThatCameUpLater();
+  TestAReconnectFindsAServiceThatCameUpLater();
   TestASocketThatIsFullForAWhileKeepsItsConnectionAndTheDescriptorWakes();
   TestAMergedEditWakesTheDescriptorWhenItsWindowEnds();
-  TestOneDispatchReadsEveryMessageTheServerSentTogether();
+  TestOneDispatchReadsEveryMessageTheServiceSentTogether();
   TestOpenGivesLimitWhenTheLoopsDescriptorsCantBeMade();
-  TestOpenAtTheRealSocketWithNoServerReturnsAConfig();
+  TestOpenAtTheRealSocketWithNoServiceReturnsAConfig();
   return check_status();
 }

@@ -37,13 +37,13 @@ static void flush_tty1(struct supervisor *sup);
  * back, and the core starts only while both helpers run (R22).
  */
 static const struct service_row ROWS[SERVICE_ROWS] = {
-	/* The config server backs off (R56), takes the edition id (R49), has its
+	/* The config service backs off (R56), takes the edition id (R49), has its
 	 * roots given once (R54) and its runtime folder made each start (R55). */
 	[SERVICE_CONFIG] = { { 0, 0, SERVICE_BACKS_OFF, false },
 			     SOLIBRE_CONFIG_BUNDLE,
-			     SOLIBRE_CONFIG_SERVER_COMMAND,
-			     "the config server",
-			     "the config server keeps failing",
+			     SOLIBRE_CONFIG_SERVICE_COMMAND,
+			     "the config service",
+			     "the config service keeps failing",
 			     SOLIBRE_IDENTITY_CONFIG_UID,
 			     SOLIBRE_IDENTITY_CONFIG_GID,
 			     true,
@@ -99,7 +99,7 @@ static void give_root(const struct pid1 *p, const char *path, int err)
 		err = owners_give(path, SOLIBRE_IDENTITY_CONFIG_UID,
 				  SOLIBRE_IDENTITY_CONFIG_GID, SETTINGS_MODE);
 	if (err)
-		console_say(&p->con, "cannot give %s to the config server: %s",
+		console_say(&p->con, "cannot give %s to the config service: %s",
 			    path, strerror(-err));
 }
 

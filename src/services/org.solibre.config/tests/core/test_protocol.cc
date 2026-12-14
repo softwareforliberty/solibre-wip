@@ -1,4 +1,4 @@
-// Covers: config-server R44, R45, R69
+// Covers: config-service R44, R45, R69
 //
 // The protocol's messages: each one encoded to the design's bytes and decoded
 // back, the size the schema and the values have on the wire, and every way a
@@ -34,7 +34,7 @@ using solibre::config::Constraints;
 using solibre::config::Conversion;
 using solibre::config::ConvertOp;
 using solibre::config::DecodeClient;
-using solibre::config::DecodeServer;
+using solibre::config::DecodeService;
 using solibre::config::DropOp;
 using solibre::config::Encode;
 using solibre::config::EncodedSchemaSize;
@@ -50,7 +50,7 @@ using solibre::config::Opened;
 using solibre::config::Refused;
 using solibre::config::Scalar;
 using solibre::config::SchemaTree;
-using solibre::config::ServerMessage;
+using solibre::config::ServiceMessage;
 using solibre::config::Value;
 using solibre::config::Welcome;
 using solibre::config::WireRefusal;
@@ -133,8 +133,8 @@ bool RoundTripsAsClient(const Message &message) {
 }
 
 template <typename Message>
-bool RoundTripsAsServer(const Message &message) {
-  const auto decoded = DecodeServer(Wire(ServerMessage(message)));
+bool RoundTripsAsService(const Message &message) {
+  const auto decoded = DecodeService(Wire(ServiceMessage(message)));
   return decoded.has_value() && std::holds_alternative<Message>(*decoded) &&
          std::get<Message>(*decoded) == message;
 }
@@ -232,8 +232,8 @@ void TestCloseRoundTripsAndIsItsHandle() {
 }
 
 void TestWelcomeRoundTripsAndIsItsVersion() {
-  CHECK(RoundTripsAsServer(Welcome{1}));
-  CHECK(Wire(ServerMessage(Welcome{1})) == BytesOf({0x81, 0, 0, 0, 1, 0}));
+  CHECK(RoundTripsAsService(Welcome{1}));
+  CHECK(Wire(ServiceMessage(Welcome{1})) == BytesOf({0x81, 0, 0, 0, 1, 0}));
 }
 
 void TestRefusedRoundTripsEachRefusal() {
@@ -241,48 +241,48 @@ void TestRefusedRoundTripsEachRefusal() {
        {WireRefusal::kUnsupportedVersion, WireRefusal::kInvalidName,
         WireRefusal::kInvalidSchema, WireRefusal::kNotPermitted,
         WireRefusal::kLimit}) {
-    CHECK(RoundTripsAsServer(Refused{refusal}));
+    CHECK(RoundTripsAsService(Refused{refusal}));
   }
-  CHECK(Wire(ServerMessage(Refused{WireRefusal::kLimit})) ==
+  CHECK(Wire(ServiceMessage(Refused{WireRefusal::kLimit})) ==
         BytesOf({0x82, 0, 0, 0, 5}));
-  CHECK(Wire(ServerMessage(Refused{WireRefusal::kUnsupportedVersion})) ==
+  CHECK(Wire(ServiceMessage(Refused{WireRefusal::kUnsupportedVersion})) ==
         BytesOf({0x82, 0, 0, 0, 1}));
 }
 
 void TestOpenedRoundTripsItsValuesByKey() {
-  CHECK(RoundTripsAsServer(Opened{3, EveryValue()}));
-  CHECK(RoundTripsAsServer(Opened{0, {}}));
+  CHECK(RoundTripsAsService(Opened{3, EveryValue()}));
+  CHECK(RoundTripsAsService(Opened{0, {}}));
 }
 
 void TestOpenedIsItsHandleItsCountAndEachValueAsEncodedSizeSays() {
   const std::vector<Value> values = EveryValue();
-  CHECK(Wire(ServerMessage(Opened{1, values})).size() ==
+  CHECK(Wire(ServiceMessage(Opened{1, values})).size() ==
         4 + 4 + 2 + EncodedSize(values));
-  CHECK(Wire(ServerMessage(Opened{2, {Value::Int(1)}})) ==
+  CHECK(Wire(ServiceMessage(Opened{2, {Value::Int(1)}})) ==
         BytesOf({0x83, 0, 0, 0, 2, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0}));
 }
 
-void TestWrittenCarriesEachRejectedKeyWithTheValueTheServerHolds() {
+void TestWrittenCarriesEachRejectedKeyWithTheValueTheServiceHolds() {
   for (const Value &value : EveryValue()) {
-    CHECK(RoundTripsAsServer(Written{4, {KeyValue{"x/y", value}}}));
+    CHECK(RoundTripsAsService(Written{4, {KeyValue{"x/y", value}}}));
   }
-  CHECK(RoundTripsAsServer(Written{4, {}}));
-  CHECK(Wire(ServerMessage(Written{1, {KeyValue{"k", Value::Bool(false)}}})) ==
+  CHECK(RoundTripsAsService(Written{4, {}}));
+  CHECK(Wire(ServiceMessage(Written{1, {KeyValue{"k", Value::Bool(false)}}})) ==
         BytesOf({0x84, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 'k', 0, 0}));
 }
 
 void TestChangedCarriesEachKeyWithItsEffectiveValue() {
   for (const Value &value : EveryValue()) {
-    CHECK(RoundTripsAsServer(Changed{4, {KeyValue{"x", value}}}));
+    CHECK(RoundTripsAsService(Changed{4, {KeyValue{"x", value}}}));
   }
-  CHECK(Wire(ServerMessage(Changed{1, {KeyValue{"k", Value::Bool(true)}}})) ==
+  CHECK(Wire(ServiceMessage(Changed{1, {KeyValue{"k", Value::Bool(true)}}})) ==
         BytesOf({0x85, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 'k', 0, 1}));
 }
 
 // The one double an `opened` of that double reads back as.
 double ReadBack(double number) {
   const auto decoded =
-      DecodeServer(Wire(ServerMessage(Opened{1, {Value::Double(number)}})));
+      DecodeService(Wire(ServiceMessage(Opened{1, {Value::Double(number)}})));
   CHECK(decoded.has_value());
   return decoded.has_value()
              ? std::get<double>(std::get<Opened>(*decoded).values[0].data)
@@ -306,8 +306,8 @@ std::string ClientReason(const Bytes &bytes) {
   return decoded.has_value() ? "" : decoded.error().reason;
 }
 
-std::string ServerReason(const Bytes &bytes) {
-  const auto decoded = DecodeServer(bytes);
+std::string ServiceReason(const Bytes &bytes) {
+  const auto decoded = DecodeService(bytes);
   return decoded.has_value() ? "" : decoded.error().reason;
 }
 
@@ -315,7 +315,7 @@ void TestAnEmptyOrCutMessageIsTruncated() {
   CHECK(ClientReason({}) == "truncated");
   CHECK(ClientReason(BytesOf({1})) == "truncated");
   CHECK(ClientReason(BytesOf({1, 0, 0})) == "truncated");
-  CHECK(ServerReason({}) == "truncated");
+  CHECK(ServiceReason({}) == "truncated");
 }
 
 // Whether the bytes are taken and each shorter prefix of them is not.
@@ -340,27 +340,27 @@ void TestEveryProperPrefixOfAClientMessageIsRejected() {
   CHECK(OnlyWholeIsTaken(Wire(ClientMessage(Close{1})), ClientReason));
 }
 
-void TestEveryProperPrefixOfAServerMessageIsRejected() {
-  CHECK(OnlyWholeIsTaken(Wire(ServerMessage(Welcome{1})), ServerReason));
-  CHECK(OnlyWholeIsTaken(Wire(ServerMessage(Refused{WireRefusal::kLimit})),
-                         ServerReason));
-  CHECK(OnlyWholeIsTaken(Wire(ServerMessage(Opened{1, EveryValue()})),
-                         ServerReason));
+void TestEveryProperPrefixOfAServiceMessageIsRejected() {
+  CHECK(OnlyWholeIsTaken(Wire(ServiceMessage(Welcome{1})), ServiceReason));
+  CHECK(OnlyWholeIsTaken(Wire(ServiceMessage(Refused{WireRefusal::kLimit})),
+                         ServiceReason));
+  CHECK(OnlyWholeIsTaken(Wire(ServiceMessage(Opened{1, EveryValue()})),
+                         ServiceReason));
   CHECK(OnlyWholeIsTaken(
-      Wire(ServerMessage(Written{1, {KeyValue{"a", Value::Int(1)}}})),
-      ServerReason));
-  CHECK(OnlyWholeIsTaken(Wire(ServerMessage(Changed{
+      Wire(ServiceMessage(Written{1, {KeyValue{"a", Value::Int(1)}}})),
+      ServiceReason));
+  CHECK(OnlyWholeIsTaken(Wire(ServiceMessage(Changed{
                              1, {KeyValue{"a", Value::List({Scalar(true)})}}})),
-                         ServerReason));
+                         ServiceReason));
 }
 
 void TestTrailingBytesAreRejected() {
   Bytes close = Wire(ClientMessage(Close{1}));
   close.push_back(std::byte{0});
   CHECK(ClientReason(close) == "trailing bytes");
-  Bytes welcome = Wire(ServerMessage(Welcome{1}));
+  Bytes welcome = Wire(ServiceMessage(Welcome{1}));
   welcome.push_back(std::byte{0});
-  CHECK(ServerReason(welcome) == "trailing bytes");
+  CHECK(ServiceReason(welcome) == "trailing bytes");
 }
 
 void TestANonzeroFlagIsRejected() {
@@ -370,9 +370,9 @@ void TestANonzeroFlagIsRejected() {
   close[2] = std::byte{0};
   close[3] = std::byte{0x80};
   CHECK(ClientReason(close) == "nonzero flags");
-  Bytes welcome = Wire(ServerMessage(Welcome{1}));
+  Bytes welcome = Wire(ServiceMessage(Welcome{1}));
   welcome[3] = std::byte{1};
-  CHECK(ServerReason(welcome) == "nonzero flags");
+  CHECK(ServiceReason(welcome) == "nonzero flags");
 }
 
 void TestAnUnknownMessageKindIsRejected() {
@@ -381,14 +381,14 @@ void TestAnUnknownMessageKindIsRejected() {
           "unknown kind");
   }
   for (const int kind : {0, 1, 0x80, 0x86, 0xFFFF}) {
-    CHECK(ServerReason(BytesOf({kind & 0xFF, kind >> 8, 0, 0, 0, 0, 0, 0})) ==
+    CHECK(ServiceReason(BytesOf({kind & 0xFF, kind >> 8, 0, 0, 0, 0, 0, 0})) ==
           "unknown kind");
   }
 }
 
 void TestEachDecoderRefusesTheOtherSidesMessages() {
-  CHECK(ClientReason(Wire(ServerMessage(Welcome{1}))) == "unknown kind");
-  CHECK(ServerReason(Wire(ClientMessage(Close{1}))) == "unknown kind");
+  CHECK(ClientReason(Wire(ServiceMessage(Welcome{1}))) == "unknown kind");
+  CHECK(ServiceReason(Wire(ClientMessage(Close{1}))) == "unknown kind");
 }
 
 void TestAStringThatIsNotUtf8IsRejectedWhereverItSits() {
@@ -442,11 +442,11 @@ void TestAScopeARefusalAndAConversionThatAreUnknownAreRejected() {
       Wire(ClientMessage(Open{WireScope::kEdition, "n", SchemaTree{}}));
   open[4] = std::byte{3};
   CHECK(ClientReason(open) == "unknown tag");
-  Bytes refused = Wire(ServerMessage(Refused{WireRefusal::kLimit}));
+  Bytes refused = Wire(ServiceMessage(Refused{WireRefusal::kLimit}));
   refused[4] = std::byte{0};
-  CHECK(ServerReason(refused) == "unknown tag");
+  CHECK(ServiceReason(refused) == "unknown tag");
   refused[4] = std::byte{6};
-  CHECK(ServerReason(refused) == "unknown tag");
+  CHECK(ServiceReason(refused) == "unknown tag");
 }
 
 void TestAnEntryKindAnOperationAndAConversionThatAreUnknownAreRejected() {
@@ -513,7 +513,7 @@ Bytes WriteOfKeys(std::size_t count) {
 
 Bytes OpenedOfValues(std::size_t count) {
   return Wire(
-      ServerMessage(Opened{1, std::vector<Value>(count, Value::Bool(true))}));
+      ServiceMessage(Opened{1, std::vector<Value>(count, Value::Bool(true))}));
 }
 
 void TestTheNamesOfAnEnumHaveALimit() {
@@ -529,8 +529,8 @@ void TestTheElementsOfAListHaveALimit() {
 void TestTheKeysOfAWriteAndTheValuesOfAnOpenedHaveALimit() {
   CHECK(ClientReason(WriteOfKeys(512)).empty());
   CHECK(ClientReason(WriteOfKeys(513)) == "count past a limit");
-  CHECK(ServerReason(OpenedOfValues(512)).empty());
-  CHECK(ServerReason(OpenedOfValues(513)) == "count past a limit");
+  CHECK(ServiceReason(OpenedOfValues(512)).empty());
+  CHECK(ServiceReason(OpenedOfValues(513)) == "count past a limit");
 }
 
 void TestAMessageOf64KiBIsTakenAndOneByteMoreIsRejected() {
@@ -622,12 +622,12 @@ int main() {
   TestRefusedRoundTripsEachRefusal();
   TestOpenedRoundTripsItsValuesByKey();
   TestOpenedIsItsHandleItsCountAndEachValueAsEncodedSizeSays();
-  TestWrittenCarriesEachRejectedKeyWithTheValueTheServerHolds();
+  TestWrittenCarriesEachRejectedKeyWithTheValueTheServiceHolds();
   TestChangedCarriesEachKeyWithItsEffectiveValue();
   TestSpecialDoublesReadBackAsTheyWere();
   TestAnEmptyOrCutMessageIsTruncated();
   TestEveryProperPrefixOfAClientMessageIsRejected();
-  TestEveryProperPrefixOfAServerMessageIsRejected();
+  TestEveryProperPrefixOfAServiceMessageIsRejected();
   TestTrailingBytesAreRejected();
   TestANonzeroFlagIsRejected();
   TestAnUnknownMessageKindIsRejected();

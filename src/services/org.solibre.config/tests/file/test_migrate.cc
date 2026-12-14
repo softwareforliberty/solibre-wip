@@ -1,4 +1,4 @@
-// Covers: config-server R33, R34, R35, R36
+// Covers: config-service R33, R34, R35, R36
 //
 // Migration over a stored document: each operation and conversion of the
 // spec's tables, the chain of steps, and what is kept.
@@ -422,7 +422,7 @@ void TestTheChainTakesStepsInOrderOfVersionWhateverTheOrderGiven() {
 }
 
 void TestAStepForAnotherVersionThanTheStoredOneIsNotTheStart() {
-  // Versions 1 and 3 stored and 2 asked for: the server picks 1, and the
+  // Versions 1 and 3 stored and 2 asked for: the service picks 1, and the
   // step for 1 is the only one run.
   const SchemaTree tree =
       TreeOf(2, {MigrationStep{.from = 1, .ops = {Rename("a", "b")}}});

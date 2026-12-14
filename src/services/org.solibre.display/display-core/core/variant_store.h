@@ -1,5 +1,5 @@
 // The port through which the model keeps the variant (system-settings R4,
-// R5): the edge implements it over the config server, the tests fake it.
+// R5): the edge implements it over the config service, the tests fake it.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_VARIANT_STORE_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_CORE_VARIANT_STORE_H_
 

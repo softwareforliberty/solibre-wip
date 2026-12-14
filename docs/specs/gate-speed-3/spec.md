@@ -371,7 +371,7 @@ took 155 to 817 s each.
   keeps its wording, now before any setup (R8). Failures of the internals
   have the wording the design gives them: `could not record the full-run
   pass` (the run's status stays as its checks made it), `gate: a step ran
-  before the run was opened`, `start priority: server <pid> is gone` and `no
+  before the run was opened`, `start priority: runner <pid> is gone` and `no
   status for <command>`, and `instance: SOLIBRE_RUN_WEIGHT must be a whole
   number from 1 to 10000`. The step sandbox's setup has a new `weight`
   command.
@@ -550,4 +550,4 @@ None.
 | 2026-12-12 | Summary, Constraints | "No check is removed" gains `Now: mutation-scope R13, R24, R26.` (the audit's `shell coverage` check was removed by the user's decision) | mutation-scope R27 |
 | 2026-12-13 | R1, R2, R3, R4, R7, R11, R24, R25, R26, Q4 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R6, R16, R17 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
-| 2026-12-13 | Scope, Constraints, Change log | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, Constraints, Change log | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R25. |

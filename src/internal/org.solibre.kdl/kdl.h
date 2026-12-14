@@ -75,7 +75,7 @@ struct WriteError {
 
 /// Writes a document as KDL v2 text, or says why it can't: `not UTF-8` for a
 /// string that isn't, and `nested too deeply` for children blocks deeper than
-/// 64 (config-server R58). It writes no comments, and its layout is its own.
+/// 64 (config-service R58). It writes no comments, and its layout is its own.
 /// `Parse(Write(d))` equals `d`, positions apart.
 std::expected<std::string, WriteError> Write(const Document &document);
 

@@ -8,7 +8,7 @@ namespace solibre::config {
 
 /// The wait before the next try, in milliseconds: `first` at first, then
 /// doubling each time up to `cap`. The library's reconnect (R16) and the
-/// server's retries of a failed write or read (R40, R41) use it.
+/// service's retries of a failed write or read (R40, R41) use it.
 class Backoff {
  public:
   Backoff(double first_ms, double cap_ms)

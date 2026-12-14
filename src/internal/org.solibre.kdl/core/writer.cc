@@ -1,4 +1,4 @@
-// The KDL writer (config-server R58): a document as KDL v2 text.
+// The KDL writer (config-service R58): a document as KDL v2 text.
 #include <algorithm>
 #include <array>
 #include <cmath>

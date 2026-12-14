@@ -1,6 +1,6 @@
 # The config library
 
-For app and component authors. Your settings live in the config server. You
+For app and component authors. Your settings live in the config service. You
 declare them as a plain C++ struct, open them by name, and read values that are
 always valid. You never see a file path or a file format, and you never handle a
 config error.
@@ -21,14 +21,14 @@ The docs are in four kinds. Pick the one that matches what you need now.
 | [Tutorial](tutorial.md) | learn the library by building one small config from nothing |
 | [How-to guides](how-to.md) | do one task: migrate a version, add an Apply and Cancel dialog, react to a hand edit |
 | [Reference](reference.md) | look up a call, a type, a constraint, a scope or a limit |
-| [Explanation](explanation.md) | understand why the server owns the files, what never fails, and what isn't done yet |
+| [Explanation](explanation.md) | understand why the service owns the files, what never fails, and what isn't done yet |
 
 `make docs` builds the complete API pages from `config.h` and `core/types.h`
 into `build/docs/org.solibre.config/html/`.
 
 ## Also
 
-- [The spec](../../../../docs/specs/config-server/spec.md) says exactly what the
-  library and the server do, and [the design](../../../../docs/specs/config-server/design.md)
+- [The spec](../../../../docs/specs/config-service/spec.md) says exactly what the
+  library and the service do, and [the design](../../../../docs/specs/config-service/design.md)
   how they are built.
 - [The docs index](../../../../docs/README.md) links the docs of every component.

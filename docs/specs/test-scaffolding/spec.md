@@ -363,6 +363,8 @@ scripts/check-lines.sh <rule> [<file>...]
   Prints nothing.
 - Exit 1: prints each matching line to stdout as
   `<file>:<line number>:<line>`, in file then line order.
+  Now: source-layout R24: a rule may check the paths it is given, reading no
+  file, printing each matching path as <path>: <message>.
 - Exit 2: no rule or an unknown rule prints
   `usage: check-lines.sh r9|r12|class-block [<file>...]` to stderr; a
   file that can't be read prints `check-lines.sh: cannot read <file>` to
@@ -550,4 +552,4 @@ None.
 | 2026-12-12 | R14, R15, R16, Interfaces, Assumptions | R14, R15, R16, the Interfaces' summary line and the two shell coverage Assumptions gain `Now: mutation-scope R26.` (the audit no longer runs a `shell coverage` check) | mutation-scope R27 |
 | 2026-12-13 | R12, R14, R20, R30, R32, R22 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R21, R22, Q4 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
-| 2026-12-13 | Summary, Definitions, R13, R18, R19, R28, R26, Interfaces, Constraints | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Summary, Definitions, R13, R18, R19, R28, R26, Interfaces, Constraints | Paths moved by source-layout. The Interfaces say a rule may check the paths it is given, reading no file, printing each matching path as `<path>: <message>`. | source-layout R14, R24. |

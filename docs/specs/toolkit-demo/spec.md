@@ -63,7 +63,7 @@ desktop and later GUI tasks, and the developer through `make run` and
 ## Definitions
 
 - **gui.md, display-core, scene-workers, seat-helper-split, gui-toolchain,
-  filesystem-hierarchy, process-identities, console-shell, config-server:**
+  filesystem-hierarchy, process-identities, console-shell, config-service:**
   as display-core defines them; "scene-workers R31" is its R31.
 - **Core, worker, test client, process helper, app socket, app connection,
   core channel, window, content box, frame, unresponsive, protocol error,
@@ -573,10 +573,10 @@ desktop and later GUI tasks, and the developer through `make run` and
   `src/services/org.solibre.display/docs/` each hold `README.md`, `tutorial.md`,
   `how-to.md`, `reference.md` and `explanation.md`, as
   [Component docs](#component-docs) says, and `docs/README.md` links each,
-  and this task's spec folder, as config-server R78 says.
+  and this task's spec folder, as config-service R78 says.
 - **R76:** `src/libraries/org.solibre.toolkit/docs/Doxyfile` has Doxygen build API
   pages from the toolkit's public headers into
-  `build/docs/org.solibre.toolkit/html/`, never committed, by config-server
+  `build/docs/org.solibre.toolkit/html/`, never committed, by config-service
   R77's rules: it warns of every undocumented public declaration and fails
   on any warning, `make docs` runs it, and `scripts/check` runs it whenever
   a commit changes a toolkit public header or the `Doxyfile`.
@@ -996,7 +996,7 @@ bundle's for theme and toolkit authors (the theme file and its roles, the
 startup file, the `app` interface's messages and limits, and why the
 server draws everything). Each `README.md` says what its bundle is and who
 each page is for, and links the other four, this spec, the design and
-`docs/README.md`, as config-server R70's does.
+`docs/README.md`, as config-service R70's does.
 
 ### Reference cases
 
@@ -1201,7 +1201,7 @@ are taken again with the bar and the dock on screen).
 - User decision (2026-11-21): the demo is a built-in app bundle started
   from a fixed path (R4 to R6). Not chosen: a program in the display bundle
   like the test client; the core reading the manifest's entry.
-- User decision (2026-11-21): config-server is merged into master before
+- User decision (2026-11-21): config-service is merged into master before
   this task's branch is made, so this task builds on its `make docs`,
   Doxygen pin, `scripts/check`'s Doxygen run and `docs/README.md` (its R77
   and R78); all three bundles get the five pages, and only the toolkit a
@@ -1268,4 +1268,4 @@ None.
 | 2026-12-09 | R26, R36, R63, Scene nodes, Accessibility roles | `Now: system-settings` lines: a focused switch takes Space, there is no card for keys to go to, `make run` shows the desktop with System Settings' tile, and the `switch` node and role | system-settings R27. |
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |
-| 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

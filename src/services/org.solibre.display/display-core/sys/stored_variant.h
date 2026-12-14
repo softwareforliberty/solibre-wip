@@ -1,4 +1,4 @@
-// The variant the core keeps in the config server (system-settings R2 to R6
+// The variant the core keeps in the config service (system-settings R2 to R6
 // and R33), at the core's edge: the only part of the core that names the
 // config library, which this header hides behind `Impl`.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_STORED_VARIANT_H_
@@ -22,8 +22,8 @@ class StoredVariant final : public VariantStore {
   /// nothing.
   [[nodiscard]] static StoredVariant Open();
 
-  /// As `Open`, to the config server at `socket_path`: the seam the tests use
-  /// to reach a scripted server.
+  /// As `Open`, to the config service at `socket_path`: the seam the tests use
+  /// to reach a scripted service.
   [[nodiscard]] static StoredVariant OpenAt(const std::string &socket_path);
 
   ~StoredVariant() override;
@@ -33,7 +33,7 @@ class StoredVariant final : public VariantStore {
   StoredVariant &operator=(StoredVariant &&) = delete;
 
   /// Dispatches the config as its descriptor says until the values have
-  /// arrived from the server, or until `deadline_ms` on the monotonic clock
+  /// arrived from the service, or until `deadline_ms` on the monotonic clock
   /// `kit::NowMs` reads: R3's wait. Returns at once when they have.
   void AwaitFirst(double deadline_ms);
 

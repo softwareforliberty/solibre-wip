@@ -1,4 +1,4 @@
-// A libFuzzer harness over the server's decoder (config-server R45, Q2): any
+// A libFuzzer harness over the service's decoder (config-service R45, Q2): any
 // bytes give a message or a rejection with a reason, without a crash, a hang or
 // a sanitizer report, and a message it takes encodes to bytes that decode to
 // the same bytes again.

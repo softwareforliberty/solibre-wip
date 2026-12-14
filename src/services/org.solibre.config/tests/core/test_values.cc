@@ -1,4 +1,4 @@
-// Covers: config-server R3, R8, R38
+// Covers: config-service R3, R8, R38
 //
 // A config's values: indexed by key, the defaults of a schema, the keys two
 // sets of values differ in, and the size a value has on the wire.

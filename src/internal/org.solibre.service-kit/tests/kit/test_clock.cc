@@ -1,4 +1,4 @@
-// Covers: display-core R46; config-server R53
+// Covers: display-core R46; config-service R53
 //
 // The monotonic clock the frame times and the timer are read from.
 #include "kit/clock.h"

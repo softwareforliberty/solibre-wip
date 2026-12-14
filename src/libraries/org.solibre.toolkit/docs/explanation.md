@@ -2,7 +2,7 @@
 
 Why the toolkit works as it does.
 
-## The server draws everything
+## The service draws everything
 
 An app never draws. It tells its scene worker, a process of its own, what the
 window holds, as a tree of boxes, text, buttons, fields, lists and scrolling

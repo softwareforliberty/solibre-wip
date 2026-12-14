@@ -95,7 +95,7 @@ next.
   values then arriving later as a change event (source:
   src/services/org.solibre.config/docs/explanation.md); init starts the config
   server just before the display's helpers without waiting for it
-  (config-server R56), so the core waits for that event too, within the
+  (config-service R56), so the core waits for that event too, within the
   same 1 second. Values that arrive later still switch to the stored
   variant then, when it differs. This replaces
   display-core R18's `light` and R24's "the variant is not kept".
@@ -316,7 +316,7 @@ right; the design names its messages.
 
 | Part | Value |
 | --- | --- |
-| App id | `org.solibre.display` (a reserved app id, config-server R76) |
+| App id | `org.solibre.display` (a reserved app id, config-service R76) |
 | Config name | `variant` |
 | Scope | `edition`, the library's default |
 | Schema version | 1 |
@@ -448,7 +448,7 @@ files:
   `-fno-rtti` and `std::expected`; vendored code pristine; zero legacy
   folders, with paths only from `config/paths.kdl`; incremental builds.
 - The core reaches the config server only through the config library's
-  public API, as uid `display`, which config-server's Access maps to
+  public API, as uid `display`, which config-service's Access maps to
   `org.solibre.display` alone; the one exception is `StoredVariant::OpenAt`,
   the seam that opens the same schema at a test socket through
   `detail::Internal` (Unattended decision, Assumptions).
@@ -458,7 +458,7 @@ files:
 
 - The stored variant is in the `edition` scope: the `machine` scope's
   `org.solibre.display` folder is display-core R57's root-owned one, where
-  the server writes nothing (config-server R76). Not chosen: changing that
+  the server writes nothing (config-service R76). Not chosen: changing that
   folder's owner. There is one edition, so the choice outlives every reboot.
 - `desktop.background` stays the `surface` token, `#e9edf3` light and
   `#13151a` dark: it is already drawn behind the card.
@@ -583,7 +583,7 @@ files:
   variant the screen is not in.
 - Unattended decision (fix round 1): `StoredVariant::OpenAt` and its
   `sys/internal.h` include stay in the display core's `stored_variant.cc`, and
-  the spec's Constraint and config-server's `Now:` line say so. Not chosen:
+  the spec's Constraint and config-service's `Now:` line say so. Not chosen:
   moving the seam into a source linked into the test alone, which the
   project-docs reviewer offered, for a Makefile and rule change that the
   user's go-faster choice leaves out.
@@ -634,4 +634,4 @@ None.
 | 2026-12-13 | Constraints, Assumptions | `StoredVariant::OpenAt` stays in the core, named as the one exception to the config library's public API; the jscpd, `default:` and audit-step decisions of fix round 1 | review round 1: project-docs-reviewer 1, the audit's findings, the user's go-faster choice |
 | 2026-12-13 | R18, Messages, Assumptions | R18 says what the code does on any `SetVariant` error other than `kNotPermitted`: the switch is set back, no line; an Unattended decision records the option not taken | review round 2: spec-reviewer 1 |
 | 2026-12-13 | Assumptions | The smoke-time Unattended decision gives way to a measurement within Q3: 301 s after the rebase onto master's smoke-test speed-up; the System Settings rows wait as master's launch rows now do | rebase onto master 5360ccf5 |
-| 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |

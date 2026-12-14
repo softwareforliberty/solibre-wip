@@ -23,12 +23,12 @@ declaration, into `build/docs/org.solibre.config/html/index.html`.
 
 | Call | Does |
 | --- | --- |
-| `static Open(const Options &, const Schema<T> &)` | returns `std::expected<Config, Error>`; it fails only for a name that breaks its rule, a schema, permission or limit the server refuses, or no descriptor for the event loop |
+| `static Open(const Options &, const Schema<T> &)` | returns `std::expected<Config, Error>`; it fails only for a name that breaks its rule, a schema, permission or limit the service refuses, or no descriptor for the event loop |
 | `Get() const` | the current values, `const T &`, every bound key valid; does no I/O |
 | `Edit(fn)` | calls `fn(T &)` once on a copy and applies the keys it changed; returns the key paths that kept their old value |
 | `Save()` | sends every `Edit` since the last `Save` |
 | `Reset()` | an `Edit` that sets every bound key to its default |
-| `Synced() const` | whether the server holds what this Config holds |
+| `Synced() const` | whether the service holds what this Config holds |
 | `OnChange(listener)` | adds a listener, called as `listener(const T &, const ChangedKeys &)` |
 | `EventFd() const` | the descriptor that is readable while `Dispatch()` has work |
 | `Dispatch()` | does the work that is due without blocking, and calls the listeners |
@@ -44,7 +44,7 @@ key paths, in schema order.
 | --- | --- |
 | `kInvalidName` | the config name breaks its rule |
 | `kInvalidSchema` | the schema breaks a rule; the message names the key path and the rule |
-| `kNotPermitted` | the server refuses the caller, such as a reserved app id |
+| `kNotPermitted` | the service refuses the caller, such as a reserved app id |
 | `kLimit` | a limit is reached ([Limits](#limits)), or the process can't make the descriptors |
 
 ## Builder reference
@@ -106,14 +106,14 @@ A `user` scope is reserved by the protocol and nothing serves it yet.
 
 | Limit | Value |
 | --- | --- |
-| Connections to the server at once | 128, of which `app` and the other uids may hold 96 |
+| Connections to the service at once | 128, of which `app` and the other uids may hold 96 |
 | Configs open on one connection | 16 |
 | Configs open for one app id | 64 |
 | Config names stored per app id, scope and version | 64 |
 | Writes on one connection | 1000 a second |
 | Failing configs, open or kept | 64 in all, 48 of them counted for `app` (a new open is refused `limit`) |
 | A message | 64 KiB (the connection is ended) |
-| Unsent bytes on a connection | 256 KiB (the library reconnects; the server ends a connection holding more) |
+| Unsent bytes on a connection | 256 KiB (the library reconnects; the service ends a connection holding more) |
 | A schema, encoded | 32 KiB |
 | A config's values, encoded | 32 KiB (an `Edit` past it applies none of its keys) |
 | A config file | 256 KiB |

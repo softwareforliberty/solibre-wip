@@ -9,7 +9,7 @@ Each recipe does one task, and assumes you know the basics from the
 - [React to changes and run the event loop](#react-to-changes-and-run-the-event-loop)
 - [Edit with autosave](#edit-with-autosave)
 - [Add an Apply and Cancel dialog](#add-an-apply-and-cancel-dialog)
-- [Know when the server holds your values](#know-when-the-server-holds-your-values)
+- [Know when the service holds your values](#know-when-the-service-holds-your-values)
 - [React to a hand edit](#react-to-a-hand-edit)
 - [Use the machine scope](#use-the-machine-scope)
 - [Read a setting without any I/O](#read-a-setting-without-any-io)
@@ -56,7 +56,7 @@ the old version becomes one of the new:
 .MigrateFrom(1, {Rename("tool", "initial-states/initial-tool")})
 ```
 
-The server runs it when the new version's file doesn't exist yet. It never
+The service runs it when the new version's file doesn't exist yet. It never
 changes the old version's file, and it never migrates backwards. The operations
 are in the [reference](reference.md#migration-operations).
 
@@ -86,8 +86,8 @@ for (;;) {
 - A listener runs only inside `Dispatch()`, once for each change, with the
   changed keys in schema order.
 - A change event comes from another client's write, from a hand edit of the
-  file, from the server's values arriving after `Open` returned, from a key the
-  server rejected, and from a read that succeeds after failing. Your own `Edit`,
+  file, from the service's values arriving after `Open` returned, from a key the
+  service rejected, and from a read that succeeds after failing. Your own `Edit`,
   `Save` and `Reset` make none.
 - `EventFd()` is one descriptor for the Config's whole life. It is an `epoll`
   descriptor, so put it in your own `epoll`. It is readable while `Dispatch()` has
@@ -105,7 +105,7 @@ With `autosave` on (the default), `Edit` sends at once, at most one write every
 50 ms; edits in that time are merged, the last value of each key winning.
 `Reset()` is an `Edit` that sets every key to its default.
 
-While you have an `Edit` the server hasn't answered, a change to that key from
+While you have an `Edit` the service hasn't answered, a change to that key from
 elsewhere doesn't change `Get()`. Your value wins.
 
 ## Add an Apply and Cancel dialog
@@ -122,11 +122,11 @@ Call `config->Edit(...)` as the user changes a control. On Apply, call
 are discarded when the Config is destroyed, so a Cancel that closes the dialog
 and drops its Config sends nothing.
 
-## Know when the server holds your values
+## Know when the service holds your values
 
-Call `Synced()`. It is true while the Config holds the values the server sent on
-its current connection and the server has answered every write you sent. It is
-false before the values arrive, while the server can't be reached and while a
+Call `Synced()`. It is true while the Config holds the values the service sent on
+its current connection and the service has answered every write you sent. It is
+false before the values arrive, while the service can't be reached and while a
 merged send is due. Unsaved edits don't make it false.
 
 ## React to a hand edit
@@ -134,7 +134,7 @@ merged send is due. Unsaved edits don't make it false.
 The file is KDL v2 and people may edit it:
 
 ```kdl
-// Written by the config server: org.solibre.paint settings.
+// Written by the config service: org.solibre.paint settings.
 // Comments are not kept.
 config schema=2 {
     foo "bar"
@@ -146,7 +146,7 @@ config schema=2 {
 }
 ```
 
-The server reads a hand edit again within a second, repairs what it finds (a
+The service reads a hand edit again within a second, repairs what it finds (a
 missing key gets its default, an invalid value is served as its default, a broken
 file is moved aside to `<name>.broken-<timestamp>` and rebuilt), and sends your
 listeners one change event. So you need nothing special: the listener from

@@ -40,7 +40,7 @@ audit keeps each row's time in its log. Whoever runs the audit or
 - QEMU's options (`-smp`, an accelerator), merging or sharing boots, and
   running the check beside other audit checks (gate-speed-3 R21, R22).
 - Waits that are part of what a row measures or sends: `frame time`'s
-  pacing, `idle core`'s and `config server`'s CPU windows, `keyboard
+  pacing, `idle core`'s and `config service`'s CPU windows, `keyboard
   hotplug`'s 3 s and 1 s, `job control`'s 1 s, and the product's own
   timers (not-responding marks, freeze ends, fallback).
 - The guest loops that already look every 0.5 s for a new pid, and the
@@ -80,7 +80,7 @@ audit keeps each row's time in its log. Whoever runs the audit or
   and poll (R4 to R7) and the waits R9 to R13 change. Acceptance: the labels of a full run's `PASS` lines, sorted, are
   those of a run of the base commit, sorted.
 - **R2:** Boot 1 runs its rows from `forced close` on in this order:
-  `forced close`, `windows return`, `config server`, `config fresh
+  `forced close`, `windows return`, `config service`, `config fresh
   defaults`, `config survives restart`, `device helper killed`, `process
   helper killed`, `window close`, `display restarts`, `config heals`,
   `config hand edit`, `config migrates`, `seat restarts`, `display falls
@@ -156,7 +156,7 @@ audit keeps each row's time in its log. Whoever runs the audit or
 
 ### Earlier specs
 
-- **R15:** config-server R61 gains `Now: smoke-speed R2.`; console-shell's
+- **R15:** config-service R61 gains `Now: smoke-speed R2.`; console-shell's
   `orphans reaped` row gains `Now: smoke-speed R12.` and its config rows'
   row (which places them after `display falls back`) `Now: smoke-speed
   R2.`; display-core R44
@@ -242,3 +242,4 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-13 | R7 | A comparer failure has its own status, 3, so a comparison that expects a mismatch (`demo animates`) fails on it instead of passing | spec-reviewer round 1. |
+| 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R25. |

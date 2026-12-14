@@ -411,7 +411,7 @@ libraries/org.libc.musl/1/manifest.kdl          file 0644
 services/                                       dir 0755
 services/org.solibre.display/                   dir 0755 (display-core R47: display-core, device-helper and process-helper file 0755, manifest.kdl file 0644, themes/ dir 0755 with solibre.kdl file 0644)
 services/org.solibre.config/                    dir 0755
-services/org.solibre.config/config-server       file 0755
+services/org.solibre.config/config-service       file 0755
 services/org.solibre.config/config-probe        file 0755
 services/org.solibre.config/manifest.kdl        file 0644
 ```
@@ -579,13 +579,13 @@ control character, `↑` is `ESC [ A`.
 | `gui` | gui-toolchain's [Smoke test](../gui-toolchain/spec.md#smoke-test) row, after `sandbox` | as that row says (gui-toolchain R45) |
 | `root listing after gui` | as `root listing`, after `gui` | as `root listing` (gui-toolchain R39, R41) |
 | `display at scale 1`, `scene shown`, `display identities`, `machine keys off`, `cursor follows`, `relative move`, `button hover`, `button click`, `typing`, `keyboard hotplug`, `frame time`, `idle core`, `display restarts`, `seat restarts`, `display falls back` | display-core's [Smoke test](../display-core/spec.md#smoke-test) rows of those labels, in that order, after `root listing after gui` | as those rows say (display-core R43) |
-| `config server`, `config fresh defaults`, `config survives restart`, `config heals`, `config hand edit`, `config migrates` | the config server's [Smoke test](../config-server/spec.md#smoke-test) rows of those labels, in that order, after `display falls back` (Now: smoke-speed R2) | as those rows say (config-server R61) |
+| `config service`, `config fresh defaults`, `config survives restart`, `config heals`, `config hand edit`, `config migrates` | the config server's [Smoke test](../config-service/spec.md#smoke-test) rows of those labels, in that order, after `display falls back` (Now: smoke-speed R2) | as those rows say (config-service R61) |
 | `root listing after display` | as `root listing`, after the display's rows | as `root listing` (display-core R49) |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, five more checks: no line contains
 `init: error:`, `init: cannot start a shell`, `init: cannot start the`,
-`init: the config server keeps failing`, or `no job control`. The
+`init: the config service keeps failing`, or `no job control`. The
 direct boot's `no shell` check passes when no prompt appears in its log. The
 smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 (display-core R43), and the same five checks run over its log too.
@@ -798,8 +798,8 @@ at scale 2` and before `powers off`).
 | 2026-11-13 | R36, R40, Assumptions | `make run` uses `-serial mon:stdio`: Ctrl-C reaches the guest and Ctrl-A then X quits QEMU; the Ctrl-C known limit is replaced by a User decision entry. | display-core R51, R52, decided by the user. |
 | 2026-11-13 | Smoke test | The whole-log checks also run over the second UEFI boot, display-core R43's `frame time at scale 2`. | display-core R52, rebuild-1 spec-reviewer 8. |
 | 2026-11-19 | see Now lines | The requirements that name the seat helper gain `Now: seat-helper-split ...` lines, as that spec's Requirement map says. | seat-helper-split R32. |
-| 2026-11-15 | R25, Edition layout | Init starts the config server before the seat helper; the layout gains the config bundle's entries. | config-server R71. |
-| 2026-11-16 | Smoke test | The smoke test gains the config server's rows, after the display's, and the whole-log check `init: the config server keeps failing`. | config-server R71. |
+| 2026-11-15 | R25, Edition layout | Init starts the config server before the seat helper; the layout gains the config bundle's entries. | config-service R71. |
+| 2026-11-16 | Smoke test | The smoke test gains the config server's rows, after the display's, and the whole-log check `init: the config server keeps failing`. | config-service R71. |
 | 2026-11-23 | Edition layout | The libraries entry names libunibreak and SheenBidi, with a `Now: toolkit-demo R7` line. | toolkit-demo R7, R68. |
 | 2026-11-26 | Smoke test | The second boot's paragraph gains a `Now: toolkit-demo R71` line for the demo's rows. | toolkit-demo R68 (build batch 7, entry 7.3). |
 | 2026-11-27 | Edition layout | The list gains the `applications/` folder with `demo.app/`, and the toolkit's library under `libraries/`; the `Now:` line cites toolkit-demo R61. | toolkit-demo R68 (rebuild-1 project-docs-reviewer 1). |
@@ -807,4 +807,4 @@ at scale 2` and before `powers off`).
 | 2026-12-12 | Q3 | Q3 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
 | 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test rows | The `orphans reaped` row gains `Now: smoke-speed R12.` and the config rows' row `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
-| 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R25, R36. |

@@ -36,7 +36,7 @@ const char *RefusalName(WireRefusal refusal) {
 
 namespace {
 
-// The kinds of message: the client's from 1 and the server's from 0x81.
+// The kinds of message: the client's from 1 and the service's from 0x81.
 constexpr std::uint16_t kHello = 1;
 constexpr std::uint16_t kOpen = 2;
 constexpr std::uint16_t kWrite = 3;
@@ -676,7 +676,7 @@ std::vector<std::byte> Encode(const ClientMessage &message) {
   return std::visit(Encoder{}, message);
 }
 
-std::vector<std::byte> Encode(const ServerMessage &message) {
+std::vector<std::byte> Encode(const ServiceMessage &message) {
   struct Encoder {
     std::vector<std::byte> operator()(const Welcome &welcome) const {
       Out out;
@@ -746,33 +746,33 @@ std::expected<ClientMessage, Rejection> DecodeClient(
       });
 }
 
-std::expected<ServerMessage, Rejection> DecodeServer(
+std::expected<ServiceMessage, Rejection> DecodeService(
     std::span<const std::byte> bytes) {
-  return DecodeWith<ServerMessage>(
+  return DecodeWith<ServiceMessage>(
       bytes,
       [](In &in,
-         std::uint16_t kind) -> std::expected<ServerMessage, Rejection> {
+         std::uint16_t kind) -> std::expected<ServiceMessage, Rejection> {
         switch (kind) {
           case kWelcome: {
             Welcome welcome;
             welcome.version = in.U16();
-            return Finish<ServerMessage>(in, welcome);
+            return Finish<ServiceMessage>(in, welcome);
           }
           case kRefused:
-            return Finish<ServerMessage>(in, GetRefused(in));
+            return Finish<ServiceMessage>(in, GetRefused(in));
           case kOpened:
-            return Finish<ServerMessage>(in, GetOpened(in));
+            return Finish<ServiceMessage>(in, GetOpened(in));
           case kWritten: {
             Written written;
             written.handle = in.U32();
             written.rejected = GetKeyValues(in);
-            return Finish<ServerMessage>(in, std::move(written));
+            return Finish<ServiceMessage>(in, std::move(written));
           }
           case kChanged: {
             Changed changed;
             changed.handle = in.U32();
             changed.changed = GetKeyValues(in);
-            return Finish<ServerMessage>(in, std::move(changed));
+            return Finish<ServiceMessage>(in, std::move(changed));
           }
           default:
             return std::unexpected(Rejection{"unknown kind"});

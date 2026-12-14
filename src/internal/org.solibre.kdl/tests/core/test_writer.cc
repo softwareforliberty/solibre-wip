@@ -1,4 +1,4 @@
-// Covers: config-server R58, Q2
+// Covers: config-service R58, Q2
 //
 // The KDL writer: the text it writes for each kind of name and value, its
 // escapes, its two errors, and R58's two equalities over kdl-org's 2.0.0 test

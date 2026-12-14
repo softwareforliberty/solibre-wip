@@ -217,29 +217,29 @@ Alternatives considered:
 ### Start priority (`scripts/start-priority.sh`)
 
 - **Job:** run a command at the front's niceness on behalf of a body
-  started below it (R21, R32); own the body, the server and every served
+  started below it (R21, R32); own the body, the runner and every served
   command, and end them on every exit.
 - **Depends on:** `cleanup.sh`, `nice`, `mkfifo`, `kill`.
 - **Interface:**
   - `start_priority::launch <increment> -- <body>...` (the front): makes a
     folder with a request FIFO, starts `start_priority::serve` in the
-    background and writes its pid to the folder's `server.pid`, unsets
+    background and writes its pid to the folder's `runner.pid`, unsets
     `START_PRIORITY_DIR`, runs the body under `nice -n <increment>` (POSIX
     `nice` adds and stops at 19) with the folder as its argument (see
     Audit's `main`), and waits on the body's pid. It registers one stop
     through `cleanup.sh` that runs on every exit: TERM to the body if it is
-    still running, then stops the server, which ends its served command's
+    still running, then stops the runner, which ends its served command's
     process group, then removes the folder. Normally it returns the body's
     status; interrupted by INT or TERM it exits 128 plus the signal.
   - `start_priority::run <command>...` (in the body): fails with
-    `start priority: server <pid> is gone` and status 1, without opening
-    any FIFO, when `kill -0` of the pid in `server.pid` fails. Otherwise
+    `start priority: runner <pid> is gone` and status 1, without opening
+    any FIFO, when `kill -0` of the pid in `runner.pid` fails. Otherwise
     makes a request folder with three FIFOs of its own, `stdout`, `stderr`
     and `status`, writes the request (the command's words, `PWD` and
     `SOLIBRE_RUN`, NUL separated), sends its number, then copies `stdout`
     to its stdout and `stderr` to its stderr as they come, so `step::run`'s
-    time lines stream to stderr, and returns the status the server writes;
-    an empty status (the server ended mid-request) is status 1 with
+    time lines stream to stderr, and returns the status the runner writes;
+    an empty status (the runner ended mid-request) is status 1 with
     `start priority: no status for <command>`.
   - `start_priority::serve`: with `set -m`, so each served command is a job
     in a process group of its own; for each request, runs the command in
@@ -357,7 +357,7 @@ New rules, each a `host_check` of the gate's `boundary_rules`:
 - **Request:** a numbered folder under `START_PRIORITY_DIR` holding
   `request` (NUL-separated: folder, `SOLIBRE_RUN`, command words) and the
   FIFOs `stdout`, `stderr` and `status`; its number on the request FIFO,
-  NUL ended. Beside the requests, `server.pid` holds the server's pid.
+  NUL ended. Beside the requests, `runner.pid` holds the runner's pid.
 - **Event** (recorder): an absolute path, a kind, whether it followed a
   final link, and whether the call succeeded. **Input:** a path and one of
   `content`, `listing`, `presence`, `presence-link`. **Digest text:** one
@@ -379,13 +379,13 @@ New rules, each a `host_check` of the gate's `boundary_rules`:
   a child worktree; after `finish_background`, with nothing failed, no
   `--only`, `CHECKOUT_KIND` not `gate`, and the clean tree now equal to the
   start's and not empty, `full_run_pass::record`.
-- **Audit (R19 to R22, R32):** the front starts the server and the body.
+- **Audit (R19 to R22, R32):** the front starts the runner and the body.
   The body's run gets weight 10 when its first step makes its cgroup; the
   nested `scripts/check --all` joins that run. `gate_step` reports `ok:
   gate (already passed on this tree)` when `already_passed`, else runs the
   full run, which leaves a pass. Each timed check: weight 100, the request,
   the front runs the command at its niceness in the body's run, weight
-  10. Interrupted, the front ends the body, the server and the served
+  10. Interrupted, the front ends the body, the runner and the served
   command's process group, and exits 128 plus the signal.
 - **Mutating one program (R12 to R15, R27 to R31):** build; record; key;
   look up; mutate when no record matches or the inputs are unknown; score;
@@ -405,12 +405,12 @@ New rules, each a `host_check` of the gate's `boundary_rules`:
 - `open_run` runs in `main`'s shell before any step and before any
   background check forks, so the run, its holds and its cleanup stay the
   shell's.
-- The start-priority server runs one request at a time; the body sends one
-  at a time. The front owns the body, the server and each served command's
-  process group: it stops the server after the body has ended, and its
+- The start-priority runner runs one request at a time; the body sends one
+  at a time. The front owns the body, the runner and each served command's
+  process group: it stops the runner after the body has ended, and its
   `cleanup.sh` stop ends all three on every exit, so neither QEMU nor a
   step outlives an interrupted audit. `start_priority::run` never opens a
-  FIFO once the server is gone.
+  FIFO once the runner is gone.
 - The run's cgroup weight is the setup's: written when the run's cgroup is
   made and by `weight`; the body is the only caller of `weight`, and runs
   its checks one at a time (R32).
@@ -425,7 +425,7 @@ New rules, each a `host_check` of the gate's `boundary_rules`:
   leaves the run's status as its checks made it: the pass only saves time.
 - `scripts/audit`: a failed lookup is no pass, so the gate runs (R20). A
   weight that can't be set fails the timed check with its output. A gone
-  server or a missing status fails the timed check with status 1 and its
+  runner or a missing status fails the timed check with status 1 and its
   `start priority:` line.
 - Recorder: status 3 and the reason, which `MULL_PROGRAM` turns into R28's
   line; any other non-zero status gives the reason `recorder status <n>`
@@ -455,7 +455,7 @@ Every test runs in the build image, but `tests/host`. New tests name
 | `check_full_run_pass.bats` (new) | the pass is left only when every R18 condition holds: one case per condition broken, and none removed |
 | `audit.bats` | `already_passed` cases (R19, R20); `MULL_PROGRAM` with stand-in recorder and Mull: the digest in the key, a changed digest mutates (R12), `unknown` mutates with R28's line and records nothing (R13), unchanged lines (R14), `mull-runner`'s environment as before (R29); every Makefile `*_NATIVE_PREFIX` under `$(CURDIR)` (R30); with stand-in steps, R35's line last, counting reused programs, `0 of <m>` when none, present when a program fails, absent on an early return |
 | `tools/store/tests/test_trim.py` | a record used 7 hours ago survives a trim over the cap that removes an object used 6.5 hours ago, 30 minutes after the record, and the over-cap line names pass records (R33); a record used 15 days ago goes and one used 13 days ago stays, under the cap and over it, and the expired count in `removed` (R34) |
-| `start_priority.bats` (new) | a served command's niceness is the front's and the body's is 10 more, capped at 19 (`ps -o nice=`); stdout and stderr streamed each to its own stream, stderr never on stdout; statuses, 127 included; the body's status passed through; a TERM to the front ends the body and a served command's whole process group, leaves no process and exits 143; a gone server fails `run` at once; an inherited `START_PRIORITY_DIR` is ignored (R21, R32) |
+| `start_priority.bats` (new) | a served command's niceness is the front's and the body's is 10 more, capped at 19 (`ps -o nice=`); stdout and stderr streamed each to its own stream, stderr never on stdout; statuses, 127 included; the body's status passed through; a TERM to the front ends the body and a served command's whole process group, leaves no process and exits 143; a gone runner fails `run` at once; an inherited `START_PRIORITY_DIR` is ignored (R21, R32) |
 | `audit_priority.bats` (new) | `at_start_priority` sets 100, then 10 after a pass and a failure; the body has `SOLIBRE_RUN_WEIGHT=10`; the front's commands don't; `text_area_speed`'s stderr stays out of `RESULTS` (R22, R23, R32) |
 | `instance_steps.bats` | `--weight` on every step of the checkout's container only with `SOLIBRE_RUN_WEIGHT`, and on no shared-container call; a bad value; `instance::run_weight` (R22) |
 | `step_sandbox.bats`, `docker/step-sandbox/sandbox-tests` | a run's first step writes `cpu.weight`, later steps leave it, `weight` sets it, `drop --weight`, refused values, no weight without the option (R22) |
@@ -571,4 +571,4 @@ them; should Q3 miss, the recorder takes seccomp-filtered stops.
 | 2026-12-12 | Inputs recorder, Boundary rules | Now: mutation-build-reuse (design, Inputs recorder, Boundary rules): the recorder's library entry point `tools.inputtrace.library` is named in its entry points and in the `inputs-entry` rule, whose one allowance is `tools/store/unit_records.py` | mutation-build-reuse R15 |
 | 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): the `inputs-entry` rule leaves out `scripts/mutation-steps.sh`, which holds the recorder's text, in place of `scripts/audit` | mutation-scope R23 |
 | 2026-12-12 | Boundary rules | Now: mutation-scope (design, Boundary rules): `scripts/mutation` reaches `start-priority.sh` only through `scripts/audit` (`audit_run`), so the rule that only `scripts/audit` sources it holds | mutation-scope R23 |
-| 2026-12-13 | Inputs recorder (`tools/inputtrace/`), Testing, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Inputs recorder (`tools/inputtrace/`), Testing, Boundary rules, Change log | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R25. |

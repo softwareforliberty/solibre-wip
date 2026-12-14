@@ -13,9 +13,9 @@
 #            process-helper-neighbour|helper-no-kdl|display-escape|
 #            worker-escape|client-escape|display-config-include|
 #            program-protocol|sandbox-include|
-#            config-file-include|config-server-core-include|
+#            config-file-include|config-service-core-include|
 #            config-public-include|config-client-escape|config-registry-wire|
-#            config-server-escape|kit-escape|config-path-io|config-lib-kdl|
+#            config-service-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
@@ -28,7 +28,8 @@
 #            mutation-steps-home|mutation-steps-entry|scope-core-pure|
 #            scope-entry|pass-library-entry|native-prefix-in-checkout|
 #            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry|
-#            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob
+#            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob|
+#            service-path|service-line
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -48,8 +49,8 @@ USAGE+=$'helper-common-escape|\n\tdevice-helper-neighbour|'
 USAGE+=$'process-helper-neighbour|helper-no-kdl|'
 USAGE+=$'display-escape|worker-escape|client-escape|display-config-include|'
 USAGE+=$'\n\tprogram-protocol|sandbox-include|config-file-include|'
-USAGE+=$'config-server-core-include|config-public-include|\n\t'
-USAGE+=$'config-client-escape|config-registry-wire|config-server-escape|'
+USAGE+=$'config-service-core-include|config-public-include|\n\t'
+USAGE+=$'config-client-escape|config-registry-wire|config-service-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
@@ -62,6 +63,7 @@ USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entr
 USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
 USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry|'
 USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob'
+USAGE+=$'|\n\tservice-path|service-line'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -93,7 +95,7 @@ r12_regex() {
     "${tab}" "${flags}" "${not_name}" "${words}" "${not_name}"
 }
 
-# Prints the extended regex of the path calls that the server and the library
+# Prints the extended regex of the path calls that the service and the library
 # make none of, whatever other calls a rule adds.
 config_path_io_regex() {
   printf '(^|[^A-Za-z0-9_])(open|fopen|opendir|stat|lstat|access|realpath'
@@ -256,7 +258,7 @@ rule_regex() {
     # <kdl.h> or a header of the folders below them, so any angle include
     # and any quoted one with a folder is a match, less what rule_allowed
     # lets through.
-    config-file-include | config-server-core-include)
+    config-file-include | config-service-core-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/)'
       ;;
     # The public header includes a standard name and core/types.h only.
@@ -264,14 +266,14 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       ;;
     # Quoted includes with a folder, less the folders each rule allows.
-    config-client-escape | config-server-escape | kit-escape)
+    config-client-escape | config-service-escape | kit-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
       ;;
     # The registry (R59) names no wire header.
     config-registry-wire)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"([^"]*/)?protocol\\.h"'
       ;;
-    # The server reaches files by descriptor only (R22): none of the calls
+    # The service reaches files by descriptor only (R22): none of the calls
     # that take a path from the process's root, and no file stream header.
     config-path-io) config_path_io_regex ;;
     # The library writes no file (R19): the path calls and the *at calls.
@@ -471,6 +473,10 @@ rule_regex() {
       printf '<[[:space:]]*/virtual/devices/kmsg'
       printf '|cat[[:space:]][^|;#]*/virtual/devices/kmsg'
       ;;
+    # The words the service naming check refuses, in any case and inside a
+    # word. A path or line has `jobserver` and `NBD_SERVER` taken out first
+    # (source-layout R24).
+    service-path | service-line) printf 'server|daemon' ;;
     *) return 1 ;;
   esac
 }
@@ -586,11 +592,11 @@ rule_allowed() {
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
     # A bare standard name, <kdl.h>, or a quoted name with no folder or the
-    # folder core/ (and, for the server's core, file/).
+    # folder core/ (and, for the service's core, file/).
     config-file-include)
       printf 'include[[:space:]]+(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"|"core/[^"/]*")'
       ;;
-    config-server-core-include)
+    config-service-core-include)
       printf 'include[[:space:]]+'
       printf '(<([a-z0-9_]+|kdl\\.h)>|"[^"/]*"|"(core|file)/[^"/]*")'
       ;;
@@ -598,8 +604,8 @@ rule_allowed() {
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"core/types\\.h")'
       ;;
     config-client-escape) config_client_allowed "$2" ;;
-    config-server-escape)
-      printf 'include[[:space:]]+"(core|file|server/core|server/sys|kit)/[^"/]*"'
+    config-service-escape)
+      printf 'include[[:space:]]+"(core|file|service/core|service/sys|kit)/[^"/]*"'
       ;;
     kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
     # Every line of the cleanup library and of tidy-cached.sh, which gate-speed
@@ -969,8 +975,8 @@ config_client_allowed() {
 # through, or nothing.
 rule_denied() {
   case "$1" in
-    # The server includes the core's files but the client's session.
-    config-server-escape) printf 'include[[:space:]]+"core/client\\.h"' ;;
+    # The service includes the core's files but the client's session.
+    config-service-escape) printf 'include[[:space:]]+"core/client\\.h"' ;;
     app-include) app_denied "$2" ;;
     *) ;;
   esac
@@ -1016,10 +1022,51 @@ filter_lines() {
 scan_file() {
   local rule="$1" file="$2" regex allowed denied
   [[ -f "${file}" ]] || return 2
+  if [[ "${rule}" == service-line ]]; then
+    service_lines "${file}"
+    return
+  fi
   regex="$(rule_regex "${rule}" "${file}")"
   allowed="$(rule_allowed "${rule}" "${file}")"
   denied="$(rule_denied "${rule}" "${file}")"
   match_lines "${regex}" "${allowed}" "${denied}" "${file}"
+}
+
+# Prints each given path that names server or daemon, as `<path>: names
+# server or daemon`, reading no file: the rule is given paths, not files.
+# Fails with status 1 when it prints one and 0 when it prints none, as main
+# does.
+service_paths() {
+  local words path name status=0
+  words="$(rule_regex service-path)"
+  for path in "$@"; do
+    name="${path//jobserver/}"
+    name="${name//NBD_SERVER/}"
+    if [[ "${name,,}" =~ ${words} ]]; then
+      printf '%s: names server or daemon\n' "${path}"
+      status=1
+    fi
+  done
+  return "${status}"
+}
+
+# Prints each line of a file that names server or daemon, as
+# `<file>:<line number>:<line>`, once `jobserver` and `NBD_SERVER` are taken
+# out of the line. Fails with status 1 when it prints none, as scan_file
+# does. grep can't take a name out of a line before it matches, so awk does.
+service_lines() {
+  LC_ALL=C awk -v file="$1" -v words="$(rule_regex service-line)" '
+    {
+      text = $0
+      gsub(/jobserver/, "", text)
+      gsub(/NBD_SERVER/, "", text)
+      if (tolower(text) ~ words) {
+        printf "%s:%d:%s\n", file, NR, $0
+        found = 1
+      }
+    }
+    END { exit found ? 0 : 1 }
+  ' "$1"
 }
 
 main() {
@@ -1029,6 +1076,10 @@ main() {
   fi
   local rule="$1"
   shift
+  if [[ "${rule}" == service-path ]]; then
+    service_paths "$@"
+    return
+  fi
 
   local file matched=0 failed=0 status
   for file in "$@"; do

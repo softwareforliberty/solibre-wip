@@ -1,4 +1,4 @@
-// Covers: config-server R59
+// Covers: config-service R59
 //
 // The smallest app: it opens a config, edits it and dispatches. It is linked
 // with libconfig.a, then libservicekit.a, and nothing else, which is R59's

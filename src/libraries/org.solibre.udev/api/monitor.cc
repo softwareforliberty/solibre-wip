@@ -21,7 +21,7 @@ namespace {
 constexpr unsigned kKernelGroup = 1;
 
 // The names `udev_monitor_new_from_netlink` takes; both read the kernel's
-// events here, as no daemon sends any other.
+// events here, as no other process sends any.
 bool IsKnownSource(const char *name) {
   return name != nullptr &&
          (std::strcmp(name, "udev") == 0 || std::strcmp(name, "kernel") == 0);
