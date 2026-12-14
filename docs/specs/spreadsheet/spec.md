@@ -1,0 +1,770 @@
+# Spec: spreadsheet
+
+## Summary
+
+Solibre gains **Spreadsheet**, a document app for entering numbers and
+text and writing formulas that recalculate, saved to and opened from CSV
+files. It behaves like Text Editor: one window per document, the same `File`
+menu, dialogs, alerts and safe saving, and documents opened from Files. Its
+sheet has a fixed 1,000 rows by 26 columns. The toolkit gains `Grid`, a
+virtual two-dimensional grid drawn by the scene worker, which only views
+the cells: the sheet's data, formula parser, evaluator and dependency graph
+are a pure core with no UI or system calls. gui.md changes first (R1). The
+users are the user, through `make run`; app authors, through the toolkit;
+and the developer, through `make smoke-test`. The user answered the open
+questions on 2026-12-14, taking every recommended answer.
+
+## Scope
+
+**In scope:**
+
+- `docs/architecture/gui.md`, changed first (R1).
+- `src/services/org.solibre.display/`: the `app` and `worker` interfaces'
+  version 6; the worker's `grid` node; the core's routing of
+  `open-document` by document format (R31); the theme.
+- `src/libraries/org.solibre.toolkit/`: `Grid`.
+- A new bundle `src/applications/org.solibre.spreadsheet/`.
+- A new private library `src/libraries/org.solibre.documents/` (R48),
+  holding Text Editor's document pieces, moved out of it; Text Editor
+  changed to use them (R43).
+- `config/kind-map.txt`, gaining `applications/org.solibre.spreadsheet`
+  and `libraries/org.solibre.documents`.
+- Component docs, `docs/README.md`, the Makefile, `scripts/check`,
+  `scripts/audit`, the smoke test, C++ tests, references, fuzz seeds, the
+  README, and the edits to earlier specs R44 names.
+
+**Out of scope** (decided with the user; each goes on gui.md's Deferred
+list, R1):
+
+- The clipboard (copy, cut, paste); range selection (drag, Shift+arrows)
+  and fill-down.
+- Inserting or deleting rows and columns, and the reference shifting this
+  needs.
+- Absolute references (`$A$1`), more than one sheet, and references between
+  sheets.
+- Number formats, cell styling, resizing columns and freezing panes.
+- Sorting, filtering, charts, and `.xlsx` or `.ods` import or export.
+- A native file format of our own.
+
+Nothing here may rule out the clipboard, range selection, `$` references
+or inserting rows: R10's dependencies are kept per cell, not per formula
+text, and `Grid` takes a selection as a cell so a range can follow.
+
+## Definitions
+
+- **gui.md, the earlier specs and their terms** (core, worker, app
+  connection, window, protocol error, scale, unit, toolkit, found app,
+  focused app, control, taken, can't hold, document window, untitled,
+  edited, display name of a file, Save and Open windows, alerts): as
+  text-editor and system-settings define them, a Spreadsheet document
+  window for Text Editor's.
+- **App, manifest, document, item, shortcut, quit, reopen, private
+  library, Spreadsheet, Grid, Sheet, Cell, Formula, document format:** as
+  `GLOSSARY.md` defines them, the last six added with this spec.
+- **Address:** a cell's column letter `A` to `Z` and row number `1` to
+  `1000`, such as `B7`. In formulas letters match in either case.
+- **Input:** the text a cell holds as typed or read, at most 1,024 bytes of
+  text, a field's limit (toolkit-demo's `field` node); the formula bar
+  shows it.
+- **Value:** what a cell's input means (R5): empty, a number (an IEEE 754
+  double), a text, or an **error**, one of `#REF!`, `#DIV/0!`, `#NAME?`,
+  `#VALUE!`, `#CYCLE!` and `#ERROR!`.
+- **Shown text:** what the grid draws in a cell (R14).
+- **Number syntax:** an optional `-` or `+`, then digits with at most one
+  `.` among or before them (at least one digit), then optionally `e` or
+  `E`, an optional sign and digits; nothing else, spaces included. Read as
+  the nearest double, locale-free.
+- **Editing:** the state while an edit is open, from its opening (R19) to
+  its commit or cancel (R20).
+- **Pending edit:** an edit start (R19) on the selected cell that hasn't
+  opened yet; its **pending text** is the text typed on the grid since it
+  started. A move ends it (R19).
+- **Edit field:** the `TextField` an edit opens in over its cell
+  ([Document window](#document-window)); the edit is in it and the
+  formula bar (R21), its **fields**.
+- **Line break:** CR LF, a lone CR or a lone LF, each one line break.
+- **CSV field:** a field as RFC 4180 means it, one value of a record;
+  distinct from a field, the text control.
+
+## Requirements
+
+### Documents first
+
+- **R1:** The task's first commit after its spec and design changes only
+  gui.md and the tests that quote the lines it changes: Task sequence gains
+  row 9 `spreadsheet` (large: Spreadsheet, the `Grid` widget, a formula
+  engine, CSV documents, Text Editor's document pieces shared) and
+  `terminal` becomes row 10; Desktop's line on opening documents says the
+  core picks the app by the document's format (R31); Deferred lists every Out
+  of scope item above under "In spreadsheets"; the text-editing Deferred
+  line's "an Edit menu" says it is a text-editing Edit menu (clipboard
+  items) that stays deferred, Spreadsheet's Edit menu holding only sheet
+  Undo and Redo.
+
+### Values
+
+- **R2:** A committed input is classified: empty is an empty cell; one
+  starting with `=` a formula; one in number syntax whose double is finite
+  a number; any other a text. Classification never trims or changes the
+  input, which is kept byte for byte.
+- **R3:** A formula is parsed by [Formula grammar](#formula-grammar). An
+  input that doesn't parse, nests deeper than 64 brackets and calls, or
+  calls a known function with a count of arguments it doesn't take has the
+  value `#ERROR!`; it is committed like any input, keeping its text.
+- **R4:** A reference to an address outside `A1:Z1000`, such as `AA1`,
+  `A0` or `A1001`, gives `#REF!`, and so does a range with such a corner.
+  A range's corners may be given in any order: `B5:A1` is `A1:B5`. A row
+  number may have leading zeros: `A01` is `A1`, and `A00` gives `#REF!`.
+  A name that is neither a reference nor a function's, such as `=total`,
+  gives `#NAME?`, and so does a call of an unknown function.
+- **R5:** Values follow [Value rules](#value-rules).
+- **R6:** A division whose divisor is 0 gives `#DIV/0!`; any other result
+  that isn't a finite number, such as `=10^400` or `=(-8)^0.5`, gives
+  `#VALUE!`.
+- **R7:** An operator or function given an error gives that error, the
+  leftmost first, a range's cells read row by row, each left to right,
+  but that `IF` gives only the error of what it evaluates
+  and `COUNT` skips errors in ranges and references.
+- **R8:** A cell is in a **cycle** when it depends on itself through its
+  references as written (both of `IF`'s branches and every cell of a range
+  included). Every cell in a cycle has the value `#CYCLE!`, and a formula
+  reading one gets `#CYCLE!` as any error (R7). An edit that ends the
+  cycle recalculates each of its cells. No cycle, of any length, hangs or
+  crashes the app.
+- **R9:** A formula that refers to an empty cell reads it as R5 says; a
+  formula whose result is an empty cell, such as `=A1` with `A1` empty, has
+  the value 0.
+
+### Recalculation
+
+- **R10:** A cell depends on each cell its formula references, every cell
+  of a range included, empty or not. A commit, clear, undo or redo of a
+  cell evaluates that cell and then exactly the cells that depend on it,
+  directly or through others, each once, after every cell it depends on
+  that also changed. No other cell is evaluated. Acceptance: with `A1`
+  `1`, `B1` `=A1*2`, `C1` `=B1+1` and `D1` `=5`, committing `2` in `A1`
+  evaluates `A1`, `B1`, `C1` in that order and not `D1`.
+- **R11:** Opening a document evaluates every cell once, in dependency
+  order, before its window is first shown.
+- **R12:** Evaluation never recurses once per cell in a chain: a chain of
+  26,000 cells, each referring to the one before, evaluates without
+  exhausting the stack.
+
+### Grid and selection
+
+- **R13:** A document window shows [Document window](#document-window)'s
+  grid of the whole sheet with column letters and row numbers as headers;
+  the column headers scroll only across with the cells, the row headers
+  only up and down. The grid scrolls both ways, by the wheel and touchpad
+  and by a scroll bar on each axis, as a `scroll` node does (toolkit-demo
+  R38 to R41). It builds and draws only the cells it shows: Q3's frame
+  targets hold for a full sheet as for an empty one.
+- **R14:** A cell's shown text is: nothing for an empty cell; its input for
+  a text; its value's shown number (R15) for a number or a formula giving a
+  number; the text for a formula giving text; the error's code for an
+  error. Numbers are right-aligned and the rest left-aligned, all in
+  `font.body` with padding 4. Text and errors are clipped at the cell's
+  edge, and each line break (Definitions) in a text shows as a space.
+- **R15:** A number is shown, locale-free, rounded to the most significant
+  digits, at most 15, whose text fits the cell less its padding: plain
+  decimal (`-1234.5`, `0.001`) when 0 or 10⁻⁵ ≤ |v| < 10¹⁵, |v| being
+  the value rounded to 15 significant digits, else scientific
+  (`1.5E+20`, `-2E-7`); trailing zeros, a trailing `.` and a minus sign
+  on zero dropped. A plain decimal whose integer part doesn't fit is shown in
+  scientific instead; when not even one digit of that fits, it shows
+  `###`. Acceptance: `=0.1+0.2` shows `0.3`; `=1/3` shows as many 3s as
+  fit; `=10^12` in a 100-unit column shows in scientific;
+  `=999999999999999.9` is scientific.
+- **R16:** One cell is selected at a time, outlined in `grid.selection`,
+  with its column's and row's headers in `grid.header.selected`. A new
+  document selects `A1`, scrolled to the top left. A press on a cell
+  selects it; a press on a header or past the sheet changes nothing. Keys,
+  while not editing: Left, Right, Up, Down move the selection one cell;
+  Tab and Shift+Tab one right and left; Enter and Shift+Enter one down and
+  up. A move past the sheet's edge leaves the selection where it is. Any
+  other key on the grid, Shift+arrows, Home, End, Page Up and Page Down
+  included, changes nothing, except as R19 and R22 say.
+- **R17:** After each selection move, the grid scrolls the least it must to
+  show the whole selected cell.
+- **R18:** The address box shows the selected cell's address and the
+  formula bar its input, each following every selection move and commit.
+
+### Editing
+
+- **R19:** An edit starts on the selected cell when, while no edit is open
+  or pending:
+  - printable text is typed on the grid with no Super, Alt or Ctrl held:
+    the edit holds that text, replacing the input;
+  - F2 is pressed, or the cell is pressed with count 2: the edit holds the
+    input;
+  - the formula bar is pressed: as F2, the edit to open in the formula bar.
+
+  Until Spreadsheet opens it, the edit is pending: the grid keeps the
+  focus and draws the pending text in the cell, left-aligned: in place of
+  the shown text when typing started it, after the shown text otherwise.
+  Typed text adds to the pending text; BackSpace removes its last
+  character, an emptied one drawn as nothing, and does nothing when it is
+  empty; Delete and F2 do nothing; a press on the selected cell, of any
+  count, changes nothing; a press on the formula bar makes the edit open
+  there; Escape drops the pending edit, the cell showing its shown text
+  again. A move (R16's keys, a press on another cell) ends a pending edit
+  and stands: one started by typing commits its pending text, even
+  empty, to its cell (R20's commit), and one started otherwise commits
+  the input with the pending text after it, an unchanged commit when
+  there is none; either is told to the app as a commit with its text
+  (R34). A commit's text is drawn in its cell, left-aligned, until
+  Spreadsheet sets that cell; it is no pending edit, so BackSpace, Delete
+  and Escape after the move act on the newly selected cell. With no move,
+  the edit opens in the edit field over the cell, or the formula bar if
+  pressed, holding the edit's text and all of its pending text, however
+  much was typed before it opened, caret after it, that field taking the
+  focus. Text typed on the grid is never lost or reordered, however busy
+  the app, but by the user's own Escape, Undo or Redo (R23) and a commit
+  Spreadsheet can't hold (R49), which loses at most that commit's text:
+  Spreadsheet takes the grid's keys in the order typed, each against the
+  cell selected when it was typed. Acceptance:
+  `5`, Enter typed on `A1` within one frame commits 5 to `A1` with `A2`
+  selected, and so do they with the app stopped between them and
+  resumed; `5`, BackSpace, `6` while stopped opens an edit holding `6`.
+- **R20:** While editing, the focused one of the edit's fields takes Text
+  keys (text-editor) and these, in place of toolkit-demo R23's traversal,
+  R25's `submitted` and R26's `key`: Enter commits and moves down,
+  Shift+Enter commits and moves up, Up and Down commit and move up and
+  down, Tab and Shift+Tab commit and move right and left (R16's moves),
+  and Escape cancels, restoring the input and showing it again. A press on
+  either field focuses it and places the caret, as in any field. A press
+  on another cell commits and selects it; a press on the edited cell's
+  uncovered part, on a header or past the sheet changes nothing. A commit
+  or cancel ends the edit at once, without waiting for Spreadsheet: the
+  grid takes the focus and a commit's move happens, its text drawn as
+  R19 says, so text typed next starts an edit on the newly selected cell.
+  The window losing the focus leaves the edit open as it is. Committing
+  sets the cell's input to the edit's text and recalculates (R10),
+  Spreadsheet setting the cell's shown text even when it is unchanged; a
+  commit that leaves the input as it was adds no undo step, recalculates
+  nothing and leaves edited as it was.
+- **R21:** The edit is shown in a field over the selected cell and in the
+  formula bar, kept in step: each edit in one shows in the other as the
+  app handles it. As the grid scrolls, even while the app hangs, the
+  worker keeps the edit field over its cell, clipped to the grid's cell
+  area (the grid less its headers and scroll bars); scrolled wholly out
+  of view it stays open and focused, and its hidden part takes no
+  presses. The edit field takes at most 1,024 bytes, and a cell whose
+  input holds line breaks (Definitions) starts its edit with each as one
+  space.
+- **R22:** BackSpace or Delete, while no edit is open or pending, clears
+  the selected cell: its input becomes empty and R10 recalculates.
+- **R23:** The Edit menu ([Menus](#menus)) holds Undo (Super+Z) and Redo
+  (Super+Shift+Z), enabled only while not editing and there is something
+  to undo or redo, so while editing Super+Z undoes in the field
+  (text-editor R43, R44). Each commit or clear that changes a cell is
+  one undo step; Undo sets that cell's input back, Redo again, each
+  selecting the cell (`Select`, so dropping a pending edit), scrolling to
+  it and recalculating (R10). When the worker ignores that `Select`
+  because the user moved, started an edit or typed since the app last
+  heard from the grid, the selection and its pending edit stay as they
+  are, and the step is still undone or redone, as R49 says of its own
+  ignored `Select`. A new step drops every redo. A document keeps at most 100 steps, dropping the
+  oldest. Each document window has its own undo steps, starting with none
+  when it opens; Save keeps them.
+
+### While the app hangs
+
+- **R24:** While Spreadsheet is not responding or stopped, its grid still
+  scrolls, showing every cell's shown text, and presses and R16's keys
+  still move the selection; text typed on the grid shows as pending text
+  (R19); an open edit's focused field keeps taking Text keys as any field
+  does (toolkit-demo R49), and R20's keys still end the edit, so typing
+  goes on, as gui.md's GUI-first goal says. The address box, keeping the
+  fields in step (R21), opening an edit, and each commit's new input and
+  values wait for the app; when it resumes, keys typed meanwhile act as
+  R19 and R20 say.
+
+### Spreadsheet
+
+- **R25:** Spreadsheet is the program `spreadsheet` in the built-in app
+  bundle `/system/current/applications/spreadsheet.app/`, built from
+  `src/applications/org.solibre.spreadsheet/` in the namespace
+  `solibre::spreadsheet`, linking the toolkit, using only its public API
+  and `org.solibre.documents`' public API (R48), and meeting
+  gui-toolchain R40. Its manifest is
+  `app id="org.solibre.spreadsheet" name="Spreadsheet" entry="spreadsheet" icon="spreadsheet" opens="csv"`
+  (R31). It doesn't handle Settings. It keeps its sheet's cells, values
+  and dependencies in its own core; `Grid` takes only shown texts by cell.
+- **R26:** Spreadsheet starts, reopens, titles its windows, and acts on its
+  `File` menu as text-editor R19 to R21 say of Text Editor, with
+  [Menus](#menus)' items. Its documents open from `open` and Open… as
+  text-editor R22 says, the file read as CSV (R28), with these changes: a
+  file that isn't valid UTF-8 or holds a NUL shows Not text, even when it
+  is also too big; one that doesn't fit the sheet or a cell shows Too big
+  (R29); one Spreadsheet can't hold, or whose cells the grid refuses
+  (R33), shows No memory, its window, if made, closed at once, as
+  text-editor R22 says of `area-refused`; the window is first shown once
+  every cell is evaluated (R11).
+- **R27:** Save, Save As, closing and quitting act as text-editor R24, R25,
+  R27 and R28 say, writing the sheet as CSV (R30). Save, Save As, Close
+  Window and Quit while editing commit the edit first. Edited (text-editor's
+  Definitions) is: the sheet's inputs differ from the file's as last read
+  or saved; an untitled one, while any cell isn't empty.
+
+### CSV documents
+
+- **R28:** Reading reads every RFC 4180 file as the RFC means it (source:
+  research/csv-rfc-4180.md): records end at CR LF, the last one's
+  optionally; CSV fields are split by `,`; a CSV field starting with `"`
+  is quoted, `""` inside it being one `"`, and may hold `,`, CR and LF.
+  Spaces around a CSV field are part of it, so ` "a"` is unquoted and
+  keeps its space and both quotes. Beyond the RFC, leniently: records also
+  end at a lone LF or CR; a `"` inside an unquoted CSV field is kept; text
+  after a quoted CSV field's closing quote, before the next `,` or record
+  end, is kept after it; a quote left open runs to the end of the file; a
+  U+FEFF at the file's start is dropped. Record n is row n and CSV field n
+  column n; each CSV field's text is its cell's input, classified by R2,
+  so one starting with `=` is a formula. A file of zero bytes opens as an
+  empty sheet, and the end of the file after a final record end adds no
+  record.
+- **R29:** A file with more than 1,000 records, a record with more than 26
+  CSV fields, or a CSV field whose text (its cell's input) is over 1,024
+  bytes opens nothing and shows Too big.
+- **R30:** Writing writes the rows from 1 to the last holding a non-empty
+  cell, each with the CSV fields of columns `A` to the last column holding
+  a non-empty cell in any row, each record ending in CR LF; an empty sheet
+  writes an empty file. Each CSV field is its cell's input, quoted, with each
+  `"` doubled, when it holds `,`, `"`, CR or LF, or when it is `A1`'s and
+  starts with U+FEFF. This is RFC 4180 but that, deliberately, a CSV field's
+  other bytes are written as they are, UTF-8 and tab included, where the
+  RFC's unquoted text is printable ASCII (source:
+  research/csv-rfc-4180.md). Reading what was written gives every cell's
+  input back byte for byte.
+
+### Opening by format
+
+- **R31:** A manifest's `opens` is a list of one or more document formats
+  separated by single spaces, each `text` or `csv`, none twice. The core
+  gives an `open-document` whose path's last segment ends in `.csv`, in any
+  case, to the first found app in dock order whose manifest opens `csv`,
+  and any other path to the first that opens `text`, each as text-editor
+  R14 says;
+  with none, it prints text-editor R14's line. This changes text-editor
+  R13 and R14 and its Manifest.
+- **R32:** Save As's name field holds the document's file name, or
+  `Untitled.csv`, and a saved name holding no `.` gains `.csv`.
+
+### Toolkit
+
+- **R33:** The toolkit gains `Grid` ([Toolkit API](#toolkit-api)). A
+  `Grid` holds each cell's shown text and alignment as the app last set
+  it; the worker holds them too, so it draws any cell it shows without
+  asking the app. `SetCell` on a cell outside the grid gives
+  `kOutOfRange`; a shown text over [Limits](#limits)' gives `kTooLong`;
+  one the toolkit can't hold gives `kNoMemory`, changing nothing. The
+  worker holds each cell set whole or not at all: one it can't hold
+  changes none of its cells and is refused with `memory`, the toolkit
+  then keeping its earlier copy of those cells and calling `OnRefused`
+  with `kNoMemory`. On a new session (toolkit-demo R54) the toolkit sends
+  every cell again.
+- **R34:** A `grid` node ([Scene nodes](#scene-nodes)) is a control: it has
+  the focus ring and state colours, and takes the focus on a press. A
+  window's first focus is its first `grid` by tree order, ahead of any
+  field or text area; with none, text-editor R4's rule holds. A focused
+  grid takes R16's keys, printable text, BackSpace, Delete, F2 and Escape:
+  none moves the focus (toolkit-demo R23) or goes to the app as `key`
+  (R26). It moves its selection itself on its keys and presses. It keeps
+  each pending edit itself (R19), applying to it typed text, BackSpace,
+  Delete, F2, Escape, a press on its formula bar and a move, and draws
+  its pending text and each commit's text. While no edit is open, its
+  formula bar takes no focus on a press, which goes to the grid as an
+  edit start. `OpenEdit` opens a pending edit on the worker in one step,
+  the field taking the focus and every bit of pending text, so none is
+  lost or doubled. While an edit is open, the worker ends it itself on
+  R20's keys and presses, giving the grid the focus. It tells the app, in
+  order: each selection move; each edit start by F2, a press of count 2
+  or a press on the formula bar; the whole pending text after each change
+  to it; each pending edit Escape drops; each edit opened; each commit,
+  of an open edit or of a pending edit a move ends (R19, an unchanged one
+  included), with its committed text, before its move; each cancel; and
+  each BackSpace or Delete with no
+  edit open or pending, a clear (R22). The pointer over it is the arrow.
+
+### Theme
+
+- **R35:** The shipped theme gains [Theme additions](#theme-additions);
+  display-core's, scene-workers' and toolkit-demo's theme rules hold with
+  them.
+
+### Build, docs and documents
+
+- **R36:** The edition image gains exactly the entries in
+  [Edition layout](#edition-layout), `org.solibre.documents` among them as
+  a shared library beside the toolkit's.
+- **R37:** A no-change build runs no step of Spreadsheet or its icon;
+  editing a toolkit source relinks only what links it.
+- **R38:** `make run` ends showing the desktop with a Spreadsheet tile, and
+  every behavior of R2 to R34 working under the host's mouse and keyboard,
+  a CSV opened from Files included.
+- **R39:** The README says how to open a CSV file from Files, enter a
+  formula and save it, and its layout section names
+  `src/applications/org.solibre.spreadsheet/`.
+- **R40:** `src/applications/org.solibre.spreadsheet/docs/` holds
+  `README.md`, `tutorial.md`, `how-to.md`, `reference.md` and
+  `explanation.md` for its users, the reference giving the formula grammar,
+  value rules and errors, and no Doxyfile, as an app has no public headers
+  (as Text Editor's docs); the toolkit's and the display's pages cover
+  `Grid`, the `grid` node and `opens`; Files' pages say a `.csv` opens in
+  Spreadsheet and other files in Text Editor; Text Editor's pages, wherever
+  they describe the Save and Open windows, alerts or document state, say
+  they come from `org.solibre.documents`; `org.solibre.documents` has its
+  own `docs/` with the same five pages, for app authors; `docs/README.md`
+  links the new pages and this spec's folder.
+- **R41:** The toolkit's `Doxyfile` covers its new public headers by
+  toolkit-demo R76's rules, and `org.solibre.documents` has a `Doxyfile`
+  covering its public headers by the same rules.
+- **R42:** gui.md's other sections hold: no Wayland or X11 path, no
+  exceptions, no new library in the core or the helpers, and the worker's
+  allow-list gains no call.
+- **R43:** Text Editor behaves exactly as text-editor R18 to R29 say, over
+  `org.solibre.documents` (R48), with its `.csv` documents now opened by
+  Spreadsheet (R31); its reference cases draw as before but for
+  `desktop scale 2`.
+- **R44:** Each earlier spec requirement or section this task changes gains
+  a `Now: spreadsheet R<n>` line and a change log row: text-editor's R13,
+  R14, R18 (R48), Manifest and Reference cases (`desktop scale 2`), and its
+  Summary, Scope, R1 and Assumptions, with system-settings' R1 and R27,
+  as "Terminal is task 10"; desktop's Manifest, Reference cases and Smoke
+  test; system-settings' Edition layout (dock order) and Reference cases;
+  toolkit-demo's Scene nodes, Tree rules (a `grid`'s parent), R23 (a
+  `grid` first focus; Tab and Shift+Tab moving no focus on a grid or an
+  open edit's fields, R20, R34), R25 (Enter and Shift+Enter on an open
+  edit's fields sending no `submitted`, R20), R26 (the keys a grid and an
+  open edit's fields take, R20, R34), Accessibility roles and Limits (a
+  grid's cell texts, [Limits](#limits)); scene-workers' Limits, if the
+  design changes how cell sets count; and each other the design finds.
+
+### Documents library
+
+- **R48:** The private library `org.solibre.documents`, in
+  `src/libraries/org.solibre.documents/` and the namespace
+  `solibre::documents`, its manifest `visibility="private"` with Text
+  Editor and Spreadsheet as its linkers (ADR 0016), holds the document
+  pieces both apps use, generic over the document's content: the Open and
+  Save windows over Files' folder list, the alerts, safe reading and
+  saving, and the document state (edited, titles, closing and quitting
+  asking to save). Text Editor keeps no copy of them. Each app still shows
+  these windows and alerts itself, through the toolkit.
+
+### Memory
+
+- **R49:** A commit, clear, undo or redo that Spreadsheet can't hold,
+  the recalculation it causes included, leaves every cell's input and
+  value, the undo steps and edited as they were. For a commit,
+  Spreadsheet sets its cell's shown text again, replacing R19's drawn
+  commit text, then handles every event the grid has already sent; if
+  none of them is a commit, an edit start or pending text, it selects the
+  cell again and opens its edit again holding the commit's text
+  (`Select`, `OpenEdit`), undoing its move, and otherwise leaves the
+  selection where it is. A `Select` the worker ignores (Toolkit API)
+  leaves the selection too, the commit's text then lost.
+  When the toolkit can't hold a change the worker sent, `Run` ends with
+  `LastFailure()` `out of memory`, as text-editor R12 says. When the grid
+  refuses a cell set after the window is shown (R33), Spreadsheet sends
+  those cells again with its next cell set, until one takes.
+
+### Testing
+
+- **R45:** Native C++ tests cover the core (R2 to R12, R28 to R30) with
+  every rule of [Value rules](#value-rules) and each error; the grid node
+  (R13 to R17, R24, R34) against fake clocks; the toolkit's `Grid` (R33)
+  against a fake worker; the core's routing (R31); and Spreadsheet's
+  editing, undo, documents, menus, saves and alerts (R18 to R27, R32, R49)
+  and `org.solibre.documents` (R48), each against fakes of the toolkit and
+  the file system, failing allocations included.
+- **R46:** The gate runs [Reference cases](#reference-cases) natively;
+  `make update-references` rewrites them and the boxes files.
+- **R47:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
+  showing the dock is retaken with its new tile.
+
+## Interfaces
+
+### Formula grammar
+
+After the leading `=`; spaces may stand between tokens; names and letters
+match in either case.
+
+```text
+formula    = compare
+compare    = sum { ("=" | "<>" | "<" | ">" | "<=" | ">=") sum }
+sum        = product { ("+" | "-") product }
+product    = power { ("*" | "/") power }
+power      = unary { "^" unary }            (left to right: 2^3^2 is 64)
+unary      = "-" unary | primary            (so -2^2 is 4)
+primary    = number | string | range | reference | call | "(" compare ")"
+number     = digits [ "." digits ] [ exponent ] | "." digits [ exponent ]
+string     = '"' { any byte but '"' | '""' } '"'
+reference  = letters digits                 (R4 for one outside A1:Z1000)
+range      = reference ":" reference
+call       = name "(" [ argument { "," argument } ] ")"
+argument   = compare | range
+letters    = one or more of A-Z, a-z
+digits     = one or more of 0-9
+exponent   = ("e" | "E") [ "+" | "-" ] digits
+name       = letters                        (a function's, or R4's #NAME?)
+```
+
+| Function | Arguments | Gives |
+| --- | --- | --- |
+| `SUM` | 1 to 30 | the sum of the numbers |
+| `AVERAGE` | 1 to 30 | their mean; `#DIV/0!` with none |
+| `MIN`, `MAX` | 1 to 30 | the least, greatest; 0 with none |
+| `COUNT` | 1 to 30 | how many numbers |
+| `IF` | 2 or 3 | the second when the first is true, else the third, or 0 with none |
+
+### Value rules
+
+| Case | Rule |
+| --- | --- |
+| Arithmetic, unary minus | an empty cell is 0; a text, literal or from a cell, gives `#VALUE!` |
+| A range outside an aggregate's argument | `#VALUE!`, such as `=A1:B2` or `=IF(A1:A2,1,2)` |
+| Aggregates' arguments | a reference or range: numbers count, text and empty cells are skipped, errors given (R7); any other argument: its value, a text giving `#VALUE!` |
+| Comparisons | give 1 or 0; numbers by value; texts by bytes, case-sensitive; an empty cell is 0 against a number, `""` against a text, and equal to another empty; a number and a text are unequal, and `<`, `>`, `<=`, `>=` between them give `#VALUE!` |
+| `IF`'s condition | true when a number other than 0, false when 0 or empty; a text gives `#VALUE!`; only the branch taken is evaluated |
+
+### App interface
+
+`app`, version 6. Version 5's messages stay, and gain the `grid` node: its
+cells' shown texts and alignments set by the app, in bounded messages,
+only those that changed; the selection, the formula bar, opening an edit
+and ending one set by the app; and from the worker, in order, each
+selection move, edit start, pending text, dropped pending edit, edit
+opened, commit, cancel and clear on it (R34), and each cell set refused
+(R33). The `worker` interface's version 6 carries the core's `opens`
+formats. The design names the messages.
+
+### Scene nodes
+
+| Kind | Properties | Children |
+| --- | --- | --- |
+| `grid` | container less `clip` (always clipped); `rows`, `columns`; `enabled`; its selection; `bar`, a `field` node of its window, or none; its open edit's `field` node, or none, which the worker draws moved by the grid's scroll and clipped to its cell area (R21) | none |
+
+Tree rules: a `grid`'s parent rules are a `field`'s. Its first focus and
+keys are R34's, an open edit's fields' keys R20's.
+
+### Toolkit API
+
+| Class | Calls |
+| --- | --- |
+| `Grid` | constructed with the `Application`; `SetSize(rows, columns)`, 1 to 1,000,000 and 1 to 1,024, `kOutOfRange` outside them, a smaller size dropping the cells past it and moving a selection past it to the last row or column; `SetCell(row, column, shown, alignment)`; `Select(row, column)`, ignored when a move, edit start or pending text change that the app hadn't yet had when it called came first, else dropping a pending edit; `Selected()`; `OnSelected(handler(row, column))`, called for the worker's moves only, never for the app's own `Select`; `SetFormulaBar(field)`, the formula bar (R19, R20); `OnStartEdit(handler(in_bar))` for F2 or a press of count 2 starting an edit, or, `in_bar` true, a press on the formula bar starting one or during one pending; `OnPending(handler(text))`, the whole pending text after each change, typing's first one starting an edit; `OnDropped(handler())` for Escape dropping a pending edit, or the app's `Select` during one; `OpenEdit(field, text)`, opening the edit on the selected cell in `field`, the edit field or the formula bar: the field holds `text` followed by the pending text the worker holds then, the pending edit ending, caret after it, and takes the focus; ignored when a move, or a pending edit dropped, that the app hadn't yet had when it called came first; `OnOpened(handler())` when one opens; `OnCommit(handler(text))` for an open edit committed, or a pending edit a move ends (R19, an unchanged one included), with the committed text, before its move's `OnSelected`; `OnCancel(handler())` for Escape cancelling one; `EndEdit()`, committing an open edit with no move, answered by `OnCommit`, doing nothing with none open; `OnClear(handler())` for BackSpace or Delete with no edit open or pending (R34); `OnRefused(handler(error))` (R33); `CellBox(row, column)`, the cell's box in the grid's units relative to the grid's top left as if unscrolled, headers included, for laying the edit field over it, the worker showing that field at that box moved by the grid's scroll and clipped as R21 says; `SetEnabled`. `Select` and `CellBox` outside the grid, and `SetFormulaBar` and `OpenEdit` with a field outside the grid's window, give `kOutOfRange`; a second `Grid` placed in one window gives `kLimit` and isn't placed. Column headers are letters `A` to `Z` then `AA` onwards, row headers numbers from 1. Default look: columns 100 units, rows 24, row headers 48 wide; role `grid` |
+
+### Document window
+
+800 × 560 units, minimum 400 × 240, resizable; a column of:
+
+- a row, padding 8, gap 8: the address box, a label 64 wide; the formula
+  bar, a `TextField` filling the rest, the `Grid`'s `SetFormulaBar`;
+- a `Box` filling the rest, holding the `Grid`, 1,000 × 26, at its top
+  left with its size, and, only while an edit is open in it, the edit
+  field after the grid, a `TextField` at the edited cell's `CellBox`,
+  kept over the cell as the grid scrolls (R21).
+
+The grid has the focus when the window is shown (R34).
+
+### Menus
+
+`File` as text-editor's File menu; `Edit`: `Undo` (Super+Z), `Redo`
+(Super+Shift+Z) (R23).
+
+### Alerts
+
+As text-editor's Alerts, titled `Spreadsheet`, with Not text's text
+`“<name>” can't be opened because it isn't UTF-8 text.`, and:
+
+| Alert | Text | Buttons |
+| --- | --- | --- |
+| Too big | `“<name>” can't be opened because it has more than 1,000 rows, more than 26 columns, or a cell over 1,024 bytes.` | OK |
+
+### Manifest
+
+desktop's Manifest's `opens`: a list of one or more of `text` and `csv`
+(R31); an empty list, another value, or one twice, is `invalid opens`.
+
+### Theme additions
+
+| Kind | New |
+| --- | --- |
+| Colour role | `grid.fill`, `grid.line`, `grid.header.fill`, `grid.header.text`, `grid.header.selected`, `grid.selection`, `grid.fill.disabled`, each mapped to an existing token the design names |
+
+Accessibility roles gain `grid`.
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| A grid cell's shown text | 256 bytes; Spreadsheet cuts a longer one at a character boundary |
+| Grids | 1 per window |
+| A grid's shown texts | none but memory (R33); not counted in toolkit-demo's 256 KiB of a window's text |
+| Cells in one cell set | 256; one cell set is one of scene-workers' 4,096 pending changes, so a full sheet's 26,000 cells take 102 sets, within one transaction |
+| A cell's input | 1,024 bytes |
+| Formula nesting | 64 brackets and calls (R3) |
+| Undo steps | 100 per document (R23) |
+
+### Messages
+
+| Program | Text | Then |
+| --- | --- | --- |
+| spreadsheet | `spreadsheet: cannot connect to the display` | exit 1 |
+| spreadsheet | `spreadsheet: cannot make the window`, as text-editor's line | exit 1 |
+| spreadsheet | `spreadsheet: <cause>` (`Application::LastFailure()`) | exit 1, after `Run` |
+
+### Edition layout
+
+Owned by uid and gid 0:
+
+```text
+applications/spreadsheet.app/                         dir 0755
+applications/spreadsheet.app/spreadsheet              file 0755
+applications/spreadsheet.app/manifest.kdl             file 0644
+applications/spreadsheet.app/icons/                   dir 0755
+applications/spreadsheet.app/icons/spreadsheet-1x.pam file 0644
+applications/spreadsheet.app/icons/spreadsheet-2x.pam file 0644
+libraries/org.solibre.documents/                      dir 0755
+libraries/org.solibre.documents/0/                    dir 0755
+libraries/org.solibre.documents/0/libsolibre-documents.so.0 file 0755
+libraries/org.solibre.documents/0/manifest.kdl        file 0644
+```
+
+The icon is an original SVG holding no text, rasterized as desktop R43
+says. Its tile is the dock's second, after Files, `Spreadsheet` sorting
+before `System Settings`.
+
+### Reference cases
+
+| Case | Draws |
+| --- | --- |
+| `grid` | 400 × 240 at scales 1 and 2: headers, a number, a text, an error, a clipped text, `###`, the selection, both scroll bars |
+| `sheet window` | an edited document window editing a formula, the field over its cell |
+| `desktop scale 2` | as before, with five tiles |
+
+### Smoke test
+
+Before boot 2's rows, the smoke test writes
+`/users/user/downloads/sums.csv`, `app:app` 0600, holding `1` CR LF `2`
+CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `sheet open` | a click on Files' tile; Files' sidebar `Downloads`; a double click on `sums.csv` | `sheet-sums` (titled `sums.csv`, `A3` showing `3`) within 30 seconds |
+| `sheet edit` | a click on `A1`; `5`, Enter | `sheet-edited` (`A3` `7`, ` — Edited`) within 5 seconds |
+| `sheet hung` | `SIGSTOP` to Spreadsheet; `4`, Enter on `A2` (Enter left it selected); then `SIGCONT` | before `SIGCONT`, `sheet-hung` (`A2` showing `4` as R19's commit text, `A3` selected) within 5 seconds; after it, `sheet-resumed` (`A2` `4`, `A3` `9`) within 5 seconds |
+| `sheet save` | Super+S | within 5 seconds the file holds `5` CR LF `4` CR LF `=SUM(A1:A2)` CR LF |
+| `sheet quit` | Super+Q | within 5 seconds its window gone, no `spreadsheet:` line in the kernel log |
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor or
+  limit lowered, as desktop Q1 says, over the new and changed C++.
+- **Q2:** The audit's harnesses cover version 6 of `app` and `worker` by
+  seat-helper-split Q2's rules, and the manifest harness `opens`' list; two
+  more take any bytes of at most 64 KiB, one as a formula (R3 to R9), one as
+  a CSV file (R28, R29).
+- **Q3:** Native measurements the audit runs, at scale 2, the document
+  window at 800 × 560:
+  - reading a CSV of 1,000 × 26 numbers and evaluating every cell, at most
+    100 ms; the worker's first frame of that sheet within 100 ms of its
+    first transaction's arrival;
+  - 200 scroll steps across and down a full sheet and 200 selection moves,
+    each frame with a p95 of at most 33.0 ms;
+  - in a sheet where every cell depends on `A1`, once as a chain (each
+    cell referring to the one before, in row order) and once directly,
+    20 commits to `A1` each recalculated with a p95 of at most 20 ms, and
+    the worker's frame showing the new values within 100 ms of the commit.
+
+  Each figure is printed, and a higher one fails.
+- **Q4:** desktop Q3, Q4 and Q8 hold, boot 2's with this task's rows, and
+  `make smoke-test` meets desktop Q5's 7 minutes.
+- **Q5:** Each helper still holds at most seat-helper-split Q3's 2,000
+  lines.
+- **Q6:** Every new or changed file passes its guide's linters; the
+  manifest, SVG, PAM and CSV files go on the scripts' `# No guide` lines.
+
+## Constraints
+
+- As desktop's Constraints say: C++23 on musl with `-fno-exceptions`,
+  `-fno-rtti` and `std::expected`; vendored code pristine; zero legacy
+  folders, with paths only from `config/paths.kdl`; incremental builds.
+- The formula parser, evaluator, dependency graph and CSV reader and writer
+  are a pure core with no UI or system calls, in a `core/` folder as the
+  earlier designs' cores are (desktop's and display-core's designs).
+- Names follow ADR 0003; "service", never server or daemon; tests are C++,
+  with no shell tests.
+
+## Assumptions
+
+- The address box only shows the address; typing an address to jump there
+  comes later.
+- A text cell can't hold an input in number syntax or starting with `=`;
+  a way to force text, such as a leading `'`, comes later.
+- Errors are left-aligned, as text.
+- A cell whose input holds line breaks keeps them until an edit commits
+  (R21), since the edit field holds one line.
+- No sheet-wide limit on formulas other than the cells' 1,024 bytes; the
+  fixed sheet bounds the work.
+- Undo restores inputs, not values: values are recalculated (R23).
+- Whether the existing undo code fits cell edits is the design's to say:
+  the worker's area undo serves edits inside text, not a sheet's steps.
+- Unattended decision: while the app hangs, the grid draws text typed on
+  it as pending text and open fields keep taking typing (R19, R24), per
+  gui.md's GUI-first goal. Not chosen: typing on the grid waiting for the
+  app, recorded in gui.md as an exception.
+- Unattended decision: `org.solibre.documents` is a private library
+  installed as a shared object (R36, Edition layout). Not chosen: internal
+  code under `src/internal/`, compiled into both apps, with no manifest.
+- Unattended decision: a commit Spreadsheet can't hold leaves the sheet
+  as it was and its cell's shown text set again; Spreadsheet first
+  handles every event already sent, and reopens the edit only when no
+  later commit, edit start or pending text came, else leaves the
+  selection, so later input is never lost (R49). Not chosen: ending the
+  app with `out of memory`; an alert; reopening at once, dropping later
+  typing.
+- Unattended decision: a move ending a pending edit is told to the app
+  as `OnCommit(text)` before its `OnSelected`, an unchanged F2 commit
+  included (R19, R34), so the app never infers commits. Not chosen: only
+  `OnSelected`, the app inferring the commit from earlier events.
+- Unattended decision: the worker keeps an open edit's field over its
+  cell, clipped to the grid's cell area, as the grid scrolls; `CellBox`
+  is relative to the unscrolled grid (R21). Not chosen: the field staying
+  put; scrolling blocked while editing.
+- Unattended decision: a file both not text and too big shows Not text
+  (R26). Not chosen: Too big first.
+- Unattended decision: a plain number too wide for its cell falls back to
+  scientific before `###` (R15). Not chosen: `###` at once.
+- Unattended decision: Up and Down while editing commit and move; after a
+  commit or cancel the grid has the focus (R20). Not chosen: Up and Down
+  doing nothing; the focus staying in the formula bar.
+- Unattended decision: during a pending edit, the worker applies BackSpace
+  to the pending text and sends the app the whole pending text; text typed
+  after F2 or a double press adds to the input; Escape drops a pending
+  edit; BackSpace on empty pending text does nothing (R19, R34). Not
+  chosen: sending BackSpace to the app as its own key (`OnClear` with the
+  key); text typed after F2 replacing the input; Escape changing nothing.
+- The user decided on 2026-12-14 that the grid and an open edit's fields
+  take R16's and R20's keys in place of toolkit-demo R23, R25 and R26
+  (R44), with no key to commit without moving and no line break in a cell.
+- Unattended decision: a press on the formula bar starts a pending edit as
+  F2 does, the edit opening in the bar with the caret at its end (R19);
+  a press on it during a pending edit opens that edit there. Not chosen:
+  the bar taking the focus at once with the caret at the press, which
+  races typed text and the bar's stale input while the app is busy; the
+  press committing the pending edit first.
+- Unattended decision: the worker ends an open edit itself on R20's keys
+  and presses, moving at once, and `OpenEdit` hands over the pending text
+  in one step (R20, R34); a commit Spreadsheet can't hold may reopen its
+  edit (R49). Not chosen: the app ending each edit, which leaves keys typed
+  after Enter in a field about to close.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |

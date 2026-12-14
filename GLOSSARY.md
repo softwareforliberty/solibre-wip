@@ -55,7 +55,7 @@ _Avoid:_ internal library
 
 **Manifest:**
 A bundle's `manifest.kdl`; an app's gives its id, name, entry program and
-icon, and any rights it claims; a library's gives its visibility and, for
+icon, any rights it claims, and the document formats it opens; a library's gives its visibility and, for
 a private library, its linkers.
 
 **Found app:**
@@ -84,6 +84,12 @@ or the unsaved text of an untitled window; Files lists every regular file
 as one.
 _Avoid:_ file (for what an app has open), buffer
 
+**Document format:**
+What a document holds as its name tells it, `text` or `csv`; an app's
+manifest lists the formats it opens, and the core gives a document to an
+app that opens its format.
+_Avoid:_ kind (a bundle's), file type
+
 **Text area:**
 A multi-line editable text in a window, which the scene worker lays out,
 scrolls and edits without the app, telling the app each change; the
@@ -101,6 +107,34 @@ The app `org.solibre.system-settings`, the one place the system's own
 settings are changed, such as the variant; not an app's own `Settings…`
 item.
 _Avoid:_ preferences, control panel
+
+**Spreadsheet:**
+The app `org.solibre.spreadsheet`, which edits a sheet of numbers, text
+and formulas, kept as a CSV document.
+_Avoid:_ spreadsheet app, workbook
+
+**Grid:**
+A two-dimensional, scrolling grid of cells with column and row headers in
+a window, which the scene worker draws and scrolls and whose one selected
+cell it moves without the app, drawing only the cells it shows; the
+toolkit's `Grid`. It shows the text the app gives each cell, and text
+typed on a cell until the app takes it, and holds no values of its own.
+_Avoid:_ table, table view, data grid
+
+**Sheet:**
+The cells of one Spreadsheet document, addressed by column letter and row
+number, such as `B7`.
+_Avoid:_ worksheet, tab, spreadsheet (for the document)
+
+**Cell:**
+One place in a sheet, holding its input as typed or read, and its value:
+empty, a number, a text, or an error such as `#DIV/0!`.
+_Avoid:_ field (a field is a text control)
+
+**Formula:**
+A cell's input starting with `=`, such as `=SUM(A1:A3)`, whose value is
+recalculated whenever a cell it refers to changes.
+_Avoid:_ expression, function (a function is one part of a formula)
 
 **Theme right:**
 The right to change the variant, which the display core gives only to a
