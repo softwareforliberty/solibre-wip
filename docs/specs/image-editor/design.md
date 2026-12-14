@@ -343,8 +343,9 @@ Unattended decisions, each with what wasn't chosen:
     `AlertKind::kNotice` with the kind's message, OK only, carried in the
     `ShowAlert` effect's own `message` field, never `name`;
     `Refused(doc)`, Text Editor's `TextRefused`. `titles`, `save_name`,
-    `alert_texts` (`AlertTextOf(kind, title, name, error, unreadable,
-    message)`, `kNotice` reading `message`:
+    `alert_texts` (`AlertTextOf(const ShowAlert &, title, unreadable
+    clause)`, each kind reading only its own fields of the effect,
+    `kNotice` its `message`, so nothing is passed by position:
     every alert's words, titled with the app's title, the `kUnreadable`
     clause from the port) and `document_ports.h` (`DocId`, `FileId`,
     `ReadFailure`, `FileBytes`, `ByteChunks`, `DocumentFiles` whose `Save`
@@ -449,13 +450,14 @@ Unattended decisions, each with what wasn't chosen:
     `DocumentSession` over it, then the New Image window; the start,
     `image_menu` and Create reach the session through `ImageMain`, never
     through a `DocumentKind` call, and `ImageKind` holds no pointer to the
-    session, its one way out the open-New-Image function below. `ImageKind`: `image_codec` for `Read` and
+    session: its only ways out are the open-New-Image and
+    close-New-Image functions `ImageMain` gives it. `ImageKind`: `image_codec` for `Read` and
     `Write`, its document windows, `EndDrag` through
     `ImageDocument::EndDrag`, `New` calling the open-New-Image function
-    `ImageMain` gave it and giving false; `Show` of the start's or a
+    and giving false; `Show` of the start's or a
     `reopen`'s untitled document makes the 800 × 600 canvas, of a New
-    Image document uses the canvas Create handed it; `Quitting` closing
-    the New Image window and the picker as Escape does; the Alerts table's
+    Image document uses the canvas Create handed it; `Quitting` calling
+    the close-New-Image function and closing the picker as Escape does; the Alerts table's
     Not PNG, Too large, Damaged and No memory texts. Create, in
     `ImageMain`, makes the canvas first and, when it can't, gives the
     session's `Notice` the No memory for New text with its width and
@@ -689,7 +691,7 @@ Unattended decisions, each with what wasn't chosen:
 | R31 | Image Editor core (`drag`), Image Editor views (`color_bar`) |
 | R32 | Image Editor views (`color_bar`, `document_model`), Image Editor core (`drag`) |
 | R33 | Image Editor core (`undo_history`, `image_document`) |
-| R34 | Image Editor core (`image_document`), Image Editor views (`document_model`, `document_window`) |
+| R34 | Image Editor core (`image_document`), Image Editor views (`document_model`, `document_window`), Document handling (`document_session`, `alert_texts`) |
 | R35 | Document handling (`document_session`, `alert_texts`), Image Editor views (`image_main`, `image_codec`) |
 | R36 | PNG codec, Image Editor views (`image_codec`), Document handling (`sys/`) |
 | R37 | PNG codec, Image Editor views (`image_codec`, `image_main`) |
@@ -770,3 +772,6 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-14 | Document handling, Approach, Testing | `EndDrag` gives `DragEnded` with the notice's text, which the session shows before the command goes on; a drag's `NoMemory` at `End` restores the press's pixels and keeps the history | spike-2 spec-reviewer 1, bug-reviewer 1: the early end's alert had no way to the session, and the spike dropped the history |
 | 2026-12-14 | Image Editor core, Image Editor views, Errors, Testing | `ClearCanvas` gives `NoMemory`, nothing changed, shown as No memory for clearing | spike-2 spec-reviewer 2: spec R34's new clause |
 | 2026-12-14 | Document handling | `DocumentEvents::notice` takes the message; `kNotice` carries it in the effect's own `message`, not `name` | spike-2 architecture-reviewer 1 and the spike's `notice` signature |
+| 2026-12-14 | Image Editor views | `ImageMain` gives `ImageKind` a close-New-Image function beside the open one, its only ways out; `Quitting` uses it | design-4 architecture-reviewer 1: `Quitting` closed a window the kind couldn't reach |
+| 2026-12-14 | Traceability | R34's row gains Document handling (`document_session`, `alert_texts`) | design-4 architecture-reviewer 2: No memory for clearing reaches the screen through them, as R50's does |
+| 2026-12-14 | Document handling | `AlertTextOf` takes the `ShowAlert` effect, each kind reading its own fields | design-4 architecture-reviewer 3: positional fields let `message` pass in `name`'s place |
