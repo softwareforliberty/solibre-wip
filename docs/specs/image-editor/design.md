@@ -289,31 +289,45 @@ Unattended decisions, each with what wasn't chosen:
     effect loop, `Carry`/`Act`, `ActOnDocument`, `DialogHandlers`,
     `ShowSave`, `ShowOpen`, `ShowAlert`, `CloseDialog`, `RaiseDialog` and
     `OnQuit`/`OnReopen`/`OnOpen` wiring): `DocumentSession(application,
-    files, folders, home, DocumentKind &, app title, untitled save
+    files, folders, home, icons, DocumentKind &, app title, untitled save
     name)`, the name `Untitled.txt` or `Untitled.png` (R35), which
-    `save_name`'s `SuggestedName` takes in place of its hard-coded
-    default; `FileMenu()` for
-    the app's menus; `AddUntitled()` and `AddOpened(...)` for a document
-    window the app made; `SetEdited(doc, bool)`; `Focused(doc)`. The
-    `DocumentKind` port, which each app implements: `Read(path) ->
-    OpenResult`, keeping what it decoded; `Show`, `Raise`, `Retitle` and
-    `Close` a document window; `Write(doc) -> chunks or NoMemory`;
-    `EndDrag(doc) -> bool`, the document's Edited, which the session
-    applies with `SetEdited` itself, so the port never calls back into
-    the session during a command; `New()`, Text Editor's an untitled window at once,
-    Image Editor's the New Image window; `Quitting()`, at a quit before
-    any alert; `UnreadableText(reason)`.
+    `DocumentState` hands to `save_name`'s `SuggestedName(path,
+    untitled)` in place of its hard-coded default. `Start(opening)`
+    builds the File menu, takes `quit`, `reopen` and `open`, and starts as
+    R19 says; an app adds its other menus after it. `AddUntitled()` adds
+    an untitled document, whose window the kind then shows through
+    `Show`; `SetEdited(doc, bool)`; `Focused(doc)`. A document window
+    tells the session through the `DocumentEvents` `Show` is given
+    (`close_asked`, `focused`, `edited`, `refused`), so the kind holds no
+    pointer to the session. The `DocumentKind` port, which each app
+    implements: `Read(path) -> OpenResult`, keeping what it decoded;
+    `Show(doc, title, untitled, DocumentEvents) -> Shown` (`kOpened`,
+    `kNoMemory`, `kRefused`); `Raise`, `Retitle` and `Close` a document
+    window; `Write(doc) -> std::expected<ByteChunks, WriteFailure>`
+    (`kNoMemory`, `kGone`) with `Saved(doc)` once the session wrote them;
+    `EndDrag(doc) -> std::optional<bool>`, the document's Edited when the
+    drag changed it, which the session applies with `SetEdited` itself,
+    so the port never calls back into the session during a command;
+    `New() -> bool`, true for Text Editor, whose untitled window the
+    session adds at once, false for Image Editor, which shows its New
+    Image window and calls `AddUntitled` once that is answered;
+    `Quitting()`, at a quit before any alert; `Settled()`, once a
+    command's effects are all carried out, which frees what `Read` kept;
+    `UnreadableText(reason) -> std::string`, the clause that follows
+    "can't be opened because" (Text Editor's `it isn't UTF-8 text`).
   - `core/document_state`: `DocumentState`, Text Editor's `EditorState`
     less the text: `Document` loses `ending`; `ReadDone(path, OpenResult)`,
     `OpenResult` a `std::variant<Opened {FileId}, ReadFailure, Unreadable
     {int reason}>`; `AlertKind::kUnreadable` with its reason;
     `Refused(doc)`, Text Editor's `TextRefused`. `titles`, `save_name`,
-    `alert_texts` (every alert's words, titled with the app's title, the
-    `kUnreadable` text from the port) and `document_ports.h` (`FileId`,
-    `ReadFailure`, `FileBytes`, `DocumentFiles` whose `Save` takes byte
-    chunks).
+    `alert_texts` (`AlertTextOf(kind, title, name, error, unreadable)`:
+    every alert's words, titled with the app's title, the `kUnreadable`
+    clause from the port) and `document_ports.h` (`DocId`, `FileId`,
+    `ReadFailure`, `FileBytes`, `ByteChunks`, `DocumentFiles` whose `Save`
+    takes byte chunks, `OpenResult`). `core/` also names Files' `browse/`
+    core entry headers, which are pure, as Text Editor's core did.
   - Views behind the session: `file_dialog` (Save and Open windows),
-    `alert_window` (`Open(AlertText {title, text, buttons})`),
+    `alert_window` (`Open(AlertText {title, message, buttons})`),
     `file_menu` (the File menu and its states).
   - `sys/document_files`: `SysDocumentFiles`, as now.
 - **Entry points:** `documents/document_session.h`,
@@ -688,3 +702,4 @@ and seen to fail on a planted breach, before the code it covers.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | Document handling, Text Editor | `DocumentSession` takes `icons`; `Start(opening)` builds the File menu; `AddOpened` dropped (`Show` through the kind, `DocumentEvents` for what a window tells); `EndDrag` gives `optional<bool>`; `New` gives `bool`; `Write` pairs with `Saved`; `Settled` added; `core/` may name Files' browse core headers | The refactor found the Save and Open windows need Files' icons folder, a kind holding a session pointer would be circular, a no-op `EndDrag` has no Edited to give, and titles use Files' `Printable` |
