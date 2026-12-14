@@ -120,6 +120,17 @@ void Dispatch::On(const display::protocol::app::Flipped &flipped) {
   }
 }
 
+void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
+  NodeState *node = FindNode(focus.window, focus.node);
+  if (node == nullptr || node->NodeKind() != display::scene::Kind::kField) {
+    return;
+  }
+  // The record follows the focus first, so the app's callback reads it.
+  if (node->SetFocused(focus.focused)) {
+    node->Events()->FocusChanged(focus.focused);
+  }
+}
+
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
   if (window != nullptr && window->Events() != nullptr) {

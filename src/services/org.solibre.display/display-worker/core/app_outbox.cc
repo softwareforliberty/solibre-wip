@@ -106,6 +106,14 @@ bool SameNode(const app::FromWorker &kept, const Kind &message) {
          other->node == message.node;
 }
 
+// Whether `message` is one of `Kinds` and `kept` is another for the same node.
+template <typename... Kinds>
+bool SameAnyNode(const app::FromWorker &kept, const app::FromWorker &message) {
+  return ((std::holds_alternative<Kinds>(message) &&
+           SameNode(kept, std::get<Kinds>(message))) ||
+          ...);
+}
+
 // Whether `kept` is an answer for the text area of `message`, a set or a
 // refusal, of which only the newest is kept.
 template <typename Answer>
@@ -140,22 +148,17 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 }
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
-  return HoldsAny<app::Edited, app::Flipped, app::Variant, app::RowsWanted,
-                  app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
-                  app::AppState, app::Dismiss>(message) ||
+  return HoldsAny<app::Edited, app::Flipped, app::FieldFocus, app::Variant,
+                  app::RowsWanted, app::Resized, app::AreaSet, app::AreaRefused,
+                  app::FoundApp, app::AppState, app::Dismiss>(message) ||
          InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
-  if (const auto *edited = std::get_if<app::Edited>(&message)) {
-    return SameNode(kept, *edited);
-  }
-  if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
-    return SameNode(kept, *flipped);
-  }
-  if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
-    return SameNode(kept, *wanted);
+  if (SameAnyNode<app::Edited, app::Flipped, app::FieldFocus, app::RowsWanted>(
+          kept, message)) {
+    return true;
   }
   if (const auto *set = std::get_if<app::AreaSet>(&message)) {
     return SameArea(kept, *set);

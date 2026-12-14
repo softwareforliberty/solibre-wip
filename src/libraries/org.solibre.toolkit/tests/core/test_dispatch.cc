@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R35, R42, R47, R57, text-editor R10, R12,
-// system-settings R14
+// system-settings R14; files-app R44
 //
 // Each worker message reaches the events of the node or the window it names:
 // a region, an edit (accepted or amended with its serial), a submit, the rows
@@ -357,7 +357,7 @@ void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
 
 void TestTheSessionsOwnMessagesAreLeftAlone() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Hello{5, 5});
+  fixture.dispatch.Handle(app::Hello{6, 6});
   fixture.dispatch.Handle(app::Session{1});
   fixture.dispatch.Handle(app::Ping{3});
 
@@ -522,6 +522,31 @@ void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
   Expect(fixture.node->Props().seen == 0);
 }
 
+// Covers: files-app R44: a `field-focus` is kept in the field's state and told
+// to its node when it differs from what the field had.
+void TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges() {
+  Fixture fixture;
+  Expect(!fixture.node->Focused());
+  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  Expect(fixture.node->Focused());
+  Expect(fixture.events.focus_changes == std::vector<bool>{true});
+  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  Expect(fixture.events.focus_changes == std::vector<bool>{true});
+  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), false});
+  Expect(!fixture.node->Focused());
+  Expect((fixture.events.focus_changes == std::vector<bool>{true, false}));
+  Expect(fixture.model.Flush().empty());
+}
+
+void TestAFieldFocusForAnUnknownNodeOrANodeThatIsNoFieldIsIgnored() {
+  Fixture fixture(Kind::kButton);
+  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  fixture.dispatch.Handle(app::FieldFocus{1, 77, true});
+  fixture.dispatch.Handle(app::FieldFocus{9, fixture.node->Id(), true});
+  Expect(fixture.events.focus_changes.empty());
+  Expect(!fixture.node->Focused());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -561,5 +586,7 @@ int main() {
   TestAFlipThatChangesASwitchIsKeptAndToldToItsNode();
   TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode();
   TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored();
+  TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges();
+  TestAFieldFocusForAnUnknownNodeOrANodeThatIsNoFieldIsIgnored();
   return check_status();
 }

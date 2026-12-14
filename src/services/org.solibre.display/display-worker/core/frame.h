@@ -112,6 +112,8 @@ struct ResolvedNode {
   double knob_radius = 0;
   /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
+  /// Whether a field may take its window's first focus (files-app R42).
+  bool first_focus = true;
   /// The focus ring of the focused control (R24): the device pixels it
   /// covers, 2 units outside the box and cut to the clip; empty for a node
   /// with none. Its colour, and the radius of its outer edge.

@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R27, R42, R44, R56
+// Covers: toolkit-demo R27, R42, R44, R56; files-app R38
 //
 // The scroll view, the list and the progress bar through the public API: the
 // one content a scroll view holds, the rows a list builds and drops only as
@@ -95,6 +95,46 @@ void TestAListIsSetWithItsRowCountAndHeight() {
   const auto set = LastFor<app::SetList>(harness.Platform(), 1);
   Expect(set.rows == 1000 && set.row_height == 28);
   Expect(set.item.role == "list");
+}
+
+// Covers: files-app R38: a scroll to a row is sent after the turn's other
+// messages, the last of the turn winning, and a row at or past the count is
+// refused and sends nothing.
+void TestAScrollToARowIsSentOnceWithTheLastRowAfterTheTurnsMessages() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(100).has_value());
+  Expect(list.ScrollTo(20).has_value());
+  Expect(list.ScrollTo(50).has_value());
+  Expect(Is(list.ScrollTo(100), Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+
+  const auto scrolls = SentOf<app::ScrollToRow>(harness.Platform());
+  Expect(scrolls.size() == 1);
+  Expect(scrolls.at(0).window == 1 && scrolls.at(0).node == 1);
+  Expect(scrolls.at(0).row == 50);
+  // The list's own message was sent before the scroll, in the same turn.
+  const auto &sent = harness.Platform().Sent();
+  std::size_t list_at = 0;
+  std::size_t scroll_at = 0;
+  for (std::size_t i = 0; i < sent.size(); ++i) {
+    if (std::holds_alternative<app::SetList>(sent.at(i))) {
+      list_at = i;
+    } else if (std::holds_alternative<app::ScrollToRow>(sent.at(i))) {
+      scroll_at = i;
+    }
+  }
+  Expect(list_at < scroll_at);
+}
+
+void TestAScrollOfAListWithNoRowsIsRefusedAndSendsNothing() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(Is(list.ScrollTo(0), Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+  Expect(harness.Platform().Count<app::ScrollToRow>() == 0);
 }
 
 // A list of 1,000 rows whose builder records which rows it built, and which
@@ -407,6 +447,8 @@ int main() {
   TestAScrollViewHoldsOneContentAndANewOneReplacesIt();
   TestAScrollViewContentThatBreaksARuleIsRefusedAndTheOldOneStays();
   TestAListIsSetWithItsRowCountAndHeight();
+  TestAScrollToARowIsSentOnceWithTheLastRowAfterTheTurnsMessages();
+  TestAScrollOfAListWithNoRowsIsRefusedAndSendsNothing();
   TestRowsAreBuiltOnlyAsTheWorkerWantsThemEachInItsRowBox();
   TestAMovedRangeBuildsTheNewRowsAndDropsTheOldOnesOnly();
   TestARowCountBelowABuiltRowDropsTheRowsPastIt();

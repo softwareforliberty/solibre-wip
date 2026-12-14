@@ -422,6 +422,16 @@ void Worker::SendFieldChanges(WindowId window, WindowScene &scene) {
   }
 }
 
+// Files-app R44: the fields whose focus changed, in order. The outbox keeps
+// the newest of each field while the connection is full.
+void Worker::SendFieldFocus(WindowScene &scene) {
+  for (const app::FieldFocus &change : scene.TakeFieldFocus()) {
+    if (!app_gone_) {
+      ToApp(change);
+    }
+  }
+}
+
 void Worker::SendFlips(WindowId window, WindowScene &scene) {
   for (const NodeId node : scene.TakeFlips()) {
     const auto serial = trees_.Flip(window, node);
@@ -453,6 +463,7 @@ void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   SendFieldChanges(window, scene);
+  SendFieldFocus(scene);
   SendFlips(window, scene);
   SendAreaChanges(window, scene);
   for (const app::Region &event : scene.TakeEvents()) {
@@ -667,7 +678,9 @@ void Worker::Commit() {
         .scene.OnCommit(trees_.Committed(changed.id)->tree, changed,
                         output_->Now(), Styled());
     SendHovered(shown_.at(changed.id).scene);
+    SendFieldFocus(shown_.at(changed.id).scene);
   }
+  AskScenes(result);
   for (const auto &[id, title] : result.retitled) {
     Announce(worker::WindowTitle{id, title});
   }
@@ -682,6 +695,21 @@ void Worker::Commit() {
     SendMenus();
   }
   Flush();
+}
+
+// Files-app R37, R38, R39: gives each window the focus request and the scrolls
+// of the commit, which it applies in its next frame.
+void Worker::AskScenes(const CommitResult &result) {
+  for (const FocusRequest &request : result.focus) {
+    if (const auto found = shown_.find(request.window); found != shown_.end()) {
+      found->second.scene.RequestFocus(request.node);
+    }
+  }
+  for (const ScrollRequest &request : result.scrolls) {
+    if (const auto found = shown_.find(request.window); found != shown_.end()) {
+      found->second.scene.ScrollToRow(request.node, request.row);
+    }
+  }
 }
 
 void Worker::SendMenus() {
@@ -864,6 +892,7 @@ void Worker::Prepare(WindowId id, Shown &shown) {
   shown.buffers.Damage(
       shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
   SendCursor(id, shown.scene);
+  SendFieldFocus(shown.scene);
   // The outbox is closed once the app is gone, so this sends it nothing then.
   for (const app::RowsWanted &wanted : shown.scene.TakeRowsWanted()) {
     ToApp(wanted);

@@ -1,5 +1,5 @@
 // Covers: scene-workers R24, R32, R60; toolkit-demo R10, R27, R35, R44, R56;
-// desktop R22, R49
+// desktop R22, R49; files-app R39, R42
 //
 // The scene trees: the rules of Tree rules and the counts of Limits, the
 // pending and committed copies, the version 2 properties parsed once, the
@@ -7,6 +7,7 @@
 #include "core/app_role.h"
 #include "core/scene_tree.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -36,11 +37,13 @@ using solibre::display::BoxProps;
 using solibre::display::ChangedWindow;
 using solibre::display::CommitResult;
 using solibre::display::FieldProps;
+using solibre::display::FocusRequest;
 using solibre::display::MappedText;
 using solibre::display::NewWindow;
 using solibre::display::Node;
 using solibre::display::NodeChange;
 using solibre::display::SceneTrees;
+using solibre::display::ScrollRequest;
 using solibre::display::SurfacePixels;
 using solibre::display::SwitchProps;
 using solibre::display::TextProps;
@@ -1252,11 +1255,114 @@ void TestAnEditsSerialDecidesWhetherASetFieldSetsTheText() {
   Expect(PropsOf<FieldProps>(trees, 1, 5).serial == 2);
 }
 
-void TestAnEditSurvivesACommitOfAnOtherChange() {
+// A shown window with the committed, empty field 5.
+SceneTrees ShownWithACommittedField() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(Takes(trees, Field(5, "", 0)));
   (void)trees.Commit();
+  return trees;
+}
+
+// Covers: files-app R42: a field's first focus is true until a set says
+// otherwise.
+void TestAFieldMayStayOutOfFirstFocus() {
+  SceneTrees trees = ShownWithACommittedField();
+  Expect(PropsOf<FieldProps>(trees, 1, 5).first_focus);
+  app::SetField later = Field(5, "", 0);
+  later.first_focus = false;
+  Expect(Takes(trees, later));
+  (void)trees.Commit();
+  Expect(!PropsOf<FieldProps>(trees, 1, 5).first_focus);
+}
+
+// Covers: files-app R39: a focus request names a field of the window, and
+// a clear names the sender's window.
+void TestAFocusRequestNamesAFieldAndAClearAWindowInUse() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
+  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Says(trees, app::FocusField{1, 6}) == "node 6 is of another kind");
+  Expect(Says(trees, app::FocusField{1, 9}) == "node 9 is not in use");
+  Expect(Says(trees, app::FocusField{2, 5}) == "window 2 is not in use");
+  Expect(Takes(trees, app::ClearFocus{1}));
+  Expect(Says(trees, app::ClearFocus{2}) == "window 2 is not in use");
+}
+
+// Covers: files-app R39: a scroll names a list of the window.
+void TestAScrollNamesAListOfTheWindow() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
+  Expect(Takes(trees, Add(1, 4, 0, NodeKind::kScroll)));
+  Expect(Takes(trees, app::ScrollToRow{1, 3, 5}));
+  Expect(Says(trees, app::ScrollToRow{1, 4, 5}) == "node 4 is of another kind");
+  Expect(Says(trees, app::ScrollToRow{1, 9, 5}) == "node 9 is not in use");
+  Expect(Says(trees, app::ScrollToRow{2, 3, 5}) == "window 2 is not in use");
+}
+
+// Covers: files-app R39: of a window's focus requests in a commit the last
+// wins, whichever message it is, and a commit with none reports none.
+void TestTheLastFocusRequestOfACommitWins() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kField)));
+  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, app::FocusField{1, 6}));
+  CommitResult result = trees.Commit();
+  Expect(result.focus.size() == 1);
+  Expect(result.focus[0].window == 1 && result.focus[0].node == 6U);
+  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, app::ClearFocus{1}));
+  result = trees.Commit();
+  Expect(result.focus.size() == 1);
+  Expect(result.focus[0].window == 1 && !result.focus[0].node.has_value());
+  Expect(Takes(trees, app::ClearFocus{1}));
+  Expect(Takes(trees, app::FocusField{1, 5}));
+  result = trees.Commit();
+  Expect(result.focus.size() == 1 && result.focus[0].node == 5U);
+  Expect(trees.Commit().focus.empty());
+}
+
+// Covers: files-app R39: the last scroll of each list in a commit is
+// reported, and a window made in the commit reports its requests too.
+void TestTheLastScrollOfEachListIsReported() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
+  Expect(Takes(trees, Add(1, 4, 0, NodeKind::kList)));
+  Expect(Takes(trees, app::ScrollToRow{1, 3, 5}));
+  Expect(Takes(trees, app::ScrollToRow{1, 4, 2}));
+  Expect(Takes(trees, app::ScrollToRow{1, 3, 7}));
+  const CommitResult result = trees.Commit();
+  Expect(result.scrolls.size() == 2);
+  const auto has = [&](const ScrollRequest &want) {
+    return std::ranges::find(result.scrolls, want) != result.scrolls.end();
+  };
+  Expect(has({1, 3, 7}) && has({1, 4, 2}));
+  Expect(trees.Commit().scrolls.empty());
+
+  Expect(Takes(trees, Create(2)));
+  Expect(Takes(trees, Add(2, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, app::FocusField{2, 5}));
+  const CommitResult fresh = trees.Commit();
+  Expect(fresh.focus.size() == 1 && fresh.focus[0] == FocusRequest{2, 5});
+}
+
+// Covers: files-app R39: dropping the pending changes drops the requests.
+void TestDroppingThePendingChangesDropsTheRequests() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  (void)trees.Commit();
+  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, app::ScrollToRow{1, 3, 1}));
+  trees.DropPending();
+  const CommitResult result = trees.Commit();
+  Expect(result.focus.empty() && result.scrolls.empty());
+}
+
+void TestAnEditSurvivesACommitOfAnOtherChange() {
+  SceneTrees trees = ShownWithACommittedField();
   Expect(trees.ApplyEdit(1, 5, "typed") == 1U);
   Expect(Takes(trees, Add(1, 6, 0)));
   (void)trees.Commit();
@@ -2151,6 +2257,12 @@ int main() {
   TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
   TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
   TestAnEditSurvivesACommitOfAnOtherChange();
+  TestAFieldMayStayOutOfFirstFocus();
+  TestAFocusRequestNamesAFieldAndAClearAWindowInUse();
+  TestAScrollNamesAListOfTheWindow();
+  TestTheLastFocusRequestOfACommitWins();
+  TestTheLastScrollOfEachListIsReported();
+  TestDroppingThePendingChangesDropsTheRequests();
   TestASwitchKeepsItsOnAndEnabledFromTheCommit();
   TestASwitchFollowsTheTreeRulesOfAField();
   TestASetSwitchNeedsANodeOfItsKind();

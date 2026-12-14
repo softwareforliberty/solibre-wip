@@ -199,6 +199,8 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
     submitted_.push_back(submitted);
   }
   flips_.insert(flips_.end(), effects.flips.begin(), effects.flips.end());
+  field_focus_.insert(field_focus_.end(), effects.field_focus.begin(),
+                      effects.field_focus.end());
   for (const BarCall &call : effects.bars) {
     ApplyBar(call, now);
   }
@@ -872,7 +874,8 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
                            std::int64_t now, const Styling &styling) {
   tree_ = &tree;
   stale_ = true;
-  interaction_.Retain([&tree](NodeId id) { return StateOf(tree, id); });
+  Apply(interaction_.Retain([&tree](NodeId id) { return StateOf(tree, id); }),
+        now);
   NoteEvent(now, false);
   std::erase_if(editors_, [&tree](const auto &entry) {
     const Node *node = tree.Find(entry.first);
@@ -883,6 +886,42 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   TrackScrollers();
   NoteAreas(changed, now);
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
+}
+
+void WindowScene::RequestFocus(std::optional<NodeId> node) {
+  focus_request_ = node;
+  stale_ = true;
+}
+
+void WindowScene::ScrollToRow(NodeId list, std::uint32_t row) {
+  std::erase_if(scroll_requests_,
+                [list](const auto &asked) { return asked.first == list; });
+  scroll_requests_.emplace_back(list, row);
+  stale_ = true;
+}
+
+std::vector<protocol::app::FieldFocus> WindowScene::TakeFieldFocus() {
+  std::vector<protocol::app::FieldFocus> told;
+  for (const FieldFocus &change : std::exchange(field_focus_, {})) {
+    told.push_back({id_, change.node, change.focused});
+  }
+  return told;
+}
+
+// Files-app R38: each list scrolls the least that shows its row, which is
+// the list's whole row of `row_height` units.
+void WindowScene::ApplyScrollRequests(std::int64_t now) {
+  for (const auto &[list, row] : std::exchange(scroll_requests_, {})) {
+    const Node *node = tree_->Find(list);
+    const auto *props =
+        node == nullptr ? nullptr : std::get_if<ListProps>(&node->props);
+    const auto found = scrollers_.find(list);
+    if (props == nullptr || row >= props->rows || found == scrollers_.end()) {
+      continue;
+    }
+    const double top = static_cast<double>(row) * props->row_height;
+    found->second.Reveal(top, top + props->row_height, now);
+  }
 }
 
 void WindowScene::Resize(SizeD size) {
@@ -951,6 +990,7 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
 Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   layout_ = LayOut(*tree_, size_, *styling.theme, *styling.text);
   UpdateScrollers(now, styling);
+  ApplyScrollRequests(now);
   const StatesOf states = [this](NodeId node) {
     return interaction_.States(node);
   };
@@ -992,8 +1032,14 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   Region damage = Diff(shown_, next_);
   std::swap(shown_, next_);
   stale_ = false;
-  // A first focus that waited for the first frame is given now, and shown by
-  // the next.
+  // The commit's focus request, and a first focus that waited for the first
+  // frame, are given now, and shown by the next.
+  if (const auto asked = std::exchange(focus_request_, std::nullopt)) {
+    const std::optional<NodeId> field = *asked;
+    Apply(field ? interaction_.RequestFocus(*field, shown_)
+                : interaction_.ClearFocus(shown_),
+          now);
+  }
   Apply(interaction_.OnFrame(shown_), now);
   NoteEvent(now, false);
   return damage;

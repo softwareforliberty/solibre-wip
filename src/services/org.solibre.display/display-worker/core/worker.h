@@ -177,6 +177,11 @@ class Worker {
   void SendHovered(WindowScene &scene);
   /// Writes the field edits the scene made into the trees and sends them.
   void SendFieldChanges(WindowId window, WindowScene &scene);
+  /// Tells the app each field whose focus changed (files-app R44).
+  void SendFieldFocus(WindowScene &scene);
+  /// Gives each window the focus request and the scrolls of a commit
+  /// (files-app R37, R38).
+  void AskScenes(const CommitResult &result);
   /// Flips the switches the scene's events flipped in the trees and tells the
   /// app each new `on` with the flip's serial (system-settings R12).
   void SendFlips(WindowId window, WindowScene &scene);

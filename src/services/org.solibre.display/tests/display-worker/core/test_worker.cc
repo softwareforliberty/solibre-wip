@@ -1,6 +1,7 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
 // R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
-// R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28
+// R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28; files-app R37,
+// R38, R39, R43, R44
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -52,7 +53,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                bool opening = false, bool theme_right = false,
                worker::ThemeVariant variant = worker::ThemeVariant::kLight) {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{5, 5}).has_value());
+    Expect(worker.OnCore(worker::Hello{6, 6}).has_value());
   }
   if (first) {
     Expect(worker
@@ -79,7 +80,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{5, 5}).has_value());
+  Expect(worker.OnApp(app::Hello{6, 6}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
@@ -186,7 +187,7 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{5, 5});
+  const auto problem = rig.worker.OnCore(worker::Hello{6, 6});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -394,7 +395,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{5, 5}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{6, 6}).has_value());
   rig.output.ForgetLog();
 }
 
@@ -817,7 +818,9 @@ void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   SendKey(rig, kTab, false);
   Expect(rig.output.Count("app key") == 0);
   SendKey(rig, kSpace, true);
-  Expect((AppLog(rig) == Log{"app region 6 pressed", "app ping 1"}));
+  // The Tab that left the field told the app, and the ping followed it.
+  Expect((AppLog(rig) == Log{"app field-focus 1 7 off", "app ping 1",
+                             "app region 6 pressed"}));
   SendKey(rig, kSpace, false);
   Expect(rig.output.Count("app region 6 released") == 1);
   Expect(rig.output.Count("app region 6 clicked") == 1);
@@ -1080,6 +1083,59 @@ void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
   TypeInto(rig, "b");
   Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
   Expect(rig.output.Count("core frame") == 2);
+}
+
+// Covers: files-app R39, R43, R44: a commit's `clear-focus` and `focus-field`
+// move the focus and the worker tells the app of the field in each change,
+// with the first focus told too.
+void TestACommitsFocusMessagesMoveTheFocusAndTheAppIsTold() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusTheWindow(rig);
+  Expect(rig.output.Count("app field-focus 1 7 on") == 1);
+  rig.output.ForgetLog();
+  Apply(rig.worker, app::ClearFocus{1});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app field-focus 1 7 off") == 1);
+  Expect(rig.output.Count("app field-focus") == 1);
+  LetTheBuffersGo(rig);
+  Apply(rig.worker, app::FocusField{1, 7});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app field-focus 1 7 on") == 1);
+}
+
+// Covers: files-app R39: a `focus-field` for a node that is no field, and a
+// `clear-focus` for a window that isn't the app's, are the app's protocol
+// errors.
+void TestAFocusMessageThatBreaksR39IsAProblemOfTheApp() {
+  Rig rig;
+  AddButtonAndField(rig);
+  const auto button = rig.worker.OnApp(app::FocusField{1, 6});
+  Expect(!button.has_value());
+  Expect(button.error() == "node 6 is of another kind");
+  const auto window = rig.worker.OnApp(app::ClearFocus{2});
+  Expect(!window.has_value());
+  Expect(window.error() == "window 2 is not in use");
+  const auto scroll = rig.worker.OnApp(app::ScrollToRow{1, 7, 0});
+  Expect(!scroll.has_value());
+  Expect(scroll.error() == "node 7 is of another kind");
+}
+
+// Covers: files-app R38, R39: a commit's `scroll-to-row` of a list is taken
+// and shown in a frame of its own.
+void TestACommitsScrollToRowIsShownInAFrame() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kList));
+  auto list = Placed<app::SetList>(5, 0, 0, 100, 60);
+  list.rows = 100;
+  list.row_height = 20;
+  Apply(rig.worker, list);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  Apply(rig.worker, app::ScrollToRow{1, 5, 50});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core frame") == 1);
 }
 
 // A window with an enabled switch, node 5, at (10, 10) of 40 by 24.
@@ -2580,6 +2636,9 @@ int main() {
   TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt();
   TestARemovedListEndsItsDragAndItsDeadlines();
   TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
+  TestACommitsFocusMessagesMoveTheFocusAndTheAppIsTold();
+  TestAFocusMessageThatBreaksR39IsAProblemOfTheApp();
+  TestACommitsScrollToRowIsShownInAFrame();
   TestAClickFlipsASwitchAndTellsTheApp();
   TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();

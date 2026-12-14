@@ -146,6 +146,7 @@ app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
   set.max_length = p.max_length;
   set.enabled = p.enabled;
   set.seen = p.seen;
+  set.first_focus = p.first_focus;
   return set;
 }
 
@@ -371,7 +372,8 @@ NodeState *WindowModel::Find(std::uint32_t node) const {
 }
 
 bool WindowModel::Dirty() const {
-  return !created_ || title_dirty_ || !removed_.empty() || !dirty_.empty();
+  return !created_ || title_dirty_ || !removed_.empty() || !dirty_.empty() ||
+         focus_.has_value() || !scrolls_.empty();
 }
 
 std::uint32_t WindowModel::TakeId() {
@@ -487,6 +489,10 @@ void WindowModel::Leave(NodeState &subtree) {
   for (NodeState *node : subtree.Subtree()) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
+    scrolls_.erase(node->id_);
+    if (focus_ && *focus_ == node->id_) {
+      focus_.reset();
+    }
     --counts_.nodes;
     counts_.text_bytes -= node->counted_text_;
     counts_.motions -= node->motions_.size();
@@ -718,9 +724,65 @@ std::vector<Outbound> WindowModel::Flush() {
     }
   }
   dirty_.clear();
+  EmitRequests(out);
   free_.insert(release_after_flush_.begin(), release_after_flush_.end());
   release_after_flush_.clear();
   return out;
+}
+
+void WindowModel::RequestFocus(const NodeState &field) {
+  if (!focus_ && !CheckRoom(1)) {
+    return;
+  }
+  if (!focus_) {
+    pending_->Add(1);
+  }
+  focus_ = field.id_;
+}
+
+void WindowModel::RequestClearFocus() {
+  if (!focus_ && !CheckRoom(1)) {
+    return;
+  }
+  if (!focus_) {
+    pending_->Add(1);
+  }
+  // A request with no field: the focus is cleared.
+  focus_.emplace();
+}
+
+std::expected<void, Error> WindowModel::RequestScroll(const NodeState &list,
+                                                      std::uint32_t row) {
+  if (!scrolls_.contains(list.id_)) {
+    if (const auto room = CheckRoom(1); !room) {
+      return room;
+    }
+    pending_->Add(1);
+  }
+  scrolls_.insert_or_assign(list.id_, row);
+  return {};
+}
+
+// The focus request and the scrolls go after the nodes' messages, which make
+// the nodes they name. A field that is gone or disabled by now takes no
+// focus, and a list that holds no such row is not scrolled.
+void WindowModel::EmitRequests(std::vector<Outbound> &out) {
+  if (focus_) {
+    const NodeState *field = *focus_ ? Find(**focus_) : nullptr;
+    if (!*focus_) {
+      out.push_back({app::ClearFocus{id_}, nullptr});
+    } else if (field != nullptr && field->Props().enabled) {
+      out.push_back({app::FocusField{id_, field->Id()}, nullptr});
+    }
+  }
+  focus_.reset();
+  for (const auto &[id, row] : scrolls_) {
+    const NodeState *list = Find(id);
+    if (list != nullptr && row < list->Props().rows) {
+      out.push_back({app::ScrollToRow{id_, id, row}, nullptr});
+    }
+  }
+  scrolls_.clear();
 }
 
 std::vector<Outbound> WindowModel::Replay() {
@@ -745,6 +807,8 @@ std::vector<Outbound> WindowModel::Replay() {
     node->props_dirty_ = false;
     node->motions_out_.clear();
   }
+  // What the turn asked of focus and scrolling goes with the whole window.
+  EmitRequests(out);
   return out;
 }
 

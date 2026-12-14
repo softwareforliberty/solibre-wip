@@ -58,6 +58,11 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   /// focus it (text-editor R16). `Error::kOutOfRange` for a window that is
   /// not a normal one. The request goes with the turn's other changes.
   [[nodiscard]] std::expected<void, Error> Raise();
+  /// Leaves the window with no focused control at the end of the event loop's
+  /// turn, as a removed focused control does; a field it takes the focus from
+  /// keeps its text and caret. It does nothing when no control is focused. The
+  /// last of the turn's `ClearFocus` and `TextField::Focus` calls wins.
+  void ClearFocus();
   /// Closes the window at the end of the event loop's turn, as its close
   /// button does, without asking `OnClose`.
   void Close();

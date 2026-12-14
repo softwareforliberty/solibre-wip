@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -162,6 +163,10 @@ class WindowModel {
   /// Whether a copy could not be sealed again since the last call, which
   /// loses its text on the worker: the loop ends with `out of memory`.
   [[nodiscard]] bool TakeTextLost() { return std::exchange(text_lost_, false); }
+  /// Asks that the window have no focused control at the end of the turn, in
+  /// place of any request of the turn before it (files-app R43).
+  void RequestClearFocus();
+
   /// The message that destroys the window.
   [[nodiscard]] Message Destroy() const;
 
@@ -195,6 +200,13 @@ class WindowModel {
       const NodeState &node, std::size_t text_bytes) const;
   void Recount(NodeState &node, std::size_t text_bytes);
   void RecordChanged(NodeState &node);
+  // Asks that `field` take the window's focus, or that `list` scroll to
+  // `row`, at the end of the turn (files-app R37, R38).
+  void RequestFocus(const NodeState &field);
+  [[nodiscard]] std::expected<void, Error> RequestScroll(const NodeState &list,
+                                                         std::uint32_t row);
+  // The requests that can still be made, as messages, after the nodes'.
+  void EmitRequests(std::vector<Outbound> &out);
   // A set of the text area's text waits to be sent.
   void AreaQueued(NodeState &node);
   [[nodiscard]] std::expected<void, Error> CheckMotion(
@@ -238,6 +250,10 @@ class WindowModel {
   bool text_lost_ = false;
   // Whether the title changed since the worker was told of it.
   bool title_dirty_ = false;
+  // The turn's last focus request: the field's id, or none for a clear; and
+  // each list's last scroll, by the list's id (files-app R37, R38).
+  std::optional<std::optional<std::uint32_t>> focus_;
+  std::map<std::uint32_t, std::uint32_t> scrolls_;
 };
 
 }  // namespace solibre::toolkit::detail

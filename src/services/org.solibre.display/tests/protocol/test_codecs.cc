@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 5 && worker::kMaxVersion == 5);
-  EXPECT(app::kMinVersion == 5 && app::kMaxVersion == 5);
+  EXPECT(worker::kMinVersion == 6 && worker::kMaxVersion == 6);
+  EXPECT(app::kMinVersion == 6 && app::kMaxVersion == 6);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -385,7 +385,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 5;
+  static constexpr int kVersion = 6;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -402,7 +402,7 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{5, 5}));
+    all.push_back(Make(0, worker::Hello{6, 6}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
     all.push_back(Make(
         0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
@@ -448,7 +448,7 @@ struct Worker {
                      worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::Dismiss{}));
-    all.push_back(Make(1, worker::Hello{5, 5}));
+    all.push_back(Make(1, worker::Hello{6, 6}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
@@ -750,7 +750,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 5;
+  static constexpr int kVersion = 6;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -764,7 +764,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{5, 5}));
+    all.push_back(Make(0, app::Hello{6, 6}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -790,7 +790,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{5, 5}));
+    all.push_back(Make(1, app::Hello{6, 6}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
@@ -838,9 +838,16 @@ struct App {
         Make(0, app::SetScroll{2, 5, SampleItem(), SampleContainer()}));
     all.push_back(Make(
         0, app::SetList{2, 6, SampleItem(), SampleContainer(), 1000000, 1024}));
-    all.push_back(
-        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
-                              "hint", "font.body", "colour", 1024, true, 9}));
+    all.push_back(Make(
+        0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text", "hint",
+                         "font.body", "colour", 1024, true, 9, true}));
+    all.push_back(Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(),
+                                        "", "", "", "", 1, false, 0, false}));
+    all.push_back(Make(0, app::FocusField{2, 7}));
+    all.push_back(Make(0, app::ClearFocus{2}));
+    all.push_back(Make(0, app::ScrollToRow{2, 6, 999999}));
+    all.push_back(Make(1, app::FieldFocus{2, 7, true}));
+    all.push_back(Make(1, app::FieldFocus{2, 7, false}));
     all.push_back(
         Make(0, app::SetTransition{2, 1, app::Property::kOffset, "motion.state",
                                    app::Easing::kEaseInOut}));
@@ -924,6 +931,25 @@ void TestSwitchAndVariantLimits() {
   EXPECT(Allowed<App>(app::Variant{app::ThemeVariant::kLight}));
   EXPECT(Allowed<Worker>(worker::SetVariant{worker::ThemeVariant::kDark}));
   EXPECT(Allowed<Worker>(worker::Variant{worker::ThemeVariant::kLight, true}));
+}
+
+// Covers: files-app R39: the focus and scroll messages take every window,
+// node and row the interface allows, and none outside.
+void TestFocusAndScrollLimits() {
+  EXPECT(Allowed<App>(app::FocusField{1, 0}));
+  EXPECT(Allowed<App>(app::FocusField{2147483647, 2147483647}));
+  EXPECT(!Allowed<App>(app::FocusField{0, 0}));
+  EXPECT(!Allowed<App>(app::FocusField{1, 2147483648U}));
+  EXPECT(Allowed<App>(app::ClearFocus{2147483647}));
+  EXPECT(!Allowed<App>(app::ClearFocus{0}));
+  EXPECT(Allowed<App>(app::ScrollToRow{1, 0, 0}));
+  EXPECT(Allowed<App>(app::ScrollToRow{2147483647, 2147483647, 999999}));
+  EXPECT(!Allowed<App>(app::ScrollToRow{0, 0, 0}));
+  EXPECT(!Allowed<App>(app::ScrollToRow{1, 2147483648U, 0}));
+  EXPECT(!Allowed<App>(app::ScrollToRow{1, 0, 1000000}));
+  EXPECT(Allowed<App>(app::FieldFocus{1, 0, true}));
+  EXPECT(!Allowed<App>(app::FieldFocus{0, 0, true}));
+  EXPECT(!Allowed<App>(app::FieldFocus{1, 2147483648U, false}));
 }
 
 // Covers: text-editor R9, R10, R14: a text area's messages, whose memfds may
@@ -1317,7 +1343,7 @@ void TestAppKindLimits() {
   EXPECT(!Allowed<App>(list));
 
   app::SetField field{1,    1, app::Item{}, app::Container{}, "", "", "", "", 1,
-                      true, 0};
+                      true, 0, true};
   EXPECT(Allowed<App>(field));
   field.max_length = 1024;
   field.text = Text(1024);
@@ -1639,6 +1665,7 @@ int main() {
   TestTextAreaLimits();
   TestSwitchAndVariantLimits();
   TestMenuLimits();
+  TestFocusAndScrollLimits();
   TestDesktopMessageLimits();
   TestAppNodeIdLimits();
   TestAppNodeAddLimits();

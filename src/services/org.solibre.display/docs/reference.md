@@ -55,6 +55,7 @@ Version 3 adds, from the worker, `environment`, `hovered`, `picked`, `settings`,
 `set-title`; and the desktop's own, which only its connection sends or gets:
 `found-app`, `app-state`, `focused-app`, `focused-menu`, `focused-menus-end`,
 `dismiss`, `activate`, `quit-app`, `open-settings`, `pick` and `raise-window`.
+Version 6 adds, from the app, `focus-field`, `clear-focus` and `scroll-to-row`, and from the worker `field-focus`; `set-field` gains `first-focus`. A request naming a node of the wrong kind, or a `clear-focus` for another window, is a protocol error, and the last request of a window's commit wins. The worker applies them at the window's next frame.
 `create-window` gains a `kind` (`normal`, `bar`, `dock` or `menu`), and
 `set-surface` an `alpha` mode. `region` gains a `count`: 0 for `pressed` and
 `released`, and for `clicked` the number of clicks in a row on the same node,

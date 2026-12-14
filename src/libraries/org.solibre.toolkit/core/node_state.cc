@@ -291,6 +291,26 @@ Result NodeState::AddMotion(MotionMessage message) {
   return {};
 }
 
+void NodeState::RequestFocus() {
+  if (window_ != nullptr && kind_ == Kind::kField) {
+    window_->RequestFocus(*this);
+  }
+}
+
+std::expected<void, Error> NodeState::ScrollTo(std::uint32_t row) {
+  if (row >= props_.rows) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (window_ == nullptr) {
+    return {};
+  }
+  return window_->RequestScroll(*this, row);
+}
+
+bool NodeState::SetFocused(bool focused) {
+  return std::exchange(focused_, focused) != focused;
+}
+
 void NodeState::Accept(const std::string &text, std::uint32_t serial) {
   props_.text = text;
   props_.seen = serial;

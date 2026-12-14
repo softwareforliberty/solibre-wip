@@ -1,14 +1,17 @@
-// Covers: toolkit-demo R27, R35, R51, R52, R56, R57, desktop R26, R67
+// Covers: toolkit-demo R27, R35, R51, R52, R56, R57, desktop R26, R67;
+// files-app R37, R42, R43, R44
 //
 // The label, the button and the text field through the public API: each one's
 // default look, role and label, each setter, the click that reaches
 // `OnClicked`, the edit that `OnEdited` amends with the edit's serial, and
 // every refusal giving its error with nothing sent.
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -22,6 +25,7 @@
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are ids, serials and the interface's ranges, and each test names
 // the type of the widget it makes.
@@ -38,6 +42,7 @@ using solibre::toolkit::Metric;
 using solibre::toolkit::Overflow;
 using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
+using solibre::toolkit::Window;
 using solibre::toolkit::Wrap;
 // jscpd:ignore-start (each file names the harness symbols it uses)
 using solibre::toolkit::testing::ContentOf;
@@ -423,6 +428,101 @@ void TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands() {
   Expect(field.Text() == "abc");
 }
 
+// Has `heard` take each focus change the field is told of.
+void Hear(TextField &field, std::vector<bool> &heard) {
+  field.OnFocusChanged([&heard](bool focused) { heard.push_back(focused); });
+}
+
+// Covers: files-app R37: a field's focus request is sent after the turn's
+// other messages, and the field is told by `field-focus` that it has it.
+void TestAFocusRequestIsSentAfterTheTurnsMessagesAndHeardBack() {
+  Harness harness;
+  TextField &field = ContentOf<TextField>(harness);
+  std::vector<bool> heard;
+  Hear(field, heard);
+  Expect(!field.HasFocus());
+  field.Focus();
+
+  Expect(harness.Run({Messages(app::FieldFocus{1, 1, true})}) == 1);
+
+  const auto focus = SentOf<app::FocusField>(harness.Platform());
+  Expect(focus.size() == 1 && focus.at(0).window == 1 && focus.at(0).node == 1);
+  // The field's own message goes first, then the request, then the commit.
+  const auto &sent = harness.Platform().Sent();
+  std::size_t field_at = 0;
+  std::size_t focus_at = 0;
+  std::size_t commit_at = 0;
+  for (std::size_t i = sent.size(); i > 0; --i) {
+    const auto &message = sent.at(i - 1);
+    if (std::holds_alternative<app::SetField>(message)) {
+      field_at = i;
+    } else if (std::holds_alternative<app::FocusField>(message)) {
+      focus_at = i;
+    } else if (std::holds_alternative<app::Commit>(message)) {
+      commit_at = i;
+    }
+  }
+  Expect(field_at != 0 && field_at < focus_at && focus_at < commit_at);
+  Expect(field.HasFocus());
+  Expect(heard == std::vector<bool>{true});
+}
+
+// Covers: files-app R44: the field hears each change and keeps the latest.
+void TestAFieldHearsItLoseTheFocusAndKeepsTheLatest() {
+  Harness harness;
+  TextField &field = ContentOf<TextField>(harness);
+  std::vector<bool> heard;
+  Hear(field, heard);
+
+  Expect(harness.Run({Messages(app::FieldFocus{1, 1, true}),
+                      Messages(app::FieldFocus{1, 1, false})}) == 1);
+
+  Expect((heard == std::vector<bool>{true, false}));
+  Expect(!field.HasFocus());
+}
+
+// Covers: files-app R37: a field in no window, and a disabled one, ask
+// nothing.
+void TestAFieldInNoWindowOrDisabledAsksForNoFocus() {
+  Harness harness;
+  TextField &field = ContentOf<TextField>(harness);
+  Expect(field.SetEnabled(false).has_value());
+  field.Focus();
+  TextField free;
+  free.Focus();
+
+  Expect(harness.Run() == 1);
+  Expect(harness.Platform().Count<app::FocusField>() == 0);
+}
+
+// Covers: files-app R42: a field may stay out of first focus, which is sent
+// with its other properties; it is in by default.
+void TestAFieldSendsWhetherItMayTakeTheFirstFocus() {
+  Harness harness;
+  TextField &field = ContentOf<TextField>(harness);
+  Expect(LastFor<app::SetField>(harness.Platform(), 1).first_focus);
+  field.SetFirstFocus(false);
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetField>(harness.Platform(), 1).first_focus);
+}
+
+// Covers: files-app R43: a window asks, with the turn's messages, that it
+// have no focused control.
+void TestAWindowAsksForNoFocusedControl() {
+  Harness harness;
+  Window &window = harness.MakeWindow();
+  auto content = window.SetContent(std::make_unique<TextField>());
+  Expect(content.has_value());
+  window.ClearFocus();
+
+  Expect(harness.Run() == 1);
+
+  const auto cleared = SentOf<app::ClearFocus>(harness.Platform());
+  Expect(cleared.size() == 1 && cleared.at(0).window == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
@@ -448,5 +548,10 @@ int main() {
   TestAnEditThatTheAppLeavesAloneSendsNothingBack();
   TestAnEditWithNoHandlerIsKeptAndEnterReachesItsHandler();
   TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands();
+  TestAFocusRequestIsSentAfterTheTurnsMessagesAndHeardBack();
+  TestAFieldHearsItLoseTheFocusAndKeepsTheLatest();
+  TestAFieldInNoWindowOrDisabledAsksForNoFocus();
+  TestAFieldSendsWhetherItMayTakeTheFirstFocus();
+  TestAWindowAsksForNoFocusedControl();
   return check_status();
 }

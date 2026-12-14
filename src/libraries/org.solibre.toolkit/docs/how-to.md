@@ -20,6 +20,22 @@ The scene worker says which rows it wants; the list calls the builder for
 each and drops the rows that scroll away. Make `grow` 1 (`SetGrow(1)`) so the
 list takes the rest of the window.
 
+## Scroll a list to a row, or focus a field
+
+`List::ScrollTo(row)` scrolls the least that shows the row, and gives
+`kOutOfRange` for a row at or past the count. `TextField::Focus()` asks for
+the keyboard focus; it is applied once the change is committed, and a window
+that has no keyboard focus yet keeps the request until it gains it, in place of
+its first field. `SetFirstFocus(false)` keeps a field out of that first focus,
+and `Window::ClearFocus()` takes the focus away.
+
+```cpp
+(void)list.ScrollTo(42);
+field.SetFirstFocus(false);
+field.OnFocusChanged([&](bool focused) { ring.SetOpacity(focused ? 1 : 0); });
+window.ClearFocus();
+```
+
 ## Tell a double click from a click
 
 Give `OnClicked` a handler that takes the click count. The display worker

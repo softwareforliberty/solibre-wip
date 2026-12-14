@@ -61,6 +61,8 @@ struct Properties {
   bool enabled = true;
   /// Whether a switch is on.
   bool on = false;
+  /// Whether a field may take its window's first focus (files-app R42).
+  bool first_focus = true;
   /// Whether the worker is to tell the app when the pointer comes onto a
   /// button or leaves it (`hover-events`).
   bool hover_events = false;
@@ -224,6 +226,23 @@ class NodeState {
   /// False when no set was outstanding.
   bool AnswerArea(std::optional<AreaRefusal> refusal);
 
+  /// Asks that the field take its window's keyboard focus at the end of the
+  /// turn, the last request of the turn winning (files-app R37). Nothing for
+  /// a node that is no field or is in no window.
+  void RequestFocus();
+
+  /// Asks that the list scroll to `row` at the end of the turn, the last
+  /// request of the turn winning (files-app R38). `kOutOfRange` for a row at
+  /// or past the row count, which asks nothing; nothing is asked of a list in
+  /// no window.
+  [[nodiscard]] std::expected<void, Error> ScrollTo(std::uint32_t row);
+
+  /// Whether the worker last said the field has its window's focused control
+  /// (files-app R44), false before any.
+  [[nodiscard]] bool Focused() const { return focused_; }
+  /// Keeps what the worker said of the field's focus; whether it differs.
+  bool SetFocused(bool focused);
+
   /// Sets a field to `text`, an amendment of the latest edit, which is sent
   /// with that edit's serial. False, and nothing changes, when the text breaks
   /// a rule.
@@ -247,6 +266,8 @@ class NodeState {
   std::uint32_t row_ = 0;
   // A text area's copy of its text; null for any other kind.
   std::unique_ptr<AreaCopy> area_;
+  // Whether the worker last said the field has the focused control.
+  bool focused_ = false;
   // Whether the worker knows of the node, and whether its record changed
   // since it was told.
   bool announced_ = false;

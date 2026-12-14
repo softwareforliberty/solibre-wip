@@ -845,6 +845,10 @@ Now: text-editor (Toolkit API): `TextArea`, `AreaText`, `Application`'s
 `OnOpen`, `StartedToOpen` and `OpenDocument`, and `Window::Raise` are added
 by text-editor's [Toolkit API](../text-editor/spec.md#toolkit-api).
 
+Now: files-app R37, R38, R42 to R44: `TextField` gains `Focus`, `SetFirstFocus`,
+`OnFocusChanged` and `HasFocus`, `List` gains `ScrollTo`, and `Window` gains
+`ClearFocus`.
+
 ### Theme additions
 
 | Kind | New roles |
@@ -1238,3 +1242,4 @@ None.
 | 2026-12-13 | R60 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `desktop scale 2` has four tiles, System Settings' second, and the smoke test starts, drags and quits System Settings | system-settings R29, R30, R27 (build batch 6). |
 | 2026-12-13 | Scope, R31, R52, R63, R64 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-14 | Toolkit API | `Now: files-app` line: `Focus`, `SetFirstFocus`, `OnFocusChanged`, `HasFocus`, `ScrollTo`, `ClearFocus` | files-app R37 to R44 |

@@ -265,6 +265,8 @@ desktop and later GUI tasks, and the developer through `make run` and
 - **R22:** A left press on a field focuses it. A press on a button doesn't
   move the focus. A press on neither, in the content box, leaves the focus
   where it was.
+  Now: files-app R44: the worker also tells the app of each field's gain or
+  loss with `field-focus`.
 - **R23:** Tab moves the focus to the next focusable node in tree order,
   Shift+Tab to the previous, each wrapping round; from no focus, Tab goes to
   the first and Shift+Tab to the last. When a window first gains keyboard
@@ -273,6 +275,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   the window has no focused control until a press or Tab gives it one.
   Now: text-editor R4, R5: a text area is focusable; Tab on a focused one
   inserts U+0009, and Shift+Tab moves the focus back.
+  Now: files-app R37, R42, R43: a field's `Focus()` or `Window::ClearFocus()`
+  also moves the focus, and a field may stay out of the first focus.
 - **R24:** A focused control has a ring drawn 2 units outside its box, 2
   units wide, in `focus.ring`, following its radius plus 2.
 - **R25:** Space or Enter on a focused button presses it until that key's
@@ -638,7 +642,9 @@ desktop and later GUI tasks, and the developer through `make run` and
 ### App interface
 
 `app`, version 2, `max-size` 16384 (Now: desktop R34, R42: version 3, with
-the changes of desktop's App interface). Version 1's `session`, `join`,
+the changes of desktop's App interface; files-app R39: version 6, with
+`focus-field`, `clear-focus`, `scroll-to-row` and `field-focus`, and
+`first-focus` on `set-field`). Version 1's `session`, `join`,
 `destroy-window`, `node-remove`, `commit`, `region`, `key`, `focus` and
 `close` stay as they were. Lengths are logical units; strings UTF-8.
 
@@ -888,7 +894,7 @@ at the next commit (R52).
 | Class | Calls |
 | --- | --- |
 | `Application` | `Connect()`; `Run()`; `LastFailure()` (why `Run` gave 1: empty when the connection ended in order); `Quit(code)`; `Post(function)`; `After(milliseconds, function)` |
-| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` (Now: desktop R67: also `SetTitle`, `OnKey`, `OnFocused`) |
+| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` (Now: desktop R67: also `SetTitle`, `OnKey`, `OnFocused`; files-app R43: `ClearFocus`) |
 | `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
@@ -1270,3 +1276,4 @@ None.
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |
 | 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. R3 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R36, R39. |
+| 2026-12-14 | R22, R23, App interface, Toolkit API | `Now: files-app` lines: version 6 messages `focus-field`, `clear-focus`, `scroll-to-row`, `field-focus` and `first-focus`; `Window::ClearFocus` | files-app R37 to R44 |

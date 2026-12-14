@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49, R67; text-editor
-// R4, R10, R12
+// R4, R10, R12; files-app R37, R38, R42, R43
 //
 // One window's nodes as the toolkit holds them: ids from a free list, each
 // node's record, the order of its children, what a flush sends, what a replay
@@ -1526,6 +1526,174 @@ void TestAReplacementThatCannotJoinLeavesAnOldChildOfAnyBigSizeAlone() {
   Expect(window.Send().empty());
 }
 
+// A window of a field, a second field and a list of ten rows, sent.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct FocusWindow {
+  Window window;
+  Node field = MakeNode(Kind::kField);
+  Node other = MakeNode(Kind::kField);
+  Node list = MakeNode(Kind::kList);
+
+  FocusWindow() {
+    Expect(window.model.Root().Adopt(*field).has_value());
+    Expect(window.model.Root().Adopt(*other).has_value());
+    Expect(window.model.Root().Adopt(*list).has_value());
+    Expect(list->Edit([](Properties &p) { p.rows = 10; }).has_value());
+    (void)window.Send();
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: files-app R42: a field is in the first focus until it says
+// otherwise, which is sent with the rest of its properties.
+void TestAFieldSaysWhetherItMayTakeTheFirstFocus() {
+  FocusWindow focus;
+  const Node added = MakeNode(Kind::kField);
+  const auto out = focus.window.SendAfterAdopting(*added);
+  Expect(As<app::SetField>(out.back()).first_focus);
+  Expect(added->Edit([](Properties &p) { p.first_focus = false; }).has_value());
+  const auto later = focus.window.Send();
+  Expect(!As<app::SetField>(later.back()).first_focus);
+}
+
+// Covers: files-app R37: a focus request is sent after the commit's other
+// messages, as `focus-field` for the field.
+void TestAFocusRequestIsSentAfterTheTurnsOtherMessages() {
+  FocusWindow focus;
+  Expect(!focus.window.model.Dirty());
+  focus.field->RequestFocus();
+  Expect(focus.window.model.Dirty());
+  Expect(focus.other->Edit([](Properties &p) { p.text = "x"; }).has_value());
+  const auto out = focus.window.Send();
+  Expect(out.size() == 2);
+  Expect(Is<app::SetField>(out.at(0)));
+  Expect(Is<app::FocusField>(out.at(1)));
+  Expect(As<app::FocusField>(out.at(1)).window == 1);
+  Expect(As<app::FocusField>(out.at(1)).node == focus.field->Id());
+  Expect(!focus.window.model.Dirty());
+}
+
+// Covers: files-app R37, R43: the last of a turn's requests wins.
+void TestTheLastFocusRequestOfATurnWins() {
+  FocusWindow focus;
+  focus.field->RequestFocus();
+  focus.other->RequestFocus();
+  auto out = focus.window.Send();
+  Expect(out.size() == 1);
+  Expect(As<app::FocusField>(out.at(0)).node == focus.other->Id());
+
+  focus.field->RequestFocus();
+  focus.window.model.RequestClearFocus();
+  out = focus.window.Send();
+  Expect(out.size() == 1);
+  Expect(Is<app::ClearFocus>(out.at(0)));
+  Expect(As<app::ClearFocus>(out.at(0)).window == 1);
+
+  focus.window.model.RequestClearFocus();
+  focus.field->RequestFocus();
+  out = focus.window.Send();
+  Expect(out.size() == 1 && Is<app::FocusField>(out.at(0)));
+}
+
+// Covers: files-app R37: a field in no window, one removed or disabled
+// before the turn is sent, and a node that is no field take no focus.
+void TestAFocusRequestIsDroppedForAFieldThatCannotTakeIt() {
+  FocusWindow focus;
+  const Node free = MakeNode(Kind::kField);
+  free->RequestFocus();
+  Expect(!focus.window.model.Dirty());
+  focus.list->RequestFocus();
+  Expect(!focus.window.model.Dirty());
+
+  focus.field->RequestFocus();
+  focus.window.model.Root().Release(*focus.field);
+  Expect(focus.window.Send().size() == 1);
+  Expect(!focus.window.model.Dirty());
+
+  focus.other->RequestFocus();
+  Expect(
+      focus.other->Edit([](Properties &p) { p.enabled = false; }).has_value());
+  const auto out = focus.window.Send();
+  Expect(out.size() == 1 && Is<app::SetField>(out.at(0)));
+}
+
+// Covers: files-app R37: a field removed after a request does not hand its
+// id, taken by a new node, the request.
+void TestARemovedFieldsRequestIsNotTheNextNodesWithItsId() {
+  FocusWindow focus;
+  focus.field->RequestFocus();
+  focus.window.model.Root().Release(*focus.field);
+  (void)focus.window.Send();
+  const Node next = MakeNode(Kind::kField);
+  const auto out = focus.window.SendAfterAdopting(*next);
+  Expect(out.size() == 2);
+  Expect(Is<app::NodeAdd>(out.at(0)) && Is<app::SetField>(out.at(1)));
+}
+
+// Covers: files-app R37: a request counts in the turn's messages.
+void TestAFocusRequestCountsInTheTurnsMessages() {
+  FocusWindow focus;
+  const std::size_t before = focus.window.pending.Count();
+  focus.field->RequestFocus();
+  focus.other->RequestFocus();
+  Expect(focus.window.pending.Count() == before + 1);
+}
+
+// Covers: files-app R37, R38: a worker that knows nothing of the window is
+// told what the turn asked after the whole window, and nothing stays pending.
+void TestAReplayCarriesTheTurnsFocusRequestAndScrolls() {
+  FocusWindow focus;
+  focus.field->RequestFocus();
+  Expect(focus.list->ScrollTo(4).has_value());
+  const auto out = focus.window.model.Replay();
+  Expect(out.size() >= 3);
+  Expect(Is<app::FocusField>(out.at(out.size() - 2)));
+  Expect(Is<app::ScrollToRow>(out.at(out.size() - 1)));
+  Expect(!focus.window.model.Dirty());
+}
+
+// Covers: files-app R38: a scroll to a row is sent after the turn's other
+// messages, the last of each list winning.
+void TestAScrollToARowIsSentAfterTheTurnsOtherMessages() {
+  FocusWindow focus;
+  Expect(focus.list->ScrollTo(3).has_value());
+  Expect(focus.list->ScrollTo(7).has_value());
+  focus.field->RequestFocus();
+  Expect(focus.window.model.Dirty());
+  const auto out = focus.window.Send();
+  Expect(out.size() == 2);
+  Expect(Is<app::FocusField>(out.at(0)));
+  Expect(Is<app::ScrollToRow>(out.at(1)));
+  const auto &scroll = As<app::ScrollToRow>(out.at(1));
+  Expect(scroll.window == 1 && scroll.node == focus.list->Id());
+  Expect(scroll.row == 7);
+  Expect(!focus.window.model.Dirty());
+}
+
+// Covers: files-app R38: a row at or past the count is refused and sends
+// nothing, and a list that has left the window sends none.
+void TestAScrollPastTheCountIsRefusedAndARemovedListSendsNone() {
+  FocusWindow focus;
+  Expect(Refused(focus.list->ScrollTo(10), Error::kOutOfRange));
+  Expect(Refused(focus.list->ScrollTo(4000000000U), Error::kOutOfRange));
+  Expect(!focus.window.model.Dirty());
+  Expect(focus.list->ScrollTo(9).has_value());
+  focus.window.model.Root().Release(*focus.list);
+  Expect(focus.window.Send().size() == 1);
+  const Node free = MakeNode(Kind::kList);
+  Expect(Refused(free->ScrollTo(0), Error::kOutOfRange));
+}
+
+// Covers: files-app R38: a list that holds fewer rows by the time the turn is
+// sent sends no scroll.
+void TestAScrollToARowTheListNoLongerHasSendsNone() {
+  FocusWindow focus;
+  Expect(focus.list->ScrollTo(9).has_value());
+  Expect(focus.list->Edit([](Properties &p) { p.rows = 5; }).has_value());
+  const auto out = focus.window.Send();
+  Expect(out.size() == 1 && Is<app::SetList>(out.at(0)));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1574,6 +1742,16 @@ int main() {
   TestAScrollHoldsOneChild();
   TestAListRowMustBeBelowTheRowsAndNotHeld();
   TestARowCountBelowAHeldRowIsRefused();
+  TestAFieldSaysWhetherItMayTakeTheFirstFocus();
+  TestAFocusRequestIsSentAfterTheTurnsOtherMessages();
+  TestTheLastFocusRequestOfATurnWins();
+  TestAFocusRequestIsDroppedForAFieldThatCannotTakeIt();
+  TestARemovedFieldsRequestIsNotTheNextNodesWithItsId();
+  TestAFocusRequestCountsInTheTurnsMessages();
+  TestAReplayCarriesTheTurnsFocusRequestAndScrolls();
+  TestAScrollToARowIsSentAfterTheTurnsOtherMessages();
+  TestAScrollPastTheCountIsRefusedAndARemovedListSendsNone();
+  TestAScrollToARowTheListNoLongerHasSendsNone();
   TestABeforeThatIsNotAChildOfTheParentIsRefused();
   TestABeforeUnderAListIsRefused();
   TestAMaximumBelowItsMinimumIsRefusedAndChangesNothing();

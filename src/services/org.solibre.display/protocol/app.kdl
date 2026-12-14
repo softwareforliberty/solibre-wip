@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=5 max-size=16384 {
+interface "app" version=6 max-size=16384 {
   side "app"
   side "worker"
 
@@ -267,6 +267,8 @@ interface "app" version=5 max-size=16384 {
     field "max-length" "u16" min=1 max=1024
     field "enabled" "bool"
     field "seen" "u32"
+    // False keeps the field out of its window's first focus (files-app R42).
+    field "first-focus" "bool" default=#true
   }
   message "set-transition" id=20 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -465,5 +467,26 @@ interface "app" version=5 max-size=16384 {
   }
   message "variant" id=60 from="worker" {
     field "variant" "enum" of="theme-variant"
+  }
+  // The app asks that a field take its window's keyboard focus, or that the
+  // window have no focused control, and that a list scroll to a row, each at
+  // the commit; `field-focus` tells the app of each change of a field's
+  // focus (files-app R37, R38, R39, R43, R44).
+  message "focus-field" id=61 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+  }
+  message "clear-focus" id=62 from="app" {
+    field "window" "u32" min=1 max=2147483647
+  }
+  message "scroll-to-row" id=63 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "row" "u32" max=999999
+  }
+  message "field-focus" id=64 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "focused" "bool"
   }
 }

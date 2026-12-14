@@ -162,6 +162,21 @@ class WindowScene {
   void OnCommit(const Tree &tree, const ChangedWindow &changed,
                 std::int64_t now, const Styling &styling);
 
+  /// The commit asked that field `node` take the focus, or, with none, that
+  /// the window have no focused control (files-app R37, R43): applied in the
+  /// next frame, which has the commit's tree, the last request winning.
+  void RequestFocus(std::optional<NodeId> node);
+
+  /// The commit asked that `list` scroll to `row` (files-app R38): applied in
+  /// the next frame, after its layout, by the least distance that shows the
+  /// row, or to its top when the row is higher than the list; a row at or
+  /// past the list's row count is ignored.
+  void ScrollToRow(NodeId list, std::uint32_t row);
+
+  /// The fields whose focused-control state changed since the last call, in
+  /// order, as the app is told (files-app R44).
+  [[nodiscard]] std::vector<protocol::app::FieldFocus> TakeFieldFocus();
+
   /// The window's content box is now `size` units.
   void Resize(SizeD size);
 
@@ -224,6 +239,9 @@ class WindowScene {
   /// The scrolls and lists under the pointer in the shown frame that the
   /// committed tree still holds.
   [[nodiscard]] std::vector<NodeId> HeldScrollTargets() const;
+
+  /// Scrolls the lists the commit asked to, once laid out.
+  void ApplyScrollRequests(std::int64_t now);
 
   /// Stops the glide of each scroll or list under the pointer (R39).
   void StopGlides(std::int64_t now);
@@ -386,6 +404,11 @@ class WindowScene {
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
   std::vector<NodeId> flips_;
+  /// The focus request of the last commit not yet applied, whose node is empty
+  /// for a clear, and the scrolls asked for, in order (files-app R37, R38).
+  std::optional<std::optional<NodeId>> focus_request_;
+  std::vector<std::pair<NodeId, std::uint32_t>> scroll_requests_;
+  std::vector<FieldFocus> field_focus_;
   /// A field's editor, the text the scene last saw of the field, and whether
   /// the app set a different text since the last frame (R35).
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

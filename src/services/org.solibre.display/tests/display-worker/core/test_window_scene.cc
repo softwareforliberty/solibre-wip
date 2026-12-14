@@ -1,6 +1,6 @@
 // Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
 // R30, R31, R32, R33, R34, R35, R43, R46, R50, R38, R39, R40, R41, R42, R72,
-// R73, R74, R75; system-settings R12, R28
+// R73, R74, R75; system-settings R12, R28; files-app R37, R38, R43, R44
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -145,13 +145,14 @@ class Rig {
   // A field of `width` by 20 at (x, y) that holds `text` and takes ten code
   // points.
   void Field(std::uint32_t node, int x, int y, const std::string &text = "",
-             int width = 30, std::uint32_t seen = 0) {
+             int width = 30, std::uint32_t seen = 0, bool first_focus = true) {
     Ensure(node, app::NodeKind::kField);
     auto field = Placed<app::SetField>(node, x, y, width, 20);
     field.text = text;
     field.seen = seen;
     field.max_length = 10;
     field.enabled = true;
+    field.first_focus = first_focus;
     Expect(trees_.Apply(field).has_value());
   }
 
@@ -908,6 +909,90 @@ void TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem() {
   Expect(Near(Resolved(rig, 5).box.y, 40));
 }
 
+// The node of each `field-focus` the scene has to tell since the last
+// call, as `node:on` or `node:off`.
+std::vector<std::string> FocusTold(Rig &rig) {
+  std::vector<std::string> told;
+  for (const app::FieldFocus &focus : rig.Scene().TakeFieldFocus()) {
+    told.push_back(std::to_string(focus.node) +
+                   (focus.focused ? ":on" : ":off"));
+  }
+  return told;
+}
+
+using Strings = std::vector<std::string>;
+
+// Covers: files-app R38: a scroll to a row below the shown ones brings the
+// row's bottom to the list's, by the least distance, in the next frame.
+void TestAScrollToARowBelowBringsItsBottomToTheListsBottom() {
+  Rig rig;
+  ScrollableList(rig);
+  rig.Scene().ScrollToRow(1, 5);
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame(kNow + kMs);
+  // Row 5 is 100 to 120 of the content; the list is 60 high.
+  Expect(Near(Resolved(rig, 15).box.y, 40));
+}
+
+// Covers: files-app R38: a row already wholly shown doesn't move the list,
+// and a row above the shown ones brings its top to the list's.
+void TestAScrollToAShownRowStaysAndOneAboveBringsItsTopToTheListsTop() {
+  Rig rig;
+  ScrollableList(rig);
+  rig.Scene().ScrollToRow(1, 2);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 10).box.y, 0));
+  rig.Scene().ScrollToRow(1, 6);
+  (void)rig.Frame(kNow + 2 * kMs);
+  Expect(Near(Resolved(rig, 16).box.y, 40));
+  rig.Scene().ScrollToRow(1, 2);
+  (void)rig.Frame(kNow + 3 * kMs);
+  Expect(Near(Resolved(rig, 12).box.y, 0));
+}
+
+// Covers: files-app R38: a row higher than the list is scrolled to by its
+// top.
+void TestAScrollToARowHigherThanTheListBringsItsTopToTheListsTop() {
+  Rig rig;
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kList)).has_value());
+  auto list = Placed<app::SetList>(1, 0, 0, 100, 60);
+  list.rows = 4;
+  list.row_height = 100;
+  Expect(rig.Trees().Apply(list).has_value());
+  AddRows(rig, 3);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().ScrollToRow(1, 2);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 12).box.y, 0));
+}
+
+// Covers: files-app R38, R39: a row at or past the list's count, after the
+// commit, moves nothing.
+void TestAScrollToARowPastTheCountDoesNothing() {
+  Rig rig;
+  ScrollableList(rig);
+  rig.Scene().ScrollToRow(1, 1000);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 10).box.y, 0));
+  // The last row is the last one scrolled to.
+  rig.Scene().ScrollToRow(1, 999);
+  (void)rig.Frame(kNow + 2 * kMs);
+  Expect(Resolved(rig, 10).box.y < -1000);
+}
+
+// Covers: files-app R38: the user's scrolling afterwards moves the list as
+// before.
+void TestScrollingAfterAScrollToARowMovesTheListAsBefore() {
+  Rig rig;
+  ScrollableList(rig);
+  rig.Scene().ScrollToRow(1, 5);
+  (void)rig.Frame(kNow + kMs);
+  ScrollBy(rig, ScrollSourceKind::kWheel, -120, false, kNow + 2 * kMs);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Near(Resolved(rig, 15).box.y, 40 + 48));
+}
+
 // Covers: toolkit-demo R40: the indicator shows while the content moves and
 // for 800 ms after, then fades out.
 void TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds() {
@@ -1134,6 +1219,82 @@ void TestAListRemovedDuringADragEndsItAndItsDeadlines() {
   Expect(!rig.Scene().Animating(kNow + 3000 * kMs));
   Expect(!rig.Scene().NextDeadline(kNow + 3000 * kMs).has_value());
   Expect(!rig.Scene().WantsFrame(kNow + 3000 * kMs));
+}
+
+// Covers: files-app R37, R44: a focus request takes a field in the window's
+// next frame and tells of the field it took the focus from and the one it
+// gave it to.
+void TestAFocusRequestMovesTheFocusAndTellsOfTheFields() {
+  Rig rig;
+  rig.Field(5, 10, 10);
+  rig.Field(6, 50, 10, "", 30, 0, false);
+  rig.CommitAndFocus();
+  (void)rig.Frame();
+  Expect(FocusTold(rig) == Strings{"5:on"});
+  rig.Scene().RequestFocus(6);
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame();
+  (void)rig.Frame();
+  Expect(FocusTold(rig) == (Strings{"5:off", "6:on"}));
+  Expect(!Resolved(rig, 6).ring.Empty());
+  Expect(Resolved(rig, 5).ring.Empty());
+  rig.Scene().RequestFocus(std::nullopt);
+  (void)rig.Frame();
+  (void)rig.Frame();
+  Expect(FocusTold(rig) == Strings{"6:off"});
+  Expect(Resolved(rig, 6).ring.Empty());
+}
+
+// Covers: files-app R37: while the window has no keyboard focus the request
+// waits for it, in place of the first field.
+void TestAFocusRequestWaitsForTheWindowsKeyboardFocus() {
+  Rig rig;
+  rig.Field(5, 10, 10);
+  rig.Field(6, 50, 10);
+  rig.Commit();
+  (void)rig.Frame();
+  rig.Scene().RequestFocus(6);
+  (void)rig.Frame(kNow + kMs);
+  Expect(FocusTold(rig).empty());
+  rig.Scene().OnFocus(true, kNow + 2 * kMs);
+  Expect(FocusTold(rig) == Strings{"6:on"});
+}
+
+// Covers: files-app R37, R38: a request of the commit that makes the window
+// is applied in its first frame.
+void TestAFocusRequestOfTheCommitThatMadeTheFieldIsTakenInTheFirstFrame() {
+  Rig rig;
+  rig.Field(5, 10, 10, "", 30, 0, false);
+  rig.Commit();
+  rig.Scene().OnFocus(true, kNow);
+  rig.Scene().RequestFocus(5);
+  (void)rig.Frame();
+  Expect(FocusTold(rig) == Strings{"5:on"});
+}
+
+// Covers: files-app R44: a commit that disables the focused field tells of
+// it, and one that removes it does not.
+void TestACommitThatDisablesOrRemovesTheFocusedFieldTellsOnlyOfTheFirst() {
+  Rig rig;
+  rig.Field(5, 10, 10);
+  rig.CommitAndFocus();
+  (void)rig.Frame();
+  Expect(FocusTold(rig) == Strings{"5:on"});
+  auto field = Placed<app::SetField>(5, 10, 10, 30, 20);
+  field.max_length = 10;
+  field.enabled = false;
+  Expect(rig.Trees().Apply(field).has_value());
+  rig.Commit();
+  Expect(FocusTold(rig) == Strings{"5:off"});
+
+  Rig other;
+  other.Field(5, 10, 10);
+  other.CommitAndFocus();
+  (void)other.Frame();
+  (void)FocusTold(other);
+  other.Remove(5);
+  other.Commit();
+  Expect(FocusTold(other).empty());
 }
 
 void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
@@ -2173,6 +2334,11 @@ int main() {
   TestAPressOutsideTheListLeavesItsGlideGoing();
   TestAFingerGestureStaysWithTheScrollItBeganOnAndItsLiftEndsIt();
   TestTheRowsAListWantsFollowItsOffset();
+  TestAScrollToARowBelowBringsItsBottomToTheListsBottom();
+  TestAScrollToAShownRowStaysAndOneAboveBringsItsTopToTheListsTop();
+  TestAScrollToARowHigherThanTheListBringsItsTopToTheListsTop();
+  TestAScrollToARowPastTheCountDoesNothing();
+  TestScrollingAfterAScrollToARowMovesTheListAsBefore();
   TestTheFocusMovingIntoAHiddenFieldScrollsTheLeastThatShowsIt();
   TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem();
   TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds();
@@ -2185,6 +2351,10 @@ int main() {
   TestAPressInTheTrackPagesAndHeldPagesAgainUntilTheThumbCoversThePointer();
   TestTheThumbOverThePressedPointerEndsTheRepeat();
   TestAListRemovedDuringADragEndsItAndItsDeadlines();
+  TestAFocusRequestMovesTheFocusAndTellsOfTheFields();
+  TestAFocusRequestWaitsForTheWindowsKeyboardFocus();
+  TestAFocusRequestOfTheCommitThatMadeTheFieldIsTakenInTheFirstFrame();
+  TestACommitThatDisablesOrRemovesTheFocusedFieldTellsOnlyOfTheFirst();
   TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing();
   TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab();
   TestTabToAControlRemovedSinceTheShownFrameDoesNothing();

@@ -219,6 +219,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
   }
   void Hovered(bool inside) override { hovers.push_back(inside); }
   void Flipped(bool on) override { flips.push_back(on); }
+  void FocusChanged(bool focused) override { focus_changes.push_back(focused); }
   void AreaEdited(const detail::AppliedEdit &edit) override {
     area_edits.push_back(edit);
   }
@@ -233,6 +234,8 @@ class FakeNodeEvents final : public detail::NodeEvents {
   std::vector<bool> hovers;
   /// The state each flip of a switch left it in, which differed from before.
   std::vector<bool> flips;
+  /// The field focus each change told, in order (files-app R44).
+  std::vector<bool> focus_changes;
   std::optional<std::string> amended;
   /// What the handler of an edit does besides answering, such as removing
   /// its own field.

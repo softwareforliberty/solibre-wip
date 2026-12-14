@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R22, R23
+// Covers: toolkit-demo R22, R23; files-app R42
 //
 // Which control takes the focus: an enabled button or field, in tree order,
 // Tab to the next and Shift+Tab to the previous, each wrapping round, from no
@@ -105,6 +105,19 @@ void TestTheFirstFieldSkipsButtonsAndDisabledFields() {
   Expect(FirstField(Frame()) == 4);
 }
 
+void TestTheFirstFieldPassesOverAFieldThatStaysOutOfFirstFocus() {
+  ResolvedFrame frame = Frame();
+  frame.nodes.at(4).first_focus = false;
+  frame.nodes.push_back(Node(8, NodeKind::kField));
+  Expect(FirstField(frame) == 8);
+  frame.nodes.at(8).first_focus = false;
+  Expect(!FirstField(frame).has_value());
+  // Tab and a press still reach it.
+  Expect(Focusable(frame.nodes.at(4)));
+  Expect(NextFocusable(frame, 2) == 4);
+  Expect(StillFocusable(frame, 4));
+}
+
 void TestAControlIsStillFocusableWhileItIsThereAndEnabled() {
   const ResolvedFrame frame = Frame();
   Expect(StillFocusable(frame, 4));
@@ -125,6 +138,7 @@ int main() {
   TestAFrameWithNothingFocusableGivesNothing();
   TestTheOnlyFocusableStaysTheFocusWhenTabbed();
   TestTheFirstFieldSkipsButtonsAndDisabledFields();
+  TestTheFirstFieldPassesOverAFieldThatStaysOutOfFirstFocus();
   TestAControlIsStillFocusableWhileItIsThereAndEnabled();
   return check_status();
 }

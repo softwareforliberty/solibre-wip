@@ -62,6 +62,10 @@ std::expected<void, Error> List::SetRowHeight(int height) {
   return detail::edit::SetRowHeight(Node().State(), height);
 }
 
+std::expected<void, Error> List::ScrollTo(std::uint32_t row) {
+  return Node().State().ScrollTo(row);
+}
+
 void List::SetRowBuilder(
     std::function<std::unique_ptr<Widget>(std::uint32_t)> builder) {
   builder_ = std::move(builder);

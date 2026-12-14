@@ -446,6 +446,10 @@ class FakeWorkerOutput final : public WorkerOutput {
   static std::optional<std::string> DescribeSwitching(
       const protocol::app::FromWorker &message) {
     namespace app = protocol::app;
+    if (const auto *focus = std::get_if<app::FieldFocus>(&message)) {
+      return "field-focus " + std::to_string(focus->window) + " " +
+             std::to_string(focus->node) + (focus->focused ? " on" : " off");
+    }
     if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
       return "flipped " + std::to_string(flipped->window) + " " +
              std::to_string(flipped->node) + " serial " +

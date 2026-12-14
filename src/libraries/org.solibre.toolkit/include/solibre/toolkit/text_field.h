@@ -1,4 +1,4 @@
-// A text field (toolkit-demo R27, R35, R51).
+// A text field (toolkit-demo R27, R35, R51; files-app R37, R42, R44).
 #ifndef SOLIBRE_TOOLKIT_TEXT_FIELD_H_
 #define SOLIBRE_TOOLKIT_TEXT_FIELD_H_
 
@@ -48,6 +48,25 @@ class SOLIBRE_TOOLKIT_EXPORT TextField final : public Widget {
   /// Sets what runs, on the thread of the event loop, when the user presses
   /// Enter in the field.
   void OnSubmitted(std::function<void()> handler);
+  /// Asks that the field take its window's keyboard focus, as a press on it
+  /// does, at the end of the event loop's turn: at once while the window has
+  /// keyboard focus, else when it next gains it, in place of its first field.
+  /// The caret is after the text. The last `Focus` or `Window::ClearFocus` of
+  /// a turn wins. A field in no window, disabled, or removed before the turn
+  /// ends takes no focus, and nothing else changes.
+  void Focus();
+  /// Sets whether the field may take its window's focus as its first field,
+  /// true by default. A window whose only fields say false gains keyboard
+  /// focus with no focused control; Tab, a press and `Focus` still focus the
+  /// field.
+  void SetFirstFocus(bool first);
+  /// Sets what runs, on the thread of the event loop, with true when the
+  /// field takes its window's focused control and with false when it loses
+  /// it, by any cause, the window's keyboard focus aside.
+  void OnFocusChanged(std::function<void(bool)> handler);
+  /// Whether the field has its window's focused control, as the latest
+  /// `OnFocusChanged` call said: false before any.
+  [[nodiscard]] bool HasFocus() const;
 };
 
 }  // namespace solibre::toolkit

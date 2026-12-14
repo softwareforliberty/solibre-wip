@@ -52,4 +52,18 @@ void TextField::OnSubmitted(std::function<void()> handler) {
   Node().OnSubmitted(std::move(handler));
 }
 
+void TextField::Focus() { Node().State().RequestFocus(); }
+
+void TextField::SetFirstFocus(bool first) {
+  // A change the transaction has no room for is not made, as with any other.
+  [[maybe_unused]] const auto set = Node().State().Edit(
+      [first](detail::Properties &record) { record.first_focus = first; });
+}
+
+void TextField::OnFocusChanged(std::function<void(bool)> handler) {
+  Node().OnFocusChanged(std::move(handler));
+}
+
+bool TextField::HasFocus() const { return Node().State().Focused(); }
+
 }  // namespace solibre::toolkit

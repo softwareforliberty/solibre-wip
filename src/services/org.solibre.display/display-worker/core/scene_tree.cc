@@ -336,7 +336,8 @@ std::int64_t SceneTrees::DevicePixelsOf(int width, int height) const {
 void SceneTrees::DropPending() {
   pending_.clear();
   for (const auto &[id, window] : committed_) {
-    pending_.emplace(id, Pending{window, false, {}, {}, CountsOf(window.tree)});
+    pending_.emplace(
+        id, Pending{window, false, {}, {}, CountsOf(window.tree), {}, {}});
   }
   pending_menus_ = menus_;
   changes_ = 0;
@@ -417,7 +418,7 @@ std::expected<void, std::string> SceneTrees::Handle(
                 message.anchor};
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
-                   Pending{std::move(window), true, {}, {}, counts});
+                   Pending{std::move(window), true, {}, {}, counts, {}, {}});
   return {};
 }
 
@@ -780,7 +781,8 @@ std::expected<void, std::string> SceneTrees::Handle(
                    m.font,
                    m.colour,
                    m.max_length,
-                   m.enabled};
+                   m.enabled,
+                   m.first_focus};
   scene::WindowCounts &counts = (*PendingOf(m.window))->counts;
   const std::size_t before = TextBytesOf(**target);
   const std::size_t after = field.text.size() + field.placeholder.size();
@@ -790,6 +792,36 @@ std::expected<void, std::string> SceneTrees::Handle(
   Replace(counts.text_bytes, before, after);
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(field);
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::FocusField &m) {
+  const auto target = Target(m.window, m.node, NodeKind::kField);
+  if (!target) {
+    return Problem(target.error());
+  }
+  (*PendingOf(m.window))->focus = m.node;
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::ClearFocus &m) {
+  const auto pending = PendingOf(m.window);
+  if (!pending) {
+    return Problem(pending.error());
+  }
+  (*pending)->focus = std::optional<NodeId>{};
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::ScrollToRow &m) {
+  const auto target = Target(m.window, m.node, NodeKind::kList);
+  if (!target) {
+    return Problem(target.error());
+  }
+  (*PendingOf(m.window))->scrolls.insert_or_assign(m.node, m.row);
   return {};
 }
 
@@ -1499,6 +1531,14 @@ CommitResult SceneTrees::Commit() {
     return !pending_.contains(entry.first);
   });
   for (auto &[id, pending] : pending_) {
+    if (pending.focus) {
+      result.focus.push_back({id, *pending.focus});
+    }
+    for (const auto &[node, row] : pending.scrolls) {
+      result.scrolls.push_back({id, node, row});
+    }
+    pending.focus.reset();
+    pending.scrolls.clear();
     pending.fresh = false;
     pending.touched.clear();
     pending.motion_sent.clear();

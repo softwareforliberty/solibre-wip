@@ -68,6 +68,15 @@ asked of the worker and answered, one at a time, because an edit may come
 first: then the worker refuses it as stale and the app's copy is never ahead of
 the worker's. A new session sends the toolkit's copy again.
 
+## Focus and scrolling are asked for, then applied by the worker
+
+`Focus`, `ClearFocus` and `ScrollTo` send a request with the next commit, not
+a change of state: only the scene worker knows the resolved frame, whether the
+window has keyboard focus and where the rows are. So the worker applies a
+request at the window's next frame, and tells the app with `field-focus`, which
+`OnFocusChanged` and `HasFocus` follow. A request made while the window has no
+keyboard focus waits for it and takes the place of the first field.
+
 ## Not done yet
 
 The text clipboard, a toolkit manifest format, wrapping containers and grids,

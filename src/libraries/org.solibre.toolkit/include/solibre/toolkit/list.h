@@ -1,5 +1,5 @@
 // A list of many rows, of which only the wanted ones are built (toolkit-demo
-// R42, R51).
+// R42, R51; files-app R38).
 #ifndef SOLIBRE_TOOLKIT_LIST_H_
 #define SOLIBRE_TOOLKIT_LIST_H_
 
@@ -37,6 +37,13 @@ class SOLIBRE_TOOLKIT_EXPORT List final : public Widget {
   [[nodiscard]] std::expected<void, Error> SetRowCount(int rows);
   /// Sets the height of every row, 1 to 1,024 units.
   [[nodiscard]] std::expected<void, Error> SetRowHeight(int height);
+  /// Scrolls the list to `row` at the end of the event loop's turn, after its
+  /// layout: by the least distance that shows the whole row, or to its top
+  /// when the row is higher than the list; a row already wholly shown doesn't
+  /// move it. `Error::kOutOfRange` for a row at or past the row count, which
+  /// sends nothing. The last call of a turn wins, and the user's scrolling
+  /// afterwards moves the list as before.
+  [[nodiscard]] std::expected<void, Error> ScrollTo(std::uint32_t row);
   /// Sets what makes the widget of a row, given the row's number from 0. The
   /// list puts it in a box of its own, the row's box, which fills the row.
   void SetRowBuilder(

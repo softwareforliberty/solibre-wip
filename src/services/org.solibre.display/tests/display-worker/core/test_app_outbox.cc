@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R34, R42, R47, R48, scene-workers R6; desktop R28,
-// R33, R34; system-settings R8, R12, R28
+// R33, R34; system-settings R8, R12, R28; files-app R44
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `edited` of each field, `rows-wanted` of each list and `resized` of
@@ -582,6 +582,25 @@ void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
               "app flipped 2 5 serial 1 on"}));
 }
 
+// Covers: files-app R44: a `field-focus` goes at once, and while the
+// connection is full only the newest of each field is kept, in the order kept.
+void TestAFullConnectionKeepsTheNewestFieldFocusOfEachField() {
+  FakeWorkerOutput output;
+  AppOutbox taken(output);
+  taken.Send(app::FieldFocus{1, 5, true});
+  Expect(output.Log() == Log{"app field-focus 1 5 on"});
+  FullConnection full;
+  full.outbox.Send(app::FieldFocus{1, 5, true});
+  full.outbox.Send(app::FieldFocus{1, 6, true});
+  full.outbox.Send(app::FieldFocus{1, 5, false});
+  full.outbox.Send(app::FieldFocus{2, 5, true});
+  Expect(full.outbox.WantsWritable());
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app field-focus 1 6 on", "app field-focus 1 5 off",
+              "app field-focus 2 5 on"}));
+}
+
 // Covers: system-settings R8, R28: while the connection is full, the outbox
 // keeps the newest `variant`, in the place of the newest kept.
 void TestAFullConnectionKeepsTheNewestVariant() {
@@ -599,6 +618,7 @@ void TestAFullConnectionKeepsTheNewestVariant() {
 
 int main() {
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
+  TestAFullConnectionKeepsTheNewestFieldFocusOfEachField();
   TestAFullConnectionKeepsTheNewestVariant();
   TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt();
   TestAnAreaEditIsKeptForAFullConnectionAndSentInOrder();

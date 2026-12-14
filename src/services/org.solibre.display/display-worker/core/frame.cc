@@ -241,6 +241,9 @@ class Resolver {
     if (const std::optional<bool> enabled = EnabledOf(node.props)) {
       out.enabled = *enabled;
     }
+    if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+      out.first_focus = field->first_focus;
+    }
   }
 
   // A node's box, clip, opacity and the base its children are placed from,

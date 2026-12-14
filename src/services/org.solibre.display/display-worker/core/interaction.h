@@ -94,6 +94,16 @@ struct BarCall {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A field whose focused-control state changed (files-app R44).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct FieldFocus {
+  NodeId node = 0;
+  bool focused = false;
+  friend bool operator==(const FieldFocus &, const FieldFocus &) = default;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// What one event asks of the window's owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
@@ -116,6 +126,9 @@ struct Effects {
   std::optional<NodeId> reveal;
   /// What the scroll bars' scrollers are asked, in order.
   std::vector<BarCall> bars;
+  /// Each field whose focused-control state changed, in order, the window's
+  /// keyboard focus aside (files-app R44).
+  std::vector<FieldFocus> field_focus;
 };
 
 /// A key press or release, as the core sends it. The worker's `key` has no
@@ -161,10 +174,21 @@ class Interaction {
   /// A frame was shown: a first focus that waited for one is given now.
   [[nodiscard]] Effects OnFrame(const ResolvedFrame &frame);
 
+  /// The app asked that field `node` take the focus (files-app R37): at once
+  /// while the window has keyboard focus, else kept, the last request
+  /// winning, until it gains it, in place of the first field. A field that
+  /// is disabled, gone or no field takes none, and nothing else changes.
+  [[nodiscard]] Effects RequestFocus(NodeId node, const ResolvedFrame &frame);
+
+  /// The app asked that the window have no focused control (files-app R43),
+  /// which also drops a request kept and spends the first focus.
+  [[nodiscard]] Effects ClearFocus(const ResolvedFrame &frame);
+
   /// A commit changed the tree: the hover, press, focus and key presses of a
   /// node that is gone, and the press, focus and key presses of one that is
-  /// disabled, are dropped, with nothing sent (R21, R23, R25).
-  void Retain(const std::function<NodeState(NodeId)> &state);
+  /// disabled, are dropped; a field disabled that had the focus is told
+  /// (files-app R44), and nothing else is sent (R21, R23, R25).
+  Effects Retain(const std::function<NodeState(NodeId)> &state);
 
   /// The scroll and list nodes under the pointer as last shown, innermost
   /// first, which a scroll event or a press in them is for (R38, R39). None
@@ -247,7 +271,12 @@ class Interaction {
                  Effects &effects);
   /// Ends every key's press of a button with `released`.
   void EndKeyPresses(const ResolvedFrame &frame, Effects &effects);
-  void TakeFirstField(const ResolvedFrame &frame, Effects &effects);
+  /// What a window gains with keyboard focus once it has a frame: the
+  /// request kept, else, the first time, the first field (R23).
+  void TakeFocusOnGaining(const ResolvedFrame &frame, Effects &effects);
+  /// Makes `to` the focused control, telling of the fields it changes.
+  void SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
+                Effects &effects);
   void TrackModifier(const KeyInput &key);
   [[nodiscard]] bool Shift() const;
   [[nodiscard]] bool Control() const;
@@ -279,6 +308,11 @@ class Interaction {
   /// Whether the pointer is over the pressed node.
   bool pressed_over_ = false;
   std::optional<NodeId> focus_;
+  /// Whether the focused control is a field.
+  bool focus_is_field_ = false;
+  /// The field the app asked for, kept until the window gains keyboard
+  /// focus and a frame (files-app R37).
+  std::optional<NodeId> requested_;
   bool keyboard_ = false;
   /// Whether the window has had keyboard focus, so its first field has had
   /// its turn.

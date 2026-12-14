@@ -66,6 +66,11 @@ class WidgetNode final : public NodeEvents {
   void OnFlipped(std::function<void(bool)> handler);
   /// Runs the flip handler.
   void Flipped(bool on) override;
+  /// Sets what runs when the field gains or loses its window's focused
+  /// control, given which.
+  void OnFocusChanged(std::function<void(bool)> handler);
+  /// Runs the focus handler.
+  void FocusChanged(bool focused) override;
   /// Sets what runs after each edit the worker made to a text area, which the
   /// area's copy already holds.
   void OnAreaEdited(std::function<void(const AppliedEdit &)> handler);
@@ -84,6 +89,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(const RowsChange &)> on_rows_wanted_;
   std::function<void(bool)> on_hovered_;
   std::function<void(bool)> on_flipped_;
+  std::function<void(bool)> on_focus_changed_;
   std::function<void(const AppliedEdit &)> on_area_edited_;
   std::function<void(AreaRefusal)> on_area_refused_;
 };

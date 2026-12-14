@@ -138,6 +138,8 @@ struct FieldProps {
   std::string colour;
   std::uint16_t max_length = 1;
   bool enabled = false;
+  /// Whether the field may take its window's first focus (files-app R42).
+  bool first_focus = true;
   friend bool operator==(const FieldProps &, const FieldProps &) = default;
 };
 /// A text area's text in memory the worker maps and never copies: `keeper`
@@ -335,6 +337,23 @@ struct AreaAnswer {
   std::optional<protocol::app::AreaRefusal> refusal;
 };
 
+/// A window's focus request of the commit: the field to focus, or none for
+/// a `clear-focus` (files-app R37, R43).
+struct FocusRequest {
+  WindowId window = 0;
+  std::optional<NodeId> node;
+  friend bool operator==(const FocusRequest &, const FocusRequest &) = default;
+};
+
+/// A list's scroll request of the commit (files-app R38).
+struct ScrollRequest {
+  WindowId window = 0;
+  NodeId node = 0;
+  std::uint32_t row = 0;
+  friend bool operator==(const ScrollRequest &,
+                         const ScrollRequest &) = default;
+};
+
 /// What `Commit` made visible, by ascending window id. A window destroyed and
 /// created again in one transaction is in both `destroyed` and `created`.
 struct CommitResult {
@@ -349,6 +368,10 @@ struct CommitResult {
   std::vector<std::pair<WindowId, std::string>> retitled;
   /// The text areas' sets this commit decided, by window and node.
   std::vector<AreaAnswer> areas;
+  /// Each window's last focus request, and each list's last scroll, of the
+  /// commit (files-app R39).
+  std::vector<FocusRequest> focus;
+  std::vector<ScrollRequest> scrolls;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -443,6 +466,10 @@ class SceneTrees {
     /// `stop-animation` for since the last commit.
     std::set<std::pair<NodeId, protocol::app::Property>> motion_sent;
     scene::WindowCounts counts;
+    /// The window's last focus request since the last commit, whose node is
+    /// empty for a clear, and each list's last scroll row (files-app R39).
+    std::optional<std::optional<NodeId>> focus;
+    std::map<NodeId, std::uint32_t> scrolls;
   };
 
   /// What each of the app's messages does to the pending trees.
@@ -502,6 +529,12 @@ class SceneTrees {
   std::expected<void, std::string> Handle(
       const protocol::app::RemoveMenu &message);
   std::expected<void, std::string> Handle(const protocol::app::SetApp &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::FocusField &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::ClearFocus &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::ScrollToRow &message);
   template <typename Other>
   std::expected<void, std::string> Handle(const Other &message);
 

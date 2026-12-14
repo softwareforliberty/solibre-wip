@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R11, R14, R15, R20, R24, R28, R29, R33, R43, R68, R38,
-// R40, R42, R72
+// R40, R42, R72; files-app R42
 //
 // A window resolved into the frame that is drawn and diffed: boxes in device
 // pixels with each edge rounded to the nearest pixel, clips, opacity, offsets
@@ -119,7 +119,7 @@ class Scene {
 
   // A field of the fill role "field.fill" and the border "field.border".
   void Field(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
-             int h, bool enabled = true) {
+             int h, bool enabled = true, bool first_focus = true) {
     if (!added_.contains(node)) {
       Add(node, parent, NodeKind::kField);
     }
@@ -129,6 +129,7 @@ class Scene {
     field.container.border_width = 1;
     field.max_length = 10;
     field.enabled = enabled;
+    field.first_focus = first_focus;
     Expect(trees_.Apply(field).has_value());
   }
 
@@ -1175,6 +1176,17 @@ void TestATextAreaIsABoxAlwaysClippedAndAControl() {
   Expect(area.enabled);
 }
 
+// Covers: files-app R42: a field's frame node says whether the field may
+// take the first focus.
+void TestAFieldsFrameNodeSaysWhetherItTakesTheFirstFocus() {
+  Scene scene;
+  scene.Field(1, 0, 0, 0, 50, 20);
+  scene.Field(2, 0, 0, 30, 50, 20, true, false);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).first_focus);
+  Expect(!Node(frame, 2).first_focus);
+}
+
 void TestADisabledTextAreaIsDisabledInItsFrame() {
   Scene scene;
   AddArea(scene, false);
@@ -1327,6 +1339,7 @@ void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAFieldsFrameNodeSaysWhetherItTakesTheFirstFocus();
   TestATextAreaIsABoxAlwaysClippedAndAControl();
   TestADisabledTextAreaIsDisabledInItsFrame();
   TestAFocusedTextAreaHasTheFocusRing();

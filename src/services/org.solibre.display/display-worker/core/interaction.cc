@@ -7,6 +7,7 @@
 #include <optional>
 #include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "drawing/geometry.h"
@@ -242,9 +243,26 @@ void Interaction::MoveFocus(std::optional<NodeId> to,
     return;
   }
   EndKeyPresses(frame, effects);
-  focus_ = to;
+  SetFocus(to, frame, effects);
   effects.redraw = true;
   effects.reveal = to;
+}
+
+void Interaction::SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
+                           Effects &effects) {
+  if (focus_ && focus_is_field_) {
+    effects.field_focus.push_back({*focus_, false});
+  }
+  focus_ = to;
+  focus_is_field_ = false;
+  if (!to) {
+    return;
+  }
+  const ResolvedNode *control = FindEnabled(frame, *to);
+  focus_is_field_ = control != nullptr && control->kind == NodeKind::kField;
+  if (focus_is_field_) {
+    effects.field_focus.push_back({*to, true});
+  }
 }
 
 Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
@@ -549,6 +567,7 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
   if (focus_ && !StillFocusable(frame, *focus_)) {
     // A focus the frame no longer holds, before a commit has pruned it.
     focus_.reset();
+    focus_is_field_ = false;
   }
   if (key_presses_.contains(key.keysym)) {
     // The held key's repeat: the button is pressed already.
@@ -668,16 +687,47 @@ Effects Interaction::OnKey(const KeyInput &key, const ResolvedFrame &frame) {
   return key.pressed ? PressKey(key, frame) : ReleaseKey(key, frame);
 }
 
-void Interaction::TakeFirstField(const ResolvedFrame &frame, Effects &effects) {
-  if (!keyboard_ || gained_ || frame.nodes.empty()) {
+void Interaction::TakeFocusOnGaining(const ResolvedFrame &frame,
+                                     Effects &effects) {
+  if (!keyboard_ || frame.nodes.empty()) {
+    return;
+  }
+  if (const std::optional<NodeId> asked = std::exchange(requested_, {})) {
+    gained_ = true;
+    effects = RequestFocus(*asked, frame);
+    return;
+  }
+  if (gained_) {
     return;
   }
   gained_ = true;
   if (!focus_) {
-    focus_ = FirstField(frame);
+    SetFocus(FirstField(frame), frame, effects);
     effects.redraw = focus_.has_value();
     effects.reveal = focus_;
   }
+}
+
+Effects Interaction::RequestFocus(NodeId node, const ResolvedFrame &frame) {
+  Effects effects;
+  if (!keyboard_ || frame.nodes.empty()) {
+    requested_ = node;
+    return effects;
+  }
+  requested_.reset();
+  const ResolvedNode *field = FindEnabled(frame, node);
+  if (field != nullptr && field->kind == NodeKind::kField) {
+    MoveFocus(node, frame, effects);
+  }
+  return effects;
+}
+
+Effects Interaction::ClearFocus(const ResolvedFrame &frame) {
+  Effects effects;
+  requested_.reset();
+  gained_ = true;
+  MoveFocus(std::nullopt, frame, effects);
+  return effects;
 }
 
 Effects Interaction::OnFocus(bool focused, const ResolvedFrame &frame) {
@@ -685,7 +735,8 @@ Effects Interaction::OnFocus(bool focused, const ResolvedFrame &frame) {
   keyboard_ = focused;
   effects.redraw = focus_.has_value();
   if (focused) {
-    TakeFirstField(frame, effects);
+    TakeFocusOnGaining(frame, effects);
+    effects.redraw = effects.redraw || focus_.has_value();
     return effects;
   }
   modifiers_ = 0;
@@ -696,7 +747,7 @@ Effects Interaction::OnFocus(bool focused, const ResolvedFrame &frame) {
 
 Effects Interaction::OnFrame(const ResolvedFrame &frame) {
   Effects effects;
-  TakeFirstField(frame, effects);
+  TakeFocusOnGaining(frame, effects);
   return effects;
 }
 
@@ -714,7 +765,8 @@ bool ForgetIf(std::optional<NodeId> &node, const Test &test) {
 
 }  // namespace
 
-void Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
+Effects Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
+  Effects effects;
   const auto gone = [&](NodeId node) {
     return state(node) == NodeState::kGone;
   };
@@ -735,9 +787,16 @@ void Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
   if (ForgetIf(pressed_, unusable)) {
     pressed_over_ = false;
   }
-  ForgetIf(focus_, unusable);
+  if (focus_ && unusable(*focus_)) {
+    if (focus_is_field_ && state(*focus_) == NodeState::kDisabled) {
+      effects.field_focus.push_back({*focus_, false});
+    }
+    focus_.reset();
+    focus_is_field_ = false;
+  }
   std::erase_if(key_presses_,
                 [&](const auto &entry) { return unusable(entry.second); });
+  return effects;
 }
 
 }  // namespace solibre::display

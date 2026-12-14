@@ -61,6 +61,8 @@ std::expected<void, Error> Window::Raise() {
   return node_->Requests().RaiseWindow(node_->Model().Id());
 }
 
+void Window::ClearFocus() { node_->Model().RequestClearFocus(); }
+
 void Window::Close() { node_->RequestClose(); }
 
 void Window::OnClose(std::function<bool()> handler) {

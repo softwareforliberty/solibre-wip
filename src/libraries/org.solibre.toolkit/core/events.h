@@ -51,6 +51,11 @@ class NodeEvents {
   /// record already holds the new state (system-settings R14).
   virtual void Flipped(bool on) = 0;
 
+  /// The field took its window's focused control (`focused` true) or lost it,
+  /// by any cause but the window's keyboard focus (files-app R44). The record
+  /// already holds the new state.
+  virtual void FocusChanged(bool focused) = 0;
+
   /// An `area-edited` was applied to a text area's copy, which already holds
   /// the edit (text-editor R12).
   virtual void AreaEdited(const AppliedEdit &edit) = 0;

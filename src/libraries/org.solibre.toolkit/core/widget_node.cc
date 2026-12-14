@@ -104,6 +104,18 @@ void WidgetNode::Flipped(bool on) {
   handler(on);
 }
 
+void WidgetNode::OnFocusChanged(std::function<void(bool)> handler) {
+  on_focus_changed_ = std::move(handler);
+}
+
+void WidgetNode::FocusChanged(bool focused) {
+  if (!on_focus_changed_) {
+    return;
+  }
+  const auto handler = on_focus_changed_;
+  handler(focused);
+}
+
 void WidgetNode::OnAreaEdited(
     std::function<void(const AppliedEdit &)> handler) {
   on_area_edited_ = std::move(handler);

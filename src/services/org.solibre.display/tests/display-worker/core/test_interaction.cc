@@ -1,6 +1,6 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
 // scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R73;
-// system-settings R12, R28
+// system-settings R12, R28; files-app R37, R42, R43, R44
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -41,6 +41,7 @@ namespace {
 
 using solibre::display::Effects;
 using solibre::display::FieldEdit;
+using solibre::display::FieldFocus;
 using solibre::display::FrameInputs;
 using solibre::display::Interaction;
 using solibre::display::KeyInput;
@@ -108,11 +109,13 @@ class Fixture {
     SetButtonAt(node, 100, 60, 40, 20, enabled);
   }
 
-  void SetField(std::uint32_t node, int x, int y, int w, int h, bool enabled) {
+  void SetField(std::uint32_t node, int x, int y, int w, int h, bool enabled,
+                bool first_focus = true) {
     Ensure(node, app::NodeKind::kField);
     auto field = Placed<app::SetField>(node, x, y, w, h);
     field.max_length = 20;
     field.enabled = enabled;
+    field.first_focus = first_focus;
     Add(field);
   }
 
@@ -1179,6 +1182,163 @@ void TestAWindowWithNoFieldGainsKeyboardFocusWithNoFocusedControl() {
   Expect(!interaction.Focused().has_value());
 }
 
+// Covers: files-app R42: the window's first field passes over a field that
+// stays out of first focus, a window of only such fields gains keyboard focus
+// with no focused control, and a press still focuses the field.
+void TestTheFirstFocusPassesOverAFieldThatStaysOut() {
+  Fixture fixture;
+  fixture.SetField(16, 80, 70, 40, 20, true);
+  fixture.SetField(13, 10, 70, 60, 20, true, false);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, frame);
+  Expect(interaction.Focused() == 16);
+
+  Fixture only;
+  only.SetField(13, 10, 70, 60, 20, true, false);
+  const ResolvedFrame lone = only.Frame();
+  Interaction none(1);
+  (void)none.OnFocus(true, lone);
+  Expect(none.KeyboardFocus() && !none.Focused().has_value());
+  const Effects pressed =
+      none.OnPointer(At(worker::PointerKind::kPress, 20, 80), lone);
+  Expect(none.Focused() == 13);
+  Expect(pressed.field_focus == std::vector<FieldFocus>{{13, true}});
+}
+
+// A window of fields 13 and 16, which stay out of first focus, with button 9.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct FocusRig {
+  FocusRig() {
+    fixture.SetField(13, 10, 70, 60, 20, true, false);
+    fixture.SetField(16, 80, 70, 40, 20, true, false);
+    frame = fixture.Frame();
+  }
+  Fixture fixture;
+  ResolvedFrame frame;
+  Interaction interaction{1};
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: files-app R37, R44: a request takes an enabled field of the frame
+// at once while the window has keyboard focus, and tells of the two fields.
+void TestAFocusRequestTakesAFieldAtOnceWithKeyboardFocus() {
+  FocusRig rig;
+  (void)rig.interaction.OnFocus(true, rig.frame);
+  const Effects first = rig.interaction.RequestFocus(13, rig.frame);
+  Expect(rig.interaction.Focused() == 13);
+  Expect(first.field_focus == std::vector<FieldFocus>{{13, true}});
+  Expect(first.redraw && first.reveal == std::optional<NodeId>(13));
+  const Effects second = rig.interaction.RequestFocus(16, rig.frame);
+  Expect(rig.interaction.Focused() == 16);
+  Expect(
+      (second.field_focus == std::vector<FieldFocus>{{13, false}, {16, true}}));
+  const Effects again = rig.interaction.RequestFocus(16, rig.frame);
+  Expect(again.field_focus.empty() && !again.redraw);
+}
+
+// Covers: files-app R37: a disabled field, a vanished one and a control that
+// is no field take no focus, and nothing else changes.
+void TestAFocusRequestForAnotherNodeTakesNone() {
+  FocusRig rig;
+  (void)rig.interaction.OnFocus(true, rig.frame);
+  (void)rig.interaction.RequestFocus(13, rig.frame);
+  for (const NodeId node : {14U, 99U, 9U, 5U}) {
+    const Effects effects = rig.interaction.RequestFocus(node, rig.frame);
+    Expect(rig.interaction.Focused() == 13);
+    Expect(effects.field_focus.empty() && !effects.redraw);
+  }
+}
+
+// Covers: files-app R37: without keyboard focus a request is kept and taken
+// when the window gains it, in place of the first field, the last request
+// winning.
+void TestAFocusRequestWaitsForKeyboardFocusInPlaceOfTheFirstField() {
+  Fixture fixture;
+  fixture.SetField(16, 80, 70, 40, 20, true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects waiting = interaction.RequestFocus(16, frame);
+  Expect(!interaction.Focused().has_value() && waiting.field_focus.empty());
+  (void)interaction.RequestFocus(13, frame);
+  const Effects gained = interaction.OnFocus(true, frame);
+  Expect(interaction.Focused() == 13);
+  Expect(gained.field_focus == std::vector<FieldFocus>{{13, true}});
+  Expect(gained.reveal == std::optional<NodeId>(13));
+  // It was spent: later the focus is where it was left.
+  (void)interaction.OnFocus(false, frame);
+  Expect(interaction.OnFocus(true, frame).field_focus.empty());
+  Expect(interaction.Focused() == 13);
+}
+
+void TestAKeptFocusRequestForAFieldThatIsGoneTakesNoneAndNoFirstField() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.RequestFocus(14, frame);
+  (void)interaction.OnFocus(true, frame);
+  Expect(!interaction.Focused().has_value());
+  Interaction vanished(1);
+  (void)vanished.RequestFocus(99, frame);
+  (void)vanished.OnFocus(true, frame);
+  Expect(!vanished.Focused().has_value());
+}
+
+// Covers: files-app R43: a clear leaves no focused control, tells of the
+// field it took the focus from, and drops a request kept.
+void TestAClearLeavesNoFocusedControl() {
+  FocusRig rig;
+  (void)rig.interaction.OnFocus(true, rig.frame);
+  (void)rig.interaction.RequestFocus(16, rig.frame);
+  const Effects cleared = rig.interaction.ClearFocus(rig.frame);
+  Expect(!rig.interaction.Focused().has_value());
+  Expect(cleared.field_focus == std::vector<FieldFocus>{{16, false}});
+  Expect(cleared.redraw);
+  const Effects nothing = rig.interaction.ClearFocus(rig.frame);
+  Expect(nothing.field_focus.empty() && !nothing.redraw);
+
+  Interaction waiting(1);
+  (void)waiting.RequestFocus(16, rig.frame);
+  (void)waiting.ClearFocus(rig.frame);
+  (void)waiting.OnFocus(true, rig.frame);
+  Expect(!waiting.Focused().has_value());
+}
+
+void TestAClearOfAButtonsFocusTellsOfNoField() {
+  FocusRig rig;
+  (void)rig.interaction.OnKey(Key(keys::kTab), rig.frame);
+  Expect(rig.interaction.Focused() == 9);
+  const Effects cleared = rig.interaction.ClearFocus(rig.frame);
+  Expect(!rig.interaction.Focused().has_value());
+  Expect(cleared.field_focus.empty() && cleared.redraw);
+}
+
+// Covers: files-app R44: a field's focus changes by Tab, a press, the first
+// focus and a commit that disables it, each told, and never by the window's
+// keyboard focus or a field that is gone.
+void TestEachCauseOfAFieldsFocusChangeIsTold() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.OnFocus(true, frame).field_focus ==
+         std::vector<FieldFocus>{{13, true}});
+  Expect(interaction.OnFocus(false, frame).field_focus.empty());
+  Expect(interaction.OnFocus(true, frame).field_focus.empty());
+  const Effects tab = interaction.OnKey(Key(keys::kTab), frame);
+  Expect(tab.field_focus == std::vector<FieldFocus>{{13, false}});
+  const Effects press =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
+  Expect(press.field_focus == std::vector<FieldFocus>{{13, true}});
+  const Effects disabled = interaction.Retain(Says(13, NodeState::kDisabled));
+  Expect(disabled.field_focus == std::vector<FieldFocus>{{13, false}});
+  Expect(!interaction.Focused().has_value());
+
+  Interaction removed(1);
+  (void)removed.OnFocus(true, frame);
+  Expect(removed.Retain(Says(13, NodeState::kGone)).field_focus.empty());
+  Expect(!removed.Focused().has_value());
+}
+
 void TestAFirstFocusWaitsForTheFirstFrame() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
@@ -2123,6 +2283,14 @@ int main() {
   TestTheReleaseOfATakenKeyIsTakenAndOnlyOnce();
   TestTheFirstFieldTakesTheFocusWhenTheWindowFirstGainsKeyboardFocus();
   TestAWindowWithNoFieldGainsKeyboardFocusWithNoFocusedControl();
+  TestTheFirstFocusPassesOverAFieldThatStaysOut();
+  TestAFocusRequestTakesAFieldAtOnceWithKeyboardFocus();
+  TestAFocusRequestForAnotherNodeTakesNone();
+  TestAFocusRequestWaitsForKeyboardFocusInPlaceOfTheFirstField();
+  TestAKeptFocusRequestForAFieldThatIsGoneTakesNoneAndNoFirstField();
+  TestAClearLeavesNoFocusedControl();
+  TestAClearOfAButtonsFocusTellsOfNoField();
+  TestEachCauseOfAFieldsFocusChangeIsTold();
   TestAFirstFocusWaitsForTheFirstFrame();
   TestARemovedOrDisabledFocusLeavesNoFocusUntilTabOrAPress();
   TestSpaceOnAFocusedButtonPressesItUntilTheKeyIsReleased();

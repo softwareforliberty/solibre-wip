@@ -89,7 +89,7 @@ std::optional<NodeId> PreviousFocusable(const ResolvedFrame &frame,
 std::optional<NodeId> FirstField(const ResolvedFrame &frame) {
   for (const ResolvedNode &node : frame.nodes) {
     if ((node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea) &&
-        node.enabled) {
+        node.enabled && node.first_focus) {
       return node.id;
     }
   }
