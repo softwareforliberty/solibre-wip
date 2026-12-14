@@ -1,0 +1,29 @@
+# libpng's configuration for Image Editor's PNG codec (image-editor R38,
+# R40): everything off, then what the codec calls. Given to libpng's own
+# scripts/pnglibconf.mak as DFA_XTRA.
+
+everything = off
+
+# Sequential read, and the transforms the codec asks for: palette, low-bit
+# gray and tRNS to expanded samples, 16 bits scaled to 8, gray to RGB, an
+# added alpha; interlace handling comes with READ (R38).
+option READ on
+option SEQUENTIAL_READ on
+option READ_TRANSFORMS on
+option READ_EXPAND on
+option READ_16BIT on
+option READ_SCALE_16_TO_8 on
+option READ_GRAY_TO_RGB on
+option READ_FILLER on
+option READ_tRNS on
+
+# Write (R36): an 8-bit RGBA image, not interlaced.
+option WRITE on
+
+# Error handling by longjmp, the codec's allocator and size limits.
+option SETJMP on
+option USER_MEM on
+option USER_LIMITS on
+option SET_USER_LIMITS on
+option WARNINGS on
+option ERROR_TEXT on

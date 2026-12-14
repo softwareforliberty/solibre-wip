@@ -1,0 +1,2 @@
+// The manifest format is designed later.
+library visibility="private" linkers="org.solibre.image-editor"
