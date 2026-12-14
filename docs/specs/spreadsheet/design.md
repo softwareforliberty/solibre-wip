@@ -12,7 +12,7 @@ which this design extends:
   new private library `org.solibre.documents`, each behind public headers
   and an export list.
 - **Spreadsheet,** under the Desktop applications guide at the scale of a
-  small application, as Text Editor: a pure core (the sheet, formulas,
+  small app, as Text Editor: a pure core (the sheet, formulas,
   CSV) with ports, views that wire widgets to it, no `sys/` of its own
   (the documents library's edge reads and writes files), and `main.cc`.
 - **Build tooling and tests:** the Makefile, protogen's schemas, the gates,
@@ -64,9 +64,16 @@ which gives their strongly connected components in dependency order: a
 component of more than one cell, or a cell referring to itself, is a cycle,
 each cell `#CYCLE!` (R8); every other cell is evaluated once, after its
 precedents (R10). Opening runs the same over every cell (R11). Nothing
-recurses per cell (R12); the parser and evaluator recurse only through
-brackets and calls, at most 64 deep (R3), and read operator chains and
-unary minus in loops.
+recurses per cell (R12); the parser recurses only through brackets and
+calls, at most 64 deep (R3), reading operator chains and unary minus in
+loops, and gives a postfix form; the evaluator runs that form over a
+stack of at most 600 values, `IF` a jump pair taking one branch, with no
+recursion, a formula needing more being `#ERROR!`. `Sheet` counts its
+range cells; a formula past the limit is `#ERROR!`, enters no index and
+references no cell, so it is in no cycle (R3); `Commit`'s shortcut for an
+unchanged input is skipped for such a cell, which is checked again; and finding dependents and
+evaluating each read at most 2,000,000 range cells a change, the reader
+entries a cell's tree path holds summing to its readers' range cells.
 
 **Memory a sheet can't hold**
 ([0019](../../adr/0019-a-sheet-allocates-through-a-port-and-stages-each-change.md)).
@@ -74,37 +81,57 @@ Every allocation of a sheet goes through a `SheetMemory` port, into the
 core's own small containers, never a `std::` container, which would abort
 on failure under `-fno-exceptions`. A change builds its new cell data and
 every recalculated value aside, then swaps them in, so a failure at any
-step changes nothing (R49). The worker's `GridCells` and the toolkit's
-`GridCopy` hold cell texts the same way, through `scene::RopeAllocator`.
+step changes nothing (R49). A shown text is built in a fixed 256-byte
+buffer, a number's digits in a `char[32]`, so `ShownAt` allocates
+nothing. The worker's `GridCells` and the toolkit's `GridCopy` hold cell
+texts the same way, through `scene::RopeAllocator`, never a `std::`
+container, and `GridCopy::Set` gives `kNoMemory`.
 
 **The grid in the worker.** Each `grid` node has a `GridEditor` (the
 selection, the pending edit, commit texts drawn until the app sets their
 cells, the open edit and the event serials) and a `GridView` (two
 `Scroller`s, one per axis, the shown cells, the edit field's place). Keys
 and presses reach the editor through `Interaction`; it answers with
-`GridEvent`s for the app, focus changes and reveals. The worker ends an
-open edit itself on R20's keys and presses. Each event takes the grid's
-next serial; the app's `select-cell` and `open-edit` carry the serial it
+`GridEvent`s for the app, focus changes and reveals; a press changes the
+focus only through them. The worker ends an open edit itself on R20's
+keys and presses. Each event names its cell and takes the grid's next
+serial; the app's `select-cell` and `open-edit` carry the serial it
 has seen, and the worker ignores them as the Toolkit API says, by keeping
-the serial of the latest move, edit start, pending change and drop. The
-open edit's field is an ordinary `field` node the app keeps after the grid;
-the worker draws it, and lets it take presses, only while an edit is open
-in it, at its box moved by the grid's scroll and clipped to the grid's cell
-area (R21).
+the serial of the latest move, edit start, pending change and drop;
+`open-edit` names its cell, ignored too when the selection isn't it. The
+open edit's field is an ordinary `field` node the app keeps after the grid
+always; `frame` overrides its box and clip with `GridView::EditFieldBox`,
+the edited cell's box moved by the grid's scroll and clipped to its cell
+area, before its text is laid out, and the worker draws it, and lets it
+take presses, only while an edit is open in it (R21).
 
 **Cell sets.** The toolkit sends one turn's changed cells of a grid as one
 group of `set-cells`, at most 256 cells each, in that turn's transaction,
 and keeps one group outstanding per grid, the next waiting until
 `cells-set` or `cells-refused` answers it, as text areas keep one set
-(text-editor's design). The worker holds a group whole or not at all,
-reserving it first at the commit. A set's texts go inline up to 8,192
-bytes, else in a sealed memfd, as `area-edited`'s do.
+(text-editor's design). The worker holds a group whole or not at all.
+It keeps the group as each `set-cells` arrives in a `GridGroup`, its
+cells and texts through the grid's `RopeAllocator`, never a `std::`
+container; an allocation failing on receipt marks the group refused,
+so the commit answers `cells-refused` and changes nothing. At the
+commit `GridCells::Apply` takes the group's texts as they are, reserving
+only the table's room first, then applies it in place to the grid's one
+`GridCells`, its cost the group's, never the grid's. The one exception
+is a `set-grid` that shrinks the grid: on receipt it drops the group's
+cells past the new size, and at the commit, before the group, the table
+is cut to the smallest rows and columns set in the transaction by
+`GridCells::Resize`, at the cost of the table, allocating nothing. A set's
+texts go inline, at most 8,192 bytes, the toolkit ending a set at 256
+cells or 8,192 bytes. The worker checks each set on receipt: each cell
+in the grid, each cell's text valid UTF-8 (`scene::IsText`), and each
+`number` cell's a finite number in Number syntax.
 
 **Documents shared.** Text Editor's document pieces move into
 `org.solibre.documents` (R48): `DocumentState`, the generic state that was
 `EditorState`, with its effects; `DocumentApp`, which carries them out as
 `EditorMain` did, over a `DocumentContent` port each app implements (read
-bytes into content, show, write, settle an open edit); the Save and Open
+bytes into content, show, write, settle an open edit), which tells it
+back only through the narrow `DocumentEvents` it is given; the Save and Open
 windows over Files' `browse/`, compiled into the library; the alerts; the
 File menu; and the safe reading and saving edge. Text Editor keeps its
 text decoding and its document window.
@@ -153,10 +180,16 @@ Unattended decisions, each with what wasn't chosen:
   `DocumentContent::Settle(doc)`, which always answers once, from the
   loop, never inside the call: Spreadsheet's `EditFlow` answers true at
   once with no edit open, or once it knows an asked `OpenEdit` was
-  ignored (a move or drop it hadn't seen when asking arrives before any
-  `opened`), else after `EndEdit` at the commit or cancel; a commit it
-  can't hold answers false (R49). Not chosen: writing the sheet without
-  the open edit; the wait in `DocumentApp`.
+  ignored (a move or drop it hadn't seen when asking, or an event on
+  another cell, arrives before any `opened`), else after `EndEdit` at the commit or cancel; a commit it
+  can't hold answers false (R49). While an action waits on a document, a
+  Save, Save As or Close of it is ignored, the wait lasting a turn or
+  two, and a Quit, the user's or the system's, is held and starts its
+  walk when the wait ends, whichever way. Every action `EditFlow` asks
+  of the window is answered on every failure path, so no wait outlives
+  one. Not chosen: writing the sheet without the open edit; the wait in
+  `DocumentApp` (the spike's `AfterSettling`), outside the state's pure
+  tests; dropping a second request, which loses a system quit.
 
 ## Components
 
@@ -194,9 +227,9 @@ Unattended decisions, each with what wasn't chosen:
   | Message | From | Fields |
   | --- | --- | --- |
   | `set-grid` | app | `item`, `container`, `rows` 1 to 1,000,000, `columns` 1 to 1,024, `enabled`, `bar` (a `field` node, or -1) |
-  | `set-cells` | app | `cells` (list of `grid-cell`, max 256), `texts` (max 8,192), `texts-memfd` (optional, max 65,536) |
+  | `set-cells` | app | `cells` (list of `grid-cell`, max 256), `texts` (max 8,192) |
   | `select-cell` | app | `row`, `column`, `seen` |
-  | `open-edit` | app | `field`, `text` (max 1,024), `seen` |
+  | `open-edit` | app | `row`, `column`, `field`, `text` (max 1,024), `seen` |
   | `end-edit` | app | none |
   | `grid-event` | worker | `serial`, `kind`, `row`, `column`, `in-bar`, `after-input`, `text` (max 1,024) |
   | `cells-set`, `cells-refused` | worker | none |
@@ -208,7 +241,8 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** the `grid` tree rules, role and limits; the grid's geometry.
 - **Interface:** `rules.h`: a `grid`'s parent rules are a field's; one per
   window; its `bar` and an `open-edit`'s `field` are `field` nodes of its
-  window, else a protocol error. Roles gain `grid`. `limits.h`: Limits'
+  window, and a grid message's `node` a grid, else a protocol error, each
+  checked on receipt against the pending tree. Roles gain `grid`. `limits.h`: Limits'
   rows, and `kMaxKeptGridEvents` 4,096. `grid_geometry.h` (new, pure):
   columns 100 units, rows 24, row headers 48 wide, column headers 24 high;
   `CellBox(row, column)`, `CellAt(point) -> cell, header or none`,
@@ -229,10 +263,14 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** R13 to R24's worker side, R33's worker side, R34.
 - **Depends on:** as now; `scene/grid_geometry.h`.
 - **Interface:**
-  - `grid_cells` (new, pure): `GridCells`, the shown text and kind of each
-    set cell, sparse, through a `RopeAllocator`: `Apply(group) -> bool`,
-    whole or nothing; `Resize(rows, columns)`, dropping cells past it;
-    `At(cell)`.
+  - `grid_cells` (new, pure): `GridGroup`, a transaction's pending cell
+    sets, kept through a `RopeAllocator` as they arrive: `Add(set) ->
+    bool`, false marking it refused; `DropPast(rows, columns)`.
+    `GridCells`, the shown text and kind of each set cell, sparse, through
+    the same `RopeAllocator`, given when it is made: `Apply(GridGroup &)
+    -> bool`, whole or nothing, taking the group's texts and allocating
+    only the table's growth; `Resize(rows, columns)`, dropping cells past
+    it in place, allocating nothing; `At(cell)`.
   - `number_fit` (new, pure): `FitNumber(digits, width, measure) ->
     std::string`, R15 over the shortest digits; `measure` gives a text's
     width in `font.body`.
@@ -240,35 +278,46 @@ Unattended decisions, each with what wasn't chosen:
     `Press(CellAt result, count, room)`, `BarPressed(room)`,
     `EditKey(GridKey, room)` (R20's keys on the open edit's focused field,
     with its text), `FieldPressed(field, room)`, `Select(cell, seen)`,
-    `OpenEdit(field, text, seen) -> std::optional<OpenedEdit>`,
+    `OpenEdit(cell, field, text, seen) -> std::optional<OpenedEdit>`,
     `EndEdit(text)`, `CellsSet(cells)` (dropping their commit texts),
-    `Resize`; `room` is whether `AppOutbox` can keep another grid event,
+    `Resize`; `room` is the number of grid events `AppOutbox` can keep,
     which `window_scene` asks before each call, a key or press that would
-    add an event taking no effect without it; each giving `GridEffects`: `GridEvent`s, a focus change, a
+    add more events than `room` (a move ending a pending edit adds two,
+    commit then selection) taking no effect; each giving `GridEffects`: `GridEvent`s, a focus change, a
     reveal. `Selected()`, `Pending()`, `CommitText(cell)`, `OpenField()`.
   - `grid_view` (new, pure): `GridView`, one per grid: its `Scroller`s for
     x (a scroll's `dx`) and y; `CellArea(box)`; `Reveal(cell)` (R17);
     `Shown(box, now) -> GridShown`, the shown rows, columns, headers,
     texts (pending and commit texts over the cells' own, an `after_input`
     commit's as the shown text then its text (R19), numbers through
-    `FitNumber`), selection and bars; `EditFieldBox(field box, now)`, moved
-    and clipped (R21).
+    `FitNumber`), selection and bars; `EditFieldBox(cell, now)`, the
+    cell's box moved and clipped (R21).
   - `scene_tree`: the `grid` kind and its `GridProps` (`container`, rows,
-    columns, enabled, bar); `set-grid`; `set-cells` kept with the pending
-    tree and applied at commit as one group per grid into the grid's
-    `GridCells`, which `SceneTrees` alone owns; the group's answer.
-  - `interaction`: a grid is a control and a scroll target; a press on it
-    focuses it and goes to `GridEditor`; a focused grid's keys (R34) and
+    columns, enabled, bar); `set-grid`, a shrink as Approach says;
+    `set-cells` checked on receipt (Approach), kept in the grid's
+    `GridGroup` and applied at commit as one group per grid into the
+    grid's `GridCells`; `SceneTrees` alone owns both, making them with its
+    own `RopeAllocator` when it creates the grid node, the pending and
+    committed copies of the node sharing them, and changes the table only
+    at the commit; `select-cell`, `open-edit` and `end-edit` checked on receipt
+    and kept in order, each, as each `set-cells`, one pending change; the
+    group's answer.
+  - `interaction`: a grid is a control and a scroll target, both ways; a
+    press on it goes to `GridEditor`, the focus moving only as its
+    `GridEffects` say, so one that changes nothing while editing leaves
+    it in the edit's field; a focused grid's keys (R34) and
     the open edit's fields' R20 keys go to it, never as `key`, traversal or
     `submitted`; a press on the bar with no edit open is `BarPressed`; the
-    arrow over a grid; the hidden edit field takes no press.
+    arrow over a grid; the hidden edit field takes no press, and no focus
+    by traversal while no edit is open in it.
   - `focus`: a window's first focus is its first grid (R34).
   - `layout`, `frame`, `scene_draw`: a grid's box as a box's; its cells
-    from `GridView::Shown`; the edit field at `EditFieldBox`.
+    from `GridView::Shown`; the open edit's field at `EditFieldBox`,
+    whatever its layout box (Approach).
   - `window_scene`: owns each grid's `GridEditor` and `GridView`, applies
     `GridEffects`, drops them with the node; `TakeGridEvents()`.
   - `app_outbox`: grid events kept in the one queue in order, coalesced and
-    bounded (Approach), `HasGridRoom()`; the newest
+    bounded (Approach), `GridRoom()`, the count it can still keep; the newest
     `cells-set` or `cells-refused` of each grid.
   - `app_role`, `worker`: the new messages to and from the trees.
 - **Entry points:** as now: each header in `<W>/core/`, by `core/<name>.h`.
@@ -300,15 +349,23 @@ Unattended decisions, each with what wasn't chosen:
     the last group; the outstanding group's cells;
     `Set(cell, text, kind) -> std::expected<void, Error>`, every call
     marking its cell changed, an equal text and kind included (R19's
-    drawn commit text is dropped only by a set);
-    `TakeGroup(memory) -> std::optional<CellGroup>`, at most 256 cells a
-    set, texts over 8,192 bytes sealed through `TextMemory`;
+    drawn commit text is dropped only by a set), `kNoMemory` changing
+    nothing, `kTextInvalid` for text that isn't UTF-8;
+    `TakeGroup() -> std::expected<std::optional<CellGroup>, Error>`, a
+    set ending at 256 cells or 8,192 bytes of text, none when nothing
+    changed, `kNoMemory` sending nothing and keeping the cells changed, so
+    the next group carries them, `dispatch` then calling the grid's
+    `OnRefused(kNoMemory)` as for `cells-refused` (spec R33, R49);
     `Answered(refused)`, a refusal marking the group's cells changed again,
     so the next group carries them as the app last set them (R33, R49);
-    `Replay()`, every cell as one group (R33's new session).
+    `Replay()`, marking every cell changed by a flag, allocating nothing,
+    so the next group carries them all (R33's new session).
   - `core/node_state`, `core/dispatch`: a grid's last serial seen, its
-    selection and its window's grid count; `grid-event`, `cells-set` and
-    `cells-refused` to the grid's handlers, in order.
+    selection as last heard and its window's grid count, counted where
+    `CheckJoinLimits` counts a join's other limits; `grid-event`,
+    `cells-set` and `cells-refused` to the grid's handlers, in order, an
+    event whose cell is outside the grid's size dropped after its serial
+    is recorded as seen.
   - `core/looks`: the `Grid` default look; the role `grid`.
 - **Entry points:** as now, and `grid.h`.
 
@@ -331,11 +388,14 @@ Unattended decisions, each with what wasn't chosen:
     (`DocumentApp(application, ports, DocumentContent &, AppTexts)`, where
     `AppTexts` holds the alert title, Not text's text, the untitled name
     and the extension a dot-less saved name gains, none for Text Editor;
-    `Edited(doc, bool)`, `Focused(doc)`, `FocusedDocument() ->
-    std::optional<DocId>` (read from `DocumentState`), `CloseAsked(doc)`,
-    `Gone(doc)`, `Refused(doc)`, `Settled(doc, bool)`, `Start(opening)`,
-    which adds the File menu, the app adding its own after it);
-    `content.h` (`DocumentContent`: `Take(FileBytes) ->
+    a `DocumentEvents`; `FocusedDocument() -> std::optional<DocId>` (read
+    from `DocumentState`), `Start(opening)`, which adds the File menu, the
+    app adding its own after it);
+    `content.h` (`DocumentEvents`: `Edited(doc, bool)`, `Focused(doc)`,
+    `CloseAsked(doc)`, `Gone(doc)`, `Refused(doc)`, `Settled(doc, bool)`,
+    given to the content by `Attach(DocumentEvents &)` as `DocumentApp`
+    is made, the content's one way back;
+    `DocumentContent`: `Take(FileBytes) ->
     std::expected<void, Refusal>`, staging one read, which `DocumentApp`
     hands on by `Show(DocId, title) -> Shown` when `ReadDone` gives
     `kShowDocument`, else frees by `Drop()`; `Raise`, `Close`, `Retitle`,
@@ -343,7 +403,19 @@ Unattended decisions, each with what wasn't chosen:
     itself by `DocumentApp` through `DocumentFiles::Save`), `Settle(DocId)`,
     answered by `Settled` (Approach)); `system.h`
     (`SystemPorts()`: the files, Files' folders, the home folder and
-    Files' icons folder, for `main.cc`).
+    Files' icons folder, for `main.cc`); `export.h`
+    (`SOLIBRE_DOCUMENTS_EXPORT`, as the toolkit's `export.h`). Every
+    public class with out-of-line members and every public free function
+    carries `SOLIBRE_DOCUMENTS_EXPORT` (`DocumentApp`, `DocumentState`,
+    `SystemPorts`, `IsText`), the library being built hidden; the ports
+    (`DocumentContent`, `DocumentEvents`, `DocumentFiles`, Files'
+    `FolderSource`) are abstract with inline members only, so an app
+    implements them with nothing exported. No other public header:
+    `AppTexts` is in `document_app.h`, and helpers
+    the library's windows share, such as card and button rows, are its
+    private views. `document_app.h`'s ports name Files'
+    `files::FolderSource` from `browse/core/files_ports.h`, the one
+    header outside the library a public one names (Boundary rules).
   - `core/` (pure, moved from `<TE>/core/`): `document_state`, `titles`,
     `save_name` (with `AppTexts`' names), `text_check`.
   - `sys/` (moved): `document_files` (`SysDocumentFiles`), `descriptor.h`,
@@ -390,28 +462,43 @@ Unattended decisions, each with what wasn't chosen:
     `Clear`, `LoadAll(records)` with R11, `Input`, `ValueAt`, `ShownAt
     -> {text, ShownKind}` (R14: line breaks as spaces, cut to 256 bytes
     on a character boundary; `ShownKind` the core's `kStart`, `kEnd`,
-    `kNumber`)); `sheet_undo` (`SheetUndo`, 100 steps); `saved`
+    `kNumber`; built in a fixed buffer, allocating nothing), its range
+    cells count (R3)); `sheet_undo` (`SheetUndo`, 100 steps); `saved`
     (edited by a count of cells differing from the inputs last read or
-    saved, R27); `csv` (`ReadCsv(bytes, memory) -> std::expected<Records,
+    saved, R27, keeping the earlier input only of cells changed since,
+    `LoadAll` moving the read texts in, not copying them); `csv` (`ReadCsv(bytes, memory) -> std::expected<Records,
     CsvFailure>`, `CsvFailure` `kTooBig` or `kNoMemory`, R28, R29;
     `WriteCsv(sheet, sink)`, R30); `edit_flow`
     (`EditFlow`: the app's view of the grid from its events, the pending
     edit's start, whether an edit is open or asked to open; what each
     event asks: an `OpenEdit` with the input, line breaks as spaces (R21),
-    the committed text, R49's reopen; a settle's answer, Approach);
+    the committed text, R49's reopen; a settle's answer, Approach), acting
+    on each event's own cell, never on `Selected()`;
     `document_sheet` (`DocumentSheet`:
-    a `Sheet`, its `SheetUndo` and `Saved`, each change giving the cells
-    to set and edited).
+    a `Sheet`, its `SheetUndo` and `Saved`, each change giving the
+    addresses to set and edited, its own baseline from `Load` and
+    `MarkSaved`); `sheet_session` (`SheetSession`, one per document, the
+    app's session layer: owns its `DocumentSheet` and `EditFlow`,
+    takes the grid's events, Undo, Redo, Settle and a later turn's post,
+    and gives plain grid operations: set cells, select, open edit, end
+    edit, refresh the address box and bar, settled, post; it keeps the
+    cells whose `SetCell` gave `kNoMemory` and gives them again with its
+    next sets (R49), and answers every settle and edit it asks for on
+    every failure path).
   - Views: `sheet_window` (Document window: the address label, the bar,
-    the `Box`, the `Grid` and the edit field, wired to `EditFlow` and
-    `DocumentSheet`, mapping `ShownKind` to `CellKind`; R49 through
-    `Application::Post`); `edit_menu` (Edit menu, R23, over
-    `DocumentApp::FocusedDocument()`); `sheet_content` (`SheetContent`,
+    the `Box`, the `Grid` and the edit field, a thin adapter mapping the
+    `Grid`'s events to `SheetSession` and its operations to `Grid` calls,
+    `ShownKind` to `CellKind`, each `SetCell`'s result back to it, and
+    keeping the edit field and the bar in step (R21)); `edit_menu` (Edit
+    menu, R23, over `DocumentApp::FocusedDocument()`, Undo and Redo
+    enabled only while its session has no edit open or pending);
+    `sheet_content` (`SheetContent`,
     its `DocumentContent`: `Take` by `IsText` then `ReadCsv`, mapping
     `CsvFailure` to `Refusal`, `Show` loading and evaluating before the
     window's first transaction, `Chunks` by `WriteCsv`, `Settle` by
-    `EditFlow` and `EndEdit`); `run_spreadsheet` (`RunSpreadsheet(application, ports,
-    say) -> int`, Messages' lines); `main.cc`.
+    `SheetSession`); `run_spreadsheet` (`RunSpreadsheet(application, ports,
+    memory, say) -> int`, Messages' lines, `memory` the `SheetMemory`
+    every sheet uses); `main.cc`, holding the heap's `SheetMemory`.
 - **Entry points:** `main.cc`; tests use `core/*.h`, the view headers and
   `run_spreadsheet.h`.
 
@@ -425,14 +512,26 @@ Unattended decisions, each with what wasn't chosen:
 
 - **Job:** R36, R37.
 - **Interface:** `org.solibre.documents` built as the toolkit is: its
-  objects and Files' `browse/` sources compiled PIC into
-  `libsolibre-documents.so.0` by `documents.map`, its stamp on its sources'
+  objects and Files' `browse/` sources compiled PIC and hidden into
+  `libsolibre-documents.so.0` by `documents.map`, `browse/` by the
+  library's own rule into its work folder, with Files' `browse/` flags
+  (`-DSOLIBRE_BUILT_IN_USER` among them) from one variable,
+  `FILES_BROWSE_CXXFLAGS`, that Files' own rule uses too, so they reach
+  only `browse/` and never drift; its stamp on its sources'
   and the toolkit library's digests; Text Editor and Spreadsheet linked to
   both libraries' bundle folders, their stamps on both digests; Text
-  Editor links no `browse/` objects; the icon rule; `STAGE_EDITION` stages
+  Editor links no `browse/` objects; the links go through
+  `library_ldflags`, so the visibility check sees them (ADR 0016); the
+  first entry that builds the library proves the shared object and its
+  export list with a test, linked to the `.so`, that implements its
+  public ports, `files::FolderSource` included, from outside it,
+  compiled with an app's flags (default visibility, the public headers
+  and `browse/core/files_ports.h` alone) and linked by the gate's build,
+  not a one-off target; the
+  icon rule; `STAGE_EDITION` stages
   Edition layout; test kinds `documents-core`, `documents-sys`,
-  `documents-render`, `spreadsheet-core`, `spreadsheet-render`, the moved
-  tests out of `text-editor-*`; `update-references` runs the new render
+  `documents-render`, `spreadsheet-core`, `spreadsheet-render`,
+  `spreadsheet-grid-loop`, the moved tests out of `text-editor-*`; `update-references` runs the new render
   kinds and writes `sheet-boxes.txt` (the cells and bar the smoke test
   clicks).
 
@@ -458,12 +557,15 @@ Unattended decisions, each with what wasn't chosen:
 
 ## Boundary types
 
-- **App to worker:** `set-cells` becomes a group in `scene_tree`, its memfd
-  mapped by `WorkerOutput::MapAreaText` in `sys/output.cc` and checked
-  with `IsText`, then copied into `GridCells` at commit; `GridEvent`s leave through `AppOutbox` as
-  `grid-event`.
+- **App to worker:** `set-cells` becomes the grid's `GridGroup` in
+  `scene_tree`, checked on receipt (Approach), its texts taken into
+  `GridCells` at commit; the grid
+  calls are checked on receipt too, since a call applied at commit can no
+  longer be refused as a protocol error; `GridEvent`s leave through
+  `AppOutbox` as `grid-event`.
 - **Worker to toolkit:** `grid-event` becomes `Cell`, `GridCommit` and
-  texts in `core/dispatch`; apps see no protocol type.
+  texts in `core/dispatch`, which drops one whose cell is outside the
+  grid's size; apps see no protocol type.
 - **Sheet to grid:** a cell's `Value` becomes `{shown text, ShownKind}` in
   `Sheet::ShownAt`, a number as its shortest digits; `sheet_window` maps
   `ShownKind` to `CellKind`; the worker turns those into drawn text in
@@ -481,32 +583,39 @@ Unattended decisions, each with what wasn't chosen:
 - **Typing on a cell** (R19, R24, R34): `key` → `Interaction` →
   `GridEditor::Key` (pending text, drawn) → `grid-event` `pending` →
   `AppOutbox` → `Dispatch` → `Grid::OnPending` → `EditFlow` →
-  `OpenEdit(edit field, "")` → `open-edit` → `GridEditor::OpenEdit` (the
+  `OpenEdit(the event's cell, edit field, "")` → `open-edit` → `GridEditor::OpenEdit` (the
   field holds the pending text, focused) → `opened`.
 - **Committing** (R10, R19, R20): Enter → `GridEditor::EditKey` (commit
   with the field's text, move, grid focused, commit text drawn) →
-  `committed`, then `selected` → `OnCommit` → `EditFlow` (the text, after
+  `committed`, then `selected` → `OnCommit` → `SheetSession`'s `EditFlow` (the event's cell; the text, after
   the input if `after_input`, cut at 1,024 bytes on a character
   boundary) → `DocumentSheet` → `Sheet::Commit` (staged
   recalculation, swapped in) → `SetCell` for each changed cell, the
   committed one always → `GridCopy` → one group of `set-cells` →
   `GridCells` at commit → `cells-set`; the commit text dropped.
 - **A commit Spreadsheet can't hold** (R49): `Sheet::Commit` gives
-  `NoMemory` → `SetCell` of the cell's shown text → `Application::Post` →
-  after the turn's events, `EditFlow` decides: `Select` and `OpenEdit`
-  with the commit's text, or nothing.
+  `NoMemory` → `SheetSession` gives a set of the cell's shown text and a
+  post → `sheet_window` carries them out (`SetCell`, `Application::Post`)
+  → after the turn's events, the post back to `SheetSession`, whose
+  `EditFlow` decides: `Select` and `OpenEdit` with the commit's text, or
+  nothing. A `SetCell` giving `kNoMemory` → `sheet_window` tells
+  `SheetSession` → it keeps the cell and gives it again with its next
+  sets.
 - **Opening** (R11, R26, R28, R29, R31): Files → `open-document` →
   `FormatOf` → `Opener(csv)` → `open` → `DocumentApp` → `DocumentFiles::Read`
   → `SheetContent::Take` (`IsText`, `ReadCsv`, staged) →
   `DocumentState::ReadDone` → `Show(DocId, title)` on `kShowDocument`,
   else `Drop()` → `Sheet::LoadAll` (every cell evaluated) → the window and every
   cell's `SetCell` in its first transaction → `cells-set`, or
-  `cells-refused` → `Refused` → No memory.
+  `cells-refused` or a `TakeGroup` giving `kNoMemory` → `OnRefused` →
+  `Refused` → No memory, the window closed; after the first
+  transaction's answer, `sheet_window` ignores `OnRefused`, the toolkit
+  resending (R49).
 - **Saving** (R27, R30, R32): Super+S → `DocumentState` → `kSettle` →
   `SheetContent::Settle` (`EndEdit`, the commit) → `Settled(doc, true)` →
   `kWrite` → `SheetContent::Chunks` (`WriteCsv`) → `DocumentFiles::Save`
   → `Saved` reset; `Settled(doc, false)` drops the Save.
-- **Undo** (R23): Super+Z → `edit_menu` → `DocumentSheet` (`SheetUndo`)
+- **Undo** (R23): Super+Z → `edit_menu` → `SheetSession` → `DocumentSheet` (`SheetUndo`)
   → `Sheet::Commit` of the earlier input → `Select` (ignored if the user
   moved since) → `SetCell`s.
 - **Scrolling** (R13, R17, R21, R24): `scroll` → `GridView`'s `Scroller`s
@@ -522,22 +631,30 @@ Unattended decisions, each with what wasn't chosen:
 - **Toolkit:** the thread of `Run` owns each `GridCopy`, held by its
   `Grid`'s node state.
 - **Spreadsheet:** single-threaded; `DocumentApp` owns `DocumentState`;
-  each `SheetContent` document owns its `DocumentSheet` and `EditFlow`;
+  each `SheetContent` document owns its `SheetSession`;
   reads and saves run on the loop's thread while the worker goes on
   editing (R24).
 
 ## Errors
 
-- **Worker:** a broken `grid` rule, a bar or edit field that isn't a field
-  of the window, a cell outside the grid or a bad `texts-memfd` is a
-  protocol error; a group it can't hold is `cells-refused`.
+- **Worker:** a broken `grid` rule, a second grid in a window, a grid
+  message whose `node` isn't a grid, a bar or edit field that isn't a
+  field of the window, a cell outside the grid, a cell's text that isn't
+  UTF-8 or a `number` cell's that isn't a finite number in Number syntax
+  is a protocol error, found on receipt; `number_fit` reads the exponent
+  bounded, never by `std::stoi`; a group it can't keep on receipt or hold
+  at the commit is `cells-refused`, no allocation of a group aborting the
+  worker.
 - **Core:** `invalid opens`; no opener is its Messages line, as now.
 - **Toolkit:** `Error` values (`kOutOfRange`, `kTooLong`, `kTextInvalid`,
-  `kNoMemory`, `kLimit`); `cells-refused` is `OnRefused(kNoMemory)`.
+  `kNoMemory`, `kLimit`); `cells-refused` is `OnRefused(kNoMemory)`; a
+  `TakeGroup` giving `kNoMemory` sends nothing and is
+  `OnRefused(kNoMemory)` too, its cells going with the next group.
 - **Documents library:** `ReadFailure`, `Refusal` and `errno` become its
   alerts in `DocumentState`.
-- **Spreadsheet:** `ParseFailure` is `#ERROR!`; `NoMemory` from the sheet
-  is R49's path, or No memory on opening; `run_spreadsheet` prints
+- **Spreadsheet:** `ParseFailure` and a formula past the range cells are
+  `#ERROR!`; `NoMemory` from the sheet is R49's path, or No memory on
+  opening; `SetCell`'s `kNoMemory` is kept for the next sets (R49); `run_spreadsheet` prints
   Messages' lines.
 
 ## Dependencies
@@ -552,29 +669,50 @@ Guides: the brief's; KDL, SVG, PAM and CSV have none (Q6).
   - `worker-core`: `GridCells` (whole groups, every failing allocation
     changing nothing), `number_fit` (R15's acceptance with a fake
     measure), `GridEditor` (R16, R19, R20, R22, R34: every key, press and
-    count, the serial rules of `Select` and `OpenEdit`, no `room`),
+    count, the serial rules of `Select` and `OpenEdit`, `room` 0, and 1
+    against a two-event move taking no effect),
     `GridView` (R13, R17, R21 against fake clocks), `interaction` and
     `focus` (first focus, R20's keys taken from fields), `app_outbox`
     (order, coalescing, the bound, answers), `scene_tree` (groups at
-    commit, refused).
+    commit, refused; every allocation failing in turn on receipt and at
+    the commit, each answered `cells-refused` with nothing changed; a
+    shrink of a full table; a set, a shrink past it and a growth in one
+    transaction leaving no cell past the shrink), `GridEditor`'s
+    `OpenEdit` ignored on another cell.
   - `worker-render`: `grid` (Reference cases).
   - `display-core`: `manifest` (`opens` lists), `FormatOf`, `app_model`,
     `app_sessions` (R31).
   - `toolkit-core`, `toolkit-api`: `GridCopy` and `Grid` against a fake
     worker (R33's errors, one group outstanding, an equal `SetCell` sent,
-    a refusal's cells sent again with the next group, replay on a new session, `kLimit`, `CellBox`).
+    a refusal's cells sent again with the next group, replay on a new session, `kLimit`, each
+    event's cell and one outside the grid dropped, its serial still
+    seen, every failing
+    allocation in `Set` and `TakeGroup`, a failed take's cells in the
+    next group, `Replay` then a take).
   - `documents-core`, `documents-sys`, `documents-render`: the moved
     tests, `DocumentState` with `Refusal`, `kTooBig` and `kSettle`
     (Save, Save As, Close and a quit's walk waiting, going on and
-    dropped), `DocumentApp` with a fake `DocumentContent` (`Show` or
-    `Drop` after each `Take`, `Chunks` saved).
-  - `text-editor-core`, `text-editor-render`: R43 over `DocumentApp`.
+    dropped, a quit held during a wait), `DocumentApp` with a fake
+    `DocumentContent` in `<DL>/tests/render` (`Show` or `Drop` after each
+    `Take`, `Chunks` saved, settles answered either way).
+  - `text-editor-core`, `text-editor-render`: R43 over `DocumentApp`,
+    Text Editor's own wiring alone.
   - `spreadsheet-core`: every Value rule, error and grammar row (R2 to
-    R9), R10's acceptance order, R12's 26,000 chain, cycles, CSV (R28 to
-    R30, read after write byte for byte), `EditFlow` (R19, R49),
-    `SheetUndo`, `Saved`, each against a failing `SheetMemory`;
+    R9), the range cells limit (R3, an unchanged commit checked again),
+    R10's acceptance order, R12's 26,000
+    chain, cycles, CSV (R28 to R30, read after write byte for byte),
+    `ShownAt` and `NumberDigits`, `EditFlow` and `SheetSession` (R18 to
+    R23, R27, R49: events on cells other than the selection, an ignored
+    `Select` then a commit, a failed `SetCell` given again, every settle
+    answered), `SheetUndo`, `Saved`, each against a failing `SheetMemory`;
     `spreadsheet-render`: `sheet window`, the run's lines, R26 and R27
     over fakes of the toolkit's worker and `DocumentFiles`.
+  - `spreadsheet-grid-loop`: `GridEditor` and `SheetSession` run against
+    each other through the test's own queue of grid events, with a
+    `room` it sets, never `AppOutbox`, the app stopped or busy (R19's and
+    R20's acceptance lines, R24, R49, a commit it can't hold then typing
+    on the next cell before the post), the one test naming both
+    components' internals (Boundary rules).
   - `desktop-render`: `desktop scale 2`.
   - bats: `edition_image.bats` (R36, links), `make_noop_build.bats` and
     `component_rebuilds.bats` (R37), `check_lines.bats` for the new rules.
@@ -587,7 +725,7 @@ Guides: the brief's; KDL, SVG, PAM and CSV have none (Q6).
 | --- | --- |
 | R1 | Documents |
 | R2 | Spreadsheet (`sheet`, `number_syntax`) |
-| R3 | Spreadsheet (`formula_parser`) |
+| R3 | Spreadsheet (`formula_parser`, `sheet`) |
 | R4 | Spreadsheet (`formula_parser`, `address`) |
 | R5 | Spreadsheet (`evaluator`, `value`) |
 | R6 | Spreadsheet (`evaluator`) |
@@ -602,16 +740,16 @@ Guides: the brief's; KDL, SVG, PAM and CSV have none (Q6).
 | R15 | Scene worker core (`number_fit`), Spreadsheet (`number_syntax`) |
 | R16 | Scene worker core (`grid_editor`, `interaction`), Drawing and themes |
 | R17 | Scene worker core (`grid_view`) |
-| R18 | Spreadsheet (`sheet_window`) |
-| R19 | Scene worker core (`grid_editor`, `app_outbox`), Toolkit, Spreadsheet (`edit_flow`) |
-| R20 | Scene worker core (`grid_editor`, `interaction`), Spreadsheet (`edit_flow`, `document_sheet`) |
-| R21 | Scene worker core (`grid_view`, `interaction`), Spreadsheet (`sheet_window`, `edit_flow`) |
-| R22 | Scene worker core (`grid_editor`), Spreadsheet (`document_sheet`) |
-| R23 | Spreadsheet (`sheet_undo`, `edit_menu`, `document_sheet`), Scene worker core (`grid_editor`) |
+| R18 | Spreadsheet (`sheet_session`, `sheet_window`) |
+| R19 | Scene worker core (`grid_editor`, `app_outbox`), Toolkit, Spreadsheet (`edit_flow`, `sheet_session`) |
+| R20 | Scene worker core (`grid_editor`, `interaction`), Spreadsheet (`edit_flow`, `sheet_session`, `document_sheet`) |
+| R21 | Scene worker core (`grid_view`, `interaction`, `frame`), Spreadsheet (`sheet_window`, `edit_flow`) |
+| R22 | Scene worker core (`grid_editor`), Spreadsheet (`sheet_session`, `document_sheet`) |
+| R23 | Spreadsheet (`sheet_undo`, `edit_menu`, `sheet_session`, `document_sheet`), Scene worker core (`grid_editor`) |
 | R24 | Scene worker core (`grid_editor`, `grid_view`, `app_outbox`) |
 | R25 | Spreadsheet, Bundle files and icons, Build |
 | R26 | Documents library, Spreadsheet (`sheet_content`, `csv`) |
-| R27 | Documents library (`document_state`), Spreadsheet (`saved`, `sheet_content`, `edit_flow`) |
+| R27 | Documents library (`document_state`), Spreadsheet (`saved`, `sheet_content`, `sheet_session`, `edit_flow`) |
 | R28 | Spreadsheet (`csv`) |
 | R29 | Spreadsheet (`csv`), Documents library (`kTooBig`) |
 | R30 | Spreadsheet (`csv`) |
@@ -633,7 +771,7 @@ Guides: the brief's; KDL, SVG, PAM and CSV have none (Q6).
 | R46 | Gates and tests, Build |
 | R47 | Smoke test |
 | R48 | Documents library, Text Editor |
-| R49 | Spreadsheet (`sheet`, `edit_flow`, `sheet_window`), Toolkit (`grid_copy`: the resend, `dispatch`) |
+| R49 | Spreadsheet (`sheet`, `edit_flow`, `sheet_session`), Toolkit (`grid_copy`: the resend, `dispatch`) |
 | Q1 | Gates and tests |
 | Q2 | Gates and tests |
 | Q3 | Gates and tests (`sheet-speed`) |
@@ -665,7 +803,15 @@ and seen to fail on a planted breach, before the code it covers.
   outside its tests. `<DL>/core/` names standard
   headers and its own; `<DL>/sys/` also system headers and
   `<solibre/paths.h>`; its views also the toolkit's public headers and
-  Files' `browse/` entry headers. `cxx-system-include` allows `<DL>/sys/`.
+  Files' `browse/` entry headers; its ports-from-outside test only
+  `<solibre/documents/…>` and `browse/core/files_ports.h`.
+  `cxx-system-include` allows `<DL>/sys/`.
+  One named exemption: `<SP>/tests/grid-loop/` (kind
+  `spreadsheet-grid-loop`) also names `<W>`'s `core/grid_editor.h` and
+  `scene/grid_geometry.h`, and no other display header; no other `<SP>`
+  file names a display header. The exemption goes once the toolkit's fake
+  worker runs `GridEditor` itself, the loop test then moving to
+  `spreadsheet-render` over that fake.
 - **Each program speaks only its interfaces** (`program-protocol`):
   Spreadsheet and `<DL>` name no `protocol/` header.
 - **No Wayland or X11** (`no-foreign-display`): also over `<SP>` and
@@ -675,8 +821,10 @@ and seen to fail on a planted breach, before the code it covers.
 - **Links** (audit, `edition_image.bats`, `check-bundles.sh`): `spreadsheet`
   `NEEDED` only `libc.so`, `libc++.so.1`, the toolkit and
   `libsolibre-documents.so.0`; `text-editor` the same; the documents
-  library only `libc.so`, `libc++.so.1` and the toolkit, and only its
-  manifest's linkers link it; `display-core` and the helpers gain none.
+  library only `libc.so`, `libc++.so.1` and the toolkit, its dynamic
+  symbols `solibre::documents` alone, checked where the toolkit's exports
+  are, and only its manifest's linkers link it; `display-core` and the
+  helpers gain none.
 - **The helpers stay small** (Q5): `helper sizes` at 2,000, unchanged.
 - **No path literal:** the opengrep rule covers `<SP>` and `<DL>`.
 - Outside each component, code and the component's tests use only its
@@ -687,3 +835,32 @@ and seen to fail on a planted breach, before the code it covers.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-14 | Scene worker core, Flows | `GridView` draws an `after_input` commit as the shown text then its text; `EditFlow` cuts an `after_input` commit's text at 1,024 bytes | spec-reviewer 2 (spec-6): spec R19 now says both |
+| 2026-12-14 | Scene worker core, Flows | `room` in `GridEditor`'s calls is the number of grid events the outbox can keep, not a bool: a move that ends a pending edit adds two (commit, selection) and takes no effect with one | spike: a bool can't tell a one-event key from a two-event one |
+| 2026-12-14 | Scene worker core | `GridEditor::OpenEdit` opens in the formula bar when the pending edit was pressed there after the app asked for the edit field, whatever `field` it asked for | spike: the app's `OpenEdit` for typed text can be sent before it sees the bar press; its serial rules don't ignore it, so the bar press would be lost |
+| 2026-12-14 | Spreadsheet | The evaluator is postfix over a stack of at most 600 values; a formula needing more is `#ERROR!`; `IF` is a jump pair, so only the branch taken is evaluated | spike: no recursion per operator or per cell, as R12 needs |
+| 2026-12-14 | Spreadsheet | `SheetUndo` and `DocumentSheet` build a step aside (`Prepare`) before the sheet changes, then add it without failing; `Saved` keeps the file's inputs per cell | spike: R49 leaves undo steps and edited as they were |
+| 2026-12-14 | Approach, Schemas, Scene worker core, Toolkit, Boundary types, Errors | `set-cells` carries its texts inline only (no `texts-memfd`); the toolkit ends a set at 256 cells or 8,192 bytes of text; the group is applied in place to the grid's one `GridCells`, never a copy of the grid's cells | spike: avoids a second memfd path; performance-reviewer 1, resource-leak-reviewer 7 (spike-1): the spike's copy-on-write map copied the whole grid per set |
+| 2026-12-14 | Scene worker core | The open edit goes into the `field` node the app names: the frame moves and clips that node itself (before its text is laid out), so a field outside the cell area has an empty `visible` and takes no press | spike: proven by `test_window_scene_grid` |
+| 2026-12-14 | Approach, Documents library, Toolkit | The spike's deviations go back to the design as lessons: `kSettle` stays in `DocumentState` (not `DocumentApp`'s `AfterSettling`), `GridCopy` stays fallible through `RopeAllocator` with `kNoMemory`, a window's grid count stays in the join counts (not a recount in `CheckJoin`), `FoundApp` keeps a `DocumentFormats` set (not a bool per format), and the documents library is a shared object (R36) | architecture-reviewer 2, 3, 12, 13, resource-leak-reviewer 2 (spike-1): one owner of each state, and R49 holding across components |
+| 2026-12-14 | Approach (Commit first), Testing | While an action waits on a settle, a Save, Save As or Close of that document is ignored and a Quit is held until the wait ends; every action `EditFlow` asks is answered on every failure path | architecture-reviewer 2, resource-leak-reviewer 3 (spike-1): a quit asked during a wait was lost, and a wait could outlive a failed allocation |
+| 2026-12-14 | Approach, Spreadsheet, Flows, State, Testing, Traceability | `SheetSession`, a pure core piece in `core/`, owns a document's `DocumentSheet` and `EditFlow` and gives plain grid operations; `sheet_window` is a thin adapter; the heap's `SheetMemory` comes from `main.cc` through `RunSpreadsheet` | architecture-reviewer 1, 9 (spike-1): the window held the session's work, untestable without a display, and the memory a singleton |
+| 2026-12-14 | Build, Testing, Boundary rules | `spreadsheet-grid-loop` runs `GridEditor` against `SheetSession`, the one named exemption from `app-include` | architecture-reviewer 5 (spike-1): the loop test reached the worker's internals from Spreadsheet's core tests |
+| 2026-12-14 | Documents library, Build | `DocumentContent` tells `DocumentApp` back only through `DocumentEvents`; no public header beyond those listed; `files_ports.h` the named exception; the first build entry proves the shared object and its exports from outside | architecture-reviewer 6, 7, 8 (spike-1) |
+| 2026-12-14 | Approach, Scene worker core, Toolkit, Errors | Each grid event names its cell and the app acts on it; the toolkit drops an event outside the grid's size | bug-reviewer 1, security-reviewer 6 (spike-1); spec Toolkit API |
+| 2026-12-14 | Approach, Scene rules, Scene worker core, Boundary types, Errors | The worker checks every grid message on receipt: number cells finite in Number syntax, each cell's text UTF-8, `bar` and `field` fields of the window, one grid per window, `node` a grid; each grid call is one pending change; `number_fit` never uses `std::stoi` | bug-reviewer 2, 9, security-reviewer 1, 2, 4 (spike-1): one app's cell could abort the worker |
+| 2026-12-14 | Approach, Spreadsheet | `ShownAt` builds in a fixed buffer, allocating nothing; `Saved` keeps only changed cells' earlier inputs, `LoadAll` moving read texts in | resource-leak-reviewer 1, 5 (spike-1) |
+| 2026-12-14 | Approach, Spreadsheet, Errors | `Sheet` counts its range cells (spec R3); `SheetSession` gives a `SetCell` that failed again with its next sets (spec R49); `edit_menu` enables Undo and Redo only with no edit open or pending | spec R3, R49 and R23 (spike-1 review) |
+| 2026-12-14 | Display core | `document_format.h` `FormatOf(path)`, `AppModel::Opener(format)` | spike: R31 routing, tested |
+| 2026-12-14 | Scene worker core, Testing | The body now matches the `room` row: `room` a count, `app_outbox` gives `GridRoom()` (not `HasGridRoom()`), more events than `room` take no effect, tested with one left against a two-event move | architecture-reviewer 1 (design-4) |
+| 2026-12-14 | Approach | The parser recurses through brackets and calls; the evaluator runs the postfix form over a bounded stack, as the evaluator row says | architecture-reviewer 2 (design-4) |
+| 2026-12-14 | Toolkit, Errors, Testing | `TakeGroup` gives `std::expected`, `kNoMemory` keeping its cells for the next group (spec R49); `Replay` marks every cell changed by a flag, allocating nothing | architecture-reviewer 3 (design-4) |
+| 2026-12-14 | Flows | R49's flow goes through `SheetSession`, with the `kNoMemory` resend | architecture-reviewer 4 (design-4) |
+| 2026-12-14 | Testing, Boundary rules | The grid-loop test uses its own event queue, never `AppOutbox`; the exemption names its two headers alone and how it ends | architecture-reviewer 5 (design-4) |
+| 2026-12-14 | Approach, Scene worker core | A formula past the range cells references no cell (spec R3); the hidden edit field takes no traversal focus (spec Tree rules) | spec-reviewer 1, project-docs-reviewer 1 (spec-8) |
+| 2026-12-14 | Kind of software, Spreadsheet, Change log | "application" outside the `Application` class replaced | project-docs-reviewer 2 (spec-8): the glossary keeps the word to the class |
+| 2026-12-14 | Toolkit, Flows, Errors | A `TakeGroup` giving `kNoMemory` calls `OnRefused(kNoMemory)`; on a window's first transaction it is No memory, after it `sheet_window` ignores `OnRefused` | spec R26, R33, R49 (spec-reviewer 1, spec-9) |
+| 2026-12-14 | Approach, Scene worker core, Boundary types, Errors, Testing | A transaction's pending cell sets are kept in a `GridGroup` through the grid's `RopeAllocator` as they arrive, a failure marking the group refused; `GridCells::Apply` takes its texts, allocating only the table's growth; `SceneTrees` makes each grid's `GridCells` and `GridGroup` with its own allocator when it creates the node (no late `UseAllocator`) | spec-reviewer 1, architecture-reviewer 1, 5, bug-reviewer 3 (spike-2), spike Finding C: the spike's `std::vector`/`std::string` group aborted the worker on a failed allocation |
+| 2026-12-14 | Approach, Scene worker core, Testing | A shrinking `set-grid` drops the group's cells past it on receipt; at the commit the table is cut first to the transaction's smallest size, at the table's cost, allocating nothing | architecture-reviewer 6, bug-reviewer 4 (spike-2): the cost claim was wrong for a shrink, and a shrink then growth kept cells past the shrink |
+| 2026-12-14 | Documents library, Build, Boundary rules | `export.h` (`SOLIBRE_DOCUMENTS_EXPORT`) is a public header and every public class with out-of-line members and public free function is marked; `AppTexts` stays in `document_app.h`; `browse/` compiled by the library's own PIC, hidden rule with Files' flags from one `FILES_BROWSE_CXXFLAGS`; the ports-from-outside test built with an app's flags by the gate; the library's exports checked where the toolkit's are | spec-reviewer 2, architecture-reviewer 2, 3, 4 (spike-2), spike Findings A and B: an unmarked `IsText` was hidden and Text Editor failed to link |
+| 2026-12-14 | Approach, Schemas, Scene worker core, Toolkit, Testing | `open-edit` names its cell, ignored when the selection isn't it; `dispatch` records a dropped event's serial as seen | spec R49, Toolkit API (bug-reviewer 1, 5, spike-2) |
+| 2026-12-14 | Approach, Testing | `Sheet::Commit` checks an unchanged commit of a formula past the range cells again | spec R3 (bug-reviewer 2, spec-reviewer 3, spike-2) |
