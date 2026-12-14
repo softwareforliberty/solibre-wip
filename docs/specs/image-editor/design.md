@@ -380,11 +380,13 @@ Unattended decisions, each with what wasn't chosen:
     shift, Canvas &, PixelAllocator &)`, `Motion(pixel, shift)`, `End()`;
     each gives the `PixelRect` to redisplay or `NoMemory`, the drag then
     taken back to its press's pixels (R50); `End` gives the
-    `UndoStep` or none (Approach). Eyedropper gives the picked `Rgb`
+    `UndoStep`, its pixels made, or none (Approach), its `NoMemory`
+    included making those pixels (R50). Eyedropper gives the picked `Rgb`
     instead (R31).
   - `undo_history`: `UndoHistory`: `Push(UndoStep)` (100 steps, 256 MiB,
     oldest dropped, R33), `Undo`, `Redo` (each a rectangle to restore),
-    `MarkSaved`, `Edited()`; `Clear()` for a step that can't be held.
+    `MarkSaved`, `Edited()`; `Clear()` when `Push` can't keep a made step
+    (R33), never for a drag's `NoMemory`.
   - `image_document`: `ImageDocument`, a canvas, its undo history and the
     drag in progress: `Press`, `Motion`, `Release`, `EndDrag` (R22),
     `Undo`, `Redo`, `ClearCanvas` (R34), `Dragging()`, `Edited()`.
@@ -431,16 +433,26 @@ Unattended decisions, each with what wasn't chosen:
     `tool_strip`, `color_bar` (the two `ColorWell`s, the `Palette`, the
     zoom), `document_window`, `new_image_window`, `image_menu` (Edit and
     View; File from `DocumentSession::FileMenu`).
-  - `image_main`: Image Editor's `DocumentKind` (`image_codec` for
-    `Read` and `Write`, its document windows, `EndDrag` through
-    `ImageDocument::EndDrag`, `New` the New Image window, whose Create
-    makes the canvas first and, when it can't, gives `Notice` the No
-    memory for New text with its width and height, else keeps the canvas
-    for the `Show` that `AddUntitled` brings; `Show` of the start's or a
-    `reopen`'s untitled document makes the 800 × 600 canvas; `Quitting`
-    closing the New Image window and the picker as Escape does, the Alerts
-    table's Not PNG, Too large, Damaged and No memory texts), and the
-    `DocumentSession` over it; `run_image_editor`:
+  - `image_main`: `ImageMain`, the owner, holding as separate members
+    `ImageKind`, Image Editor's `DocumentKind`, declared first, then the
+    `DocumentSession` over it, then the New Image window; the start,
+    `image_menu` and Create reach the session through `ImageMain`, never
+    through a `DocumentKind` call, and `ImageKind` holds no pointer to the
+    session, its one way out the open-New-Image function below. `ImageKind`: `image_codec` for `Read` and
+    `Write`, its document windows, `EndDrag` through
+    `ImageDocument::EndDrag`, `New` calling the open-New-Image function
+    `ImageMain` gave it and giving false; `Show` of the start's or a
+    `reopen`'s untitled document makes the 800 × 600 canvas, of a New
+    Image document uses the canvas Create handed it; `Quitting` closing
+    the New Image window and the picker as Escape does; the Alerts table's
+    Not PNG, Too large, Damaged and No memory texts. Create, in
+    `ImageMain`, makes the canvas first and, when it can't, gives the
+    session's `Notice` the No memory for New text with its width and
+    height; else hands the canvas to `ImageKind` and calls `AddUntitled`,
+    which runs the kind's `Show` before it returns; on its return
+    `ImageKind` frees a handed canvas `Show` didn't take. `Notice` is for
+    callers with no document window; document windows use
+    `DocumentEvents::notice`. `run_image_editor`:
     `RunImageEditor(application, files, folders, home, allocator, say)`,
     the run and Messages' lines; `main.cc` gives it the `sys/` parts and
     `MallocPixels`.
@@ -738,3 +750,5 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-14 | Document handling | `document_session.h` names no private header: a pimpl | spike-1 architecture-reviewer 7: the entry header pulled in the state and views |
 | 2026-12-14 | Schemas, Toolkit | `pointer`'s ±1,048,576 bound; `Slider::Make` | spike-1 spec-reviewer 4 and 10: spec's App interface and Toolkit API now say so |
 | 2026-12-14 | Approach (libpng, zlib) | GNU ld, not lld: no `--undefined-version`; `pnglibconf.mak` needs zlib's `CPPFLAGS`; the `.dfa` leaves `READ_INTERLACING` unset; `png_get_IHDR` | spike report: the design's points to confirm |
+| 2026-12-14 | Image Editor core | `Drag::End`'s `NoMemory` covers its step's pixels (R50); `UndoHistory::Clear` only when `Push` can't keep a made step (R33) | spec-5 spec-reviewer 1: R50 and R33's boundary |
+| 2026-12-14 | Image Editor views | `ImageMain` owns `ImageKind` and the session as separate members and reaches the session itself; Create hands its canvas to `ImageKind`, `AddUntitled` runs `Show` before returning, an untaken canvas freed; `Notice` for callers with no document window | design-3 architecture-reviewer 1 and 2: the owner was unnamed, risking the cycle back, and the canvas hand-off's timing was unsaid |

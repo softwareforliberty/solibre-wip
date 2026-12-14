@@ -138,6 +138,11 @@ Effects DocumentState::Refused(DocId doc)
 	return { close, ShowAlert(AlertKind::kNoMemory, name, 0) };
 }
 
+Effects DocumentState::Notice(const std::string &message)
+{
+	return { ShowAlert(AlertKind::kNotice, message, 0) };
+}
+
 void DocumentState::Focused(DocId doc)
 {
 	const auto at = std::ranges::find(recent_, doc);

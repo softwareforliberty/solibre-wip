@@ -33,6 +33,8 @@ std::string MessageOf(AlertKind kind, const std::string &name, int error,
 		return quoted + " already exists. Replace it?";
 	case AlertKind::kSaveChanges:
 		return "Save changes to " + quoted + "?";
+	case AlertKind::kNotice:
+		return name;
 	}
 	return {};
 }
@@ -53,6 +55,7 @@ std::vector<ButtonSpec> ButtonsOf(AlertKind kind)
 	case AlertKind::kUnreadable:
 	case AlertKind::kOpenFailed:
 	case AlertKind::kSaveFailed:
+	case AlertKind::kNotice:
 		break;
 	}
 	return { { "OK", Button::kOk } };

@@ -37,6 +37,8 @@ struct DocumentEvents {
 	std::function<void(bool edited)> edited;
 	/// The worker refused the window's content: no memory for it.
 	std::function<void()> refused;
+	/// The window has `message` to tell, which changes no document.
+	std::function<void(const std::string &message)> notice;
 };
 
 /// How `DocumentKind::Show` ended.
@@ -89,7 +91,8 @@ class DocumentKind {
 	/// The session applies the answer itself, so a kind never calls into the
 	/// session during a command.
 	[[nodiscard]] virtual std::optional<bool> EndDrag(DocId doc) = 0;
-	/// File ▸ New, and `reopen`. True when the session adds an untitled
+	/// File ▸ New only: the start and `reopen` add their untitled document
+	/// without asking. True when the session adds an untitled
 	/// document now; false when the kind shows its own window and calls
 	/// `DocumentSession::AddUntitled` once that is answered.
 	[[nodiscard]] virtual bool New() = 0;
@@ -128,6 +131,10 @@ class DocumentSession {
 	[[nodiscard]] bool Start(bool opening);
 	/// Adds an untitled document: its window is shown by the kind.
 	void AddUntitled();
+	/// Tells `message` in an OK alert that changes no document. Never call it
+	/// from within a `DocumentKind` call: a pointer event or a handler of
+	/// the kind's own windows only.
+	void Notice(const std::string &message);
 	/// Whether `doc`'s content differs from what is saved: its title follows.
 	void SetEdited(DocId doc, bool edited);
 	/// `doc`'s window has the keyboard focus.

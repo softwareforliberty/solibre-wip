@@ -45,6 +45,7 @@ enum class AlertKind : std::uint8_t {
 	kSaveFailed,
 	kReplace,
 	kSaveChanges,
+	kNotice, ///< The kind's own message, which `name` holds; OK only.
 };
 
 /// The buttons of an alert.
@@ -144,6 +145,9 @@ class DocumentState {
 	/// The worker refused the content of `doc`'s window (R10, R22): the window
 	/// closes and No memory shows.
 	[[nodiscard]] Effects Refused(DocId doc);
+
+	/// The kind has `message` to tell: an OK alert that changes no document.
+	[[nodiscard]] Effects Notice(const std::string &message);
 
 	/// `doc`'s window has the keyboard focus. A window that isn't open is
 	/// ignored.

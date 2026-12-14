@@ -75,9 +75,8 @@ class ImageMain final : public documents::DocumentKind {
   std::optional<documents::DocId> focused_;
   // The canvas a read gave, until its document window is made.
   std::optional<Canvas> read_;
-  // The size the next untitled document has.
-  int new_width_ = 800;
-  int new_height_ = 600;
+  // The canvas the New Image window made, until its document window is made.
+  std::optional<Canvas> new_;
   std::unique_ptr<NewImageWindow> new_window_;
   toolkit::MenuItem *undo_ = nullptr;
   toolkit::MenuItem *redo_ = nullptr;

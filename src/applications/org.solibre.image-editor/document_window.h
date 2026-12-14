@@ -38,8 +38,9 @@ class DocumentWindow {
     std::function<void()> on_focused;
     /// The document is edited, or is the saved one again.
     std::function<void(bool edited)> on_edited;
-    /// A drag had no memory.
-    std::function<void()> on_refused;
+    /// A drag had no memory and was taken back: `message` says so, and the
+    /// document is unchanged (R50).
+    std::function<void(const std::string &message)> on_notice;
     /// In the turn after `Close`, when the owner may destroy the window.
     std::function<void()> on_closed;
     /// Undo, Redo or the zoom may have changed.

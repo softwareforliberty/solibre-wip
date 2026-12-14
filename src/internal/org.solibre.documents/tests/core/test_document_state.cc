@@ -282,6 +282,20 @@ void TestARefusedSetClosesItsWindowAndShowsNoMemory()
 	Expect(state.Documents().empty());
 }
 
+void TestANoticeShowsAnAlertAndKeepsEveryDocument()
+{
+	DocumentState state{ "Untitled.txt" };
+	Expect(state.Start(true).empty());
+	const DocId doc = OpenedDoc(state, kNotes, 10);
+
+	const Effects effects = state.Notice("Words.");
+
+	ExpectKinds(effects, { Kind::kShowAlert });
+	Expect(effects.front().alert == AlertKind::kNotice);
+	Expect(effects.front().name == "Words.");
+	Expect(state.Find(doc) != nullptr);
+}
+
 void TestARefusedSetOfAnUnknownDocumentDoesNothing()
 {
 	DocumentState state{ "Untitled.txt" };
@@ -441,6 +455,7 @@ int main()
 	TestAnAlertsOkAndEscapeCloseIt();
 	TestAnAlertThatIsNotShownIsIgnored();
 	TestARefusedSetClosesItsWindowAndShowsNoMemory();
+	TestANoticeShowsAnAlertAndKeepsEveryDocument();
 	TestARefusedSetOfAnUnknownDocumentDoesNothing();
 	TestRefusedTheSameFileCanBeOpenedAgain();
 	TestTheMenuActsOnTheWindowThatLastHadTheFocus();

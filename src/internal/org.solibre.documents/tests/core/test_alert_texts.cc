@@ -29,7 +29,7 @@ const std::string kNotes = kOpen + "notes.txt" + kClose;
 const std::vector<AlertKind> kAllKinds = {
 	AlertKind::kNotAFile,	AlertKind::kNoMemory,	AlertKind::kUnreadable,
 	AlertKind::kOpenFailed, AlertKind::kSaveFailed, AlertKind::kReplace,
-	AlertKind::kSaveChanges
+	AlertKind::kSaveChanges,	AlertKind::kNotice
 };
 
 AlertText Of(AlertKind kind, const std::string &title, int error = 0)
@@ -59,6 +59,7 @@ void TestEachAlertSaysItsMessage()
 	       kNotes + " couldn't be saved: " + std::strerror(ENOSPC));
 	Expect(Of(AlertKind::kReplace, "A").message ==
 	       kNotes + " already exists. Replace it?");
+	Expect(Of(AlertKind::kNotice, "A").message == "notes.txt");
 	Expect(Of(AlertKind::kSaveChanges, "A").message ==
 	       "Save changes to " + kNotes + "?");
 }

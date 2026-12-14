@@ -232,8 +232,9 @@ void StartWithADocument(Rig &rig, std::optional<bool> drag_edited)
 	rig.kind.events.at(1).focused();
 }
 
-// Covers: text-editor R19: a start with nothing to open asks the kind for a
-// new document and shows it; the File menu is made.
+// Covers: image-editor R17: a start with nothing to open adds an untitled
+// document and has the kind show it, without asking the kind's New; the File
+// menu is made.
 void TestAStartAsksTheKindForAnUntitledDocument()
 {
 	Rig rig;
@@ -242,7 +243,7 @@ void TestAStartAsksTheKindForAnUntitledDocument()
 	rig.RunWithNothingRejected();
 
 	Expect(rig.kind.log ==
-	       (std::vector<std::string>{ "New", "Show:1:Untitled:untitled" }));
+	       (std::vector<std::string>{ "Show:1:Untitled:untitled" }));
 	Expect(!Sent<app::SetMenu>(rig).empty());
 }
 
@@ -253,11 +254,34 @@ void TestAKindThatShowsItsOwnNewWindowAddsTheDocumentLater()
 	Rig rig;
 	rig.kind.new_now = false;
 	Expect(rig.session.Start(false));
-	Expect(rig.kind.log == std::vector<std::string>{ "New" });
+	Expect(!Logged(rig, "New"));
+	rig.Loop().Then([&rig] { Pick(rig, "New"); });
+	rig.Loop().Then([&rig] {
+		Expect(Logged(rig, "New"));
+		Expect(!Logged(rig, "Show:2:Untitled 2:untitled"));
+		rig.session.AddUntitled();
+		Expect(Logged(rig, "Show:2:Untitled 2:untitled"));
+	});
 
-	rig.session.AddUntitled();
+	rig.RunWithNothingRejected();
+}
 
-	Expect(Logged(rig, "Show:1:Untitled:untitled"));
+// Covers: image-editor R50: a notice shows an alert titled with the app's
+// title and keeps every document; the kind is asked nothing and told to close
+// nothing.
+void TestANoticeKeepsEveryDocument()
+{
+	Rig rig;
+	StartWithADocument(rig, false);
+	const auto before = rig.kind.log;
+
+	rig.kind.events.at(1).notice("Nothing to draw with.");
+	rig.Loop().Then([&rig, before] {
+		Expect(rig.kind.log == before);
+		Expect(TextNode(rig.Loop(), "Nothing to draw with.") != 0);
+		Expect(!Titles(rig).empty() && Titles(rig).back() == kTitle);
+	});
+	rig.RunWithNothingRejected();
 }
 
 // Covers: text-editor R22: Close Window ends the drag, and applies its edit,
@@ -536,6 +560,7 @@ int main()
 {
 	TestAStartAsksTheKindForAnUntitledDocument();
 	TestAKindThatShowsItsOwnNewWindowAddsTheDocumentLater();
+	TestANoticeKeepsEveryDocument();
 	TestAnEndedDragIsAppliedBeforeCloseWindowReachesTheState();
 	TestCloseWindowAfterANoEditDragClosesTheDocument();
 	TestTheCloseButtonEndsTheDragFirst();

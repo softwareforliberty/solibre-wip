@@ -233,10 +233,13 @@ authors, through the toolkit; and the developer, through
   a release, then act; that drag's later events are ignored.
   The canvas shows each drag's result as it goes; a drag's changes are one
   undo step at its release.
-- **R50:** A drag that can't get the memory it needs is taken back: its
-  pixels return to what they were at its press, it makes no undo step, the
-  document's Edited and window stay as they were, its later events are
-  ignored, and No memory for drawing ([Alerts](#alerts)) shows.
+- **R50:** A drag that can't get the memory it needs from its press to its
+  release, its undo step's pixels included, is taken back: its pixels
+  return to what they were at its press, it makes no undo step, the
+  document stays Edited or not as it was, and its window as it was, its
+  later events are ignored, and No memory for drawing ([Alerts](#alerts))
+  shows. At an early end (R22), the alert shows first and the action then
+  goes ahead.
 
 ### Tools
 
@@ -269,7 +272,7 @@ authors, through the toolkit; and the developer, through
   four edges' midpoints, its coverage within 1/8 of the stroke coverage's.
   An Ellipse whose s and t share a row or column is the segment between
   their centers, drawn as Line's outline of it, at size 1 when Filled.
-- **R29:** Filled, Rectangle sets every pixel whose center is in the closed
+- **R29:** Filled, except as R28 says for a flat Ellipse, Rectangle sets every pixel whose center is in the closed
   rectangle of those four centers to the drawing color; Ellipse lays down
   the drawing color at coverage 1 on pixels whose center is inside the
   ellipse shrunk by 0.5, 0 outside it grown by 0.5, and between, within
@@ -294,8 +297,10 @@ authors, through the toolkit; and the developer, through
 - **R33:** Undo restores the pixels of the window's last undo step to
   their before, Redo those of the last undone to their after; a new step
   drops every redo. A document keeps at most 100 steps and at most 256 MiB
-  of their pixels, dropping the oldest steps to stay within both. When one step can't be held, its change stays made, every step is
-  dropped, and the document stays edited.
+  of their pixels, dropping the oldest steps to stay within both. When the
+  history can't keep a step whose pixels are already made (a drag short
+  of memory for its step's pixels is R50's), its change stays made, every step is
+  dropped, and the document stays Edited.
 - **R34:** Clear Canvas sets every pixel to `#ffffff`, alpha 255, as one
   undo step.
 
@@ -716,3 +721,7 @@ None.
 | 2026-12-14 | App interface | `pointer`'s `x` and `y` bounded at ±1,048,576 units, a place beyond clamped | spike-1 spec-reviewer 4: the spike's schema bound it with no spec line |
 | 2026-12-14 | Toolkit API | `Slider` is made by `Slider::Make`, giving the error R8 names | spike-1 spec-reviewer 10: a widget whose making can fail has a factory under `-fno-exceptions` |
 | 2026-12-14 | R28 | An Ellipse with s and t in one row or column is their segment | spike-1 spec-reviewer 11: the flat ellipse was unspecified |
+| 2026-12-14 | R50, R33 | A drag short of memory for its undo step's pixels is R50's; R33's case is only the history failing to keep a step already made | spec-5 spec-reviewer 1: both requirements claimed the failure |
+| 2026-12-14 | R50 | At an early end (R22) taken back, the alert shows, then the action goes ahead | spec-5 spec-reviewer 2: the order was unsaid |
+| 2026-12-14 | R50 | Edited used as an adjective | spec-5 spec-reviewer 3 |
+| 2026-12-14 | R29 | Refers to R28's flat Ellipse | spec-5 spec-reviewer 4: R29 read alone contradicted R28 |

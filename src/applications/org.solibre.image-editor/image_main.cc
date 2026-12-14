@@ -158,11 +158,12 @@ documents::Shown ImageMain::Show(documents::DocId doc, const std::string &title,
   if (!untitled && read_) {
     canvas = std::move(read_);
     read_.reset();
+  } else if (new_) {
+    canvas = std::move(new_);
+    new_.reset();
   } else {
-    auto made = Canvas::Make(new_width_, new_height_, Rgba{255, 255, 255, 255},
-                             pixels_);
-    new_width_ = kDefaultWidth;
-    new_height_ = kDefaultHeight;
+    auto made = Canvas::Make(kDefaultWidth, kDefaultHeight,
+                             Rgba{255, 255, 255, 255}, pixels_);
     if (!made) {
       return documents::Shown::kNoMemory;
     }
@@ -178,7 +179,7 @@ documents::Shown ImageMain::Show(documents::DocId doc, const std::string &title,
     }
   };
   handlers.on_edited = std::move(events.edited);
-  handlers.on_refused = std::move(events.refused);
+  handlers.on_notice = std::move(events.notice);
   handlers.on_closed = [this, doc] {
     if (focused_ == doc) {
       focused_.reset();
@@ -258,8 +259,14 @@ void ImageMain::ShowNewImageWindow() {
   }
   NewImageWindow::Handlers handlers;
   handlers.on_create = [this](int width, int height) {
-    new_width_ = width;
-    new_height_ = height;
+    auto made = Canvas::Make(width, height, Rgba{255, 255, 255, 255}, pixels_);
+    if (!made) {
+      session_.Notice("There isn't enough memory for a " +
+                      std::to_string(width) + " \xC3\x97 " +
+                      std::to_string(height) + " image.");
+      return;
+    }
+    new_.emplace(std::move(*made));
     session_.AddUntitled();
   };
   handlers.on_closed = [this] { new_window_.reset(); };
@@ -277,7 +284,10 @@ void ImageMain::Quitting() {
   toolkit::ColorPicker::Of(*application_).Close();
 }
 
-void ImageMain::Settled() { read_.reset(); }
+void ImageMain::Settled() {
+  read_.reset();
+  new_.reset();
+}
 
 std::string ImageMain::UnreadableText(int reason) {
   switch (static_cast<CodecFailure>(reason)) {

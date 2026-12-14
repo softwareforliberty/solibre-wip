@@ -28,6 +28,8 @@ constexpr int kStripWidth = 168;
 constexpr int kToolSide = 36;
 constexpr int kToolIcon = 24;
 constexpr int kSliderWidth = 120;
+constexpr const char *kNoMemoryForDrawing =
+    "There isn't enough memory to finish this drawing.";
 
 struct ToolInfo {
   Tool tool;
@@ -336,8 +338,8 @@ void DocumentWindow::OnPointer(const toolkit::PointerEvent &event) {
         Redisplay(result.error().dirty);
         const DragUpdate ended = document_.EndDrag();
         Finish(ended);
-        if (handlers_.on_refused) {
-          handlers_.on_refused();
+        if (handlers_.on_notice) {
+          handlers_.on_notice(kNoMemoryForDrawing);
         }
         return;
       }
@@ -353,8 +355,8 @@ void DocumentWindow::OnPointer(const toolkit::PointerEvent &event) {
         Redisplay(result.error().dirty);
         const DragUpdate ended = document_.EndDrag();
         Finish(ended);
-        if (handlers_.on_refused) {
-          handlers_.on_refused();
+        if (handlers_.on_notice) {
+          handlers_.on_notice(kNoMemoryForDrawing);
         }
         return;
       }

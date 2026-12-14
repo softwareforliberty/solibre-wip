@@ -56,7 +56,7 @@ DocumentSession::DocumentSession(toolkit::Application &application,
 bool DocumentSession::Start(bool opening)
 {
 	static_cast<void>(menu_.Build());
-	application_->OnReopen([this] { NewDocument(); });
+	application_->OnReopen([this] { Apply(state_.Reopen()); });
 	application_->OnOpen([this](const std::string &path) {
 		Apply(DocumentState::Open(path));
 	});
@@ -69,15 +69,18 @@ bool DocumentSession::Start(bool opening)
 		Apply(state_.Quit());
 		return false;
 	});
-	if (opening || kind_->New()) {
-		Apply(state_.Start(opening));
-	}
+	Apply(state_.Start(opening));
 	return !failed_;
 }
 
 void DocumentSession::AddUntitled()
 {
 	Apply(state_.New());
+}
+
+void DocumentSession::Notice(const std::string &message)
+{
+	Apply(state_.Notice(message));
 }
 
 void DocumentSession::SetEdited(DocId doc, bool edited)
@@ -216,6 +219,7 @@ DocumentEvents DocumentSession::EventsOf(DocId doc)
 	events.focused = [this, doc] { Focused(doc); };
 	events.edited = [this, doc](bool edited) { SetEdited(doc, edited); };
 	events.refused = [this, doc] { Apply(state_.Refused(doc)); };
+	events.notice = [this](const std::string &message) { Notice(message); };
 	return events;
 }
 
