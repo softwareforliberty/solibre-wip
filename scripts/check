@@ -1080,13 +1080,18 @@ docs_pages() {
 }
 
 # Fails when a file outside a reader's own file names a function of the
-# reader that isn't one of its entry points (source-layout design, boundary
-# rules): the kind map reader's.
+# reader that isn't one of its entry points, or, for the Makefile reader, when
+# a script but scripts/check-bundles.sh sources it (source-layout design,
+# boundary rules).
 reader_entry_points() {
-  local entry_files=()
+  local entry_files=() make_files=() status=0
   mapfile -t entry_files < <(files 'scripts/*' ':!scripts/breaches/*' \
     ':!scripts/check-lines.sh' ':!scripts/lib/kind-map.bash')
-  scripts/check-lines.sh kind-map-entry "${entry_files[@]}"
+  scripts/check-lines.sh kind-map-entry "${entry_files[@]}" || status=1
+  mapfile -t make_files < <(files 'scripts/*' ':!scripts/breaches/*' \
+    ':!scripts/check-lines.sh' ':!scripts/lib/make-reader.bash')
+  scripts/check-lines.sh make-reader-entry "${make_files[@]}" || status=1
+  return "${status}"
 }
 
 # The boundary rules of two-instances (its design's Boundary rules), each a
@@ -1477,7 +1482,10 @@ main() {
     "${config_top_files[@]}" "${foreign_files[@]}")
   mapfile -t udev_files < <(source_files "${UDEV_DIR}/*")
   mapfile -t make_files < <(source_files Makefile scripts/mkdisk.sh 'src/*/*/build.mk')
-  mapfile -t manifest_files < <(source_files 'src/*/*/manifest.kdl')
+  # A library's manifest holds its library node, which the app check refuses
+  # (source-layout R30).
+  mapfile -t manifest_files < <(source_files 'src/*/*/manifest.kdl' \
+    ':!src/libraries/*')
   mapfile -t get_files < <(files 'vendor/*/*/get.sh')
   mapfile -t edge_files < <(source_files "${INIT_DIR}/sys/process.c" \
     "${INIT_DIR}/sys/events.c" \
@@ -1537,6 +1545,7 @@ main() {
   fi
   host_check 'bundle ids' bundle_ids
   host_check 'app manifests' scripts/check-app-manifests.sh "${manifest_files[@]}"
+  host_check 'library visibility' scripts/check-bundles.sh visibility
   host_check 'helper sizes' helper_sizes
   host_check 'core includes' core_includes "${core_files[@]}"
   host_check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"

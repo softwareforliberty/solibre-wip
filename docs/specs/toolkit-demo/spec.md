@@ -130,6 +130,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   gui-toolchain's flags, linking only musl and the C++ runtime. It meets
   gui-toolchain R40 as `display-worker` does, and its bundle gui-toolchain
   R35.
+  Now: source-layout R26: a library's manifest also holds its library node.
 - **R4:** The demo is the program `demo` in the built-in app bundle
   `/system/current/applications/demo.app/`, built from
   `src/applications/org.solibre.demo/`, linking the toolkit, and meets gui-toolchain
@@ -1268,4 +1269,4 @@ None.
 | 2026-12-09 | R26, R36, R63, Scene nodes, Accessibility roles | `Now: system-settings` lines: a focused switch takes Space, there is no card for keys to go to, `make run` shows the desktop with System Settings' tile, and the `switch` node and role | system-settings R27. |
 | 2026-12-13 | R61 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |
-| 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. R3 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R36, R39. |

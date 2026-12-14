@@ -1,0 +1,14 @@
+Rule: only check-bundles.sh sources the Makefile reader, and only its entry points are named
+Fails with: ==> readers used through their entry points failed (
+Reads: scripts/check-lines.sh
+diff --git a/scripts/breach-make-reader-entry.sh b/scripts/breach-make-reader-entry.sh
+new file mode 100644
+index 00000000..5c4783b4
+--- /dev/null
++++ b/scripts/breach-make-reader-entry.sh
+@@ -0,0 +1,5 @@
++#!/usr/bin/env bash
++# A breach: a script that sources the Makefile reader and calls a private
++# function of it.
++source scripts/lib/make-reader.bash
++make_reader::expand

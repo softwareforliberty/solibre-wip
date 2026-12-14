@@ -1,1 +1,2 @@
 // The manifest format is designed later.
+library visibility="public"

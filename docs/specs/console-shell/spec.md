@@ -199,6 +199,7 @@ session. The developer uses the result through `make run` and
 - **R19:** Each new bundle has `src/<kind>/<bundle-id>/manifest.kdl`, a valid
   KDL v2 document whose only content is a comment saying the manifest
   format is designed later, copied unchanged into the bundle.
+  Now: source-layout R26: a library's manifest also holds its library node.
 - **R20:** The toybox bundle holds one symlink, with the relative target
   `toybox`, for each name `toybox` prints when run with no arguments,
   other than `toybox` itself, and nothing else besides `toybox`,
@@ -807,4 +808,4 @@ at scale 2` and before `powers off`).
 | 2026-12-12 | Q3 | Q3 gains `Now: mutation-scope R26.` (the audit no longer runs shell coverage) | mutation-scope R27 |
 | 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test rows | The `orphans reaped` row gains `Now: smoke-speed R12.` and the config rows' row `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
-| 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R25, R36. |
+| 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. Renamed by source-layout. R19 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R25, R36, R39. |

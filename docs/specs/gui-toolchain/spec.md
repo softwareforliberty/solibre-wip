@@ -297,6 +297,7 @@ set of cases that a new smoke step checks. The users are the `display-core`,
 - **R35:** Each new bundle has `src/<kind>/<bundle-id>/manifest.kdl`, a valid KDL
   v2 document whose only content is a comment saying the manifest format is
   designed later, copied unchanged into the bundle.
+  Now: source-layout R26: a library's manifest also holds its library node.
 - **R36:** The edition image gains exactly the entries in
   [Edition layout](#edition-layout); console-shell R17's other rules hold.
 - **R37:** The libinput bundle holds every `.quirks` file of the pinned
@@ -746,4 +747,4 @@ None.
 | 2026-11-12 | R45 | R45 names both console-shell Smoke test rows and the change log row each has. | rebuild review 2: spec-reviewer |
 | 2026-11-28 | Q4 | A `Now: desktop Q5` line: console-shell Q1's limit is 7 minutes. | desktop R67 (rebuild-1 entry 1). |
 | 2026-12-13 | R13, R14, R16, R42, R46 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
-| 2026-12-13 | Scope, Definitions, R11, R17, R35, Constraints | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-13 | Scope, Definitions, R11, R17, R35, Constraints | Paths moved by source-layout. R35 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R39. |

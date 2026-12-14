@@ -29,7 +29,7 @@
 #            scope-entry|pass-library-entry|native-prefix-in-checkout|
 #            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry|
 #            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob|
-#            service-path|service-line
+#            service-path|service-line|make-reader-entry
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -63,7 +63,7 @@ USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entr
 USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
 USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry|'
 USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob'
-USAGE+=$'|\n\tservice-path|service-line'
+USAGE+=$'|\n\tservice-path|service-line|make-reader-entry'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -123,16 +123,31 @@ sandbox_privilege_regex() {
   fi
 }
 
-# Prints the extended regex of a kind_map:: name other than folder and
-# entries, the reader's two entry points: a name that begins with another
-# letter, that leaves one of the two words at its next letter, that stops
-# short of one, or that goes on past one.
-kind_map_entry_regex() {
-  printf 'kind_map::([a-dg-z_]|f[a-np-z_]|fo[a-km-z_]|fol[a-ce-z_]'
-  printf '|fold[a-df-z_]|folde[a-qs-z_]|folder[a-z_]'
-  printf '|e[a-mo-z_]|en[a-su-z_]|ent[a-qs-z_]|entr[a-hj-z_]'
-  printf '|entri[a-df-z_]|entrie[a-rt-z_]|entries[a-z_]'
-  printf '|(f|fo|fol|fold|folde|e|en|ent|entr|entri|entrie)([^a-z_]|$))'
+# Prints the extended regex of a name that begins with the prefix and is none
+# of the given names, the entry points of a reader: a name that leaves one of
+# them at a letter it doesn't have, that stops short of one, or that goes on
+# past one. The letters of a name are a-z and _. A node of the names' trie is
+# a prefix of a name, written `n<prefix>` to let the empty one be a key.
+entry_regex() {
+  local prefix="$1" name node letter other alternatives='' i
+  local -A nodes=([n]=1) complete=()
+  shift
+  for name in "$@"; do
+    complete["n${name}"]=1
+    for ((i = 1; i <= ${#name}; i++)); do
+      nodes["n${name:0:i}"]=1
+    done
+  done
+  for node in "${!nodes[@]}"; do
+    other=''
+    for letter in {a..z} _; do
+      [[ -n "${nodes[${node}${letter}]:-}" ]] || other+="${letter}"
+    done
+    other="[${other}]"
+    alternatives+="|${node#n}${other}"
+    [[ -n "${complete[${node}]:-}" ]] || alternatives+="|${node#n}([^a-z_]|\$)"
+  done
+  printf '%s(%s)' "${prefix}" "${alternatives#|}"
 }
 
 # Prints the extended regex of a rule, or fails for an unknown rule. The
@@ -430,7 +445,12 @@ rule_regex() {
     # file only its entry points are named (source-layout design, boundary
     # rules).
     kind-map-reader) printf 'kind-map[.]txt' ;;
-    kind-map-entry) kind_map_entry_regex ;;
+    kind-map-entry) entry_regex 'kind_map::' folder entries ;;
+    make-reader-entry)
+      printf '(^|[[:space:];&|(])(source|[.])[[:space:]]+[^#]*make-reader'
+      printf '[.]bash|'
+      entry_regex 'make_reader::' load value edition rules links
+      ;;
     # The Makefile spells no bundle's folder: a path word that begins with
     # src/, at the line's start or after a space, =, :, (, , or -I, but a
     # vendor path's inner src/, which follows a slash (R8).
@@ -495,6 +515,15 @@ rule_allowed() {
         */display-core/sys/stored_variant.cc | \
           */display-core/sys/test_stored_variant.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?(config|internal)\\.h[>"]'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # The one script that sources the Makefile reader.
+    make-reader-entry)
+      case "$2" in
+        scripts/check-bundles.sh | */scripts/check-bundles.sh)
+          printf '^[^:]*:[0-9]+:[[:space:]]*source[[:space:]]'
           ;;
         *) ;;
       esac
