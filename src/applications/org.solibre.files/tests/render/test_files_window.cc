@@ -101,6 +101,9 @@ struct Rig : JoinedRig {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kBundle, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kBundle, "document", 16, 0xFF9AA0A6);
+    icons.AddIcon(kBundle, "text", 16, 0xFF5B6573);
+    icons.AddIcon(kBundle, "audio", 16, 0xFF7B61C9);
+    icons.AddIcon(kBundle, "trash", 16, 0xFF7B8494);
     std::vector<Entry> home;
     for (const char *place :
          {"desktop", "documents", "downloads", "music", "pictures", "videos"}) {
@@ -292,9 +295,10 @@ void TestEachFolderChangeLeavesOneHeaderRowAndOneListOrMessage() {
   Rig rig;
   const auto check = [&rig](bool list, const std::string &message) {
     const Tree &scene = rig.Scene();
-    Expect(TextsOf(scene, "Name").size() == 1);
+    Expect(TextsOf(scene, "Name \xE2\x86\x91").size() == 1);
     Expect(TextsOf(scene, "Kind").size() == 1);
     Expect(TextsOf(scene, "Size").size() == 1);
+    Expect(TextsOf(scene, "Modified").size() == 1);
     Expect(CountOf<ListProps>(scene) == (list ? 1U : 0U));
     Expect(message.empty() || TextsOf(scene, message).size() == 1);
   };
@@ -325,17 +329,19 @@ void TestARowShowsItsNameKindAndSizeAndAHiddenNameIsLeftOut() {
   Expect(rig.Run() == 1);
 
   const Tree &scene = rig.Scene();
-  Expect(RowTexts(scene, RowButton(scene, 0)) ==
-         std::vector<std::string>{"desktop", "Folder", "\xE2\x80\x94"});
+  Expect(
+      RowTexts(scene, RowButton(scene, 0)) ==
+      std::vector<std::string>{"desktop", "Folder", "0 items", "\xE2\x80\x94"});
   Expect(RowTexts(scene, RowButton(scene, 6)) ==
          std::vector<std::string>{"a-name-long-enough-to-need-an-ellipsis-in-"
                                   "a-row-of-this-window-whatever-its-width.txt",
-                                  "Document", "1.0 MB"});
+                                  "Text", "1.0 MB", "\xE2\x80\x94"});
   Expect(RowTexts(scene, RowButton(scene, 7)) ==
          std::vector<std::string>{"bad-\xEF\xBF\xBD-name", "Document",
-                                  "12 bytes"});
-  Expect(RowTexts(scene, RowButton(scene, 8)) ==
-         std::vector<std::string>{"notes.txt", "Document", "1.5 KB"});
+                                  "12 bytes", "\xE2\x80\x94"});
+  Expect(
+      RowTexts(scene, RowButton(scene, 8)) ==
+      std::vector<std::string>{"notes.txt", "Text", "1.5 KB", "\xE2\x80\x94"});
   Expect(TextsOf(scene, ".hidden").empty());
   Expect(TextsOf(scene, "bad-\xFF-name").empty());
 }

@@ -1,5 +1,6 @@
 #include "run_text_editor.h"
 
+#include <functional>
 #include <string>
 
 #include <solibre/toolkit/application.h>
@@ -13,6 +14,7 @@ namespace solibre::texteditor {
 
 int RunTextEditor(toolkit::Application &application, DocumentFiles &files,
                   files::FolderSource &folders, files::Clock &clock,
+                  files::PinStore &pins, const std::function<void()> &pump,
                   const std::string &home, const std::string &icons,
                   const Say &say) {
   const auto connected = application.Connect();
@@ -20,7 +22,8 @@ int RunTextEditor(toolkit::Application &application, DocumentFiles &files,
     say("text-editor: cannot connect to the display");
     return 1;
   }
-  EditorMain editor(application, files, folders, clock, home, icons);
+  EditorMain editor(application, files, folders, clock, pins, pump, home,
+                    icons);
   if (!editor.Start(application.StartedToOpen())) {
     say("text-editor: cannot make the window");
     return 1;

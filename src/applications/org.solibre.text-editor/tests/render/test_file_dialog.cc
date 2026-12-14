@@ -25,6 +25,7 @@
 #include "core/scene_tree.h"
 #include "drawing/geometry.h"
 #include "protocol/app.h"
+#include "protocol/worker.h"
 #include "window_rig.h"
 
 // The numbers are ids, sizes, times and keysyms.
@@ -71,6 +72,7 @@ struct Rig : JoinedRig {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
+    icons.AddIcon(kIcons, "text", 16, 0xFF5B6573);
     folders.Set(kHome, {Folder("documents"), Folder("downloads")});
     folders.Set(kHome + "/documents", {Folder("sub"), Document("notes.txt", 12),
                                        Document("todo.md", 40)});
@@ -226,6 +228,70 @@ void TestTheListBeginsWhereTheSpecSays() {
   Expect(open.dialog->OpenOpen("", kHome + "/documents/sub/deep.txt"));
   open.RunWithNothingRejected();
   Expect(LastRead(open) == kHome + "/documents/sub");
+}
+
+// The keys of the list, as the keysyms the window hears.
+constexpr std::uint32_t kHomeKey = 0xff50;
+constexpr std::uint32_t kEndKey = 0xff57;
+
+// Gives the window focus and a press of `text`, whose keysym is its first
+// character's.
+void PressText(Rig &rig, const std::string &text) {
+  namespace worker_if = solibre::display::protocol::worker;
+  GiveFocus(rig);
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Key{
+                 kWindow, static_cast<std::uint32_t>(text[0]), text, true})
+             .has_value());
+}
+
+// Covers: files-app R31, R14: the windows show the path bar above the list,
+// the pinned folders they are given after the places, and no Trash place, no
+// Modified column.
+void TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn() {
+  Rig rig;
+  Expect(rig.dialog->OpenOpen(kHome + "/documents/sub", "",
+                              {kHome + "/downloads"}));
+  rig.RunWithNothingRejected();
+  Expect(ButtonWith(rig.Loop(), "Home") != 0);
+  Expect(ButtonWith(rig.Loop(), "documents") != 0);
+  Expect(ButtonWith(rig.Loop(), "sub") != 0);
+  Expect(ButtonWith(rig.Loop(), "Videos") <
+         ButtonWith(rig.Loop(), "downloads"));
+  Expect(ButtonWith(rig.Loop(), "Trash") == 0);
+  Expect(TextNode(rig.Loop(), "Modified") == 0);
+  Expect(TextNode(rig.Loop(), "Size \xE2\x86\x91") == 0);
+  Expect(TextNode(rig.Loop(), "Name \xE2\x86\x91") != 0);
+}
+
+// Covers: files-app R31, R16, R17: in the Open window a press of text selects
+// the first row that starts with it, and Home and End select the first and
+// last row; the Save window, whose name field takes the text, does neither.
+void TestTheOpenWindowSearchesAndJumpsByKey() {
+  Rig rig;
+  Expect(rig.dialog->OpenOpen("", ""));
+  rig.Loop().Then([&rig] {
+    Expect(!Enabled(rig, "Open"));
+    PressText(rig, "t");
+  });
+  rig.Loop().Then([&rig] {
+    Expect(Enabled(rig, "Open"));
+    PressKey(rig, kHomeKey);
+  });
+  rig.Loop().Then([&rig] {
+    // The first row is the folder `sub`.
+    Expect(!Enabled(rig, "Open"));
+    PressKey(rig, kEndKey);
+  });
+  rig.Loop().Then([&rig] { Expect(Enabled(rig, "Open")); });
+  rig.RunWithNothingRejected();
+
+  Rig save;
+  Expect(save.dialog->OpenSave("a.txt", "", ""));
+  save.Loop().Then([&save] { PressKey(save, kEndKey); });
+  save.Loop().Then([&save] { Expect(Enabled(save, "Save")); });
+  save.RunWithNothingRejected();
 }
 
 // Covers: text-editor R25: Save is enabled while the name is 1 to 255 bytes,
@@ -402,6 +468,8 @@ int main() {
   TestTheSaveWindowIsAsTheSpecSays();
   TestTheOpenWindowHasNoNameRow();
   TestTheListBeginsWhereTheSpecSays();
+  TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
+  TestTheOpenWindowSearchesAndJumpsByKey();
   TestSaveIsEnabledByTheName();
   TestSaveTellsTheFolderAndTheName();
   TestEnterInTheNameFieldPressesSaveWhileItIsEnabled();

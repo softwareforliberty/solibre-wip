@@ -35,6 +35,7 @@ namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::SizeD;
 using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
+using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::texteditor::EditorMain;
@@ -60,7 +61,13 @@ const std::string kNotes = kHome + "/documents/notes.txt";
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        editor(joined.application, files, folders, clock, kHome, kIcons) {
+        editor(
+            joined.application, files, folders, clock, pins,
+            [this] {
+              ++pumped;
+              pins.pinned = {kHome + "/downloads"};
+            },
+            kHome, kIcons) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
@@ -71,6 +78,8 @@ struct Rig : JoinedRig {
   FakeFiles files;
   FakeFolders folders;
   FakeClock clock;
+  FakePins pins;
+  int pumped = 0;
   EditorMain editor;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -381,6 +390,27 @@ void TestOpenShowsTheOpenWindow() {
   Expect(Titles(rig) == (std::vector<std::string>{"Untitled", "Open"}));
 }
 
+// Covers: files-app R20, R31, design Pins reach views as values: each time a
+// Save or Open window opens, the editor pumps the config, then reads the pins
+// and gives them to the window as its pinned folders.
+void TestEachWindowOpensWithTheCurrentPins() {
+  Rig rig;
+  Expect(rig.editor.Start(false));
+  rig.folders.Set(kHome + "/downloads", {});
+  Expect(rig.pumped == 0);
+  rig.Loop().Then([&rig] { Pick(rig, "Open\xE2\x80\xA6"); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.pumped == 1);
+    Expect(ButtonWith(rig.Loop(), "downloads") != 0);
+    rig.pins.pinned = {};
+    Pick(rig, "Save As\xE2\x80\xA6");
+  });
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.pumped == 2);
+}
+
 // Covers: text-editor R28: a quit while a document is edited shows Save
 // changes, and Don't Save lets it quit.
 void TestAQuitWaitsForTheEditedDocument() {
@@ -430,6 +460,7 @@ int main() {
   TestAFailedSaveShowsAnAlertAndLeavesTheDocumentEdited();
   TestSaveOnAnUntitledDocumentShowsTheSaveWindow();
   TestOpenShowsTheOpenWindow();
+  TestEachWindowOpensWithTheCurrentPins();
   TestAQuitWaitsForTheEditedDocument();
   TestAQuitWithNothingEditedQuits();
   return check_status();

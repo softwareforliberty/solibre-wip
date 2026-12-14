@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
@@ -16,6 +17,7 @@
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
 #include "browse/folder_view.h"
+#include "browse/path_bar.h"
 
 namespace solibre::texteditor {
 
@@ -51,16 +53,19 @@ class FileDialog {
   FileDialog &operator=(FileDialog &&) = delete;
   ~FileDialog() = default;
 
-  /// Makes a Save window whose field holds `name`. The list begins in
-  /// `folder` when that isn't empty, else in the folder of `path` when that is
-  /// below the home folder, else in `documents`. False when the display
-  /// refuses the window.
+  /// Makes a Save window whose field holds `name`, its sidebar showing the
+  /// `pins` as pinned folders (files-app R20). The list begins in `folder`
+  /// when that isn't empty, else in the folder of `path` when that is below
+  /// the home folder, else in `documents`. False when the display refuses the
+  /// window.
   [[nodiscard]] bool OpenSave(const std::string &name,
                               const std::string &folder,
-                              const std::string &path);
+                              const std::string &path,
+                              std::vector<std::string> pins = {});
   /// Makes an Open window, its list beginning as a Save window's does.
   [[nodiscard]] bool OpenOpen(const std::string &folder,
-                              const std::string &path);
+                              const std::string &path,
+                              std::vector<std::string> pins = {});
   /// Raises the window and gives it the focus.
   void Raise();
   /// Closes the window at the end of the turn, and tells `on_closed` after.
@@ -68,8 +73,12 @@ class FileDialog {
 
  private:
   [[nodiscard]] bool Open(bool save, const std::string &name,
-                          const std::string &folder, const std::string &path);
+                          const std::string &folder, const std::string &path,
+                          std::vector<std::string> pins);
   void WatchWindow();
+  // The keys of the Open window's list: the search, Home, End and the pages
+  // (files-app R16, R17).
+  void ListKey(const toolkit::Key &key);
   [[nodiscard]] bool BuildList(toolkit::Container &column);
   void BuildNameRow(toolkit::Container &column, const std::string &name);
   void BuildButtons(toolkit::Container &column, bool save);
@@ -83,6 +92,7 @@ class FileDialog {
   Handlers handlers_;
   files::Browser browser_;
   files::FolderView view_;
+  files::PathBar bar_;
   toolkit::Window *window_ = nullptr;
   toolkit::TextField *field_ = nullptr;
   toolkit::Button *action_ = nullptr;

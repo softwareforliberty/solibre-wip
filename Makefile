@@ -1044,6 +1044,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_SRC_DIR)/files_main.cc
     TEST_SUBJECT_files-render/test_folder_view := \
         $(FILES_SRC_DIR)/browse/folder_view.cc
+    TEST_SUBJECT_files-render/test_path_bar := \
+        $(FILES_SRC_DIR)/browse/path_bar.cc
     TEST_SUBJECT_files-render/test_run_files := \
         $(FILES_SRC_DIR)/run_files.cc
     TEST_SUBJECT_text-editor-render/test_document_model := \
@@ -3998,7 +4000,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 
     DEMO_ICONS    := demo:48
     DESKTOP_ICONS := app:48
-    FILES_ICONS   := files:48 folder:16 document:16
+    FILES_ICONS   := files:48 folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16
     $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
     $(foreach i,$(DESKTOP_ICONS),$(eval $(call ICON_RASTERS,$(DESKTOP_BUNDLE),$(i))))
     $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
@@ -4184,7 +4186,9 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc))
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
-        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
+        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' -I$(OBJ)/include
     TEXT_EDITOR_FLAGS_FILE := $(OBJ)/text-editor-flags
     TEXT_EDITOR_LINK_LIBS ?= -nostdlib++ -lc++
 

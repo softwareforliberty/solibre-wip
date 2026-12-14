@@ -55,7 +55,8 @@ FilesWindow::FilesWindow(toolkit::Application &application,
       on_closed_(std::move(on_closed)),
       on_focused_(std::move(on_focused)),
       browser_(PlacesOf(home), source, clock),
-      view_(application, browser_, application.BundleFolder()) {
+      view_(application, browser_, application.BundleFolder(),
+            {.modified_column = true, .trash_place = true}, nullptr) {
   // A document is sent to the core, which finds the app that opens it.
   view_.OnActivated([this](const std::string &path) {
     Ignore(application_->OpenDocument(path));
@@ -81,7 +82,7 @@ bool FilesWindow::Open() {
     application_->Post([this] { on_closed_(*this); });
     return true;
   });
-  window_->OnKey([this](const toolkit::Key &key) { view_.OnKey(key); });
+  window_->OnKey([this](const toolkit::Key &key) { view_.OnKey(key, true); });
   window_->OnFocused([this](bool focused) {
     if (focused) {
       on_focused_(*this);

@@ -17,6 +17,8 @@ through `make smoke-test`. Task 8, `terminal`, comes next.
 Now: system-settings R1, R27: `system-settings` is task 8 and `terminal`,
 the next, is task 9.
 
+Now: files-app R1: `terminal` is task 10.
+
 ## Scope
 
 **In scope:**
@@ -47,6 +49,7 @@ the next, is task 9.
 - Anything of task 8: Terminal, pseudo-terminals, escape codes, a
   monospace grid and the shell's identity.
   Now: system-settings R1, R27: Terminal is task 9.
+  Now: files-app R1: Terminal is task 10.
 
 ## Definitions
 
@@ -95,6 +98,7 @@ the next, is task 9.
   above but task 8's.
   Now: system-settings R1, R27: Terminal is task 9, and the first commit of
   system-settings changes gui.md's rows.
+  Now: files-app R1: Terminal is task 10.
 
 ### Text areas
 
@@ -498,6 +502,12 @@ raises it (R16). A column, padding `card.padding`, gap `card.gap`:
   is below the home folder, else at `documents`; a click of count 2 or
   Enter on a folder shows it, and on a document in the Open window opens
   it;
+  Now: files-app R31: the sidebar also holds the pinned folders after the
+  seven places, the list is sorted by Name as each window opens, with the
+  header's sort, kinds and icons, folder counts and path bar above it, and
+  the Open window has Files' type-ahead and Home, End, Page Up and Page
+  Down; there is no Trash place, Modified column, status bar, filter or
+  hidden entries.
 - a row aligned `end`: `Cancel`, then `Save` or `Open`.
 
 Save is enabled while the name is 1 to 255 bytes, not `.` or `..`, holds no
@@ -673,6 +683,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   such as Terminal's shell in task 8. Home, End, Page Up and Page Down keep
   their meanings.
   Now: system-settings R27: Terminal's shell is in task 9.
+  Now: files-app R1: Terminal's shell is in task 10.
 - The 1 second that ends an undo step's typing, and the 50 ms auto-scroll,
   are fixed until there are settings, as key repeat's are.
 - Unattended decision: printable text typed with Super or Alt held (not
@@ -750,3 +761,5 @@ None.
 | 2026-12-13 | R31 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Reference cases | A `Now: system-settings R29` line: `desktop scale 2` has four tiles | system-settings R29, R27 (build batch 6). |
 | 2026-12-13 | Scope, R18, R34, R35 | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-14 | Summary, Scope, R1, Assumptions | `Now: files-app R1` lines: `terminal` is task 10, after the files-app task | files-app R1, R2. |
+| 2026-12-14 | Save and Open windows | A `Now: files-app R31` line: pinned folders, the sort, kinds, counts, the path bar and, in the Open window, type-ahead and the keys of R17 | files-app R31. |

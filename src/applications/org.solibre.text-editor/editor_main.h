@@ -5,10 +5,12 @@
 #define SOLIBRE_TEXT_EDITOR_EDITOR_MAIN_H_
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 
@@ -25,13 +27,19 @@ namespace solibre::texteditor {
 /// Text Editor's main: runs its state against the toolkit.
 class EditorMain {
  public:
+  /// What does the work of the pinned folders' config that is due.
+  using Pump = std::function<void()>;
+
   /// Text Editor over a connected `application`, reading and writing
   /// documents through `files`, whose dialogs show the folders below `home` as
   /// `folders` reads them by `clock`, with the icons of the folder `icons`.
-  /// The five outlive it.
+  /// As each dialog opens the editor runs `pump`, which dispatches the config
+  /// `pins` reads, then reads the pinned folders for the dialog's sidebar. The
+  /// six outlive it.
   EditorMain(toolkit::Application &application, DocumentFiles &files,
              files::FolderSource &folders, files::Clock &clock,
-             std::string home, std::string icons);
+             files::PinStore &pins, Pump pump, std::string home,
+             std::string icons);
   EditorMain(const EditorMain &) = delete;
   EditorMain &operator=(const EditorMain &) = delete;
   EditorMain(EditorMain &&) = delete;
@@ -65,12 +73,16 @@ class EditorMain {
   void CloseDialog(DialogId dialog);
   void RaiseDialog(DialogId dialog);
   void UpdateMenu();
+  // The pinned folders as the config has them now.
+  [[nodiscard]] std::vector<std::string> CurrentPins();
   [[nodiscard]] FileDialog::Handlers DialogHandlers(DialogId dialog);
 
   toolkit::Application *application_;
   DocumentFiles *files_;
   files::FolderSource *folders_;
   files::Clock *clock_;
+  files::PinStore *pins_;
+  Pump pump_;
   std::string home_;
   std::string icons_;
   EditorState state_;

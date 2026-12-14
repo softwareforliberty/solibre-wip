@@ -509,6 +509,9 @@ developer through `make run` and `make smoke-test`.
 - **R56:** In place of the list, a folder that can't be read shows
   `This folder can't be opened: <strerror>`, and an empty one
   `This folder is empty`.
+  Now: files-app R8, R30: the Trash, when empty, shows `The Trash is empty`,
+  and a filter that nothing matches shows `No items match`, in place of the
+  list.
 
 ### Toolkit Demo
 
@@ -901,7 +904,7 @@ applications/files.app/                          dir 0755
 applications/files.app/files                     file 0755
 applications/files.app/manifest.kdl              file 0644
 applications/files.app/icons/                    dir 0755
-applications/files.app/icons/<icon>-<1x|2x>.pam  file 0644, for files, folder and document
+applications/files.app/icons/<icon>-<1x|2x>.pam  file 0644, for files, folder, document, text, image, pdf, audio, video, archive and trash
 services/org.solibre.desktop/                    dir 0755
 services/org.solibre.desktop/desktop             file 0755
 services/org.solibre.desktop/manifest.kdl        file 0644, a comment only, as display-core R50
@@ -920,6 +923,9 @@ Now: system-settings R21: the edition also holds
 `manifest.kdl` (file 0644) and `icons/` (dir 0755) holding `system-settings-1x.pam`
 and `system-settings-2x.pam` (file 0644); its tile is the dock's second, between
 Files and Text Editor, by dock order.
+
+Now: files-app R8, R25: Files' `icons/` also holds the `<icon>-<1x|2x>.pam` of text,
+image, pdf, audio, video, archive and trash (file 0644).
 
 ### Component docs
 
@@ -1243,3 +1249,5 @@ None.
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `desktop scale 2` has four tiles, System Settings' second, and the smoke test starts, drags and quits System Settings | system-settings R29, R30, R27 (build batch 6). |
 | 2026-12-13 | Scope, R31, R52, R63, R64 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
 | 2026-12-14 | Toolkit API | `Now: files-app` line: `Focus`, `SetFirstFocus`, `OnFocusChanged`, `HasFocus`, `ScrollTo`, `ClearFocus` | files-app R37 to R44 |
+| 2026-12-14 | Edition layout | `Now: files-app` line: Files' icons gain text, image, pdf, audio, video, archive and trash | files-app R8, R25 |
+| 2026-12-14 | R56 | `Now: files-app` line: `The Trash is empty` and `No items match` in the list's place | files-app R8, R30 |

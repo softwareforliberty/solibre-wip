@@ -7,6 +7,7 @@
 #include <solibre/toolkit/application.h>
 
 #include "browse/sys/folders.h"
+#include "browse/sys/pins_config.h"
 #include "run_text_editor.h"
 #include "sys/document_files.h"
 
@@ -15,9 +16,13 @@ int main() {
   solibre::texteditor::SysDocumentFiles files;
   solibre::files::SysFolders folders;
   solibre::files::SysClock clock;
+  // The pinned folders of the sidebar config, which this app never waits for
+  // and only reads: each Save or Open window pumps it first.
+  solibre::files::ConfigPins pins = solibre::files::ConfigPins::Open();
   return solibre::texteditor::RunTextEditor(
-      application, files, folders, clock, solibre::files::HomeFolder(),
-      solibre::files::FilesBundleFolder(), [](const std::string &line) {
+      application, files, folders, clock, pins, [&pins] { pins.Dispatch(); },
+      solibre::files::HomeFolder(), solibre::files::FilesBundleFolder(),
+      [](const std::string &line) {
         std::fputs((line + "\n").c_str(), stderr);
       });
 }

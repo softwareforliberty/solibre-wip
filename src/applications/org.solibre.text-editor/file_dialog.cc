@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
@@ -35,6 +36,15 @@ namespace {
 
 constexpr toolkit::Size kWindowSize{600, 440};
 constexpr std::uint32_t kEscape = 0xff1b;
+constexpr std::uint32_t kHomeKey = 0xff50;
+constexpr std::uint32_t kPageUpKey = 0xff55;
+constexpr std::uint32_t kPageDownKey = 0xff56;
+constexpr std::uint32_t kEndKey = 0xff57;
+// About the height the window leaves the list, in logical units, which sets
+// how far a page moves the selection.
+constexpr int kContentHeight = 300;
+// Text that starts below a space is a control's, which is no search.
+constexpr unsigned char kFirstPrintable = 0x20;
 // The place `documents` is the third of the sidebar (desktop R54).
 constexpr std::size_t kDocumentsPlace = 2;
 
@@ -55,20 +65,25 @@ FileDialog::FileDialog(toolkit::Application &application,
       home_(std::move(home)),
       handlers_(std::move(handlers)),
       browser_(files::PlacesOf(home_), source, clock),
-      view_(application, browser_, std::move(icons)) {}
+      view_(application, browser_, std::move(icons), {}, nullptr),
+      bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
 bool FileDialog::OpenSave(const std::string &name, const std::string &folder,
-                          const std::string &path) {
-  return Open(true, name, folder, path);
+                          const std::string &path,
+                          std::vector<std::string> pins) {
+  return Open(true, name, folder, path, std::move(pins));
 }
 
-bool FileDialog::OpenOpen(const std::string &folder, const std::string &path) {
-  return Open(false, {}, folder, path);
+bool FileDialog::OpenOpen(const std::string &folder, const std::string &path,
+                          std::vector<std::string> pins) {
+  return Open(false, {}, folder, path, std::move(pins));
 }
 
 bool FileDialog::Open(bool save, const std::string &name,
-                      const std::string &folder, const std::string &path) {
+                      const std::string &folder, const std::string &path,
+                      std::vector<std::string> pins) {
   save_ = save;
+  browser_.SetPins(std::move(pins));
   auto made = application_->CreateWindow(save ? "Save" : "Open", kWindowSize,
                                          kWindowSize, false);
   if (!made) {
@@ -95,6 +110,7 @@ bool FileDialog::Open(bool save, const std::string &name,
     }
   });
   view_.OnSelected([this] { UpdateAction(); });
+  view_.OnShown([this] { bar_.Refresh(); });
   ShowStart(folder, path);
   view_.Refresh();
   UpdateAction();
@@ -121,8 +137,34 @@ void FileDialog::WatchWindow() {
       }
       return;
     }
-    view_.OnKey(key);
+    view_.OnKey(key, true);
+    ListKey(key);
   });
+}
+
+// In the Open window, a press of text searches the list, and Home, End, Page
+// Up and Page Down move the selection, each scrolled to (R16, R17). The Save
+// window's name field takes the text.
+void FileDialog::ListKey(const toolkit::Key &key) {
+  if (save_) {
+    return;
+  }
+  bool moved = false;
+  if (key.keysym == kHomeKey) {
+    moved = browser_.First();
+  } else if (key.keysym == kEndKey) {
+    moved = browser_.Last();
+  } else if (key.keysym == kPageUpKey) {
+    moved = browser_.PageUp(view_.RowsPerPage());
+  } else if (key.keysym == kPageDownKey) {
+    moved = browser_.PageDown(view_.RowsPerPage());
+  } else if (!key.text.empty() &&
+             static_cast<unsigned char>(key.text.front()) >= kFirstPrintable) {
+    moved = browser_.TypeAhead(key.text);
+  }
+  if (moved) {
+    view_.ShowSelection();
+  }
 }
 
 // The list of the folder's files, which grows to fill what the buttons leave.
@@ -133,6 +175,11 @@ bool FileDialog::BuildList(toolkit::Container &column) {
   }
   Ignore(list->get().SetAlign(toolkit::Align::kStretch));
   Ignore(list->get().SetGrow(1));
+  // The path bar is the content's first child, above the list.
+  if (!bar_.Build(view_.Main())) {
+    return false;
+  }
+  view_.Resized(kContentHeight);
   return true;
 }
 
@@ -191,7 +238,8 @@ void FileDialog::ShowStart(const std::string &folder, const std::string &path) {
   if (folder_of.starts_with(home_ + '/') && browser_.ShowFolder(folder_of)) {
     return;
   }
-  browser_.ShowPlace(kDocumentsPlace);
+  static_cast<void>(browser_.ShowFolder(
+      files::PlacePath(files::PlacesOf(home_), kDocumentsPlace)));
 }
 
 void FileDialog::UpdateAction() {

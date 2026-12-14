@@ -1,5 +1,7 @@
 #include "folder_view.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -17,6 +19,7 @@
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
@@ -43,6 +46,7 @@ constexpr int kPlaceRadius = 6;
 constexpr int kRowHeight = 28;
 constexpr int kKindWidth = 96;
 constexpr int kSizeWidth = 88;
+constexpr int kModifiedWidth = 136;
 constexpr int kIconSide = 16;
 constexpr int kGap = 8;
 // A row's button is inside the list's row box, which pads 8 at each side;
@@ -54,6 +58,9 @@ constexpr int kMessagePadding = 16;
 constexpr std::uint32_t kUp = 0xff52;
 constexpr std::uint32_t kDown = 0xff54;
 constexpr std::uint32_t kReturn = 0xff0d;
+
+constexpr const char *kUpArrow = " \xE2\x86\x91";
+constexpr const char *kDownArrow = " \xE2\x86\x93";
 
 constexpr const char *kBody = "text.body";
 constexpr const char *kSecondary = "text.secondary";
@@ -123,20 +130,31 @@ std::unique_ptr<toolkit::Button> MakeLine(const char *fill, int radius,
   return button;
 }
 
-// The kind column's text as the window draws it. Kinds by extension (R25) are
-// not drawn yet: a document is still a `Document`.
-// TODO: files-app 5.1 - draw `Row::kind_text`, with the icons by kind.
-std::string DrawnKind(const Row &row) {
-  return row.kind == Kind::kDocument ? "Document" : row.kind_text;
+// The header's text of a column: its name, and the arrow of the sort when it is
+// the sorted one (R21).
+std::string HeaderText(const char *name, Column column,
+                       const ViewOptions &options) {
+  if (options.column != column) {
+    return name;
+  }
+  return std::string(name) + (options.descending ? kDownArrow : kUpArrow);
 }
 
 }  // namespace
 
 FolderView::FolderView(toolkit::Application &application, Browser &browser,
-                       std::string icons)
+                       std::string icons, Features features, TurnMark mark)
     : application_(&application),
       browser_(&browser),
-      icons_(std::move(icons)) {}
+      icons_(std::move(icons)),
+      features_(features),
+      mark_(std::move(mark)) {}
+
+void FolderView::Mark() const {
+  if (mark_) {
+    mark_();
+  }
+}
 
 bool FolderView::Build(toolkit::Container &root) {
   BuildSidebar(root);
@@ -151,7 +169,8 @@ bool FolderView::Build(toolkit::Container &root) {
   return true;
 }
 
-// The seven places, each a button of the `folder` icon and the place's name.
+// The sidebar: a column of the places' buttons in a scroll view, which scrolls
+// when they don't fit (R19).
 void FolderView::BuildSidebar(toolkit::Container &root) {
   auto sidebar = root.Add(std::make_unique<toolkit::Column>());
   if (!sidebar) {
@@ -160,21 +179,66 @@ void FolderView::BuildSidebar(toolkit::Container &root) {
   toolkit::Column &column = sidebar->get();
   Ignore(column.SetWidth(Length::Units(kSidebarWidth)));
   Ignore(column.SetFill("sidebar.fill"));
-  Ignore(column.SetPadding(Units(kSidebarPadding)));
   Ignore(column.SetShrink(0));
   Ignore(column.SetAlign(Align::kStretch));
-  for (std::size_t place = 0; place < kPlaces; ++place) {
+  const auto scroll = column.Add(std::make_unique<toolkit::ScrollView>());
+  if (!scroll) {
+    return;
+  }
+  Ignore(scroll->get().SetGrow(1));
+  const auto inner =
+      scroll->get().SetContent(std::make_unique<toolkit::Column>());
+  if (!inner) {
+    return;
+  }
+  places_column_ = &inner->get();
+  Ignore(places_column_->SetPadding(Units(kSidebarPadding)));
+  Ignore(places_column_->SetAlign(Align::kStretch));
+  BuildPlaces();
+}
+
+// A button for each of the browser's places, pinned folders and Trash, each of
+// the `folder` icon, or the button's own, and its name.
+void FolderView::BuildPlaces() {
+  places_ = browser_->Sidebar(features_.trash_place);
+  place_buttons_.clear();
+  for (const SidebarButton &place : places_) {
     auto button = MakeLine(kPlaceFill, kPlaceRadius, kSidebarPadding);
     auto content = MakeContent();
-    Ignore(content->Add(MakeIcon(*application_, icons_, "folder")));
-    Ignore(content->Add(MakeText(PlaceName(place), kBody)));
+    Ignore(content->Add(MakeIcon(*application_, icons_, place.icon.c_str())));
+    Ignore(content->Add(MakeText(place.label, kBody)));
     Ignore(button->SetContent(std::move(content)));
-    button->OnClicked([this, place] {
-      browser_->ShowPlace(place);
+    button->OnClicked([this, folder = place.folder] {
+      Mark();
+      static_cast<void>(browser_->ShowFolder(folder));
       RefreshAfter();
     });
-    if (const auto added = column.Add(std::move(button))) {
-      places_.at(place) = &added->get();
+    const auto added = places_column_->Add(std::move(button));
+    place_buttons_.push_back(added ? &added->get() : nullptr);
+  }
+}
+
+void FolderView::RebuildSidebar() {
+  if (places_column_ == nullptr) {
+    return;
+  }
+  places_column_->Clear();
+  BuildPlaces();
+  StyleSidebar();
+}
+
+// Fills the button of the shown folder: the Trash's when the Trash is shown,
+// else the first whose folder it is.
+void FolderView::StyleSidebar() {
+  bool found = false;
+  for (std::size_t each = 0; each < places_.size(); ++each) {
+    const SidebarButton &place = places_.at(each);
+    const bool shown = !found && (place.role == SidebarButton::Role::kTrash
+                                      ? browser_->ShowsTrash()
+                                      : place.folder == browser_->Path());
+    found = found || shown;
+    if (toolkit::Button *button = place_buttons_.at(each)) {
+      Ignore(button->SetFill(shown ? kPlaceFillShown : kPlaceFill));
     }
   }
 }
@@ -188,47 +252,36 @@ void FolderView::Refresh() {
   if (shown_) {
     shown_();
   }
-  for (std::size_t place = 0; place < kPlaces; ++place) {
-    if (toolkit::Button *button = places_.at(place)) {
-      Ignore(button->SetFill(browser_->Place() == place ? kPlaceFillShown
-                                                        : kPlaceFill));
-    }
-  }
+  StyleSidebar();
   ShowContent();
   SelectionChanged();
 }
 
-// The header row, then the list or the message, in a column of their own that
-// takes the old one's place. The old column is taken out and destroyed here,
-// never from a handler of its own.
+// The header row, then the list or the message, in a column of their own put
+// in the old one's place, so what the owner added after it stays after it. The
+// old column is taken out and destroyed here, never from a handler of its own.
 void FolderView::ShowContent() {
-  if (content_ != nullptr) {
-    const auto taken = main_->Remove(*content_);
-    content_ = nullptr;
-    record_.reset();
-    if (!taken) {
-      // A column that is not a child is a bug: add no other, so none stacks.
-      return;
-    }
-  }
-  auto column = main_->Add(std::make_unique<toolkit::Column>());
+  toolkit::Column *old = content_;
+  auto column = old != nullptr
+                    ? main_->Insert(*old, std::make_unique<toolkit::Column>())
+                    : main_->Add(std::make_unique<toolkit::Column>());
   if (!column) {
     return;
+  }
+  if (old != nullptr) {
+    content_ = nullptr;
+    record_.reset();
+    field_row_.reset();
+    if (!main_->Remove(*old)) {
+      // A column that is not a child is a bug: keep no other, so none stacks.
+      static_cast<void>(main_->Remove(column->get()));
+      return;
+    }
   }
   content_ = &column->get();
   Ignore(content_->SetGrow(1));
   Ignore(content_->SetAlign(Align::kStretch));
-  auto header = std::make_unique<toolkit::Row>();
-  Ignore(header->SetHeight(Length::Units(kRowHeight)));
-  Ignore(header->SetPadding(
-      Units(0), Units(kRowBoxPadding + kRowButtonPadding), Units(0),
-      Units(kRowBoxPadding + kRowButtonPadding + kIconSide + kGap)));
-  Ignore(header->SetGap(Units(kGap)));
-  Ignore(header->SetAlign(Align::kCentre));
-  Ignore(header->Add(MakeNameText("Name", kSecondary)));
-  Ignore(header->Add(MakeColumnText("Kind", kSecondary, kKindWidth)));
-  Ignore(header->Add(MakeColumnText("Size", kSecondary, kSizeWidth)));
-  Ignore(content_->Add(std::move(header)));
+  BuildHeader();
   if (browser_->Message().empty()) {
     ShowList();
     return;
@@ -239,6 +292,58 @@ void FolderView::ShowContent() {
   Ignore(content_->Add(std::move(message)));
 }
 
+// The header: a button for each column, which sorts by it and ends in an arrow
+// when it is the sorted one (R21), lined up with the rows' columns.
+void FolderView::BuildHeader() {
+  auto header = std::make_unique<toolkit::Row>();
+  Ignore(header->SetHeight(Length::Units(kRowHeight)));
+  Ignore(header->SetPadding(
+      Units(0), Units(kRowBoxPadding + kRowButtonPadding), Units(0),
+      Units(kRowBoxPadding + kRowButtonPadding + kIconSide + kGap)));
+  Ignore(header->SetGap(Units(kGap)));
+  Ignore(header->SetAlign(Align::kCentre));
+  struct Part {
+    const char *name;
+    Column column;
+    int width;  // 0 for the name, which takes the rest.
+  };
+  const ViewOptions &options = browser_->Options();
+  const std::array<Part, 4> parts{
+      {{"Name", Column::kName, 0},
+       {"Kind", Column::kKind, kKindWidth},
+       {"Size", Column::kSize, kSizeWidth},
+       {"Modified", Column::kModified, kModifiedWidth}}};
+  for (const Part &part : parts) {
+    if (part.column == Column::kModified && !features_.modified_column) {
+      continue;
+    }
+    auto button = std::make_unique<toolkit::Button>("");
+    Ignore(button->SetFill(kRowFill));
+    Ignore(button->SetPadding(Units(0), Units(0), Units(0), Units(0)));
+    auto text =
+        part.width == 0
+            ? MakeNameText(HeaderText(part.name, part.column, options),
+                           kSecondary)
+            : MakeColumnText(HeaderText(part.name, part.column, options),
+                             kSecondary, part.width);
+    Ignore(button->SetContent(std::move(text)));
+    if (part.width == 0) {
+      Ignore(button->SetGrow(1));
+      Ignore(button->SetMinSize({0, 0}));
+    } else {
+      Ignore(button->SetWidth(Length::Units(part.width)));
+      Ignore(button->SetShrink(0));
+    }
+    button->OnClicked([this, column = part.column] {
+      Mark();
+      browser_->SortBy(column);
+      RefreshAfter();
+    });
+    Ignore(header->Add(std::move(button)));
+  }
+  Ignore(content_->Add(std::move(header)));
+}
+
 // The list of the shown folder's rows, which builds only those the worker
 // wants, each from the listing the list was made for.
 void FolderView::ShowList() {
@@ -246,14 +351,24 @@ void FolderView::ShowList() {
   record->listing = browser_->Shown();
   record->styled = browser_->SelectedRow();
   auto list = std::make_unique<toolkit::List>();
+  record->list = list.get();
   Ignore(list->SetRowHeight(kRowHeight));
   Ignore(list->SetRowCount(static_cast<int>(record->listing->Size())));
   Ignore(list->SetGrow(1));
   list->SetRowBuilder(
       [this, record](std::uint32_t at) { return BuildRow(record, at); });
-  list->OnRowDropped([record](std::uint32_t row) { record->built.erase(row); });
+  list->OnRowDropped([this, record](std::uint32_t row) {
+    record->built.erase(row);
+    if (field_row_ && field_row_->row == row && record == record_) {
+      field_row_.reset();
+      if (field_dropped_) {
+        field_dropped_();
+      }
+    }
+  });
   if (content_->Add(std::move(list))) {
     record_ = std::move(record);
+    field_row_.reset();
   }
 }
 
@@ -267,57 +382,112 @@ void FolderView::StyleRow(const RowWidgets &widgets, bool selected) {
   }
 }
 
-// A row of `record`'s listing: the icon, the name as it is shown, the kind and
-// the size. The widgets are kept in the record until the list drops the row.
-std::unique_ptr<toolkit::Widget> FolderView::BuildRow(
-    const std::shared_ptr<ListRecord> &record, std::uint32_t at) {
-  if (at >= record->listing->Size()) {
-    return nullptr;
+// What a row of `record` shows as its size: a folder's count, read as the row
+// is built (R27), unless the list is the one the folder has left.
+std::string FolderView::SizeOf(const ListRecord &record,
+                               std::uint32_t at) const {
+  const Row &row = record.listing->RowAt(at);
+  if (row.kind == Kind::kFolder && !row.more &&
+      record.listing == browser_->Shown()) {
+    return browser_->CountText(at);
   }
+  return row.size_text;
+}
+
+// The parts of a row, added to `parent`: the icon, the name, the kind, the
+// size and, when asked, the modified time. The name is `field` when it is
+// given, which then holds the shown name. The labels are in the order of the
+// widgets' texts.
+std::array<toolkit::Label *, 4> FolderView::AddParts(
+    toolkit::Container &parent, const Row &row, const std::string &size,
+    const toolkit::TextField *field) {
+  std::array<toolkit::Label *, 4> labels{};
+  if (!row.more) {
+    Ignore(parent.Add(MakeIcon(*application_, icons_, row.icon.c_str())));
+  }
+  const std::array<std::pair<const std::string *, int>, 4> columns{
+      {{&row.shown, 0},
+       {&row.kind_text, kKindWidth},
+       {&size, kSizeWidth},
+       {&row.modified_text, kModifiedWidth}}};
+  for (std::size_t column = 0; column < columns.size(); ++column) {
+    if (column == 3 && (!features_.modified_column || row.more)) {
+      break;
+    }
+    const auto &[text, width] = columns.at(column);
+    if (column == 0 && field != nullptr) {
+      continue;
+    }
+    auto label = width == 0 ? MakeNameText(*text, kBody)
+                            : MakeColumnText(*text, kBody, width);
+    if (const auto added = parent.Add(std::move(label))) {
+      labels.at(column) = &added->get();
+    }
+  }
+  return labels;
+}
+
+// The button of a row of `record`'s listing: the icon, the name as it is
+// shown, the kind, the size and, when asked, the modified time. Its widgets
+// are kept in the record until the list drops the row.
+std::unique_ptr<toolkit::Button> FolderView::BuildLine(
+    const std::shared_ptr<ListRecord> &record, std::uint32_t at) {
   const Row &row = record->listing->RowAt(at);
   auto line = MakeLine(kRowFill, 0, kRowButtonPadding);
   Ignore(line->SetGrow(1));
   auto content = MakeContent();
-  if (!row.more) {
-    Ignore(content->Add(
-        MakeIcon(*application_, icons_,
-                 row.kind == Kind::kFolder ? "folder" : "document")));
-  }
   RowWidgets widgets;
   widgets.line = line.get();
-  if (const auto name = content->Add(MakeNameText(row.shown, kBody))) {
-    widgets.texts.at(0) = &name->get();
-  }
-  if (const auto kind =
-          content->Add(MakeColumnText(DrawnKind(row), kBody, kKindWidth))) {
-    widgets.texts.at(1) = &kind->get();
-  }
-  if (const auto size =
-          content->Add(MakeColumnText(row.size_text, kBody, kSizeWidth))) {
-    widgets.texts.at(2) = &size->get();
-  }
+  widgets.texts = AddParts(*content, row, SizeOf(*record, at), nullptr);
+  ;
   // The content is destroyed when it is refused, and its labels with it.
   if (!line->SetContent(std::move(content))) {
-    return line;
+    return nullptr;
   }
   if (record->styled == std::optional<std::size_t>(at)) {
     StyleRow(widgets, true);
   }
   record->built[at] = widgets;
   line->OnClicked([this, record, at](std::uint32_t count) {
-    RowClicked(record, at, count);
+    HandleRowClick(record, at, count);
   });
   return line;
 }
 
-// A click on a row of the list: the second of a double click, a count of 2,
-// opens a folder, which replaces the list after this handler, or tells the
-// owner of a document; the first only moves the selection, in place.
-void FolderView::RowClicked(const std::shared_ptr<ListRecord> &record,
-                            std::uint32_t at, std::uint32_t count) {
+// A row of `record`'s listing: a holder whose one child is the row's button.
+std::unique_ptr<toolkit::Widget> FolderView::BuildRow(
+    const std::shared_ptr<ListRecord> &record, std::uint32_t at) {
+  if (at >= record->listing->Size()) {
+    return nullptr;
+  }
+  auto holder = std::make_unique<toolkit::Row>();
+  Ignore(holder->SetGrow(1));
+  Ignore(holder->SetAlign(Align::kStretch));
+  if (auto line = BuildLine(record, at)) {
+    toolkit::Row *held = holder.get();
+    if (holder->Add(std::move(line))) {
+      record->built[at].holder = held;
+    } else {
+      record->built.erase(at);
+    }
+  }
+  return holder;
+}
+
+// A click on a row of the list: the owner is told first, then the second of a
+// double click, a count of 2, opens a folder, which replaces the list after
+// this handler, or tells the owner of a document; the first only moves the
+// selection, in place.
+void FolderView::HandleRowClick(const std::shared_ptr<ListRecord> &record,
+                                std::uint32_t at, std::uint32_t count) {
+  Mark();
   // Nothing after the close, and nothing for a list the folder has left.
   if (!open_ || record != record_ || record->listing != browser_->Shown()) {
     return;
+  }
+  if (clicked_) {
+    clicked_(at, count,
+             browser_->SelectedRow() == std::optional<std::size_t>(at));
   }
   Follow(browser_->Click(at, count));
 }
@@ -329,8 +499,7 @@ void FolderView::Follow(const Activation &activation) {
     RefreshAfter();
     return;
   }
-  Restyle();
-  SelectionChanged();
+  ShowSelection();
   if (activation.kind == Activation::Kind::kDocument && activated_) {
     activated_(activation.path);
   }
@@ -365,7 +534,22 @@ void FolderView::Restyle() {
   record_->styled = selected;
 }
 
-void FolderView::OnKey(const toolkit::Key &key) {
+void FolderView::ShowSelection() {
+  Restyle();
+  const std::optional<std::size_t> selected = browser_->SelectedRow();
+  if (record_ && record_->list != nullptr && selected) {
+    Ignore(record_->list->ScrollTo(static_cast<std::uint32_t>(*selected)));
+  }
+  SelectionChanged();
+}
+
+void FolderView::Resized(int height) {
+  rows_per_page_ =
+      static_cast<std::size_t>(std::max(1, (height - kRowHeight) / kRowHeight));
+}
+
+void FolderView::OnKey(const toolkit::Key &key, bool with_return) {
+  Mark();
   if (!key.pressed || !open_) {
     return;
   }
@@ -373,14 +557,80 @@ void FolderView::OnKey(const toolkit::Key &key) {
     static_cast<void>(browser_->Up());
   } else if (key.keysym == kDown) {
     static_cast<void>(browser_->Down());
-  } else if (key.keysym == kReturn) {
+  } else if (key.keysym == kReturn && with_return) {
     Follow(browser_->Enter());
     return;
   } else {
     return;
   }
-  Restyle();
-  SelectionChanged();
+  ShowSelection();
+}
+
+// The row of the selection with a field in its name's place: a row that is
+// the button's look, which a field can be in, in the button's place.
+toolkit::TextField *FolderView::OpenField(const std::string &text) {
+  CloseField();
+  const std::optional<std::size_t> selected = browser_->SelectedRow();
+  if (!record_ || !selected) {
+    return nullptr;
+  }
+  const auto at = static_cast<std::uint32_t>(*selected);
+  const auto found = record_->built.find(at);
+  if (found == record_->built.end() || found->second.holder == nullptr) {
+    return nullptr;
+  }
+  toolkit::Row *holder = found->second.holder;
+  const Row &row = record_->listing->RowAt(at);
+  // The button, and the labels it holds, are destroyed here.
+  const auto taken = holder->Remove(*found->second.line);
+  record_->built.erase(found);
+  auto frame = std::make_unique<toolkit::Row>();
+  Ignore(frame->SetGrow(1));
+  Ignore(frame->SetFill(kRowFillSelected));
+  Ignore(frame->SetHeight(Length::Units(kRowHeight)));
+  Ignore(frame->SetPadding(Units(0), Units(kRowButtonPadding), Units(0),
+                           Units(kRowButtonPadding)));
+  Ignore(frame->SetGap(Units(kGap)));
+  Ignore(frame->SetAlign(Align::kCentre));
+  auto field = std::make_unique<toolkit::TextField>();
+  Ignore(field->SetText(text));
+  Ignore(field->SetGrow(1));
+  toolkit::TextField *entry = field.get();
+  Ignore(frame->Add(MakeIcon(*application_, icons_, row.icon.c_str())));
+  Ignore(frame->Add(std::move(field)));
+  const auto labels = AddParts(*frame, row, SizeOf(*record_, at), entry);
+  for (toolkit::Label *label : labels) {
+    if (label != nullptr) {
+      Ignore(label->SetColour(kRowTextSelected));
+    }
+  }
+  toolkit::Row *shown = frame.get();
+  if (!holder->Add(std::move(frame))) {
+    return nullptr;
+  }
+  field_row_ = FieldRow{at, holder, shown, entry};
+  entry->Focus();
+  return entry;
+}
+
+void FolderView::CloseField() {
+  if (!field_row_) {
+    return;
+  }
+  const FieldRow closing = *field_row_;
+  field_row_.reset();
+  // The field's row, and the field, are destroyed here.
+  const auto taken = closing.holder->Remove(*closing.shown);
+  if (!record_) {
+    return;
+  }
+  if (auto line = BuildLine(record_, closing.row)) {
+    if (closing.holder->Add(std::move(line))) {
+      record_->built[closing.row].holder = closing.holder;
+    } else {
+      record_->built.erase(closing.row);
+    }
+  }
 }
 
 void FolderView::RefreshAfter() {

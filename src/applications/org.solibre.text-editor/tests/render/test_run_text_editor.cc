@@ -17,6 +17,7 @@ namespace {
 
 using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
+using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
 using solibre::texteditor::RunTextEditor;
 using solibre::texteditor::testing::FakeFiles;
@@ -33,9 +34,10 @@ RunOutcome RunTheEditor(Application &application) {
   FakeFiles files;
   FakeFolders folders;
   FakeClock clock;
+  FakePins pins;
   RunOutcome outcome;
   outcome.status = RunTextEditor(
-      application, files, folders, clock, kHome, "/icons",
+      application, files, folders, clock, pins, [] {}, kHome, "/icons",
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

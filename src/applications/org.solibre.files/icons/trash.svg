@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path d="M2.5 4h11M6 4V2.5h4V4" fill="none" stroke="#7b8494" stroke-width="1.25"/>
+  <path d="M3.75 4.5l.75 9h7l.75-9z" fill="#c8ced8" stroke="#7b8494" stroke-width="1"/>
+  <path d="M6.5 6.5v5M9.5 6.5v5" stroke="#7b8494" stroke-width="1"/>
+</svg>

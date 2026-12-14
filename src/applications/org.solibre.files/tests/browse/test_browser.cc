@@ -31,6 +31,7 @@ using solibre::files::Entry;
 using solibre::files::Kind;
 using solibre::files::kPlaces;
 using solibre::files::PlaceName;
+using solibre::files::PlacePath;
 using solibre::files::PlacesOf;
 using solibre::files::Row;
 using solibre::files::testing::FakeClock;
@@ -109,6 +110,11 @@ std::vector<std::string> NamesOf(const Browser &browser) {
 
 using Names = std::vector<std::string>;
 
+// Shows the folder of a sidebar place, as a click on its button does.
+void ShowPlace(Browser &browser, std::size_t place) {
+  Expect(browser.ShowFolder(PlacePath(PlacesOf(kHome), place)));
+}
+
 // Opens the folder at `row` the way a double click does: a click of count 1,
 // then one of count 2 (desktop R73).
 void OpenByClicks(Browser &browser, std::size_t row) {
@@ -153,13 +159,13 @@ void TestAPlaceShowsItsFolderAndIsTitledWithItsName() {
                                          "/videos"};
 
   for (std::size_t place = 1; place < kPlaces; ++place) {
-    browser.ShowPlace(place);
+    ShowPlace(browser, place);
 
     Expect(browser.Path() == kHome + folders[place]);
     Expect(browser.Title() == PlaceName(place));
     Expect(browser.Place() == std::optional<std::size_t>(place));
   }
-  browser.ShowPlace(0);
+  ShowPlace(browser, 0);
   Expect(browser.Path() == kHome);
   Expect(browser.Title() == "Home");
 }
@@ -492,7 +498,7 @@ void TestAFolderOrPlaceAddedAfterBackDropsEveryLaterOne() {
   OpenByClicks(browser, 0);
   browser.Back();
 
-  browser.ShowPlace(2);
+  ShowPlace(browser, 2);
 
   Expect(browser.Path() == kHome + "/documents");
   Expect(!browser.CanGoForward());
@@ -519,20 +525,10 @@ void TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown() {
   Tree source;
   Browser browser(PlacesOf(kHome), source, source.clock);
 
-  browser.ShowPlace(0);
+  ShowPlace(browser, 0);
 
   Expect(browser.Path() == kHome);
   Expect(browser.CanGoBack());
-}
-
-void TestAPlaceThatDoesNotExistIsIgnored() {
-  Tree source;
-  Browser browser(PlacesOf(kHome), source, source.clock);
-
-  browser.ShowPlace(7);
-
-  Expect(browser.Path() == kHome);
-  Expect(!browser.CanGoBack());
 }
 
 void TestNothingGoesAboveTheHomeFolder() {
@@ -628,7 +624,7 @@ void TestTheSelectionIsClearedWhenTheFolderChanges() {
   Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(kATxt, 1);
 
-  browser.ShowPlace(1);
+  ShowPlace(browser, 1);
   Expect(!browser.SelectedRow());
 
   browser.Click(0, 1);
@@ -668,7 +664,7 @@ void TestAFolderBelowHomeCanBeShownAtOnce() {
 void TestAFolderOutsideHomeIsNeverShown() {
   Tree source;
   Browser browser(PlacesOf(kHome), source, source.clock);
-  browser.ShowPlace(2);
+  ShowPlace(browser, 2);
 
   Expect(!browser.ShowFolder("/users/other"));
   Expect(!browser.ShowFolder(kHome + "-other"));
@@ -728,7 +724,6 @@ int main() {
   TestAFolderOrPlaceAddedAfterBackDropsEveryLaterOne();
   TestAFolderOpenedAfterBackDropsEveryLaterOne();
   TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown();
-  TestAPlaceThatDoesNotExistIsIgnored();
   TestNothingGoesAboveTheHomeFolder();
   TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList();
   TestAMissingFolderGivesItsOwnErrorAndBackStillWorks();

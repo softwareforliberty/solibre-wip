@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/area_text.h>
@@ -25,11 +26,14 @@ namespace solibre::texteditor {
 
 EditorMain::EditorMain(toolkit::Application &application, DocumentFiles &files,
                        files::FolderSource &folders, files::Clock &clock,
-                       std::string home, std::string icons)
+                       files::PinStore &pins, Pump pump, std::string home,
+                       std::string icons)
     : application_(&application),
       files_(&files),
       folders_(&folders),
       clock_(&clock),
+      pins_(&pins),
+      pump_(std::move(pump)),
       home_(std::move(home)),
       icons_(std::move(icons)),
       menu_(application, {.on_new = [this] { Apply(state_.New()); },
@@ -221,11 +225,19 @@ FileDialog::Handlers EditorMain::DialogHandlers(DialogId dialog) {
   return handlers;
 }
 
+std::vector<std::string> EditorMain::CurrentPins() {
+  if (pump_) {
+    pump_();
+  }
+  return pins_->Pinned();
+}
+
 Effects EditorMain::ShowSave(const Effect &effect) {
   auto dialog =
       std::make_unique<FileDialog>(*application_, *folders_, *clock_, home_,
                                    icons_, DialogHandlers(effect.dialog));
-  if (!dialog->OpenSave(effect.name, effect.folder, effect.path)) {
+  if (!dialog->OpenSave(effect.name, effect.folder, effect.path,
+                        CurrentPins())) {
     return state_.Escaped(effect.dialog);
   }
   dialogs_[effect.dialog] = std::move(dialog);
@@ -236,7 +248,7 @@ Effects EditorMain::ShowOpen(const Effect &effect) {
   auto dialog =
       std::make_unique<FileDialog>(*application_, *folders_, *clock_, home_,
                                    icons_, DialogHandlers(effect.dialog));
-  if (!dialog->OpenOpen(effect.folder, effect.path)) {
+  if (!dialog->OpenOpen(effect.folder, effect.path, CurrentPins())) {
     return state_.Escaped(effect.dialog);
   }
   dialogs_[effect.dialog] = std::move(dialog);

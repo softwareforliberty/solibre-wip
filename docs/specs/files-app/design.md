@@ -191,7 +191,7 @@ Not chosen:
     (`Pinned()`, a plain read of the values last heard or stored,
     `Store(std::vector<std::string>)`).
   - `places.h`: `Places{home, trash}`: the place folders and their names,
-    the Trash's folders, `ShowsTrash(path)` and the folder a Trash path
+    the Trash's folders (`TrashItems`, `TrashRecordsFolder`), `ShowsTrash(path)` and the folder a Trash path
     shows (Definitions' Trash), and `SidebarButtons(places, pins,
     with_trash) -> std::vector<SidebarButton>`, leaving out a pin that
     isn't valid UTF-8 or isn't below the home folder.
@@ -266,7 +266,8 @@ Not chosen:
 - **Interface:**
   - `system_ports.h`: `FileSystem` (`Describe(path) -> expected<Entry,
     int>` with an `Identity{dev, ino}`; `Exists`; `MakeFolder(path,
-    shared|private)`; `Move(from, to)`, never replacing;
+    shared|private)`; `Names(path, limit) -> expected<vector<string>, int>`
+    (Empty Trash's and `TrashHolds`' listing); `Move(from, to)`, never replacing;
     `RemoveEmptyFolder`; `RemoveTree`; `Survey(path) -> expected<Survey,
     int>`, stopping past R11's limits; `Copy(from, to)`, leaving no part
     on failure; `Resolve(path)`), `TrashRecords` (`Origin(name) ->
@@ -276,7 +277,7 @@ Not chosen:
   - `failure.h`: `Failure`, a typed refusal or failure: a `Reason` enum
     (one for each of Messages' lines but R5's), the display name, and the
     `errno` where Messages gives `<strerror>`.
-  - `names.h`: the first rule a name breaks (R5), as a `NameRule` enum,
+  - `entry_names.h`: the first rule a name breaks (R5), as a `NameRule` enum,
     `NumberedName` (R3, R7,
     R11), the Trash name cut to 251 bytes; a name is taken as `Exists`
     says, and in the Trash also when its record exists (0017).
@@ -618,3 +619,7 @@ rules stand. Each new or widened rule gets a breach patch in
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | Files core | `FileSystem` gains `Names(path, limit)`, which Empty Trash and `TrashHolds` list the Trash with | files-app build 4: no port listed names without the entries' reads. |
+| 2026-12-14 | Folder list core | `places.h`'s `TrashRecords(places)` is `TrashRecordsFolder(places)` | files-app build 4: it clashed with the `TrashRecords` port class. |
+| 2026-12-14 | Files core | `names.h` is `entry_names.h` | files-app build 4: it clashed with the config's `names.h` on the include path of the `files-sys` tests. |
+| 2026-12-14 | Folder list views | `FolderView::OnKey(key, with_return)` takes whether Return is the view's; `OpenField` gives null while the selected row isn't built; `PathBar` runs `on_navigated` after the click's handler; `Features` and `TurnMark` are nested in `FolderView` | files-app build 5: Files' Enter is a rename, not the view's; a row scrolled out of view has no widget to swap; a crumb can't be destroyed in its own handler. |

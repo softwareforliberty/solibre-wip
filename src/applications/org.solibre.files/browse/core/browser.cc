@@ -306,12 +306,6 @@ bool Browser::TypeAhead(const std::string &text) {
   return false;
 }
 
-void Browser::ShowPlace(std::size_t place) {
-  if (place < kPlaces) {
-    Show(PlacePath(places_, place));
-  }
-}
-
 void Browser::Back() {
   if (CanGoBack()) {
     --at_;

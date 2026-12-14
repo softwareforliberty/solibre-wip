@@ -86,14 +86,21 @@ namespace solibre::files::testing {
   return props != nullptr ? *props : kNone;
 }
 
-/// The button of the row `row` of the list, or 0 while it is not built.
+/// The button of the row `row` of the list, or 0 while it is not built. A row
+/// is a `Row` holder whose first child is the button, in the row's box.
 [[nodiscard]] inline display::NodeId RowButton(const display::Tree &scene,
                                                std::uint32_t row) {
   const display::NodeId list = ListOf(scene);
   for (const display::NodeId child : scene.Find(list)->children) {
-    if (scene.Find(child)->row == row) {
-      const auto &below = scene.Find(child)->children;
-      return below.empty() ? 0 : below.front();
+    if (scene.Find(child)->row != row) {
+      continue;
+    }
+    for (display::NodeId at = child; at != 0;) {
+      if (std::holds_alternative<display::ButtonProps>(scene.Find(at)->props)) {
+        return at;
+      }
+      const auto &below = scene.Find(at)->children;
+      at = below.empty() ? 0 : below.front();
     }
   }
   return 0;

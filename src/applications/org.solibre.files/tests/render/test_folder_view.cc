@@ -13,18 +13,26 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "browse/core/browser.h"
+#include "browse/core/files_ports.h"
+#include "browse/core/listing.h"
 #include "browse/core/places.h"
+#include "core/layout.h"
 #include "core/scene_tree.h"
+#include "drawing/geometry.h"
 #include "fakes.h"
+#include "protocol/app.h"
 #include "scene_probes.h"
 #include "solibre/toolkit/application.h"
+#include "solibre/toolkit/label.h"
 #include "solibre/toolkit/row.h"
+#include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 
@@ -33,6 +41,8 @@
 namespace {
 
 using solibre::display::NodeId;
+using solibre::display::SizeD;
+namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
 using solibre::files::Browser;
 using solibre::files::FolderView;
@@ -44,14 +54,20 @@ using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
+using solibre::files::testing::ListOf;
 using solibre::files::testing::NameColour;
 using solibre::files::testing::RowButton;
 using solibre::files::testing::RowTexts;
 using solibre::testing::Expect;
 using solibre::toolkit::Key;
+using solibre::toolkit::testing::BoxOf;
+using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::JoinedRig;
+using solibre::toolkit::testing::LastSent;
+using solibre::toolkit::testing::Sent;
 using solibre::toolkit::testing::StageOptions;
 // jscpd:ignore-end
+// jscpd:ignore-start (rigs, clicks and scene checks the render tests share)
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kDown = 0xff54;
@@ -65,17 +81,20 @@ const std::string kBundle = "/system/current/applications/other.app";
 // icons only in `kIcons`.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  explicit Rig(const std::string &icon_folder = kIcons)
+  explicit Rig(const std::string &icon_folder = kIcons,
+               FolderView::Features features = {})
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
         browser(PlacesOf(kHome), folders, clock),
-        view(joined.application, browser, icon_folder) {
+        view(joined.application, browser, icon_folder, features,
+             [this] { ++turns; }) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
-    folders.Set(kHome, {Folder("desktop"), Document("notes.txt", 1500),
-                        Document("bad-\xFF-name", 12)});
+    folders.Set(kHome,
+                {Folder("desktop"), Document("notes.txt", 1500),
+                 Document("bad-\xFF-name", 12), Document("photo.PNG", 90000)});
     // The browser read the folder before it had entries: read it again.
-    browser.ShowPlace(0);
+    browser.ShowFolder(kHome);
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
     auto made =
         joined.application.CreateWindow("Pick", {480, 320}, {240, 160}, true);
@@ -99,6 +118,7 @@ struct Rig : JoinedRig {
   solibre::toolkit::Window *window = nullptr;
   std::vector<std::string> activated;
   int selections = 0;
+  int turns = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -107,6 +127,15 @@ bool Read(const Rig &rig, const std::string &folder) {
   const auto &reads = rig.joined.loop->IconFiles().reads;
   return std::ranges::any_of(reads, [&folder](const std::string &path) {
     return path.starts_with(folder + "/icons/");
+  });
+}
+
+// Whether the view asked for the icon `name` in the folder.
+bool ReadIcon(const Rig &rig, const std::string &folder,
+              const std::string &name) {
+  const auto &reads = rig.joined.loop->IconFiles().reads;
+  return std::ranges::any_of(reads, [&](const std::string &path) {
+    return path.starts_with(folder + "/icons/" + name + "-");
   });
 }
 
@@ -141,14 +170,14 @@ void TestEnterOnADocumentTellsTheOwnerItsPath() {
   Rig rig;
   rig.Loop().Then([&rig] {
     rig.browser.Click(2, 1);
-    rig.view.OnKey(Press(kReturn));
+    rig.view.OnKey(Press(kReturn), true);
   });
   rig.Loop().Then([&rig] {
     Expect(rig.activated == std::vector<std::string>{kHome + "/notes.txt"});
     Expect(rig.browser.Path() == kHome);
 
     rig.browser.Click(0, 1);
-    rig.view.OnKey(Press(kReturn));
+    rig.view.OnKey(Press(kReturn), true);
   });
   rig.Loop().Then([&rig] {
     Expect(rig.activated.size() == 1);
@@ -163,12 +192,12 @@ void TestABadNameAndOtherKeysTellNobody() {
   Rig rig;
   rig.Loop().Then([&rig] {
     rig.browser.Click(1, 1);
-    rig.view.OnKey(Press(kReturn));
+    rig.view.OnKey(Press(kReturn), true);
     Key release = Press(kReturn);
     release.pressed = false;
     rig.browser.Click(2, 1);
-    rig.view.OnKey(release);
-    rig.view.OnKey(Press(0x61));
+    rig.view.OnKey(release, true);
+    rig.view.OnKey(Press(0x61), true);
   });
   rig.Loop().Then([&rig] { Expect(rig.activated.empty()); });
   rig.RunWithNothingRejected();
@@ -178,9 +207,9 @@ void TestABadNameAndOtherKeysTellNobody() {
 void TestDownMovesTheSelection() {
   Rig rig;
   rig.Loop().Then([&rig] {
-    rig.view.OnKey(Press(kDown));
+    rig.view.OnKey(Press(kDown), true);
     Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(0));
-    rig.view.OnKey(Press(kDown));
+    rig.view.OnKey(Press(kDown), true);
     Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(1));
   });
   rig.RunWithNothingRejected();
@@ -192,9 +221,9 @@ void TestTheOwnerIsToldWhenTheSelectionMayHaveChanged() {
   Rig rig;
   rig.Loop().Then([&rig] {
     const int before = rig.selections;
-    rig.view.OnKey(Press(kDown));
+    rig.view.OnKey(Press(kDown), true);
     Expect(rig.selections == before + 1);
-    rig.view.OnKey(Press(kReturn));
+    rig.view.OnKey(Press(kReturn), true);
     // `desktop`, the first row, was opened: the view is refreshed after this
     // handler.
     Expect(rig.selections == before + 1);
@@ -219,7 +248,7 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
   Rig rig;
   rig.Loop().Then([&rig] {
     rig.folders.Set(kHome + "/pictures", {});
-    rig.browser.ShowPlace(5);
+    Expect(rig.browser.ShowFolder(kHome + "/pictures"));
     rig.view.Refresh();
     rig.joined.application.Post([] {});
   });
@@ -237,9 +266,385 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-app R25: a row shows the icon of its kind: a text file the
+// `text` icon, an image the `image` icon, a file of no listed extension and a
+// folder their own, from the folder the view is given.
+void TestARowShowsTheIconOfItsKind() {
+  Rig rig;
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    Expect(ReadIcon(rig, kIcons, "folder"));
+    Expect(ReadIcon(rig, kIcons, "text"));
+    Expect(ReadIcon(rig, kIcons, "image"));
+    Expect(ReadIcon(rig, kIcons, "document"));
+    Expect(!ReadIcon(rig, kIcons, "pdf"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// A click on the middle of a node, which is below no list.
+void ClickNode(Rig &rig, NodeId node) {
+  Expect(node != 0);
+  const auto layout = rig.Worker().Laid(SceneOf(rig), SizeD{480, 320});
+  Click(rig.Worker(), BoxOf(layout, node), kWindow);
+}
+
+// The texts of the header: those of its buttons, which are below no list.
+std::vector<std::string> HeaderTexts(const Tree &scene) {
+  std::vector<std::string> texts;
+  for (const NodeId id : scene.Ids()) {
+    const auto *text = solibre::files::testing::TextOf(*scene.Find(id));
+    if (text != nullptr && !solibre::files::testing::InList(scene, id) &&
+        solibre::files::testing::ButtonAbove(scene, id) != 0 &&
+        (text->text.starts_with("Name") || text->text.starts_with("Kind") ||
+         text->text.starts_with("Size") ||
+         text->text.starts_with("Modified"))) {
+      texts.push_back(text->text);
+    }
+  }
+  return texts;
+}
+
+// Covers: files-app R21, R23: the header's buttons are Name, Kind and Size,
+// and Modified when the view is asked for it; the sorted column ends ` \u2191`
+// or ` \u2193`, and a click sorts, and on the sorted column reverses.
+void TestTheHeaderButtonsSortAndShowTheSortedColumn() {
+  const std::string up = " \xE2\x86\x91";
+  const std::string down = " \xE2\x86\x93";
+  Rig plain;
+  plain.Loop().Then([&plain] {
+    Expect(HeaderTexts(SceneOf(plain)) ==
+           std::vector<std::string>{"Name" + std::string(" \xE2\x86\x91"),
+                                    "Kind", "Size"});
+  });
+  plain.RunWithNothingRejected();
+
+  Rig rig(kIcons, {.modified_column = true});
+  rig.Loop().Then([&rig, &up] {
+    Expect(HeaderTexts(SceneOf(rig)) ==
+           std::vector<std::string>{"Name" + up, "Kind", "Size", "Modified"});
+    ClickNode(rig, ButtonHolding(SceneOf(rig), "Size"));
+  });
+  rig.Loop().Then([&rig, &up] {
+    Expect(rig.turns > 0);
+    Expect(rig.browser.Options().column == solibre::files::Column::kSize);
+    Expect(HeaderTexts(SceneOf(rig)) ==
+           std::vector<std::string>{"Name", "Kind", "Size" + up, "Modified"});
+    ClickNode(rig, ButtonHolding(SceneOf(rig), "Size" + up));
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig, &down] {
+    Expect(rig.browser.Options().descending);
+    Expect(HeaderTexts(SceneOf(rig)) ==
+           std::vector<std::string>{"Name", "Kind", "Size" + down, "Modified"});
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R23, R27: with the Modified column a row ends with the
+// entry's own modified time, and `\u2014` when it can't be read; a folder's
+// Size is its count of items, read when its row is built.
+void TestRowsShowTheModifiedColumnAndFolderCounts() {
+  Rig rig(kIcons, {.modified_column = true});
+  rig.Loop().Then([&rig] {
+    rig.folders.Set(kHome + "/desktop", {Document("a", 1), Document("b", 2)});
+    auto entries = std::vector<solibre::files::Entry>{
+        Folder("desktop"), Document("notes.txt", 1500)};
+    entries.at(1).modified = 86400 + 9 * 3600 + 30 * 60;
+    rig.folders.Set(kHome, entries);
+    rig.browser.Reload();
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    Expect(RowTexts(scene, RowButton(scene, 0)) ==
+           std::vector<std::string>{"desktop", "Folder", "2 items",
+                                    "\xE2\x80\x94"});
+    Expect(RowTexts(scene, RowButton(scene, 1)) ==
+           std::vector<std::string>{"notes.txt", "Text", "1.5 KB",
+                                    "1970-01-02 09:30"});
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R8, R30: an empty Trash and a filter nothing matches show
+// their words in the list's place.
+void TestTheMessagesTakeTheListsPlace() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    rig.folders.Set(solibre::files::TrashItems(solibre::files::PlacesOf(kHome)),
+                    {});
+    Expect(rig.browser.ShowFolder(
+        solibre::files::TrashItems(solibre::files::PlacesOf(kHome))));
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    Expect(solibre::files::testing::TextsOf(SceneOf(rig), "The Trash is empty")
+               .size() == 1);
+    Expect(ListOf(SceneOf(rig)) == 0);
+    Expect(rig.browser.ShowFolder(kHome));
+    rig.browser.SetFilter("zzz");
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    Expect(solibre::files::testing::TextsOf(SceneOf(rig), "No items match")
+               .size() == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Whether a scroll view is above the node.
+bool InScrollView(const Tree &scene, NodeId node) {
+  for (NodeId at = node; at != 0; at = scene.Find(at)->parent) {
+    if (std::holds_alternative<solibre::display::ScrollProps>(
+            scene.Find(at)->props)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Covers: files-app R8, R19, R20: the sidebar holds the places, then the
+// pinned folders, then the Trash when asked, in a scroll view; a click on a
+// pinned folder or the Trash shows it, and its button takes the fill.
+void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
+  Rig rig(kIcons, {.trash_place = true});
+  rig.Loop().Then([&rig] {
+    const std::string trash =
+        solibre::files::TrashItems(solibre::files::PlacesOf(kHome));
+    rig.folders.Set(trash, {});
+    rig.folders.Set(kHome + "/projects", {Document("x", 1)});
+    rig.browser.SetPins({kHome + "/projects"});
+    rig.view.RebuildSidebar();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    NodeId before = 0;
+    for (const char *name : {"Home", "Videos", "projects", "Trash"}) {
+      const NodeId button = ButtonHolding(scene, name);
+      Expect(button > before);
+      Expect(InScrollView(scene, button));
+      before = button;
+    }
+    Expect(ReadIcon(rig, kIcons, "trash"));
+    ClickNode(rig, ButtonHolding(scene, "projects"));
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.Path() == kHome + "/projects");
+    Expect(rig.turns > 0);
+    const Tree &scene = SceneOf(rig);
+    Expect(ButtonOf(scene, ButtonHolding(scene, "projects")).container.fill ==
+           "sidebar.item.fill.selected");
+    Expect(ButtonOf(scene, ButtonHolding(scene, "Home")).container.fill ==
+           "sidebar.item");
+    ClickNode(rig, ButtonHolding(scene, "Trash"));
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.ShowsTrash());
+    const Tree &scene = SceneOf(rig);
+    Expect(ButtonOf(scene, ButtonHolding(scene, "Trash")).container.fill ==
+           "sidebar.item.fill.selected");
+  });
+  rig.RunWithNothingRejected();
+
+  Rig plain;
+  plain.Loop().Then(
+      [&plain] { Expect(ButtonHolding(SceneOf(plain), "Trash") == 0); });
+  plain.RunWithNothingRejected();
+}
+
+// A click on a row's button, which is placed from the list's frame.
+void ClickRow(Rig &rig, std::uint32_t row, std::uint64_t time_ms = 0) {
+  const Tree &scene = SceneOf(rig);
+  const NodeId button = RowButton(scene, row);
+  Expect(button != 0);
+  const auto layout = rig.Worker().Laid(scene, SizeD{480, 320});
+  auto box = BoxOf(layout, button);
+  const auto list = BoxOf(layout, ListOf(scene));
+  box.x += list.x;
+  box.y += list.y;
+  Click(rig.Worker(), box, kWindow, time_ms * 1000);
+}
+
+// Fills the home folder with `count` documents named f0, f1 and on.
+void FillHome(Rig &rig, std::size_t count) {
+  rig.folders.Set(kHome, solibre::files::testing::Numbered(count));
+  rig.browser.Reload();
+  rig.view.Refresh();
+  rig.joined.application.Post([] {});
+}
+
+// Covers: files-app R17, R38: Up and Down, and `ShowSelection`, scroll the
+// list to the selected row after the commit and tell the owner; the page is
+// the rows the content's height holds below the header, at least 1.
+void TestSelectingScrollsToTheRowAndRowsPerPageFollowsTheHeight() {
+  Rig rig;
+  rig.Loop().Then([&rig] { FillHome(rig, 60); });
+  rig.Loop().Then([&rig] {
+    rig.view.OnKey(Press(kDown), false);
+    rig.view.OnKey(Press(kDown), false);
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const auto scroll = LastSent<app::ScrollToRow>(rig);
+    Expect(scroll && scroll->row == 1);
+    const int before = rig.selections;
+    Expect(rig.browser.Last());
+    rig.view.ShowSelection();
+    Expect(rig.selections == before + 1);
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const auto scroll = LastSent<app::ScrollToRow>(rig);
+    Expect(scroll && scroll->row == 59);
+    rig.view.Resized(28 + 28 * 9 + 5);
+    Expect(rig.view.RowsPerPage() == 9);
+    rig.view.Resized(10);
+    Expect(rig.view.RowsPerPage() == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R4: a click on a row tells the owner its row, its count
+// and whether the row was selected before it; Return is the view's only when
+// the owner passes it as such.
+void TestARowClickTellsTheOwnerWhetherTheRowWasSelected() {
+  Rig rig;
+  struct Seen {
+    std::size_t row;
+    std::uint32_t count;
+    bool was_selected;
+  };
+  std::vector<Seen> clicks;
+  rig.view.OnRowClicked(
+      [&clicks](std::size_t row, std::uint32_t count, bool was_selected) {
+        clicks.push_back({row, count, was_selected});
+      });
+  rig.Loop().Then([&rig] { ClickRow(rig, 1, 1000); });
+  rig.Loop().Then([&rig] { ClickRow(rig, 1, 3000); });
+  rig.Loop().Then([&rig] { ClickRow(rig, 0, 5000); });
+  rig.Loop().Then([&rig, &clicks] {
+    Expect(clicks.size() == 3);
+    Expect(clicks.at(0).row == 1 && clicks.at(0).count == 1 &&
+           !clicks.at(0).was_selected);
+    Expect(clicks.at(1).row == 1 && clicks.at(1).was_selected);
+    Expect(clicks.at(2).row == 0 && !clicks.at(2).was_selected);
+    Expect(rig.turns >= 3);
+    rig.browser.Click(2, 1);
+    rig.view.OnKey(Press(kReturn), false);
+  });
+  rig.Loop().Then([&rig] { Expect(rig.activated.empty()); });
+  rig.RunWithNothingRejected();
+}
+
+// Whether a node of the scene is a field.
+bool IsField(const Tree &scene, NodeId node) {
+  return std::holds_alternative<solibre::display::FieldProps>(
+      scene.Find(node)->props);
+}
+
+// How many fields the committed scene holds.
+std::size_t FieldCount(const Tree &scene) {
+  std::size_t count = 0;
+  for (const NodeId id : scene.Ids()) {
+    count += IsField(scene, id) ? 1 : 0;
+  }
+  return count;
+}
+
+// Covers: files-app R4, R6, R37: a field opens in the selected row's name's
+// place, holding the shown name and asking for the focus, and closing it
+// puts the row back, selected.
+void TestAFieldOpensInTheSelectedRowAndCloseRestoresTheRow() {
+  Rig rig;
+  solibre::toolkit::TextField *field = nullptr;
+  rig.Loop().Then([&rig, &field] {
+    Expect(rig.view.OpenField("x") == nullptr);
+    rig.browser.Click(2, 1);
+    rig.view.ShowSelection();
+    field = rig.view.OpenField("notes.txt");
+    Expect(field != nullptr);
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig, &field] {
+    const Tree &scene = SceneOf(rig);
+    Expect(FieldCount(scene) == 1);
+    Expect(field->Text() == "notes.txt");
+    Expect(!Sent<app::FocusField>(rig).empty());
+    Expect(RowButton(scene, 2) == 0);
+    Expect(RowButton(scene, 0) != 0);
+    rig.view.CloseField();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    Expect(FieldCount(scene) == 0);
+    Expect(RowTexts(scene, RowButton(scene, 2)) ==
+           std::vector<std::string>{"notes.txt", "Text", "1.5 KB"});
+    Expect(ButtonOf(scene, RowButton(scene, 2)).container.fill ==
+           "list.row.fill.selected");
+    Expect(NameColour(scene, RowButton(scene, 2)) == "list.row.text.selected");
+    rig.view.CloseField();
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R6: a row that holds a field and is dropped by the list,
+// as when the list scrolls away from it, tells the owner.
+void TestARowDroppedWithAFieldTellsTheOwner() {
+  Rig rig;
+  int dropped = 0;
+  rig.view.OnFieldDropped([&dropped] { ++dropped; });
+  rig.Loop().Then([&rig] { FillHome(rig, 200); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.Click(0, 1).kind ==
+           solibre::files::Activation::Kind::kNone);
+    rig.view.ShowSelection();
+    Expect(rig.view.OpenField("f0") != nullptr);
+    Expect(rig.browser.Last());
+    rig.view.ShowSelection();
+  });
+  rig.Loop().Then([&rig] { rig.joined.application.Post([] {}); });
+  rig.Loop().Then([&rig] { rig.joined.application.Post([] {}); });
+  rig.Loop().Then([&rig, &dropped] {
+    Expect(dropped == 1);
+    Expect(FieldCount(SceneOf(rig)) == 0);
+    rig.view.CloseField();
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R19: the content column stays in its place at each
+// refresh, so what the owner added after it stays after it.
+void TestTheContentColumnKeepsItsPlaceAtEachRefresh() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    Expect(rig.view.Main()
+               .Add(std::make_unique<solibre::toolkit::Label>("Status bar"))
+               .has_value());
+    rig.view.Refresh();
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    const auto layout = rig.Worker().Laid(scene, SizeD{480, 320});
+    const auto status = solibre::files::testing::TextsOf(scene, "Status bar");
+    Expect(status.size() == 1);
+    Expect(BoxOf(layout, status.front()).y >=
+           BoxOf(layout, ListOf(scene)).y +
+               BoxOf(layout, ListOf(scene)).height);
+  });
+  rig.RunWithNothingRejected();
+}
+
 // Presses down, then posts a no-op so the loop runs the work it caused.
 void PressDown(Rig &rig) {
-  rig.view.OnKey(Press(kDown));
+  rig.view.OnKey(Press(kDown), false);
   rig.joined.application.Post([] {});
 }
 
@@ -270,7 +675,9 @@ void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
     Expect(RowTexts(scene, RowButton(scene, 0)) ==
            std::vector<std::string>{"desktop", "Folder", "\xE2\x80\x94"});
     Expect(RowTexts(scene, RowButton(scene, 2)) ==
-           std::vector<std::string>{"notes.txt", "Document", "1.5 KB"});
+           std::vector<std::string>{"notes.txt", "Text", "1.5 KB"});
+    Expect(RowTexts(scene, RowButton(scene, 3)) ==
+           std::vector<std::string>{"photo.PNG", "Image", "90.0 KB"});
     PressDown(rig);
   });
   rig.Loop().Then([&rig] {
@@ -289,10 +696,21 @@ void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// jscpd:ignore-end
 
 int main() {
+  TestSelectingScrollsToTheRowAndRowsPerPageFollowsTheHeight();
+  TestARowClickTellsTheOwnerWhetherTheRowWasSelected();
+  TestAFieldOpensInTheSelectedRowAndCloseRestoresTheRow();
+  TestARowDroppedWithAFieldTellsTheOwner();
+  TestTheContentColumnKeepsItsPlaceAtEachRefresh();
+  TestTheHeaderButtonsSortAndShowTheSortedColumn();
+  TestRowsShowTheModifiedColumnAndFolderCounts();
+  TestTheMessagesTakeTheListsPlace();
+  TestTheSidebarHoldsPinsAndTheTrashInAScrollView();
   TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne();
   TestARowShowsItsPartsAndASelectionRestylesTwoRows();
+  TestARowShowsTheIconOfItsKind();
   TestTheIconsComeFromTheFolderTheViewIsGiven();
   TestEnterOnADocumentTellsTheOwnerItsPath();
   TestABadNameAndOtherKeysTellNobody();
