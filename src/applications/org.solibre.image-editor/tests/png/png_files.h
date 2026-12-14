@@ -120,7 +120,7 @@ inline void PackRow(const PngSpec &spec, std::uint32_t y,
       raw.push_back(static_cast<std::uint8_t>(value));
       return;
     }
-    current = static_cast<std::uint8_t>((current << bits) | value);
+    current = static_cast<std::uint8_t>((std::uint32_t{current} << bits) | value);
     bits_left += bits;
     if (bits_left == 8) {
       raw.push_back(current);
@@ -136,7 +136,7 @@ inline void PackRow(const PngSpec &spec, std::uint32_t y,
     }
   }
   if (bits_left > 0) {
-    raw.push_back(static_cast<std::uint8_t>(current << (8 - bits_left)));
+    raw.push_back(static_cast<std::uint8_t>(std::uint32_t{current} << (8 - bits_left)));
   }
 }
 

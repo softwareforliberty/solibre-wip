@@ -232,7 +232,9 @@ void TestAFileThatIsNotAPngIsRefused() {
   Expect(Decode({0x89, 'P', 'N'}, kLimit, memory, p) == EDITOR_PNG_NOT_PNG);
   Expect(Decode({0xff, 0xd8, 0xff, 0xe0, 0, 16, 'J', 'F', 'I', 'F'}, kLimit,
                 memory, p) == EDITOR_PNG_NOT_PNG);
-  Bytes wrong = MakePng(PngSpec{});
+  PngSpec one;
+  one.samples = {1, 2, 3, 4};
+  Bytes wrong = MakePng(one);
   wrong[1] = 'p';
   Expect(Decode(wrong, kLimit, memory, p) == EDITOR_PNG_NOT_PNG);
   Expect(p.sizes == 0 && memory.live == 0);
