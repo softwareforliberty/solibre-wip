@@ -17,6 +17,7 @@
 #include "drawing/geometry.h"
 #include "field_editor.h"
 #include "frame.h"
+#include "pointer_drag.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
@@ -77,6 +78,13 @@ struct AreaEdit {
 /// the pointer's, in device pixels from the window's top.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
+/// A scroll bar: the node's, down its right edge or across its bottom.
+struct BarKey {
+  NodeId node = 0;
+  bool across = false;
+  friend bool operator==(const BarKey &, const BarKey &) = default;
+};
+
 struct BarCall {
   enum class Kind : std::uint8_t {
     kOver,
@@ -90,9 +98,19 @@ struct BarCall {
   };
   Kind kind = Kind::kOver;
   NodeId node = 0;
+  /// The pointer's place along the bar, in device pixels: `y` from the
+  /// window's top for the bar down, `x` from its left for the bar across.
   double y = 0;
+  bool across = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// A slider's value the pointer or a key set (image-editor R4), which the
+/// window's owner writes into the trees.
+struct SliderChange {
+  NodeId node = 0;
+  int value = 0;
+};
 
 /// What one event asks of the window's owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -108,6 +126,10 @@ struct Effects {
   std::vector<protocol::app::Submitted> submitted;
   /// The switches a click or Space flipped, in order (system-settings R12).
   std::vector<NodeId> flips;
+  /// The values of sliders that a press, a drag or a key set, in order.
+  std::vector<SliderChange> slides;
+  /// The `pointer`s of a tracked region's drag, in order (image-editor R2).
+  std::vector<protocol::app::Pointer> pointers;
   /// Whether what is shown changed, so a frame is wanted.
   bool redraw = false;
   /// Whether a key was taken, so it does not go to the app (R26).
@@ -132,7 +154,7 @@ enum class NodeState : std::uint8_t { kGone, kDisabled, kEnabled };
 
 class Interaction {
  public:
-  explicit Interaction(WindowId window) : window_(window) {}
+  explicit Interaction(WindowId window) : window_(window), drag_(window) {}
 
   /// A pointer event of the window over `frame`. A left press on the region
   /// or enabled button that holds the point (the last in tree order, each box
@@ -144,6 +166,11 @@ class Interaction {
   /// and no focus. Motion, enter and leave move the hover.
   [[nodiscard]] Effects OnPointer(const protocol::worker::Pointer &event,
                                   const ResolvedFrame &frame);
+
+  /// A left or right press on a tracked region starts a drag, whose motions
+  /// and release follow wherever the pointer is (image-editor R2); a left
+  /// press on an enabled slider sets its value, and a drag of it moves the
+  /// value (image-editor R4).
 
   /// A key of the window over `frame` (R23, R25, R26): Shift and Control are
   /// tracked, Tab and Shift+Tab move the focus, Space and Enter press a
@@ -174,12 +201,15 @@ class Interaction {
 
   /// Whether the pointer is over the thumb of the node's scroll bar and no
   /// press holds, so the thumb has its hover colour (R72).
-  [[nodiscard]] bool ThumbHovered(NodeId node) const {
-    return thumb_hover_ == node && !bar_press_;
+  [[nodiscard]] bool ThumbHovered(NodeId node, bool across) const {
+    return thumb_hover_ == BarKey{node, across} && !bar_press_;
   }
 
   /// The region or button under the pointer, if any.
   [[nodiscard]] std::optional<NodeId> Hovered() const { return hovered_; }
+
+  /// Whether a Shift key is held (a wheel with it scrolls across).
+  [[nodiscard]] bool ShiftHeld() const { return Shift(); }
 
   /// The focused control, which holds the focus whether or not the window
   /// has keyboard focus.
@@ -206,15 +236,15 @@ class Interaction {
                      const ResolvedFrame &frame, double x, double y);
   /// The node whose band holds a point in device pixels, if any: the last in
   /// tree order.
-  [[nodiscard]] static std::optional<NodeId> BandAt(const ResolvedFrame &frame,
+  [[nodiscard]] static std::optional<BarKey> BandAt(const ResolvedFrame &frame,
                                                     double x, double y);
   /// Moves the pointer's place over the bands, giving the calls for the
   /// scrollers.
-  Effects BarOver(std::optional<NodeId> band, const ResolvedFrame &frame,
+  Effects BarOver(std::optional<BarKey> band, const ResolvedFrame &frame,
                   double x, double y);
   Effects Refresh(const ResolvedFrame &frame, double x, double y);
-  Effects PressBar(NodeId band, const ResolvedFrame &frame, double x, double y);
-  Effects ReleaseBar(NodeId node, double y);
+  Effects PressBar(BarKey band, const ResolvedFrame &frame, double x, double y);
+  Effects ReleaseBar(BarKey bar, double x, double y);
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
   /// How many clicks the click on `node` makes (desktop R73): one more than
@@ -262,7 +292,27 @@ class Interaction {
   [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
                                                 NodeId field) const;
 
+  /// The place of a point in device pixels, in units from the node's top left.
+  [[nodiscard]] static PointF UnitsIn(const ResolvedNode &node,
+                                      const ResolvedFrame &frame, double x,
+                                      double y);
+  /// The value of a slider that the point `x` is over.
+  [[nodiscard]] static SliderChange SlideTo(const ResolvedNode &slider,
+                                            const ResolvedFrame &frame,
+                                            double x);
+  /// Starts the drag of a tracked region that a press holds.
+  Effects PressTracked(const protocol::worker::Pointer &event, const ResolvedNode &node,
+                       const ResolvedFrame &frame, double x, double y);
+  /// The `pointer` a motion or a release of the drag gives.
+  void DragPointer(const ResolvedFrame &frame, double x, double y,
+                   std::optional<protocol::worker::Button> released, Effects &effects);
+  /// The value a key sets of the focused slider, if it sets one.
+  [[nodiscard]] bool SlideFocused(const KeyInput &key,
+                                  const ResolvedNode &node,
+                                  Effects &effects) const;
+
   WindowId window_;
+  PointerDrag drag_;
   /// Where the pointer is in device pixels, while it is over the window.
   std::optional<PointF> pointer_;
   std::optional<NodeId> hovered_;
@@ -290,11 +340,11 @@ class Interaction {
   std::set<std::uint32_t> taken_;
   /// The node whose scroll bar band the pointer is over, and whose thumb it is
   /// over (R72).
-  std::optional<NodeId> bar_over_;
-  std::optional<NodeId> thumb_hover_;
+  std::optional<BarKey> bar_over_;
+  std::optional<BarKey> thumb_hover_;
   /// The node whose scroll bar a left press holds, and whether it drags the
   /// thumb or pages (R74, R75).
-  std::optional<NodeId> bar_press_;
+  std::optional<BarKey> bar_press_;
   bool bar_drag_ = false;
   /// How many buttons are held, and whether the press that began holding them
   /// was outside every band, so no band takes the pointer until the release

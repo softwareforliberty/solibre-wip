@@ -32,6 +32,9 @@ constexpr double kUnbounded = std::numeric_limits<double>::infinity();
 // A switch's auto size in units (system-settings R11, Scene nodes).
 constexpr double kSwitchWidth = 40;
 constexpr double kSwitchHeight = 24;
+// A slider's auto size in units (image-editor Scene nodes).
+constexpr double kSliderWidth = 160;
+constexpr double kSliderHeight = 24;
 
 // A node's padding on each side, 0 for a kind that has none.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -293,7 +296,7 @@ class Placer {
                const SizeD &basis) {
     const std::size_t index = entries_->size();
     entries_->push_back(
-        {id, id == 0 ? index : parent, box, basis, std::nullopt});
+        {id, id == 0 ? index : parent, box, basis, std::nullopt, std::nullopt});
     index_->emplace(id, index);
     const Node &node = *tree_->Find(id);
     if (node.kind == NodeKind::kScroll || node.kind == NodeKind::kList) {
@@ -338,16 +341,21 @@ class Placer {
                      const Edges &padding, const SizeD &inner) {
     const NodeId child_id = node.children.front();
     const Node &child = *tree_->Find(child_id);
+    // The child is as wide as the scroll less its padding, or as wide as it
+    // says when that is wider (image-editor R6).
+    const double width = std::max(
+        inner.width, Bounded(child.item.width >= 0 ? child.item.width : 0,
+                             child.item.min_width, child.item.max_width));
     const double height = child.item.height >= 0
                               ? child.item.height
-                              : Content(child_id, inner.width).height;
+                              : Content(child_id, width).height;
     const double content =
         Bounded(height, child.item.min_height, child.item.max_height);
     entries_->at(index).content = padding.Vertical() + content;
-    Arrange(
-        child_id, index,
-        {space.x + padding.left, space.y + padding.top, inner.width, content},
-        inner);
+    entries_->at(index).content_width = padding.Horizontal() + width;
+    Arrange(child_id, index,
+            {space.x + padding.left, space.y + padding.top, width, content},
+            {width, inner.height});
   }
 
   // A list's rows, each at the list's width and `row-height`.
@@ -501,6 +509,9 @@ class Placer {
     if (node.kind == NodeKind::kSwitch) {
       return {kSwitchWidth, kSwitchHeight};
     }
+    if (node.kind == NodeKind::kSlider) {
+      return {kSliderWidth, kSliderHeight};
+    }
     const Edges padding = PaddingOf(*theme_, node);
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       const TextExtent line =
@@ -614,6 +625,12 @@ std::optional<SizeD> Layout::Basis(NodeId id) const {
     return std::nullopt;
   }
   return entries_.at(found->second).basis;
+}
+
+std::optional<double> Layout::ContentWidth(NodeId id) const {
+  const auto found = index_.find(id);
+  return found == index_.end() ? std::nullopt
+                               : entries_.at(found->second).content_width;
 }
 
 std::vector<NodeId> Layout::Ids() const {

@@ -41,7 +41,7 @@ namespace worker = solibre::display::protocol::worker;
 using solibre::display::testing::FakeWorkerOutput;
 using FakeOutput = FakeWorkerOutput;
 
-FromCore Hello(std::uint16_t low = 5, std::uint16_t high = 5) {
+FromCore Hello(std::uint16_t low = 6, std::uint16_t high = 6) {
   return worker::Hello{low, high};
 }
 FromCore Start(std::uint32_t session = 3) {
@@ -243,7 +243,7 @@ void TestTheFirstMessageHasToBeAHello() {
 void TestAHelloWithNoCommonVersionIsAProblem() {
   FakeOutput output;
   CoreSession session(output, true);
-  Expect(Says(session, Hello(6, 7)) == "no common version");
+  Expect(Says(session, Hello(7, 8)) == "no common version");
 }
 
 void TestASecondHelloIsAProblem() {

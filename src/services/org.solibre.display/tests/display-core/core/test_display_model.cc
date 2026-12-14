@@ -314,7 +314,7 @@ class Rig {
                          processes::Reply{processes::ReplyStatus::kOk,
                                           static_cast<std::uint32_t>(100 + id)},
                          0);
-    model.OnWorker(id, worker::Hello{5, 5}, 0);
+    model.OnWorker(id, worker::Hello{6, 6}, 0);
     if (settle) {
       Settle(id);
     }
@@ -439,7 +439,7 @@ class Rig {
         processes::Reply{processes::ReplyStatus::kOk,
                          static_cast<std::uint32_t>(100 + next)},
         now);
-    model.OnWorker(next, worker::Hello{5, 5}, now);
+    model.OnWorker(next, worker::Hello{6, 6}, now);
     Settle(next, now);
     return next;
   }
@@ -1033,7 +1033,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{6, 7}, 0);
+  rig.model.OnWorker(id, worker::Hello{7, 8}, 0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: worker 321: no common version"});
@@ -1098,7 +1098,7 @@ WorkerId ConnectDesktop(Rig &rig) {
       StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
   rig.model.OnProcessReply(
       StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 801}, 0);
-  rig.model.OnWorker(id, worker::Hello{5, 5}, 0);
+  rig.model.OnWorker(id, worker::Hello{6, 6}, 0);
   rig.Settle(id);
   return id;
 }
@@ -2776,7 +2776,7 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
       processes::Reply{processes::ReplyStatus::kOk,
                        static_cast<std::uint32_t>(100 + id)},
       0);
-  rig.model.OnWorker(id, worker::Hello{5, 5}, 0);
+  rig.model.OnWorker(id, worker::Hello{6, 6}, 0);
   rig.Settle(id);
   return {id, connection};
 }

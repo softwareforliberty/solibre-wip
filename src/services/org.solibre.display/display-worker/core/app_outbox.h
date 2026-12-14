@@ -2,7 +2,8 @@
 // full (R34, R42, R47, R48; scene-workers R6; text-editor R9, R15, R24): the
 // messages the connection takes go at once, and while it can't take them one
 // queue holds, in the order they were kept, the newest `edited` of each
-// field, `flipped` of each switch, `rows-wanted` of each list and `resized` of
+// field, `flipped` of each switch, `slid` of each slider, the `pointer`s of a
+// drag (its `motion`s at most 1,024, the next replacing the newest kept), `rows-wanted` of each list and `resized` of
 // each window, the newest `variant`, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` or `area-refused` of each
@@ -86,6 +87,10 @@ class AppOutbox {
   /// ended: sent, kept or dropped.
   [[nodiscard]] bool TakeGave();
 
+  /// The window is closed: the `pointer`s kept for it are dropped
+  /// (image-editor R3).
+  void WindowClosed(std::uint32_t window);
+
   /// The app is gone: nothing is kept for it, and nothing more is sent.
   void Close();
 
@@ -110,6 +115,10 @@ class AppOutbox {
                                  const protocol::app::FromWorker &message);
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
   void Keep(const protocol::app::FromWorker &message);
+  /// Keeps a `pointer`: a `press` and a `release` always, and a `motion` of
+  /// the window's drag as one of at most `kMaxKeptMotions`, the next replacing
+  /// the newest kept (image-editor R3).
+  void KeepPointer(const protocol::app::Pointer &pointer);
   /// Ends every area's group of edits: what is kept next goes after them.
   void Barrier();
   /// Joins the groups of an area's edits that no message is between any

@@ -102,6 +102,13 @@ struct ResolvedNode {
   /// the thumb's ends, and the node has no indicator.
   PixelRect band;
   PixelRect thumb;
+  /// The scroll bar across the node's bottom edge (image-editor R6): its band,
+  /// thumb and colours, as the bar down's; each bar stops short of the corner
+  /// square where both show.
+  PixelRect band_across;
+  PixelRect thumb_across;
+  Colour track_across_colour{0, 0, 0, 0};
+  Colour thumb_across_colour{0, 0, 0, 0};
   Colour track_colour{0, 0, 0, 0};
   Colour thumb_colour{0, 0, 0, 0};
   double thumb_radius = 0;
@@ -110,6 +117,21 @@ struct ResolvedNode {
   PixelRect knob;
   Colour knob_colour;
   double knob_radius = 0;
+  /// A region is a pointer area's (image-editor R2).
+  bool track = false;
+  /// A slider's range and value, and where its track, fill and knob are, in
+  /// device pixels cut to the clip; the knob has the `knob` and
+  /// `knob_colour` of a switch's. Empty for any other node.
+  int slider_min = 0;
+  int slider_max = 0;
+  int slider_value = 0;
+  PixelRect slider_track;
+  PixelRect slider_fill;
+  Colour slider_track_colour;
+  Colour slider_fill_colour;
+  Colour knob_border_colour;
+  double knob_border_width = 0;
+  double slider_track_radius = 0;
   /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
   /// The focus ring of the focused control (R24): the device pixels it
@@ -178,6 +200,12 @@ struct ScrollShown {
   /// The content's height in units when the layout can't say, as for a text
   /// area, whose text is laid out as it is shown.
   std::optional<double> content = std::nullopt;
+  /// How far the content is moved left, in units, and the bar across's show
+  /// and thumb states (image-editor R6).
+  double across_offset = 0;
+  double across_bar = 0;
+  bool across_thumb_hover = false;
+  bool across_thumb_pressed = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

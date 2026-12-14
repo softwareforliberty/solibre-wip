@@ -140,7 +140,8 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 }
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
-  return HoldsAny<app::Edited, app::Flipped, app::Variant, app::RowsWanted,
+  return HoldsAny<app::Edited, app::Flipped, app::Slid, app::Pointer,
+                  app::Variant, app::RowsWanted,
                   app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
                   app::AppState, app::Dismiss>(message) ||
          InFocusedSet(message);
@@ -153,6 +154,9 @@ bool AppOutbox::Same(const app::FromWorker &kept,
   }
   if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
     return SameNode(kept, *flipped);
+  }
+  if (const auto *slid = std::get_if<app::Slid>(&message)) {
+    return SameNode(kept, *slid);
   }
   if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
     return SameNode(kept, *wanted);
@@ -207,7 +211,51 @@ void AppOutbox::JoinEdits() {
   }
 }
 
+void AppOutbox::KeepPointer(const app::Pointer &pointer) {
+  if (pointer.kind == app::PointerKind::kMotion) {
+    // The motions kept since the window's last press or release are the
+    // drag's.
+    std::size_t kept = 0;
+    Entry *newest = nullptr;
+    for (auto entry = queue_.rbegin(); entry != queue_.rend(); ++entry) {
+      const auto *other = entry->message
+                              ? std::get_if<app::Pointer>(&*entry->message)
+                              : nullptr;
+      if (other == nullptr || other->window != pointer.window) {
+        continue;
+      }
+      if (other->kind != app::PointerKind::kMotion) {
+        break;
+      }
+      ++kept;
+      newest = newest == nullptr ? &*entry : newest;
+    }
+    if (kept >= scene::kMaxKeptMotions) {
+      newest->message = app::FromWorker{pointer};
+      return;
+    }
+  }
+  queue_.push_back({Entry::Kind::kMessage, app::FromWorker{pointer}, {}});
+  Barrier();
+}
+
+void AppOutbox::WindowClosed(std::uint32_t window) {
+  const std::size_t dropped = std::erase_if(queue_, [&](const Entry &entry) {
+    const auto *pointer = entry.message
+                              ? std::get_if<app::Pointer>(&*entry.message)
+                              : nullptr;
+    return pointer != nullptr && pointer->window == window;
+  });
+  if (dropped > 0) {
+    JoinEdits();
+  }
+}
+
 void AppOutbox::Keep(const app::FromWorker &message) {
+  if (const auto *pointer = std::get_if<app::Pointer>(&message)) {
+    KeepPointer(*pointer);
+    return;
+  }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
   const std::size_t replaced = std::erase_if(queue_, [&](const Entry &older) {

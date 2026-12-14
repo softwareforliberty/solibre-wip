@@ -145,6 +145,14 @@ class WindowScene {
   /// order, which the owner flips in the trees (system-settings R12).
   [[nodiscard]] std::vector<NodeId> TakeFlips();
 
+  /// The values that presses, drags and keys set of sliders since the last
+  /// call, in order, which the owner writes into the trees (image-editor R4).
+  [[nodiscard]] std::vector<SliderChange> TakeSlides();
+
+  /// The `pointer`s of tracked regions' drags since the last call, in order
+  /// (image-editor R2).
+  [[nodiscard]] std::vector<protocol::app::Pointer> TakePointers();
+
   /// The fields that Enter submitted since the last call (R25).
   [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
 
@@ -217,6 +225,18 @@ class WindowScene {
   /// A finger's lift: it ends the gesture and gives the scroll it moved the
   /// glide.
   void LiftFinger(const protocol::worker::Scroll &event, std::int64_t now);
+
+  /// Scrolls the nearest scroller that can move, of the `across` axis, by
+  /// `amount` of the event's source.
+  void ScrollAxis(bool across, const protocol::worker::Scroll &event,
+                  std::int32_t amount, std::int64_t now);
+
+  /// The scroller of a node on an axis, if it has one.
+  [[nodiscard]] Scroller *ScrollerOf(NodeId id, bool across);
+
+  /// Scales each scroll's offsets, at a commit, so the content's point at the
+  /// view's center stays there when its size changed (image-editor R21).
+  void KeepCenters(std::int64_t now, const Styling &styling);
 
   /// Does what an event asked of a scroll bar's scroller.
   void ApplyBar(const BarCall &call, std::int64_t now);
@@ -386,6 +406,8 @@ class WindowScene {
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
   std::vector<NodeId> flips_;
+  std::vector<SliderChange> slides_;
+  std::vector<protocol::app::Pointer> pointers_;
   /// A field's editor, the text the scene last saw of the field, and whether
   /// the app set a different text since the last frame (R35).
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -404,6 +426,10 @@ class WindowScene {
   /// scroll that a finger's gesture is moving, until it lifts.
   std::map<NodeId, Scroller> scrollers_;
   std::optional<NodeId> gesture_;
+  /// One scroller across for each scroll of the tree, by the node, and the
+  /// scroll that a finger's gesture is moving across (image-editor R6).
+  std::map<NodeId, Scroller> across_;
+  std::optional<NodeId> gesture_across_;
   /// One tracker for each list of the tree, by the list's node.
   std::map<NodeId, RowsTracker> rows_;
   std::vector<protocol::app::RowsWanted> wanted_;

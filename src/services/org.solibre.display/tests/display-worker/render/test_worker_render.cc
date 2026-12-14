@@ -190,7 +190,7 @@ class ClientScene {
  public:
   ClientScene() : trees_(1), client_("Notes", 3) {
     // The worker's `hello` comes first, as it does.
-    static_cast<void>(client_.Handle(app::Hello{5, 5}));
+    static_cast<void>(client_.Handle(app::Hello{6, 6}));
     Feed(trees_, client_.Handle(app::Session{0}).send);
     Feed(trees_, client_
                      .Handle(app::Region{1, solibre::display::kButtonRegion,
@@ -477,6 +477,61 @@ void TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo() {
   Expect(MatchesReference("switch-2", two));
 }
 
+// The sliders of one panel at `x`, 120 by 120: seven rows of a slider 100 by 16
+// from 0 to 100: at the minimum, the middle and the maximum, and at the middle
+// hovered, pressed, focused and disabled; node ids from `first`.
+void AddSliderPanel(SceneTrees &trees, std::uint32_t first, int x) {
+  constexpr std::array<int, 7> kValues = {0, 50, 100, 50, 50, 50, 50};
+  for (std::uint32_t row = 0; row < kValues.size(); ++row) {
+    const std::uint32_t node = first + row;
+    Expect(trees.Apply(Added(node, app::NodeKind::kSlider)).has_value());
+    auto set = Placed<app::SetSlider>(node, x + 10, 1 + static_cast<int>(row * 17),
+                                      100, 16);
+    set.min = 0;
+    set.max = 100;
+    set.value = kValues.at(row);
+    set.enabled = row != 6;
+    Expect(trees.Apply(set).has_value());
+  }
+}
+
+// The sliders in each state at a scale, light on the left and dark on the
+// right.
+Image SliderCase(double scale) {
+  using solibre::display::ControlStates;
+  using solibre::display::NodeId;
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "slider", 240, 120, 64, 64, false})
+             .has_value());
+  AddSliderPanel(trees, 1, 0);
+  AddSliderPanel(trees, 11, 120);
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  const solibre::display::StatesOf states = [](NodeId node) {
+    ControlStates held;
+    const NodeId row = (node - 1) % 10;
+    held.hover = row == 3 || row == 4;
+    held.pressed = row == 4;
+    held.focus = row == 5;
+    return held;
+  };
+  Drawing light(Variant::kLight, scale);
+  Drawing dark(Variant::kDark, scale);
+  const Image left = light.Whole(tree, {&states});
+  const Image right = dark.Whole(tree, {&states});
+  return WithColumnsFrom(left, right, left.width / 2);
+}
+
+// Covers: image-editor R4, R42, R47
+void TestTheSliderCaseMatchesItsReferencesAtScalesOneAndTwo() {
+  const Image one = SliderCase(1);
+  Expect(one.width == 240 && one.height == 120);
+  Expect(MatchesReference("slider", one));
+  const Image two = SliderCase(2);
+  Expect(two.width == 480 && two.height == 240);
+  Expect(MatchesReference("slider-2", two));
+}
+
 // A list, node `node`, at (x, 16) of `width` by 288 with 100 rows of 32 units,
 // and the rows in `held` built as boxes holding their numbers.
 void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
@@ -565,7 +620,7 @@ void TestTheScrollBarCaseMatchesItsReference() {
 void ExpectDamageFramesMatch(Variant variant, double scale) {
   SceneTrees trees(scale);
   Client client("Notes", 3);
-  static_cast<void>(client.Handle(app::Hello{5, 5}));
+  static_cast<void>(client.Handle(app::Hello{6, 6}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
   ResolvedFrame held_frame = drawing.Resolved(trees.Committed(1)->tree);
@@ -616,6 +671,7 @@ int main() {
   TestTheAlphaSurfaceCaseMatchesItsReference();
   TestTheControlsCaseMatchesItsReference();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
+  TestTheSliderCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();

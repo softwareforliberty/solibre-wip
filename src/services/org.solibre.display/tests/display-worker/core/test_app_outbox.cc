@@ -582,6 +582,126 @@ void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
               "app flipped 2 5 serial 1 on"}));
 }
 
+// Covers: image-editor R4: a `slid` goes at once, and while the connection is
+// full only the newest of each slider is kept, in the order kept.
+void TestAFullConnectionKeepsTheNewestSlidOfEachSlider() {
+  FakeWorkerOutput output;
+  AppOutbox taken(output);
+  taken.Send(app::Slid{1, 5, 1, 40});
+  Expect(output.Log() == Log{"app slid 1 5 serial 1 40"});
+  FullConnection full;
+  full.outbox.Send(app::Slid{1, 5, 1, 40});
+  full.outbox.Send(app::Slid{1, 6, 1, 7});
+  full.outbox.Send(app::Slid{1, 5, 2, 41});
+  full.outbox.Send(app::Slid{2, 5, 1, 9});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{"app slid 1 6 serial 1 7",
+                                   "app slid 1 5 serial 2 41",
+                                   "app slid 2 5 serial 1 9"}));
+}
+
+app::Pointer PointerOf(app::PointerKind kind, int x = 0,
+                       std::uint32_t window = 1) {
+  return app::Pointer{window, 3, kind, app::PointerButton::kLeft, x, 0, false};
+}
+
+// Covers: image-editor R2, R3: pointers go at once, in order.
+void TestPointersTheConnectionTakesGoAtOnceInOrder() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  outbox.Send(PointerOf(app::PointerKind::kPress, 1));
+  outbox.Send(PointerOf(app::PointerKind::kMotion, 2));
+  outbox.Send(PointerOf(app::PointerKind::kRelease, 3));
+  Expect(output.Log() == (Log{"app pointer 1 3 press left 1,0",
+                              "app pointer 1 3 motion left 2,0",
+                              "app pointer 1 3 release left 3,0"}));
+}
+
+// Covers: image-editor R3: a full connection keeps a drag's pointers in order
+// among the other messages kept.
+void TestAFullConnectionKeepsADragsPointersInOrder() {
+  FullConnection full;
+  full.outbox.Send(PointerOf(app::PointerKind::kPress, 1));
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(PointerOf(app::PointerKind::kMotion, 2));
+  full.outbox.Send(PointerOf(app::PointerKind::kMotion, 3));
+  full.outbox.Send(PointerOf(app::PointerKind::kRelease, 4));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{"app pointer 1 3 press left 1,0",
+                                   "app edited 1 5 serial 1 a",
+                                   "app pointer 1 3 motion left 2,0",
+                                   "app pointer 1 3 motion left 3,0",
+                                   "app pointer 1 3 release left 4,0"}));
+}
+
+// Covers: image-editor R3: at most 1,024 motions of a drag are kept, a
+// further one replaces the newest kept, and the press and the release are
+// never dropped.
+void TestAFullConnectionKeepsAtMost1024MotionsAndNeverDropsPressOrRelease() {
+  FullConnection full;
+  full.outbox.Send(PointerOf(app::PointerKind::kPress, 0));
+  for (int motion = 1; motion <= 1030; ++motion) {
+    full.outbox.Send(PointerOf(app::PointerKind::kMotion, motion));
+  }
+  full.outbox.Send(PointerOf(app::PointerKind::kRelease, 2000));
+  full.GiveRoomAndWrite();
+  const Log log = full.output.Log();
+  // The press, 1,024 motions and the release.
+  Expect(log.size() == 1026);
+  Expect(log.front() == "app pointer 1 3 press left 0,0");
+  Expect(log.at(1) == "app pointer 1 3 motion left 1,0");
+  Expect(log.at(1023) == "app pointer 1 3 motion left 1023,0");
+  // The newest kept motion was replaced by each further one.
+  Expect(log.at(1024) == "app pointer 1 3 motion left 1030,0");
+  Expect(log.back() == "app pointer 1 3 release left 2000,0");
+}
+
+// Covers: image-editor R3: the cap is of one drag, so a second drag keeps its
+// own motions.
+void TestTheCapOfMotionsIsOfOneDrag() {
+  FullConnection full;
+  for (int drag = 0; drag < 2; ++drag) {
+    full.outbox.Send(PointerOf(app::PointerKind::kPress, 0));
+    for (int motion = 1; motion <= 1024; ++motion) {
+      full.outbox.Send(PointerOf(app::PointerKind::kMotion, motion));
+    }
+    full.outbox.Send(PointerOf(app::PointerKind::kRelease, 0));
+  }
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log().size() == 2 * 1026);
+}
+
+// Covers: image-editor R3: another window's motions are not counted.
+void TestTheCapOfMotionsIsOfOneWindow() {
+  FullConnection full;
+  full.outbox.Send(PointerOf(app::PointerKind::kPress, 0, 1));
+  full.outbox.Send(PointerOf(app::PointerKind::kPress, 0, 2));
+  for (int motion = 1; motion <= 1024; ++motion) {
+    full.outbox.Send(PointerOf(app::PointerKind::kMotion, motion, 1));
+  }
+  full.outbox.Send(PointerOf(app::PointerKind::kMotion, 5000, 2));
+  full.outbox.Send(PointerOf(app::PointerKind::kMotion, 1025, 1));
+  full.GiveRoomAndWrite();
+  const Log log = full.output.Log();
+  Expect(log.size() == 2 + 1024 + 1);
+  Expect(log.at(1025) == "app pointer 1 3 motion left 1025,0");
+  Expect(log.back() == "app pointer 2 3 motion left 5000,0");
+}
+
+// Covers: image-editor R3: when the window closes, the pointers kept for it
+// are dropped, and another window's are not.
+void TestAClosedWindowsKeptPointersAreDropped() {
+  FullConnection full;
+  full.outbox.Send(PointerOf(app::PointerKind::kPress, 1, 1));
+  full.outbox.Send(PointerOf(app::PointerKind::kPress, 1, 2));
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(PointerOf(app::PointerKind::kMotion, 2, 1));
+  full.outbox.WindowClosed(1);
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{"app pointer 2 3 press left 1,0",
+                                   "app edited 1 5 serial 1 a"}));
+}
+
 // Covers: system-settings R8, R28: while the connection is full, the outbox
 // keeps the newest `variant`, in the place of the newest kept.
 void TestAFullConnectionKeepsTheNewestVariant() {
@@ -599,6 +719,13 @@ void TestAFullConnectionKeepsTheNewestVariant() {
 
 int main() {
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
+  TestAFullConnectionKeepsTheNewestSlidOfEachSlider();
+  TestPointersTheConnectionTakesGoAtOnceInOrder();
+  TestAFullConnectionKeepsADragsPointersInOrder();
+  TestAFullConnectionKeepsAtMost1024MotionsAndNeverDropsPressOrRelease();
+  TestTheCapOfMotionsIsOfOneDrag();
+  TestTheCapOfMotionsIsOfOneWindow();
+  TestAClosedWindowsKeptPointersAreDropped();
   TestAFullConnectionKeepsTheNewestVariant();
   TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt();
   TestAnAreaEditIsKeptForAFullConnectionAndSentInOrder();

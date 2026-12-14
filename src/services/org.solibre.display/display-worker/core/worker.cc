@@ -434,6 +434,20 @@ void Worker::SendFlips(WindowId window, WindowScene &scene) {
   }
 }
 
+// A slider's new value is written into the trees, which give its change's
+// serial, and sent (image-editor R4); a value the slider has makes no change.
+void Worker::SendSlides(WindowId window, WindowScene &scene) {
+  for (const SliderChange &change : scene.TakeSlides()) {
+    const auto serial = trees_.Slide(window, change.node, change.value);
+    if (!serial || app_gone_) {
+      continue;
+    }
+    const auto &props = std::get<SliderProps>(
+        trees_.Committed(window)->tree.Find(change.node)->props);
+    ToApp(app::Slid{window, change.node, *serial, props.value});
+  }
+}
+
 // An area's edit is written into the trees, which give its serial, and then
 // sent in order, or kept in groups (R9).
 void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
@@ -454,6 +468,12 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   SendFieldChanges(window, scene);
   SendFlips(window, scene);
+  SendSlides(window, scene);
+  for (const app::Pointer &pointer : scene.TakePointers()) {
+    if (!app_gone_) {
+      ToApp(pointer);
+    }
+  }
   SendAreaChanges(window, scene);
   for (const app::Region &event : scene.TakeEvents()) {
     if (!app_gone_) {
@@ -827,6 +847,7 @@ void Worker::Remove(WindowId id) {
     return;
   }
   Announce(worker::WindowGone{id});
+  outbox_.WindowClosed(id);
   DropBuffers(found->second);
   shown_.erase(found);
 }

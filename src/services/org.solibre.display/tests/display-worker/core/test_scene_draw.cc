@@ -71,8 +71,8 @@ namespace app = solibre::display::protocol::app;
 
 // A window of trees: window 1, 100 by 80, shown.
 struct Scene {
-  Scene() : trees_(1) {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", 100, 80, 64, 64, false})
+  explicit Scene(int width = 100) : trees_(1) {
+    Expect(trees_.Apply(app::CreateWindow{1, "t", width, 80, 64, 64, false})
                .has_value());
   }
 
@@ -953,10 +953,168 @@ void TestAFocusedSwitchShowsTheRingAndChangesNoColour() {
   Expect(ring.colour == SampleColour(ColourRole::kFocusRing, Variant::kLight));
 }
 
+// ----- Sliders (image-editor R4, Theme additions).
+
+// The commands that draw a slider at (10, 10) of 160 by 24 units, from 0 to
+// 100 at `value`, in `states`: the background, the track, the fill, the knob
+// and its border, and a ring when the focus is on it.
+DrawList DrawASlider(double scale, Variant variant, int value,
+                     solibre::display::ControlStates states = {},
+                     bool enabled = true) {
+  Scene scene(200);
+  scene.Add(1, 0, NodeKind::kSlider);
+  auto set = Placed<app::SetSlider>(1, 10, 10, 160, 24);
+  set.min = 0;
+  set.max = 100;
+  set.value = value;
+  set.enabled = enabled;
+  Expect(scene.Trees().Apply(set).has_value());
+  const auto &tree = scene.Tree();
+  FakeShaper shaper(scale);
+  RuleUnicode unicode;
+  TextLayouter layouter(shaper, unicode, scale);
+  // jscpd:ignore-start (each test lays out its own tree)
+  const Theme theme = SampleTheme();
+  const solibre::display::Layout layout = solibre::display::LayOut(
+      tree,
+      {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+      theme, layouter);
+  const solibre::display::StatesOf of = [&](solibre::display::NodeId) {
+    // jscpd:ignore-end
+    return states;
+  };
+  ResolvedFrame frame;
+  solibre::display::ResolveFrame(
+      FrameInputs{&tree, &layout, &theme, variant, &layouter, nullptr, 0, &of},
+      frame);
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  return list;
+}
+
+// Covers: image-editor R4, Theme additions: a slider draws a track 4 units
+// high of radius 2 across its middle, the fill from its start to the knob, and
+// a knob of diameter 16 with a 1-unit border, centered where the value is.
+void TestASliderDrawsItsTrackFillAndKnobAtTheValue() {
+  const auto colour = [](ColourRole role) {
+    return SampleColour(role, Variant::kLight);
+  };
+  const DrawList list = DrawASlider(1, Variant::kLight, 50);
+  Expect(list.size() == 5);
+  const auto &track = At<FillRoundedRect>(list, 1);
+  Expect(track.rect.x == 10 && track.rect.y == 20);
+  Expect(track.rect.width == 160 && track.rect.height == 4);
+  Expect(track.radius == 2);
+  Expect(track.colour == colour(ColourRole::kSliderTrack));
+  const auto &fill = At<FillRoundedRect>(list, 2);
+  Expect(fill.rect.x == 10 && fill.rect.y == 20);
+  Expect(fill.rect.width == 80 && fill.rect.height == 4);
+  Expect(fill.colour == colour(ColourRole::kSliderFill));
+  const auto &knob = At<FillRoundedRect>(list, 3);
+  Expect(knob.rect.x == 82 && knob.rect.y == 14);
+  Expect(knob.rect.width == 16 && knob.rect.height == 16);
+  Expect(knob.radius == 8);
+  Expect(knob.colour == colour(ColourRole::kSliderKnob));
+  const auto &border = At<StrokeRoundedRect>(list, 4);
+  Expect(border.rect.x == 82 && border.rect.y == 14);
+  Expect(border.rect.width == 16 && border.rect.height == 16);
+  Expect(border.radius == 8 && border.width == 1);
+  Expect(border.colour == colour(ColourRole::kSliderKnobBorder));
+}
+
+// Covers: image-editor R4: the knob's center runs from 8 units in from the
+// start at the minimum to 8 units from the end at the maximum.
+void TestTheKnobIsAtEachEndOfTheTrackAtTheMinAndTheMax() {
+  const DrawList low = DrawASlider(1, Variant::kLight, 0);
+  Expect(At<FillRoundedRect>(low, 2).rect.width == 8);
+  Expect(At<FillRoundedRect>(low, 3).rect.x == 10);
+  const DrawList high = DrawASlider(1, Variant::kLight, 100);
+  Expect(At<FillRoundedRect>(high, 2).rect.width == 152);
+  Expect(At<FillRoundedRect>(high, 3).rect.x == 154);
+}
+
+// Covers: image-editor R4: at a scale of 2 each is twice the pixels.
+void TestASliderIsDrawnAtTheScale() {
+  const DrawList list = DrawASlider(2, Variant::kLight, 50);
+  const auto &track = At<FillRoundedRect>(list, 1);
+  Expect(track.rect.x == 20 && track.rect.y == 40);
+  Expect(track.rect.width == 320 && track.rect.height == 8);
+  Expect(track.radius == 4);
+  const auto &knob = At<FillRoundedRect>(list, 3);
+  Expect(knob.rect.x == 164 && knob.rect.y == 28);
+  Expect(knob.rect.width == 32 && knob.rect.height == 32);
+  Expect(knob.radius == 16);
+  Expect(At<StrokeRoundedRect>(list, 4).width == 2);
+}
+
+// Covers: image-editor R4, toolkit-demo R20: a disabled slider's track and
+// fill have the disabled colours, and its knob keeps its own.
+void TestADisabledSlidersTrackAndFillAreDisabled() {
+  const auto colour = [](ColourRole role) {
+    return SampleColour(role, Variant::kLight);
+  };
+  const DrawList list = DrawASlider(1, Variant::kLight, 50, {}, false);
+  Expect(At<FillRoundedRect>(list, 1).colour ==
+         colour(ColourRole::kSliderTrackDisabled));
+  Expect(At<FillRoundedRect>(list, 2).colour ==
+         colour(ColourRole::kSliderFillDisabled));
+  Expect(At<FillRoundedRect>(list, 3).colour == colour(ColourRole::kSliderKnob));
+}
+
+// Covers: image-editor R4, toolkit-demo R20: hover and pressed change no
+// colour, as the theme has none for them.
+void TestASlidersColoursHaveNoHoverOrPressedOfTheirOwn() {
+  solibre::display::ControlStates hover;
+  hover.hover = true;
+  solibre::display::ControlStates pressed;
+  pressed.pressed = true;
+  pressed.hover = true;
+  const DrawList plain = DrawASlider(1, Variant::kLight, 50);
+  for (const auto &states : {hover, pressed}) {
+    const DrawList list = DrawASlider(1, Variant::kLight, 50, states);
+    Expect(list.size() == plain.size());
+    for (std::size_t at = 1; at < 4; ++at) {
+      Expect(At<FillRoundedRect>(list, at).colour ==
+             At<FillRoundedRect>(plain, at).colour);
+    }
+  }
+}
+
+// Covers: image-editor R4: the dark variant draws the dark colours.
+void TestADarkSliderDrawsTheDarkColours() {
+  const DrawList list = DrawASlider(1, Variant::kDark, 50);
+  Expect(At<FillRoundedRect>(list, 1).colour ==
+         SampleColour(ColourRole::kSliderTrack, Variant::kDark));
+  Expect(At<FillRoundedRect>(list, 2).colour ==
+         SampleColour(ColourRole::kSliderFill, Variant::kDark));
+  Expect(At<StrokeRoundedRect>(list, 4).colour ==
+         SampleColour(ColourRole::kSliderKnobBorder, Variant::kDark));
+}
+
+// Covers: image-editor R4, toolkit-demo R24: the focus shows the ring around
+// the slider's box.
+void TestAFocusedSliderShowsTheRing() {
+  solibre::display::ControlStates focused;
+  focused.focus = true;
+  const DrawList list = DrawASlider(1, Variant::kLight, 50, focused);
+  Expect(list.size() == 6);
+  const auto &ring = At<StrokeRoundedRect>(list, 5);
+  Expect(ring.rect.x == 8 && ring.rect.y == 8);
+  Expect(ring.rect.width == 164 && ring.rect.height == 28);
+  Expect(ring.colour == SampleColour(ColourRole::kFocusRing, Variant::kLight));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestASliderDrawsItsTrackFillAndKnobAtTheValue();
+  TestTheKnobIsAtEachEndOfTheTrackAtTheMinAndTheMax();
+  TestASliderIsDrawnAtTheScale();
+  TestADisabledSlidersTrackAndFillAreDisabled();
+  TestASlidersColoursHaveNoHoverOrPressedOfTheirOwn();
+  TestADarkSliderDrawsTheDarkColours();
+  TestAFocusedSliderShowsTheRing();
   TestASwitchDrawsItsTrackAndItsKnobAtTheStartWhileOff();
   TestAnOnSwitchHasTheOnTrackAndTheKnobAtTheEnd();
   TestASwitchsColoursFollowItsStates();

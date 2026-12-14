@@ -41,6 +41,8 @@ struct Placement {
   SizeD basis;
   /// How tall a scroll or list node's content is; nothing for any other node.
   std::optional<double> content;
+  /// How wide a scroll node's content is; nothing for any other node.
+  std::optional<double> content_width;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -60,6 +62,12 @@ class Layout {
   /// Nothing for a node that does not scroll, or that the layout doesn't
   /// hold.
   [[nodiscard]] std::optional<double> ContentHeight(NodeId id) const;
+
+  /// How wide a scroll node's content is, in units: its child's box and its
+  /// padding, which the offset across is held within (image-editor R6).
+  /// Nothing for a node that does not scroll across, or that the layout
+  /// doesn't hold.
+  [[nodiscard]] std::optional<double> ContentWidth(NodeId id) const;
 
   /// The ids of the nodes it holds, ascending.
   [[nodiscard]] std::vector<NodeId> Ids() const;
