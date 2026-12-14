@@ -3575,7 +3575,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     BUNDLE_WORKS = $(BUILD_INIT) $(BUILD_SANDBOX) $(SANDBOX_MUSL_WORK) $(UDEV_WORK) \
         $(KDL_WORK) $(KIT_WORK) $(CONFIG_WORK) $(GUICHECK_WORK) $(DISPLAY_WORK) \
         $(GRAPHICS_WORK) $(WORKER_WORK) $(CLIENT_WORK) $(TOOLKIT_WORK) $(DEMO_WORK) \
-        $(DESKTOP_WORK) $(FILES_WORK) $(TEXT_EDITOR_WORK) $(SYSTEM_SETTINGS_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
+        $(DESKTOP_WORK) $(FILES_WORK) $(TEXT_EDITOR_WORK) $(IMAGE_EDITOR_WORK) $(SYSTEM_SETTINGS_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
         $(FUZZ_OBJ)
     PRUNE_OLD_BUNDLES = for d in $(BUNDLE_WORKS); do test ! -d $$d || find $$d \
         \( -name '*.o' -o -name '*.new' \) -exec rm -f {} +; done
@@ -4093,6 +4093,10 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
     TEXT_EDITOR_ICONS := text-editor:48
     $(foreach i,$(TEXT_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(TEXT_EDITOR_BUNDLE),$(i))))
+    IMAGE_EDITOR_ICONS := image-editor:48 tool-pencil:24 tool-brush:24 \
+        tool-eraser:24 tool-line:24 tool-rectangle:24 tool-ellipse:24 \
+        tool-fill:24 tool-eyedropper:24
+    $(foreach i,$(IMAGE_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(IMAGE_EDITOR_BUNDLE),$(i))))
     SYSTEM_SETTINGS_ICONS := system-settings:48
     $(foreach i,$(SYSTEM_SETTINGS_ICONS),$(eval $(call ICON_RASTERS,$(SYSTEM_SETTINGS_BUNDLE),$(i))))
 
@@ -4321,6 +4325,80 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     .PHONY: _text-editor
     _text-editor: $(TEXT_EDITOR_FILE) $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/manifest.kdl $(foreach i,$(TEXT_EDITOR_ICONS),$(foreach x,1 2,$(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
 
+    # ── Image Editor (image-editor R16, R43) ──────────────────────────────────
+    # An app of the built-in application bundle, built as Text Editor is, and
+    # linking libpng (which links zlib) as well. Its C codec is compiled with
+    # libpng's headers; every other unit is C++ with the documents' sources.
+    IMAGE_EDITOR_WORK     := $(OBJ)/image-editor
+    IMAGE_EDITOR_COMMAND  := image-editor
+    IMAGE_EDITOR_FILE     := $(BUNDLES)/$(IMAGE_EDITOR_BUNDLE)/$(IMAGE_EDITOR_COMMAND)
+    IMAGE_EDITOR_FILES    := $(IMAGE_EDITOR_COMMAND):0755 manifest.kdl:0644 \
+        $(call icon_files,$(IMAGE_EDITOR_ICONS))
+    IMAGE_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE) $(LIBPNG_BUNDLE)
+    IMAGE_EDITOR_SOURCES  := $(wildcard $(IMAGE_EDITOR_SRC_DIR)/*.cc \
+        $(IMAGE_EDITOR_SRC_DIR)/core/*.cc)
+    IMAGE_EDITOR_C_SOURCES := $(wildcard $(IMAGE_EDITOR_SRC_DIR)/png/*.c)
+    IMAGE_EDITOR_OBJECTS  := $(patsubst $(IMAGE_EDITOR_SRC_DIR)/%.cc,$(IMAGE_EDITOR_WORK)/%.key,\
+        $(IMAGE_EDITOR_SOURCES)) \
+        $(patsubst $(IMAGE_EDITOR_SRC_DIR)/%.c,$(IMAGE_EDITOR_WORK)/%.key,\
+        $(IMAGE_EDITOR_C_SOURCES)) \
+        $(patsubst $(DOCUMENTS_SRC_DIR)/%.cc,$(IMAGE_EDITOR_WORK)/%.key,\
+        $(TEXT_EDITOR_DOCUMENT_SOURCES)) \
+        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
+        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/sys/*.cc))
+    IMAGE_EDITOR_CXXFLAGS := -I$(IMAGE_EDITOR_SRC_DIR) -I$(DOCUMENTS_SRC_DIR) \
+        -I$(FILES_SRC_DIR) \
+        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+    IMAGE_EDITOR_CFLAGS := -O2 -Wall -Wextra -Werror -I$(IMAGE_EDITOR_SRC_DIR) \
+        -isystem $(LIBPNG_PREFIX)/include
+    IMAGE_EDITOR_FLAGS_FILE := $(OBJ)/image-editor-flags
+    IMAGE_EDITOR_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(IMAGE_EDITOR_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(IMAGE_EDITOR_CXXFLAGS) $(CLANG) $(IMAGE_EDITOR_CFLAGS))
+	$(INSTALL_NEW)
+
+    IMAGE_EDITOR_OBJECT_DEPS := $(IMAGE_EDITOR_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(IMAGE_EDITOR_WORK)/%.key: $(IMAGE_EDITOR_SRC_DIR)/%.cc $(IMAGE_EDITOR_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(IMAGE_EDITOR_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(IMAGE_EDITOR_WORK)/%.key: $(IMAGE_EDITOR_SRC_DIR)/%.c $(IMAGE_EDITOR_OBJECT_DEPS) \
+        $(call stamped,libpng) | $(PATHS_H)
+	$(unit_compile) $(CLANG) --config=$(CURDIR)/$(SETTINGS)/target-c.cfg \
+		$(IMAGE_EDITOR_CFLAGS) -c -o $(@:.key=.o) $<
+
+    $(IMAGE_EDITOR_WORK)/documents/%.key: $(DOCUMENTS_SRC_DIR)/documents/%.cc $(IMAGE_EDITOR_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(IMAGE_EDITOR_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(IMAGE_EDITOR_WORK)/*.d $(IMAGE_EDITOR_WORK)/*/*.d \
+        $(IMAGE_EDITOR_WORK)/*/*/*.d)
+
+    $(IMAGE_EDITOR_FILE): $(call stamped,image-editor)
+	$(NO_COMMAND)
+
+    IMAGE_EDITOR_KEY := $(call stamped,image-editor).key
+    IMAGE_EDITOR_PROGRAM := $(IMAGE_EDITOR_WORK)/image-editor
+
+    $(call stamped,image-editor).key: $(IMAGE_EDITOR_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE) $(LIBPNG_BUNDLE)) $(call missing,$(IMAGE_EDITOR_PROGRAM))
+	$(call program_link,$@,$(IMAGE_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(call link_digests,$(LIBCXX_BUNDLE) $(LIBPNG_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(IMAGE_EDITOR_LINKS),$(ZLIB_BUNDLE)) $(IMAGE_EDITOR_OBJECTS) \
+		$(TOOLKIT_FILE) $(BUNDLES)/$(LIBPNG_BUNDLE)/$(LIBPNG_LIB) \
+		$(IMAGE_EDITOR_LINK_LIBS)
+
+    $(call stamped,image-editor): $(IMAGE_EDITOR_KEY) $(call missing,$(IMAGE_EDITOR_FILE))
+	mkdir -p $(dir $(IMAGE_EDITOR_FILE)) $(dir $@)
+	cp -L $(IMAGE_EDITOR_PROGRAM) $(IMAGE_EDITOR_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(IMAGE_EDITOR_FILE).new
+	$(call INSTALL_TO,$(IMAGE_EDITOR_FILE)) && touch $@
+
+    .PHONY: _image-editor
+    _image-editor: $(IMAGE_EDITOR_FILE) $(BUNDLES)/$(IMAGE_EDITOR_BUNDLE)/manifest.kdl $(foreach i,$(IMAGE_EDITOR_ICONS),$(foreach x,1 2,$(BUNDLES)/$(IMAGE_EDITOR_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
+
     # ── System Settings (system-settings R16, R21, R22) ───────────────────────
     # An app of the built-in application bundle, built as Text Editor is, linked
     # to the toolkit by its bundle folder, so an edit of the toolkit relinks it
@@ -4409,7 +4487,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     EDITION_BUNDLES += libraries:SHEENBIDI libraries:ZLIB libraries:LIBPNG
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
     EDITION_BUNDLES += applications:DEMO applications:FILES
-    EDITION_BUNDLES += applications:TEXT_EDITOR applications:SYSTEM_SETTINGS
+    EDITION_BUNDLES += applications:TEXT_EDITOR applications:IMAGE_EDITOR
+    EDITION_BUNDLES += applications:SYSTEM_SETTINGS
     EDITION_BUNDLES += fonts:INTER fonts:NOTOSANS fonts:EMOJI fonts:MONO
     edition_kind = $(word 1,$(subst :, ,$(1)))
     edition_id   = $(word 2,$(subst :, ,$(1)))
