@@ -140,7 +140,7 @@ isn't the glossary's bundle Kind.
   valid name, and the field closing, restore the status bar text.
 - **R6:** Enter with a valid name renames the entry, never replacing an
   entry, then an own refresh selects it; Enter with the old name closes
-  the field and changes nothing. Escape, a click on a row, header button or sidebar item,
+  the field and changes nothing. Escape, a click on a row, header button or sidebar button,
   a change of folder, any menu pick (before the item acts), closing the
   window, or the field losing its window's focused control (R44), as by Tab
   or a click on the filter field, closes the field, renaming nothing. A failed rename shows its
@@ -203,7 +203,7 @@ isn't the glossary's bundle Kind.
   home folder`, and one that isn't a folder its own status message; both
   leave the field open. "Below it" is checked on the folder the path
   resolves to, links followed, so a link can't lead outside the home
-  folder. Escape, a click on a row, header button or sidebar item, a menu
+  folder. Escape, a click on a row, header button or sidebar button, a menu
   pick, a change of folder, and the field losing its window's focused
   control (R44), as by Tab or a click on the filter field, close it, going
   nowhere.
@@ -312,7 +312,10 @@ isn't the glossary's bundle Kind.
   Super+Backspace and matches the Trash's screen.
 - **R36:** `src/applications/org.solibre.files/docs/` covers this task's
   features, by the bundle docs' rules, and Text Editor's docs its windows'
-  changes.
+  changes. The root `README.md`'s desktop paragraph says to open a text file by a
+  double click on it in Files, or by selecting it and pressing Super+O
+  (R45). `docs/README.md` links `specs/files-app/` and the task's decision
+  record (R1).
 
 ### Toolkit and display worker
 
@@ -534,3 +537,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-14 | R6, R15 | "sidebar item" becomes "sidebar button" | design-1 project-docs-reviewer 1: Item is the glossary's menu entry; R20 calls them sidebar buttons. |
+| 2026-12-14 | R36 | The root `README.md`'s desktop paragraph and `docs/README.md`'s index are updated | design-1 project-docs-reviewer 2 and 4: R45 makes the README's Enter wrong (text-editor R34); the index lists every spec folder and record (config-service R78). |
