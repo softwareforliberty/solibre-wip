@@ -96,6 +96,42 @@ flips at once on a click, telling the app, as it does a field's edits;
 what a flip does waits for the app. The toolkit's `Switch`.
 _Avoid:_ toggle, checkbox
 
+**Slider:**
+A control in a window for a whole number within a range, which the scene
+worker moves at once on a drag or key, telling the app, as it flips a
+switch. The toolkit's `Slider`.
+_Avoid:_ scale, range control
+
+**Pointer area:**
+A region of a window that tells the app the pointer's place, button and
+Shift while a press on it is held, for drawing and dragging. The toolkit's
+`PointerArea`.
+_Avoid:_ hit area, mouse area, tracking area
+
+**Color well:**
+A control showing one color, which, clicked, becomes the app's one active
+well and shows the color picker to edit it. The toolkit's `ColorWell`.
+_Avoid:_ color button, color swatch (for the well)
+
+**Palette:**
+A grid of fixed colors, each a swatch, that reports which swatch was
+clicked and with which button. The toolkit's `Palette`.
+_Avoid:_ swatch grid, color strip
+
+**Color picker:**
+The one `Colors` window of an app, not modal, which edits the active color
+well. The toolkit's `ColorPicker`.
+_Avoid:_ color panel, color dialog, color chooser
+
+**Canvas:**
+The pixels of an image a document window of Image Editor shows and draws
+on.
+_Avoid:_ bitmap, drawing area, image (for what is edited)
+
+**Image Editor:**
+The app `org.solibre.image-editor`, which draws on and saves PNG images.
+_Avoid:_ Paint, Painter (others' trademarks), paint app
+
 **System Settings:**
 The app `org.solibre.system-settings`, the one place the system's own
 settings are changed, such as the variant; not an app's own `Settings…`
