@@ -1,0 +1,77 @@
+#!/bin/sh
+#
+# Run ShellCheck with external sources (-x) on one shell file, unless it was
+# clean the last time with the same inputs. The key is a hash of everything
+# the result depends on: the file's path and contents; the path and contents,
+# or absence, of each file it sources, directly or through others, which the
+# caller names, as -x reads them; ShellCheck's version; and the project's
+# .shellcheckrc, read from the top of the checkout, where this runs. A file
+# ShellCheck can't follow, such as one sourced by a path built at run time,
+# isn't read under -x either, so it isn't part of the result. Only a clean
+# run, one that exits 0 and prints nothing, is remembered, so a file with a
+# finding is checked every time.
+#
+# Usage: shellcheck-cached.sh <file> [<sourced file>...]
+#
+# SHELLCHECK_CACHE names the folder of remembered keys. When it is empty or
+# unset, every file is checked and nothing is remembered.
+#
+# Guides: languages/SH
+
+set -eu
+
+readonly USAGE='usage: shellcheck-cached.sh <file> [<sourced file>...]'
+
+# Prints a path and its contents, or that it is missing, as the key holds it.
+describe() {
+  printf 'path %s\n' "$1"
+  if [ -f "$1" ]; then
+    cat -- "$1"
+  else
+    printf 'missing\n'
+  fi
+}
+
+# Sets key to the hash of the files given and the settings.
+make_key() {
+  key="$({
+    for _make_key_path; do
+      describe "${_make_key_path}"
+    done
+    shellcheck --version
+    describe .shellcheckrc
+    printf 'flags -x\n'
+  } | sha256sum | cut -d ' ' -f 1)"
+}
+
+# Remembers the key as a clean result, written whole by rename.
+remember() {
+  mkdir -p -- "${SHELLCHECK_CACHE}"
+  : >"${SHELLCHECK_CACHE}/${key}.new.$$"
+  mv -- "${SHELLCHECK_CACHE}/${key}.new.$$" "${SHELLCHECK_CACHE}/${key}"
+}
+
+main() {
+  if [ "$#" -lt 1 ]; then
+    printf '%s\n' "${USAGE}" >&2
+    exit 2
+  fi
+  key=''
+  if [ -n "${SHELLCHECK_CACHE:-}" ]; then
+    make_key "$@"
+    if [ -e "${SHELLCHECK_CACHE}/${key}" ]; then
+      return 0
+    fi
+  fi
+  status=0
+  output="$(shellcheck -x "$1" 2>&1)" || status=$?
+  if [ -n "${output}" ]; then
+    printf '%s\n' "${output}"
+  fi
+  if [ "${status}" -eq 0 ] && [ -z "${output}" ] && [ -n "${key}" ]; then
+    remember
+  fi
+  return "${status}"
+}
+
+main "$@"

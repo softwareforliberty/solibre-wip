@@ -1,0 +1,15 @@
+Rule: a commit run lints the shell files it changes with ShellCheck
+Fails with: ==> shell lint failed (
+Reads: .shellcheckrc scripts/shellcheck-cached.sh Dockerfile
+diff --git a/scripts/tidy-cached.sh b/scripts/tidy-cached.sh
+index aa14f65f..d106ae04 100755
+--- a/scripts/tidy-cached.sh
++++ b/scripts/tidy-cached.sh
+@@ -103,6 +103,7 @@ remember() {
+ }
+ 
+ main() {
++  unused_breach=1
+   if [ "$#" -lt 1 ]; then
+     printf '%s\n' "${USAGE}" >&2
+     exit 2

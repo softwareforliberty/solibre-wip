@@ -170,6 +170,12 @@ readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 # their own folder.
 readonly TIDY_CACHE="${TIDY_CACHE:-/tidy-cache}"
 
+# The shell files ShellCheck found clean, by the hash of their inputs, in a
+# folder of the store's tidy-cache/, which every checkout shares. Its keys are
+# in no owner's list, and no collection removes them. The tests name their
+# own folder.
+readonly SHELLCHECK_CACHE="${SHELLCHECK_CACHE:-${TIDY_CACHE}/shellcheck}"
+
 # The owner whose list a full lint replaces, which main sets; empty for a
 # lint of some sources only, such as scripts/tidy-one's, which lists nothing.
 TIDY_OWNER=''
@@ -463,19 +469,52 @@ shell_files_listed() {
   mapfile -t shell_files <<<"${listing}"
 }
 
+# Prints the given shell file and, after it on the same line, every file it
+# sources, directly or through any number of others, as sourced_paths finds
+# them, so a missing one is named too.
+# Globals:
+#   sourced_by (the caller's: what each file read so far sources)
+sourced_closure_line() {
+  local -A seen=()
+  local -a queue=("$1") line=("$1")
+  local file path
+  while ((${#queue[@]} > 0)); do
+    file="${queue[0]}"
+    queue=("${queue[@]:1}")
+    if [[ -z "${sourced_by[${file}]+set}" ]]; then
+      sourced_by[${file}]=''
+      [[ ! -f "${file}" ]] || sourced_by[${file}]="$(sourced_paths "${file}")"
+    fi
+    while IFS= read -r path; do
+      [[ -n "${path}" && -z "${seen[${path}]+set}" ]] || continue
+      seen[${path}]=1
+      line+=("${path}")
+      queue+=("${path}")
+    done <<<"${sourced_by[${file}]}"
+  done
+  printf '%s\n' "${line[*]}"
+}
+
 # Lints the given shell files with ShellCheck, which reads the files each
 # sources (-x), so its result for a file is the full run's (lint-test-caches
-# R15); none passes. Only a full run lints: a commit or static run says so on
-# stderr instead.
+# R15); none passes. Each file is linted on its own, several at once, through
+# scripts/shellcheck-cached.sh, which skips one found clean before with the
+# same contents, sourced files and settings.
 # Globals:
-#   GATE_MODE
+#   SHELLCHECK_CACHE
 shell_lint() {
   (($# > 0)) || return 0
-  if [[ "${GATE_MODE}" != all ]]; then
-    printf 'skipped: shell lint (ShellCheck), which only --all runs\n' >&2
-    return 0
-  fi
-  dev shellcheck -x "$@"
+  local -A sourced_by=()
+  local -a lines=()
+  local file
+  for file; do
+    lines+=("$(sourced_closure_line "${file}")")
+  done
+  # xargs -L1 splits each line on blanks, which no shell file's path holds.
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  dev_obj env SHELLCHECK_CACHE="${SHELLCHECK_CACHE}" sh -c '
+    printf "%s\n" "$@" | xargs -P "$(nproc)" -L 1 sh scripts/shellcheck-cached.sh' \
+    sh "${lines[@]}"
 }
 
 failed=()
@@ -1531,7 +1570,8 @@ main() {
     if shell_files_listed "${all_files[@]}"; then
       check 'shell format' dev shfmt -d "${shell_files[@]}"
       mapfile -t lint_files < <(shell_lint_files "${shell_files[@]}")
-      check 'shell lint' shell_lint "${lint_files[@]}"
+      # ShellCheck takes a minute or more on scripts/check alone.
+      background 'shell lint' shell_lint "${lint_files[@]}"
     else
       # The shell checks were named, and failed with their listing.
       ONLY_RAN="${ONLY_CHECK:+1}"
