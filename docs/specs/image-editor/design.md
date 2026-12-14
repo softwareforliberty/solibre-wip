@@ -115,10 +115,14 @@ Decisions the brief left to the design:
 - **libpng cut down:** a project `.dfa` in `<P>`, given as `DFA_XTRA` to
   libpng's own `scripts/pnglibconf.mak`, starts from `everything = off`
   and turns on only what the codec calls: sequential read, the read
-  transforms above, `READ_tRNS`, interlacing, write, `SETJMP`,
+  transforms above, `READ_tRNS`, write, `SETJMP`,
   `USER_MEM`, `USER_LIMITS` and `SET_USER_LIMITS`. Text, ICC, time,
   progressive read, the simplified API and stdio are off, so ancillary
-  chunks are skipped unread (R38). INSTALL's warning against cut-down
+  chunks are skipped unread (R38). Interlaced reading comes with `READ`,
+  so the `.dfa` must not set `READ_INTERLACING`; with `INFO_IMAGE` and
+  `EASY_ACCESS` off, the codec uses `png_get_IHDR` and row calls.
+  `pnglibconf.mak` runs out of tree with `CPPFLAGS=-I<zlib's sources>`,
+  or a system `zlib.h` gives the wrong `PNG_ZLIB_VERNUM`. INSTALL's warning against cut-down
   shared builds is about other programs linking a standard libpng16; this
   one is private to Image Editor (R40). Not chosen: the default
   configuration, which decompresses `iCCP`, `zTXt` and `iTXt` from files
@@ -130,8 +134,9 @@ Decisions the brief left to the design:
   the native test builds and the image run the same code. libpng's
   export list is made as its `Makefile.am` makes `libpng.vers`, from
   `scripts/vers.c` through the preprocessor with the generated
-  `pnglibconf.h`; zlib links `zlib.map` with `--undefined-version`, as its
-  configure does with lld, since solo leaves the map's `gz*` names out.
+  `pnglibconf.h`; zlib links `zlib.map`, which the project's linker, GNU
+  ld, takes without `--undefined-version` though solo leaves the map's
+  `gz*` names out.
 
 Unattended decisions, each with what wasn't chosen:
 
@@ -191,7 +196,8 @@ Unattended decisions, each with what wasn't chosen:
 - **Job:** the App interface's wire.
 - **Interface:** `app.kdl` version 6: `node-kind` `slider`; `item`'s
   `x`, `y`, `width`, `height`, `min-` and `max-` sizes to 32,768;
-  `set-region`'s `track`; `set-scroll`'s `keep-center`; `pointer`,
+  `set-region`'s `track`; `set-scroll`'s `keep-center`; `pointer` (`x`,
+  `y` `i32` −1,048,576 to 1,048,576, which `PointerDrag` clamps to),
   `set-slider` (`min`, `max`, `value` `i32` −32,768 to 32,767, `enabled`,
   `seen`) and `slid` as the spec's App interface. `worker.kdl` version 6,
   its messages unchanged.
@@ -251,7 +257,7 @@ Unattended decisions, each with what wasn't chosen:
 - **Interface:**
   - Public (new headers): `color.h` (`Color`: `Parse`, `Hex`, `==`);
     `pointer_area.h` (`PointerArea`, `PointerEvent`, `PointerButton`);
-    `slider.h` (`Slider`); `color_well.h` (`ColorWell(Application &)`);
+    `slider.h` (`Slider`, made by `Slider::Make`); `color_well.h` (`ColorWell(Application &)`);
     `palette.h` (`Palette`, `DefaultColors()`); `color_picker.h`
     (`ColorPicker`: `Of(Application &) -> ColorPicker &`, `IsShown`,
     `Close`, `ActiveWell`). Changed: `scroll_view.h` (`SetKeepsCenter`),
@@ -294,12 +300,21 @@ Unattended decisions, each with what wasn't chosen:
     `DocumentState` hands to `save_name`'s `SuggestedName(path,
     untitled)` in place of its hard-coded default. `Start(opening)`
     builds the File menu, takes `quit`, `reopen` and `open`, and starts as
-    R19 says; an app adds its other menus after it. `AddUntitled()` adds
+    R19 says; an app adds its other menus after it. At the start and on
+    `reopen` the session adds the untitled document itself, never asking
+    the kind (R17). `AddUntitled()` adds
     an untitled document, whose window the kind then shows through
-    `Show`; `SetEdited(doc, bool)`; `Focused(doc)`. A document window
+    `Show`; `SetEdited(doc, bool)`; `Focused(doc)`; `FocusedDocument() ->
+    std::optional<DocId>`, the one record of focus, which the kind reads
+    rather than keeping its own; `Notice(message)`, an OK alert titled
+    with the app's title that changes no document (`AlertKind::kNotice`).
+    A document window
     tells the session through the `DocumentEvents` `Show` is given
-    (`close_asked`, `focused`, `edited`, `refused`), so the kind holds no
-    pointer to the session. The `DocumentKind` port, which each app
+    (`close_asked`, `focused`, `edited`, `refused`, `notice`), so the kind
+    holds no pointer to the session. `document_session.h` names only the
+    toolkit's public headers, `browse/` core entry headers and
+    `documents/core/document_ports.h`: the state and views sit behind a
+    pimpl. The `DocumentKind` port, which each app
     implements: `Read(path) -> OpenResult`, keeping what it decoded;
     `Show(doc, title, untitled, DocumentEvents) -> Shown` (`kOpened`,
     `kNoMemory`, `kRefused`); `Raise`, `Retitle` and `Close` a document
@@ -308,9 +323,10 @@ Unattended decisions, each with what wasn't chosen:
     `EndDrag(doc) -> std::optional<bool>`, the document's Edited when the
     drag changed it, which the session applies with `SetEdited` itself,
     so the port never calls back into the session during a command;
-    `New() -> bool`, true for Text Editor, whose untitled window the
-    session adds at once, false for Image Editor, which shows its New
-    Image window and calls `AddUntitled` once that is answered;
+    `New() -> bool`, asked only by File ▸ New: true for Text Editor, whose
+    untitled window the session adds at once, false for Image Editor,
+    which shows its New Image window and calls `AddUntitled` once Create
+    has made the canvas;
     `Quitting()`, at a quit before any alert; `Settled()`, once a
     command's effects are all carried out, which frees what `Read` kept;
     `UnreadableText(reason) -> std::string`, the clause that follows
@@ -319,6 +335,7 @@ Unattended decisions, each with what wasn't chosen:
     less the text: `Document` loses `ending`; `ReadDone(path, OpenResult)`,
     `OpenResult` a `std::variant<Opened {FileId}, ReadFailure, Unreadable
     {int reason}>`; `AlertKind::kUnreadable` with its reason;
+    `AlertKind::kNotice` with the kind's message, OK only;
     `Refused(doc)`, Text Editor's `TextRefused`. `titles`, `save_name`,
     `alert_texts` (`AlertTextOf(kind, title, name, error, unreadable)`:
     every alert's words, titled with the app's title, the `kUnreadable`
@@ -361,7 +378,8 @@ Unattended decisions, each with what wasn't chosen:
   - `flood_fill`: R30, a scanline fill.
   - `drag`: `Drag::Begin(Tool, DrawSettings {size, filled, Rgb}, pixel,
     shift, Canvas &, PixelAllocator &)`, `Motion(pixel, shift)`, `End()`;
-    each gives the `PixelRect` to redisplay or `NoMemory`; `End` gives the
+    each gives the `PixelRect` to redisplay or `NoMemory`, the drag then
+    taken back to its press's pixels (R50); `End` gives the
     `UndoStep` or none (Approach). Eyedropper gives the picked `Rgb`
     instead (R31).
   - `undo_history`: `UndoHistory`: `Push(UndoStep)` (100 steps, 256 MiB,
@@ -401,9 +419,10 @@ Unattended decisions, each with what wasn't chosen:
   - `document_model` (view model, one per document): the
     `ImageDocument`, the window's tool, size, Filled, zoom and the two
     colors; turns `PointerEvent`s into the document's calls by the zoom
-    (R22), ignores a drag ended early until its release, and tells the
-    view what to redisplay, the title's edited state and the menu states
-    (R19).
+    (R22), ignores a drag ended early or taken back (R50) until its
+    release, and tells the view what to redisplay, the title's edited
+    state, the menu states (R19) and No memory for drawing, which the view
+    passes to `DocumentEvents::notice`, never `refused`.
   - `image_codec`: reads a file's bytes into a `Canvas` through the codec
     (an `OpenResult`), and a canvas into PNG chunks for
     `DocumentFiles::Save`.
@@ -414,9 +433,13 @@ Unattended decisions, each with what wasn't chosen:
     View; File from `DocumentSession::FileMenu`).
   - `image_main`: Image Editor's `DocumentKind` (`image_codec` for
     `Read` and `Write`, its document windows, `EndDrag` through
-    `ImageDocument::EndDrag`, `New` the New Image window, `Quitting`
-    closing it and the picker as Escape does, the Alerts
-    table's Not PNG, Too large and Damaged texts), and the
+    `ImageDocument::EndDrag`, `New` the New Image window, whose Create
+    makes the canvas first and, when it can't, gives `Notice` the No
+    memory for New text with its width and height, else keeps the canvas
+    for the `Show` that `AddUntitled` brings; `Show` of the start's or a
+    `reopen`'s untitled document makes the 800 × 600 canvas; `Quitting`
+    closing the New Image window and the picker as Escape does, the Alerts
+    table's Not PNG, Too large, Damaged and No memory texts), and the
     `DocumentSession` over it; `run_image_editor`:
     `RunImageEditor(application, files, folders, home, allocator, say)`,
     the run and Messages' lines; `main.cc` gives it the `sys/` parts and
@@ -552,7 +575,9 @@ Unattended decisions, each with what wasn't chosen:
   but what R33 says; the codec's status values.
 - **Image Editor views:** codec statuses become `Unreadable` reasons or
   `ReadFailure::kNoMemory` in `image_codec`, then alerts through
-  `DocumentSession`; a canvas New can't make is No memory for New;
+  `DocumentSession`; a canvas New can't make is No memory for New, and a
+  drag's `NoMemory` No memory for drawing, each through `Notice`, keeping
+  every document (R50);
   `run_image_editor` prints Messages' lines.
 
 ## Dependencies
@@ -580,8 +605,11 @@ Unattended decisions, each with what wasn't chosen:
   - `documents`, `text-editor-core`, `text-editor-render`: the moved
     tests, unchanged in what they check; `documents` also checks, over a
     fake `DocumentKind`, that `EndDrag` and `SetEdited` come before Save,
-    Save As…, Close and a quit reach `DocumentState`, and that every alert
-    carries the app's title.
+    Save As…, Close and a quit reach `DocumentState`, that the start and
+    `reopen` add an untitled document without calling `New`, that a
+    `Notice` keeps every document, that the kind never calls back into
+    the session during a command, and that every alert carries the app's
+    title.
   - `image-editor-core`: `raster` (R24 to R29's acceptance and coverage
     bounds), `flood_fill`, `drag` (a stroke crossing itself, a shape's
     restore, the smallest rectangle, no step for no change),
@@ -621,13 +649,14 @@ Unattended decisions, each with what wasn't chosen:
 | R14 | Toolkit (`color_model`) |
 | R15 | Toolkit (`ColorPicker`, `ColorWell`) |
 | R16 | Image Editor views, Bundle files and icons, Build, Boundary rules |
-| R17 | Image Editor views (`image_main`, `new_image_window`), Image Editor core (`canvas`) |
+| R17 | Image Editor views (`image_main`, `new_image_window`), Image Editor core (`canvas`), Document handling (`document_session`) |
 | R18 | Image Editor views (`document_window`, `document_model`), Document handling (`titles`) |
 | R19 | Image Editor views (`image_menu`, `document_model`), Document handling (`file_menu`) |
 | R20 | Image Editor views (`canvas_view`), Image Editor core (`checker`), Scene worker core (`layout`) |
 | R21 | Image Editor views (`canvas_view`), Toolkit (`ScrollView`), Scene worker core (`window_scene`), Schemas |
 | R22 | Image Editor views (`document_model`, `image_main`), Image Editor core (`image_document`, `zoom`), Document handling (`document_session`) |
 | R23 | Image Editor views (`tool_strip`, `document_model`) |
+| R50 | Image Editor core (`drag`, `image_document`), Image Editor views (`document_model`, `document_window`, `image_main`), Document handling (`document_session`, `document_state`, `alert_texts`) |
 | R24 to R29 | Image Editor core (`raster`, `drag`) |
 | R30 | Image Editor core (`flood_fill`, `drag`) |
 | R31 | Image Editor core (`drag`), Image Editor views (`color_bar`) |
@@ -703,3 +732,9 @@ and seen to fail on a planted breach, before the code it covers.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-14 | Document handling, Text Editor | `DocumentSession` takes `icons`; `Start(opening)` builds the File menu; `AddOpened` dropped (`Show` through the kind, `DocumentEvents` for what a window tells); `EndDrag` gives `optional<bool>`; `New` gives `bool`; `Write` pairs with `Saved`; `Settled` added; `core/` may name Files' browse core headers | The refactor found the Save and Open windows need Files' icons folder, a kind holding a session pointer would be circular, a no-op `EndDrag` has no Edited to give, and titles use Files' `Printable` |
+| 2026-12-14 | Document handling, Image Editor views | The start and `reopen` add the untitled document without asking the kind; `New` only for File ▸ New | spike-1 spec-reviewer 1, bug-reviewer 1: `New` at the start showed the New Image window, against R17 |
+| 2026-12-14 | Document handling, Image Editor views, Image Editor core, Errors | `DocumentSession::Notice` and `DocumentEvents::notice` (`AlertKind::kNotice`) show No memory for New and No memory for drawing, keeping every document; a drag's `NoMemory` never goes to `refused` | spike-1 spec-reviewer 2 and 3, bug-reviewer 3 and 4: R50; `refused` closed an edited document, and `Shown::kNoMemory` lost New's size |
+| 2026-12-14 | Document handling | `FocusedDocument()`, the one record of focus | spike-1 architecture-reviewer 6: the kind kept a second copy |
+| 2026-12-14 | Document handling | `document_session.h` names no private header: a pimpl | spike-1 architecture-reviewer 7: the entry header pulled in the state and views |
+| 2026-12-14 | Schemas, Toolkit | `pointer`'s ±1,048,576 bound; `Slider::Make` | spike-1 spec-reviewer 4 and 10: spec's App interface and Toolkit API now say so |
+| 2026-12-14 | Approach (libpng, zlib) | GNU ld, not lld: no `--undefined-version`; `pnglibconf.mak` needs zlib's `CPPFLAGS`; the `.dfa` leaves `READ_INTERLACING` unset; `png_get_IHDR` | spike report: the design's points to confirm |

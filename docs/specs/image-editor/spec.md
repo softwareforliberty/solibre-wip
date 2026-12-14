@@ -233,6 +233,10 @@ authors, through the toolkit; and the developer, through
   a release, then act; that drag's later events are ignored.
   The canvas shows each drag's result as it goes; a drag's changes are one
   undo step at its release.
+- **R50:** A drag that can't get the memory it needs is taken back: its
+  pixels return to what they were at its press, it makes no undo step, the
+  document's Edited and window stay as they were, its later events are
+  ignored, and No memory for drawing ([Alerts](#alerts)) shows.
 
 ### Tools
 
@@ -263,6 +267,8 @@ authors, through the toolkit; and the developer, through
   Rectangle's, the four edges between the centers of its corners s, t,
   (sx, ty) and (tx, sy); Ellipse's, the axis-aligned ellipse through those
   four edges' midpoints, its coverage within 1/8 of the stroke coverage's.
+  An Ellipse whose s and t share a row or column is the segment between
+  their centers, drawn as Line's outline of it, at size 1 when Filled.
 - **R29:** Filled, Rectangle sets every pixel whose center is in the closed
   rectangle of those four centers to the drawing color; Ellipse lays down
   the drawing color at coverage 1 on pixels whose center is inside the
@@ -353,7 +359,7 @@ authors, through the toolkit; and the developer, through
   pairs each of the three new bundles with its kind, and
   `org.solibre.documents` with `internal` (ADR 0015).
 - **R45:** `make run` ends showing the desktop with an Image Editor tile,
-  every behavior of R2 to R39 working under the host's mouse and keyboard.
+  every behavior of R2 to R39 and R50 working under the host's mouse and keyboard.
 - **R46:** The README says how to draw and save a picture in Image Editor,
   and its layout section names the new bundles.
   `src/applications/org.solibre.image-editor/docs/` holds `README.md`,
@@ -370,7 +376,7 @@ authors, through the toolkit; and the developer, through
 
 - **R47:** Native tests cover R2 to R8 against fake clocks; the color
   widgets (R9 to R15) against a fake worker; and Image Editor's tools,
-  undo, menus, PNG reading and writing, saves and alerts (R16 to R39)
+  undo, menus, PNG reading and writing, saves and alerts (R16 to R39, R50)
   against fakes of the toolkit and the file system, failing allocations
   included, with PNG files of every color type and bit depth, interlaced,
   with `tRNS`, truncated, oversized and corrupt.
@@ -392,7 +398,7 @@ the design names its messages.
 | `node-add` | app | `kind` also `slider` |
 | `set-region` | app | version 5's, and `track` (R2) |
 | `set-scroll` | app | version 5's, and `keep-center` (boolean, default false): at a commit that changes the content's size, the offsets are scaled so the content's point at the view's center stays there, clamped (R21) |
-| `pointer` | worker | `window`, `region`, `kind` (`press`, `motion`, `release`), `button` (`left`, `right`), `x`, `y` (units, signed), `shift` (R2) |
+| `pointer` | worker | `window`, `region`, `kind` (`press`, `motion`, `release`), `button` (`left`, `right`), `x`, `y` (units, signed, −1,048,576 to 1,048,576, a place beyond clamped to that range), `shift` (R2) |
 | `set-slider` | app | `window`, `node`, `seen`, then [Scene nodes](#scene-nodes)' properties of a `slider` (R5) |
 | `slid` | worker | `window`, `node`, `serial`, `value` (R4) |
 
@@ -415,7 +421,7 @@ gain `slider`, `color-well` and `swatch`.
 | `Color` | `r`, `g`, `b`, each 0 to 255; `Parse(text)`, or `Error::kColorInvalid` (R9); `Hex()`; `==` |
 | `PointerButton` | a new enum: `kLeft`, `kRight` |
 | `PointerArea` | a `region` with `track` true (R2); `OnPointer(handler(const PointerEvent &))`, `PointerEvent` holding `kind` (`kPress`, `kMotion`, `kRelease`), `button` (a `PointerButton`), `place` (`Point`, units), `shift` |
-| `Slider` | made with `min`, `max` and value; `SetRange`, `SetValue`, `Value()`, `SetEnabled`, `OnChanged(handler(int))`; errors as R8 says. Default look: the `slider` node, 160 × 24 |
+| `Slider` | `Slider::Make(min, max, value) -> std::expected<std::unique_ptr<Slider>, Error>`; `SetRange`, `SetValue`, `Value()`, `SetEnabled`, `OnChanged(handler(int))`; errors as R8 says. Default look: the `slider` node, 160 × 24 |
 | `ScrollView` | its content may be wider than it, and scrolls across (R6); `SetKeepsCenter(bool)`, `keep-center`, off by default (R21) |
 | `Widget` | places and sizes up to 32,768 units |
 | `ColorWell` | made with the `Application`; `SetColor`, `GetColor()`, `SetEnabled`, `OnChanged(handler(Color))` (R10). Default look: [Color well](#color-well) |
@@ -517,6 +523,9 @@ text-editor's [Alerts](../text-editor/spec.md#alerts), titled
 | Too large | `“<name>” can't be opened because it is larger than 4,096 × 4,096 pixels.` (the size limit) | OK |
 | Damaged | `“<name>” can't be opened because it is damaged.` | OK |
 | No memory for New | `There isn't enough memory for a <w> × <h> image.` | OK |
+| No memory for drawing | `There isn't enough memory to finish this drawing.` (R50) | OK |
+
+No memory for New and No memory for drawing change no document.
 
 ### Theme additions
 
@@ -685,6 +694,9 @@ These boot 2 rows follow text-editor's, clicking by the boxes files:
 - Unattended decision: Save, Close Window, closing and quitting during a
   drag end it first, its change kept as an undo step (R22); not chosen:
   waiting for the release.
+- Unattended decision: a drag short of memory is taken back whole and
+  No memory for drawing shows, the document kept open (R50); not chosen:
+  keeping what it drew so far as an undo step; taking it back silently.
 
 ## Open questions
 
@@ -700,3 +712,7 @@ None.
 | 2026-12-14 | Scope, R16, R44 | Document handling moves to the internal code `src/internal/org.solibre.documents/`, not Text Editor's `documents/`; its kind map line | design-1 project-docs-reviewer 1: ADR 0015 puts code compiled into several programs in `src/internal/` |
 | 2026-12-14 | Toolkit API | `ColorPicker::Of(application)` in place of `Application::Picker()` | design-1 architecture-reviewer 3: `Application` names no widget built on it (unattended decision) |
 | 2026-12-14 | App interface, Toolkit API | `keep-center` is a boolean, off by default | spec-3 spec-reviewer 1: existing scroll views keep today's behavior |
+| 2026-12-14 | R50, Alerts, R45, R47, Assumptions | A drag short of memory is taken back with the No memory for drawing alert, the document kept (unattended decision) | spike-1 spec-reviewer 2, bug-reviewer 3: the spec said nothing, and the spike closed the edited document |
+| 2026-12-14 | App interface | `pointer`'s `x` and `y` bounded at ±1,048,576 units, a place beyond clamped | spike-1 spec-reviewer 4: the spike's schema bound it with no spec line |
+| 2026-12-14 | Toolkit API | `Slider` is made by `Slider::Make`, giving the error R8 names | spike-1 spec-reviewer 10: a widget whose making can fail has a factory under `-fno-exceptions` |
+| 2026-12-14 | R28 | An Ellipse with s and t in one row or column is their segment | spike-1 spec-reviewer 11: the flat ellipse was unspecified |
