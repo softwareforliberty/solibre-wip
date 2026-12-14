@@ -27,10 +27,11 @@ class EditorMain {
  public:
   /// Text Editor over a connected `application`, reading and writing
   /// documents through `files`, whose dialogs show the folders below `home` as
-  /// `folders` reads them, with the icons of the folder `icons`. The four
-  /// outlive it.
+  /// `folders` reads them by `clock`, with the icons of the folder `icons`.
+  /// The five outlive it.
   EditorMain(toolkit::Application &application, DocumentFiles &files,
-             files::FolderSource &folders, std::string home, std::string icons);
+             files::FolderSource &folders, files::Clock &clock,
+             std::string home, std::string icons);
   EditorMain(const EditorMain &) = delete;
   EditorMain &operator=(const EditorMain &) = delete;
   EditorMain(EditorMain &&) = delete;
@@ -69,6 +70,7 @@ class EditorMain {
   toolkit::Application *application_;
   DocumentFiles *files_;
   files::FolderSource *folders_;
+  files::Clock *clock_;
   std::string home_;
   std::string icons_;
   EditorState state_;

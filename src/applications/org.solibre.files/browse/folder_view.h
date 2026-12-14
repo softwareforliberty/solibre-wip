@@ -94,11 +94,11 @@ class FolderView {
     toolkit::Button *line = nullptr;
     std::array<toolkit::Label *, 3> texts{};
   };
-  // What one list holds: the listing it was built for, the rows built now and
+  // What one list holds: the rows it was built for, the rows built now and
   // the row styled as selected. The list's handlers keep it by `shared_ptr`,
   // and its `OnRowDropped` forgets a row's widgets.
   struct ListRecord {
-    std::shared_ptr<const Listing> listing;
+    std::shared_ptr<const Arrangement> listing;
     std::map<std::uint32_t, RowWidgets> built;
     std::optional<std::size_t> styled;
   };

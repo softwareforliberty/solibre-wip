@@ -19,6 +19,7 @@
 #include "../render/fakes.h"
 #include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
+#include "browse/core/places.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -30,16 +31,20 @@ using solibre::files::Entry;
 using solibre::files::Kind;
 using solibre::files::kPlaces;
 using solibre::files::PlaceName;
+using solibre::files::PlacesOf;
 using solibre::files::Row;
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 const std::string kHome = "/users/user";
 
-Entry Folder(std::string name) { return {std::move(name), Kind::kFolder, 0}; }
+Entry Folder(std::string name) {
+  return {.name = std::move(name), .kind = Kind::kFolder};
+}
 Entry Document(std::string name) {
-  return {std::move(name), Kind::kDocument, 1500};
+  return {.name = std::move(name), .kind = Kind::kDocument, .size = 1500};
 }
 
 // A folder tree: a map from a path to what reading it gives; a path it does
@@ -63,6 +68,9 @@ class Tree final : public FakeFolders {
     }
   }
 
+  // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+  FakeClock clock;
+
   /// How many times the folder at `path` was read.
   [[nodiscard]] int ReadsOf(const std::string &path) const {
     return static_cast<int>(std::ranges::count(reads, path));
@@ -81,9 +89,19 @@ constexpr std::size_t kLocked = 2;
 constexpr std::size_t kPics = 3;
 constexpr std::size_t kATxt = 4;
 
+// The rows the browser shows, the row of more items included.
+std::vector<Row> RowsOf(const Browser &browser) {
+  std::vector<Row> rows;
+  const auto shown = browser.Shown();
+  for (std::size_t at = 0; at < shown->Size(); ++at) {
+    rows.push_back(shown->RowAt(at));
+  }
+  return rows;
+}
+
 std::vector<std::string> NamesOf(const Browser &browser) {
   std::vector<std::string> names;
-  for (const Row &row : browser.Rows()) {
+  for (const Row &row : RowsOf(browser)) {
     names.push_back(row.name);
   }
   return names;
@@ -101,7 +119,7 @@ void OpenByClicks(Browser &browser, std::size_t row) {
 void TestItStartsOnTheHomeFolderWithItsRows() {
   Tree source;
 
-  const Browser browser(kHome, source);
+  const Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.Path() == kHome);
   Expect(browser.Title() == "Home");
@@ -109,7 +127,7 @@ void TestItStartsOnTheHomeFolderWithItsRows() {
   Expect(NamesOf(browser) ==
          Names{"docs", "empty", "locked", "pics", "a.txt", "b.txt"});
   Expect(browser.Message().empty());
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
   Expect(!browser.CanGoBack());
   Expect(!browser.CanGoForward());
   Expect(source.ReadsOf(kHome) == 1);
@@ -129,7 +147,7 @@ void TestTheSidebarHasSevenPlacesWithTheirDisplayNames() {
 
 void TestAPlaceShowsItsFolderAndIsTitledWithItsName() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   const std::vector<std::string> folders{"",           "/desktop", "/documents",
                                          "/downloads", "/music",   "/pictures",
                                          "/videos"};
@@ -148,7 +166,7 @@ void TestAPlaceShowsItsFolderAndIsTitledWithItsName() {
 
 void TestAFolderThatIsNoPlaceIsTitledWithItsOwnName() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   OpenByClicks(browser, kDocs);
 
@@ -161,7 +179,7 @@ void TestAFolderNamedLikeAPlaceBelowAnotherIsNoPlace() {
   Tree source;
   source.Set(kHome + "/docs", {Folder("Desktop")});
   source.Set(kHome + "/docs/Desktop", {});
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kDocs);
 
   OpenByClicks(browser, 0);
@@ -180,7 +198,7 @@ void TestALongFoldersTitleIsCutAndABadOnesIsReplaced() {
   source.Set(kHome, {Folder(longest), Folder(bad)});
   source.Set(kHome + "/" + longest, {});
   source.Set(kHome + "/" + bad, {});
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   // The bad name sorts first.
   OpenByClicks(browser, 0);
@@ -193,53 +211,53 @@ void TestALongFoldersTitleIsCutAndABadOnesIsReplaced() {
 
 void TestAClickSelectsARow() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(!browser.Click(kATxt, 1).Shown());
-  Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(kATxt));
   Expect(!browser.Click(kPics, 1).Shown());
-  Expect(browser.Selected() == std::optional<std::size_t>(kPics));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(kPics));
 }
 
 void TestAClickOfCount2OpensAFolderAndAddsItToTheHistory() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(!browser.Click(kDocs, 1).Shown());
   Expect(browser.Click(kDocs, 2).Shown());
 
   Expect(browser.Path() == kHome + "/docs");
   Expect(NamesOf(browser) == Names{"deep", "x.txt"});
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
   Expect(browser.CanGoBack());
   Expect(!browser.CanGoForward());
 }
 
 void TestAClickOfCount1OnTheSelectedRowOnlySelectsItAgain() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(!browser.Click(kDocs, 1).Shown());
   Expect(!browser.Click(kDocs, 1).Shown());
 
   Expect(browser.Path() == kHome);
-  Expect(browser.Selected() == std::optional<std::size_t>(kDocs));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(kDocs));
 }
 
 void TestAClickOfAnotherCountOnlySelects() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(!browser.Click(kDocs, 3).Shown());
   Expect(!browser.Click(kDocs, 0).Shown());
 
   Expect(browser.Path() == kHome);
-  Expect(browser.Selected() == std::optional<std::size_t>(kDocs));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(kDocs));
 }
 
 void TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(!browser.Click(kDocs, 1).Shown());
   Expect(browser.Click(kPics, 2).Shown());
@@ -249,7 +267,7 @@ void TestAClickOfCount2OpensTheRowItIsOnWhateverWasSelected() {
 
 void TestADocumentIsNotShownByTwoClicksButActivatedByTheSecond() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   const Activation first = browser.Click(kATxt, 1);
   const Activation second = browser.Click(kATxt, 2);
@@ -260,12 +278,12 @@ void TestADocumentIsNotShownByTwoClicksButActivatedByTheSecond() {
   Expect(!second.Shown());
   Expect(browser.Path() == kHome);
   Expect(!browser.CanGoBack());
-  Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(kATxt));
 }
 
 void TestAFolderActivationIsShownAndHasNoPath() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(kDocs, 1);
 
   const Activation opened = browser.Click(kDocs, 2);
@@ -276,7 +294,7 @@ void TestAFolderActivationIsShownAndHasNoPath() {
 
 void TestACountOfOneOnTheSelectedDocumentOnlySelectsIt() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.Click(kATxt, 1).kind == Activation::Kind::kNone);
   Expect(browser.Click(kATxt, 1).kind == Activation::Kind::kNone);
@@ -285,7 +303,7 @@ void TestACountOfOneOnTheSelectedDocumentOnlySelectsIt() {
 
 void TestEnterOnTheSelectedDocumentGivesItsPath() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(kATxt, 1);
 
   const Activation entered = browser.Enter();
@@ -297,9 +315,9 @@ void TestEnterOnTheSelectedDocumentGivesItsPath() {
 
 void TestALinkOrOtherRowIsNeverActivated() {
   Tree source;
-  source.Set(kHome + "/pics",
-             {Entry{"ln", Kind::kLink, 0}, Entry{"pipe", Kind::kOther, 0}});
-  Browser browser(kHome, source);
+  source.Set(kHome + "/pics", {Entry{.name = "ln", .kind = Kind::kLink},
+                               Entry{.name = "pipe", .kind = Kind::kOther}});
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kPics);
 
   for (const std::size_t row : {std::size_t{0}, std::size_t{1}}) {
@@ -317,9 +335,9 @@ void TestAPathThatIsNotValidUtf8IsNeverActivated() {
              {Document("bad\xff.txt"), Document("good-\xc3\xa9.txt"),
               Folder("d\xc3\x28")});
   source.Set(kHome + "/pics/d\xc3\x28", {Document("fine.txt")});
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kPics);
-  const std::vector<Row> &rows = browser.Rows();
+  const std::vector<Row> rows = RowsOf(browser);
   const auto find = [&rows](const std::string &name) {
     return static_cast<std::size_t>(std::ranges::find(rows, name, &Row::name) -
                                     rows.begin());
@@ -345,7 +363,7 @@ void TestAPathThatIsNotValidUtf8IsNeverActivated() {
 
 void TestARowPastTheListIsNeverActivated() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.Click(99, 2).kind == Activation::Kind::kNone);
   Expect(browser.Enter().kind == Activation::Kind::kNone);
@@ -353,18 +371,18 @@ void TestARowPastTheListIsNeverActivated() {
 
 void TestAClickOnNoRowChangesNothing() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(kATxt, 1);
 
   Expect(!browser.Click(99, 1).Shown());
   Expect(!browser.Click(99, 2).Shown());
 
-  Expect(browser.Selected() == std::optional<std::size_t>(kATxt));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(kATxt));
 }
 
 void TestEnterOpensTheSelectedFolder() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(kPics, 1);
 
   Expect(browser.Enter().Shown());
@@ -375,7 +393,7 @@ void TestEnterOpensTheSelectedFolder() {
 
 void TestEnterOnADocumentOrWithNoSelectionShowsNoFolder() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(!browser.Enter().Shown());
   browser.Click(kATxt, 1);
@@ -387,64 +405,64 @@ void TestEnterOnADocumentOrWithNoSelectionShowsNoFolder() {
 
 void TestDownWithNoSelectionSelectsTheFirstRowAndMovesOneAtATime() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.Down());
-  Expect(browser.Selected() == std::optional<std::size_t>(0));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
   Expect(browser.Down());
-  Expect(browser.Selected() == std::optional<std::size_t>(1));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(1));
 }
 
 void TestUpWithNoSelectionSelectsTheLastRowAndMovesOneAtATime() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.Up());
-  Expect(browser.Selected() == std::optional<std::size_t>(5));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(5));
   Expect(browser.Up());
-  Expect(browser.Selected() == std::optional<std::size_t>(4));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(4));
 }
 
 void TestEachKeyDoesNothingAtItsEnd() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(0, 1);
 
   Expect(!browser.Up());
-  Expect(browser.Selected() == std::optional<std::size_t>(0));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
 
   browser.Click(5, 1);
   Expect(!browser.Down());
-  Expect(browser.Selected() == std::optional<std::size_t>(5));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(5));
 }
 
 void TestTheKeysDoNothingInAFolderWithNoRows() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kEmpty);
 
   Expect(!browser.Down());
   Expect(!browser.Up());
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
 }
 
 void TestTheRowOfMoreItemsIsNeverSelected() {
   Tree source;
   source.Set(kHome, Numbered(10001));
-  Browser browser(kHome, source);
-  Expect(browser.Rows().size() == 10001);
+  Browser browser(PlacesOf(kHome), source, source.clock);
+  Expect(RowsOf(browser).size() == 10001);
 
   Expect(!browser.Click(10000, 1).Shown());
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
   Expect(browser.Up());
-  Expect(browser.Selected() == std::optional<std::size_t>(9999));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(9999));
   Expect(!browser.Down());
-  Expect(browser.Selected() == std::optional<std::size_t>(9999));
+  Expect(browser.SelectedRow() == std::optional<std::size_t>(9999));
 }
 
 void TestBackAndForwardMoveThroughTheHistory() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kDocs);
   OpenByClicks(browser, 0);
   Expect(browser.Path() == kHome + "/docs/deep");
@@ -469,7 +487,7 @@ void TestBackAndForwardMoveThroughTheHistory() {
 
 void TestAFolderOrPlaceAddedAfterBackDropsEveryLaterOne() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kDocs);
   OpenByClicks(browser, 0);
   browser.Back();
@@ -487,7 +505,7 @@ void TestAFolderOrPlaceAddedAfterBackDropsEveryLaterOne() {
 
 void TestAFolderOpenedAfterBackDropsEveryLaterOne() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kDocs);
   browser.Back();
 
@@ -499,7 +517,7 @@ void TestAFolderOpenedAfterBackDropsEveryLaterOne() {
 
 void TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   browser.ShowPlace(0);
 
@@ -509,7 +527,7 @@ void TestAPlaceIsAddedToTheHistoryEvenWhenItIsShown() {
 
 void TestAPlaceThatDoesNotExistIsIgnored() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   browser.ShowPlace(7);
 
@@ -519,10 +537,10 @@ void TestAPlaceThatDoesNotExistIsIgnored() {
 
 void TestNothingGoesAboveTheHomeFolder() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   // `..` and `.` are no rows, so none can be entered; Back stops at home.
-  for (const Row &row : browser.Rows()) {
+  for (const Row &row : RowsOf(browser)) {
     Expect(row.name.front() != '.');
   }
   browser.Back();
@@ -536,23 +554,23 @@ void TestNothingGoesAboveTheHomeFolder() {
 
 void TestAFolderThatCantBeReadShowsItsErrorInPlaceOfTheList() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   OpenByClicks(browser, kLocked);
 
   Expect(browser.Path() == kHome + "/locked");
-  Expect(browser.Rows().empty());
+  Expect(RowsOf(browser).empty());
   Expect(browser.Message() ==
          "This folder can't be opened: " +
              std::error_code(EACCES, std::generic_category()).message());
   Expect(browser.Message() == "This folder can't be opened: Permission denied");
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
 }
 
 void TestAMissingFolderGivesItsOwnErrorAndBackStillWorks() {
   Tree source;
   source.Set(kHome, {Folder("gone")});
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   OpenByClicks(browser, 0);
 
@@ -561,23 +579,23 @@ void TestAMissingFolderGivesItsOwnErrorAndBackStillWorks() {
   browser.Back();
   Expect(browser.Path() == kHome);
   Expect(browser.Message().empty());
-  Expect(browser.Rows().size() == 1);
+  Expect(RowsOf(browser).size() == 1);
 }
 
 void TestAnEmptyFolderShowsThatItIsEmpty() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   OpenByClicks(browser, kEmpty);
 
   Expect(browser.Message() == "This folder is empty");
-  Expect(browser.Rows().empty());
+  Expect(RowsOf(browser).empty());
 }
 
 void TestAFolderOfOnlyDotNamesIsEmpty() {
   Tree source;
   source.Set(kHome + "/empty", {Document(".a"), Folder(".b")});
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   OpenByClicks(browser, kEmpty);
 
@@ -586,7 +604,7 @@ void TestAFolderOfOnlyDotNamesIsEmpty() {
 
 void TestAFolderWithEntriesHasNoMessage() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.Message().empty());
   OpenByClicks(browser, kDocs);
@@ -595,7 +613,7 @@ void TestAFolderWithEntriesHasNoMessage() {
 
 void TestEachFolderShownIsReadOnceAndBackReadsItAgain() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   OpenByClicks(browser, kDocs);
   Expect(source.ReadsOf(kHome + "/docs") == 1);
 
@@ -607,40 +625,40 @@ void TestEachFolderShownIsReadOnceAndBackReadsItAgain() {
 
 void TestTheSelectionIsClearedWhenTheFolderChanges() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.Click(kATxt, 1);
 
   browser.ShowPlace(1);
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
 
   browser.Click(0, 1);
   browser.Back();
-  Expect(!browser.Selected());
+  Expect(!browser.SelectedRow());
 }
 
 void TestAListingTheViewHoldsStaysTheOneItWasBuiltFor() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   const auto home = browser.Shown();
 
   OpenByClicks(browser, kDocs);
 
-  Expect(home->Rows().size() == 6);
-  Expect(!home->Rows().empty() && home->Rows().front().name == "docs");
+  Expect(home->Size() == 6);
+  Expect(home->Size() > 0 && home->RowAt(0).name == "docs");
   Expect(browser.Shown() != home);
-  Expect(browser.Shown()->Rows().size() == 2);
+  Expect(browser.Shown()->Size() == 2);
 }
 
 // Covers: text-editor R25, R26: a folder at or below home is shown and added to
 // the history.
 void TestAFolderBelowHomeCanBeShownAtOnce() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
 
   Expect(browser.ShowFolder(kHome + "/docs/deep"));
 
   Expect(browser.Path() == kHome + "/docs/deep");
-  Expect(browser.Rows().size() == 1);
+  Expect(RowsOf(browser).size() == 1);
   Expect(browser.CanGoBack());
   browser.Back();
   Expect(browser.Path() == kHome);
@@ -649,7 +667,7 @@ void TestAFolderBelowHomeCanBeShownAtOnce() {
 // Covers: text-editor R25, R26: home itself is shown, and nothing outside it.
 void TestAFolderOutsideHomeIsNeverShown() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   browser.ShowPlace(2);
 
   Expect(!browser.ShowFolder("/users/other"));
@@ -665,7 +683,7 @@ void TestAFolderOutsideHomeIsNeverShown() {
 // that can be opened.
 void TestTheSelectedDocumentIsGivenByItsPath() {
   Tree source;
-  Browser browser(kHome, source);
+  Browser browser(PlacesOf(kHome), source, source.clock);
   Expect(!browser.SelectedDocument().has_value());
 
   browser.Click(kATxt, 1);

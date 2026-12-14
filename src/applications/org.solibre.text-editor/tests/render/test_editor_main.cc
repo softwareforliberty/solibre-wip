@@ -33,6 +33,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::SizeD;
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::testing::Expect;
@@ -59,7 +60,7 @@ const std::string kNotes = kHome + "/documents/notes.txt";
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        editor(joined.application, files, folders, kHome, kIcons) {
+        editor(joined.application, files, folders, clock, kHome, kIcons) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
@@ -69,6 +70,7 @@ struct Rig : JoinedRig {
 
   FakeFiles files;
   FakeFolders folders;
+  FakeClock clock;
   EditorMain editor;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)

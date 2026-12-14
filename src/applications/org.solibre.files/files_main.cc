@@ -24,8 +24,11 @@ constexpr const char *kCloseWindow = "Close Window";
 }  // namespace
 
 FilesMain::FilesMain(toolkit::Application &application, FolderSource &source,
-                     std::string home)
-    : application_(&application), source_(&source), home_(std::move(home)) {}
+                     Clock &clock, std::string home)
+    : application_(&application),
+      source_(&source),
+      clock_(&clock),
+      home_(std::move(home)) {}
 
 bool FilesMain::Start() {
   if (auto menu = application_->AddMenu(kFileMenu)) {
@@ -48,7 +51,7 @@ bool FilesMain::Start() {
 bool FilesMain::NewWindow() {
   const WindowId window = app_.Open();
   auto made = std::make_unique<FilesWindow>(
-      *application_, *source_, home_,
+      *application_, *source_, *clock_, home_,
       [this, window](FilesWindow &) { Forget(window); },
       [this, window](FilesWindow &) { app_.Focused(window); });
   if (!made->Open()) {

@@ -15,6 +15,7 @@
 namespace {
 
 using solibre::files::RunFiles;
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::toolkit::Application;
@@ -28,9 +29,10 @@ using solibre::toolkit::testing::RunOutcome;
 
 RunOutcome RunTheFiles(Application &application) {
   FakeFolders folders;
+  FakeClock clock;
   RunOutcome outcome;
   outcome.status = RunFiles(
-      application, folders, kHome,
+      application, folders, clock, kHome,
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

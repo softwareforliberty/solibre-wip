@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 #include <utility>
-#include <vector>
 
 // jscpd:ignore-start (each file names the toolkit headers it uses; toolkit.h
 // lists all)
@@ -25,6 +24,7 @@
 #include "core/browser.h"
 #include "core/files_ports.h"
 #include "core/listing.h"
+#include "core/places.h"
 
 // The sizes and names are the spec's Files window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -121,6 +121,13 @@ std::unique_ptr<toolkit::Button> MakeLine(const char *fill, int radius,
   Ignore(
       button->SetPadding(Units(0), Units(padding), Units(0), Units(padding)));
   return button;
+}
+
+// The kind column's text as the window draws it. Kinds by extension (R25) are
+// not drawn yet: a document is still a `Document`.
+// TODO: files-app 5.1 - draw `Row::kind_text`, with the icons by kind.
+std::string DrawnKind(const Row &row) {
+  return row.kind == Kind::kDocument ? "Document" : row.kind_text;
 }
 
 }  // namespace
@@ -237,10 +244,10 @@ void FolderView::ShowContent() {
 void FolderView::ShowList() {
   auto record = std::make_shared<ListRecord>();
   record->listing = browser_->Shown();
-  record->styled = browser_->Selected();
+  record->styled = browser_->SelectedRow();
   auto list = std::make_unique<toolkit::List>();
   Ignore(list->SetRowHeight(kRowHeight));
-  Ignore(list->SetRowCount(static_cast<int>(record->listing->Rows().size())));
+  Ignore(list->SetRowCount(static_cast<int>(record->listing->Size())));
   Ignore(list->SetGrow(1));
   list->SetRowBuilder(
       [this, record](std::uint32_t at) { return BuildRow(record, at); });
@@ -264,11 +271,10 @@ void FolderView::StyleRow(const RowWidgets &widgets, bool selected) {
 // the size. The widgets are kept in the record until the list drops the row.
 std::unique_ptr<toolkit::Widget> FolderView::BuildRow(
     const std::shared_ptr<ListRecord> &record, std::uint32_t at) {
-  const std::vector<Row> &rows = record->listing->Rows();
-  if (at >= rows.size()) {
+  if (at >= record->listing->Size()) {
     return nullptr;
   }
-  const Row &row = rows.at(at);
+  const Row &row = record->listing->RowAt(at);
   auto line = MakeLine(kRowFill, 0, kRowButtonPadding);
   Ignore(line->SetGrow(1));
   auto content = MakeContent();
@@ -283,7 +289,7 @@ std::unique_ptr<toolkit::Widget> FolderView::BuildRow(
     widgets.texts.at(0) = &name->get();
   }
   if (const auto kind =
-          content->Add(MakeColumnText(row.kind_text, kBody, kKindWidth))) {
+          content->Add(MakeColumnText(DrawnKind(row), kBody, kKindWidth))) {
     widgets.texts.at(1) = &kind->get();
   }
   if (const auto size =
@@ -341,7 +347,7 @@ void FolderView::Restyle() {
   if (!record_) {
     return;
   }
-  const std::optional<std::size_t> selected = browser_->Selected();
+  const std::optional<std::size_t> selected = browser_->SelectedRow();
   if (record_->styled == selected) {
     return;
   }

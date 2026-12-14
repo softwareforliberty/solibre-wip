@@ -17,14 +17,14 @@ namespace solibre::files {
 using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
-/// as it is), makes Files' first window on `home` as `source` reads it, and
-/// runs the loop. Each failure is one line to `say`:
-/// `files: cannot connect to the display`, `files: cannot make the window`,
-/// or, when `Run` gave a status other than 0 for a cause, `files: <cause>`.
-/// The exit status is what `Run` gave, and 1 for each failure above.
+/// as it is), makes Files' first window on `home` as `source` reads it by
+/// `clock`, and runs the loop. Each failure is one line to `say`: `files:
+/// cannot connect to the display`, `files: cannot make the window`, or, when
+/// `Run` gave a status other than 0 for a cause, `files: <cause>`. The exit
+/// status is what `Run` gave, and 1 for each failure above.
 [[nodiscard]] int RunFiles(toolkit::Application &application,
-                           FolderSource &source, const std::string &home,
-                           const Say &say);
+                           FolderSource &source, Clock &clock,
+                           const std::string &home, const Say &say);
 
 }  // namespace solibre::files
 

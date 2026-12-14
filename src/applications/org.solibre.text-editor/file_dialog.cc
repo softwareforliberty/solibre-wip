@@ -21,6 +21,7 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
+#include "browse/core/places.h"
 #include "browse/folder_view.h"
 #include "core/save_name.h"
 #include "ignore.h"
@@ -48,12 +49,12 @@ std::string FolderOf(const std::string &path) {
 }  // namespace
 
 FileDialog::FileDialog(toolkit::Application &application,
-                       files::FolderSource &source, std::string home,
-                       std::string icons, Handlers handlers)
+                       files::FolderSource &source, files::Clock &clock,
+                       std::string home, std::string icons, Handlers handlers)
     : application_(&application),
       home_(std::move(home)),
       handlers_(std::move(handlers)),
-      browser_(home_, source),
+      browser_(files::PlacesOf(home_), source, clock),
       view_(application, browser_, std::move(icons)) {}
 
 bool FileDialog::OpenSave(const std::string &name, const std::string &folder,

@@ -4,6 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
+#include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -117,6 +121,58 @@ std::string KindText(Kind kind) {
   return "Other";
 }
 
+// The kinds of a regular file by its extension, compared without case (the
+// spec's Kinds table), each with the icon of the same kind.
+struct FileKind {
+  std::string_view text;
+  std::string_view icon;
+  std::span<const std::string_view> extensions;
+};
+
+constexpr std::array<std::string_view, 15> kTextExtensions{
+    "txt", "md", "kdl", "csv", "log", "json", "xml", "html",
+    "css", "c",  "cc",  "cpp", "h",   "py",   "sh"};
+constexpr std::array<std::string_view, 7> kImageExtensions{
+    "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp"};
+constexpr std::array<std::string_view, 1> kPdfExtensions{"pdf"};
+constexpr std::array<std::string_view, 6> kAudioExtensions{
+    "mp3", "ogg", "oga", "flac", "wav", "opus"};
+constexpr std::array<std::string_view, 4> kVideoExtensions{"mp4", "mkv", "webm",
+                                                           "mov"};
+constexpr std::array<std::string_view, 7> kArchiveExtensions{
+    "zip", "tar", "gz", "xz", "zst", "bz2", "7z"};
+
+constexpr std::array<FileKind, 6> kFileKinds{{
+    {"Text", "text", kTextExtensions},
+    {"Image", "image", kImageExtensions},
+    {"PDF", "pdf", kPdfExtensions},
+    {"Audio", "audio", kAudioExtensions},
+    {"Video", "video", kVideoExtensions},
+    {"Archive", "archive", kArchiveExtensions},
+}};
+
+// The text after the last dot of a name that has one past its first byte,
+// lowered; empty for no extension.
+std::string ExtensionOf(std::string_view name) {
+  const std::size_t dot = name.rfind('.');
+  if (dot == std::string_view::npos || dot == 0) {
+    return {};
+  }
+  return Lowered(name.substr(dot + 1));
+}
+
+// The kind a regular file's extension gives it, or none.
+const FileKind *FileKindOf(std::string_view name) {
+  const std::string extension = ExtensionOf(name);
+  for (const FileKind &kind : kFileKinds) {
+    if (std::ranges::find(kind.extensions, extension) !=
+        kind.extensions.end()) {
+      return &kind;
+    }
+  }
+  return nullptr;
+}
+
 // The tenths of `unit` that `bytes` is, rounded half up.
 std::uint64_t Tenths(std::uint64_t bytes, std::uint64_t unit) {
   const std::uint64_t tenth = unit / kTenth;
@@ -128,12 +184,153 @@ std::string TenthsText(std::uint64_t tenths, std::string_view unit) {
          std::to_string(tenths % kTenth) + " " + std::string(unit);
 }
 
-// An entry with its name lowered once, which every comparison of the sort then
-// reads.
-struct Keyed {
-  std::string key;
-  Entry entry;
+std::string IconOf(const Entry &entry) {
+  if (entry.kind == Kind::kFolder) {
+    return "folder";
+  }
+  if (entry.kind == Kind::kDocument) {
+    if (const FileKind *kind = FileKindOf(entry.name)) {
+      return std::string(kind->icon);
+    }
+  }
+  return "document";
+}
+
+std::string KindTextOf(const Entry &entry) {
+  if (entry.kind == Kind::kDocument) {
+    if (const FileKind *kind = FileKindOf(entry.name)) {
+      return std::string(kind->text);
+    }
+  }
+  return KindText(entry.kind);
+}
+
+// A hidden entry: a name that starts with a dot, and in the home folder
+// `library`.
+bool IsHidden(const std::string &name, bool home_folder) {
+  return name.front() == '.' || (home_folder && name == "library");
+}
+
+Row RowOf(Entry entry, bool home_folder) {
+  Row row;
+  row.shown = Printable(entry.name);
+  row.key = Lowered(entry.name);
+  row.kind_text = KindTextOf(entry);
+  row.icon = IconOf(entry);
+  row.size_text =
+      entry.kind == Kind::kDocument ? SizeText(entry.size) : std::string(kDash);
+  row.modified_text =
+      entry.modified ? DateText(*entry.modified) : std::string(kDash);
+  row.kind = entry.kind;
+  row.size = entry.size;
+  row.modified = entry.modified;
+  row.hidden = IsHidden(entry.name, home_folder);
+  row.name = std::move(entry.name);
+  return row;
+}
+
+// Whether `a` comes before `b` by name: the lowered names, then the names.
+bool NameBefore(const Row &a, const Row &b) {
+  return a.key != b.key ? a.key < b.key : a.name < b.name;
+}
+
+// Whether `a` comes before `b` by size when documents are by their bytes, and
+// the answer is not a tie: a document before the others, then by bytes.
+// `folders` is whether both are folders, whose order is by name under Size.
+std::optional<bool> BySize(const Row &a, const Row &b, bool folders) {
+  const bool a_document = a.kind == Kind::kDocument;
+  const bool b_document = b.kind == Kind::kDocument;
+  if (!folders && a_document != b_document) {
+    return a_document;
+  }
+  if (a_document && b_document && a.size != b.size) {
+    return a.size < b.size;
+  }
+  return std::nullopt;
+}
+
+// Whether `a` comes before `b` in `column`'s order, ties by name.
+bool Before(const Row &a, const Row &b, Column column, bool folders) {
+  std::optional<bool> decided;
+  if (column == Column::kKind && a.kind_text != b.kind_text) {
+    decided = a.kind_text < b.kind_text;
+  } else if (column == Column::kSize) {
+    decided = BySize(a, b, folders);
+  } else if (column == Column::kModified && a.modified != b.modified) {
+    decided = a.modified < b.modified;
+  }
+  return decided.value_or(NameBefore(a, b));
+}
+
+// The seconds in a day, and the days between 0000-03-01 and 1970-01-01, which
+// the calendar below counts from.
+constexpr std::int64_t kSecondsPerDay = 86400;
+constexpr std::int64_t kDaysToEpoch = 719468;
+constexpr std::int64_t kSecondsPerHour = 3600;
+constexpr std::int64_t kSecondsPerMinute = 60;
+
+// A date of the proleptic Gregorian calendar.
+struct Date {
+  std::int64_t year;
+  unsigned month;
+  unsigned day;
 };
+
+// The calendar date of a count of days since 1970-01-01, by the algorithm
+// of Howard Hinnant's `civil_from_days`: years run from March, so that a leap
+// day ends one, in eras of 400 years that repeat exactly.
+Date DateOfDay(std::int64_t days) {
+  constexpr std::int64_t kEra = 146097;  // days in 400 years
+  constexpr std::int64_t kYear = 365;
+  constexpr std::int64_t kFourYears = 1460;
+  constexpr std::int64_t kHundredYears = 36524;
+  constexpr std::int64_t kMonthsToDays = 153;  // days of five months
+  constexpr std::int64_t kMarchToJanuary = 10;
+  const std::int64_t shifted = days + kDaysToEpoch;
+  const std::int64_t era =
+      (shifted >= 0 ? shifted : shifted - (kEra - 1)) / kEra;
+  const std::int64_t day_of_era = shifted - (era * kEra);
+  const std::int64_t year_of_era =
+      (day_of_era - (day_of_era / kFourYears) + (day_of_era / kHundredYears) -
+       (day_of_era / (kEra - 1))) /
+      kYear;
+  const std::int64_t day_of_year =
+      day_of_era -
+      ((kYear * year_of_era) + (year_of_era / 4) - (year_of_era / 100));
+  const std::int64_t month_of_year = ((5 * day_of_year) + 2) / kMonthsToDays;
+  const std::int64_t day =
+      day_of_year - (((kMonthsToDays * month_of_year) + 2) / 5) + 1;
+  const std::int64_t month =
+      month_of_year < kMarchToJanuary ? month_of_year + 3 : month_of_year - 9;
+  const std::int64_t year = year_of_era + (era * 400) + (month <= 2 ? 1 : 0);
+  return {year, static_cast<unsigned>(month), static_cast<unsigned>(day)};
+}
+
+// `seconds` split into the days since the epoch, and the second of that day,
+// both rounded down so that a time before the epoch has a day before it.
+struct Split {
+  std::int64_t days;
+  std::int64_t second;
+};
+
+Split SplitOf(std::int64_t seconds) {
+  std::int64_t days = seconds / kSecondsPerDay;
+  std::int64_t second = seconds % kSecondsPerDay;
+  if (second < 0) {
+    second += kSecondsPerDay;
+    --days;
+  }
+  return {days, second};
+}
+
+std::string MinuteText(const Split &split) {
+  const Date date = DateOfDay(split.days);
+  return std::format("{:04}-{:02}-{:02} {:02}:{:02}", date.year, date.month,
+                     date.day, split.second / kSecondsPerHour,
+                     (split.second % kSecondsPerHour) / kSecondsPerMinute);
+}
+
+}  // namespace
 
 std::string Lowered(std::string_view text) {
   std::string lowered(text);
@@ -145,52 +342,61 @@ std::string Lowered(std::string_view text) {
   return lowered;
 }
 
-bool Before(const Keyed &a, const Keyed &b) {
-  const bool a_folder = a.entry.kind == Kind::kFolder;
-  const bool b_folder = b.entry.kind == Kind::kFolder;
-  if (a_folder != b_folder) {
-    return a_folder;
-  }
-  return a.key != b.key ? a.key < b.key : a.entry.name < b.entry.name;
-}
-
-Row RowOf(Entry entry) {
-  const bool sized = entry.kind == Kind::kDocument;
-  Row row;
-  row.shown = Printable(entry.name);
-  row.kind_text = KindText(entry.kind);
-  row.size_text = sized ? SizeText(entry.size) : std::string(kDash);
-  row.kind = entry.kind;
-  row.name = std::move(entry.name);
-  return row;
-}
-
-}  // namespace
-
-Listing::Listing(std::vector<Entry> entries) {
-  const bool more = entries.size() > kMostEntries;
-  if (more) {
+Listing::Listing(std::vector<Entry> entries, bool home_folder)
+    : more_(entries.size() > kMostEntries) {
+  if (more_) {
     entries.resize(kMostEntries);
   }
-  std::vector<Keyed> keyed;
-  keyed.reserve(entries.size());
+  rows_.reserve(entries.size());
   for (Entry &entry : entries) {
-    if (!entry.name.empty() && entry.name.front() != '.') {
-      keyed.push_back({Lowered(entry.name), std::move(entry)});
+    if (!entry.name.empty()) {
+      rows_.push_back(RowOf(std::move(entry), home_folder));
     }
   }
-  std::ranges::sort(keyed, Before);
-  rows_.reserve(keyed.size() + 1);
-  for (Keyed &each : keyed) {
-    rows_.push_back(RowOf(std::move(each.entry)));
+}
+
+Arrangement::Arrangement(std::shared_ptr<const Listing> listing,
+                         std::vector<std::size_t> order)
+    : listing_(std::move(listing)), order_(std::move(order)) {
+  more_row_.name = std::string(kMore);
+  more_row_.shown = more_row_.name;
+  more_row_.more = true;
+}
+
+const Row &Arrangement::RowAt(std::size_t at) const {
+  return at < order_.size() ? listing_->Rows()[order_[at]] : more_row_;
+}
+
+Arrangement Arrange(std::shared_ptr<const Listing> listing,
+                    const ViewOptions &options) {
+  const std::string filter = Lowered(options.filter);
+  const std::vector<Row> &rows = listing->Rows();
+  // The folders and the rest, each in its own order, which a reversed sort
+  // reverses apart.
+  std::array<std::vector<std::size_t>, 2> parts;
+  for (std::size_t at = 0; at < rows.size(); ++at) {
+    const Row &row = rows[at];
+    const bool left_out =
+        (row.hidden && !options.hidden) ||
+        (!filter.empty() && !Lowered(row.shown).contains(filter));
+    if (!left_out) {
+      parts.at(row.kind == Kind::kFolder ? 0 : 1).push_back(at);
+    }
   }
-  if (more) {
-    Row row;
-    row.name = std::string(kMore);
-    row.shown = row.name;
-    row.more = true;
-    rows_.push_back(std::move(row));
+  std::vector<std::size_t> order;
+  order.reserve(parts[0].size() + parts[1].size());
+  for (std::size_t part = 0; part < parts.size(); ++part) {
+    std::vector<std::size_t> &indexes = parts.at(part);
+    const bool folders = part == 0;
+    std::ranges::sort(indexes, [&](std::size_t a, std::size_t b) {
+      return Before(rows[a], rows[b], options.column, folders);
+    });
+    if (options.descending) {
+      std::ranges::reverse(indexes);
+    }
+    order.insert(order.end(), indexes.begin(), indexes.end());
   }
+  return {std::move(listing), std::move(order)};
 }
 
 std::string SizeText(std::uint64_t bytes) {
@@ -207,6 +413,16 @@ std::string SizeText(std::uint64_t bytes) {
     unit *= kThousand;
   }
   return TenthsText(Tenths(bytes, unit), "TB");
+}
+
+std::string DateText(std::int64_t seconds) {
+  return MinuteText(SplitOf(seconds));
+}
+
+std::string LongDateText(std::int64_t seconds) {
+  const Split split = SplitOf(seconds);
+  return std::format("{}:{:02} UTC", MinuteText(split),
+                     split.second % kSecondsPerMinute);
 }
 
 std::string Printable(std::string_view name) {

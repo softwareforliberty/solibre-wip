@@ -27,11 +27,12 @@ class FilesWindow {
   using Notify = std::function<void(FilesWindow &)>;
 
   /// A window of `application`, which is connected, on `home`, which `source`
-  /// reads. The two outlive it. `on_closed` runs
+  /// reads, by `clock`. The two outlive it. `on_closed` runs
   /// in the turn after the window closes, and `on_focused` when it gains the
   /// keyboard focus.
   FilesWindow(toolkit::Application &application, FolderSource &source,
-              std::string home, Notify on_closed, Notify on_focused);
+              Clock &clock, const std::string &home, Notify on_closed,
+              Notify on_focused);
   FilesWindow(const FilesWindow &) = delete;
   FilesWindow &operator=(const FilesWindow &) = delete;
   FilesWindow(FilesWindow &&) = delete;

@@ -1,14 +1,23 @@
-// Covers: desktop R54, R56
+// Covers: desktop R54, R56; files-app R23, R27, R33
 //
 // The entries of a real folder, read with no symlink followed: each kind, the
-// stop after 10,001 entries counted before any filter, a folder that can't be
-// read, and the home folder's path.
+// modified time and mode of each, the stop after 10,001 entries counted before
+// any filter, a folder that can't be read, the count of a folder's entries,
+// the clock and the home and Trash folders' paths.
 #include "browse/sys/folders.h"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+
+#include <array>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
+#include <ctime>
 #include <expected>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,7 +35,9 @@ using solibre::files::FilesBundleFolder;
 using solibre::files::HomeFolder;
 using solibre::files::Kind;
 using solibre::files::kMostEntries;
+using solibre::files::SysClock;
 using solibre::files::SysFolders;
+using solibre::files::TrashFolder;
 using solibre::testing::Expect;
 using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
@@ -49,8 +60,7 @@ std::map<std::string, Entry> ByName(const Result &result) {
 Entry Named(const std::map<std::string, Entry> &named,
             const std::string &name) {
   const auto found = named.find(name);
-  return found == named.end() ? Entry{"missing", Kind::kOther, 0}
-                              : found->second;
+  return found == named.end() ? Entry{.name = "missing"} : found->second;
 }
 
 void TestEachKindOfEntryIsTold(const ScratchTree &tree) {
@@ -155,6 +165,129 @@ void TestALinkToAFolderIsNotFollowed(const ScratchTree &tree) {
   Expect(!result && result.error() == ENOTDIR);
 }
 
+// Sets the modified time of the entry at `path`, a link's own when it is one.
+void SetModified(const std::string &path, std::int64_t seconds) {
+  const std::array<timespec, 2> times{
+      timespec{.tv_sec = seconds, .tv_nsec = 0},
+      timespec{.tv_sec = seconds, .tv_nsec = 0}};
+  ::utimensat(AT_FDCWD, path.c_str(), times.data(), AT_SYMLINK_NOFOLLOW);
+}
+
+void TestAnEntrysModifiedTimeAndModeAreItsOwn(const ScratchTree &tree) {
+  tree.File("a.txt");
+  tree.Dir("folder");
+  tree.SetMode("a.txt", std::filesystem::perms::owner_read |
+                            std::filesystem::perms::owner_write |
+                            std::filesystem::perms::group_read);
+  tree.SetMode("folder", std::filesystem::perms::owner_all |
+                             std::filesystem::perms::group_read |
+                             std::filesystem::perms::group_exec);
+  SetModified(tree.Root() + "/a.txt", 1797240605);
+  SetModified(tree.Root() + "/folder", 1000000000);
+  SysFolders folders;
+
+  const auto named = ByName(folders.Read(tree.Root()));
+
+  Expect(Named(named, "a.txt").modified ==
+         std::optional<std::int64_t>(1797240605));
+  Expect(Named(named, "a.txt").mode == 0640);
+  Expect(Named(named, "folder").modified ==
+         std::optional<std::int64_t>(1000000000));
+  Expect(Named(named, "folder").mode == 0750);
+}
+
+void TestALinksModifiedTimeIsItsOwnNotItsTargets(const ScratchTree &tree) {
+  tree.File("target");
+  tree.Link("to-target", "target");
+  SetModified(tree.Root() + "/target", 1797240605);
+  SetModified(tree.Root() + "/to-target", 1234567890);
+  SysFolders folders;
+
+  const auto named = ByName(folders.Read(tree.Root()));
+
+  Expect(Named(named, "to-target").modified ==
+         std::optional<std::int64_t>(1234567890));
+  Expect(Named(named, "target").modified ==
+         std::optional<std::int64_t>(1797240605));
+}
+
+void TestCountGivesTheEntriesWithoutDotNamesOrWithThem(
+    const ScratchTree &tree) {
+  tree.File("a");
+  tree.File("b");
+  tree.File(".h");
+  tree.Dir("d");
+  SysFolders folders;
+
+  const auto shown = folders.Count(tree.Root(), false, kMostEntries);
+  const auto all = folders.Count(tree.Root(), true, kMostEntries);
+
+  Expect(shown == std::expected<std::size_t, int>(3));
+  Expect(all == std::expected<std::size_t, int>(4));
+}
+
+void TestCountOfAnEmptyFolderIsZero(const ScratchTree &tree) {
+  tree.Dir("empty");
+  SysFolders folders;
+
+  Expect(folders.Count(tree.Root() + "/empty", true, kMostEntries) ==
+         std::expected<std::size_t, int>(0));
+}
+
+void TestCountStopsAtTheLimitPlusOne(const ScratchTree &tree) {
+  MakeFiles(tree, 12);
+  SysFolders folders;
+
+  Expect(folders.Count(tree.Root(), true, 5) ==
+         std::expected<std::size_t, int>(6));
+  Expect(folders.Count(tree.Root(), true, 12) ==
+         std::expected<std::size_t, int>(12));
+  Expect(folders.Count(tree.Root(), true, 0) ==
+         std::expected<std::size_t, int>(1));
+}
+
+void TestCountOfTheBiggestFolderStopsAfterTheCap(const ScratchTree &tree) {
+  MakeFiles(tree, kMostEntries + 100);
+  SysFolders folders;
+
+  Expect(folders.Count(tree.Root(), true, kMostEntries) ==
+         std::expected<std::size_t, int>(kMostEntries + 1));
+}
+
+void TestCountOfAFolderThatCantBeReadGivesItsErrno(const ScratchTree &tree) {
+  tree.File("a.txt");
+  tree.Dir("folder");
+  tree.Link("to-folder", "folder");
+  SysFolders folders;
+
+  Expect(folders.Count(tree.Root() + "/missing", true, 10) ==
+         std::unexpected(ENOENT));
+  Expect(folders.Count(tree.Root() + "/a.txt", true, 10) ==
+         std::unexpected(ENOTDIR));
+  Expect(folders.Count(tree.Root() + "/to-folder", true, 10) ==
+         std::unexpected(ENOTDIR));
+}
+
+void TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow(
+    const ScratchTree &tree) {
+  static_cast<void>(tree);
+  const SysClock clock;
+
+  const std::uint64_t before = clock.Steady();
+  const std::uint64_t after = clock.Steady();
+  const auto now = static_cast<std::int64_t>(std::time(nullptr));
+
+  Expect(before <= after);
+  Expect(clock.Utc() >= now - 5 && clock.Utc() <= now + 5);
+}
+
+void TestTheTrashFolderIsInTheHomeFoldersLibrary(const ScratchTree &tree) {
+  static_cast<void>(tree);
+
+  Expect(TrashFolder() ==
+         std::string("/users/") + SOLIBRE_BUILT_IN_USER + "/library/trash");
+}
+
 void TestTheHomeFolderIsUsersAndTheBuiltInUser(const ScratchTree &tree) {
   static_cast<void>(tree);
 
@@ -181,6 +314,14 @@ int main(int argc, char **argv) {
        TestItStopsAfter10001EntriesCountedBeforeAnyFilter,
        TestAMissingFolderGivesItsErrno, TestADocumentIsNotAFolder,
        TestALinkToAFolderIsNotFollowed,
+       TestAnEntrysModifiedTimeAndModeAreItsOwn,
+       TestALinksModifiedTimeIsItsOwnNotItsTargets,
+       TestCountGivesTheEntriesWithoutDotNamesOrWithThem,
+       TestCountOfAnEmptyFolderIsZero, TestCountStopsAtTheLimitPlusOne,
+       TestCountOfTheBiggestFolderStopsAfterTheCap,
+       TestCountOfAFolderThatCantBeReadGivesItsErrno,
+       TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow,
+       TestTheTrashFolderIsInTheHomeFoldersLibrary,
        TestTheHomeFolderIsUsersAndTheBuiltInUser,
        TestFilesBundleFolderIsFilesAppInTheCurrentApplications});
   return check_status();

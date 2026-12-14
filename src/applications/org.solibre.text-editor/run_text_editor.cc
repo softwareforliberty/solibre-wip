@@ -12,14 +12,15 @@
 namespace solibre::texteditor {
 
 int RunTextEditor(toolkit::Application &application, DocumentFiles &files,
-                  files::FolderSource &folders, const std::string &home,
-                  const std::string &icons, const Say &say) {
+                  files::FolderSource &folders, files::Clock &clock,
+                  const std::string &home, const std::string &icons,
+                  const Say &say) {
   const auto connected = application.Connect();
   if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
     say("text-editor: cannot connect to the display");
     return 1;
   }
-  EditorMain editor(application, files, folders, home, icons);
+  EditorMain editor(application, files, folders, clock, home, icons);
   if (!editor.Start(application.StartedToOpen())) {
     say("text-editor: cannot make the window");
     return 1;

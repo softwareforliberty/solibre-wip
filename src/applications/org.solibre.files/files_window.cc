@@ -16,6 +16,7 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
+#include "browse/core/places.h"
 #include "browse/folder_view.h"
 
 // The sizes and names are the spec's Files window, in logical units.
@@ -47,12 +48,13 @@ std::unique_ptr<toolkit::Label> MakeTitle() {
 }  // namespace
 
 FilesWindow::FilesWindow(toolkit::Application &application,
-                         FolderSource &source, std::string home,
-                         Notify on_closed, Notify on_focused)
+                         FolderSource &source, Clock &clock,
+                         const std::string &home, Notify on_closed,
+                         Notify on_focused)
     : application_(&application),
       on_closed_(std::move(on_closed)),
       on_focused_(std::move(on_focused)),
-      browser_(std::move(home), source),
+      browser_(PlacesOf(home), source, clock),
       view_(application, browser_, application.BundleFolder()) {
   // A document is sent to the core, which finds the app that opens it.
   view_.OnActivated([this](const std::string &path) {

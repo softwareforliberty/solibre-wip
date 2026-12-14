@@ -1,8 +1,11 @@
-// What Files' render tests share: a folder source over a map.
+// What Files' tests share: a folder source over a map, a clock and a pin store
+// that are set by hand.
 #ifndef TESTS_ORG_SOLIBRE_FILES_RENDER_FAKES_H_
 #define TESTS_ORG_SOLIBRE_FILES_RENDER_FAKES_H_
 
+#include <algorithm>
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
@@ -32,6 +35,26 @@ class FakeFolders : public FolderSource {
                                    : found->second;
   }
 
+  /// As the real one: the entries but `.` and `..`, those starting with a dot
+  /// only when asked, up to `limit + 1`. It keeps each path it was asked for.
+  [[nodiscard]] std::expected<std::size_t, int> Count(
+      const std::string &path, bool dot_names, std::size_t limit) override {
+    counts.push_back(path);
+    const auto found = folders_.find(path);
+    if (found == folders_.end()) {
+      return std::unexpected(ENOENT);
+    }
+    if (!found->second) {
+      return std::unexpected(found->second.error());
+    }
+    const auto counted =
+        std::ranges::count_if(*found->second, [dot_names](const Entry &entry) {
+          return entry.name != "." && entry.name != ".." &&
+                 (dot_names || !entry.name.starts_with("."));
+        });
+    return std::min(static_cast<std::size_t>(counted), limit + 1);
+  }
+
   void Set(const std::string &path, std::vector<Entry> entries) {
     folders_[path] = std::move(entries);
   }
@@ -40,18 +63,46 @@ class FakeFolders : public FolderSource {
   }
 
   std::vector<std::string> reads;
+  std::vector<std::string> counts;
 
  private:
   std::map<std::string, Result> folders_;
 };
 
+/// The steady time a fake clock starts at, in milliseconds.
+inline constexpr std::uint64_t kFirstSteadyMs = 1000;
+
+/// A clock that is set by hand: the steady time in milliseconds and the time
+/// of day in seconds.
+class FakeClock final : public Clock {
+ public:
+  [[nodiscard]] std::uint64_t Steady() const override { return steady; }
+  [[nodiscard]] std::int64_t Utc() const override { return utc; }
+
+  std::uint64_t steady = kFirstSteadyMs;
+  std::int64_t utc = 0;
+};
+
+/// A pin store in memory, which keeps what it is given.
+class FakePins final : public PinStore {
+ public:
+  [[nodiscard]] std::vector<std::string> Pinned() override { return pinned; }
+  void Store(std::vector<std::string> paths) override {
+    pinned = std::move(paths);
+    ++stores;
+  }
+
+  std::vector<std::string> pinned;
+  int stores = 0;
+};
+
 /// A folder entry that is a folder, and one that is a document of `size`.
 [[nodiscard]] inline Entry Folder(const std::string &name) {
-  return {name, Kind::kFolder, 0};
+  return {.name = name, .kind = Kind::kFolder};
 }
 [[nodiscard]] inline Entry Document(const std::string &name,
                                     std::uint64_t size) {
-  return {name, Kind::kDocument, size};
+  return {.name = name, .kind = Kind::kDocument, .size = size};
 }
 
 /// `count` documents of no size, named f0, f1 and on.

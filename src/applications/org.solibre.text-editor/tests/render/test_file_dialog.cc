@@ -36,6 +36,7 @@ using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
 using solibre::files::testing::Document;
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
@@ -93,12 +94,13 @@ struct Rig : JoinedRig {
         dialog.reset();
       }
     };
-    dialog = std::make_unique<FileDialog>(joined.application, folders, kHome,
-                                          kIcons, std::move(handlers));
+    dialog = std::make_unique<FileDialog>(joined.application, folders, clock,
+                                          kHome, kIcons, std::move(handlers));
     SettleAndKeepFrames(*this);
   }
 
   FakeFolders folders;
+  FakeClock clock;
   std::unique_ptr<FileDialog> dialog;
   std::vector<std::pair<std::string, std::string>> saved;
   std::vector<std::string> opened;

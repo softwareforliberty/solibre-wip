@@ -1,13 +1,16 @@
-// Covers: desktop R54
+// Covers: desktop R54; files-app R22, R23, R25
 //
 // What a folder's listing shows: the entries left out, their order, their kinds
-// and sizes as text, the 10,000 cap, and the names as Files shows them.
+// and sizes as text, the 10,000 cap, and the names as Files shows them; and the
+// kinds, icons and dates of an entry.
 #include "../render/fakes.h"
 #include "browse/core/listing.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,13 +23,18 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::files::Arrange;
+using solibre::files::Arrangement;
+using solibre::files::DateText;
 using solibre::files::DisplayName;
 using solibre::files::Entry;
 using solibre::files::Kind;
 using solibre::files::Listing;
+using solibre::files::LongDateText;
 using solibre::files::Printable;
 using solibre::files::Row;
 using solibre::files::SizeText;
+using solibre::files::ViewOptions;
 using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
@@ -37,21 +45,29 @@ constexpr const char *kEuro = "\xE2\x82\xAC";
 
 Entry Make(std::string name, Kind kind = Kind::kDocument,
            std::uint64_t size = 0) {
-  return {std::move(name), kind, size};
+  return {.name = std::move(name), .kind = kind, .size = size};
 }
 
-// The row at `at`, or a blank one past the end, so a listing that is too short
+// The entries as a window shows them with no setting changed: hidden entries
+// left out, sorted by name.
+Arrangement Arranged(std::vector<Entry> entries, bool home_folder = false) {
+  return Arrange(
+      std::make_shared<const Listing>(std::move(entries), home_folder),
+      ViewOptions{});
+}
+
+// The row at `at`, or a blank one past the end, so a list that is too short
 // fails the checks on it rather than ending the test.
-Row RowAt(const Listing &listing, std::size_t at) {
-  return at < listing.Rows().size() ? listing.Rows()[at] : Row{};
+Row RowAt(const Arrangement &shown, std::size_t at) {
+  return at < shown.Size() ? shown.RowAt(at) : Row{};
 }
 
 using Names = std::vector<std::string>;
 
-Names NamesOf(const Listing &listing) {
+Names NamesOf(const Arrangement &shown) {
   Names names;
-  for (const Row &row : listing.Rows()) {
-    names.push_back(row.name);
+  for (std::size_t at = 0; at < shown.Size(); ++at) {
+    names.push_back(shown.RowAt(at).name);
   }
   return names;
 }
@@ -101,31 +117,33 @@ void TestTerabytesHaveNoUnitAboveThemEvenForTheLargestSize() {
 }
 
 void TestDotNamesAreLeftOut() {
-  const Listing listing({Make(".hidden"), Make("shown"), Make("."), Make(".."),
-                         Make(".config", Kind::kFolder)});
+  const Arrangement listing =
+      Arranged({Make(".hidden"), Make("shown"), Make("."), Make(".."),
+                Make(".config", Kind::kFolder)});
 
   Expect(NamesOf(listing) == Names{"shown"});
 }
 
 void TestAnEmptyNameIsLeftOut() {
-  const Listing listing({Make(""), Make("a")});
+  const Arrangement listing = Arranged({Make(""), Make("a")});
 
   Expect(NamesOf(listing) == Names{"a"});
 }
 
 void TestFoldersComeFirstThenTheRestEachByName() {
-  const Listing listing({Make("b.txt"), Make("zoo", Kind::kFolder),
-                         Make("a.txt"), Make("art", Kind::kFolder),
-                         Make("link", Kind::kLink),
-                         Make("fifo", Kind::kOther)});
+  const Arrangement listing =
+      Arranged({Make("b.txt"), Make("zoo", Kind::kFolder), Make("a.txt"),
+                Make("art", Kind::kFolder), Make("link", Kind::kLink),
+                Make("fifo", Kind::kOther)});
 
   Expect(NamesOf(listing) ==
          Names{"art", "zoo", "a.txt", "b.txt", "fifo", "link"});
 }
 
 void TestNamesCompareByCodePointAfterLoweringAsciiLetters() {
-  const Listing listing({Make("b"), Make("A"), Make("a"), Make("B"),
-                         Make("\xC3\xA9"), Make("z"), Make("_x"), Make("1")});
+  const Arrangement listing =
+      Arranged({Make("b"), Make("A"), Make("a"), Make("B"), Make("\xC3\xA9"),
+                Make("z"), Make("_x"), Make("1")});
 
   // `_` (0x5F) sorts before a lowered letter; `é` is above every ASCII name.
   Expect(NamesOf(listing) ==
@@ -133,9 +151,9 @@ void TestNamesCompareByCodePointAfterLoweringAsciiLetters() {
 }
 
 void TestAKindIsTold() {
-  const Listing listing(
-      {Make("d", Kind::kFolder), Make("f", Kind::kDocument, 1500),
-       Make("l", Kind::kLink, 7), Make("o", Kind::kOther, 9)});
+  const Arrangement listing =
+      Arranged({Make("d", Kind::kFolder), Make("f", Kind::kDocument, 1500),
+                Make("l", Kind::kLink, 7), Make("o", Kind::kOther, 9)});
 
   Expect(RowAt(listing, 0).kind_text == "Folder");
   Expect(RowAt(listing, 0).kind == Kind::kFolder);
@@ -145,7 +163,7 @@ void TestAKindIsTold() {
 }
 
 void TestOnlyADocumentShowsItsSize() {
-  const Listing listing(
+  const Arrangement listing = Arranged(
       {Make("d", Kind::kFolder, 4096), Make("f", Kind::kDocument, 1500),
        Make("l", Kind::kLink, 7), Make("o", Kind::kOther, 9)});
 
@@ -156,23 +174,23 @@ void TestOnlyADocumentShowsItsSize() {
 }
 
 void TestARowOfARealEntryIsNotTheMoreRow() {
-  const Listing listing({Make("a")});
+  const Arrangement listing = Arranged({Make("a")});
 
-  Expect(listing.Rows().size() == 1);
+  Expect(listing.Size() == 1);
   Expect(!RowAt(listing, 0).more);
 }
 
 void TestExactly10000EntriesShowAllAndNoMoreRow() {
-  const Listing listing(Numbered(10000));
+  const Arrangement listing = Arranged(Numbered(10000));
 
-  Expect(listing.Rows().size() == 10000);
+  Expect(listing.Size() == 10000);
   Expect(!RowAt(listing, 9999).more);
 }
 
 void TestMoreThan10000EntriesShow10000AndTheMoreRow() {
-  const Listing listing(Numbered(10001));
+  const Arrangement listing = Arranged(Numbered(10001));
 
-  Expect(listing.Rows().size() == 10001);
+  Expect(listing.Size() == 10001);
   Expect(!RowAt(listing, 9999).more);
   Expect(RowAt(listing, 10000).name == "More items not shown");
   Expect(RowAt(listing, 10000).shown == "More items not shown");
@@ -194,12 +212,12 @@ void TestTheCapCountsDotNamesAndTakesTheFirst10000InTheSourcesOrder() {
   }
   entries.push_back(Make("last"));
 
-  const Listing listing(std::move(entries));
+  const Arrangement listing = Arranged(std::move(entries));
 
-  Expect(listing.Rows().size() == 9995 + 1);
+  Expect(listing.Size() == 9995 + 1);
   Expect(RowAt(listing, 9995).more);
-  for (const Row &row : listing.Rows()) {
-    Expect(row.name != "last");
+  for (std::size_t at = 0; at < listing.Size(); ++at) {
+    Expect(listing.RowAt(at).name != "last");
   }
 }
 
@@ -210,9 +228,9 @@ void TestAFolderOfOnlyDotNamesBeyondTheCapShowsJustTheMoreRow() {
     entries.push_back(Make(".d" + std::to_string(each)));
   }
 
-  const Listing listing(std::move(entries));
+  const Arrangement listing = Arranged(std::move(entries));
 
-  Expect(listing.Rows().size() == 1);
+  Expect(listing.Size() == 1);
   Expect(RowAt(listing, 0).more);
 }
 
@@ -221,7 +239,7 @@ void TestARowKeepsTheEntrysOwnNameAndShowsItAsValidUtf8() {
       "a\xFF"
       "b";
 
-  const Listing listing({Make(bad)});
+  const Arrangement listing = Arranged({Make(bad)});
 
   Expect(RowAt(listing, 0).name == bad);
   Expect(RowAt(listing, 0).shown == std::string("a") + kReplacement + "b");
@@ -230,7 +248,7 @@ void TestARowKeepsTheEntrysOwnNameAndShowsItAsValidUtf8() {
 void TestARowsNameIsNotCutOnlyReplaced() {
   const std::string name(200, 'a');
 
-  const Listing listing({Make(name)});
+  const Arrangement listing = Arranged({Make(name)});
 
   Expect(RowAt(listing, 0).shown == name);
 }
@@ -300,6 +318,112 @@ void TestANameThatIs128BytesAfterReplacementIsNotCut() {
   Expect(shown == Repeated(kReplacement, 42));
 }
 
+// Kinds and icons by extension (R25), the Kinds table.
+std::string KindOfName(const std::string &name) {
+  return RowAt(Arranged({Make(name)}), 0).kind_text;
+}
+std::string IconOfName(const std::string &name) {
+  return RowAt(Arranged({Make(name)}), 0).icon;
+}
+
+void TestARegularFilesKindAndIconComeFromItsExtension() {
+  Expect(KindOfName("a.txt") == "Text");
+  Expect(IconOfName("a.txt") == "text");
+  Expect(KindOfName("main.cc") == "Text");
+  Expect(KindOfName("run.sh") == "Text");
+  Expect(KindOfName("a.png") == "Image");
+  Expect(IconOfName("a.png") == "image");
+  Expect(KindOfName("a.pdf") == "PDF");
+  Expect(IconOfName("a.pdf") == "pdf");
+  Expect(KindOfName("a.flac") == "Audio");
+  Expect(IconOfName("a.flac") == "audio");
+  Expect(KindOfName("a.webm") == "Video");
+  Expect(IconOfName("a.webm") == "video");
+  Expect(KindOfName("a.7z") == "Archive");
+  Expect(IconOfName("a.7z") == "archive");
+}
+
+void TestExtensionsAreComparedWithoutCaseAndByTheLastDot() {
+  Expect(KindOfName("A.TXT") == "Text");
+  Expect(KindOfName("photo.JpG") == "Image");
+  Expect(KindOfName("backup.tar.gz") == "Archive");
+  Expect(KindOfName("notes.txt.png") == "Image");
+}
+
+void TestAFileWithNoListedExtensionStaysADocument() {
+  for (const char *name : {"README", "a.", "a.unknown", "a.txtx"}) {
+    Expect(KindOfName(name) == "Document");
+    Expect(IconOfName(name) == "document");
+  }
+  // A name's first dot starts no extension.
+  const Listing hidden({Make(".txt")}, false);
+  Expect(hidden.Rows().at(0).kind_text == "Document");
+}
+
+void TestOnlyARegularFilesKindComesFromItsExtension() {
+  const Arrangement shown =
+      Arranged({Make("d.txt", Kind::kFolder), Make("l.txt", Kind::kLink),
+                Make("o.txt", Kind::kOther)});
+
+  Expect(RowAt(shown, 0).kind_text == "Folder");
+  Expect(RowAt(shown, 0).icon == "folder");
+  Expect(RowAt(shown, 1).kind_text == "Link");
+  Expect(RowAt(shown, 1).icon == "document");
+  Expect(RowAt(shown, 2).kind_text == "Other");
+}
+
+void TestADateIsInUtcToTheMinute() {
+  Expect(DateText(1797240605) == "2026-12-14 09:30");
+  Expect(DateText(0) == "1970-01-01 00:00");
+  Expect(DateText(1709251199) == "2024-02-29 23:59");
+  Expect(DateText(-1) == "1969-12-31 23:59");
+}
+
+void TestALongDateAddsSecondsAndUtc() {
+  Expect(LongDateText(1797240605) == "2026-12-14 09:30:05 UTC");
+  Expect(LongDateText(-1) == "1969-12-31 23:59:59 UTC");
+}
+
+void TestARowShowsItsModifiedTimeOrADashWhenItCantBeRead() {
+  Entry read = Make("read");
+  read.modified = 1797240605;
+
+  const Arrangement shown = Arranged({read, Make("unread")});
+
+  Expect(RowAt(shown, 0).modified_text == "2026-12-14 09:30");
+  Expect(RowAt(shown, 1).modified_text == kDash);
+}
+
+void TestAListingKeepsHiddenEntriesAndTellsThemApart() {
+  const Listing listing({Make(".dot"), Make("shown"), Make("library"),
+                         Make(".config", Kind::kFolder)},
+                        false);
+
+  Expect(listing.Rows().size() == 4);
+  for (const Row &row : listing.Rows()) {
+    Expect(row.hidden == row.name.starts_with("."));
+  }
+}
+
+void TestLibraryIsHiddenOnlyInTheHomeFolder() {
+  const Listing home({Make("library", Kind::kFolder), Make("other")}, true);
+  const Listing elsewhere({Make("library", Kind::kFolder)}, false);
+
+  Expect(home.Rows().at(0).hidden);
+  Expect(!home.Rows().at(1).hidden);
+  Expect(!elsewhere.Rows().at(0).hidden);
+}
+
+void TestAListingTellsWhetherItWasCut() {
+  Expect(!Listing(Numbered(10000), false).More());
+  Expect(Listing(Numbered(10001), false).More());
+  Expect(Listing(Numbered(10001), false).Rows().size() == 10000);
+}
+
+void TestAnEmptyNameIsNotKept() {
+  Expect(Listing({Make(""), Make("a")}, false).Rows().size() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -329,5 +453,16 @@ int main() {
   TestTheCutIsAtACharacterBoundary();
   TestANameThatBecomesOver128BytesAfterReplacementIsCutAfterIt();
   TestANameThatIs128BytesAfterReplacementIsNotCut();
+  TestARegularFilesKindAndIconComeFromItsExtension();
+  TestExtensionsAreComparedWithoutCaseAndByTheLastDot();
+  TestAFileWithNoListedExtensionStaysADocument();
+  TestOnlyARegularFilesKindComesFromItsExtension();
+  TestADateIsInUtcToTheMinute();
+  TestALongDateAddsSecondsAndUtc();
+  TestARowShowsItsModifiedTimeOrADashWhenItCantBeRead();
+  TestAListingKeepsHiddenEntriesAndTellsThemApart();
+  TestLibraryIsHiddenOnlyInTheHomeFolder();
+  TestAListingTellsWhetherItWasCut();
+  TestAnEmptyNameIsNotKept();
   return check_status();
 }

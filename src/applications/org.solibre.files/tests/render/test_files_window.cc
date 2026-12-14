@@ -61,6 +61,7 @@ using solibre::files::testing::ButtonAbove;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
 using solibre::files::testing::Document;
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::InList;
@@ -134,7 +135,8 @@ struct Rig : JoinedRig {
     folders.Set(kHome + "/music", {Folder("albums"), Document("song.ogg", 5)});
     folders.Set(kHome + "/music/albums", {Document("one.ogg", 7)});
     window = std::make_unique<FilesWindow>(
-        joined.application, folders, kHome, [this](FilesWindow &) { ++closed; },
+        joined.application, folders, clock, kHome,
+        [this](FilesWindow &) { ++closed; },
         [this](FilesWindow &) { ++focused; });
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
     Expect(window->Open());
@@ -148,6 +150,7 @@ struct Rig : JoinedRig {
   }
 
   FakeFolders folders;
+  FakeClock clock;
   std::unique_ptr<FilesWindow> window;
   int closed = 0;
   int focused = 0;

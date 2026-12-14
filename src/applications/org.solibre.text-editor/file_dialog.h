@@ -40,10 +40,11 @@ class FileDialog {
   };
 
   /// A dialog in the windows of `application`, which is connected, showing the
-  /// folders below `home` as `source` reads them, its icons those of the
-  /// folder `icons`. The three outlive it.
+  /// folders below `home` as `source` reads them, by `clock`, its icons those
+  /// of the folder `icons`. The four outlive it.
   FileDialog(toolkit::Application &application, files::FolderSource &source,
-             std::string home, std::string icons, Handlers handlers);
+             files::Clock &clock, std::string home, std::string icons,
+             Handlers handlers);
   FileDialog(const FileDialog &) = delete;
   FileDialog &operator=(const FileDialog &) = delete;
   FileDialog(FileDialog &&) = delete;

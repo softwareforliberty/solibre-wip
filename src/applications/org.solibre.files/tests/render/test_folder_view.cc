@@ -19,6 +19,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "browse/core/browser.h"
+#include "browse/core/places.h"
 #include "core/scene_tree.h"
 #include "fakes.h"
 #include "scene_probes.h"
@@ -35,9 +36,11 @@ using solibre::display::NodeId;
 using solibre::display::Tree;
 using solibre::files::Browser;
 using solibre::files::FolderView;
+using solibre::files::PlacesOf;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
 using solibre::files::testing::Document;
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
@@ -64,7 +67,7 @@ const std::string kBundle = "/system/current/applications/other.app";
 struct Rig : JoinedRig {
   explicit Rig(const std::string &icon_folder = kIcons)
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        browser(kHome, folders),
+        browser(PlacesOf(kHome), folders, clock),
         view(joined.application, browser, icon_folder) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
@@ -90,6 +93,7 @@ struct Rig : JoinedRig {
   }
 
   FakeFolders folders;
+  FakeClock clock;
   Browser browser;
   FolderView view;
   solibre::toolkit::Window *window = nullptr;
@@ -175,9 +179,9 @@ void TestDownMovesTheSelection() {
   Rig rig;
   rig.Loop().Then([&rig] {
     rig.view.OnKey(Press(kDown));
-    Expect(rig.browser.Selected() == std::optional<std::size_t>(0));
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(0));
     rig.view.OnKey(Press(kDown));
-    Expect(rig.browser.Selected() == std::optional<std::size_t>(1));
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(1));
   });
   rig.RunWithNothingRejected();
 }

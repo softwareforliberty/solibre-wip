@@ -14,8 +14,9 @@ int main() {
   solibre::toolkit::Application application;
   solibre::texteditor::SysDocumentFiles files;
   solibre::files::SysFolders folders;
+  solibre::files::SysClock clock;
   return solibre::texteditor::RunTextEditor(
-      application, files, folders, solibre::files::HomeFolder(),
+      application, files, folders, clock, solibre::files::HomeFolder(),
       solibre::files::FilesBundleFolder(), [](const std::string &line) {
         std::fputs((line + "\n").c_str(), stderr);
       });
