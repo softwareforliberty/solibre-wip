@@ -1,5 +1,5 @@
 // Covers: desktop R13, R16, R17, R18, R19, R20, R21, R28, R29, R33, R34
-// Covers: text-editor R14, R15
+// Covers: text-editor R14, R15, spreadsheet R31
 //
 // The app lifecycle over fakes of its two ports: activation and starts, ends,
 // quit and force quit, the shortcuts' actions, the desktop's start, restart
@@ -7,6 +7,7 @@
 // record. The output fake never calls back into the sessions, as the model
 // doesn't: a call into them while an action runs fails the case.
 #include "core/app_sessions.h"
+#include "core/document_format.h"
 
 #include <cerrno>
 #include <cstddef>
@@ -38,6 +39,7 @@ using solibre::display::Connection;
 using solibre::display::DesktopDismiss;
 using solibre::display::DesktopFoundApp;
 using solibre::display::DesktopMessage;
+using solibre::display::DocumentFormat;
 using solibre::display::FoundApp;
 using solibre::display::FoundApps;
 using solibre::display::KeyPress;
@@ -184,11 +186,12 @@ struct Rig {
   Rig() {
     view.action_active = &output.active;
     std::vector<FoundApp> apps(3);
-    apps[0] = {"org.a.one", "One", "one", "", {}, "one.app", "/p/one.app"};
-    apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app"};
-    apps[1].opens_text = true;
-    apps[2] = {"org.a.three", "Three",       "three", "", {},
-               "three.app",   "/p/three.app"};
+    apps[0] = {"org.a.one", "One", "one", "", {}, "one.app", "/p/one.app", {}};
+    apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app", {}};
+    apps[2] = {"org.a.three", "Three",        "three", "", {},
+               "three.app",   "/p/three.app", {}};
+    static_cast<void>(apps[1].opens.Add(DocumentFormat::kText));
+    static_cast<void>(apps[2].opens.Add(DocumentFormat::kCsv));
     sessions.SetApps(FoundApps(std::move(apps)));
     view.snapshot.apps.resize(3);
     for (auto &app : view.snapshot.apps) {
@@ -611,6 +614,40 @@ void TestAnOpenIsSentToARunningOpener() {
   Expect(rig.output.log.empty());
 }
 
+void TestACsvPathGoesToTheAppThatOpensCsvAndAnyOtherToTheTextOne() {
+  Rig rig;
+  rig.Run(1, 41);
+  rig.Run(2, 42);
+  rig.Clear();
+  rig.sessions.OpenDocument("/users/u/sums.csv", 0);
+  rig.sessions.OpenDocument("/users/u/SUMS.CSV", 0);
+  rig.sessions.OpenDocument("/users/u/a.txt", 0);
+  rig.sessions.OpenDocument("/users/u/old.csv/a.txt", 0);
+  const std::vector<std::string> expected{
+      "2 /users/u/sums.csv", "2 /users/u/SUMS.CSV", "1 /users/u/a.txt",
+      "1 /users/u/old.csv/a.txt"};
+  Expect(OpenPaths(rig) == expected);
+}
+
+void TestAnOpenOfACsvPathStartsTheStoppedCsvOpener() {
+  Rig rig;
+  rig.output.apps_take = false;
+  rig.sessions.OpenDocument("/users/u/sums.csv", 0);
+  Expect(LogOf(rig) == "start 2 org.a.three\n");
+  Expect(rig.sessions.Opening(2) && !rig.sessions.Opening(1));
+}
+
+void TestACsvPathWithNoCsvOpenerPrintsItsLine() {
+  Rig rig;
+  std::vector<FoundApp> apps(2);
+  static_cast<void>(apps[1].opens.Add(DocumentFormat::kText));
+  rig.sessions.SetApps(FoundApps(std::move(apps)));
+  rig.sessions.OpenDocument("/users/u/sums.csv", 0);
+  Expect(rig.output.lines.size() == 1);
+  Expect(LineAt(rig, 0) == "display-core: no app opens /users/u/sums.csv");
+  Expect(rig.output.log.empty() && rig.output.sent.empty());
+}
+
 void TestAnOpenForAStoppedOpenerStartsItWithoutActivatingIt() {
   Rig rig;
   rig.output.apps_take = false;
@@ -858,6 +895,9 @@ void TestAFailedRecordWriteIsTriedAgainAfterASecond() {
 
 int main() {
   TestAnOpenIsSentToARunningOpener();
+  TestACsvPathGoesToTheAppThatOpensCsvAndAnyOtherToTheTextOne();
+  TestAnOpenOfACsvPathStartsTheStoppedCsvOpener();
+  TestACsvPathWithNoCsvOpenerPrintsItsLine();
   TestAnOpenForAStoppedOpenerStartsItWithoutActivatingIt();
   TestAnOpenWhileTheStartIsPendingWaitsForTheStart();
   TestAtMostEightOpensAreKeptInOrderAndANinthIsDropped();

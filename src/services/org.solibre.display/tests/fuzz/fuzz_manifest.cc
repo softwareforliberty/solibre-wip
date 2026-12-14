@@ -47,8 +47,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   Require(!manifest->name.empty() && manifest->name.size() <= kMostName);
   Require(IsFile(manifest->entry));
   Require(manifest->icon.empty() || IsFile(manifest->icon));
-  // `opens="text"` is the only way to a manifest that opens text (R13).
-  Require(!manifest->opens_text || text.find("opens") != std::string::npos);
+  // `opens` is the only way to a manifest that opens a format (R13, R31).
+  Require(manifest->opens.Empty() || text.find("opens") != std::string::npos);
   // `rights="theme"` is the only way to a manifest that claims the theme
   // right (system-settings R7).
   Require(!manifest->theme_right || text.find("rights") != std::string::npos);

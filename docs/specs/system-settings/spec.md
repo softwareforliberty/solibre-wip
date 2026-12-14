@@ -69,7 +69,8 @@ next.
   gui.md and the tests that quote the lines it changes: Task sequence gains
   row 8 `system-settings` (medium: System Settings, the `Switch` widget, the
   theme right, the variant kept in the config server, the card removed) and
-  `terminal` becomes row 9; Scene and theme model says the chosen variant is
+  `terminal` becomes row 9 (Now: spreadsheet R1: `spreadsheet` is row 9 and
+  `terminal` row 10); Scene and theme model says the chosen variant is
   kept in the config server and only an app holding the theme right may
   change it; Server-side behaviours and bindings' list "The worker runs
   these for its app" gains a bullet **Switches** after Text editing: they
@@ -269,7 +270,8 @@ next.
   (Space taken on a focused switch), R36, R63, Scene nodes,
   Accessibility roles and Smoke test (`frame time at scale 2`); text-editor's Summary (task 8 next), Scope and R1
   (Terminal is task 9), Reference cases (`desktop scale 2`, four tiles)
-  and Assumptions (Terminal's shell in task 9); and each other the design
+  and Assumptions (Terminal's shell in task 9; Now: spreadsheet R1: Terminal
+  is task 10); and each other the design
   finds.
 
 ### Testing
@@ -635,3 +637,4 @@ None.
 | 2026-12-13 | R18, Messages, Assumptions | R18 says what the code does on any `SetVariant` error other than `kNotPermitted`: the switch is set back, no line; an Unattended decision records the option not taken | review round 2: spec-reviewer 1 |
 | 2026-12-13 | Assumptions | The smoke-time Unattended decision gives way to a measurement within Q3: 301 s after the rebase onto master's smoke-test speed-up; the System Settings rows wait as master's launch rows now do | rebase onto master 5360ccf5 |
 | 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-14 | R1, R27 | `Now: spreadsheet R1` notes: `spreadsheet` is task 9 and `terminal` row and task 10 | spreadsheet R1, R44 (build batch 1). |

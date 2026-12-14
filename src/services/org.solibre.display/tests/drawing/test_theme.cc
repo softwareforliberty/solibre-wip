@@ -1062,6 +1062,44 @@ void TestTheShippedThemeMapsTheSwitchRolesToTheirTokens() {
   }
 }
 
+// Covers: spreadsheet R35
+void TestEachOfTheGridRolesIsRequired() {
+  for (const std::string_view role :
+       {"grid.fill", "grid.fill.disabled", "grid.line", "grid.header.fill",
+        "grid.header.text", "grid.header.selected", "grid.selection"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: spreadsheet R35: each grid role is the token the design names, so
+// each is the colour of a role that already names that token.
+void TestTheShippedThemeMapsTheGridRolesToTheirTokens() {
+  // jscpd:ignore-start (each test loads the shipped theme)
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  const std::array<std::pair<ColourRole, ColourRole>, 7> same = {{
+      {ColourRole::kGridFill, ColourRole::kFieldFill},
+      {ColourRole::kGridLine, ColourRole::kCardBorder},
+      {ColourRole::kGridHeaderFill, ColourRole::kCardFill},
+      {ColourRole::kGridHeaderText, ColourRole::kTextSecondary},
+      {ColourRole::kGridHeaderSelected, ColourRole::kFieldSelection},
+      {ColourRole::kGridSelection, ColourRole::kFocusRing},
+      {ColourRole::kGridFillDisabled, ColourRole::kFieldFillDisabled},
+  }};
+  for (const auto *variant : {&light, &dark}) {
+    for (const auto &[role, named] : same) {
+      Expect(variant->At(role) == variant->At(named));
+    }
+  }
+  // jscpd:ignore-end
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1072,6 +1110,8 @@ int main() {
   TestTheShippedThemeHasTheTextEditorsRoles();
   TestEachOfTheSwitchRolesIsRequired();
   TestTheShippedThemeMapsTheSwitchRolesToTheirTokens();
+  TestEachOfTheGridRolesIsRequired();
+  TestTheShippedThemeMapsTheGridRolesToTheirTokens();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

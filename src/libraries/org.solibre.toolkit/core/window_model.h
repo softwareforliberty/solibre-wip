@@ -167,6 +167,12 @@ class WindowModel {
   /// place of any request of the turn before it (files-app R43).
   void RequestClearFocus();
 
+  /// The grids, by node id, whose cells the toolkit could not build into a
+  /// group since the last call (spreadsheet R49): the app hears
+  /// `OnRefused(kNoMemory)` for each, outside the flush.
+  [[nodiscard]] std::vector<std::uint32_t> TakeRefusedGrids() {
+    return std::exchange(refused_grids_, {});
+  }
   /// The message that destroys the window.
   [[nodiscard]] Message Destroy() const;
 
@@ -209,6 +215,10 @@ class WindowModel {
   void EmitRequests(std::vector<Outbound> &out);
   // A set of the text area's text waits to be sent.
   void AreaQueued(NodeState &node);
+  // A grid's cells that changed, and its calls, as messages; and a grid told
+  // again to a worker that knows none of it.
+  void EmitGrid(NodeState &node, std::vector<Outbound> &out);
+  void EmitGridCopy(NodeState &node, std::vector<Outbound> &out) const;
   [[nodiscard]] std::expected<void, Error> CheckMotion(
       const NodeState &node, std::size_t motions_after) const;
   void MotionChanged(NodeState &node, std::size_t before, bool queued);
@@ -248,6 +258,7 @@ class WindowModel {
   bool created_ = false;
   TextMemory *memory_ = nullptr;
   bool text_lost_ = false;
+  std::vector<std::uint32_t> refused_grids_;
   // Whether the title changed since the worker was told of it.
   bool title_dirty_ = false;
   // The turn's last focus request: the field's id, or none for a clear; and

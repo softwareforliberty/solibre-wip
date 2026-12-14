@@ -62,6 +62,17 @@ class NodeEvents {
 
   /// The worker refused the text area's set, which left its text as it was.
   virtual void AreaRefused(AreaRefusal reason) = 0;
+
+  /// A grid's event, in order (spreadsheet R34): its node's record already
+  /// holds its serial. Never called for a cell outside the grid's size. Other
+  /// nodes ignore it.
+  virtual void GridEvent(const display::protocol::app::GridEvent &event) {
+    static_cast<void>(event);
+  }
+
+  /// The worker answered the grid's outstanding cells: took them, or, with
+  /// `refused`, refused them (spreadsheet R33).
+  virtual void GridAnswer(bool refused) { static_cast<void>(refused); }
 };
 
 /// What the worker tells a window.

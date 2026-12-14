@@ -513,6 +513,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   edit, so each `set-field` of that transaction has `seen` 0 (R35).
   Now: desktop R50: the app's menus and `set-app` are sent again in these
   transactions, after the windows' messages.
+  Now: spreadsheet R33: a grid's cells are sent again, every one as the app
+  last set it, and its selection as last heard, with a grid's calls and the
+  serial it had heard dropped, since the new worker knows none of them.
 - **R55:** Callbacks run on the thread that runs `Application::Run`; every
   call but `Application::Post` must come from that thread. `Post` may come
   from any thread and runs its function on that thread, in order.
@@ -724,6 +727,11 @@ Now: system-settings R11 (Scene nodes): also `switch`: the common properties;
 `on`; `enabled`; an `auto` width or height is 40 or 24 units; no children;
 a control, whose parent rules are a `field`'s (`seen` is the app's `set-switch`'s).
 
+Now: spreadsheet R13, R34 (Scene nodes): also `grid`: container less `clip`
+(always clipped); `rows`, `columns`; `enabled`; its selection; `bar`, a
+`field` node of its window or none; its open edit's `field` node or none; no
+children; a control, whose parent rules are a `field`'s.
+
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
 (for node 0, the content box): its width for `offset-x`, its height for
@@ -767,6 +775,9 @@ scene-workers' [Tree rules](../scene-workers/spec.md#tree-rules) gain:
 
 Now: text-editor (Tree rules): a `text-area`'s parent rules are a `field`'s.
 
+Now: spreadsheet R13 (Tree rules): a `grid`'s parent rules are a `field`'s,
+and a window holds one `grid`.
+
 `set-transition`, `animate` and `stop-animation` are changes of the
 pending copy, as `set-` messages are: each counts in scene-workers' changes
 before a commit, and takes effect at the commit.
@@ -785,6 +796,7 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | A `cursor` | naming one of the worker's windows that has had `window` and isn't gone |
 | A `pong` | its serial the outstanding ping's (R48) |
 | Text areas | 4 per window; a text area's text is not counted in the 256 KiB of a window's text (Now: text-editor, Limits) |
+| Grids | 1 per window (Now: spreadsheet, Limits); a grid's shown texts are not counted in the 256 KiB of a window's text; a cell's shown text is 256 bytes, a `set-cells` 256 cells and 8,192 bytes of text; grid events kept for an app 4,096 |
 | A window's buffers after `resized` | at most 2 of its new size, each checked as scene-workers' row says; the old-size ones the core still holds don't count towards the 2, are released by the core once it shows a frame of the new size, and may then be closed; all of them are closed when the window goes |
 
 ### Field keys
@@ -817,6 +829,8 @@ Now: desktop R67: also `menu-bar`, `menu`, `menu-item` and `toolbar`.
 Now: text-editor (Accessibility roles): also `text-area`.
 Now: system-settings R14: also `switch`.
 
+Now: spreadsheet R35: also `grid`.
+
 ### Tokens
 
 scene-workers' [Tokens](../scene-workers/spec.md#tokens) order, after
@@ -847,6 +861,10 @@ then Noto Color Emoji.
 
 Now: desktop R59: the desktop's Theme additions, 24 colour roles and two fonts,
 must appear too, reported after these in their own table's order.
+
+Now: spreadsheet R35: the grid's seven colour roles (`grid.fill`,
+`grid.fill.disabled`, `grid.line`, `grid.header.fill`, `grid.header.text`,
+`grid.header.selected`, `grid.selection`) must appear too, reported last.
 
 ### Decorations
 
@@ -1277,3 +1295,4 @@ None.
 | 2026-12-13 | R71, Smoke test | `Now: system-settings R34` lines: `frame time at scale 2` runs System Settings first, and the `settings` rows follow `worker frame times` | system-settings R34, R27 (build batch 6). |
 | 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. R3 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R36, R39. |
 | 2026-12-14 | R22, R23, App interface, Toolkit API | `Now: files-app` lines: version 6 messages `focus-field`, `clear-focus`, `scroll-to-row`, `field-focus` and `first-focus`; `Window::ClearFocus` | files-app R37 to R44 |
+| 2026-12-14 | R54, Scene nodes, Tree rules, Accessibility roles, Limits, Theme additions | `Now: spreadsheet` lines: a `grid` node and role, with a `field`'s parent rules, one per window, its limits, and its seven colour roles | spreadsheet R13, R34, R35, R44 (build batch 1). |

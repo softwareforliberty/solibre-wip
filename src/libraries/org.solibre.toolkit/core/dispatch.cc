@@ -180,4 +180,43 @@ void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
   }
 }
 
+void Dispatch::On(const display::protocol::app::GridEvent &event) {
+  NodeState *node = FindNode(event.window, event.node);
+  if (node == nullptr || node->Grid() == nullptr) {
+    return;
+  }
+  // The serial is had even by an event dropped below: the app's `Select` and
+  // `OpenEdit` then carry it as seen.
+  node->Heard().serial = event.serial;
+  if (event.row >= node->Props().rows ||
+      event.column >= node->Props().columns) {
+    return;
+  }
+  // Each event is on the selected cell, so the app has now heard it.
+  node->Heard().selected = Cell{event.row, event.column};
+  node->Events()->GridEvent(event);
+}
+
+void Dispatch::On(const display::protocol::app::CellsSet &set) {
+  NodeState *node = FindNode(set.window, set.node);
+  if (node != nullptr && node->Grid() != nullptr &&
+      node->Grid()->Answered(false)) {
+    // Cells the app set while the group waited go now.
+    if (node->Grid()->HasUnsent()) {
+      node->GridQueued();
+    }
+    node->Events()->GridAnswer(false);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::CellsRefused &refused) {
+  NodeState *node = FindNode(refused.window, refused.node);
+  if (node != nullptr && node->Grid() != nullptr &&
+      node->Grid()->Answered(true)) {
+    // The cells go again, with any the app set meanwhile.
+    node->GridQueued();
+    node->Events()->GridAnswer(true);
+  }
+}
+
 }  // namespace solibre::toolkit::detail

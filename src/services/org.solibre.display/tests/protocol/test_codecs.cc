@@ -239,7 +239,7 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
   EXPECT(worker::kMinVersion == 6 && worker::kMaxVersion == 6);
-  EXPECT(app::kMinVersion == 6 && app::kMaxVersion == 6);
+  EXPECT(app::kMinVersion == 7 && app::kMaxVersion == 7);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -829,6 +829,25 @@ struct App {
     all.push_back(Make(1, app::Flipped{2, 9, 5, true}));
     all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
     all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
+    all.push_back(Make(0, app::NodeAdd{2, 10, 0, app::NodeKind::kGrid, 0, 0}));
+    all.push_back(Make(0, app::SetGrid{2, 10, SampleItem(), SampleContainer(),
+                                       1000, 26, true, 11}));
+    all.push_back(Make(0, app::SetGrid{2, 10, SampleItem(), SampleContainer(),
+                                       1, 1, false, -1}));
+    all.push_back(
+        Make(0, app::SetCells{
+                    2,
+                    10,
+                    {app::GridCell{0, 0, app::CellKind::kStart, 3},
+                     app::GridCell{999999, 1023, app::CellKind::kNumber, 256}},
+                    "abcdef"}));
+    all.push_back(Make(0, app::SelectCell{2, 10, 5, 3, 7}));
+    all.push_back(Make(0, app::OpenEdit{2, 10, 5, 3, 11, "=A1", 8}));
+    all.push_back(Make(0, app::EndEdit{2, 10}));
+    all.push_back(Make(1, app::GridEvent{2, 10, 9, app::GridEventKind::kPending,
+                                         4, 2, true, false, "=A"}));
+    all.push_back(Make(1, app::CellsSet{2, 10}));
+    all.push_back(Make(1, app::CellsRefused{2, 10}));
     all.push_back(Make(1, app::Close{2}));
     all.push_back(
         Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
@@ -950,6 +969,63 @@ void TestFocusAndScrollLimits() {
   EXPECT(Allowed<App>(app::FieldFocus{1, 0, true}));
   EXPECT(!Allowed<App>(app::FieldFocus{0, 0, true}));
   EXPECT(!Allowed<App>(app::FieldFocus{1, 2147483648U, false}));
+}
+
+// Covers: spreadsheet R33, R34: a grid's messages take the sizes, cells and
+// texts the interface allows, and none outside.
+void TestGridLimits() {
+  const auto set = [](std::uint32_t rows, std::uint32_t columns,
+                      std::int32_t bar) {
+    return app::SetGrid{1,    0,       SampleItem(), SampleContainer(),
+                        rows, columns, true,         bar};
+  };
+  EXPECT(Allowed<App>(set(1, 1, -1)));
+  EXPECT(Allowed<App>(set(1000000, 1024, 2147483647)));
+  EXPECT(!Allowed<App>(set(0, 1, -1)));
+  EXPECT(!Allowed<App>(set(1000001, 1, -1)));
+  EXPECT(!Allowed<App>(set(1, 0, -1)));
+  EXPECT(!Allowed<App>(set(1, 1025, -1)));
+  EXPECT(!Allowed<App>(set(1, 1, -2)));
+  EXPECT(!Allowed<App>(
+      app::SetGrid{0, 0, SampleItem(), SampleContainer(), 1, 1, true, -1}));
+  const app::GridCell last{999999, 1023, app::CellKind::kEnd, 256};
+  EXPECT(Allowed<App>(app::SetCells{1, 0, {last}, Text(8192)}));
+  EXPECT(!Allowed<App>(app::SetCells{1, 0, {last}, Text(8193)}));
+  EXPECT(!Allowed<App>(app::SetCells{0, 0, {last}, ""}));
+  EXPECT(!Allowed<App>(
+      app::SetCells{1, 0, {app::GridCell{1000000, 0, last.kind, 0}}, ""}));
+  EXPECT(!Allowed<App>(
+      app::SetCells{1, 0, {app::GridCell{0, 1024, last.kind, 0}}, ""}));
+  EXPECT(!Allowed<App>(
+      app::SetCells{1, 0, {app::GridCell{0, 0, last.kind, 257}}, ""}));
+  EXPECT(Allowed<App>(app::SetCells{
+      1, 0, std::vector<app::GridCell>(256, app::GridCell{}), ""}));
+  EXPECT(!Allowed<App>(app::SetCells{
+      1, 0, std::vector<app::GridCell>(257, app::GridCell{}), ""}));
+  EXPECT(Allowed<App>(app::SelectCell{1, 0, 999999, 1023, 0xFFFFFFFFU}));
+  EXPECT(!Allowed<App>(app::SelectCell{1, 0, 1000000, 0, 0}));
+  EXPECT(!Allowed<App>(app::SelectCell{1, 0, 0, 1024, 0}));
+  EXPECT(Allowed<App>(
+      app::OpenEdit{1, 0, 999999, 1023, 2147483647, Text(1024), 0}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 0, 0, Text(1025), 0}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 0, 2147483648U, "", 0}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 1000000, 0, 0, "", 0}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 1024, 0, "", 0}));
+  EXPECT(Allowed<App>(app::EndEdit{1, 0}));
+  EXPECT(!Allowed<App>(app::EndEdit{0, 0}));
+  EXPECT(Allowed<App>(app::GridEvent{1, 0, 0xFFFFFFFFU,
+                                     app::GridEventKind::kCleared, 999999, 1023,
+                                     true, true, Text(1024)}));
+  EXPECT(!Allowed<App>(app::GridEvent{1, 0, 0, app::GridEventKind::kSelected,
+                                      1000000, 0, false, false, ""}));
+  EXPECT(!Allowed<App>(app::GridEvent{1, 0, 0, app::GridEventKind::kSelected, 0,
+                                      1024, false, false, ""}));
+  EXPECT(!Allowed<App>(app::GridEvent{1, 0, 0, app::GridEventKind::kSelected, 0,
+                                      0, false, false, Text(1025)}));
+  EXPECT(Allowed<App>(app::CellsSet{1, 0}));
+  EXPECT(!Allowed<App>(app::CellsSet{0, 0}));
+  EXPECT(Allowed<App>(app::CellsRefused{1, 0}));
+  EXPECT(!Allowed<App>(app::CellsRefused{1, 2147483648U}));
 }
 
 // Covers: text-editor R9, R10, R14: a text area's messages, whose memfds may
@@ -1664,6 +1740,7 @@ int main() {
   TestAppEnvironmentLimits();
   TestTextAreaLimits();
   TestSwitchAndVariantLimits();
+  TestGridLimits();
   TestMenuLimits();
   TestFocusAndScrollLimits();
   TestDesktopMessageLimits();

@@ -2,7 +2,8 @@
 #
 # Check each app bundle's manifest by the Manifest rules (desktop R5): one
 # `app` node with no argument or child, the properties id, name and entry, and
-# icon, opens and rights as options, each as the rules say; and that the Makefile
+# icon, opens (a list of `text` and `csv`) and rights as options, each as the
+# rules say; and that the Makefile
 # builds the bundle's entry and the bundle holds the SVG of its icon. A manifest that
 # holds only comments belongs to a bundle that isn't an app, and is left
 # alone.
@@ -28,6 +29,20 @@ legal_file_name() {
   local name="$1"
   ((${#name} >= 1 && ${#name} <= MOST_ENTRY)) \
     && [[ "${name}" != . && "${name}" != .. && "${name}" != */* ]]
+}
+
+# Succeeds when the value is a list of one or more of `text` and `csv`
+# separated by single spaces, none twice (spreadsheet R31).
+valid_opens() {
+  local -a words=()
+  local word seen=' '
+  [[ "$1" =~ ^[a-z]+(\ [a-z]+)*$ ]] || return 1
+  read -ra words <<<"$1"
+  for word in "${words[@]}"; do
+    [[ "${word}" == text || "${word}" == csv ]] || return 1
+    [[ "${seen}" != *" ${word} "* ]] || return 1
+    seen+="${word} "
+  done
 }
 
 # Prints the problems of the entry and the icon: the Manifest's rule for
@@ -85,7 +100,7 @@ problems_of() {
   if ((${#name} > MOST_NAME)); then
     printf 'invalid name\n'
   fi
-  if [[ "${opens}" != text ]]; then
+  if ! valid_opens "${opens}"; then
     printf 'invalid opens\n'
   fi
   if [[ "${rights}" != theme ]]; then

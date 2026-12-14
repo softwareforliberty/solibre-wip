@@ -23,6 +23,7 @@ enum class Kind : std::uint8_t {
   kField,
   kTextArea,
   kSwitch,
+  kGrid,
   kSurface,
   kRegion,
 };
@@ -59,6 +60,7 @@ enum class Rule : std::uint8_t {
   kShortcutInvalid,
   kShortcutRepeated,
   kWindowTooSmall,
+  kTooManyGrids,
   kCount,  ///< Not a rule: how many there are.
 };
 
@@ -130,6 +132,14 @@ struct ItemBounds {
 /// A node's `role` is empty or an accessibility role (R27).
 [[nodiscard]] Check CheckRole(std::string_view role);
 
+/// Whether a node of this kind may be a grid's `bar`, or the `field` of an
+/// `open-edit`: a `field`. A grid names a node of its own window, as the
+/// pending tree has it; any other is a protocol error, not a rule of the
+/// toolkit's.
+[[nodiscard]] bool IsGridField(Kind kind);
+/// Whether a node of this kind may be a grid message's `node`: a grid.
+[[nodiscard]] bool IsGridNode(Kind kind);
+
 /// A `text` node's text is at most 4,096 bytes.
 [[nodiscard]] Check CheckText(std::string_view text);
 
@@ -143,6 +153,8 @@ struct WindowCounts {
   std::size_t motions = 0;
   /// Text areas.
   std::size_t text_areas = 0;
+  /// Grids.
+  std::size_t grids = 0;
 
   /// Whether one more node fits.
   [[nodiscard]] Check CheckNode() const;
@@ -152,6 +164,8 @@ struct WindowCounts {
   [[nodiscard]] Check CheckMotion() const;
   /// Whether one more text area fits.
   [[nodiscard]] Check CheckTextArea() const;
+  /// Whether one more grid fits.
+  [[nodiscard]] Check CheckGrid() const;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

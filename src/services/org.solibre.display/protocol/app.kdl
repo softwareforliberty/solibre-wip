@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=6 max-size=16384 {
+interface "app" version=7 max-size=16384 {
   side "app"
   side "worker"
 
@@ -14,6 +14,28 @@ interface "app" version=6 max-size=16384 {
     value "list" 7
     value "text-area" 8
     value "switch" 9
+    value "grid" 10
+  }
+  enum "cell-kind" {
+    value "start" 0
+    value "end" 1
+    value "number" 2
+  }
+  enum "grid-event-kind" {
+    value "selected" 0
+    value "start-edit" 1
+    value "pending" 2
+    value "dropped" 3
+    value "opened" 4
+    value "committed" 5
+    value "cancelled" 6
+    value "cleared" 7
+  }
+  struct "grid-cell" {
+    field "row" "u32" max=999999
+    field "column" "u32" max=1023
+    field "kind" "enum" of="cell-kind"
+    field "bytes" "u32" max=256
   }
   enum "theme-variant" {
     value "light" 0
@@ -488,5 +510,70 @@ interface "app" version=6 max-size=16384 {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
     field "focused" "bool"
+  }
+  // A grid keeps its cells' shown texts and the selection in the worker
+  // (spreadsheet R33, R34). `set-cells` sets at most 256 cells, `cells` giving
+  // each one's place, alignment and byte count and `texts` their texts joined
+  // in order, up to 8,192 bytes in all; the worker answers a transaction's
+  // cells with `cells-set` or `cells-refused`. `grid-event` follows each
+  // selection move, edit start, pending text, dropped edit, opened edit,
+  // commit, cancel and clear, numbered by `serial`, and `select-cell` and
+  // `open-edit` carry the serial the app had seen.
+  message "set-grid" id=65 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "item" "struct" of="item"
+    field "container" "struct" of="container"
+    field "rows" "u32" min=1 max=1000000
+    field "columns" "u32" min=1 max=1024
+    field "enabled" "bool"
+    field "bar" "i32" min=-1 max=2147483647
+  }
+  message "set-cells" id=66 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "cells" "list" of="grid-cell" max=256
+    field "texts" "string" max=8192
+  }
+  message "select-cell" id=67 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "row" "u32" max=999999
+    field "column" "u32" max=1023
+    field "seen" "u32"
+  }
+  // `field` is the `field` node the edit opens in: the grid's `bar` or the
+  // edit field after it.
+  message "open-edit" id=68 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "row" "u32" max=999999
+    field "column" "u32" max=1023
+    field "field" "u32" min=0 max=2147483647
+    field "text" "string" max=1024
+    field "seen" "u32"
+  }
+  message "end-edit" id=69 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+  }
+  message "grid-event" id=70 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "kind" "enum" of="grid-event-kind"
+    field "row" "u32" max=999999
+    field "column" "u32" max=1023
+    field "in-bar" "bool"
+    field "after-input" "bool"
+    field "text" "string" max=1024
+  }
+  message "cells-set" id=71 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+  }
+  message "cells-refused" id=72 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
   }
 }

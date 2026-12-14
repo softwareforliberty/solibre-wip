@@ -156,6 +156,7 @@ developer through `make run` and `make smoke-test`.
   [Manifest](#manifest) says. The gate checks every shipped manifest by
   those rules, and that its `entry` and icon files are in the bundle.
   Now: text-editor R13: a manifest may also have `opens="text"`.
+  Now: spreadsheet R31: `opens` is a list of one or more of `text` and `csv`.
   Now: system-settings R7: a manifest may also have `rights="theme"`.
 - **R6:** At its start, the core reads `/system/current/applications/`,
   then `/applications/`, each one's entries in byte order of their names,
@@ -650,7 +651,7 @@ KDL v2: one node `app`, with no argument or child, and these properties:
 | `name` | required; 1 to 64 bytes of display text |
 | `entry` | required; 1 to 255 bytes, not `.` or `..`, no `/` |
 | `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
-| `opens` | optional, `text` only (Now: text-editor R13); another value is `invalid opens` |
+| `opens` | optional, a list of one or more of `text` and `csv` separated by single spaces, none twice (Now: text-editor R13, spreadsheet R31); another value is `invalid opens` |
 | `rights` | optional, `theme` only (Now: system-settings R7); another value is `invalid rights` |
 
 Problems: the read's `<strerror>`, `not a regular file`, `too large` (over 4 KiB), the KDL
@@ -1277,3 +1278,4 @@ None.
 | 2026-12-14 | R56 | `Now: files-app` line: `The Trash is empty` and `No items match` in the list's place | files-app R8, R30 |
 | 2026-12-14 | R53, R54, R55, Messages | `Now: files-app` lines: Files' four menus, hidden entries by window, a click of count 2 or Open opening a folder with Enter and a second click renaming, and the `files: turn <n> ms` line | files-app R24, R32, R45, Q2 |
 | 2026-12-15 | Files window, R53 | `Now: files-app` line: the window's size, sidebar, toolbar, header, Modified column, kinds, status bar and hidden entries, and R29's remembered windows at the start | files-app R2, R29 (rebuild round 1: spec-reviewer 9, project-docs-reviewer 2). |
+| 2026-12-14 | R5, Manifest | `Now: spreadsheet R31` lines: `opens` is a list of one or more of `text` and `csv`, none twice | spreadsheet R31, R44 (build batch 1). |

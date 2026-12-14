@@ -27,6 +27,7 @@ and `missing role`. Only the first is reported.
 | Text and fonts | `text.title`, `text.secondary`, `text.body`, `font.title`, `font.body`, `font.window.title` |
 | Fields | `field.fill`, `field.border`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `field.radius` |
 | Switches | `switch.track`, `switch.track.hover`, `switch.track.pressed`, `switch.track.on`, `switch.track.on.hover`, `switch.track.on.pressed`, `switch.track.disabled`, `switch.track.on.disabled`, `switch.knob`, `switch.knob.disabled` |
+| Grids | `grid.fill`, `grid.fill.disabled`, `grid.line`, `grid.header.fill`, `grid.header.text`, `grid.header.selected`, `grid.selection` |
 | Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius` |
 | Windows | `window.background`, `window.title.fill`, `window.title.fill.inactive`, `window.title.fill.unresponsive`, `window.title.text`, `window.close.fill`, `window.close.fill.hover`, `window.border`, `window.unresponsive.overlay` |
 | Scrolling and lists | `scroll.indicator`, `scroll.bar.track`, `scroll.bar.thumb`, `scroll.bar.thumb.hover`, `scroll.bar.thumb.pressed`, `scroll.bar.width`, `list.row.fill`, `list.row.placeholder` |
@@ -77,6 +78,16 @@ worker flips it at once on a click, or on Space when it has the focus, and tells
 the app with `flipped`, which names the flip's serial. Only a connection that
 holds the theme right may send `set-variant`, and only its worker sends `variant`
 to the app; `environment` gains `theme`, true on such a connection.
+
+Version 6 adds the `grid` node, a sheet of cells of text. `set-grid` gives its
+size (1 to 1,000,000 rows, 1 to 1,024 columns), whether it takes input and its
+formula bar field; `set-cells` gives at most 256 cells, with at most 8,192 bytes
+of text, that the worker holds whole or answers with `cells-refused` (`cells-set`
+otherwise); `select-cell`, `open-edit` and `end-edit` are the app's calls, the
+first two carrying the serial `seen` of the latest event the app had heard of;
+the worker tells the app each selection move, edit start, pending text, dropped
+edit, opened edit, commit, cancel and clear with `grid-event`, numbered by its
+serial. A window holds one `grid`. Its colours are the `grid.*` roles.
 
 ## The theme right and the stored variant
 
@@ -149,8 +160,10 @@ undo step.
 
 ## Opening documents
 
-An app's manifest may say `opens="text"`. An app's `open-document` with an
+An app's manifest may say `opens`, a list of one or more of `text` and `csv`
+separated by single spaces, none twice. An app's `open-document` with an
 absolute path (1 to 4,095 bytes) goes to the first found app in dock order
-that opens text: a running one is sent `open` with the path, one that is not
+that opens the path's format, `csv` when its last segment ends in `.csv` in any
+case and `text` otherwise: a running one is sent `open` with the path, one that is not
 running is started and sent it once its first `environment` says `opening`.
 With no such app the core prints `display-core: no app opens <path>`.

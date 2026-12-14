@@ -2,11 +2,12 @@
 #
 # The layout checks of source-layout (its design, Bundle checks), each a rule
 # of the gate: bundle kinds (R2, R31, R32), tests not in the image (R33) and
-# library visibility (R26 to R29) and the links of the apps and the desktop. They read the kind map, the Makefile
-# through its reader, the folders under src/ and the manifests, and run no
-# Docker.
+# library visibility (R26 to R29), the links of the apps and the desktop, and
+# the links of the documents library (spreadsheet design, Boundary rules,
+# Links). They read the kind map, the Makefile through its reader, the folders
+# under src/ and the manifests, and run no Docker.
 #
-# Usage: check-bundles.sh kinds|tests-in-image|visibility|app-links
+# Usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links
 #
 # Each problem is printed on its own line, in the spec's words. Exit status: 0
 # when there is none, 1 when there is one, 2 for a usage error or when the
@@ -21,7 +22,9 @@ source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
 # shellcheck source=scripts/lib/make-reader.bash
 source "${BASH_SOURCE[0]%/*}/lib/make-reader.bash"
 
-readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links'
+readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links'
+readonly DOCUMENTS_MAP=src/libraries/org.solibre.documents/documents.map
+readonly DOCUMENTS_EXPORTS='extern "C++" { solibre::documents::*; };'
 readonly KINDS=' applications services commands libraries fonts internal '
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly LIBRARY_NODE='^library( [a-z]+="[^"]*")*$'
@@ -299,8 +302,12 @@ app_link_problems() {
     kind="$(map_kind "${owner}")"
     [[ "${kind}" == applications || "${owner}" == org.solibre.desktop ]] \
       || continue
-    [[ "${APP_LIBRARIES}" == *" ${library} "* ]] \
-      || printf '%s links %s, which an app or the desktop may not\n' \
+    [[ "${APP_LIBRARIES}" == *" ${library} "* ]] && continue
+    # Text Editor and Spreadsheet also link the documents library, which
+    # check_links holds to its own list.
+    [[ "${library}" == org.solibre.documents &&
+      "${owner}" == org.solibre.@(text-editor|spreadsheet) ]] && continue
+    printf '%s links %s, which an app or the desktop may not\n' \
         "${owner}" "${library}"
   done <<<"${LINKS}"
 }
@@ -310,6 +317,70 @@ app_link_problems() {
 check_app_links() {
   local problems
   problems="$(app_link_problems | sort -u)"
+  [[ -z "${problems}" ]] || {
+    printf '%s\n' "${problems}"
+    return 1
+  }
+}
+
+# Prints the libraries a bundle may link, one a line, or nothing when the
+# bundle has no list of its own. Spreadsheet and Text Editor link the C++
+# runtime, the toolkit and the documents library; the documents library the
+# first two.
+allowed_links() {
+  case "$1" in
+    org.solibre.spreadsheet | org.solibre.text-editor)
+      printf '%s\n' org.llvm.libcxx org.solibre.toolkit org.solibre.documents
+      ;;
+    org.solibre.documents)
+      printf '%s\n' org.llvm.libcxx org.solibre.toolkit
+      ;;
+    *) ;;
+  esac
+}
+
+# Prints each link of a bundle with a list of its own to a library outside
+# it, and each link of the display's programs to the toolkit or the documents
+# library, which they gain none of.
+links_problems() {
+  local owner library allowed
+  local -A reported=()
+  while read -r owner library; do
+    [[ -z "${reported[${owner} / ${library}]:-}" ]] || continue
+    reported["${owner}/${library}"]=1
+    allowed="$(allowed_links "${owner}")"
+    if [[ -n "${allowed}" ]] && ! grep -qxF "${library}" <<<"${allowed}"; then
+      printf '%s links %s, which its NEEDED list lacks\n' "${owner}" "${library}"
+    elif [[ "${owner}" == org.solibre.display &&
+      "${library}" == org.solibre.@(toolkit|documents) ]]; then
+      printf '%s links %s, which display programs never link\n' \
+        "${owner}" "${library}"
+    fi
+  done <<<"${LINKS}"
+}
+
+# Prints a problem when the documents library's export list, once its
+# comments are out, exports anything but solibre::documents. A library with
+# no list yet is not checked.
+export_problems() {
+  local text global
+  [[ -f "${DOCUMENTS_MAP}" ]] || return 0
+  text="$(tr '\n' ' ' <"${DOCUMENTS_MAP}" \
+    | sed -E 's#/\*([^*]|\*+[^*/])*\*+/##g; s/[[:space:]]+/ /g')"
+  global="${text#*global: }"
+  global="${global%% local:*}"
+  global="${global% }"
+  [[ "${text}" == *"global: "* && "${global}" == "${DOCUMENTS_EXPORTS}" ]] \
+    || printf '%s exports more than solibre::documents\n' "${DOCUMENTS_MAP}"
+}
+
+# Links: each bundle's NEEDED list and the documents library's exports.
+check_links() {
+  local problems
+  problems="$({
+    links_problems
+    export_problems
+  } | sort -u)"
   [[ -z "${problems}" ]] || {
     printf '%s\n' "${problems}"
     return 1
@@ -343,6 +414,11 @@ main() {
       make_reader::load
       LINKS="$(make_reader::links)" || return 2
       check_app_links
+      ;;
+    links)
+      make_reader::load
+      LINKS="$(make_reader::links)" || return 2
+      check_links
       ;;
     *)
       printf '%s\n' "${USAGE}" >&2

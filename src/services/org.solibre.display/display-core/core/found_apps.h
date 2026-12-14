@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "document_format.h"
+
 namespace solibre::display {
 
 /// Which applications folder a bundle is in: the edition's, or the machine's
@@ -56,8 +58,9 @@ struct FoundApp {
   std::string folder;
   /// The bundle folder's path.
   std::string path;
-  /// Whether the manifest says `opens="text"` (text-editor R13).
-  bool opens_text = false;
+  /// The formats the manifest's `opens` lists (text-editor R13, spreadsheet
+  /// R31).
+  DocumentFormats opens;
   /// Whether the manifest claims `rights="theme"` and the bundle is the
   /// edition's: the only claim the core honours (system-settings R7).
   bool theme_right = false;

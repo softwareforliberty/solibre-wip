@@ -1,0 +1,10 @@
+Rule: the scene rules, grid_geometry.h among them, name standard headers and the app interface only
+Fails with: ==> scene rules include standard headers and the app interface only failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/services/org.solibre.display/scene/breach_grid_geometry.h b/src/services/org.solibre.display/scene/breach_grid_geometry.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/services/org.solibre.display/scene/breach_grid_geometry.h
+@@ -0,0 +1 @@
++#include "drawing/surface.h"

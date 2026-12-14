@@ -1,0 +1,10 @@
+Rule: the documents library includes no Wayland, X11 or xcb header
+Fails with: ==> the toolkit and the apps include no Wayland, X11 or xcb header failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/libraries/org.solibre.documents/breach_view.h b/src/libraries/org.solibre.documents/breach_view.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.documents/breach_view.h
+@@ -0,0 +1 @@
++#include <wayland-client.h>

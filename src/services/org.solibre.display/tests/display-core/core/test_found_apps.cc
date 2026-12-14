@@ -1,7 +1,8 @@
-// Covers: desktop R6, text-editor R13, system-settings R7
+// Covers: desktop R6, text-editor R13, system-settings R7, spreadsheet R31
 //
 // The finding of apps: R6's lines one case each, byte order from unsorted
 // entries, precedence, duplicates, the limit of 16 and the dock order.
+#include "core/document_format.h"
 #include "core/found_apps.h"
 
 #include <cstddef>
@@ -17,6 +18,7 @@ namespace {
 
 using solibre::display::BundleEntry;
 using solibre::display::BundleRoot;
+using solibre::display::DocumentFormat;
 using solibre::display::FindApps;
 using solibre::display::Found;
 using solibre::display::FoundApp;
@@ -52,7 +54,7 @@ BundleEntry Edition(const std::string &name, const std::string &id,
   return Bundle(BundleRoot::kEdition, name, id, app_name);
 }
 
-void TestAnAppRemembersWhetherItOpensText() {
+void TestAnAppRemembersWhichFormatsItOpens() {
   const BundleEntry opener{
       BundleRoot::kEdition, "a.app", true,
       std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
@@ -60,13 +62,23 @@ void TestAnAppRemembersWhetherItOpensText() {
   const Found found =
       FindApps({opener, Edition("b.app", "org.a.two", "Two")}, kRoots);
   Expect(found.apps.Size() == 2);
-  Expect(found.apps.At(0).opens_text && !found.apps.At(1).opens_text);
+  Expect(found.apps.At(0).opens.Has(DocumentFormat::kText) &&
+         !found.apps.At(0).opens.Has(DocumentFormat::kCsv));
+  Expect(found.apps.At(1).opens.Empty());
   const BundleEntry bad{BundleRoot::kEdition, "c.app", true,
                         std::string("app id=\"org.a.c\" name=\"C\" entry=\"x\" "
                                     "opens=\"image\"\n")};
   const Found refused = FindApps({bad}, kRoots);
   Expect(refused.apps.Size() == 0 && refused.lines.size() == 1);
   Expect(Line(refused, 0) == kEdition + "c.app/manifest.kdl: invalid opens");
+  const BundleEntry sheet{
+      BundleRoot::kEdition, "d.app", true,
+      std::string("app id=\"org.a.d\" name=\"D\" entry=\"x\" "
+                  "opens=\"csv text\"\n")};
+  const Found both = FindApps({sheet}, kRoots);
+  Expect(both.apps.Size() == 1);
+  Expect(both.apps.At(0).opens.Has(DocumentFormat::kText) &&
+         both.apps.At(0).opens.Has(DocumentFormat::kCsv));
 }
 
 std::string ThemeManifest(const std::string &id) {
@@ -260,7 +272,7 @@ void TestIndexOfFindsAnIdOrNothing() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestAnAppRemembersWhetherItOpensText();
+  TestAnAppRemembersWhichFormatsItOpens();
   TestOnlyAClaimInTheEditionsBundleHoldsTheThemeRight();
   TestABuiltInIdReplacedFromTheMachineLosesTheThemeRight();
   TestAnInvalidRightsSkipsTheBundleWithItsLine();

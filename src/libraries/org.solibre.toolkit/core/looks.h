@@ -36,6 +36,8 @@ enum class Axis : std::uint8_t {
 /// A text area, in the text area fill with no border, its text in the mono
 /// font.
 [[nodiscard]] Properties TextAreaLook();
+/// A grid: role `grid`, 1 row by 1 column until the app sets its size.
+[[nodiscard]] Properties GridLook();
 /// A scroll view, whose role is a group.
 [[nodiscard]] Properties ScrollLook();
 /// A list.

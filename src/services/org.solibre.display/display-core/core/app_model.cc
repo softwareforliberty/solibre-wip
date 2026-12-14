@@ -7,13 +7,14 @@
 #include <utility>
 #include <vector>
 
+#include "document_format.h"
 #include "scene/menus.h"
 
 namespace solibre::display {
 
-std::optional<std::size_t> AppModel::Opener() const {
+std::optional<std::size_t> AppModel::Opener(DocumentFormat format) const {
   for (std::size_t index = 0; index < apps_.Size(); ++index) {
-    if (apps_.At(index).opens_text) {
+    if (apps_.At(index).opens.Has(format)) {
       return index;
     }
   }

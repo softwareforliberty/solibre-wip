@@ -25,7 +25,7 @@ and prints `display-core: <file>: invalid startup file`.
 
 ## Make an app open text files
 
-Add `opens="text"` to the `app` node of its manifest, then call
+Add `opens="text"` to the `app` node of its manifest (or `opens="csv"`, or `opens="text csv"`, for a program that opens `.csv` paths), then call
 `Application::OnOpen` with a handler that opens the path it is given. An
 `open` that arrives before the handler is set, up to 8, is given when it is
 set; `Application::StartedToOpen()` says the app was started to open one, so it

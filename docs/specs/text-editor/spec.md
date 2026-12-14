@@ -18,6 +18,8 @@ Now: system-settings R1, R27: `system-settings` is task 8 and `terminal`,
 the next, is task 9.
 
 Now: files-app R1: `terminal` is task 10.
+Now: spreadsheet R1: `spreadsheet` is task 10 and `terminal`, the next, is
+task 11.
 
 ## Scope
 
@@ -50,6 +52,7 @@ Now: files-app R1: `terminal` is task 10.
   monospace grid and the shell's identity.
   Now: system-settings R1, R27: Terminal is task 9.
   Now: files-app R1: Terminal is task 10.
+  Now: spreadsheet R1: Terminal is task 11.
 
 ## Definitions
 
@@ -99,6 +102,8 @@ Now: files-app R1: `terminal` is task 10.
   Now: system-settings R1, R27: Terminal is task 9, and the first commit of
   system-settings changes gui.md's rows.
   Now: files-app R1: Terminal is task 10.
+  Now: spreadsheet R1: Terminal is task 11, and the first commit of
+  spreadsheet changes gui.md's rows.
 
 ### Text areas
 
@@ -234,6 +239,7 @@ Now: files-app R1: `terminal` is task 10.
 
 - **R13:** A manifest may have `opens="text"`, the one value allowed; the
   gate checks it as desktop R5 checks manifests.
+  Now: spreadsheet R31: `opens` is a list of one or more of `text` and `csv`.
 - **R14:** An app's `open-document` asks the core to open a path. A path
   that isn't absolute, or is over 4,095 bytes, is a protocol error, and so
   is an `open-document` from the desktop. The core gives it to the first
@@ -248,6 +254,8 @@ Now: files-app R1: `terminal` is task 10.
 
   With no such app, the core prints `display-core: no app opens <path>`; a
   start that fails prints desktop R13's line.
+  Now: spreadsheet R31: the app is the first whose manifest opens the path's
+  format, `csv` for a last segment ending in `.csv` in any case, else `text`.
 - **R15:** A busy or hung app keeps up to 8 `open`s in order, a later one
   being dropped, as desktop R28 keeps `picked`.
 - **R16:** An app's `raise-window` raises its own normal window above every
@@ -464,6 +472,9 @@ that was an Up or Down.
 
 desktop's [Manifest](../desktop/spec.md#manifest) gains `opens`:
 optional, `text` only (R13); another value is `invalid opens`.
+
+Now: spreadsheet R31: `opens` is a list of one or more of `text` and `csv`
+separated by single spaces, none twice; another value is `invalid opens`.
 
 ### Toolkit API
 
@@ -687,6 +698,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   their meanings.
   Now: system-settings R27: Terminal's shell is in task 9.
   Now: files-app R1: Terminal's shell is in task 10.
+  Now: spreadsheet R1: Terminal's shell is in task 11.
 - The 1 second that ends an undo step's typing, and the 50 ms auto-scroll,
   are fixed until there are settings, as key repeat's are.
 - Unattended decision: printable text typed with Super or Alt held (not
@@ -767,3 +779,4 @@ None.
 | 2026-12-14 | Summary, Scope, R1, Assumptions | `Now: files-app R1` lines: `terminal` is task 10, after the files-app task | files-app R1, R2. |
 | 2026-12-14 | Save and Open windows | A `Now: files-app R31` line: pinned folders, the sort, kinds, counts, the path bar and, in the Open window, type-ahead and the keys of R17 | files-app R31. |
 | 2026-12-14 | R17 | A `Now: files-app R45` line: Open (Super+O) and a click of count 2 send `open-document`; Enter and a second click start a rename | files-app R45. |
+| 2026-12-14 | Summary, Scope, R1, R13, R14, Manifest, Assumptions | `Now: spreadsheet` lines: `terminal` is task 11; `opens` is a list of `text` and `csv`, and the core picks the app by the path's format | spreadsheet R1, R31, R44 (build batch 1). |

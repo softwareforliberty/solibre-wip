@@ -1,0 +1,16 @@
+Rule: the display programs link neither the toolkit nor the documents library
+Fails with: ==> bundle links failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index 3d7d7875..cf07ccd2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -3565,7 +3565,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     DISPLAY_CORE_SRC_DIR := $(DISPLAY_SRC_DIR)/display-core
+     DISPLAY_WORK      := $(OBJ)/display
+     DISPLAY_FILE      := $(BUNDLES)/$(DISPLAY_BUNDLE)/$(DISPLAY_CORE_COMMAND)
+-    DISPLAY_LINKS     := $(UDEV_BUNDLE) $(LIBINPUT_BUNDLE) $(XKBCOMMON_BUNDLE) \
++    DISPLAY_LINKS     := $(TOOLKIT_BUNDLE) $(UDEV_BUNDLE) $(LIBINPUT_BUNDLE) $(XKBCOMMON_BUNDLE) \
+         $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) $(LIBCXX_BUNDLE)
+     # What libinput needs in turn, which the linker finds but the core does not
+     # link.

@@ -1,0 +1,16 @@
+Rule: Text Editor links only the C++ runtime, the toolkit and the documents library
+Fails with: ==> bundle links failed (
+Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index 3d7d7875..af849f78 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4133,7 +4133,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
+     TEXT_EDITOR_FILES    := $(TEXT_EDITOR_COMMAND):0755 manifest.kdl:0644 \
+         $(call icon_files,$(TEXT_EDITOR_ICONS))
+-    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
++    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FREETYPE_BUNDLE) $(LIBCXX_BUNDLE)
+     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
+         $(TEXT_EDITOR_SRC_DIR)/core/*.cc $(TEXT_EDITOR_SRC_DIR)/sys/*.cc)
+     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\

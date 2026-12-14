@@ -118,6 +118,7 @@ class ToolkitCore {
   /// Fails the connection when a window could not seal a text area's copy
   /// again.
   void CheckTextKept(WindowModel &model);
+  void AnswerRefusedGrids(WindowModel &model);
   /// The display's request that the app quit: it does when the app says
   /// so.
   void OnQuitRequest();

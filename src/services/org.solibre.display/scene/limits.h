@@ -40,6 +40,22 @@ inline constexpr std::size_t kMaxPendingAreaEditBytes = std::size_t{64} * 1024;
 inline constexpr std::size_t kMaxAreaEditInlineBytes = 8192;
 /// A text area's or a field's undo steps (R8, R44).
 inline constexpr std::size_t kMaxUndoSteps = 100;
+/// Grids in one window (spreadsheet Limits).
+inline constexpr std::size_t kMaxGrids = 1;
+/// A grid's rows and columns (spreadsheet Toolkit API).
+inline constexpr std::uint32_t kMaxGridRows = 1000000;
+inline constexpr std::uint32_t kMaxGridColumns = 1024;
+/// A grid cell's shown text, in bytes. A grid's texts have no limit but
+/// memory, and count in none of the window's text.
+inline constexpr std::size_t kMaxCellTextBytes = 256;
+/// The cells, and the bytes of their shown texts, of one `set-cells`.
+inline constexpr std::size_t kMaxCellsPerSet = 256;
+inline constexpr std::size_t kMaxCellSetTextBytes = 8192;
+/// A grid's pending or open edit's text, and an `open-edit`'s, in bytes.
+inline constexpr std::size_t kMaxGridEditBytes = 1024;
+/// The events of all of one app's grids that a worker keeps for an app that
+/// can't take them (spreadsheet R34), the coalesced ones counted once.
+inline constexpr std::size_t kMaxKeptGridEvents = 4096;
 /// The `open`s kept for an app that can't take them (R15).
 inline constexpr std::size_t kMaxKeptOpens = 8;
 /// The longest path an `open-document` and an `open` hold, in bytes (R14).

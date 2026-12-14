@@ -1,0 +1,18 @@
+Rule: the documents library's dynamic symbols are solibre::documents alone
+Fails with: ==> bundle links failed (
+Reads: scripts/check-bundles.sh
+diff --git a/src/libraries/org.solibre.documents/documents.map b/src/libraries/org.solibre.documents/documents.map
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.documents/documents.map
+@@ -0,0 +1,9 @@
++{
++  global:
++    extern "C++" {
++      solibre::documents::*;
++      solibre::toolkit::*;
++    };
++  local:
++    *;
++};

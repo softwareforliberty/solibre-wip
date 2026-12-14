@@ -1,0 +1,504 @@
+// Covers: spreadsheet R33, R34, R49
+//
+// The grid through the public API: its default look, size and bounds, each
+// call's errors, the cells it sends as groups of `set-cells` in the turn's
+// transaction, one group outstanding at a time and sent again when refused or
+// in a new session, its calls to the worker with the serial last heard as
+// `seen`, and each handler given the cell its event happened on.
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/column.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/grid.h"
+#include "solibre/toolkit/text_field.h"
+#include "solibre/toolkit/types.h"
+
+// The numbers are ids, cells and serials: the column is node 1, the grid 2,
+// the formula bar 3 and the edit field 4.
+// jscpd:ignore-start (each file names the symbols it uses)
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Cell;
+using solibre::toolkit::CellKind;
+using solibre::toolkit::Column;
+using solibre::toolkit::Error;
+using solibre::toolkit::Grid;
+using solibre::toolkit::GridCommit;
+using solibre::toolkit::TextField;
+// jscpd:ignore-end
+// jscpd:ignore-start (each file names the harness symbols it uses)
+using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
+
+constexpr std::uint32_t kGrid = 2;
+constexpr std::uint32_t kBar = 3;
+constexpr std::uint32_t kEditField = 4;
+
+// A window holding a column of the grid and two fields, which the tests reach.
+struct Sheet {
+  Harness harness;
+  Column &column = ContentOf<Column>(harness);
+  Grid &grid = column.Add(std::make_unique<Grid>(harness.App())).value().get();
+  TextField &bar = column.Add(std::make_unique<TextField>()).value().get();
+  TextField &edit = column.Add(std::make_unique<TextField>()).value().get();
+};
+
+app::GridEvent Event(std::uint32_t serial, app::GridEventKind kind,
+                     std::uint32_t row, std::uint32_t column,
+                     std::string text = "", bool in_bar = false,
+                     bool after_input = false) {
+  return app::GridEvent{1,      kGrid,  serial,      kind,           row,
+                        column, in_bar, after_input, std::move(text)};
+}
+
+void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
+  Sheet sheet;
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto adds = SentOf<app::NodeAdd>(sheet.harness.Platform());
+  Expect(adds.at(1).node == kGrid && adds.at(1).kind == app::NodeKind::kGrid);
+  const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
+  Expect(set.item.role == "grid");
+  Expect(set.rows == 1 && set.columns == 1);
+  Expect(set.enabled && set.bar == -1);
+  Expect(sheet.grid.Selected() == Cell{0, 0});
+}
+
+void TestTheSizeIsOneToAMillionRowsAndOneTo1024Columns() {
+  Sheet sheet;
+  Expect(Is(sheet.grid.SetSize(0, 1), Error::kOutOfRange));
+  Expect(Is(sheet.grid.SetSize(1, 0), Error::kOutOfRange));
+  Expect(Is(sheet.grid.SetSize(1000001, 1), Error::kOutOfRange));
+  Expect(Is(sheet.grid.SetSize(1, 1025), Error::kOutOfRange));
+  Expect(sheet.grid.SetSize(1000000, 1024).has_value());
+  Expect(sheet.grid.SetSize(1, 1).has_value());
+  Expect(sheet.grid.SetSize(1000, 26).has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
+  Expect(set.rows == 1000 && set.columns == 26);
+}
+
+void TestASmallerSizeDropsTheCellsPastItAndMovesTheSelection() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(100, 100).has_value());
+  Expect(sheet.grid.SetCell(50, 2, "far", CellKind::kStart).has_value());
+  Expect(sheet.grid.SetCell(1, 1, "near", CellKind::kStart).has_value());
+  Expect(sheet.grid.Select(60, 70).has_value());
+  Expect(sheet.grid.Selected() == Cell{60, 70});
+
+  Expect(sheet.grid.SetSize(10, 20).has_value());
+
+  Expect(sheet.grid.Selected() == Cell{9, 19});
+  Expect(
+      Is(sheet.grid.SetCell(50, 2, "x", CellKind::kStart), Error::kOutOfRange));
+  Expect(sheet.harness.Run() == 1);
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 1 && sets.at(0).cells.size() == 1);
+  Expect(sets.at(0).texts == "near");
+}
+
+void TestSetCellRefusesWhatTheWorkerWouldReject() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(
+      Is(sheet.grid.SetCell(10, 0, "x", CellKind::kStart), Error::kOutOfRange));
+  Expect(
+      Is(sheet.grid.SetCell(0, 10, "x", CellKind::kStart), Error::kOutOfRange));
+  Expect(Is(sheet.grid.SetCell(0, 0, std::string(257, 'x'), CellKind::kStart),
+            Error::kTooLong));
+  Expect(Is(sheet.grid.SetCell(0, 0, "a\xff", CellKind::kStart),
+            Error::kTextInvalid));
+  Expect(Is(sheet.grid.SetCell(0, 0, "1,5", CellKind::kNumber),
+            Error::kTextInvalid));
+  Expect(
+      Is(sheet.grid.SetCell(0, 0, "", CellKind::kNumber), Error::kTextInvalid));
+  Expect(sheet.grid.SetCell(0, 0, std::string(256, 'x'), CellKind::kStart)
+             .has_value());
+  Expect(sheet.grid.SetCell(0, 1, "-1.5e3", CellKind::kNumber).has_value());
+  Expect(sheet.grid.SetCell(0, 2, "", CellKind::kStart).has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  // Only what was taken went.
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 1 && sets.at(0).cells.size() == 3);
+  Expect(sets.at(0).cells.at(1).kind == app::CellKind::kNumber);
+  Expect(sets.at(0).cells.at(2).bytes == 0);
+}
+
+void TestACellsTextsAreJoinedInTheOrderOfTheCells() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(2, 0, "cc", CellKind::kEnd).has_value());
+  Expect(sheet.grid.SetCell(0, 1, "b", CellKind::kStart).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "aaa", CellKind::kStart).has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 1);
+  const app::SetCells &set = sets.at(0);
+  Expect(set.window == 1 && set.node == kGrid);
+  Expect(set.texts == "aaabcc");
+  Expect(set.cells.size() == 3);
+  Expect(set.cells.at(0).row == 0 && set.cells.at(0).column == 0 &&
+         set.cells.at(0).bytes == 3);
+  Expect(set.cells.at(1).row == 0 && set.cells.at(1).column == 1 &&
+         set.cells.at(1).bytes == 1);
+  Expect(set.cells.at(2).row == 2 &&
+         set.cells.at(2).kind == app::CellKind::kEnd);
+}
+
+// jscpd:ignore-start (a test names what it sets up)
+void TestAGroupOfMoreThan256CellsGoesAsSeveralSetsInOneTransaction() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 1024).has_value());
+  for (std::uint32_t column = 0; column < 300; ++column) {
+    Expect(sheet.grid.SetCell(0, column, "x", CellKind::kStart).has_value());
+  }
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(0).cells.size() == 256 && sets.at(1).cells.size() == 44);
+}
+// jscpd:ignore-end
+
+// jscpd:ignore-start (a test names what it sets up)
+void TestASetEndsAt8192BytesOfText() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 100).has_value());
+  for (std::uint32_t column = 0; column < 40; ++column) {
+    Expect(
+        sheet.grid.SetCell(0, column, std::string(256, 'y'), CellKind::kStart)
+            .has_value());
+  }
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(0).cells.size() == 32 && sets.at(0).texts.size() == 8192);
+}
+// jscpd:ignore-end
+
+void TestAnEqualCellIsSentAgainAsTheAppSetIt() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "same", CellKind::kStart).has_value());
+  std::uint32_t turn = 0;
+  sheet.grid.OnSelected([&](Cell) {
+    ++turn;
+    Expect(sheet.grid.SetCell(0, 0, "same", CellKind::kStart).has_value());
+  });
+
+  Expect(sheet.harness.Run(
+             {Messages(app::CellsSet{1, kGrid}),
+              Messages(Event(1, app::GridEventKind::kSelected, 0, 0))}) == 1);
+
+  Expect(turn == 1);
+  Expect(SentOf<app::SetCells>(sheet.harness.Platform()).size() == 2);
+}
+
+void TestOneGroupIsOutstandingAndTheNextWaitsForTheAnswer() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "first", CellKind::kStart).has_value());
+  sheet.grid.OnSelected([&](Cell cell) {
+    Expect(sheet.grid.SetCell(cell.row, cell.column, "later", CellKind::kStart)
+               .has_value());
+  });
+
+  // The first group goes; a selection makes the app set another cell while it
+  // is unanswered, which waits; then the answer lets it go.
+  const int status = sheet.harness.Run(
+      {Messages(Event(1, app::GridEventKind::kSelected, 1, 1)),
+       Messages(Event(2, app::GridEventKind::kSelected, 2, 2)),
+       Messages(app::CellsSet{1, kGrid})});
+
+  Expect(status == 1);
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(0).texts == "first");
+  Expect(sets.at(1).cells.size() == 2 && sets.at(1).texts == "laterlater");
+}
+
+void TestARefusedGroupIsSentAgainAsTheAppLastSetItAndTheAppHearsNoMemory() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "kept", CellKind::kEnd).has_value());
+  std::vector<Error> refusals;
+  sheet.grid.OnRefused([&refusals](Error error) { refusals.push_back(error); });
+
+  Expect(sheet.harness.Run({Messages(app::CellsRefused{1, kGrid})}) == 1);
+
+  Expect(refusals == std::vector<Error>{Error::kNoMemory});
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(1).texts == "kept" &&
+         sets.at(1).cells.at(0).kind == app::CellKind::kEnd);
+}
+
+void TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "a", CellKind::kStart).has_value());
+  Expect(sheet.grid.SetCell(3, 3, "b", CellKind::kStart).has_value());
+
+  Expect(sheet.harness.Run(
+             {Messages(app::CellsSet{1, kGrid}),
+              Messages(Event(4, app::GridEventKind::kSelected, 5, 6)),
+              Messages(app::Session{2})}) == 1);
+
+  const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(1).cells.size() == 2 && sets.at(1).texts == "ab");
+  const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
+  Expect(selects.size() == 1);
+  Expect(selects.at(0).row == 5 && selects.at(0).column == 6 &&
+         selects.at(0).seen == 0);
+}
+
+void TestSelectSendsTheCellWithTheSerialLastHeard() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  bool called = false;
+  sheet.grid.OnSelected([&](Cell) {
+    called = true;
+    Expect(sheet.grid.Select(7, 8).has_value());
+  });
+
+  Expect(sheet.harness.Run(
+             {Messages(Event(3, app::GridEventKind::kSelected, 1, 2))}) == 1);
+
+  Expect(called);
+  const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
+  Expect(selects.size() == 1);
+  Expect(selects.at(0).window == 1 && selects.at(0).node == kGrid);
+  Expect(selects.at(0).row == 7 && selects.at(0).column == 8 &&
+         selects.at(0).seen == 3);
+  Expect(sheet.grid.Selected() == Cell{7, 8});
+}
+
+void TestSelectOutsideTheGridIsOutOfRange() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(5, 5).has_value());
+  Expect(Is(sheet.grid.Select(5, 0), Error::kOutOfRange));
+  Expect(Is(sheet.grid.Select(0, 5), Error::kOutOfRange));
+  Expect(sheet.grid.Select(4, 4).has_value());
+  Expect(sheet.grid.Selected() == Cell{4, 4});
+}
+
+void TestSelectedIsTheCellOfTheLatestEventGivenToTheApp() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  std::vector<Cell> selected_in_handlers;
+  sheet.grid.OnPending([&](Cell, const std::string &) {
+    selected_in_handlers.push_back(sheet.grid.Selected());
+  });
+
+  Expect(sheet.harness.Run({Messages(
+             Event(1, app::GridEventKind::kSelected, 2, 3),
+             Event(2, app::GridEventKind::kPending, 4, 5, "x"))}) == 1);
+
+  Expect(selected_in_handlers == std::vector<Cell>{Cell{4, 5}});
+  Expect(sheet.grid.Selected() == Cell{4, 5});
+}
+
+void TestEachHandlerIsGivenTheCellItsEventHappenedOn() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  std::string log;
+  const auto name = [](Cell cell) {
+    return std::to_string(cell.row) + "," + std::to_string(cell.column);
+  };
+  sheet.grid.OnSelected([&](Cell cell) { log += "sel " + name(cell) + ";"; });
+  sheet.grid.OnStartEdit([&](Cell cell, bool in_bar) {
+    log += "start " + name(cell) + (in_bar ? " bar;" : ";");
+  });
+  sheet.grid.OnPending([&](Cell cell, const std::string &text) {
+    log += "pending " + name(cell) + " " + text + ";";
+  });
+  sheet.grid.OnDropped([&](Cell cell) { log += "drop " + name(cell) + ";"; });
+  sheet.grid.OnOpened([&](Cell cell, bool in_bar) {
+    log += "open " + name(cell) + (in_bar ? " bar;" : ";");
+  });
+  sheet.grid.OnCommit([&](Cell cell, const GridCommit &commit) {
+    log += "commit " + name(cell) + " " + commit.text +
+           (commit.after_input ? " after;" : ";");
+  });
+  sheet.grid.OnCancel([&](Cell cell) { log += "cancel " + name(cell) + ";"; });
+  sheet.grid.OnClear([&](Cell cell) { log += "clear " + name(cell) + ";"; });
+
+  Expect(sheet.harness.Run({Messages(
+             Event(1, app::GridEventKind::kSelected, 1, 2),
+             Event(2, app::GridEventKind::kStartEdit, 1, 2, "", true),
+             Event(3, app::GridEventKind::kPending, 1, 2, "ab"),
+             Event(4, app::GridEventKind::kDropped, 1, 2),
+             Event(5, app::GridEventKind::kOpened, 1, 2, "", true),
+             Event(6, app::GridEventKind::kCommitted, 1, 2, "z", false, true),
+             Event(7, app::GridEventKind::kCancelled, 1, 2),
+             Event(8, app::GridEventKind::kCleared, 1, 2))}) == 1);
+
+  Expect(log ==
+         "sel 1,2;start 1,2 bar;pending 1,2 ab;drop 1,2;open 1,2 bar;"
+         "commit 1,2 z after;cancel 1,2;clear 1,2;");
+}
+
+void TestAnEventOutsideTheGridsSizeIsNotGivenToTheAppButCountsAsHad() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(3, 3).has_value());
+  int heard = 0;
+  sheet.grid.OnSelected([&](Cell) { ++heard; });
+  sheet.grid.OnCommit([&](Cell, const GridCommit &) { ++heard; });
+  sheet.grid.OnSelected([&](Cell) {
+    ++heard;
+    Expect(sheet.grid.Select(1, 1).has_value());
+  });
+
+  Expect(sheet.harness.Run(
+             {Messages(Event(9, app::GridEventKind::kCommitted, 5, 5, "lost"),
+                       Event(10, app::GridEventKind::kSelected, 0, 1))}) == 1);
+
+  Expect(heard == 1);
+  const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
+  Expect(selects.size() == 1 && selects.at(0).seen == 10);
+}
+
+void TestOpenEditNamesItsCellFieldTextAndTheSerialHeard() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetFormulaBar(sheet.bar).has_value());
+  sheet.grid.OnStartEdit([&](Cell cell, bool) {
+    Expect(sheet.grid.OpenEdit(cell.row, cell.column, sheet.edit, "=1+2")
+               .has_value());
+  });
+
+  Expect(sheet.harness.Run(
+             {Messages(Event(6, app::GridEventKind::kStartEdit, 2, 3))}) == 1);
+
+  const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
+  Expect(set.bar == static_cast<std::int32_t>(kBar));
+  const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
+  Expect(opens.size() == 1);
+  Expect(opens.at(0).node == kGrid && opens.at(0).row == 2 &&
+         opens.at(0).column == 3 && opens.at(0).field == kEditField &&
+         opens.at(0).text == "=1+2" && opens.at(0).seen == 6);
+}
+
+void TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  // 1,023 bytes, then a two byte character that would end at 1,025.
+  const std::string text = std::string(1023, 'a') + "\xc3\xa9" + "tail";
+  Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, text).has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
+  Expect(opens.size() == 1 && opens.at(0).text == std::string(1023, 'a'));
+}
+
+void TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(5, 5).has_value());
+  TextField stray;
+  Expect(Is(sheet.grid.OpenEdit(5, 0, sheet.edit, ""), Error::kOutOfRange));
+  Expect(Is(sheet.grid.OpenEdit(0, 5, sheet.edit, ""), Error::kOutOfRange));
+  Expect(Is(sheet.grid.OpenEdit(0, 0, stray, ""), Error::kOutOfRange));
+  Expect(Is(sheet.grid.SetFormulaBar(stray), Error::kOutOfRange));
+}
+
+void TestEndEditSendsEndEdit() {
+  Sheet sheet;
+  sheet.grid.EndEdit();
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto ends = SentOf<app::EndEdit>(sheet.harness.Platform());
+  Expect(ends.size() == 1 && ends.at(0).node == kGrid &&
+         ends.at(0).window == 1);
+}
+
+void TestSetEnabledIsInTheRecord() {
+  Sheet sheet;
+  Expect(sheet.grid.SetEnabled(false).has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  Expect(!LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid).enabled);
+}
+
+void TestASecondGridInAWindowIsRefusedWithLimitAndNotPlaced() {
+  Sheet sheet;
+
+  const auto second =
+      sheet.column.Add(std::make_unique<Grid>(sheet.harness.App()));
+
+  Expect(Is(second, Error::kLimit));
+  Expect(sheet.harness.Run() == 1);
+  Expect(SentOf<app::SetGrid>(sheet.harness.Platform()).size() == 1);
+}
+
+void TestAGridThatIsRemovedLetsAnotherBePlaced() {
+  Sheet sheet;
+  auto removed = sheet.column.Remove(sheet.grid);
+  Expect(removed != nullptr);
+  removed.reset();
+
+  const auto again =
+      sheet.column.Add(std::make_unique<Grid>(sheet.harness.App()));
+
+  Expect(again.has_value());
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+
+int main() {
+  TestAGridIsOneByOneWithItsDefaultLookAndRole();
+  TestTheSizeIsOneToAMillionRowsAndOneTo1024Columns();
+  TestASmallerSizeDropsTheCellsPastItAndMovesTheSelection();
+  TestSetCellRefusesWhatTheWorkerWouldReject();
+  TestACellsTextsAreJoinedInTheOrderOfTheCells();
+  TestAGroupOfMoreThan256CellsGoesAsSeveralSetsInOneTransaction();
+  TestASetEndsAt8192BytesOfText();
+  TestAnEqualCellIsSentAgainAsTheAppSetIt();
+  TestOneGroupIsOutstandingAndTheNextWaitsForTheAnswer();
+  TestARefusedGroupIsSentAgainAsTheAppLastSetItAndTheAppHearsNoMemory();
+  TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale();
+  TestSelectSendsTheCellWithTheSerialLastHeard();
+  TestSelectOutsideTheGridIsOutOfRange();
+  TestSelectedIsTheCellOfTheLatestEventGivenToTheApp();
+  TestEachHandlerIsGivenTheCellItsEventHappenedOn();
+  TestAnEventOutsideTheGridsSizeIsNotGivenToTheAppButCountsAsHad();
+  TestOpenEditNamesItsCellFieldTextAndTheSerialHeard();
+  TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary();
+  TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange();
+  TestEndEditSendsEndEdit();
+  TestSetEnabledIsInTheRecord();
+  TestASecondGridInAWindowIsRefusedWithLimitAndNotPlaced();
+  TestAGridThatIsRemovedLetsAnotherBePlaced();
+  return check_status();
+}

@@ -57,6 +57,16 @@ to the state the user left it in. `SetOn` carries the number of the latest
 flip the app has heard of, so the worker never undoes a flip the app has not
 handled yet.
 
+## A grid shows texts, and the app owns the sheet
+
+A `Grid` holds only the shown text of each cell the app has set: what a sheet
+means by those texts stays in the app. Like a text area's edits, a grid's
+selection, edit start and typing happen in the scene worker, which numbers
+each event and keeps them until the app reads them, so no key typed while the
+app was busy is lost. The app's own `Select` and `OpenEdit` carry the number
+of the latest event it has heard of, so the worker ignores a call that the
+user's later keys have overtaken.
+
 ## A text area's text lives in the worker
 
 A text area is the one widget whose text the app does not hold. The worker

@@ -79,6 +79,8 @@ class CoreAccess {
   [[nodiscard]] static const WindowModel *WindowOf(const Widget &widget);
   /// The id of the widget's node in its window.
   [[nodiscard]] static std::uint32_t NodeId(const Widget &widget);
+  /// The widget's node state.
+  [[nodiscard]] static NodeState &StateOf(const Widget &widget);
 };
 
 }  // namespace solibre::toolkit::detail

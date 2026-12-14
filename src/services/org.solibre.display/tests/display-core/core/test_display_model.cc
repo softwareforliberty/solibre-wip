@@ -9,6 +9,7 @@
 // frames, a window closed, gone or left without a worker, input, the variant,
 // the syncs and the watchdog.
 #include "core/display_model.h"
+#include "core/document_format.h"
 #include "core/focus_rules.h"
 #include "core/found_apps.h"
 #include "core/frame_stats.h"
@@ -60,6 +61,7 @@ using solibre::display::Connection;
 using solibre::display::CoreMessage;
 using solibre::display::CoreOutput;
 using solibre::display::DisplayModel;
+using solibre::display::DocumentFormat;
 using solibre::display::DrawImage;
 using solibre::display::FoundApp;
 using solibre::display::FoundApps;
@@ -601,7 +603,9 @@ FoundApps Found(std::size_t count,
     app.folder = "a" + std::to_string(index) + ".app";
     app.path = "/applications/" + app.folder;
     app.root = BundleRoot::kMachine;
-    app.opens_text = opener == index;
+    if (opener == index) {
+      static_cast<void>(app.opens.Add(DocumentFormat::kText));
+    }
     if (holder == index) {
       // The one app of the edition that holds the theme right.
       app.root = BundleRoot::kEdition;

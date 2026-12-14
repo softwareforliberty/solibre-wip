@@ -6,9 +6,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -18,6 +20,23 @@
 #include "rows.h"
 
 namespace solibre::toolkit::detail {
+
+/// What a grid's app set for each of the grid's events, each given the cell
+/// it happened on (spreadsheet R34).
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct GridHandlers {
+  std::function<void(Cell)> selected;
+  std::function<void(Cell, bool)> start_edit;
+  std::function<void(Cell, const std::string &)> pending;
+  std::function<void(Cell)> dropped;
+  std::function<void(Cell, bool)> opened;
+  std::function<void(Cell, const GridCommit &)> commit;
+  std::function<void(Cell)> cancel;
+  std::function<void(Cell)> clear;
+  std::function<void(Error)> refused;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 class WidgetNode final : public NodeEvents {
  public:
@@ -80,6 +99,13 @@ class WidgetNode final : public NodeEvents {
   void AreaEdited(const AppliedEdit &edit) override;
   /// Runs the area refusal handler.
   void AreaRefused(AreaRefusal reason) override;
+  /// Sets what runs for each of a grid's events and for a refusal of its
+  /// cells.
+  void SetGridHandlers(std::shared_ptr<GridHandlers> handlers);
+  /// Runs the grid event handler.
+  void GridEvent(const display::protocol::app::GridEvent &event) override;
+  /// Runs the grid answer handler.
+  void GridAnswer(bool refused) override;
 
  private:
   NodeState state_;
@@ -92,6 +118,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(bool)> on_focus_changed_;
   std::function<void(const AppliedEdit &)> on_area_edited_;
   std::function<void(AreaRefusal)> on_area_refused_;
+  std::shared_ptr<GridHandlers> grid_handlers_;
 };
 
 }  // namespace solibre::toolkit::detail

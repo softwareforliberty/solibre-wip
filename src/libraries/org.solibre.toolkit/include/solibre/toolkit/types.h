@@ -416,6 +416,39 @@ enum class Variant : std::uint8_t {
   kDark,
 };
 
+/// How a cell's shown text is placed.
+enum class CellKind : std::uint8_t {
+  /// Aligned at the start of the cell.
+  kStart,
+  /// Aligned at the end of the cell.
+  kEnd,
+  /// A number: at the end, and rounded to fit the cell.
+  kNumber,
+};
+
+/// What a commit of an edit says.
+struct GridCommit {
+  /// The committed text.
+  std::string text;
+  /// Whether the committed text follows the cell's input, which an edit
+  /// started by F2, a press of count 2 or the formula bar means: the app
+  /// composes the new input from its own, then `text`.
+  bool after_input = false;
+};
+
+/// A cell of a grid, counted from 0 (spreadsheet R33).
+struct Cell {
+  /// The row.
+  std::uint32_t row = 0;
+  /// The column.
+  std::uint32_t column = 0;
+
+  /// Whether both are equal.
+  bool operator==(const Cell &other) const = default;
+  /// Row first, then column.
+  auto operator<=>(const Cell &other) const = default;
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 }  // namespace solibre::toolkit

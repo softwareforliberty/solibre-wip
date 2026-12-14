@@ -32,7 +32,7 @@ range an edit changed.
 ## Why the core opens documents
 
 A worker opens no path. Files asks the core to open a document, and the core
-gives the path to an app whose manifest says it opens text, starting it when
+gives the path to an app whose manifest says it opens the path's format (`csv` for a `.csv` path, `text` for any other), starting it when
 it is not running, so Files never needs to know which app edits text, and the
 app opens the file itself in its own sandbox.
 

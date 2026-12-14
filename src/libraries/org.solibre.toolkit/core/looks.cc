@@ -117,6 +117,13 @@ Properties TextAreaLook() {
   return properties;
 }
 
+Properties GridLook() {
+  Properties properties = WithRole("grid");
+  properties.rows = 1;
+  properties.columns = 1;
+  return properties;
+}
+
 Properties ScrollLook() { return WithRole(kGroup); }
 
 Properties ListLook() { return WithRole("list"); }

@@ -17,6 +17,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/limits.h"
@@ -195,6 +196,22 @@ void ToolkitCore::OnSession(const app::Session &session) {
   [[maybe_unused]] const bool sent = SendAll(answer);
 }
 
+void ToolkitCore::AnswerRefusedGrids(WindowModel &model) {
+  // A grid whose cells could not be built into a group tells its app, after
+  // this flush and in the loop's next turn (spreadsheet R49).
+  const std::uint32_t window = model.Id();
+  for (const std::uint32_t node : model.TakeRefusedGrids()) {
+    Post([this, window, node] {
+      const auto found = windows_.find(window);
+      const NodeState *state =
+          found == windows_.end() ? nullptr : found->second->Find(node);
+      if (state != nullptr && state->Events() != nullptr) {
+        state->Events()->GridAnswer(true);
+      }
+    });
+  }
+}
+
 void ToolkitCore::CheckTextKept(WindowModel &model) {
   if (model.TakeTextLost()) {
     // A text area's copy could not be sealed again: the worker would show it
@@ -284,6 +301,7 @@ void ToolkitCore::Flush() {
     if (!closing_.contains(id)) {
       std::ranges::move(model->Flush(), std::back_inserter(transaction));
       CheckTextKept(*model);
+      AnswerRefusedGrids(*model);
     }
   }
   std::ranges::move(app_->FlushMenus(), std::back_inserter(transaction));

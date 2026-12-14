@@ -1,5 +1,6 @@
 // Covers: toolkit-demo R10, R27, R56
 // Covers: text-editor R4, R15
+// Covers: spreadsheet R13, R34, R35
 //
 // The scene's rules and limits as predicates, each at and past its bound.
 #include "scene/rules.h"
@@ -183,6 +184,63 @@ void TestAWindowHoldsFourTextAreas() {
   Expect(Fails(counts.CheckTextArea(), Rule::kTooManyTextAreas));
 }
 
+// A grid is a control, so it is held as a field is.
+void TestAGridsParentRulesAreAFields() {
+  for (const Kind parent :
+       {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList, Kind::kText,
+        Kind::kField, Kind::kGrid, Kind::kSurface, Kind::kRegion}) {
+    for (const std::size_t held : {std::size_t{0}, std::size_t{1}}) {
+      const auto grid = scene::CheckChild(parent, Kind::kGrid, held);
+      const auto field = scene::CheckChild(parent, Kind::kField, held);
+      Expect(grid.has_value() == field.has_value());
+      Expect(grid.has_value() || grid.error() == field.error());
+    }
+  }
+  Expect(Fails(scene::CheckChild(Kind::kButton, Kind::kGrid, 0),
+               Rule::kControlUnderButton));
+  Expect(Fails(scene::CheckChild(Kind::kGrid, Kind::kText, 0),
+               Rule::kParentHoldsNothing));
+  Expect(Passes(scene::CheckChild(Kind::kBox, Kind::kGrid, 3)));
+}
+
+void TestAWindowHoldsOneGrid() {
+  scene::WindowCounts counts;
+  Expect(Passes(counts.CheckGrid()));
+  counts.grids = 1;
+  Expect(Fails(counts.CheckGrid(), Rule::kTooManyGrids));
+  Expect(scene::kMaxGrids == 1);
+}
+
+// A grid's `bar`, and the `field` of an `open-edit`, name a field.
+void TestAGridsBarAndEditFieldAreFieldNodes() {
+  Expect(scene::IsGridField(Kind::kField));
+  for (const Kind kind : {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList,
+                          Kind::kText, Kind::kTextArea, Kind::kSwitch,
+                          Kind::kGrid, Kind::kSurface, Kind::kRegion}) {
+    Expect(!scene::IsGridField(kind));
+  }
+}
+
+// A grid message's `node` is a grid.
+void TestAGridMessagesNodeIsAGrid() {
+  Expect(scene::IsGridNode(Kind::kGrid));
+  for (const Kind kind : {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList,
+                          Kind::kText, Kind::kField, Kind::kTextArea,
+                          Kind::kSwitch, Kind::kSurface, Kind::kRegion}) {
+    Expect(!scene::IsGridNode(kind));
+  }
+}
+
+void TestTheLimitsOfAGridAreTheSpecs() {
+  Expect(scene::kMaxGridRows == 1000000);
+  Expect(scene::kMaxGridColumns == 1024);
+  Expect(scene::kMaxCellTextBytes == 256);
+  Expect(scene::kMaxCellsPerSet == 256);
+  Expect(scene::kMaxCellSetTextBytes == 8192);
+  Expect(scene::kMaxGridEditBytes == 1024);
+  Expect(scene::kMaxKeptGridEvents == 4096);
+}
+
 void TestTheLimitsOfTextAreasAndOpensAreTheSpecs() {
   Expect(scene::kMaxTextAreas == 4);
   Expect(scene::kMaxPendingAreaEdits == 256);
@@ -210,13 +268,14 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
   Expect(Fails(counts.CheckNode(), Rule::kTooManyNodes));
 }
 
-// Covers: desktop R68, system-settings R11, R14: the four roles the desktop
-// adds to toolkit-demo's nine, text-editor's `text-area` and the `switch`.
-void TestTheAccessibilityRolesAreTheSpecsFifteen() {
+// Covers: desktop R68, system-settings R11, R14, spreadsheet R35: the four
+// roles the desktop adds to toolkit-demo's nine, text-editor's `text-area`,
+// the `switch` and the `grid`.
+void TestTheAccessibilityRolesAreTheSpecsSixteen() {
   for (const char *role :
        {"window", "group", "button", "text-field", "label", "list", "list-item",
         "image", "progress", "menu-bar", "menu", "menu-item", "toolbar",
-        "text-area", "switch"}) {
+        "text-area", "switch", "grid"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
   for (const char *role : {"", "Window", "text", "checkbox", "button ",
@@ -252,6 +311,11 @@ void TestEveryRuleHasAProblemText() {
 
 int main() {
   TestTheCountsPassBelowTheirLimitAndFailAt();
+  TestAGridsParentRulesAreAFields();
+  TestAWindowHoldsOneGrid();
+  TestAGridsBarAndEditFieldAreFieldNodes();
+  TestAGridMessagesNodeIsAGrid();
+  TestTheLimitsOfAGridAreTheSpecs();
   TestAWindowsDevicePixelsAreLimitedAcrossAndInAll();
   TestAWindowsMinimumIs64UpToItsSize();
   TestADesktopWindowIsAtLeastOneUnitAndANormalOneItsMinimum();
@@ -267,7 +331,7 @@ int main() {
   TestAWindowHoldsFourTextAreas();
   TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsFifteen();
+  TestTheAccessibilityRolesAreTheSpecsSixteen();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryRuleHasAProblemText();
   return check_status();

@@ -10,6 +10,7 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/desktop.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>

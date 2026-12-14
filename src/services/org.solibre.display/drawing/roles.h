@@ -94,6 +94,14 @@ enum class ColourRole : std::size_t {
   kSwitchTrackOnDisabled,
   kSwitchKnob,
   kSwitchKnobDisabled,
+  // The grid's Theme additions (spreadsheet R35).
+  kGridFill,
+  kGridFillDisabled,
+  kGridLine,
+  kGridHeaderFill,
+  kGridHeaderText,
+  kGridHeaderSelected,
+  kGridSelection,
 };
 
 enum class RadiusRole : std::size_t {
@@ -127,7 +135,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 76> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 83> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -203,7 +211,14 @@ inline constexpr std::array<std::string_view, 76> kColourRoleNames = {
     "switch.track.disabled",
     "switch.track.on.disabled",
     "switch.knob",
-    "switch.knob.disabled"};
+    "switch.knob.disabled",
+    "grid.fill",
+    "grid.fill.disabled",
+    "grid.line",
+    "grid.header.fill",
+    "grid.header.text",
+    "grid.header.selected",
+    "grid.selection"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {

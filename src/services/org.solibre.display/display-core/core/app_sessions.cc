@@ -13,6 +13,7 @@
 #include "apps_record.h"
 #include "desktop_feed.h"
 #include "desktop_restarts.h"
+#include "document_format.h"
 #include "focus_rules.h"
 #include "found_apps.h"
 #include "input_events.h"
@@ -112,9 +113,10 @@ AppSessions::Problem AppSessions::Activate(std::size_t app, Millis now) {
   return std::nullopt;
 }
 
-// text-editor R14: an `open` for the first app that opens text.
+// text-editor R14, spreadsheet R31: an `open` for the first app that opens the
+// path's format.
 void AppSessions::OpenDocument(const std::string &path, Millis now) {
-  const std::optional<std::size_t> opener = model_.Opener();
+  const std::optional<std::size_t> opener = model_.Opener(FormatOf(path));
   if (!opener) {
     output_->Print(NoAppOpensMessage(path));
     return;

@@ -1,12 +1,15 @@
-// Covers: desktop R9, R13, R14, R17, R19, R20, R21, text-editor R14
+// Covers: desktop R9, R13, R14, R17, R19, R20, R21, text-editor R14,
+// Covers: spreadsheet R31
 //
 // What the core keeps of each found app: its one run state, its pid from the
 // helper's reply, each `Activate` case, quitting, the snapshot, and the apps
 // record's lines.
 #include "core/app_model.h"
+#include "core/document_format.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <utility>
@@ -27,6 +30,8 @@ using solibre::display::Activation;
 using solibre::display::AppFacts;
 using solibre::display::AppModel;
 using solibre::display::AppsRecordText;
+using solibre::display::DocumentFormat;
+using solibre::display::DocumentFormats;
 using solibre::display::FoundApp;
 using solibre::display::FoundApps;
 using solibre::display::QuitAction;
@@ -219,26 +224,61 @@ void TestTheRecordHasNoLineForAPendingStartOrAStoppedApp() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+// The formats an app opens.
+DocumentFormats Opens(std::initializer_list<DocumentFormat> formats) {
+  DocumentFormats opens;
+  for (const DocumentFormat format : formats) {
+    static_cast<void>(opens.Add(format));
+  }
+  return opens;
+}
+
+// jscpd:ignore-start (a test names what it sets up)
 void TestTheOpenerIsTheFirstAppInDockOrderThatOpensText() {
   std::vector<FoundApp> apps(3);
   apps[0].id = "org.a.one";
   apps[1].id = "org.a.two";
-  apps[1].opens_text = true;
+  apps[1].opens = Opens({DocumentFormat::kText});
   apps[2].id = "org.a.three";
-  apps[2].opens_text = true;
+  apps[2].opens = Opens({DocumentFormat::kText});
   const AppModel model{FoundApps(std::move(apps))};
-  Expect(model.Opener() == std::optional<std::size_t>(1));
+  Expect(model.Opener(DocumentFormat::kText) == std::optional<std::size_t>(1));
+}
+// jscpd:ignore-end
+
+void TestThereIsNoOpenerWhenNoAppOpensTheFormat() {
+  const AppModel model(Three());
+  Expect(!model.Opener(DocumentFormat::kText).has_value());
+  Expect(!model.Opener(DocumentFormat::kCsv).has_value());
+  Expect(!AppModel(FoundApps{}).Opener(DocumentFormat::kText).has_value());
 }
 
-void TestThereIsNoOpenerWhenNoAppOpensText() {
-  const AppModel model(Three());
-  Expect(!model.Opener().has_value());
-  Expect(!AppModel(FoundApps{}).Opener().has_value());
+void TestTheCsvOpenerIsTheFirstAppThatOpensCsvWhateverElseItOpens() {
+  std::vector<FoundApp> apps(3);
+  apps[0].opens = Opens({DocumentFormat::kText});
+  apps[1].opens = Opens({DocumentFormat::kText, DocumentFormat::kCsv});
+  apps[2].opens = Opens({DocumentFormat::kCsv});
+  const AppModel model{FoundApps(std::move(apps))};
+  Expect(model.Opener(DocumentFormat::kCsv) == std::optional<std::size_t>(1));
+  Expect(model.Opener(DocumentFormat::kText) == std::optional<std::size_t>(0));
 }
+
+// An app that opens only csv is no text opener.
+// jscpd:ignore-start (a test names what it sets up)
+void TestAnAppThatOpensOnlyCsvIsNoTextOpener() {
+  std::vector<FoundApp> apps(2);
+  apps[0].opens = Opens({DocumentFormat::kCsv});
+  apps[1].opens = Opens({DocumentFormat::kText});
+  const AppModel model{FoundApps(std::move(apps))};
+  Expect(model.Opener(DocumentFormat::kText) == std::optional<std::size_t>(1));
+}
+// jscpd:ignore-end
 
 int main() {
   TestTheOpenerIsTheFirstAppInDockOrderThatOpensText();
-  TestThereIsNoOpenerWhenNoAppOpensText();
+  TestThereIsNoOpenerWhenNoAppOpensTheFormat();
+  TestTheCsvOpenerIsTheFirstAppThatOpensCsvWhateverElseItOpens();
+  TestAnAppThatOpensOnlyCsvIsNoTextOpener();
   TestAStoppedAppIsStartedUnlessTheCoreIsAtItsLimit();
   TestAnAppWithItsStartPendingIsLeftAlone();
   TestAnAppRunningWithNoWindowShownYetIsLeftAlone();

@@ -36,8 +36,9 @@ using solibre::testing::Expect;
 
 FoundApps Two() {
   std::vector<FoundApp> apps(2);
-  apps[0] = {"org.a.one", "One", "one", "icon", {}, "one.app", "/p/one.app"};
-  apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app"};
+  apps[0] = {"org.a.one", "One",     "one",        "icon",
+             {},          "one.app", "/p/one.app", {}};
+  apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app", {}};
   return FoundApps(std::move(apps));
 }
 

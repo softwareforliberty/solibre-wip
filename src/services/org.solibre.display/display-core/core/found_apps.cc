@@ -67,7 +67,7 @@ std::optional<FoundApp> Read(const BundleEntry &entry, const std::string &root,
                   entry.root,
                   entry.name,
                   path,
-                  parsed->opens_text,
+                  parsed->opens,
                   parsed->theme_right && entry.root == BundleRoot::kEdition};
 }
 

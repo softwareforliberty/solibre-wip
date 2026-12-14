@@ -17,6 +17,8 @@
 
 #include "area_copy.h"
 #include "events.h"
+#include "grid_copy.h"
+#include "ports.h"
 #include "protocol/app.h"
 // jscpd:ignore-end
 #include "scene/rules.h"
@@ -150,13 +152,25 @@ std::size_t TextBytesOf(scene::Kind kind, const Properties &properties) {
 
 NodeState::NodeState(scene::Kind kind, Properties properties,
                      NodeEvents *events)
-    : kind_(kind),
-      props_(std::move(properties)),
-      events_(events),
+    : events_(events),
       area_(kind == scene::Kind::kTextArea ? std::make_unique<AreaCopy>()
-                                           : nullptr) {}
+                                           : nullptr),
+      grid_(kind == scene::Kind::kGrid ? std::make_unique<GridCopy>()
+                                       : nullptr),
+      props_(std::move(properties)),
+      kind_(kind) {}
 
 NodeState::~NodeState() {
+  if (bar_ != nullptr) {
+    bar_->bar_of_ = nullptr;
+  }
+  if (bar_of_ != nullptr) {
+    // The grid's record no longer names a field that is gone.
+    bar_of_->bar_ = nullptr;
+    if (bar_of_->window_ != nullptr) {
+      bar_of_->window_->RecordChanged(*bar_of_);
+    }
+  }
   if (parent_ != nullptr) {
     parent_->Release(*this);
   }
@@ -327,6 +341,52 @@ void NodeState::Flip(bool on, std::uint32_t serial) {
 void NodeState::AreaSetQueued() {
   if (window_ != nullptr) {
     window_->AreaQueued(*this);
+  }
+}
+
+void NodeState::GridQueued() {
+  if (window_ != nullptr && !grid_queued_) {
+    grid_queued_ = true;
+    window_->AreaQueued(*this);
+  }
+}
+
+void NodeState::QueueGridCall(Message call) {
+  grid_calls_.push_back(std::move(call));
+  if (window_ != nullptr) {
+    grid_queued_ = true;
+    window_->AreaQueued(*this);
+  }
+}
+
+void NodeState::QueueSelect(Cell cell) {
+  QueueGridCall(display::protocol::app::SelectCell{0, 0, cell.row, cell.column,
+                                                   heard_.serial});
+}
+
+void NodeState::QueueOpenEdit(Cell cell, const NodeState &field,
+                              std::string text) {
+  QueueGridCall(display::protocol::app::OpenEdit{
+      0, 0, cell.row, cell.column, field.Id(), std::move(text), heard_.serial});
+}
+
+void NodeState::QueueEndEdit() {
+  QueueGridCall(display::protocol::app::EndEdit{0, 0});
+}
+
+void NodeState::SetBar(NodeState *bar) {
+  if (bar_ != nullptr) {
+    bar_->bar_of_ = nullptr;
+  }
+  if (bar != nullptr && bar->bar_of_ != nullptr) {
+    bar->bar_of_->bar_ = nullptr;
+  }
+  bar_ = bar;
+  if (bar != nullptr) {
+    bar->bar_of_ = this;
+  }
+  if (window_ != nullptr) {
+    window_->RecordChanged(*this);
   }
 }
 

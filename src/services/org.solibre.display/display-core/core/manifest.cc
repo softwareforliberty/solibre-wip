@@ -12,6 +12,7 @@
 #include <string_view>
 #include <variant>
 
+#include "document_format.h"
 #include "scene/menus.h"
 
 namespace solibre::display {
@@ -55,7 +56,30 @@ bool IsFileName(std::string_view name) {
          name != ".." && name.find('/') == std::string_view::npos;
 }
 
-bool IsText(std::string_view value) { return value == "text"; }
+// The formats an `opens` lists: one or more of `text` and `csv` separated by
+// single spaces, none twice (spreadsheet R31), or none when it isn't such a
+// list.
+std::optional<DocumentFormats> OpensOf(std::string_view value) {
+  DocumentFormats formats;
+  while (true) {
+    const std::size_t space = value.find(' ');
+    const std::string_view word = value.substr(0, space);
+    if (word != "text" && word != "csv") {
+      return std::nullopt;
+    }
+    const DocumentFormat format =
+        word == "text" ? DocumentFormat::kText : DocumentFormat::kCsv;
+    if (!formats.Add(format)) {
+      return std::nullopt;
+    }
+    if (space == std::string_view::npos) {
+      return formats;
+    }
+    value.remove_prefix(space + 1);
+  }
+}
+
+bool IsOpens(std::string_view value) { return OpensOf(value).has_value(); }
 
 bool IsTheme(std::string_view value) { return value == "theme"; }
 
@@ -130,15 +154,18 @@ std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   if (!Optional(icon, IsFileName)) {
     return Problem("invalid icon");
   }
-  if (!Optional(opens, IsText)) {
+  if (!Optional(opens, IsOpens)) {
     return Problem("invalid opens");
   }
+  const DocumentFormats formats =
+      opens.present ? OpensOf(*opens.text).value_or(DocumentFormats{})
+                    : DocumentFormats{};
   if (!Optional(rights, IsTheme)) {
     return Problem("invalid rights");
   }
-  return Manifest{*id.text,      *name.text,
-                  *entry.text,   icon.present ? *icon.text : std::string(),
-                  opens.present, rights.present};
+  return Manifest{*id.text,    *name.text,
+                  *entry.text, icon.present ? *icon.text : std::string(),
+                  formats,     rights.present};
 }
 
 }  // namespace

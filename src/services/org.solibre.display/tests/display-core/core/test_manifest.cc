@@ -1,6 +1,7 @@
-// Covers: desktop R5, text-editor R13, system-settings R7
+// Covers: desktop R5, text-editor R13, system-settings R7, spreadsheet R31
 //
 // An app's manifest: each property's rule and each problem's words.
+#include "core/document_format.h"
 #include "core/manifest.h"
 
 #include <cstddef>
@@ -16,6 +17,8 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::DocumentFormat;
+using solibre::display::DocumentFormats;
 using solibre::display::IsBundleId;
 using solibre::display::ParseManifest;
 using solibre::testing::Expect;
@@ -84,14 +87,35 @@ void TestTheIconIsOptional() {
   Expect(manifest.has_value() && manifest->icon.empty());
 }
 
-void TestOpensIsOptionalAndTextIsTheOneValue() {
+// The set `opens` lists, or the problem.
+DocumentFormats OpensOf(const std::string &value) {
+  Properties properties = With("", "");
+  properties.emplace_back("opens", value);
+  const auto manifest = ParseManifest(Node(properties));
+  Expect(manifest.has_value());
+  return manifest ? manifest->opens : DocumentFormats{};
+}
+
+void TestOpensIsOptionalAndHoldsNoFormatWhenAbsent() {
   const auto none = ParseManifest(Node(With("", "")));
-  Expect(none.has_value() && !none->opens_text);
-  Properties text = With("", "");
-  text.emplace_back("opens", "text");
-  const auto opens = ParseManifest(Node(text));
-  Expect(opens.has_value() && opens->opens_text);
-  for (const std::string bad : {"", "Text", "image", "text "}) {
+  Expect(none.has_value() && none->opens.Empty());
+}
+
+void TestOpensListsOneOrMoreOfTextAndCsv() {
+  const DocumentFormats text = OpensOf("text");
+  Expect(text.Has(DocumentFormat::kText) && !text.Has(DocumentFormat::kCsv));
+  const DocumentFormats csv = OpensOf("csv");
+  Expect(!csv.Has(DocumentFormat::kText) && csv.Has(DocumentFormat::kCsv));
+  const DocumentFormats both = OpensOf("text csv");
+  Expect(both.Has(DocumentFormat::kText) && both.Has(DocumentFormat::kCsv));
+  Expect(OpensOf("csv text") == both);
+}
+
+void TestAnOpensThatIsNotAListOfTextAndCsvIsInvalid() {
+  for (const std::string bad :
+       {"", "Text", "image", "text ", " text", "text  csv", "text,csv",
+        "text csv ", "csv\ttext", "text text", "csv csv", "text csv text",
+        "textcsv", "csv image", "CSV"}) {
     Properties other = With("", "");
     other.emplace_back("opens", bad);
     Expect(Problem(Node(other)) == "invalid opens");
@@ -187,7 +211,9 @@ void TestAManifestIsAtMost4KiB() {
 int main() {
   TestAManifestHoldsOneAppNodeWithItsProperties();
   TestTheIconIsOptional();
-  TestOpensIsOptionalAndTextIsTheOneValue();
+  TestOpensIsOptionalAndHoldsNoFormatWhenAbsent();
+  TestOpensListsOneOrMoreOfTextAndCsv();
+  TestAnOpensThatIsNotAListOfTextAndCsvIsInvalid();
   TestRightsIsOptionalAndThemeIsTheOneValue();
   TestEachRequiredPropertyIsNamedWhenMissing();
   TestTheIdIsABundleId();

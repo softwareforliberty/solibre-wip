@@ -1417,6 +1417,8 @@ void TestEveryRuleMapsToItsOwnError() {
          Error::kShortcutInvalid);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kShortcutRepeated) ==
          Error::kShortcutRepeated);
+  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kTooManyGrids) ==
+         Error::kLimit);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kWindowTooSmall) ==
          Error::kWindowTooSmall);
 }
@@ -1692,6 +1694,51 @@ void TestAScrollToARowTheListNoLongerHasSendsNone() {
   Expect(focus.list->Edit([](Properties &p) { p.rows = 5; }).has_value());
   const auto out = focus.window.Send();
   Expect(out.size() == 1 && Is<app::SetList>(out.at(0)));
+void TestAWindowHoldsOneGridAndASecondIsRefusedWithLimit() {
+  Window window;
+  const Node first = Add(window.model.Root(), Kind::kGrid);
+  Node second = MakeNode(Kind::kGrid);
+
+  const auto result = window.model.Root().Adopt(*second);
+
+  Expect(Refused(result, Error::kLimit));
+  Expect(second->Window() == nullptr);
+  Expect(window.model.Root().Children().size() == 1);
+}
+
+void TestASecondGridInOneSubtreeIsRefusedWhole() {
+  Window window;
+  Node outer = MakeNode(Kind::kBox);
+  const Node one = Add(*outer, Kind::kGrid);
+  const Node two = Add(*outer, Kind::kGrid);
+
+  const auto result = window.model.Root().Adopt(*outer);
+
+  Expect(Refused(result, Error::kLimit));
+  Expect(outer->Window() == nullptr);
+}
+
+void TestAGridThatLeavesLetsAnotherJoin() {
+  Window window;
+  {
+    const Node first = Add(window.model.Root(), Kind::kGrid);
+    Node refused = MakeNode(Kind::kGrid);
+    Expect(Refused(window.model.Root().Adopt(*refused), Error::kLimit));
+  }
+  // `first` went out of its window with its node: a new grid is the one.
+  Node again = MakeNode(Kind::kGrid);
+  Expect(window.model.Root().Adopt(*again).has_value());
+}
+
+void TestAGridMayReplaceTheGridItHolds() {
+  Window window;
+  const Node old_grid = Add(window.model.Root(), Kind::kGrid);
+  const Node next = MakeNode(Kind::kGrid);
+
+  Expect(
+      window.model.Root().CheckReplacement(old_grid.get(), *next).has_value());
+  Expect(Refused(window.model.Root().CheckReplacement(nullptr, *next),
+                 Error::kLimit));
 }
 
 }  // namespace
@@ -1782,6 +1829,10 @@ int main() {
   TestTheLatestTitleIsInTheCreationAndInAReplay();
   TestATitleThatBreaksARuleIsRefusedAndChangesNothing();
   TestEveryRuleMapsToItsOwnError();
+  TestAWindowHoldsOneGridAndASecondIsRefusedWithLimit();
+  TestASecondGridInOneSubtreeIsRefusedWhole();
+  TestAGridThatLeavesLetsAnotherJoin();
+  TestAGridMayReplaceTheGridItHolds();
   TestTheRootIsTheWindowsNodeWithTheWindowRole();
   TestResizingRecordsTheLatestSize();
   TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial();

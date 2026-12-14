@@ -226,6 +226,20 @@ class FakeNodeEvents final : public detail::NodeEvents {
   void AreaRefused(AreaRefusal reason) override {
     area_refusals.push_back(reason);
   }
+  void GridEvent(const app::GridEvent &event) override {
+    grid_events.push_back(event);
+    if (during_grid_event) {
+      during_grid_event();
+    }
+  }
+  void GridAnswer(bool refused) override { grid_answers.push_back(refused); }
+
+  /// The events of a grid in the order they came, and whether each answer to
+  /// its cells was a refusal.
+  std::vector<app::GridEvent> grid_events;
+  std::vector<bool> grid_answers;
+  /// What the handler of a grid's event does besides hearing it.
+  std::function<void()> during_grid_event;
 
   /// The edits of a text area, as applied, and the sets refused.
   std::vector<detail::AppliedEdit> area_edits;

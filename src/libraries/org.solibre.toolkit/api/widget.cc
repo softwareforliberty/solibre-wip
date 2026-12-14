@@ -26,6 +26,10 @@ std::uint32_t detail::CoreAccess::NodeId(const Widget &widget) {
   return widget.node_->State().Id();
 }
 
+detail::NodeState &detail::CoreAccess::StateOf(const Widget &widget) {
+  return widget.node_->State();
+}
+
 Widget::Widget(std::unique_ptr<detail::WidgetNode> node)
     : node_(std::move(node)) {}
 

@@ -43,7 +43,10 @@ using Message = std::variant<
     display::protocol::app::SetTextArea, display::protocol::app::SetAreaTextOut,
     display::protocol::app::OpenDocument, display::protocol::app::SetSwitch,
     display::protocol::app::SetVariant, display::protocol::app::FocusField,
-    display::protocol::app::ClearFocus, display::protocol::app::ScrollToRow>;
+    display::protocol::app::ClearFocus, display::protocol::app::ScrollToRow,
+    display::protocol::app::SetGrid, display::protocol::app::SetCells,
+    display::protocol::app::SelectCell, display::protocol::app::OpenEdit,
+    display::protocol::app::EndEdit>;
 
 /// A point of the steady clock.
 using TimePoint = std::chrono::steady_clock::time_point;

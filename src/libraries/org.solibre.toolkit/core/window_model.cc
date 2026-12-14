@@ -7,7 +7,10 @@
 #include <cstdint>
 #include <expected>
 #include <iterator>
+#include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -16,6 +19,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "grid_copy.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -42,6 +46,20 @@ Properties RootProperties() {
   return properties;
 }
 
+// The kind of node of an input control, or of a box for any other.
+app::NodeKind InputNodeKindOf(scene::Kind kind) {
+  switch (kind) {
+    case scene::Kind::kTextArea:
+      return app::NodeKind::kTextArea;
+    case scene::Kind::kSwitch:
+      return app::NodeKind::kSwitch;
+    case scene::Kind::kGrid:
+      return app::NodeKind::kGrid;
+    default:  // A box.
+      return app::NodeKind::kBox;
+  }
+}
+
 app::NodeKind NodeKindOf(scene::Kind kind) {
   switch (kind) {
     case scene::Kind::kButton:
@@ -54,16 +72,12 @@ app::NodeKind NodeKindOf(scene::Kind kind) {
       return app::NodeKind::kText;
     case scene::Kind::kField:
       return app::NodeKind::kField;
-    case scene::Kind::kTextArea:
-      return app::NodeKind::kTextArea;
-    case scene::Kind::kSwitch:
-      return app::NodeKind::kSwitch;
     case scene::Kind::kSurface:
       return app::NodeKind::kSurface;
     case scene::Kind::kRegion:
       return app::NodeKind::kRegion;
-    default:  // A box.
-      return app::NodeKind::kBox;
+    default:
+      return InputNodeKindOf(kind);
   }
 }
 
@@ -133,6 +147,50 @@ void PushAreaText(std::uint32_t window, const NodeState &node, Text &text,
   out.push_back({app::SetAreaTextOut{window, node.Id(), text.seen,
                                      app::BorrowedMemfd{-1, text.bytes}},
                  std::move(text.memory)});
+}
+
+app::SetGrid GridOf(std::uint32_t window, const NodeState &node) {
+  const Properties &p = node.Props();
+  auto set = SetOf<app::SetGrid>(window, node);
+  set.container = p.container;
+  set.rows = p.rows;
+  set.columns = p.columns;
+  set.enabled = p.enabled;
+  const NodeState *bar = node.Bar();
+  set.bar = bar != nullptr && bar->Window() == node.Window() && bar->Id() != 0
+                ? static_cast<std::int32_t>(bar->Id())
+                : -1;
+  return set;
+}
+
+app::CellKind CellKindOf(CellKind kind) {
+  switch (kind) {
+    case CellKind::kEnd:
+      return app::CellKind::kEnd;
+    case CellKind::kNumber:
+      return app::CellKind::kNumber;
+    case CellKind::kStart:
+      break;
+  }
+  return app::CellKind::kStart;
+}
+
+// A set of a group as the `set-cells` that carries it.
+app::SetCells SetCellsOf(std::uint32_t window, std::uint32_t node,
+                         std::span<const GroupCell> set) {
+  app::SetCells message;
+  message.window = window;
+  message.node = node;
+  message.cells.reserve(set.size());
+  for (const GroupCell &cell : set) {
+    message.cells.push_back({cell.cell.row, cell.cell.column,
+                             CellKindOf(cell.kind),
+                             static_cast<std::uint32_t>(cell.text.Size())});
+    cell.text.ForEachChunk(
+        0, cell.text.Size(),
+        [&message](std::string_view chunk) { message.texts.append(chunk); });
+  }
+  return message;
 }
 
 app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
@@ -213,7 +271,7 @@ Error ErrorFor(scene::Rule rule) {
     scene::Rule rule;
     Error error;
   };
-  static constexpr std::array<Mapping, 30> kMappings{{
+  static constexpr std::array<Mapping, 31> kMappings{{
       {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
       {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
       {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
@@ -244,6 +302,7 @@ Error ErrorFor(scene::Rule rule) {
       {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},
       {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
       {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
+      {scene::Rule::kTooManyGrids, Error::kLimit},
   }};
   static_assert(
       kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),
@@ -392,6 +451,7 @@ scene::WindowCounts WindowModel::CountsWithout(const NodeState *leaving) const {
       --counts.nodes;
       counts.text_bytes -= node->counted_text_;
       counts.motions -= node->motions_.size();
+      counts.grids -= node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
     }
   }
   return counts;
@@ -404,6 +464,7 @@ struct Added {
   std::size_t nodes;
   std::size_t text;
   std::size_t motions;
+  std::size_t grids;
 };
 
 // Whether a window holding `counts` takes the subtree under `parent`, which
@@ -424,6 +485,13 @@ Result CheckJoinLimits(const scene::WindowCounts &counts,
   if (const auto fits = Mapped(counts.CheckText(added.text)); !fits) {
     return fits;
   }
+  if (added.grids > 0) {
+    scene::WindowCounts after = counts;
+    after.grids += added.grids - 1;
+    if (const auto fits = Mapped(after.CheckGrid()); !fits) {
+      return fits;
+    }
+  }
   if (added.motions > 0) {
     scene::WindowCounts after = counts;
     after.motions += added.motions - 1;
@@ -440,7 +508,9 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
   std::size_t text = 0;
   std::size_t motions = 0;
   std::size_t sets = 0;
+  std::size_t grids = 0;
   for (const NodeState *node : subtree.Subtree()) {
+    grids += node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
     // A record built outside a window is tested whole as it joins one.
     if (const auto record = CheckRecord(node->NodeKind(), node->Props());
         !record) {
@@ -452,7 +522,7 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
     sets += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
   if (const auto fits = CheckJoinLimits(CountsWithout(leaving), parent, subtree,
-                                        {size, text, motions});
+                                        {size, text, motions, grids});
       !fits) {
     return fits;
   }
@@ -477,6 +547,7 @@ void WindowModel::Join(NodeState &subtree) {
     ++counts_.nodes;
     counts_.text_bytes += node->counted_text_;
     counts_.motions += node->motions_.size();
+    counts_.grids += node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
     messages += kMessagesPerNode + node->motions_.size();
     messages += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
@@ -496,6 +567,7 @@ void WindowModel::Leave(NodeState &subtree) {
     --counts_.nodes;
     counts_.text_bytes -= node->counted_text_;
     counts_.motions -= node->motions_.size();
+    counts_.grids -= node->NodeKind() == scene::Kind::kGrid ? 1 : 0;
     // An id the worker was told of is its own until the removal is sent.
     if (node->announced_) {
       release_after_flush_.push_back(node->id_);
@@ -582,6 +654,38 @@ std::uint32_t WindowModel::BeforeOf(const NodeState &node) {
   return 0;
 }
 
+namespace {
+
+// A text area, a grid, a switch, or else a box, as its `set-` message.
+void DescribeInput(std::uint32_t window, const NodeState &node,
+                   std::vector<Outbound> &out) {
+  const Properties &p = node.Props();
+  switch (node.NodeKind()) {
+    case scene::Kind::kTextArea:
+      out.push_back({TextAreaOf(window, node), nullptr});
+      break;
+    case scene::Kind::kGrid:
+      out.push_back({GridOf(window, node), nullptr});
+      break;
+    case scene::Kind::kSwitch: {
+      auto set = SetOf<app::SetSwitch>(window, node);
+      set.on = p.on;
+      set.enabled = p.enabled;
+      set.seen = p.seen;
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
+    default: {  // A box.
+      auto set = SetOf<app::SetBox>(window, node);
+      TakeFlex(set, p);
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
+  }
+}
+
+}  // namespace
+
 void WindowModel::Describe(const NodeState &node,
                            std::vector<Outbound> &out) const {
   const Properties &p = node.Props();
@@ -614,29 +718,15 @@ void WindowModel::Describe(const NodeState &node,
     case scene::Kind::kField:
       out.push_back({FieldOf(id_, node), nullptr});
       break;
-    case scene::Kind::kTextArea:
-      out.push_back({TextAreaOf(id_, node), nullptr});
-      break;
-    case scene::Kind::kSwitch: {
-      auto set = SetOf<app::SetSwitch>(id_, node);
-      set.on = p.on;
-      set.enabled = p.enabled;
-      set.seen = p.seen;
-      out.push_back({std::move(set), nullptr});
-      break;
-    }
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
       break;
     case scene::Kind::kRegion:
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
       break;
-    default: {  // A box.
-      auto set = SetOf<app::SetBox>(id_, node);
-      TakeFlex(set, p);
-      out.push_back({std::move(set), nullptr});
+    default:
+      DescribeInput(id_, node, out);
       break;
-    }
   }
 }
 
@@ -646,6 +736,7 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
       Describe(node, out);
     }
     EmitAreaSet(node, out);
+    EmitGrid(node, out);
     for (const MotionMessage &motion : node.motions_out_) {
       out.push_back({MotionFor(motion, id_, node), nullptr});
     }
@@ -667,6 +758,8 @@ void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   Describe(node, out);
   EmitAreaCopy(node, out);
   EmitAreaSet(node, out);
+  EmitGridCopy(node, out);
+  EmitGrid(node, out);
   for (const MotionMessage &motion : node.motions_) {
     out.push_back({MotionFor(motion, id_, node), nullptr});
   }
@@ -686,6 +779,63 @@ void WindowModel::EmitAreaCopy(NodeState &node, std::vector<Outbound> &out) {
   if (auto &set = *replayed) {
     PushAreaText(id_, node, *set, out);
   }
+}
+
+void WindowModel::EmitGridCopy(NodeState &node,
+                               std::vector<Outbound> &out) const {
+  GridCopy *grid = node.Grid();
+  if (grid == nullptr) {
+    return;
+  }
+  // The worker knows none of the cells, calls or events of the old session;
+  // a node not announced yet has no old session, and keeps the app's calls.
+  grid->Replay();
+  if (node.announced_) {
+    node.GridCalls().clear();
+    node.Heard().serial = 0;
+  }
+  const Cell selected = node.Heard().selected;
+  if (selected != Cell{0, 0} && node.GridCalls().empty()) {
+    out.push_back(
+        {app::SelectCell{id_, node.Id(), selected.row, selected.column, 0},
+         nullptr});
+  }
+}
+
+// The grid's changed cells as a group of `set-cells`, then its calls.
+void WindowModel::EmitGrid(NodeState &node, std::vector<Outbound> &out) {
+  GridCopy *grid = node.Grid();
+  if (grid == nullptr) {
+    return;
+  }
+  node.grid_queued_ = false;
+  const auto group = grid->TakeGroup();
+  if (!group) {
+    // Nothing goes, and the cells stay changed for the next group; the loop
+    // tells the app once the flush is over.
+    refused_grids_.push_back(node.Id());
+  } else {
+    const std::optional<CellGroup> &taken = *group;
+    for (std::size_t set = 0; taken.has_value() && set < taken->SetCount();
+         ++set) {
+      out.push_back(
+          {SetCellsOf(id_, node.Id(), taken->SetCells(set)), nullptr});
+    }
+  }
+  for (Message &call : node.GridCalls()) {
+    if (auto *select = std::get_if<app::SelectCell>(&call)) {
+      select->window = id_;
+      select->node = node.Id();
+    } else if (auto *open = std::get_if<app::OpenEdit>(&call)) {
+      open->window = id_;
+      open->node = node.Id();
+    } else if (auto *end = std::get_if<app::EndEdit>(&call)) {
+      end->window = id_;
+      end->node = node.Id();
+    }
+    out.push_back({std::move(call), nullptr});
+  }
+  node.GridCalls().clear();
 }
 
 void WindowModel::EmitAreaSet(NodeState &node,

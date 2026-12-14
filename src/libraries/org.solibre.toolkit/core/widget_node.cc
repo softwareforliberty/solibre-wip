@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -14,6 +16,18 @@
 #include "rows.h"
 
 namespace solibre::toolkit::detail {
+
+namespace {
+
+// Runs `handler` with `arguments` when the app set one.
+template <typename Handler, typename... Arguments>
+void Call(const Handler &handler, const Arguments &...arguments) {
+  if (handler) {
+    handler(arguments...);
+  }
+}
+
+}  // namespace
 
 WidgetNode::WidgetNode(Kind kind, Properties properties)
     : state_(kind, std::move(properties), this) {}
@@ -139,6 +153,53 @@ void WidgetNode::AreaRefused(AreaRefusal reason) {
   }
   const auto handler = on_area_refused_;
   handler(reason);
+}
+
+void WidgetNode::SetGridHandlers(std::shared_ptr<GridHandlers> handlers) {
+  grid_handlers_ = std::move(handlers);
+}
+
+void WidgetNode::GridEvent(const display::protocol::app::GridEvent &event) {
+  if (!grid_handlers_) {
+    return;
+  }
+  namespace app = display::protocol::app;
+  const GridHandlers &on = *grid_handlers_;
+  const Cell cell{event.row, event.column};
+  switch (event.kind) {
+    case app::GridEventKind::kSelected:
+      Call(on.selected, cell);
+      break;
+    case app::GridEventKind::kStartEdit:
+      Call(on.start_edit, cell, event.in_bar);
+      break;
+    case app::GridEventKind::kPending:
+      Call(on.pending, cell, event.text);
+      break;
+    case app::GridEventKind::kDropped:
+      Call(on.dropped, cell);
+      break;
+    case app::GridEventKind::kOpened:
+      Call(on.opened, cell, event.in_bar);
+      break;
+    case app::GridEventKind::kCommitted:
+      Call(on.commit, cell, GridCommit{event.text, event.after_input});
+      break;
+    case app::GridEventKind::kCancelled:
+      Call(on.cancel, cell);
+      break;
+    case app::GridEventKind::kCleared:
+      Call(on.clear, cell);
+      break;
+  }
+}
+
+void WidgetNode::GridAnswer(bool refused) {
+  // Both the worker's refusal and a group the toolkit could not build are no
+  // memory (spreadsheet R33, R49).
+  if (refused && grid_handlers_ && grid_handlers_->refused) {
+    grid_handlers_->refused(Error::kNoMemory);
+  }
 }
 
 }  // namespace solibre::toolkit::detail

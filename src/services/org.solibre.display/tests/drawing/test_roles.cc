@@ -65,14 +65,13 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 76);
+  CHECK(kColourRoleNames.size() == 83);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 6);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kSwitchKnobDisabled) ==
-        kColourRoleNames.size() - 1);
+  CHECK(IndexOf(ColourRole::kGridSelection) == kColourRoleNames.size() - 1);
 }
 
 // Covers: toolkit-demo R60
@@ -188,6 +187,25 @@ void TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder() {
   }
 }
 
+// Covers: spreadsheet R35: the grid's additions follow the switch's, in the
+// spec's Theme additions order.
+void TestTheGridAdditionsFollowTheSwitchesInTheTablesOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 7> wanted = {{
+      {ColourRole::kGridFill, "grid.fill"},
+      {ColourRole::kGridFillDisabled, "grid.fill.disabled"},
+      {ColourRole::kGridLine, "grid.line"},
+      {ColourRole::kGridHeaderFill, "grid.header.fill"},
+      {ColourRole::kGridHeaderText, "grid.header.text"},
+      {ColourRole::kGridHeaderSelected, "grid.header.selected"},
+      {ColourRole::kGridSelection, "grid.selection"},
+  }};
+  std::size_t index = IndexOf(ColourRole::kSwitchKnobDisabled);
+  for (const auto &[role, name] : wanted) {
+    CHECK(IndexOf(role) == ++index);
+    CHECK(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -198,5 +216,6 @@ int main() {
   TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
   TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();
   TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder();
+  TestTheGridAdditionsFollowTheSwitchesInTheTablesOrder();
   return check_status();
 }

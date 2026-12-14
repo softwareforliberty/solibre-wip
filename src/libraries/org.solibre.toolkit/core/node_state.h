@@ -21,6 +21,7 @@
 
 #include "area_copy.h"
 #include "events.h"
+#include "grid_copy.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -91,8 +92,10 @@ struct Properties {
   /// toolkit has heard of, which each `set-field` or `set-switch` carries
   /// (R35).
   std::uint32_t seen = 0;
-  /// A list's number of rows.
+  /// A list's number of rows, or a grid's.
   std::uint32_t rows = 0;
+  /// A grid's number of columns.
+  std::uint32_t columns = 0;
   /// A list's row height.
   std::int32_t row_height = kDefaultRowHeight;
   /// Whether the app has set the node's label itself, so that a change of the
@@ -242,6 +245,39 @@ class NodeState {
   [[nodiscard]] bool Focused() const { return focused_; }
   /// Keeps what the worker said of the field's focus; whether it differs.
   bool SetFocused(bool focused);
+  /// A grid's copy of its cells; null for any other kind of node.
+  [[nodiscard]] GridCopy *Grid() const { return grid_.get(); }
+  /// What the toolkit has heard of a grid's worker (spreadsheet R34).
+  struct GridHeard {
+    /// The serial of the latest grid event, which `select-cell` and
+    /// `open-edit` carry as `seen`, one outside the grid's size included.
+    std::uint32_t serial = 0;
+    /// The selected cell as the latest move said, or the app's own `Select`.
+    Cell selected;
+  };
+  [[nodiscard]] GridHeard &Heard() { return heard_; }
+  [[nodiscard]] const GridHeard &Heard() const { return heard_; }
+  /// Tells the window that a grid's cells wait to be sent, once for all that
+  /// are set before they go.
+  void GridQueued();
+  /// Whether the window has been told that a grid's cells or calls wait.
+  [[nodiscard]] bool GridIsQueued() const { return grid_queued_; }
+  /// Queues a call to a grid, sent after its cells in the next transaction,
+  /// its window and node ids filled in then.
+  void QueueGridCall(Message call);
+  /// The calls to the grid not yet sent, which the sender then clears.
+  [[nodiscard]] std::vector<Message> &GridCalls() { return grid_calls_; }
+  /// Queues the grid's calls to the worker (spreadsheet R34), carrying the
+  /// serial of the latest event the app has heard of.
+  void QueueSelect(Cell cell);
+  void QueueOpenEdit(Cell cell, const NodeState &field, std::string text);
+  void QueueEndEdit();
+  /// The field that is a grid's formula bar, or null; the field it names
+  /// being a grid's bar until it or the grid goes.
+  [[nodiscard]] const NodeState *Bar() const { return bar_; }
+  /// Makes `bar`, which may be null, the grid's formula bar, in place of
+  /// any other, and has the window send the grid's record again.
+  void SetBar(NodeState *bar);
 
   /// Sets a field to `text`, an amendment of the latest edit, which is sent
   /// with that edit's serial. False, and nothing changes, when the text breaks
@@ -256,14 +292,10 @@ class NodeState {
       const NodeState &child, const Placement &placement,
       std::size_t leaving = 0) const;
 
-  display::scene::Kind kind_;
-  Properties props_;
+  // The members are ordered to waste no padding.
   NodeEvents *events_;
-  std::uint32_t id_ = 0;
   WindowModel *window_ = nullptr;
   NodeState *parent_ = nullptr;
-  std::vector<NodeState *> children_;
-  std::uint32_t row_ = 0;
   // A text area's copy of its text; null for any other kind.
   std::unique_ptr<AreaCopy> area_;
   // Whether the worker last said the field has the focused control.
@@ -272,12 +304,25 @@ class NodeState {
   // since it was told.
   bool announced_ = false;
   bool props_dirty_ = false;
+  // A grid's copy of its cells and what it has heard; null for any other kind.
+  std::unique_ptr<GridCopy> grid_;
+  // A grid's formula bar and, of a field, the grid that names it.
+  NodeState *bar_ = nullptr;
+  NodeState *bar_of_ = nullptr;
+  // What the node adds to its window's counts.
+  std::size_t counted_text_ = 0;
+  std::vector<NodeState *> children_;
+  std::vector<Message> grid_calls_;
   // The transitions and animations as they stand, and what the worker has not
   // yet been sent of what the app asked.
   std::vector<MotionMessage> motions_;
   std::vector<MotionMessage> motions_out_;
-  // What the node adds to its window's counts.
-  std::size_t counted_text_ = 0;
+  Properties props_;
+  std::uint32_t id_ = 0;
+  std::uint32_t row_ = 0;
+  GridHeard heard_;
+  display::scene::Kind kind_;
+  bool grid_queued_ = false;
 };
 
 }  // namespace solibre::toolkit::detail

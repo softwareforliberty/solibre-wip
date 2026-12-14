@@ -89,6 +89,24 @@ it, so the worker keeps a flip your app has not heard of yet. If your app was
 stopped while the user flipped a switch several times, the handler runs once,
 for the last state.
 
+## Add a grid
+
+A `Grid` shows cells of text that the scene worker selects, scrolls and edits
+itself, so it answers keys and presses even while your app is busy. Give it a
+size and the text of each cell you want shown, then listen for what the user
+does, each handler being given the cell it happened on:
+
+```cpp
+auto &grid = column.Add(std::make_unique<Grid>(app))->get();
+grid.SetSize(1000, 26);
+grid.SetCell(0, 0, "Total", CellKind::kStart);
+grid.OnCommit([](Cell cell, const GridCommit &commit) { Store(cell, commit); });
+```
+
+A window holds one grid; a second `Add` gives `kLimit`. The cells you set in
+a turn go as one group, and the next waits until the worker has answered it;
+when the answer is a refusal, `OnRefused` runs and the cells go again.
+
 ## Follow and set the variant
 
 `CurrentVariant()` gives the variant the screen is in, and `OnVariant` runs at

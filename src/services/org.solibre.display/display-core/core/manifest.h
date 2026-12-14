@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 
+#include "document_format.h"
+
 namespace solibre::display {
 
 /// A manifest is at most this many bytes.
@@ -22,8 +24,8 @@ struct Manifest {
   std::string entry;
   /// Empty for none.
   std::string icon;
-  /// `opens="text"` (text-editor R13).
-  bool opens_text = false;
+  /// The formats `opens` lists (text-editor R13, spreadsheet R31).
+  DocumentFormats opens;
   /// `rights="theme"` (system-settings R7): a claim, which the core honours
   /// only for a bundle of the edition.
   bool theme_right = false;
@@ -32,9 +34,9 @@ struct Manifest {
 
 /// Reads the manifest, or gives the problem as the spec words it: `too
 /// large`, the KDL parser's message, `missing <property>`, `invalid
-/// <property>` (`invalid opens` for a value but `text`, `invalid rights` for
-/// one but `theme`), `unknown property
-/// <name>` or `malformed node`.
+/// <property>` (`invalid opens` for a value but a list of `text` and `csv`
+/// separated by single spaces, none twice, `invalid rights` for one but
+/// `theme`), `unknown property <name>` or `malformed node`.
 [[nodiscard]] std::expected<Manifest, std::string> ParseManifest(
     std::string_view text);
 
