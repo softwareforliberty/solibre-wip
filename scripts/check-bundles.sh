@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 #
 # The layout checks of source-layout (its design, Bundle checks), each a rule
-# of the gate: library visibility (R26 to R29). They read the kind map and the
-# manifests, and run no Docker.
+# of the gate: library visibility (R26 to R29). They read the kind map, the
+# Makefile through its reader and the manifests, and run no Docker.
 #
 # Usage: check-bundles.sh visibility
 #
 # Each problem is printed on its own line, in the spec's words. Exit status: 0
-# when there is none, 1 when there is one, 2 for a usage error.
+# when there is none, 1 when there is one, 2 for a usage error or when the
+# Makefile reader can't resolve a line, word or reference.
 #
 # Guides: languages/BASH
 
@@ -15,6 +16,8 @@ set -euo pipefail
 
 # shellcheck source=scripts/lib/kind-map.bash
 source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
+# shellcheck source=scripts/lib/make-reader.bash
+source "${BASH_SOURCE[0]%/*}/lib/make-reader.bash"
 
 readonly USAGE='usage: check-bundles.sh visibility'
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
@@ -107,10 +110,45 @@ manifest_problems() {
   done < <(files 'src/*/*/manifest.kdl' ':!src/libraries/*')
 }
 
-# R26, R28: each library's node.
+# Prints the linkers of a private library's manifest, one a line, and nothing
+# for a public one.
+linkers_of() {
+  local value
+  grep -qE '^library( [a-z]+="[^"]*")* visibility="private"' -- "$1" \
+    || return 0
+  value="$(grep -oE 'linkers="[^"]*"' -- "$1" | head -n 1 || true)"
+  value="${value#linkers=\"}"
+  tr ' ' '\n' <<<"${value%\"}"
+}
+
+# R27: prints each link to a private library from a bundle its linkers don't
+# name.
+link_problems() {
+  local owner library folder pair
+  local -a linkers=()
+  local -A reported=()
+  while read -r owner library; do
+    folder="$(kind_map::folder "${library}")" || continue
+    [[ "${folder}" == src/libraries/* && -f "${folder}/manifest.kdl" ]] \
+      || continue
+    mapfile -t linkers < <(linkers_of "${folder}/manifest.kdl")
+    ((${#linkers[@]} > 0)) || continue
+    [[ " ${linkers[*]} " != *" ${owner} "* ]] || continue
+    pair="${owner}/${library}"
+    [[ -z "${reported[${pair}]:-}" ]] || continue
+    reported["${pair}"]=1
+    printf '%s links private library %s, which allows only %s\n' \
+      "${owner}" "${library}" "$(printf '%s, ' "${linkers[@]}" | sed 's/, $//')"
+  done <<<"${LINKS}"
+}
+
+# R26 to R29: each library's node, and each link to a private library.
 check_visibility() {
   local problems
-  problems="$(manifest_problems | sort -u)"
+  problems="$({
+    manifest_problems
+    link_problems
+  } | sort -u)"
   [[ -z "${problems}" ]] || {
     printf '%s\n' "${problems}"
     return 1
@@ -124,7 +162,11 @@ main() {
   fi
   KIND_ENTRIES="$(kind_map::entries)"
   case "$1" in
-    visibility) check_visibility ;;
+    visibility)
+      make_reader::load
+      LINKS="$(make_reader::links)" || return 2
+      check_visibility
+      ;;
     *)
       printf '%s\n' "${USAGE}" >&2
       return 2
