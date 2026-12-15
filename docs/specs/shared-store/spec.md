@@ -356,7 +356,11 @@ read-only by the first entry of the rebuild plan and written here.
   run's native builds, as well as the programs and objects it runs or
   skips. A run in which `make` finds everything up to date marks them by
   one store command over the stamps and key files of its work folder,
-  which marks no key that no entry has.
+  which marks no key that no entry has. Since 2026-12-15 a run first
+  removes each key file and stamp of its work folder whose entry a trim
+  has removed (`store forget`), so `make` builds the entry again rather
+  than a link failing on it; it reads the folder only when a trim has
+  removed entries since it last did (W33).
 
 ### Prune
 

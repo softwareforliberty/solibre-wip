@@ -11,7 +11,7 @@ from pathlib import Path
 from tools.store import corpora, entries, seeds, trim, unit_records
 from tools.store.builds import Build, build_entry
 from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
-from tools.store.marks import mark_used
+from tools.store.marks import forget_gone, mark_used
 from tools.store.plans import parse_builds, parse_keys, plan, take
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
@@ -66,6 +66,10 @@ _ROOTFS_USAGE = "usage: rootfs has|stage|commit|abandon|drop <name>"
 _TRIM_USAGE = "usage: trim [--cap-gb <n>] [--keep-since <seconds since the epoch>]"
 _SIZE_USAGE = "usage: size"
 _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
+# forget's status when the store has no objects folder, so the caller
+# doesn't record the work folder as swept.
+_NOT_SWEPT_STATUS = 3
+_FORGET_USAGE = "usage: forget [--skip <folder name>]... <folder or file>..."
 _TAKE_USAGE = "usage: take --program-key <key> --exe <file>"
 _PLAN_USAGE = "usage: plan --image <id> --root <dir> --keys <file> --builds <file>"
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
@@ -546,7 +550,10 @@ def _trim(store: Path, args: Sequence[str]) -> int:
     return 0
 
 
-def _use(store: Path, args: Sequence[str]) -> int:
+def _roots_and_skip(
+    args: Sequence[str], usage: str
+) -> tuple[list[Path], frozenset[str]]:
+    """Return the folders or files given and the folder names to skip."""
     skip: set[str] = set()
     roots: list[Path] = []
     words = iter(args)
@@ -554,13 +561,25 @@ def _use(store: Path, args: Sequence[str]) -> int:
         if word == "--skip":
             name = next(words, None)
             if name is None:
-                raise StoreError(_USE_USAGE)
+                raise StoreError(usage)
             skip.add(name)
         else:
             roots.append(Path(word))
     if not roots:
-        raise StoreError(_USE_USAGE)
-    mark_used(store, roots, frozenset(skip))
+        raise StoreError(usage)
+    return roots, frozenset(skip)
+
+
+def _use(store: Path, args: Sequence[str]) -> int:
+    roots, skip = _roots_and_skip(args, _USE_USAGE)
+    mark_used(store, roots, skip)
+    return 0
+
+
+def _forget(store: Path, args: Sequence[str]) -> int:
+    roots, skip = _roots_and_skip(args, _FORGET_USAGE)
+    if forget_gone(store, roots, skip) is None:
+        return _NOT_SWEPT_STATUS
     return 0
 
 
@@ -595,6 +614,7 @@ _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "rootfs": _rootfs,
     "trim": _trim,
     "use": _use,
+    "forget": _forget,
     "size": _size,
     "init": _init,
 }

@@ -68,3 +68,50 @@ def mark_used(store: Path, roots: Iterable[Path], skip: frozenset[str]) -> int:
     for key in marked:
         entries.use(store, key)
     return len(marked)
+
+
+def _is_stale_candidate(path: Path) -> bool:
+    """Tell whether make reads a file's key as an entry's.
+
+    Key files and stamps are; another lone key, such as a library's digest,
+    is not.
+    """
+    return path.suffix == ".key" or path.parent.name == "stamps"
+
+
+def forget_gone(store: Path, roots: Iterable[Path], skip: frozenset[str]) -> int | None:
+    """Remove each key file or stamp under the roots whose entry is gone.
+
+    A trim can remove an entry that a work folder's key file still names;
+    make, seeing the key file current, would never build it again, and a
+    link reading it would fail. Removing the file makes make build the
+    entry again. A store with no objects folder, as a step without the
+    store mounted sees, removes nothing, since every entry would look gone.
+
+    Args:
+        store: The store's folder.
+        roots: Folders to read, or key files and stamps.
+        skip: Names of folders not to enter.
+
+    Returns:
+        The number of files removed, or ``None`` when the store has no
+        objects folder and nothing was read.
+    """
+    if not (store / OBJECTS).is_dir():
+        return None
+    removed = 0
+    for root in roots:
+        for path in _files(root, skip):
+            if not _is_stale_candidate(path):
+                continue
+            key = _key_of(path)
+            if key is None or any(
+                entries.find(store, kind, key) for kind in _USED_KINDS
+            ):
+                continue
+            try:
+                path.unlink()
+            except OSError:
+                continue
+            removed += 1
+    return removed

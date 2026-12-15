@@ -207,6 +207,25 @@ def test_a_time_that_is_not_whole_seconds_is_a_usage_error(
     assert "usage: trim" in capsys.readouterr().err
 
 
+def test_a_trim_that_removes_an_entry_stamps_the_store(tmp_path: Path) -> None:
+    # Work folders compare this stamp with their own to know when key
+    # files may name removed entries.
+    make_entry(tmp_path, key_of(1), 6, used_ago=3 * HOUR)
+    make_entry(tmp_path, key_of(2), 6, used_ago=2 * HOUR)
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert (tmp_path / trim.TRIMMED).is_file()
+
+
+def test_a_trim_that_removes_no_entry_leaves_no_stamp(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 3, used_ago=3 * HOUR)
+
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert not (tmp_path / trim.TRIMMED).exists()
+
+
 def test_a_store_still_over_its_cap_says_so_on_stderr_and_succeeds(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

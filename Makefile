@@ -1132,6 +1132,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     STORE ?= /store
     STORE_TOOL = $(PYBIN)/python -m tools.store --store $(STORE)
 
+    # A key file or stamp whose entry a trim has removed goes before make
+    # reads it, so make builds the entry again instead of a link failing on
+    # it later. The folder is read only when a trim removed entries since it
+    # was last swept, or it never was; a step without the store mounted
+    # sweeps nothing and records nothing.
+    FORGET_STAMP = $(OBJ)/.forgotten
+    FORGOTTEN := $(shell { test ! -e $(FORGET_STAMP) \
+        || test $(STORE)/trimmed -nt $(FORGET_STAMP); } \
+        && $(STORE_TOOL) forget $(OBJ) && touch $(FORGET_STAMP) 2>&1)
+
     # ── Our bundles in the store (R46) ───────────────────────────────────────
     # The objects, programs, libraries and archives of our bundles are made as
     # the tests' are (R17, R18, R21, R22): a source is a unit, compiled once

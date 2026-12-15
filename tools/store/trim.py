@@ -23,6 +23,9 @@ STALE_SECONDS = 24 * 3600
 RECORD_EXPIRY_SECONDS = 14 * 24 * 3600
 TARGET_PERCENT = 90
 TRIM_LOCK = "trim"
+# Touched by a trim that removes an entry, so a work folder can tell its key
+# files may name removed entries (marks.forget_gone).
+TRIMMED = "trimmed"
 
 
 @dataclass(frozen=True)
@@ -243,6 +246,8 @@ def trim(
         target = cap_gb * BYTES_PER_GB * TARGET_PERCENT // 100
         kept = moment if keep_since is None else keep_since
         done = _remove_entries(store, found, target, moment, kept)
+        if done.removed:
+            (store / TRIMMED).touch()
         return Trimmed(
             removed=expired + done.removed,
             freed=expired_bytes + done.freed,
