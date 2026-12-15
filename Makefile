@@ -4368,11 +4368,14 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
+    # Files' pins_config.cc reads the config service; Spreadsheet reads no
+    # pins, so it leaves that file out and links no config library.
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES)) \
-        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
+        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(filter-out \
+        %/pins_config.cc,$(wildcard \
         $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
-        $(FILES_SRC_DIR)/browse/sys/*.cc))
+        $(FILES_SRC_DIR)/browse/sys/*.cc)))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
     SPREADSHEET_FLAGS_FILE := $(OBJ)/spreadsheet-flags
