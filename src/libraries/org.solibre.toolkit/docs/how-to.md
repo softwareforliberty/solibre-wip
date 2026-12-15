@@ -202,3 +202,44 @@ const auto asked = application.OpenDocument("/home/user/notes.txt");
 `OnOpen` is given the paths that came before it was set, up to 8. A window
 that should come to the front when its document is already open calls
 `Window::Raise`.
+
+## Show a dialog
+
+```cpp
+auto asked = PromptDialog::Show(application, &window, "Delete",
+                                "Delete this item?", {"Cancel", "Delete"}, 0);
+if (asked) {
+  asked->get().OnAnswered([&](std::size_t index) { if (index == 1) Delete(); });
+}
+```
+
+The dialog is the window's: it closes when `window` closes, and when the user
+answers, after which `OnAnswered` runs in a later turn. `MessageDialog::Show`
+tells something with one button. A refused dialog (`kNotConnected`, or the
+display's error) is never shown and calls no handler, so treat it as the
+dialog's cancel.
+
+## Make a document app
+
+```cpp
+class NoteDocument final : public solibre::toolkit::Document {
+ public:
+  std::expected<void, Refusal> Read(FileBytes bytes) override;
+  std::expected<std::reference_wrapper<Window>, Error> Show(const std::string &title) override;
+  TextChunks Write() override;
+  void Settle(std::function<void(bool)> done) override;   // end any edit, then done(true)
+};
+
+SystemDocumentFiles files(64 * 1024 * 1024);
+DocumentController controller(application, files, choosers,
+    [&] { return std::make_unique<NoteDocument>(); },
+    DocumentOptions{.alert_title = "Notes", .untitled_name = "Untitled.txt"});
+if (!controller.Start()) { /* the first window could not be made */ }
+```
+
+The controller owns each document and its window's close button and focus.
+Call `SetEdited(true)` as the content changes, and the title follows; the
+controller calls `Settle` before it saves, closes or quits, and `Saved()` once
+the file took the content. Answer `Settle` from the event loop, never inside
+the call. `choosers` is the app's `FileChoosers`: it shows the Save and Open
+windows, since only the app knows what its file windows look like.

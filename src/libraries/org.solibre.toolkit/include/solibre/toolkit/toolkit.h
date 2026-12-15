@@ -9,7 +9,11 @@
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/desktop.h>
+#include <solibre/toolkit/dialog.h>
+#include <solibre/toolkit/document.h>
+#include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>

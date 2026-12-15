@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R51, R56, text-editor R12, R14, system-settings R15
+// Covers: toolkit-demo R51, R56, text-editor R12, R14, system-settings R15,
+// spreadsheet R26, R52
 //
 // The public plain values: a length is `auto` or units, an offset is units or
 // a percentage, a duration is a role or milliseconds.
@@ -18,10 +19,13 @@ using solibre::toolkit::AreaRefusal;
 using solibre::toolkit::Duration;
 using solibre::toolkit::Environment;
 using solibre::toolkit::Error;
+using solibre::toolkit::FileId;
 using solibre::toolkit::Keyframe;
 using solibre::toolkit::Length;
 using solibre::toolkit::Metric;
 using solibre::toolkit::Offset;
+using solibre::toolkit::ReadFailure;
+using solibre::toolkit::Refusal;
 using solibre::toolkit::Size;
 
 void TestALengthIsAutoOrUnits() {
@@ -102,6 +106,23 @@ void TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo() {
   Expect(!Environment{}.theme);
 }
 
+void TestAFileIdIsItsDeviceAndInode() {
+  Expect(FileId{1, 2} == FileId{1, 2});
+  Expect(!(FileId{1, 2} == FileId{1, 3}));
+  Expect(!(FileId{1, 2} == FileId{2, 2}));
+}
+
+void TestAReadFailureIsAnErrorUnlessSaidOtherwise() {
+  Expect(ReadFailure{}.kind == ReadFailure::Kind::kError);
+  Expect(ReadFailure{}.error == 0);
+  Expect(ReadFailure::Kind::kNotAFile != ReadFailure::Kind::kNoMemory);
+}
+
+void TestARefusalIsNotTextTooBigOrNoMemory() {
+  Expect(Refusal::kNotText != Refusal::kTooBig);
+  Expect(Refusal::kTooBig != Refusal::kNoMemory);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -117,5 +138,8 @@ int main() {
   TestAnAreaIsRefusedAsStaleOrForMemory();
   TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo();
   TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo();
+  TestAFileIdIsItsDeviceAndInode();
+  TestAReadFailureIsAnErrorUnlessSaidOtherwise();
+  TestARefusalIsNotTextTooBigOrNoMemory();
   return check_status();
 }

@@ -46,6 +46,10 @@ std::uint32_t detail::CoreAccess::WindowId(const Window &window) {
   return window.node_->Model().Id();
 }
 
+detail::WindowNode &detail::CoreAccess::NodeOf(Window &window) {
+  return *window.node_;
+}
+
 detail::WindowKind detail::CoreAccess::KindOf(const Window &window) {
   return window.node_->Model().Kind();
 }

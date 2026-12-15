@@ -20,9 +20,9 @@ The docs are in four kinds. Pick the one that matches what you need now.
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | build a window with a label, a field and a button, from nothing |
-| [How-to guides](how-to.md) | do one task: a long list, an animation, amending an edit, keeping work off the event loop, editing a text of any size, opening a document |
+| [How-to guides](how-to.md) | do one task: a long list, an animation, amending an edit, keeping work off the event loop, editing a text of any size, opening a document, showing a dialog, making a document app |
 | [Reference](reference.md) | look up a class, a call, an error or a limit |
-| [Explanation](explanation.md) | understand commits, sessions, not responding, text areas, and why widgets are retained objects |
+| [Explanation](explanation.md) | understand commits, sessions, not responding, text areas, why the toolkit holds dialogs and documents, and why widgets are retained objects |
 
 `make docs` builds the complete API pages from the public headers into
 `build/docs/org.solibre.toolkit/html/`.

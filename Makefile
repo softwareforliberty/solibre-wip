@@ -1036,6 +1036,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_desktop := $(TOOLKIT_SRC_DIR)/api/desktop.cc
     TEST_SUBJECT_toolkit-api/test_menus := $(TOOLKIT_SRC_DIR)/api/menu.cc
     TEST_SUBJECT_toolkit-api/test_images := $(TOOLKIT_SRC_DIR)/api/image.cc
+    TEST_SUBJECT_toolkit-api/test_document_files := \
+        $(TOOLKIT_SRC_DIR)/api/document_files.cc
+    TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
+    TEST_SUBJECT_toolkit-api/test_documents := $(call joined_sources, \
+        $(TOOLKIT_SRC_DIR)/api,document.cc document_effects.cc)
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
         $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \

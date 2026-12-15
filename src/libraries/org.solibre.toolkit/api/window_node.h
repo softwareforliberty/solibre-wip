@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
@@ -26,7 +27,10 @@ class WindowNode final : public WindowEvents {
     core.Register(model_);
   }
   /// Takes the content out of the window and the window out of the loop.
-  ~WindowNode() override { core_->Unregister(model_.Id()); }
+  ~WindowNode() override {
+    NotifyClosing();
+    core_->Unregister(model_.Id());
+  }
 
   WindowNode(const WindowNode &) = delete;
   WindowNode &operator=(const WindowNode &) = delete;
@@ -41,8 +45,23 @@ class WindowNode final : public WindowEvents {
   /// What takes the window's requests to the desktop.
   [[nodiscard]] DesktopPort &Requests() { return core_->DesktopRequests(); }
 
-  /// Asks the loop to close the window at the end of the turn.
-  void RequestClose() { core_->CloseWindow(model_.Id()); }
+  /// Asks the loop to close the window at the end of the turn, and tells the
+  /// close watchers.
+  void RequestClose() {
+    NotifyClosing();
+    core_->CloseWindow(model_.Id());
+  }
+  /// Sets what runs once, whichever way the window closes: by `Close`, by its
+  /// close button, or at its destruction. It runs no more once `life`
+  /// has expired. Dropped watchers whose `life` has expired go with it.
+  void OnClosing(std::weak_ptr<void> life, std::function<void()> watcher) {
+    std::erase_if(watchers_,
+                  [](const Watcher &each) { return each.life.expired(); });
+    watchers_.push_back({std::move(life), std::move(watcher)});
+  }
+  /// Gives the window an object to keep for as long as the window lives: the
+  /// application then owns it as it owns the window.
+  void Hold(std::shared_ptr<void> object) { held_ = std::move(object); }
   /// Sets what decides whether the close button closes the window.
   void OnClose(std::function<bool()> handler) {
     on_close_ = std::move(handler);
@@ -88,10 +107,34 @@ class WindowNode final : public WindowEvents {
       return true;
     }
     const auto handler = on_close_;
-    return handler();
+    const bool closes = handler();
+    if (closes) {
+      NotifyClosing();
+    }
+    return closes;
   }
 
  private:
+  // What hears of the window's close: once, then no more.
+  struct Watcher {
+    std::weak_ptr<void> life;
+    std::function<void()> fn;
+  };
+
+  void NotifyClosing() {
+    if (closing_notified_) {
+      return;
+    }
+    closing_notified_ = true;
+    // A copy, as a watcher may add to the list or close other windows.
+    const std::vector<Watcher> watchers = std::exchange(watchers_, {});
+    for (const Watcher &each : watchers) {
+      if (!each.life.expired()) {
+        each.fn();
+      }
+    }
+  }
+
   ToolkitCore *core_;
   std::function<bool()> on_close_;
   std::function<void(Size)> on_resized_;
@@ -100,6 +143,10 @@ class WindowNode final : public WindowEvents {
   WindowModel model_;
   // After the model, so that it is destroyed first, while its parent lives.
   std::unique_ptr<Widget> content_;
+  std::vector<Watcher> watchers_;
+  bool closing_notified_ = false;
+  // Last, so that what the window holds goes first.
+  std::shared_ptr<void> held_;
 };
 
 }  // namespace solibre::toolkit::detail

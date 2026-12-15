@@ -1,0 +1,154 @@
+// What a `DocumentController` is made of, shared by the files that carry out
+// its work. Private to `api/`.
+#ifndef SOLIBRE_TOOLKIT_API_DOCUMENT_IMPL_H_
+#define SOLIBRE_TOOLKIT_API_DOCUMENT_IMPL_H_
+
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/dialog.h>
+#include <solibre/toolkit/document.h>
+#include <solibre/toolkit/document_files.h>
+#include <solibre/toolkit/file_chooser.h>
+#include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/window.h>
+
+#include "core/document_state.h"
+
+namespace solibre::toolkit {
+
+namespace detail {
+
+/// What a document calls to reach its controller, which empties it when the
+/// controller goes.
+struct DocumentLink {
+  std::function<void(bool)> edited;
+  std::function<void()> undo_changed;
+  std::function<void()> refused;
+};
+
+/// What gives a document its link.
+struct DocumentBinder {
+  static void Bind(Document &document, std::shared_ptr<DocumentLink> link) {
+    document.link_ = std::move(link);
+  }
+};
+
+}  // namespace detail
+
+/// What the controller is made of. Everything here runs on the thread of the
+/// event loop.
+// The members are the controller's own, shared by the files that work on it.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct DocumentController::Impl {
+  Impl(Application &application, DocumentFiles &files, FileChoosers &choosers,
+       MakeDocument make, DocumentOptions options)
+      : application_(&application),
+        files_(&files),
+        choosers_(&choosers),
+        make_(std::move(make)),
+        options_(std::move(options)),
+        state_(options_.untitled_name, options_.extension) {}
+  ~Impl();
+  Impl(const Impl &) = delete;
+  Impl &operator=(const Impl &) = delete;
+  Impl(Impl &&) = delete;
+  Impl &operator=(Impl &&) = delete;
+
+  /// What the controller keeps of an open document.
+  struct Entry {
+    std::unique_ptr<Document> document;
+    std::shared_ptr<detail::DocumentLink> link;
+    Window *window = nullptr;
+    // Whether the controller is closing the window, which is not the window
+    // ending of itself.
+    bool closing = false;
+  };
+
+  /// Hears one Save or Open window, naming its dialog.
+  class ChooserLink final : public ChooserAnswers {
+   public:
+    ChooserLink(Impl &owner, detail::DialogId dialog)
+        : owner_(&owner), dialog_(dialog) {}
+    void Saved(const std::string &folder, const std::string &name) override;
+    void Opened(const std::string &path) override;
+    void Escaped() override;
+    void Closed() override;
+
+   private:
+    Impl *owner_;
+    detail::DialogId dialog_;
+  };
+
+  struct Chooser {
+    std::unique_ptr<ChooserLink> link;
+    std::unique_ptr<FileChooser> chooser;
+  };
+
+  // Starting, the menus and what the app does to them (document.cc).
+  [[nodiscard]] bool Start();
+  void BuildMenus();
+  void UpdateMenus();
+  /// `action`, as a function that does nothing once the controller is gone.
+  [[nodiscard]] std::function<void()> Guarded(
+      std::function<void()> action) const;
+  [[nodiscard]] Document *FocusedDocument();
+  void Focused(detail::DocId doc);
+  void Gone(detail::DocId doc);
+  void Bind(detail::DocId doc, Entry &entry);
+
+  // Taking the state's effects, one after another, none within another
+  // (document_effects.cc).
+  void Apply(const detail::Effects &effects);
+  detail::Effects Carry(const detail::Effect &effect);
+  void Act(const detail::Effect &effect);
+  detail::Effects Read(const std::string &path);
+  detail::Effects ShowDocument(const detail::Effect &effect);
+  detail::Effects Settle(detail::DocId doc);
+  detail::Effects Write(const detail::Effect &effect);
+  detail::Effects ShowAlert(const detail::Effect &effect);
+  detail::Effects ShowChooser(const detail::Effect &effect);
+  void ChosenToSave(detail::DialogId dialog, const std::string &folder,
+                    const std::string &typed);
+  void ChooserClosed(detail::DialogId dialog);
+  void CloseDialog(detail::DialogId dialog);
+  void RaiseDialog(detail::DialogId dialog);
+  void CloseDocument(detail::DocId doc);
+
+  Application *application_;
+  DocumentFiles *files_;
+  FileChoosers *choosers_;
+  MakeDocument make_;
+  DocumentOptions options_;
+  detail::DocumentState state_;
+  // Ends every callback made for the controller once it is gone.
+  std::shared_ptr<int> life_ = std::make_shared<int>(0);
+  std::map<detail::DocId, Entry> entries_;
+  // The document that read `staged_path_`, until its window is shown.
+  std::unique_ptr<Document> staged_;
+  std::string staged_path_;
+  // Documents closed, kept until the effects being carried are done.
+  std::vector<Entry> dropped_;
+  std::map<detail::DialogId, Dialog *> alerts_;
+  std::map<detail::DialogId, Chooser> choosers_open_;
+  // The links of choosers gone, kept until the effects being carried are done.
+  std::vector<std::unique_ptr<ChooserLink>> dropped_chooser_links_;
+  std::deque<detail::Effect> pending_;
+  bool draining_ = false;
+  bool failed_ = false;
+  MenuItem *close_ = nullptr;
+  MenuItem *save_ = nullptr;
+  MenuItem *save_as_ = nullptr;
+  MenuItem *undo_ = nullptr;
+  MenuItem *redo_ = nullptr;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+}  // namespace solibre::toolkit
+
+#endif  // SOLIBRE_TOOLKIT_API_DOCUMENT_IMPL_H_

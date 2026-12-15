@@ -449,6 +449,45 @@ struct Cell {
   auto operator<=>(const Cell &other) const = default;
 };
 
+/// A file's identity: its device and inode, which two paths to one file share.
+struct FileId {
+  /// The device the file is on.
+  std::uint64_t device = 0;
+  /// The file's inode.
+  std::uint64_t inode = 0;
+
+  /// Whether both are equal.
+  friend bool operator==(const FileId &, const FileId &) = default;
+};
+
+/// Why a file couldn't be read (text-editor R22).
+struct ReadFailure {
+  /// The kinds of failure.
+  enum class Kind : std::uint8_t {
+    /// Not a regular file: a symlink, a directory, a FIFO, ...
+    kNotAFile,
+    /// The bytes wouldn't fit in memory.
+    kNoMemory,
+    /// The system refused, with `error`.
+    kError,
+  };
+
+  /// What failed.
+  Kind kind = Kind::kError;
+  /// The system's error number, when `kind` is `kError`.
+  int error = 0;
+};
+
+/// Why an app's document did not take a file's bytes.
+enum class Refusal : std::uint8_t {
+  /// The bytes aren't UTF-8 text: not valid UTF-8, or holding a NUL.
+  kNotText,
+  /// The document doesn't fit the app.
+  kTooBig,
+  /// The app can't hold the document for want of memory.
+  kNoMemory,
+};
+
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 }  // namespace solibre::toolkit

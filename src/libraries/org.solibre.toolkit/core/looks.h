@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_TOOLKIT_CORE_LOOKS_H_
 #define SOLIBRE_TOOLKIT_CORE_LOOKS_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -59,6 +60,19 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SwitchTrackLook(std::string_view text);
 /// An image.
 [[nodiscard]] Properties ImageLook();
+
+/// A dialog's window: 420 by 160 units, which can't be resized (spreadsheet
+/// R51).
+inline constexpr int kDialogWidth = 420;
+inline constexpr int kDialogHeight = 160;
+/// The font of a dialog's text.
+inline constexpr std::string_view kDialogFont = "font.body";
+/// The theme's roles for a dialog's padding and the gap between its parts.
+inline constexpr std::string_view kDialogPadding = "card.padding";
+inline constexpr std::string_view kDialogGap = "card.gap";
+/// The most buttons a dialog holds, and the bytes of a button's text.
+inline constexpr std::size_t kMostDialogButtons = 3;
+inline constexpr std::size_t kMostButtonBytes = 64;
 
 }  // namespace solibre::toolkit::detail
 

@@ -26,6 +26,8 @@
 
 namespace solibre::toolkit::detail {
 
+class WindowNode;
+
 /// The images that show an icon, which the application shows again at each
 /// change of scale. It lives as long as the application's state, which each
 /// image outlives its own use of: the images go with the windows first.
@@ -75,6 +77,8 @@ class CoreAccess {
   [[nodiscard]] static std::uint32_t WindowId(const Window &window);
   /// The kind of the window.
   [[nodiscard]] static WindowKind KindOf(const Window &window);
+  /// The window's node, which holds what the window has set to hear of it.
+  [[nodiscard]] static WindowNode &NodeOf(Window &window);
   /// The model of the window the widget is in, or null when it is in none.
   [[nodiscard]] static const WindowModel *WindowOf(const Widget &widget);
   /// The id of the widget's node in its window.
