@@ -197,8 +197,13 @@ void WidgetNode::GridEvent(const display::protocol::app::GridEvent &event) {
 void WidgetNode::GridAnswer(bool refused) {
   // Both the worker's refusal and a group the toolkit could not build are no
   // memory (spreadsheet R33, R49).
-  if (refused && grid_handlers_ && grid_handlers_->refused) {
+  if (!grid_handlers_) {
+    return;
+  }
+  if (refused && grid_handlers_->refused) {
     grid_handlers_->refused(Error::kNoMemory);
+  } else if (!refused && grid_handlers_->held) {
+    grid_handlers_->held();
   }
 }
 

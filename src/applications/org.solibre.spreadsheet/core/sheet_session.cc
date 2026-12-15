@@ -35,46 +35,78 @@ void SheetSession::SetAllCells() {
 }
 
 void SheetSession::OnSelected(Address cell) {
+  const bool busy = flow_.Busy();
   flow_.OnSelected(cell, *this);
   Refresh();
+  NoteBusy(busy);
 }
 
 void SheetSession::OnStartEdit(Address cell, bool in_bar) {
+  const bool busy = flow_.Busy();
   flow_.OnStartEdit(cell, in_bar, *this);
+  NoteBusy(busy);
 }
 
 void SheetSession::OnPending(Address cell, std::string_view text) {
+  const bool busy = flow_.Busy();
   flow_.OnPending(cell, text, *this);
+  NoteBusy(busy);
 }
 
 void SheetSession::OnDropped(Address cell) {
+  const bool busy = flow_.Busy();
   flow_.OnDropped(cell, *this);
   Refresh();
+  NoteBusy(busy);
 }
 
 void SheetSession::OnOpened(Address cell, bool in_bar) {
+  const bool busy = flow_.Busy();
   flow_.OnOpened(cell, in_bar, *this);
+  NoteBusy(busy);
 }
 
 void SheetSession::OnCommit(Address cell, bool after_input,
                             std::string_view text) {
+  const bool busy = flow_.Busy();
   flow_.OnCommit(cell, after_input, text, *this);
   Refresh();
+  NoteBusy(busy);
 }
 
 void SheetSession::OnCancel(Address cell) {
+  const bool busy = flow_.Busy();
   flow_.OnCancel(cell, *this);
   Refresh();
+  NoteBusy(busy);
 }
 
 void SheetSession::OnClear(Address cell) {
+  const bool busy = flow_.Busy();
   flow_.OnClear(cell, *this);
   Refresh();
+  NoteBusy(busy);
 }
 
-void SheetSession::OnPost() { flow_.OnPost(*this); }
+void SheetSession::OnPost() {
+  const bool busy = flow_.Busy();
+  flow_.OnPost(*this);
+  NoteBusy(busy);
+}
 
-void SheetSession::Settle() { flow_.Settle(*this); }
+void SheetSession::Settle() {
+  const bool busy = flow_.Busy();
+  flow_.Settle(*this);
+  NoteBusy(busy);
+}
+
+// R23: Undo and Redo are enabled only while no edit is open, asked or
+// pending, so the owner is told whenever that changes.
+void SheetSession::NoteBusy(bool before) {
+  if (flow_.Busy() != before && ops_ != nullptr) {
+    ops_->Changed();
+  }
+}
 
 bool SheetSession::Undo() { return Move(false); }
 

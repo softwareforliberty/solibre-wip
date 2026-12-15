@@ -93,8 +93,11 @@ class GridCopy {
   [[nodiscard]] const CopiedCell *At(Cell cell) const;
 
   /// Whether a group waits to be sent: cells changed and none outstanding.
-  [[nodiscard]] bool HasUnsent() const {
-    return !outstanding_ && (all_changed_ || !changed_.Empty());
+  [[nodiscard]] bool HasUnsent() const { return !outstanding_ && HasChanges(); }
+  /// Whether cells changed since the last group was taken, one outstanding
+  /// or not.
+  [[nodiscard]] bool HasChanges() const {
+    return all_changed_ || !changed_.Empty();
   }
   /// The changed cells as a group, which becomes the outstanding one: none
   /// when one is outstanding already or nothing changed. `kNoMemory` builds

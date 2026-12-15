@@ -108,7 +108,7 @@ void EditFlow::OnStartEdit(Address cell, bool in_bar, EditSink &sink) {
   }
   FallibleText text(*memory_);
   if (!InputForEdit(sheet_->Input(cell), text)) {
-    return;  // no memory: nothing was asked, and the grid asks again
+    return;  // no memory: nothing is asked; typing or a move goes on from here
   }
   Ask(cell, in_bar, text.view(), sink);
 }
@@ -185,7 +185,14 @@ void EditFlow::OnCancel(Address cell, EditSink &sink) {
 void EditFlow::OnClear(Address cell, EditSink &sink) {
   NoteLater();
   Saw(cell, sink);
-  Commit(cell, false, {}, sink);
+  // R49: a clear that isn't held shows the cell as it was and goes no
+  // further: no edit is reopened, for the user asked for none.
+  if (sink.Commit(cell, {})) {
+    Answer(true, sink);
+    return;
+  }
+  sink.ShowAgain(cell);
+  Answer(false, sink);
 }
 
 void EditFlow::OnPost(EditSink &sink) {

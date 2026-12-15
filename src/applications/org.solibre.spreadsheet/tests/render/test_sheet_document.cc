@@ -1,4 +1,4 @@
-// Covers: spreadsheet R11, R23, R26, R27, R29, R30
+// Covers: spreadsheet R11, R23, R26, R27, R29, R30, R32
 //
 // Spreadsheet's documents over the whole worker and the toolkit's document
 // layer, with fake files: a CSV opened, edited, saved and undone, the alerts of
@@ -7,6 +7,7 @@
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -46,7 +47,7 @@ void OpenSums(SheetRig &rig, const std::string &bytes) {
   rig.Loop().Then([&rig] { AskToOpen(rig, kSums); });
 }
 
-// Covers: spreadsheet R29, R11: a CSV opened shows its sheet in a window
+// Covers: spreadsheet R26, R27, R30: a CSV opened shows its sheet in a window
 // titled by its file, and saving after an edit writes the CSV again with CR LF
 // row ends, the title no longer Edited.
 void TestAnOpenedCsvIsEditedAndSavedAgain() {
@@ -68,8 +69,8 @@ void TestAnOpenedCsvIsEditedAndSavedAgain() {
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R23: Undo takes an edit back, and the title is no
-// longer Edited.
+// Covers: spreadsheet R23: Undo takes an edit back, the title is no longer
+// Edited, and Redo makes it Edited again (the cells are test_sheet_session's).
 void TestUndoTakesAnEditBack() {
   SheetRig rig;
   rig.Loop().Then([&rig] { TypeInto(rig, 1, "5"); });
@@ -78,25 +79,68 @@ void TestUndoTakesAnEditBack() {
   rig.Loop().Then([&rig] { PickMenuItem(rig, "Undo"); });
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Untitled"); });
+  rig.Loop().Then([&rig] { PickMenuItem(rig, "Redo"); });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Untitled" + kEdited); });
 
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R30: a file that isn't UTF-8 text shows its alert and
-// no window.
+// Covers: spreadsheet R26: a file that isn't UTF-8 text shows its alert,
+// titled Spreadsheet, and no window.
 void TestAFileThatIsNotTextShowsItsAlert() {
   SheetRig rig;
   OpenSums(rig, "\xFF\xFE");
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
     Expect(SaidContaining(rig, "can't be opened because it isn't UTF-8 text"));
-    Expect(WindowTitles(rig).size() == 2);  // Untitled, and the alert
+    Expect(WindowTitles(rig) ==
+           (std::vector<std::string>{"Untitled", "Spreadsheet"}));
   });
 
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R30, Limits: a file of more than 26 columns shows the
+// Covers: spreadsheet R26: a file that isn't UTF-8 text shows Not text even
+// when it is also too big.
+void TestAFileThatIsNotTextAndTooBigShowsNotText() {
+  SheetRig rig;
+  std::string row = "\xFF";
+  for (int column = 0; column < 27; ++column) {
+    row += ",1";
+  }
+  OpenSums(rig, row + "\r\n");
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    Expect(SaidContaining(rig, "isn't UTF-8 text"));
+    Expect(!SaidContaining(rig, "more than 26 columns"));
+  });
+
+  rig.GoCleanly();
+}
+
+// Covers: spreadsheet R32: Save on an untitled sheet asks for the name
+// `Untitled.csv`.
+void TestSaveOnAnUntitledSheetSuggestsUntitledCsv() {
+  SheetRig rig;
+  rig.Loop().Then([&rig] { TypeInto(rig, 1, "5"); });
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kReturnKey); });
+  rig.Loop().Then([&rig] { PickMenuItem(rig, "Save"); });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    bool suggested = false;
+    for (const auto &set : solibre::toolkit::testing::Sent<
+             solibre::toolkit::testing::app::SetField>(rig)) {
+      suggested = suggested || set.text == "Untitled.csv";
+    }
+    Expect(suggested);
+    Expect(rig.files.saved_texts.empty());
+  });
+
+  rig.GoCleanly();
+}
+
+// Covers: spreadsheet R29, Limits: a file of more than 26 columns shows the
 // too-big alert, as a message dialog.
 void TestAFileOfTooManyColumnsShowsTheTooBigAlert() {
   SheetRig rig;
@@ -181,6 +225,8 @@ int main() {
   TestAnOpenedCsvIsEditedAndSavedAgain();
   TestUndoTakesAnEditBack();
   TestAFileThatIsNotTextShowsItsAlert();
+  TestAFileThatIsNotTextAndTooBigShowsNotText();
+  TestSaveOnAnUntitledSheetSuggestsUntitledCsv();
   TestAFileOfTooManyColumnsShowsTheTooBigAlert();
   TestAFileTheMemoryCannotHoldShowsNoMemory();
   TestASaveOrCloseWhoseCommitCannotBeHeldDoesNotGoOn();

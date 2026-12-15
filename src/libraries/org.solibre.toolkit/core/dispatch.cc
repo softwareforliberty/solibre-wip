@@ -211,10 +211,17 @@ void Dispatch::On(const display::protocol::app::CellsSet &set) {
 
 void Dispatch::On(const display::protocol::app::CellsRefused &refused) {
   NodeState *node = FindNode(refused.window, refused.node);
-  if (node != nullptr && node->Grid() != nullptr &&
-      node->Grid()->Answered(true)) {
-    // The cells go again, with any the app set meanwhile.
-    node->GridQueued();
+  if (node == nullptr || node->Grid() == nullptr) {
+    return;
+  }
+  // Cells the app set while the group waited go now; the refused ones go with
+  // the app's next cell set, not at once: a worker short of memory would
+  // refuse them again, without end (R33, R49).
+  const bool meanwhile = node->Grid()->HasChanges();
+  if (node->Grid()->Answered(true)) {
+    if (meanwhile) {
+      node->GridQueued();
+    }
     node->Events()->GridAnswer(true);
   }
 }

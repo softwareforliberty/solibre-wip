@@ -105,7 +105,8 @@ grid.OnCommit([](Cell cell, const GridCommit &commit) { Store(cell, commit); });
 
 A window holds one grid; a second `Add` gives `kLimit`. The cells you set in
 a turn go as one group, and the next waits until the worker has answered it;
-when the answer is a refusal, `OnRefused` runs and the cells go again.
+when the answer is a refusal, `OnRefused` runs and the cells go again with
+the next cells you set, and `OnHeld` runs when it takes them.
 
 ## Follow and set the variant
 

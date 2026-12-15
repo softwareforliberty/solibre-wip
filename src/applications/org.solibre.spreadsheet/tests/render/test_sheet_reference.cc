@@ -32,21 +32,26 @@ using solibre::spreadsheet::testing::SheetRig;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::GridCellBox;
+using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::NodesOf;
+using solibre::toolkit::testing::PressKey;
 using solibre::toolkit::testing::TypeInto;
 namespace app = solibre::toolkit::testing::app;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr SizeD kWindowSize{800, 560};
 
-// Types a formula into the first cell, which opens the edit field over it.
+// Commits `5` to the first cell, which edits the document, then types a
+// formula into the cell below, which opens the edit field over it.
 void EditAFormula(SheetRig &rig) {
-  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=SUM(A2:A3)"); });
+  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "5"); });
+  rig.Loop().Then([&rig] { PressKey(rig, kWindow, kReturnKey); });
+  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=SUM(A1:A3)"); });
   rig.Loop().Then([] {});
 }
 
-// Covers: spreadsheet R46, Reference cases: an edited window editing a formula
-// matches its reference.
+// Covers: spreadsheet R46, Reference cases: an edited window with a committed
+// cell, editing a formula matches its reference.
 void TestTheSheetWindowMatchesItsReference() {
   SheetRig rig;
   EditAFormula(rig);

@@ -105,6 +105,9 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   /// Runs when the cells the app set could not be held, by the worker or by
   /// the toolkit: `kNoMemory`. They are sent again with the next group.
   void OnRefused(std::function<void(Error error)> handler);
+  /// Runs when the worker holds a group of the cells the app set, whole: the
+  /// answer to each group that is not `OnRefused`'s.
+  void OnHeld(std::function<void()> handler);
 
  private:
   Application *application_;

@@ -108,6 +108,18 @@ void TestAClearCommitsNothingToTheEventsCell() {
   Expect(f.sink.Take() == "commit A1 []\n");
 }
 
+// Covers: spreadsheet R49
+void TestAClearThatIsNotHeldShowsTheCellAgainAndReopensNothing() {
+  Fixture f;
+  f.sink.holds = false;
+  f.flow.OnClear(At("A1"), f.sink);
+  Expect(f.sink.Take() == "commit A1 []\nagain A1\n");
+  f.flow.OnSelected(At("B1"), f.sink);
+  f.flow.OnPost(f.sink);
+  Expect(f.sink.Take().empty());
+  Expect(!f.flow.Busy());
+}
+
 void TestAMoveOrADropEndsWhatWasAskedAndAnswersASettle() {
   Fixture f;
   f.flow.OnPending(At("A1"), "x", f.sink);
@@ -256,6 +268,7 @@ int main() {
   TestACommitIsTheTextOnTheEventsCell();
   TestACommitAfterInputFollowsTheInputAndIsCutAt1024OnACharacter();
   TestAClearCommitsNothingToTheEventsCell();
+  TestAClearThatIsNotHeldShowsTheCellAgainAndReopensNothing();
   TestAMoveOrADropEndsWhatWasAskedAndAnswersASettle();
   TestAnEventOnAnotherCellMeansTheAskedOpenWasIgnored();
   TestASettleWithNothingOpenOrAskedIsAnsweredAtOnce();

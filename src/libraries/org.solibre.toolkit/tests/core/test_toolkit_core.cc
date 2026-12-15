@@ -585,6 +585,37 @@ void TestAMessageThenAPostThenATimerThenTheFlush() {
   Expect(std::get<app::SetBox>(loop.platform.Sent().at(0)).gap == "2");
 }
 
+// Covers: spreadsheet R33, R49
+void TestAGroupTheToolkitCannotBuildIsToldToTheAppOnceInTheNextTurn() {
+  Loop loop;
+  Win win(loop.core);
+  FakeNodeEvents events;
+  solibre::toolkit::testing::SwitchedAllocator memory;
+  const auto grid = MakeNode(Kind::kGrid, &events);
+  grid->UseGridAllocator(memory);
+  Expect(win.model.Root().Adopt(*grid).has_value());
+  Expect(grid->Grid()
+             ->Set({0, 0}, "a", solibre::toolkit::CellKind::kStart)
+             .has_value());
+  grid->GridQueued();
+  memory.Fail(true);
+
+  (void)loop.Connect();
+  Expect(Trace(loop.platform).find("set-cells") == std::string::npos);
+  Expect(events.grid_answers.empty());
+  (void)loop.core.Turn(Messages());
+  Expect(events.grid_answers == std::vector<bool>{true});
+
+  // The cells go with the next set the app makes, and are not told again.
+  memory.Fail(false);
+  loop.platform.ClearSent();
+  grid->GridQueued();
+  (void)loop.core.Turn(Messages());
+  Expect(Trace(loop.platform).find("set-cells") != std::string::npos);
+  (void)loop.core.Turn(Messages());
+  Expect(events.grid_answers == std::vector<bool>{true});
+}
+
 void TestATimerRunsOnceItsDelayHasPassedAndNotBefore() {
   Loop loop;
   (void)loop.Connect();
@@ -1069,6 +1100,7 @@ int main() {
   TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing();
   TestAPongDoesNotWaitForTheTurnsTransaction();
   TestAMessageThenAPostThenATimerThenTheFlush();
+  TestAGroupTheToolkitCannotBuildIsToldToTheAppOnceInTheNextTurn();
   TestATimerRunsOnceItsDelayHasPassedAndNotBefore();
   TestANewSessionReplaysEveryWindowInOneTransaction();
   TestAReplayOfMoreThanOneTransactionHoldsIsSentInSeveral();

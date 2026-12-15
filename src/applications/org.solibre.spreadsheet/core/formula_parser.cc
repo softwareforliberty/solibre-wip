@@ -228,18 +228,20 @@ class Parser {
   }
 
   // unary = "-" unary | primary. The minus signs are counted, then applied
-  // after the primary, so a run of them is a loop and not a recursion.
+  // after the primary, so a run of them is a loop and not a recursion, with no
+  // bound. Negating twice gives the number back, and the first coerces, so a
+  // run is one negation when odd and two when even and not empty: the same
+  // value as one per sign.
   bool Unary() {
     int negations = 0;
     while (Accept('-')) {
-      if (++negations > kMaxStack) {
-        return Fail(ParseFailure::kSyntax);
-      }
+      ++negations;
     }
     if (!Primary()) {
       return false;
     }
-    for (int i = 0; i < negations; ++i) {
+    const int applied = negations == 0 ? 0 : 2 - (negations % 2);
+    for (int i = 0; i < applied; ++i) {
       if (!Emit(Op::kNegate, 1, 1)) {
         return false;
       }

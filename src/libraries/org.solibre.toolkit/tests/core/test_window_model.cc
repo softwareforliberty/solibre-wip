@@ -1730,6 +1730,33 @@ void TestAGridThatLeavesLetsAnotherJoin() {
   Expect(window.model.Root().Adopt(*again).has_value());
 }
 
+// Covers: spreadsheet R33, R49
+void TestAGroupThatCannotBeBuiltSendsNothingNamesItsGridAndGoesNextFlush() {
+  Window window;
+  solibre::toolkit::testing::SwitchedAllocator memory;
+  Node grid = MakeNode(Kind::kGrid);
+  grid->UseGridAllocator(memory);
+  Expect(window.model.Root().Adopt(*grid).has_value());
+  Expect(grid->Grid()
+             ->Set({0, 0}, "kept", solibre::toolkit::CellKind::kStart)
+             .has_value());
+  memory.Fail(true);
+
+  const auto out = window.Send();
+
+  Expect(CountOf<app::SetCells>(out) == 0);
+  const auto refused = window.model.TakeRefusedGrids();
+  Expect(refused.size() == 1 && refused.front() == grid->Id());
+  Expect(window.model.TakeRefusedGrids().empty());
+  // The cells stay changed for the next group, which goes with the app's next
+  // cell set.
+  memory.Fail(false);
+  grid->GridQueued();
+  const auto again = window.Send();
+  Expect(CountOf<app::SetCells>(again) == 1);
+  Expect(window.model.TakeRefusedGrids().empty());
+}
+
 void TestAGridMayReplaceTheGridItHolds() {
   Window window;
   const Node old_grid = Add(window.model.Root(), Kind::kGrid);
@@ -1832,6 +1859,7 @@ int main() {
   TestAWindowHoldsOneGridAndASecondIsRefusedWithLimit();
   TestASecondGridInOneSubtreeIsRefusedWhole();
   TestAGridThatLeavesLetsAnotherJoin();
+  TestAGroupThatCannotBeBuiltSendsNothingNamesItsGridAndGoesNextFlush();
   TestAGridMayReplaceTheGridItHolds();
   TestTheRootIsTheWindowsNodeWithTheWindowRole();
   TestResizingRecordsTheLatestSize();

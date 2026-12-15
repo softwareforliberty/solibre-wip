@@ -199,4 +199,8 @@ void Grid::OnRefused(std::function<void(Error)> handler) {
   handlers_->refused = std::move(handler);
 }
 
+void Grid::OnHeld(std::function<void()> handler) {
+  handlers_->held = std::move(handler);
+}
+
 }  // namespace solibre::toolkit

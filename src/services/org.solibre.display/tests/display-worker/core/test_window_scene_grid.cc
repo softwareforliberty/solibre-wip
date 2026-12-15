@@ -244,6 +244,27 @@ void TestAKeyTakesNoEffectWithNoRoomForItsEvents() {
   Expect(rig.Events().size() == 1);
 }
 
+// Covers: spreadsheet R34, Limits: the app's own opening and ending of an edit
+// add events too, so with no room for them they take no effect, as a key's
+// would not, and a stopped app can't make the worker keep without end.
+void TestTheAppsEditCallsTakeNoEffectWithNoRoomForTheirEvents() {
+  Rig rig;
+  rig.Press('a', "a");
+  const std::uint32_t seen = rig.Events().back().serial;
+  rig.Scene().SetGridRoom(0);
+  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", seen});
+  Expect(rig.Events().empty());
+  rig.Scene().SetGridRoom(1);
+  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", seen});
+  Expect(rig.Events().size() == 1);
+  rig.Scene().SetGridRoom(0);
+  rig.Ask(app::EndEdit{1, kGrid});
+  Expect(rig.Events().empty());
+  rig.Scene().SetGridRoom(1);
+  rig.Ask(app::EndEdit{1, kGrid});
+  Expect(rig.Events().size() == 1);
+}
+
 // Covers: spreadsheet R20, R34: the app opens the edit with the pending text,
 // the edit field holds it over the cell and has the focus, Enter commits it
 // with the field's text and moves down, and the grid has the focus again.
@@ -409,6 +430,7 @@ void TestAHeaderPressSelectsNothingAndAShrinkMovesTheSelection() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheAppsEditCallsTakeNoEffectWithNoRoomForTheirEvents();
   TestArrowKeysMoveTheSelectionAndTellTheApp();
   TestTypingShowsTheTextInTheCellAtOnceAndTellsTheApp();
   TestAKeyTakesNoEffectWithNoRoomForItsEvents();

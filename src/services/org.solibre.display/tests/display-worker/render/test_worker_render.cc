@@ -622,8 +622,8 @@ void TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf() {
 }
 
 // A grid of 100 rows by 12 columns in a window with its bar over it: a few
-// cells of text and numbers, the selection on cell C2... (2, 1) with the text
-// typed into it pending, both scroll bars, and the headers.
+// cells of text, numbers and an error, the selection on cell C2... (2, 1) with
+// the text typed into it pending, both scroll bars, and the headers.
 Image GridCase(double scale) {
   using solibre::display::GridCells;
   using solibre::display::GridEditor;
@@ -632,12 +632,12 @@ Image GridCase(double scale) {
   using solibre::display::GridPlace;
   using solibre::display::GridView;
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "grid", 360, 240, 64, 64, false})
+  Expect(trees.Apply(app::CreateWindow{1, "grid", 400, 240, 64, 64, false})
              .has_value());
   AddField(trees, 2, 8, 8, "", "Formula", true);
   AddField(trees, 3, 8, 8, "", "", true);
   Expect(trees.Apply(Added(4, app::NodeKind::kGrid)).has_value());
-  auto grid = Placed<app::SetGrid>(4, 8, 40, 344, 192);
+  auto grid = Placed<app::SetGrid>(4, 8, 40, 384, 192);
   grid.rows = 100;
   grid.columns = 12;
   grid.enabled = true;
@@ -664,10 +664,11 @@ Image GridCase(double scale) {
   put(2, 1, "7", app::CellKind::kNumber);
   put(2, 2, "3.14159265358979", app::CellKind::kNumber);
   put(3, 0, "A very long text that is cut at its cell", app::CellKind::kStart);
+  put(3, 2, "#DIV/0!", app::CellKind::kEnd);
   Expect(cells.Apply(group));
   GridEditor editor(100, 12);
   GridView view(100, 12);
-  view.SetBox(344, 192, 0);
+  view.SetBox(384, 192, 0);
   (void)editor.Key(GridKey::kDown, "", 100);
   (void)editor.Key(GridKey::kDown, "", 100);
   (void)editor.Key(GridKey::kRight, "", 100);
@@ -687,7 +688,7 @@ Image GridCase(double scale) {
     return place;
   };
   const Image image = drawing.Whole(tree, {nullptr, nullptr, nullptr, &grids});
-  Expect(image.width == static_cast<int>(360 * scale));
+  Expect(image.width == static_cast<int>(400 * scale));
   return image;
 }
 

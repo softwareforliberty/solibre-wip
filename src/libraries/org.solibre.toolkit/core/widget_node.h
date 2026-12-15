@@ -35,6 +35,7 @@ struct GridHandlers {
   std::function<void(Cell)> cancel;
   std::function<void(Cell)> clear;
   std::function<void(Error)> refused;
+  std::function<void()> held;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

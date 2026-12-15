@@ -47,7 +47,8 @@ class SessionOps {
   virtual void Settled(bool ok) = 0;
   /// Asks for `SheetSession::OnPost` after the events the grid has sent.
   virtual void RequestPost() = 0;
-  /// The sheet's inputs, the undo steps or edited may have changed.
+  /// The sheet's inputs, the undo steps, edited or whether an edit is under
+  /// way (so Undo and Redo's enabling) may have changed.
   virtual void Changed() = 0;
 };
 
@@ -102,6 +103,9 @@ class SheetSession final : private EditSink {
   void MarkSaved() { doc_.MarkSaved(); }
   [[nodiscard]] const Sheet &sheet() const { return doc_.sheet(); }
   [[nodiscard]] Address selected() const { return flow_.selected(); }
+  /// Whether an edit is open (R21): the edit field and the formula bar then
+  /// follow each other.
+  [[nodiscard]] bool EditOpen() const { return flow_.EditOpen(); }
 
  private:
   // EditSink: what the flow asks.
@@ -118,6 +122,7 @@ class SheetSession final : private EditSink {
   void SetCells(const Changed &changed, Address first);
   void GiveAgainRefused();
   void Refresh();
+  void NoteBusy(bool before);
 
   DocumentSheet doc_;
   SheetMemory *memory_;

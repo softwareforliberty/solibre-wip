@@ -244,7 +244,7 @@ void TestOneGroupIsOutstandingAndTheNextWaitsForTheAnswer() {
   Expect(sets.at(1).cells.size() == 2 && sets.at(1).texts == "laterlater");
 }
 
-void TestARefusedGroupIsSentAgainAsTheAppLastSetItAndTheAppHearsNoMemory() {
+void TestARefusedGroupWaitsForTheAppsNextCellAndTheAppHearsNoMemory() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(10, 10).has_value());
   Expect(sheet.grid.SetCell(0, 0, "kept", CellKind::kEnd).has_value());
@@ -253,11 +253,42 @@ void TestARefusedGroupIsSentAgainAsTheAppLastSetItAndTheAppHearsNoMemory() {
 
   Expect(sheet.harness.Run({Messages(app::CellsRefused{1, kGrid})}) == 1);
 
+  // Sent again at once, a worker short of memory would refuse it again
+  // without end; the cells wait for the app's next set.
   Expect(refusals == std::vector<Error>{Error::kNoMemory});
+  Expect(SentOf<app::SetCells>(sheet.harness.Platform()).size() == 1);
+}
+
+// Covers: spreadsheet R33, R49
+void TestARefusedGroupGoesAgainAsTheAppLastSetItWithTheNextCell() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "kept", CellKind::kEnd).has_value());
+  sheet.grid.OnRefused([&sheet](Error /*error*/) {
+    Expect(sheet.grid.SetCell(1, 1, "next", CellKind::kStart).has_value());
+  });
+
+  Expect(sheet.harness.Run({Messages(app::CellsRefused{1, kGrid})}) == 1);
+
   const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
   Expect(sets.size() == 2);
-  Expect(sets.at(1).texts == "kept" &&
-         sets.at(1).cells.at(0).kind == app::CellKind::kEnd);
+  Expect(sets.at(1).cells.size() == 2 && sets.at(1).texts == "keptnext");
+  Expect(sets.at(1).cells.at(0).kind == app::CellKind::kEnd);
+}
+
+// Covers: spreadsheet R26, R49
+void TestAHeldGroupIsToldToTheAppAndARefusedOneIsNot() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetCell(0, 0, "a", CellKind::kStart).has_value());
+  int held = 0;
+  int refused = 0;
+  sheet.grid.OnHeld([&held] { ++held; });
+  sheet.grid.OnRefused([&refused](Error /*error*/) { ++refused; });
+
+  Expect(sheet.harness.Run({Messages(app::CellsSet{1, kGrid})}) == 1);
+
+  Expect(held == 1 && refused == 0);
 }
 
 void TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale() {
@@ -486,7 +517,9 @@ int main() {
   TestASetEndsAt8192BytesOfText();
   TestAnEqualCellIsSentAgainAsTheAppSetIt();
   TestOneGroupIsOutstandingAndTheNextWaitsForTheAnswer();
-  TestARefusedGroupIsSentAgainAsTheAppLastSetItAndTheAppHearsNoMemory();
+  TestARefusedGroupWaitsForTheAppsNextCellAndTheAppHearsNoMemory();
+  TestARefusedGroupGoesAgainAsTheAppLastSetItWithTheNextCell();
+  TestAHeldGroupIsToldToTheAppAndARefusedOneIsNot();
   TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale();
   TestSelectSendsTheCellWithTheSerialLastHeard();
   TestSelectOutsideTheGridIsOutOfRange();

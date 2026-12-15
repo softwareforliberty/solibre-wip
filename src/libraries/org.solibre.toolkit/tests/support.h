@@ -30,6 +30,22 @@
 namespace solibre::toolkit::testing {
 
 namespace app = display::protocol::app;
+
+/// A rope allocator that gives the heap's memory, or none while told to
+/// fail: for a test that makes a copy unable to build.
+class SwitchedAllocator final : public display::scene::RopeAllocator {
+ public:
+  void Fail(bool failing) { failing_ = failing; }
+  void *Allocate(std::size_t bytes) override {
+    return failing_ ? nullptr : ::operator new(bytes);
+  }
+  void Deallocate(void *memory, std::size_t bytes) override {
+    ::operator delete(memory, bytes);
+  }
+
+ private:
+  bool failing_ = false;
+};
 namespace scene = display::scene;
 using detail::NodeState;
 using detail::Outbound;

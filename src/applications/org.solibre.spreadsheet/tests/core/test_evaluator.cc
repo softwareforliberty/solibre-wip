@@ -108,6 +108,12 @@ void TestArithmeticFollowsTheGrammarsPrecedence() {
   Expect(IsNumber(Eval("=1-2-3", none), -4));
   Expect(IsNumber(Eval("=8/2/2", none), 2));
   Expect(IsNumber(Eval("=--3", none), 3));
+  // A run of minus signs has no bound: odd gives the negative, even the
+  // number, and a text is still a value error whatever the length.
+  Expect(IsNumber(Eval("=" + std::string(100001, '-') + "3", none), -3));
+  Expect(IsNumber(Eval("=" + std::string(100000, '-') + "3", none), 3));
+  Expect(IsError(Eval("=" + std::string(100000, '-') + "\"a\"", none),
+                 ErrorCode::kValue));
   Expect(IsNumber(Eval("=1+1<3-1", none), 0));
   Expect(IsNumber(Eval("=.5+1.5e1", none), 15.5));
 }

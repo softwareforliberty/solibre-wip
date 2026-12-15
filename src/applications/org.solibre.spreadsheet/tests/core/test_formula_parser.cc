@@ -265,9 +265,9 @@ void TestAHugeFormulaNeverRecursesPerOperator() {
     power += "^1";
   }
   Expect(Parses(power));
-  // A chain of minus signs is a loop; one past the stack is an error.
-  Expect(FailsAsSyntax("=" + std::string(100000, '-') + "1"));
-  Expect(Parses("=" + std::string(500, '-') + "1"));
+  // A chain of minus signs is a loop, with no bound (R3).
+  Expect(Parses("=" + std::string(100000, '-') + "1"));
+  Expect(Parses("=" + std::string(601, '-') + "1"));
 }
 
 void TestAFormulaNeedingMoreThanSixHundredValuesIsASyntaxError() {

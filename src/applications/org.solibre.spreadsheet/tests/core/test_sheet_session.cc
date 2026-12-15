@@ -166,6 +166,27 @@ void TestUndoAndRedoSetTheCellsSelectItAndAreRefusedWhileEditing() {
   Expect(f.grid.shown["B1"] == "2");
 }
 
+// Covers: spreadsheet R23: the menu's Undo and Redo follow whether an edit is
+// under way, so the owner is told when an edit begins and when it ends in any
+// way.
+void TestTheOwnerIsToldWhenAnEditBeginsAndEndsSoTheMenuFollows() {
+  Fixture f;
+  TypeAndCommit(f, "A1", "1");
+  const int before = f.grid.changes;
+  f.session.OnPending(At("A2"), "x");
+  Expect(f.grid.changes == before + 1);
+  f.session.OnOpened(At("A2"), false);
+  Expect(f.grid.changes == before + 1);
+  f.session.OnCancel(At("A2"));
+  Expect(f.grid.changes == before + 2);
+  f.session.OnPending(At("A2"), "y");
+  f.session.OnDropped(At("A2"));
+  Expect(f.grid.changes == before + 4);
+  // Nothing changed, nothing said.
+  f.session.OnSelected(At("A3"));
+  Expect(f.grid.changes == before + 4);
+}
+
 void TestUndoWithNothingToUndoDoesNothing() {
   Fixture f;
   Expect(!f.session.Undo());
@@ -348,6 +369,7 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 
 int main() {
+  TestTheOwnerIsToldWhenAnEditBeginsAndEndsSoTheMenuFollows();
   TestATypedCommitSetsTheCellAndEveryCellItChangedTheCommittedOneFirst();
   TestAnUnchangedCommitStillSetsItsCellAndAddsNoStep();
   TestTheAddressBoxAndBarFollowEverySelectionMoveAndCommit();

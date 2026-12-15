@@ -71,6 +71,9 @@ class SheetWindow final : private SessionOps {
 
   [[nodiscard]] bool Build(toolkit::Window &window);
   void WatchGrid();
+  void WatchAnswers();
+  void Mirror(bool in_bar, const std::string &text);
+  void Follow(bool from_bar, const std::string &text);
 
   toolkit::Application *application_;
   SheetSession *session_;
@@ -80,9 +83,14 @@ class SheetWindow final : private SessionOps {
   toolkit::Label *address_ = nullptr;
   toolkit::TextField *bar_ = nullptr;
   toolkit::TextField *edit_ = nullptr;
-  // Until the first event from the grid, a refusal is the window's first
-  // cell sets' (R26); after it, the toolkit sends them again (R49).
-  bool first_ = true;
+  // Until the grid answers the window's first cell sets, a refusal is theirs
+  // (R26); after, the toolkit sends the cells again (R49).
+  bool first_ = false;
+  int cells_set_ = 0;
+  // The text the app last opened an edit with, and the pending text it will
+  // hold after it.
+  std::string opened_;
+  std::string pending_;
 };
 
 }  // namespace solibre::spreadsheet

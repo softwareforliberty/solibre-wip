@@ -210,8 +210,6 @@ void TestTheOwnersCloseButtonClosesTheDialogUnanswered() {
   Harness harness;
   Window &owner = harness.MakeWindow();
   const Asked asked = Ask(harness, &owner);
-  const std::uint32_t owner_window = 1;
-  (void)owner_window;
 
   // The owner is window 1 and the dialog window 2.
   Expect(harness.Run({Messages(app::Close{1}), Messages(), Messages()}) == 1);

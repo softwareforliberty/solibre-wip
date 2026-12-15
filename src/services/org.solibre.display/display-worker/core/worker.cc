@@ -734,6 +734,7 @@ void Worker::SendGridAnswers(const CommitResult &result) {
     if (shown == shown_.end()) {
       continue;
     }
+    shown->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     shown->second.scene.OnGrid(answer, output_->Now(), Styled());
     SendSceneEvents(answer.window, shown->second.scene);
   }

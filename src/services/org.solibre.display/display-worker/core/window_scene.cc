@@ -1,6 +1,7 @@
 #include "window_scene.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -1373,6 +1374,13 @@ void WindowScene::OnGrid(const GridAnswer &answer, std::int64_t now,
     state.editor.CellsSet(answer.cells);
   }
   for (const GridCall &call : answer.calls) {
+    // A call that would add events past the room the app's outbox has takes
+    // no effect, as a key's would not: a stopped app's calls can't make the
+    // worker keep events without end (Limits).
+    if (grid_room_ == 0) {
+      break;
+    }
+    const std::size_t kept_before = grid_events_.size();
     switch (call.kind) {
       case GridCall::Kind::kSelect:
         ApplyGridEffects(answer.node, state,
@@ -1392,6 +1400,7 @@ void WindowScene::OnGrid(const GridAnswer &answer, std::int64_t now,
         break;
       }
     }
+    grid_room_ -= std::min(grid_room_, grid_events_.size() - kept_before);
   }
   stale_ = true;
 }

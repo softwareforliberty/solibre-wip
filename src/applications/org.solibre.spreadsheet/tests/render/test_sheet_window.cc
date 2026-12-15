@@ -1,4 +1,4 @@
-// Covers: spreadsheet R13, R18, R21, R26, R49, Document window
+// Covers: spreadsheet R13, R18, R19, R20, R21, Document window
 //
 // Spreadsheet's document window over the whole worker: its size and parts, the
 // address that follows the selection, the formula bar that shows the input of
@@ -24,7 +24,9 @@ using solibre::spreadsheet::testing::kDownKey;
 using solibre::spreadsheet::testing::kUpKey;
 using solibre::spreadsheet::testing::SheetRig;
 using solibre::testing::Expect;
+using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::FieldText;
+using solibre::toolkit::testing::FocusAndClick;
 using solibre::toolkit::testing::FocusWindow;
 using solibre::toolkit::testing::kEscapeKey;
 using solibre::toolkit::testing::kReturnKey;
@@ -37,7 +39,17 @@ using solibre::toolkit::testing::TitleOf;
 using solibre::toolkit::testing::TypeInto;
 
 constexpr std::uint32_t kWindow = 1;
+constexpr solibre::display::SizeD kWindowSize{800, 560};
 const std::string kEdited = " \xE2\x80\x94 Edited";
+
+// The text the app last gave the formula bar, or the edit field.
+std::string FieldGiven(const SheetRig &rig, bool bar) {
+  const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
+  Expect(fields.size() == 2);
+  return fields.size() == 2
+             ? FieldText(rig, bar ? fields.front() : fields.back())
+             : std::string();
+}
 
 // Covers: spreadsheet R13, Document window: an 800 by 560 window of at least
 // 400 by 240 the user may resize, titled `Untitled`, its address box showing
@@ -68,7 +80,7 @@ void TestTheAddressFollowsTheSelection() {
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R19, R21, Document window: typing and Enter commit the
+// Covers: spreadsheet R19, Document window: typing and Enter commit the
 // text to the cell, whose input the formula bar shows once it is selected
 // again; the title says Edited.
 void TestATypedFormulaIsCommittedAndShownInTheBar() {
@@ -83,6 +95,44 @@ void TestATypedFormulaIsCommittedAndShownInTheBar() {
     // The formula bar, the first field, shows the input of the selected cell.
     Expect(!fields.empty() && FieldText(rig, fields.front()) == "=1+2");
     Expect(TitleOf(rig, kWindow) == "Untitled" + kEdited);
+  });
+
+  rig.GoCleanly();
+}
+
+// Covers: spreadsheet R21: each edit in the edit field shows in the formula
+// bar, the text typed before the edit opened included.
+void TestTheEditFieldsTextFollowsIntoTheFormulaBar() {
+  SheetRig rig;
+  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=1"); });
+  rig.Loop().Then([&rig] {
+    // The text the app gave the bar is what the edit field holds.
+    Expect(FieldGiven(rig, true) == "=1");
+    TypeInto(rig, kWindow, "+2");
+  });
+  rig.Loop().Then([&rig] { Expect(FieldGiven(rig, true) == "=1+2"); });
+
+  rig.GoCleanly();
+}
+
+// Covers: spreadsheet R21: each edit in the formula bar shows in the edit
+// field.
+void TestTheFormulaBarsTextFollowsIntoTheEditField() {
+  SheetRig rig;
+  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=1"); });
+  rig.Loop().Then([&rig] { PressKey(rig, kWindow, kReturnKey); });
+  rig.Loop().Then([&rig] { PressKey(rig, kWindow, kUpKey); });
+  rig.Loop().Then([&rig] {
+    const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
+    Expect(fields.size() == 2);
+    const auto layout = rig.Worker().Laid(
+        rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
+    FocusAndClick(rig.Worker(), BoxOf(layout, fields.front()), kWindow);
+  });
+  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "+2"); });
+  rig.Loop().Then([&rig] {
+    // What the user typed in the bar is what the app gave the edit field.
+    Expect(FieldGiven(rig, false) == "=1+2");
   });
 
   rig.GoCleanly();
@@ -106,6 +156,8 @@ int main() {
   TestTheWindowIsAsTheSpecSays();
   TestTheAddressFollowsTheSelection();
   TestATypedFormulaIsCommittedAndShownInTheBar();
+  TestTheEditFieldsTextFollowsIntoTheFormulaBar();
+  TestTheFormulaBarsTextFollowsIntoTheEditField();
   TestEscapeEndsAnEditWithNoChange();
   return check_status();
 }

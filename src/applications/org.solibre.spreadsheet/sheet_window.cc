@@ -1,10 +1,12 @@
 #include "sheet_window.h"
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -50,6 +52,24 @@ toolkit::CellKind CellKindOf(ShownKind kind) {
 
 Address AddressOf(toolkit::Cell cell) {
   return {static_cast<int>(cell.row), static_cast<int>(cell.column)};
+}
+
+// `text` cut at the cell's 1,024 bytes on a character boundary, as the grid
+// cuts what an edit opens with.
+std::string CutAtKilobyte(std::string text) {
+  constexpr std::size_t kMost = 1024;
+  constexpr unsigned char kContinuationMask = 0xC0;
+  constexpr unsigned char kContinuation = 0x80;
+  if (text.size() <= kMost) {
+    return text;
+  }
+  std::size_t kept = kMost;
+  while (kept > 0 && (static_cast<unsigned char>(text[kept]) &
+                      kContinuationMask) == kContinuation) {
+    --kept;
+  }
+  text.resize(kept);
+  return text;
 }
 
 std::uint32_t RowOf(Address cell) {
@@ -98,8 +118,11 @@ SheetWindow::Show(const std::string &title) {
   }
   WatchGrid();
   session_->Attach(*this);
-  // Every cell the sheet shows, in the window's first transaction (R26).
+  // Every cell the sheet shows, in the window's first transaction (R26): its
+  // answer, held or refused, is the first the grid gives.
+  cells_set_ = 0;
   session_->SetAllCells();
+  first_ = cells_set_ > 0;
   return std::ref(window);
 }
 
@@ -148,12 +171,10 @@ bool SheetWindow::Build(toolkit::Window &window) {
 // Each event goes to the session with its own cell, in the order it came.
 void SheetWindow::WatchGrid() {
   const std::shared_ptr<Link> link = link_;
-  // Runs `call` on the session while this window lives; the first event from
-  // the grid ends the window's first transaction.
+  // Runs `call` on the session while this window lives.
   const auto on_event = [link](auto call) {
     return [link, call](auto &&...arguments) {
       if (SheetWindow *const self = link->window) {
-        self->first_ = false;
         call(*self->session_, arguments...);
       }
     };
@@ -165,17 +186,24 @@ void SheetWindow::WatchGrid() {
       on_event([](SheetSession &session, toolkit::Cell cell, bool in_bar) {
         session.OnStartEdit(AddressOf(cell), in_bar);
       }));
-  grid_->OnPending(on_event(
-      [](SheetSession &session, toolkit::Cell cell, const std::string &text) {
-        session.OnPending(AddressOf(cell), text);
-      }));
+  // The pending text is kept for the field an edit then opens in, which holds
+  // it after the text the app gave (R21).
+  grid_->OnPending([link](toolkit::Cell cell, const std::string &text) {
+    if (SheetWindow *const self = link->window) {
+      self->pending_ = text;
+      self->session_->OnPending(AddressOf(cell), text);
+    }
+  });
   grid_->OnDropped(on_event([](SheetSession &session, toolkit::Cell cell) {
     session.OnDropped(AddressOf(cell));
   }));
-  grid_->OnOpened(
-      on_event([](SheetSession &session, toolkit::Cell cell, bool in_bar) {
-        session.OnOpened(AddressOf(cell), in_bar);
-      }));
+  grid_->OnOpened([link](toolkit::Cell cell, bool in_bar) {
+    if (SheetWindow *const self = link->window) {
+      self->session_->OnOpened(AddressOf(cell), in_bar);
+      self->Mirror(in_bar, CutAtKilobyte(self->opened_ + self->pending_));
+      self->pending_.clear();
+    }
+  });
   grid_->OnCommit(on_event([](SheetSession &session, toolkit::Cell cell,
                               const toolkit::GridCommit &commit) {
     session.OnCommit(AddressOf(cell), commit.after_input, commit.text);
@@ -186,20 +214,62 @@ void SheetWindow::WatchGrid() {
   grid_->OnClear(on_event([](SheetSession &session, toolkit::Cell cell) {
     session.OnClear(AddressOf(cell));
   }));
+  WatchAnswers();
+}
+
+// What the grid answers of the cells, and what is edited in the two fields.
+void SheetWindow::WatchAnswers() {
+  const std::shared_ptr<Link> link = link_;
   // A refusal of the window's first cell sets is No memory (R26); after them,
   // the toolkit sends the cells again with the next sets (R49).
   grid_->OnRefused([link](toolkit::Error /*error*/) {
     SheetWindow *const self = link->window;
-    if (self != nullptr && self->first_ && self->handlers_.on_refused) {
-      self->handlers_.on_refused();
+    if (self != nullptr && self->first_) {
+      self->first_ = false;
+      if (self->handlers_.on_refused) {
+        self->handlers_.on_refused();
+      }
     }
   });
+  grid_->OnHeld([link] {
+    if (SheetWindow *const self = link->window) {
+      self->first_ = false;
+    }
+  });
+  // Each edit in the edit field shows in the formula bar and the other way
+  // round, while an edit is open (R21).
+  edit_->OnEdited([link](const std::string &text) {
+    if (SheetWindow *const self = link->window) {
+      self->Follow(false, text);
+    }
+    return std::optional<std::string>();
+  });
+  bar_->OnEdited([link](const std::string &text) {
+    if (SheetWindow *const self = link->window) {
+      self->Follow(true, text);
+    }
+    return std::optional<std::string>();
+  });
+}
+
+// Sets the field that is not the one the edit is in to `text`; a text the field
+// can't hold leaves it as it was.
+void SheetWindow::Mirror(bool in_bar, const std::string &text) {
+  Ignore((in_bar ? edit_ : bar_)->SetText(text));
+}
+
+// The user edited the bar (`from_bar`) or the edit field.
+void SheetWindow::Follow(bool from_bar, const std::string &text) {
+  if (session_->EditOpen()) {
+    Mirror(from_bar, text);
+  }
 }
 
 bool SheetWindow::SetCell(Address cell) {
   const Shown shown = session_->sheet().ShownAt(cell);
   const auto set = grid_->SetCell(RowOf(cell), ColumnOf(cell), shown.text(),
                                   CellKindOf(shown.kind));
+  cells_set_ += set.has_value() ? 1 : 0;
   // Only memory is worth giving again: another refusal would come again.
   return set.has_value() || set.error() != toolkit::Error::kNoMemory;
 }
@@ -212,6 +282,7 @@ void SheetWindow::Select(Address cell) {
 // field over the cell (R21), which the grid then fills with the pending text.
 void SheetWindow::OpenEdit(bool in_bar, std::string_view text) {
   const toolkit::Cell cell = grid_->Selected();
+  opened_ = std::string(text);
   Ignore(grid_->OpenEdit(cell.row, cell.column, in_bar ? *bar_ : *edit_, text));
 }
 

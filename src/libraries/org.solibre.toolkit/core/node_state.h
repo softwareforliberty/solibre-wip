@@ -247,6 +247,9 @@ class NodeState {
   bool SetFocused(bool focused);
   /// A grid's copy of its cells; null for any other kind of node.
   [[nodiscard]] GridCopy *Grid() const { return grid_.get(); }
+  /// Replaces an empty grid's copy by one that builds in `allocator`, so a
+  /// test can make a group fail to build. Does nothing for another kind.
+  void UseGridAllocator(display::scene::RopeAllocator &allocator);
   /// What the toolkit has heard of a grid's worker (spreadsheet R34).
   struct GridHeard {
     /// The serial of the latest grid event, which `select-cell` and
