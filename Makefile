@@ -795,7 +795,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_SRC_DIR)/browse/core/*.cc)
     # Files' views and its run, over the same.
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
-        files_window.cc run_files.cc)
+        files_window.cc files_menus.cc small_window.cc \
+        properties_window.cc empty_trash_window.cc turn_log.cc run_files.cc)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render)
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
         $(CXX_ALSO_RENDER)
@@ -1041,7 +1042,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_files-render/test_files_window := \
         $(FILES_SRC_DIR)/files_window.cc
     TEST_SUBJECT_files-render/test_files_main := \
-        $(FILES_SRC_DIR)/files_main.cc
+        $(addprefix $(FILES_SRC_DIR)/,files_main.cc files_menus.cc \
+        small_window.cc properties_window.cc empty_trash_window.cc)
+    TEST_SUBJECT_files-render/test_turn_log := \
+        $(FILES_SRC_DIR)/turn_log.cc
     TEST_SUBJECT_files-render/test_folder_view := \
         $(FILES_SRC_DIR)/browse/folder_view.cc
     TEST_SUBJECT_files-render/test_path_bar := \

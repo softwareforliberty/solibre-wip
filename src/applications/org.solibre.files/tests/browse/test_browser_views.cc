@@ -681,6 +681,19 @@ void TestAnEmptyTrashSaysSo() {
   Expect(browser.Message() == "The Trash is empty");
 }
 
+// Covers: files-app R8: the Trash folder isn't made until an entry is moved
+// there, and until then the Trash is empty, not unreadable.
+void TestATrashFolderNotMadeYetIsEmpty() {
+  Tree tree;
+  tree.Fail(kTrash + "/items", ENOENT);
+  Browser browser = Open(tree);
+
+  browser.ShowFolder(kTrash);
+
+  Expect(browser.Message() == "The Trash is empty");
+  Expect(browser.Readable());
+}
+
 void TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt() {
   Tree tree;
   tree.Set(kTrash + "/items", {});
@@ -742,6 +755,7 @@ int main() {
   TestFourCrumbsAreAllShownAndMoreAreCutToTheFirstAnEllipsisAndTheLastThree();
   TestACrumbIsNamedLikeATitleAndAFolderOfBadBytesIsNotLost();
   TestTheTrashStartsTheCrumbsInPlaceOfHome();
+  TestATrashFolderNotMadeYetIsEmpty();
   TestAFolderRowsSizeIsItsEntriesWithoutHiddenOnes();
   TestOneEntryIsOneItem();
   TestTheCountsHiddenEntriesWhenTheyAreShown();

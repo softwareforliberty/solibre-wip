@@ -1,63 +1,212 @@
-// One Files window (desktop Files window): a toolbar and title around the
-// folder list (`FolderView`), built over the toolkit's public API and a
-// `Browser`. A document it activates is sent through `OpenDocument`.
+// One Files folder window (files-app Window; R4 to R6, R14 to R18, R24, R26,
+// R30, R41, R45): the sidebar and the folder list (`FolderView`) beside a
+// toolbar of Back, Forward, the path bar and the filter field, and a status
+// bar, over a `Browser`. The window holds its own fields (rename, Go to
+// Folder, filter) and keys; what changes files, the pins or the menus it
+// tells its owner, which carries it out.
 #ifndef SOLIBRE_FILES_FILES_WINDOW_H_
 #define SOLIBRE_FILES_FILES_WINDOW_H_
 
+#include <cstdint>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 // jscpd:ignore-start (each file names the toolkit headers it uses; toolkit.h
 // lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/row.h>
+#include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
+#include "browse/core/places.h"
 #include "browse/folder_view.h"
+#include "browse/path_bar.h"
+#include "command.h"
+#include "core/files_app.h"
+#include "core/keys.h"
+#include "core/menu_state.h"
+#include "core/operations.h"
+#include "core/system_ports.h"
 
 namespace solibre::files {
 
 class FilesWindow {
  public:
   /// What a window tells its owner, which holds the window until the call.
-  using Notify = std::function<void(FilesWindow &)>;
+  class Owner {
+   public:
+    Owner() = default;
+    Owner(const Owner &) = delete;
+    Owner &operator=(const Owner &) = delete;
+    Owner(Owner &&) = delete;
+    Owner &operator=(Owner &&) = delete;
+    virtual ~Owner() = default;
 
-  /// A window of `application`, which is connected, on `home`, which `source`
-  /// reads, by `clock`. The two outlive it. `on_closed` runs
-  /// in the turn after the window closes, and `on_focused` when it gains the
-  /// keyboard focus.
-  FilesWindow(toolkit::Application &application, FolderSource &source,
-              Clock &clock, const std::string &home, Notify on_closed,
-              Notify on_focused);
+    /// The window closed, in the turn after, once, however the close came.
+    virtual void WindowClosed(FilesWindow &window) = 0;
+    /// The window gained the keyboard focus.
+    virtual void WindowFocused(FilesWindow &window) = 0;
+    /// The window's folder, selection, sort or hidden setting may have
+    /// changed.
+    virtual void WindowChanged(FilesWindow &window) = 0;
+    /// A key of the window is a command, which the owner carries out when its
+    /// item is enabled.
+    virtual void WindowCommand(FilesWindow &window, Command command) = 0;
+    /// Enter in the rename field with a valid name that isn't the old one
+    /// (R6): the field is closed already.
+    virtual void WindowRenamed(FilesWindow &window, const std::string &folder,
+                               const std::string &old_name,
+                               const std::string &new_name) = 0;
+  };
+
+  /// What a window reads and runs through, all outliving it.
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // Plain references that the owner gives.
+  // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
+  struct Services {
+    FolderSource &folders;
+    Clock &clock;
+    FileSystem &files;
+    Operations &operations;
+    Places places;
+    /// Runs at the start of each handler (Q2); may be empty.
+    std::function<void()> mark;
+  };
+  // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  /// A window of `application`, which is connected, named `id` by its owner,
+  /// showing what `start` records. The services and the owner outlive it.
+  /// `on_closed`'s call comes in the turn after the window closes.
+  FilesWindow(toolkit::Application &application, const Services &services,
+              Owner &owner, WindowId id, const WindowRecord &start);
   FilesWindow(const FilesWindow &) = delete;
   FilesWindow &operator=(const FilesWindow &) = delete;
   FilesWindow(FilesWindow &&) = delete;
   FilesWindow &operator=(FilesWindow &&) = delete;
-  ~FilesWindow() = default;
+  ~FilesWindow();
 
-  /// Makes the window and shows the home folder; whether it could.
+  /// Makes the window and shows its folder; whether it could.
   [[nodiscard]] bool Open();
   /// Closes the window, as its close button does.
   void Close();
+  /// Raises the window above the others.
+  void Raise();
+
+  [[nodiscard]] WindowId Id() const { return id_; }
+  [[nodiscard]] Browser &GetBrowser() { return browser_; }
+  [[nodiscard]] const Browser &GetBrowser() const { return browser_; }
+  /// The folder, sort and hidden setting as a record keeps them (R29).
+  [[nodiscard]] WindowRecord Record() const;
+  /// The selected entry's path and own name, and what kind it is.
+  [[nodiscard]] std::optional<std::string> SelectedPath() const;
+  [[nodiscard]] std::optional<std::string> SelectedName() const;
+  [[nodiscard]] Selection SelectionKind() const;
+  /// Whether a rename or Go to Folder field is open.
+  [[nodiscard]] bool FieldOpen() const;
+
+  /// Gives the sidebar the pinned folders and rebuilds it (R19).
+  void SetPins(std::vector<std::string> pins);
+  /// Reads the folder again, selecting `select` as an own refresh says.
+  void Reload(const std::optional<std::string> &select);
+  /// Shows the browser as it is, as after a rename of a folder (R20).
+  void Refresh();
+  /// Closes the rename and Go to Folder fields, renaming and going nowhere
+  /// (R6, R15). Never from a handler of the field.
+  void CloseFields();
+  /// Starts a rename of the selected entry (R4): a field in its name's place.
+  void StartRename();
+  /// Puts the Go to Folder field in the path bar's place (R15).
+  void OpenGoTo();
+  /// Gives the filter field the focus (R30).
+  void FocusFilter();
+  /// Empties the filter field (R3, R11).
+  void ClearFilter();
+  /// Shows or leaves out hidden entries (R24).
+  void ToggleHidden();
+  void GoBack();
+  void GoForward();
+  /// Opens the selected folder or document (R45).
+  void OpenSelected();
+  /// Shows `message` in place of the status bar's text until the window's
+  /// next key, click or menu pick.
+  void SetMessage(const std::string &message);
+  /// Restores the status bar's text.
+  void ClearMessage();
+  /// The status bar's text now.
+  [[nodiscard]] std::string StatusText();
 
  private:
+  // The rename in progress: which entry, and its field.
+  struct Renaming {
+    std::string folder;
+    std::string old_name;
+    std::string shown;
+    toolkit::TextField *field = nullptr;
+  };
+
   void BuildToolbar();
-  // Follows the browser in the title, the window's title and the buttons.
+  void BuildStatusBar();
+  void BuildFilter(toolkit::Row &bar);
+  void WireView();
+  void HandleKey(const toolkit::Key &key);
+  void Act(KeyCommand command, const toolkit::Key &key);
+  void Move(KeyCommand command, const toolkit::Key &key);
+  void Moved(bool changed);
+  [[nodiscard]] bool FilterFocused() const;
+  void ApplyRecord(const WindowRecord &record);
+  // What runs at the start of a handler of the view: the turn mark, a new
+  // activity and the status bar's text back.
+  void ViewMark();
+  void Mark() const;
+  void Slow(std::uint64_t activity);
   void ShowBrowser();
+  void Ended();
+  void ShowStatus();
+  void SyncFilter();
+  void Selected();
+  void TryRename(std::uint64_t serial, int attempt);
+  void WireRename(toolkit::TextField &field, std::uint64_t serial);
+  void CheckRename(const std::string &text);
+  void CommitRename(std::uint64_t serial);
+  void SubmitGoTo(std::uint64_t serial);
+  void CloseGoTo();
+  void ForgetFields();
+  // Runs `function` after the handler that asked, unless the window is closed
+  // or its fields have changed since `serial`.
+  void LaterIf(std::uint64_t serial, std::function<void()> function);
+  void RunAfter(int delay_ms, std::function<void()> function);
 
   toolkit::Application *application_;
-  Notify on_closed_;
-  Notify on_focused_;
+  Services services_;
+  Owner *owner_;
+  WindowId id_;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   Browser browser_;
   FolderView view_;
+  PathBar path_bar_;
+  ModifierKeys modifiers_;
   toolkit::Window *window_ = nullptr;
-  toolkit::Label *title_ = nullptr;
   toolkit::Button *back_ = nullptr;
   toolkit::Button *forward_ = nullptr;
+  toolkit::Row *slot_ = nullptr;
+  toolkit::TextField *filter_ = nullptr;
+  toolkit::TextField *go_to_ = nullptr;
+  toolkit::Label *status_ = nullptr;
+  std::optional<Renaming> renaming_;
+  std::string message_;
+  std::string shown_folder_;
+  std::uint64_t activity_ = 0;
+  std::uint64_t field_serial_ = 0;
+  bool closed_ = false;
 };
 
 }  // namespace solibre::files

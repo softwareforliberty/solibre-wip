@@ -74,6 +74,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0014 An app's rights are claimed in its manifest and honoured only for built-in bundles](adr/0014-app-rights-are-claimed-in-the-manifest-and-honoured-for-built-in-bundles.md)
 - [0015 Source folders mirror the installed kinds](adr/0015-source-folders-mirror-the-installed-kinds.md)
 - [0016 Library visibility is a manifest property, not a folder](adr/0016-library-visibility-is-a-manifest-property.md)
+- [0017 The Trash is a folder of the user's library, with a record file for each entry](adr/0017-the-trash-is-a-folder-of-the-users-library-with-a-record-file-per-entry.md)
 
 ## Specs
 
@@ -87,6 +88,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [dev-image-scan](specs/dev-image-scan/)
 - [display-core](specs/display-core/)
 - [fewer-audit-containers](specs/fewer-audit-containers/) (overtaken by two-instances)
+- [files-app](specs/files-app/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [fuzz-explore](specs/fuzz-explore/)
 - [fuzz-memory](specs/fuzz-memory/)

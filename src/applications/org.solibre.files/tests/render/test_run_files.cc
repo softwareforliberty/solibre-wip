@@ -9,14 +9,19 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
+#include "../core/fakes.h"
 #include "fakes.h"
+#include "files_main.h"
 #include "solibre/toolkit/application.h"
 
 namespace {
 
+namespace fakes = solibre::files::fakes;
+using solibre::files::Ports;
 using solibre::files::RunFiles;
 using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
+using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
 using solibre::toolkit::Application;
 using solibre::toolkit::testing::
@@ -30,9 +35,21 @@ using solibre::toolkit::testing::RunOutcome;
 RunOutcome RunTheFiles(Application &application) {
   FakeFolders folders;
   FakeClock clock;
+  fakes::FileSystem files;
+  fakes::TrashRecords records;
+  FakePins pins;
+  fakes::WindowStore windows;
   RunOutcome outcome;
   outcome.status = RunFiles(
-      application, folders, clock, kHome,
+      application,
+      Ports{.folders = folders,
+            .clock = clock,
+            .files = files,
+            .records = records,
+            .pins = pins,
+            .windows = windows,
+            .home = kHome},
+      [] { return true; },
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

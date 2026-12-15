@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_FILES_BROWSE_FOLDER_VIEW_H_
 #define SOLIBRE_FILES_BROWSE_FOLDER_VIEW_H_
 
+// jscpd:ignore-start (a header names the headers it uses, as its source does)
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,7 @@
 #include "core/browser.h"
 #include "core/listing.h"
 #include "core/places.h"
+// jscpd:ignore-end
 
 namespace solibre::files {
 
@@ -44,6 +46,10 @@ namespace solibre::files {
 /// it says: every value the views set is the spec's own.
 template <typename T>
 void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
+
+/// A label of `text` in the body font and `colour`, a colour of the theme.
+[[nodiscard]] std::unique_ptr<toolkit::Label> BodyLabel(const std::string &text,
+                                                        const char *colour);
 
 /// The folder a Files window shows, and what is picked in it.
 class FolderView {
@@ -122,6 +128,10 @@ class FolderView {
   /// view of the keys its window hears. Home, End, the pages and the
   /// search are the owner's, through `Browser` and `ShowSelection`.
   void OnKey(const toolkit::Key &key, bool with_return);
+  /// Opens the selected row as a second click does (R45): a folder is shown,
+  /// a document is told to `OnActivated`'s handler; nothing with no row
+  /// selected.
+  void OpenSelected();
   /// Restyles the selected row, scrolls the list to it (R38) and tells the
   /// owner the selection may have changed. For what changes the selection
   /// outside the view's own handlers.

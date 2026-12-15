@@ -21,6 +21,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../applications/org.solibre.files/tests/render/fakes.h"
+#include "../../../../applications/org.solibre.files/tests/render/window_fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../org.solibre.display/tests/display-worker/core/fake_output.h"
 #include "../../../org.solibre.display/tests/render/reference.h"
@@ -30,6 +31,7 @@
 #include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
+#include "core/system_ports.h"
 #include "core/tokens.h"
 #include "desktop_views.h"
 #include "drawing/geometry.h"
@@ -712,7 +714,7 @@ std::string TextBox(Rig &rig, const Announced &window, const std::string &text,
 }
 
 // Files' window at scale 2, once its first transaction is done, drawn in its
-// 720 by 480 units.
+// 800 by 480 units.
 Image FilesWindowAtScaleTwo() {
   const std::string bundle = "/system/current/applications/files.app";
   solibre::toolkit::testing::Joined joined(
@@ -728,13 +730,15 @@ Image FilesWindowAtScaleTwo() {
   }
   entries.push_back(solibre::files::testing::Document("notes.txt", 1500));
   folders.Set(solibre::files::testing::kHome, std::move(entries));
+  const solibre::files::testing::WindowKit kit(folders, clock);
+  solibre::files::testing::KeepingOwner owner;
   FilesWindow window(
-      joined.application, folders, clock, solibre::files::testing::kHome,
-      [](FilesWindow &) {}, [](FilesWindow &) {});
+      joined.application, kit.services, owner, 1,
+      solibre::files::WindowRecord{.folder = solibre::files::testing::kHome});
   Expect(window.Open());
   Expect(joined.Run() == 1);
   return joined.stage.Drawn(joined.loop->Mirror().Committed(1)->tree,
-                            SizeD{720, 480}, Variant::kLight);
+                            SizeD{800, 480}, Variant::kLight);
 }
 
 // Covers: desktop R69, R71, Reference cases, Smoke test (desktop-boxes.txt):

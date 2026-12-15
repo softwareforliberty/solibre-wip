@@ -24,8 +24,8 @@ System Settings' tile and the `Dark mode` switch in its window (or Tab to it
 and press Space): the whole system changes at once, and the choice is kept, so
 the next `make run` starts dark, until `make build` replaces the image. Click a
 tile to start the app, or to bring it back; a blue tile runs, a green one is
-the focused app. Files browses your folders. To open a text file, double click
-it in Files (or select it and press Enter): Text Editor starts if it is not
+the focused app. Files manages your folders. To open a text file, double click
+it in Files (or select it and press Super+O): Text Editor starts if it is not
 running and shows the file in a window. Type to edit; Super+S saves it,
 Super+Shift+S asks for a name, Super+O opens another file, Super+N starts a new
 document and Super+Z undoes and Super+Shift+Z redoes (the `File` menu has New,

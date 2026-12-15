@@ -1,6 +1,7 @@
 #include "browser.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -131,6 +132,9 @@ void Browser::Load(const std::optional<std::string> &keep) {
   if (read) {
     listing_ = std::make_shared<const Listing>(*std::move(read),
                                                Path() == places_.home);
+  } else if (ShowsTrash() && read.error() == ENOENT) {
+    // The Trash folder is made when an entry is first moved there (R8).
+    listing_ = std::make_shared<const Listing>();
   } else {
     listing_ = std::make_shared<const Listing>();
     unreadable_ =

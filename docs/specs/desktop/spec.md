@@ -488,12 +488,18 @@ developer through `make run` and `make smoke-test`.
   a new one. Its `File` menu's items are `New Window` (Super+N), then
   `Close Window`. New Window opens another, never disabled, and Close
   Window, disabled while Files has no window, closes the Files window that
-  last had keyboard focus. When the display refuses a window (its limits of
+  last had keyboard focus.
+  Now: files-app R32, Menus: Files' menus are `File`, `Edit`, `View` and
+  `Go`, with the items of files-app's Menus table, which the target window,
+  the window that last had keyboard focus, acts on. When the display refuses a window (its limits of
   windows and device pixels, scene-workers' Limits), New Window or `reopen` opens nothing
   and Files carries on, its windows unaffected. Each window keeps its own folder and history. Files doesn't
   handle Settings.
 - **R54:** Files lists a folder's entries as [Files window](#files-window)
   says, and shows only the home folder and folders below it.
+  Now: files-app R24: a window shows hidden entries, those whose names
+  begin with `.`, only after Show Hidden Files, and each window keeps its
+  own choice.
 - **R55:** A click on a row selects it; a second click on it, a click of
   count 2 (R73), or Enter, opens a selected folder in that window, adding it to the
   window's history; Up and Down move the selection one row, Down with none
@@ -502,6 +508,9 @@ developer through `make run` and `make smoke-test`.
   or place added to the history goes after the shown one, dropping every
   later one. Back and Forward move through the history, each disabled at
   its end.
+  Now: files-app R45, R15: in Files, a click of count 2 or Open opens a
+  selected folder, and Enter and a second click on it start a rename; Go
+  to Folder shows a folder typed in the path bar's place.
   Now: text-editor R17: a second click on a selected document row, a click
   of count 2 on one, or Enter with one selected sends `open-document` with
   its path, and a path that isn't valid UTF-8, a link and any other row send
@@ -890,6 +899,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | files | `files: cannot connect to the display` | exit 1 |
 | files | `files: cannot make the window` | exit 1 |
 | files | `files: <cause>` (`Application::LastFailure()`, as the demo's) | exit 1, after `Run` |
+| files | `files: turn <n> ms`, for an event-loop turn of 100 ms or more (`Now: files-app Q2`) | carries on |
 | init | `init: cannot make <path> for the user: <strerror>` | carries on |
 
 ### Edition layout
@@ -1251,3 +1261,4 @@ None.
 | 2026-12-14 | Toolkit API | `Now: files-app` line: `Focus`, `SetFirstFocus`, `OnFocusChanged`, `HasFocus`, `ScrollTo`, `ClearFocus` | files-app R37 to R44 |
 | 2026-12-14 | Edition layout | `Now: files-app` line: Files' icons gain text, image, pdf, audio, video, archive and trash | files-app R8, R25 |
 | 2026-12-14 | R56 | `Now: files-app` line: `The Trash is empty` and `No items match` in the list's place | files-app R8, R30 |
+| 2026-12-14 | R53, R54, R55, Messages | `Now: files-app` lines: Files' four menus, hidden entries by window, a click of count 2 or Open opening a folder with Enter and a second click renaming, and the `files: turn <n> ms` line | files-app R24, R32, R45, Q2 |

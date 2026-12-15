@@ -24,9 +24,34 @@ exist, and Files, carry on. (The user chose this over a count limit of Files' ow
 Files shows the home folder and what is below it, and cannot go above it. The
 built-in user's folders are owned by the `app` identity with mode 0700, so only the
 apps can read them, and the rest of the file system is not Files' business. Going
-above the home folder, copying, moving, renaming and deleting are left for later
+above the home folder and copying or moving between folders are left for later
 tasks. Opening a document is Text Editor's: Files sends the document's path to the
 system, which finds the app that opens text.
+
+## The Trash is a folder
+
+Moving an entry to the Trash moves it into `library/trash/items/` in your home
+folder, and writes a small record beside it saying where it came from, so Put Back
+knows. Nothing is deleted until you empty the Trash, so a mistake costs a move, not
+the file. Files keeps one undo step, for all its windows, because a longer history
+would have to say what to do when a folder it names has changed; the Trash is the
+longer memory. See the decision record
+[0017](../../../../docs/adr/0017-the-trash-is-a-folder-of-the-users-library-with-a-record-file-per-entry.md).
+
+## Why a rename is a field in the row
+
+A rename puts a text field where the name is, so the name is edited where you see it.
+The list builds only the rows on screen, so Files scrolls to the row, waits for it to
+be built and swaps its widget for a field; anything that moves you elsewhere, such as
+a click or a menu pick, closes the field and renames nothing.
+
+## What Files remembers
+
+Files keeps your pinned folders in its `sidebar` config and its open windows, each with
+its folder, sort and hidden choice, in its `windows` config. The configs are sent to
+the config service a moment after a change, again with a wait while the service has
+not taken them, and once more as Files quits. Text Editor's Save and Open windows read
+the same `sidebar` config, so they show your pinned folders too.
 
 ## Why the list builds only the rows it shows
 
@@ -50,4 +75,4 @@ the place and display names, `SysFolders` (reading a real folder), and `FolderVi
 which draws the sidebar and the list over a `Browser` and tells its owner when a
 document is activated. Text Editor's Save and Open windows show the same folder list,
 so both link `browse/` instead of copying it, and each names only its entry headers.
-Files' window is the toolbar and the title around a `FolderView`.
+Files' window is the toolbar, the status bar and the fields around a `FolderView`.

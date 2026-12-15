@@ -327,6 +327,19 @@ void TestEmptyTrashThatCannotReadTheTrashCountsOneFailure() {
   Expect(outcome.failure == Refused(Reason::kEmptyTrash, "", 0, 1));
 }
 
+// Covers: files-app R8: the user's `library` folder may not exist when the
+// first entry is moved to the Trash, and Files makes it with the Trash.
+void TestMoveToTrashMakesTheLibraryFolderWhenItIsMissing() {
+  World world;
+  world.files.nodes.erase(solibre::files::fakes::kLibrary);
+  const std::string path = Document(world, "a.txt");
+
+  const Outcome outcome = world.operations.MoveToTrash(path);
+
+  Expect(!outcome.failure);
+  Expect(world.files.Has(kItems + "/a.txt"));
+}
+
 void TestMoveToTrashIsUndoneByPuttingTheEntryBack() {
   World world;
   const std::string path = Document(world, "a.txt");
@@ -404,6 +417,7 @@ int main() {
   TestEmptyTrashKeepsTheEntryItCannotDeleteAndItsRecord();
   TestEmptyTrashOfATrashThatIsNotThereIsAnEmptyOne();
   TestEmptyTrashThatCannotReadTheTrashCountsOneFailure();
+  TestMoveToTrashMakesTheLibraryFolderWhenItIsMissing();
   TestMoveToTrashIsUndoneByPuttingTheEntryBack();
   TestUndoOfMoveToTrashFollowsAPutBackRefusal();
   TestUndoOfMoveToTrashRefusesAnEntryThatIsAnotherNow();

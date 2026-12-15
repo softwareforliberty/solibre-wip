@@ -69,6 +69,8 @@ class Browser {
   [[nodiscard]] std::optional<std::size_t> SelectedRow() const {
     return selected_;
   }
+  /// Whether the shown folder could be read (R3).
+  [[nodiscard]] bool Readable() const { return unreadable_.empty(); }
   /// The place of the sidebar that is shown, if the folder is one.
   [[nodiscard]] std::optional<std::size_t> Place() const;
   /// Whether the shown folder is in the Trash.

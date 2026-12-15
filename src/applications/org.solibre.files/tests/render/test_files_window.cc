@@ -8,7 +8,6 @@
 // drawn after the window has shown another folder and come back.
 #include "files_window.h"
 
-#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
@@ -27,15 +26,18 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "browse/core/files_ports.h"
+#include "command.h"
 #include "core/layout.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
+#include "core/system_ports.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_probes.h"
+#include "window_fakes.h"
 
 // The numbers are ids, sizes, times and the spec's boxes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -56,7 +58,9 @@ using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::files::Entry;
 // jscpd:ignore-start (each test names the symbols it uses)
+using solibre::files::Command;
 using solibre::files::FilesWindow;
+using solibre::files::WindowRecord;
 using solibre::files::testing::ButtonAbove;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
@@ -65,12 +69,14 @@ using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::InList;
+using solibre::files::testing::KeepingOwner;
 using solibre::files::testing::kHome;
 using solibre::files::testing::ListOf;
 using solibre::files::testing::NameColour;
 using solibre::files::testing::RowButton;
 using solibre::files::testing::RowTexts;
 using solibre::files::testing::TextsOf;
+using solibre::files::testing::WindowKit;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;
 // jscpd:ignore-end
@@ -82,8 +88,10 @@ constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kDown = 0xff54;
 constexpr std::uint32_t kUp = 0xff52;
 constexpr std::uint32_t kReturn = 0xff0d;
-constexpr double kWidth = 720;
+constexpr double kWidth = 800;
 constexpr double kHeight = 480;
+// The status bar's height, which the window's list leaves free.
+constexpr double kStatusHeight = 24;
 // Files' own bundle folder, whose icons the window shows.
 const std::string kBundle = "/system/current/applications/files.app";
 const std::array<const char *, 7> kPlaces = {
@@ -137,10 +145,9 @@ struct Rig : JoinedRig {
     folders.Set(kHome + "/documents", std::move(documents));
     folders.Set(kHome + "/music", {Folder("albums"), Document("song.ogg", 5)});
     folders.Set(kHome + "/music/albums", {Document("one.ogg", 7)});
-    window = std::make_unique<FilesWindow>(
-        joined.application, folders, clock, kHome,
-        [this](FilesWindow &) { ++closed; },
-        [this](FilesWindow &) { ++focused; });
+    window =
+        std::make_unique<FilesWindow>(joined.application, kit.services, owner,
+                                      1, WindowRecord{.folder = kHome});
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
     Expect(window->Open());
   }
@@ -154,9 +161,9 @@ struct Rig : JoinedRig {
 
   FakeFolders folders;
   FakeClock clock;
+  WindowKit kit{folders, clock};
+  KeepingOwner owner;
   std::unique_ptr<FilesWindow> window;
-  int closed = 0;
-  int focused = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -211,7 +218,7 @@ void TheWorkerClosesTheWindow(Rig &rig) {
 
 // Expects the owner told once of the close, and no folder read since `reads`.
 void ExpectClosedOnceWithNoMoreReads(const Rig &rig, std::size_t reads) {
-  Expect(rig.closed == 1);
+  Expect(rig.owner.closed == 1);
   Expect(rig.folders.reads.size() == reads);
 }
 
@@ -220,13 +227,38 @@ void GiveFocus(Rig &rig) {
       rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
 }
 
-// The text of the toolbar's title: the one text of that name that no button
-// holds.
-bool ToolbarShows(const Rig &rig, const std::string &title) {
-  const std::vector<NodeId> texts = TextsOf(rig.Scene(), title);
-  return std::ranges::any_of(texts, [&rig](NodeId text) {
-    return ButtonAbove(rig.Scene(), text) == 0;
-  });
+// Whether the text node is the status bar's, which follows the selection.
+bool IsStatusText(const Rig &rig, std::uint32_t text) {
+  const auto *props = solibre::files::testing::TextOf(*rig.Scene().Find(text));
+  return props != nullptr && props->text.find(" item") != std::string::npos;
+}
+
+// The title the window has: the last the toolkit made it or set.
+std::string LastTitle(const Rig &rig) {
+  std::string title;
+  for (const auto &message : rig.Loop().Sent()) {
+    if (const auto *made = std::get_if<app::CreateWindow>(&message)) {
+      title = made->title;
+    } else if (const auto *set = std::get_if<app::SetTitle>(&message)) {
+      title = set->title;
+    }
+  }
+  return title;
+}
+
+// The shown folder's name: the window's title, and the last crumb of the path
+// bar, which is a button outside the list (the sidebar's place of the same
+// name is the other, for a place).
+bool ToolbarShows(const Rig &rig, const std::string &title,
+                  const std::string &crumb = "") {
+  std::size_t crumbs = 0;
+  for (const NodeId text :
+       TextsOf(rig.Scene(), crumb.empty() ? title : crumb)) {
+    crumbs += !InList(rig.Scene(), text) && ButtonAbove(rig.Scene(), text) != 0
+                  ? 1
+                  : 0;
+  }
+  return LastTitle(rig) == title && crumbs >= 1;
 }
 
 // Expects the toolbar to show Music, which was the last folder read.
@@ -235,18 +267,8 @@ void ExpectMusicIsOpen(const Rig &rig) {
   Expect(rig.folders.reads.back() == kHome + "/music");
 }
 
-std::string LastTitle(const Rig &rig) {
-  std::string title;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *set = std::get_if<app::SetTitle>(&message)) {
-      title = set->title;
-    }
-  }
-  return title;
-}
-
 // Covers: desktop R52, Files window: titled with the shown folder's name,
-// 720 by 480, minimum 480 by 320, resizable; the title follows the folder.
+// 800 by 480, minimum 600 by 320, resizable; the title follows the folder.
 void TestTheWindowIsTitledAndSizedAsTheSpecSays() {
   Rig rig;
   rig.Loop().Then([&rig] { ClickPlace(rig, "Music"); });
@@ -261,8 +283,8 @@ void TestTheWindowIsTitledAndSizedAsTheSpecSays() {
   Expect(create.has_value());
   if (create) {
     Expect(create->title == "Home");
-    Expect(create->width == 720 && create->height == 480);
-    Expect(create->min_width == 480 && create->min_height == 320);
+    Expect(create->width == 800 && create->height == 480);
+    Expect(create->min_width == 600 && create->min_height == 320);
     Expect(create->resizable);
   }
   Expect(LastTitle(rig) == "Music");
@@ -424,7 +446,7 @@ void TestAClickThenDownRestyleExactlyTheOldAndNewRowsInPlace() {
          churn.buttons == std::vector<std::uint32_t>{second, first});
   for (const std::uint32_t text : churn.texts) {
     Expect(Within(rig.Scene(), text, first) ||
-           Within(rig.Scene(), text, second));
+           Within(rig.Scene(), text, second) || IsStatusText(rig, text));
   }
   Expect(NameColour(rig.Scene(), second) == "list.row.text.selected");
   Expect(NameColour(rig.Scene(), first) == "text.body");
@@ -458,9 +480,10 @@ void TestASecondClickWithin500msLandsOnTheRowAndOpensItsFolder() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: desktop R55: Down with none selected selects the first row, Up the
-// last of those that are, and Enter opens the selected folder.
-void TestTheKeysMoveTheSelectionAndEnterOpensTheFolder() {
+// Covers: desktop R55, files-app R4, R45: Down with none selected selects the
+// first row, Up the last of those that are, and Enter is the owner's rename,
+// not an open, while Open opens the selected folder.
+void TestTheKeysMoveTheSelectionAndEnterIsARenameNotAnOpen() {
   Rig rig;
   rig.Loop().Then([&rig] { ClickPlace(rig, "Music"); });
   rig.Loop().Then([&rig] { GiveFocus(rig); });
@@ -472,6 +495,11 @@ void TestTheKeysMoveTheSelectionAndEnterOpensTheFolder() {
   rig.Loop().Then([&rig] {
     Expect(FillOfRow(rig, 0) == "list.row.fill.selected");
     Press(rig, kReturn);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.owner.commands == std::vector<Command>{Command::kRename});
+    Expect(ToolbarShows(rig, "Music"));
+    rig.window->OpenSelected();
   });
   rig.Loop().Then([&rig] {
     Expect(ToolbarShows(rig, "albums"));
@@ -584,7 +612,7 @@ void TestHomeEmptyAndErrorMatchTheirReferences() {
        {Home::kUnreadable, "Documents", "files-error"}}};
   for (const auto &each : cases) {
     const Image first = DrawnFirst(each.shown);
-    Expect(first.width == 720 && first.height == 480);
+    Expect(first.width == 800 && first.height == 480);
     Expect(MatchesReference(each.reference, first));
     const Image back = DrawnAfterAnother(each.shown, each.other);
     Expect(SameBelowTheToolbar(first, back));
@@ -602,9 +630,9 @@ std::string BoxLine(const std::string &name,
 
 // Covers: desktop R54, R55, text-editor R40, Reference cases, Smoke test
 // (files-boxes.txt): the `documents` row, the Back button and the sidebar's
-// `Documents` and `Downloads`, and `notes.txt`'s row in `downloads`, which
-// `files browse` and `editor open` click, are written by name in screen pixels
-// at scale 2, and each is a box that has a size.
+// `Documents`, `Downloads` and `Trash`, and `notes.txt`'s row in `downloads`,
+// which `files browse`, `files trash` and `editor open` click, are written by
+// name in screen pixels at scale 2, and each is a box that has a size.
 void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
   Rig rig;
   Expect(rig.Run() == 1);
@@ -619,6 +647,14 @@ void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
                     Placed(rig, layout, ButtonHolding(scene, "Documents")));
   wanted += BoxLine("sidebar-downloads",
                     Placed(rig, layout, ButtonHolding(scene, "Downloads")));
+  wanted += BoxLine("sidebar-trash",
+                    Placed(rig, layout, ButtonHolding(scene, "Trash")));
+  // The Modified column, from its header down to the status bar: the dates
+  // it shows change from one boot to the next, so the smoke test leaves it out
+  // of every comparison.
+  auto modified = Placed(rig, layout, ButtonHolding(scene, "Modified"));
+  modified.height = kHeight - kStatusHeight - modified.y;
+  wanted += BoxLine("modified", modified);
   Rig downloads(Home::kDownloads);
   downloads.Loop().Then([&downloads] { ClickPlace(downloads, "Downloads"); });
   Expect(downloads.Run() == 1);
@@ -640,7 +676,7 @@ void TestFilesDownloadsMatchesItsReference() {
   Rig rig(Home::kDownloads);
   rig.Loop().Then([&rig] { ClickPlace(rig, "Downloads"); });
   Expect(rig.Run() == 1);
-  Expect(ToolbarShows(rig, "Downloads"));
+  Expect(ToolbarShows(rig, "Downloads", "downloads"));
   Expect(MatchesReference(
       "files-downloads", rig.Worker().Drawn(rig.Scene(), SizeD{kWidth, kHeight},
                                             Variant::kLight)));
@@ -652,10 +688,10 @@ void TestTheWindowTellsItsOwnerOfItsFocusAndItsClosing() {
   Rig rig;
   rig.Loop().Then([&rig] { GiveFocus(rig); });
   rig.Loop().Then([&rig] {
-    Expect(rig.focused == 1 && rig.closed == 0);
+    Expect(rig.owner.focused == 1 && rig.owner.closed == 0);
     rig.window->Close();
   });
-  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
+  rig.Loop().Then([&rig] { Expect(rig.owner.closed == 1); });
   rig.RunWithNothingRejected();
 }
 
@@ -667,7 +703,7 @@ void TestAWindowClosedTwiceTellsItsOwnerOnce() {
     rig.window->Close();
     TheWorkerClosesTheWindow(rig);
   });
-  rig.Loop().Then([&rig] { Expect(rig.closed == 1); });
+  rig.Loop().Then([&rig] { Expect(rig.owner.closed == 1); });
   rig.RunWithNothingRejected();
 }
 
@@ -792,14 +828,17 @@ void TestADoubleClickOnADocumentSendsItsPath() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: text-editor R17: Enter on a selected document sends its path.
-void TestEnterOnADocumentSendsItsPath() {
+// Covers: text-editor R17, files-app R45: Open on a selected document sends
+// its path.
+void TestOpenOnADocumentSendsItsPath() {
   Rig rig;
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
     ClickRow(rig, kNotesRow, 1000);
   });
-  rig.Loop().Then([&rig] { Press(rig, kReturn); });
+  rig.Loop().Then([&rig] {
+    rig.joined.application.Post([&rig] { rig.window->OpenSelected(); });
+  });
   rig.Loop().Then([&rig] {
     Expect(Opened(rig) == std::vector<std::string>{kHome + "/notes.txt"});
   });
@@ -827,12 +866,109 @@ void TestABadNameAndAFolderSendNothing() {
   rig.RunWithNothingRejected();
 }
 
+constexpr std::uint32_t kEscape = 0xff1b;
+
+void PressText(Rig &rig, const std::string &text) {
+  for (const char letter : text) {
+    Expect(
+        rig.Worker()
+            .Core()
+            .OnCore(worker_if::Key{kWindow, static_cast<std::uint32_t>(letter),
+                                   std::string(1, letter), true})
+            .has_value());
+  }
+}
+
+// The fields of the committed scene, in the order they were made.
+std::vector<solibre::display::FieldProps> FieldsOf(const Rig &rig) {
+  std::vector<solibre::display::FieldProps> fields;
+  for (const NodeId id : rig.Scene().Ids()) {
+    if (const auto *field = std::get_if<solibre::display::FieldProps>(
+            &rig.Scene().Find(id)->props)) {
+      fields.push_back(*field);
+    }
+  }
+  return fields;
+}
+
+// Covers: files-app R14, R26, R30, Window: the toolbar's path bar shows the
+// shown folder, the filter field is there, placeholder `Filter`, out of the
+// window's first focus, and the status bar counts the shown rows and their
+// documents' bytes.
+void TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts() {
+  Rig rig;
+  Expect(rig.Run() == 1);
+
+  const auto fields = FieldsOf(rig);
+  Expect(fields.size() == 1);
+  Expect(fields.at(0).placeholder == "Filter");
+  Expect(!fields.at(0).first_focus);
+  Expect(ToolbarShows(rig, "Home"));
+  Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+}
+
+// Covers: files-app R30, R43, R44: the filter field takes its focus by Filter,
+// narrows the rows to the names that contain its text, and Escape empties it.
+void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    rig.joined.application.Post([&rig] { rig.window->FocusFilter(); });
+  });
+  rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").size() == 1);
+    Expect(TextsOf(rig.Scene(), "notes.txt").size() == 1);
+    Press(rig, kEscape);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+    Expect(FieldsOf(rig).at(0).text.empty());
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R4: a click on the row selected before it, with no other
+// click or key for 500 ms, asks the owner to rename.
+void TestASlowClickOnTheSelectedRowAsksForARename() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, kNotesRow, 1000);
+  });
+  rig.Loop().Then([&rig] { ClickRow(rig, kNotesRow, 2000); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.owner.commands.empty());
+    rig.Worker().Output().Advance(600'000);
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.owner.commands == std::vector<Command>{Command::kRename});
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R16: a press with text selects the first row whose name
+// starts with it, without regard to case.
+void TestTypingSelectsTheFirstRowThatStartsWithIt() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    PressText(rig, "N");
+  });
+  rig.Loop().Then([&rig] {
+    Expect(FillOfRow(rig, kNotesRow) == "list.row.fill.selected");
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestADoubleClickOnADocumentSendsItsPath();
-  TestEnterOnADocumentSendsItsPath();
+  TestOpenOnADocumentSendsItsPath();
   TestABadNameAndAFolderSendNothing();
   TestTheWindowIsTitledAndSizedAsTheSpecSays();
   TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne();
@@ -840,7 +976,7 @@ int main() {
   TestARowShowsItsNameKindAndSizeAndAHiddenNameIsLeftOut();
   TestAClickThenDownRestyleExactlyTheOldAndNewRowsInPlace();
   TestASecondClickWithin500msLandsOnTheRowAndOpensItsFolder();
-  TestTheKeysMoveTheSelectionAndEnterOpensTheFolder();
+  TestTheKeysMoveTheSelectionAndEnterIsARenameNotAnOpen();
   TestBackAndForwardFollowTheHistoryAndAreDisabledAtItsEnds();
   TestARowsWantedForTheOldListAfterAFolderChangeGivesItsRows();
   TestHomeEmptyAndErrorMatchTheirReferences();
@@ -853,5 +989,9 @@ int main() {
   TestASecondClickHandledLateButPressedInTimeOpensTheFolder();
   TestAClickAfterTheCloseOpensNothing();
   TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing();
+  TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts();
+  TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt();
+  TestASlowClickOnTheSelectedRowAsksForARename();
+  TestTypingSelectsTheFirstRowThatStartsWithIt();
   return check_status();
 }

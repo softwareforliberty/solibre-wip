@@ -187,13 +187,27 @@ smoke::super() {
 }
 
 #######################################
+# Press and release a key while Super and Shift are held.
+# Arguments:
+#   The key's QMP name.
+#######################################
+smoke::super_shift() {
+  local meta='{"type":"qcode","data":"meta_l"}'
+  local shift='{"type":"qcode","data":"shift"}'
+  local key="{\"type\":\"qcode\",\"data\":\"$1\"}"
+  local down='"type":"key","data":{"down":true,"key":'
+  local up='"type":"key","data":{"down":false,"key":'
+  qmp::send "{${down}${meta}}},{${down}${shift}}},{${down}${key}}},{${up}${key}}},{${up}${shift}}},{${up}${meta}}}"
+}
+
+#######################################
 # Succeed when the screen matches the reference within the seconds, leaving
 # out the demo's progress bar when its window is shown, which animates.
 # Arguments:
 #   The reference's name, the seconds, then the comparison's options.
 #######################################
 smoke::desktop_matches() {
-  local name="$1" seconds="$2" x y w h
+  local name="$1" seconds="$2" x y w h MODIFIED_BOX=""
   local -a ignore=()
   shift 2
   smoke::windows || return 1
@@ -201,7 +215,42 @@ smoke::desktop_matches() {
     && read -r x y w h < <(smoke::demo_box progress); then
     ignore=(--ignore "${x},${y},${w},${h}")
   fi
+  while read -r x y; do
+    smoke::files_modified "${x}" "${y}" && ignore+=(--ignore "${MODIFIED_BOX}")
+  done < <(smoke::files_windows)
   smoke::screen_matches "${name}" "${seconds}" "${ignore[@]}" "$@"
+}
+
+#######################################
+# Print "x y", the place of each Files window of the record read last: a window
+# titled Home, Documents, Downloads or Trash.
+# Globals:
+#   WINDOWS
+#   WINDOW_COLUMNS
+#######################################
+smoke::files_windows() {
+  awk -v n="${WINDOW_COLUMNS}" '{
+      name = $0
+      for (i = 1; i <= n; i++) sub(/^[^ ]+ /, "", name)
+      if (name ~ /^(Home|Documents|Downloads|Trash)$/) print $3, $4
+    }' <<<"${WINDOWS}"
+}
+
+#######################################
+# Set MODIFIED_BOX to the Modified column of a Files window at a place, in
+# screen pixels: its dates change from one boot to the next, so no comparison
+# looks at them.
+# Globals:
+#   MODIFIED_BOX
+# Arguments:
+#   The window's x and y.
+#######################################
+smoke::files_modified() {
+  local bx by bw bh
+  read -r bx by bw bh < <(awk '$1 == "modified" { print $2, $3, $4, $5 }' \
+    "${SMOKE_REFERENCES}/files-boxes.txt") || return 1
+  [[ -n "${bx:-}" ]] || return 1
+  MODIFIED_BOX="$(($1 + bx)),$(($2 + by)),${bw},${bh}"
 }
 
 #######################################
@@ -435,6 +484,27 @@ smoke::browse_step() {
   smoke::click_files "$1" "${3:-}" || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::desktop_matches "$2" "$(smoke::left "${deadline}")"
+}
+
+# R35, R3, R4, R7: Super+Shift+N makes a folder with its name in a field,
+# Super+A selects the name, `smoke` and Return replace it, Super+Backspace moves it to the Trash, and a
+# click on the sidebar's Trash shows it there, the screen matching `files-trash`
+# within 5 seconds; a click on `‹` goes back to Home.
+step_files_trash() {
+  local deadline
+  smoke::files_origin || return 1
+  smoke::super_shift n || return 1
+  sleep "${MOVE_SETTLE}"
+  smoke::super a || return 1
+  qmp::key s && qmp::key m && qmp::key o && qmp::key k && qmp::key e \
+    && qmp::key ret || return 1
+  sleep "${MOVE_SETTLE}"
+  smoke::super backspace || return 1
+  sleep "${MOVE_SETTLE}"
+  smoke::browse_step sidebar-trash files-trash || return 1
+  smoke::click_files back || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_title Home "$(smoke::left "${deadline}")"
 }
 
 # R53, R29, R70: Super+N opens a second Files window, over the first.

@@ -1642,6 +1642,7 @@ main() {
   host_check 'bundle kinds' scripts/check-bundles.sh kinds
   host_check 'tests not in image' scripts/check-bundles.sh tests-in-image
   host_check 'library visibility' scripts/check-bundles.sh visibility
+  host_check 'app links' scripts/check-bundles.sh app-links
   host_check 'helper sizes' helper_sizes
   host_check 'core includes' core_includes "${core_files[@]}"
   host_check 'r9 makefile paths' scripts/check-lines.sh r9 "${make_files[@]}"

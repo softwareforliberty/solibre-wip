@@ -2,11 +2,11 @@
 #
 # The layout checks of source-layout (its design, Bundle checks), each a rule
 # of the gate: bundle kinds (R2, R31, R32), tests not in the image (R33) and
-# library visibility (R26 to R29). They read the kind map, the Makefile
+# library visibility (R26 to R29) and the links of the apps and the desktop. They read the kind map, the Makefile
 # through its reader, the folders under src/ and the manifests, and run no
 # Docker.
 #
-# Usage: check-bundles.sh kinds|tests-in-image|visibility
+# Usage: check-bundles.sh kinds|tests-in-image|visibility|app-links
 #
 # Each problem is printed on its own line, in the spec's words. Exit status: 0
 # when there is none, 1 when there is one, 2 for a usage error or when the
@@ -21,7 +21,7 @@ source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
 # shellcheck source=scripts/lib/make-reader.bash
 source "${BASH_SOURCE[0]%/*}/lib/make-reader.bash"
 
-readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility'
+readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links'
 readonly KINDS=' applications services commands libraries fonts internal '
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly LIBRARY_NODE='^library( [a-z]+="[^"]*")*$'
@@ -284,6 +284,38 @@ check_visibility() {
   }
 }
 
+# The libraries the apps and the desktop link, which are all their programs
+# need (the desktop design's Links): the toolkit and the C++ runtime, which
+# bring libc.so with them.
+readonly APP_LIBRARIES=' org.solibre.toolkit org.llvm.libcxx '
+
+# Prints each link of an application, or of the desktop, to a library other
+# than those the desktop design's Links allows them, so that its program
+# needs only libc.so, libc++.so.1 and the toolkit.
+app_link_problems() {
+  local owner library kind
+  while read -r owner library; do
+    [[ -n "${owner}" ]] || continue
+    kind="$(map_kind "${owner}")"
+    [[ "${kind}" == applications || "${owner}" == org.solibre.desktop ]] \
+      || continue
+    [[ "${APP_LIBRARIES}" == *" ${library} "* ]] \
+      || printf '%s links %s, which an app or the desktop may not\n' \
+        "${owner}" "${library}"
+  done <<<"${LINKS}"
+}
+
+# The desktop design's Links: the apps and the desktop link only the toolkit
+# and the C++ runtime.
+check_app_links() {
+  local problems
+  problems="$(app_link_problems | sort -u)"
+  [[ -z "${problems}" ]] || {
+    printf '%s\n' "${problems}"
+    return 1
+  }
+}
+
 main() {
   if (($# != 1)); then
     printf '%s\n' "${USAGE}" >&2
@@ -306,6 +338,11 @@ main() {
       make_reader::load
       LINKS="$(make_reader::links)" || return 2
       check_visibility
+      ;;
+    app-links)
+      make_reader::load
+      LINKS="$(make_reader::links)" || return 2
+      check_app_links
       ;;
     *)
       printf '%s\n' "${USAGE}" >&2

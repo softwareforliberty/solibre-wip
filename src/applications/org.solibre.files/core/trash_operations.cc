@@ -27,7 +27,10 @@ bool IsUtf8(const std::string &path) { return Printable(path) == path; }
 }  // namespace
 
 std::expected<void, int> Operations::MakeTrashFolders() {
-  const std::array<std::string, 3> folders{places_.trash, TrashItems(places_),
+  // The user's `library` folder, which nothing else makes, is the Trash's
+  // parent.
+  const std::array<std::string, 4> folders{Parent(places_.trash), places_.trash,
+                                           TrashItems(places_),
                                            TrashRecordsFolder(places_)};
   for (const std::string &folder : folders) {
     const auto made = files_->MakeFolder(folder, Privacy::kPrivate);

@@ -70,19 +70,10 @@ constexpr const char *kRowFill = "list.row.fill";
 constexpr const char *kRowFillSelected = "list.row.fill.selected";
 constexpr const char *kRowTextSelected = "list.row.text.selected";
 
-// A label of `text` in the body font and a colour of the theme.
-std::unique_ptr<toolkit::Label> MakeText(const std::string &text,
-                                         const char *colour) {
-  auto label = std::make_unique<toolkit::Label>(text);
-  Ignore(label->SetFont("font.body"));
-  Ignore(label->SetColour(colour));
-  return label;
-}
-
 // A text of a fixed width, which ends at the right.
 std::unique_ptr<toolkit::Label> MakeColumnText(const std::string &text,
                                                const char *colour, int width) {
-  auto label = MakeText(text, colour);
+  auto label = BodyLabel(text, colour);
   Ignore(label->SetWidth(Length::Units(width)));
   Ignore(label->SetShrink(0));
   Ignore(label->SetAlign(TextAlign::kEnd));
@@ -92,7 +83,7 @@ std::unique_ptr<toolkit::Label> MakeColumnText(const std::string &text,
 // The name, which takes the rest of the row and ends in an ellipsis.
 std::unique_ptr<toolkit::Label> MakeNameText(const std::string &text,
                                              const char *colour) {
-  auto label = MakeText(text, colour);
+  auto label = BodyLabel(text, colour);
   Ignore(label->SetOverflow(toolkit::Overflow::kEllipsis));
   Ignore(label->SetGrow(1));
   Ignore(label->SetMinSize({0, 0}));
@@ -141,6 +132,14 @@ std::string HeaderText(const char *name, Column column,
 }
 
 }  // namespace
+
+std::unique_ptr<toolkit::Label> BodyLabel(const std::string &text,
+                                          const char *colour) {
+  auto label = std::make_unique<toolkit::Label>(text);
+  Ignore(label->SetFont("font.body"));
+  Ignore(label->SetColour(colour));
+  return label;
+}
 
 FolderView::FolderView(toolkit::Application &application, Browser &browser,
                        std::string icons, Features features, TurnMark mark)
@@ -206,7 +205,7 @@ void FolderView::BuildPlaces() {
     auto button = MakeLine(kPlaceFill, kPlaceRadius, kSidebarPadding);
     auto content = MakeContent();
     Ignore(content->Add(MakeIcon(*application_, icons_, place.icon.c_str())));
-    Ignore(content->Add(MakeText(place.label, kBody)));
+    Ignore(content->Add(BodyLabel(place.label, kBody)));
     Ignore(button->SetContent(std::move(content)));
     button->OnClicked([this, folder = place.folder] {
       Mark();
@@ -288,7 +287,7 @@ void FolderView::ShowContent() {
   }
   auto message = std::make_unique<toolkit::Column>();
   Ignore(message->SetPadding(Units(kMessagePadding)));
-  Ignore(message->Add(MakeText(browser_->Message(), kSecondary)));
+  Ignore(message->Add(BodyLabel(browser_->Message(), kSecondary)));
   Ignore(content_->Add(std::move(message)));
 }
 
@@ -541,6 +540,13 @@ void FolderView::ShowSelection() {
     Ignore(record_->list->ScrollTo(static_cast<std::uint32_t>(*selected)));
   }
   SelectionChanged();
+}
+
+void FolderView::OpenSelected() {
+  Mark();
+  if (open_) {
+    Follow(browser_->Enter());
+  }
 }
 
 void FolderView::Resized(int height) {

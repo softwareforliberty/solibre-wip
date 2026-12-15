@@ -262,6 +262,9 @@ Now: files-app R1: `terminal` is task 10.
   folder, sends `open-document` with its path, replacing desktop R55's
   "Opening a document does nothing". A path that isn't valid UTF-8, and a
   link or other row, sends nothing.
+  Now: files-app R45: a click of count 2 on a document row, or Open with
+  one selected, sends `open-document`; Enter and a second click no longer
+  do, they start a rename.
 
 ### Text Editor
 
@@ -763,3 +766,4 @@ None.
 | 2026-12-13 | Scope, R18, R34, R35 | Paths moved by source-layout. | source-layout R14. |
 | 2026-12-14 | Summary, Scope, R1, Assumptions | `Now: files-app R1` lines: `terminal` is task 10, after the files-app task | files-app R1, R2. |
 | 2026-12-14 | Save and Open windows | A `Now: files-app R31` line: pinned folders, the sort, kinds, counts, the path bar and, in the Open window, type-ahead and the keys of R17 | files-app R31. |
+| 2026-12-14 | R17 | A `Now: files-app R45` line: Open (Super+O) and a click of count 2 send `open-document`; Enter and a second click start a rename | files-app R45. |

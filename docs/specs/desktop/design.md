@@ -1139,9 +1139,13 @@ fail on a planted breach, before the code it covers.
 - **Each program speaks only its interfaces** (`program-protocol`):
   unchanged; the desktop and Files name no `protocol/` header.
 - **No Wayland or X11** (`no-foreign-display`): also over `<DT>` and `<F>`.
-- **Links** (audit, `edition_image.bats`): the desktop and Files `NEEDED`
-  only `libc.so`, `libc++.so.1` and the toolkit; `display-core` and both
-  helpers gain no `NEEDED` entry (R66).
+- **Links** (`app-links`, a gate check of `scripts/check-bundles.sh`): the
+  desktop and each app link only the toolkit and the C++ runtime, so their
+  programs `NEEDED` only `libc.so`, `libc++.so.1` and the toolkit;
+  `display-core` and both helpers gain no `NEEDED` entry (R66).
+  Now: files-app: the check reads the Makefile's links, as `library
+  visibility` does, since no `edition_image.bats` or audit check read the
+  built programs.
 - **The helpers stay small** (Q6): `helper sizes` at 2,000, unchanged.
 - **No path literal:** the opengrep rule covers `<DT>` and `<F>`.
 - Outside each component, code and the component's tests use only its
@@ -1223,3 +1227,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-30 | Toolkit, Desktop and Files | The Toolkit Interface bullet describes the named calls `CoreAccess` has; `DesktopState` is owned by `desktop_views`; the desktop's tests use `sys/*.h` too | rebuild-1 (architecture-reviewer 2, 4) |
 | 2026-11-30 | Schemas, Display core, Scene worker core, Toolkit, Files, Smoke test | R73: `pointer.time` stamped by `InputRouter::Route` from the input event (`PointerMotion`, `PointerAbsolute` and `PointerButton` gain `time_us`, read from libinput); `region.count` counted by `Interaction` (`CountClick`); `Button::OnClicked` gains a count form; Files' `Clock`, `SysClock` and the time of `Browser::Click` go, `Click` taking the count; `files browse` opens `documents` by a double click again | The user, 2026-11-30 (rebuild-1 bug-reviewer 3, test-reviewer 1, spec-reviewer 5) |
 | 2026-12-07 | Boundary rules (`app-include`) | `Now: text-editor` (design, Boundary rules): Text Editor is checked as Files is, and Text Editor's and Files' files and tests may name Files' `browse/` entry headers (`browse/sys/folders.h` from `sys/`, `main.cc` and tests only), a standing rule, not a named breach | text-editor design-1 project-docs-reviewer 2 |
+| 2026-12-14 | Boundary rules (Links) | The rule is the gate check `app-links` over the links the Makefile declares, with a breach patch; the named audit and `edition_image.bats` did not exist | files-app build 6: no check enforced the rule. |

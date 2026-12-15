@@ -169,6 +169,7 @@ readonly SCALE2_STEPS=(
   "demo reopen|step_demo_reopen"
   "files launch|step_files_launch|launch"
   "files browse|step_files_browse"
+  "files trash|step_files_trash"
   "files new window|step_files_new_window"
   "focus by window|step_focus_by_window"
   "system about|step_system_about"

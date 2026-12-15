@@ -9,7 +9,7 @@
 
 #include <solibre/toolkit/application.h>
 
-#include "browse/core/files_ports.h"
+#include "files_main.h"
 
 namespace solibre::files {
 
@@ -17,14 +17,15 @@ namespace solibre::files {
 using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
-/// as it is), makes Files' first window on `home` as `source` reads it by
-/// `clock`, and runs the loop. Each failure is one line to `say`: `files:
-/// cannot connect to the display`, `files: cannot make the window`, or, when
-/// `Run` gave a status other than 0 for a cause, `files: <cause>`. The exit
-/// status is what `Run` gave, and 1 for each failure above.
+/// as it is), makes Files' windows on `ports`, whose config is dispatched by
+/// `pump` after each edit, and runs the loop. Each failure is one line to
+/// `say`: `files: cannot connect to the display`, `files: cannot make the
+/// window`, or, when `Run` gave a status other than 0 for a cause, `files:
+/// <cause>`. A turn of 100 ms or more is said as `files: turn <n> ms` (Q2).
+/// The exit status is what `Run` gave, and 1 for each failure above.
 [[nodiscard]] int RunFiles(toolkit::Application &application,
-                           FolderSource &source, Clock &clock,
-                           const std::string &home, const Say &say);
+                           const Ports &ports, const FilesMain::Pump &pump,
+                           const Say &say);
 
 }  // namespace solibre::files
 

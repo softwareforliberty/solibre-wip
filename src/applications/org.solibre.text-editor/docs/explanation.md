@@ -42,6 +42,12 @@ is mode 0600, as the home folder's folders are 0700; a replaced file keeps its m
 They show Files' list of folders, from Files' `browse/` library, so a folder looks
 the same in both. The windows reach only the home folder and below.
 
+They also show the folders pinned in Files' sidebar after the places, a path bar
+above the list and Files' sort, without the Trash place or the Modified column. The
+pinned folders are not stored by Text Editor: it reads the `sidebar` config of
+`org.solibre.files` (config-service R43), the same config Files writes, so a folder
+pinned in Files shows in both apps' windows.
+
 ## What it leaves out
 
 The clipboard (cut, copy and paste) and an Edit menu come in a task of their own, as
