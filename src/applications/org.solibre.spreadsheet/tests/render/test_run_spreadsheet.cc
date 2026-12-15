@@ -17,6 +17,7 @@
 
 namespace {
 
+using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::spreadsheet::HeapMemory;
@@ -34,9 +35,10 @@ using solibre::toolkit::testing::RunOutcome;
 RunOutcome RunTheSheet(Application &application) {
   FakeFiles files;
   FakeFolders folders;
+  FakeClock clock;
   RunOutcome outcome;
   outcome.status = RunSpreadsheet(
-      application, files, folders, kHome, "/icons", HeapMemory(),
+      application, files, folders, clock, kHome, "/icons", HeapMemory(),
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

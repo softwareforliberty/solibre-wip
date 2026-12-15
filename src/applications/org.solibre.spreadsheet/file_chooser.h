@@ -19,11 +19,12 @@ namespace solibre::spreadsheet {
 class SheetFileChooser final : public toolkit::FileChoosers {
  public:
   /// Choosers in the windows of `application`, which is connected, showing
-  /// the folders below `home` as `source` reads them, their icons those of
-  /// the folder `icons`. The three outlive it, and every chooser it makes.
+  /// the folders below `home` as `source` reads them, with `clock` for the
+  /// list's double clicks, their icons those of the folder `icons`. The four
+  /// outlive it, and every chooser it makes.
   SheetFileChooser(toolkit::Application &application,
-                   files::FolderSource &source, std::string home,
-                   std::string icons);
+                   files::FolderSource &source, files::Clock &clock,
+                   std::string home, std::string icons);
 
   /// A chooser that tells `answers`.
   [[nodiscard]] std::unique_ptr<toolkit::FileChooser> Make(
@@ -32,6 +33,7 @@ class SheetFileChooser final : public toolkit::FileChoosers {
  private:
   toolkit::Application *application_;
   files::FolderSource *source_;
+  files::Clock *clock_;
   std::string home_;
   std::string icons_;
 };

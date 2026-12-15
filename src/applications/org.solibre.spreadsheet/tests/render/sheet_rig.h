@@ -42,8 +42,8 @@ struct SheetRig : solibre::toolkit::testing::JoinedRig {
   /// Runs Spreadsheet to the end of the connection, and gives its status.
   int Go() {
     status = RunSpreadsheet(
-        joined.application, files, folders, solibre::files::testing::kHome,
-        kIcons, *memory,
+        joined.application, files, folders, clock,
+        solibre::files::testing::kHome, kIcons, *memory,
         [this](const std::string &line) { said.push_back(line); });
     return status;
   }
@@ -59,6 +59,7 @@ struct SheetRig : solibre::toolkit::testing::JoinedRig {
 
   FakeFiles files;
   solibre::files::testing::FakeFolders folders;
+  solibre::files::testing::FakeClock clock;
   SheetMemory *memory;
   std::vector<std::string> said;
   int status = 0;

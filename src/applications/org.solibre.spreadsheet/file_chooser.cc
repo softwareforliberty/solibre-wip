@@ -22,6 +22,7 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
+#include "browse/core/places.h"
 #include "browse/folder_view.h"
 #include "ignore.h"
 
@@ -85,13 +86,13 @@ toolkit::Row *AddButtonRow(toolkit::Container &column) {
 class ChooserWindow final : public toolkit::FileChooser {
  public:
   ChooserWindow(toolkit::Application &application, files::FolderSource &source,
-                std::string home, std::string icons,
+                files::Clock &clock, std::string home, std::string icons,
                 toolkit::ChooserAnswers &answers)
       : application_(&application),
         answers_(&answers),
         home_(std::move(home)),
-        browser_(home_, source),
-        view_(application, browser_, std::move(icons)) {}
+        browser_(files::PlacesOf(home_), source, clock),
+        view_(application, browser_, std::move(icons), {}, nullptr) {}
 
   bool ShowSave(const std::string &name, const std::string &folder,
                 const std::string &path) override {
@@ -180,7 +181,7 @@ class ChooserWindow final : public toolkit::FileChooser {
         answers_->Escaped();
         return;
       }
-      view_.OnKey(key);
+      view_.OnKey(key, true);
     });
   }
 
@@ -244,7 +245,8 @@ class ChooserWindow final : public toolkit::FileChooser {
     if (folder_of.starts_with(home_ + '/') && browser_.ShowFolder(folder_of)) {
       return;
     }
-    browser_.ShowPlace(kDocumentsPlace);
+    static_cast<void>(browser_.ShowFolder(
+        files::PlacePath(files::PlacesOf(home_), kDocumentsPlace)));
   }
 
   void UpdateAction() {
@@ -287,16 +289,18 @@ class ChooserWindow final : public toolkit::FileChooser {
 
 SheetFileChooser::SheetFileChooser(toolkit::Application &application,
                                    files::FolderSource &source,
-                                   std::string home, std::string icons)
+                                   files::Clock &clock, std::string home,
+                                   std::string icons)
     : application_(&application),
       source_(&source),
+      clock_(&clock),
       home_(std::move(home)),
       icons_(std::move(icons)) {}
 
 std::unique_ptr<toolkit::FileChooser> SheetFileChooser::Make(
     toolkit::ChooserAnswers &answers) {
-  return std::make_unique<ChooserWindow>(*application_, *source_, home_, icons_,
-                                         answers);
+  return std::make_unique<ChooserWindow>(*application_, *source_, *clock_,
+                                         home_, icons_, answers);
 }
 
 }  // namespace solibre::spreadsheet

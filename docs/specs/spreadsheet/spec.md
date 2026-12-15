@@ -22,7 +22,7 @@ toolkit's dialogs and document layer on 2026-12-15.
 **In scope:**
 
 - `docs/architecture/gui.md`, changed first (R1).
-- `src/services/org.solibre.display/`: the `app` interface's version 6;
+- `src/services/org.solibre.display/`: the `app` interface's version 7;
   the worker's `grid` node; the core's routing of
   `open-document` by document format (R31); the theme.
 - `src/libraries/org.solibre.toolkit/`: `Grid`; `Dialog`, `PromptDialog`
@@ -107,9 +107,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 
 - **R1:** The task's first commit after its spec and design changes only
   gui.md and the tests that quote the lines it changes: Task sequence gains
-  row 9 `spreadsheet` (large: Spreadsheet, the `Grid` widget, a formula
+  row 10 `spreadsheet` (large: Spreadsheet, the `Grid` widget, a formula
   engine, CSV documents, Text Editor's document pieces shared) and
-  `terminal` becomes row 10; Desktop's line on opening documents says the
+  `terminal` becomes row 11; Desktop's line on opening documents says the
   core picks the app by the document's format (R31); Deferred lists every Out
   of scope item above under "In spreadsheets"; the text-editing Deferred
   line's "an Edit menu" says it is a text-editing Edit menu (clipboard
@@ -630,13 +630,13 @@ name       = letters                        (a function's, or R4's #NAME?)
 
 ### App interface
 
-`app`, version 6. Version 5's messages stay, and gain the `grid` node: its
+`app`, version 7. Version 6's messages stay, and gain the `grid` node: its
 cells' shown texts and `CellKind`s set by the app, in bounded messages,
 only those that changed; the selection, the formula bar, opening an edit
 and ending one set by the app; and from the worker, in order, each
 selection move, edit start, pending text, dropped pending edit, edit
 opened, commit, cancel and clear on it (R34), and each cell set refused
-(R33). The `worker` interface stays at version 5, unchanged: the core
+(R33). The `worker` interface stays at version 6, unchanged: the core
 routes `open-document` by format itself (R31). The design names the
 messages.
 
@@ -775,7 +775,7 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor or
   limit lowered, as desktop Q1 says, over the new and changed C++.
-- **Q2:** The audit's harnesses cover version 6 of `app` by
+- **Q2:** The audit's harnesses cover version 7 of `app` by
   seat-helper-split Q2's rules, and the manifest harness `opens`' list; two
   more take any bytes of at most 64 KiB, one as a formula (R3 to R9), one as
   a CSV file (R28, R29).
@@ -1005,3 +1005,4 @@ None.
 | 2026-12-15 | Toolkit API (`DocumentController`) | `FocusedDocument()` is not public: no app calls it | architecture-reviewer 3 (design-7): add to a public interface only for a real caller |
 | 2026-12-15 | Document window | The area below the bar is a stretching `Column`, not a `Box`: a `Box` needs the grid's size given, and the window resizes; the grid grows to fill, and the edit field is 0 high until the worker places it | batch 5 build (`sheet_window`): a `Box` couldn't size the grid |
 | 2026-12-15 | Toolkit API (`Document`, `Application`, `Grid`), R33, R49, R3, Reference cases | `Document::Saved()` and `Application::Quit` closing every window listed; refused cells never resent at once; `Grid::OnHeld` added so a window's first cell sets are told from later ones; a run of minus signs has no bound; the `grid` case is 400 × 240 with an error and no `###`, and the `sheet window` case says what it holds | rebuild-1 review: spec-reviewer 3, 2, 5, 4, 6; bug-reviewer 3 |
+| 2026-12-15 | Scope, R1, App interface, Q2 | Rebased on the files-app task, which took `app` and `worker` version 6, message ids 61 to 64 and row 9: the `app` interface is version 7 with the grid's messages numbered from 65, the `worker` interface stays at version 6 unchanged, `spreadsheet` is row 10 and `terminal` row 11, and the decision records are numbered 0018 to 0022 | rebase on master (files-app) |

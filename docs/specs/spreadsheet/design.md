@@ -176,10 +176,10 @@ Unattended decisions, each with what wasn't chosen:
 - **A group of cell sets is whole.** The worker refuses a group it can't
   hold whole, so each set in it changes nothing (R33). Not chosen: answers
   per set, which a hung app's outbox must keep without bound.
-- **`worker.kdl` stays at version 5.** The core keeps each found app's
+- **`worker.kdl` stays at version 6.** The core keeps each found app's
   formats and routes `open-document` itself; nothing in the worker reads
   them, so `worker` carries none and isn't bumped. Not chosen: a format
-  on `open`, which no app reads; a version 6 with no change behind it.
+  on `open`, which no app reads; a version 7 with no change behind it.
 - **The sheet's undo is its own; the toolkit wires the menu.** `SheetUndo`
   keeps a cell's inputs before and after, through `SheetMemory`, each step
   built aside before the sheet changes (ADR 0020); `SheetDocument`
@@ -256,11 +256,11 @@ Windows (W), Qt (Q) and SerenityOS LibGUI (S), as
 ### Schemas: `<D>/protocol/`
 
 - **Job:** the App interface's wire.
-- **Interface:** `app.kdl` version 6: `node-kind` gains `grid` 10; enum
+- **Interface:** `app.kdl` version 7: `node-kind` gains `grid` 10; enum
   `cell-kind` (`start`, `end`, `number`); enum `grid-event-kind`
   (`selected`, `start-edit`, `pending`, `dropped`, `opened`, `committed`,
   `cancelled`, `cleared`); struct `grid-cell` (`row` max 999,999, `column`
-  max 1,023, `kind`, `bytes` max 256). `worker.kdl` unchanged, version 5
+  max 1,023, `kind`, `bytes` max 256). `worker.kdl` unchanged, version 6
   (Approach).
 
   | Message | From | Fields |
@@ -579,7 +579,7 @@ and `sys/` stay until a later run moves it onto the toolkit's layer.
   Editor's code, the new side carries a `jscpd:ignore` naming the
   adoption run that removes Text Editor's copy (spec Assumptions; the
   user approved this on 2026-12-15), Text Editor staying untouched; `# No guide` for the manifests,
-  SVG, PAM and CSV files. `scripts/audit`: version 6 seeds for `app`,
+  SVG, PAM and CSV files. `scripts/audit`: version 7 seeds for `app`,
   `fuzz_manifest.cc`'s seeds gain `opens` lists, harnesses
   `fuzz_formula.cc` and `fuzz_csv.cc` (Q2), Mull subjects, and
   `sheet-speed` (Q3), a native program over Spreadsheet's core, the worker's
@@ -958,3 +958,4 @@ header in an `<SP>` view other than `file_chooser`.
 | 2026-12-15 | Kind of software | `<DL>` kept in the abbreviations as the dropped library's path, for the batch-1 undo list | architecture-reviewer 5 (design-7) |
 | 2026-12-15 | Gates and tests, Boundary rules | The batch-1 undo (the held `path-literal-documents.patch` included, Text Editor's app-include rules restored) and the `jscpd:ignore` comments are settled | user approval (2026-12-15) |
 | 2026-12-15 | Interface (`sheet_window`) | The window holds a stretching `Column`, not a `Box`, below the bar (the spec's Document window) | batch 5 build: a `Box` couldn't size the grid |
+| 2026-12-15 | Approach, Scene protocol | `app.kdl` is version 7 and `worker.kdl` stays at version 6, as the files-app task took version 6 and message ids 61 to 64 first: the grid's messages are ids 65 to 72; the decision records are 0018 to 0022 | rebase on master (files-app) |

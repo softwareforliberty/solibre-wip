@@ -49,10 +49,8 @@ void FocusWindow(Rig &rig, std::uint32_t window) {
 template <typename Rig>
 void PressKey(Rig &rig, std::uint32_t window, std::uint32_t keysym,
               const std::string &text = "") {
-  Expect(rig.Worker()
-             .Core()
-             .OnCore(worker_if::Key{window, keysym, text, true})
-             .has_value());
+  const worker_if::Key key{window, keysym, text, true};
+  Expect(rig.Worker().Core().OnCore(key).has_value());
 }
 
 /// Gives `window` the focus, then types each character of `text` as a key.

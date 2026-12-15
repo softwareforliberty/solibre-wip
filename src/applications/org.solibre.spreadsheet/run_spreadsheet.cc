@@ -36,17 +36,19 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 
 // The folder source's type comes with `file_chooser.h`, which names Files'
 // ports header for it, as only a chooser and `main.cc` may.
-int RunSpreadsheet(
-    toolkit::Application &application, toolkit::DocumentFiles &files,
-    files::FolderSource &folders,  // NOLINT(misc-include-cleaner)
-    const std::string &home, const std::string &icons, SheetMemory &memory,
-    const Say &say) {
+// NOLINTBEGIN(misc-include-cleaner)
+int RunSpreadsheet(toolkit::Application &application,
+                   toolkit::DocumentFiles &files, files::FolderSource &folders,
+                   files::Clock &clock, const std::string &home,
+                   const std::string &icons, SheetMemory &memory,
+                   const Say &say) {
+  // NOLINTEND(misc-include-cleaner)
   const auto connected = application.Connect();
   if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
     say("spreadsheet: cannot connect to the display");
     return 1;
   }
-  SheetFileChooser choosers(application, folders, home, icons);
+  SheetFileChooser choosers(application, folders, clock, home, icons);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

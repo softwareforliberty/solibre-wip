@@ -79,7 +79,7 @@ the app with `flipped`, which names the flip's serial. Only a connection that
 holds the theme right may send `set-variant`, and only its worker sends `variant`
 to the app; `environment` gains `theme`, true on such a connection.
 
-Version 6 adds the `grid` node, a sheet of cells of text. `set-grid` gives its
+Version 7 adds the `grid` node, a sheet of cells of text. `set-grid` gives its
 size (1 to 1,000,000 rows, 1 to 1,024 columns), whether it takes input and its
 formula bar field; `set-cells` gives at most 256 cells, with at most 8,192 bytes
 of text, that the worker holds whole or answers with `cells-refused` (`cells-set`

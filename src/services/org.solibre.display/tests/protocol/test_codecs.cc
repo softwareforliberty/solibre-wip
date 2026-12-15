@@ -750,7 +750,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 6;
+  static constexpr int kVersion = 7;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -764,7 +764,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{6, 6}));
+    all.push_back(Make(0, app::Hello{7, 7}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -790,7 +790,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{6, 6}));
+    all.push_back(Make(1, app::Hello{7, 7}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));

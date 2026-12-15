@@ -80,7 +80,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{6, 6}).has_value());
+  Expect(worker.OnApp(app::Hello{7, 7}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 

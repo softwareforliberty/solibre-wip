@@ -177,7 +177,7 @@ void WithWorker(const ScratchTree &tree, Body body) {
   }
   app.mine.Reset();
   core.mine.Reset();
-  SendTo(app.peer.Get(), app::Hello{6, 6});
+  SendTo(app.peer.Get(), app::Hello{7, 7});
   SendTo(app.peer.Get(), app::Join{3});
   body(app, core, child);
 }

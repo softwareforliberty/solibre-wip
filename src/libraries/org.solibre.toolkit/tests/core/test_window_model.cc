@@ -1694,6 +1694,8 @@ void TestAScrollToARowTheListNoLongerHasSendsNone() {
   Expect(focus.list->Edit([](Properties &p) { p.rows = 5; }).has_value());
   const auto out = focus.window.Send();
   Expect(out.size() == 1 && Is<app::SetList>(out.at(0)));
+}
+
 void TestAWindowHoldsOneGridAndASecondIsRefusedWithLimit() {
   Window window;
   const Node first = Add(window.model.Root(), Kind::kGrid);
