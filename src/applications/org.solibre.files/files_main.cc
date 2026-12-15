@@ -255,10 +255,8 @@ bool FilesMain::Modify(Command command, FilesWindow &target) {
       Apply(operations_.MoveToTrash(selected), &target);
       return true;
     case Command::kPutBack:
-      // Only a Trash entry (R9): not what a trashed folder holds.
-      if (Parent(selected) == TrashItems(places_)) {
-        Apply(operations_.PutBack(BaseName(selected)), &target);
-      }
+      // The menu state allows it only on a Trash entry (R9).
+      Apply(operations_.PutBack(BaseName(selected)), &target);
       return true;
     case Command::kUndo:
       Apply(operations_.Undo(), &target);
@@ -464,8 +462,8 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
   facts.selection_protected = path && IsProtected(places_, *path);
   facts.in_trash = browser.ShowsTrash();
   facts.readable = browser.Readable();
-  facts.can_put_back = facts.in_trash && path &&
-                       Parent(*path) == TrashItems(places_) &&
+  // Only a Trash entry (R9): not what a trashed folder holds.
+  facts.can_put_back = facts.in_trash && path && IsTrashEntry(places_, *path) &&
                        operations_.CanPutBack(BaseName(*path));
   const std::optional<std::string> pin = PinCandidate(*target);
   facts.can_add_pin = pin && pins_.CanAdd(*pin);

@@ -24,6 +24,10 @@ inline constexpr std::size_t kMostOriginBytes = 1024;
 /// Trash folder, with no empty, `.` or `..` segment.
 [[nodiscard]] bool ValidOrigin(const Places &places, const std::string &origin);
 
+/// Whether `path` is an entry directly in the Trash's items folder, which Put
+/// Back may take, and not one inside a folder that was trashed (R9).
+[[nodiscard]] bool IsTrashEntry(const Places &places, const std::string &path);
+
 }  // namespace solibre::files
 
 #endif  // SOLIBRE_FILES_CORE_TRASH_H_

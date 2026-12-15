@@ -15,6 +15,7 @@
 namespace {
 
 using solibre::files::IsProtected;
+using solibre::files::IsTrashEntry;
 using solibre::files::PlacesOf;
 using solibre::files::ValidOrigin;
 using solibre::testing::Expect;
@@ -87,6 +88,17 @@ void TestAnOriginIsAtMost1024Bytes() {
   Expect(!ValidOrigin(kPlaces, longest + "a"));
 }
 
+// Covers: files-app R9: Put Back takes an entry directly in the Trash's items,
+// not one inside a folder that was trashed.
+void TestATrashEntryIsDirectlyInTheTrashsItems() {
+  const std::string items = "/users/user/library/trash/items";
+  Expect(IsTrashEntry(kPlaces, items + "/a.txt"));
+  Expect(!IsTrashEntry(kPlaces, items + "/docs/a.txt"));
+  Expect(!IsTrashEntry(kPlaces, items));
+  Expect(!IsTrashEntry(kPlaces, "/users/user/a.txt"));
+  Expect(!IsTrashEntry(kPlaces, "/users/user/library/trash/records/a.kdl"));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -99,5 +111,6 @@ int main() {
   TestAnOriginInTheTrashFolderIsNotValid();
   TestAnOriginWithAnEmptyDotOrDotDotSegmentIsNotValid();
   TestAnOriginIsAtMost1024Bytes();
+  TestATrashEntryIsDirectlyInTheTrashsItems();
   return check_status();
 }

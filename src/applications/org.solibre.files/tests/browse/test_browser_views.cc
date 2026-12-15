@@ -346,6 +346,9 @@ void TestTypeAheadSkipsHiddenEntriesAndFoldsOnlyAscii() {
   tree.clock.steady += 1000;
   Expect(browser.TypeAhead("\xC3\x89"));
   Expect(SelectedName(browser) == Selected("\xC3\x89z"));
+  // A lower case `é` doesn't find the upper case `É`: only ASCII is folded.
+  tree.clock.steady += 1000;
+  Expect(!browser.TypeAhead("\xC3\xA9z"));
 }
 
 void TestTheSearchStartsAgainInAnotherFolder() {

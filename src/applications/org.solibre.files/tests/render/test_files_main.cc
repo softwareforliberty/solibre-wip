@@ -28,6 +28,7 @@
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene_probes.h"
 
 // The numbers are window ids and counts.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -50,7 +51,9 @@ using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakePins;
 using solibre::files::testing::Folder;
+using solibre::files::testing::InList;
 using solibre::files::testing::kHome;
+using solibre::files::testing::ListOf;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
@@ -420,8 +423,14 @@ void ClickButtonHolding(Rig &rig, std::uint32_t window, const std::string &text,
   }
   Expect(node != 0);
   const auto layout = rig.Worker().Laid(scene, size);
-  solibre::toolkit::testing::Click(
-      rig.Worker(), solibre::toolkit::testing::BoxOf(layout, node), window);
+  auto box = solibre::toolkit::testing::BoxOf(layout, node);
+  // A row is placed from the list's frame.
+  if (InList(scene, node)) {
+    const auto list = solibre::toolkit::testing::BoxOf(layout, ListOf(scene));
+    box.x += list.x;
+    box.y += list.y;
+  }
+  solibre::toolkit::testing::Click(rig.Worker(), box, window);
 }
 
 std::string TitleOf(const Rig &rig, std::uint32_t window) {
@@ -737,10 +746,34 @@ void TestGoToFolderShowsTheFolderTypedAndRefusesAnotherOne() {
   rig.Loop().Then([&rig] { PressKey(rig, 1, kReturn); });
   Wait(rig, 100);
   ExpectFieldsAndTitle(rig, 2, "docs");
+  rig.Loop().Then([&rig] {
+    Expect(TextNodeWhere(rig, 1, [](const std::string &text) {
+             return text.starts_with("There's no folder at");
+           }) != 0);
+  });
   rig.RunWithNothingRejected();
 }
 
 // jscpd:ignore-start (cases that drive the same few steps of a rig)
+void TypeText(Rig &rig, const std::string &text) {
+  for (const char letter : text) {
+    PressKey(rig, 1, static_cast<std::uint32_t>(letter),
+             std::string(1, letter));
+  }
+}
+
+// Two documents in the home folder, on the disk and listed, and a folder
+// `docs` that is there to go to.
+void ArrangeNotesAndDocs(Rig &rig) {
+  rig.folders.Set(kHome, {Document("a.txt", 5), Document("b.txt", 7)});
+  rig.disk.Add(kHome + "/a.txt", Kind::kDocument, 5);
+  rig.disk.Add(kHome + "/b.txt", Kind::kDocument, 7);
+  rig.folders.Set(kHome + "/docs", {});
+  rig.disk.AddFolders(kHome + "/docs");
+  rig.folders.Set(kHome + "/documents", {});
+  rig.disk.AddFolders(kHome + "/documents");
+}
+
 bool HasTextStarting(const Rig &rig, std::uint32_t window,
                      const std::string &prefix) {
   return TextNodeWhere(rig, window, [&prefix](const std::string &each) {
@@ -803,7 +836,7 @@ void TestAMenuPickClosesTheRenameFieldAndClearsTheMessage() {
 // Covers: files-app R6, R15: the field losing the focus, as by Tab, closes the
 // rename field and the Go to Folder field, renaming and going nowhere.
 void TestTabClosesTheRenameAndGoToFieldsWithoutEffect() {
-  Rig rig(ArrangeNotes);
+  Rig rig(ArrangeNotesAndDocs);
   FocusAndSelectTheFirstRow(rig);
   StartRenaming(rig);
   rig.Loop().Then([&rig] { PressKey(rig, 1, kLetterX, "x"); });
@@ -818,6 +851,7 @@ void TestTabClosesTheRenameAndGoToFieldsWithoutEffect() {
   OpenGoToField(rig);
   rig.Loop().Then([&rig] {
     Expect(FieldTexts(rig, 1).size() == 2);
+    TypeText(rig, "/docs");
     PressKey(rig, 1, kTab);
   });
   Wait(rig, 1);
@@ -829,7 +863,7 @@ void TestTabClosesTheRenameAndGoToFieldsWithoutEffect() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: files-app R7, R12: with no Files window the Undo and Empty Trash
+// Covers: files-app R10, R12: with no Files window the Undo and Empty Trash
 // items are disabled.
 void TestWithNoWindowUndoAndEmptyTrashAreDisabled() {
   Rig rig(ArrangeNotes);
@@ -845,6 +879,311 @@ void TestWithNoWindowUndoAndEmptyTrashAreDisabled() {
   rig.Loop().Then([&rig] {
     Expect(!ItemEnabled(rig, "Undo Move to Trash"));
     Expect(!ItemEnabled(rig, "Empty Trash\xE2\x80\xA6"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+constexpr SizeD kWindowSize{800, 480};
+
+void ClickIn(Rig &rig, const std::string &text) {
+  ClickButtonHolding(rig, 1, text, kWindowSize);
+}
+
+// A click on the toolbar's Forward button, `âº`.
+void ClickForward(Rig &rig) { ClickIn(rig, "\xE2\x80\xBA"); }
+
+// Expects the home folder's documents, and the folder `docs` to go to, to be
+// as they were: nothing was renamed or made.
+void ExpectNothingRenamed(const Rig &rig) {
+  for (const char *name : {"a.txt", "b.txt", "docs"}) {
+    Expect(rig.disk.Has(kHome + "/" + name) !=
+           rig.disk.Has(kHome + "/" + name + "x"));
+  }
+  Expect(!rig.disk.Has(kHome + "/a.txtx") && !rig.disk.Has(kHome + "/docsx"));
+}
+
+// Covers: files-app R6: a click on a row, a header button or a sidebar button
+// closes the rename field, and renames nothing.
+void ExpectAClickClosesTheRenameField(const std::function<void(Rig &)> &click) {
+  Rig rig(ArrangeNotesAndDocs);
+  FocusAndSelectTheFirstRow(rig);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 2);
+    PressKey(rig, 1, kLetterX, "x");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig, &click] { click(rig); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 1);
+    Expect(rig.disk.Has(kHome + "/a.txt") && !rig.disk.Has(kHome + "/a.txtx"));
+    Expect(!rig.disk.Has(kHome + "/b.txtx"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+void TestAClickElsewhereClosesTheRenameField() {
+  ExpectAClickClosesTheRenameField([](Rig &rig) { ClickIn(rig, "b.txt"); });
+  ExpectAClickClosesTheRenameField([](Rig &rig) { ClickIn(rig, "Size"); });
+  ExpectAClickClosesTheRenameField([](Rig &rig) { ClickIn(rig, "Documents"); });
+}
+
+// Covers: files-app R15: a click on a row, a header button or a sidebar button
+// closes the Go to Folder field, and goes nowhere.
+void ExpectAClickClosesTheGoToField(const std::function<void(Rig &)> &click,
+                                    const std::string &title) {
+  Rig rig(ArrangeNotesAndDocs);
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  OpenGoToField(rig);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 2);
+    TypeText(rig, "/docs");
+  });
+  rig.Loop().Then([&rig, &click] { click(rig); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  ExpectFieldsAndTitle(rig, 1, title);
+  rig.RunWithNothingRejected();
+}
+
+void TestAClickElsewhereClosesTheGoToField() {
+  ExpectAClickClosesTheGoToField([](Rig &rig) { ClickIn(rig, "b.txt"); },
+                                 "Home");
+  ExpectAClickClosesTheGoToField([](Rig &rig) { ClickIn(rig, "Size"); },
+                                 "Home");
+  ExpectAClickClosesTheGoToField([](Rig &rig) { ClickIn(rig, "Documents"); },
+                                 "Documents");
+}
+
+// Covers: files-app R6, R15: a change of folder, here the Forward button,
+// closes the rename field and the Go to Folder field, renaming and going
+// nowhere but where the history goes.
+void TestAChangeOfFolderClosesTheRenameAndGoToFields() {
+  Rig rig([](Rig &made) {
+    ArrangeNotesAndDocs(made);
+    made.folders.Set(kHome, {Folder("docs"), Document("a.txt", 5)});
+  });
+  FocusAndSelectTheFirstRow(rig);
+  rig.Loop().Then([&rig] { Pick(rig, "Open"); });
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "docs");
+    Pick(rig, "Back");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "Home");
+    PressKey(rig, 1, kDown);
+  });
+  Wait(rig, 1);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 2);
+    PressKey(rig, 1, kLetterX, "x");
+    ClickForward(rig);
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  ExpectFieldsAndTitle(rig, 1, "docs");
+  rig.Loop().Then([&rig] { Pick(rig, "Back"); });
+  Wait(rig, 1);
+  OpenGoToField(rig);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 2);
+    ClickForward(rig);
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  ExpectFieldsAndTitle(rig, 1, "docs");
+  rig.Loop().Then([&rig] { ExpectNothingRenamed(rig); });
+  rig.RunWithNothingRejected();
+}
+
+// A folder `docs` that is pinned, listed in the home folder and shown by a
+// second window.
+void ArrangePinnedDocs(Rig &rig) {
+  rig.folders.Set(kHome, {Folder("docs")});
+  rig.folders.Set(kHome + "/docs", {});
+  rig.disk.AddFolders(kHome + "/docs");
+}
+
+// Add to Sidebar on the selected folder.
+void PinTheSelectedFolder(Rig &rig) {
+  rig.Loop().Then([&rig] { Pick(rig, "Add to Sidebar"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(rig.pins.pinned == std::vector<std::string>{kHome + "/docs"});
+  });
+}
+
+const std::vector<WindowRecord> kHomeAndDocs{{.folder = kHome},
+                                             {.folder = kHome + "/docs"}};
+
+// Covers: files-app R20: renaming a pinned folder that another window shows
+// moves the pin and that window to the new name.
+void TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow() {
+  Rig rig(ArrangePinnedDocs, kHomeAndDocs);
+  FocusAndSelectTheFirstRow(rig);
+  PinTheSelectedFolder(rig);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 2) == "docs");
+    PressKey(rig, 1, kLetterX, "x");
+    rig.folders.Set(kHome, {Folder("docsx")});
+    rig.folders.Set(kHome + "/docsx", {});
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kReturn); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kHome + "/docsx") && !rig.disk.Has(kHome + "/docs"));
+    Expect(rig.pins.pinned == std::vector<std::string>{kHome + "/docsx"});
+    Expect(TitleOf(rig, 2) == "docsx");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R20: moving a pinned folder to the Trash unpins it and
+// sends the window that shows it to its parent.
+void TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp() {
+  Rig rig(ArrangePinnedDocs, kHomeAndDocs);
+  FocusAndSelectTheFirstRow(rig);
+  PinTheSelectedFolder(rig);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 2) == "docs");
+    Pick(rig, "Move to Trash");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kItems + "/docs") && !rig.disk.Has(kHome + "/docs"));
+    Expect(rig.pins.pinned.empty());
+    Expect(TitleOf(rig, 2) == "Home");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Types `a` in the filter of window 1, whose menu item `Filter` was picked.
+void FilterByA(Rig &rig) {
+  rig.Loop().Then([&rig] { Pick(rig, "Filter"); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, 0x61, "a"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { Expect(FieldTexts(rig, 1).front() == "a"); });
+}
+
+// Covers: files-app R3, R30: New Folder empties the filter, and a second
+// window that shows the folder lists the new entry.
+void TestNewFolderEmptiesTheFilterAndAnotherWindowShowsTheFolder() {
+  Rig rig([](Rig &made) { ArrangeNotes(made); },
+          std::vector<WindowRecord>{{.folder = kHome}, {.folder = kHome}});
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  FilterByA(rig);
+  rig.Loop().Then([&rig] {
+    Expect(!HasText(rig, 2, "untitled folder"));
+    rig.folders.Set(kHome, {Document("a.txt", 5), Folder("untitled folder")});
+    Pick(rig, "New Folder");
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  Wait(rig, 100);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kHome + "/untitled folder"));
+    Expect(FieldTexts(rig, 1).front().empty());
+    Expect(HasText(rig, 2, "untitled folder"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R11, R30, R12: Duplicate empties the filter, copies the
+// selected entry and selects the copy, and the Edit menu offers its undo.
+void TestDuplicateEmptiesTheFilterCopiesAndSelectsTheCopy() {
+  Rig rig(ArrangeNotes);
+  FocusAndSelectTheFirstRow(rig);
+  FilterByA(rig);
+  rig.Loop().Then([&rig] {
+    rig.folders.Set(kHome, {Document("a.txt", 5), Document("a copy.txt", 5)});
+    Pick(rig, "Duplicate");
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kHome + "/a copy.txt"));
+    Expect(FieldTexts(rig, 1).front().empty());
+    Expect(
+        HasText(rig, 1, "2 items, 10 bytes \xE2\x80\x94 a copy.txt, 5 bytes"));
+    Expect(ItemEnabled(rig, "Undo Duplicate"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// A Trash that holds `a.txt`, with its record, and a folder `docs` that holds
+// an `a.txt` of its own.
+void ArrangeTrash(Rig &rig) {
+  rig.disk.AddFolders(kItems + "/docs");
+  rig.disk.Add(kItems + "/a.txt", Kind::kDocument, 5);
+  rig.disk.Add(kItems + "/docs/a.txt", Kind::kDocument, 5);
+  rig.records.origins["a.txt"] = kHome + "/a.txt";
+  rig.folders.Set(kItems, {Document("a.txt", 5), Folder("docs")});
+  rig.folders.Set(kItems + "/docs", {Document("a.txt", 5)});
+}
+
+// Covers: files-app R9: Put Back, on a Trash entry, moves it to its record's
+// path and deletes the record.
+void TestPutBackMovesATrashEntryHomeAndDeletesItsRecord() {
+  Rig rig(ArrangeTrash);
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  rig.Loop().Then([&rig] { ClickIn(rig, "Trash"); });
+  Wait(rig, 1);
+  // The folder `docs` is the first row, `a.txt` the second.
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kDown); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kDown); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(ItemEnabled(rig, "Put Back"));
+    Pick(rig, "Put Back");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kHome + "/a.txt") && !rig.disk.Has(kItems + "/a.txt"));
+    Expect(rig.records.origins.empty());
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R9: Put Back is disabled on an entry inside a folder that
+// was trashed, though a record by its name exists, and picking it moves
+// nothing.
+void TestPutBackRefusesAnEntryInsideATrashedFolder() {
+  Rig rig(ArrangeTrash);
+  rig.Loop().Then([&rig] { Focus(rig, 1); });
+  rig.Loop().Then([&rig] { ClickIn(rig, "Trash"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kDown); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { Pick(rig, "Open"); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(TitleOf(rig, 1) == "docs");
+    PressKey(rig, 1, kDown);
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(HasText(rig, 1, "1 item, 5 bytes \xE2\x80\x94 a.txt, 5 bytes"));
+    Expect(!ItemEnabled(rig, "Put Back"));
+    Pick(rig, "Put Back");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kItems + "/docs/a.txt") &&
+           rig.disk.Has(kItems + "/a.txt"));
+    Expect(!rig.disk.Has(kHome + "/a.txt"));
+    Expect(rig.records.origins.size() == 1);
   });
   rig.RunWithNothingRejected();
 }
@@ -874,5 +1213,14 @@ int main() {
   TestAMenuPickClosesTheRenameFieldAndClearsTheMessage();
   TestTabClosesTheRenameAndGoToFieldsWithoutEffect();
   TestWithNoWindowUndoAndEmptyTrashAreDisabled();
+  TestAClickElsewhereClosesTheRenameField();
+  TestAClickElsewhereClosesTheGoToField();
+  TestAChangeOfFolderClosesTheRenameAndGoToFields();
+  TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow();
+  TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp();
+  TestNewFolderEmptiesTheFilterAndAnotherWindowShowsTheFolder();
+  TestDuplicateEmptiesTheFilterCopiesAndSelectsTheCopy();
+  TestPutBackMovesATrashEntryHomeAndDeletesItsRecord();
+  TestPutBackRefusesAnEntryInsideATrashedFolder();
   return check_status();
 }

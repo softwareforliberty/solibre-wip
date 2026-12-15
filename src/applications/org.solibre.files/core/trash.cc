@@ -26,4 +26,8 @@ bool ValidOrigin(const Places &places, const std::string &origin) {
          !AtOrBelow(origin, places.trash) && IsPlain(origin);
 }
 
+bool IsTrashEntry(const Places &places, const std::string &path) {
+  return Parent(path) == TrashItems(places);
+}
+
 }  // namespace solibre::files
