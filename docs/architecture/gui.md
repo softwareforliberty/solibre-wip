@@ -27,7 +27,7 @@ From the hardware up:
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
 | Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and service-side behaviours; draws its windows into shared buffers |
-| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps widgets and turns them into scene descriptions and protocol messages |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps widgets, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving) and every UI part more than one app could use (ADR 0020), and turns them into scene descriptions and protocol messages |
 | Apps | one process each | App logic: what a click does, what text means |
 | Desktop | `org.solibre.desktop`, one client with extra rights | The menu bar and the dock, drawn from what the core tells it of the apps and the focused app's menus |
 
@@ -358,7 +358,7 @@ before 5 merged.
 | 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
 | 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
 | 9 | `files-app` | large | Files managing files, the Trash, pinned folders, remembered windows, and the toolkit's field focus and list scrolling | — |
-| 10 | `spreadsheet` | large | Spreadsheet, the toolkit's `Grid` widget, a formula engine, CSV documents, Text Editor's document pieces shared | — |
+| 10 | `spreadsheet` | large | Spreadsheet, the toolkit's `Grid` widget, a formula engine, CSV documents, the toolkit's dialogs and document layer | — |
 | 11 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
