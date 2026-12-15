@@ -7,8 +7,8 @@ shows your home folder, or the windows you had open.
 
 You can make folders, rename, duplicate and move things to the Trash and put them
 back, see a document's properties, filter a folder's rows, show hidden entries and
-pin folders to the sidebar. It opens folders in its own window and a text file in
-Text Editor. It doesn't copy or move between folders, or delete anything outright
+pin folders to the sidebar. It opens folders in its own window, a `.csv` file in
+Spreadsheet and any other file in Text Editor. It doesn't copy or move between folders, or delete anything outright
 other than by emptying the Trash.
 
 ## The pages

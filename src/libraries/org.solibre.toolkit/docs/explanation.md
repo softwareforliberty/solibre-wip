@@ -95,7 +95,7 @@ lost. They are in the toolkit, as AppKit and Qt hold theirs, so an app writes
 only what is its own: how its content reads, shows and writes, and what its
 Save and Open windows look like. The document state that decides what each
 action does has no windows or files in it; the toolkit's controller carries
-out its steps, so a rule that changes changes in one place (ADR 0020, 0021).
+out its steps, so a rule that changes changes in one place (ADR 0021, 0022).
 
 ## Not done yet
 

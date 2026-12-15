@@ -1,4 +1,4 @@
-# 20. UI parts apps could share go in the toolkit
+# 21. UI parts apps could share go in the toolkit
 
 Text Editor built its Save and Open windows, alerts and document flow
 inside the app, and the next document app then needed them too. Any
@@ -26,6 +26,6 @@ it has the part.
   as a dependency above it (Files' folder list) or a service's internals.
 - The toolkit can't depend on Files or any library above it; where a
   toolkit part needs one, it takes a port the app fills, as the document
-  layer's `FileChoosers` does (ADR 0021).
+  layer's `FileChoosers` does (ADR 0022).
 - Apps that predate the rule, such as Text Editor, move onto the
   toolkit's parts in runs of their own.

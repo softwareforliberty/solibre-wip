@@ -32,7 +32,7 @@ resizable.
 | Input | Does |
 | --- | --- |
 | a click on a row | selects it |
-| a click of count 2, or Super+O | opens the selected folder, or asks for the document to open in Text Editor |
+| a click of count 2, or Super+O | opens the selected folder, or asks for the document to open, in Spreadsheet when its name ends in `.csv` and in Text Editor otherwise |
 | F2, Enter, or a slow second click | rename the selected entry |
 | Up, Down, Home, End, Page Up, Page Down | move the selection |
 | letters | select the first row starting with them |

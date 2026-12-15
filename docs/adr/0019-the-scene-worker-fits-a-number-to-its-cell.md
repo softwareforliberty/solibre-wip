@@ -1,4 +1,4 @@
-# 18. The scene worker fits a number to its cell
+# 19. The scene worker fits a number to its cell
 
 A number shows rounded to the most significant digits whose text fits its
 cell (spreadsheet R15), which needs the width of text in `font.body` at

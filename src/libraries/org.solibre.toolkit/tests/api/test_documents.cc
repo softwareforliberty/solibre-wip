@@ -472,6 +472,9 @@ void TestQuitSettlesThenQuitsWhenNothingIsEdited() {
   Expect(rig.controller.Start());
 
   Expect(rig.Turns({{nullptr, {app::Quit{}}}, {nullptr, {}}}) == 0);
+  // The windows go with the app: one left would stay, unresponsive (desktop
+  // R20), after the app has quit (spreadsheet Smoke test, `sheet quit`).
+  Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
 void TestQuitWithAnEditedDocumentAsksAndCancelKeepsTheApp() {

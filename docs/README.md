@@ -80,6 +80,10 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0015 Source folders mirror the installed kinds](adr/0015-source-folders-mirror-the-installed-kinds.md)
 - [0016 Library visibility is a manifest property, not a folder](adr/0016-library-visibility-is-a-manifest-property.md)
 - [0017 The Trash is a folder of the user's library, with a record file for each entry](adr/0017-the-trash-is-a-folder-of-the-users-library-with-a-record-file-per-entry.md)
+- [0019 The scene worker fits a number to its cell](adr/0019-the-scene-worker-fits-a-number-to-its-cell.md)
+- [0020 A sheet allocates through a port and stages each change](adr/0020-a-sheet-allocates-through-a-port-and-stages-each-change.md)
+- [0021 UI parts apps share go in the toolkit](adr/0021-ui-parts-apps-share-go-in-the-toolkit.md)
+- [0022 Documents are a toolkit layer modeled on AppKit](adr/0022-documents-are-a-toolkit-layer-modeled-on-appkit.md)
 
 ## Specs
 

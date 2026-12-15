@@ -1,4 +1,4 @@
-# 19. A sheet allocates through a port and stages each change
+# 20. A sheet allocates through a port and stages each change
 
 A commit, clear, undo or redo Spreadsheet can't hold must leave every
 cell, value and undo step as it was (spreadsheet R49), and the code is

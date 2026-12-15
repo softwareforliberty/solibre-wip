@@ -1,7 +1,7 @@
 // The sheet (spreadsheet R2, R3, R8 to R12, R14, R49): every cell's input,
 // parsed formula and value, and the dependency graph. A change builds its new
 // cell and every recalculated value aside, then swaps them in, so one that
-// can't be held changes nothing (ADR 0019). Pure.
+// can't be held changes nothing (ADR 0020). Pure.
 #ifndef SOLIBRE_SPREADSHEET_CORE_SHEET_H_
 #define SOLIBRE_SPREADSHEET_CORE_SHEET_H_
 

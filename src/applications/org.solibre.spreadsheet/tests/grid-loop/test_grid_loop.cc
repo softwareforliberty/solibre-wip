@@ -100,6 +100,9 @@ class Loop final : private SessionOps {
     }
   }
 
+  // What the document layer asks before a save or a quit.
+  void Settle() { session_.Settle(); }
+
   GridEditor &Editor() { return editor_; }
   [[nodiscard]] std::string Input(const char *cell) const {
     return std::string(session_.sheet().Input(At(cell)));
@@ -108,6 +111,7 @@ class Loop final : private SessionOps {
   std::deque<GridEvent> queue;
   std::size_t room = 4096;
   std::string field_text;
+  int settled = 0;
 
  private:
   void Take(const GridEffects &effects) {
@@ -170,7 +174,7 @@ class Loop final : private SessionOps {
   void EndEdit() override { Take(editor_.EndEdit(field_text)); }
   void ShowAddress(Address /*cell*/) override {}
   void ShowBar(std::string_view /*text*/) override {}
-  void Settled(bool /*ok*/) override {}
+  void Settled(bool /*ok*/) override { ++settled; }
   void RequestPost() override { post_asked_ = true; }
   void Changed() override {}
 
@@ -331,6 +335,26 @@ void TestACommitThatCannotBeHeldOpensItsEditAgain() {
   Expect(loop.Editor().OpenField() == GridField::kEditField);
   Expect(loop.field_text == "x");
 }
+
+// Covers: spreadsheet R19, R27, R49, Smoke test (`sheet hung`, `sheet save`,
+// `sheet quit`): `5`, Enter, then `4`, Enter typed while the app is stopped,
+// read when it goes on, leave nothing open or asked, so a settle for the save
+// and one for the quit are each answered at once.
+void TestASettleAfterTypingWhileStoppedIsAnswered() {
+  Loop loop;
+  loop.Type("5");
+  loop.Read();
+  loop.PressInField(GridKey::kEnter);
+  loop.Read();
+  loop.Type("4");
+  loop.Press(GridKey::kEnter);
+  loop.Read();
+  Expect(loop.Input("A2") == "4");
+  loop.Settle();
+  Expect(loop.settled == 1);
+  loop.Settle();
+  Expect(loop.settled == 2);
+}
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes,bugprone-unchecked-optional-access)
 
@@ -344,5 +368,6 @@ int main() {
   TestAnOpenEditCommitsTheFieldsTextWithTheMove();
   TestACommitThatCannotBeHeldThenTypingOnTheNextCellBeforeThePost();
   TestACommitThatCannotBeHeldOpensItsEditAgain();
+  TestASettleAfterTypingWhileStoppedIsAnswered();
   return check_status();
 }

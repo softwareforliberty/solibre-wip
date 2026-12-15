@@ -5,3 +5,4 @@ sidebar-downloads 16 184 304 56
 sidebar-trash 16 408 304 56
 modified 1296 88 272 824
 row-notes 352 136 1232 56
+row-sums 352 192 1232 56

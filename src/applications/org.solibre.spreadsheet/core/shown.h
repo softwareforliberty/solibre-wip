@@ -1,5 +1,5 @@
 // What a cell shows (spreadsheet R14), built in a fixed buffer so that
-// showing a cell allocates nothing (ADR 0019). Pure.
+// showing a cell allocates nothing (ADR 0020). Pure.
 #ifndef SOLIBRE_SPREADSHEET_CORE_SHOWN_H_
 #define SOLIBRE_SPREADSHEET_CORE_SHOWN_H_
 

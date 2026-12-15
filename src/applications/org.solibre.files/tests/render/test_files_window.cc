@@ -100,8 +100,16 @@ const std::string kBundle = "/system/current/applications/files.app";
 const std::array<const char *, 7> kPlaces = {
     "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"};
 
-// What the fake home folder is: listed, empty, or one that can't be read.
-enum class Home : std::uint8_t { kListed, kEmpty, kUnreadable, kDownloads };
+// What the fake home folder is: listed, empty, or one that can't be read; or
+// listed with a `downloads` folder holding `notes.txt`, with `sums.csv` as well
+// for the smoke test's boxes (spreadsheet Smoke test).
+enum class Home : std::uint8_t {
+  kListed,
+  kEmpty,
+  kUnreadable,
+  kDownloads,
+  kDownloadsAndSums
+};
 
 // Files over a worker: a window on the fake home folder, which holds the six
 // places as folders, more folders and some documents.
@@ -136,6 +144,9 @@ struct Rig : JoinedRig {
     folders.Set(kHome + "/desktop", {});
     if (shown == Home::kDownloads) {
       folders.Set(kHome + "/downloads", {Document("notes.txt", 12)});
+    } else if (shown == Home::kDownloadsAndSums) {
+      folders.Set(kHome + "/downloads",
+                  {Document("notes.txt", 12), Document("sums.csv", 19)});
     } else {
       folders.Fail(kHome + "/downloads", EACCES);
     }
@@ -640,11 +651,12 @@ std::string BoxLine(const std::string &name,
   return BoxFileLine(name, placed.x, placed.y, placed.width, placed.height);
 }
 
-// Covers: desktop R54, R55, text-editor R40, Reference cases, Smoke test
-// (files-boxes.txt): the `documents` row, the Back button and the sidebar's
-// `Documents`, `Downloads` and `Trash`, and `notes.txt`'s row in `downloads`,
-// which `files browse`, `files trash` and `editor open` click, are written by
-// name in screen pixels at scale 2, and each is a box that has a size.
+// Covers: desktop R54, R55, text-editor R40, spreadsheet R31, Reference cases,
+// Smoke test (files-boxes.txt): the `documents` row, the Back button and the
+// sidebar's `Documents`, `Downloads` and `Trash`, and `notes.txt`'s and
+// `sums.csv`'s rows in `downloads`, which `files browse`, `files trash`,
+// `editor open` and `sheet open` click, are written by name in screen pixels at
+// scale 2, and each is a box that has a size.
 void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
   Rig rig;
   Expect(rig.Run() == 1);
@@ -667,11 +679,13 @@ void TestTheSmokeTestsFilesBoxesAreThoseItClicks() {
   auto modified = Placed(rig, layout, ButtonHolding(scene, "Modified"));
   modified.height = kHeight - kStatusHeight - modified.y;
   wanted += BoxLine("modified", modified);
-  Rig downloads(Home::kDownloads);
+  Rig downloads(Home::kDownloadsAndSums);
   downloads.Loop().Then([&downloads] { ClickPlace(downloads, "Downloads"); });
   Expect(downloads.Run() == 1);
   wanted += BoxLine("row-notes", Placed(downloads, downloads.LaidOut(),
                                         RowButton(downloads.Scene(), 0)));
+  wanted += BoxLine("row-sums", Placed(downloads, downloads.LaidOut(),
+                                       RowButton(downloads.Scene(), 1)));
   if (const std::optional<std::string> folder = FolderToWrite()) {
     std::ofstream(*folder + "/files-boxes.txt") << wanted;
     return;

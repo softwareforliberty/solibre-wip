@@ -834,11 +834,13 @@ struct App {
                                        1000, 26, true, 11}));
     all.push_back(Make(0, app::SetGrid{2, 10, SampleItem(), SampleContainer(),
                                        1, 1, false, -1}));
+    // A `number` cell whose text is not a number is a seed: the decoder takes
+    // it, and the worker refuses the group (spreadsheet R33).
     all.push_back(
         Make(0, app::SetCells{
                     2,
                     10,
-                    {app::GridCell{0, 0, app::CellKind::kStart, 3},
+                    {app::GridCell{0, 0, app::CellKind::kNumber, 3},
                      app::GridCell{999999, 1023, app::CellKind::kNumber, 256}},
                     "abcdef"}));
     all.push_back(Make(0, app::SelectCell{2, 10, 5, 3, 7}));

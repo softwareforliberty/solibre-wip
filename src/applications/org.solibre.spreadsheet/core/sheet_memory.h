@@ -1,4 +1,4 @@
-// Where a sheet gets its memory (spreadsheet R49, ADR 0019): a port that says
+// Where a sheet gets its memory (spreadsheet R49, ADR 0020): a port that says
 // when it can't, and the small containers over it that report the same. No
 // `std::` container holds sheet data, as one that can't allocate aborts under
 // `-fno-exceptions`. Pure.

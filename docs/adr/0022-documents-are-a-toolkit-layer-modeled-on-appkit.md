@@ -1,4 +1,4 @@
-# 21. Documents are a toolkit layer modeled on AppKit's
+# 22. Documents are a toolkit layer modeled on AppKit's
 
 Every document app needs the same flow: the open documents, untitled
 names, a title that shows edits, the `File` menu, Save and Save As,
@@ -22,13 +22,13 @@ The `Edit` menu's Undo and Redo act on the focused document through
 `undoManager`; the toolkit has no undo stack yet. `NSUndoManager` is
 Foundation's, not AppKit's, and the one user, Spreadsheet, needs steps
 that allocate through its sheet's memory port and stage each change
-(ADR 0019), with edited not a stack's clean mark but whether the inputs
+(ADR 0020), with edited not a stack's clean mark but whether the inputs
 differ from the file's. A general stack waits for a second app.
 
 ## Considered options
 
 - **A private library `org.solibre.documents`** shared by Text Editor and
-  Spreadsheet: against ADR 0020, and a second public API beside the
+  Spreadsheet: against ADR 0021, and a second public API beside the
   toolkit's.
 - **Each app its own flow**, as Text Editor has: the next document app
   copies it again.

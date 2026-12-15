@@ -28,7 +28,7 @@ which this design extends:
 ## Approach
 
 **The sheet is the app's; the grid shows texts**
-([0017](../../adr/0017-a-grid-shows-texts-the-sheet-is-the-apps.md)).
+([0018](../../adr/0018-a-grid-shows-texts-the-sheet-is-the-apps.md)).
 Spreadsheet's pure core holds every cell's input, parsed formula, value and
 dependencies; `Grid` and the worker hold only each cell's shown text and
 kind (R25, R33). A recalculation gives the cells whose shown text changed,
@@ -37,7 +37,7 @@ question: no model type enters the toolkit now; a shared model layer can
 later sit above `Grid` and feed `SetCell`.
 
 **The worker fits numbers**
-([0018](../../adr/0018-the-scene-worker-fits-a-number-to-its-cell.md)).
+([0019](../../adr/0019-the-scene-worker-fits-a-number-to-its-cell.md)).
 R15 needs the width of text in `font.body`, which only the worker knows. A
 number cell's shown text is the value's shortest round-trip digits
 (`std::to_chars`, source: research/libcxx-charconv-double.md), of the kind
@@ -75,7 +75,7 @@ evaluating each read at most 2,000,000 range cells a change, the reader
 entries a cell's tree path holds summing to its readers' range cells.
 
 **Memory a sheet can't hold**
-([0019](../../adr/0019-a-sheet-allocates-through-a-port-and-stages-each-change.md)).
+([0020](../../adr/0020-a-sheet-allocates-through-a-port-and-stages-each-change.md)).
 Every allocation of a sheet goes through a `SheetMemory` port, into the
 core's own small containers, never a `std::` container, which would abort
 on failure under `-fno-exceptions`. A change builds its new cell data and
@@ -126,11 +126,11 @@ in the grid, each cell's text valid UTF-8 (`scene::IsText`), and each
 `number` cell's a finite number in Number syntax.
 
 **UI parts apps share are the toolkit's**
-([0020](../../adr/0020-ui-parts-apps-share-go-in-the-toolkit.md)). Each
+([0021](../../adr/0021-ui-parts-apps-share-go-in-the-toolkit.md)). Each
 new widget or behavior is placed by [Toolkit or app](#toolkit-or-app).
 
 **Documents are a toolkit layer**
-([0021](../../adr/0021-documents-are-a-toolkit-layer-modeled-on-appkit.md),
+([0022](../../adr/0022-documents-are-a-toolkit-layer-modeled-on-appkit.md),
 R51 to R53). The toolkit gains, as `NSDocument` and
 `NSDocumentController` split the work: `Document`, the app's subclass for
 its content (read bytes, show its window, write chunks, settle an open
@@ -182,9 +182,9 @@ Unattended decisions, each with what wasn't chosen:
   on `open`, which no app reads; a version 6 with no change behind it.
 - **The sheet's undo is its own; the toolkit wires the menu.** `SheetUndo`
   keeps a cell's inputs before and after, through `SheetMemory`, each step
-  built aside before the sheet changes (ADR 0019); `SheetDocument`
+  built aside before the sheet changes (ADR 0020); `SheetDocument`
   answers `Document`'s undo calls from it, and the toolkit's `Edit` menu
-  enables and picks them for the focused document (ADR 0021). The
+  enables and picks them for the focused document (ADR 0022). The
   worker's `UndoHistory` is about carets and merged typing inside one
   text, and an app can't link the display's code. Not chosen: moving
   `UndoHistory` into a library for a different job; a toolkit `UndoStack`
@@ -211,7 +211,7 @@ Unattended decisions, each with what wasn't chosen:
 
 ### Toolkit or app
 
-Each new widget or behavior, placed by ADR 0020's test: AppKit (A),
+Each new widget or behavior, placed by ADR 0021's test: AppKit (A),
 Windows (W), Qt (Q) and SerenityOS LibGUI (S), as
 `.vibes/spreadsheet/research/stock-widgets.md` found them.
 
@@ -222,10 +222,10 @@ Windows (W), Qt (Q) and SerenityOS LibGUI (S), as
 | `File` menu (New, Open…, Close Window, Save, Save As…) | toolkit, `DocumentController` | A's first-responder actions; S `CommonActions`; W's command kinds |
 | `Edit` menu's Undo and Redo on the focused document | toolkit, `DocumentController`, over `Document`'s undo calls | A routes `undo:` to the document's `undoManager`; Q `QUndoGroup`'s active stack; S `CommonActions` |
 | Safe reading and saving, the read limit, the UTF-8 and NUL check | toolkit, `document_files.h`, `sys/document_files` | A `NSDocument` saves safely itself; the check feeds Not text, the layer's alert |
-| The undo steps | app, `SheetUndo` | A's `NSUndoManager` is Foundation's, not AppKit's; Q's and S's stacks can't fail, ours must stage through `SheetMemory` (ADR 0019); edited isn't a clean mark (R27); a toolkit stack waits for a second app (ADR 0021) |
+| The undo steps | app, `SheetUndo` | A's `NSUndoManager` is Foundation's, not AppKit's; Q's and S's stacks can't fail, ours must stage through `SheetMemory` (ADR 0020); edited isn't a clean mark (R27); a toolkit stack waits for a second app (ADR 0022) |
 | Save and Open windows | app's `file_chooser` now, over Files' `browse/`; `org.solibre.file-chooser` later; the toolkit holds the `FileChoosers` port | stock in all four (A `NSSavePanel`, W `IFileSaveDialog`, Q `QFileDialog`, S `GUI::FilePicker`), but ours show Files' list, above the toolkit |
 | `Grid`: selection, in-place editing, headers, scrolling | toolkit (built) | A `NSTableView`, Q `QTableView`, S `GUI::TableView` |
-| Fitting a number to its cell | worker, part of `Grid` (ADR 0018) | none of the four; only the worker knows widths |
+| Fitting a number to its cell | worker, part of `Grid` (ADR 0019) | none of the four; only the worker knows widths |
 | Mirroring the edit between its cell and the formula bar | `Grid` (built): `SetFormulaBar`, `OpenEdit` | none of the four ships it; ours is inside the grid already |
 | Formula bar and address box | app, `sheet_window`, from `TextField` and `Label` | Q's and S's spreadsheets build both in the app |
 | The sheet window's layout | app, `sheet_window` | an app's own window |
@@ -241,7 +241,7 @@ Windows (W), Qt (Q) and SerenityOS LibGUI (S), as
   and a how-to for a document app); the display's and Files' pages;
   `docs/README.md`; each `Now: spreadsheet R<n>` line and change log row of
   R44, in the commit of the part each describes; `docs/README.md`'s list
-  of decision records gains 0017 to 0021; the README's layout
+  of decision records gains 0018 to 0022; the README's layout
   section names `<SP>` with its `docs/` (R39). Besides R44's
   list, the design adds: scene-workers R6 (the outbox keeps grid events,
   Approach); toolkit-demo R54 (a new session sends every cell again), R34
@@ -949,11 +949,11 @@ header in an `<SP>` view other than `file_chooser`.
 | 2026-12-14 | Approach, Schemas, Scene worker core, Toolkit, Testing | `open-edit` names its cell, ignored when the selection isn't it; `dispatch` records a dropped event's serial as seen | spec R49, Toolkit API (bug-reviewer 1, 5, spike-2) |
 | 2026-12-14 | Approach, Testing | `Sheet::Commit` checks an unchanged commit of a formula past the range cells again | spec R3 (bug-reviewer 2, spec-reviewer 3, spike-2) |
 | 2026-12-15 | Boundary rules | `app-include` lets `<SP>/tests/` and `<SP>/tests/grid-loop/` include the shared test helpers `tests/support/check.h` and `tests/support/cxx/expect.h`, as every other bundle's tests do | batch 3 gate: the rule's list left them out |
-| 2026-12-15 | Kind of software, Approach, Toolkit or app, Toolkit, Documents library, Text Editor, Spreadsheet, Bundle files and icons, Build, Gates and tests, Boundary types, Flows, State, Errors, Testing, Traceability, Boundary rules | `org.solibre.documents` dropped: its manifest, `export.h`, `documents.map`, shared object, kinds and gate rules go, and batch 1's `<DL>` rules and breaches are undone as Boundary rules lists; Text Editor is unchanged | user decision (2026-12-15), spec R43, R48; ADR 0020 |
-| 2026-12-15 | Approach, Toolkit, Errors, Testing, Traceability | The toolkit gains `dialog.h`, `document.h`, `document_files.h`, `file_chooser.h`, `core/document_state`, `sys/document_files` and `api/` sources for them; `types.h` gains `FileId`, `ReadFailure`, `Refusal`; `toolkit-escape` lets `sys/` name `document_files.h` | spec R51 to R53; ADR 0021 |
+| 2026-12-15 | Kind of software, Approach, Toolkit or app, Toolkit, Documents library, Text Editor, Spreadsheet, Bundle files and icons, Build, Gates and tests, Boundary types, Flows, State, Errors, Testing, Traceability, Boundary rules | `org.solibre.documents` dropped: its manifest, `export.h`, `documents.map`, shared object, kinds and gate rules go, and batch 1's `<DL>` rules and breaches are undone as Boundary rules lists; Text Editor is unchanged | user decision (2026-12-15), spec R43, R48; ADR 0021 |
+| 2026-12-15 | Approach, Toolkit, Errors, Testing, Traceability | The toolkit gains `dialog.h`, `document.h`, `document_files.h`, `file_chooser.h`, `core/document_state`, `sys/document_files` and `api/` sources for them; `types.h` gains `FileId`, `ReadFailure`, `Refusal`; `toolkit-escape` lets `sys/` name `document_files.h` | spec R51 to R53; ADR 0022 |
 | 2026-12-15 | Approach, Spreadsheet, Flows, Build, Boundary rules | `SheetDocument` (the toolkit's `Document`) replaces `sheet_content`; `edit_menu` goes, the toolkit's `Edit` menu acting through `Document`'s undo calls; `file_chooser` fills `FileChoosers` over Files' `browse/`, compiled in as Text Editor's; `app-include` lets only `file_chooser` and `main.cc` name `browse/` | spec R23, R53; the toolkit can't depend on Files |
-| 2026-12-15 | Approach | `SheetUndo` stays the app's; the toolkit gains no undo stack | ADR 0021: a stack outside `SheetMemory` breaks ADR 0019, and R27's edited isn't a clean mark |
-| 2026-12-15 | Approach | Toolkit or app table: where each new widget and behavior goes, with the AppKit, Windows, Qt and SerenityOS precedent | user rule (2026-12-15), ADR 0020; research/stock-widgets.md |
+| 2026-12-15 | Approach | `SheetUndo` stays the app's; the toolkit gains no undo stack | ADR 0022: a stack outside `SheetMemory` breaks ADR 0020, and R27's edited isn't a clean mark |
+| 2026-12-15 | Approach | Toolkit or app table: where each new widget and behavior goes, with the AppKit, Windows, Qt and SerenityOS precedent | user rule (2026-12-15), ADR 0021; research/stock-widgets.md |
 | 2026-12-15 | Toolkit, Flows, Errors | A dialog is held with its window's node and tied to its owner by an internal close observer on the owner's `WindowNode`, never `Window::OnClose`; `DocId` and the focused document leave the public `document.h`; the clipboard run adds a handle to the `Edit` menu; a dialog `Show` that fails calls no handler, so the controller takes it as the alert's cancel button | architecture-reviewer 1, 3, 4 (design-7); spec-reviewer 1 (spec-11) |
 | 2026-12-15 | Kind of software | `<DL>` kept in the abbreviations as the dropped library's path, for the batch-1 undo list | architecture-reviewer 5 (design-7) |
 | 2026-12-15 | Gates and tests, Boundary rules | The batch-1 undo (the held `path-literal-documents.patch` included, Text Editor's app-include rules restored) and the `jscpd:ignore` comments are settled | user approval (2026-12-15) |

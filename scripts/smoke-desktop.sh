@@ -59,6 +59,10 @@ FILES_Y=0
 # prints the bytes: `Hello`, `second line` and `!?`, a line feed after each but
 # the last.
 readonly NOTES_PATH='/users/user/downloads/notes.txt'
+# The document the sheet rows open, and what they leave in it, as `od -tx1`
+# prints the bytes: `5` CR LF, `4` CR LF and `=SUM(A1:A2)` CR LF.
+readonly SUMS_PATH='/users/user/downloads/sums.csv'
+readonly SUMS_SAVED='35 0d 0a 34 0d 0a 3d 53 55 4d 28 41 31 3a 41 32 29 0d 0a'
 readonly NOTES_SAVED='48 65 6c 6c 6f 0a 73 65 63 6f 6e 64 20 6c 69 6e 65 0a 21 3f'
 
 #######################################
@@ -283,11 +287,24 @@ smoke::write_notes() {
   step_line "${line}" && step_has_line notes-written
 }
 
+#######################################
+# Write the document the sheet rows open, before boot 2's rows: sums.csv in the
+# built-in user's downloads, owned by `app` (102), mode 0600, holding `1`, `2`
+# and `=SUM(A1:A2)`, each ended by CR LF (spreadsheet Smoke test).
+#######################################
+smoke::write_sums() {
+  local line="printf '1\\r\\n2\\r\\n=SUM(A1:A2)\\r\\n' >${SUMS_PATH}"
+  line+=" && chown 102:102 ${SUMS_PATH} && chmod 600 ${SUMS_PATH}"
+  line+=' && echo sums-written'
+  step_line "${line}" && step_has_line sums-written
+}
+
 # R2, R70: `desktop shown` is the bar `Solibre` and the three tiles bare within
-# 30 seconds, with no app running. The document of the editor rows is written
-# first.
+# 30 seconds, with no app running. The documents of the editor and sheet rows
+# are written first.
 step_desktop_shown() {
   smoke::write_notes || return 1
+  smoke::write_sums || return 1
   smoke::screen_matches desktop-shown "${DESKTOP_SHOWN_SECONDS}" \
     && smoke::apps && [[ -z "${APPS}" ]]
 }
@@ -586,11 +603,16 @@ smoke::files_origin_top() {
   read -r FILES_X FILES_Y <<<"${place}"
 }
 
-# text-editor R22, R41, Smoke test: Files' tile focuses Files; a click on its
-# sidebar `Downloads` and a double click on `notes.txt` open the document, which
-# shows in a window titled `notes.txt` holding both lines, Text Editor running,
-# focused, with that one window, within 30 seconds.
-step_editor_open() {
+#######################################
+# Open a document of the user's downloads from Files: Files' tile focuses Files,
+# a click on its sidebar `Downloads` and a double click on the document's row
+# open it in the app, which runs with that one window, and the screen matches
+# the reference, within 30 seconds.
+# Arguments:
+#   The row's box, the pattern of the app's line in the apps record, and the
+#   reference.
+#######################################
+smoke::open_from_files() {
   local deadline
   smoke::click_desktop tile-files || return 1
   smoke::await_apps '^org\.solibre\.files [0-9]+ running 1 2$' \
@@ -598,11 +620,19 @@ step_editor_open() {
   smoke::files_origin_top || return 1
   smoke::click_files sidebar-downloads || return 1
   smoke::await_title Downloads "${DESKTOP_ROW_SECONDS}" || return 1
-  smoke::click_files row-notes double || return 1
+  smoke::click_files "$1" double || return 1
   deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
-  smoke::await_apps '^org\.solibre\.text-editor [0-9]+ running 1 1$' \
-    "$(smoke::left "${deadline}")" \
-    && smoke::desktop_matches editor-notes "$(smoke::left "${deadline}")"
+  smoke::await_apps "$2" "$(smoke::left "${deadline}")" \
+    && smoke::desktop_matches "$3" "$(smoke::left "${deadline}")"
+}
+
+# text-editor R22, R41, Smoke test: Files' tile focuses Files; a click on its
+# sidebar `Downloads` and a double click on `notes.txt` open the document, which
+# shows in a window titled `notes.txt` holding both lines, Text Editor running,
+# focused, with that one window, within 30 seconds.
+step_editor_open() {
+  smoke::open_from_files row-notes \
+    '^org\.solibre\.text-editor [0-9]+ running 1 1$' editor-notes
 }
 
 # text-editor R5, R9, Smoke test: Super+Down moves the caret to the end of the
@@ -676,6 +706,113 @@ step_editor_quit() {
     "$(smoke::left "${deadline}")" \
     && smoke::await_state notes.txt gone "$(smoke::left "${deadline}")" \
     && smoke::no_failure_line text-editor
+}
+
+#######################################
+# Print "x y" at the middle of a named box of Spreadsheet's window.
+# Arguments:
+#   The box's name, from sheet-boxes.txt in pixels from the window's corner.
+#######################################
+smoke::sheet_middle() {
+  local x y w h left top
+  read -r x y w h < <(awk -v name="$1" '$1 == name { print $2, $3, $4, $5; found = 1 }
+    END { exit !found }' "${SMOKE_REFERENCES}/sheet-boxes.txt") || return 1
+  smoke::windows || return 1
+  left="$(smoke::wfield sums.csv 3)"
+  top="$(smoke::wfield sums.csv 4)"
+  [[ -n "${left}" && -n "${top}" ]] || return 1
+  echo "$((left + x + w / 2)) $((top + y + h / 2))"
+}
+
+#######################################
+# Click the middle of a named box of Spreadsheet's window.
+# Arguments:
+#   The box's name.
+#######################################
+smoke::click_sheet() {
+  local x y
+  read -r x y < <(smoke::sheet_middle "$1") || return 1
+  smoke::point_at "${x}" "${y}" || return 1
+  sleep "${MOVE_SETTLE}"
+  qmp::button true && qmp::button false
+}
+
+#######################################
+# Succeed when the document the sheet rows open holds what they saved, waiting
+# up to the seconds.
+# Arguments:
+#   The seconds.
+#######################################
+smoke::await_sums_saved() {
+  local deadline=$((SECONDS + $1)) bytes
+  while :; do
+    step_line "od -An -tx1 ${SUMS_PATH}; echo od-end" || return 1
+    bytes="$(tr '\r' '\n' <<<"${SESSION_OUT}" \
+      | sed -En '/^ ?[0-9a-f]{2}( [0-9a-f]{2})*$/p' | tr -s ' \n' ' ')"
+    bytes="${bytes# }"
+    [[ "${bytes% }" != "${SUMS_SAVED}" ]] || return 0
+    ((SECONDS < deadline)) || return 1
+    sleep "${SMOKE_POLL}"
+  done
+}
+
+# spreadsheet R31, Smoke test: Files' tile focuses Files; a click on its
+# sidebar `Downloads` and a double click on `sums.csv` open the document in
+# Spreadsheet: a window titled `sums.csv` showing `3` in `A3`, Spreadsheet
+# running with that one window, within 30 seconds.
+step_sheet_open() {
+  smoke::open_from_files row-sums \
+    '^org\.solibre\.spreadsheet [0-9]+ running 1 1$' sheet-sums
+}
+
+# spreadsheet R19, R27, Smoke test: a click on `A1`, `5` and Enter: `A3` shows
+# `7` and the title says ` — Edited`, within 5 seconds.
+step_sheet_edit() {
+  local deadline
+  smoke::click_sheet A1 || return 1
+  qmp::key 5 && qmp::key ret || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_title "sums.csv — Edited" "$(smoke::left "${deadline}")" \
+    && smoke::desktop_matches sheet-edited "$(smoke::left "${deadline}")"
+}
+
+# spreadsheet R49, Smoke test: a stopped Spreadsheet's window still takes `4`
+# and Enter on `A2`, which Enter left selected: before it is continued the
+# window shows `4` there and `A3` selected, and once it is, `A3` shows `9`,
+# each within 5 seconds.
+step_sheet_hung() {
+  local pid status=0
+  step_line "${PIDOF}; echo \"sheet \$(pidof_ spreadsheet)\"" || return 1
+  pid="$(sed -En 's/^sheet ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
+  [[ -n "${pid}" ]] || return 1
+  step_line "kill -STOP ${pid}" || return 1
+  qmp::key 4 && qmp::key ret || status=1
+  ((status != 0)) \
+    || smoke::desktop_matches sheet-hung "${DESKTOP_ROW_SECONDS}" || status=1
+  step_line "kill -CONT ${pid}" || status=1
+  ((status != 0)) \
+    || smoke::desktop_matches sheet-resumed "${DESKTOP_ROW_SECONDS}" || status=1
+  return "${status}"
+}
+
+# spreadsheet R30, Smoke test: Super+S writes the document, so the file holds
+# `5`, `4` and `=SUM(A1:A2)`, each ended by CR LF, within 5 seconds.
+step_sheet_save() {
+  smoke::super s || return 1
+  smoke::await_sums_saved "${DESKTOP_ROW_SECONDS}"
+}
+
+# spreadsheet R25, Smoke test: Super+Q quits Spreadsheet, which has no unsaved
+# edit: its window goes, it leaves the apps record and the kernel log has no
+# failure line of its own, within 5 seconds.
+step_sheet_quit() {
+  local deadline
+  smoke::super q || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_no_apps '^org\.solibre\.spreadsheet ' \
+    "$(smoke::left "${deadline}")" \
+    && smoke::await_state sums.csv gone "$(smoke::left "${deadline}")" \
+    && smoke::no_failure_line spreadsheet
 }
 
 # R19, R29, R70: Files' tile focuses Files, and Super+Q quits it: both its

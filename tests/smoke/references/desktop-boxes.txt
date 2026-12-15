@@ -1,7 +1,8 @@
-tile-files 1044 1472 112 112
-tile-system-settings 1164 1472 112 112
-tile-text-editor 1284 1472 112 112
-tile-demo 1404 1472 112 112
+tile-files 984 1472 112 112
+tile-spreadsheet 1104 1472 112 112
+tile-system-settings 1224 1472 112 112
+tile-text-editor 1344 1472 112 112
+tile-demo 1464 1472 112 112
 title-solibre 16 0 126 54
 title-files 141 0 100 54
 title-file 240 0 84 54

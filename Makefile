@@ -1114,6 +1114,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(SPREADSHEET_SRC_DIR)/sheet_window.cc
     TEST_SUBJECT_spreadsheet-grid-loop/test_grid_loop := \
         $(SPREADSHEET_SRC_DIR)/core/sheet_session.cc
+    # Spreadsheet's core tests that name no one source, and its views' and
+    # documents' render tests (spreadsheet Q1).
+    TEST_SUBJECT_spreadsheet-core/test_sheet_failures := \
+        $(SPREADSHEET_SRC_DIR)/core/sheet.cc
+    TEST_SUBJECT_spreadsheet-core/test_sheet_range_limit := \
+        $(SPREADSHEET_SRC_DIR)/core/sheet.cc
+    TEST_SUBJECT_spreadsheet-render/test_file_chooser := \
+        $(SPREADSHEET_SRC_DIR)/file_chooser.cc
+    TEST_SUBJECT_spreadsheet-render/test_run_spreadsheet := \
+        $(SPREADSHEET_SRC_DIR)/run_spreadsheet.cc
+    TEST_SUBJECT_spreadsheet-render/test_sheet_document := \
+        $(SPREADSHEET_SRC_DIR)/sheet_document.cc
+    TEST_SUBJECT_spreadsheet-render/test_sheet_window := \
+        $(SPREADSHEET_SRC_DIR)/sheet_window.cc
     TEST_SUBJECT_system-settings-render/test_settings_reference := \
         $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
@@ -3319,6 +3333,22 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -I$(TEXT_EDITOR_SRC_DIR),$(TEXT_EDITOR_BUNDLE),\
         $(TEXT_EDITOR_SRC_DIR)/core/document_text.h))
 
+    # A formula and a CSV file Spreadsheet reads (spreadsheet Q2): up to 64 KiB
+    # through the core's parser and evaluator, and its reader and writer. Their
+    # seeds are kept by hand.
+    SPREADSHEET_CORE_SOURCES = $(wildcard $(SPREADSHEET_SRC_DIR)/core/*.cc)
+    SPREADSHEET_CORE_HEADERS = $(wildcard $(SPREADSHEET_SRC_DIR)/core/*.h)
+    $(eval $(call fuzz_program,fuzz_formula,\
+        $(SPREADSHEET_SRC_DIR)/tests/fuzz/fuzz_formula.cc \
+        $(SPREADSHEET_CORE_SOURCES),\
+        -I$(SPREADSHEET_SRC_DIR),$(SPREADSHEET_BUNDLE),\
+        $(SPREADSHEET_CORE_HEADERS)))
+    $(eval $(call fuzz_program,fuzz_csv,\
+        $(SPREADSHEET_SRC_DIR)/tests/fuzz/fuzz_csv.cc \
+        $(SPREADSHEET_CORE_SOURCES),\
+        -I$(SPREADSHEET_SRC_DIR),$(SPREADSHEET_BUNDLE),\
+        $(SPREADSHEET_CORE_HEADERS)))
+
     # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
     # core's reader, over our KDL parser. Its seeds are kept by hand.
     $(eval $(call fuzz_program,fuzz_manifest,\
@@ -3345,7 +3375,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # The harnesses, in the order they run: both goals below use this one list.
     FUZZ_HARNESSES := $(addprefix fuzz_,$(CODEC_FUZZERS)) fuzz_devices_open_path \
         fuzz_property_values fuzz_text_layout fuzz_text_area fuzz_document \
-        fuzz_parse fuzz_kdl_round_trip \
+        fuzz_formula fuzz_csv fuzz_parse fuzz_kdl_round_trip \
         fuzz_client_message fuzz_manifest fuzz_icon
     FUZZ_BUILT   ?= $(FUZZ_OBJ)/built
 
@@ -3364,23 +3394,35 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # through `make _text-area-speed` and a figure over its target fails the
     # run. Nothing here is in the gate.
     SPEED_OBJ     := $(OBJ)/speed
-    SPEED_SOURCES  = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
+    # The worker's core, the shared units and the generated codecs, which both
+    # programs of this section are made of.
+    SPEED_COMMON_SOURCES = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
         $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/scene/*.cc \
         $(DISPLAY_SRC_DIR)/shared/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
         $(DISPLAY_SRC_DIR)/render/*.cc $(KDL_SRC_DIR)/core/*.cc) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
+        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc
+    SPEED_SOURCES  = $(SPEED_COMMON_SOURCES) \
         $(TOOLKIT_SRC_DIR)/core/area_copy.cc \
         $(TOOLKIT_SRC_DIR)/core/area_text_body.cc \
         $(DISPLAY_SRC_DIR)/tests/speed/text_area_speed.cc
+    # sheet-speed adds the toolkit's copy of a grid's cells and Spreadsheet's
+    # core (spreadsheet Q3).
+    SHEET_SPEED_SOURCES = $(SPEED_COMMON_SOURCES) \
+        $(TOOLKIT_SRC_DIR)/core/grid_copy.cc \
+        $(wildcard $(SPREADSHEET_SRC_DIR)/core/*.cc) \
+        $(DISPLAY_SRC_DIR)/tests/speed/sheet_speed.cc
     SPEED_UNITS    = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SPEED_SOURCES))
+    SHEET_SPEED_UNITS = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SHEET_SPEED_SOURCES))
     SPEED_HEADERS  = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
         $(DISPLAY_SRC_DIR)/drawing/*.h $(DISPLAY_SRC_DIR)/scene/*.h \
         $(DISPLAY_SRC_DIR)/shared/*.h $(DISPLAY_SRC_DIR)/text/*.h \
         $(DISPLAY_SRC_DIR)/render/*.h $(TOOLKIT_SRC_DIR)/core/*.h \
         $(DISPLAY_SRC_DIR)/tests/drawing/*.h $(DISPLAY_SRC_DIR)/tests/text/*.h \
         $(DISPLAY_SRC_DIR)/tests/render/*.h tests/support/check.h \
-        $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h) \
+        $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h \
+        $(DISPLAY_SRC_DIR)/tests/display-worker/core/shown_text.h \
+        $(SPREADSHEET_SRC_DIR)/core/*.h) \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode) \
         $(CXX_DEPS_display-text)
@@ -3391,7 +3433,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -I$(DISPLAY_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
-        $(NATIVE_TEXT_INCLUDES)
+        $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR)
 
     $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
 	$(unit_compile) $(TEST_CXX) $(SPEED_FLAGS) -c -o $(@:.key=.o) $<
@@ -3407,6 +3449,20 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     .PHONY: _text-area-speed
     _text-area-speed: $(call stamped,speed-text-area-speed).key
 	$(SPEED_OBJ)/text-area-speed
+
+    # ── sheet-speed (spreadsheet Q3) ──────────────────────────────────────────
+    # The same native program, built the same way, that times Spreadsheet's core
+    # and a grid in the worker's core; the audit runs it through
+    # `make _sheet-speed`, and a figure over its target fails the run. Nothing
+    # here is in the gate.
+    $(call stamped,speed-sheet-speed).key: $(SHEET_SPEED_UNITS) \
+        $(call missing,$(SPEED_OBJ)/sheet-speed)
+	$(call program_link,$@,$(SPEED_OBJ)/sheet-speed) $(TEST_CXX) $(SPEED_FLAGS) \
+		$(SHEET_SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
+
+    .PHONY: _sheet-speed
+    _sheet-speed: $(call stamped,speed-sheet-speed).key
+	$(SPEED_OBJ)/sheet-speed
 
     # ── libinput (R11, R12, R28, R37) ─────────────────────────────────────────
     # Built unmodified against our libudev, libevdev and mtdev, by the Meson

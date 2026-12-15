@@ -237,6 +237,8 @@ std::string Application::LastFailure() const {
 
 void Application::Quit(int code) {
   if (impl_->core) {
+    // The app's windows go with it: one left would stay, unresponsive.
+    impl_->core->CloseAll();
     impl_->core->Quit(code);
   }
 }

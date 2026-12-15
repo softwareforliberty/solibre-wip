@@ -122,7 +122,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   pieces shared" becomes "the toolkit's dialogs and document layer"; the
   Layers table's Toolkit job also says it gives apps dialogs, the document
   layer (open documents, the `File` and `Edit` menus, saving) and every UI
-  part more than one app could use (ADR 0020).
+  part more than one app could use (ADR 0021).
 
 ### Values
 
@@ -462,7 +462,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Replace and Save changes prompt dialogs, the others message dialogs.
 - **R52:** The toolkit gains a document layer ([Toolkit API](#toolkit-api):
   `Document`, `DocumentController`, `DocumentFiles`), modeled on AppKit's
-  `NSDocument` and `NSDocumentController` (ADR 0021). For any app, over
+  `NSDocument` and `NSDocumentController` (ADR 0022). For any app, over
   content the app's `Document` reads and writes, it does what text-editor
   R19 to R22 and R24 to R28 say of Text Editor's documents: the open
   documents, untitled names, titles ending ` — Edited`, the `File` menu,
@@ -840,9 +840,9 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   app, recorded in gui.md as an exception.
 - User decision (2026-12-15): any widget or UI behavior more than one app
   could use goes in the toolkit, following macOS, Windows, Qt and
-  SerenityOS when unsure (ADR 0020); so the toolkit gains the dialogs, as
+  SerenityOS when unsure (ADR 0021); so the toolkit gains the dialogs, as
   the shared-file-parts brief names them, and a document layer modeled on
-  AppKit's (ADR 0021), and no private library is made (R48). Not chosen:
+  AppKit's (ADR 0022), and no private library is made (R48). Not chosen:
   the earlier unattended decision of a private library
   `org.solibre.documents` shared by Text Editor and Spreadsheet.
 - User decision (2026-12-15): Text Editor is not changed by this task;
@@ -859,9 +859,9 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   the display work of the shared-file-parts runs' `PanelWindow`.
 - Unattended decision (design): the toolkit gains no undo stack yet; its
   `Edit` menu acts through `Document`'s undo calls, and Spreadsheet keeps
-  its own undo steps (R23, ADR 0021). Not chosen: a toolkit `UndoStack`
+  its own undo steps (R23, ADR 0022). Not chosen: a toolkit `UndoStack`
   under Spreadsheet's steps, which would allocate outside the sheet's
-  memory port (ADR 0019) and can't give R27's edited.
+  memory port (ADR 0020) and can't give R27's edited.
 - Unattended decision: a commit Spreadsheet can't hold leaves the sheet
   as it was and its cell's shown text set again; Spreadsheet first
   handles every event already sent, and reopens the edit only when no
@@ -968,7 +968,7 @@ None.
 | 2026-12-14 | Definitions, R19, R24, Limits, Assumptions | Grid event defined; pending text holds at most 1,024 bytes and, with 4,096 grid events kept, the grid takes no key or press that would add one, both excepted from "never lost", with acceptance lines | architecture-reviewer 10 (design-1) and the design's kept-events and pending-text decisions; spec-reviewer 1 (spec-6) |
 | 2026-12-14 | R19, Assumptions | An `after_input` commit draws the shown text with the pending text after it until Spreadsheet sets the cell; it and an opened edit's text are cut at 1,024 bytes | architecture-reviewer 13 (design-1) `GridCommit`; spec-reviewer 2 (spec-6) |
 | 2026-12-14 | R33, R49, Assumptions | The worker holds a transaction's cell sets of a grid whole or not at all, refusing them together | the design's whole-group decision (design-1); spec-reviewer 3 (spec-6) |
-| 2026-12-14 | R15, Assumptions | Numbers round half away from zero from their shortest round-trip digits, with an acceptance line | the design's `number_fit` decision (design-1, ADR 0018); spec-reviewer 4 (spec-6) |
+| 2026-12-14 | R15, Assumptions | Numbers round half away from zero from their shortest round-trip digits, with an acceptance line | the design's `number_fit` decision (design-1, ADR 0019); spec-reviewer 4 (spec-6) |
 | 2026-12-14 | R33, App interface | "kind" of a cell written `CellKind`, the glossary's Kind being a bundle's | spec-reviewer 5 (spec-6) |
 | 2026-12-14 | R19, R34 | A press on the formula bar during a pending edit makes the edit open in the bar even when the app asked for the edit field first | spike: the app's `OpenEdit` can be sent before it sees the bar press |
 | 2026-12-14 | Change log | The spike's rows for R3 (a 600-value bound) and R36 (static linking) removed: neither changed the spec; R3 and R36 stand, and the rebuild builds the shared object | spec-reviewer 17, 18, architecture-reviewer 6 (spike-1) |
@@ -994,9 +994,9 @@ None.
 | 2026-12-15 | Summary, Scope, Definitions, R48, R36, R39, R40, R41, R45, Edition layout, Assumptions | The private library `org.solibre.documents` is dropped: no bundle, no edition entries, no docs or `Doxyfile` of its own; the toolkit's pages and `Doxyfile` cover the dialogs and the document layer | user decision (2026-12-15): reusable UI goes in the toolkit; no private library unless truly justified |
 | 2026-12-15 | R43, R44, Scope, Assumptions | Text Editor's code is unchanged: R43 says so, and R44 drops text-editor R18's `Now:` line | user decision (2026-12-15): a later run moves Text Editor, and no run changes its file dialog meanwhile |
 | 2026-12-15 | R51, Toolkit API, Alerts, Definitions | The toolkit gains `Dialog`, `PromptDialog` and `MessageDialog`, as the shared-file-parts brief names them; Spreadsheet's alerts are these, looking and answering as before | user decision (2026-12-15) |
-| 2026-12-15 | R52, R23, R26, R27, Menus, Toolkit API, Assumptions | The toolkit gains a document layer modeled on AppKit's (`Document`, `DocumentController`, `DocumentFiles`), holding the document flow, the `File` and `Edit` menus and safe reading and saving; Spreadsheet's documents and Edit menu go through it, their behavior unchanged; no toolkit undo stack yet | user decision (2026-12-15); ADR 0021 |
+| 2026-12-15 | R52, R23, R26, R27, Menus, Toolkit API, Assumptions | The toolkit gains a document layer modeled on AppKit's (`Document`, `DocumentController`, `DocumentFiles`), holding the document flow, the `File` and `Edit` menus and safe reading and saving; Spreadsheet's documents and Edit menu go through it, their behavior unchanged; no toolkit undo stack yet | user decision (2026-12-15); ADR 0022 |
 | 2026-12-15 | R53, R25, Toolkit API, Assumptions | The document layer shows Save and Open windows through `FileChoosers`, a port the app gives; Spreadsheet's compile Files' `browse/` as Text Editor's do, until `org.solibre.file-chooser` | user decision (2026-12-15): the toolkit can't depend on Files |
-| 2026-12-15 | R1, R50 | A later documents-only commit rewords gui.md's row 9 and gives the Layers table's Toolkit row the toolkit's wider job | R1's row 9 named the dropped library's pieces; ADR 0020 |
+| 2026-12-15 | R1, R50 | A later documents-only commit rewords gui.md's row 9 and gives the Layers table's Toolkit row the toolkit's wider job | R1's row 9 named the dropped library's pieces; ADR 0021 |
 | 2026-12-15 | Toolkit API (`Dialog`, `MessageDialog`) | `Show` gives `std::expected<std::reference_wrapper<…>, Error>`, `owner` a `Window *` (null for the app); `kNotConnected`, `kOutOfRange` or the display's refusal show nothing and call no handler; answers come in a later turn than `Show`; Enter, not Return, presses the default; `MessageDialog`'s button is 1 to 64 bytes | spec-reviewer 1, 2, 3, project-docs-reviewer 1 (spec-11), architecture-reviewer 2 (design-7) |
 | 2026-12-15 | Toolkit API (`Document`, `DocumentFiles`, `FileChoosers`) | `ReadFailure`'s kinds named; `Document::Show` gives its `Window`; a chooser's close comes in the turn after `Close()`, its other answers when they happen | spec-reviewer 4, 5 (spec-11) |
 | 2026-12-15 | Toolkit API (`DocumentController`) | `FocusedDocument()` is not public: no app calls it | architecture-reviewer 3 (design-7): add to a public interface only for a real caller |

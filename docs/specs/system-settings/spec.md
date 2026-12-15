@@ -406,7 +406,7 @@ the third, between Spreadsheet and Text Editor, by the same dock order
 | `switch` | 240 × 160 at scales 1 and 2, in both variants: off, on, hovered, pressed, focused and disabled |
 | `settings window` | the Settings window, in both variants |
 | `background light`, `background dark` | display-core's `scene light` and `scene dark` replaced: the screen with no window, the pointer at the centre |
-| `desktop scale 2` | as before, with four tiles |
+| `desktop scale 2` | as before, with four tiles. Now: spreadsheet R43: with five tiles, Spreadsheet's second |
 
 ### Smoke test
 
@@ -643,3 +643,4 @@ None.
 | 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
 | 2026-12-14 | R1, R27 | `Now: spreadsheet R1` notes: `spreadsheet` is task 9 and `terminal` row and task 10 | spreadsheet R1, R44 (build batch 1). |
 | 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: Spreadsheet's tile is the dock's second, so this tile is the third | spreadsheet R43, R44 (build batch 5). |
+| 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |

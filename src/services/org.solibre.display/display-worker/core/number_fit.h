@@ -1,4 +1,4 @@
-// Fitting a number to its cell (spreadsheet R15, ADR 0018): the value's
+// Fitting a number to its cell (spreadsheet R15, ADR 0019): the value's
 // shortest round-trip digits rounded, half away from zero, to the most
 // significant digits, at most 15, whose text fits. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_NUMBER_FIT_H_

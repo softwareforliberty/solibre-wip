@@ -18,8 +18,8 @@ boots `build/solibre.img` under UEFI (OVMF, systemd-boot) in a native QEMU
 window. Kernel messages also stream to the terminal over serial.
 The window shows the desktop over its plain background: a menu bar along the
 top, whose first menu, `Solibre`, has About, and whose next shows the focused
-app's menus, and a dock along the bottom with a tile for Files, for System
-Settings, for Text Editor and for Toolkit Demo. To switch to dark mode, click
+app's menus, and a dock along the bottom with a tile for Files, for
+Spreadsheet, for System Settings, for Text Editor and for Toolkit Demo. To switch to dark mode, click
 System Settings' tile and the `Dark mode` switch in its window (or Tab to it
 and press Space): the whole system changes at once, and the choice is kept, so
 the next `make run` starts dark, until `make build` replaces the image. Click a
@@ -31,6 +31,12 @@ Super+Shift+S asks for a name, Super+O opens another file, Super+N starts a new
 document and Super+Z undoes and Super+Shift+Z redoes (the `File` menu has New,
 Open, Save and Save As). Text Editor
 keeps the file's line endings, and a file that is not UTF-8 text is not opened.
+To open a CSV file, double click it in Files: Spreadsheet starts if it is not
+running and shows its cells in a grid of 1,000 rows and 26 columns. Click a
+cell, or move with the arrow keys, and type: Enter ends the entry and moves
+down, Escape drops it, and a text starting with `=` is a formula, such as
+`=SUM(A1:A3)`, which shows its value and follows the cells it reads. Super+S
+saves the file (Super+Shift+S asks for a name), and Super+Z undoes.
 Toolkit Demo has a title bar with
 a close button, a heading, a paragraph, two fields, a button that counts
 clicks, a button that freezes it for 10 seconds (its window is then marked not
@@ -443,6 +449,10 @@ every checkout.
 - `src/applications/org.solibre.text-editor/` is Text Editor, which edits text files in
   windows of the toolkit's multi-line text area and shows Files' folder list in
   its Save and Open windows (the spec in `docs/specs/text-editor/`).
+- `src/applications/org.solibre.spreadsheet/` is Spreadsheet, which edits CSV files in
+  a grid of the toolkit and evaluates their formulas in its pure core; its usage
+  docs are in `src/applications/org.solibre.spreadsheet/docs/` (the spec in
+  `docs/specs/spreadsheet/`, and `docs/adr/` for its decisions).
 - `src/applications/org.solibre.system-settings/` is System Settings, whose one window holds
   the `Dark mode` switch, built on the toolkit's public API alone (the spec in
   `docs/specs/system-settings/`).

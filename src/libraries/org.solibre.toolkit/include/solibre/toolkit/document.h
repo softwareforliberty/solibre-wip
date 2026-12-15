@@ -1,5 +1,5 @@
 // The document layer, modeled on AppKit's `NSDocument` and
-// `NSDocumentController` (spreadsheet R52, ADR 0021): an app's documents, its
+// `NSDocumentController` (spreadsheet R52, ADR 0022): an app's documents, its
 // `File` and `Edit` menus, saving, and asking to save changes.
 #ifndef SOLIBRE_TOOLKIT_DOCUMENT_H_
 #define SOLIBRE_TOOLKIT_DOCUMENT_H_

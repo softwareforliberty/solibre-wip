@@ -119,8 +119,8 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   [[nodiscard]] std::expected<std::reference_wrapper<Menu>, Error> AddMenu(
       std::string title);
 
-  /// Ends `Run` with `code` once the turn in which it was called ends. The
-  /// first code stands.
+  /// Closes every window and ends `Run` with `code` once the turn in which it
+  /// was called ends. The first code stands.
   void Quit(int code);
 
   /// Runs `function` on the thread of `Run`, after the messages of its turn

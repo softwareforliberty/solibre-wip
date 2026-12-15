@@ -1,5 +1,5 @@
 // Number syntax (spreadsheet Definitions) read and written locale-free
-// (ADR 0018, research/libcxx-charconv-double.md). Pure.
+// (ADR 0019, research/libcxx-charconv-double.md). Pure.
 #ifndef SOLIBRE_SPREADSHEET_CORE_NUMBER_SYNTAX_H_
 #define SOLIBRE_SPREADSHEET_CORE_NUMBER_SYNTAX_H_
 

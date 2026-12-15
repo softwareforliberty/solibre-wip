@@ -3,10 +3,12 @@
 ## Open a folder or a document
 
 Double click its row, or select it and press Super+O (`Open` in the `File` menu). A
-folder opens in the same window. A document is sent to the system, and Text Editor
-opens it in a window of its own, starting if it is not running; a name that is not
-valid UTF-8, a link and anything that is not a document open nothing. Enter does
-not open: it renames.
+folder opens in the same window. A document is sent to the system, and the app for
+its format opens it in a window of its own, starting if it is not running:
+[Spreadsheet](../../org.solibre.spreadsheet/docs/README.md) for a name ending in
+`.csv`, [Text Editor](../../org.solibre.text-editor/docs/README.md) for any other.
+A name that is not valid UTF-8, a link and anything that is not a document open
+nothing. Enter does not open: it renames.
 
 ## Select by keyboard
 

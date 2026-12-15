@@ -615,7 +615,7 @@ says.
 | `save window`, `open window` | each on a fake `documents` folder |
 | `alerts` | Save changes and Not text |
 | `files downloads` | Files' window on a fake `downloads` holding `notes.txt`; writes `files-boxes.txt`'s `notes.txt` row and sidebar `Downloads` too |
-| `desktop scale 2` | as before, with three tiles. Now: system-settings R29: with four tiles, System Settings' second |
+| `desktop scale 2` | as before, with three tiles. Now: system-settings R29: with four tiles, System Settings' second. Now: spreadsheet R43: with five tiles, Spreadsheet's second |
 
 ### Smoke test
 
@@ -780,3 +780,4 @@ None.
 | 2026-12-14 | Save and Open windows | A `Now: files-app R31` line: pinned folders, the sort, kinds, counts, the path bar and, in the Open window, type-ahead and the keys of R17 | files-app R31. |
 | 2026-12-14 | R17 | A `Now: files-app R45` line: Open (Super+O) and a click of count 2 send `open-document`; Enter and a second click start a rename | files-app R45. |
 | 2026-12-14 | Summary, Scope, R1, R13, R14, Manifest, Assumptions | `Now: spreadsheet` lines: `terminal` is task 11; `opens` is a list of `text` and `csv`, and the core picks the app by the path's format | spreadsheet R1, R31, R44 (build batch 1). |
+| 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |

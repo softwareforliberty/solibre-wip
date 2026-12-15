@@ -1114,7 +1114,8 @@ otherwise; the earlier rules stand. Each new rule is written, and seen to
 fail on a planted breach, before the code it covers.
 
 - **The desktop and the apps use only the toolkit's public API** (`app-include`, replacing
-  `demo-include`, over `<A>`, `<DT>` and `<F>`, R31, R52): `core/` names
+  `demo-include`, over `<A>`, `<DT>` and `<F>`, R31, R52; Now: spreadsheet:
+  over `<SP>` too, by its own list): `core/` names
   only standard headers and its own `core/`; `sys/` standard headers,
   system headers, `<solibre/paths.h>` and its own `core/`; every other
   file (views and wiring) standard headers, `<solibre/toolkit/…>`, its own
@@ -1228,3 +1229,4 @@ fail on a planted breach, before the code it covers.
 | 2026-11-30 | Schemas, Display core, Scene worker core, Toolkit, Files, Smoke test | R73: `pointer.time` stamped by `InputRouter::Route` from the input event (`PointerMotion`, `PointerAbsolute` and `PointerButton` gain `time_us`, read from libinput); `region.count` counted by `Interaction` (`CountClick`); `Button::OnClicked` gains a count form; Files' `Clock`, `SysClock` and the time of `Browser::Click` go, `Click` taking the count; `files browse` opens `documents` by a double click again | The user, 2026-11-30 (rebuild-1 bug-reviewer 3, test-reviewer 1, spec-reviewer 5) |
 | 2026-12-07 | Boundary rules (`app-include`) | `Now: text-editor` (design, Boundary rules): Text Editor is checked as Files is, and Text Editor's and Files' files and tests may name Files' `browse/` entry headers (`browse/sys/folders.h` from `sys/`, `main.cc` and tests only), a standing rule, not a named breach | text-editor design-1 project-docs-reviewer 2 |
 | 2026-12-14 | Boundary rules (Links) | The rule is the gate check `app-links` over the links the Makefile declares, with a breach patch; the named audit and `edition_image.bats` did not exist | files-app build 6: no check enforced the rule. |
+| 2026-12-15 | Boundary rules (`app-include`) | `Now: spreadsheet` (design, Boundary rules): the rule also runs over Spreadsheet's bundle, whose own list (`spreadsheet_allowed`) lets its core name standard headers and its own, its views the toolkit's public API and its `core/`, only `file_chooser` and `main.cc` Files' `browse/` entry headers, and its tests Files' ports header; only `tests/grid-loop/` names the worker's `core/grid_editor.h` | spreadsheet R44 (build batch 6). |

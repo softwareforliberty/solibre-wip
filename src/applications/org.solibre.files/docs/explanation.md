@@ -25,8 +25,9 @@ Files shows the home folder and what is below it, and cannot go above it. The
 built-in user's folders are owned by the `app` identity with mode 0700, so only the
 apps can read them, and the rest of the file system is not Files' business. Going
 above the home folder and copying or moving between folders are left for later
-tasks. Opening a document is Text Editor's: Files sends the document's path to the
-system, which finds the app that opens text.
+tasks. Opening a document is the app's: Files sends the document's path to the
+system, which finds the app that opens its format, Spreadsheet for a path ending in
+`.csv` and Text Editor for any other.
 
 ## The Trash is a folder
 
@@ -73,6 +74,6 @@ Files' sidebar and list of a folder live in `browse/`, apart from the window aro
 them: a `Browser` (the folder, the history and the selection), a `Listing` (the rows),
 the place and display names, `SysFolders` (reading a real folder), and `FolderView`,
 which draws the sidebar and the list over a `Browser` and tells its owner when a
-document is activated. Text Editor's Save and Open windows show the same folder list,
-so both link `browse/` instead of copying it, and each names only its entry headers.
+document is activated. Text Editor's and Spreadsheet's Save and Open windows show the same folder list,
+so all three link `browse/` instead of copying it, and each names only its entry headers.
 Files' window is the toolbar, the status bar and the fields around a `FolderView`.
