@@ -341,7 +341,10 @@ read-only by the first entry of the rebuild plan and written here.
   A trim that finds another running prints neither line.
   The cap, the sizes these lines and R39's print, and trimming count only
   entries, never the vendor folders or `tidy-cache/`.
-  Now: gate-speed-3 R33, R34.
+  Now: gate-speed-3 R33, R34. Since 2026-12-15 the default cap is 120 GB,
+  and a mutation run's trim keeps every entry used since the run began
+  (`trim --keep-since`), so a whole-tree run keeps its builds (gate-speed-3
+  follow-up 8).
 - **R34:** Trimming runs at the end of the gate's `tests` check, of
   `scripts/test-one`'s programs, and of the audit's `c mutation tests`,
   and when `make trim-store` runs it. A trim started while another runs

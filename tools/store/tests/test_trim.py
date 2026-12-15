@@ -142,6 +142,71 @@ def test_an_entry_used_in_the_last_hour_is_never_removed(tmp_path: Path) -> None
     assert result.size == 6 * GB
 
 
+def test_an_entry_used_since_the_run_began_is_kept_however_old_its_use(
+    tmp_path: Path,
+) -> None:
+    # A whole-tree run's first programs are hours old by its end; its own
+    # trim must not evict them to make room (gate-speed-3 follow-up 8).
+    began = time.time() - 6 * HOUR
+    before = make_entry(tmp_path, key_of(1), 6, used_ago=7 * HOUR)
+    early = make_entry(tmp_path, key_of(2), 6, used_ago=5 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10, keep_since=began)
+
+    assert result.removed == 1
+    assert not before.exists()
+    assert early.is_dir()
+
+
+def test_entries_used_since_the_run_began_may_leave_the_store_over_its_cap(
+    tmp_path: Path,
+) -> None:
+    began = time.time() - 6 * HOUR
+    first = make_entry(tmp_path, key_of(1), 6, used_ago=5 * HOUR)
+    second = make_entry(tmp_path, key_of(2), 6, used_ago=4 * HOUR)
+
+    result = trim.trim(tmp_path, cap_gb=10, keep_since=began)
+
+    assert result.removed == 0
+    assert first.is_dir()
+    assert second.is_dir()
+    assert result.over
+
+
+def test_the_command_keeps_what_was_used_since_the_time_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    began = int(time.time() - 6 * HOUR)
+    before = make_entry(tmp_path, key_of(1), 6, used_ago=7 * HOUR)
+    early = make_entry(tmp_path, key_of(2), 6, used_ago=5 * HOUR)
+    monkeypatch.setenv("SOLIBRE_STORE_CAP_GB", "10")
+
+    assert run_store(tmp_path, "trim", "--keep-since", str(began)) == 0
+
+    assert not before.exists()
+    assert early.is_dir()
+
+
+def test_the_command_takes_the_cap_and_the_time_in_either_order(
+    tmp_path: Path,
+) -> None:
+    began = str(int(time.time() - 6 * HOUR))
+    early = make_entry(tmp_path, key_of(1), 12, used_ago=5 * HOUR)
+
+    assert run_store(tmp_path, "trim", "--keep-since", began, "--cap-gb", "10") == 0
+    assert run_store(tmp_path, "trim", "--cap-gb", "10", "--keep-since", began) == 0
+
+    assert early.is_dir()
+
+
+@pytest.mark.parametrize("value", ["soon", "", "-5", "1.5"])
+def test_a_time_that_is_not_whole_seconds_is_a_usage_error(
+    tmp_path: Path, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_store(tmp_path, "trim", "--keep-since", value) == 2
+    assert "usage: trim" in capsys.readouterr().err
+
+
 def test_a_store_still_over_its_cap_says_so_on_stderr_and_succeeds(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -278,8 +343,8 @@ def test_trimming_does_not_wait_for_the_lock(tmp_path: Path) -> None:
     assert time.monotonic() - started < 5
 
 
-def test_the_cap_is_fifty_gigabytes_by_default() -> None:
-    assert trim.parse_cap(None) == 50
+def test_the_cap_is_a_hundred_and_twenty_gigabytes_by_default() -> None:
+    assert trim.parse_cap(None) == 120
 
 
 @pytest.mark.parametrize("value", ["abc", "", "-1", "1.5", "60 GB", "0x10", " 5"])
@@ -341,7 +406,7 @@ def test_size_prints_the_entries_size_against_the_cap(
 
     assert run_store(tmp_path, "size") == 0
 
-    assert capsys.readouterr().out == "store 3.0 GB of 50 GB\n"
+    assert capsys.readouterr().out == "store 3.0 GB of 120 GB\n"
 
 
 def test_trim_and_size_refuse_other_arguments(

@@ -378,25 +378,33 @@ udev_tests_as_display() {
 }
 
 # Trims the store to its cap (shared-store R33, R34), in a store step, which
-# has the store writable; SOLIBRE_STORE_CAP_GB goes in when it is set.
+# has the store writable; SOLIBRE_STORE_CAP_GB goes in when it is set. Given
+# a time in seconds since the epoch, the trim keeps every entry used since
+# then.
 trim_store() {
-  local cap=()
+  local cap=() since=()
   [[ -z "${SOLIBRE_STORE_CAP_GB+set}" ]] \
     || cap=(--env "SOLIBRE_STORE_CAP_GB=${SOLIBRE_STORE_CAP_GB}")
+  [[ -z "${1:-}" ]] || since=(--keep-since "$1")
   instance::step store ${cap[@]+"${cap[@]}"} -- \
-    "${VENV}/python" -m tools.store --store "${STORE}" trim
+    "${VENV}/python" -m tools.store --store "${STORE}" trim \
+    ${since[@]+"${since[@]}"}
 }
 
 # Mutation-tests the C test programs the selector takes up, then trims the
 # store, whatever the result (shared-store R34), and ends with the result, or the
-# trim's when the tests passed.
+# trim's when the tests passed. The trim keeps what the run used, so a
+# whole-tree run's own trim doesn't evict the programs it built first; the
+# start is taken five minutes early, in case the container's clock, which
+# stamps each use, is behind this one.
 # Arguments:
 #   The selector: changed_programs for the audit, every_program for
 #   scripts/mutation.
 c_mutation_tests() {
-  local status=0 trim=0
+  local status=0 trim=0 began
+  began=$(($(date +%s) - 300))
   mutate_c_programs "$1" || status=$?
-  trim_store || trim=$?
+  trim_store "${began}" || trim=$?
   ((status != 0)) || status="${trim}"
   return "${status}"
 }

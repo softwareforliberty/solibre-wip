@@ -63,7 +63,7 @@ _FUZZ_USAGE = (
     "       fuzz merge <harness> --inputs <dir> -- <command>"
 )
 _ROOTFS_USAGE = "usage: rootfs has|stage|commit|abandon|drop <name>"
-_TRIM_USAGE = "usage: trim [--cap-gb <n>]"
+_TRIM_USAGE = "usage: trim [--cap-gb <n>] [--keep-since <seconds since the epoch>]"
 _SIZE_USAGE = "usage: size"
 _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
 _TAKE_USAGE = "usage: take --program-key <key> --exe <file>"
@@ -507,9 +507,30 @@ def _cap_gb(args: Sequence[str], usage: str) -> int:
     return trim.parse_cap(value)
 
 
+def _trim_options(args: Sequence[str]) -> tuple[int, float | None]:
+    """Return the cap and the time from which entries stay, from the options."""
+    options: dict[str, str] = {}
+    rest = list(args)
+    while rest:
+        if len(rest) < 2 or rest[0] not in ("--cap-gb", "--keep-since"):
+            raise StoreError(_TRIM_USAGE)
+        if rest[0] in options:
+            raise StoreError(_TRIM_USAGE)
+        options[rest[0]] = rest[1]
+        rest = rest[2:]
+    cap_args = ["--cap-gb", options["--cap-gb"]] if "--cap-gb" in options else []
+    cap = _cap_gb(cap_args, _TRIM_USAGE)
+    since = options.get("--keep-since")
+    if since is None:
+        return cap, None
+    if not since.isdecimal() or not since.isascii():
+        raise StoreError(_TRIM_USAGE)
+    return cap, float(since)
+
+
 def _trim(store: Path, args: Sequence[str]) -> int:
-    cap = _cap_gb(args, _TRIM_USAGE)
-    done = trim.trim(store, cap_gb=cap)
+    cap, keep_since = _trim_options(args)
+    done = trim.trim(store, cap_gb=cap, keep_since=keep_since)
     if done.removed:
         print(
             f"store: trimmed {done.removed} entries, {trim.format_gb(done.freed)} GB;"

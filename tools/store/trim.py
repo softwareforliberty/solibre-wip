@@ -13,7 +13,7 @@ from tools.store import entries
 from tools.store.errors import StoreError
 
 CAP_VARIABLE = "SOLIBRE_STORE_CAP_GB"
-DEFAULT_CAP_GB = 50
+DEFAULT_CAP_GB = 120
 BYTES_PER_GB = 1024**3
 RECORDS = "records"
 UNITS = "units"
@@ -171,15 +171,23 @@ def _expire_records(store: Path, now: float) -> tuple[int, int]:
 
 
 def _remove_entries(
-    store: Path, found: list[Entry], target: int, now: float
+    store: Path, found: list[Entry], target: int, now: float, keep_since: float
 ) -> Trimmed:
-    """Discard the oldest used entries, never a pass record, to the target."""
+    """Discard the oldest used entries, never a pass record, to the target.
+
+    An entry used in the grace before ``now``, or at or after ``keep_since``,
+    stays.
+    """
     total = sum(entry.size for entry in found)
     removed = freed = 0
     for entry in sorted(found, key=lambda each: (each.last_use, each.key)):
         if total <= target:
             break
-        if entry.kind == RECORDS or now - entry.last_use < GRACE_SECONDS:
+        if (
+            entry.kind == RECORDS
+            or now - entry.last_use < GRACE_SECONDS
+            or entry.last_use >= keep_since
+        ):
             continue
         if _discard_entry(store, entry.path):
             total -= entry.size
@@ -188,12 +196,21 @@ def _remove_entries(
     return Trimmed(removed=removed, freed=freed, size=total, cap_gb=0)
 
 
-def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
+def trim(
+    store: Path,
+    *,
+    cap_gb: int,
+    now: float | None = None,
+    keep_since: float | None = None,
+) -> Trimmed:
     """Remove the entries used longest ago while the store is over its cap.
 
     Pass records unused for 14 days go first, over the cap or not. Then
     entries go oldest use first until the store holds at most 90% of the
-    cap, never a pass record and never one used in the last hour. Stages
+    cap, never a pass record, never one used in the last hour and never one
+    used since ``keep_since``, when given: a run that began then keeps what
+    it used, however long it has run, so a whole-tree run's own trim never
+    evicts its first entries (follow-up 8). Stages
     and trash folders a day old go too, a killed run's. A trim that finds
     another running does nothing and is ``skipped``.
 
@@ -201,6 +218,8 @@ def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
         store: The store's folder.
         cap_gb: The cap, in whole GB.
         now: The time to measure ages from; the current time by default.
+        keep_since: When the run that trims began, in seconds since the
+            epoch; entries used since then stay.
 
     Returns:
         What it removed, and the entries' size afterwards.
@@ -222,7 +241,8 @@ def trim(store: Path, *, cap_gb: int, now: float | None = None) -> Trimmed:
                 cap_gb=cap_gb,
             )
         target = cap_gb * BYTES_PER_GB * TARGET_PERCENT // 100
-        done = _remove_entries(store, found, target, moment)
+        kept = moment if keep_since is None else keep_since
+        done = _remove_entries(store, found, target, moment, kept)
         return Trimmed(
             removed=expired + done.removed,
             freed=expired_bytes + done.freed,
