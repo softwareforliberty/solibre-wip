@@ -162,6 +162,23 @@ def test_a_run_that_cannot_be_known_prints_why(
     assert capsys.readouterr().out == "unknown timed out\n"
 
 
+def _digest_keeps_and_follows(
+    args: list[str],
+    capsys: pytest.CaptureFixture[str],
+    ignored: Path,
+    read: Path,
+) -> None:
+    """Check a change to ``ignored`` keeps the digest and one to ``read`` doesn't."""
+    assert cli.main(args, {}) == 0
+    first = capsys.readouterr().out
+    ignored.write_text("changed")
+    assert cli.main(args, {}) == 0
+    assert capsys.readouterr().out == first
+    read.write_text("changed")
+    assert cli.main(args, {}) == 0
+    assert capsys.readouterr().out != first
+
+
 # Covers: gate-speed-3 R15
 def test_only_the_inputs_inside_the_root_are_digested(
     fake: _Fake, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -176,11 +193,28 @@ def test_only_the_inputs_inside_the_root_are_digested(
         0,
     )
     args = ["--root", str(root), "--limit-ms", "5", "--", "prog"]
-    assert cli.main(args, {}) == 0
-    first = capsys.readouterr().out
-    outside.write_text("changed")
-    assert cli.main(args, {}) == 0
-    assert capsys.readouterr().out == first
-    (root / "a").write_text("changed")
-    assert cli.main(args, {}) == 0
-    assert capsys.readouterr().out != first
+    _digest_keeps_and_follows(args, capsys, outside, root / "a")
+
+
+# Covers: gate-speed-3 R30
+def test_the_program_run_is_not_one_of_its_inputs(
+    fake: _Fake, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The caller keys the program by what it was built from; its bytes,
+    # which hold the store's random stage folder, change when it is
+    # rebuilt, and would change the digest with them.
+    root = tmp_path / "root"
+    root.mkdir()
+    program = root / "prog"
+    program.write_text("one build")
+    (root / "a").write_text("x")
+    fake.result = trace.Trace(
+        [
+            Event(Kind.EXEC, str(program), True),
+            Event(Kind.READ, str(program), True),
+            Event(Kind.READ, str(root / "a"), True),
+        ],
+        0,
+    )
+    args = ["--root", str(root), "--limit-ms", "5", "--", str(program)]
+    _digest_keeps_and_follows(args, capsys, program, root / "a")

@@ -226,6 +226,10 @@ took 155 to 817 s each.
   is a link. Every other
   path, such as `/proc`, `/dev`, `/sys`, `/tmp`, the run's work folder,
   and the loader and system libraries the image provides, is ignored (D8).
+  Since 2026-12-15 the program the recorder runs is no input either: the
+  key holds it by its store key (R12), as its bytes, which hold the
+  store's random stage folder, change whenever it is rebuilt
+  (follow-up 6). A program it runs in turn still counts.
 - **R31:** The toolchain's identity stays in the key as gate-speed R12 and
   the audit hold it today, not through recorded paths: the built program,
   whose bytes depend on the compiler and its flags, Mull's config,

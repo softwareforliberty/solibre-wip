@@ -4,7 +4,9 @@
 
 Runs the program once under ptrace and prints `inputs <sha256>` on stdout, the
 digest of the files inside the root that it read, or `unknown <reason>` when
-they can't be known. The program's own stdout goes to stderr. Exits 0 with
+they can't be known. The program run is not one of its inputs: its caller
+keys it by what it was built from, where its bytes change with every
+rebuild. The program's own stdout goes to stderr. Exits 0 with
 the digest, 3 when the inputs are unknown, 2 on a usage error, and 128 plus
 the signal when an INT or TERM ended the run, which prints nothing.
 """
@@ -92,7 +94,13 @@ def main(args: Sequence[str], env: Mapping[str, str]) -> int:
         return 128 + err.number
     if recorded.status != 0:
         return _unknown(f"exit {recorded.status}")
-    found = inputs(recorded.events, lambda path: digest.inside(options.root, path))
+    program = os.path.realpath(options.program[0])
+    found = inputs(
+        recorded.events,
+        lambda path: (
+            digest.inside(options.root, path) and os.path.realpath(path) != program
+        ),
+    )
     try:
         print(f"inputs {digest.digest(found)}")
     except digest.CannotReadError as err:

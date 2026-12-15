@@ -57,8 +57,8 @@ def test_a_program_it_runs_inside_the_root_is_an_input(
     assert inputs_of(record, *program) != before
 
 
-# Covers: gate-speed-3 R27
-def test_a_program_that_is_the_traced_one_is_an_input_when_inside(
+# Covers: gate-speed-3 R30
+def test_the_traced_program_is_no_input_though_inside(
     record: Recorder, probe: Path, root: Path
 ) -> None:
     copy = root / "copy"
@@ -66,4 +66,4 @@ def test_a_program_that_is_the_traced_one_is_an_input_when_inside(
     before = inputs_of(record, str(copy), "stat", str(root))
     with copy.open("ab") as stream:
         stream.write(b"\0")
-    assert inputs_of(record, str(copy), "stat", str(root)) != before
+    assert inputs_of(record, str(copy), "stat", str(root)) == before
