@@ -385,10 +385,12 @@ isn't the glossary's bundle Kind.
 | | `Move to Trash`, `Put Back`, `Empty Trash…` | R7, R9, R10 |
 | | `Add to Sidebar`, `Remove from Sidebar` | R19 |
 | `Edit` | `Undo …` (Super+Z) | R12 |
-| `View` | `Show Hidden Files` / `Hide Hidden Files`, `Filter` (Super+F) | always |
+| `View` | `Show Hidden Files` / `Hide Hidden Files`, `Filter` (Super+F) | while Files has a window |
 | `Go` | `Back`, `Forward`, `Go to Folder…` (Super+Shift+G) | Back and Forward at desktop R55's ends |
 
-Separators stand between the File groups. Items whose keys aren't letters
+With no folder window, every item but `New Window` is disabled: each acts on
+the target window (Definitions), and there is none. Separators stand between
+the File groups. Items whose keys aren't letters
 show no shortcut; Files acts on those keys itself (R41).
 
 ### Toolkit messages
@@ -530,6 +532,8 @@ its message, and the status bar.
   than committing: no name is changed without Enter.
 - The kinds table is a first set; more extensions are a later change.
 - Dates are UTC because the OS has no time zone yet.
+- A window's Back history is not capped: it holds one short path per
+  navigation of the window's life, which is accepted.
 - Unattended decision: Empty Trash… and Undo are disabled while Files has no
   window, rather than acting without one (rebuild round 1).
 
@@ -543,4 +547,6 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-14 | R6, R15 | "sidebar item" becomes "sidebar button" | design-1 project-docs-reviewer 1: Item is the glossary's menu entry; R20 calls them sidebar buttons. |
 | 2026-12-14 | R36 | The root `README.md`'s desktop paragraph and `docs/README.md`'s index are updated | design-1 project-docs-reviewer 2 and 4: R45 makes the README's Enter wrong (text-editor R34); the index lists every spec folder and record (config-service R78). |
-| 2026-12-15 | R10, R12, R13 | Empty Trash… and Undo are enabled only while Files has a window; a refused undo's own refresh reloads the folders its step touched | Unattended decision: rebuild round 1 spec-reviewer 2 and 3: the narrowest option is to disable the two items, which have no window to act on, rather than give them a way to act without one. |
+| 2026-12-15 | R10, R12, R13 | Empty Trash… and Undo are enabled only while Files has a window; a refused undo's own refresh reloads the folders its step touched | Unattended decision: rebuild round 1 spec-reviewer 2 and 3: the recommended option is to disable the two items: with no window there is nowhere to show a refusal, nor an owner for the Empty Trash window, and a way to act without one would add behavior nobody asked for. |
+| 2026-12-15 | R32 | The View items and every other item but `New Window` are disabled while Files has no window; the Menus table says so | rebuild round 2 spec-reviewer 2: the table said `always`, and `menu_state` and its test already disabled them. |
+| 2026-12-15 | Assumptions | A window's Back history is not capped: it holds one short path per navigation of the window's life | rebuild round 2 security-reviewer 2: stated as accepted, not left open. |

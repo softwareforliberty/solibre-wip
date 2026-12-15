@@ -17,7 +17,8 @@ folder) and Toolkit Demo. Neither has a background, because neither is running.
 
 Click the Files tile. Its tile turns green, which says it is the focused app,
 and a Files window opens on your home folder. The menu bar now reads `Solibre
-Files File`: the System menu, Files' own menu and Files' `File` menu.
+Files File Edit View Go`: the System menu, Files' own menu and Files' four
+menus.
 
 ## 3. Open a second app
 

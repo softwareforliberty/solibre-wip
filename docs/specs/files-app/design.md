@@ -191,7 +191,7 @@ Not chosen:
     (`Pinned()`, a plain read of the values last heard or stored,
     `Store(std::vector<std::string>)`).
   - `places.h`: `Places{home, trash}`: the place folders and their names,
-    the Trash's folders (`TrashItems`, `TrashRecordsFolder`), `ShowsTrash(path)` and the folder a Trash path
+    the Trash's folders (`TrashItems`, `TrashRecordsFolder`), `ShowsTrash(path)`, `AtOrBelow(path, folder)` and the folder a Trash path
     shows (Definitions' Trash), and `SidebarButtons(places, pins,
     with_trash) -> std::vector<SidebarButton>`, leaving out a pin that
     isn't valid UTF-8 or isn't below the home folder.
@@ -201,7 +201,12 @@ Not chosen:
     Arrangement`, the shown rows as indexes, immutable, and the `More items
     not shown` row; `SizeText`, `DateText` and `LongDateText`
     ([Dates](spec.md#dates)), the [Kinds](spec.md#kinds), `Printable`,
-    `DisplayName`.
+    `DisplayName`, `CountText(expected)` (a folder's count as R27 words it,
+    shared by the folder list and Properties) and the constants `kEllipsis`
+    and `kDash`.
+  - `list_keys.h`: `ModifierKeys` (R41), `ListKey` and `ListKeyOf(keysym,
+    text, held)`: R16's type-ahead and R17's Home, End and pages, shared by
+    Files' keys and Text Editor's Open window (R31).
   - `browser.h`: `Browser(Places, FolderSource &, Clock &)`. Beside today's
     calls: `Options()`, `SortBy(Column)`, `SetHidden(bool)`,
     `SetFilter(text)`, each keeping the selected entry while it is shown;
@@ -213,7 +218,8 @@ Not chosen:
     `SetPins(std::vector<std::string>)` and `Sidebar(with_trash) ->
     std::vector<SidebarButton>`; `ShowFolder` takes any sidebar button's
     folder and shows a Trash path as R8 says. `ShowPlace` goes.
-- **Entry points:** `files_ports.h`, `places.h`, `listing.h`, `browser.h`.
+- **Entry points:** `files_ports.h`, `places.h`, `listing.h`, `list_keys.h`,
+  `browser.h`.
 
 ### Folder list edge: `<B>/sys/`
 
@@ -282,13 +288,18 @@ Not chosen:
     R11), the Trash name cut to 251 bytes; a name is taken as `Exists`
     says, and in the Trash also when its record exists (0017).
   - `trash.h`: protected entries; `ValidOrigin(origin, places)` (the
-    spec's valid record).
+    spec's valid record); `IsTrashEntry(places, path)`, whether a path is
+    directly in the Trash's items (R9: Put Back takes no entry inside a
+    trashed folder).
+  - `properties.h`: `PropertiesOf(places, files, folders, path, hidden,
+    row_kind_text) -> std::optional<PropertiesView>` (R28), counting a
+    folder as the folder list does.
   - `operations.h`: `Operations(FileSystem &, TrashRecords &, Clock &,
     Places)`: `NewFolder`, `CheckName`, `Rename`, `MoveToTrash`,
     `PutBack`, `EmptyTrash`, `Duplicate`, `Undo`, each giving an
     `Outcome{changed, select, failure, renamed, trashed_folder}`, `failure`
     an optional `Failure` (Empty Trash's with its count);
-    `UndoTitle()`, `TrashHolds()`, `CanPutBack(name)`. It holds the one
+    `UndoTitle()`, `TrashHolds()`, `TrashCount()`, `CanPutBack(name)`. It holds the one
     `UndoStep` (a variant of the four, with each entry's `Identity`).
   - `pins.h`: `Pins(PinStore &, Places)`: `List()`, `CanAdd`, `Add` (R19's
     `Failure`), `CanRemove`, `Remove`, `Follow(from, to)`,
@@ -305,9 +316,10 @@ Not chosen:
   - `menu_state.h`: `MenuFacts` (the target's selection, folder, history,
     hidden setting, pins, undo title and the Trash) to `MenuState`: each
     item's enabled state and the two changing titles (R12, R24, R32).
-  - `keys.h`: `ModifierKeys` (R41) and `KeyCommandOf(keysym, text, held,
+  - `keys.h`: `KeyCommandOf(keysym, text, held,
     open_field, filter_focused)`: R4's F2 and Enter, R6's and R15's and
-    R30's Escape, R16's text, R17's keys, R41's.
+    R30's Escape, R16's text, R17's keys, R41's, taking `ModifierKeys` from
+    `list_keys.h`.
   - `go_to.h`: the text a folder is shown as, and `GoTo(text, FileSystem &,
     Places) -> std::expected<std::string, Failure>`: parses, `Resolve`s,
     checks the resolved path is the resolved home folder or below it and a
@@ -607,7 +619,7 @@ rules stand. Each new or widened rule gets a breach patch in
 - **The toolkit's public headers are self-contained**
   (`toolkit-public-include`): over the changed headers.
 - **The worker's allow-list** (`worker-sandboxed`): unchanged.
-- **Links** (audit, `edition_image.bats`): `files` and `text-editor`
+- **Links** (the `app-links` gate check): `files` and `text-editor`
   `NEEDED` only `libc.so`, `libc++.so.1` and the toolkit.
 - **No path literal** (opengrep): covers `<F>/sys/`; the Trash folder comes
   from `<solibre/paths.h>`.
@@ -625,4 +637,5 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-14 | Folder list views | `FolderView::OnKey(key, with_return)` takes whether Return is the view's; `OpenField` gives null while the selected row isn't built; `PathBar` runs `on_navigated` after the click's handler; `Features` and `TurnMark` are nested in `FolderView` | files-app build 5: Files' Enter is a rename, not the view's; a row scrolled out of view has no widget to swap; a crumb can't be destroyed in its own handler. |
 | 2026-12-14 | Files window | `FilesWindow` takes `Services` and an `Owner` it tells of its closing, focus, changes, commands and renames; `FilesMain` takes `Ports` and implements `Owner`; `SmallWindow` is the base of the Properties and Empty Trash windows; `Browser::Readable()` and `FolderView::OpenSelected()` are added | files-app build 6: the window, the menus and the operations needed them. |
 | 2026-12-15 | Files window, Folder list core | `Ports` holds `Places{HomeFolder(), TrashFolder()}` in place of `home`, so Files' Trash folder comes from `<solibre/paths.h>`; `PlacesOf(home)` stays for the tests and for Text Editor's dialogs, which never show the Trash | rebuild round 1 architecture-reviewer 1, project-docs-reviewer 1. |
+| 2026-12-15 | Folder list core, Files core | `list_keys.h` (`ModifierKeys`, `ListKey`, `ListKeyOf`) is a new entry point of the folder list core, which Text Editor's Open window uses too, and `ModifierKeys` leaves `keys.h`; `listing.h` gains `CountText(expected)`, `kEllipsis` and `kDash`, `places.h` `AtOrBelow`; the Files core gains `properties.h` (`PropertiesOf`), `Operations::TrashCount()` and `trash.h`'s `IsTrashEntry`; the Links check is `app-links` | rebuild round 1 architecture-reviewer 2 and spec-reviewer 5, round 2 architecture-reviewer 1 and project-docs-reviewer 6: the fixes added them, and the entry-point lists are the contract `scripts/check-lines.sh` enforces. |
 | 2026-12-14 | Smoke test | `files trash` ends with a click on `‹`, which shows Home again, so the rows after it start from the state they had | files-app build 6: later rows read Files' window by its title `Home`. |

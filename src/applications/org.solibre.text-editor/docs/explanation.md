@@ -46,7 +46,9 @@ They also show the folders pinned in Files' sidebar after the places, a path bar
 above the list and Files' sort, without the Trash place or the Modified column. The
 pinned folders are not stored by Text Editor: it reads the `sidebar` config of
 `org.solibre.files` (config-service R43), the same config Files writes, so a folder
-pinned in Files shows in both apps' windows.
+pinned in Files shows in both apps' windows. The library doesn't yet enforce one
+app's configs per app (config-service R43); when it does, Text Editor must be
+granted this config, or the pins moved to a shared app id, or it loses the pins.
 
 ## What it leaves out
 

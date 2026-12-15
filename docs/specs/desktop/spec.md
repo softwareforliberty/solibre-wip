@@ -489,12 +489,13 @@ developer through `make run` and `make smoke-test`.
   `Close Window`. New Window opens another, never disabled, and Close
   Window, disabled while Files has no window, closes the Files window that
   last had keyboard focus.
-  Now: files-app R32, Menus: Files' menus are `File`, `Edit`, `View` and
-  `Go`, with the items of files-app's Menus table, which the target window,
-  the window that last had keyboard focus, acts on. When the display refuses a window (its limits of
+  When the display refuses a window (its limits of
   windows and device pixels, scene-workers' Limits), New Window or `reopen` opens nothing
   and Files carries on, its windows unaffected. Each window keeps its own folder and history. Files doesn't
   handle Settings.
+  Now: files-app R32, Menus: Files' menus are `File`, `Edit`, `View` and
+  `Go`, with the items of files-app's Menus table, which the target window,
+  the window that last had keyboard focus, acts on.
   Now: files-app R29: at its start Files opens a window for each window
   it remembered, on its folder, in place of the one on the home folder;
   `reopen` is as above.
