@@ -30,16 +30,26 @@ so the open of the folder is the first row.
 
 ## Results
 
-Not yet measured for the full table: the build's unattended run could not drive
-a graphical `make run`. The table is for the finish's measurement; each cell is
-filled from the lines the steps above print.
+A brief run, to show the measurement works, was made on 2026-12-15 at commit
+`644fb805`, headless: the smoke test's scale 2 boot under QEMU (TCG, no
+acceleration), not a graphical `make run`. A scratch driver, not kept, made
+`~/big` with 10,000 empty documents before Files started, clicked Files' tile,
+selected `big` by type-ahead (`b`) and opened it with Super+O (Files' window
+was then titled `big`), then pressed End, Page Up and Home, and read the
+kernel log for `files: turn` lines. One line was printed:
+`files: turn 269 ms`, which is the open of `big` (Open `big` below). No other
+turn took 100 ms or more, so the End, Page Up and Home keys each took under
+100 ms. The run is not held to the target: it measures one cell and a half of
+the table, in an emulated guest. The other operations, and the real `make run`
+guest, are for the finish's measurement; each cell is filled from the lines
+the steps above print.
 
 | Operation | Largest turn (ms) | Within 500 ms |
 | --- | --- | --- |
-| Open `big` (read 10,000 entries) | | |
+| Open `big` (read 10,000 entries) | 269 (headless QEMU, 644fb805) | yes |
 | Sort by each column | | |
 | Filter by a letter | | |
-| Select a row, Page Down, End | | |
+| Select a row, Page Down, End | < 100 (End, Page Up, Home only; headless QEMU, 644fb805) | yes |
 | New Folder | | |
 | Rename a file | | |
 | Move to Trash | | |
