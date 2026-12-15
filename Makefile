@@ -1455,9 +1455,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # in, so the run strips the stage's folders from them (GCOV_PREFIX_STRIP),
     # and never writes the store but for the record (shared-store R23).
     COUNTERS_STRIP = $(words $(subst /, ,$(STORE)/stage/x))
+    # Each program run prints a time line, which the gate's log keeps under
+    # the tests step, and so does the count a pass record let skip, so the
+    # log shows where the step's time went (step-log's format).
+    time_line = printf '[%s] ok: %s (%d s)\n' "$$(date '+%Y-%m-%d %H:%M:%S')"
     define run_tests
 	todo="$$($(call to_run,$(1),$(2)))" || exit 1; \
+	set -- $$todo; \
+	$(time_line) "tests $$# run, $$(($(words $(1)) - $$#)) passed before" 0; \
 	for k in $$todo; do \
+	  began=$$(date +%s); \
 	  t="$${k%.key}"; c="$(RUN_FOLDER)/$${t#$(TEST_OBJ)/}"; \
 	  rm -rf "$$c" "$$c.cov"; \
 	  $(STORE_TOOL) notes --program "$$k" --into "$$c" || exit 1; \
@@ -1468,6 +1475,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	    || { cat "$$c.cov/err"; exit 1; };) \
 	  $(if $(SOLIBRE_IMAGE_ID),$(RECORDS) pass "$$k" $(RECORD_ARGS) \
 	    $(if $(2),--file "$$c.cov/cov.json") || exit 1;) \
+	  $(time_line) "test $${t#$(TEST_OBJ)/}" $$(($$(date +%s) - began)); \
 	done
     endef
 
@@ -1609,7 +1617,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _test
     _test: _c-tests
 	mkdir -p $(TESTDIR) && $(mark_stamps)
-	$(PYBIN)/coverage run -m pytest -p no:cacheprovider $(wildcard tools/*/tests)
+	began=$$(date +%s) && \
+	$(PYBIN)/coverage run -m pytest -p no:cacheprovider $(wildcard tools/*/tests) && \
+	$(time_line) pytest $$(($$(date +%s) - began))
 	$(PYBIN)/coverage report
 
     # The compile flags the gate's C checks share with the build.
