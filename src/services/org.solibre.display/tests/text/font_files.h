@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <span>
 #include <string>
 #include <system_error>
@@ -77,15 +79,50 @@ inline std::vector<std::uint8_t> ReadVendored(const FontRef &ref) {
   return bytes;
 }
 
+/// A vendored font file as `Vendored` shares it: where it is and its bytes.
+struct VendoredFile {
+  std::string path;
+  std::shared_ptr<const std::vector<std::uint8_t>> bytes;
+};
+
+/// The vendored file of `ref`, read once for the whole run: a test builds a
+/// worker for each of its cases, and reading and then freeing the files each
+/// time took about a second of a case under the sanitizers.
+inline const VendoredFile &SharedVendored(const FontRef &ref) {
+  static std::map<std::string, VendoredFile> cache;
+  const std::string key = ref.bundle + "/" + ref.file;
+  auto found = cache.find(key);
+  if (found == cache.end()) {
+    found = cache
+                .emplace(key,
+                         VendoredFile{
+                             VendoredPath(ref),
+                             std::make_shared<const std::vector<std::uint8_t>>(
+                                 ReadVendored(ref))})
+                .first;
+  }
+  return found->second;
+}
+
 /// The font files of a theme as bytes, held in memory, which the text layer
 /// reads by their index in `FontFiles`. It notes the indexes it was asked for.
 class MemoryFonts final : public FontSource {
  public:
   /// A file and the name `Describe` gives it.
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   struct File {
+    File(std::string name_in, std::vector<std::uint8_t> bytes_in,
+         std::shared_ptr<const std::vector<std::uint8_t>> shared_in = nullptr)
+        : name(std::move(name_in)),
+          bytes(std::move(bytes_in)),
+          shared(std::move(shared_in)) {}
+
     std::string name;
     std::vector<std::uint8_t> bytes;
+    /// The bytes of a file `Vendored` shares, in place of `bytes`.
+    std::shared_ptr<const std::vector<std::uint8_t>> shared;
   };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
 
   explicit MemoryFonts(std::vector<File> files) : files_(std::move(files)) {}
 
@@ -93,16 +130,20 @@ class MemoryFonts final : public FontSource {
   static MemoryFonts Vendored(const Theme &theme) {
     std::vector<File> files;
     for (const FontRef &ref : FontFiles(theme)) {
-      files.push_back({VendoredPath(ref), ReadVendored(ref)});
+      const VendoredFile &file = SharedVendored(ref);
+      files.push_back({file.path, {}, file.bytes});
     }
     return MemoryFonts(std::move(files));
   }
 
   std::span<const std::uint8_t> Bytes(std::size_t file) override {
     asked_.push_back(file);
-    return file < files_.size()
-               ? std::span<const std::uint8_t>(files_.at(file).bytes)
-               : std::span<const std::uint8_t>();
+    if (file >= files_.size()) {
+      return {};
+    }
+    const File &held = files_.at(file);
+    return held.shared != nullptr ? std::span<const std::uint8_t>(*held.shared)
+                                  : std::span<const std::uint8_t>(held.bytes);
   }
 
   [[nodiscard]] std::string Describe(std::size_t file) const override {

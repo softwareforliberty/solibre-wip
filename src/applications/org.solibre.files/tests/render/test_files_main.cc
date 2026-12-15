@@ -896,10 +896,9 @@ void ClickForward(Rig &rig) { ClickIn(rig, "\xE2\x80\xBA"); }
 // as they were: nothing was renamed or made.
 void ExpectNothingRenamed(const Rig &rig) {
   for (const char *name : {"a.txt", "b.txt", "docs"}) {
-    Expect(rig.disk.Has(kHome + "/" + name) !=
-           rig.disk.Has(kHome + "/" + name + "x"));
+    Expect(rig.disk.Has(kHome + "/" + name) &&
+           !rig.disk.Has(kHome + "/" + name + "x"));
   }
-  Expect(!rig.disk.Has(kHome + "/a.txtx") && !rig.disk.Has(kHome + "/docsx"));
 }
 
 // Covers: files-app R6: a click on a row, a header button or a sidebar button

@@ -660,20 +660,6 @@ void TestAPinnedFolderIsShownByShowFolder() {
   Expect(!browser.Place());
 }
 
-void TestTheTrashShowsItsItemsTitledTrash() {
-  Tree tree;
-  tree.Set(kTrash + "/items", {Folder("f"), Document("a")});
-  Browser browser = Open(tree);
-
-  Expect(browser.ShowFolder(browser.Sidebar(true).back().folder));
-
-  Expect(browser.Path() == kTrash + "/items");
-  Expect(browser.Title() == "Trash");
-  Expect(browser.ShowsTrash());
-  Expect(NamesOf(browser) == Names{"f", "a"});
-  Expect(!browser.Place());
-}
-
 void TestAnEmptyTrashSaysSo() {
   Tree tree;
   tree.Set(kTrash + "/items", {});
@@ -682,46 +668,6 @@ void TestAnEmptyTrashSaysSo() {
   browser.ShowFolder(kTrash);
 
   Expect(browser.Message() == "The Trash is empty");
-}
-
-// Covers: files-app R8: the Trash folder isn't made until an entry is moved
-// there, and until then the Trash is empty, not unreadable.
-void TestATrashFolderNotMadeYetIsEmpty() {
-  Tree tree;
-  tree.Fail(kTrash + "/items", ENOENT);
-  Browser browser = Open(tree);
-
-  browser.ShowFolder(kTrash);
-
-  Expect(browser.Message() == "The Trash is empty");
-  Expect(browser.Readable());
-}
-
-void TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt() {
-  Tree tree;
-  tree.Set(kTrash + "/items", {});
-  tree.Set(kTrash + "/items/f", {Document("a")});
-  Browser browser = Open(tree);
-
-  browser.ShowFolder(kTrash + "/records");
-  Expect(browser.Path() == kTrash + "/items");
-  browser.ShowFolder(kTrash + "/records/a.kdl");
-  Expect(browser.Path() == kTrash + "/items");
-  browser.ShowFolder(kTrash + "/items/f");
-  Expect(browser.Path() == kTrash + "/items/f");
-  Expect(browser.Title() == "f");
-  Expect(browser.ShowsTrash());
-  Expect(browser.Message().empty());
-}
-
-void TestAFolderOutsideTheTrashShowsNoTrash() {
-  Tree tree;
-  Browser browser = Open(tree);
-
-  browser.ShowFolder(kHome + "/docs");
-
-  Expect(!browser.ShowsTrash());
-  Expect(browser.Message().empty());
 }
 
 }  // namespace
@@ -758,7 +704,6 @@ int main() {
   TestFourCrumbsAreAllShownAndMoreAreCutToTheFirstAnEllipsisAndTheLastThree();
   TestACrumbIsNamedLikeATitleAndAFolderOfBadBytesIsNotLost();
   TestTheTrashStartsTheCrumbsInPlaceOfHome();
-  TestATrashFolderNotMadeYetIsEmpty();
   TestAFolderRowsSizeIsItsEntriesWithoutHiddenOnes();
   TestOneEntryIsOneItem();
   TestTheCountsHiddenEntriesWhenTheyAreShown();
@@ -770,9 +715,6 @@ int main() {
   TestLeaveDoesNothingToAWindowOutsideTheFolder();
   TestTheSidebarHasThePlacesThePinsAndTheTrashWhenAsked();
   TestAPinnedFolderIsShownByShowFolder();
-  TestTheTrashShowsItsItemsTitledTrash();
   TestAnEmptyTrashSaysSo();
-  TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt();
-  TestAFolderOutsideTheTrashShowsNoTrash();
   return check_status();
 }

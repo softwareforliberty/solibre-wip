@@ -25,9 +25,10 @@ std::unexpected<Failure> NoFolder(const std::string &path) {
 }
 
 // The path `text` names, which is absolute only when it is one: `~` and `~/p`
-// are the home folder's, a trailing `/` is dropped.
+// are the home folder's, trailing `/`s are dropped (`/` is then empty, which
+// is outside the home folder as `/` is).
 std::string Parsed(std::string text, const Places &places) {
-  while (text.size() > 1 && text.ends_with('/')) {
+  while (text.ends_with('/')) {
     text.pop_back();
   }
   if (text == kTilde) {

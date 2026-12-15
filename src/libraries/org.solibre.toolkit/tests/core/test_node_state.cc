@@ -55,6 +55,12 @@ struct Window {
   FakeWindowEvents events;
   WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
                     &events, pending};
+
+  // Sends what is pending, as the loop does at the end of a turn.
+  void Settle() {
+    (void)model.Flush();
+    pending.Reset();
+  }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -370,6 +376,47 @@ void TestAMotionOfANodeInNoWindowIsKeptForTheWindowItJoins() {
   Expect(window.model.Counts().motions == 2);
 }
 
+// Covers: files-app R37, R42: only a field that is in a window asks it for the
+// focus.
+void TestOnlyAFieldInAWindowAsksItForTheFocus() {
+  NodeState free(Kind::kField, Properties{}, nullptr);
+  free.RequestFocus();
+
+  Window window;
+  Node list = AddWith(window.model.Root(), Kind::kList, ListOf(3));
+  Node field = Add(window.model.Root(), Kind::kField);
+  window.Settle();
+  list->RequestFocus();
+  Expect(!window.model.Dirty());
+  field->RequestFocus();
+  Expect(window.model.Dirty());
+}
+
+// Covers: files-app R38: a scroll to a row of the list asks its window, and a
+// row past the list's end is refused.
+void TestAScrollToARowAsksTheWindowAndOneBeyondTheListIsRefused() {
+  NodeState free(Kind::kList, ListOf(3), nullptr);
+  Expect(free.ScrollTo(2).has_value());
+  Expect(Refused(free.ScrollTo(3), Error::kOutOfRange));
+
+  Window window;
+  Node list = AddWith(window.model.Root(), Kind::kList, ListOf(3));
+  window.Settle();
+  Expect(!window.model.Dirty());
+  Expect(list->ScrollTo(2).has_value());
+  Expect(window.model.Dirty());
+  Expect(Refused(list->ScrollTo(3), Error::kOutOfRange));
+}
+
+void TestSettingTheFocusSaysWhetherItChanged() {
+  NodeState field(Kind::kField, Properties{}, nullptr);
+
+  Expect(field.SetFocused(true));
+  Expect(!field.SetFocused(true));
+  Expect(field.SetFocused(false));
+  Expect(!field.SetFocused(false));
+}
+
 }  // namespace
 
 int main() {
@@ -389,6 +436,9 @@ int main() {
   TestAnAmendmentIsAnEditUnlessItIsTheTextThereIsOrBreaksARule();
   TestAMotionOfAPropertyReplacesTheOneItHadAndEachKindStandsApart();
   TestAMotionOfANodeInNoWindowIsKeptForTheWindowItJoins();
+  TestOnlyAFieldInAWindowAsksItForTheFocus();
+  TestAScrollToARowAsksTheWindowAndOneBeyondTheListIsRefused();
+  TestSettingTheFocusSaysWhetherItChanged();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

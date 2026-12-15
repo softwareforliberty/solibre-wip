@@ -28,6 +28,7 @@
 #include "browse/core/files_ports.h"
 #include "command.h"
 #include "core/layout.h"
+#include "core/menu_state.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "core/system_ports.h"
@@ -60,6 +61,7 @@ using solibre::files::Entry;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::files::Command;
 using solibre::files::FilesWindow;
+using solibre::files::Selection;
 using solibre::files::WindowRecord;
 using solibre::files::testing::ButtonAbove;
 using solibre::files::testing::ButtonHolding;
@@ -88,6 +90,7 @@ constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kDown = 0xff54;
 constexpr std::uint32_t kUp = 0xff52;
 constexpr std::uint32_t kReturn = 0xff0d;
+constexpr std::uint32_t kBackspace = 0xff08;
 constexpr double kWidth = 800;
 constexpr double kHeight = 480;
 // The status bar's height, which the window's list leaves free.
@@ -925,14 +928,45 @@ void TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts() {
   Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
 }
 
-// Covers: files-app R30, R43, R44: the filter field takes its focus by Filter,
-// narrows the rows to the names that contain its text, and Escape empties it.
-void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
-  Rig rig;
+// Lets `milliseconds` pass for the window's timers, and the worker draw.
+void LetTimePass(Rig &rig, std::int64_t milliseconds) {
+  rig.Loop().Then([&rig, milliseconds] {
+    rig.Worker().Output().Advance(milliseconds * 1000);
+    for (int turn = 0; turn < 3 && rig.Worker().Settle(); ++turn) {
+    }
+    rig.joined.application.Post([] {});
+  });
+}
+
+// Gives the window the focus, then the filter field its focus.
+void FocusTheFilter(Rig &rig) {
   rig.Loop().Then([&rig] {
     GiveFocus(rig);
     rig.joined.application.Post([&rig] { rig.window->FocusFilter(); });
   });
+}
+
+// Gives the window the focus, opens Go to Folder's field and waits for it.
+void OpenTheGoToField(Rig &rig) {
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    rig.joined.application.Post([&rig] { rig.window->OpenGoTo(); });
+  });
+  LetTimePass(rig, 100);
+}
+
+// Presses Enter, and waits for the turn the field's handler is left to.
+void PressEnterAndWait(Rig &rig) {
+  LetTimePass(rig, 10);
+  rig.Loop().Then([&rig] { Press(rig, kReturn); });
+  LetTimePass(rig, 100);
+}
+
+// Covers: files-app R30, R43, R44: the filter field takes its focus by Filter,
+// narrows the rows to the names that contain its text, and Escape empties it.
+void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
+  Rig rig;
+  FocusTheFilter(rig);
   rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
@@ -987,6 +1021,151 @@ void TestTypingSelectsTheFirstRowThatStartsWithIt() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-app R12, Window: what is selected is a folder, a document or
+// nothing, and Raise asks the core to raise the window.
+void TestTheSelectionKindIsNoneFolderOrDocumentAndTheWindowRaises() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    Expect(rig.window->SelectionKind() == Selection::kNone);
+    ClickRow(rig, 0);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.window->SelectionKind() == Selection::kFolder);
+    ClickRow(rig, kNotesRow);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.window->SelectionKind() == Selection::kDocument);
+    Expect(rig.window->SelectedName() ==
+           std::optional<std::string>("notes.txt"));
+    rig.joined.application.Post([&rig] { rig.window->Raise(); });
+  });
+  rig.Loop().Then([&rig] {
+    Expect(!solibre::toolkit::testing::Sent<app::RaiseWindow>(rig).empty());
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R30, R44: a click on a row takes the focus off the filter
+// field, so the keys act on the list.
+void TestARowClickTakesTheFocusOffTheFilter() {
+  Rig rig;
+  FocusTheFilter(rig);
+  rig.Loop().Then([&rig] { ClickRow(rig, 0); });
+  rig.Loop().Then([&rig] { PressText(rig, "N"); });
+  rig.Loop().Then([&rig] {
+    Expect(FillOfRow(rig, kNotesRow) == "list.row.fill.selected");
+    Expect(FieldsOf(rig).at(0).text.empty());
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R30: a change of folder empties the filter field.
+void TestAChangeOfFolderEmptiesTheFilterField() {
+  Rig rig;
+  FocusTheFilter(rig);
+  rig.Loop().Then([&rig] { PressText(rig, "m"); });
+  rig.Loop().Then([&rig] {
+    Expect(FieldsOf(rig).at(0).text == "m");
+    ClickPlace(rig, "Music");
+  });
+  rig.Loop().Then([&rig] {
+    ExpectMusicIsOpen(rig);
+    Expect(FieldsOf(rig).at(0).text.empty());
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R6, R5: F2's rename field opens on the selected row once
+// it is built, a name with a slash is told, and Enter hands the new name to the
+// owner and ends the field.
+void TestTheRenameFieldOpensIsCheckedAndCommitted() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, kNotesRow);
+  });
+  rig.Loop().Then([&rig] {
+    rig.joined.application.Post([&rig] { rig.window->StartRename(); });
+  });
+  LetTimePass(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(rig.window->FieldOpen());
+    Expect(rig.window->GetBrowser().Message().empty());
+    PressText(rig, "/");
+  });
+  LetTimePass(rig, 10);
+  rig.Loop().Then([&rig] {
+    Expect(TextsOf(rig.Scene(), "A name can't contain /").size() == 1);
+    Press(rig, kBackspace);
+  });
+  LetTimePass(rig, 10);
+  rig.Loop().Then([&rig] {
+    Expect(TextsOf(rig.Scene(), "A name can't contain /").empty());
+    PressText(rig, "x");
+  });
+  PressEnterAndWait(rig);
+  rig.Loop().Then([&rig] {
+    Expect(!rig.window->FieldOpen());
+    Expect(rig.owner.renames.size() == 1);
+    Expect(rig.owner.renames.at(0).old_name == "notes.txt");
+    Expect(rig.owner.renames.at(0).new_name == "notes.txtx");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R15: Go to Folder's field takes the path bar's place, and
+// closing the field gives the path bar back.
+void TestGoToFolderTakesThePathBarsPlaceAndGivesItBack() {
+  Rig rig;
+  OpenTheGoToField(rig);
+  rig.Loop().Then([&rig] {
+    Expect(rig.window->FieldOpen());
+    rig.joined.application.Post([&rig] { rig.window->CloseFields(); });
+  });
+  LetTimePass(rig, 10);
+  rig.Loop().Then([&rig] {
+    Expect(!rig.window->FieldOpen());
+    Expect(ToolbarShows(rig, "Home"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R17: a page is the rows the list shows, after the window is
+// resized: its height less the toolbar, the header row and the status bar.
+void TestAPageIsTheRowsTheResizedListShows() {
+  constexpr std::uint32_t kPageDown = 0xff56;
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    // Room for three rows below the toolbar, the header and the status bar.
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::Resize{kWindow, 800, 40 + 28 + 28 * 3 + 24})
+               .has_value());
+  });
+  rig.Loop().Then([&rig] { ClickRow(rig, 0); });
+  rig.Loop().Then([&rig] { Press(rig, kPageDown); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.window->SelectedName() == std::optional<std::string>("music"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R15: Enter in Go to Folder's field shows the folder it
+// names and ends the field.
+void TestGoToFolderShowsTheFolderItNames() {
+  Rig rig;
+  rig.kit.files.AddFolders(kHome + "/music");
+  OpenTheGoToField(rig);
+  rig.Loop().Then([&rig] { PressText(rig, "/music"); });
+  PressEnterAndWait(rig);
+  rig.Loop().Then([&rig] {
+    Expect(!rig.window->FieldOpen());
+    ExpectMusicIsOpen(rig);
+  });
+  rig.RunWithNothingRejected();
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1018,5 +1197,12 @@ int main() {
   TestASlowClickOnTheSelectedRowAsksForARename();
   TestAKeyWithin500msCancelsTheSlowClick();
   TestTypingSelectsTheFirstRowThatStartsWithIt();
+  TestTheSelectionKindIsNoneFolderOrDocumentAndTheWindowRaises();
+  TestARowClickTakesTheFocusOffTheFilter();
+  TestAChangeOfFolderEmptiesTheFilterField();
+  TestTheRenameFieldOpensIsCheckedAndCommitted();
+  TestGoToFolderTakesThePathBarsPlaceAndGivesItBack();
+  TestAPageIsTheRowsTheResizedListShows();
+  TestGoToFolderShowsTheFolderItNames();
   return check_status();
 }

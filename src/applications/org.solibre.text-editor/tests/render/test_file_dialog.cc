@@ -266,24 +266,48 @@ void TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn() {
   Expect(TextNode(rig.Loop(), "Name \xE2\x86\x91") != 0);
 }
 
-// Covers: files-app R31, R16, R17: in the Open window a press of text selects
-// the first row that starts with it, and Home and End select the first and
-// last row; the Save window, whose name field takes the text, does neither.
+// A step that expects the Open button enabled or not, then presses `key`.
+void ThenOpenIsThenPress(Rig &rig, bool enabled, std::uint32_t key) {
+  rig.Loop().Then([&rig, enabled, key] {
+    Expect(Enabled(rig, "Open") == enabled);
+    PressKey(rig, key);
+  });
+}
+
+// Covers: files-app R31, R16, R17, R41: in the Open window a press of text
+// selects the first row that starts with it, and Home and End select the first
+// and last row; with Super held a press of text searches nothing, until the
+// window loses the focus, which forgets the Super; the Save window, whose name
+// field takes the text, does neither. One window serves the whole run, which
+// is slow to build.
 void TestTheOpenWindowSearchesAndJumpsByKey() {
+  namespace worker_if = solibre::display::protocol::worker;
   Rig rig;
   Expect(rig.dialog->OpenOpen("", ""));
   rig.Loop().Then([&rig] {
     Expect(!Enabled(rig, "Open"));
     PressText(rig, "t");
   });
+  ThenOpenIsThenPress(rig, true, kHomeKey);
+  // The first row is the folder `sub`.
+  ThenOpenIsThenPress(rig, false, kEndKey);
+  ThenOpenIsThenPress(rig, true, kHomeKey);
   rig.Loop().Then([&rig] {
-    Expect(Enabled(rig, "Open"));
-    PressKey(rig, kHomeKey);
+    Expect(!Enabled(rig, "Open"));
+    PressKey(rig, kSuperKey);
+    PressText(rig, "t");
   });
   rig.Loop().Then([&rig] {
-    // The first row is the folder `sub`.
     Expect(!Enabled(rig, "Open"));
-    PressKey(rig, kEndKey);
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::Focus{kWindow, false})
+               .has_value());
+  });
+  rig.Loop().Then([&rig] {
+    // The first search has ended by the clock, which would add to it.
+    rig.clock.steady += 2000;
+    PressText(rig, "t");
   });
   rig.Loop().Then([&rig] { Expect(Enabled(rig, "Open")); });
   rig.RunWithNothingRejected();
@@ -293,37 +317,6 @@ void TestTheOpenWindowSearchesAndJumpsByKey() {
   save.Loop().Then([&save] { PressKey(save, kEndKey); });
   save.Loop().Then([&save] { Expect(Enabled(save, "Save")); });
   save.RunWithNothingRejected();
-}
-
-// Covers: files-app R31, R16: a press of text with Super held searches
-// nothing in the Open window.
-void TestASuperHeldPressDoesNotSearchTheOpenWindow() {
-  Rig rig;
-  Expect(rig.dialog->OpenOpen("", ""));
-  rig.Loop().Then([&rig] {
-    PressKey(rig, kSuperKey);
-    PressText(rig, "t");
-  });
-  rig.Loop().Then([&rig] { Expect(!Enabled(rig, "Open")); });
-  rig.RunWithNothingRejected();
-}
-
-// Covers: files-app R31, R41: a Super that was held when the window lost the
-// focus is forgotten, so a press of text after the focus returns searches.
-void TestASuperHeldWhenTheFocusWasLostIsForgotten() {
-  namespace worker_if = solibre::display::protocol::worker;
-  Rig rig;
-  Expect(rig.dialog->OpenOpen("", ""));
-  rig.Loop().Then([&rig] {
-    PressKey(rig, kSuperKey);
-    Expect(rig.Worker()
-               .Core()
-               .OnCore(worker_if::Focus{kWindow, false})
-               .has_value());
-  });
-  rig.Loop().Then([&rig] { PressText(rig, "t"); });
-  rig.Loop().Then([&rig] { Expect(Enabled(rig, "Open")); });
-  rig.RunWithNothingRejected();
 }
 
 // Covers: text-editor R25: Save is enabled while the name is 1 to 255 bytes,
@@ -502,8 +495,6 @@ int main() {
   TestTheListBeginsWhereTheSpecSays();
   TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
   TestTheOpenWindowSearchesAndJumpsByKey();
-  TestASuperHeldPressDoesNotSearchTheOpenWindow();
-  TestASuperHeldWhenTheFocusWasLostIsForgotten();
   TestSaveIsEnabledByTheName();
   TestSaveTellsTheFolderAndTheName();
   TestEnterInTheNameFieldPressesSaveWhileItIsEnabled();

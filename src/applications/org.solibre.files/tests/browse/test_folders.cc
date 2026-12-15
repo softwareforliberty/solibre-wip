@@ -8,9 +8,11 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
@@ -281,6 +283,39 @@ void TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow(
   Expect(clock.Utc() >= now - 5 && clock.Utc() <= now + 5);
 }
 
+// The monotonic clock in milliseconds, as the C++ library reads it.
+std::uint64_t LibraryMilliseconds() {
+  return static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now().time_since_epoch())
+          .count());
+}
+
+void TestTheStepsTimeIsTheMonotonicClockInMilliseconds(
+    const ScratchTree &tree) {
+  static_cast<void>(tree);
+  const SysClock clock;
+
+  const std::uint64_t low = LibraryMilliseconds();
+  const std::uint64_t steady = clock.Steady();
+  const std::uint64_t high = LibraryMilliseconds();
+
+  Expect(steady >= low && steady <= high);
+}
+
+void TestAFolderOpenedOnDescriptorZeroIsRead(const ScratchTree &tree) {
+  tree.File("a.txt");
+  SysFolders folders;
+  const int saved = ::dup(0);
+  ::close(0);
+
+  const auto read = folders.Read(tree.Root());
+
+  ::dup2(saved, 0);
+  ::close(saved);
+  Expect(read.has_value());
+}
+
 void TestTheTrashFolderIsInTheHomeFoldersLibrary(const ScratchTree &tree) {
   static_cast<void>(tree);
 
@@ -307,22 +342,27 @@ void TestFilesBundleFolderIsFilesAppInTheCurrentApplications(
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main(int argc, char **argv) {
-  RunTreeCases(
-      argc, argv,
-      {TestEachKindOfEntryIsTold, TestDotNamesAreGivenButNotDotAndDotDot,
-       TestAnEmptyFolderGivesNoEntries, TestExactly10000EntriesAreAllGiven,
-       TestItStopsAfter10001EntriesCountedBeforeAnyFilter,
-       TestAMissingFolderGivesItsErrno, TestADocumentIsNotAFolder,
-       TestALinkToAFolderIsNotFollowed,
-       TestAnEntrysModifiedTimeAndModeAreItsOwn,
-       TestALinksModifiedTimeIsItsOwnNotItsTargets,
-       TestCountGivesTheEntriesWithoutDotNamesOrWithThem,
-       TestCountOfAnEmptyFolderIsZero, TestCountStopsAtTheLimitPlusOne,
-       TestCountOfTheBiggestFolderStopsAfterTheCap,
-       TestCountOfAFolderThatCantBeReadGivesItsErrno,
-       TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow,
-       TestTheTrashFolderIsInTheHomeFoldersLibrary,
-       TestTheHomeFolderIsUsersAndTheBuiltInUser,
-       TestFilesBundleFolderIsFilesAppInTheCurrentApplications});
+  RunTreeCases(argc, argv,
+               {TestEachKindOfEntryIsTold,
+                TestDotNamesAreGivenButNotDotAndDotDot,
+                TestAnEmptyFolderGivesNoEntries,
+                TestExactly10000EntriesAreAllGiven,
+                TestItStopsAfter10001EntriesCountedBeforeAnyFilter,
+                TestAMissingFolderGivesItsErrno,
+                TestADocumentIsNotAFolder,
+                TestALinkToAFolderIsNotFollowed,
+                TestAnEntrysModifiedTimeAndModeAreItsOwn,
+                TestALinksModifiedTimeIsItsOwnNotItsTargets,
+                TestCountGivesTheEntriesWithoutDotNamesOrWithThem,
+                TestCountOfAnEmptyFolderIsZero,
+                TestCountStopsAtTheLimitPlusOne,
+                TestCountOfTheBiggestFolderStopsAfterTheCap,
+                TestCountOfAFolderThatCantBeReadGivesItsErrno,
+                TestTheStepsTimeNeverGoesBackAndTheTimeOfDayIsNow,
+                TestTheStepsTimeIsTheMonotonicClockInMilliseconds,
+                TestAFolderOpenedOnDescriptorZeroIsRead,
+                TestTheTrashFolderIsInTheHomeFoldersLibrary,
+                TestTheHomeFolderIsUsersAndTheBuiltInUser,
+                TestFilesBundleFolderIsFilesAppInTheCurrentApplications});
   return check_status();
 }

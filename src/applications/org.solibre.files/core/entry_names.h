@@ -43,7 +43,7 @@ using NameTaken = std::function<bool(const std::string &)>;
 /// with `added` after it, `b` + `e`, else `b 2e`, `b 3e` and up: the lowest
 /// that isn't `taken`. `b` is cut at a character boundary, so that each
 /// candidate has at most `most_bytes` bytes. A name taken for ever gives its
-/// last candidate rather than ending never.
+/// last candidate rather than ending never. `most_bytes` is at least 32.
 [[nodiscard]] std::string NumberedName(const std::string &name, bool folder,
                                        std::string_view added,
                                        std::size_t most_bytes,

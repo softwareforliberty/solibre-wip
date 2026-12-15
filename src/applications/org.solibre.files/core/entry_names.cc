@@ -70,14 +70,16 @@ std::string NumberedName(const std::string &name, bool folder,
   std::string candidate;
   for (std::size_t number = 1; number <= kMostNumber; ++number) {
     const std::string numbered = NumberText(number);
-    // An extension too long to leave room for the number is cut with the name.
+    // An extension too long to leave room for the number, and one stem byte,
+    // is cut with the name. Either way the fixed parts and `added` are far
+    // less than `most_bytes`, which is at least `kMostTrashNameBytes`, so the
+    // room left for the stem never wraps.
     const bool fits =
-        kept_extension.size() + numbered.size() + added.size() <= most_bytes;
+        kept_extension.size() + numbered.size() + added.size() < most_bytes;
     const std::string extension = fits ? kept_extension : "";
     const std::string base = name.substr(0, name.size() - extension.size());
-    const std::size_t fixed = extension.size() + numbered.size();
-    const std::size_t room = most_bytes > fixed ? most_bytes - fixed : 0;
-    const std::size_t stem_room = room > added.size() ? room - added.size() : 0;
+    const std::size_t stem_room =
+        most_bytes - extension.size() - numbered.size() - added.size();
     candidate = Cut(base, stem_room);
     candidate += added;
     candidate += numbered;

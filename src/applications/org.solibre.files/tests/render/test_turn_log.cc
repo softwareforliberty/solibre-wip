@@ -44,13 +44,13 @@ void TestATurnOfAHundredMillisecondsIsSaid() {
   Rig rig;
   rig.Loop().Then([&rig] {
     rig.log.Mark();
-    rig.clock.steady += 100;
+    rig.clock.steady += 60;
     rig.log.Mark();
-    rig.clock.steady += 50;
+    rig.clock.steady += 40;
   });
   Expect(rig.Run() == 1);
 
-  Expect(rig.lines == std::vector<std::string>{"files: turn 150 ms"});
+  Expect(rig.lines == std::vector<std::string>{"files: turn 100 ms"});
 }
 
 // Covers: files-app Q2: a turn of less than 100 ms says nothing.

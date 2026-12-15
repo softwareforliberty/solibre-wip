@@ -147,6 +147,48 @@ void TestAnExtensionThatLeavesNoRoomIsCutWithTheName() {
   Expect(numbered != cut);
 }
 
+// Covers: files-app R7: an extension that would leave no room for a stem byte
+// is cut with the name, not made the whole Trash name, a hidden one.
+void TestAnExtensionThatFillsTheRoomIsCutWithTheName() {
+  const Names none;
+  const std::string name = "x." + std::string(250, 'a');
+
+  const std::string cut = TrashName(name, false, Holding(none));
+
+  Expect(cut == name.substr(0, kMostTrashNameBytes));
+  Expect(cut.starts_with("x."));
+}
+
+// Covers: files-app R7
+void TestAnExtensionThatLeavesOneByteForTheStemIsKept() {
+  const Names none;
+  const std::string name = "x" + std::string(1, '.') + std::string(249, 'a');
+  Names taken;
+
+  Expect(name.size() == 251);
+  Expect(TrashName(name, false, Holding(none)) == name);
+  taken.insert(name);
+  // With " 2" there is no room for the extension, which is cut with the name.
+  Expect(TrashName(name, false, Holding(taken)) ==
+         name.substr(0, kMostTrashNameBytes - 2) + " 2");
+}
+
+// Covers: files-app R5
+void TestACopyOfAVeryLongNameLeavesRoomForTheWordAndTheCut() {
+  const Names none;
+
+  Expect(NumberedName(std::string(255, 'a'), false, " copy", kMostNameBytes,
+                      Holding(none)) == std::string(250, 'a') + " copy");
+}
+
+// Covers: files-app R5
+void TestAnAddedTextThatFillsTheRoomLeavesNoStemEvenOfBadBytes() {
+  const Names none;
+  const std::string added(10, 'c');
+
+  Expect(NumberedName("\x80\x80z", true, added, 10, Holding(none)) == added);
+}
+
 void TestACutNeverSplitsACharacter() {
   const Names none;
   std::string name;
@@ -167,7 +209,8 @@ void TestANameTakenForEverNumbersWithoutEnding() {
 
   const std::string name = NumberedName("a", true, "", kMostNameBytes, always);
 
-  Expect(!name.empty());
+  // 100,000 numbers are tried, the last of them kept.
+  Expect(name == "a 100000");
 }
 
 void TestATrashNameIsCutTo251Bytes() {
@@ -201,6 +244,10 @@ int main() {
   TestAFolderHasNoExtension();
   TestALongNameIsCutToLeaveRoomForItsNumberAndExtension();
   TestAnExtensionThatLeavesNoRoomIsCutWithTheName();
+  TestAnExtensionThatFillsTheRoomIsCutWithTheName();
+  TestAnExtensionThatLeavesOneByteForTheStemIsKept();
+  TestACopyOfAVeryLongNameLeavesRoomForTheWordAndTheCut();
+  TestAnAddedTextThatFillsTheRoomLeavesNoStemEvenOfBadBytes();
   TestACutNeverSplitsACharacter();
   TestANameTakenForEverNumbersWithoutEnding();
   TestATrashNameIsCutTo251Bytes();

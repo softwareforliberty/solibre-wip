@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -27,6 +28,7 @@ using solibre::files::testing::Document;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
+using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 // The properties of the entry at `path`, empty when it has none.
@@ -99,6 +101,24 @@ void TestTheHomeFoldersCountLeavesOutLibraryUnlessHiddenEntriesShow() {
   Expect(SizeOf(disk, folders, kHome, true) == "2 items");
 }
 
+// Covers: files-app R27: the count of the home folder at the cap, and of one
+// whose listing lacks `library`.
+void TestTheHomeFoldersCountAtTheCapAndWithNoLibraryRow() {
+  fakes::FileSystem disk;
+  FakeFolders folders;
+  disk.AddFolders(kHome + "/library");
+  std::vector<solibre::files::Entry> entries = Numbered(9999);
+  entries.push_back(Folder("library"));
+  folders.Set(kHome, entries);
+
+  Expect(SizeOf(disk, folders, kHome, false) == "9999 items");
+  entries.push_back(Document("one more", 1));
+  folders.Set(kHome, entries);
+  Expect(SizeOf(disk, folders, kHome, false) == "10,000+ items");
+  folders.Set(kHome, {});
+  Expect(SizeOf(disk, folders, kHome, false) == "0 items");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -108,5 +128,6 @@ int main() {
   TestAFoldersKindFallsBackToFolderAndItsSizeIsItsCount();
   TestAFolderThatCantBeReadCountsAsADash();
   TestTheHomeFoldersCountLeavesOutLibraryUnlessHiddenEntriesShow();
+  TestTheHomeFoldersCountAtTheCapAndWithNoLibraryRow();
   return check_status();
 }

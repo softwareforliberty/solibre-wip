@@ -40,6 +40,7 @@ using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 const std::string kHome = "/users/user";
+const std::string kTrash = kHome + "/library/trash";
 
 Entry Folder(std::string name) {
   return {.name = std::move(name), .kind = Kind::kFolder};
@@ -109,6 +110,8 @@ std::vector<std::string> NamesOf(const Browser &browser) {
 }
 
 using Names = std::vector<std::string>;
+
+Browser Open(Tree &tree) { return {PlacesOf(kHome), tree, tree.clock}; }
 
 // Shows the folder of a sidebar place, as a click on its button does.
 void ShowPlace(Browser &browser, std::size_t place) {
@@ -690,6 +693,62 @@ void TestTheSelectedDocumentIsGivenByItsPath() {
   Expect(!browser.SelectedDocument().has_value());
 }
 
+// --- The Trash (R8) ---
+
+void TestTheTrashShowsItsItemsTitledTrash() {
+  Tree tree;
+  tree.Set(kTrash + "/items", {Folder("f"), Document("a")});
+  Browser browser = Open(tree);
+
+  Expect(browser.ShowFolder(kTrash + "/items"));
+
+  Expect(browser.Path() == kTrash + "/items");
+  Expect(browser.Title() == "Trash");
+  Expect(browser.ShowsTrash());
+  Expect(NamesOf(browser) == Names{"f", "a"});
+  Expect(!browser.Place());
+}
+
+// Covers: files-app R8: the Trash folder isn't made until an entry is moved
+// there, and until then the Trash is empty, not unreadable.
+void TestATrashFolderNotMadeYetIsEmpty() {
+  Tree tree;
+  tree.Fail(kTrash + "/items", ENOENT);
+  Browser browser = Open(tree);
+
+  browser.ShowFolder(kTrash);
+
+  Expect(browser.Message() == "The Trash is empty");
+  Expect(browser.Readable());
+}
+
+void TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt() {
+  Tree tree;
+  tree.Set(kTrash + "/items", {});
+  tree.Set(kTrash + "/items/f", {Document("a")});
+  Browser browser = Open(tree);
+
+  browser.ShowFolder(kTrash + "/records");
+  Expect(browser.Path() == kTrash + "/items");
+  browser.ShowFolder(kTrash + "/records/a.kdl");
+  Expect(browser.Path() == kTrash + "/items");
+  browser.ShowFolder(kTrash + "/items/f");
+  Expect(browser.Path() == kTrash + "/items/f");
+  Expect(browser.Title() == "f");
+  Expect(browser.ShowsTrash());
+  Expect(browser.Message().empty());
+}
+
+void TestAFolderOutsideTheTrashShowsNoTrash() {
+  Tree tree;
+  Browser browser = Open(tree);
+
+  browser.ShowFolder(kHome + "/docs");
+
+  Expect(!browser.ShowsTrash());
+  Expect(browser.Message().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -736,5 +795,9 @@ int main() {
   TestAFolderBelowHomeCanBeShownAtOnce();
   TestAFolderOutsideHomeIsNeverShown();
   TestTheSelectedDocumentIsGivenByItsPath();
+  TestTheTrashShowsItsItemsTitledTrash();
+  TestATrashFolderNotMadeYetIsEmpty();
+  TestEveryPathThatShowsTheTrashShowsItsItemsOrTheFolderBelowIt();
+  TestAFolderOutsideTheTrashShowsNoTrash();
   return check_status();
 }
