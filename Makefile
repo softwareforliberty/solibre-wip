@@ -306,6 +306,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DESKTOP_BUNDLE    := org.solibre.desktop
     FILES_BUNDLE      := org.solibre.files
     TEXT_EDITOR_BUNDLE := org.solibre.text-editor
+    SPREADSHEET_BUNDLE := org.solibre.spreadsheet
     SYSTEM_SETTINGS_BUNDLE := org.solibre.system-settings
     SERVICE_KIT_BUNDLE := org.solibre.service-kit
     CONFIG_BUNDLE     := org.solibre.config
@@ -333,6 +334,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
     FILES_SRC_DIR      := $(call src_dir,$(FILES_BUNDLE))
     TEXT_EDITOR_SRC_DIR := $(call src_dir,$(TEXT_EDITOR_BUNDLE))
+    SPREADSHEET_SRC_DIR := $(call src_dir,$(SPREADSHEET_BUNDLE))
     SYSTEM_SETTINGS_SRC_DIR := $(call src_dir,$(SYSTEM_SETTINGS_BUNDLE))
     SERVICE_KIT_SRC_DIR := $(call src_dir,$(SERVICE_KIT_BUNDLE))
     CONFIG_SRC_DIR     := $(call src_dir,$(CONFIG_BUNDLE))
@@ -536,6 +538,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Its system layer over a real folder; it names the pure layer's headers
     # alone.
     CXX_LAYERS_text-editor-sys := sys
+    # Spreadsheet's pure core: the sheet, formulas and CSV.
+    CXX_LAYERS_spreadsheet-core := core
     # Its titles name files as Files' folder list shows them, whose pure layer
     # it links.
     CXX_INCLUDES_text-editor-core := -I$(FILES_SRC_DIR)
@@ -590,6 +594,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
+    CXX_BUNDLE_spreadsheet-core := $(SPREADSHEET_BUNDLE)
     CXX_BUNDLE_system-settings := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_system-settings-render := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
@@ -609,6 +614,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
     CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
+        spreadsheet-core \
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.

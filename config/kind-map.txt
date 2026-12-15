@@ -1,5 +1,6 @@
 applications/org.solibre.demo
 applications/org.solibre.files
+applications/org.solibre.spreadsheet
 applications/org.solibre.system-settings
 applications/org.solibre.text-editor
 commands/net.landley.toybox

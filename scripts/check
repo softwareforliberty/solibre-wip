@@ -125,8 +125,9 @@ bundle_dir FILES_DIR org.solibre.files
 bundle_dir TEXT_EDITOR_DIR org.solibre.text-editor
 # Spreadsheet's bundle and the documents library's, whose rules are written
 # before their folders: the kind map gains each in the batch that creates it
-# (spreadsheet design, Boundary rules), and these become bundle_dir lines then.
-readonly SPREADSHEET_DIR=src/applications/org.solibre.spreadsheet
+# (spreadsheet design, Boundary rules), and the library's becomes a bundle_dir
+# line then.
+bundle_dir SPREADSHEET_DIR org.solibre.spreadsheet
 readonly DOCUMENTS_DIR=src/libraries/org.solibre.documents
 # System Settings' bundle, which has no core/ or sys/ (system-settings R16).
 bundle_dir SYSTEM_SETTINGS_DIR org.solibre.system-settings
@@ -144,7 +145,7 @@ readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
 readonly CXX_FOLDERS=("${UDEV_DIR}" "${GUI_CHECK_DIR}" "${KDL_DIR}"
   "${DISPLAY_DIR}" "${CONFIG_DIR}" "${KIT_DIR}" "${TOOLKIT_DIR}" "${DEMO_DIR}"
   "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"
-  "${SYSTEM_SETTINGS_DIR}"
+  "${SYSTEM_SETTINGS_DIR}" "${SPREADSHEET_DIR}"
   tests/support/cxx)
 
 # The native C++ runtime's config, which the build writes, and the folders the
@@ -1000,7 +1001,7 @@ cxx_lint() {
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
     "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}" \
-    "${SYSTEM_SETTINGS_DIR}" "${SPEED_DIR}"; do
+    "${SYSTEM_SETTINGS_DIR}" "${SPEED_DIR}" "${SPREADSHEET_DIR}"; do
     group=()
     for file in "${sources[@]}"; do
       if [[ -z "${program}" ]]; then
@@ -1013,7 +1014,8 @@ cxx_lint() {
           "${file}" != */"${FILES_DIR##*/}"/* &&
           "${file}" != */"${TEXT_EDITOR_DIR##*/}"/* &&
           "${file}" != */"${SYSTEM_SETTINGS_DIR##*/}"/* &&
-          "${file}" != */"${SPEED_DIR##*/}"/* ]] && group+=("${file}")
+          "${file}" != */"${SPEED_DIR##*/}"/* &&
+          "${file}" != */"${SPREADSHEET_DIR##*/}"/* ]] && group+=("${file}")
       elif [[ "${file}" == */"${program##*/}"/* ]]; then
         group+=("${file}")
       fi

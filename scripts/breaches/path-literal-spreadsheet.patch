@@ -1,0 +1,12 @@
+Rule: no source of Spreadsheet writes a path that begins with a slash
+Fails with: ==> opengrep failed (
+Reads: .opengrep/*
+diff --git a/src/applications/org.solibre.spreadsheet/core/address.cc b/src/applications/org.solibre.spreadsheet/core/address.cc
+index bfa71ef5..d51a8c1b 100644
+--- a/src/applications/org.solibre.spreadsheet/core/address.cc
++++ b/src/applications/org.solibre.spreadsheet/core/address.cc
+@@ -55,3 +55,4 @@ std::string AddressText(Address address) {
+ }
+ 
+ }  // namespace solibre::spreadsheet
++const char *const kBreach = "/applications";

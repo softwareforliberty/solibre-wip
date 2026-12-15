@@ -1073,15 +1073,17 @@ spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local documents='<solibre/documents/[^>]*>' core='"core/[^"/]*"'
   local ports='"browse/core/files_ports\.h"'
+  # The project's test harness, as every bundle's tests include it.
+  local harness='"(\.\./)+tests/support/(check\.h|cxx/expect\.h)"'
   case "$1" in
     */tests/grid-loop/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${documents}" "${core}" "${ports}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
+        "${toolkit}" "${documents}" "${core}" "${ports}" "${harness}"
       printf '|"scene/grid_geometry\\.h")'
       ;;
     */tests/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${documents}" "${core}" "${ports}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${documents}" "${core}" "${ports}" "${harness}"
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     *)
