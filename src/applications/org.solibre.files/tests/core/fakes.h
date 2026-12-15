@@ -67,10 +67,6 @@ class FileSystem final : public files::FileSystem {
     return nodes.contains(path);
   }
 
-  [[nodiscard]] Identity IdentityOf(const std::string &path) const {
-    return nodes.at(path).identity;
-  }
-
   /// The names of the entries directly in `folder`.
   [[nodiscard]] std::set<std::string> Below(const std::string &folder) const {
     std::set<std::string> names;
