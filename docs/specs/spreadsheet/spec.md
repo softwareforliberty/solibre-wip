@@ -9,10 +9,13 @@ menu, dialogs, alerts and safe saving, and documents opened from Files. Its
 sheet has a fixed 1,000 rows by 26 columns. The toolkit gains `Grid`, a
 virtual two-dimensional grid drawn by the scene worker, which only views
 the cells: the sheet's data, formula parser, evaluator and dependency graph
-are a pure core with no UI or system calls. gui.md changes first (R1). The
+are a pure core with no UI or system calls. The toolkit also gains dialogs
+and a document layer modeled on AppKit's, which Spreadsheet's documents use
+(R51, R52); Text Editor's code is unchanged. gui.md changes first (R1). The
 users are the user, through `make run`; app authors, through the toolkit;
 and the developer, through `make smoke-test`. The user answered the open
-questions on 2026-12-14, taking every recommended answer.
+questions on 2026-12-14, taking every recommended answer, and decided the
+toolkit's dialogs and document layer on 2026-12-15.
 
 ## Scope
 
@@ -22,13 +25,10 @@ questions on 2026-12-14, taking every recommended answer.
 - `src/services/org.solibre.display/`: the `app` interface's version 6;
   the worker's `grid` node; the core's routing of
   `open-document` by document format (R31); the theme.
-- `src/libraries/org.solibre.toolkit/`: `Grid`.
+- `src/libraries/org.solibre.toolkit/`: `Grid`; `Dialog`, `PromptDialog`
+  and `MessageDialog` (R51); the document layer (R52, R53).
 - A new bundle `src/applications/org.solibre.spreadsheet/`.
-- A new private library `src/libraries/org.solibre.documents/` (R48),
-  holding Text Editor's document pieces, moved out of it; Text Editor
-  changed to use them (R43).
-- `config/kind-map.txt`, gaining `applications/org.solibre.spreadsheet`
-  and `libraries/org.solibre.documents`.
+- `config/kind-map.txt`, gaining `applications/org.solibre.spreadsheet`.
 - Component docs, `docs/README.md`, the Makefile, `scripts/check`,
   `scripts/audit`, the smoke test, C++ tests, references, fuzz seeds, the
   README, and the edits to earlier specs R44 names.
@@ -46,6 +46,11 @@ list, R1):
 - Sorting, filtering, charts, and `.xlsx` or `.ods` import or export.
 - A native file format of our own.
 
+Also out of scope, by the user's decision of 2026-12-15 (Assumptions):
+Text Editor's code, which a later run moves onto the toolkit's dialogs and
+document layer; `PanelWindow` and the ready-made Open and Save choosers
+of `org.solibre.file-chooser`, which the shared-file-parts runs build.
+
 Nothing here may rule out the clipboard, range selection, `$` references
 or inserting rows: R10's dependencies are kept per cell, not per formula
 text, and `Grid` takes a selection as a cell so a range can follow.
@@ -58,9 +63,11 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   edited, display name of a file, Save and Open windows, alerts): as
   text-editor and system-settings define them, a Spreadsheet document
   window for Text Editor's.
-- **App, manifest, document, item, shortcut, quit, reopen, private
-  library, Spreadsheet, Grid, Sheet, Cell, Formula, document format:** as
-  `GLOSSARY.md` defines them, the last six added with this spec.
+- **App, manifest, document, item, shortcut, quit, reopen, Spreadsheet,
+  Grid, Sheet, Cell, Formula, document format, Dialog, Prompt dialog,
+  Message dialog:** as `GLOSSARY.md` defines them, the last nine added with
+  this spec. Text Editor's alerts are, in the toolkit, prompt and message
+  dialogs.
 - **Address:** a cell's column letter `A` to `Z` and row number `1` to
   `1000`, such as `B7`. In formulas letters match in either case.
 - **Input:** the text a cell holds as typed or read, at most 1,024 bytes of
@@ -107,7 +114,15 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   of scope item above under "In spreadsheets"; the text-editing Deferred
   line's "an Edit menu" says it is a text-editing Edit menu (clipboard
   items) that stays deferred, Spreadsheet's Edit menu holding only sheet
-  Undo and Redo.
+  Undo and Redo. Row 9's "Text Editor's document pieces shared" is
+  reworded by R50.
+- **R50:** A later documents-only commit, before the toolkit's dialogs and
+  document layer are built, changes only gui.md and the tests that quote
+  the lines it changes: Task sequence row 9's "Text Editor's document
+  pieces shared" becomes "the toolkit's dialogs and document layer"; the
+  Layers table's Toolkit job also says it gives apps dialogs, the document
+  layer (open documents, the `File` and `Edit` menus, saving) and every UI
+  part more than one app could use (ADR 0020).
 
 ### Values
 
@@ -295,9 +310,10 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   space.
 - **R22:** BackSpace or Delete, while no edit is open or pending, clears
   the selected cell: its input becomes empty and R10 recalculates.
-- **R23:** The Edit menu ([Menus](#menus)) holds Undo (Super+Z) and Redo
-  (Super+Shift+Z), enabled only while not editing and there is something
-  to undo or redo, so while editing Super+Z undoes in the field
+- **R23:** The Edit menu ([Menus](#menus)), the document layer's (R52),
+  holds Undo (Super+Z) and Redo (Super+Shift+Z), acting on the document
+  window that last had keyboard focus, enabled only while not editing and
+  there is something to undo or redo, so while editing Super+Z undoes in the field
   (text-editor R43, R44). Each commit or clear that changes a cell is
   one undo step; Undo sets that cell's input back, Redo again, each
   selecting the cell (`Select`, so dropping a pending edit), scrolling to
@@ -329,13 +345,14 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   bundle `/system/current/applications/spreadsheet.app/`, built from
   `src/applications/org.solibre.spreadsheet/` in the namespace
   `solibre::spreadsheet`, linking the toolkit, using only its public API
-  and `org.solibre.documents`' public API (R48), and meeting
-  gui-toolchain R40. Its manifest is
+  and the headers of Files' folder list (`browse/`, R53), as Text Editor
+  does (text-editor R18), and meeting gui-toolchain R40. Its manifest is
   `app id="org.solibre.spreadsheet" name="Spreadsheet" entry="spreadsheet" icon="spreadsheet" opens="csv"`
   (R31). It doesn't handle Settings. It keeps its sheet's cells, values
   and dependencies in its own core; `Grid` takes only shown texts by cell.
 - **R26:** Spreadsheet starts, reopens, titles its windows, and acts on its
-  `File` menu as text-editor R19 to R21 say of Text Editor, with
+  `File` menu, through the document layer (R52), as text-editor R19 to R21
+  say of Text Editor, with
   [Menus](#menus)' items. Its documents open from `open` and Open… as
   text-editor R22 says, the file read as CSV (R28), with these changes: a
   file that isn't valid UTF-8 or holds a NUL shows Not text, even when it
@@ -344,8 +361,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   refuses or the toolkit can't build (R33), shows No memory, its window, if made, closed at once, as
   text-editor R22 says of `area-refused`; the window is first shown once
   every cell is evaluated (R11).
-- **R27:** Save, Save As, closing and quitting act as text-editor R24, R25,
-  R27 and R28 say, writing the sheet as CSV (R30). Save, Save As, Close
+- **R27:** Save, Save As, closing and quitting act, through the document
+  layer (R52), as text-editor R24, R25, R27 and R28 say, writing the sheet
+  as CSV (R30). Save, Save As, Close
   Window and Quit while editing commit the edit first; when that commit
   is one Spreadsheet can't hold (R49), the Save, Save As, close or quit
   doesn't go on, and the user asks again. Edited (text-editor's
@@ -438,6 +456,26 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   included), with its committed text, before its move; each cancel; and
   each BackSpace or Delete with no
   edit open or pending, a clear (R22). The pointer over it is the arrow.
+- **R51:** The toolkit gains `Dialog`, `PromptDialog` and `MessageDialog`
+  ([Toolkit API](#toolkit-api)), each looking and answering as
+  text-editor's Alerts say of an alert. Spreadsheet's alerts are these:
+  Replace and Save changes prompt dialogs, the others message dialogs.
+- **R52:** The toolkit gains a document layer ([Toolkit API](#toolkit-api):
+  `Document`, `DocumentController`, `DocumentFiles`), modeled on AppKit's
+  `NSDocument` and `NSDocumentController` (ADR 0021). For any app, over
+  content the app's `Document` reads and writes, it does what text-editor
+  R19 to R22 and R24 to R28 say of Text Editor's documents: the open
+  documents, untitled names, titles ending ` — Edited`, the `File` menu,
+  Save, Save As, closing and quitting asking to save changes, the alerts,
+  and reading and saving files safely; and, for an app asking for it, an
+  `Edit` menu of Undo and Redo acting on the focused document (R23). It
+  names no code of an app or of Files.
+- **R53:** The document layer shows the Save and Open windows through
+  `FileChoosers`, a port the app gives it (Toolkit API). Spreadsheet's are
+  text-editor's [Save and Open windows](../text-editor/spec.md#save-and-open-windows),
+  built over Files' folder list (`browse/`) compiled into Spreadsheet as
+  Text Editor's are, their name field as R32 says; the planned
+  `org.solibre.file-chooser` replaces them later (Assumptions).
 
 ### Theme
 
@@ -448,8 +486,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 ### Build, docs and documents
 
 - **R36:** The edition image gains exactly the entries in
-  [Edition layout](#edition-layout), `org.solibre.documents` among them as
-  a shared library beside the toolkit's.
+  [Edition layout](#edition-layout).
 - **R37:** A no-change build runs no step of Spreadsheet or its icon;
   editing a toolkit source relinks only what links it.
 - **R38:** `make run` ends showing the desktop with a Spreadsheet tile, and
@@ -457,32 +494,29 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   a CSV opened from Files included.
 - **R39:** The README says how to open a CSV file from Files, enter a
   formula and save it, and its layout section names
-  `src/applications/org.solibre.spreadsheet/` and
-  `src/libraries/org.solibre.documents/`, with their `docs/`.
+  `src/applications/org.solibre.spreadsheet/` with its `docs/`.
 - **R40:** `src/applications/org.solibre.spreadsheet/docs/` holds
   `README.md`, `tutorial.md`, `how-to.md`, `reference.md` and
   `explanation.md` for its users, the reference giving the formula grammar,
   value rules and errors, and no Doxyfile, as an app has no public headers
   (as Text Editor's docs); the toolkit's and the display's pages cover
-  `Grid`, the `grid` node and `opens`; Files' pages say a `.csv` opens in
-  Spreadsheet and other files in Text Editor; Text Editor's pages, wherever
-  they describe the Save and Open windows, alerts or document state, say
-  they come from `org.solibre.documents`; `org.solibre.documents` has its
-  own `docs/` with the same five pages, for app authors; `docs/README.md`
-  links the new pages and this spec's folder.
+  `Grid`, the `grid` node and `opens`; the toolkit's pages also cover the
+  dialogs and the document layer for app authors, a how-to making a
+  document app with them included; Files' pages say a `.csv` opens in
+  Spreadsheet and other files in Text Editor; `docs/README.md` links the
+  new pages and this spec's folder.
 - **R41:** The toolkit's `Doxyfile` covers its new public headers by
-  toolkit-demo R76's rules, and `org.solibre.documents` has a `Doxyfile`
-  covering its public headers by the same rules.
+  toolkit-demo R76's rules.
 - **R42:** gui.md's other sections hold: no Wayland or X11 path, no
   exceptions, no new library in the core or the helpers, and the worker's
   allow-list gains no call.
-- **R43:** Text Editor behaves exactly as text-editor R18 to R29 say, over
-  `org.solibre.documents` (R48), with its `.csv` documents now opened by
-  Spreadsheet (R31); its reference cases draw as before but for
+- **R43:** Text Editor's code is unchanged by this task: it behaves
+  exactly as text-editor R18 to R29 say, with its `.csv` documents now
+  opened by Spreadsheet (R31); its reference cases draw as before but for
   `desktop scale 2`.
 - **R44:** Each earlier spec requirement or section this task changes gains
   a `Now: spreadsheet R<n>` line and a change log row: text-editor's R13,
-  R14, R18 (R48), Manifest and Reference cases (`desktop scale 2`), and its
+  R14, Manifest and Reference cases (`desktop scale 2`), and its
   Summary, Scope, R1 and Assumptions, with system-settings' R1 and R27,
   as "Terminal is task 10"; desktop's Manifest, Reference cases and Smoke
   test; system-settings' Edition layout (dock order) and Reference cases;
@@ -497,15 +531,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 
 ### Documents library
 
-- **R48:** The private library `org.solibre.documents`, in
-  `src/libraries/org.solibre.documents/` and the namespace
-  `solibre::documents`, its manifest `visibility="private"` with Text
-  Editor and Spreadsheet as its linkers (ADR 0016), holds the document
-  pieces both apps use, generic over the document's content: the Open and
-  Save windows over Files' folder list, the alerts, safe reading and
-  saving, and the document state (edited, titles, closing and quitting
-  asking to save). Text Editor keeps no copy of them. Each app still shows
-  these windows and alerts itself, through the toolkit.
+- **R48:** Removed: the private library `org.solibre.documents` is dropped
+  (user, 2026-12-15); the toolkit's dialogs and document layer (R51 to R53)
+  hold what it held, and Text Editor is unchanged (R43).
 
 ### Memory
 
@@ -541,10 +569,13 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 - **R45:** Native C++ tests cover the core (R2 to R12, R28 to R30) with
   every rule of [Value rules](#value-rules) and each error; the grid node
   (R13 to R17, R24, R34) against fake clocks; the toolkit's `Grid` (R33)
-  against a fake worker; the core's routing (R31); and Spreadsheet's
-  editing, undo, documents, menus, saves and alerts (R18 to R27, R32, R49)
-  and `org.solibre.documents` (R48), each against fakes of the toolkit and
-  the file system, failing allocations included.
+  against a fake worker; the core's routing (R31); the toolkit's dialogs
+  and document layer (R51 to R53) against its fake worker and fakes of
+  `DocumentFiles`, `FileChoosers` and a `Document`, and its system
+  `DocumentFiles` against a failing system; and Spreadsheet's editing,
+  undo, documents, menus, saves and alerts (R18 to R27, R32, R49), each
+  against fakes of the toolkit and the file system, failing allocations
+  included.
 - **R46:** The gate runs [Reference cases](#reference-cases) natively;
   `make update-references` rewrites them and the boxes files.
 - **R47:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
@@ -626,6 +657,13 @@ keys are R34's, an open edit's fields' keys R20's.
 | Class | Calls |
 | --- | --- |
 | `Grid` | constructed with the `Application`, 1 row by 1 column until `SetSize`; `SetSize(rows, columns)`, 1 to 1,000,000 and 1 to 1,024, `kOutOfRange` outside them, a smaller size dropping the cells past it and moving a selection past it to the last row or column; `SetCell(row, column, shown, kind)`, `kind` a `CellKind`: `kStart` or `kEnd` (aligned so) or `kNumber` (at the end, fitted by R15), `kTextInvalid` for a shown text that isn't valid UTF-8 or a `kNumber` one that isn't a finite number in Number syntax; `Select(row, column)`, ignored when a move, edit start or pending text change that the app hadn't yet had when it called came first, else dropping a pending edit; `Selected()`, the selected cell as the app last heard it: the cell of the latest grid event given to it, or of its own `Select` made since; each handler below is given first the `Cell` its event happened on, and an event for a cell outside the grid's size then is dropped, its serial still counting as had for `Select` and `OpenEdit`, a dropped commit's text lost; `OnSelected(handler)`, called for the worker's moves only, never for the app's own `Select`; `SetFormulaBar(field)`, the formula bar (R19, R20); `OnStartEdit(handler(in_bar))` for F2 or a press of count 2 starting an edit, or, `in_bar` true, a press on the formula bar starting one or during one pending; `OnPending(handler(text))`, the whole pending text after each change, typing's first one starting an edit; `OnDropped(handler())` for Escape dropping a pending edit, or the app's `Select` during one; `OpenEdit(row, column, field, text)`, opening the edit on that cell, the selected one, in `field`, the edit field or the formula bar, or in the formula bar whatever `field` says when the pending edit was pressed there: the field holds `text` followed by the pending text the worker holds then, the pending edit ending, caret after it, and takes the focus; ignored when the worker's selected cell then isn't that cell, or when a move, or a pending edit dropped, that the app hadn't yet had when it called came first; `OnOpened(handler(in_bar))` when one opens, `in_bar` true in the formula bar; `OnCommit(handler(GridCommit))` for an open edit committed, or a pending edit a move ends (R19, an unchanged one included), with `GridCommit {text, after_input}`, `after_input` true when the committed text is the cell's input then `text` (a pending edit started by F2, a press of count 2 or the formula bar), before its move's `OnSelected`; `OnCancel(handler())` for Escape cancelling one; `EndEdit()`, committing an open edit with no move, answered by `OnCommit`, doing nothing with none open; `OnClear(handler())` for BackSpace or Delete with no edit open or pending (R34); `OnRefused(handler(error))` (R33), given no cell; `SetEnabled`. `Select` or `OpenEdit` on a cell outside the grid, and `SetFormulaBar` and `OpenEdit` with a field outside the grid's window, give `kOutOfRange`; a second `Grid` placed in one window gives `kLimit` and isn't placed. Column headers are letters `A` to `Z` then `AA` onwards, row headers numbers from 1. Default look: columns 100 units, rows 24, row headers 48 wide; role `grid` |
+| `Dialog` | the abstract base of `PromptDialog` and `MessageDialog`: a short exchange with the user in an ordinary window of the app, 420 × 160, not resizable, owned by a `Window`, or by the app when none is given; the window titled as `Show` says, holding its text wrapping in `font.body`, then its buttons in a row aligned `end`, the last the default, which Enter presses; Escape, its close button and Super+W answer with its cancel button, and do nothing when it has none. An answer closes it, then calls its handler, always in a later turn than `Show`. It closes unanswered when its owner closes, or by `Close()`; `Raise()`. `Show`'s `owner` is a `Window *`, null for the app; `Show` gives `std::expected<std::reference_wrapper<PromptDialog>, Error>` (or `MessageDialog`), the application owning the dialog, as a window: a reference to one is not used after it closes. Its errors: `kNotConnected` before `Connect`, `kOutOfRange` for the button rules, or the error `CreateWindow` gives when the display refuses the window; with an error nothing is shown and no handler is ever called |
+| `PromptDialog` | asks and waits for an answer: `PromptDialog::Show(application, owner, title, text, buttons, cancel)`, 1 to 3 buttons, each 1 to 64 bytes of display text, `cancel` the index of the cancel button or none, `kOutOfRange` otherwise; `OnAnswered(handler(index))` |
+| `MessageDialog` | tells something: `MessageDialog::Show(application, owner, title, text, button)`, `button` its one button, 1 to 64 bytes of display text, `kOutOfRange` otherwise, `OK` by default, which is also its cancel button; `OnDismissed(handler())` |
+| `Document` | the app's subclass, one per open document, which the `DocumentController` makes by the app's factory and owns: `Read(FileBytes)`, staging the content or giving a `Refusal`, `kNotText`, `kTooBig` or `kNoMemory`; `Show(title)`, making its window and giving it as `std::expected<std::reference_wrapper<Window>, Error>`, the error the display's refusal; the controller then titles, raises and closes that window and takes its close button and focus; `Write()`, the content as `TextChunks`; `Settle(done)`, ending any edit open in the window, `done(true)` to go on or `done(false)` to drop the action, called once, from the event loop, never inside the call (R27); `CanUndo()`, `CanRedo()`, `Undo()`, `Redo()`, false and nothing by default. It tells the controller `SetEdited(bool)`, `UndoChanged()`, and `Refused()` when its window's content is refused, which shows No memory and closes the window |
+| `DocumentController` | `DocumentController(application, files, choosers, make, options)`: `files` a `DocumentFiles`, `choosers` a `FileChoosers`, `make` the factory of the app's `Document`, `options` the alerts' title, Not text's and Too big's texts, the Save window's name for an untitled document, the extension a saved name with no `.` gains (none by default), and whether to add the `Edit` menu; `Start()` hears `open`, `reopen` and `quit`, adds the `File` menu, and the `Edit` menu if asked, before any menu of the app's, and starts as text-editor R19 says, false when the first window can't be made. Undo and Redo act on, and are enabled as `CanUndo()` and `CanRedo()` say of, the document whose window last had keyboard focus |
+| `DocumentFiles` | the port that reads and writes documents' files: `Read(path)` as text-editor R22 reads, giving `FileBytes` (the bytes and the file's identity) or a `ReadFailure`: `kNotAFile` (Not a file), `kNoMemory` (No memory) or an `errno` (Open failed with its `strerror`); `Save(path, chunks, replace)` as R24 and R25 write; `Exists(folder, name)`. `SystemDocumentFiles(most_bytes)` gives the system's, a file over `most_bytes` read as the `ReadFailure` `kNoMemory`; `IsText(bytes)`, whether bytes are valid UTF-8 holding no NUL |
+| `FileChoosers` | the port an app gives for the Save and Open windows: `Make(answers)` gives a `FileChooser`, which `ShowSave(name, folder, path)` or `ShowOpen(folder, path)` shows, false when the display refuses, beginning as text-editor's Save and Open windows say; `Raise()`; `Close()`. It answers a save (the folder and name), an open (the path) or an escape; after `Close()`, it answers its close in the next turn |
 
 ### Document window
 
@@ -643,11 +681,12 @@ The grid has the focus when the window is shown (R34).
 ### Menus
 
 `File` as text-editor's File menu; `Edit`: `Undo` (Super+Z), `Redo`
-(Super+Shift+Z) (R23).
+(Super+Shift+Z) (R23); both the document layer's (R52).
 
 ### Alerts
 
-As text-editor's Alerts, titled `Spreadsheet`, with Not text's text
+As text-editor's Alerts, as the toolkit's dialogs (R51), titled
+`Spreadsheet`, with Not text's text
 `“<name>” can't be opened because it isn't UTF-8 text.`, and:
 
 | Alert | Text | Buttons |
@@ -701,10 +740,6 @@ applications/spreadsheet.app/manifest.kdl             file 0644
 applications/spreadsheet.app/icons/                   dir 0755
 applications/spreadsheet.app/icons/spreadsheet-1x.pam file 0644
 applications/spreadsheet.app/icons/spreadsheet-2x.pam file 0644
-libraries/org.solibre.documents/                      dir 0755
-libraries/org.solibre.documents/0/                    dir 0755
-libraries/org.solibre.documents/0/libsolibre-documents.so.0 file 0755
-libraries/org.solibre.documents/0/manifest.kdl        file 0644
 ```
 
 The icon is an original SVG holding no text, rasterized as desktop R43
@@ -803,9 +838,30 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   it as pending text and open fields keep taking typing (R19, R24), per
   gui.md's GUI-first goal. Not chosen: typing on the grid waiting for the
   app, recorded in gui.md as an exception.
-- Unattended decision: `org.solibre.documents` is a private library
-  installed as a shared object (R36, Edition layout). Not chosen: internal
-  code under `src/internal/`, compiled into both apps, with no manifest.
+- User decision (2026-12-15): any widget or UI behavior more than one app
+  could use goes in the toolkit, following macOS, Windows, Qt and
+  SerenityOS when unsure (ADR 0020); so the toolkit gains the dialogs, as
+  the shared-file-parts brief names them, and a document layer modeled on
+  AppKit's (ADR 0021), and no private library is made (R48). Not chosen:
+  the earlier unattended decision of a private library
+  `org.solibre.documents` shared by Text Editor and Spreadsheet.
+- User decision (2026-12-15): Text Editor is not changed by this task;
+  the shared-file-parts runs' adoption step moves it onto the toolkit's
+  dialogs and document layer, and no other run changes its file dialog
+  meanwhile. Until then the toolkit and Text Editor each hold a document
+  flow, an accepted temporary state.
+- User decision (2026-12-15): Spreadsheet's Save and Open windows compile
+  Files' `browse/` into Spreadsheet, as Text Editor's do (R53), an accepted
+  temporary state until the adoption step gives every app
+  `org.solibre.file-chooser`'s ready-made choosers through `FileChoosers`.
+- A dialog's owner ties only its lifetime: it stacks as an ordinary
+  window, as Text Editor's alerts do; keeping a window above its owner is
+  the display work of the shared-file-parts runs' `PanelWindow`.
+- Unattended decision (design): the toolkit gains no undo stack yet; its
+  `Edit` menu acts through `Document`'s undo calls, and Spreadsheet keeps
+  its own undo steps (R23, ADR 0021). Not chosen: a toolkit `UndoStack`
+  under Spreadsheet's steps, which would allocate outside the sheet's
+  memory port (ADR 0019) and can't give R27's edited.
 - Unattended decision: a commit Spreadsheet can't hold leaves the sheet
   as it was and its cell's shown text set again; Spreadsheet first
   handles every event already sent, and reopens the edit only when no
@@ -935,3 +991,12 @@ None.
 | 2026-12-14 | R3, R20 | A commit of the same text to a formula past the range cells checks the limit again, evaluating it if it now fits, with no undo step; acceptance line. Unattended decision: re-check. Not chosen: keeping `#ERROR!` until the text changes | bug-reviewer 2, spec-reviewer 3 (spike-2): F2, Enter couldn't retry a formula once room was free |
 | 2026-12-14 | R49, Toolkit API | `OpenEdit` names its cell and is ignored when the worker's selection isn't that cell; an ignored `OpenEdit` loses the commit's text, never putting it in another cell | bug-reviewer 1 (spike-2): R49's reopen could open on the cell the user had moved to, after an ignored `Select` |
 | 2026-12-14 | Toolkit API | A grid event dropped for a cell outside the grid's size still counts as had; a dropped commit's text is lost | bug-reviewer 5 (spike-2) |
+| 2026-12-15 | Summary, Scope, Definitions, R48, R36, R39, R40, R41, R45, Edition layout, Assumptions | The private library `org.solibre.documents` is dropped: no bundle, no edition entries, no docs or `Doxyfile` of its own; the toolkit's pages and `Doxyfile` cover the dialogs and the document layer | user decision (2026-12-15): reusable UI goes in the toolkit; no private library unless truly justified |
+| 2026-12-15 | R43, R44, Scope, Assumptions | Text Editor's code is unchanged: R43 says so, and R44 drops text-editor R18's `Now:` line | user decision (2026-12-15): a later run moves Text Editor, and no run changes its file dialog meanwhile |
+| 2026-12-15 | R51, Toolkit API, Alerts, Definitions | The toolkit gains `Dialog`, `PromptDialog` and `MessageDialog`, as the shared-file-parts brief names them; Spreadsheet's alerts are these, looking and answering as before | user decision (2026-12-15) |
+| 2026-12-15 | R52, R23, R26, R27, Menus, Toolkit API, Assumptions | The toolkit gains a document layer modeled on AppKit's (`Document`, `DocumentController`, `DocumentFiles`), holding the document flow, the `File` and `Edit` menus and safe reading and saving; Spreadsheet's documents and Edit menu go through it, their behavior unchanged; no toolkit undo stack yet | user decision (2026-12-15); ADR 0021 |
+| 2026-12-15 | R53, R25, Toolkit API, Assumptions | The document layer shows Save and Open windows through `FileChoosers`, a port the app gives; Spreadsheet's compile Files' `browse/` as Text Editor's do, until `org.solibre.file-chooser` | user decision (2026-12-15): the toolkit can't depend on Files |
+| 2026-12-15 | R1, R50 | A later documents-only commit rewords gui.md's row 9 and gives the Layers table's Toolkit row the toolkit's wider job | R1's row 9 named the dropped library's pieces; ADR 0020 |
+| 2026-12-15 | Toolkit API (`Dialog`, `MessageDialog`) | `Show` gives `std::expected<std::reference_wrapper<…>, Error>`, `owner` a `Window *` (null for the app); `kNotConnected`, `kOutOfRange` or the display's refusal show nothing and call no handler; answers come in a later turn than `Show`; Enter, not Return, presses the default; `MessageDialog`'s button is 1 to 64 bytes | spec-reviewer 1, 2, 3, project-docs-reviewer 1 (spec-11), architecture-reviewer 2 (design-7) |
+| 2026-12-15 | Toolkit API (`Document`, `DocumentFiles`, `FileChoosers`) | `ReadFailure`'s kinds named; `Document::Show` gives its `Window`; a chooser's close comes in the turn after `Close()`, its other answers when they happen | spec-reviewer 4, 5 (spec-11) |
+| 2026-12-15 | Toolkit API (`DocumentController`) | `FocusedDocument()` is not public: no app calls it | architecture-reviewer 3 (design-7): add to a public interface only for a real caller |

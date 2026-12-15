@@ -639,7 +639,7 @@ rule_allowed() {
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
           */org.solibre.files/browse/sys/* | */org.solibre.files/sys/* | \
-          */org.solibre.text-editor/sys/* | */org.solibre.documents/sys/*)
+          */org.solibre.text-editor/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         *) printf 'include[[:space:]]+<solibre/' ;;
@@ -655,18 +655,9 @@ rule_allowed() {
       esac
       printf ')'
       ;;
-    # The documents library's public headers also name their own and Files'
-    # ports header, the one header outside the library a public one names.
     toolkit-public-include)
       printf '^[^:]*:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+'
-      printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>'
-      case "$2" in
-        */org.solibre.documents/include/*)
-          printf '|<solibre/documents/[^>]*>|"browse/core/files_ports\\.h"'
-          ;;
-        *) ;;
-      esac
-      printf ')'
+      printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>)'
       ;;
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
@@ -953,8 +944,9 @@ rule_allowed() {
 # layer: core/ names the scene rules, the app interface and the two plain
 # public headers, api/ names core/ and the public headers, and sys/ adds to
 # core's list core/, three shared headers, the kit's descriptor owner (which
-# the shared transport's own types are made of) and the paths header. A file in
-# no layer may make none.
+# the shared transport's own types are made of), the paths header and
+# <solibre/toolkit/document_files.h>, the port SysDocumentFiles implements. A
+# file in no layer may make none.
 toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"|<solibre/toolkit/(error|types)\.h>'
   case "$1" in
@@ -965,29 +957,28 @@ toolkit_allowed() {
     */sys/*)
       printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
       printf '|"shared/(transport|sealed|runtime_layout)\.h"'
-      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>)'
+      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>'
+      printf '|<solibre/toolkit/document_files\.h>)'
       ;;
     *) ;;
   esac
 }
 
 # Prints the regex of the includes a file of an app (the demo, the desktop,
-# Files, Text Editor or Spreadsheet) or of the documents library may make, by
-# where it is. A test names anything its bundle may, and app_denied takes out main.cc. A source file in core/ names
-# standard headers; one in sys/ also system headers, <solibre/paths.h>, core/
-# and Files' browse/sys/folders.h (Files' own core and Text Editor's core also
-# Files' browse core entry headers, which are pure, and Files' sys/ also in
-# windows_config.cc alone browse/sys/config_driver.h); main.cc the public API,
-# core/, sys/, the browse entry headers and the browse/sys entry headers;
-# Files' browse/ folder list the public API and its own core/; any other the
-# public API, core/ and the browse entry headers. A quoted name with no
-# folder is the bundle's own.
-# System Settings has no core/ or sys/ (system-settings R16): its files name
-# standard headers, their own files and the public API, and its tests name
-# anything but core/, sys/ and main.cc, app_denied taking those out.
-# Spreadsheet and the documents library have their own lists
-# (spreadsheet_allowed, documents_allowed); Text Editor's core and main.cc also
-# name the documents library's headers (document_files.h alone in core).
+# Files, Text Editor or Spreadsheet) may make, by where it is. A test names
+# anything its bundle may, and app_denied takes out main.cc. A source file in
+# core/ names standard headers; one in sys/ also system headers,
+# <solibre/paths.h>, core/ and Files' browse/sys/folders.h (Files' own core and
+# Text Editor's core also Files' browse core entry headers, which are pure, and
+# Files' sys/ also in windows_config.cc alone browse/sys/config_driver.h);
+# main.cc the public API, core/, sys/, the browse entry headers and the
+# browse/sys entry headers; Files' browse/ folder list the public API and its
+# own core/; any other the public API, core/ and the browse entry headers. A
+# quoted name with no folder is the bundle's own. System Settings has no core/
+# or sys/ (system-settings R16): its files name standard headers, their own
+# files and the public API, and its tests name anything but core/, sys/ and
+# main.cc, app_denied taking those out. Spreadsheet has its own list
+# (spreadsheet_allowed).
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local browse='"browse/(core/(browser|list_keys|listing|files_ports|places)'
@@ -995,8 +986,6 @@ app_allowed() {
   local folders='"browse/sys/folders\.h"'
   local browse_sys='"browse/sys/(folders|pins_config)\.h"'
   local browse_core='"browse/core/(browser|list_keys|listing|files_ports|places)\.h"'
-  local documents='<solibre/documents/[^>]*>'
-  local editor_documents='<solibre/documents/document_files\.h>'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1007,11 +996,9 @@ app_allowed() {
       esac
       ;;
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
-    */org.solibre.documents/*) documents_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.text-editor/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" \
-        "${browse_core}" "${editor_documents}"
+      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
       ;;
     */org.solibre.files/core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
@@ -1041,10 +1028,6 @@ app_allowed() {
         "${std}" "${own}"
       printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
-    */org.solibre.text-editor/main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${documents}" "${browse}" "${browse_sys}"
-      ;;
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s)' \
         "${std}" "${own}" "${toolkit}" "${browse}" "${browse_sys}"
@@ -1052,10 +1035,6 @@ app_allowed() {
     */browse/*)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
         "${std}" "${own}" "${toolkit}"
-      ;;
-    */org.solibre.text-editor/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*"|%s)' \
-        "${std}" "${own}" "${toolkit}" "${documents}" "${browse}"
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s)' \
@@ -1066,65 +1045,42 @@ app_allowed() {
 
 # Prints the regex of the includes of a file of Spreadsheet (design, Boundary
 # rules): its core names standard headers and its own; its views and main.cc
-# also the toolkit's and the documents library's public headers; its tests
-# also Files' ports header. Its sources have no sys/. Only tests/grid-loop/
-# also names the worker's core/grid_editor.h and scene/grid_geometry.h.
+# also the toolkit's public headers and core/; only file_chooser also Files'
+# browse/ entry headers, and main.cc those and browse/sys/folders.h; its tests
+# also Files' ports header and the shared test helpers. Its sources have no
+# sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
+# scene/grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local documents='<solibre/documents/[^>]*>' core='"core/[^"/]*"'
+  local core='"core/[^"/]*"'
+  local browse='"browse/(core/(browser|list_keys|listing|files_ports|places)'
+  browse+='|folder_view|path_bar)\.h"'
+  local folders='"browse/sys/folders\.h"'
   local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/expect\.h)"'
   case "$1" in
     */tests/grid-loop/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${documents}" "${core}" "${ports}" "${harness}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${ports}" "${harness}"
       printf '|"scene/grid_geometry\\.h")'
       ;;
     */tests/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${documents}" "${core}" "${ports}" "${harness}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${ports}" "${harness}"
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
-    *)
+    */file_chooser.*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${documents}" "${core}"
+        "${toolkit}" "${core}" "${browse}"
       ;;
-  esac
-}
-
-# Prints the regex of the includes of a file of the documents library:
-# its core names standard headers and its own; its sys/ also system headers
-# and <solibre/paths.h>; its views and public headers also the toolkit's
-# headers, its own public ones and Files' browse/ entry headers; its
-# ports-from-outside test, in tests/outside/, only its public headers,
-# Files' ports header and standard names; its other tests anything of the
-# library's own.
-documents_allowed() {
-  local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local documents='<solibre/documents/[^>]*>' core='"(core|sys)/[^"/]*"'
-  local browse='"browse/(core/(browser|list_keys|listing|files_ports|places)'
-  browse+='|folder_view|path_bar)\.h"'
-  local folders='"browse/sys/folders\.h"'
-  local ports='"browse/core/files_ports\.h"'
-  case "$1" in
-    */tests/outside/*)
-      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${documents}" "${ports}"
-      ;;
-    */tests/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${documents}" "${core}" "${browse}" "${ports}"
-      ;;
-    */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
-    */sys/*)
-      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
-        "${std}" "${own}"
-      printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
+    */main.cc)
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${browse}" "${folders}"
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*"|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${documents}" "${browse}" "${folders}" \
-        "${ports}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${toolkit}" \
+        "${core}"
       ;;
   esac
 }

@@ -2,10 +2,10 @@
 #
 # The layout checks of source-layout (its design, Bundle checks), each a rule
 # of the gate: bundle kinds (R2, R31, R32), tests not in the image (R33) and
-# library visibility (R26 to R29), the links of the apps and the desktop, and
-# the links of the documents library (spreadsheet design, Boundary rules,
-# Links). They read the kind map, the Makefile through its reader, the folders
-# under src/ and the manifests, and run no Docker.
+# library visibility (R26 to R29), and the links of the apps, the desktop and
+# the display (spreadsheet design, Boundary rules, Links). They read the kind
+# map, the Makefile through its reader, the folders under src/ and the
+# manifests, and run no Docker.
 #
 # Usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links
 #
@@ -23,8 +23,6 @@ source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
 source "${BASH_SOURCE[0]%/*}/lib/make-reader.bash"
 
 readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links'
-readonly DOCUMENTS_MAP=src/libraries/org.solibre.documents/documents.map
-readonly DOCUMENTS_EXPORTS='extern "C++" { solibre::documents::*; };'
 readonly KINDS=' applications services commands libraries fonts internal '
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly LIBRARY_NODE='^library( [a-z]+="[^"]*")*$'
@@ -312,7 +310,7 @@ app_link_problems() {
     [[ "${library}" == org.solibre.documents &&
       "${owner}" == org.solibre.@(text-editor|spreadsheet) ]] && continue
     printf '%s links %s, which an app or the desktop may not\n' \
-        "${owner}" "${library}"
+      "${owner}" "${library}"
   done <<<"${LINKS}"
 }
 
@@ -329,14 +327,10 @@ check_app_links() {
 
 # Prints the libraries a bundle may link, one a line, or nothing when the
 # bundle has no list of its own. Spreadsheet and Text Editor link the C++
-# runtime, the toolkit and the documents library; the documents library the
-# first two.
+# runtime and the toolkit.
 allowed_links() {
   case "$1" in
     org.solibre.spreadsheet | org.solibre.text-editor)
-      printf '%s\n' org.llvm.libcxx org.solibre.toolkit org.solibre.documents
-      ;;
-    org.solibre.documents)
       printf '%s\n' org.llvm.libcxx org.solibre.toolkit
       ;;
     *) ;;
@@ -344,8 +338,8 @@ allowed_links() {
 }
 
 # Prints each link of a bundle with a list of its own to a library outside
-# it, and each link of the display's programs to the toolkit or the documents
-# library, which they gain none of.
+# it, and each link of the display's programs to the toolkit, which they gain
+# none of.
 links_problems() {
   local owner library allowed
   local -A reported=()
@@ -356,35 +350,17 @@ links_problems() {
     if [[ -n "${allowed}" ]] && ! grep -qxF "${library}" <<<"${allowed}"; then
       printf '%s links %s, which its NEEDED list lacks\n' "${owner}" "${library}"
     elif [[ "${owner}" == org.solibre.display &&
-      "${library}" == org.solibre.@(toolkit|documents) ]]; then
+      "${library}" == org.solibre.toolkit ]]; then
       printf '%s links %s, which display programs never link\n' \
         "${owner}" "${library}"
     fi
   done <<<"${LINKS}"
 }
 
-# Prints a problem when the documents library's export list, once its
-# comments are out, exports anything but solibre::documents. A library with
-# no list yet is not checked.
-export_problems() {
-  local text global
-  [[ -f "${DOCUMENTS_MAP}" ]] || return 0
-  text="$(tr '\n' ' ' <"${DOCUMENTS_MAP}" \
-    | sed -E 's#/\*([^*]|\*+[^*/])*\*+/##g; s/[[:space:]]+/ /g')"
-  global="${text#*global: }"
-  global="${global%% local:*}"
-  global="${global% }"
-  [[ "${text}" == *"global: "* && "${global}" == "${DOCUMENTS_EXPORTS}" ]] \
-    || printf '%s exports more than solibre::documents\n' "${DOCUMENTS_MAP}"
-}
-
-# Links: each bundle's NEEDED list and the documents library's exports.
+# Links: each bundle's NEEDED list.
 check_links() {
   local problems
-  problems="$({
-    links_problems
-    export_problems
-  } | sort -u)"
+  problems="$(links_problems | sort -u)"
   [[ -z "${problems}" ]] || {
     printf '%s\n' "${problems}"
     return 1

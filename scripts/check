@@ -37,7 +37,6 @@
 # No guide: docker/instance/capabilities docker/instance/step-log
 # No guide: *.bats *.kdl *.md *.txt *.asc src/commands/net.landley.toybox/config
 # No guide: libudev.map src/libraries/org.solibre.toolkit/toolkit.map *.quirks
-# No guide: src/libraries/org.solibre.documents/documents.map
 # No guide: .clang-tidy .clang-format
 # No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm src/*/*/tests/*fuzz/corpus/*
@@ -123,12 +122,10 @@ bundle_dir DEMO_DIR org.solibre.demo
 bundle_dir DESKTOP_DIR org.solibre.desktop
 bundle_dir FILES_DIR org.solibre.files
 bundle_dir TEXT_EDITOR_DIR org.solibre.text-editor
-# Spreadsheet's bundle and the documents library's, whose rules are written
-# before their folders: the kind map gains each in the batch that creates it
-# (spreadsheet design, Boundary rules), and the library's becomes a bundle_dir
-# line then.
+# Spreadsheet's bundle, whose rules are written before its folder: the kind
+# map gains it in the batch that creates it (spreadsheet design, Boundary
+# rules).
 bundle_dir SPREADSHEET_DIR org.solibre.spreadsheet
-readonly DOCUMENTS_DIR=src/libraries/org.solibre.documents
 # System Settings' bundle, which has no core/ or sys/ (system-settings R16).
 bundle_dir SYSTEM_SETTINGS_DIR org.solibre.system-settings
 # The audit's measurement of a text area, over the worker's core and the
@@ -1432,7 +1429,7 @@ main() {
   local display_config_files
   local files_config_files
   local demo_files desktop_files files_app_files text_editor_files
-  local system_settings_files spreadsheet_files documents_files
+  local system_settings_files spreadsheet_files
   local lint_files cleanup_files
   mapfile -t all_files < <(files)
   mapfile -t docs_files < <(api_docs_files)
@@ -1545,8 +1542,7 @@ main() {
     source_files 'src/*' ":(exclude)${WORKER_DIR}/sys/unicode.cc"
     files 'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*'
   )
-  mapfile -t toolkit_public_files < <(source_files "${TOOLKIT_DIR}/include/*" \
-    "${DOCUMENTS_DIR}/include/*")
+  mapfile -t toolkit_public_files < <(source_files "${TOOLKIT_DIR}/include/*")
   mapfile -t toolkit_layer_files < <(source_files "${TOOLKIT_DIR}/core/*" \
     "${TOOLKIT_DIR}/api/*" "${TOOLKIT_DIR}/sys/*")
   mapfile -t toolkit_files < <(source_files "${TOOLKIT_DIR}/*")
@@ -1564,11 +1560,9 @@ main() {
       "${TEXT_EDITOR_DIR}/tests/*.cc" "${TEXT_EDITOR_DIR}/tests/*.h"
   )
   mapfile -t spreadsheet_files < <(source_files "${SPREADSHEET_DIR}/*")
-  mapfile -t documents_files < <(source_files "${DOCUMENTS_DIR}/*")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
     "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
-    "${system_settings_files[@]}" "${spreadsheet_files[@]}"
-    "${documents_files[@]}")
+    "${system_settings_files[@]}" "${spreadsheet_files[@]}")
   # The apps' sources and the tests of them (the sources of the tests only).
   mapfile -t app_files < <(files "${DEMO_DIR}/tests/*.cc" \
     "${DEMO_DIR}/tests/*.h" "${DESKTOP_DIR}/tests/*.cc" \
@@ -1576,11 +1570,10 @@ main() {
     "${FILES_DIR}/tests/*.h" "${TEXT_EDITOR_DIR}/tests/*.cc" \
     "${TEXT_EDITOR_DIR}/tests/*.h" "${SYSTEM_SETTINGS_DIR}/tests/*.cc" \
     "${SYSTEM_SETTINGS_DIR}/tests/*.h" "${SPREADSHEET_DIR}/tests/*.cc" \
-    "${SPREADSHEET_DIR}/tests/*.h" "${DOCUMENTS_DIR}/tests/*.cc" \
-    "${DOCUMENTS_DIR}/tests/*.h")
+    "${SPREADSHEET_DIR}/tests/*.h")
   app_files+=("${demo_files[@]}" "${desktop_files[@]}" "${files_app_files[@]}"
     "${text_editor_files[@]}" "${system_settings_files[@]}"
-    "${spreadsheet_files[@]}" "${documents_files[@]}")
+    "${spreadsheet_files[@]}")
   mapfile -t udev_edge_files < <(source_files "${UDEV_DIR}/sys/*")
   mapfile -t udev_device_files < <(source_files "${UDEV_DIR}/device/*")
   mapfile -t udev_upper_files < <(source_files "${UDEV_DIR}/device/*" \
@@ -1740,8 +1733,7 @@ main() {
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
     "${files_app_files[@]}" "${text_editor_files[@]}"
-    "${system_settings_files[@]}" "${spreadsheet_files[@]}"
-    "${documents_files[@]}")
+    "${system_settings_files[@]}" "${spreadsheet_files[@]}")
   host_check 'each program names only its own interfaces' \
     scripts/check-lines.sh program-protocol "${protocol_files[@]}"
   host_check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \

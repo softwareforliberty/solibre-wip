@@ -1,4 +1,4 @@
-Rule: Text Editor links only the C++ runtime, the toolkit and the documents library
+Rule: Text Editor links only the C++ runtime and the toolkit
 Fails with: ==> bundle links failed (
 Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile

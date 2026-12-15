@@ -102,6 +102,22 @@ flips at once on a click, telling the app, as it does a field's edits;
 what a flip does waits for the app. The toolkit's `Switch`.
 _Avoid:_ toggle, checkbox
 
+**Dialog:**
+A short exchange with the user in a small window an app's window, or the
+app, owns: a text and a row of answer buttons, the last the default, which
+Return presses, Escape answering with the cancel button when there is one.
+Either a prompt dialog or a message dialog; the toolkit's `Dialog`. An app's
+alerts, such as Text Editor's Save changes, are dialogs.
+_Avoid:_ popup, modal, sheet (a Sheet is a Spreadsheet document's cells)
+
+**Prompt dialog:**
+A dialog that asks something and waits for the answer, such as Save /
+Don't Save / Cancel; the toolkit's `PromptDialog`.
+
+**Message dialog:**
+A dialog that tells something, with one button to dismiss it, such as an
+open's failure; the toolkit's `MessageDialog`.
+
 **System Settings:**
 The app `org.solibre.system-settings`, the one place the system's own
 settings are changed, such as the variant; not an app's own `Settings…`
