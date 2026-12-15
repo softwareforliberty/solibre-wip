@@ -19,6 +19,8 @@
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "grid_editor.h"
+#include "grid_view.h"
 #include "layout.h"
 #include "motion.h"
 #include "protocol/app.h"
@@ -39,6 +41,19 @@ struct AreaLineShown {
 
   friend bool operator==(const AreaLineShown &,
                          const AreaLineShown &) = default;
+};
+
+/// One part of a grid as it is drawn: a filled rectangle, or a text laid out
+/// from `origin` in `colour`, each cut to `clip` (R14).
+struct GridPart {
+  PixelRect rect;
+  Colour fill;
+  std::shared_ptr<const TextLayout> text;
+  PointF origin;
+  Colour colour;
+  PixelRect clip;
+
+  friend bool operator==(const GridPart &, const GridPart &) = default;
 };
 
 /// One node as it is shown. Every length is a plain value, and the text is a
@@ -105,6 +120,17 @@ struct ResolvedNode {
   Colour track_colour{0, 0, 0, 0};
   Colour thumb_colour{0, 0, 0, 0};
   double thumb_radius = 0;
+  /// A grid's drawn parts, back to front, and its horizontal scroll bar (the
+  /// vertical one is `band` and `thumb`, with the same colours).
+  std::vector<GridPart> grid_parts;
+  PixelRect band_x;
+  PixelRect thumb_x;
+  /// The field that holds an open grid edit, whose keys are the grid's (R20),
+  /// the grid's `bar` field, and the edit field of a grid while no edit is
+  /// open in it, which takes no press and no traversal focus (R21).
+  bool grid_edit = false;
+  bool grid_bar = false;
+  bool hidden = false;
   /// A switch's knob in device pixels cut to the clip, its colour, and its
   /// radius (system-settings R11); the track is the node's fill and radius.
   PixelRect knob;
@@ -207,6 +233,23 @@ struct AreaView {
 /// text.
 using AreasOf = std::function<std::optional<AreaView>(NodeId, double, double)>;
 
+/// What a grid shows, for the frame: the parts in the grid's units from its
+/// top left, as scrolled, the nodes of its fields, which of them holds an open
+/// edit, and where the open edit field is (R21).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that one resolve reads.
+struct GridPlace {
+  GridShown shown;
+  std::optional<NodeId> edit_field;
+  std::optional<NodeId> bar;
+  std::optional<GridField> open;
+  EditFieldPlace edit;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a grid node shows; nothing for a node that is no grid.
+using GridsOf = std::function<std::optional<GridPlace>(NodeId)>;
+
 /// What a frame is resolved from.
 struct FrameInputs {
   const Tree *tree = nullptr;
@@ -231,6 +274,8 @@ struct FrameInputs {
   const ScrollsOf *scrolls = nullptr;
   /// What each text area shows; none shows any text when this is not given.
   const AreasOf *areas = nullptr;
+  /// What each grid shows; none shows anything when this is not given.
+  const GridsOf *grids = nullptr;
 };
 
 /// Resolves the frame into `frame`, which keeps its storage from the frame

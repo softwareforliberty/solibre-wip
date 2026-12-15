@@ -123,6 +123,42 @@ bool SameArea(const app::FromWorker &kept, const Answer &message) {
                                          app::AreaRefusal::kStale});
 }
 
+// Whether `kept` is an answer for the grid of `message`, a set or a refusal.
+template <typename Answer>
+bool SameGrid(const app::FromWorker &kept, const Answer &message) {
+  return SameNode(kept, app::CellsSet{message.window, message.node}) ||
+         SameNode(kept, app::CellsRefused{message.window, message.node});
+}
+
+// Whether a grid event moves the selection or is a pending text, of which the
+// one just before it for the same grid is replaced (R34).
+bool Coalesces(const app::GridEvent &event) {
+  return event.kind == app::GridEventKind::kSelected ||
+         event.kind == app::GridEventKind::kPending;
+}
+
+// Whether the message answers a text area's set or a grid's cell sets.
+bool IsAnswer(const app::FromWorker &message) {
+  return HoldsAny<app::AreaSet, app::AreaRefused, app::CellsSet,
+                  app::CellsRefused>(message);
+}
+
+// Whether `kept` is the answer `message` replaces: for the same area or grid.
+bool SameAnswer(const app::FromWorker &kept, const app::FromWorker &message) {
+  return std::visit(
+      [&](const auto &answer) {
+        if constexpr (requires { answer.node; }) {
+          using Answer = std::remove_cvref_t<decltype(answer)>;
+          constexpr bool kGrid = std::is_same_v<Answer, app::CellsSet> ||
+                                 std::is_same_v<Answer, app::CellsRefused>;
+          return kGrid ? SameGrid(kept, answer) : SameArea(kept, answer);
+        } else {
+          return false;
+        }
+      },
+      message);
+}
+
 // The text of a rope.
 std::string TextOf(const scene::TextRope &rope) {
   std::string text;
@@ -150,7 +186,8 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 bool AppOutbox::Keeps(const app::FromWorker &message) {
   return HoldsAny<app::Edited, app::Flipped, app::FieldFocus, app::Variant,
                   app::RowsWanted, app::Resized, app::AreaSet, app::AreaRefused,
-                  app::FoundApp, app::AppState, app::Dismiss>(message) ||
+                  app::FoundApp, app::AppState, app::Dismiss, app::CellsSet,
+                  app::CellsRefused, app::GridEvent>(message) ||
          InFocusedSet(message);
 }
 
@@ -160,11 +197,8 @@ bool AppOutbox::Same(const app::FromWorker &kept,
           kept, message)) {
     return true;
   }
-  if (const auto *set = std::get_if<app::AreaSet>(&message)) {
-    return SameArea(kept, *set);
-  }
-  if (const auto *refused = std::get_if<app::AreaRefused>(&message)) {
-    return SameArea(kept, *refused);
+  if (IsAnswer(message)) {
+    return SameAnswer(kept, message);
   }
   if (const auto *found = std::get_if<app::FoundApp>(&message)) {
     return SameKey(kept, *found, [](const auto &one) { return one.app; });
@@ -210,7 +244,42 @@ void AppOutbox::JoinEdits() {
   }
 }
 
+bool AppOutbox::CoalescesInto(const app::GridEvent &event) const {
+  if (queue_.empty() || !Coalesces(event)) {
+    return false;
+  }
+  const Entry &last = queue_.back();
+  if (last.kind != Entry::Kind::kMessage || !last.message.has_value()) {
+    return false;
+  }
+  const auto *before = std::get_if<app::GridEvent>(&*last.message);
+  return before != nullptr && before->window == event.window &&
+         before->node == event.node && before->kind == event.kind;
+}
+
+std::size_t AppOutbox::KeptGridEvents() const {
+  return static_cast<std::size_t>(
+      std::ranges::count_if(queue_, [](const Entry &entry) {
+        return entry.kind == Entry::Kind::kMessage &&
+               std::holds_alternative<app::GridEvent>(*entry.message);
+      }));
+}
+
+bool AppOutbox::GridRoom(std::size_t events) const {
+  return events <= GridRoomLeft();
+}
+
+std::size_t AppOutbox::GridRoomLeft() const {
+  return scene::kMaxKeptGridEvents -
+         std::min(KeptGridEvents(), scene::kMaxKeptGridEvents);
+}
+
 void AppOutbox::Keep(const app::FromWorker &message) {
+  if (const auto *event = std::get_if<app::GridEvent>(&message);
+      event != nullptr && CoalescesInto(*event)) {
+    queue_.back().message = CopyOf(message);
+    return;
+  }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
   const std::size_t replaced = std::erase_if(queue_, [&](const Entry &older) {

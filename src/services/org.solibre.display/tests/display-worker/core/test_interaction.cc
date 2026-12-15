@@ -22,6 +22,7 @@
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/frame.h"
+#include "core/grid_editor.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -2219,6 +2220,273 @@ void TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease() {
   }
 }
 
+// ---- A grid (spreadsheet R20, R21, R34) ----------------------------------
+
+using solibre::display::GridInput;
+using solibre::display::GridKey;
+
+ResolvedNode GridNode(std::uint32_t id,
+                      solibre::display::protocol::app::NodeKind kind,
+                      PixelRect box) {
+  ResolvedNode node;
+  node.id = id;
+  node.kind = kind;
+  node.device = box;
+  node.visible = box;
+  node.clip = box;
+  node.enabled = true;
+  return node;
+}
+
+// The window 0, a grid 2 at (10, 10) of 100 by 80, a bar field 3 at (10, 100),
+// an edit field 4 at (60, 100) that is hidden: no edit is open.
+ResolvedFrame GridFrame() {
+  ResolvedFrame frame;
+  frame.content = {0, 0, 200, 200};
+  frame.scale = 1;
+  frame.nodes.push_back(GridNode(0, app::NodeKind::kBox, {0, 0, 200, 200}));
+  frame.nodes.push_back(GridNode(2, app::NodeKind::kGrid, {10, 10, 100, 80}));
+  frame.nodes.push_back(GridNode(3, app::NodeKind::kField, {10, 100, 40, 20}));
+  frame.nodes.push_back(GridNode(4, app::NodeKind::kField, {60, 100, 40, 20}));
+  frame.nodes.at(2).grid_bar = true;
+  frame.nodes.at(3).hidden = true;
+  frame.nodes.at(3).visible = {};
+  return frame;
+}
+
+Interaction FocusedGrid(const ResolvedFrame &frame) {
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, frame);
+  Expect(interaction.Focused() == 2U);
+  return interaction;
+}
+
+// Covers: spreadsheet R34: the first focus is the first grid.
+void TestTheFirstFocusIsTheGrid() {
+  const ResolvedFrame frame = GridFrame();
+  Interaction interaction(1);
+  const Effects effects = interaction.OnFocus(true, frame);
+  Expect(interaction.Focused() == 2U);
+  Expect(effects.reveal == 2U);
+}
+
+// Covers: spreadsheet R34: a grid's keys go to its editor, and are never a
+// `key`, a traversal or a `submitted`.
+void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
+  const ResolvedFrame frame = GridFrame();
+  struct Row {
+    std::uint32_t keysym;
+    GridKey key;
+  };
+  for (const Row &row :
+       {Row{keys::kLeft, GridKey::kLeft}, Row{keys::kRight, GridKey::kRight},
+        Row{keys::kUp, GridKey::kUp}, Row{keys::kDown, GridKey::kDown},
+        Row{keys::kTab, GridKey::kTab},
+        Row{keys::kIsoLeftTab, GridKey::kShiftTab},
+        Row{keys::kReturn, GridKey::kEnter},
+        Row{keys::kKeypadEnter, GridKey::kEnter},
+        Row{keys::kEscape, GridKey::kEscape},
+        Row{keys::kBackSpace, GridKey::kBackSpace},
+        Row{keys::kDelete, GridKey::kDelete}, Row{keys::kF2, GridKey::kF2}}) {
+    Interaction interaction = FocusedGrid(frame);
+    const Effects effects = interaction.OnKey(Key(row.keysym), frame);
+    Expect(effects.taken);
+    Expect(effects.grid_inputs.size() == 1);
+    Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kKey);
+    Expect(effects.grid_inputs.at(0).node == 2U);
+    Expect(effects.grid_inputs.at(0).key == row.key);
+    Expect(effects.submitted.empty());
+    Expect(interaction.Focused() == 2U);
+    // The release is the worker's too.
+    Expect(interaction.OnKey(Key(row.keysym, false), frame).taken);
+  }
+}
+
+// Covers: spreadsheet R16, R34: Shift with an arrow, and Control, Super or
+// Alt with any key, give no grid input and go to the app; Shift+Tab and
+// Shift+Enter are grid keys; typed text is a text.
+void TestModifiedKeysAndTextOfAFocusedGrid() {
+  const ResolvedFrame frame = GridFrame();
+  Interaction interaction = FocusedGrid(frame);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  for (const std::uint32_t arrow :
+       {keys::kLeft, keys::kRight, keys::kUp, keys::kDown}) {
+    const Effects effects = interaction.OnKey(Key(arrow), frame);
+    Expect(effects.grid_inputs.empty());
+    Expect(!effects.taken);
+  }
+  Expect(interaction.OnKey(Key(keys::kTab), frame).grid_inputs.at(0).key ==
+         GridKey::kShiftTab);
+  Expect(interaction.OnKey(Key(keys::kReturn), frame).grid_inputs.at(0).key ==
+         GridKey::kShiftEnter);
+  Expect(interaction.OnKey(KeyInput{'A', "A", true}, frame)
+             .grid_inputs.at(0)
+             .text == "A");
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  const Effects typed = interaction.OnKey(KeyInput{'a', "a", true}, frame);
+  Expect(typed.grid_inputs.size() == 1 &&
+         typed.grid_inputs.at(0).key == GridKey::kText &&
+         typed.grid_inputs.at(0).text == "a" && typed.taken);
+  (void)interaction.OnKey(Key(keys::kControlLeft), frame);
+  const Effects control = interaction.OnKey(KeyInput{'c', "c", true}, frame);
+  Expect(control.grid_inputs.empty() && !control.taken);
+  Expect(interaction.OnKey(Key(keys::kLeft), frame).grid_inputs.empty());
+}
+
+// An open edit in the edit field 4, which is now shown over its cell.
+ResolvedFrame OpenEditFrame(bool in_bar) {
+  ResolvedFrame frame = GridFrame();
+  frame.nodes.at(3).hidden = false;
+  frame.nodes.at(3).visible = frame.nodes.at(3).device;
+  frame.nodes.at(in_bar ? 2 : 3).grid_edit = true;
+  return frame;
+}
+
+// Covers: spreadsheet R20, R34, toolkit-demo R25: an open edit's fields take
+// Enter, Tab, Escape, Up and Down for the editor, never `submitted`, a
+// traversal or a `key`; Left, Right and text edit the field.
+void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
+  for (const bool in_bar : {false, true}) {
+    const ResolvedFrame frame = OpenEditFrame(in_bar);
+    const std::uint32_t field = in_bar ? 3 : 4;
+    Interaction interaction(1);
+    (void)interaction.OnFocus(true, frame);
+    (void)interaction.FocusNode(field, frame);
+    Expect(interaction.Focused() == field);
+    struct Row {
+      std::uint32_t keysym;
+      GridKey key;
+    };
+    for (const Row &row :
+         {Row{keys::kReturn, GridKey::kEnter}, Row{keys::kTab, GridKey::kTab},
+          Row{keys::kIsoLeftTab, GridKey::kShiftTab},
+          Row{keys::kEscape, GridKey::kEscape}, Row{keys::kUp, GridKey::kUp},
+          Row{keys::kDown, GridKey::kDown}}) {
+      const Effects effects = interaction.OnKey(Key(row.keysym), frame);
+      Expect(effects.taken && effects.submitted.empty());
+      Expect(effects.grid_inputs.size() == 1);
+      Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kEditKey);
+      Expect(effects.grid_inputs.at(0).node == field);
+      Expect(effects.grid_inputs.at(0).key == row.key);
+      Expect(interaction.Focused() == field);
+    }
+    const Effects left = interaction.OnKey(Key(keys::kLeft), frame);
+    Expect(left.grid_inputs.empty() && left.edits.size() == 1);
+    const Effects typed = interaction.OnKey(KeyInput{'x', "x", true}, frame);
+    Expect(typed.grid_inputs.empty() && typed.edits.size() == 1);
+  }
+}
+
+// Covers: spreadsheet R21, R34: a press on the grid goes to its editor with
+// its place and count, and moves no focus itself.
+void TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus() {
+  const ResolvedFrame frame = GridFrame();
+  Interaction interaction(1);
+  (void)interaction.OnFocus(true, frame);
+  (void)interaction.FocusNode(4, frame);
+  const Effects first = interaction.OnPointer(
+      At(worker::PointerKind::kPress, 30, 40, worker::Button::kLeft, 1000),
+      frame);
+  Expect(first.grid_inputs.size() == 1);
+  Expect(first.grid_inputs.at(0).kind == GridInput::Kind::kPress);
+  Expect(first.grid_inputs.at(0).node == 2U);
+  Expect(first.grid_inputs.at(0).x == 30 && first.grid_inputs.at(0).y == 40);
+  Expect(first.grid_inputs.at(0).count == 1);
+  Expect(!first.reveal.has_value());
+  Expect(interaction.Focused() == 4U);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 30, 40), frame);
+  const Effects second = interaction.OnPointer(
+      At(worker::PointerKind::kPress, 30, 40, worker::Button::kLeft, 2000),
+      frame);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 30, 40), frame);
+  Expect(second.grid_inputs.at(0).count == 2);
+  Expect(first.events.empty() && second.events.empty());
+}
+
+// Covers: spreadsheet R19, R34: a press on the bar with no edit open is a
+// `BarPressed`, which moves no focus by itself; the hidden edit field takes
+// no press.
+void TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone() {
+  ResolvedFrame frame = GridFrame();
+  frame.nodes.at(2).hidden = false;
+  frame.nodes.at(2).visible = frame.nodes.at(2).device;
+  frame.nodes.at(2).grid_bar = true;
+  frame.nodes.at(3).grid_bar = false;
+  Interaction interaction(1);
+  const Effects bar =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 20, 105), frame);
+  Expect(bar.grid_inputs.size() == 1);
+  Expect(bar.grid_inputs.at(0).kind == GridInput::Kind::kBarPress);
+  Expect(bar.grid_inputs.at(0).node == 3U);
+  Expect(bar.edits.empty() && !bar.reveal.has_value());
+  Expect(!interaction.Focused().has_value());
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 105),
+                              frame);
+  const Effects hidden =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 70, 105), frame);
+  Expect(hidden.grid_inputs.empty() && hidden.edits.empty());
+}
+
+// Covers: spreadsheet R20, R34: a press on an open edit's field places its
+// caret and tells the editor which field it is, which moves the focus.
+void TestAPressOnAnOpenEditsFieldEditsAndTellsTheEditor() {
+  for (const bool in_bar : {false, true}) {
+    const ResolvedFrame frame = OpenEditFrame(in_bar);
+    const std::uint32_t field = in_bar ? 3 : 4;
+    Interaction interaction(1);
+    const Effects effects = interaction.OnPointer(
+        At(worker::PointerKind::kPress, in_bar ? 20 : 70, 105), frame);
+    Expect(effects.grid_inputs.size() == 1);
+    Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kFieldPress);
+    Expect(effects.grid_inputs.at(0).node == field);
+    Expect(effects.edits.size() == 1 &&
+           effects.edits.at(0).kind == FieldEdit::Kind::kPress);
+    Expect(!interaction.Focused().has_value());
+  }
+}
+
+// Covers: spreadsheet R13, R21: a grid is a scroll target, and shows the
+// arrow pointer.
+void TestAGridIsAScrollTargetAndShowsTheArrow() {
+  const ResolvedFrame frame = GridFrame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 30, 40), frame);
+  Expect(interaction.ScrollTargets(frame) == std::vector<NodeId>{2});
+  Expect(solibre::display::CursorOver(&frame.nodes.at(1)) ==
+         worker::CursorShape::kArrow);
+}
+
+// Covers: spreadsheet R13: the grid's horizontal bar is hit-tested apart from
+// its vertical one, and a drag of its thumb is a horizontal call with the
+// pointer's place across.
+void TestAGridsHorizontalBarTakesAPressAndDragsHorizontally() {
+  ResolvedFrame frame = GridFrame();
+  ResolvedNode &grid = frame.nodes.at(1);
+  grid.band = {98, 34, 12, 40};
+  grid.thumb = {100, 40, 8, 10};
+  grid.band_x = {58, 78, 40, 12};
+  grid.thumb_x = {60, 80, 10, 8};
+  Interaction interaction(1);
+  const Effects pressed =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 65, 83), frame);
+  Expect(pressed.bars.size() == 2);
+  Expect(pressed.bars.back().kind ==
+         solibre::display::BarCall::Kind::kDragBegin);
+  Expect(pressed.bars.back().horizontal && pressed.bars.back().x == 65);
+  const Effects dragged =
+      interaction.OnPointer(At(worker::PointerKind::kMotion, 80, 20), frame);
+  Expect(dragged.bars.size() == 1 && dragged.bars.at(0).horizontal &&
+         dragged.bars.at(0).x == 80);
+  const Effects vertical =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 80, 20), frame);
+  Expect(vertical.bars.at(0).kind == solibre::display::BarCall::Kind::kDragEnd);
+  Expect(vertical.bars.at(0).horizontal);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 102, 45), frame);
+  Expect(down.bars.back().kind == solibre::display::BarCall::Kind::kDragBegin &&
+         !down.bars.back().horizontal);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -2343,5 +2611,14 @@ int main() {
   TestTheFocusLeavingBeforeTheReleaseDoesNotFlipTheSwitch();
   TestLosingKeyboardFocusBeforeTheReleaseDoesNotFlipTheSwitch();
   TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease();
+  TestTheFirstFocusIsTheGrid();
+  TestAFocusedGridsKeysGoToItsEditorAndAreTaken();
+  TestModifiedKeysAndTextOfAFocusedGrid();
+  TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor();
+  TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus();
+  TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone();
+  TestAPressOnAnOpenEditsFieldEditsAndTellsTheEditor();
+  TestAGridIsAScrollTargetAndShowsTheArrow();
+  TestAGridsHorizontalBarTakesAPressAndDragsHorizontally();
   return check_status();
 }

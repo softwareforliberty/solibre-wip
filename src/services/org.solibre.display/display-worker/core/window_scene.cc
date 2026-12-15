@@ -11,11 +11,16 @@
 #include <variant>
 
 #include <vector>
+
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "frame.h"
+#include "grid_editor.h"
+#include "grid_view.h"
+#include "number_fit.h"
+#include "scene/grid_geometry.h"
 
 #include "area_editor.h"
 #include "area_layout.h"
@@ -58,8 +63,19 @@ NodeState StateOf(const Tree &tree, NodeId id) {
     enabled = area->enabled;
   } else if (const auto *flipper = std::get_if<SwitchProps>(&node->props)) {
     enabled = flipper->enabled;
+  } else if (const auto *grid = std::get_if<GridProps>(&node->props)) {
+    enabled = grid->enabled;
   }
   return enabled ? NodeState::kEnabled : NodeState::kDisabled;
+}
+
+// The earlier of two deadlines, either of which may be none.
+std::optional<std::int64_t> Earlier(std::optional<std::int64_t> one,
+                                    std::optional<std::int64_t> other) {
+  if (!one || !other) {
+    return one ? one : other;
+  }
+  return std::min(*one, *other);
 }
 
 const ResolvedNode *ShownNode(const ResolvedFrame &frame, NodeId id) {
@@ -89,6 +105,7 @@ WindowScene::WindowScene(WindowId id, const Tree &tree)
       empty_layout_(EmptyLayout()) {
   TrackRows();
   TrackScrollers();
+  NoteGrids(0);
 }
 
 std::vector<FieldChange> WindowScene::TakeChanges() {
@@ -188,6 +205,9 @@ void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
   for (const AreaEdit &edit : effects.area_edits) {
     EditArea(edit, now, styling);
   }
+  for (const GridInput &input : effects.grid_inputs) {
+    ApplyGridInput(input, now, styling);
+  }
   Apply(effects, now);
 }
 
@@ -237,32 +257,64 @@ void WindowScene::OnScroll(const protocol::worker::Scroll &event,
     LiftFinger(event, now);
     return;
   }
-  if (event.dy == 0) {
+  // A grid scrolls across as well as down (R13).
+  if (event.dy == 0 && (event.dx == 0 || grids_.empty())) {
     return;
   }
-  // A finger's gesture stays with the scroll it began on.
-  std::optional<NodeId> target = finger ? gesture_ : std::nullopt;
-  for (const NodeId id : HeldScrollTargets()) {
-    if (!target && scrollers_.find(id)->second.CanMove(event.dy, now)) {
-      target = id;
-    }
-  }
+  const std::optional<NodeId> target = ScrollTarget(event, now);
   if (!target) {
     return;
   }
   if (finger) {
     gesture_ = target;
   }
-  scrollers_.at(*target).OnScroll(event.source, event.dy, false, now);
+  ScrollNode(*target, event, now);
   stale_ = true;
+}
+
+// The node the event scrolls: a finger's gesture stays with the scroll it began
+// on, and any other event goes to the first under the pointer that can move.
+std::optional<NodeId> WindowScene::ScrollTarget(
+    const protocol::worker::Scroll &event, std::int64_t now) const {
+  if (event.source == protocol::worker::ScrollSource::kFinger && gesture_) {
+    return gesture_;
+  }
+  const std::vector<NodeId> held = HeldScrollTargets();
+  const auto movable = std::ranges::find_if(
+      held, [&](NodeId id) { return CanScroll(id, event, now); });
+  return movable == held.end() ? std::nullopt : std::optional(*movable);
+}
+
+// Scrolls the grid, across and down, or the scroll, down.
+void WindowScene::ScrollNode(NodeId id, const protocol::worker::Scroll &event,
+                             std::int64_t now) {
+  if (const auto grid = grids_.find(id); grid != grids_.end()) {
+    grid->second.view.OnScroll(event.source, event.dx, event.dy, false, now);
+  } else {
+    scrollers_.at(id).OnScroll(event.source, event.dy, false, now);
+  }
+}
+
+// Whether the scroll or grid can move for the event: a grid by either axis.
+bool WindowScene::CanScroll(NodeId id, const protocol::worker::Scroll &event,
+                            std::int64_t now) const {
+  if (const auto grid = grids_.find(id); grid != grids_.end()) {
+    return (event.dy != 0 && grid->second.view.Y().CanMove(event.dy, now)) ||
+           (event.dx != 0 && grid->second.view.X().CanMove(event.dx, now));
+  }
+  return event.dy != 0 && scrollers_.find(id)->second.CanMove(event.dy, now);
 }
 
 // A finger's lift goes to the scroll it moved, wherever the pointer is.
 void WindowScene::LiftFinger(const protocol::worker::Scroll &event,
                              std::int64_t now) {
-  if (const auto moved =
-          gesture_ ? scrollers_.find(*gesture_) : scrollers_.end();
-      moved != scrollers_.end()) {
+  if (const auto grid = gesture_ ? grids_.find(*gesture_) : grids_.end();
+      grid != grids_.end()) {
+    grid->second.view.OnScroll(event.source, 0, 0, true, now);
+    stale_ = true;
+  } else if (const auto moved =
+                 gesture_ ? scrollers_.find(*gesture_) : scrollers_.end();
+             moved != scrollers_.end()) {
     moved->second.OnScroll(event.source, 0, true, now);
     stale_ = true;
   }
@@ -272,6 +324,10 @@ void WindowScene::LiftFinger(const protocol::worker::Scroll &event,
 void WindowScene::OnTime(std::int64_t now) {
   for (auto &entry : scrollers_) {
     entry.second.OnTime(now);
+  }
+  for (auto &entry : grids_) {
+    entry.second.view.X().OnTime(now);
+    entry.second.view.Y().OnTime(now);
   }
   AutoScrollAreas(now);
 }
@@ -303,8 +359,13 @@ void WindowScene::AutoScrollAreas(std::int64_t now) {
 // Does what one event asked of the scroller of a node's scroll bar (R72,
 // R74, R75): `y` is the pointer's, in device pixels from the window's top.
 void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
-  const auto found = scrollers_.find(call.node);
   const ResolvedNode *node = ShownNode(shown_, call.node);
+  if (const auto grid = grids_.find(call.node);
+      grid != grids_.end() && node != nullptr) {
+    ApplyGridBar(call, grid->second, *node, now);
+    return;
+  }
+  const auto found = scrollers_.find(call.node);
   if (found == scrollers_.end() || node == nullptr) {
     return;
   }
@@ -312,18 +373,44 @@ void WindowScene::ApplyBar(const BarCall &call, std::int64_t now) {
   stale_ = true;
 }
 
+// A grid's bars scroll from the cell area's own top and left, one scroller on
+// each axis (R13).
+void WindowScene::ApplyGridBar(const BarCall &call, GridState &state,
+                               const ResolvedNode &node, std::int64_t now) {
+  const scene::GridBox area = state.view.CellArea();
+  const double across = call.x / shown_.scale - node.box.x - area.x;
+  const double down = call.y / shown_.scale - node.box.y - area.y;
+  const bool over =
+      call.kind == BarCall::Kind::kOver || call.kind == BarCall::Kind::kLeave;
+  if (over) {
+    CallBar(state.view.X(), call, across, now);
+    CallBar(state.view.Y(), call, down, now);
+  } else if (call.horizontal) {
+    CallBar(state.view.X(), call, across, now);
+  } else {
+    CallBar(state.view.Y(), call, down, now);
+  }
+  stale_ = true;
+}
+
 // The scrolls under the pointer in the shown frame that the committed tree
 // still holds: the frame can be older than the tree (R46's pacing).
 std::vector<NodeId> WindowScene::HeldScrollTargets() const {
   std::vector<NodeId> targets = interaction_.ScrollTargets(shown_);
-  std::erase_if(targets,
-                [this](NodeId id) { return !scrollers_.contains(id); });
+  std::erase_if(targets, [this](NodeId id) {
+    return !scrollers_.contains(id) && !grids_.contains(id);
+  });
   return targets;
 }
 
 void WindowScene::StopGlides(std::int64_t now) {
   for (const NodeId id : HeldScrollTargets()) {
-    scrollers_.find(id)->second.StopGlide(now);
+    if (const auto grid = grids_.find(id); grid != grids_.end()) {
+      grid->second.view.X().StopGlide(now);
+      grid->second.view.Y().StopGlide(now);
+    } else {
+      scrollers_.find(id)->second.StopGlide(now);
+    }
   }
 }
 
@@ -361,14 +448,16 @@ void WindowScene::Reveal(NodeId id, std::int64_t now) {
 std::optional<std::int64_t> WindowScene::NextDeadline(std::int64_t now) const {
   std::optional<std::int64_t> next = NextBlink(now);
   for (const auto &entry : scrollers_) {
-    if (const auto due = entry.second.NextDeadline(now)) {
-      next = next ? std::min(*next, *due) : *due;
+    next = Earlier(next, entry.second.NextDeadline(now));
+  }
+  for (const auto &entry : grids_) {
+    for (const Scroller *scroller :
+         {&entry.second.view.X(), &entry.second.view.Y()}) {
+      next = Earlier(next, scroller->NextDeadline(now));
     }
   }
   for (const auto &entry : areas_) {
-    if (const auto due = entry.second.editor.NextDeadline()) {
-      next = next ? std::min(*next, *due) : *due;
-    }
+    next = Earlier(next, entry.second.editor.NextDeadline());
   }
   return next;
 }
@@ -569,6 +658,13 @@ void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
     } else if (const std::optional<double> content =
                    layout_.ContentHeight(id)) {
       scroller.SetExtent(box->height, *content, now);
+    }
+  }
+  for (auto &[id, state] : grids_) {
+    state.view.X().SetTiming(timing);
+    state.view.Y().SetTiming(timing);
+    if (const std::optional<RectF> box = layout_.Box(id)) {
+      state.view.SetBox(box->width, box->height, now);
     }
   }
 }
@@ -828,9 +924,14 @@ void WindowScene::NoteAreas(const ChangedWindow &changed, std::int64_t now) {
 }
 
 bool WindowScene::ScrollersAnimating(std::int64_t now) const {
-  return std::ranges::any_of(scrollers_, [now](const auto &entry) {
-    return entry.second.Animating(now);
-  });
+  return std::ranges::any_of(scrollers_,
+                             [now](const auto &entry) {
+                               return entry.second.Animating(now);
+                             }) ||
+         std::ranges::any_of(grids_, [now](const auto &entry) {
+           return entry.second.view.X().Animating(now) ||
+                  entry.second.view.Y().Animating(now);
+         });
 }
 
 void WindowScene::FindWantedRows(std::int64_t now) {
@@ -884,6 +985,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   NoteSetTexts(changed);
   TrackRows();
   TrackScrollers();
+  NoteGrids(now);
   NoteAreas(changed, now);
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
 }
@@ -1019,9 +1121,12 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
                                               double height) {
     return ShownArea(id, width, height, now, styling);
   };
+  const GridsOf grids = [this, now, &styling](NodeId id) {
+    return PlaceOfGrid(id, now, styling);
+  };
   ResolveFrame(
       FrameInputs{tree_, &layout_, styling.theme, variant_, styling.text,
-                  &motion_, now, &states, &fields, &scrolls, &areas},
+                  &motion_, now, &states, &fields, &scrolls, &areas, &grids},
       next_);
   // What ended is shown at its committed value from the next frame on.
   for (const EndedMotion &ended : motion_.Ended(now)) {
@@ -1047,6 +1152,278 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
 
 void WindowScene::Draw(DrawList &list, const Region &region) const {
   DrawFrame(list, shown_, region);
+}
+
+}  // namespace solibre::display
+
+// ----- Grids (spreadsheet R13 to R24, R33, R34).
+
+namespace solibre::display {
+
+void WindowScene::NoteGrids(std::int64_t now) {
+  std::map<NodeId, GridState> kept;
+  for (const NodeId id : tree_->Ids()) {
+    const auto *props = std::get_if<GridProps>(&tree_->Find(id)->props);
+    if (props == nullptr) {
+      continue;
+    }
+    const auto before = grids_.find(id);
+    if (before == grids_.end()) {
+      kept.emplace(id, GridState(props->rows, props->columns));
+      continue;
+    }
+    GridState state = std::move(before->second);
+    if (state.rows != props->rows || state.columns != props->columns) {
+      state.rows = props->rows;
+      state.columns = props->columns;
+      state.editor.Resize(props->rows, props->columns);
+      state.view.Resize(props->rows, props->columns, now);
+    }
+    kept.emplace(id, std::move(state));
+  }
+  grids_ = std::move(kept);
+}
+
+std::vector<protocol::app::GridEvent> WindowScene::TakeGridEvents() {
+  return std::exchange(grid_events_, {});
+}
+
+std::optional<NodeId> WindowScene::BarOf(NodeId grid) const {
+  const Node *node = tree_->Find(grid);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<GridProps>(&node->props);
+  if (props == nullptr || props->bar < 0) {
+    return std::nullopt;
+  }
+  return static_cast<NodeId>(props->bar);
+}
+
+std::optional<NodeId> WindowScene::FieldOf(const GridState &state, NodeId grid,
+                                           GridField field) const {
+  return field == GridField::kBar ? BarOf(grid) : state.edit_field;
+}
+
+std::string WindowScene::FieldTextOf(std::optional<NodeId> field) const {
+  if (!field) {
+    return {};
+  }
+  if (const auto found = editors_.find(*field); found != editors_.end()) {
+    return found->second.text;
+  }
+  const Node *node = tree_->Find(*field);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
+  return props == nullptr ? std::string() : props->text;
+}
+
+// Puts a text in a field as an edit of the worker's does, which the owner
+// writes into the trees and tells the app of, the caret after it.
+void WindowScene::SetFieldText(NodeId field, const std::string &text) {
+  const Node *node = tree_->Find(field);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
+  if (props == nullptr) {
+    return;
+  }
+  Editing &editing =
+      editors_
+          .try_emplace(field,
+                       Editing{FieldEditor(props->text.size()), props->text})
+          .first->second;
+  editing.text = text;
+  editing.set_by_app = true;
+  changes_.push_back({field, text});
+}
+
+void WindowScene::ApplyGridEffects(NodeId grid, GridState &state,
+                                   const GridEffects &effects,
+                                   std::int64_t now) {
+  for (const GridEvent &event : effects.events) {
+    protocol::app::GridEvent told;
+    told.window = id_;
+    told.node = grid;
+    told.serial = event.serial;
+    told.kind = static_cast<protocol::app::GridEventKind>(event.kind);
+    told.row = event.cell.row;
+    told.column = event.cell.column;
+    told.in_bar = event.in_bar;
+    told.after_input = event.after_input;
+    told.text = event.text;
+    grid_events_.push_back(std::move(told));
+  }
+  if (effects.reveal) {
+    state.view.Reveal(state.editor.Selected(), now);
+  }
+  std::optional<NodeId> focus;
+  switch (effects.focus) {
+    case GridFocus::kNone:
+      break;
+    case GridFocus::kGrid:
+      focus = grid;
+      break;
+    case GridFocus::kEditField:
+      focus = state.edit_field;
+      break;
+    case GridFocus::kBar:
+      focus = BarOf(grid);
+      break;
+  }
+  if (focus) {
+    Apply(interaction_.FocusNode(*focus, shown_), now);
+  }
+  stale_ = stale_ || effects.redraw || effects.reveal;
+}
+
+std::optional<NodeId> WindowScene::GridOf(const GridInput &input) const {
+  if (input.kind == GridInput::Kind::kKey ||
+      input.kind == GridInput::Kind::kPress) {
+    return input.node;
+  }
+  // The grid a field belongs to: the one it is the bar or the edit field of.
+  const auto owner = std::ranges::find_if(grids_, [&](const auto &entry) {
+    return entry.second.edit_field == input.node ||
+           BarOf(entry.first) == input.node;
+  });
+  if (owner == grids_.end()) {
+    return std::nullopt;
+  }
+  return owner->first;
+}
+
+void WindowScene::ApplyGridInput(const GridInput &input, std::int64_t now,
+                                 const Styling & /*styling*/) {
+  const std::optional<NodeId> owner = GridOf(input);
+  if (!owner.has_value()) {
+    return;
+  }
+  const NodeId grid = *owner;
+  const auto found = grids_.find(grid);
+  if (found == grids_.end()) {
+    return;
+  }
+  GridState &state = found->second;
+  GridEffects effects;
+  switch (input.kind) {
+    case GridInput::Kind::kKey:
+      effects = state.editor.Key(input.key, input.text, grid_room_);
+      break;
+    case GridInput::Kind::kEditKey:
+      effects =
+          state.editor.EditKey(input.key, FieldTextOf(input.node), grid_room_);
+      break;
+    case GridInput::Kind::kBarPress:
+      effects = state.editor.BarPressed(grid_room_);
+      break;
+    case GridInput::Kind::kFieldPress:
+      effects = state.editor.FieldPressed(
+          BarOf(grid) == input.node ? GridField::kBar : GridField::kEditField);
+      break;
+    case GridInput::Kind::kPress:
+      effects = PressGrid(grid, state, input, now);
+      break;
+  }
+  ApplyGridEffects(grid, state, effects, now);
+}
+
+// A press on the grid at a place in the window: the cell or header there.
+GridEffects WindowScene::PressGrid(NodeId grid, GridState &state,
+                                   const GridInput &input, std::int64_t now) {
+  const ResolvedNode *node = ShownNode(shown_, grid);
+  if (node == nullptr) {
+    return {};
+  }
+  const scene::GridHit hit = scene::CellAt(
+      input.x / shown_.scale - node->box.x,
+      input.y / shown_.scale - node->box.y, state.view.ScrollX(now),
+      state.view.ScrollY(now), state.rows, state.columns);
+  const std::optional<GridField> open = state.editor.OpenField();
+  const std::string text =
+      open ? FieldTextOf(FieldOf(state, grid, *open)) : std::string();
+  return state.editor.Press(hit, input.count, text, grid_room_);
+}
+
+// The app's `open-edit`: the field holds the app's text and then the pending
+// text, and takes the focus (R20, R34).
+void WindowScene::OpenGridEdit(NodeId grid, GridState &state,
+                               const GridCall &call, std::int64_t now) {
+  const GridField asked =
+      BarOf(grid) == call.field ? GridField::kBar : GridField::kEditField;
+  if (asked == GridField::kEditField) {
+    state.edit_field = call.field;
+  }
+  auto opened = state.editor.OpenEdit(call.cell, asked, call.text, call.seen);
+  if (!opened) {
+    return;
+  }
+  if (const auto field = FieldOf(state, grid, opened->field)) {
+    SetFieldText(*field, opened->text);
+  }
+  ApplyGridEffects(grid, state, opened->effects, now);
+}
+
+void WindowScene::OnGrid(const GridAnswer &answer, std::int64_t now,
+                         const Styling & /*styling*/) {
+  NoteGrids(now);
+  const auto found = grids_.find(answer.node);
+  if (found == grids_.end()) {
+    return;
+  }
+  GridState &state = found->second;
+  if (answer.set == GridSet::kSet) {
+    state.editor.CellsSet(answer.cells);
+  }
+  for (const GridCall &call : answer.calls) {
+    switch (call.kind) {
+      case GridCall::Kind::kSelect:
+        ApplyGridEffects(answer.node, state,
+                         state.editor.Select(call.cell, call.seen), now);
+        break;
+      case GridCall::Kind::kOpen:
+        OpenGridEdit(answer.node, state, call, now);
+        break;
+      case GridCall::Kind::kEnd: {
+        const std::optional<GridField> open = state.editor.OpenField();
+        ApplyGridEffects(
+            answer.node, state,
+            state.editor.EndEdit(
+                open ? FieldTextOf(FieldOf(state, answer.node, *open))
+                     : std::string()),
+            now);
+        break;
+      }
+    }
+  }
+  stale_ = true;
+}
+
+std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
+                                                  const Styling &styling) {
+  const auto found = grids_.find(id);
+  const Node *node = tree_->Find(id);
+  const auto *props =
+      node == nullptr ? nullptr : std::get_if<GridProps>(&node->props);
+  if (found == grids_.end() || props == nullptr || props->cells == nullptr) {
+    return std::nullopt;
+  }
+  GridState &state = found->second;
+  const double scale = styling.text->Scale();
+  const FontId font = ResolveFont(*styling.theme, "");
+  const TextMeasure measure = [&](std::string_view text) {
+    TextSpec spec;
+    spec.text = std::string(text);
+    spec.font = font;
+    return styling.text->MaxContent(spec).width / scale;
+  };
+  GridPlace place;
+  place.shown =
+      state.view.Shown(*props->cells, state.editor, measure, scale, now);
+  place.edit_field = state.edit_field;
+  place.bar = BarOf(id);
+  place.open = state.editor.OpenField();
+  if (place.open == GridField::kEditField) {
+    place.edit = state.view.EditFieldBox(state.editor.Selected(), now);
+  }
+  return place;
 }
 
 }  // namespace solibre::display

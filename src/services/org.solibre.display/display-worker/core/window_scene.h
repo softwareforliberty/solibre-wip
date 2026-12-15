@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -18,12 +19,15 @@
 #include "drawing/theme.h"
 #include "field_editor.h"
 #include "frame.h"
+#include "grid_editor.h"
+#include "grid_view.h"
 #include "interaction.h"
 #include "layout.h"
 #include "motion.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
+#include "scene/limits.h"
 #include "scene_tree.h"
 #include "scroller.h"
 #include "text_layout.h"
@@ -91,6 +95,19 @@ class WindowScene {
   /// The clock reached `now`: a press held in a scroll bar's track pages
   /// again if it is due (R75).
   void OnTime(std::int64_t now);
+
+  /// How many grid events the app's outbox can still keep, which a key or a
+  /// press that would add more is taken without (R34).
+  void SetGridRoom(std::size_t room) { grid_room_ = room; }
+
+  /// The grid events since the last call, in order, for the app (R34).
+  [[nodiscard]] std::vector<protocol::app::GridEvent> TakeGridEvents();
+
+  /// A commit decided a grid's cell sets and the app's calls: the cells set
+  /// are shown at once, and its selection and edit calls are made in order
+  /// (R33, R34).
+  void OnGrid(const GridAnswer &answer, std::int64_t now,
+              const Styling &styling);
 
   /// The window gained or lost keyboard focus at `now` (R23, R25).
   void OnFocus(bool focused, std::int64_t now);
@@ -250,6 +267,51 @@ class WindowScene {
   /// (R41).
   void Reveal(NodeId id, std::int64_t now);
 
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // A plain record that the scene alone reads.
+  struct GridState {
+    GridState(std::uint32_t rows_in, std::uint32_t columns_in)
+        : editor(rows_in, columns_in),
+          view(rows_in, columns_in),
+          rows(rows_in),
+          columns(columns_in) {}
+    GridEditor editor;
+    GridView view;
+    /// The edit field the app last opened an edit in.
+    std::optional<NodeId> edit_field;
+    std::uint32_t rows;
+    std::uint32_t columns;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  void NoteGrids(std::int64_t now);
+  [[nodiscard]] std::optional<NodeId> ScrollTarget(
+      const protocol::worker::Scroll &event, std::int64_t now) const;
+  void ScrollNode(NodeId id, const protocol::worker::Scroll &event,
+                  std::int64_t now);
+  [[nodiscard]] bool CanScroll(NodeId id, const protocol::worker::Scroll &event,
+                               std::int64_t now) const;
+  [[nodiscard]] std::optional<NodeId> GridOf(const GridInput &input) const;
+  [[nodiscard]] GridEffects PressGrid(NodeId grid, GridState &state,
+                                      const GridInput &input, std::int64_t now);
+  void ApplyGridInput(const GridInput &input, std::int64_t now,
+                      const Styling &styling);
+  void ApplyGridEffects(NodeId grid, GridState &state,
+                        const GridEffects &effects, std::int64_t now);
+  void OpenGridEdit(NodeId grid, GridState &state, const GridCall &call,
+                    std::int64_t now);
+  [[nodiscard]] std::optional<GridPlace> PlaceOfGrid(NodeId id,
+                                                     std::int64_t now,
+                                                     const Styling &styling);
+  [[nodiscard]] std::optional<NodeId> BarOf(NodeId grid) const;
+  [[nodiscard]] std::optional<NodeId> FieldOf(const GridState &state,
+                                              NodeId grid,
+                                              GridField field) const;
+  [[nodiscard]] std::string FieldTextOf(std::optional<NodeId> field) const;
+  void SetFieldText(NodeId field, const std::string &text);
+  void ApplyGridBar(const BarCall &call, GridState &state,
+                    const ResolvedNode &node, std::int64_t now);
+
   WindowId id_;
   const Tree *tree_;
   SizeD size_;
@@ -395,6 +457,9 @@ class WindowScene {
   [[nodiscard]] const AreaState *FocusedArea() const;
 
   Interaction interaction_;
+  std::map<NodeId, GridState> grids_;
+  std::vector<protocol::app::GridEvent> grid_events_;
+  std::size_t grid_room_ = scene::kMaxKeptGridEvents;
   std::map<NodeId, AreaState> areas_;
   std::vector<AreaChangeOf> area_changes_;
   /// The layout of a text of no bytes, which a field with no text is edited

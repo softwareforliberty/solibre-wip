@@ -10,7 +10,8 @@
 
 namespace solibre::display {
 
-/// Whether the node takes the focus: an enabled button or field.
+/// Whether the node takes the focus: an enabled button, field, switch, text
+/// area or grid, but not a grid's edit field while no edit is open in it.
 [[nodiscard]] bool Focusable(const ResolvedNode &node);
 
 /// The focusable node after `current` in tree order, wrapping round to the
@@ -23,8 +24,8 @@ namespace solibre::display {
 [[nodiscard]] std::optional<NodeId> PreviousFocusable(
     const ResolvedFrame &frame, std::optional<NodeId> current);
 
-/// The first enabled field or text area in tree order that may take the
-/// first focus (files-app R42), if any.
+/// The first enabled grid, else the first enabled field or text area in tree
+/// order that may take the first focus (files-app R42), if any.
 [[nodiscard]] std::optional<NodeId> FirstField(const ResolvedFrame &frame);
 
 /// Whether the node is there and focusable.

@@ -15,6 +15,16 @@ namespace {
 
 using protocol::app::NodeKind;
 
+// Whether the node is of a kind that takes the focus, and enabled; a grid's
+// hidden edit field is, though traversal skips it, since the frame that shows
+// it open comes after the call that opens it.
+bool TakesFocus(const ResolvedNode &node) {
+  return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
+          node.kind == NodeKind::kTextArea || node.kind == NodeKind::kSwitch ||
+          node.kind == NodeKind::kGrid) &&
+         node.enabled;
+}
+
 // The place of the node among the nodes, if it is there.
 std::optional<std::size_t> IndexOf(const ResolvedFrame &frame, NodeId id) {
   for (std::size_t i = 0; i < frame.nodes.size(); ++i) {
@@ -71,9 +81,7 @@ std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
 }  // namespace
 
 bool Focusable(const ResolvedNode &node) {
-  return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
-          node.kind == NodeKind::kTextArea || node.kind == NodeKind::kSwitch) &&
-         node.enabled;
+  return TakesFocus(node) && !node.hidden;
 }
 
 std::optional<NodeId> NextFocusable(const ResolvedFrame &frame,
@@ -87,9 +95,15 @@ std::optional<NodeId> PreviousFocusable(const ResolvedFrame &frame,
 }
 
 std::optional<NodeId> FirstField(const ResolvedFrame &frame) {
+  // An enabled grid takes the first focus before any field (spreadsheet R34).
+  for (const ResolvedNode &node : frame.nodes) {
+    if (node.kind == NodeKind::kGrid && node.enabled) {
+      return node.id;
+    }
+  }
   for (const ResolvedNode &node : frame.nodes) {
     if ((node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea) &&
-        node.enabled && node.first_focus) {
+        node.enabled && !node.hidden && node.first_focus) {
       return node.id;
     }
   }
@@ -98,7 +112,7 @@ std::optional<NodeId> FirstField(const ResolvedFrame &frame) {
 
 bool StillFocusable(const ResolvedFrame &frame, NodeId node) {
   const std::optional<std::size_t> at = IndexOf(frame, node);
-  return at && Focusable(frame.nodes.at(*at));
+  return at && TakesFocus(frame.nodes.at(*at));
 }
 
 }  // namespace solibre::display

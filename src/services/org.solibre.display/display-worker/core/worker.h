@@ -190,6 +190,7 @@ class Worker {
   /// Writes the edits that one of the window's events made into the trees,
   /// and sends the app the messages it gave.
   void SendSceneEvents(WindowId window, WindowScene &scene);
+  void SendGridAnswers(const CommitResult &result);
   void OnKey(const protocol::worker::Key &key);
   void OnScroll(const protocol::worker::Scroll &scroll);
   /// The core resized a window (R47): it is laid out at the new size with

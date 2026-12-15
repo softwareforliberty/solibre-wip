@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -17,9 +18,13 @@
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "focus.h"
+#include "grid_editor.h"
+#include "grid_picture.h"
+#include "grid_view.h"
 #include "layout.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "scene/grid_geometry.h"
 #include "scene/values.h"
 #include "scene_tree.h"
 #include "scroller.h"
@@ -92,7 +97,8 @@ Colour WithOpacity(Colour colour, std::uint8_t opacity) {
 // Whether a node's children are always clipped to its box.
 bool AlwaysClips(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea;
+         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
+         node.kind == NodeKind::kGrid;
 }
 
 // Whether the node is a control, whose states its colours and its contents'
@@ -100,7 +106,7 @@ bool AlwaysClips(const Node &node) {
 bool IsControl(const Node &node) {
   return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
          node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kSwitch;
+         node.kind == NodeKind::kSwitch || node.kind == NodeKind::kGrid;
 }
 
 // How a node's colours follow the innermost control it is or lies inside:
@@ -201,6 +207,9 @@ class Resolver {
       frame.nodes.at(i) = ResolvedNode{};
       ResolveOne(entries.at(i), i, frame, frame.nodes.at(i));
     }
+    if (!places_.empty()) {
+      PlaceGridFields(entries, frame);
+    }
   }
 
  private:
@@ -265,6 +274,12 @@ class Resolver {
     out.opacity = static_cast<std::uint8_t>(opacity);
     out.box = {base.x + entry.box.x + shift.x, base.y + entry.box.y + shift.y,
                entry.box.width, entry.box.height};
+    if (box_override_) {
+      out.box = *box_override_;
+    }
+    if (clip_override_) {
+      clip = Intersect(clip, *clip_override_);
+    }
     out.device = DeviceOf(out.box, scale_);
     out.clip = clip;
     out.visible = Intersect(out.device, clip);
@@ -279,7 +294,7 @@ class Resolver {
 
   // What a node of each kind shows of its own.
   void ResolveContent(const Node &node, NodeId id, const ScrollShown &scroll,
-                      ResolvedNode &out) const {
+                      ResolvedNode &out) {
     if (const auto *list = std::get_if<ListProps>(&node.props)) {
       ResolvePlaceholders(*list, id, scroll.offset, out);
     } else if (const auto *text = std::get_if<TextProps>(&node.props)) {
@@ -288,6 +303,8 @@ class Resolver {
       ResolveField(*field, out);
     } else if (const auto *area = std::get_if<AreaProps>(&node.props)) {
       ResolveArea(*area, out);
+    } else if (std::holds_alternative<GridProps>(node.props)) {
+      ResolveGrid(id, out);
     } else if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
       out.pixels = surface->pixels;
       out.pixel_width = surface->pixel_width;
@@ -376,6 +393,138 @@ class Resolver {
               FadeOf(scroll.indicator)),
           out.opacity);
     }
+  }
+
+  // A grid's parts, and its two scroll bars, always shown (R14, R13).
+  void ResolveGrid(NodeId id, ResolvedNode &out) {
+    if (inputs_->grids == nullptr || !*inputs_->grids) {
+      return;
+    }
+    std::optional<GridPlace> place = (*inputs_->grids)(id);
+    if (!place) {
+      return;
+    }
+    const Theme &theme = *inputs_->theme;
+    ControlStates states;
+    states.disabled = !out.enabled;
+    const auto colour = [&](std::string_view role) {
+      return WithOpacity(ResolveColour(role, states, theme, inputs_->variant),
+                         out.opacity);
+    };
+    const GridColours colours{colour("grid.fill"),
+                              colour("grid.line"),
+                              colour("grid.header.fill"),
+                              colour("grid.header.text"),
+                              colour("grid.header.selected"),
+                              colour("grid.selection"),
+                              colour("text.body")};
+    GridCanvas canvas;
+    canvas.origin = {out.box.x, out.box.y};
+    canvas.scale = scale_;
+    canvas.box = out.device;
+    canvas.clip = out.child_clip;
+    canvas.font = ResolveFont(theme, "");
+    out.grid_parts = PictureOf(place->shown, colours, canvas, *inputs_->text);
+    ResolveGridBars(place->shown, out);
+    places_.emplace(id, *std::move(place));
+  }
+
+  void ResolveGridBars(const GridShown &shown, ResolvedNode &out) const {
+    const Theme &theme = *inputs_->theme;
+    const auto device = [&](const scene::GridBox &box) {
+      return Intersect(DeviceOf({out.box.x + box.x, out.box.y + box.y,
+                                 box.width, box.height},
+                                scale_),
+                       out.child_clip);
+    };
+    if (shown.bar_y.present) {
+      out.band = device(shown.bar_y.band);
+      out.thumb = device(shown.bar_y.thumb);
+      out.thumb_radius = shown.bar_y.thumb.width / 2 * scale_;
+    }
+    if (shown.bar_x.present) {
+      out.band_x = device(shown.bar_x.band);
+      out.thumb_x = device(shown.bar_x.thumb);
+      out.thumb_radius = shown.bar_x.thumb.height / 2 * scale_;
+    }
+    if (shown.bar_x.present || shown.bar_y.present) {
+      out.track_colour = WithOpacity(
+          ResolveColour(theme, inputs_->variant, "scroll.bar.track"),
+          out.opacity);
+      out.thumb_colour = WithOpacity(
+          ResolveColour(theme, inputs_->variant, "scroll.bar.thumb"),
+          out.opacity);
+    }
+  }
+
+  // The fields of the grids: the edit field over its cell, clipped to the cell
+  // area, where an edit is open in it, and hidden where none is; the bar and
+  // an open edit's fields marked (R20, R21).
+  void PlaceGridFields(const std::vector<Placement> &entries,
+                       ResolvedFrame &frame) {
+    for (const auto &[grid, place] : places_) {
+      const std::size_t at = IndexOf(entries, grid);
+      if (at == entries.size()) {
+        continue;
+      }
+      const ResolvedNode shown = frame.nodes.at(at);
+      if (place.edit_field) {
+        PlaceEditField(entries, frame, shown, place);
+      }
+      const std::size_t bar =
+          place.bar ? IndexOf(entries, *place.bar) : entries.size();
+      if (bar != entries.size()) {
+        ResolvedNode &field = frame.nodes.at(bar);
+        field.grid_bar = true;
+        field.grid_edit = place.open == GridField::kBar;
+      }
+    }
+  }
+
+  void PlaceEditField(const std::vector<Placement> &entries,
+                      ResolvedFrame &frame, const ResolvedNode &grid,
+                      const GridPlace &place) {
+    if (!place.edit_field.has_value()) {
+      return;
+    }
+    const std::size_t at = IndexOf(entries, *place.edit_field);
+    if (at == entries.size()) {
+      return;
+    }
+    if (place.open != GridField::kEditField) {
+      ResolvedNode &field = frame.nodes.at(at);
+      field.hidden = true;
+      field.visible = {};
+      field.ring = {};
+      return;
+    }
+    if (!place.edit.visible) {
+      // Scrolled wholly out of view it stays open and focused, and shows
+      // nothing, so it takes no press (R21).
+      ResolvedNode &field = frame.nodes.at(at);
+      field.grid_edit = true;
+      field.visible = {};
+      field.ring = {};
+      return;
+    }
+    const scene::GridBox &cell = place.edit.box;
+    const scene::GridBox &area = place.shown.area;
+    box_override_ = RectF{grid.box.x + cell.x, grid.box.y + cell.y, cell.width,
+                          cell.height};
+    clip_override_ = DeviceOf(
+        {grid.box.x + area.x, grid.box.y + area.y, area.width, area.height},
+        scale_);
+    frame.nodes.at(at) = ResolvedNode{};
+    ResolveOne(entries.at(at), at, frame, frame.nodes.at(at));
+    frame.nodes.at(at).grid_edit = true;
+    box_override_.reset();
+    clip_override_.reset();
+  }
+
+  [[nodiscard]] static std::size_t IndexOf(
+      const std::vector<Placement> &entries, NodeId id) {
+    const auto found = std::ranges::find(entries, id, &Placement::id);
+    return static_cast<std::size_t>(found - entries.begin());
   }
 
   // The opacity a node shows: its own, or what a motion gives it.
@@ -732,6 +881,11 @@ class Resolver {
   /// being resolved.
   std::vector<Look> looks_;
   Look look_;
+  /// What each grid of the frame shows, by node, and where the open edit
+  /// field is, while it is resolved over its cell.
+  std::map<NodeId, GridPlace> places_;
+  std::optional<RectF> box_override_;
+  std::optional<PixelRect> clip_override_;
 };
 
 }  // namespace

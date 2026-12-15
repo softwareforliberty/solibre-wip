@@ -12,6 +12,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -25,7 +26,11 @@
 #include "../core/rule_unicode.h"
 #include "core/field_editor.h"
 #include "core/frame.h"
+#include "core/grid_cells.h"
+#include "core/grid_editor.h"
+#include "core/grid_view.h"
 #include "core/layout.h"
+#include "core/number_fit.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "core/text_keys.h"
@@ -36,6 +41,7 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "render/cpu_renderer.h"
+#include "scene/text_rope.h"
 #include "test-client/core/client.h"
 #include "text/fonts.h"
 
@@ -73,6 +79,7 @@ struct Inputs {
   const solibre::display::StatesOf *states = nullptr;
   const solibre::display::FieldsOf *fields = nullptr;
   const solibre::display::ScrollsOf *scrolls = nullptr;
+  const solibre::display::GridsOf *grids = nullptr;
 };
 
 // What the worker draws with: the shipped theme, Inter at the scale, and the
@@ -97,13 +104,22 @@ class Drawing {
     ResolvedFrame frame;
     solibre::display::ResolveFrame(
         FrameInputs{&tree, &layout, &theme_, variant_, &layouter_, nullptr, 0,
-                    inputs.states, inputs.fields, inputs.scrolls},
+                    inputs.states, inputs.fields, inputs.scrolls, nullptr,
+                    inputs.grids},
         frame);
     return frame;
   }
 
   /// The device pixels in a logical unit.
   [[nodiscard]] double Scale() const { return scale_; }
+
+  /// The width in units of a text in the body font, as a grid fits a number.
+  [[nodiscard]] double Width(std::string_view text) {
+    solibre::display::TextSpec spec;
+    spec.text = std::string(text);
+    spec.font = solibre::display::ResolveFont(theme_, "");
+    return layouter_.MaxContent(spec).width / scale_;
+  }
 
   // The tree drawn whole into a new image of the window's buffer size.
   [[nodiscard]] Image Whole(const solibre::display::Tree &tree,
@@ -605,6 +621,82 @@ void TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf() {
   ExpectDamageFramesMatch(Variant::kDark, 1.5);
 }
 
+// A grid of 100 rows by 12 columns in a window with its bar over it: a few
+// cells of text and numbers, the selection on cell C2... (2, 1) with the text
+// typed into it pending, both scroll bars, and the headers.
+Image GridCase(double scale) {
+  using solibre::display::GridCells;
+  using solibre::display::GridEditor;
+  using solibre::display::GridGroup;
+  using solibre::display::GridKey;
+  using solibre::display::GridPlace;
+  using solibre::display::GridView;
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "grid", 360, 240, 64, 64, false})
+             .has_value());
+  AddField(trees, 2, 8, 8, "", "Formula", true);
+  AddField(trees, 3, 8, 8, "", "", true);
+  Expect(trees.Apply(Added(4, app::NodeKind::kGrid)).has_value());
+  auto grid = Placed<app::SetGrid>(4, 8, 40, 344, 192);
+  grid.rows = 100;
+  grid.columns = 12;
+  grid.enabled = true;
+  grid.bar = 2;
+  Expect(trees.Apply(grid).has_value());
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Drawing drawing(Variant::kLight, scale);
+  solibre::display::scene::RopeAllocator &allocator =
+      solibre::display::scene::DefaultRopeAllocator();
+  GridCells cells(allocator);
+  GridGroup group(allocator);
+  const auto put = [&](std::uint32_t row, std::uint32_t column,
+                       std::string_view text, app::CellKind kind) {
+    Expect(group.Add({row, column, kind, text}));
+  };
+  put(0, 0, "Item", app::CellKind::kStart);
+  put(0, 1, "Count", app::CellKind::kEnd);
+  put(0, 2, "Price", app::CellKind::kEnd);
+  put(1, 0, "Apples", app::CellKind::kStart);
+  put(1, 1, "12", app::CellKind::kNumber);
+  put(1, 2, "0.5", app::CellKind::kNumber);
+  put(2, 0, "Pears", app::CellKind::kStart);
+  put(2, 1, "7", app::CellKind::kNumber);
+  put(2, 2, "3.14159265358979", app::CellKind::kNumber);
+  put(3, 0, "A very long text that is cut at its cell", app::CellKind::kStart);
+  Expect(cells.Apply(group));
+  GridEditor editor(100, 12);
+  GridView view(100, 12);
+  view.SetBox(344, 192, 0);
+  (void)editor.Key(GridKey::kDown, "", 100);
+  (void)editor.Key(GridKey::kDown, "", 100);
+  (void)editor.Key(GridKey::kRight, "", 100);
+  (void)editor.Key(GridKey::kText, "=A1+", 100);
+  const solibre::display::TextMeasure measure = [&](std::string_view text) {
+    return drawing.Width(text);
+  };
+  const solibre::display::GridsOf grids =
+      [&](solibre::display::NodeId node) -> std::optional<GridPlace> {
+    if (node != 4) {
+      return std::nullopt;
+    }
+    GridPlace place;
+    place.shown = view.Shown(cells, editor, measure, drawing.Scale(), 0);
+    place.edit_field = 3;
+    place.bar = 2;
+    return place;
+  };
+  const Image image = drawing.Whole(tree, {nullptr, nullptr, nullptr, &grids});
+  Expect(image.width == static_cast<int>(360 * scale));
+  return image;
+}
+
+// Covers: spreadsheet R13, R14, R16, R21
+void TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo() {
+  Expect(MatchesReference("grid", GridCase(1)));
+  Expect(MatchesReference("grid-2", GridCase(2)));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -618,6 +710,7 @@ int main() {
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
+  TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();

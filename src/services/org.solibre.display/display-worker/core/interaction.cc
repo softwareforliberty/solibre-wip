@@ -1,6 +1,8 @@
 #include "interaction.h"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -14,6 +16,7 @@
 #include "field_editor.h"
 #include "focus.h"
 #include "frame.h"
+#include "grid_editor.h"
 #include "keysyms.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -34,9 +37,10 @@ bool Holds(const PixelRect &rect, double x, double y) {
 }
 
 bool Takes(const ResolvedNode &node) {
-  return node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
-         node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
-         node.kind == NodeKind::kSwitch;
+  return !node.hidden &&
+         (node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
+          node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
+          node.kind == NodeKind::kSwitch || node.kind == NodeKind::kGrid);
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -82,6 +86,13 @@ bool IsEnter(std::uint32_t keysym) {
 }
 
 const ResolvedNode *Find(const ResolvedFrame &frame, NodeId id);
+
+// Whether the point is in a node's scroll bar, one of a grid's two or the
+// one of a scroll.
+bool InBand(const ResolvedNode &node, double x, double y) {
+  return (!node.band.Empty() && Holds(node.band, x, y)) ||
+         (!node.band_x.Empty() && Holds(node.band_x, x, y));
+}
 
 // Whether the node, if it is there, looks different in a state: a region has
 // no look.
@@ -138,7 +149,7 @@ std::vector<NodeId> Interaction::ScrollTargets(
   }
   for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
     if ((node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kTextArea) &&
+         node.kind == NodeKind::kTextArea || node.kind == NodeKind::kGrid) &&
         node.id != band && Holds(node.visible, pointer_->x, pointer_->y)) {
       targets.push_back(node.id);
     }
@@ -149,7 +160,7 @@ std::vector<NodeId> Interaction::ScrollTargets(
 std::optional<NodeId> Interaction::BandAt(const ResolvedFrame &frame, double x,
                                           double y) {
   for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
-    if (!node.band.Empty() && Holds(node.band, x, y)) {
+    if (InBand(node, x, y)) {
       return node.id;
     }
   }
@@ -170,7 +181,10 @@ Effects Interaction::BarOver(std::optional<NodeId> band,
   }
   const ResolvedNode *node = band ? Find(frame, *band) : nullptr;
   const std::optional<NodeId> thumb =
-      node != nullptr && Holds(node->thumb, x, y) ? band : std::nullopt;
+      node != nullptr &&
+              (Holds(node->thumb, x, y) || Holds(node->thumb_x, x, y))
+          ? band
+          : std::nullopt;
   effects.redraw = thumb != thumb_hover_;
   thumb_hover_ = thumb;
   return effects;
@@ -194,25 +208,29 @@ Effects Interaction::PressBar(NodeId band, const ResolvedFrame &frame, double x,
                               double y) {
   Effects effects = BarOver(band, frame, x, y);
   const ResolvedNode *node = Find(frame, band);
-  bar_drag_ = node != nullptr && Holds(node->thumb, x, y);
+  bar_horizontal_ = node != nullptr && !Holds(node->band, x, y);
+  bar_drag_ = node != nullptr &&
+              Holds(bar_horizontal_ ? node->thumb_x : node->thumb, x, y);
   bar_press_ = band;
   thumb_hover_.reset();
   effects.bars.push_back(
       {bar_drag_ ? BarCall::Kind::kDragBegin : BarCall::Kind::kPageBegin, band,
-       y});
+       y, x, bar_horizontal_});
   static_cast<void>(Hover(std::nullopt));
   effects.redraw = true;
   return effects;
 }
 
 // The release of the left button that holds a scroll bar.
-Effects Interaction::ReleaseBar(NodeId node, double y) {
+Effects Interaction::ReleaseBar(NodeId node, double x, double y) {
   Effects effects;
   effects.bars.push_back(
-      {bar_drag_ ? BarCall::Kind::kDragEnd : BarCall::Kind::kPageEnd, node, y});
+      {bar_drag_ ? BarCall::Kind::kDragEnd : BarCall::Kind::kPageEnd, node, y,
+       x, bar_horizontal_});
   effects.redraw = true;
   bar_press_.reset();
   bar_drag_ = false;
+  bar_horizontal_ = false;
   return effects;
 }
 
@@ -265,6 +283,54 @@ void Interaction::SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
   }
 }
 
+namespace {
+
+// The call a press on the node makes of a grid's editor, if it is on the grid,
+// its bar with no edit open, or an open edit's field.
+std::optional<GridInput::Kind> GridPressKind(const ResolvedNode &node) {
+  if (node.kind == NodeKind::kGrid) {
+    return GridInput::Kind::kPress;
+  }
+  if (node.kind != NodeKind::kField) {
+    return std::nullopt;
+  }
+  if (node.grid_edit) {
+    return GridInput::Kind::kFieldPress;
+  }
+  return node.grid_bar ? std::optional(GridInput::Kind::kBarPress)
+                       : std::nullopt;
+}
+
+}  // namespace
+
+// A press on a grid, its bar with no edit open, or an open edit's field: the
+// editor decides, and moves the focus by its effects (R20, R34). Whether the
+// node is one of them.
+bool Interaction::PressGridPart(const ResolvedNode &node, double x, double y,
+                                Effects &effects) {
+  const std::optional<GridInput::Kind> kind = GridPressKind(node);
+  if (!kind) {
+    return false;
+  }
+  GridInput input;
+  input.kind = *kind;
+  input.node = node.id;
+  input.x = x;
+  input.y = y;
+  input.count = *kind == GridInput::Kind::kPress ? CountClick(node.id) : 1;
+  effects.grid_inputs.push_back(std::move(input));
+  if (*kind == GridInput::Kind::kFieldPress) {
+    // The press places the caret of the open edit's field.
+    FieldEdit edit;
+    edit.kind = FieldEdit::Kind::kPress;
+    edit.node = node.id;
+    edit.shift = Shift();
+    edit.x = x;
+    effects.edits.push_back(edit);
+  }
+  return true;
+}
+
 Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
                            std::uint64_t time) {
   Effects effects;
@@ -280,6 +346,9 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
   press_time_ = time;
   pressed_over_ = true;
   effects.redraw = Visual(frame, hit);
+  if (PressGridPart(*node, x, y, effects)) {
+    return effects;
+  }
   if (node->kind == NodeKind::kField) {
     MoveFocus(hit, frame, effects);
     FieldEdit edit;
@@ -388,7 +457,7 @@ Effects Interaction::Motion(const ResolvedFrame &frame, double x, double y) {
     Effects effects;
     effects.bars.push_back(
         {bar_drag_ ? BarCall::Kind::kDragTo : BarCall::Kind::kPageTo,
-         *bar_press_, y});
+         *bar_press_, y, x, bar_horizontal_});
     return effects;
   }
   Effects effects = Refresh(frame, x, y);
@@ -466,7 +535,7 @@ Effects Interaction::ReleaseAny(worker::Button button,
   bool bar_ended = false;
   if (button == worker::Button::kLeft) {
     if (bar_press_) {
-      effects = ReleaseBar(*bar_press_, y);
+      effects = ReleaseBar(*bar_press_, x, y);
       bar_ended = true;
     } else {
       effects = Release(frame, x, y);
@@ -574,13 +643,120 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
     effects.taken = true;
     return effects;
   }
-  if (!TabMovesFocus(key, frame, effects)) {
+  if (!GridKeys(key, frame, effects) && !TabMovesFocus(key, frame, effects)) {
     PressFocused(key, frame, effects);
   }
   if (effects.taken) {
     taken_.insert(key.keysym);
   }
   return effects;
+}
+
+namespace {
+
+struct KeyAndGridKey {
+  std::uint32_t keysym;
+  GridKey key;
+};
+
+// The keys of a focused grid that have no modifier but Shift.
+constexpr std::array<KeyAndGridKey, 4> kArrows{{
+    {keysym::kLeft, GridKey::kLeft},
+    {keysym::kRight, GridKey::kRight},
+    {keysym::kUp, GridKey::kUp},
+    {keysym::kDown, GridKey::kDown},
+}};
+constexpr std::array<KeyAndGridKey, 4> kEditing{{
+    {keysym::kBackSpace, GridKey::kBackSpace},
+    {keysym::kDelete, GridKey::kDelete},
+    {keysym::kF2, GridKey::kF2},
+    {keysym::kEscape, GridKey::kEscape},
+}};
+
+template <std::size_t Size>
+std::optional<GridKey> Lookup(const std::array<KeyAndGridKey, Size> &table,
+                              std::uint32_t keysym) {
+  const auto *found = std::ranges::find(table, keysym, &KeyAndGridKey::keysym);
+  return found == table.end() ? std::nullopt : std::optional(found->key);
+}
+
+// Tab and Enter, with or without Shift (ISO_Left_Tab is Shift+Tab).
+std::optional<GridKey> TabOrEnterKey(std::uint32_t keysym, bool shift) {
+  if (keysym == keysym::kIsoLeftTab) {
+    return GridKey::kShiftTab;
+  }
+  if (keysym == keysym::kTab) {
+    return shift ? GridKey::kShiftTab : GridKey::kTab;
+  }
+  if (IsEnter(keysym)) {
+    return shift ? GridKey::kShiftEnter : GridKey::kEnter;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<GridKey> Interaction::GridKeyOf(const KeyInput &key) const {
+  if (Control() || Super() || Alt()) {
+    return std::nullopt;
+  }
+  // Shift with an arrow selects, which a grid does not (R16).
+  if (const auto arrow = Lookup(kArrows, key.keysym)) {
+    return Shift() ? std::nullopt : arrow;
+  }
+  if (const auto editing = Lookup(kEditing, key.keysym)) {
+    return editing;
+  }
+  if (const std::optional<GridKey> edit = EditKeyOf(key)) {
+    return edit;
+  }
+  return IsPrintable(key.text) ? std::optional(GridKey::kText) : std::nullopt;
+}
+
+// The keys that end or leave an open edit (R20): Enter, Tab, Escape, and Up
+// and Down, which a field of one line gives no other use.
+std::optional<GridKey> Interaction::EditKeyOf(const KeyInput &key) const {
+  if (Control() || Super() || Alt()) {
+    return std::nullopt;
+  }
+  if (const auto leaving = TabOrEnterKey(key.keysym, Shift())) {
+    return leaving;
+  }
+  if (Shift()) {
+    return std::nullopt;
+  }
+  if (key.keysym == keysym::kEscape) {
+    return GridKey::kEscape;
+  }
+  const auto vertical = Lookup(kArrows, key.keysym);
+  return vertical == GridKey::kUp || vertical == GridKey::kDown ? vertical
+                                                                : std::nullopt;
+}
+
+bool Interaction::GridKeys(const KeyInput &key, const ResolvedFrame &frame,
+                           Effects &effects) const {
+  const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
+  if (focused == nullptr) {
+    return false;
+  }
+  const bool grid = focused->kind == NodeKind::kGrid;
+  if (!grid && !focused->grid_edit) {
+    return false;
+  }
+  const std::optional<GridKey> grid_key =
+      grid ? GridKeyOf(key) : EditKeyOf(key);
+  if (!grid_key) {
+    return false;
+  }
+  GridInput input;
+  input.kind = grid ? GridInput::Kind::kKey : GridInput::Kind::kEditKey;
+  input.node = focused->id;
+  input.key = *grid_key;
+  input.text = grid && *grid_key == GridKey::kText ? std::string(key.text)
+                                                   : std::string();
+  effects.grid_inputs.push_back(std::move(input));
+  effects.taken = true;
+  return true;
 }
 
 bool Interaction::TabMovesFocus(const KeyInput &key, const ResolvedFrame &frame,
@@ -722,6 +898,14 @@ Effects Interaction::RequestFocus(NodeId node, const ResolvedFrame &frame) {
   return effects;
 }
 
+Effects Interaction::FocusNode(NodeId node, const ResolvedFrame &frame) {
+  Effects effects;
+  if (StillFocusable(frame, node)) {
+    MoveFocus(node, frame, effects);
+  }
+  return effects;
+}
+
 Effects Interaction::ClearFocus(const ResolvedFrame &frame) {
   Effects effects;
   requested_.reset();
@@ -778,6 +962,7 @@ Effects Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
   ForgetIf(thumb_hover_, gone);
   if (ForgetIf(bar_press_, gone)) {
     bar_drag_ = false;
+    bar_horizontal_ = false;
   }
   // The toolkit reuses a removed node's id, which must not count as a second
   // click on the node that took it (R73).

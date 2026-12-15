@@ -6,7 +6,10 @@
 // of each list and `resized` of each window, the newest `variant`, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` or `area-refused` of each
-// text area, the edits of each text area in groups by `AreaEdits`, and for the
+// text area, the newest `cells-set` or `cells-refused` of each grid and the
+// grid events in order (a selection move or a pending text replacing the one
+// just before it for the grid, at most 4,096 kept), the edits of each text
+// area in groups by `AreaEdits`, and for the
 // desktop the newest `found-app` and `app-state` of each app, the newest
 // focused set and one `dismiss`; all others are dropped. One due `ping` is
 // kept apart and goes first. Keeping any message other than an edit ends the
@@ -14,6 +17,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -49,6 +53,14 @@ class AppOutbox {
   /// or a `quit`, `reopen`, `settings`, `picked` or `open` (as `KeptMessages`
   /// keeps them), and dropped otherwise.
   void Send(const protocol::app::FromWorker &message);
+
+  /// Whether the outbox can keep `events` more grid events: at most 4,096 are
+  /// kept for an app that can't take them (R34). A selection move or a pending
+  /// text replaces the one just before it for the same grid, and counts once.
+  [[nodiscard]] bool GridRoom(std::size_t events) const;
+
+  /// How many more grid events `GridRoom` takes.
+  [[nodiscard]] std::size_t GridRoomLeft() const;
 
   /// Sends the edit of text area `node` of `window` that took `serial`, as an
   /// `area-edited`, after every message kept before it; an edit the
@@ -108,6 +120,10 @@ class AppOutbox {
   /// list or window.
   [[nodiscard]] static bool Same(const protocol::app::FromWorker &kept,
                                  const protocol::app::FromWorker &message);
+  /// Whether the event replaces the last kept message, a move or a pending
+  /// text of the same grid.
+  [[nodiscard]] bool CoalescesInto(const protocol::app::GridEvent &event) const;
+  [[nodiscard]] std::size_t KeptGridEvents() const;
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
   void Keep(const protocol::app::FromWorker &message);
   /// Ends every area's group of edits: what is kept next goes after them.

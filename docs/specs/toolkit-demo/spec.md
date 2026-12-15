@@ -277,6 +277,10 @@ desktop and later GUI tasks, and the developer through `make run` and
   inserts U+0009, and Shift+Tab moves the focus back.
   Now: files-app R37, R42, R43: a field's `Focus()` or `Window::ClearFocus()`
   also moves the focus, and a field may stay out of the first focus.
+  Now: spreadsheet R20, R21, R34: a grid is focusable and a window's first
+  focus is its first enabled grid; Tab and Shift+Tab move no focus on a
+  focused grid or on the fields of an open grid edit, and a grid's edit field
+  takes no focus by traversal while no edit is open in it.
 - **R24:** A focused control has a ring drawn 2 units outside its box, 2
   units wide, in `focus.ring`, following its radius plus 2.
 - **R25:** Space or Enter on a focused button presses it until that key's
@@ -286,6 +290,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   press ends there with `released` and no `clicked`; when the button is
   removed or disabled first, it sends nothing more (R21). Enter on a
   focused field sends `submitted`.
+  Now: spreadsheet R20: Enter and Shift+Enter on the fields of an open grid
+  edit send no `submitted`; the grid's editor takes them.
 - **R26:** These keys are taken, and don't go to the app as `key`, nor do
   their repeats and releases: Tab and Shift+Tab in a window with a
   focusable node; on a focused field, printable text (R30), Enter and
@@ -297,6 +303,10 @@ desktop and later GUI tasks, and the developer through `make run` and
   Alt held, goes to the app.
   Now: system-settings R12: on a focused switch, Space is also taken, and
   Enter is not.
+  Now: spreadsheet R20, R34: on a focused grid, the keys of spreadsheet R16
+  (Shift with an arrow excepted), printable text, BackSpace, Delete, F2 and
+  Escape are taken; on the fields of an open grid edit, Enter, Shift+Enter,
+  Tab, Shift+Tab, Escape, Up and Down are taken, and go to the grid's editor.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.
@@ -339,6 +349,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   then sends `edited` with the field's whole text and the edit's serial.
   While the app connection can't take it, the worker keeps only the newest
   `edited` of each field, and sends it once the connection can.
+  Now: spreadsheet R34: it also keeps a grid's events in order, up to 4,096,
+  a selection move or a pending text replacing the one just before it for
+  the grid, and the newest `cells-set` or `cells-refused` of each grid.
 - **R35:** A `set-field` whose `seen` is the field's latest serial (or 0
   while it has had no edit) sets its text, putting the caret at the end and
   clearing the selection when the text differs; with an older `seen`, its
@@ -790,7 +803,7 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | --- | --- |
 | Transitions and running animations per window | 256 |
 | Text bytes in one window's committed tree | 256 KiB |
-| Pending `edited`, `rows-wanted`, `resized` and `ping` kept by a worker | one per field, list and window, and one `ping` (R34, R42, R47, R48) |
+| Pending `edited`, `rows-wanted`, `resized` and `ping` kept by a worker | one per field, list and window, and one `ping` (R34, R42, R47, R48); a grid's events, up to 4,096 in order, and one `cells-set` or `cells-refused` per grid (Now: spreadsheet R34) |
 | A `resize` outstanding to a worker | one (R47) |
 | A `resized` | only answering the outstanding `resize`, at its size |
 | A `cursor` | naming one of the worker's windows that has had `window` and isn't gone |
@@ -1296,3 +1309,5 @@ None.
 | 2026-12-13 | Scope, R3, R4, R51, R64, R66, R76 | Paths moved by source-layout. Renamed by source-layout. R3 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R36, R39. |
 | 2026-12-14 | R22, R23, App interface, Toolkit API | `Now: files-app` lines: version 6 messages `focus-field`, `clear-focus`, `scroll-to-row`, `field-focus` and `first-focus`; `Window::ClearFocus` | files-app R37 to R44 |
 | 2026-12-14 | R54, Scene nodes, Tree rules, Accessibility roles, Limits, Theme additions | `Now: spreadsheet` lines: a `grid` node and role, with a `field`'s parent rules, one per window, its limits, and its seven colour roles | spreadsheet R13, R34, R35, R44 (build batch 1). |
+| 2026-12-14 | R34, Limits | `Now: spreadsheet R34` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34, R44 (build batch 2). |
+| 2026-12-15 | R23, R25, R26 | `Now: spreadsheet` lines: a grid's focus and first focus, the keys a grid and an open edit's fields take in place of traversal, `submitted` and `key` | spreadsheet R20, R21, R34, R44 (build batch 2). |

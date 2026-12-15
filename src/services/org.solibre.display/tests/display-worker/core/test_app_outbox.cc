@@ -1,5 +1,5 @@
-// Covers: toolkit-demo R34, R42, R47, R48, scene-workers R6; desktop R28,
-// R33, R34; system-settings R8, R12, R28; files-app R44
+// Covers: spreadsheet R34; toolkit-demo R34, R42, R47, R48, scene-workers R6;
+// desktop R28, R33, R34; system-settings R8, R12, R28; files-app R44
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `edited` of each field, `rows-wanted` of each list and `resized` of
@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -613,6 +614,82 @@ void TestAFullConnectionKeepsTheNewestVariant() {
          (Log{"app edited 1 5 serial 1 a", "app variant light"}));
 }
 
+app::GridEvent GridEventOf(std::uint32_t serial, app::GridEventKind kind,
+                           std::uint32_t row = 0, std::string text = "") {
+  app::GridEvent event;
+  event.window = 1;
+  event.node = 5;
+  event.serial = serial;
+  event.kind = kind;
+  event.row = row;
+  event.text = std::move(text);
+  return event;
+}
+
+// Covers: spreadsheet R34: a grid's events go in order, and a selection move
+// or a pending text replaces the one just before it for the grid.
+void TestAFullConnectionKeepsGridEventsInOrderCoalescingMovesAndPendings() {
+  FullConnection full;
+  using Kind = app::GridEventKind;
+  full.outbox.Send(GridEventOf(1, Kind::kSelected, 1));
+  full.outbox.Send(GridEventOf(2, Kind::kSelected, 2));
+  full.outbox.Send(GridEventOf(3, Kind::kStartEdit, 2));
+  full.outbox.Send(GridEventOf(4, Kind::kPending, 2, "a"));
+  full.outbox.Send(GridEventOf(5, Kind::kPending, 2, "ab"));
+  full.outbox.Send(GridEventOf(6, Kind::kCommitted, 2, "ab"));
+  full.outbox.Send(GridEventOf(7, Kind::kSelected, 3));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{"app grid-event 1 5 serial 2 kind 0 2,0 ",
+                                   "app grid-event 1 5 serial 3 kind 1 2,0 ",
+                                   "app grid-event 1 5 serial 5 kind 2 2,0 ab",
+                                   "app grid-event 1 5 serial 6 kind 5 2,0 ab",
+                                   "app grid-event 1 5 serial 7 kind 0 3,0 "}));
+}
+
+// Covers: spreadsheet R34: a move does not replace one with another message
+// between them.
+void TestAMoveDoesNotPassAMessageKeptBetween() {
+  FullConnection full;
+  using Kind = app::GridEventKind;
+  full.outbox.Send(GridEventOf(1, Kind::kSelected, 1));
+  full.outbox.Send(app::Resized{1, 300, 200});
+  full.outbox.Send(GridEventOf(2, Kind::kSelected, 2));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log().size() == 3);
+}
+
+// Covers: spreadsheet R34: the newest cells-set or cells-refused of a grid.
+void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
+  FullConnection full;
+  full.outbox.Send(app::CellsSet{1, 5});
+  full.outbox.Send(app::CellsRefused{1, 5});
+  full.outbox.Send(app::CellsSet{1, 6});
+  full.outbox.Send(app::CellsSet{1, 5});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{"app cells-set 1 6", "app cells-set 1 5"}));
+}
+
+// Covers: spreadsheet R34, Limits: 5,000 moves while stopped keep one event,
+// and distinct events fill the 4,096 the grid has room for.
+void TestFiveThousandMovesWhileStoppedKeepOneAndRoomIsCounted() {
+  FullConnection full;
+  using Kind = app::GridEventKind;
+  for (std::uint32_t move = 0; move < 5000; ++move) {
+    Expect(full.outbox.GridRoom(1));
+    full.outbox.Send(GridEventOf(move, Kind::kSelected, move));
+  }
+  Expect(full.outbox.GridRoom(4095));
+  Expect(!full.outbox.GridRoom(4096));
+  for (std::uint32_t start = 0; start < 4095; ++start) {
+    full.outbox.Send(GridEventOf(start, Kind::kStartEdit));
+  }
+  Expect(!full.outbox.GridRoom(1));
+  Expect(full.outbox.GridRoom(0));
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log().size() == 4096);
+  Expect(full.outbox.GridRoom(4096));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -652,5 +729,9 @@ int main() {
   TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept();
   TestTheNewestFoundAppAndStateOfEachAppAreKept();
   TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept();
+  TestAFullConnectionKeepsGridEventsInOrderCoalescingMovesAndPendings();
+  TestAMoveDoesNotPassAMessageKeptBetween();
+  TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid();
+  TestFiveThousandMovesWhileStoppedKeepOneAndRoomIsCounted();
   return check_status();
 }

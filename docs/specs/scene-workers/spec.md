@@ -181,6 +181,10 @@ the developer through `make run` and `make smoke-test`.
   rather than dropping them: one each of `quit`, `settings` and `reopen`, and
   up to 32 `picked`, in order, a later `picked` or a second of the others
   being dropped.
+  Now: spreadsheet R34: a full connection also keeps a grid's events in
+  order, up to 4,096, a selection move or a pending text replacing the one
+  just before it for the grid, and the newest `cells-set` or `cells-refused`
+  of each grid.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -1387,3 +1391,4 @@ None.
 | 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Smoke test | `Now: system-settings R30` lines: the rows run in `light`, and `theme to a stopped app` clicks System Settings' switch | system-settings R30, R27 (build batch 6). |
 | 2026-12-13 | Scope, R1, R21, R56, R57, R62, Q4, Constraints | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-14 | R6 | `Now: spreadsheet R34.` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34 (build batch 2). |

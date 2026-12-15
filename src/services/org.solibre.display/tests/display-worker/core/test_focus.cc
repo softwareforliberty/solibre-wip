@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R22, R23; files-app R42
+// Covers: toolkit-demo R22, R23; spreadsheet R21, R34; files-app R42
 //
 // Which control takes the focus: an enabled button or field, in tree order,
 // Tab to the next and Shift+Tab to the previous, each wrapping round, from no
@@ -126,6 +126,37 @@ void TestAControlIsStillFocusableWhileItIsThereAndEnabled() {
   Expect(!StillFocusable(frame, 5));
 }
 
+// Covers: spreadsheet R34: an enabled grid takes the focus and the first
+// focus, before a field that comes ahead of it.
+void TestAnEnabledGridTakesTheFocusAndTheFirstFocus() {
+  ResolvedFrame frame;
+  frame.nodes = {Node(0, NodeKind::kBox), Node(1, NodeKind::kField),
+                 Node(2, NodeKind::kGrid), Node(3, NodeKind::kGrid, false)};
+  Expect(Focusable(frame.nodes.at(2)));
+  Expect(!Focusable(frame.nodes.at(3)));
+  Expect(FirstField(frame) == 2);
+  Expect(NextFocusable(frame, 1) == 2);
+  Expect(StillFocusable(frame, 2));
+  frame.nodes.at(2).enabled = false;
+  Expect(FirstField(frame) == 1);
+}
+
+// Covers: spreadsheet R21, Tree rules: the hidden edit field takes no
+// traversal focus and is no first field, though a focus on it stays while the
+// frame that shows it open is awaited.
+void TestAGridsHiddenEditFieldTakesNoTraversalFocus() {
+  ResolvedFrame frame;
+  frame.nodes = {Node(0, NodeKind::kBox), Node(1, NodeKind::kField),
+                 Node(2, NodeKind::kGrid), Node(3, NodeKind::kField)};
+  frame.nodes.at(1).hidden = true;
+  Expect(!Focusable(frame.nodes.at(1)));
+  Expect(FirstField(frame) == 2);
+  Expect(NextFocusable(frame, 2) == 3);
+  Expect(PreviousFocusable(frame, 3) == 2);
+  Expect(PreviousFocusable(frame, 2) == 3);
+  Expect(StillFocusable(frame, 1));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -140,5 +171,7 @@ int main() {
   TestTheFirstFieldSkipsButtonsAndDisabledFields();
   TestTheFirstFieldPassesOverAFieldThatStaysOutOfFirstFocus();
   TestAControlIsStillFocusableWhileItIsThereAndEnabled();
+  TestAnEnabledGridTakesTheFocusAndTheFirstFocus();
+  TestAGridsHiddenEditFieldTakesNoTraversalFocus();
   return check_status();
 }

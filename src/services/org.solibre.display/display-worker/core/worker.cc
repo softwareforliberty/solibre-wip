@@ -195,6 +195,7 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   if (found == shown_.end()) {
     return;
   }
+  found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
   found->second.scene.OnPointer(pointer, output_->Now(), Styled());
   SendSceneEvents(found->first, found->second.scene);
   Flush();
@@ -476,6 +477,11 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       ToApp(submitted);
     }
   }
+  for (const app::GridEvent &event : scene.TakeGridEvents()) {
+    if (!app_gone_) {
+      ToApp(event);
+    }
+  }
   SendHovered(scene);
 }
 
@@ -483,6 +489,7 @@ void Worker::OnKey(const worker::Key &key) {
   const auto found = shown_.find(key.window);
   bool taken = false;
   if (found != shown_.end()) {
+    found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     taken = found->second.scene.OnKey(key, output_->Now(), Styled());
     SendSceneEvents(found->first, found->second.scene);
     Flush();
@@ -691,6 +698,7 @@ void Worker::Commit() {
       ToApp(app::AreaSet{answer.window, answer.node});
     }
   }
+  SendGridAnswers(result);
   if (result.menus) {
     SendMenus();
   }
@@ -709,6 +717,25 @@ void Worker::AskScenes(const CommitResult &result) {
     if (const auto found = shown_.find(request.window); found != shown_.end()) {
       found->second.scene.ScrollToRow(request.node, request.row);
     }
+  }
+}
+
+// A grid's cell sets are answered, and then its selection and edit calls are
+// made in the order the app made them, which tell the app what they did (R33,
+// R34).
+void Worker::SendGridAnswers(const CommitResult &result) {
+  for (const GridAnswer &answer : result.grids) {
+    const auto shown = shown_.find(answer.window);
+    if (answer.set == GridSet::kSet) {
+      ToApp(app::CellsSet{answer.window, answer.node});
+    } else if (answer.set == GridSet::kRefused) {
+      ToApp(app::CellsRefused{answer.window, answer.node});
+    }
+    if (shown == shown_.end()) {
+      continue;
+    }
+    shown->second.scene.OnGrid(answer, output_->Now(), Styled());
+    SendSceneEvents(answer.window, shown->second.scene);
   }
 }
 

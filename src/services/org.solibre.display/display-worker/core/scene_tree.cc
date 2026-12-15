@@ -6,17 +6,22 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
 // jscpd:ignore-end
 
 #include "drawing/geometry.h"
+#include "grid_cells.h"
 #include "protocol/app.h"
+#include "scene/grid_geometry.h"
 #include "scene/limits.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
@@ -47,41 +52,35 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 
 // The scene rules' name for a kind of node.
 scene::Kind RuleKind(NodeKind kind) {
-  switch (kind) {
-    case NodeKind::kText:
-      return scene::Kind::kText;
-    case NodeKind::kSurface:
-      return scene::Kind::kSurface;
-    case NodeKind::kRegion:
-      return scene::Kind::kRegion;
-    case NodeKind::kButton:
-      return scene::Kind::kButton;
-    case NodeKind::kField:
-      return scene::Kind::kField;
-    case NodeKind::kScroll:
-      return scene::Kind::kScroll;
-    case NodeKind::kList:
-      return scene::Kind::kList;
-    case NodeKind::kTextArea:
-      return scene::Kind::kTextArea;
-    case NodeKind::kSwitch:
-      return scene::Kind::kSwitch;
-    default:  // A box.
-      return scene::Kind::kBox;
-  }
+  static constexpr std::array<std::pair<NodeKind, scene::Kind>, 10> kKinds{{
+      {NodeKind::kText, scene::Kind::kText},
+      {NodeKind::kSurface, scene::Kind::kSurface},
+      {NodeKind::kRegion, scene::Kind::kRegion},
+      {NodeKind::kButton, scene::Kind::kButton},
+      {NodeKind::kField, scene::Kind::kField},
+      {NodeKind::kScroll, scene::Kind::kScroll},
+      {NodeKind::kList, scene::Kind::kList},
+      {NodeKind::kTextArea, scene::Kind::kTextArea},
+      {NodeKind::kSwitch, scene::Kind::kSwitch},
+      {NodeKind::kGrid, scene::Kind::kGrid},
+  }};
+  const auto *found =
+      std::ranges::find(kKinds, kind, &std::pair<NodeKind, scene::Kind>::first);
+  return found == kKinds.end() ? scene::Kind::kBox : found->second;  // A box.
 }
 
-// A node of that kind with every property at its starting value.
-Props StartingProps(NodeKind kind) {
+// A grid with every property at its starting value, its table and group made
+// through `allocator`.
+GridProps StartingGrid(scene::RopeAllocator &allocator) {
+  GridProps grid;
+  grid.cells = std::make_shared<GridCells>(allocator);
+  grid.group = std::make_shared<GridGroup>(allocator);
+  return grid;
+}
+
+// The starting properties of the kinds that edit, scroll or choose.
+Props StartingControl(NodeKind kind, scene::RopeAllocator &allocator) {
   switch (kind) {
-    case NodeKind::kText:
-      return TextProps{};
-    case NodeKind::kSurface:
-      return SurfaceProps{};
-    case NodeKind::kRegion:
-      return RegionProps{};
-    case NodeKind::kButton:
-      return ButtonProps{};
     case NodeKind::kField:
       return FieldProps{};
     case NodeKind::kScroll:
@@ -92,8 +91,26 @@ Props StartingProps(NodeKind kind) {
       return AreaProps{};
     case NodeKind::kSwitch:
       return SwitchProps{};
+    case NodeKind::kGrid:
+      return StartingGrid(allocator);
     default:  // A box.
       return BoxProps{};
+  }
+}
+
+// A node of that kind with every property at its starting value.
+Props StartingProps(NodeKind kind, scene::RopeAllocator &allocator) {
+  switch (kind) {
+    case NodeKind::kText:
+      return TextProps{};
+    case NodeKind::kSurface:
+      return SurfaceProps{};
+    case NodeKind::kRegion:
+      return RegionProps{};
+    case NodeKind::kButton:
+      return ButtonProps{};
+    default:
+      return StartingControl(kind, allocator);
   }
 }
 
@@ -220,6 +237,7 @@ scene::WindowCounts CountsOf(const Tree &tree) {
     counts.text_bytes += TextBytesOf(node);
     counts.motions += MotionsOf(node);
     counts.text_areas += node.kind == NodeKind::kTextArea ? 1 : 0;
+    counts.grids += node.kind == NodeKind::kGrid ? 1 : 0;
   }
   return counts;
 }
@@ -335,6 +353,15 @@ std::int64_t SceneTrees::DevicePixelsOf(int width, int height) const {
 
 void SceneTrees::DropPending() {
   pending_.clear();
+  // A group kept for the commit is the transaction's, which is dropped.
+  for (auto &[id, window] : committed_) {
+    for (const NodeId node : window.tree.Ids()) {
+      if (auto *grid =
+              std::get_if<GridProps>(&window.tree.Mutable(node)->props)) {
+        grid->group->Clear();
+      }
+    }
+  }
   for (const auto &[id, window] : committed_) {
     pending_.emplace(
         id, Pending{window, false, {}, {}, CountsOf(window.tree), {}, {}});
@@ -492,6 +519,29 @@ std::expected<void, std::string> SceneTrees::Handle(
   return {};
 }
 
+namespace {
+
+// Whether the window may hold one more node of the kind, for the kinds with a
+// limit of their own.
+std::expected<void, scene::Rule> CheckKindCount(
+    const scene::WindowCounts &counts, NodeKind kind) {
+  if (kind == NodeKind::kTextArea) {
+    return counts.CheckTextArea();
+  }
+  if (kind == NodeKind::kGrid) {
+    return counts.CheckGrid();
+  }
+  return {};
+}
+
+// Counts a node of the kind added.
+void CountKind(scene::WindowCounts &counts, NodeKind kind) {
+  counts.text_areas += kind == NodeKind::kTextArea ? 1 : 0;
+  counts.grids += kind == NodeKind::kGrid ? 1 : 0;
+}
+
+}  // namespace
+
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::NodeAdd &message) {
   const auto found = PendingOf(message.window);
@@ -523,11 +573,8 @@ std::expected<void, std::string> SceneTrees::Handle(
           .and_then([&] {
             return scene::CheckBefore(message.before, parent_kind, is_child);
           })
-          .and_then([&] {
-            return message.kind == NodeKind::kTextArea
-                       ? window.counts.CheckTextArea()
-                       : std::expected<void, scene::Rule>();
-          });
+          .and_then(
+              [&] { return CheckKindCount(window.counts, message.kind); });
   if (const auto *list = std::get_if<ListProps>(&parent->props)) {
     const bool held = std::ranges::any_of(parent->children, [&](NodeId id) {
       return tree.Find(id)->row == message.row;
@@ -543,11 +590,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   node.kind = message.kind;
   node.parent = message.parent;
   node.row = message.row;
-  node.props = StartingProps(message.kind);
+  node.props = StartingProps(message.kind, *allocator_);
   tree.nodes_.emplace(message.node, std::move(node));
   window.touched.insert({message.node, message.parent});
   window.counts.nodes = tree.Size();
-  window.counts.text_areas += message.kind == NodeKind::kTextArea ? 1 : 0;
+  CountKind(window.counts, message.kind);
   return {};
 }
 
@@ -571,6 +618,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     counts.text_bytes -= TextBytesOf(*tree.Find(id));
     counts.motions -= MotionsOf(*tree.Find(id));
     counts.text_areas -= tree.Find(id)->kind == NodeKind::kTextArea ? 1 : 0;
+    counts.grids -= tree.Find(id)->kind == NodeKind::kGrid ? 1 : 0;
     tree.nodes_.erase(id);
   }
   counts.nodes = tree.Size();
@@ -868,6 +916,241 @@ std::expected<void, std::string> SceneTrees::Handle(
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(area);
   return {};
+}
+
+namespace {
+
+std::string CellName(std::uint32_t row, std::uint32_t column) {
+  return Number(row) + ", " + Number(column);
+}
+
+// What is wrong with the cell for a grid of this size, when something is.
+std::optional<std::string> CellProblem(const GridProps &grid, std::uint32_t row,
+                                       std::uint32_t column) {
+  if (row >= grid.rows || column >= grid.columns) {
+    return "cell " + CellName(row, column) + " is outside the grid";
+  }
+  return std::nullopt;
+}
+
+// What is wrong with the cells of a set: each is in the grid, the texts are
+// the cells' bytes, each text is a text, and each number a finite one.
+std::optional<std::string> CellsProblem(const GridProps &grid,
+                                        const protocol::app::SetCells &m) {
+  std::uint64_t bytes = 0;
+  for (const protocol::app::GridCell &cell : m.cells) {
+    if (auto problem = CellProblem(grid, cell.row, cell.column)) {
+      return problem;
+    }
+    bytes += cell.bytes;
+  }
+  if (bytes != m.texts.size()) {
+    return "the texts are not the cells' bytes";
+  }
+  std::size_t at = 0;
+  for (const protocol::app::GridCell &cell : m.cells) {
+    const std::string_view text =
+        std::string_view(m.texts).substr(at, cell.bytes);
+    at += cell.bytes;
+    if (!scene::IsText(text)) {
+      return "the text of cell " + CellName(cell.row, cell.column) +
+             " is not text";
+    }
+    if (cell.kind == protocol::app::CellKind::kNumber && !IsNumberText(text)) {
+      return "the number of cell " + CellName(cell.row, cell.column) +
+             " is not a finite number";
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetGrid &m) {
+  auto target = Target(m.window, m.node, NodeKind::kGrid);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto common = ParseCommon(m);
+  if (!common) {
+    return Problem(common.error());
+  }
+  if (m.bar >= 0) {
+    if (const auto problem =
+            FieldProblem(m.window, static_cast<NodeId>(m.bar))) {
+      return Problem(*problem);
+    }
+  }
+  GridProps grid = std::get<GridProps>((*target)->props);
+  // A grid is always clipped (Scene nodes).
+  common->container.clip = true;
+  grid.container = std::move(common->container);
+  grid.enabled = m.enabled;
+  grid.bar = m.bar;
+  // A smaller size drops the group's cells past it now, and the table's at
+  // the commit.
+  grid.group->DropPast(m.rows, m.columns);
+  grid.cut_rows = std::min(grid.cut_rows, m.rows);
+  grid.cut_columns = std::min(grid.cut_columns, m.columns);
+  grid.rows = m.rows;
+  grid.columns = m.columns;
+  (*target)->item = std::move(common->item);
+  (*target)->props = std::move(grid);
+  return {};
+}
+
+std::optional<std::string> SceneTrees::FieldProblem(WindowId window,
+                                                    NodeId node) {
+  const auto pending = PendingOf(window);
+  if (!pending) {
+    return pending.error();
+  }
+  const Node *found = (*pending)->window.tree.Find(node);
+  if (found == nullptr) {
+    return "node " + Number(node) + " is not in use";
+  }
+  if (!scene::IsGridField(RuleKind(found->kind))) {
+    return "node " + Number(node) + " is not a field";
+  }
+  return std::nullopt;
+}
+
+template <typename Use>
+std::expected<void, std::string> SceneTrees::WithGrid(WindowId window,
+                                                      NodeId node, Use use) {
+  auto target = Target(window, node, NodeKind::kGrid);
+  if (!target) {
+    return Problem(target.error());
+  }
+  return use(std::get<GridProps>((*target)->props));
+}
+
+namespace {
+
+std::expected<void, std::string> KeepCells(GridProps &grid,
+                                           const protocol::app::SetCells &m) {
+  if (const auto problem = CellsProblem(grid, m)) {
+    return Problem(*problem);
+  }
+  // A set that can't be kept marks the group refused; the commit answers it.
+  std::size_t at = 0;
+  for (const protocol::app::GridCell &cell : m.cells) {
+    static_cast<void>(
+        grid.group->Add({cell.row, cell.column, cell.kind,
+                         std::string_view(m.texts).substr(at, cell.bytes)}));
+    at += cell.bytes;
+  }
+  grid.set_received = true;
+  return {};
+}
+
+}  // namespace
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetCells &m) {
+  return WithGrid(m.window, m.node,
+                  [&](GridProps &grid) { return KeepCells(grid, m); });
+}
+
+namespace {
+
+// Keeps the app's call on a cell of the grid, in order.
+std::expected<void, std::string> KeepCall(GridProps &grid, GridCall call) {
+  if (const auto problem = CellProblem(grid, call.cell.row, call.cell.column)) {
+    return Problem(*problem);
+  }
+  grid.calls.push_back(std::move(call));
+  return {};
+}
+
+}  // namespace
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SelectCell &m) {
+  return WithGrid(m.window, m.node, [&](GridProps &grid) {
+    return KeepCall(
+        grid, {GridCall::Kind::kSelect, {m.row, m.column}, 0, {}, m.seen});
+  });
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::OpenEdit &m) {
+  return WithGrid(m.window, m.node, [&](GridProps &grid) {
+    const auto problem = FieldProblem(m.window, m.field);
+    if (problem) {
+      return std::expected<void, std::string>(Problem(*problem));
+    }
+    if (!scene::IsText(m.text)) {
+      return std::expected<void, std::string>(Problem("the text is not text"));
+    }
+    return KeepCall(
+        grid,
+        {GridCall::Kind::kOpen, {m.row, m.column}, m.field, m.text, m.seen});
+  });
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::EndEdit &m) {
+  return WithGrid(m.window, m.node,
+                  [](GridProps &grid) -> std::expected<void, std::string> {
+                    GridCall end;
+                    end.kind = GridCall::Kind::kEnd;
+                    grid.calls.push_back(std::move(end));
+                    return {};
+                  });
+}
+
+void SceneTrees::DecideGrids(CommitResult &result) {
+  for (auto &[id, pending] : pending_) {
+    for (const NodeId node : pending.touched) {
+      Node *found = pending.window.tree.Mutable(node);
+      auto *grid =
+          found == nullptr ? nullptr : std::get_if<GridProps>(&found->props);
+      if (grid == nullptr) {
+        continue;
+      }
+      std::optional<GridAnswer> answer = DecideGrid(*grid);
+      if (answer) {
+        answer->window = id;
+        answer->node = node;
+        result.grids.push_back(*std::move(answer));
+      }
+    }
+  }
+}
+
+std::optional<GridAnswer> SceneTrees::DecideGrid(GridProps &grid) {
+  constexpr std::uint32_t kNoCut = std::numeric_limits<std::uint32_t>::max();
+  const bool cut = grid.cut_rows != kNoCut || grid.cut_columns != kNoCut;
+  if (!cut && !grid.set_received && grid.calls.empty()) {
+    return std::nullopt;
+  }
+  const bool tells = grid.set_received || !grid.calls.empty();
+  GridAnswer answer;
+  // The table is cut to the smallest size of the transaction before the group
+  // is applied, so no cell past a shrink survives it.
+  grid.cells->Resize(grid.cut_rows, grid.cut_columns);
+  if (grid.set_received) {
+    std::vector<scene::CellPos> cells = grid.group->Cells();
+    if (grid.cells->Apply(*grid.group)) {
+      answer.set = GridSet::kSet;
+      answer.cells = std::move(cells);
+      ++grid.sets;
+    } else {
+      answer.set = GridSet::kRefused;
+    }
+  }
+  grid.group->Clear();
+  grid.set_received = false;
+  grid.cut_rows = kNoCut;
+  grid.cut_columns = kNoCut;
+  answer.calls = std::move(grid.calls);
+  grid.calls.clear();
+  if (!tells) {
+    return std::nullopt;
+  }
+  return answer;
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -1242,6 +1525,8 @@ struct LayoutKey {
   std::optional<Padding> padding;
   std::optional<Flex> flex;
   std::uint32_t rows = 0;
+  /// A grid's columns.
+  std::uint32_t columns = 0;
   int row_height = 0;
   int pixel_width = 0;
   int pixel_height = 0;
@@ -1331,6 +1616,14 @@ void AddProps(Keys &keys, const AreaProps &p) {
 void AddProps(Keys &keys, const SwitchProps &p) {
   keys.paint.enabled = p.enabled;
   keys.paint.on = p.on;
+}
+void AddProps(Keys &keys, const GridProps &p) {
+  keys.layout.padding = p.container.padding;
+  keys.layout.rows = p.rows;
+  keys.layout.columns = p.columns;
+  keys.paint.container = p.container;
+  keys.paint.enabled = p.enabled;
+  keys.text = {"", "", "", p.sets};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;
@@ -1510,6 +1803,7 @@ void SceneTrees::CommitKept(WindowId id, Pending &pending,
 CommitResult SceneTrees::Commit() {
   CommitResult result;
   DecideSets(result);
+  DecideGrids(result);
   for (const auto &[id, window] : committed_) {
     const auto found = pending_.find(id);
     if (found == pending_.end() || found->second.fresh) {

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -20,7 +21,9 @@
 #include <vector>
 
 #include "app_role.h"
+#include "grid_cells.h"
 #include "protocol/app.h"
+#include "scene/grid_geometry.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
 #include "scene/text_rope.h"
@@ -185,6 +188,46 @@ struct SwitchProps {
   std::uint32_t serial = 0;
   friend bool operator==(const SwitchProps &, const SwitchProps &) = default;
 };
+/// One of the app's grid calls on a node, kept until the commit and given to
+/// the window in the order the app made them (R34).
+struct GridCall {
+  enum class Kind : std::uint8_t { kSelect, kOpen, kEnd };
+  Kind kind = Kind::kSelect;
+  scene::CellPos cell;
+  /// An `open-edit`'s field node and text.
+  NodeId field = 0;
+  std::string text;
+  /// The serial of the latest grid event the app had seen.
+  std::uint32_t seen = 0;
+  friend bool operator==(const GridCall &, const GridCall &) = default;
+};
+
+/// A grid: its look, its size and its bar, and its cells, which the pending
+/// and committed copies of the node share: `SceneTrees` makes them with its
+/// allocator, keeps a transaction's cell sets in `group` as they arrive, and
+/// changes `cells` only at the commit (R33). The selection and the edit are
+/// the window's own.
+struct GridProps {
+  Container container;
+  std::uint32_t rows = 1;
+  std::uint32_t columns = 1;
+  bool enabled = false;
+  /// The grid's formula bar, a `field` node of its window, or -1.
+  std::int64_t bar = -1;
+  std::shared_ptr<GridCells> cells;
+  std::shared_ptr<GridGroup> group;
+  /// How many cell groups have been applied, so a commit reports the grid as
+  /// changed.
+  std::uint32_t sets = 0;
+  /// Since the last commit, in the pending copy alone: the smallest size the
+  /// grid had, which the table is cut to first; whether a `set-cells` came;
+  /// and the app's calls in order.
+  std::uint32_t cut_rows = std::numeric_limits<std::uint32_t>::max();
+  std::uint32_t cut_columns = std::numeric_limits<std::uint32_t>::max();
+  bool set_received = false;
+  std::vector<GridCall> calls;
+  friend bool operator==(const GridProps &, const GridProps &) = default;
+};
 struct SurfaceProps {
   SurfacePixels pixels;
   int pixel_width = 0;
@@ -198,9 +241,9 @@ struct RegionProps {
 };
 
 /// The properties of a node's kind.
-using Props =
-    std::variant<BoxProps, ButtonProps, ScrollProps, ListProps, TextProps,
-                 FieldProps, AreaProps, SwitchProps, SurfaceProps, RegionProps>;
+using Props = std::variant<BoxProps, ButtonProps, ScrollProps, ListProps,
+                           TextProps, FieldProps, AreaProps, SwitchProps,
+                           GridProps, SurfaceProps, RegionProps>;
 
 /// A transition of one property (`set-transition`): its duration and easing.
 struct Transition {
@@ -354,6 +397,20 @@ struct ScrollRequest {
                          const ScrollRequest &) = default;
 };
 
+/// Whether a commit applied the cell sets of a grid.
+enum class GridSet : std::uint8_t { kSet, kRefused };
+
+/// What a commit decided of a grid: whether its cell sets were applied, the
+/// cells they set, and the app's calls in order.
+struct GridAnswer {
+  WindowId window = 0;
+  NodeId node = 0;
+  /// Nothing when no `set-cells` came this transaction.
+  std::optional<GridSet> set;
+  std::vector<scene::CellPos> cells;
+  std::vector<GridCall> calls;
+};
+
 /// What `Commit` made visible, by ascending window id. A window destroyed and
 /// created again in one transaction is in both `destroyed` and `created`.
 struct CommitResult {
@@ -372,6 +429,8 @@ struct CommitResult {
   /// commit (files-app R39).
   std::vector<FocusRequest> focus;
   std::vector<ScrollRequest> scrolls;
+  /// The grids' cell sets and calls this commit decided, by window and node.
+  std::vector<GridAnswer> grids;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -512,6 +571,29 @@ class SceneTrees {
       const protocol::app::SetSurface &message, const SurfacePixels &pixels);
   std::expected<void, std::string> Handle(
       const protocol::app::SetAreaText &message, const MappedText &text);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetGrid &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetCells &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SelectCell &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::OpenEdit &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::EndEdit &message);
+  /// Runs `use` on the pending grid `node` of `window`, or gives the problem
+  /// with it.
+  template <typename Use>
+  std::expected<void, std::string> WithGrid(WindowId window, NodeId node,
+                                            Use use);
+  /// What is wrong with a node as a grid's bar or an edit's field, when
+  /// something is: it is a `field` of the pending tree of the window.
+  [[nodiscard]] std::optional<std::string> FieldProblem(WindowId window,
+                                                        NodeId node);
+  /// Applies each grid's group, cut and calls, and answers them (R33, R34).
+  void DecideGrids(CommitResult &result);
+  /// The commit of one grid, nothing when it had nothing to decide.
+  [[nodiscard]] static std::optional<GridAnswer> DecideGrid(GridProps &grid);
   /// Decides each pending set against the serial as it stands now (R10).
   void DecideSets(CommitResult &result);
   std::expected<void, std::string> Handle(

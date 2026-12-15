@@ -17,6 +17,7 @@
 #include "drawing/geometry.h"
 #include "field_editor.h"
 #include "frame.h"
+#include "grid_editor.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene_tree.h"
@@ -91,6 +92,37 @@ struct BarCall {
   Kind kind = Kind::kOver;
   NodeId node = 0;
   double y = 0;
+  /// The pointer's across, and whether the call is for a grid's horizontal
+  /// bar (R13).
+  double x = 0;
+  bool horizontal = false;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a key or a press asks of a grid's `GridEditor`, which the owner makes
+/// the call of (R20, R34): a key of the focused grid, a key of an open edit's
+/// field, a press on the grid (its place in device pixels in the window and
+/// its click count), a press on the formula bar with no edit open, or a press
+/// on an open edit's field.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct GridInput {
+  enum class Kind : std::uint8_t {
+    kKey,
+    kEditKey,
+    kPress,
+    kBarPress,
+    kFieldPress
+  };
+  Kind kind = Kind::kKey;
+  /// The grid for a key or a press on it, else the field.
+  NodeId node = 0;
+  GridKey key = GridKey::kOther;
+  /// A typed text.
+  std::string text;
+  double x = 0;
+  double y = 0;
+  int count = 1;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -129,6 +161,8 @@ struct Effects {
   /// Each field whose focused-control state changed, in order, the window's
   /// keyboard focus aside (files-app R44).
   std::vector<FieldFocus> field_focus;
+  /// What the grid's editor is asked, in order.
+  std::vector<GridInput> grid_inputs;
 };
 
 /// A key press or release, as the core sends it. The worker's `key` has no
@@ -164,6 +198,10 @@ class Interaction {
   /// `submitted`. `taken` says whether the key, and so its repeats and its
   /// release, is the worker's alone.
   [[nodiscard]] Effects OnKey(const KeyInput &key, const ResolvedFrame &frame);
+
+  /// Moves the focus to the node, as a grid's editor asks (R34), ending what a
+  /// key's press of the old one held.
+  [[nodiscard]] Effects FocusNode(NodeId node, const ResolvedFrame &frame);
 
   /// The window gained or lost keyboard focus. Losing it clears the
   /// modifiers and ends a key's press of a button with `released` and no
@@ -220,6 +258,8 @@ class Interaction {
   /// The node that takes a point in device pixels, if any.
   [[nodiscard]] static std::optional<NodeId> Hit(const ResolvedFrame &frame,
                                                  double x, double y);
+  [[nodiscard]] bool PressGridPart(const ResolvedNode &node, double x, double y,
+                                   Effects &effects);
   Effects Press(const ResolvedFrame &frame, double x, double y,
                 std::uint64_t time);
   Effects Motion(const ResolvedFrame &frame, double x, double y);
@@ -238,7 +278,7 @@ class Interaction {
                   double x, double y);
   Effects Refresh(const ResolvedFrame &frame, double x, double y);
   Effects PressBar(NodeId band, const ResolvedFrame &frame, double x, double y);
-  Effects ReleaseBar(NodeId node, double y);
+  Effects ReleaseBar(NodeId node, double x, double y);
   Effects Release(const ResolvedFrame &frame, double x, double y);
   Effects Hover(std::optional<NodeId> now);
   /// How many clicks the click on `node` makes (desktop R73): one more than
@@ -258,6 +298,13 @@ class Interaction {
                                  Effects &effects) const;
   /// Moves the focus when `key` is Tab and the focused control lets it, and
   /// whether it did.
+  /// Makes the call a key makes of the focused grid or open edit field, and
+  /// whether it did: such a key is never a `key` for the app, a traversal or a
+  /// `submitted` (R20, R34).
+  [[nodiscard]] bool GridKeys(const KeyInput &key, const ResolvedFrame &frame,
+                              Effects &effects) const;
+  [[nodiscard]] std::optional<GridKey> GridKeyOf(const KeyInput &key) const;
+  [[nodiscard]] std::optional<GridKey> EditKeyOf(const KeyInput &key) const;
   [[nodiscard]] bool TabMovesFocus(const KeyInput &key,
                                    const ResolvedFrame &frame,
                                    Effects &effects);
@@ -330,6 +377,8 @@ class Interaction {
   /// thumb or pages (R74, R75).
   std::optional<NodeId> bar_press_;
   bool bar_drag_ = false;
+  /// Whether the held bar is a grid's horizontal one.
+  bool bar_horizontal_ = false;
   /// How many buttons are held, and whether the press that began holding them
   /// was outside every band, so no band takes the pointer until the release
   /// (R73).

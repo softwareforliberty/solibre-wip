@@ -1,0 +1,56 @@
+// What a grid draws as parts (spreadsheet R13, R14, R16): its fill, the cells'
+// texts, the lines between them, the selection and the headers, each a
+// rectangle or a laid-out text cut to where it may show, from what `GridView`
+// says is shown. Pure.
+#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_PICTURE_H_
+#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_PICTURE_H_
+
+#include <vector>
+
+#include "drawing/colour.h"
+#include "drawing/geometry.h"
+#include "frame.h"
+#include "grid_view.h"
+#include "text_layout.h"
+
+namespace solibre::display {
+
+/// The colours a grid draws in: the roles `grid.*` and the body text.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that one picture reads.
+struct GridColours {
+  Colour fill;
+  Colour line;
+  Colour header_fill;
+  Colour header_text;
+  Colour header_selected;
+  Colour selection;
+  Colour text;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// Where and how the parts are drawn: the grid's top left in units from the
+/// window's, the device pixels in a unit, the grid's box and what clips it in
+/// device pixels, and the font the texts are laid out in.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that one picture reads.
+struct GridCanvas {
+  PointF origin;
+  double scale = 1;
+  PixelRect box;
+  PixelRect clip;
+  FontId font = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The parts of the grid, back to front: its fill, the cells' texts cut to
+/// the cell area and to their cells, the lines between cells, the selection's
+/// outline, then the headers over them, with the corner (R14).
+[[nodiscard]] std::vector<GridPart> PictureOf(const GridShown &shown,
+                                              const GridColours &colours,
+                                              const GridCanvas &canvas,
+                                              TextLayouter &text);
+
+}  // namespace solibre::display
+
+#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_PICTURE_H_

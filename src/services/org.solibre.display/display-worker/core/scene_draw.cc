@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -154,10 +155,37 @@ void DrawIndicator(DrawList &list, const ResolvedNode &node) {
 // A scroll or list's scroll bar: its track over the band and its thumb with
 // rounded ends over that, clipped to the node's box (R72).
 void DrawBar(DrawList &list, const ResolvedNode &node) {
-  list.emplace_back(
-      FillRect{AsRect(node.band), node.track_colour, node.child_clip});
-  list.emplace_back(FillRoundedRect{AsRect(node.thumb), node.thumb_radius,
-                                    node.thumb_colour, node.child_clip});
+  for (const auto &[band, thumb] : {std::pair{node.band, node.thumb},
+                                    std::pair{node.band_x, node.thumb_x}}) {
+    if (band.Empty()) {
+      continue;
+    }
+    list.emplace_back(
+        FillRect{AsRect(band), node.track_colour, node.child_clip});
+    list.emplace_back(FillRoundedRect{AsRect(thumb), node.thumb_radius,
+                                      node.thumb_colour, node.child_clip});
+  }
+}
+
+// A grid's parts, back to front: filled rectangles, and texts from their
+// places, each cut to its own clip (R14).
+void DrawGrid(DrawList &list, const ResolvedNode &node) {
+  DrawBox(list, node);
+  for (const GridPart &part : node.grid_parts) {
+    if (part.text == nullptr) {
+      list.emplace_back(FillRect{AsRect(part.rect), part.fill, part.clip});
+      continue;
+    }
+    for (const TextLine &line : part.text->lines) {
+      for (const PlacedRun &placed : line.runs) {
+        list.emplace_back(DrawGlyphs{placed.run,
+                                     {part.origin.x + line.x + placed.x,
+                                      part.origin.y + line.top + line.ascender},
+                                     part.colour,
+                                     part.clip});
+      }
+    }
+  }
 }
 
 void DrawNode(DrawList &list, const ResolvedNode &node) {
@@ -190,6 +218,9 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
       DrawBox(list, node);
       DrawKnob(list, node);
       break;
+    case NodeKind::kGrid:
+      DrawGrid(list, node);
+      break;
     default:  // A box, button or scroll: its box alone.
       DrawBox(list, node);
       break;
@@ -204,8 +235,9 @@ bool RingDrawn(const ResolvedNode &node, const Region &damage) {
 
 // Whether a node's scroll bar is drawn for a damage.
 bool BarDrawn(const ResolvedNode &node, const Region &damage) {
-  return !node.band.Empty() && node.track_colour.alpha > 0 &&
-         Meets(damage, node.band);
+  return node.track_colour.alpha > 0 &&
+         ((!node.band.Empty() && Meets(damage, node.band)) ||
+          (!node.band_x.Empty() && Meets(damage, node.band_x)));
 }
 
 }  // namespace

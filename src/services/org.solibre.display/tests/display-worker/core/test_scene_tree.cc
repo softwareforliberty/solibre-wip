@@ -25,6 +25,7 @@
 #include "protocol/app.h"
 #include "scene/text_rope.h"
 #include "scene/values.h"
+#include "tracking_allocator.h"
 
 // The numbers are the spec's limits and the cases' boxes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -38,6 +39,10 @@ using solibre::display::ChangedWindow;
 using solibre::display::CommitResult;
 using solibre::display::FieldProps;
 using solibre::display::FocusRequest;
+using solibre::display::GridAnswer;
+using solibre::display::GridCall;
+using solibre::display::GridProps;
+using solibre::display::GridSet;
 using solibre::display::MappedText;
 using solibre::display::NewWindow;
 using solibre::display::Node;
@@ -54,6 +59,7 @@ using solibre::display::scene::DefaultRopeAllocator;
 using solibre::display::scene::RopeAllocator;
 using solibre::display::scene::TextRope;
 using solibre::display::testing::Placed;
+using solibre::display::testing::TrackingAllocator;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 
@@ -2188,6 +2194,380 @@ void TestDroppingThePendingChangesDropsTheMenuCalls() {
   Expect(!trees.Menus().Settings());
 }
 
+// ---- Grids (spreadsheet R33, R34, Errors) --------------------------------
+
+app::SetGrid GridOf(std::uint32_t node, std::uint32_t rows,
+                    std::uint32_t columns, int bar = -1) {
+  app::SetGrid message;
+  message.window = 1;
+  message.node = node;
+  message.rows = rows;
+  message.columns = columns;
+  message.enabled = true;
+  message.bar = bar;
+  return message;
+}
+
+// One cell of a set: where, its kind and its text.
+struct CellOf {
+  std::uint32_t row;
+  std::uint32_t column;
+  std::string text;
+  app::CellKind kind = app::CellKind::kStart;
+};
+
+app::SetCells CellsOf(std::uint32_t node, const std::vector<CellOf> &cells) {
+  app::SetCells message;
+  message.window = 1;
+  message.node = node;
+  for (const CellOf &cell : cells) {
+    message.cells.push_back({cell.row, cell.column, cell.kind,
+                             static_cast<std::uint32_t>(cell.text.size())});
+    message.texts += cell.text;
+  }
+  return message;
+}
+
+// A window 1 shown, holding a field 4 and a grid 5 of 10 by 5 cells.
+SceneTrees WithAGrid(RopeAllocator &allocator = DefaultRopeAllocator()) {
+  SceneTrees trees(1);
+  trees.SetRopeAllocator(allocator);
+  Expect(Takes(trees, Create(1)));
+  Expect(Takes(trees, Add(1, 4, 0, NodeKind::kField)));
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kGrid)));
+  Expect(Takes(trees, GridOf(5, 10, 5, 4)));
+  (void)trees.Commit();
+  return trees;
+}
+
+const GridProps &GridPropsOf(const SceneTrees &trees) {
+  static const GridProps kNothing;
+  const auto *props = std::get_if<GridProps>(&Shown(trees, 1, 5).props);
+  return props == nullptr ? kNothing : *props;
+}
+
+std::string HeldAt(const SceneTrees &trees, std::uint32_t row,
+                   std::uint32_t column) {
+  const auto held = GridPropsOf(trees).cells->At({row, column});
+  return held ? std::string(held->text) : "none";
+}
+
+const GridAnswer *GridAnswerOf(const CommitResult &result) {
+  for (const GridAnswer &answer : result.grids) {
+    if (answer.window == 1 && answer.node == 5) {
+      return &answer;
+    }
+  }
+  return nullptr;
+}
+
+// Covers: spreadsheet R34: a grid is a node of a window, at most one.
+void TestAWindowHoldsOneGridAndAGridHoldsNothing() {
+  SceneTrees trees = WithAGrid();
+  Expect(Shown(trees, 1, 5).kind == NodeKind::kGrid);
+  Expect(Says(trees, Add(1, 6, 0, NodeKind::kGrid)) ==
+         "more than 1 grid in a window");
+  Expect(!Takes(trees, Add(1, 6, 5, NodeKind::kBox)));
+  // Removing the grid makes room for another.
+  Expect(Takes(trees, Remove(1, 5)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kGrid)));
+}
+
+// Covers: spreadsheet R34: set-grid's size, its bar, always clipped.
+void TestSetGridKeepsItsSizeBarAndClipsAlways() {
+  SceneTrees trees = WithAGrid();
+  const GridProps &grid = GridPropsOf(trees);
+  Expect(grid.rows == 10 && grid.columns == 5);
+  Expect(grid.bar == 4 && grid.enabled);
+  Expect(grid.container.clip);
+  Expect(grid.cells != nullptr && grid.group != nullptr);
+  Expect(Says(trees, GridOf(5, 10, 5, 0)) == "node 0 is not a field");
+  Expect(Says(trees, GridOf(5, 10, 5, 9)) == "node 9 is not in use");
+  Expect(Says(trees, GridOf(4, 10, 5)) == "node 4 is of another kind");
+  Expect(Takes(trees, GridOf(5, 10, 5, -1)));
+}
+
+// Covers: spreadsheet R34: the bar is a field of the grid's window.
+void TestTheBarIsAFieldOfTheWindow() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, Create(2)));
+  Expect(Takes(trees, Add(2, 3, 0, NodeKind::kField)));
+  Expect(Says(trees, GridOf(5, 10, 5, 3)) == "node 3 is not in use");
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
+  Expect(Says(trees, GridOf(5, 10, 5, 6)) == "node 6 is not a field");
+}
+
+// Covers: spreadsheet R33: set-cells sets at commit, answered cells-set.
+void TestCellsAreSetAtTheCommitAndAnswered() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(
+      trees, CellsOf(5, {{0, 0, "a"}, {3, 2, "2.5", app::CellKind::kNumber}})));
+  Expect(HeldAt(trees, 0, 0) == "none");
+  const CommitResult result = trees.Commit();
+  Expect(HeldAt(trees, 0, 0) == "a");
+  Expect(HeldAt(trees, 3, 2) == "2.5");
+  const GridAnswer *answer = GridAnswerOf(result);
+  Expect(answer != nullptr && answer->set == GridSet::kSet);
+  Expect(answer != nullptr && answer->cells.size() == 2);
+  Expect(NodeOf(result, 1, 5) != nullptr && NodeOf(result, 1, 5)->text);
+  // Nothing asked, nothing answered.
+  Expect(GridAnswerOf(trees.Commit()) == nullptr);
+}
+
+// Covers: spreadsheet R33: several sets of a transaction are one group.
+void TestSeveralSetsOfATransactionAreOneGroupAnsweredOnce() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, CellsOf(5, {{0, 0, "a"}})));
+  Expect(Takes(trees, CellsOf(5, {{0, 0, "b"}, {1, 1, "c"}})));
+  const CommitResult result = trees.Commit();
+  Expect(HeldAt(trees, 0, 0) == "b");
+  Expect(HeldAt(trees, 1, 1) == "c");
+  Expect(result.grids.size() == 1);
+}
+
+// Covers: spreadsheet R33: a text that isn't text, a number that isn't one, a
+// cell outside the grid and bytes that don't add up are protocol errors on
+// receipt.
+void TestACellSetIsCheckedOnReceipt() {
+  SceneTrees trees = WithAGrid();
+  Expect(Says(trees, CellsOf(5, {{10, 0, "x"}})) ==
+         "cell 10, 0 is outside the grid");
+  Expect(Says(trees, CellsOf(5, {{0, 5, "x"}})) ==
+         "cell 0, 5 is outside the grid");
+  Expect(Says(trees, CellsOf(5, {{0, 0, "a\xFF"}})) ==
+         "the text of cell 0, 0 is not text");
+  Expect(Says(trees, CellsOf(5, {{0, 0, std::string("a\0b", 3)}})) ==
+         "the text of cell 0, 0 is not text");
+  for (const char *bad : {"abc", "", "1e999", "1.2.3", "e5", "--1", " 1", "1 ",
+                          "0x10", "inf", "nan", "1e", ".", "-"}) {
+    Expect(Says(trees, CellsOf(5, {{0, 0, bad, app::CellKind::kNumber}})) ==
+           "the number of cell 0, 0 is not a finite number");
+  }
+  for (const char *good : {"0", "-1", "+1.5", ".5", "5.", "1e10", "-1.5E-3",
+                           "1e308", "123456789012345678901234567890"}) {
+    Expect(Says(trees, CellsOf(5, {{0, 0, good, app::CellKind::kNumber}})) ==
+           "ok");
+  }
+  app::SetCells mismatch = CellsOf(5, {{0, 0, "abc"}});
+  mismatch.texts = "ab";
+  Expect(Says(trees, mismatch) == "the texts are not the cells' bytes");
+  Expect(Says(trees, CellsOf(4, {{0, 0, "x"}})) == "node 4 is of another kind");
+  Expect(Says(trees, CellsOf(9, {{0, 0, "x"}})) == "node 9 is not in use");
+}
+
+// Covers: spreadsheet R33: an empty text clears a cell, and a text over 256
+// bytes can't be sent (the message's limit).
+void TestAnEmptyTextClearsAHeldCell() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, CellsOf(5, {{2, 2, "x"}})));
+  (void)trees.Commit();
+  Expect(HeldAt(trees, 2, 2) == "x");
+  Expect(Takes(trees, CellsOf(5, {{2, 2, ""}})));
+  (void)trees.Commit();
+  Expect(HeldAt(trees, 2, 2) == "none");
+}
+
+// Covers: spreadsheet R33: what the app left uncommitted is never kept.
+void TestDroppingThePendingChangesDropsTheGroup() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, CellsOf(5, {{0, 0, "a"}})));
+  Expect(Takes(trees, app::SelectCell{1, 5, 1, 1, 0}));
+  trees.DropPending();
+  const CommitResult result = trees.Commit();
+  Expect(HeldAt(trees, 0, 0) == "none");
+  Expect(GridAnswerOf(result) == nullptr);
+  // The next transaction's group holds only its own.
+  Expect(Takes(trees, CellsOf(5, {{1, 1, "b"}})));
+  const CommitResult next = trees.Commit();
+  Expect(GridAnswerOf(next)->cells.size() == 1);
+  Expect(HeldAt(trees, 0, 0) == "none" && HeldAt(trees, 1, 1) == "b");
+}
+
+// Covers: spreadsheet R33, Errors: every allocation of a group failing in turn
+// on receipt is answered cells-refused with nothing changed and nothing left.
+void TestEveryAllocationFailingOnReceiptRefusesTheGroupAndChangesNothing() {
+  for (std::size_t failing = 0; failing < 8; ++failing) {
+    TrackingAllocator allocator;
+    {
+      SceneTrees trees = WithAGrid(allocator);
+      Expect(Takes(trees, CellsOf(5, {{0, 0, "keep"}})));
+      (void)trees.Commit();
+      const bool allocates = failing < 4;
+      allocator.FailAt(failing);
+      Expect(Takes(trees, CellsOf(5, {{1, 1, "a"}, {2, 2, "b"}, {3, 3, "c"}})));
+      allocator.FailNone();
+      const CommitResult result = trees.Commit();
+      const GridAnswer *answer = GridAnswerOf(result);
+      Expect(answer != nullptr);
+      Expect(answer != nullptr &&
+             answer->set == (allocates ? GridSet::kRefused : GridSet::kSet));
+      Expect(HeldAt(trees, 0, 0) == "keep");
+      Expect(HeldAt(trees, 1, 1) == (allocates ? "none" : "a"));
+      // The group is gone: the next transaction is its own.
+      Expect(Takes(trees, CellsOf(5, {{4, 4, "d"}})));
+      Expect(GridAnswerOf(trees.Commit())->set == GridSet::kSet);
+      Expect(HeldAt(trees, 4, 4) == "d");
+    }
+    Expect(allocator.Live() == 0);
+  }
+}
+
+// Covers: spreadsheet R33, Errors: the table that can't grow at the commit
+// refuses the group, and the cells stay as they were.
+void TestTheTableFailingToGrowAtTheCommitRefusesTheGroup() {
+  TrackingAllocator allocator;
+  {
+    SceneTrees trees = WithAGrid(allocator);
+    Expect(Takes(trees, CellsOf(5, {{1, 1, "a"}, {2, 2, "b"}})));
+    allocator.FailFrom(0);
+    const CommitResult result = trees.Commit();
+    allocator.FailNone();
+    Expect(GridAnswerOf(result) != nullptr &&
+           GridAnswerOf(result)->set == GridSet::kRefused);
+    Expect(HeldAt(trees, 1, 1) == "none" && HeldAt(trees, 2, 2) == "none");
+    Expect(GridAnswerOf(result)->cells.empty());
+    Expect(Takes(trees, CellsOf(5, {{1, 1, "a"}})));
+    Expect(GridAnswerOf(trees.Commit())->set == GridSet::kSet);
+    Expect(HeldAt(trees, 1, 1) == "a");
+  }
+  Expect(allocator.Live() == 0);
+}
+
+// Covers: spreadsheet R33, Errors: a shrink drops the group's cells past the
+// new size on receipt and the table's at the commit.
+void TestAShrinkDropsCellsPastTheNewSize() {
+  SceneTrees trees = WithAGrid();
+  Expect(
+      Takes(trees, CellsOf(5, {{0, 0, "in"}, {8, 0, "row"}, {0, 4, "col"}})));
+  (void)trees.Commit();
+  Expect(Takes(trees, CellsOf(5, {{9, 4, "new"}, {1, 1, "kept"}})));
+  Expect(Takes(trees, GridOf(5, 5, 3, 4)));
+  const CommitResult result = trees.Commit();
+  Expect(HeldAt(trees, 0, 0) == "in" && HeldAt(trees, 1, 1) == "kept");
+  Expect(HeldAt(trees, 8, 0) == "none" && HeldAt(trees, 0, 4) == "none");
+  Expect(HeldAt(trees, 9, 4) == "none");
+  Expect(GridPropsOf(trees).rows == 5 && GridPropsOf(trees).columns == 3);
+  Expect(GridAnswerOf(result)->cells.size() == 1);
+  // A cell past the new size is a protocol error.
+  Expect(Says(trees, CellsOf(5, {{5, 0, "x"}})) ==
+         "cell 5, 0 is outside the grid");
+}
+
+// Covers: spreadsheet R33: a set, a shrink past it and a growth in one
+// transaction leave no cell past the shrink.
+void TestASetAShrinkPastItAndAGrowthInOneTransaction() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, CellsOf(5, {{7, 3, "old"}})));
+  (void)trees.Commit();
+  Expect(Takes(trees, CellsOf(5, {{5, 5 - 1, "set"}})));
+  Expect(Takes(trees, GridOf(5, 3, 3, 4)));
+  Expect(Takes(trees, GridOf(5, 10, 5, 4)));
+  Expect(Takes(trees, CellsOf(5, {{6, 1, "after"}})));
+  (void)trees.Commit();
+  Expect(HeldAt(trees, 7, 3) == "none");
+  Expect(HeldAt(trees, 5, 4) == "none");
+  Expect(HeldAt(trees, 6, 1) == "after");
+  Expect(GridPropsOf(trees).rows == 10);
+}
+
+// Covers: spreadsheet R33: a shrink of a full table allocates nothing.
+void TestAShrinkOfAFullTableAllocatesNothing() {
+  TrackingAllocator allocator;
+  {
+    SceneTrees trees = WithAGrid(allocator);
+    Expect(Takes(trees, GridOf(5, 1000, 5, 4)));
+    (void)trees.Commit();
+    for (std::uint32_t row = 0; row < 1000; row += 100) {
+      std::vector<CellOf> cells;
+      for (std::uint32_t i = 0; i < 100; ++i) {
+        cells.push_back({row + i, i % 5, "v"});
+      }
+      Expect(Takes(trees, CellsOf(5, cells)));
+    }
+    (void)trees.Commit();
+    Expect(GridPropsOf(trees).cells->Size() == 1000);
+    Expect(Takes(trees, GridOf(5, 10, 5, 4)));
+    allocator.FailFrom(0);
+    const CommitResult result = trees.Commit();
+    allocator.FailNone();
+    Expect(GridPropsOf(trees).cells->Size() == 10);
+    Expect(GridAnswerOf(result) == nullptr);
+  }
+  Expect(allocator.Live() == 0);
+}
+
+// Covers: spreadsheet R34: the app's grid calls are checked on receipt and
+// kept in order, each one pending change.
+void TestGridCallsAreCheckedOnReceiptAndKeptInOrder() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, app::SelectCell{1, 5, 2, 1, 7}));
+  Expect(Takes(trees, app::OpenEdit{1, 5, 2, 1, 4, "=1", 7}));
+  Expect(Takes(trees, app::EndEdit{1, 5}));
+  Expect(Takes(trees, app::SelectCell{1, 5, 0, 0, 9}));
+  const CommitResult result = trees.Commit();
+  const GridAnswer *answer = GridAnswerOf(result);
+  Expect(answer != nullptr && answer->calls.size() == 4);
+  if (answer != nullptr && answer->calls.size() == 4) {
+    Expect(answer->calls[0].kind == GridCall::Kind::kSelect);
+    Expect(answer->calls[0].cell.row == 2 && answer->calls[0].seen == 7);
+    Expect(answer->calls[1].kind == GridCall::Kind::kOpen);
+    Expect(answer->calls[1].field == 4 && answer->calls[1].text == "=1");
+    Expect(answer->calls[2].kind == GridCall::Kind::kEnd);
+    Expect(answer->calls[3].kind == GridCall::Kind::kSelect);
+    Expect(answer->calls[3].seen == 9);
+  }
+  Expect(answer != nullptr && !answer->set.has_value());
+  Expect(trees.Commit().grids.empty());
+}
+
+// Covers: spreadsheet R34, Errors: a call to a cell outside the grid, a field
+// that isn't one of the window, or a node that isn't a grid is a protocol
+// error.
+void TestAGridCallOutsideTheGridOrWithABadFieldIsAProtocolError() {
+  SceneTrees trees = WithAGrid();
+  Expect(Says(trees, app::SelectCell{1, 5, 10, 0, 0}) ==
+         "cell 10, 0 is outside the grid");
+  Expect(Says(trees, app::SelectCell{1, 5, 0, 5, 0}) ==
+         "cell 0, 5 is outside the grid");
+  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 9, "", 0}) ==
+         "node 9 is not in use");
+  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 0, "", 0}) ==
+         "node 0 is not a field");
+  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 5, "", 0}) ==
+         "node 5 is not a field");
+  Expect(Says(trees, app::SelectCell{1, 4, 0, 0, 0}) ==
+         "node 4 is of another kind");
+  Expect(Says(trees, app::EndEdit{1, 4}) == "node 4 is of another kind");
+  Expect(Says(trees, app::OpenEdit{1, 4, 0, 0, 4, "", 0}) ==
+         "node 4 is of another kind");
+  Expect(Says(trees, app::EndEdit{1, 9}) == "node 9 is not in use");
+}
+
+// Covers: spreadsheet R34, Limits: each grid call is one of the 4,096 pending
+// changes.
+void TestEachGridCallIsOnePendingChange() {
+  SceneTrees trees = WithAGrid();
+  for (int call = 0; call < 4096; ++call) {
+    Expect(Takes(trees, app::EndEdit{1, 5}));
+  }
+  Expect(Says(trees, app::EndEdit{1, 5}) ==
+         "more than 4096 changes before a commit");
+  Expect(Says(trees, CellsOf(5, {{0, 0, "x"}})) ==
+         "more than 4096 changes before a commit");
+}
+
+// Covers: spreadsheet R34: the pending and committed copies of a grid share
+// its table, which only a commit changes.
+void TestTheCopiesOfAGridShareItsTable() {
+  SceneTrees trees = WithAGrid();
+  const auto *before = GridPropsOf(trees).cells.get();
+  Expect(Takes(trees, GridOf(5, 20, 6, 4)));
+  Expect(Takes(trees, CellsOf(5, {{19, 5, "z"}})));
+  (void)trees.Commit();
+  Expect(GridPropsOf(trees).cells.get() == before);
+  Expect(HeldAt(trees, 19, 5) == "z");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -2309,5 +2689,22 @@ int main() {
   TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit();
   TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
   TestDroppingThePendingChangesDropsTheMenuCalls();
+  TestAWindowHoldsOneGridAndAGridHoldsNothing();
+  TestSetGridKeepsItsSizeBarAndClipsAlways();
+  TestTheBarIsAFieldOfTheWindow();
+  TestCellsAreSetAtTheCommitAndAnswered();
+  TestSeveralSetsOfATransactionAreOneGroupAnsweredOnce();
+  TestACellSetIsCheckedOnReceipt();
+  TestAnEmptyTextClearsAHeldCell();
+  TestDroppingThePendingChangesDropsTheGroup();
+  TestEveryAllocationFailingOnReceiptRefusesTheGroupAndChangesNothing();
+  TestTheTableFailingToGrowAtTheCommitRefusesTheGroup();
+  TestAShrinkDropsCellsPastTheNewSize();
+  TestASetAShrinkPastItAndAGrowthInOneTransaction();
+  TestAShrinkOfAFullTableAllocatesNothing();
+  TestGridCallsAreCheckedOnReceiptAndKeptInOrder();
+  TestAGridCallOutsideTheGridOrWithABadFieldIsAProtocolError();
+  TestEachGridCallIsOnePendingChange();
+  TestTheCopiesOfAGridShareItsTable();
   return check_status();
 }
