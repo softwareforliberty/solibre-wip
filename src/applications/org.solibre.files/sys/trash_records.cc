@@ -109,10 +109,11 @@ std::optional<std::string> SysTrashRecords::Origin(const std::string &name) {
   if (file.empty() || !records) {
     return std::nullopt;
   }
+  // O_NONBLOCK: a FIFO in a record's place is refused, not waited on.
   // openat is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   const Fd opened(::openat(records->Get(), file.c_str(),
-                           O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+                           O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
   struct stat info {};
   if (opened.Get() < 0 || ::fstat(opened.Get(), &info) != 0 ||
       !S_ISREG(info.st_mode)) {

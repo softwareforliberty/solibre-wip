@@ -84,6 +84,19 @@ void TestNewFolderThatFailsGivesItsFailureAndKeepsTheStep() {
   Expect(!world.operations.CanUndo());
 }
 
+// Covers: files-app R12: a new folder that can't be described offers no undo,
+// not the undo of the operation before.
+void TestANewFolderThatCannotBeDescribedOffersNoUndoOfTheOperationBefore() {
+  World world;
+  Expect(!world.operations.NewFolder(kHome).failure);
+  Expect(world.operations.CanUndo());
+  world.files.failing["Describe"] = EIO;
+
+  Expect(!world.operations.NewFolder(kHome).failure);
+
+  Expect(!world.operations.CanUndo());
+}
+
 void TestWithNoStepTheUndoItemIsPlain() {
   const World world;
 
@@ -364,6 +377,7 @@ int main() {
   TestNewFolderNumbersAFolderThatIsTaken();
   TestNewFolderMakesAFolderOfTheSharedMode();
   TestNewFolderThatFailsGivesItsFailureAndKeepsTheStep();
+  TestANewFolderThatCannotBeDescribedOffersNoUndoOfTheOperationBefore();
   TestWithNoStepTheUndoItemIsPlain();
   TestNewFolderIsUndoneByRemovingItWhileEmpty();
   TestUndoOfNewFolderRefusesAFolderThatHoldsSomething();

@@ -64,6 +64,9 @@ Outcome Operations::NewFolder(const std::string &folder) {
   }
   if (const auto described = files_->Describe(path)) {
     step_ = MadeFolder{.path = path, .identity = described->identity};
+  } else {
+    // The earlier operation's undo no longer follows the last operation.
+    step_.reset();
   }
   Outcome outcome;
   outcome.changed = {folder};

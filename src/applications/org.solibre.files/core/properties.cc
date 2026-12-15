@@ -16,8 +16,6 @@ namespace solibre::files {
 
 namespace {
 
-constexpr const char *kLibrary = "library";
-
 // A folder's count as the folder list gives it (R27): hidden entries only when
 // the window shows them, which leaves out the home folder's `library` too.
 std::string CountOf(const Places &places, FileSystem &files,
@@ -26,7 +24,7 @@ std::string CountOf(const Places &places, FileSystem &files,
   std::expected<std::size_t, int> count =
       folders.Count(path, hidden, kMostEntries);
   if (count && !hidden && path == places.home && *count <= kMostEntries &&
-      *count > 0 && files.Exists(Join(path, kLibrary))) {
+      *count > 0 && files.Exists(Join(path, kHiddenHomeFolder))) {
     --*count;
   }
   return CountText(count);

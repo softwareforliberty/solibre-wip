@@ -256,10 +256,18 @@ class FileSystem final : public files::FileSystem {
   std::map<std::string, std::string> resolved;
   /// The errno the next call of each name fails with.
   std::map<std::string, int> failing;
+  /// How many calls of each name go through before `failing` takes effect.
+  std::map<std::string, int> passes;
   std::vector<std::string> calls;
 
  private:
   std::optional<int> Fails(const std::string &call) {
+    if (const auto pass = passes.find(call); pass != passes.end()) {
+      if (pass->second > 0) {
+        --pass->second;
+        return std::nullopt;
+      }
+    }
     const auto found = failing.find(call);
     if (found == failing.end()) {
       return std::nullopt;

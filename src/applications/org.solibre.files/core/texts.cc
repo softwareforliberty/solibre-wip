@@ -19,9 +19,6 @@ namespace solibre::files {
 
 namespace {
 
-// The em dash that separates the status bar's selected entry and stands for
-// what can't be read.
-
 // The words of an `errno`.
 std::string Cause(int error) { return std::generic_category().message(error); }
 

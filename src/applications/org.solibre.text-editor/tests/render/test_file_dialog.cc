@@ -308,6 +308,24 @@ void TestASuperHeldPressDoesNotSearchTheOpenWindow() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-app R31, R41: a Super that was held when the window lost the
+// focus is forgotten, so a press of text after the focus returns searches.
+void TestASuperHeldWhenTheFocusWasLostIsForgotten() {
+  namespace worker_if = solibre::display::protocol::worker;
+  Rig rig;
+  Expect(rig.dialog->OpenOpen("", ""));
+  rig.Loop().Then([&rig] {
+    PressKey(rig, kSuperKey);
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::Focus{kWindow, false})
+               .has_value());
+  });
+  rig.Loop().Then([&rig] { PressText(rig, "t"); });
+  rig.Loop().Then([&rig] { Expect(Enabled(rig, "Open")); });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: text-editor R25: Save is enabled while the name is 1 to 255 bytes,
 // not `.` or `..`, with no `/` and no leading dot.
 void TestSaveIsEnabledByTheName() {
@@ -485,6 +503,7 @@ int main() {
   TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
   TestTheOpenWindowSearchesAndJumpsByKey();
   TestASuperHeldPressDoesNotSearchTheOpenWindow();
+  TestASuperHeldWhenTheFocusWasLostIsForgotten();
   TestSaveIsEnabledByTheName();
   TestSaveTellsTheFolderAndTheName();
   TestEnterInTheNameFieldPressesSaveWhileItIsEnabled();

@@ -203,10 +203,19 @@ std::expected<void, int> CopyDocument(int from, const std::string &name, int to,
                                       bool *created) {
   // openat is variadic in its C declaration.
   // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const Fd source(
-      ::openat(from, name.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+  // O_NONBLOCK: an entry swapped for a FIFO since it was looked at is refused,
+  // not waited on.
+  const Fd source(::openat(from, name.c_str(),
+                           O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
   if (source.Get() < 0) {
     return Failed();
+  }
+  struct stat opened {};
+  if (::fstat(source.Get(), &opened) != 0) {
+    return Failed();
+  }
+  if (!S_ISREG(opened.st_mode)) {
+    return std::unexpected(EOPNOTSUPP);
   }
   const Fd target(::openat(to, to_name.c_str(),
                            O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
@@ -277,7 +286,9 @@ std::expected<void, int> CopyFolder(int from, const std::string &name, int to,
     *created = true;
   }
   const auto source = OpenFolderAt(from, name, true);
-  const auto target = OpenFolderAt(to, to_name, false);
+  // Opened to read, not as a path, so that its mode is set on the folder that
+  // was made, whatever the name has become.
+  const auto target = OpenFolderAt(to, to_name, true);
   if (!source || !target) {
     return std::unexpected(source ? target.error() : source.error());
   }
@@ -285,7 +296,7 @@ std::expected<void, int> CopyFolder(int from, const std::string &name, int to,
       !copied) {
     return copied;
   }
-  return ::fchmodat(to, to_name.c_str(), mode & kPermissionBits, 0) == 0
+  return ::fchmod(target->Get(), mode & kPermissionBits) == 0
              ? std::expected<void, int>()
              : Failed();
 }

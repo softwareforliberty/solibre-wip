@@ -155,6 +155,22 @@ void TestDuplicateThatFailsLeavesNothingAndKeepsTheStep() {
   Expect(!world.operations.CanUndo());
 }
 
+// Covers: files-app R12: a copy that can't be described offers no undo, not
+// the undo of the operation before.
+void TestADuplicateThatCannotBeDescribedOffersNoUndoOfTheOperationBefore() {
+  World world;
+  world.files.Add(World::InHome("a"), Kind::kDocument);
+  Expect(!world.operations.NewFolder(kHome).failure);
+  Expect(world.operations.CanUndo());
+  // The source is described once, then the copy.
+  world.files.passes["Describe"] = 1;
+  world.files.failing["Describe"] = EIO;
+
+  Expect(!world.operations.Duplicate(World::InHome("a")).failure);
+
+  Expect(!world.operations.CanUndo());
+}
+
 void TestDuplicateThatCannotReadTheEntryFails() {
   World world;
   world.files.Add(World::InHome("a"), Kind::kDocument);
@@ -241,6 +257,7 @@ int main() {
   TestDuplicateCopiesExactly1000Entries();
   TestDuplicateRefusesOver64MegabytesOfDocuments();
   TestDuplicateThatFailsLeavesNothingAndKeepsTheStep();
+  TestADuplicateThatCannotBeDescribedOffersNoUndoOfTheOperationBefore();
   TestDuplicateThatCannotReadTheEntryFails();
   TestDuplicateLeavesAnEntryOfTheTrashAlone();
   TestDuplicateIsUndoneByMovingTheCopyToTheTrash();

@@ -54,6 +54,9 @@ Outcome Operations::Duplicate(const std::string &path) {
   }
   if (const auto made = files_->Describe(copy_path)) {
     step_ = Duplicated{.path = copy_path, .identity = made->identity};
+  } else {
+    // The earlier operation's undo no longer follows the last operation.
+    step_.reset();
   }
   Outcome outcome;
   outcome.changed = {folder};

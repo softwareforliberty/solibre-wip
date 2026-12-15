@@ -66,11 +66,15 @@ std::optional<NameRule> ShapeRule(std::string_view name) {
 std::string NumberedName(const std::string &name, bool folder,
                          std::string_view added, std::size_t most_bytes,
                          const NameTaken &taken) {
-  const std::string extension = ExtensionOf(name, folder);
-  const std::string base = name.substr(0, name.size() - extension.size());
+  const std::string kept_extension = ExtensionOf(name, folder);
   std::string candidate;
   for (std::size_t number = 1; number <= kMostNumber; ++number) {
     const std::string numbered = NumberText(number);
+    // An extension too long to leave room for the number is cut with the name.
+    const bool fits =
+        kept_extension.size() + numbered.size() + added.size() <= most_bytes;
+    const std::string extension = fits ? kept_extension : "";
+    const std::string base = name.substr(0, name.size() - extension.size());
     const std::size_t fixed = extension.size() + numbered.size();
     const std::size_t room = most_bytes > fixed ? most_bytes - fixed : 0;
     const std::size_t stem_room = room > added.size() ? room - added.size() : 0;

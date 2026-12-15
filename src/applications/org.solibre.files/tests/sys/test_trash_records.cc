@@ -167,6 +167,15 @@ void TestALinkOrAFolderInPlaceOfARecordIsNotRead(const ScratchTree &tree) {
   Expect(records.Exists("linked"));
 }
 
+// Covers: files-app R9: a FIFO in a record's place has no origin and is not
+// waited on.
+void TestAFifoInPlaceOfARecordIsNotWaitedOn(const ScratchTree &tree) {
+  SysTrashRecords records(RecordsIn(tree));
+  Expect(::mkfifo((tree.Root() + "/records/fifo.kdl").c_str(), 0600) == 0);
+
+  Expect(!records.Origin("fifo").has_value());
+}
+
 void TestAnEntryNameThatReachesOutOfTheFolderIsRefused(
     const ScratchTree &tree) {
   SysTrashRecords records(RecordsIn(tree));
@@ -195,6 +204,7 @@ int main(int argc, char **argv) {
                 TestARecordThatIsNotValidKdlOrNotOneTrashedNodeHasNoOrigin,
                 TestARecordOfMoreThan4KiBHasNoOrigin,
                 TestALinkOrAFolderInPlaceOfARecordIsNotRead,
+                TestAFifoInPlaceOfARecordIsNotWaitedOn,
                 TestAnEntryNameThatReachesOutOfTheFolderIsRefused});
   return check_status();
 }

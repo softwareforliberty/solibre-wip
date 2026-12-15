@@ -131,6 +131,22 @@ void TestALongNameIsCutToLeaveRoomForItsNumberAndExtension() {
          std::string(245, 'a') + " 2.txt");
 }
 
+// Covers: files-app R7: an extension too long to leave room for the number is
+// cut with the name, so the Trash name still fits.
+void TestAnExtensionThatLeavesNoRoomIsCutWithTheName() {
+  const Names none;
+  const std::string name = "x." + std::string(253, 'a');
+
+  const std::string cut = TrashName(name, false, Holding(none));
+
+  Expect(cut.size() == kMostTrashNameBytes);
+  Expect(name.starts_with(cut));
+  const Names taken{cut};
+  const std::string numbered = TrashName(name, false, Holding(taken));
+  Expect(numbered.size() <= kMostTrashNameBytes);
+  Expect(numbered != cut);
+}
+
 void TestACutNeverSplitsACharacter() {
   const Names none;
   std::string name;
@@ -184,6 +200,7 @@ int main() {
   TestOnlyTheLastDotNotAtTheStartIsAnExtension();
   TestAFolderHasNoExtension();
   TestALongNameIsCutToLeaveRoomForItsNumberAndExtension();
+  TestAnExtensionThatLeavesNoRoomIsCutWithTheName();
   TestACutNeverSplitsACharacter();
   TestANameTakenForEverNumbersWithoutEnding();
   TestATrashNameIsCutTo251Bytes();

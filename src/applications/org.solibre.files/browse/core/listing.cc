@@ -206,7 +206,7 @@ std::string KindTextOf(const Entry &entry) {
 // A hidden entry: a name that starts with a dot, and in the home folder
 // `library`.
 bool IsHidden(const std::string &name, bool home_folder) {
-  return name.front() == '.' || (home_folder && name == "library");
+  return name.front() == '.' || (home_folder && name == kHiddenHomeFolder);
 }
 
 Row RowOf(Entry entry, bool home_folder) {

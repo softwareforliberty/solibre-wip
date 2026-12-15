@@ -23,6 +23,9 @@ namespace solibre::files {
 inline constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
 inline constexpr std::string_view kDash = "\xE2\x80\x94";
 
+/// The folder of the home folder that is hidden whatever its name.
+inline constexpr std::string_view kHiddenHomeFolder = "library";
+
 /// A folder's entry count as the folder list and Properties show it: `1 item`,
 /// `<n> items`, `10,000+ items` over the cap, or `—` when it can't be read
 /// (R27).
