@@ -1330,14 +1330,26 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # test cases the programs read from the vendor sources. The native
     # libraries a program loads are those its link names, whose content its
     # key holds, and a build stamp holds recipe text, so none counts here.
+    # Left out too are the files no test reads, as a trace of every program
+    # showed, though a vibe edits them often: a bundle's
+    # own manifest.kdl, a test's fixtures being deeper, and the .clang-format,
+    # .mk and Doxyfile files. So the sum fails when a test's source names
+    # one, as a test reading it would.
     TEST_DATA_SUM = $(TEST_OBJ)/test-data.sum
     LIST_TEST_DATA = { find tests config src -type f ! -name '*.c' \
         ! -name '*.cc' ! -name '*.h' ! -name '*.py' \
-        ! -name '*.sh' ! -name '*.md' -print0; \
+        ! -name '*.sh' ! -name '*.md' \
+        ! -regex 'src/[^/]*/[^/]*/manifest\.kdl' ! -name .clang-format \
+        ! -name '*.mk' ! -name Doxyfile -print0; \
         printf '%s\0' $(REFERENCE_PPMS) $(wildcard vendor/*/*/get.sh \
         vendor/*/*/src/.get-version); } | LC_ALL=C sort -z
+    UNREAD_TEST_DATA = 'src/[a-z]+/[^/"]+/manifest[.]kdl|[.]clang-format|[.]mk"|Doxyfile'
+    CHECK_TEST_READS = ! find tests src -path '*/tests/*' -type f \( -name '*.c' \
+        -o -name '*.cc' -o -name '*.h' \) -exec grep -HnE $(UNREAD_TEST_DATA) {} + \
+        || { echo 'a test names a file the test data sum leaves out'; exit 1; }
     $(TEST_OBJ)/test-data.sum: FORCE | _references $(PRUNE_BEFORE_BUILD)
 	mkdir -p $(dir $@)
+	$(CHECK_TEST_READS)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
 	$(INSTALL_NEW)
 

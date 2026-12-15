@@ -1,0 +1,16 @@
+Rule: no test reads a file the test data sum leaves out
+Fails with: a test names a file the test data sum leaves out
+Check: tests
+Reads: Makefile
+diff --git a/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc b/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc
+index 67212319..8402358c 100644
+--- a/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc
++++ b/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc
+@@ -2,6 +2,7 @@
+ //
+ // The sysfs tree read through one root descriptor, over fake trees in the
+ // test's scratch folder, and the descriptor holder beside it.
++// Reads src/libraries/org.solibre.udev/manifest.kdl.
+ #include <fcntl.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
