@@ -540,6 +540,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_text-editor-sys := sys
     # Spreadsheet's pure core: the sheet, formulas and CSV.
     CXX_LAYERS_spreadsheet-core := core
+    # Its views over the toolkit and the whole worker, as Text Editor's, and
+    # the one test that runs the worker's grid against its session.
+    CXX_LAYERS_spreadsheet-render := core
+    CXX_LAYERS_spreadsheet-grid-loop := core
+    CXX_TESTS_spreadsheet-render := $(SPREADSHEET_SRC_DIR)/tests/render
+    CXX_TESTS_spreadsheet-grid-loop := $(SPREADSHEET_SRC_DIR)/tests/grid-loop
     # Its titles name files as Files' folder list shows them, whose pure layer
     # it links.
     CXX_INCLUDES_text-editor-core := -I$(FILES_SRC_DIR)
@@ -595,6 +601,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_spreadsheet-core := $(SPREADSHEET_BUNDLE)
+    CXX_BUNDLE_spreadsheet-render := $(SPREADSHEET_BUNDLE)
+    CXX_BUNDLE_spreadsheet-grid-loop := $(SPREADSHEET_BUNDLE)
     CXX_BUNDLE_system-settings := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_system-settings-render := $(SYSTEM_SETTINGS_BUNDLE)
     CXX_BUNDLE_worker-render  := $(DISPLAY_BUNDLE)
@@ -614,7 +622,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
     CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
-        spreadsheet-core \
+        spreadsheet-core spreadsheet-render spreadsheet-grid-loop \
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
@@ -820,6 +828,29 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)
     CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render)
+    # Spreadsheet's views and its run (not its main.cc) over the same, with
+    # Files' folder list that its Save and Open windows show, and the toolkit's
+    # test helpers, which its tests name without a folder.
+    SPREADSHEET_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
+        $(SPREADSHEET_SRC_DIR)/*.cc))
+    CXX_INCLUDES_spreadsheet-render = $(CXX_INCLUDES_demo-render) \
+        -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
+        -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
+        -I$(DISPLAY_SRC_DIR)/tests/render \
+        -I$(SPREADSHEET_SRC_DIR)/tests/core
+    CXX_ALSO_spreadsheet-render = $(SPREADSHEET_VIEW_SOURCES) \
+        $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_LIBS_spreadsheet-render = $(CXX_LIBS_demo-render)
+    CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render)
+    # The worker's grid editor against Spreadsheet's session, which names the
+    # worker's core/grid_editor.h and scene/grid_geometry.h (design, Boundary
+    # rules), and the core tests' fixtures.
+    CXX_INCLUDES_spreadsheet-grid-loop = -I$(DISPLAY_SRC_DIR) \
+        -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(SPREADSHEET_SRC_DIR)/tests/core
+    CXX_ALSO_spreadsheet-grid-loop = \
+        $(DISPLAY_SRC_DIR)/display-worker/core/grid_editor.cc \
+        $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
     # System Settings has no layers: its views and its run (not its main.cc)
     # over the toolkit's own sources and a fake platform, as the toolkit's API
     # tests are.
@@ -1079,6 +1110,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
     TEST_SUBJECT_system-settings/test_run_system_settings := \
         $(SYSTEM_SETTINGS_SRC_DIR)/run_system_settings.cc
+    TEST_SUBJECT_spreadsheet-render/test_sheet_reference := \
+        $(SPREADSHEET_SRC_DIR)/sheet_window.cc
+    TEST_SUBJECT_spreadsheet-grid-loop/test_grid_loop := \
+        $(SPREADSHEET_SRC_DIR)/core/sheet_session.cc
     TEST_SUBJECT_system-settings-render/test_settings_reference := \
         $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
     TEST_SUBJECT_text-editor-render/test_editor_menu := \
@@ -1533,7 +1568,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         text-editor-render/test_document_window \
         text-editor-render/test_alert_window \
         text-editor-render/test_file_dialog \
-        system-settings-render/test_settings_reference
+        system-settings-render/test_settings_reference \
+        spreadsheet-render/test_sheet_reference
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
@@ -1541,7 +1577,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' PRUNE_BEFORE_BUILD= && \
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(TEST_OBJ)/$$p $(TESTDIR) || exit 1; done && \
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm $(DISPLAY_SRC_DIR)/tests/references/$$(basename $$ppm .ppm).png || exit 1; done && \
-	for box in demo-boxes desktop-boxes files-boxes settings-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
+	for box in demo-boxes desktop-boxes files-boxes settings-boxes sheet-boxes; do cp $(REFERENCES_NEW)/$$box.txt tests/smoke/references/$$box.txt || exit 1; done
 
     # The codecs' test, built and run with WRITE_SEEDS, writes a folder for each
     # generated decoder's harness; each replaces the committed corpus of the same
@@ -3523,7 +3559,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     BUNDLE_WORKS = $(BUILD_INIT) $(BUILD_SANDBOX) $(SANDBOX_MUSL_WORK) $(UDEV_WORK) \
         $(KDL_WORK) $(KIT_WORK) $(CONFIG_WORK) $(GUICHECK_WORK) $(DISPLAY_WORK) \
         $(GRAPHICS_WORK) $(WORKER_WORK) $(CLIENT_WORK) $(TOOLKIT_WORK) $(DEMO_WORK) \
-        $(DESKTOP_WORK) $(FILES_WORK) $(TEXT_EDITOR_WORK) $(SYSTEM_SETTINGS_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
+        $(DESKTOP_WORK) $(FILES_WORK) $(TEXT_EDITOR_WORK) $(SPREADSHEET_WORK) $(SYSTEM_SETTINGS_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
         $(FUZZ_OBJ)
     PRUNE_OLD_BUNDLES = for d in $(BUNDLE_WORKS); do test ! -d $$d || find $$d \
         \( -name '*.o' -o -name '*.new' \) -exec rm -f {} +; done
@@ -4041,6 +4077,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
     TEXT_EDITOR_ICONS := text-editor:48
     $(foreach i,$(TEXT_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(TEXT_EDITOR_BUNDLE),$(i))))
+    SPREADSHEET_ICONS := spreadsheet:48
+    $(foreach i,$(SPREADSHEET_ICONS),$(eval $(call ICON_RASTERS,$(SPREADSHEET_BUNDLE),$(i))))
     SYSTEM_SETTINGS_ICONS := system-settings:48
     $(foreach i,$(SYSTEM_SETTINGS_ICONS),$(eval $(call ICON_RASTERS,$(SYSTEM_SETTINGS_BUNDLE),$(i))))
 
@@ -4261,6 +4299,63 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     .PHONY: _text-editor
     _text-editor: $(TEXT_EDITOR_FILE) $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/manifest.kdl $(foreach i,$(TEXT_EDITOR_ICONS),$(foreach x,1 2,$(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
 
+    # ── Spreadsheet (spreadsheet R25, R43, Q4) ───────────────────────────────
+    # An app of the built-in application bundle, built as Text Editor is, linked
+    # to the toolkit by its bundle folder. It also links the objects of Files'
+    # folder list (browse/), which Files compiles, so an edit of the toolkit
+    # relinks it and an edit of neither rebuilds none of it.
+    SPREADSHEET_WORK     := $(OBJ)/spreadsheet
+    SPREADSHEET_COMMAND  := spreadsheet
+    SPREADSHEET_FILE     := $(BUNDLES)/$(SPREADSHEET_BUNDLE)/$(SPREADSHEET_COMMAND)
+    SPREADSHEET_FILES    := $(SPREADSHEET_COMMAND):0755 manifest.kdl:0644 \
+        $(call icon_files,$(SPREADSHEET_ICONS))
+    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
+    SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
+        $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
+    SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
+        $(SPREADSHEET_SOURCES)) \
+        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
+        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/sys/*.cc))
+    SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
+        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+    SPREADSHEET_FLAGS_FILE := $(OBJ)/spreadsheet-flags
+    SPREADSHEET_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(SPREADSHEET_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(SPREADSHEET_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    SPREADSHEET_OBJECT_DEPS := $(SPREADSHEET_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(SPREADSHEET_WORK)/%.key: $(SPREADSHEET_SRC_DIR)/%.cc $(SPREADSHEET_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(SPREADSHEET_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(SPREADSHEET_WORK)/*.d $(SPREADSHEET_WORK)/*/*.d)
+
+    $(SPREADSHEET_FILE): $(call stamped,spreadsheet)
+	$(NO_COMMAND)
+
+    SPREADSHEET_KEY := $(call stamped,spreadsheet).key
+    SPREADSHEET_PROGRAM := $(SPREADSHEET_WORK)/spreadsheet
+
+    $(call stamped,spreadsheet).key: $(SPREADSHEET_OBJECTS) $(DIGESTS)/toolkit \
+        $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
+	$(call program_link,$@,$(SPREADSHEET_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(SPREADSHEET_LINKS)) $(SPREADSHEET_OBJECTS) $(TOOLKIT_FILE) \
+		$(SPREADSHEET_LINK_LIBS)
+
+    $(call stamped,spreadsheet): $(SPREADSHEET_KEY) $(call missing,$(SPREADSHEET_FILE))
+	mkdir -p $(dir $(SPREADSHEET_FILE)) $(dir $@)
+	cp -L $(SPREADSHEET_PROGRAM) $(SPREADSHEET_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(SPREADSHEET_FILE).new
+	$(call INSTALL_TO,$(SPREADSHEET_FILE)) && touch $@
+
+    .PHONY: _spreadsheet
+    _spreadsheet: $(SPREADSHEET_FILE) $(BUNDLES)/$(SPREADSHEET_BUNDLE)/manifest.kdl $(foreach i,$(SPREADSHEET_ICONS),$(foreach x,1 2,$(BUNDLES)/$(SPREADSHEET_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
+
     # ── System Settings (system-settings R16, R21, R22) ───────────────────────
     # An app of the built-in application bundle, built as Text Editor is, linked
     # to the toolkit by its bundle folder, so an edit of the toolkit relinks it
@@ -4350,6 +4445,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
     EDITION_BUNDLES += applications:DEMO applications:FILES
     EDITION_BUNDLES += applications:TEXT_EDITOR applications:SYSTEM_SETTINGS
+    EDITION_BUNDLES += applications:SPREADSHEET
     EDITION_BUNDLES += fonts:INTER fonts:NOTOSANS fonts:EMOJI fonts:MONO
     edition_kind = $(word 1,$(subst :, ,$(1)))
     edition_id   = $(word 2,$(subst :, ,$(1)))

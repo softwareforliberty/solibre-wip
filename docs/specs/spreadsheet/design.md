@@ -511,7 +511,7 @@ and `sys/` stay until a later run moves it onto the toolkit's layer.
     next sets (R49), and answers every settle and edit it asks for on
     every failure path).
   - Views: `sheet_window` (Document window: the address label, the bar,
-    the `Box`, the `Grid` and the edit field, a thin adapter mapping the
+    the `Column` of the `Grid` and the edit field, a thin adapter mapping the
     `Grid`'s events to `SheetSession` and its operations to `Grid` calls,
     `ShownKind` to `CellKind`, each `SetCell`'s result back to it, and
     keeping the edit field and the bar in step (R21));
@@ -957,3 +957,4 @@ header in an `<SP>` view other than `file_chooser`.
 | 2026-12-15 | Toolkit, Flows, Errors | A dialog is held with its window's node and tied to its owner by an internal close observer on the owner's `WindowNode`, never `Window::OnClose`; `DocId` and the focused document leave the public `document.h`; the clipboard run adds a handle to the `Edit` menu; a dialog `Show` that fails calls no handler, so the controller takes it as the alert's cancel button | architecture-reviewer 1, 3, 4 (design-7); spec-reviewer 1 (spec-11) |
 | 2026-12-15 | Kind of software | `<DL>` kept in the abbreviations as the dropped library's path, for the batch-1 undo list | architecture-reviewer 5 (design-7) |
 | 2026-12-15 | Gates and tests, Boundary rules | The batch-1 undo (the held `path-literal-documents.patch` included, Text Editor's app-include rules restored) and the `jscpd:ignore` comments are settled | user approval (2026-12-15) |
+| 2026-12-15 | Interface (`sheet_window`) | The window holds a stretching `Column`, not a `Box`, below the bar (the spec's Document window) | batch 5 build: a `Box` couldn't size the grid |

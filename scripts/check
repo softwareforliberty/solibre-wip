@@ -1067,6 +1067,18 @@ cxx_lint() {
         "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
         "-I${FILES_DIR}/browse" -- \
         "${group[@]}" || status=1
+    elif [[ "${program}" == "${SPREADSHEET_DIR}" ]]; then
+      # Spreadsheet's views, run and render tests read the toolkit's public
+      # headers and its test helpers (named without a folder), Files' folder
+      # list and its fakes, and the display's reference helpers; its grid-loop
+      # test reads the worker's grid editor.
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
+        "-I${FILES_DIR}" "-I${FILES_DIR}/browse" \
+        "-I${FILES_DIR}/tests/render" "-I${TOOLKIT_DIR}/tests" \
+        "-I${TOOLKIT_DIR}/tests/api" "-I${DISPLAY_DIR}/tests/render" \
+        "-I${DISPLAY_DIR}" "-I${program}/tests/core" -- \
+        "${group[@]}" || status=1
     else
       cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
         || status=1

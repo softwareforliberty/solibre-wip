@@ -752,3 +752,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-08 | Documents | The demo's and the desktop's pages say Ctrl edits no text, and the README's File menu lists what it holds | rebuild-1 project-docs-reviewer 1, 3 |
 | 2026-12-13 | Kind of software | Paths moved by source-layout. | source-layout R14. |
 | 2026-12-14 | Boundary rules | `Now: files-app` lines for `app-include` and `cxx-system-include`: widened to Files' `core/` and `sys/` and the folder list's `places.h`, `path_bar.h` and `pins_config.h` | files-app R33. |
+| 2026-12-15 | Files (Entry points) | Files' `browse/` entry headers are also the entry points of Spreadsheet's `file_chooser` and its tests, compiled into Spreadsheet as into Text Editor; Text Editor's code is unchanged | spreadsheet R53, batch 5 |

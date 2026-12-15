@@ -952,6 +952,12 @@ Files and Text Editor, by dock order.
 Now: files-app R8, R25: Files' `icons/` also holds the `<icon>-<1x|2x>.pam` of text,
 image, pdf, audio, video, archive and trash (file 0644).
 
+Now: spreadsheet R43: the edition also holds `applications/spreadsheet.app/`
+(dir 0755) with `spreadsheet` (file 0755), `manifest.kdl` (file 0644) and
+`icons/` (dir 0755) holding `spreadsheet-1x.pam` and `spreadsheet-2x.pam`
+(file 0644); its tile is the dock's second, between Files and System Settings,
+by dock order.
+
 ### Component docs
 
 The desktop's pages are for users and app authors: what the bar, menus
@@ -1279,3 +1285,4 @@ None.
 | 2026-12-14 | R53, R54, R55, Messages | `Now: files-app` lines: Files' four menus, hidden entries by window, a click of count 2 or Open opening a folder with Enter and a second click renaming, and the `files: turn <n> ms` line | files-app R24, R32, R45, Q2 |
 | 2026-12-15 | Files window, R53 | `Now: files-app` line: the window's size, sidebar, toolbar, header, Modified column, kinds, status bar and hidden entries, and R29's remembered windows at the start | files-app R2, R29 (rebuild round 1: spec-reviewer 9, project-docs-reviewer 2). |
 | 2026-12-14 | R5, Manifest | `Now: spreadsheet R31` lines: `opens` is a list of one or more of `text` and `csv`, none twice | spreadsheet R31, R44 (build batch 1). |
+| 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: the edition also holds `applications/spreadsheet.app/`, its tile the dock's second, before System Settings | spreadsheet R43, R44 (build batch 5). |

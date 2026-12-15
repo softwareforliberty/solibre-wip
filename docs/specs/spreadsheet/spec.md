@@ -671,10 +671,10 @@ keys are R34's, an open edit's fields' keys R20's.
 
 - a row, padding 8, gap 8: the address box, a label 64 wide; the formula
   bar, a `TextField` filling the rest, the `Grid`'s `SetFormulaBar`;
-- a `Box` filling the rest, holding the `Grid`, 1,000 × 26, at its top
-  left with its size, and after it the edit field, a `TextField` always
-  in the window, which the worker places, shows and hides ([Scene
-  nodes](#scene-nodes), R21).
+- a `Column` filling the rest (stretching its children), holding the
+  `Grid`, 1,000 × 26, which grows to fill it, and after it the edit
+  field, a `TextField` always in the window and 0 high, which the worker
+  places, shows and hides ([Scene nodes](#scene-nodes), R21).
 
 The grid has the focus when the window is shown (R34).
 
@@ -1000,3 +1000,4 @@ None.
 | 2026-12-15 | Toolkit API (`Dialog`, `MessageDialog`) | `Show` gives `std::expected<std::reference_wrapper<…>, Error>`, `owner` a `Window *` (null for the app); `kNotConnected`, `kOutOfRange` or the display's refusal show nothing and call no handler; answers come in a later turn than `Show`; Enter, not Return, presses the default; `MessageDialog`'s button is 1 to 64 bytes | spec-reviewer 1, 2, 3, project-docs-reviewer 1 (spec-11), architecture-reviewer 2 (design-7) |
 | 2026-12-15 | Toolkit API (`Document`, `DocumentFiles`, `FileChoosers`) | `ReadFailure`'s kinds named; `Document::Show` gives its `Window`; a chooser's close comes in the turn after `Close()`, its other answers when they happen | spec-reviewer 4, 5 (spec-11) |
 | 2026-12-15 | Toolkit API (`DocumentController`) | `FocusedDocument()` is not public: no app calls it | architecture-reviewer 3 (design-7): add to a public interface only for a real caller |
+| 2026-12-15 | Document window | The area below the bar is a stretching `Column`, not a `Box`: a `Box` needs the grid's size given, and the window resizes; the grid grows to fill, and the edit field is 0 high until the worker places it | batch 5 build (`sheet_window`): a `Box` couldn't size the grid |

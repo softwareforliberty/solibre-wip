@@ -385,6 +385,10 @@ says. Its tile is the dock's second, between Files and Text Editor, by
 desktop's Dock order: Files first, then the others by name, `System
 Settings` before `Text Editor` and `Toolkit Demo`.
 
+Now: spreadsheet R43: Spreadsheet's tile is the dock's second, so this one is
+the third, between Spreadsheet and Text Editor, by the same dock order
+(`Spreadsheet` sorts before `System Settings`).
+
 ### Messages
 
 | Program | Text | Then |
@@ -638,3 +642,4 @@ None.
 | 2026-12-13 | Assumptions | The smoke-time Unattended decision gives way to a measurement within Q3: 301 s after the rebase onto master's smoke-test speed-up; the System Settings rows wait as master's launch rows now do | rebase onto master 5360ccf5 |
 | 2026-12-13 | Scope, R2, R3, R5, R16, R24, R25, Assumptions | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
 | 2026-12-14 | R1, R27 | `Now: spreadsheet R1` notes: `spreadsheet` is task 9 and `terminal` row and task 10 | spreadsheet R1, R44 (build batch 1). |
+| 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: Spreadsheet's tile is the dock's second, so this tile is the third | spreadsheet R43, R44 (build batch 5). |

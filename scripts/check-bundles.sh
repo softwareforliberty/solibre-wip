@@ -84,11 +84,7 @@ table_problems() {
   done <<<"${EDITION}"
   while read -r kind id; do
     if [[ "${kind}" != internal ]]; then
-      # Temporary: Spreadsheet's program and manifest come in the spreadsheet
-      # task's batch 5, which removes this exception with the table entry it
-      # adds.
-      [[ -n "${staged[${id}]:-}" || "${id}" == org.solibre.spreadsheet ]] \
-        || printf '%s is not installed\n' "${id}"
+      [[ -n "${staged[${id}]:-}" ]] || printf '%s is not installed\n' "${id}"
     elif [[ -n "$(files "src/internal/${id}/manifest.kdl")" ]]; then
       printf 'src/internal/%s is installed\n' "${id}"
     fi

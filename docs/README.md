@@ -44,6 +44,11 @@ which span bundles, stay here.
   [how-to guides](../src/applications/org.solibre.text-editor/docs/how-to.md),
   [reference](../src/applications/org.solibre.text-editor/docs/reference.md) and
   [explanation](../src/applications/org.solibre.text-editor/docs/explanation.md).
+- [Spreadsheet](../src/applications/org.solibre.spreadsheet/docs/README.md), for its users:
+  [tutorial](../src/applications/org.solibre.spreadsheet/docs/tutorial.md),
+  [how-to guides](../src/applications/org.solibre.spreadsheet/docs/how-to.md),
+  [reference](../src/applications/org.solibre.spreadsheet/docs/reference.md) and
+  [explanation](../src/applications/org.solibre.spreadsheet/docs/explanation.md).
 - [System Settings](../src/applications/org.solibre.system-settings/docs/README.md), for its users:
   [tutorial](../src/applications/org.solibre.system-settings/docs/tutorial.md),
   [how-to guides](../src/applications/org.solibre.system-settings/docs/how-to.md),
@@ -112,6 +117,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [step-log](specs/step-log/)
 - [system-settings](specs/system-settings/)
 - [test-scaffolding](specs/test-scaffolding/)
+- [spreadsheet](specs/spreadsheet/)
 - [text-editor](specs/text-editor/)
 - [toolkit-demo](specs/toolkit-demo/)
 - [two-instances](specs/two-instances/)
