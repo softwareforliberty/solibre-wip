@@ -180,7 +180,10 @@ took 155 to 817 s each.
   place of all the test data. A change to a file outside its inputs leaves
   its record in force. Acceptance: after a passing audit, changing a
   fixture that one C test program reads and another doesn't mutates the
-  first again and not the second.
+  first again and not the second. Since 2026-12-15 the built program
+  counts by its store key, not its bytes: `-grecord-command-line` puts
+  the store's random stage folder in the bytes, so a program rebuilt
+  after a trim never matched its record again (follow-up 6).
 - **R13:** A program whose inputs aren't known (R28) is mutated, never
   skipped.
 - **R14:** Each program's result lines, and the line

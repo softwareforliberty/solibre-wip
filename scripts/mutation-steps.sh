@@ -73,7 +73,9 @@ mull_key() {
 # with it. MULL_SCORE, in a step of its own, scores the report.
 # A program that passed is not mutated again while nothing its score depends
 # on changed (R12 of gate-speed): the built program, which holds its sources,
-# its tests and their flags; the test data it reads; the config key; the
+# its tests and their flags, by its store key, which a rebuild after a trim
+# keeps, where its bytes, which hold the stage folder's random name, change
+# (gate-speed-3 follow-up 6); the test data it reads; the config key; the
 # timeout, the minimum, the source and the equivalent-mutant list; and the
 # scorer. Of the test data, only what the program's own run reads counts: the
 # recorder (tools/inputtrace, gate-speed-3 R27) runs the built program once,
@@ -105,12 +107,14 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
     --exe "${obj}/${program}" >&2; then
     echo reused
     echo "not building ${program}: unchanged since it was built" >&2
+    built="${planned}"
   else
     echo built
     make -C /os -s -j "${workers}" _c-test-programs TESTDIR="${work}" \
       TEST_OBJ="${obj}" PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
       TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
       UNIT_RECORDS_IMAGE="${image}" _references >&2
+    built="$(cat "${obj}/${program}.key")"
   fi
   recorded=0
   inputs="$(ASAN_OPTIONS="${ASAN_OPTIONS:+${ASAN_OPTIONS}:}detect_leaks=0" \
@@ -121,8 +125,8 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
   case "${recorded}:${inputs}" in
     0:"inputs "*)
       passed="$({ printf "%s\n" "${key}" "${timeout}" "${minimum}" \
-        "${source}" "${scorer}" "${inputs#inputs }"
-        cat "${obj}/${program}" "${list}"; } | sha256sum | cut -d" " -f1)"
+        "${source}" "${scorer}" "${inputs#inputs }" "${built}"
+        cat "${list}"; } | sha256sum | cut -d" " -f1)"
       ;;
     3:"unknown "*)
       reason="${inputs#unknown }"
