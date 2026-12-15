@@ -76,13 +76,14 @@ void TestAnOriginWithQuotesAndSpacesSurvives(const ScratchTree &tree) {
 
 void TestARecordIsWrittenWithMode0600(const ScratchTree &tree) {
   SysTrashRecords records(RecordsIn(tree));
-  ::umask(0);
+  const mode_t before = ::umask(0);
 
   Expect(records.Write("a", "/users/user/a", 0).has_value());
 
   struct stat info {};
   Expect(::stat((tree.Root() + "/records/a.kdl").c_str(), &info) == 0);
   Expect((info.st_mode & 0777) == 0600);
+  ::umask(before);
 }
 
 void TestARecordIsNeverReplaced(const ScratchTree &tree) {

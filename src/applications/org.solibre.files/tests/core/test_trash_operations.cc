@@ -376,6 +376,7 @@ void TestUndoOfMoveToTrashRefusesAnEntryThatIsAnotherNow() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "a.txt"));
+  Expect(outcome.changed == Strings{kItems});
   Expect(world.files.Has(kItems + "/a.txt"));
 }
 
@@ -387,6 +388,7 @@ void TestUndoOfMoveToTrashRefusesAfterTheTrashIsEmptied() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "a.txt"));
+  Expect(outcome.changed == Strings{kItems});
   Expect(!world.operations.CanUndo());
 }
 

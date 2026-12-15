@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,6 +17,17 @@
 #include "files_ports.h"
 
 namespace solibre::files {
+
+/// The `…` that cuts a name or leaves out crumbs, and the `—` of a size, a
+/// date or a count that can't be read.
+inline constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
+inline constexpr std::string_view kDash = "\xE2\x80\x94";
+
+/// A folder's entry count as the folder list and Properties show it: `1 item`,
+/// `<n> items`, `10,000+ items` over the cap, or `—` when it can't be read
+/// (R27).
+[[nodiscard]] std::string CountText(
+    const std::expected<std::size_t, int> &count);
 
 /// A row of the list.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

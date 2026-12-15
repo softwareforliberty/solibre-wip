@@ -10,6 +10,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "browse/core/list_keys.h"
 
 // The keysyms are xkb's.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -195,6 +196,13 @@ void TestATextPressIsTypeAheadUnlessSuperAltOrCtrlIsHeld() {
          KeyCommand::kNone);
 }
 
+void TestAPeriodWithoutSuperAndShiftIsTypeAhead() {
+  Expect(Plain(kPeriod, ".") == KeyCommand::kTypeAhead);
+  Expect(Plain(kGreater, ">") == KeyCommand::kTypeAhead);
+  Expect(KeyCommandOf(kPeriod, ".", Holding({kSuperL}), false, false) ==
+         KeyCommand::kNone);
+}
+
 void TestAPressWithNoTextOrOnlyControlTextIsNotTypeAhead() {
   Expect(Plain(kLetterA, "") == KeyCommand::kNone);
   Expect(Plain(kLetterA, "\t") == KeyCommand::kNone);
@@ -235,6 +243,7 @@ int main() {
   TestHomeEndAndThePagesSelect();
   TestUpAndDownAreTheViewsOwn();
   TestATextPressIsTypeAheadUnlessSuperAltOrCtrlIsHeld();
+  TestAPeriodWithoutSuperAndShiftIsTypeAhead();
   TestAPressWithNoTextOrOnlyControlTextIsNotTypeAhead();
   TestWhileAFieldIsOpenOrTheFilterHasTheFocusNoKeyIsFilesOwn();
   return check_status();

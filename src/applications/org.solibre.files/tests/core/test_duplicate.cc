@@ -206,6 +206,7 @@ void TestUndoOfDuplicateRefusesACopyThatIsAnotherNow() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "a copy.txt"));
+  Expect(outcome.changed == (std::vector<std::string>{kHome, kItems}));
   Expect(world.files.Has(World::InHome("a copy.txt")));
   Expect(!world.operations.CanUndo());
 }

@@ -134,6 +134,9 @@ class Operations {
   /// Whether there is a step to undo.
   [[nodiscard]] bool CanUndo() const { return step_.has_value(); }
 
+  /// How many entries the Trash holds, up to `kMostEntries`; nothing when it
+  /// can't be read (R10).
+  [[nodiscard]] std::optional<std::size_t> TrashCount();
   /// Whether the Trash holds an entry (R10).
   [[nodiscard]] bool TrashHolds();
   /// Whether the Trash entry `name` has a record that Put Back can follow
@@ -157,8 +160,11 @@ class Operations {
   [[nodiscard]] std::optional<Described> Find(const std::string &path,
                                               const Identity &identity);
   [[nodiscard]] std::expected<void, int> MakeTrashFolders();
+  // A failed outcome; `changed` are the folders it leaves for the windows
+  // to read again, as an undo's refusal does when others changed them (R13).
   [[nodiscard]] static Outcome Failed(Reason reason, const std::string &name,
-                                      int error);
+                                      int error,
+                                      std::vector<std::string> changed = {});
 
   FileSystem *files_;
   TrashRecords *records_;

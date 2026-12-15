@@ -21,7 +21,6 @@ namespace {
 
 // The em dash that separates the status bar's selected entry and stands for
 // what can't be read.
-constexpr const char *kDash = "\xe2\x80\x94";
 
 // The words of an `errno`.
 std::string Cause(int error) { return std::generic_category().message(error); }
@@ -129,8 +128,9 @@ std::string StatusText(std::size_t count, std::uint64_t bytes,
                        const std::optional<StatusSelection> &selected) {
   std::string text = ItemsText(count) + ", " + SizeText(bytes);
   if (selected) {
-    text += std::string(" ") + kDash + " " + selected->name + ", " +
-            selected->size_text;
+    text += " ";
+    text += kDash;
+    text += " " + selected->name + ", " + selected->size_text;
   }
   return text;
 }
@@ -163,7 +163,7 @@ std::vector<PropertyRow> PropertiesRows(const std::string &path,
                                         const Entry &entry,
                                         const std::string &kind_text,
                                         const std::string &count_text) {
-  std::string size = kDash;
+  std::string size(kDash);
   if (entry.kind == Kind::kDocument) {
     size = SizeText(entry.size) + " (" + std::to_string(entry.size) + " bytes)";
   } else if (entry.kind == Kind::kFolder) {

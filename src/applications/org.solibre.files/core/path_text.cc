@@ -28,14 +28,6 @@ std::string Join(std::string_view folder, std::string_view name) {
   return path.append(name);
 }
 
-bool AtOrBelow(std::string_view path, std::string_view folder) {
-  if (folder.size() == 1 && folder.front() == '/') {
-    return path.starts_with('/');
-  }
-  return path == folder ||
-         (path.starts_with(folder) && path.at(folder.size()) == '/');
-}
-
 bool IsPlain(std::string_view path) {
   if (!path.starts_with('/')) {
     return false;

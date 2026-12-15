@@ -10,13 +10,13 @@
 
 #include <solibre/toolkit/application.h>
 
-#include "browse/core/files_ports.h"
 #include "browse/core/places.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/menu_state.h"
 #include "core/operations.h"
 #include "core/path_text.h"
+#include "core/properties.h"
 #include "core/system_ports.h"
 #include "core/texts.h"
 #include "core/trash.h"
@@ -34,16 +34,13 @@ namespace {
 constexpr int kFirstDispatchMs = 100;
 constexpr int kMostDispatchMs = 5000;
 
-// The em dash a count that can't be read is, as the folder list shows it.
-constexpr const char *kDash = "\xE2\x80\x94";
-
 }  // namespace
 
 FilesMain::FilesMain(toolkit::Application &application, const Ports &ports,
                      Pump pump, Mark mark)
     : application_(&application),
       ports_(ports),
-      places_(PlacesOf(ports.home)),
+      places_(ports.places),
       pump_(std::move(pump)),
       mark_(std::move(mark)),
       operations_(ports.files, ports.records, ports.clock, places_),
@@ -172,6 +169,8 @@ void FilesMain::WindowRenamed(FilesWindow &window, const std::string &folder,
 void FilesMain::Execute(Command command, FilesWindow *target) {
   if (target != nullptr) {
     target->CloseFields();
+    // The status message stays until the next key, click or menu pick (R26).
+    target->ClearMessage();
   }
   UpdateMenus();
   if (!Enabled(state_, command)) {
@@ -246,8 +245,7 @@ bool FilesMain::Modify(Command command, FilesWindow &target) {
   switch (command) {
     case Command::kNewFolder:
       target.ClearFilter();
-      Apply(operations_.NewFolder(target.GetBrowser().Path()), &target);
-      target.StartRename();
+      NewFolder(target);
       return true;
     case Command::kDuplicate:
       target.ClearFilter();
@@ -257,13 +255,26 @@ bool FilesMain::Modify(Command command, FilesWindow &target) {
       Apply(operations_.MoveToTrash(selected), &target);
       return true;
     case Command::kPutBack:
-      Apply(operations_.PutBack(BaseName(selected)), &target);
+      // Only a Trash entry (R9): not what a trashed folder holds.
+      if (Parent(selected) == TrashItems(places_)) {
+        Apply(operations_.PutBack(BaseName(selected)), &target);
+      }
       return true;
     case Command::kUndo:
       Apply(operations_.Undo(), &target);
       return true;
     default:
       return false;
+  }
+}
+
+// New Folder (R3): the folder is made and selected, and its name is put in a
+// field to rename (R4); a folder that couldn't be made starts no rename.
+void FilesMain::NewFolder(FilesWindow &target) {
+  const Outcome outcome = operations_.NewFolder(target.GetBrowser().Path());
+  Apply(outcome, &target);
+  if (!outcome.failure) {
+    target.StartRename();
   }
 }
 
@@ -359,15 +370,6 @@ void FilesMain::CloseTarget() {
   }
 }
 
-// A folder's count as Properties shows it (R27, R28).
-std::string FilesMain::CountOf(const std::string &path, bool hidden) {
-  const auto count = ports_.folders.Count(path, hidden, kMostEntries);
-  if (!count) {
-    return kDash;
-  }
-  return *count > kMostEntries ? "10,000+ items" : ItemsText(*count);
-}
-
 // Properties on the selected entry, else the shown folder (R28); asking again
 // for an entry with a window open raises it.
 void FilesMain::ShowProperties(FilesWindow &target) {
@@ -379,31 +381,24 @@ void FilesMain::ShowProperties(FilesWindow &target) {
       return;
     }
   }
-  const auto described = ports_.files.Describe(path);
-  if (!described) {
+  const auto selected = target.GetBrowser().SelectedRow();
+  std::optional<std::string> row_kind;
+  if (selected) {
+    row_kind = target.GetBrowser().Shown()->RowAt(*selected).kind_text;
+  }
+  const auto view =
+      PropertiesOf(places_, ports_.files, ports_.folders, path,
+                   target.GetBrowser().Options().hidden, row_kind);
+  if (!view) {
     return;
   }
-  const bool hidden = target.GetBrowser().Options().hidden;
-  const auto selected = target.GetBrowser().SelectedRow();
-  const std::string kind_text =
-      described->entry.kind == Kind::kFolder ? "Folder" : "Document";
   const WindowId id = app_.OpenProperties(target.Id());
   if (id == 0) {
     return;
   }
   auto made = std::make_unique<PropertiesWindow>(
-      *application_, path, PropertiesTitle(path),
-      PropertiesRows(
-          path, described->entry,
-          selected ? target.GetBrowser().Shown()->RowAt(*selected).kind_text
-                   : kind_text,
-          described->entry.kind == Kind::kFolder ? CountOf(path, hidden)
-                                                 : std::string()),
-      [this, id] { ForgetSmall(id); },
-      [this, id] {
-        app_.Focused(id);
-        UpdateMenus();
-      });
+      *application_, path, view->title, view->rows,
+      [this, id] { ForgetSmall(id); }, [this, id] { SmallFocused(id); });
   PropertiesWindow &window = *made;
   properties_[id] = std::move(made);
   if (!window.Open()) {
@@ -418,8 +413,8 @@ void FilesMain::ShowEmptyTrash(FilesWindow &target) {
     empty_trash_->Raise();
     return;
   }
-  const auto names = ports_.files.Names(TrashItems(places_), kMostEntries);
-  if (!names) {
+  const auto held = operations_.TrashCount();
+  if (!held) {
     return;
   }
   const WindowId id = app_.OpenEmptyTrash(target.Id());
@@ -428,16 +423,18 @@ void FilesMain::ShowEmptyTrash(FilesWindow &target) {
   }
   empty_trash_id_ = id;
   empty_trash_ = std::make_unique<EmptyTrashWindow>(
-      *application_, names->size(),
+      *application_, *held,
       [this] { Apply(operations_.EmptyTrash(), Target()); },
-      [this, id] { ForgetSmall(id); },
-      [this, id] {
-        app_.Focused(id);
-        UpdateMenus();
-      });
+      [this, id] { ForgetSmall(id); }, [this, id] { SmallFocused(id); });
   if (!empty_trash_->Open()) {
     ForgetSmall(id);
   }
+}
+
+// A Properties or Empty Trash window has the focus.
+void FilesMain::SmallFocused(WindowId window) {
+  app_.Focused(window);
+  UpdateMenus();
 }
 
 // A Properties or Empty Trash window has closed.
@@ -467,8 +464,9 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
   facts.selection_protected = path && IsProtected(places_, *path);
   facts.in_trash = browser.ShowsTrash();
   facts.readable = browser.Readable();
-  facts.can_put_back =
-      facts.in_trash && path && operations_.CanPutBack(BaseName(*path));
+  facts.can_put_back = facts.in_trash && path &&
+                       Parent(*path) == TrashItems(places_) &&
+                       operations_.CanPutBack(BaseName(*path));
   const std::optional<std::string> pin = PinCandidate(*target);
   facts.can_add_pin = pin && pins_.CanAdd(*pin);
   facts.can_remove_pin = pin && pins_.CanRemove(*pin);

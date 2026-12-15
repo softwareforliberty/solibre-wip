@@ -453,6 +453,12 @@ void TestAClickThenDownRestyleExactlyTheOldAndNewRowsInPlace() {
   Expect(rig.Loop().Rejected().empty());
 }
 
+// Lets 600 ms pass, so a slow click's wait is over.
+void LetSlowClickFall(Rig &rig) {
+  rig.Worker().Output().Advance(600'000);
+  rig.joined.application.Post([] {});
+}
+
 // Covers: desktop R55, R73, Design changes to prove: a second click within
 // 500 ms (of input time) lands on the same row, which was not rebuilt, and
 // opens a folder; one after 500 ms only selects.
@@ -476,7 +482,10 @@ void TestASecondClickWithin500msLandsOnTheRowAndOpensItsFolder() {
   rig.Loop().Then([&rig] {
     ExpectMusicIsOpen(rig);
     Expect(TextsOf(rig.Scene(), "albums").size() == 1);
+    // The double click leaves no slow click to ask for a rename.
+    LetSlowClickFall(rig);
   });
+  rig.Loop().Then([&rig] { Expect(rig.owner.commands.empty()); });
   rig.RunWithNothingRejected();
 }
 
@@ -809,6 +818,15 @@ std::vector<std::string> Opened(const Rig &rig) {
 constexpr std::uint32_t kBadNameRow = 7;
 constexpr std::uint32_t kNotesRow = 8;
 
+// Selects the notes row, and clicks it again a second later.
+void ClickTheNotesRowTwiceSlowly(Rig &rig) {
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    ClickRow(rig, kNotesRow, 1000);
+  });
+  rig.Loop().Then([&rig] { ClickRow(rig, kNotesRow, 2000); });
+}
+
 // Covers: text-editor R17: a second click, of count 2, on a document row sends
 // `open-document` with its path and leaves the folder shown.
 void TestADoubleClickOnADocumentSendsItsPath() {
@@ -933,19 +951,25 @@ void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
 // click or key for 500 ms, asks the owner to rename.
 void TestASlowClickOnTheSelectedRowAsksForARename() {
   Rig rig;
-  rig.Loop().Then([&rig] {
-    GiveFocus(rig);
-    ClickRow(rig, kNotesRow, 1000);
-  });
-  rig.Loop().Then([&rig] { ClickRow(rig, kNotesRow, 2000); });
+  ClickTheNotesRowTwiceSlowly(rig);
   rig.Loop().Then([&rig] {
     Expect(rig.owner.commands.empty());
-    rig.Worker().Output().Advance(600'000);
-    rig.joined.application.Post([] {});
+    LetSlowClickFall(rig);
   });
   rig.Loop().Then([&rig] {
     Expect(rig.owner.commands == std::vector<Command>{Command::kRename});
   });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R4: a key within the 500 ms cancels the slow click's
+// rename.
+void TestAKeyWithin500msCancelsTheSlowClick() {
+  Rig rig;
+  ClickTheNotesRowTwiceSlowly(rig);
+  rig.Loop().Then([&rig] { Press(rig, kDown); });
+  rig.Loop().Then([&rig] { LetSlowClickFall(rig); });
+  rig.Loop().Then([&rig] { Expect(rig.owner.commands.empty()); });
   rig.RunWithNothingRejected();
 }
 
@@ -992,6 +1016,7 @@ int main() {
   TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts();
   TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt();
   TestASlowClickOnTheSelectedRowAsksForARename();
+  TestAKeyWithin500msCancelsTheSlowClick();
   TestTypingSelectsTheFirstRowThatStartsWithIt();
   return check_status();
 }

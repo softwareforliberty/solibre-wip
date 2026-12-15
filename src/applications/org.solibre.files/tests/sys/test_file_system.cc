@@ -110,7 +110,7 @@ void TestNamesGivesTheEntriesWithoutDotNamesUpToTheLimit(
 void TestMakeFolderMakesItPrivateOrSharedAndNeverOverAnEntry(
     const ScratchTree &tree) {
   SysFileSystem files;
-  ::umask(022);
+  const mode_t before = ::umask(022);
 
   Expect(files.MakeFolder(In(tree, "shared"), Privacy::kShared).has_value());
   Expect(files.MakeFolder(In(tree, "private"), Privacy::kPrivate).has_value());
@@ -125,6 +125,7 @@ void TestMakeFolderMakesItPrivateOrSharedAndNeverOverAnEntry(
   Expect(!again && again.error() == EEXIST);
   const auto no_parent = files.MakeFolder(In(tree, "x/y"), Privacy::kShared);
   Expect(!no_parent && no_parent.error() == ENOENT);
+  ::umask(before);
 }
 
 void TestMoveNeverReplacesWhatIsThere(const ScratchTree &tree) {

@@ -29,9 +29,7 @@ constexpr std::uint64_t kThousandUnits = kTenth * kThousand;
 // the three bytes of `…`.
 constexpr std::size_t kMostNameBytes = 128;
 constexpr std::size_t kCutBytes = 125;
-constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
 constexpr std::string_view kReplacement = "\xEF\xBF\xBD";
-constexpr std::string_view kDash = "\xE2\x80\x94";
 constexpr std::string_view kMore = "More items not shown";
 
 // UTF-8's lead and continuation bytes.
@@ -331,6 +329,16 @@ std::string MinuteText(const Split &split) {
 }
 
 }  // namespace
+
+std::string CountText(const std::expected<std::size_t, int> &count) {
+  if (!count) {
+    return std::string(kDash);
+  }
+  if (*count > kMostEntries) {
+    return "10,000+ items";
+  }
+  return *count == 1 ? "1 item" : std::to_string(*count) + " items";
+}
 
 std::string Lowered(std::string_view text) {
   std::string lowered(text);

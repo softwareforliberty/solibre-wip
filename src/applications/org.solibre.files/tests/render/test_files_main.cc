@@ -5,6 +5,7 @@
 // `Close Window` closes, and the states of the two items.
 #include "files_main.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -20,6 +21,7 @@
 #include "../core/fakes.h"
 #include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
+#include "browse/core/places.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/system_ports.h"
@@ -40,6 +42,7 @@ using solibre::display::SizeD;
 using solibre::display::Tree;
 using solibre::files::FilesMain;
 using solibre::files::Kind;
+using solibre::files::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::WindowRecord;
 using solibre::files::testing::Document;
@@ -86,7 +89,7 @@ struct Rig : JoinedRig {
                     .records = records,
                     .pins = pins,
                     .windows = windows,
-                    .home = kHome},
+                    .places = PlacesOf(kHome)},
               [this] {
                 ++pumped;
                 return true;
@@ -251,11 +254,11 @@ void TestAWindowTheDisplayRefusesOpensNothingAndFilesCarriesOn() {
   // 64 Mi device pixels hold 174 windows of 800 by 480.
   constexpr int kLimit = 174;
   Rig rig;
-  rig.Loop().Then([&rig] {
-    for (int each = 1; each < kLimit; ++each) {
-      Pick(rig, "New Window");
-    }
-  });
+  // One window a turn, as a user opens them: a window a failed content
+  // build leaves is closed, so a turn that opens many fails the later ones.
+  for (int each = 1; each < kLimit; ++each) {
+    rig.Loop().Then([&rig] { Pick(rig, "New Window"); });
+  }
   rig.Loop().Then([&rig] {
     Expect(Made(rig).size() == kLimit);
     Pick(rig, "New Window");
@@ -737,6 +740,116 @@ void TestGoToFolderShowsTheFolderTypedAndRefusesAnotherOne() {
   rig.RunWithNothingRejected();
 }
 
+// jscpd:ignore-start (cases that drive the same few steps of a rig)
+bool HasTextStarting(const Rig &rig, std::uint32_t window,
+                     const std::string &prefix) {
+  return TextNodeWhere(rig, window, [&prefix](const std::string &each) {
+           return each.starts_with(prefix);
+         }) != 0;
+}
+
+constexpr std::uint32_t kTab = 0xff09;
+
+// Covers: files-app R3, R4: a New Folder that fails shows its message and
+// opens no rename field, so a protected entry is never renamed.
+void TestAFailedNewFolderStartsNoRename() {
+  Rig rig(ArrangeNotes);
+  rig.disk.failing["MakeFolder"] = EACCES;
+  FocusAndSelectTheFirstRow(rig);
+  rig.Loop().Then([&rig] { Pick(rig, "New Folder"); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 1);
+    Expect(HasTextStarting(rig, 1, "Couldn't make the folder"));
+    Expect(!ItemEnabled(rig, "Undo New Folder"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R6, R26: a menu pick closes the rename field and renames
+// nothing, and clears a status message of a failure.
+void TestAMenuPickClosesTheRenameFieldAndClearsTheMessage() {
+  Rig rig(ArrangeNotes);
+  rig.disk.failing["Move"] = EACCES;
+  FocusAndSelectTheFirstRow(rig);
+  rig.Loop().Then([&rig] { Pick(rig, "Move to Trash"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(HasTextStarting(rig, 1, "Couldn't move to the Trash a.txt"));
+    Pick(rig, "Show Hidden Files");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(!HasTextStarting(rig, 1, "Couldn't move to the Trash"));
+  });
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 2);
+    PressKey(rig, 1, kLetterX, "x");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { Pick(rig, "Hide Hidden Files"); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 1);
+    Expect(rig.disk.Has(kHome + "/a.txt") && !rig.disk.Has(kHome + "/a.txtx"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R6, R15: the field losing the focus, as by Tab, closes the
+// rename field and the Go to Folder field, renaming and going nowhere.
+void TestTabClosesTheRenameAndGoToFieldsWithoutEffect() {
+  Rig rig(ArrangeNotes);
+  FocusAndSelectTheFirstRow(rig);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kLetterX, "x"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kTab); });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 1);
+    Expect(rig.disk.Has(kHome + "/a.txt") && !rig.disk.Has(kHome + "/a.txtx"));
+  });
+  OpenGoToField(rig);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 2);
+    PressKey(rig, 1, kTab);
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig, 1).size() == 1);
+    Expect(TitleOf(rig, 1) == "Home");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R7, R12: with no Files window the Undo and Empty Trash
+// items are disabled.
+void TestWithNoWindowUndoAndEmptyTrashAreDisabled() {
+  Rig rig(ArrangeNotes);
+  FocusAndSelectTheFirstRow(rig);
+  rig.Loop().Then([&rig] { Pick(rig, "Move to Trash"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(ItemEnabled(rig, "Undo Move to Trash"));
+    Expect(ItemEnabled(rig, "Empty Trash\xE2\x80\xA6"));
+    Pick(rig, "Close Window");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(!ItemEnabled(rig, "Undo Move to Trash"));
+    Expect(!ItemEnabled(rig, "Empty Trash\xE2\x80\xA6"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -757,5 +870,9 @@ int main() {
   TestRememberedWindowsOpenAndTheirChangesAreRecorded();
   TestOpenShowsTheSelectedFolderAndBackReturns();
   TestGoToFolderShowsTheFolderTypedAndRefusesAnotherOne();
+  TestAFailedNewFolderStartsNoRename();
+  TestAMenuPickClosesTheRenameFieldAndClearsTheMessage();
+  TestTabClosesTheRenameAndGoToFieldsWithoutEffect();
+  TestWithNoWindowUndoAndEmptyTrashAreDisabled();
   return check_status();
 }

@@ -438,7 +438,6 @@ std::unique_ptr<toolkit::Button> FolderView::BuildLine(
   RowWidgets widgets;
   widgets.line = line.get();
   widgets.texts = AddParts(*content, row, SizeOf(*record, at), nullptr);
-  ;
   // The content is destroyed when it is refused, and its labels with it.
   if (!line->SetContent(std::move(content))) {
     return nullptr;

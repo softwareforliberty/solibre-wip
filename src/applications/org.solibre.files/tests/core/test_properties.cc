@@ -1,0 +1,112 @@
+// Covers: files-app R27, R28
+//
+// What the Properties window shows of an entry: its title and rows, and a
+// folder's count read as the folder list reads it.
+#include "core/properties.h"
+
+#include <optional>
+#include <string>
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../render/fakes.h"
+#include "browse/core/files_ports.h"
+#include "browse/core/places.h"
+#include "fakes.h"
+
+// The sizes and the errno are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace fakes = solibre::files::fakes;
+using solibre::files::Kind;
+using solibre::files::PlacesOf;
+using solibre::files::PropertiesOf;
+using solibre::files::PropertiesView;
+using solibre::files::testing::Document;
+using solibre::files::testing::FakeFolders;
+using solibre::files::testing::Folder;
+using solibre::files::testing::kHome;
+using solibre::testing::Expect;
+
+// The properties of the entry at `path`, empty when it has none.
+PropertiesView ViewOf(fakes::FileSystem &disk, FakeFolders &folders,
+                      const std::string &path, bool hidden,
+                      const std::optional<std::string> &kind_text) {
+  const auto view =
+      PropertiesOf(PlacesOf(kHome), disk, folders, path, hidden, kind_text);
+  Expect(view.has_value());
+  return view.value_or(PropertiesView{});
+}
+
+// The `Size` row of the properties of the folder at `path`.
+std::string SizeOf(fakes::FileSystem &disk, FakeFolders &folders,
+                   const std::string &path, bool hidden) {
+  return ViewOf(disk, folders, path, hidden, std::nullopt).rows.at(2).value;
+}
+
+void TestADocumentHasItsTitleAndRows() {
+  fakes::FileSystem disk;
+  FakeFolders folders;
+  disk.Add(kHome + "/a.txt", Kind::kDocument, 5);
+
+  const PropertiesView view =
+      ViewOf(disk, folders, kHome + "/a.txt", false, "Text");
+
+  Expect(view.title == "a.txt Properties");
+  Expect(view.rows.at(0).value == kHome + "/a.txt");
+  Expect(view.rows.at(1).value == "Text");
+  Expect(view.rows.at(2).value == "5 bytes (5 bytes)");
+}
+
+void TestAnEntryThatCantBeDescribedHasNoProperties() {
+  fakes::FileSystem disk;
+  FakeFolders folders;
+
+  Expect(!PropertiesOf(PlacesOf(kHome), disk, folders, kHome + "/gone", false,
+                       std::nullopt));
+}
+
+void TestAFoldersKindFallsBackToFolderAndItsSizeIsItsCount() {
+  fakes::FileSystem disk;
+  FakeFolders folders;
+  disk.AddFolders(kHome + "/docs");
+  folders.Set(kHome + "/docs", {Document("a", 1), Document("b", 1)});
+
+  const PropertiesView view =
+      ViewOf(disk, folders, kHome + "/docs", false, std::nullopt);
+
+  Expect(view.rows.at(1).value == "Folder");
+  Expect(view.rows.at(2).value == "2 items");
+}
+
+void TestAFolderThatCantBeReadCountsAsADash() {
+  fakes::FileSystem disk;
+  FakeFolders folders;
+  disk.AddFolders(kHome + "/docs");
+  folders.Fail(kHome + "/docs", 13);
+
+  Expect(SizeOf(disk, folders, kHome + "/docs", false) == "\xE2\x80\x94");
+}
+
+void TestTheHomeFoldersCountLeavesOutLibraryUnlessHiddenEntriesShow() {
+  fakes::FileSystem disk;
+  FakeFolders folders;
+  disk.AddFolders(kHome + "/library");
+  folders.Set(kHome, {Folder("library"), Document("a", 1)});
+
+  Expect(SizeOf(disk, folders, kHome, false) == "1 item");
+  Expect(SizeOf(disk, folders, kHome, true) == "2 items");
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestADocumentHasItsTitleAndRows();
+  TestAnEntryThatCantBeDescribedHasNoProperties();
+  TestAFoldersKindFallsBackToFolderAndItsSizeIsItsCount();
+  TestAFolderThatCantBeReadCountsAsADash();
+  TestTheHomeFoldersCountLeavesOutLibraryUnlessHiddenEntriesShow();
+  return check_status();
+}

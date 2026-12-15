@@ -153,6 +153,7 @@ class FilesWindow {
     toolkit::TextField *field = nullptr;
   };
 
+  [[nodiscard]] bool BuildContent();
   void BuildToolbar();
   void BuildStatusBar();
   void BuildFilter(toolkit::Row &bar);
@@ -206,7 +207,6 @@ class FilesWindow {
   std::string shown_folder_;
   std::uint64_t activity_ = 0;
   std::uint64_t field_serial_ = 0;
-  bool closed_ = false;
 };
 
 }  // namespace solibre::files

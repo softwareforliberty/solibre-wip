@@ -978,11 +978,11 @@ toolkit_allowed() {
 # anything but core/, sys/ and main.cc, app_denied taking those out.
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local browse='"browse/(core/(browser|listing|files_ports|places)'
+  local browse='"browse/(core/(browser|list_keys|listing|files_ports|places)'
   browse+='|folder_view|path_bar)\.h"'
   local folders='"browse/sys/folders\.h"'
   local browse_sys='"browse/sys/(folders|pins_config)\.h"'
-  local browse_core='"browse/core/(browser|listing|files_ports|places)\.h"'
+  local browse_core='"browse/core/(browser|list_keys|listing|files_ports|places)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in

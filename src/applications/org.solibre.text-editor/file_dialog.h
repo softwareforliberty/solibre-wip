@@ -16,6 +16,7 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
+#include "browse/core/list_keys.h"
 #include "browse/folder_view.h"
 #include "browse/path_bar.h"
 
@@ -89,6 +90,7 @@ class FileDialog {
 
   toolkit::Application *application_;
   std::string home_;
+  files::ModifierKeys modifiers_;
   Handlers handlers_;
   files::Browser browser_;
   files::FolderView view_;

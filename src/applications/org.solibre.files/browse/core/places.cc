@@ -23,11 +23,6 @@ constexpr std::string_view kTrashLibrary = "library/trash";
 constexpr std::string_view kItems = "items";
 constexpr std::string_view kRecords = "records";
 
-// Whether `path` is `folder` or below it.
-bool AtOrBelow(const std::string &path, const std::string &folder) {
-  return path == folder || path.starts_with(folder + '/');
-}
-
 // The last segment of a path.
 std::string_view LastSegment(const std::string &path) {
   return std::string_view(path).substr(path.rfind('/') + 1);
@@ -37,6 +32,14 @@ std::string_view LastSegment(const std::string &path) {
 
 Places PlacesOf(const std::string &home) {
   return {home, home + '/' + std::string(kTrashLibrary)};
+}
+
+bool AtOrBelow(std::string_view path, std::string_view folder) {
+  if (folder.size() == 1 && folder.front() == '/') {
+    return path.starts_with('/');
+  }
+  return path == folder ||
+         (path.starts_with(folder) && path.at(folder.size()) == '/');
 }
 
 std::string PlaceName(std::size_t place) {

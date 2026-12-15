@@ -35,28 +35,15 @@ bool SmallWindow::Open(const std::string &title, toolkit::Size size,
     return false;
   }
   window_ = &made->get();
-  window_->OnClose([this] {
-    // The window goes at the end of this turn.
-    if (window_ != nullptr) {
-      window_ = nullptr;
-      PostClosed();
-    }
-    return true;
-  });
-  window_->OnKey([this](const toolkit::Key &key) {
-    if (key.pressed && key.keysym == kEscape) {
-      Close();
-    }
-  });
-  window_->OnFocused([this](bool focused) {
-    if (focused && on_focused_) {
-      on_focused_();
-    }
-  });
+  WireWindow();
   // jscpd:ignore-start (the card of Text Editor's window_parts.h: the apps
   // share no source)
   const auto content = window_->SetContent(std::make_unique<toolkit::Column>());
   if (!content) {
+    // The window that was made must not stay on screen without its owner.
+    toolkit::Window *const failed = window_;
+    window_ = nullptr;
+    failed->Close();
     return false;
   }
   toolkit::Column &column = content->get();
@@ -66,6 +53,30 @@ bool SmallWindow::Open(const std::string &title, toolkit::Size size,
   // jscpd:ignore-end
   build(column);
   return true;
+}
+
+// The window's handlers.
+void SmallWindow::WireWindow() {
+  // The handlers outlive this window only when it fails to open, and then they
+  // do nothing.
+  window_->OnClose([this, alive = alive_] {
+    // The window goes at the end of this turn.
+    if (*alive && window_ != nullptr) {
+      window_ = nullptr;
+      PostClosed();
+    }
+    return true;
+  });
+  window_->OnKey([this, alive = alive_](const toolkit::Key &key) {
+    if (*alive && key.pressed && key.keysym == kEscape) {
+      Close();
+    }
+  });
+  window_->OnFocused([this, alive = alive_](bool focused) {
+    if (*alive && focused && on_focused_) {
+      on_focused_();
+    }
+  });
 }
 
 void SmallWindow::Close() {

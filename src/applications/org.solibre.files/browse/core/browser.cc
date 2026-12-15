@@ -34,8 +34,6 @@ constexpr std::uint64_t kSearchMilliseconds = 1000;
 // are (R14).
 constexpr std::size_t kMostCrumbs = 4;
 constexpr std::size_t kLastCrumbs = 3;
-constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
-constexpr std::string_view kDash = "\xE2\x80\x94";
 
 // The path of the folder called `name` in the folder `folder`.
 std::string Joined(const std::string &folder, std::string_view name) {
@@ -51,23 +49,10 @@ bool HasDotSegment(const std::string &path) {
   });
 }
 
-// Whether `path` is `folder` or below it.
-bool AtOrBelow(const std::string &path, const std::string &folder) {
-  return path == folder || path.starts_with(folder + '/');
-}
-
 // `path` with the folder `from` it is at or below moved to `to`.
 std::string Moved(const std::string &path, const std::string &from,
                   const std::string &to) {
   return to + path.substr(from.size());
-}
-
-// The text of a folder's entry count, over the cap when it holds more.
-std::string CountOf(std::size_t count) {
-  if (count > kMostEntries) {
-    return "10,000+ items";
-  }
-  return count == 1 ? "1 item" : std::to_string(count) + " items";
 }
 
 }  // namespace
@@ -387,7 +372,7 @@ std::string Browser::CountText(std::size_t row) {
   }
   const auto counted =
       source_->Count(Joined(Path(), entry.name), options_.hidden, kMostEntries);
-  std::string text = counted ? CountOf(*counted) : std::string(kDash);
+  std::string text = files::CountText(counted);
   counts_.emplace(entry.name, text);
   return text;
 }

@@ -176,16 +176,25 @@ bool FilesWindow::Open() {
     return false;
   }
   window_ = &made->get();
-  window_->OnClose([this] {
+  // The handlers outlive this window only when it fails to open, and then
+  // they do nothing.
+  window_->OnClose([this, alive = alive_] {
     // The window goes at the end of this turn; its owner is told after it,
     // once, however the close came.
-    if (window_ != nullptr) {
+    if (*alive && window_ != nullptr) {
       Ended();
     }
     return true;
   });
-  window_->OnKey([this](const toolkit::Key &key) { HandleKey(key); });
-  window_->OnFocused([this](bool focused) {
+  window_->OnKey([this, alive = alive_](const toolkit::Key &key) {
+    if (*alive) {
+      HandleKey(key);
+    }
+  });
+  window_->OnFocused([this, alive = alive_](bool focused) {
+    if (!*alive) {
+      return;
+    }
     Mark();
     if (focused) {
       owner_->WindowFocused(*this);
@@ -193,10 +202,26 @@ bool FilesWindow::Open() {
       modifiers_.Forget();
     }
   });
-  window_->OnResized([this](toolkit::Size size) {
+  window_->OnResized([this, alive = alive_](toolkit::Size size) {
+    if (!*alive) {
+      return;
+    }
     Mark();
     view_.Resized(size.height - kToolbarHeight - kStatusHeight);
   });
+  if (!BuildContent()) {
+    // The window that was made must not stay on screen without its owner.
+    toolkit::Window *const failed = window_;
+    window_ = nullptr;
+    view_.Close();
+    failed->Close();
+    return false;
+  }
+  return true;
+}
+
+// The window's rows: the view, the toolbar and the status bar.
+bool FilesWindow::BuildContent() {
   const auto root = window_->SetContent(std::make_unique<toolkit::Row>());
   if (!root) {
     return false;

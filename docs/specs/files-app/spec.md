@@ -157,8 +157,8 @@ isn't the glossary's bundle Kind.
   to its record's path and deletes the record, then an own refresh. It
   refuses, with its status message, when that path's folder is gone or its
   name is taken.
-- **R10:** Empty Trash…, enabled while the Trash holds an entry, shows
-  [Empty Trash window](#empty-trash-window); its `Empty Trash` deletes
+- **R10:** Empty Trash…, enabled while the Trash holds an entry and Files has
+  a window, shows [Empty Trash window](#empty-trash-window); its `Empty Trash` deletes
   every Trash entry, folders with their contents and links as links, and
   the Trash records of the entries it deletes, then an own refresh. Trash
   entries it can't delete stay, with their records, and a status message
@@ -174,12 +174,14 @@ isn't the glossary's bundle Kind.
 - **R12:** The Edit menu's undo item reads `Undo New Folder`, `Undo Rename`,
   `Undo Move to Trash` or `Undo Duplicate` after that operation, the last
   of all Files windows, and `Undo`, disabled, with none or after it is
-  undone. One undo step is kept, for all of Files; there is no Redo.
+  undone; it is disabled too while Files has no window, the message of a
+  refusal having no window to show in. One undo step is kept, for all of Files; there is no Redo.
   Super+Z in any Files field is this item while it is enabled, as the core takes an enabled
   item's shortcut before a focused field (desktop R29).
 - **R13:** Undo reverses the last operation as long as the file system is
   as it left it, else refuses with its status message; either way the step
-  is gone, and an own refresh follows. New Folder's undo removes the folder
+  is gone, and an own refresh follows, a refusal's too, of the folders the
+  step touched, since others changed what it found. New Folder's undo removes the folder
   while it is empty; Rename's renames it back while the old name is free;
   Move to Trash's puts it back as R9 does; Duplicate's moves the copy to the
   Trash, which can't be undone.
@@ -528,6 +530,8 @@ its message, and the status bar.
   than committing: no name is changed without Enter.
 - The kinds table is a first set; more extensions are a later change.
 - Dates are UTC because the OS has no time zone yet.
+- Unattended decision: Empty Trash… and Undo are disabled while Files has no
+  window, rather than acting without one (rebuild round 1).
 
 ## Open questions
 
@@ -539,3 +543,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-14 | R6, R15 | "sidebar item" becomes "sidebar button" | design-1 project-docs-reviewer 1: Item is the glossary's menu entry; R20 calls them sidebar buttons. |
 | 2026-12-14 | R36 | The root `README.md`'s desktop paragraph and `docs/README.md`'s index are updated | design-1 project-docs-reviewer 2 and 4: R45 makes the README's Enter wrong (text-editor R34); the index lists every spec folder and record (config-service R78). |
+| 2026-12-15 | R10, R12, R13 | Empty Trash… and Undo are enabled only while Files has a window; a refused undo's own refresh reloads the folders its step touched | Unattended decision: rebuild round 1 spec-reviewer 2 and 3: the narrowest option is to disable the two items, which have no window to act on, rather than give them a way to act without one. |

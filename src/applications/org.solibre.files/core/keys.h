@@ -7,33 +7,9 @@
 #include <cstdint>
 #include <string_view>
 
+#include "browse/core/list_keys.h"
+
 namespace solibre::files {
-
-/// Which of Super, Shift, Alt and Ctrl are held, from their presses and
-/// releases in one window (R41).
-class ModifierKeys {
- public:
-  /// A key is pressed; a key that is no modifier is ignored.
-  void Press(std::uint32_t keysym);
-  /// A key is released; a modifier that was not pressed is ignored.
-  void Release(std::uint32_t keysym);
-  /// The window lost the keyboard focus: nothing is held.
-  void Forget();
-
-  [[nodiscard]] bool Super() const { return super_ > 0; }
-  [[nodiscard]] bool Shift() const { return shift_ > 0; }
-  [[nodiscard]] bool Alt() const { return alt_ > 0; }
-  [[nodiscard]] bool Ctrl() const { return ctrl_ > 0; }
-
- private:
-  // Each modifier has a key on each side, so each counts the keys held.
-  void Change(std::uint32_t keysym, int by);
-
-  int super_ = 0;
-  int shift_ = 0;
-  int alt_ = 0;
-  int ctrl_ = 0;
-};
 
 /// What a key is to a folder window.
 enum class KeyCommand : std::uint8_t {

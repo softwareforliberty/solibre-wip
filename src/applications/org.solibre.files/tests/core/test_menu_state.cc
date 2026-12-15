@@ -27,7 +27,7 @@ MenuFacts Window() {
   return facts;
 }
 
-void TestWithNoWindowOnlyNewWindowAndTheTrashItemsAreEnabled() {
+void TestWithNoWindowOnlyNewWindowIsEnabled() {
   MenuFacts facts;
   facts.trash_holds = true;
   facts.can_undo = true;
@@ -35,8 +35,8 @@ void TestWithNoWindowOnlyNewWindowAndTheTrashItemsAreEnabled() {
   const MenuState state = MenuStateOf(facts);
 
   Expect(state.new_window);
-  Expect(state.empty_trash);
-  Expect(state.undo);
+  Expect(!state.empty_trash);
+  Expect(!state.undo);
   Expect(!state.close_window);
   Expect(!state.new_folder);
   Expect(!state.open);
@@ -202,7 +202,7 @@ void TestBackAndForwardFollowTheHistoryEnds() {
 }  // namespace
 
 int main() {
-  TestWithNoWindowOnlyNewWindowAndTheTrashItemsAreEnabled();
+  TestWithNoWindowOnlyNewWindowIsEnabled();
   TestAWindowEnablesTheItemsThatNeedOnlyIt();
   TestCloseWindowFollowsFilesHavingAWindow();
   TestNewFolderNeedsAFolderThatCanBeReadOutsideTheTrash();

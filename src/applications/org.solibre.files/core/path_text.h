@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "browse/core/places.h"  // IWYU pragma: export (AtOrBelow)
+
 namespace solibre::files {
 
 /// The folder `path` is in: all but its last segment, `/` for a path at the
@@ -18,9 +20,6 @@ namespace solibre::files {
 
 /// The path of the entry `name` in `folder`.
 [[nodiscard]] std::string Join(std::string_view folder, std::string_view name);
-
-/// Whether `path` is `folder` or below it, whole segments only.
-[[nodiscard]] bool AtOrBelow(std::string_view path, std::string_view folder);
 
 /// Whether `path` is absolute and each of its segments, at least one, is
 /// neither empty, `.` nor `..`: no trailing `/` and no `//`.

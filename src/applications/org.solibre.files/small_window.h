@@ -43,6 +43,7 @@ class SmallWindow {
   void Raise();
 
  private:
+  void WireWindow();
   void PostClosed();
 
   toolkit::Application *application_;

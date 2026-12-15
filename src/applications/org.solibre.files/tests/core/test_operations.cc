@@ -13,6 +13,7 @@
 #include "browse/core/files_ports.h"
 #include "core/entry_names.h"
 #include "core/failure.h"
+#include "fakes.h"
 #include "world.h"
 
 // The limits are the spec's own, and a test reads what it has just made.
@@ -24,6 +25,7 @@ using solibre::files::Kind;
 using solibre::files::NameRule;
 using solibre::files::Outcome;
 using solibre::files::Reason;
+namespace fakes = solibre::files::fakes;
 using solibre::files::fakes::kHome;
 using solibre::files::fakes::World;
 using solibre::testing::Expect;
@@ -66,6 +68,8 @@ void TestNewFolderMakesAFolderOfTheSharedMode() {
   static_cast<void>(world.operations.NewFolder(kHome));
 
   Expect(world.files.calls.back() == "MakeFolder " + World::InHome(kUntitled));
+  Expect(world.files.nodes.at(World::InHome(kUntitled)).mode ==
+         fakes::kFolderMode);
 }
 
 void TestNewFolderThatFailsGivesItsFailureAndKeepsTheStep() {
@@ -109,6 +113,7 @@ void TestUndoOfNewFolderRefusesAFolderThatHoldsSomething() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
+  Expect(outcome.changed == Strings{kHome});
   Expect(world.files.Has(World::InHome(name)));
   Expect(!world.operations.CanUndo());
 }
@@ -122,6 +127,7 @@ void TestUndoOfNewFolderRefusesAFolderThatIsAnotherNow() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
+  Expect(outcome.changed == Strings{kHome});
   Expect(world.files.Has(World::InHome(name)));
   Expect(!world.operations.CanUndo());
 }
@@ -135,7 +141,7 @@ void TestUndoOfNewFolderRefusesAFolderThatIsGone() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
-  Expect(outcome.changed.empty());
+  Expect(outcome.changed == Strings{kHome});
 }
 
 void TestUndoOfNewFolderRefusesWhenTheRemovalFails() {
@@ -146,6 +152,7 @@ void TestUndoOfNewFolderRefusesWhenTheRemovalFails() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
+  Expect(outcome.changed == Strings{kHome});
   Expect(!world.operations.CanUndo());
 }
 
@@ -277,6 +284,7 @@ void TestRenameIsUndoneByRenamingBackWhileTheOldNameIsFree() {
   Expect(!world.operations.CanUndo());
 }
 
+// jscpd:ignore-start (cases that refuse an undo of the same rename)
 void TestUndoOfRenameRefusesWhenTheOldNameIsTaken() {
   World world;
   world.files.Add(World::InHome("old"), Kind::kDocument);
@@ -286,6 +294,7 @@ void TestUndoOfRenameRefusesWhenTheOldNameIsTaken() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "new"));
+  Expect(outcome.changed == Strings{kHome});
   Expect(world.files.Has(World::InHome("new")));
   Expect(!world.operations.CanUndo());
 }
@@ -299,8 +308,10 @@ void TestUndoOfRenameRefusesAnEntryThatIsAnotherNow() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "new"));
+  Expect(outcome.changed == Strings{kHome});
   Expect(!world.files.Has(World::InHome("old")));
 }
+// jscpd:ignore-end
 
 void TestUndoOfRenameRefusesWhenTheMoveFails() {
   World world;
@@ -311,6 +322,7 @@ void TestUndoOfRenameRefusesWhenTheMoveFails() {
   const Outcome outcome = world.operations.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "new"));
+  Expect(outcome.changed == Strings{kHome});
   Expect(!world.operations.CanUndo());
 }
 

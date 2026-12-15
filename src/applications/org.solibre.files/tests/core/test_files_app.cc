@@ -1,4 +1,4 @@
-// Covers: desktop R53, files-app R12, R28
+// Covers: desktop R53, files-app R28
 //
 // Which Files windows are open and which last had the keyboard focus: New
 // Window's and Close Window's states, no cap on the windows, and Close

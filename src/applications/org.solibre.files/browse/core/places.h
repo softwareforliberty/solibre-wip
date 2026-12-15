@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace solibre::files {
@@ -25,8 +26,13 @@ struct Places {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// The places of a home folder `home`, whose Trash folder is `library/trash`
-/// in it, as the filesystem hierarchy says.
+/// in it, as the filesystem hierarchy says. For the tests and for Text
+/// Editor's dialogs, which never show the Trash; Files takes its Trash folder
+/// from `<solibre/paths.h>` through `TrashFolder()`.
 [[nodiscard]] Places PlacesOf(const std::string &home);
+
+/// Whether `path` is `folder` or below it, whole segments only.
+[[nodiscard]] bool AtOrBelow(std::string_view path, std::string_view folder);
 
 /// The display name of a sidebar place (`Home`, `Desktop`, ...), or empty past
 /// the last one.

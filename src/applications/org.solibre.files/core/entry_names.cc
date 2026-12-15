@@ -40,7 +40,7 @@ std::string ExtensionOf(const std::string &name, bool folder) {
   return name.substr(dot);
 }
 
-// The text after the name's `b`: a space and the number from 2, or nothing.
+// The text after the base name: a space and the number from 2, or nothing.
 std::string NumberText(std::size_t number) {
   return number == 1 ? "" : " " + std::to_string(number);
 }

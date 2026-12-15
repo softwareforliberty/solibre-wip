@@ -495,6 +495,9 @@ developer through `make run` and `make smoke-test`.
   windows and device pixels, scene-workers' Limits), New Window or `reopen` opens nothing
   and Files carries on, its windows unaffected. Each window keeps its own folder and history. Files doesn't
   handle Settings.
+  Now: files-app R29: at its start Files opens a window for each window
+  it remembered, on its folder, in place of the one on the home folder;
+  `reopen` is as above.
 - **R54:** Files lists a folder's entries as [Files window](#files-window)
   says, and shows only the home folder and folders below it.
   Now: files-app R24: a window shows hidden entries, those whose names
@@ -829,6 +832,16 @@ the order the file system gives them, names starting with `.` counted
 among them; a folder with more ends its list with the row
 `More items not shown`. The selected row's fill is
 `list.row.fill.selected` and its texts `list.row.text.selected`.
+
+Now: files-app, Window, R8, R14, R20 to R27, R29, R30: the window is
+800 × 480, minimum 600 × 320; the sidebar holds the places, the pinned
+folders and the Trash; the toolbar holds Back, Forward, a path bar of
+crumbs and a filter field; the header is buttons that sort, and a Modified
+column and a kind icon from the extension join the rows; a folder's size is
+its count of entries; a status bar 24 high shows the counts and the
+selection; entries whose names start with `.` show by window setting; and
+Files starts with the windows it remembered. Where this section's text
+differs, files-app's wins.
 
 Now: text-editor R17: a document row activated as R55 says sends the
 document's path to the core, and Files' folder list is the `browse/`
@@ -1262,3 +1275,4 @@ None.
 | 2026-12-14 | Edition layout | `Now: files-app` line: Files' icons gain text, image, pdf, audio, video, archive and trash | files-app R8, R25 |
 | 2026-12-14 | R56 | `Now: files-app` line: `The Trash is empty` and `No items match` in the list's place | files-app R8, R30 |
 | 2026-12-14 | R53, R54, R55, Messages | `Now: files-app` lines: Files' four menus, hidden entries by window, a click of count 2 or Open opening a folder with Enter and a second click renaming, and the `files: turn <n> ms` line | files-app R24, R32, R45, Q2 |
+| 2026-12-15 | Files window, R53 | `Now: files-app` line: the window's size, sidebar, toolbar, header, Modified column, kinds, status bar and hidden entries, and R29's remembered windows at the start | files-app R2, R29 (rebuild round 1: spec-reviewer 9, project-docs-reviewer 2). |

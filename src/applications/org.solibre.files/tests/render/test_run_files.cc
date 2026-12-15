@@ -10,6 +10,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
 #include "../core/fakes.h"
+#include "browse/core/places.h"
 #include "fakes.h"
 #include "files_main.h"
 #include "solibre/toolkit/application.h"
@@ -17,6 +18,7 @@
 namespace {
 
 namespace fakes = solibre::files::fakes;
+using solibre::files::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::RunFiles;
 using solibre::files::testing::FakeClock;
@@ -48,7 +50,7 @@ RunOutcome RunTheFiles(Application &application) {
             .records = records,
             .pins = pins,
             .windows = windows,
-            .home = kHome},
+            .places = PlacesOf(kHome)},
       [] { return true; },
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;

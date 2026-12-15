@@ -1,4 +1,4 @@
-// Covers: files-app R28, R29
+// Covers: files-app R29
 //
 // The remembered windows as the `windows` config keeps them, with the
 // production schema, against a scripted config service in a child process
@@ -8,6 +8,7 @@
 #include "sys/windows_config.h"
 
 #include <filesystem>
+#include <map>
 #include <string>
 #include <utility>
 #include <variant>
@@ -80,6 +81,16 @@ std::vector<std::string> TextsOf(const cfg::Value &value) {
     }
   }
   return texts;
+}
+
+std::vector<bool> FlagsOf(const cfg::Value &value) {
+  std::vector<bool> flags;
+  if (const auto *list = std::get_if<std::vector<cfg::Scalar>>(&value.data)) {
+    for (const cfg::Scalar &scalar : *list) {
+      flags.push_back(std::get<bool>(scalar));
+    }
+  }
+  return flags;
 }
 
 // jscpd:ignore-start (the handshake as the pins config test scripts it)
@@ -205,17 +216,20 @@ void TestStoreWritesTheFourListsAndLoadReadsThemAtOnce() {
     }
     const auto &write = std::get<cfg::Write>(*message);
     // jscpd:ignore-end
-    bool shape = false;
+    std::map<std::string, const cfg::Value *> written;
     for (const auto &key : write.keys) {
-      if (key.path == "folders") {
-        shape = TextsOf(key.value) ==
-                std::vector<std::string>{"/users/user/a", "/users/user/b"};
-      }
-      if (key.path == "sorts" &&
-          TextsOf(key.value) != std::vector<std::string>{"size", "kind"}) {
-        shape = false;
-      }
+      written[key.path] = &key.value;
     }
+    const bool shape =
+        written.size() == 4 && written.contains("folders") &&
+        written.contains("sorts") && written.contains("descending") &&
+        written.contains("hidden") &&
+        TextsOf(*written.at("folders")) ==
+            std::vector<std::string>{"/users/user/a", "/users/user/b"} &&
+        TextsOf(*written.at("sorts")) ==
+            std::vector<std::string>{"size", "kind"} &&
+        FlagsOf(*written.at("descending")) == std::vector<bool>{true, false} &&
+        FlagsOf(*written.at("hidden")) == std::vector<bool>{false, true};
     peer->Send(cfg::ServiceMessage(cfg::Written{1, {}}));
     return shape && peer->Closed(3000);
   });

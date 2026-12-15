@@ -399,7 +399,7 @@ before 5 merged.
   animations, and a translucent or rounded dock.
 - In Files: live updates, going above the home folder, copying or moving
   between folders, deleting outright other than emptying the Trash, and
-  icon views, opening a
+  icon and column views, opening a
   document in an app other than the one the core picks, and opening a link
   or a folder's contents in an app.
 - In text editing: the text clipboard (cut, copy, paste) and an Edit menu,

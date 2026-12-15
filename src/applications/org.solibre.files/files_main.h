@@ -43,7 +43,8 @@ struct Ports {
   TrashRecords &records;
   PinStore &pins;
   WindowStore &windows;
-  std::string home;
+  /// The home folder and the Trash folder, as the hierarchy standard has them.
+  Places places;
 };
 // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -92,14 +93,15 @@ class FilesMain : private FilesWindow::Owner {
   void Apply(const Outcome &outcome, FilesWindow *target);
   void ApplyMoves(const Outcome &outcome);
   void PinsChanged();
+  void NewFolder(FilesWindow &target);
   void ChangePin(Command command, FilesWindow &target);
   void CloseTarget();
   void ShowProperties(FilesWindow &target);
   void ShowEmptyTrash(FilesWindow &target);
+  void SmallFocused(WindowId window);
   void ForgetSmall(WindowId window);
   [[nodiscard]] static std::optional<std::string> PinCandidate(
       const FilesWindow &window);
-  [[nodiscard]] std::string CountOf(const std::string &path, bool hidden);
   [[nodiscard]] MenuFacts FactsOf(FilesWindow *target);
   void UpdateMenus();
   void Edited();

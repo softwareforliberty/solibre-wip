@@ -618,7 +618,7 @@ void TestARowDroppedWithAFieldTellsTheOwner() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: files-app R19: the content column stays in its place at each
+// Covers: files-app R26: the content column stays in its place at each
 // refresh, so what the owner added after it stays after it.
 void TestTheContentColumnKeepsItsPlaceAtEachRefresh() {
   Rig rig;

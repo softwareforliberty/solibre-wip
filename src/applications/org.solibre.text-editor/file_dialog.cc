@@ -22,6 +22,7 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
+#include "browse/core/list_keys.h"
 #include "browse/core/places.h"
 #include "browse/folder_view.h"
 #include "core/save_name.h"
@@ -36,15 +37,9 @@ namespace {
 
 constexpr toolkit::Size kWindowSize{600, 440};
 constexpr std::uint32_t kEscape = 0xff1b;
-constexpr std::uint32_t kHomeKey = 0xff50;
-constexpr std::uint32_t kPageUpKey = 0xff55;
-constexpr std::uint32_t kPageDownKey = 0xff56;
-constexpr std::uint32_t kEndKey = 0xff57;
 // About the height the window leaves the list, in logical units, which sets
 // how far a page moves the selection.
 constexpr int kContentHeight = 300;
-// Text that starts below a space is a control's, which is no search.
-constexpr unsigned char kFirstPrintable = 0x20;
 // The place `documents` is the third of the sidebar (desktop R54).
 constexpr std::size_t kDocumentsPlace = 2;
 
@@ -127,10 +122,17 @@ void FileDialog::WatchWindow() {
     // The owner closes the dialog, if it is to close.
     return false;
   });
+  window_->OnFocused([this](bool focused) {
+    if (!focused) {
+      modifiers_.Forget();
+    }
+  });
   window_->OnKey([this](const toolkit::Key &key) {
     if (!key.pressed) {
+      modifiers_.Release(key.keysym);
       return;
     }
+    modifiers_.Press(key.keysym);
     if (key.keysym == kEscape) {
       if (handlers_.on_escaped) {
         handlers_.on_escaped();
@@ -150,17 +152,24 @@ void FileDialog::ListKey(const toolkit::Key &key) {
     return;
   }
   bool moved = false;
-  if (key.keysym == kHomeKey) {
-    moved = browser_.First();
-  } else if (key.keysym == kEndKey) {
-    moved = browser_.Last();
-  } else if (key.keysym == kPageUpKey) {
-    moved = browser_.PageUp(view_.RowsPerPage());
-  } else if (key.keysym == kPageDownKey) {
-    moved = browser_.PageDown(view_.RowsPerPage());
-  } else if (!key.text.empty() &&
-             static_cast<unsigned char>(key.text.front()) >= kFirstPrintable) {
-    moved = browser_.TypeAhead(key.text);
+  switch (files::ListKeyOf(key.keysym, key.text, modifiers_)) {
+    case files::ListKey::kFirst:
+      moved = browser_.First();
+      break;
+    case files::ListKey::kLast:
+      moved = browser_.Last();
+      break;
+    case files::ListKey::kPageUp:
+      moved = browser_.PageUp(view_.RowsPerPage());
+      break;
+    case files::ListKey::kPageDown:
+      moved = browser_.PageDown(view_.RowsPerPage());
+      break;
+    case files::ListKey::kTypeAhead:
+      moved = browser_.TypeAhead(key.text);
+      break;
+    case files::ListKey::kNone:
+      break;
   }
   if (moved) {
     view_.ShowSelection();

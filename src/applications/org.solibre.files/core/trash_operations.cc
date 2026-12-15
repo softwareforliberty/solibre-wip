@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <expected>
 #include <limits>
+#include <optional>
 #include <string>
 
 #include "browse/core/files_ports.h"
@@ -146,6 +147,14 @@ Outcome Operations::EmptyTrash() {
         .reason = Reason::kEmptyTrash, .name = {}, .error = 0, .count = failed};
   }
   return outcome;
+}
+
+std::optional<std::size_t> Operations::TrashCount() {
+  const auto names = files_->Names(TrashItems(places_), kMostEntries);
+  if (!names) {
+    return std::nullopt;
+  }
+  return names->size();
 }
 
 bool Operations::TrashHolds() {

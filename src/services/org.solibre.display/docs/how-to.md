@@ -30,7 +30,7 @@ Add `opens="text"` to the `app` node of its manifest, then call
 `open` that arrives before the handler is set, up to 8, is given when it is
 set; `Application::StartedToOpen()` says the app was started to open one, so it
 need not show an empty window first. Files sends the open when a document row
-is activated, with a second click, a double click or Enter.
+is opened, with a double click or Super+O.
 
 ## Let an app change the variant
 

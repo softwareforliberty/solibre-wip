@@ -155,6 +155,14 @@ void TestAClickOnACrumbShowsItsFolderAndTellsTheOwner() {
     Expect(rig.navigated == 1);
     Expect(rig.browser.Path() == kHome + "/documents");
     Expect(rig.browser.CanGoBack());
+    rig.bar.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  // The last crumb is the shown folder: a click on it does nothing.
+  rig.Loop().Then(
+      [&rig] { ClickNode(rig, ButtonHolding(SceneOf(rig), "documents")); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.navigated == 1);
     const std::string trash =
         solibre::files::TrashItems(solibre::files::PlacesOf(kHome));
     rig.folders.Set(trash, {});

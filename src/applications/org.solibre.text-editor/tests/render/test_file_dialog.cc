@@ -233,6 +233,7 @@ void TestTheListBeginsWhereTheSpecSays() {
 // The keys of the list, as the keysyms the window hears.
 constexpr std::uint32_t kHomeKey = 0xff50;
 constexpr std::uint32_t kEndKey = 0xff57;
+constexpr std::uint32_t kSuperKey = 0xffeb;
 
 // Gives the window focus and a press of `text`, whose keysym is its first
 // character's.
@@ -292,6 +293,19 @@ void TestTheOpenWindowSearchesAndJumpsByKey() {
   save.Loop().Then([&save] { PressKey(save, kEndKey); });
   save.Loop().Then([&save] { Expect(Enabled(save, "Save")); });
   save.RunWithNothingRejected();
+}
+
+// Covers: files-app R31, R16: a press of text with Super held searches
+// nothing in the Open window.
+void TestASuperHeldPressDoesNotSearchTheOpenWindow() {
+  Rig rig;
+  Expect(rig.dialog->OpenOpen("", ""));
+  rig.Loop().Then([&rig] {
+    PressKey(rig, kSuperKey);
+    PressText(rig, "t");
+  });
+  rig.Loop().Then([&rig] { Expect(!Enabled(rig, "Open")); });
+  rig.RunWithNothingRejected();
 }
 
 // Covers: text-editor R25: Save is enabled while the name is 1 to 255 bytes,
@@ -470,6 +484,7 @@ int main() {
   TestTheListBeginsWhereTheSpecSays();
   TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
   TestTheOpenWindowSearchesAndJumpsByKey();
+  TestASuperHeldPressDoesNotSearchTheOpenWindow();
   TestSaveIsEnabledByTheName();
   TestSaveTellsTheFolderAndTheName();
   TestEnterInTheNameFieldPressesSaveWhileItIsEnabled();

@@ -31,9 +31,10 @@ int main() {
   solibre::files::SysFolders folders;
   solibre::files::SysClock clock;
   solibre::files::SysFileSystem files;
-  const std::string home = solibre::files::HomeFolder();
+  const solibre::files::Places places{solibre::files::HomeFolder(),
+                                      solibre::files::TrashFolder()};
   solibre::files::SysTrashRecords records(
-      solibre::files::TrashRecordsFolder(solibre::files::PlacesOf(home)));
+      solibre::files::TrashRecordsFolder(places));
   ConfigPins pins = ConfigPins::Open();
   ConfigWindows windows = ConfigWindows::Open();
   // Both configs wait for the one deadline, a second after they opened.
@@ -48,7 +49,7 @@ int main() {
                             .records = records,
                             .pins = pins,
                             .windows = windows,
-                            .home = home},
+                            .places = places},
       [&pins, &windows] {
         pins.Dispatch();
         windows.Dispatch();

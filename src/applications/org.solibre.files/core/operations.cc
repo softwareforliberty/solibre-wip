@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
@@ -32,8 +33,10 @@ Operations::Operations(FileSystem &files, TrashRecords &records, Clock &clock,
       clock_(&clock),
       places_(std::move(places)) {}
 
-Outcome Operations::Failed(Reason reason, const std::string &name, int error) {
+Outcome Operations::Failed(Reason reason, const std::string &name, int error,
+                           std::vector<std::string> changed) {
   Outcome outcome;
+  outcome.changed = std::move(changed);
   outcome.failure =
       Failure{.reason = reason, .name = DisplayName(name), .error = error};
   return outcome;
@@ -127,7 +130,7 @@ Outcome Operations::Reverse(const MadeFolder &step) {
   const std::string name = BaseName(step.path);
   if (!Find(step.path, step.identity) ||
       !files_->RemoveEmptyFolder(step.path)) {
-    return Failed(Reason::kUndoChanged, name, 0);
+    return Failed(Reason::kUndoChanged, name, 0, {Parent(step.path)});
   }
   Outcome outcome;
   outcome.changed = {Parent(step.path)};
@@ -139,7 +142,7 @@ Outcome Operations::Reverse(const Renamed &step) {
   const std::string to = Join(step.folder, step.old_name);
   const auto found = Find(from, step.identity);
   if (!found || files_->Exists(to) || !files_->Move(from, to)) {
-    return Failed(Reason::kUndoChanged, step.new_name, 0);
+    return Failed(Reason::kUndoChanged, step.new_name, 0, {step.folder});
   }
   Outcome outcome;
   outcome.changed = {step.folder};
@@ -152,14 +155,16 @@ Outcome Operations::Reverse(const Renamed &step) {
 
 Outcome Operations::Reverse(const Trashed &step) {
   if (!Find(Join(TrashItems(places_), step.trash_name), step.identity)) {
-    return Failed(Reason::kUndoChanged, step.trash_name, 0);
+    return Failed(Reason::kUndoChanged, step.trash_name, 0,
+                  {TrashItems(places_)});
   }
   return PutBack(step.trash_name);
 }
 
 Outcome Operations::Reverse(const Duplicated &step) {
   if (!Find(step.path, step.identity)) {
-    return Failed(Reason::kUndoChanged, BaseName(step.path), 0);
+    return Failed(Reason::kUndoChanged, BaseName(step.path), 0,
+                  {Parent(step.path), TrashItems(places_)});
   }
   return Trash(step.path, false);
 }

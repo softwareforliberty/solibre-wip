@@ -2,7 +2,7 @@
 
 ## Open a file from Files
 
-Double click a document's row in Files, or select it and press Enter. Text Editor
+Double click a document's row in Files, or select it and press Super+O. Text Editor
 opens it in a window titled by the file's name, starting if it is stopped. A file
 that a window of Text Editor holds already, by any name that leads to it, has that
 window raised instead.
