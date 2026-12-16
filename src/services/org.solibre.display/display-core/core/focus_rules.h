@@ -36,6 +36,10 @@ struct StackEntry {
   WindowKind kind = WindowKind::kNormal;
   Connection connection = Connection::kUnidentified;
   std::size_t app = 0;
+  /// A panel window of an app that is not the focused app.
+  bool hidden = false;
+  /// Whether the window has the close button, which Super+W needs (R10).
+  bool closable = true;
 };
 
 /// What happened.

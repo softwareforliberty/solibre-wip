@@ -263,6 +263,34 @@ class DisplayModel final : public FrameSource,
   void ShowDesktopWindow(WorkerState &state, const WindowKey &key,
                          const protocol::worker::Window &opened,
                          const std::optional<WindowKey> &before);
+  /// R12, R11: a normal or panel window of an app.
+  void ShowAppWindow(WorkerState &state, const WindowKey &key,
+                     const protocol::worker::Window &opened,
+                     const std::optional<WindowKey> &before);
+  [[nodiscard]] bool OwnerIsValid(const WorkerState &state,
+                                  const WindowKey &key,
+                                  const protocol::worker::Window &opened);
+  /// R26: closes the menu that is open, an app's pop-up or the desktop's.
+  void CloseMenus();
+  /// Tells the worker of a new window it has the keyboard focus, and the
+  /// window that had it (`before`) that it hasn't.
+  void GiveFocusTo(WorkerId worker, std::uint32_t window,
+                   const std::optional<WindowKey> &before);
+  /// R26: an app's pop-up menu is placed above everything and takes the
+  /// keyboard focus, or is closed at once when its owner lacks it.
+  void ShowPopUp(WorkerState &state, const WindowKey &key,
+                 const protocol::worker::Window &opened,
+                 const std::optional<WindowKey> &before);
+  /// R26: the core closes the app's pop-up itself: it is removed, the focus
+  /// goes back, and the app is told with a `close`.
+  void ClosePopUp(WindowKey key);
+  /// R11: tells the stack which app is focused, so its panel windows show and
+  /// the others' hide, and gives the workers the focus changes and the damage
+  /// that follows. Whether the focus moved.
+  bool SyncFocusedApp();
+  /// Gives focus back where R72 and R26 say, then tells `AppSessions` the
+  /// focused window, and lets the focused app's panel windows follow it.
+  void SettleFocus();
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
   void Handle(WorkerState &state, const protocol::worker::Cursor &cursor);
   void Handle(WorkerState &state, const protocol::worker::Resized &resized);
@@ -311,6 +339,7 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] WindowRecord::PidOf PidOf() const;
   [[nodiscard]] WindowPredicate NotRespondingOf() const;
   void RemoveWindow(const WindowKey &key);
+  void EraseWindow(const WindowKey &key);
   /// Takes the first and last of each event's calls: the model gives focus
   /// back where R72 and R26 say, and tells `AppSessions` the focused window,
   /// once, at the end of the event.

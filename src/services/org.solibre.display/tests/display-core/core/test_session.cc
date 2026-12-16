@@ -202,6 +202,21 @@ void TestAChangeOfCursorShapeDamagesTheOldAndNewBoundsAndDrawsTheNewShape() {
   CHECK(!f.session.WantsFrame());
 }
 
+// Covers: toolkit-parts R74: the pointing hand's change damages the arrow's
+// bounds and its own, and the frame draws it.
+void TestAChangeToThePointingHandDamagesBothBoundsAndDrawsItsMarks() {
+  Fixture f;
+  f.session.SetCursorShape(solibre::display::CursorShape::kPointer);
+  const Frame frame = f.session.BuildFrame(1, kNoWindows);
+  CHECK(frame.clip.Covers({639, 399, 13, 20}));
+  CHECK(frame.clip.Covers(solibre::display::CursorBounds(
+      {640, 400}, 1, solibre::display::CursorShape::kPointer)));
+  CHECK(!frame.full);
+  // The outline's fill and stroke, then a fill for each of three marks.
+  const auto &mark = std::get<FillPolygon>(frame.list[frame.list.size() - 1]);
+  CHECK(!mark.points.empty());
+}
+
 // Covers: toolkit-demo R50: motion damages the cursor's bounds in the shape it
 // has.
 void TestMotionDamagesTheBoundsOfTheShapeTheCursorHas() {
@@ -612,6 +627,7 @@ int main() {
   TestMotionAgainstAnEdgeWantsNoFrame();
   TestMotionDamagesTheCursorBeforeAndAfter();
   TestAChangeOfCursorShapeDamagesTheOldAndNewBoundsAndDrawsTheNewShape();
+  TestAChangeToThePointingHandDamagesBothBoundsAndDrawsItsMarks();
   TestMotionDamagesTheBoundsOfTheShapeTheCursorHas();
   TestMotionBeforeTheNextFrameGivesOneFrameAtTheLatestPosition();
   TestAbsoluteMotionMapsTheRangeOntoTheScreen();

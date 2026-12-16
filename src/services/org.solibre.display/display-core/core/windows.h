@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -24,8 +25,73 @@ namespace solibre::display {
 using AppId = std::uint32_t;
 using WorkerId = std::uint32_t;
 
-/// The kinds of window (desktop R35): a normal one, and the desktop's three.
-enum class WindowKind : std::uint8_t { kNormal, kBar, kDock, kMenu };
+/// The kinds of window: a normal one, a panel window (toolkit-parts R11), the
+/// desktop's three (desktop R35), and an app's pop-up menu (R25).
+enum class WindowKind : std::uint8_t {
+  kNormal,
+  kPanel,
+  kBar,
+  kDock,
+  kMenu,
+  kPopUp
+};
+
+/// Whether a window of the kind draws a frame, a title bar and a border: a
+/// normal window and a panel window do. The one predicate for it (R10).
+[[nodiscard]] constexpr bool HasFrame(WindowKind kind) {
+  switch (kind) {
+    case WindowKind::kNormal:
+    case WindowKind::kPanel:
+      return true;
+    case WindowKind::kBar:
+    case WindowKind::kDock:
+    case WindowKind::kMenu:
+    case WindowKind::kPopUp:
+      break;
+  }
+  return false;
+}
+
+/// Whether the kind is one of the layers above the apps' windows: the bar and
+/// dock, and the menus and pop-ups (R13).
+[[nodiscard]] constexpr bool IsDesktopLayer(WindowKind kind) {
+  return !HasFrame(kind);
+}
+
+/// The title-bar buttons a window has (R10): close, minimize and zoom, as the
+/// protocol's `buttons` bits give them, converted once. A window has the close
+/// button alone unless told otherwise.
+class TitleBarButtons {
+ public:
+  constexpr TitleBarButtons() = default;
+
+  /// The buttons of the protocol's `buttons`: 1 close, 2 minimize, 4 zoom. Any
+  /// other bit is no button.
+  [[nodiscard]] static constexpr TitleBarButtons FromBits(std::uint8_t bits) {
+    return TitleBarButtons(static_cast<std::uint8_t>(bits & kAll));
+  }
+
+  [[nodiscard]] constexpr bool HasClose() const {
+    return (bits_ & kClose) != 0;
+  }
+  [[nodiscard]] constexpr bool HasMinimize() const {
+    return (bits_ & kMinimize) != 0;
+  }
+  [[nodiscard]] constexpr bool HasZoom() const { return (bits_ & kZoom) != 0; }
+
+  friend constexpr bool operator==(const TitleBarButtons &,
+                                   const TitleBarButtons &) = default;
+
+ private:
+  static constexpr std::uint8_t kClose = 1;
+  static constexpr std::uint8_t kMinimize = 2;
+  static constexpr std::uint8_t kZoom = 4;
+  static constexpr std::uint8_t kAll = kClose | kMinimize | kZoom;
+
+  explicit constexpr TitleBarButtons(std::uint8_t bits) : bits_(bits) {}
+
+  std::uint8_t bits_ = kClose;
+};
 
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain pair that is compared and keyed on.
@@ -122,6 +188,14 @@ struct Window {
   /// The worker whose buffer `shown` is, which is not `worker` after a
   /// restart until the new worker's first frame is shown.
   WorkerId shown_worker = 0;
+  /// The window of the same app this one is kept directly above and closes
+  /// with (R12), or that a pop-up belongs to (R26).
+  std::optional<WindowKey> owner;
+  /// The title-bar buttons it has (R10).
+  TitleBarButtons buttons;
+  /// A panel window of an app that is not the focused app: kept in the stack,
+  /// neither drawn nor pressed (R11).
+  bool hidden = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -133,9 +207,14 @@ using WindowPredicate = std::function<bool(const Window &)>;
 /// The frame of a content box: the title bar and border round it.
 [[nodiscard]] PixelRect FrameOf(const PixelRect &content);
 
-/// A window's frame: a normal window's content with its title bar and
-/// border, and a desktop window's content alone, which has none (R35).
+/// A window's frame: its content with its title bar and border when it has
+/// a frame (`HasFrame`), and a desktop window's content alone (R35).
 [[nodiscard]] PixelRect FrameOfWindow(const Window &window);
+
+/// Whether the window draws a frame.
+[[nodiscard]] inline bool HasFrame(const Window &window) {
+  return HasFrame(window.kind);
+}
 
 /// What a menu window's removal reports (R26): the window keyboard focus
 /// returns to, if there was one.
@@ -146,18 +225,75 @@ struct MenuClosed {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// What placing a pop-up menu came to (R26).
+enum class PopUpPlace : std::uint8_t {
+  /// It is in the stack, focused.
+  kPlaced,
+  /// Its owner doesn't have the keyboard focus, which the worker saw it have
+  /// when it opened the menu: a race, not a fault. The caller closes it.
+  kClosed,
+  /// A rule of the protocol is broken.
+  kProtocolError
+};
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the model reads.
+struct PopUpPlaced {
+  PopUpPlace outcome = PopUpPlace::kProtocolError;
+  /// The pop-up, for `kPlaced`.
+  Window *window = nullptr;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// The stack of windows, lowest first, in the layers of ADR 0024: normal
+/// windows, each directly followed by the windows it owns; the focused app's
+/// panel windows; the bar and dock; menus and pop-ups.
+///
+/// `Place`, `PlacePopUp`, `Raise`, `RaiseAll`, `Remove` and `SetFocusedApp`
+/// re-order the windows, so each invalidates every `Window *` and every
+/// reference into `BottomToTop()` and `Visible()`: callers hold keys, and
+/// `Find` a window again.
 class WindowStack {
  public:
   /// A stack for a screen of `width` by `height` logical units, drawn at
   /// `scale`, which the device-pixel limits of a resize are counted at.
   WindowStack(int width, int height, double scale = 1);
 
-  /// Places a new normal window of the size, at `keep` when given and
-  /// otherwise at the next place in Placement's order, with its frame below
-  /// the menu bar's band (R40), above the other normal windows and below the
-  /// desktop's, and focuses it. Nothing when `key` is a window already.
+  /// Places a new window that has a frame, a normal one or a panel window, of
+  /// the size, at `keep` when given and otherwise at the next place in
+  /// Placement's order, with its frame below the menu bar's band (R40), above
+  /// the other windows of its layer, and focuses it. A window kept above an
+  /// `owner` (R12) goes in its owner's group. Nothing when `key` is a window
+  /// already, `kind` has no frame, or `owner` is not `CanOwn`.
   Window *Place(const WindowKey &key, std::string title, int width, int height,
-                std::optional<PixelRect> keep = std::nullopt);
+                std::optional<PixelRect> keep = std::nullopt,
+                WindowKind kind = WindowKind::kNormal,
+                std::optional<WindowKey> owner = std::nullopt);
+
+  /// Whether `owner` can own the window `key`: a window the stack holds, shown,
+  /// normal, of the same app, and not the window itself (R12, R14).
+  [[nodiscard]] bool CanOwn(const WindowKey &owner, const WindowKey &key) const;
+
+  /// Places a pop-up menu of an app, as `PlaceDesktop` places a `menu`: above
+  /// everything, taking keyboard focus and making `owner`, which has it, the
+  /// return window. The pop-up belongs to `owner`, which must be a window
+  /// `CanOwn` accepts and that has the keyboard focus (R26): else `kClosed`,
+  /// which the caller closes, and nothing is placed. A window of the key
+  /// already, a second pop-up of the app, one with no size or larger than
+  /// `kMaxPopUpWidth` by `kMaxPopUpHeight`, and an owner that isn't the app's
+  /// own shown normal window are `kProtocolError`.
+  [[nodiscard]] PopUpPlaced PlacePopUp(const WindowKey &key,
+                                       const WindowKey &owner,
+                                       const PixelRect &place);
+
+  /// The app's pop-up menu that is open, if one is.
+  [[nodiscard]] std::optional<WindowKey> PopUp() const;
+
+  /// Makes `app` the focused app: its panel windows are shown (R11) and every
+  /// other app's hidden, each in the place it has. A hidden window that had
+  /// the focus, or was the return window, gives it to the focused app's
+  /// topmost shown window, or to none, so callers read `Focused()` again.
+  void SetFocusedApp(std::optional<AppId> app);
 
   /// Places a window of the desktop at `place`, kept on the screen by moving
   /// it left and up, with no frame, above the normal windows: the bar and
@@ -177,8 +313,10 @@ class WindowStack {
   /// window.
   [[nodiscard]] bool SetTitle(const WindowKey &key, std::string title);
 
-  /// Moves the normal window to the top of the normal windows. The desktop's
-  /// windows are never raised.
+  /// Raises the window with its group (R12): the root of its owner chain and
+  /// everything owned below it, to the top of the normal windows, owners
+  /// before what they own. A panel window goes to the top of its layer (R13).
+  /// The desktop's windows are never raised.
   void Raise(const WindowKey &key);
 
   /// Raises each normal window of `keys` above the other normal windows,
@@ -213,7 +351,8 @@ class WindowStack {
   PixelRect Resize(const WindowKey &key, ResizeEdge edge,
                    const PixelRect &start, int dx, int dy);
 
-  /// Removes the window; the focus goes to none if it had it, and a window
+  /// Removes the window, which owned windows keep staying in place, with no
+  /// owner; the focus goes to none if it had it, and a window
   /// that was the return window is no longer. The removal of the last menu
   /// window clears the return window and reports it, whether or not focus
   /// is elsewhere; any other removal reports nothing.
@@ -222,15 +361,33 @@ class WindowStack {
   /// The topmost window whose frame holds the point, and the part of it.
   [[nodiscard]] std::optional<Hit> At(const PointF &point) const;
 
-  /// The windows, the lowest first.
+  /// Every window the stack holds, the lowest first, a hidden panel window
+  /// too: its callers count, find and walk them all.
   [[nodiscard]] const std::vector<Window> &BottomToTop() const {
     return windows_;
   }
 
+  /// The windows that are drawn and take presses, the lowest first.
+  [[nodiscard]] auto Visible() const {
+    return windows_ | std::views::filter(
+                          [](const Window &window) { return !window.hidden; });
+  }
+
  private:
   [[nodiscard]] PixelRect NextPlace(int width, int height) const;
-  /// The index after the last normal window, where the desktop's begin.
-  [[nodiscard]] std::size_t FirstDesktop() const;
+  /// The one rule of the layers: puts the windows in order from what each is,
+  /// its owner and the focused app, never losing or adding one, and keeps the
+  /// focus and the return window off a hidden window.
+  void Restack();
+  /// Moves the focus and the return window off a hidden window.
+  void KeepFocusOffHidden();
+  /// Whether a pop-up of the size at the key is one the app may open now.
+  [[nodiscard]] bool PopUpFits(const WindowKey &key,
+                               const PixelRect &place) const;
+  /// The window's owner chain's root and all it owns, owners first.
+  [[nodiscard]] std::vector<WindowKey> GroupOf(const WindowKey &key) const;
+  /// The focused app's topmost shown window, if it has one.
+  [[nodiscard]] std::optional<WindowKey> TopmostOfFocusedApp() const;
 
   int width_;
   int height_;
@@ -239,6 +396,8 @@ class WindowStack {
   std::optional<WindowKey> focus_;
   /// While a menu is shown: the window focus returns to when it goes.
   std::optional<WindowKey> return_;
+  /// The app whose panel windows are shown.
+  std::optional<AppId> focused_app_;
   PixelRect last_placed_;
   bool placed_any_ = false;
 };

@@ -217,6 +217,10 @@ tasks, and the developer through `make run` and `make smoke-test`.
   chose, with its hotspot at the pointer.
   Now: system-settings R9: with no button drawn, no button's state is left
   to damage; only the cursor's frames remain.
+  Now: toolkit-parts R74 (Cursors): the cursor's shape is also a pointing
+  hand, a polygon with three knuckle marks drawn over it, its bounds the
+  outline grown by the border; a change to or from it damages both shapes'
+  bounds as any shape does.
 - **R17:** At start the core loads `themes/solibre.kdl` from the display
   bundle ([Theme file](#theme-file)). An invalid theme, or a font that
   FreeType can't load, prints its message and the core exits 1.
@@ -636,6 +640,9 @@ two-headed arrows, centred on the hotspot, which toolkit-demo's Cursors
 section gives; the polygon above is the arrow's.
 Now: system-settings R9: the Card, Title, Label, Field and Button rows are
 removed: the scene is the background, then the cursor.
+Now: toolkit-parts R74 (Cursors): the cursor is also the pointing hand, a
+curved outline sampled to a polygon with three round-capped knuckle strokes
+filled in `cursor.border` over it, which toolkit-parts' Cursors section gives.
 
 A text's box is as high as its font's ascender less its descender, and its
 baseline is the ascender below the box's top. Its width is the card's width
@@ -1059,3 +1066,4 @@ None.
 | 2026-12-13 | R44, Smoke test | Each gains `Now: smoke-speed` (R4: the comparisons go to one image comparer; R2: the row order) | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `background light` and `background dark` replace `scene light` and `scene dark`, `scene-boxes.txt` is gone, and the first boot's steps aim at `Two`'s field, System Settings' switch and the background | system-settings R29, R30, R27 (build batch 6). |
 | 2026-12-13 | Scope, R50, R51, R57, R58, Q4, Constraints | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-16 | R16, The scene | Each gains a `Now: toolkit-parts R74` line: the cursor is also the pointing hand | toolkit-parts R2, R74. |

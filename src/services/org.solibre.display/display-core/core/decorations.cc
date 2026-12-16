@@ -90,11 +90,14 @@ void DrawDecorations(DrawList &list, const Window &window, bool focused,
   const PixelRect clip = RoundOut(Device(boxes.title_clip, scale));
   DrawTextLine(list, title, Device(boxes.title_bar, scale), Align::kCentre,
                theme.At(ColourRole::kWindowTitleText), clip);
-  list.emplace_back(
-      FillRoundedRect{Device(boxes.close_circle, scale), kCloseRadius * scale,
-                      theme.At(hovered ? ColourRole::kWindowCloseFillHover
-                                       : ColourRole::kWindowCloseFill),
-                      std::nullopt});
+  // A window without the close button draws no circle for it (R10).
+  if (window.buttons.HasClose()) {
+    list.emplace_back(
+        FillRoundedRect{Device(boxes.close_circle, scale), kCloseRadius * scale,
+                        theme.At(hovered ? ColourRole::kWindowCloseFillHover
+                                         : ColourRole::kWindowCloseFill),
+                        std::nullopt});
+  }
   if (window.unresponsive) {
     list.emplace_back(FillRect{Device(boxes.content, scale),
                                theme.At(ColourRole::kWindowUnresponsiveOverlay),

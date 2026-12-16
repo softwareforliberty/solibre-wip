@@ -237,17 +237,43 @@ finding:
   R74's drawing, R31's parsing.
 - **Depends on:** as now.
 - **Interface:**
-  - `windows`: `Window` gains `owner` (optional `WindowKey`), `buttons`,
-    `hidden`; `WindowKind` gains `kPanel`, `kPopUp`. `WindowStack`:
-    `Place` takes the kind and owner; `PlacePopUp(key, place)` (as a
-    `menu`: focus, return window); `SetFocusedApp(optional app)` shows the
-    focused app's panel windows and hides the others'; `Raise` raises the
-    window's group; `Restack()` (private) the layer rule; `At` and
-    `BottomToTop` skip hidden windows. A removed owner leaves its owned
-    windows in place until their app closes them.
+  - `windows`: `Window` gains `owner` (optional `WindowKey`, the sender's
+    app and id), `buttons` (`TitleBarButtons`, a named bit set with
+    `HasClose()`, converted once from the protocol's `buttons`), `hidden`;
+    `WindowKind` gains `kPanel`, `kPopUp`. `HasFrame(window)` is the one
+    predicate for "draws a frame", and `IsDesktopLayer` the one for
+    `FirstDesktop`'s layer start; `router`, `session`, `window_record`,
+    `app_sessions`, `focus_rules` and `display_model` move their
+    `kind == kNormal` checks onto them. `WindowStack`: `Place` takes the
+    kind and owner, an owner that isn't an existing, shown normal window of
+    the same app being a protocol error; `PlacePopUp(key, place)` (as a
+    `menu`: focus, return window) places a pop-up only when the window it
+    names as owner has keyboard focus (R26), else closes it at once
+    (`close`, which the worker answers as none); a second pop-up of an
+    app, or one larger than `menus.h`'s `kMaxPopUpWidth` by
+    `kMaxPopUpHeight`, is a protocol error. A pop-up from the desktop is
+    refused before it reaches `WindowStack`, by `WorkerState`'s `desktop_`
+    flag next to `CheckKind`, never guessed from the app's window kinds.
+    `display_model` closes an app's pop-up itself (`Remove`, focus back to
+    its return window, `close` to the worker as a notice) on a press
+    outside it, on focus moving, and when its owner or app goes; the
+    router's `Dismissed` goes to the pop-up's app, not always the desktop.
+    `SetFocusedApp(optional app)` stores the focused app, and
+    `Restack()` (private), the one layer rule, derives every panel
+    window's `hidden` from it, so `Place`, `Raise` and `Remove` apply it
+    too; hiding the focus or return window moves it to the focused app's
+    topmost shown window, or none. `Raise` raises the window's group, a
+    panel window to its layer's top. `BottomToTop` keeps every window,
+    hidden ones included; `Visible()` is the drawn and pressable order,
+    which `At` uses. `Remove` clears `owner` on each window the removed
+    one owned, which stays in place as a root until its app closes it;
+    `Restack` emits any window its walk from the roots doesn't reach as a
+    root, so it never loses one. `Place`, `PlacePopUp`, `Raise`,
+    `Remove` and `SetFocusedApp` invalidate every `Window *`, as
+    `windows.h` says: callers hold keys and re-`Find`.
   - `focus_rules`: a `panel` is a window of its app; a `pop-up` behaves as
     a `menu` for the return window.
-  - `decorations`: the close button only with the `close` bit (R10).
+  - `decorations`: the close button only with `HasClose()` (R10).
   - `shortcuts`/`display_model`: Super+W does nothing to a focused window
     without `close`.
   - `window_record`: R71: dialogs as windows; hidden panel windows and pop-up
@@ -736,3 +762,10 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Spreadsheet, Toolkit, Flows | `Sheet` splits into `Prepare` and `Swap`; a step's reversal owns its prepared change and swaps it back, taking no memory; `UndoResult` keeps two outcomes, a reversal taking no memory but its held room | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 |
 | 2026-12-16 | Spreadsheet, Gates and tests | A `PreparedChange` names nothing inside a live `Sheet` and is safe to destroy unrun; the reversal reaches the sheet through its document; `sheet_document` alone replaces a sheet, emptying the stack; Testing destroys a document and replaces its sheet with steps held | approve-2: architecture-reviewer 1 |
 | 2026-12-16 | Scene rules | A pop-up or desktop `menu` window takes no node messages from its app | architecture-reviewer 9 (spike-1) |
+| 2026-12-16 | Display core | `BottomToTop` keeps every window, hidden panel windows included, and `Visible()` gives the drawn and pressable order; `At` uses it. Not "BottomToTop skips hidden": its callers use `size()`, `at()` and `back()` and the record already reads each window's `hidden` | spike |
+| 2026-12-16 | Display core | The interface bullet now says `BottomToTop` keeps hidden windows and `Visible()` is drawn | spec-reviewer 18, architecture-reviewer 5 (spike-1) |
+| 2026-12-16 | Display core | `Restack` derives panel windows' `hidden` from a stored focused app, moving focus off a hidden window | architecture-reviewer 4, security-reviewer 4 (spike-1) |
+| 2026-12-16 | Display core | `Remove` clears owned windows' owner; `Place` checks the owner; `Restack` never loses an unreached window | bug-reviewer 3, security-reviewer 1 (spike-1) |
+| 2026-12-16 | Display core | Pop-ups placed only for the focused app's focused window, one per app, of bounded size | security-reviewer 2 (spike-1) |
+| 2026-12-16 | Display core, Boundary rules | `HasFrame` the one frame predicate, with a `window-kind-frame` rule; `TitleBarButtons`; which calls invalidate `Window *` | architecture-reviewer 6, 7, security-reviewer 3 (spike-1) |
+| 2026-12-16 | Display core, Scene rules, Scene worker core | The core closes an app's pop-up itself and routes `Dismissed` by app; the desktop refused by its connection; the pop-up's bounds in `menus.h`, `Build` capped at 480 and tested to fit; a pop-up owned by its own window | spike-2: security-reviewer 1, 2, 3, architecture-reviewer 9, 10, spec-reviewer 4, 5; architecture-reviewer-design-3 4 |

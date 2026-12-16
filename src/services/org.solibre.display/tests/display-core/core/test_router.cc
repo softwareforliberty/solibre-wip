@@ -412,6 +412,10 @@ void TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt() {
   const Hit content{rig.first, Part::kContent};
   Expect(InputRouter::CursorFor(content, Shape::kText) == CursorShape::kIBeam);
   Expect(InputRouter::CursorFor(content, Shape::kArrow) == CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(content, Shape::kPointer) ==
+         CursorShape::kPointer);
+  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},
+                                Shape::kPointer) == CursorShape::kArrow);
   Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},
                                 Shape::kText) == CursorShape::kArrow);
   Expect(InputRouter::CursorFor(Hit{rig.first, Part::kBorder}, Shape::kText) ==
@@ -708,6 +712,36 @@ void TestAPressOnADesktopWindowStaysWithItUntilEveryButtonIsUp() {
   Expect(rig.Move(900, 500).empty());
 }
 
+constexpr WindowKey kPopUp{1, 5};
+
+// A rig with an app's pop-up menu open over its window.
+Rig PopUpRig() {
+  Rig rig;
+  const auto placed = rig.stack.PlacePopUp(
+      kPopUp, rig.first, solibre::display::PixelRect{300, 300, 100, 100});
+  Expect(placed.window != nullptr);
+  return rig;
+}
+
+// Covers: toolkit-parts R26: a press outside an app's pop-up names it in the
+// dismissal and is swallowed with its release; a press on it is the app's.
+void TestAPressOutsideAPopUpNamesItAndIsSwallowed() {
+  Rig rig = PopUpRig();
+  static_cast<void>(rig.Move(40, 80));
+  const auto routed = rig.Press(40, 80);
+  Expect(Dismissals(routed) == 1 && routed.size() == 1);
+  Expect(std::get<Dismissed>(routed.at(0)).pop_up == kPopUp);
+  Expect(rig.Release(40, 80).empty());
+}
+
+void TestAPressOnAPopUpGoesToItsWorker() {
+  Rig rig = PopUpRig();
+  const auto routed = rig.Press(310, 310);
+  Expect(Dismissals(routed) == 0);
+  Expect(Workers<worker::Pointer>(routed).size() == 1);
+  Expect(Workers<worker::Pointer>(routed).at(0).window == kPopUp.id);
+}
+
 // Covers: desktop R26: a press that dismisses the menu goes nowhere else, and
 // its release with it.
 void TestAPressOnANormalWindowWithAMenuShownDismissesAndIsSwallowed() {
@@ -796,6 +830,8 @@ int main() {
   TestADesktopWindowHasNoFrameForAPressOrAHover();
   TestAPressOnADesktopWindowStaysWithItUntilEveryButtonIsUp();
   TestAPressOnANormalWindowWithAMenuShownDismissesAndIsSwallowed();
+  TestAPressOutsideAPopUpNamesItAndIsSwallowed();
+  TestAPressOnAPopUpGoesToItsWorker();
   TestAPressOverNoWindowWithAMenuShownDismissesAndGoesNoFurther();
   TestAPressOnTheDockWithAMenuShownDismissesAndGoesToNoWorker();
   TestAPressOnTheBarOrTheMenuWithAMenuShownGoesToTheirWorker();

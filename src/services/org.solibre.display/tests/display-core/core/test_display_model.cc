@@ -1183,6 +1183,200 @@ void TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt() {
   CHECK(taken.at(0).focused);
 }
 
+// ----- toolkit-parts R10 to R13, R24 to R27: owners, panels and pop-ups
+
+worker::Window OwnedWindow(std::uint32_t window, std::uint32_t owner) {
+  worker::Window opened{window, "d", 100, 80};
+  opened.owner = owner;
+  return opened;
+}
+
+worker::Window PopUpWindow(std::uint32_t window, std::uint32_t owner,
+                           std::int32_t width = 100) {
+  worker::Window opened{window, "", width, 100};
+  opened.kind = worker::WindowKind::kPopUp;
+  opened.owner = owner;
+  opened.x = 10;
+  opened.y = 40;
+  return opened;
+}
+
+// An app whose window 1 is open and focused.
+WorkerId OneWindowApp(Rig &rig) {
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  return id;
+}
+
+// Covers: toolkit-parts R12
+void TestADialogIsPlacedDirectlyAboveItsOwner() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Open(id, 2);
+  rig.model.OnWorker(id, OwnedWindow(3, 1), 0);
+  const auto &order = rig.model.Windows().BottomToTop();
+  CHECK(order.size() == 3);
+  CHECK(order.at(1).key == (WindowKey{1, 1}));
+  CHECK(order.at(2).key == (WindowKey{1, 3}));
+  CHECK(order.at(0).key == (WindowKey{1, 2}));
+  CHECK(order.at(2).owner == std::optional(WindowKey{1, 1}));
+}
+
+// Covers: toolkit-parts R12, R14
+void TestADialogOfAWindowThatIsNotThereIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, OwnedWindow(2, 9), 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.output.requests.size() == 1);
+  CHECK(rig.model.Windows().BottomToTop().size() == 1);
+}
+
+// Covers: toolkit-parts R11, R14
+void TestAPanelWindowFromTheDesktopIsAProtocolError() {
+  Rig rig;
+  const WorkerId desktop = ConnectDesktop(rig);
+  worker::Window opened{1, "p", 100, 80};
+  opened.kind = worker::WindowKind::kPanel;
+  rig.model.OnWorker(desktop, opened, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.model.Windows().BottomToTop().empty());
+}
+
+// Covers: toolkit-parts R11
+void TestAPanelWindowOfAnAppThatIsNotFocusedIsHiddenAndTakesNoFocus() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  worker::Window opened{2, "p", 100, 80};
+  opened.kind = worker::WindowKind::kPanel;
+  rig.model.OnWorker(id, opened, 0);
+  const solibre::display::Window *panel =
+      rig.model.Windows().Find(WindowKey{1, 2});
+  CHECK(rig.output.printed.empty());
+  if (panel == nullptr) {
+    CHECK(false);
+    return;
+  }
+  CHECK(panel->kind == WindowKind::kPanel);
+  CHECK(panel->hidden);
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
+  CHECK(rig.output.To<worker::Focus>(id).size() == 1);
+}
+
+// Covers: toolkit-parts R10
+void TestTheButtonsOfAWindowAreTheOnesItAskedFor() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  worker::Window opened{1, "w", 200, 100};
+  opened.buttons = 6;
+  rig.model.OnWorker(id, opened, 0);
+  const solibre::display::Window *window =
+      rig.model.Windows().Find(WindowKey{1, 1});
+  if (window == nullptr) {
+    CHECK(false);
+    return;
+  }
+  CHECK(!window->buttons.HasClose());
+  CHECK(window->buttons.HasMinimize() && window->buttons.HasZoom());
+}
+
+// Covers: toolkit-parts R26
+void TestAPopUpOfTheFocusedWindowTakesTheKeyboardFocus() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
+  CHECK(rig.model.Windows().PopUp() == std::optional(WindowKey{1, 2}));
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 2}));
+  const auto focus = rig.output.To<worker::Focus>(id);
+  CHECK(focus.size() == 3);
+  CHECK(focus.at(1).window == 1);
+  CHECK(focus.at(2).window == 2);
+  CHECK(focus.at(2).focused);
+  CHECK(!focus.at(1).focused);
+}
+
+// Covers: toolkit-parts R26
+void TestAPopUpOfAWindowWithoutTheFocusIsClosedWithNoFault() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.Open(id, 2);
+  rig.model.OnWorker(id, PopUpWindow(3, 1), 0);
+  CHECK(rig.output.printed.empty());
+  CHECK(!rig.model.Windows().PopUp().has_value());
+  const auto closes = rig.output.To<worker::Close>(id);
+  CHECK(closes.size() == 1);
+  CHECK(closes.at(0).window == 3);
+  // The worker's answer to the close is nothing to the core.
+  rig.model.OnWorker(id, worker::WindowGone{3}, 0);
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 2}));
+}
+
+// Covers: toolkit-parts R26, R14
+void TestASecondPopUpOrOneTooBigIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = OneWindowApp(rig);
+  rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
+  rig.model.OnWorker(id, PopUpWindow(3, 1), 0);
+  CHECK(rig.output.printed.size() == 1);
+  Rig big;
+  const WorkerId other = OneWindowApp(big);
+  big.model.OnWorker(other, PopUpWindow(2, 1, 481), 0);
+  CHECK(big.output.printed.size() == 1);
+}
+
+// Covers: toolkit-parts R26
+void TestAPressOutsideAPopUpClosesItAndGivesTheFocusBack() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
+  rig.Click(900, 500);
+  CHECK(!rig.model.Windows().PopUp().has_value());
+  CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
+  const auto closes = rig.output.To<worker::Close>(id);
+  CHECK(closes.size() == 1);
+  CHECK(closes.at(0).window == 2);
+  const auto focus = rig.output.To<worker::Focus>(id);
+  CHECK(focus.back().focused);
+  CHECK(focus.back().window == 1);
+  // The press and its release went no further.
+  CHECK(rig.output.To<worker::Pointer>(id).empty());
+}
+
+// Covers: toolkit-parts R26
+void TestAPressOnAPopUpIsTheAppsAndKeepsItOpen() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
+  const solibre::display::Window *pop_up =
+      rig.model.Windows().Find(WindowKey{1, 2});
+  if (pop_up == nullptr) {
+    CHECK(false);
+    return;
+  }
+  rig.Click(pop_up->content.x + 20, pop_up->content.y + 20);
+  CHECK(rig.model.Windows().PopUp().has_value());
+  CHECK(rig.output.To<worker::Close>(id).empty());
+}
+
+// Covers: toolkit-parts R26
+void TestAPopUpGoesWithItsOwner() {
+  Rig rig;
+  const WorkerId id = OneWindowApp(rig);
+  rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
+  rig.model.OnWorker(id, worker::WindowGone{1}, 0);
+  CHECK(!rig.model.Windows().PopUp().has_value());
+  CHECK(rig.output.printed.empty());
+  CHECK(rig.output.To<worker::Close>(id).size() == 1);
+}
+
 // Covers: desktop R34, R35: a worker that is not the desktop's may not
 void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
   Rig rig;
@@ -3732,6 +3926,17 @@ int main() {
   TestADesktopWindowIsPlacedWhereItSaysAboveTheNormalOnesAndNotFocused();
   TestABarAndADockTakeNoKeyboardFocus();
   TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt();
+  TestADialogIsPlacedDirectlyAboveItsOwner();
+  TestADialogOfAWindowThatIsNotThereIsAProtocolError();
+  TestAPanelWindowFromTheDesktopIsAProtocolError();
+  TestAPanelWindowOfAnAppThatIsNotFocusedIsHiddenAndTakesNoFocus();
+  TestTheButtonsOfAWindowAreTheOnesItAskedFor();
+  TestAPopUpOfTheFocusedWindowTakesTheKeyboardFocus();
+  TestAPopUpOfAWindowWithoutTheFocusIsClosedWithNoFault();
+  TestASecondPopUpOrOneTooBigIsAProtocolError();
+  TestAPressOutsideAPopUpClosesItAndGivesTheFocusBack();
+  TestAPressOnAPopUpIsTheAppsAndKeepsItOpen();
+  TestAPopUpGoesWithItsOwner();
   TestADesktopWindowFromAnotherWorkerIsAProtocolError();
   TestAMenuSetFromAWorkerIsTakenWithNoError();
   TestAMenuOutsideItsSetIsAProtocolError();

@@ -26,7 +26,7 @@ const StackEntry *TopOf(std::span<const StackEntry> stack,
                         const std::optional<std::size_t> &app) {
   const auto found = std::ranges::find_if(
       stack.rbegin(), stack.rend(), [&app](const StackEntry &entry) {
-        return entry.kind == WindowKind::kNormal &&
+        return HasFrame(entry.kind) && !entry.hidden &&
                entry.connection == Connection::kFoundApp &&
                (!app || entry.app == *app);
       });

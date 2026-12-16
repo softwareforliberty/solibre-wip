@@ -74,6 +74,14 @@ history (`added`, `merged`, `undone`, `redone`, `stale` or `cleared`) and
 interface `window` gains `buttons` and `owner` and the kinds `panel` and
 `pop-up`, `cursor-shape` gains `pointer`, `about` goes to the app's worker and
 `open-about` comes from the desktop's.
+Windows stack, bottom to top, as toolkit-parts R13 says: normal windows, each
+directly followed by the windows it owns; the focused app's panel windows, which
+the other apps' leave hidden but in place; the desktop's `bar` and `dock`; then
+menus and pop-up menus. A window has a frame when it is `normal` or `panel`, and
+the close button when its `buttons` has the close bit: `Super+W` closes a window
+only then. An app has one pop-up at a time, for its window that has the keyboard
+focus, and the core closes it, with a `close`, on a press outside, on focus
+moving and when its owner or the app goes.
 `create-window` gains a `kind` (`normal`, `bar`, `dock` or `menu`), and
 `set-surface` an `alpha` mode. `region` gains a `count`: 0 for `pressed` and
 `released`, and for `clicked` the number of clicks in a row on the same node,

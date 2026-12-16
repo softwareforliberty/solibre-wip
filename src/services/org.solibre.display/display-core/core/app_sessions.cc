@@ -31,8 +31,8 @@ constexpr std::int32_t kSigKill = 9;
 constexpr const char *kPastTheApps = "app past the found apps";
 
 bool IsAppsNormalWindow(const StackEntry &entry, std::size_t app) {
-  return entry.kind == WindowKind::kNormal &&
-         entry.connection == Connection::kFoundApp && entry.app == app;
+  return HasFrame(entry.kind) && entry.connection == Connection::kFoundApp &&
+         entry.app == app;
 }
 
 std::size_t WindowsOf(const WindowSnapshot &snapshot, std::size_t app) {
@@ -58,11 +58,16 @@ std::optional<WindowKey> TargetOf(const WindowSnapshot &snapshot) {
   return snapshot.menu_shown ? snapshot.menu_return : snapshot.focused;
 }
 
+bool IsClosable(const WindowSnapshot &snapshot, const WindowKey &key) {
+  const auto found = std::ranges::find(snapshot.stack, key, &StackEntry::key);
+  return found == snapshot.stack.end() || found->closable;
+}
+
 bool HasNormalWindow(const WindowSnapshot &snapshot,
                      const std::optional<WindowKey> &key) {
   return key &&
          std::ranges::any_of(snapshot.stack, [&key](const StackEntry &entry) {
-           return entry.key == *key && entry.kind == WindowKind::kNormal;
+           return entry.key == *key && HasFrame(entry.kind);
          });
 }
 
@@ -398,7 +403,9 @@ void AppSessions::RunShortcut(const ShortcutAction &action,
       }
       break;
     case ShortcutAction::Kind::kCloseWindow:
-      if (const auto target = TargetOf(snapshot)) {
+      // A window without the close button is not closed by Super+W (R10).
+      if (const auto target = TargetOf(snapshot);
+          target && IsClosable(snapshot, *target)) {
         output_->CloseWindow(*target);
       }
       break;

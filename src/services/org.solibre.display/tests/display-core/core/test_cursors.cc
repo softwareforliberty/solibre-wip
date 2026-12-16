@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <span>
+#include <vector>
 
 #include "../../../../../../tests/support/check.h"
 #include "drawing/geometry.h"
@@ -18,7 +19,7 @@
 namespace {
 
 using solibre::display::CursorBox;
-using solibre::display::CursorOutline;
+using solibre::display::CursorFigure;
 using solibre::display::CursorShape;
 using solibre::display::PointF;
 using solibre::display::RectF;
@@ -34,7 +35,7 @@ struct Extent {
 
 Extent ExtentOf(CursorShape shape) {
   Extent extent;
-  for (const PointF &point : CursorOutline(shape)) {
+  for (const PointF &point : CursorFigure(shape).outline) {
     extent.left = std::min(extent.left, point.x);
     extent.top = std::min(extent.top, point.y);
     extent.right = std::max(extent.right, point.x);
@@ -44,14 +45,15 @@ Extent ExtentOf(CursorShape shape) {
 }
 
 bool Has(CursorShape shape, double x, double y) {
-  const std::span<const PointF> outline = CursorOutline(shape);
+  const std::span<const PointF> outline = CursorFigure(shape).outline;
   return std::ranges::any_of(outline, [&](const PointF &point) {
     return std::abs(point.x - x) < 1e-6 && std::abs(point.y - y) < 1e-6;
   });
 }
 
 void TestTheArrowIsTheOutlineTheCoreAlwaysDrew() {
-  const std::span<const PointF> arrow = CursorOutline(CursorShape::kArrow);
+  const std::span<const PointF> arrow =
+      CursorFigure(CursorShape::kArrow).outline;
   CHECK(arrow.size() == 7);
   CHECK(arrow[0] == (PointF{0, 0}));
   CHECK(arrow[1] == (PointF{0, 16}));
@@ -100,11 +102,71 @@ void TestTheDiagonalArrowsAreSixteenLongAlongTheirDiagonal() {
   }
 }
 
-void TestEveryBoxIsItsOutlineGrownByTheBorder() {
+// Covers: toolkit-parts R74
+void TestTheFixedShapesHaveNoMarks() {
   for (const CursorShape shape :
        {CursorShape::kArrow, CursorShape::kIBeam, CursorShape::kHorizontal,
         CursorShape::kVertical, CursorShape::kDiagonalDown,
         CursorShape::kDiagonalUp}) {
+    CHECK(CursorFigure(shape).marks.empty());
+  }
+}
+
+// Covers: toolkit-parts R74
+void TestThePointingHandIsTheSpecsOutlineFromTheTopOfItsFingertip() {
+  const auto figure = CursorFigure(CursorShape::kPointer);
+  // The fingertip's arc starts at (-2, 2) and ends at (2, 2), over (0, 0).
+  CHECK(std::abs(figure.outline.front().x + 2) < kEpsilon);
+  CHECK(std::abs(figure.outline.front().y - 2) < kEpsilon);
+  const Extent extent = ExtentOf(CursorShape::kPointer);
+  CHECK(std::abs(extent.top) < 1e-6);
+  CHECK(std::abs(extent.bottom - 19) < 1e-6);
+  CHECK(std::abs(extent.right - 10.6) < 1e-6);
+  CHECK(extent.left < -7);
+  CHECK(extent.left > -8);
+  // The outline's curves are sampled in many short steps.
+  CHECK(figure.outline.size() > 100);
+}
+
+// Covers: toolkit-parts R74: its bounds are about (-8.5, -1) to (11.6, 20).
+void TestTheHandsBoundsAreItsOutlineGrownByTheBorder() {
+  const RectF box = CursorBox(CursorShape::kPointer);
+  CHECK(box.x < -8);
+  CHECK(box.x > -8.6);
+  CHECK(std::abs(box.y + 1) < 1e-6);
+  CHECK(std::abs(box.x + box.width - 11.6) < 1e-6);
+  CHECK(std::abs(box.y + box.height - 20) < 1e-6);
+}
+
+// Whether every point of the polygon lies inside the extent.
+bool Inside(const std::vector<PointF> &polygon, const Extent &extent) {
+  return std::ranges::all_of(polygon, [&extent](const PointF &point) {
+    return point.x > extent.left && point.x < extent.right &&
+           point.y > extent.top && point.y < extent.bottom;
+  });
+}
+
+// Covers: toolkit-parts R74
+void TestTheHandHasThreeKnuckleStrokesInsideItsOutline() {
+  const auto figure = CursorFigure(CursorShape::kPointer);
+  CHECK(figure.marks.size() == 3);
+  const Extent extent = ExtentOf(CursorShape::kPointer);
+  for (const auto &mark : figure.marks) {
+    CHECK(Inside(mark, extent));
+  }
+  // The first runs from (2, 8.2) to (2, 10.2), 0.8 wide with round caps.
+  const auto &first = figure.marks.front();
+  const auto [lowest, highest] = std::ranges::minmax_element(
+      first, {}, [](const PointF &point) { return point.y; });
+  CHECK(std::abs(lowest->y - 7.8) < 1e-6);
+  CHECK(std::abs(highest->y - 10.6) < 1e-6);
+}
+
+void TestEveryBoxIsItsOutlineGrownByTheBorder() {
+  for (const CursorShape shape :
+       {CursorShape::kArrow, CursorShape::kIBeam, CursorShape::kHorizontal,
+        CursorShape::kVertical, CursorShape::kDiagonalDown,
+        CursorShape::kDiagonalUp, CursorShape::kPointer}) {
     const Extent extent = ExtentOf(shape);
     const RectF box = CursorBox(shape);
     CHECK(std::abs(box.x - (extent.left - 1)) < kEpsilon);
@@ -119,6 +181,10 @@ void TestEveryBoxIsItsOutlineGrownByTheBorder() {
 
 int main() {
   TestTheArrowIsTheOutlineTheCoreAlwaysDrew();
+  TestTheFixedShapesHaveNoMarks();
+  TestThePointingHandIsTheSpecsOutlineFromTheTopOfItsFingertip();
+  TestTheHandsBoundsAreItsOutlineGrownByTheBorder();
+  TestTheHandHasThreeKnuckleStrokesInsideItsOutline();
   TestTheIBeamIsTwelveHighWithSerifsFiveWideCentredOnItsHotspot();
   TestTheHorizontalArrowIsSixteenLongWithHeadsSixWide();
   TestTheVerticalArrowIsTheHorizontalOneTurned();

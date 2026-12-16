@@ -38,22 +38,33 @@ void DrawScene(DrawList &list, const ScreenGeometry &screen,
                              std::nullopt});
 }
 
+// A polygon of the figure placed at the hotspot, in device pixels.
+std::vector<PointF> Placed(std::span<const PointF> polygon,
+                           const PointF &hotspot, double scale) {
+  std::vector<PointF> points;
+  points.reserve(polygon.size());
+  for (const PointF &point : polygon) {
+    points.push_back(
+        {hotspot.x + point.x * scale, hotspot.y + point.y * scale});
+  }
+  return points;
+}
+
 void DrawCursor(DrawList &list, const PointF &pointer, double scale,
                 const ResolvedTheme &theme, CursorShape shape) {
-  const double hotspot_x = std::floor(pointer.x);
-  const double hotspot_y = std::floor(pointer.y);
-  std::vector<PointF> points;
-  const std::span<const PointF> outline = CursorOutline(shape);
-  points.reserve(outline.size());
-  for (const PointF &point : outline) {
-    points.push_back(
-        {hotspot_x + point.x * scale, hotspot_y + point.y * scale});
-  }
+  const PointF hotspot{std::floor(pointer.x), std::floor(pointer.y)};
+  const Figure figure = CursorFigure(shape);
+  std::vector<PointF> points = Placed(figure.outline, hotspot, scale);
   list.emplace_back(
       FillPolygon{points, theme.At(ColourRole::kCursorFill), std::nullopt});
   list.emplace_back(StrokePolygon{std::move(points), kBorderWidth * scale,
                                   theme.At(ColourRole::kCursorBorder),
                                   std::nullopt});
+  for (const std::vector<PointF> &mark : figure.marks) {
+    list.emplace_back(FillPolygon{Placed(mark, hotspot, scale),
+                                  theme.At(ColourRole::kCursorBorder),
+                                  std::nullopt});
+  }
 }
 
 PixelRect CursorBounds(const PointF &pointer, double scale, CursorShape shape) {

@@ -95,7 +95,7 @@ void AddRedraw(std::vector<Routed> &out, const WindowStack &stack,
                const std::optional<WindowKey> &key,
                PixelRect FrameBoxes::*part) {
   if (const Window *window = key ? stack.Find(*key) : nullptr) {
-    if (window->kind == WindowKind::kNormal) {
+    if (HasFrame(*window)) {
       out.emplace_back(Redraw{FrameGeometry(window->content).*part});
     }
   }
@@ -134,7 +134,12 @@ void Take(const WindowKey &key, WindowStack &stack, std::vector<Routed> &out) {
 
 // Whether a press over `over` (none over no window) is the desktop's while a
 // menu is shown: one on the bar or on a menu, not the dock (R26).
-bool TakesPressWithMenu(const Window *over) {
+bool TakesPressWithMenu(const Window *over,
+                        const std::optional<WindowKey> &pop_up) {
+  if (pop_up) {
+    // With an app's pop-up shown, only a press on it is taken (R26).
+    return over != nullptr && over->key == *pop_up;
+  }
   return over != nullptr &&
          (over->kind == WindowKind::kBar || over->kind == WindowKind::kMenu);
 }
@@ -184,9 +189,16 @@ CursorShape InputRouter::CursorFor(const std::optional<Hit> &hit,
   if (hit && hit->part == Part::kResize) {
     return CursorForEdge(hit->edge);
   }
-  if (hit && hit->part == Part::kContent &&
-      worker_shape == protocol::worker::CursorShape::kText) {
-    return CursorShape::kIBeam;
+  if (!hit || hit->part != Part::kContent) {
+    return CursorShape::kArrow;
+  }
+  switch (worker_shape) {
+    case protocol::worker::CursorShape::kText:
+      return CursorShape::kIBeam;
+    case protocol::worker::CursorShape::kPointer:
+      return CursorShape::kPointer;
+    case protocol::worker::CursorShape::kArrow:
+      break;
   }
   return CursorShape::kArrow;
 }
@@ -381,15 +393,17 @@ void InputRouter::Press(const PointerButton &button, const PointF &position,
                         WindowStack &stack, std::vector<Routed> &out) {
   const auto hit = stack.At(position);
   const Window *over = hit ? stack.Find(hit->window) : nullptr;
-  if (stack.MenuShown() && !TakesPressWithMenu(over)) {
-    // The desktop is told, and the press and its release go no further.
-    out.emplace_back(Dismissed{});
+  const std::optional<WindowKey> pop_up = stack.PopUp();
+  if (stack.MenuShown() && !TakesPressWithMenu(over, pop_up)) {
+    // The desktop or the pop-up's app is told, and the press and its release
+    // go no further.
+    out.emplace_back(Dismissed{pop_up});
     BeginGrab(Grab::kSwallow, WindowKey{});
     return;
   }
-  if (over != nullptr && over->kind != WindowKind::kNormal) {
+  if (over != nullptr && !HasFrame(*over)) {
     // The desktop's windows are neither raised nor focused by a press.
-    PressContent(over, hit->window, button, position, out);
+    PressContent(over, over->key, button, position, out);
     return;
   }
   if (!hit) {

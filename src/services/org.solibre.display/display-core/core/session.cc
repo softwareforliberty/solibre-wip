@@ -98,7 +98,7 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
                           const std::optional<WindowKey> &close_hovered,
                           const WindowPredicate &not_responding) {
   const double scale = screen_.scale;
-  for (const Window &window : stack.BottomToTop()) {
+  for (const Window &window : stack.Visible()) {
     const PixelRect &box = window.content;
     const RectF device = ToDevice(
         {static_cast<double>(box.x), static_cast<double>(box.y),
@@ -123,7 +123,7 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
       list.emplace_back(DrawImage{
           view, {pixels.x, pixels.y, view.width, view.height}, pixels});
     }
-    if (window.kind != WindowKind::kNormal) {
+    if (!HasFrame(window)) {
       continue;
     }
     DrawDecorations(list, window, stack.Focused() == window.key,

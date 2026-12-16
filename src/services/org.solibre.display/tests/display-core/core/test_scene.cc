@@ -6,6 +6,7 @@
 #include "core/cursors.h"
 #include "core/scene.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <vector>
 
@@ -144,6 +145,13 @@ void TestTheCursorsBoundsAreItsDamage() {
   CHECK(CursorBounds({0, 0}, 2) == (PixelRect{-2, -2, 26, 40}));
 }
 
+// Whether every command of the list lies inside the bounds.
+bool AllInside(const DrawList &list, const PixelRect &bounds) {
+  return std::ranges::all_of(list, [&bounds](const auto &command) {
+    return bounds.Contains(solibre::display::BoundsOf(command));
+  });
+}
+
 void TestTheCursorsCommandsStayInsideItsBounds() {
   const ResolvedTheme theme = Light();
   for (const double scale : {1.0, 1.5, 2.0, 3.0}) {
@@ -152,9 +160,7 @@ void TestTheCursorsCommandsStayInsideItsBounds() {
       DrawList list;
       DrawCursor(list, pointer, scale, theme);
       const PixelRect bounds = CursorBounds(pointer, scale);
-      for (const auto &command : list) {
-        CHECK(bounds.Contains(solibre::display::BoundsOf(command)));
-      }
+      CHECK(AllInside(list, bounds));
     }
   }
 }
@@ -176,20 +182,43 @@ void TestTheIBeamIsDrawnCentredOnTheHotspotPixel() {
         (PixelRect{-7, -14, 14, 28}));
 }
 
+// Covers: toolkit-parts R74
+void TestTheHandsMarksAreFilledInTheBorderColor() {
+  DrawList list;
+  DrawCursor(list, PointF{100, 50}, 1, Light(), CursorShape::kPointer);
+  CHECK(list.size() == 5);
+  for (std::size_t at = 2; at < list.size(); ++at) {
+    CHECK(std::get<solibre::display::FillPolygon>(list[at]).colour ==
+          LightColour(ColourRole::kCursorBorder));
+  }
+}
+
+// Covers: toolkit-parts R74: a change to or from the hand damages the old
+// shape's bounds and the new one's.
+void TestTheHandsBoundsCoverItsDrawingAtEveryScale() {
+  CHECK(CursorBounds({100, 50}, 1, CursorShape::kPointer) ==
+        (PixelRect{91, 49, 21, 21}));
+}
+
+// How many commands a shape is drawn with: the outline's fill and stroke,
+// and a fill for each mark.
+std::size_t CommandsOf(CursorShape shape) {
+  return 2 + solibre::display::CursorFigure(shape).marks.size();
+}
+
 void TestEveryShapesCommandsStayInsideItsBounds() {
   const ResolvedTheme theme = Light();
   for (const CursorShape shape :
        {CursorShape::kArrow, CursorShape::kIBeam, CursorShape::kHorizontal,
         CursorShape::kVertical, CursorShape::kDiagonalDown,
-        CursorShape::kDiagonalUp}) {
+        CursorShape::kDiagonalUp, CursorShape::kPointer}) {
     for (const double scale : {1.0, 1.5, 2.0}) {
       DrawList list;
       DrawCursor(list, PointF{100.7, 50.2}, scale, theme, shape);
       const PixelRect bounds = CursorBounds({100.7, 50.2}, scale, shape);
-      CHECK(list.size() == 2);
-      for (const auto &command : list) {
-        CHECK(bounds.Contains(solibre::display::BoundsOf(command)));
-      }
+      // The outline's fill and stroke, and a fill for each mark.
+      CHECK(list.size() == CommandsOf(shape));
+      CHECK(AllInside(list, bounds));
     }
   }
 }
@@ -207,6 +236,8 @@ int main() {
   TestTheCursorsBoundsAreItsDamage();
   TestTheCursorsCommandsStayInsideItsBounds();
   TestTheIBeamIsDrawnCentredOnTheHotspotPixel();
+  TestTheHandsMarksAreFilledInTheBorderColor();
+  TestTheHandsBoundsCoverItsDrawingAtEveryScale();
   TestEveryShapesCommandsStayInsideItsBounds();
   return check_status();
 }

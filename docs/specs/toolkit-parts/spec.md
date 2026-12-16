@@ -169,7 +169,8 @@ stack, Undo step, Typing step, Memory port.
   it. The owner still takes presses, keys and focus as before. A dialog
   owned by the app stacks as an ordinary window.
 - **R13:** Windows stack, bottom to top: normal windows, each with its
-  dialogs (R12); the focused app's panel windows, the newest topmost; the
+  dialogs (R12); the focused app's panel windows, the last raised topmost,
+  a press raising one as any window's raise does; the
   desktop's `bar` and `dock`; then menus, the desktop's and pop-up menus
   (R25). Desktop R35 holds within this.
 - **R71:** The core's window record (scene-workers' Window record) lists a
@@ -877,6 +878,9 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   menu the spec allows fail as a protocol error; scrolling a tall menu,
   which needs the deferred keyboard navigation of menus; any of the app's
   windows having focus, which leaves "its window closing" unclear.
+- Unattended decision: a press raises a panel window within its layer, the
+  last raised topmost (R13), as any window and macOS's floating panels.
+  Not chosen: the newest always topmost.
 
 ## Open questions
 
@@ -894,3 +898,4 @@ None.
 | 2026-12-16 | App interface | The undo row names the app's break of a typing run | spec-reviewer 16 (spike-1) |
 | 2026-12-16 | R24, R26, Limits | A pop-up menu is at most 480 units wide, a taller-than-screen one cut at the bottom, and it belongs to its own window | spike-2: spec-reviewer 4, 5, security-reviewer 2 |
 | 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |
+| 2026-12-16 | R13 | Panel windows stack last raised topmost | spec-reviewer 11 (spike-1) |

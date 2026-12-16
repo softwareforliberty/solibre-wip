@@ -624,23 +624,65 @@ void DisplayModel::Handle(const WorkerState &state,
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
-  const WorkerId id = state.Id();
   const WindowKey key{state.App(), opened.window};
   if (Window *existing = stack_.Find(key)) {
     Recreate(state, *existing, opened);
     return;
   }
   const std::optional<WindowKey> before = stack_.Focused();
-  if (opened.kind != worker::WindowKind::kNormal) {
-    ShowDesktopWindow(state, key, opened, before);
+  switch (opened.kind) {
+    case worker::WindowKind::kPopUp:
+      ShowPopUp(state, key, opened, before);
+      return;
+    case worker::WindowKind::kNormal:
+    case worker::WindowKind::kPanel:
+      ShowAppWindow(state, key, opened, before);
+      return;
+    case worker::WindowKind::kBar:
+    case worker::WindowKind::kDock:
+    case worker::WindowKind::kMenu:
+      break;
+  }
+  ShowDesktopWindow(state, key, opened, before);
+}
+
+// R12: the window an `owner` names is one of the app's shown normal windows;
+// else a protocol error, and false.
+bool DisplayModel::OwnerIsValid(const WorkerState &state, const WindowKey &key,
+                                const worker::Window &opened) {
+  if (opened.owner == 0 ||
+      stack_.CanOwn(WindowKey{state.App(), opened.owner}, key)) {
+    return true;
+  }
+  OnProtocolError(state.Id(), "window " + std::to_string(opened.window) +
+                                  " has owner " + std::to_string(opened.owner) +
+                                  ", which is not one of its shown windows");
+  return false;
+}
+
+// A normal window, or a panel window (R11), of an app: placed above the
+// others of its layer, and given focus unless it is hidden.
+void DisplayModel::ShowAppWindow(WorkerState &state, const WindowKey &key,
+                                 const worker::Window &opened,
+                                 const std::optional<WindowKey> &before) {
+  if (!OwnerIsValid(state, key, opened)) {
     return;
   }
+  std::optional<WindowKey> owner;
+  if (opened.owner != 0) {
+    owner = WindowKey{state.App(), opened.owner};
+  }
   const bool menu_shown = stack_.MenuShown();
-  Window *window = stack_.Place(key, opened.title, opened.width, opened.height);
+  const WindowKind kind = opened.kind == worker::WindowKind::kPanel
+                              ? WindowKind::kPanel
+                              : WindowKind::kNormal;
+  Window *window = stack_.Place(key, opened.title, opened.width, opened.height,
+                                std::nullopt, kind, owner);
   if (window == nullptr) {
     return;
   }
-  window->worker = id;
+  window->buttons = TitleBarButtons::FromBits(opened.buttons);
+  window->worker = state.Id();
   window->min_width = opened.min_width;
   window->min_height = opened.min_height;
   window->resizable = opened.resizable;
@@ -650,20 +692,38 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
       app != nullptr && app->kind == Connection::kFoundApp) {
     sessions_.OnWindowShown(app->index);
   }
-  session_.DamageUnits(FrameOf(window->content));
   MarkRecord();
-  if (menu_shown) {
-    // The menu closes first (R26), and focus goes to this window after it.
-    static_cast<void>(SendToDesktop(DesktopDismiss{}));
+  if (window->hidden) {
+    // A panel window of an app that isn't focused is placed and not drawn,
+    // and the focus stays where it was (R11).
     return;
   }
-  if (before) {
-    if (const Window *lost = stack_.Find(*before)) {
-      session_.DamageUnits(FrameGeometry(lost->content).title_bar);
-      SendTo(lost->worker, worker::Focus{before->id, false});
-    }
+  session_.DamageUnits(FrameOf(window->content));
+  if (menu_shown) {
+    // The menu closes first (R26), and focus goes to this window after it.
+    CloseMenus();
+    return;
   }
-  SendTo(id, worker::Focus{opened.window, true});
+  GiveFocusTo(state.Id(), opened.window, before);
+}
+
+// R26: closes the menu that is open, an app's pop-up or the desktop's.
+void DisplayModel::CloseMenus() {
+  if (const auto pop_up = stack_.PopUp()) {
+    ClosePopUp(*pop_up);
+  } else {
+    static_cast<void>(SendToDesktop(DesktopDismiss{}));
+  }
+}
+
+// A window that is new has the keyboard focus, which `before` had.
+void DisplayModel::GiveFocusTo(WorkerId worker, std::uint32_t window,
+                               const std::optional<WindowKey> &before) {
+  if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
+    session_.DamageUnits(FrameOfWindow(*lost));
+    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+  }
+  SendTo(worker, worker::Focus{window, true});
 }
 
 // Desktop R35: a window of the desktop is placed where it says, above the
@@ -693,11 +753,44 @@ void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
   if (opened.kind != worker::WindowKind::kMenu) {
     return;
   }
-  if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
-    session_.DamageUnits(FrameOfWindow(*lost));
-    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+  GiveFocusTo(state.Id(), opened.window, before);
+}
+
+void DisplayModel::ShowPopUp(WorkerState &state, const WindowKey &key,
+                             const worker::Window &opened,
+                             const std::optional<WindowKey> &before) {
+  const WindowKey owner{state.App(), opened.owner};
+  const PixelRect place{opened.x, opened.y, opened.width, opened.height};
+  const PopUpPlaced placed = stack_.PlacePopUp(key, owner, place);
+  if (placed.outcome == PopUpPlace::kProtocolError) {
+    OnProtocolError(state.Id(),
+                    "pop-up " + std::to_string(opened.window) +
+                        " is not one for the app's focused window, or is a "
+                        "second, or is of a size past the most");
+    return;
   }
-  SendTo(state.Id(), worker::Focus{opened.window, true});
+  state.OnWindow(opened);
+  if (placed.outcome == PopUpPlace::kClosed) {
+    // The owner lost the focus after the worker looked: close it, no fault.
+    SendTo(state.Id(), worker::Close{opened.window});
+    return;
+  }
+  Window &window = *placed.window;
+  window.worker = state.Id();
+  startup_.FirstWindowShown();
+  session_.DamageUnits(window.content);
+  GiveFocusTo(state.Id(), opened.window, before);
+}
+
+// `key` is a copy: it may name the stack's own entry, which the erase moves.
+void DisplayModel::ClosePopUp(WindowKey key) {
+  const Window *window = stack_.Find(key);
+  if (window == nullptr || window->kind != WindowKind::kPopUp) {
+    return;
+  }
+  const WorkerId worker = window->worker;
+  EraseWindow(key);
+  SendTo(worker, worker::Close{key.id});
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Cursor &cursor) {
@@ -912,6 +1005,20 @@ std::vector<WindowKey> DisplayModel::KeysOfApp(AppId app) const {
 }
 
 void DisplayModel::RemoveWindow(const WindowKey &key) {
+  if (stack_.Find(key) == nullptr) {
+    return;
+  }
+  // R26: a pop-up goes with its owner.
+  const auto pop_up = stack_.PopUp();
+  const Window *pop_up_window = pop_up ? stack_.Find(*pop_up) : nullptr;
+  if (pop_up_window != nullptr && pop_up_window->owner == key) {
+    ClosePopUp(pop_up_window->key);
+  }
+  EraseWindow(key);
+}
+
+// Takes the window out of the stack and out of what the model keeps for it.
+void DisplayModel::EraseWindow(const WindowKey &key) {
   const Window *window = stack_.Find(key);
   if (window == nullptr) {
     return;
@@ -1042,7 +1149,11 @@ void DisplayModel::OnRouted(const Routed &routed) {
           },
           [this](const Redraw &redraw) { session_.DamageUnits(redraw.area); },
           [this](const WindowResized &resized) { SendResize(resized.window); },
-          [this](const Dismissed &) {
+          [this](const Dismissed &dismissed) {
+            if (dismissed.pop_up) {
+              ClosePopUp(*dismissed.pop_up);
+              return;
+            }
             static_cast<void>(SendToDesktop(DesktopDismiss{}));
           },
       },
@@ -1325,7 +1436,10 @@ std::optional<DisplayModel::Millis> DisplayModel::KillDeadline(
 WindowSnapshot DisplayModel::Snapshot() const {
   WindowSnapshot snapshot;
   for (const Window &window : stack_.BottomToTop()) {
-    StackEntry entry{.key = window.key, .kind = window.kind};
+    StackEntry entry{.key = window.key,
+                     .kind = window.kind,
+                     .hidden = window.hidden,
+                     .closable = window.buttons.HasClose()};
     if (const AppState *app = apps_.Find(window.key.app)) {
       entry.connection = app->kind;
       entry.app = app->index;
@@ -1430,7 +1544,7 @@ std::string DisplayModel::Reason(int error) const {
 void DisplayModel::FocusWindow(const std::optional<WindowKey> &key) {
   if (stack_.MenuShown()) {
     stack_.Focus(key);
-    static_cast<void>(SendToDesktop(DesktopDismiss{}));
+    CloseMenus();
     return;
   }
   const std::optional<WindowKey> before = stack_.Focused();
@@ -1503,8 +1617,7 @@ void DisplayModel::BeginEvent(std::optional<WorkerId> from) {
   }
   event_from_ = from;
   if (pending_ && !(pending_->menu && from == pending_->worker)) {
-    ResolvePending();
-    TellFocus();
+    SettleFocus();
   }
 }
 
@@ -1517,8 +1630,7 @@ void DisplayModel::EndEvent() {
     pending_.reset();
   }
   if (!(pending_ && pending_->menu && event_from_ == pending_->worker)) {
-    ResolvePending();
-    TellFocus();
+    SettleFocus();
   }
   // What the event changed that the desktop and the apps are to be told.
   sessions_.Pump(now_);
@@ -1542,6 +1654,62 @@ void DisplayModel::ResolvePending() {
   if (answer.window == FocusChange::kSet) {
     FocusWindow(answer.key);
   }
+}
+
+void DisplayModel::SettleFocus() {
+  ResolvePending();
+  TellFocus();
+  if (SyncFocusedApp()) {
+    TellFocus();
+  }
+}
+
+namespace {
+
+// The windows whose `hidden` differs from what `was` says.
+std::vector<WindowKey> Changed(
+    const WindowStack &stack,
+    const std::vector<std::pair<WindowKey, bool>> &was) {
+  std::vector<WindowKey> changed;
+  for (const auto &[key, hidden] : was) {
+    const Window *window = stack.Find(key);
+    if (window != nullptr && window->hidden != hidden) {
+      changed.push_back(key);
+    }
+  }
+  return changed;
+}
+
+}  // namespace
+
+bool DisplayModel::SyncFocusedApp() {
+  std::optional<AppId> app;
+  if (const auto index = sessions_.FocusedApp()) {
+    app = apps_.FoundApp(*index);
+  }
+  std::vector<std::pair<WindowKey, bool>> was;
+  for (const Window &window : stack_.BottomToTop()) {
+    was.emplace_back(window.key, window.hidden);
+  }
+  const std::optional<WindowKey> before = stack_.Focused();
+  stack_.SetFocusedApp(app);
+  for (const WindowKey &key : Changed(stack_, was)) {
+    session_.DamageUnits(FrameOfWindow(*stack_.Find(key)));
+    MarkRecord();
+  }
+  const std::optional<WindowKey> after = stack_.Focused();
+  if (before == after) {
+    return false;
+  }
+  // The window that was hidden has no frame to repaint, the one that took
+  // the focus has.
+  if (const Window *gained = after ? stack_.Find(*after) : nullptr) {
+    session_.DamageUnits(FrameOfWindow(*gained));
+    GiveFocusTo(gained->worker, gained->key.id, before);
+  } else if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
+    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+  }
+  return true;
 }
 
 void DisplayModel::TellFocus() {

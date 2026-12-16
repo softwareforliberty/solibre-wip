@@ -38,6 +38,20 @@ void TestOneLineForEachWindowBottomToTopWithThePidAndFocus() {
          "104 2 72 104 100 80 1 ok two\n");
 }
 
+// Covers: toolkit-parts R71
+void TestAPanelWindowIsInTheRecordOnlyWhileItsAppIsTheFocusedApp() {
+  WindowStack stack(1000, 800);
+  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
+  stack.Place(WindowKey{1, 2}, "panel", 100, 80, std::nullopt,
+              solibre::display::WindowKind::kPanel);
+  stack.SetFocusedApp(2);
+  Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
+         "103 1 40 72 200 100 1 ok one\n");
+  stack.SetFocusedApp(1);
+  const std::string shown = WindowRecord::Text(stack, PidOf, 1.0);
+  Expect(shown.find("panel") != std::string::npos);
+}
+
 void TestTheNumbersAreInDevicePixelsRoundedHalvesUp() {
   WindowStack stack(1000, 800);
   stack.Place(WindowKey{1, 1}, "t", 101, 81)->worker = 1;
@@ -167,6 +181,7 @@ void TestEachFailedWriteWaitsASecondFromItself() {
 
 int main() {
   TestOneLineForEachWindowBottomToTopWithThePidAndFocus();
+  TestAPanelWindowIsInTheRecordOnlyWhileItsAppIsTheFocusedApp();
   TestTheNumbersAreInDevicePixelsRoundedHalvesUp();
   TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo();
   TestAMarkedWorkersWindowsSayNotRespondingAndUnresponsiveTakesPrecedence();

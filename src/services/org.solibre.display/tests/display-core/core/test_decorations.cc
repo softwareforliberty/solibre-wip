@@ -6,6 +6,7 @@
 #include "core/decorations.h"
 
 #include <cstddef>
+#include <variant>
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
@@ -102,6 +103,15 @@ void TestAFocusedWindowIsABorderATitleBarATitleAndACloseButton() {
   Expect(Same(close.rect, 110, 80, 12, 12));
 }
 
+// Covers: toolkit-parts R10
+void TestAWindowWithoutTheCloseButtonDrawsNoCloseCircle() {
+  Window window = SomeWindow();
+  window.buttons = solibre::display::TitleBarButtons::FromBits(2);
+  const DrawList list = Drawn(window, true, false);
+  Expect(list.size() == 6);
+  Expect(!std::holds_alternative<FillRoundedRect>(list.back()));
+}
+
 void TestTheTitleIsShapedInTheWindowTitleFont() {
   FakeShaper shaper;
   const DrawList list = Drawn(SomeWindow(), true, false, 1, &shaper);
@@ -180,6 +190,7 @@ void TestAtScaleTwoEveryBoxAndTheRadiusDouble() {
 int main() {
   TestTheBoxesFollowTheSpecsTable();
   TestAFocusedWindowIsABorderATitleBarATitleAndACloseButton();
+  TestAWindowWithoutTheCloseButtonDrawsNoCloseCircle();
   TestTheTitleIsShapedInTheWindowTitleFont();
   TestAnUnfocusedWindowTakesTheInactiveFill();
   TestTheHoveredCloseButtonTakesTheHoverFill();

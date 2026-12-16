@@ -184,6 +184,15 @@ std::optional<std::string> WorkerState::CheckKind(
   if (window.kind == worker::WindowKind::kNormal) {
     return std::nullopt;
   }
+  const bool apps_kind = window.kind == worker::WindowKind::kPanel ||
+                         window.kind == worker::WindowKind::kPopUp;
+  if (apps_kind && !desktop_) {
+    return std::nullopt;
+  }
+  if (apps_kind) {
+    return "window " + Number(window.window) +
+           " is a panel window or a pop-up, from the desktop";
+  }
   if (!desktop_) {
     return "window " + Number(window.window) +
            " is a desktop window, from an app that is not the desktop";

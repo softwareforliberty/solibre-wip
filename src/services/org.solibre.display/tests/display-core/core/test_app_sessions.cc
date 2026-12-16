@@ -529,6 +529,17 @@ void TestSuperQWithNoFocusedAppGoesOnAndSuperWClosesTheFocusedWindow() {
   Expect(LogOf(rig) == "close 7\n");
 }
 
+// Covers: toolkit-parts R10
+void TestSuperWDoesNothingForAWindowWithoutTheCloseButton() {
+  Rig rig;
+  rig.Window(7, Connection::kUnidentified, 0);
+  rig.view.snapshot.stack.back().closable = false;
+  rig.view.snapshot.focused = WindowKey{1, 7};
+  HoldSuper(rig);
+  Expect(rig.sessions.OnKey(Press('w', 17, 'w', 'W'), 20));
+  Expect(LogOf(rig).empty());
+}
+
 void TestATakenPressWithAMenuShownDismissesItFirstThenActsOnTheReturnWindow() {
   Rig rig;
   rig.Window(7, Connection::kUnidentified, 0);
@@ -921,6 +932,7 @@ int main() {
   TestSettingsAndPickReachOnlyWhatTheyShould();
   TestSuperQQuitsTheFocusedAppAndTheKeyGoesNoFurther();
   TestSuperQWithNoFocusedAppGoesOnAndSuperWClosesTheFocusedWindow();
+  TestSuperWDoesNothingForAWindowWithoutTheCloseButton();
   TestATakenPressWithAMenuShownDismissesItFirstThenActsOnTheReturnWindow();
   TestAnItemsShortcutPicksItForTheFocusedApp();
   TestMessagesAreKeptWhileTheWorkerHasNoChannelThenSentInOrder();

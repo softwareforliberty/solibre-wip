@@ -47,8 +47,15 @@ struct Redraw {
 
 /// A press that the desktop is told of and that goes nowhere else, with its
 /// release: one outside the desktop's windows, or on the dock, while a `menu`
-/// window is shown (R26). The model sends `dismiss`.
-struct Dismissed {};
+/// window is shown (R26). The model sends `dismiss`. While an app's pop-up
+/// menu is shown (R26), a press that isn't on it is this too, naming the
+/// pop-up, which the model closes.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the model reads.
+struct Dismissed {
+  std::optional<WindowKey> pop_up;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 using Routed = std::variant<ToWorker, Redraw, WindowResized, Dismissed>;
 

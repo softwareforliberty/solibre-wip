@@ -23,8 +23,10 @@ std::string WindowRecord::Text(const WindowStack &stack, const PidOf &pid_of,
                                double scale,
                                const WindowPredicate &not_responding) {
   std::string text;
-  for (const Window &window : stack.BottomToTop()) {
-    if (window.kind != WindowKind::kNormal) {
+  // A window the record names is one a person sees: a panel window of another
+  // app, hidden, is not (R71).
+  for (const Window &window : stack.Visible()) {
+    if (!HasFrame(window)) {
       continue;
     }
     text += std::to_string(pid_of(window));

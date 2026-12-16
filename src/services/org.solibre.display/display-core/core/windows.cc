@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "drawing/geometry.h"
+#include "scene/menus.h"
 
 namespace solibre::display {
 
@@ -38,11 +40,13 @@ PixelRect CloseSquareOf(const PixelRect &content) {
           kCloseSquare};
 }
 
-Part PartOf(const PixelRect &content, const PointF &point) {
+Part PartOf(const Window &window, const PointF &point) {
+  const PixelRect &content = window.content;
   if (Holds(content, point)) {
     return Part::kContent;
   }
-  if (Holds(CloseSquareOf(content), point)) {
+  // A window without the close button has no square that takes presses (R10).
+  if (window.buttons.HasClose() && Holds(CloseSquareOf(content), point)) {
     return Part::kCloseButton;
   }
   return Holds(TitleBarOf(content), point) ? Part::kTitleBar : Part::kBorder;
@@ -214,27 +218,224 @@ PixelRect FrameOf(const PixelRect &content) {
 }
 
 PixelRect FrameOfWindow(const Window &window) {
-  return window.kind == WindowKind::kNormal ? FrameOf(window.content)
-                                            : window.content;
+  return HasFrame(window) ? FrameOf(window.content) : window.content;
 }
 
-std::size_t WindowStack::FirstDesktop() const {
-  const auto first = std::ranges::find_if(windows_, [](const Window &window) {
-    return window.kind != WindowKind::kNormal;
-  });
-  return static_cast<std::size_t>(first - windows_.begin());
+namespace {
+
+bool IsMenu(WindowKind kind) {
+  return kind == WindowKind::kMenu || kind == WindowKind::kPopUp;
 }
+
+// The layer of a window's kind, lowest first (ADR 0024).
+enum class Layer : std::uint8_t { kNormal, kPanel, kBarAndDock, kMenus };
+constexpr std::size_t kLayers = 4;
+
+Layer LayerOf(WindowKind kind) {
+  switch (kind) {
+    case WindowKind::kNormal:
+      return Layer::kNormal;
+    case WindowKind::kPanel:
+      return Layer::kPanel;
+    case WindowKind::kBar:
+    case WindowKind::kDock:
+      return Layer::kBarAndDock;
+    case WindowKind::kMenu:
+    case WindowKind::kPopUp:
+      break;
+  }
+  return Layer::kMenus;
+}
+
+// The owner relation of the normal windows: for each, the windows it owns, in
+// the order the stack has them (so the newest is last).
+struct Owned {
+  std::vector<std::vector<std::size_t>> children;
+  std::vector<bool> has_owner;
+};
+
+Owned OwnedOf(const std::vector<Window> &normals) {
+  Owned owned{std::vector<std::vector<std::size_t>>(normals.size()),
+              std::vector<bool>(normals.size(), false)};
+  for (std::size_t i = 0; i < normals.size(); ++i) {
+    const std::optional<WindowKey> &owner_key = normals[i].owner;
+    if (!owner_key) {
+      continue;
+    }
+    const auto at = std::ranges::find(normals, *owner_key, &Window::key);
+    const auto owner = static_cast<std::size_t>(at - normals.begin());
+    if (owner < normals.size() && owner != i) {
+      owned.children[owner].push_back(i);
+      owned.has_owner[i] = true;
+    }
+  }
+  return owned;
+}
+
+// Adds a window and, after it, all it owns, each once, owners before what they
+// own: an owner cycle can't run it forever. A walk of its own stack, as the
+// recursive one it stands for is a lint finding.
+void CollectGroup(std::size_t root, const Owned &owned,
+                  std::vector<bool> &taken, std::vector<std::size_t> &group) {
+  std::vector<std::size_t> pending{root};
+  while (!pending.empty()) {
+    const std::size_t at = pending.back();
+    pending.pop_back();
+    if (taken[at]) {
+      continue;
+    }
+    taken[at] = true;
+    group.push_back(at);
+    // The first child is the next off the stack.
+    const std::vector<std::size_t> &children = owned.children[at];
+    pending.insert(pending.end(), children.rbegin(), children.rend());
+  }
+}
+
+// The normal windows in order: each group, a window with the windows it owns
+// directly after it, sits where its topmost member was. A window the walk from
+// the roots doesn't reach, which an owner cycle makes, is a root of its own, so
+// no window is lost.
+std::vector<std::size_t> GroupedOrder(const std::vector<Window> &normals) {
+  const Owned owned = OwnedOf(normals);
+  std::vector<bool> taken(normals.size(), false);
+  std::vector<std::vector<std::size_t>> groups;
+  const auto add_group = [&](std::size_t root) {
+    std::vector<std::size_t> group;
+    CollectGroup(root, owned, taken, group);
+    if (!group.empty()) {
+      groups.push_back(std::move(group));
+    }
+  };
+  for (std::size_t i = 0; i < normals.size(); ++i) {
+    if (!owned.has_owner[i]) {
+      add_group(i);
+    }
+  }
+  for (std::size_t i = 0; i < normals.size(); ++i) {
+    add_group(i);
+  }
+  const auto top = [](const std::vector<std::size_t> &group) {
+    return *std::ranges::max_element(group);
+  };
+  std::ranges::stable_sort(groups, {}, top);
+  std::vector<std::size_t> order;
+  for (const std::vector<std::size_t> &group : groups) {
+    order.insert(order.end(), group.begin(), group.end());
+  }
+  return order;
+}
+
+}  // namespace
 
 bool WindowStack::MenuShown() const {
-  return std::ranges::any_of(windows_, [](const Window &window) {
-    return window.kind == WindowKind::kMenu;
+  return std::ranges::any_of(
+      windows_, [](const Window &window) { return IsMenu(window.kind); });
+}
+
+std::optional<WindowKey> WindowStack::PopUp() const {
+  const auto found =
+      std::ranges::find(windows_, WindowKind::kPopUp, &Window::kind);
+  return found == windows_.end() ? std::nullopt
+                                 : std::optional<WindowKey>(found->key);
+}
+
+std::optional<WindowKey> WindowStack::TopmostOfFocusedApp() const {
+  if (!focused_app_) {
+    return std::nullopt;
+  }
+  for (const Window &window : std::views::reverse(windows_)) {
+    if (window.key.app == *focused_app_ && HasFrame(window) && !window.hidden) {
+      return window.key;
+    }
+  }
+  return std::nullopt;
+}
+
+void WindowStack::Restack() {
+  // A panel window is shown only while its app is the focused app (R11).
+  for (Window &window : windows_) {
+    window.hidden = window.kind == WindowKind::kPanel &&
+                    (!focused_app_ || window.key.app != *focused_app_);
+  }
+  std::array<std::vector<Window>, kLayers> layers;
+  for (Window &window : windows_) {
+    layers.at(static_cast<std::size_t>(LayerOf(window.kind)))
+        .push_back(std::move(window));
+  }
+  windows_.clear();
+  std::vector<Window> &normals = layers.front();
+  for (const std::size_t at : GroupedOrder(normals)) {
+    windows_.push_back(std::move(normals.at(at)));
+  }
+  for (std::size_t layer = 1; layer < kLayers; ++layer) {
+    std::ranges::move(layers.at(layer), std::back_inserter(windows_));
+  }
+  KeepFocusOffHidden();
+}
+
+// The focus and the return window stay off a window that is hidden.
+void WindowStack::KeepFocusOffHidden() {
+  const auto hidden = [this](const std::optional<WindowKey> &key) {
+    const Window *window = key ? Find(*key) : nullptr;
+    return window != nullptr && window->hidden;
+  };
+  if (hidden(focus_)) {
+    focus_ = TopmostOfFocusedApp();
+  }
+  if (hidden(return_)) {
+    return_ = TopmostOfFocusedApp();
+  }
+}
+
+void WindowStack::SetFocusedApp(std::optional<AppId> app) {
+  if (app == focused_app_) {
+    return;
+  }
+  focused_app_ = app;
+  Restack();
+}
+
+bool WindowStack::CanOwn(const WindowKey &owner, const WindowKey &key) const {
+  const Window *found = Find(owner);
+  return found != nullptr && owner.app == key.app && owner != key &&
+         found->kind == WindowKind::kNormal && !found->hidden;
+}
+
+bool WindowStack::PopUpFits(const WindowKey &key,
+                            const PixelRect &place) const {
+  const bool second = std::ranges::any_of(windows_, [&key](const Window &w) {
+    return w.key.app == key.app && w.kind == WindowKind::kPopUp;
   });
+  const bool sized = place.width >= 1 && place.height >= 1 &&
+                     place.width <= scene::kMaxPopUpWidth &&
+                     place.height <= scene::kMaxPopUpHeight;
+  return !second && sized && Find(key) == nullptr;
+}
+
+PopUpPlaced WindowStack::PlacePopUp(const WindowKey &key,
+                                    const WindowKey &owner,
+                                    const PixelRect &place) {
+  if (!PopUpFits(key, place) || !CanOwn(owner, key)) {
+    return {PopUpPlace::kProtocolError, nullptr};
+  }
+  // The worker looked at the focus when it opened the menu, and it may have
+  // moved since: a race, so the pop-up is closed, not a fault.
+  if (focus_ != owner) {
+    return {PopUpPlace::kClosed, nullptr};
+  }
+  Window *placed = PlaceDesktop(key, WindowKind::kPopUp, std::string(), place);
+  if (placed == nullptr) {
+    return {PopUpPlace::kProtocolError, nullptr};
+  }
+  placed->owner = owner;
+  return {PopUpPlace::kPlaced, placed};
 }
 
 Window *WindowStack::PlaceDesktop(const WindowKey &key, WindowKind kind,
                                   std::string title, const PixelRect &place,
                                   std::optional<WindowKey> takes_over) {
-  if (kind == WindowKind::kNormal || Find(key) != nullptr) {
+  if (HasFrame(kind) || Find(key) != nullptr) {
     return nullptr;
   }
   Window window;
@@ -245,27 +446,24 @@ Window *WindowStack::PlaceDesktop(const WindowKey &key, WindowKind kind,
   window.content.x = std::clamp(place.x, 0, std::max(0, width_ - place.width));
   window.content.y =
       std::clamp(place.y, 0, std::max(0, height_ - place.height));
-  // The menus are the top layer: the bar and the dock go below the first.
-  const auto above =
-      kind == WindowKind::kMenu
-          ? windows_.end()
-          : std::ranges::find(windows_, WindowKind::kMenu, &Window::kind);
-  if (kind == WindowKind::kMenu) {
+  if (IsMenu(kind)) {
     if (!MenuShown()) {
       return_ = takes_over ? takes_over : focus_;
     }
     focus_ = key;
   }
-  return &*windows_.insert(above, std::move(window));
+  windows_.push_back(std::move(window));
+  Restack();
+  return Find(key);
 }
 
 void WindowStack::RaiseAll(const std::vector<WindowKey> &keys) {
-  const auto normal_end =
-      windows_.begin() + static_cast<std::ptrdiff_t>(FirstDesktop());
-  // Moves the windows of `keys` after the others, each side in order.
-  std::stable_partition(windows_.begin(), normal_end, [&keys](const Window &w) {
-    return std::ranges::find(keys, w.key) == keys.end();
+  // Moves the normal windows of `keys` after the others, each side in order.
+  std::ranges::stable_partition(windows_, [&keys](const Window &w) {
+    return w.kind != WindowKind::kNormal ||
+           std::ranges::find(keys, w.key) == keys.end();
   });
+  Restack();
 }
 
 WindowStack::WindowStack(int width, int height, double scale)
@@ -286,12 +484,16 @@ PixelRect WindowStack::NextPlace(int width, int height) const {
 }
 
 Window *WindowStack::Place(const WindowKey &key, std::string title, int width,
-                           int height, std::optional<PixelRect> keep) {
-  if (Find(key) != nullptr) {
+                           int height, std::optional<PixelRect> keep,
+                           WindowKind kind, std::optional<WindowKey> owner) {
+  if (Find(key) != nullptr || !HasFrame(kind) ||
+      (owner && !CanOwn(*owner, key))) {
     return nullptr;
   }
   Window window;
   window.key = key;
+  window.kind = kind;
+  window.owner = owner;
   window.title = std::move(title);
   window.content = keep
                        ? PixelRect{keep->x, std::max(keep->y, kLeastContentTop),
@@ -301,11 +503,18 @@ Window *WindowStack::Place(const WindowKey &key, std::string title, int width,
     last_placed_ = window.content;
     placed_any_ = true;
   }
-  const auto inserted = windows_.insert(
-      windows_.begin() + static_cast<std::ptrdiff_t>(FirstDesktop()),
-      std::move(window));
+  const std::optional<WindowKey> focus_before = focus_;
+  const std::optional<WindowKey> return_before = return_;
+  windows_.push_back(std::move(window));
   Focus(key);
-  return &*inserted;
+  Restack();
+  Window *placed = Find(key);
+  if (placed != nullptr && placed->hidden) {
+    // A panel window of an app that isn't focused takes no focus.
+    focus_ = focus_before;
+    return_ = return_before;
+  }
+  return placed;
 }
 
 bool WindowStack::SetTitle(const WindowKey &key, std::string title) {
@@ -327,14 +536,45 @@ const Window *WindowStack::Find(const WindowKey &key) const {
   return found == windows_.end() ? nullptr : &*found;
 }
 
+// The root of the window's owner chain and everything owned under it (R12).
+// The walk up takes at most one step a window, which an owner cycle can't run
+// past.
+std::vector<WindowKey> WindowStack::GroupOf(const WindowKey &key) const {
+  WindowKey root = key;
+  for (std::size_t steps = 0; steps < windows_.size(); ++steps) {
+    const Window *at = Find(root);
+    const Window *owner =
+        at != nullptr && at->owner ? Find(*at->owner) : nullptr;
+    if (owner == nullptr) {
+      break;
+    }
+    root = owner->key;
+  }
+  std::vector<WindowKey> group{root};
+  for (std::size_t at = 0; at < group.size(); ++at) {
+    for (const Window &window : windows_) {
+      if (window.owner == group[at] &&
+          std::ranges::find(group, window.key) == group.end()) {
+        group.push_back(window.key);
+      }
+    }
+  }
+  return group;
+}
+
 void WindowStack::Raise(const WindowKey &key) {
-  const auto found = std::ranges::find(windows_, key, &Window::key);
-  if (found == windows_.end() || found->kind != WindowKind::kNormal) {
+  const Window *found = Find(key);
+  if (found == nullptr || !HasFrame(*found)) {
     return;
   }
-  const auto end =
-      windows_.begin() + static_cast<std::ptrdiff_t>(FirstDesktop());
-  std::rotate(found, found + 1, end);
+  if (found->kind != WindowKind::kPanel) {
+    RaiseAll(GroupOf(key));
+    return;
+  }
+  // A panel window goes to the top of its layer (R13).
+  std::ranges::stable_partition(
+      windows_, [&key](const Window &w) { return w.key != key; });
+  Restack();
 }
 
 std::optional<WindowKey> WindowStack::Focus(
@@ -362,14 +602,21 @@ void WindowStack::MoveBy(const WindowKey &key, int dx, int dy) {
 
 std::optional<MenuClosed> WindowStack::Remove(const WindowKey &key) {
   const Window *removed = Find(key);
-  const bool menu = removed != nullptr && removed->kind == WindowKind::kMenu;
+  const bool menu = removed != nullptr && IsMenu(removed->kind);
   std::erase_if(windows_, [&key](const Window &w) { return w.key == key; });
+  // What it owned stays where it is, as a root, until its app closes it.
+  for (Window &window : windows_) {
+    if (window.owner == key) {
+      window.owner.reset();
+    }
+  }
   if (focus_ == key) {
     focus_.reset();
   }
   if (return_ == key) {
     return_.reset();
   }
+  Restack();
   if (!menu || MenuShown()) {
     return std::nullopt;
   }
@@ -377,12 +624,11 @@ std::optional<MenuClosed> WindowStack::Remove(const WindowKey &key) {
 }
 
 std::optional<Hit> WindowStack::At(const PointF &point) const {
-  for (const Window &window : std::views::reverse(windows_)) {
+  for (const Window &window : std::views::reverse(Visible())) {
     const PixelRect frame = FrameOfWindow(window);
-    const bool normal = window.kind == WindowKind::kNormal;
+    const bool normal = HasFrame(window);
     if (Holds(frame, point)) {
-      return Hit{window.key,
-                 normal ? PartOf(window.content, point) : Part::kContent};
+      return Hit{window.key, normal ? PartOf(window, point) : Part::kContent};
     }
     if (window.resizable && normal) {
       const ResizeEdge edge = EdgeOfBand(frame, point);

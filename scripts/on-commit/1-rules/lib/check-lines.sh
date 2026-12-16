@@ -741,13 +741,10 @@ rule_allowed() {
         *) ;;
       esac
       ;;
-    # windows.cc owns the frame predicate; the others are today's comparisons,
-    # each deleted by the entry that moves it onto `HasFrame` (R10).
+    # windows.cc owns the frame predicate (R10).
     window-kind-frame)
       case "$2" in
-        */display-core/core/windows.cc | */display-core/core/app_sessions.cc | \
-          */display-core/core/focus_rules.cc | */display-core/core/router.cc | \
-          */display-core/core/session.cc | */display-core/core/window_record.cc)
+        */display-core/core/windows.cc)
           printf '.'
           ;;
         *) ;;
