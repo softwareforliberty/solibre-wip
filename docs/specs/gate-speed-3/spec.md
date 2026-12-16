@@ -164,9 +164,9 @@ took 155 to 817 s each.
   `PATH`, `scripts/check --only 'bundle ids'` passes on a clean checkout.
   Since 2026-12-16 a boundary rule (a `scripts/check-lines.sh` check)
   runs in the background, four at a time, beside the checks after it, the
-  tests included; `--only` of one still touches no Docker. A commit run
-  that changes or deletes only Markdown runs the secrets scan and the host
-  checks and no other (W1).
+  tests included; `--only` of one still touches no Docker. A commit or
+  `--static` run that changes or deletes only Markdown, outside any `tests/`
+  folder, runs the secrets scan and the host checks and no other (W1).
 - **R10:** `--only` of a step check opens the checkout's instance, as any
   run does, and runs no step but the check's own: the shell files are
   listed only for `shell format` and `shell lint`, the shared instance is
