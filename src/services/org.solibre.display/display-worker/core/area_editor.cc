@@ -96,7 +96,7 @@ void AreaEditor::TextSet() {
   caret_ = 0;
   anchor_ = 0;
   goal_.reset();
-  history_.Clear();
+  ClearHistory();
 }
 
 void AreaEditor::Clamp(const scene::TextRope &text) {
@@ -193,8 +193,8 @@ std::optional<AreaChange> AreaEditor::Replace(const scene::TextRope &text,
     return std::nullopt;
   }
   const std::size_t caret = start + inserted.Size();
-  history_.Record({start, *removed, inserted, caret_, anchor_, caret, caret},
-                  typed, now);
+  reports_.Report(history_.Record(
+      {start, *removed, inserted, caret_, anchor_, caret, caret}, typed, now));
   caret_ = caret;
   anchor_ = caret;
   goal_.reset();
@@ -245,25 +245,70 @@ std::optional<AreaChange> AreaEditor::Step(bool undo,
   if (!step) {
     return std::nullopt;
   }
-  const scene::TextRope &gone = undo ? step->inserted : step->removed;
-  const scene::TextRope &back = undo ? step->removed : step->inserted;
-  const std::size_t end = step->start + gone.Size();
-  if (end > text.Size()) {
-    // A step that doesn't fit the text, which the area's own edits never
-    // make, empties the history.
-    history_.Clear();
+  auto change = Apply(*step, undo, text);
+  if (!change && !Fits(*step, undo, text)) {
     return std::nullopt;
   }
-  auto after = text.Replace(step->start, end, back, *allocator_);
-  if (!after) {
+  if (!change) {
     // The step is left to try again.
     (void)(undo ? history_.Redo() : history_.Undo());
+  }
+  return change;
+}
+
+// R51: the toolkit's undo or redo of the step `serial`, when that is the top
+// step; a step it can't hold is stale, which the report tells it.
+std::optional<AreaChange> AreaEditor::UndoSerial(std::uint32_t serial,
+                                                 bool redo,
+                                                 const scene::TextRope &text) {
+  Clamp(text);
+  const auto step = redo ? history_.RedoIf(serial) : history_.UndoIf(serial);
+  if (!step) {
+    reports_.Report(TextStepKind::kStale, serial);
     return std::nullopt;
   }
-  caret_ = undo ? step->caret_before : step->caret_after;
-  anchor_ = undo ? step->anchor_before : step->anchor_after;
+  auto change = Apply(*step, !redo, text);
+  if (change) {
+    reports_.Report(redo ? TextStepKind::kRedone : TextStepKind::kUndone,
+                    serial);
+    return change;
+  }
+  if (Fits(*step, !redo, text)) {
+    (void)(redo ? history_.Undo() : history_.Redo());
+  }
+  reports_.Report(TextStepKind::kStale, serial);
+  return std::nullopt;
+}
+
+// Whether the step's text is in the area; a step that isn't, which the
+// area's own edits never make, empties the history.
+bool AreaEditor::Fits(const UndoStep<scene::TextRope> &step, bool undo,
+                      const scene::TextRope &text) {
+  const scene::TextRope &gone = undo ? step.inserted : step.removed;
+  if (step.start + gone.Size() <= text.Size()) {
+    return true;
+  }
+  ClearHistory();
+  return false;
+}
+
+std::optional<AreaChange> AreaEditor::Apply(
+    const UndoStep<scene::TextRope> &step, bool undo,
+    const scene::TextRope &text) {
+  if (!Fits(step, undo, text)) {
+    return std::nullopt;
+  }
+  const scene::TextRope &gone = undo ? step.inserted : step.removed;
+  const scene::TextRope &back = undo ? step.removed : step.inserted;
+  const std::size_t end = step.start + gone.Size();
+  auto after = text.Replace(step.start, end, back, *allocator_);
+  if (!after) {
+    return std::nullopt;
+  }
+  caret_ = undo ? step.caret_before : step.caret_after;
+  anchor_ = undo ? step.anchor_before : step.anchor_after;
   goal_.reset();
-  return AreaChange{step->start, end, back, *std::move(after)};
+  return AreaChange{step.start, end, back, *std::move(after)};
 }
 
 std::size_t AreaEditor::Target(TextCommand key, bool shift, AreaLines &lines,

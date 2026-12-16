@@ -962,7 +962,8 @@ std::expected<void, std::string> SceneTrees::Handle(
                    m.colour,
                    m.max_length,
                    m.enabled,
-                   m.first_focus};
+                   m.first_focus,
+                   m.joins_undo};
   scene::WindowCounts &counts = (*PendingOf(m.window))->counts;
   const std::size_t before = TextBytesOf(**target);
   const std::size_t after = field.text.size() + field.placeholder.size();
@@ -1045,6 +1046,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   area.font = m.font;
   area.colour = m.colour;
   area.enabled = m.enabled;
+  area.joins_undo = m.joins_undo;
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(area);
   return {};

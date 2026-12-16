@@ -289,7 +289,7 @@ void FieldEditor::TextChanged(const FieldView &view) {
   caret_ = view.text.size();
   anchor_ = caret_;
   presses_.Reset();
-  history_.Clear();
+  ClearHistory();
   Snap(view);
 }
 
@@ -310,7 +310,7 @@ std::optional<std::string> FieldEditor::Delete(TextCommand key,
       first, text.substr(first, last - first), "", caret_, anchor_, first,
       first};
   text.erase(first, last - first);
-  history_.Record(std::move(step), false, now);
+  reports_.Report(history_.Record(std::move(step), false, now));
   caret_ = first;
   anchor_ = first;
   return text;
@@ -324,17 +324,44 @@ std::optional<std::string> FieldEditor::Step(bool undo, const FieldView &view) {
   if (!step) {
     return std::nullopt;
   }
-  const std::string &gone = undo ? step->inserted : step->removed;
-  const std::string &back = undo ? step->removed : step->inserted;
-  if (step->start + gone.size() > view.text.size() ||
-      view.text.substr(step->start, gone.size()) != gone) {
-    history_.Clear();
+  return Apply(*step, undo, view);
+}
+
+// R51: the toolkit's undo or redo of the step `serial`, when that is the top
+// step; otherwise the step is stale, which the report tells it.
+std::optional<std::string> FieldEditor::UndoSerial(std::uint32_t serial,
+                                                   bool redo,
+                                                   const FieldView &view) {
+  Snap(view);
+  const auto step = redo ? history_.RedoIf(serial) : history_.UndoIf(serial);
+  if (!step) {
+    reports_.Report(TextStepKind::kStale, serial);
+    return std::nullopt;
+  }
+  std::optional<std::string> text = Apply(*step, !redo, view);
+  if (text) {
+    reports_.Report(redo ? TextStepKind::kRedone : TextStepKind::kUndone,
+                    serial);
+  } else {
+    reports_.Report(TextStepKind::kStale, serial);
+  }
+  return text;
+}
+
+std::optional<std::string> FieldEditor::Apply(const UndoStep<std::string> &step,
+                                              bool undo,
+                                              const FieldView &view) {
+  const std::string &gone = undo ? step.inserted : step.removed;
+  const std::string &back = undo ? step.removed : step.inserted;
+  if (step.start + gone.size() > view.text.size() ||
+      view.text.substr(step.start, gone.size()) != gone) {
+    ClearHistory();
     return std::nullopt;
   }
   std::string text(view.text);
-  text.replace(step->start, gone.size(), back);
-  caret_ = undo ? step->caret_before : step->caret_after;
-  anchor_ = undo ? step->anchor_before : step->anchor_after;
+  text.replace(step.start, gone.size(), back);
+  caret_ = undo ? step.caret_before : step.caret_after;
+  anchor_ = undo ? step.anchor_before : step.anchor_after;
   return text;
 }
 
@@ -389,10 +416,11 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
   std::string text;
   text.reserve(bytes);
   text.append(before).append(typed).append(after);
-  history_.Record({first, std::string(view.text.substr(first, last - first)),
-                   std::string(typed), caret_, anchor_, first + typed.size(),
-                   first + typed.size()},
-                  true, now);
+  reports_.Report(history_.Record(
+      {first, std::string(view.text.substr(first, last - first)),
+       std::string(typed), caret_, anchor_, first + typed.size(),
+       first + typed.size()},
+      true, now));
   caret_ = first + typed.size();
   anchor_ = caret_;
   return text;

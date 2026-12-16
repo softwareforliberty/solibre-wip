@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "area_editor.h"
@@ -138,6 +139,27 @@ class WindowScene {
   /// The new texts of the fields that edits changed since the last call, in
   /// order (R30, R31). The owner writes each into the tree.
   [[nodiscard]] std::vector<FieldChange> TakeChanges();
+
+  /// The app asked to undo or redo the step `serial` of the field or area
+  /// `node` that joins its undo stack (toolkit-parts R51): the edit it makes
+  /// comes out with the others, and a step that isn't the top one is stale.
+  void UndoText(NodeId node, std::uint32_t serial, bool redo, std::int64_t now,
+                const Styling &styling);
+
+  /// The app ends the typing run of `node`, if its last step is `serial`.
+  void TextBreak(NodeId node, std::uint32_t serial);
+
+  /// Ends the typing run of every joined field and area, so its next edit is
+  /// a new step: the worker calls it before it sends the app other input.
+  void EndTypingRuns();
+
+  /// The reports of the joined fields' and areas' steps since the last call,
+  /// by node.
+  [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeTextSteps();
+
+  /// The Super+Z (false) and Super+Shift+Z (true) that a joined field or area
+  /// took, in order: the app's stack, not the field, orders the undo.
+  [[nodiscard]] std::vector<bool> TakeUndoAsked();
 
   /// The edits of the text areas that events made since the last call, in
   /// order (R9). The owner writes each into the trees (`ApplyAreaEdit`), then
@@ -494,6 +516,8 @@ class WindowScene {
   /// its node.
   std::map<NodeId, Editing> editors_;
   std::vector<FieldChange> changes_;
+  /// The `redo` of each Super+Z a joined field or area took.
+  std::vector<bool> undo_asked_;
   /// One scroller for each scroll or list of the tree, by the node, and the
   /// scroll that a finger's gesture is moving, until it lifts.
   std::map<NodeId, Scroller> scrollers_;

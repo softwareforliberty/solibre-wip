@@ -1,4 +1,4 @@
-// Covers: text-editor R5, R8, R9, R39
+// Covers: text-editor R5, R8, R9, R39; toolkit-parts R51
 //
 // A text area's editor: typed text, Enter and Tab, the Text keys and Area keys
 // over the area's real lines, the horizontal place Up and Down keep, page
@@ -22,6 +22,7 @@
 #include "core/area_layout_lines.h"
 #include "core/text_keys.h"
 #include "core/text_layout.h"
+#include "core/undo_history.h"
 #include "rule_unicode.h"
 #include "scene/text_rope.h"
 
@@ -37,6 +38,8 @@ using solibre::display::AreaLayout;
 using solibre::display::AreaLayoutLines;
 using solibre::display::TextCommand;
 using solibre::display::TextLayouter;
+using solibre::display::TextStepEvent;
+using solibre::display::TextStepKind;
 using solibre::display::scene::DefaultRopeAllocator;
 using solibre::display::scene::RopeAllocator;
 using solibre::display::scene::TextRope;
@@ -113,6 +116,10 @@ class Rig {
                                 double page = 48) {
     AreaLayoutLines lines(area_, rope_);
     return Applied(editor_.Key(key, shift, clock_, rope_, lines, page));
+  }
+
+  std::optional<AreaChange> UndoSerial(std::uint32_t serial, bool redo) {
+    return Applied(editor_.UndoSerial(serial, redo, rope_));
   }
 
   std::optional<AreaChange> Insert(std::string_view typed) {
@@ -717,10 +724,47 @@ void TestTheCaretBlinksAsAFieldsDoes() {
   Expect(!rig.Editor().NextBlink(13 * kSecond, true).has_value());
 }
 
+// Covers: toolkit-parts R51: a joined area reports each step, undoes the
+// step the app names and none other, and reports a text set as cleared.
+void TestAJoinedAreaReportsItsStepsAndUndoesTheOneNamed() {
+  Rig rig("");
+  rig.Editor().JoinUndo(true);
+  (void)rig.Insert("a");
+  (void)rig.Insert("b");
+  const auto steps = rig.Editor().TakeEvents();
+  Expect(steps.size() == 2);
+  Expect(steps.at(0) == TextStepEvent{TextStepKind::kAdded, 1});
+  Expect(steps.at(1) == TextStepEvent{TextStepKind::kMerged, 1});
+  Expect(!rig.UndoSerial(9, false).has_value());
+  Expect(rig.Text() == "ab");
+  Expect(rig.UndoSerial(1, false).has_value());
+  Expect(rig.Text().empty());
+  Expect(rig.UndoSerial(1, true).has_value());
+  Expect(rig.Text() == "ab");
+  const auto after = rig.Editor().TakeEvents();
+  Expect(after.size() == 3);
+  Expect(after.at(0) == TextStepEvent{TextStepKind::kStale, 9});
+  Expect(after.at(1) == TextStepEvent{TextStepKind::kUndone, 1});
+  Expect(after.at(2) == TextStepEvent{TextStepKind::kRedone, 1});
+  rig.Editor().TextSet();
+  const auto cleared = rig.Editor().TakeEvents();
+  Expect(cleared.size() == 1);
+  Expect(cleared.at(0) == TextStepEvent{TextStepKind::kCleared, 0});
+}
+
+// Covers: toolkit-parts R51: an area kept out reports nothing.
+void TestAnAreaKeptOutReportsNothing() {
+  Rig rig("");
+  (void)rig.Insert("a");
+  Expect(rig.Editor().TakeEvents().empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAJoinedAreaReportsItsStepsAndUndoesTheOneNamed();
+  TestAnAreaKeptOutReportsNothing();
   TestTypedTextIsInsertedAtTheCaretAndTheCaretGoesAfterIt();
   TestTypedTextReplacesTheSelection();
   TestEnterAndTabAreTextInsertedLikeAnyOther();

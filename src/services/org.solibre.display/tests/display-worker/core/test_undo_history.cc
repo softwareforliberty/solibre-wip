@@ -234,9 +234,21 @@ void TestClearReportsWhetherItForgotAStep() {
   Expect(!history.Clear());
 }
 
+// Covers: toolkit-parts R51: `BreakIf` ends the typing run only while the
+// last step has that serial.
+void TestBreakIfEndsTheRunOnlyForTheLastStepsSerial() {
+  History history;
+  history.Record(Typed(0, 'a'), true, 0);
+  history.BreakIf(7);
+  Expect(history.Record(Typed(1, 'b'), true, 1).change == StepChange::kMerged);
+  history.BreakIf(1);
+  Expect(history.Record(Typed(2, 'c'), true, 2).change == StepChange::kAdded);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestBreakIfEndsTheRunOnlyForTheLastStepsSerial();
   TestUndoGivesTheLastStepAndRedoGivesItBack();
   TestWithNothingToUndoOrRedoThereIsNoStep();
   TestStepsComeBackInReverseOrder();

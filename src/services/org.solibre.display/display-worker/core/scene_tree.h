@@ -147,6 +147,8 @@ struct FieldProps {
   bool enabled = false;
   /// Whether the field may take its window's first focus (files-app R42).
   bool first_focus = true;
+  /// Whether the field's steps are the app's undo stack's (R51).
+  bool joins_undo = true;
   friend bool operator==(const FieldProps &, const FieldProps &) = default;
 };
 /// A text area's text in memory the worker maps and never copies: `keeper`
@@ -176,6 +178,8 @@ struct AreaProps {
   std::string font;
   std::string colour;
   bool enabled = false;
+  /// Whether the area's steps are the app's undo stack's (R51).
+  bool joins_undo = true;
   /// The set kept for the commit, in the pending copy alone; no edit writes
   /// over it.
   std::optional<PendingSet> pending;

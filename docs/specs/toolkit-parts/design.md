@@ -307,7 +307,9 @@ finding:
     serial.
   - `field_editor`, `area_editor`: `joins-undo`; a joined field clears its
     history when it loses focus; `undo-text` and `text-break` applied in
-    order with the field's other calls; each report a `TextStepEvent`.
+    order with the field's other calls; each report a `TextStepEvent`; a
+    joined field's own `Step` (Undo and Redo) is never run, its keys going
+    as `undo-asked`.
   - `pop_up_menu` (new, pure): `PopUpMenu::Build(items, kind) ->` the
     nodes of desktop's Menus look in a window's tree; `Press(node) ->
     optional item`, `Key(keysym)`; the hover is the scene's own.
@@ -777,3 +779,5 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Scene worker core | The worker closes an app's pop-up on its own only on Escape and a pick, answering none only on the core's `close` notice and a second pop-up | approve-2: architecture-reviewer 3 |
 | 2026-12-16 | Scene worker core, Display core | The worker gives a pop-up's `window` `x`, `y` from its owner's content, which it can't see on the screen; `display_model` adds the owner's content origin before `PlacePopUp` keeps it on the screen. A `pop-up-answer` is kept for a busy app as `picked` is (build batch 3) | build batch 3: the worker has no screen place for a window |
 | 2026-12-16 | Scene worker core | `UndoHistory::Record` returns `{added \| merged, serial}`; a step its bound evicts is `stale` | spike |
+| 2026-12-16 | Scene worker core | The worker ends joined fields' runs before other input to the app; an evicted serial reports `stale`; a joined field's own `Step` never runs | architecture-reviewer 3, bug-reviewer 1 (spike-1) |
+| 2026-12-16 | Scene worker core | `undo-text` and `text-break` are applied when they arrive, not in order with the commit's other calls: they name serials, and a stale one changes nothing | builder (batch 3) |

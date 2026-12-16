@@ -12,6 +12,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "area_lines.h"
 #include "caret_blink.h"
@@ -114,6 +115,26 @@ class AreaEditor {
   [[nodiscard]] std::optional<double> Reveal(double offset, double view_height,
                                              AreaLines &lines) const;
 
+  /// Joins the area's history to the toolkit's undo stack (toolkit-parts
+  /// R51): from now it reports each step in `TakeEvents`.
+  void JoinUndo(bool joins) { reports_.Join(joins); }
+  [[nodiscard]] bool Joins() const { return reports_.Joins(); }
+
+  /// Undoes or redoes the step with `serial` as the toolkit asked, giving the
+  /// edit; nothing, and a `stale` report, when it isn't the top step.
+  [[nodiscard]] std::optional<AreaChange> UndoSerial(
+      std::uint32_t serial, bool redo, const scene::TextRope &text);
+
+  /// The next typing starts a new step: always, or only while the last step
+  /// has `serial`.
+  void TextBreak() { history_.Break(); }
+  void TextBreak(std::uint32_t serial) { history_.BreakIf(serial); }
+
+  /// The reports since the last call, in order.
+  [[nodiscard]] std::vector<TextStepEvent> TakeEvents() {
+    return reports_.Take();
+  }
+
   /// The caret's blink (toolkit-demo R28): as a field's.
   void TakeFocus(std::int64_t now) { blink_.TakeFocus(now); }
   void Touch(std::int64_t now) { blink_.Touch(now); }
@@ -167,6 +188,13 @@ class AreaEditor {
   /// The caret's x that Up and Down keep, while they follow each other.
   std::optional<double> goal_;
   UndoHistory<scene::TextRope> history_;
+  StepReports reports_;
+  void ClearHistory() { reports_.Cleared(history_.Clear()); }
+  [[nodiscard]] bool Fits(const UndoStep<scene::TextRope> &step, bool undo,
+                          const scene::TextRope &text);
+  [[nodiscard]] std::optional<AreaChange> Apply(
+      const UndoStep<scene::TextRope> &step, bool undo,
+      const scene::TextRope &text);
   PressCounter presses_;
   CaretBlink blink_;
   // A press holds the button until `Release`, at the last point it moved to,

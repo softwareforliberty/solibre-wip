@@ -41,6 +41,7 @@
 #include "text_keys.h"
 #include "text_layout.h"
 #include "tokens.h"
+#include "undo_history.h"
 
 namespace solibre::display {
 namespace {
@@ -145,6 +146,13 @@ std::optional<std::string> Edited(FieldEditor &editor, const FieldEdit &edit,
   return std::nullopt;
 }
 
+// R51: a key that undoes or redoes, in a field or area that joins the app's
+// stack, is the app's to order: it is sent as `undo-asked`, not done.
+bool AsksTheApp(bool joins, bool is_key, TextCommand key) {
+  return joins && is_key &&
+         (key == TextCommand::kUndo || key == TextCommand::kRedo);
+}
+
 // What one call asked of a scroll bar's scroller; `y` is the pointer's in the
 // node's units.
 void CallBar(Scroller &scroller, const BarCall &call, double y,
@@ -199,6 +207,12 @@ void WindowScene::EditField(const FieldEdit &edit, std::int64_t now,
   const TextLayout *layout = laid == nullptr ? &empty_layout_ : laid.get();
   FieldEditor &editor = EditorOf(edit.node, *props);
   const FieldView view{props->text, layout, shown_.scale};
+  if (AsksTheApp(editor.Joins(), edit.kind == FieldEdit::Kind::kKey,
+                 edit.key)) {
+    undo_asked_.push_back(edit.key == TextCommand::kRedo);
+    stale_ = true;
+    return;
+  }
   std::optional<std::string> text =
       Edited(editor, edit, shown->text_origin.x, props->max_length, now, view);
   if (text) {
@@ -479,9 +493,12 @@ void WindowScene::OnFocus(bool focused, std::int64_t now) {
 }
 
 FieldEditor &WindowScene::EditorOf(NodeId id, const FieldProps &props) {
-  return editors_
-      .try_emplace(id, Editing{FieldEditor(props.text.size()), props.text})
-      .first->second.editor;
+  FieldEditor &editor =
+      editors_
+          .try_emplace(id, Editing{FieldEditor(props.text.size()), props.text})
+          .first->second.editor;
+  editor.JoinUndo(props.joins_undo);
+  return editor;
 }
 
 const FieldEditor *WindowScene::FocusedEditor() const {
@@ -527,6 +544,12 @@ void WindowScene::NoteEvent(std::int64_t now, bool event) {
         keyboard && (focused != blinking_ || !blinking_keyboard_);
     if (takes || event) {
       BlinkEditorOf(*focused, takes, now);
+    }
+  }
+  if (blinking_ && blinking_ != focused) {
+    // R51: a field's steps leave the stack with the focus; an area's stay.
+    if (const auto left = editors_.find(*blinking_); left != editors_.end()) {
+      left->second.editor.LoseFocus();
     }
   }
   blinking_ = focused;
@@ -687,6 +710,7 @@ WindowScene::AreaState &WindowScene::AreaOf(NodeId id, const AreaProps &props) {
   if (made) {
     found->second.sets = props.sets;
   }
+  found->second.editor.JoinUndo(props.joins_undo);
   return found->second;
 }
 
@@ -819,6 +843,12 @@ void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
   if (!context) {
     return;
   }
+  if (AsksTheApp(context->state->editor.Joins(),
+                 edit.kind == AreaEdit::Kind::kKey, edit.key)) {
+    undo_asked_.push_back(edit.key == TextCommand::kRedo);
+    stale_ = true;
+    return;
+  }
   if (auto change = RunAreaEdit(edit, *context, now)) {
     area_changes_.push_back({edit.node, *std::move(change)});
   } else {
@@ -826,6 +856,77 @@ void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
                 now);
   }
   stale_ = true;
+}
+
+void WindowScene::UndoText(NodeId node, std::uint32_t serial, bool redo,
+                           std::int64_t now, const Styling &styling) {
+  const Node *found = tree_->Find(node);
+  if (found == nullptr) {
+    return;
+  }
+  if (const auto *field = std::get_if<FieldProps>(&found->props)) {
+    FieldEditor &editor = EditorOf(node, *field);
+    const FieldView view{field->text, &empty_layout_, shown_.scale};
+    if (auto text = editor.UndoSerial(serial, redo, view)) {
+      editors_.at(node).text = *text;
+      changes_.push_back({node, *std::move(text)});
+      stale_ = true;
+    }
+    return;
+  }
+  const auto *area = std::get_if<AreaProps>(&found->props);
+  const auto context =
+      area == nullptr ? std::nullopt : ContextOf(node, styling);
+  if (!context) {
+    return;
+  }
+  if (auto change =
+          context->state->editor.UndoSerial(serial, redo, area->text)) {
+    area_changes_.push_back({node, *std::move(change)});
+  }
+  stale_ = true;
+  NoteEvent(now, false);
+}
+
+void WindowScene::TextBreak(NodeId node, std::uint32_t serial) {
+  if (const auto field = editors_.find(node); field != editors_.end()) {
+    field->second.editor.TextBreak(serial);
+  }
+  if (const auto area = areas_.find(node); area != areas_.end()) {
+    area->second.editor.TextBreak(serial);
+  }
+}
+
+void WindowScene::EndTypingRuns() {
+  for (auto &entry : editors_) {
+    if (entry.second.editor.Joins()) {
+      entry.second.editor.TextBreak();
+    }
+  }
+  for (auto &entry : areas_) {
+    if (entry.second.editor.Joins()) {
+      entry.second.editor.TextBreak();
+    }
+  }
+}
+
+std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeTextSteps() {
+  std::vector<std::pair<NodeId, TextStepEvent>> steps;
+  for (auto &entry : editors_) {
+    for (const TextStepEvent &event : entry.second.editor.TakeEvents()) {
+      steps.emplace_back(entry.first, event);
+    }
+  }
+  for (auto &entry : areas_) {
+    for (const TextStepEvent &event : entry.second.editor.TakeEvents()) {
+      steps.emplace_back(entry.first, event);
+    }
+  }
+  return steps;
+}
+
+std::vector<bool> WindowScene::TakeUndoAsked() {
+  return std::exchange(undo_asked_, {});
 }
 
 std::vector<AreaChangeOf> WindowScene::TakeAreaChanges() {

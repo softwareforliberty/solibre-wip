@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "scene/limits.h"
 
@@ -85,6 +86,37 @@ struct TextStepEvent {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// The reports of a history that joins the app's undo stack, kept in order
+/// until the owner takes them; a history that doesn't join reports none.
+class StepReports {
+ public:
+  void Join(bool joins) { joins_ = joins; }
+  [[nodiscard]] bool Joins() const { return joins_; }
+  void Report(TextStepKind kind, std::uint32_t serial) {
+    if (joins_) {
+      events_.push_back({kind, serial});
+    }
+  }
+  void Report(const Recorded &recorded) {
+    Report(recorded.change == StepChange::kAdded ? TextStepKind::kAdded
+                                                 : TextStepKind::kMerged,
+           recorded.serial);
+  }
+  /// `Clear`'s answer: a step forgotten is reported as `cleared`.
+  void Cleared(bool forgot) {
+    if (forgot) {
+      Report(TextStepKind::kCleared, 0);
+    }
+  }
+  [[nodiscard]] std::vector<TextStepEvent> Take() {
+    return std::exchange(events_, {});
+  }
+
+ private:
+  bool joins_ = false;
+  std::vector<TextStepEvent> events_;
+};
+
 template <typename Text>
 class UndoHistory {
  public:
@@ -114,6 +146,14 @@ class UndoHistory {
   /// Another key, a press or a caret move comes between: the next typing
   /// starts a new step.
   void Break() { mergeable_ = false; }
+
+  /// As `Break`, only while the last step has `serial`: a run the worker
+  /// ended already, or a step another has followed, stays as it is.
+  void BreakIf(std::uint32_t serial) {
+    if (!undo_.empty() && undo_.back().serial == serial) {
+      mergeable_ = false;
+    }
+  }
 
   /// The step to undo, which the caller reverses; it becomes the one to
   /// redo. Nothing when there is none.
