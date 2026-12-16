@@ -13,7 +13,7 @@ from tools.store import entries
 from tools.store.errors import StoreError
 
 CAP_VARIABLE = "SOLIBRE_STORE_CAP_GB"
-DEFAULT_CAP_GB = 120
+DEFAULT_CAP_GB = 250
 BYTES_PER_GB = 1024**3
 RECORDS = "records"
 UNITS = "units"

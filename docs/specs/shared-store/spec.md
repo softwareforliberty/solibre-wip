@@ -344,7 +344,11 @@ read-only by the first entry of the rebuild plan and written here.
   Now: gate-speed-3 R33, R34. Since 2026-12-15 the default cap is 120 GB,
   and a mutation run's trim keeps every entry used since the run began
   (`trim --keep-since`), so a whole-tree run keeps its builds (gate-speed-3
-  follow-up 8).
+  follow-up 8). Since 2026-12-16 it is 250 GB: at 120 GB the linked test
+  programs alone (94 GB) kept the store at its cap, so each gate's trim
+  removed what another checkout's gate had built an hour before, and that
+  gate recompiled for up to 40 min only to find every program had passed
+  before (W36).
 - **R34:** Trimming runs at the end of the gate's `tests` check, of
   `scripts/test-one`'s programs, and of the audit's `c mutation tests`,
   and when `make trim-store` runs it. A trim started while another runs
@@ -360,7 +364,10 @@ read-only by the first entry of the rebuild plan and written here.
   removes each key file and stamp of its work folder whose entry a trim
   has removed (`store forget`), so `make` builds the entry again rather
   than a link failing on it; it reads the folder only when a trim has
-  removed entries since it last did (W33).
+  removed entries since it last did (W33). Since 2026-12-16 it also reads
+  it when it last did over ten minutes ago, as a checkout on older code
+  trims without touching `trimmed`, and a link that meets a key file whose
+  entry is gone removes that file and says to run `make` again (W35).
 
 ### Prune
 

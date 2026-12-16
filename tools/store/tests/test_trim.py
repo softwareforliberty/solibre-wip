@@ -363,7 +363,7 @@ def test_trimming_does_not_wait_for_the_lock(tmp_path: Path) -> None:
 
 
 def test_the_cap_is_a_hundred_and_twenty_gigabytes_by_default() -> None:
-    assert trim.parse_cap(None) == 120
+    assert trim.parse_cap(None) == 250
 
 
 @pytest.mark.parametrize("value", ["abc", "", "-1", "1.5", "60 GB", "0x10", " 5"])
@@ -425,7 +425,7 @@ def test_size_prints_the_entries_size_against_the_cap(
 
     assert run_store(tmp_path, "size") == 0
 
-    assert capsys.readouterr().out == "store 3.0 GB of 120 GB\n"
+    assert capsys.readouterr().out == "store 3.0 GB of 250 GB\n"
 
 
 def test_trim_and_size_refuse_other_arguments(

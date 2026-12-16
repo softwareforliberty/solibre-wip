@@ -320,9 +320,11 @@ every checkout.
   60 GB; `SOLIBRE_DISK_FLOOR_GB` sets it in whole GB and `0` turns it off.
   `make clean`, `make prune-checkouts` and `make trim-store` never check it,
   so space can always be freed.
-- **The store's cap.** The store's entries are capped at 120 GB, set in whole
+- **The store's cap.** The store's entries are capped at 250 GB, set in whole
   GB by `SOLIBRE_STORE_CAP_GB`, so a whole-tree mutation run's ~28 GB of
-  builds fits beside the gates' and stays for the next run. The gate's tests,
+  builds fits beside the gates', and a gate's test programs (~94 GB of
+  linked programs across the checkouts) aren't trimmed away before the next
+  gate needs them. The gate's tests,
   `scripts/test-one`'s programs, the audit's mutation tests,
   `scripts/mutation` and `make trim-store` trim an over-full store to
   90% of its cap, oldest use first, never an entry used in the last hour and

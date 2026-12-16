@@ -75,7 +75,7 @@ def _resolve(
                 continue
             found = entries.find(store, PROGRAMS, key)
             if found is None:
-                raise StoreError(f"{arg} names no entry in the store")
+                raise StoreError(_gone(Path(arg), object_keys))
             libraries.append(key)
             program_entries.append(key)
             command.append(str(found / PROGRAM_FILE))
@@ -86,6 +86,20 @@ def _resolve(
         command.append(arg)
     libraries.extend(_searched_libraries(args))
     return Inputs(objects, libraries, arguments, command, program_entries)
+
+
+def _gone(key_file: Path, object_keys: Mapping[Path, str]) -> str:
+    """Say a key file names no entry, removing the file when it was read.
+
+    Such a file outlived its entry, as when a checkout on older code trimmed
+    the store, and make takes it as built; without it, make builds the entry
+    again on its next run (shared-store R35).
+    """
+    message = f"{key_file} names no entry in the store"
+    if key_file in object_keys:
+        return message
+    key_file.unlink(missing_ok=True)
+    return f"{message}; removed it: run make again"
 
 
 def _file_digest(path: Path) -> str:

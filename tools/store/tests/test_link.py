@@ -1,6 +1,6 @@
 """The store's link command, with a stand-in compiler and archiver."""
 
-# Covers: shared-store R18, R20, audit-fixes R5, mutation-build-reuse R5
+# Covers: shared-store R18, R20, R35, audit-fixes R5, mutation-build-reuse R5
 from __future__ import annotations
 
 import sys
@@ -384,6 +384,19 @@ def test_an_object_key_with_no_entry_is_a_usage_error(
     assert program.link() == 2
 
     assert capsys.readouterr().err.startswith("store: ")
+
+
+def test_a_key_file_whose_entry_is_gone_is_removed_so_make_builds_it_again(
+    program: Program, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stale = program.work / "gone.key"
+    stale.write_text("0" * 64 + "\n", encoding="utf-8")
+    program.units.append(stale)
+
+    assert program.link() == 2
+
+    assert not stale.exists()
+    assert capsys.readouterr().err.endswith("removed it: run make again\n")
 
 
 @pytest.mark.parametrize(
