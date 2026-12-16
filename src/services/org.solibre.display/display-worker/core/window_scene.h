@@ -109,6 +109,12 @@ class WindowScene {
   void OnGrid(const GridAnswer &answer, std::int64_t now,
               const Styling &styling);
 
+  /// The modifiers the window's worker holds, as the app's `key` and `region`
+  /// carry them (toolkit-parts R3).
+  [[nodiscard]] std::uint8_t HeldModifiers() const {
+    return interaction_.HeldModifiers();
+  }
+
   /// The window gained or lost keyboard focus at `now` (R23, R25).
   void OnFocus(bool focused, std::int64_t now);
 
@@ -146,8 +152,8 @@ class WindowScene {
                   const Styling &styling);
 
   /// The cursor shape the pointer is over, when it is not the one given the
-  /// last time: `text` over an enabled field, `arrow` elsewhere (R50). The
-  /// window starts with the arrow.
+  /// last time: `text` over an enabled field, `pointer` over an enabled link,
+  /// `arrow` elsewhere (R50). The window starts with the arrow.
   [[nodiscard]] std::optional<protocol::worker::CursorShape> TakeCursor();
 
   /// The core knows no shape, as after a new core channel: the next

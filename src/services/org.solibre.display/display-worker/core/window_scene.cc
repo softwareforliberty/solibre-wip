@@ -49,25 +49,35 @@ bool IsPageKey(TextCommand key) {
   return key == TextCommand::kPageUp || key == TextCommand::kPageDown;
 }
 
-// Whether the committed tree has the node, and it takes input.
+// Whether a node's own `enabled` is set; a kind with none is always enabled.
+bool OwnEnabled(const Node &node) {
+  if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
+    return button->enabled;
+  }
+  if (const auto *field = std::get_if<FieldProps>(&node.props)) {
+    return field->enabled;
+  }
+  if (const auto *area = std::get_if<AreaProps>(&node.props)) {
+    return area->enabled;
+  }
+  if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
+    return flipper->enabled;
+  }
+  if (const auto *grid = std::get_if<GridProps>(&node.props)) {
+    return grid->enabled;
+  }
+  return true;
+}
+
+// Whether the committed tree has the node, and it takes input. A hidden node
+// takes none, so a focused control in it loses focus (R70).
 NodeState StateOf(const Tree &tree, NodeId id) {
   const Node *node = tree.Find(id);
   if (node == nullptr) {
     return NodeState::kGone;
   }
-  bool enabled = true;
-  if (const auto *button = std::get_if<ButtonProps>(&node->props)) {
-    enabled = button->enabled;
-  } else if (const auto *field = std::get_if<FieldProps>(&node->props)) {
-    enabled = field->enabled;
-  } else if (const auto *area = std::get_if<AreaProps>(&node->props)) {
-    enabled = area->enabled;
-  } else if (const auto *flipper = std::get_if<SwitchProps>(&node->props)) {
-    enabled = flipper->enabled;
-  } else if (const auto *grid = std::get_if<GridProps>(&node->props)) {
-    enabled = grid->enabled;
-  }
-  return enabled ? NodeState::kEnabled : NodeState::kDisabled;
+  return OwnEnabled(*node) && !IsHiddenIn(tree, id) ? NodeState::kEnabled
+                                                    : NodeState::kDisabled;
 }
 
 // The earlier of two deadlines, either of which may be none.

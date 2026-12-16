@@ -288,6 +288,19 @@ class Placer {
     return padding;
   }
 
+  // The children that are laid out: a hidden box and what is in it has no
+  // place and takes no room (R70).
+  [[nodiscard]] std::vector<NodeId> LiveChildrenOf(const Node &node) const {
+    std::vector<NodeId> live;
+    live.reserve(node.children.size());
+    for (const NodeId child_id : node.children) {
+      if (!IsHidden(*tree_->Find(child_id))) {
+        live.push_back(child_id);
+      }
+    }
+    return live;
+  }
+
   // Records the node's place, then places its children inside it.
   void Arrange(NodeId id, std::size_t parent, const RectF &box,
                const SizeD &basis) {
@@ -322,7 +335,7 @@ class Placer {
 
   void ArrangeNone(const Node &node, std::size_t index, const RectF &space,
                    const Edges &padding, const SizeD &inner) {
-    for (const NodeId child_id : node.children) {
+    for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
       const SizeD size = OwnSize(child_id, child);
       Arrange(child_id, index,
@@ -336,7 +349,11 @@ class Placer {
   // it is.
   void ArrangeScroll(const Node &node, std::size_t index, const RectF &space,
                      const Edges &padding, const SizeD &inner) {
-    const NodeId child_id = node.children.front();
+    const std::vector<NodeId> live = LiveChildrenOf(node);
+    if (live.empty()) {
+      return;
+    }
+    const NodeId child_id = live.front();
     const Node &child = *tree_->Find(child_id);
     const double height = child.item.height >= 0
                               ? child.item.height
@@ -354,7 +371,7 @@ class Placer {
   void ArrangeList(const Node &node, std::size_t index, const RectF &space,
                    const Edges &padding, const SizeD &inner) {
     const double row_height = std::get<ListProps>(node.props).row_height;
-    for (const NodeId child_id : node.children) {
+    for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
       Arrange(child_id, index,
               {space.x + padding.left,
@@ -377,8 +394,9 @@ class Placer {
     const auto [position_start, extra] = JustifyOf(flex.justify, free, count);
     double position = position_start;
     const double cross_space = axis.Cross(inner);
+    const std::vector<NodeId> live = LiveChildrenOf(node);
     for (std::size_t i = 0; i < plan.sizes.size(); ++i) {
-      const NodeId child_id = node.children.at(i);
+      const NodeId child_id = live.at(i);
       const Node &child = *tree_->Find(child_id);
       const SizeD &size = plan.sizes.at(i);
       const double across =
@@ -425,7 +443,7 @@ class Placer {
     plan.gap = ResolveSpacing(*theme_, flex.gap);
     std::vector<FlexItem> items;
     std::vector<double> crosses;
-    for (const NodeId child_id : node.children) {
+    for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
       const Item &item = child.item;
       const bool stretched =
@@ -545,7 +563,7 @@ class Placer {
   SizeD NoneContent(const Node &node, SizeD padding) {
     double right = 0;
     double bottom = 0;
-    for (const NodeId child_id : node.children) {
+    for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
       const SizeD size = OwnSize(child_id, child);
       right = std::max(right, child.item.x + size.width);
@@ -571,8 +589,8 @@ class Placer {
     const FlexPlan &along = axis.row ? loose : fitted;
     const FlexPlan &across = axis.row ? fitted : loose;
     double main =
-        along.gap * static_cast<double>(
-                        node.children.empty() ? 0 : node.children.size() - 1);
+        along.gap *
+        static_cast<double>(along.sizes.empty() ? 0 : along.sizes.size() - 1);
     for (const SizeD &size : along.sizes) {
       main += axis.Main(size);
     }

@@ -1,4 +1,5 @@
-// Covers: scene-workers R5, R23, R28, R33; system-settings R7, R28
+// Covers: scene-workers R5, R23, R28, R33; system-settings R7, R28;
+// toolkit-parts R31, R32
 //
 // The handshake of a core channel: `hello`, `start` on the first channel
 // alone, the theme read through the port, and exactly as many fonts as the
@@ -199,6 +200,22 @@ void TestTheHandshakeGivesWhetherTheStartHeldTheThemeRight() {
   Expect(!FinishWithTheLastFont(other).theme_right);
 }
 
+// Covers: toolkit-parts R31, R32: `start`'s `about` reaches the worker.
+void TestTheHandshakeGivesTheAboutValuesOfTheStart() {
+  FakeOutput output;
+  CoreSession session(output, true);
+  worker::AboutValues about;
+  about.name = "Files";
+  about.id = "org.solibre.files";
+  about.version = "1.2";
+  ExpectMore(session, Hello(), worker::Start{3, false, "", false, false, about},
+             Theme(), Font(), Font());
+  const CoreHandshake handed = FinishWithTheLastFont(session);
+  Expect(handed.about.name == "Files" && handed.about.version == "1.2");
+  Expect(handed.about.id == "org.solibre.files" &&
+         handed.about.credits.empty());
+}
+
 void TestAnAppThatIsNotTheDesktopHasNoScreenUntilOneComes() {
   FakeOutput output;
   CoreSession session(output, true);
@@ -334,6 +351,7 @@ void TestTheFontsCountHasToBeTheNumberOfFilesTheThemeNames() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheHandshakeGivesTheAboutValuesOfTheStart();
   TestAFirstChannelIsHelloStartThemeAndItsFonts();
   TestTheHandshakeGivesTheThemeTheVariantAndTheScale();
   TestTheHandshakeGivesTheFontsInTheOrderTheyCame();

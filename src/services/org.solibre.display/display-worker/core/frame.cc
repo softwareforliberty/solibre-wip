@@ -253,6 +253,7 @@ class Resolver {
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;
     }
+    out.link = node.item.role == "link";
   }
 
   // A node's box, clip, opacity and the base its children are placed from,

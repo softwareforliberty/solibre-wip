@@ -1,4 +1,5 @@
-// Covers: desktop R27, R28, R33, R34, R39; system-settings R7, R8, R28
+// Covers: desktop R27, R28, R33, R34, R39; system-settings R7, R8, R28;
+// toolkit-parts R32
 //
 // What the app is to its worker: the desktop's requests only from the
 // desktop, the desktop's messages only for it, and each message relayed as
@@ -110,6 +111,24 @@ void TestTheDocumentsPathIsAbsoluteAndAtMost4095Bytes() {
       role.ToCore(app::OpenDocument{"/" + std::string(4094, 'a')}).has_value());
   Expect(!role.ToCore(app::OpenDocument{"/" + std::string(4095, 'a')})
               .has_value());
+}
+
+// Covers: toolkit-parts R32: the desktop asks the core to open an app's About,
+// and an app that is not the desktop may not.
+void TestTheDesktopsOpenAboutGoesToTheCoreAndAnAppsIsAProblem() {
+  const AppRole desktop(true);
+  Expect(std::get<worker::OpenAbout>(Request(desktop, app::OpenAbout{7})).app ==
+         7);
+  const AppRole other;
+  Expect(!other.ToCore(app::OpenAbout{7}).has_value());
+}
+
+// Covers: toolkit-parts R32: any app is sent `about`.
+void TestAnyAppIsSentAbout() {
+  for (const bool desktop : {false, true}) {
+    const AppRole role(desktop);
+    Expect(std::holds_alternative<app::About>(Relayed(role, worker::About{})));
+  }
 }
 
 void TestAnyOtherMessageOfTheAppIsNotARequest() {
@@ -242,6 +261,8 @@ int main() {
   TestAnAppThatIsNotTheDesktopMayOpenADocument();
   TestTheDesktopMayNotOpenADocument();
   TestTheDocumentsPathIsAbsoluteAndAtMost4095Bytes();
+  TestTheDesktopsOpenAboutGoesToTheCoreAndAnAppsIsAProblem();
+  TestAnyAppIsSentAbout();
   TestAnyOtherMessageOfTheAppIsNotARequest();
   TestAnyAppIsSentQuitReopenSettingsAndPicked();
   TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn();

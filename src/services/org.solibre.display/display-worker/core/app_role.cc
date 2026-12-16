@@ -53,6 +53,9 @@ std::optional<DesktopRequest> RequestOf(const app::FromApp &message) {
   if (const auto *variant = std::get_if<app::SetVariant>(&message)) {
     return worker::SetVariant{VariantOf(variant->variant)};
   }
+  if (const auto *about = std::get_if<app::OpenAbout>(&message)) {
+    return worker::OpenAbout{about->app};
+  }
   return std::nullopt;
 }
 
@@ -102,6 +105,9 @@ std::optional<app::FromWorker> AppMessageOf(const worker::FromCore &message) {
   }
   if (const auto *picked = std::get_if<worker::Picked>(&message)) {
     return app::Picked{picked->item};
+  }
+  if (std::holds_alternative<worker::About>(message)) {
+    return app::About{};
   }
   return std::nullopt;
 }

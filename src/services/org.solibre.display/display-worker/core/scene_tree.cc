@@ -407,6 +407,17 @@ std::expected<void, std::string> SceneTrees::CheckPendingMenus() {
   return {};
 }
 
+namespace {
+
+// Whether the kind is one of the desktop's: a `bar`, a `dock` or a `menu`.
+bool IsDesktopKind(protocol::app::WindowKind kind) {
+  using protocol::app::WindowKind;
+  return kind == WindowKind::kBar || kind == WindowKind::kDock ||
+         kind == WindowKind::kMenu;
+}
+
+}  // namespace
+
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::CreateWindow &message) {
   if (pending_.contains(message.window)) {
@@ -415,15 +426,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
   }
-  if (message.kind != protocol::app::WindowKind::kNormal) {
-    if (const auto problem = DesktopWindowProblem(message)) {
-      return Problem(*problem);
-    }
-  } else if (const auto fits = scene::CheckWindowMinimum(
-                 message.min_width, message.min_height, message.width,
-                 message.height);
-             !fits) {
-    return Broke(fits.error());
+  if (const auto problem = OptionsProblem(message)) {
+    return Problem(*problem);
+  }
+  if (const auto problem = SizeProblem(message)) {
+    return Problem(*problem);
   }
   if (!scene::CheckDevicePixelsAcross(DevicePixels(message.width, scale_)) ||
       !scene::CheckDevicePixelsAcross(DevicePixels(message.height, scale_))) {
@@ -442,11 +449,60 @@ std::expected<void, std::string> SceneTrees::Handle(
                 message.min_width, message.min_height,
                 message.resizable, message.kind,
                 message.x,         message.y,
-                message.anchor};
+                message.anchor,    message.buttons,
+                OwnerOf(message)};
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
                    Pending{std::move(window), true, {}, {}, counts, {}, {}});
   return {};
+}
+
+// A desktop window's own rules, or a normal or panel window's minimum.
+std::optional<std::string> SceneTrees::SizeProblem(
+    const protocol::app::CreateWindow &message) const {
+  if (IsDesktopKind(message.kind)) {
+    if (const auto problem = DesktopWindowProblem(message)) {
+      return problem;
+    }
+    return std::nullopt;
+  }
+  if (const auto fits = scene::CheckWindowMinimum(
+          message.min_width, message.min_height, message.width, message.height);
+      !fits) {
+    return std::string(scene::Describe(fits.error()));
+  }
+  return std::nullopt;
+}
+
+// A window's owner, or 0 for none.
+WindowId SceneTrees::OwnerOf(const protocol::app::CreateWindow &m) {
+  return m.owner < 0 ? 0 : static_cast<WindowId>(m.owner);
+}
+
+// R14: a panel window is not the desktop's, and an owner is the sender's own
+// shown normal window, and not the desktop's.
+std::optional<std::string> SceneTrees::OptionsProblem(
+    const protocol::app::CreateWindow &m) const {
+  using protocol::app::WindowKind;
+  const bool from_desktop = role_ != nullptr && role_->Desktop();
+  if (m.kind == WindowKind::kPanel) {
+    if (const auto fits = scene::CheckPanelFrom(from_desktop); !fits) {
+      return std::string(scene::Describe(fits.error()));
+    }
+  }
+  if (m.owner < 0) {
+    return std::nullopt;
+  }
+  const WindowId owner = OwnerOf(m);
+  const auto shown = committed_.find(owner);
+  const bool is_shown_normal_window = shown != committed_.end() &&
+                                      pending_.contains(owner) &&
+                                      shown->second.kind == WindowKind::kNormal;
+  if (const auto fits = scene::CheckOwner(from_desktop, is_shown_normal_window);
+      !fits) {
+    return std::string(scene::Describe(fits.error()));
+  }
+  return std::nullopt;
 }
 
 std::optional<std::string> SceneTrees::DesktopWindowProblem(
@@ -714,14 +770,34 @@ std::expected<void, std::string> SetItem(Node &target,
 
 }  // namespace
 
+bool IsHidden(const Node &node) {
+  const auto *box = std::get_if<BoxProps>(&node.props);
+  return box != nullptr && box->hidden;
+}
+
+bool IsHiddenIn(const Tree &tree, NodeId id) {
+  const Node *node = tree.Find(id);
+  while (node != nullptr) {
+    if (IsHidden(*node)) {
+      return true;
+    }
+    if (id == 0) {
+      break;
+    }
+    id = node->parent;
+    node = tree.Find(id);
+  }
+  return false;
+}
+
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetBox &m) {
   auto target = Target(m.window, m.node, NodeKind::kBox);
   if (!target) {
     return Problem(target.error());
   }
-  return SetFlexNode(**target, m, [](Container container, const Flex &flex) {
-    return BoxProps{std::move(container), flex};
+  return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
+    return BoxProps{std::move(container), flex, m.hidden};
   });
 }
 

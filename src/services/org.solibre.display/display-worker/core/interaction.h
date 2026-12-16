@@ -68,7 +68,8 @@ struct AreaEdit {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// The cursor over a node (text-editor R4): the I-beam over a field or an
-/// enabled text area, else the arrow. `node` is null over nothing.
+/// enabled text area, the pointing hand over an enabled link (toolkit-parts
+/// R74), else the arrow. `node` is null over nothing.
 [[nodiscard]] protocol::worker::CursorShape CursorOver(
     const ResolvedNode *node);
 
@@ -249,6 +250,12 @@ class Interaction {
 
   /// Whether the window has keyboard focus.
   [[nodiscard]] bool KeyboardFocus() const { return keyboard_; }
+
+  /// The modifiers held now, which the window's worker has seen pressed and
+  /// not released since the window last gained keyboard focus, as the app's
+  /// `key` and `region` carry them (R3, R4): 1 Super, 2 Shift, 4 Alt and 8
+  /// Ctrl, either key of a pair counting and AltGr not.
+  [[nodiscard]] std::uint8_t HeldModifiers() const;
 
   /// A control's pressed, hover and focus states (R20); `disabled` is the
   /// tree's, which the frame adds.

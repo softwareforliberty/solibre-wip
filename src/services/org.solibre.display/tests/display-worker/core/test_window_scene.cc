@@ -1,6 +1,7 @@
 // Covers: toolkit-demo R11, R46, R8, R20, R22, R23, R24, R25, R26, R28, R29,
 // R30, R31, R32, R33, R34, R35, R43, R46, R50, R38, R39, R40, R41, R42, R72,
-// R73, R74, R75; system-settings R12, R28; files-app R37, R38, R43, R44
+// R73, R74, R75; system-settings R12, R28; files-app R37, R38, R43, R44;
+// toolkit-parts R70
 //
 // One window's live model: it lays its committed tree out and resolves it
 // into the frame that is drawn, only when its tree, its size, its variant or
@@ -1297,6 +1298,96 @@ void TestACommitThatDisablesOrRemovesTheFocusedFieldTellsOnlyOfTheFirst() {
   Expect(FocusTold(other).empty());
 }
 
+// Covers: toolkit-parts R70
+// A box 4 at (0, 0) of 100 by 80 holding field 5, with the focus on the field.
+void HiddenBoxRig(Rig &rig) {
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  AddFieldNode(rig, 5, 4, 10, 10);
+  rig.CommitAndFocus();
+  (void)rig.Frame();
+}
+
+void SetHidden(Rig &rig, std::uint32_t node, bool hidden) {
+  auto box = Placed<app::SetBox>(node, 0, 0, 100, 80);
+  box.hidden = hidden;
+  Expect(rig.Trees().Apply(box).has_value());
+  rig.Commit();
+}
+
+// Covers: toolkit-parts R70
+void TestAHiddenBoxAndItsContentAreNotShown() {
+  Rig rig;
+  HiddenBoxRig(rig);
+  Expect(Resolved(rig, 5).id == 5);
+  SetHidden(rig, 4, true);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 4).id == 0 && Resolved(rig, 5).id == 0);
+  DrawList list;
+  rig.Scene().Draw(list, Region(PixelRect{0, 0, 100, 80}));
+  Expect(list.size() == 1);
+  SetHidden(rig, 4, false);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).id == 5);
+}
+
+// Covers: toolkit-parts R70
+void TestAFocusedFieldInAHiddenBoxLosesTheFocusAndTellsTheApp() {
+  Rig rig;
+  HiddenBoxRig(rig);
+  Expect(FocusTold(rig) == Strings{"5:on"});
+  SetHidden(rig, 4, true);
+  Expect(FocusTold(rig) == Strings{"5:off"});
+  (void)rig.Frame();
+  Expect(!rig.Scene().WantsFrame(kNow));
+  // Tab finds nothing to focus while the field is hidden.
+  Expect(!Key(rig, kTab));
+  Expect(FocusTold(rig).empty());
+}
+
+// Covers: toolkit-parts R70
+void TestAHiddenButtonTakesNoPress() {
+  Rig rig;
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  Expect(rig.Trees().Apply(Added(6, app::NodeKind::kRegion, 4)).has_value());
+  Expect(
+      rig.Trees().Apply(Placed<app::SetRegion>(6, 10, 10, 20, 20)).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  SetHidden(rig, 4, true);
+  (void)rig.Frame();
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Pointer(rig, Kind::kPress, 15, 15);
+  Expect(rig.Scene().TakeEvents().empty());
+  SetHidden(rig, 4, false);
+  (void)rig.Frame();
+  Pointer(rig, Kind::kPress, 15, 15);
+  Expect(rig.Scene().TakeEvents().size() == 1);
+}
+
+// Covers: toolkit-parts R70
+void TestAFieldInAHiddenBoxKeepsItsTextAndCaret() {
+  Rig rig;
+  HiddenBoxRig(rig);
+  Expect(rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, 0x61, "a", true}, kNow,
+      rig.Styled()));
+  const auto typed = rig.Scene().TakeChanges();
+  Expect(typed.size() == 1 && typed.at(0).text == "a");
+  // The worker writes the edit into the trees.
+  Expect(rig.Trees().ApplyEdit(1, 5, "a").has_value());
+  SetHidden(rig, 4, true);
+  (void)rig.Frame();
+  SetHidden(rig, 4, false);
+  (void)rig.Frame();
+  rig.Scene().RequestFocus(5);
+  (void)rig.Frame();
+  Expect(rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, 0x62, "b", true}, kNow,
+      rig.Styled()));
+  const auto changes = rig.Scene().TakeChanges();
+  Expect(changes.size() == 1 && changes.at(0).text == "ab");
+}
+
 void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
   Rig rig;
   rig.Button(5, 10, 10);
@@ -2282,6 +2373,10 @@ void TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAHiddenBoxAndItsContentAreNotShown();
+  TestAFocusedFieldInAHiddenBoxLosesTheFocusAndTellsTheApp();
+  TestAHiddenButtonTakesNoPress();
+  TestAFieldInAHiddenBoxKeepsItsTextAndCaret();
   TestDraggingTheThumbAtAScaleOf2MovesTheListByTheSameShare();
   TestAnAreasCaretBlinksAndOnlyAChangeWantsAFrame();
   TestTextTheAppSetsScrollsTheAreaToTheTop();

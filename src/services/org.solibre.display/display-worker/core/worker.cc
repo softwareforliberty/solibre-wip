@@ -75,7 +75,9 @@ worker::Window Described(WindowId id, const Window &window, int width,
           window.resizable,
           static_cast<worker::WindowKind>(window.kind),
           window.x,
-          window.y};
+          window.y,
+          window.buttons,
+          window.owner};
 }
 
 // The menus as the core is to have them: a `menu` for each, between a
@@ -105,6 +107,15 @@ worker::ThemeVariant ThemeVariantOf(Variant variant) {
 Variant VariantOf(worker::ThemeVariant variant) {
   return variant == worker::ThemeVariant::kDark ? Variant::kDark
                                                 : Variant::kLight;
+}
+
+// The app's About values, as the `app` interface carries them (toolkit-parts
+// R31).
+app::AboutValues AboutOf(const worker::AboutValues &about) {
+  return {about.name,    about.id,        about.icon,    about.version,
+          about.build,   about.developer, about.summary, about.copyright,
+          about.website, about.support,   about.issues,  about.license,
+          about.credits};
 }
 
 // How long a refused menu set waits before it is sent again.
@@ -161,6 +172,7 @@ std::expected<void, std::string> Worker::TakeHandshake(
     role_.SetThemeRight(handshake.theme_right);
     bundle_ = std::move(handshake.bundle);
     opening_ = handshake.opening;
+    about_ = AboutOf(handshake.about);
   }
   if (handshake.screen_width > 0) {
     screen_width_ = handshake.screen_width;
@@ -221,7 +233,7 @@ void Worker::SendEnvironment() {
   }
   std::ignore = output_->ToApp(
       app::Environment{scale, screen_width_, screen_height_, role_.Desktop(),
-                       bundle_, opening, role_.ThemeRight()});
+                       bundle_, opening, role_.ThemeRight(), about_});
   environment_sent_ = true;
   for (const std::string &path : std::exchange(held_opens_, {})) {
     ToApp(app::Open{path});
@@ -488,14 +500,17 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
 void Worker::OnKey(const worker::Key &key) {
   const auto found = shown_.find(key.window);
   bool taken = false;
+  std::uint8_t modifiers = 0;
   if (found != shown_.end()) {
     found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     taken = found->second.scene.OnKey(key, output_->Now(), Styled());
+    modifiers = found->second.scene.HeldModifiers();
     SendSceneEvents(found->first, found->second.scene);
     Flush();
   }
   if (!taken && !app_gone_) {
-    ToApp(app::Key{key.window, key.keysym, key.text, key.pressed, key.repeat});
+    ToApp(app::Key{key.window, key.keysym, key.text, key.pressed, key.repeat,
+                   modifiers});
   }
 }
 
@@ -846,7 +861,7 @@ void Worker::Show(WindowId id, const Window &window) {
   Announce(worker::Window{id, window.title, place.width, place.height,
                           window.min_width, window.min_height, window.resizable,
                           static_cast<worker::WindowKind>(window.kind), place.x,
-                          place.y});
+                          place.y, window.buttons, window.owner});
   Shown &shown =
       shown_
           .emplace(id,

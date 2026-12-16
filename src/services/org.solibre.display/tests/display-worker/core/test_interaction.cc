@@ -1,6 +1,7 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
 // scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R73;
-// system-settings R12, R28; files-app R37, R42, R43, R44
+// system-settings R12, R28; files-app R37, R42, R43, R44; toolkit-parts R3,
+// R4, R74
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -108,6 +109,14 @@ class Fixture {
 
   void SetButton(std::uint32_t node, bool enabled) {
     SetButtonAt(node, 100, 60, 40, 20, enabled);
+  }
+
+  // Button 9 again, with the role `link`.
+  void SetLink(bool enabled) {
+    auto button = Placed<app::SetButton>(9, 100, 60, 40, 20);
+    button.enabled = enabled;
+    button.item.role = "link";
+    Add(button);
   }
 
   void SetField(std::uint32_t node, int x, int y, int w, int h, bool enabled,
@@ -1099,6 +1108,96 @@ void TestAKeyClickCountsOneAndStartsAgain() {
   Expect(up.events.at(1).kind == RegionKind::kClicked);
   Expect(up.events.at(1).count == 1);
   Expect(rig.Click(110, 70, 1100 * kMs) == Counted({9, 1}));
+}
+
+// Covers: toolkit-parts R74
+void TestTheCursorIsThePointerOverAnEnabledLinkAndTheArrowOverOtherButtons() {
+  const auto shape = [](Fixture &fixture, std::uint32_t node) {
+    const ResolvedFrame frame = fixture.Frame();
+    for (const ResolvedNode &entry : frame.nodes) {
+      if (entry.id == node) {
+        return solibre::display::CursorOver(&entry);
+      }
+    }
+    return worker::CursorShape::kText;
+  };
+  Fixture fixture;
+  fixture.SetLink(true);
+  Expect(shape(fixture, 9) == worker::CursorShape::kPointer);
+  // A button of no role, and a disabled link, have the arrow.
+  Expect(shape(fixture, 15) == worker::CursorShape::kArrow);
+  fixture.SetLink(false);
+  Expect(shape(fixture, 9) == worker::CursorShape::kArrow);
+}
+
+// Covers: toolkit-parts R3, R4
+constexpr std::uint8_t kSuperBit = 1;
+constexpr std::uint8_t kShiftBit = 2;
+constexpr std::uint8_t kAltBit = 4;
+constexpr std::uint8_t kCtrlBit = 8;
+
+void TestTheHeldModifiersAreFourBitsOfEitherKeyOfAPair() {
+  Fixture fixture;
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(interaction.HeldModifiers() == 0);
+  (void)interaction.OnKey(Key(keys::kSuperRight), frame);
+  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
+  Expect(interaction.HeldModifiers() == (kSuperBit | kShiftBit));
+  (void)interaction.OnKey(Key(keys::kAltLeft), frame);
+  (void)interaction.OnKey(Key(keys::kControlRight), frame);
+  Expect(interaction.HeldModifiers() ==
+         (kSuperBit | kShiftBit | kAltBit | kCtrlBit));
+  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
+  Expect(interaction.HeldModifiers() == (kSuperBit | kAltBit | kCtrlBit));
+  // AltGr is not Alt.
+  (void)interaction.OnKey(Key(keys::kIsoLevel3Shift), frame);
+  Expect(interaction.HeldModifiers() == (kSuperBit | kAltBit | kCtrlBit));
+  (void)interaction.OnFocus(true, frame);
+  (void)interaction.OnFocus(false, frame);
+  Expect(interaction.HeldModifiers() == 0);
+}
+
+void TestAClickCarriesTheModifiersHeldAtItsRelease() {
+  ClickRig rig;
+  (void)rig.interaction.OnKey(Key(keys::kShiftLeft), rig.frame);
+  (void)rig.interaction.OnKey(Key(keys::kControlLeft), rig.frame);
+  (void)rig.interaction.OnPointer(
+      At(worker::PointerKind::kPress, 20, 20, worker::Button::kLeft, 1000),
+      rig.frame);
+  // Shift is let go before the release: the click has the Control alone.
+  (void)rig.interaction.OnKey(Key(keys::kShiftLeft, false), rig.frame);
+  const Effects up = rig.interaction.OnPointer(
+      At(worker::PointerKind::kRelease, 20, 20, worker::Button::kLeft, 2000),
+      rig.frame);
+  Expect(up.events.at(0).kind == RegionKind::kReleased);
+  Expect(up.events.at(1).kind == RegionKind::kClicked);
+  Expect(up.events.at(1).modifiers == kCtrlBit);
+}
+
+void TestAClickWithNoModifierHeldCarriesNone() {
+  ClickRig rig;
+  const Effects down = rig.interaction.OnPointer(
+      At(worker::PointerKind::kPress, 20, 20, worker::Button::kLeft, 1000),
+      rig.frame);
+  Expect(down.events.at(0).modifiers == 0);
+  const Effects up = rig.interaction.OnPointer(
+      At(worker::PointerKind::kRelease, 20, 20, worker::Button::kLeft, 2000),
+      rig.frame);
+  Expect(up.events.at(1).modifiers == 0);
+}
+
+void TestAKeyClickCarriesTheModifiersHeldAtTheKeysRelease() {
+  ClickRig rig;
+  (void)rig.interaction.OnFocus(true, rig.frame);
+  (void)rig.interaction.OnKey(Key(keys::kTab), rig.frame);
+  (void)rig.interaction.OnKey(Key(keys::kTab), rig.frame);
+  Expect(rig.interaction.Focused() == 9);
+  (void)rig.interaction.OnKey(Key(keys::kSpace), rig.frame);
+  (void)rig.interaction.OnKey(Key(keys::kAltRight), rig.frame);
+  const Effects up = rig.interaction.OnKey(Key(keys::kSpace, false), rig.frame);
+  Expect(up.events.at(1).kind == RegionKind::kClicked);
+  Expect(up.events.at(1).modifiers == kAltBit);
 }
 
 void TestEitherShiftKeyAndOnlyWhileHeldMakesTabGoBack() {
@@ -2499,6 +2598,15 @@ int main() {
   TestTheCountStopsAt255();
   TestAPressTimedBeforeTheLastClickCountsOne();
   TestAKeyClickCountsOneAndStartsAgain();
+  TestTheHeldModifiersAreFourBitsOfEitherKeyOfAPair();
+  TestAClickCarriesTheModifiersHeldAtItsRelease();
+  TestAClickWithNoModifierHeldCarriesNone();
+  TestAKeyClickCarriesTheModifiersHeldAtTheKeysRelease();
+  TestTheCursorIsThePointerOverAnEnabledLinkAndTheArrowOverOtherButtons();
+  TestTheHeldModifiersAreFourBitsOfEitherKeyOfAPair();
+  TestAClickCarriesTheModifiersHeldAtItsRelease();
+  TestAClickWithNoModifierHeldCarriesNone();
+  TestAKeyClickCarriesTheModifiersHeldAtTheKeysRelease();
   TestTheBandTakesTheHoverFromTheNodesUnderIt();
   TestTheThumbIsHoveredWhileThePointerIsOverItAndNoPressHolds();
   TestALeftPressOnTheThumbDragsItWhereverThePointerGoes();

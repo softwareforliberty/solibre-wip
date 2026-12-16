@@ -1,5 +1,5 @@
 // Covers: scene-workers R24, R32, R60; toolkit-demo R10, R27, R35, R44, R56;
-// desktop R22, R49; files-app R39, R42
+// desktop R22, R49; files-app R39, R42; toolkit-parts R10, R11, R12, R14, R70
 //
 // The scene trees: the rules of Tree rules and the counts of Limits, the
 // pending and committed copies, the version 2 properties parsed once, the
@@ -432,6 +432,103 @@ void TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum() {
   Expect(Says(trees, CreateKind(1, app::WindowKind::kDock, 1, 1)) == "ok");
   Expect(Says(trees, CreateKind(2, app::WindowKind::kNormal, 63, 80)) != "ok");
   Expect(Says(trees, CreateKind(2, app::WindowKind::kNormal, 0, 0)) != "ok");
+}
+
+// ----- Window options, panels and owners (toolkit-parts R10 to R14).
+
+// A window of `kind` with title-bar `buttons` and an `owner` (-1 for none).
+FromApp CreateOwned(std::uint32_t window, app::WindowKind kind,
+                    std::uint8_t buttons, int owner) {
+  app::CreateWindow message{window, "t", 100, 80, 64, 64, true, kind};
+  message.buttons = buttons;
+  message.owner = owner;
+  return message;
+}
+
+// Covers: toolkit-parts R10, R12
+void TestAWindowKeepsItsButtonsAndItsOwner() {
+  SceneTrees trees(1);
+  Expect(Says(trees, Create(1)) == "ok");
+  (void)trees.Commit();
+  Expect(Says(trees, CreateOwned(2, app::WindowKind::kNormal, 3, 1)) == "ok");
+  (void)trees.Commit();
+  Expect(trees.Committed(1)->buttons == 1 && trees.Committed(1)->owner == 0);
+  Expect(trees.Committed(2)->buttons == 3 && trees.Committed(2)->owner == 1);
+}
+
+// Covers: toolkit-parts R11, R14
+void TestAnAppMakesPanelWindowsAndTheDesktopDoesNot() {
+  SceneTrees trees(1);
+  Expect(Says(trees, CreateOwned(1, app::WindowKind::kPanel, 1, -1)) == "ok");
+  (void)trees.Commit();
+  Expect(trees.Committed(1)->kind == app::WindowKind::kPanel);
+  Expect(Says(trees, CreateOwned(2, app::WindowKind::kPanel, 1, -1)) == "ok");
+  SceneTrees desktop = ForTheDesktop();
+  Expect(Says(desktop, CreateOwned(1, app::WindowKind::kPanel, 1, -1)) ==
+         "the desktop asks for a panel window");
+}
+
+// Covers: toolkit-parts R11, R14
+void TestAPanelWindowHoldsTheMinimumOfANormalOne() {
+  SceneTrees trees(1);
+  app::CreateWindow message{1,  "t", 63,   80,
+                            64, 64,  true, app::WindowKind::kPanel};
+  Expect(Says(trees, message) != "ok");
+  message.width = 64;
+  message.min_width = 65;
+  Expect(Says(trees, message) != "ok");
+}
+
+// Covers: toolkit-parts R12, R14
+void TestAnOwnerIsTheSendersOwnShownNormalWindow() {
+  SceneTrees trees(1);
+  const std::string refused = "owner is not a shown normal window of the app";
+  // No window 7, and window 1 not yet shown.
+  Expect(Says(trees, CreateOwned(2, app::WindowKind::kNormal, 1, 7)) ==
+         refused);
+  Expect(Says(trees, Create(1)) == "ok");
+  Expect(Says(trees, CreateOwned(2, app::WindowKind::kNormal, 1, 1)) ==
+         refused);
+  (void)trees.Commit();
+  Expect(Says(trees, CreateOwned(2, app::WindowKind::kNormal, 1, 1)) == "ok");
+  (void)trees.Commit();
+  // A window of a kind other than normal, and a window itself.
+  Expect(Says(trees, CreateOwned(3, app::WindowKind::kPanel, 1, -1)) == "ok");
+  (void)trees.Commit();
+  Expect(Says(trees, CreateOwned(4, app::WindowKind::kNormal, 1, 3)) ==
+         refused);
+  Expect(Says(trees, CreateOwned(4, app::WindowKind::kNormal, 1, 4)) ==
+         refused);
+}
+
+// Covers: toolkit-parts R14
+void TestTheDesktopNamesNoOwner() {
+  SceneTrees desktop = ForTheDesktop();
+  Expect(Says(desktop, CreateOwned(1, app::WindowKind::kNormal, 1, -1)) ==
+         "ok");
+  (void)desktop.Commit();
+  Expect(Says(desktop, CreateOwned(2, app::WindowKind::kNormal, 1, 1)) ==
+         "the desktop names an owner");
+}
+
+// Covers: toolkit-parts R70
+void TestABoxCanBeHiddenAndShownAgain() {
+  SceneTrees trees(1);
+  Expect(Says(trees, Create(1)) == "ok");
+  Expect(Says(trees, Add(1, 5, 0)) == "ok");
+  auto box = Box(1, 5, 0, 0, 10, 10);
+  box.hidden = true;
+  Expect(Says(trees, box) == "ok");
+  (void)trees.Commit();
+  const auto *props = std::get_if<solibre::display::BoxProps>(
+      &trees.Committed(1)->tree.Find(5)->props);
+  Expect(props != nullptr && props->hidden);
+  box.hidden = false;
+  Expect(Says(trees, box) == "ok");
+  (void)trees.Commit();
+  Expect(!std::get<solibre::display::BoxProps>(
+              trees.Committed(1)->tree.Find(5)->props)
+              .hidden);
 }
 
 // The desktop's trees with a 1920 by 28 bar shown and one box in it, node 3.
@@ -2582,6 +2679,12 @@ int main() {
   TestTheDesktopsWindowsKeepTheirKindAndPlace();
   TestOnlyOneBarOneDockAndTwoMenusAtATime();
   TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum();
+  TestAWindowKeepsItsButtonsAndItsOwner();
+  TestAnAppMakesPanelWindowsAndTheDesktopDoesNot();
+  TestAPanelWindowHoldsTheMinimumOfANormalOne();
+  TestAnOwnerIsTheSendersOwnShownNormalWindow();
+  TestTheDesktopNamesNoOwner();
+  TestABoxCanBeHiddenAndShownAgain();
   TestAnAnchoredMenuIsFittedAndNamesANodeOfTheBar();
   TestEachAnchorErrorIsAProblem();
   TestAnAnchorWithNoBarShownIsAProblem();

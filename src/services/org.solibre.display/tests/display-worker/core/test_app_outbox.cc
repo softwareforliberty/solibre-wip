@@ -1,5 +1,6 @@
 // Covers: spreadsheet R34; toolkit-demo R34, R42, R47, R48, scene-workers R6;
-// desktop R28, R33, R34; system-settings R8, R12, R28; files-app R44
+// desktop R28, R33, R34; system-settings R8, R12, R28; files-app R44;
+// toolkit-parts R32, R52
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `edited` of each field, `rows-wanted` of each list and `resized` of
@@ -233,6 +234,29 @@ void TestTheKeptMessagesOfAnAppAreOneEachAndThirtyTwoPicked() {
     expected.push_back("app picked " + std::to_string(item));
   }
   Expect(full.output.Log() == expected);
+}
+
+// Covers: toolkit-parts R32: one `about` is kept for an app whose connection
+// is full.
+void TestOneAboutIsKeptForAConnectionThatIsFull() {
+  FullConnection full;
+  full.outbox.Send(app::About{});
+  full.outbox.Send(app::About{});
+  Expect(full.outbox.WantsWritable());
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == Log{"app about"});
+}
+
+// Covers: toolkit-parts R52: an `undo-asked` is kept with the `picked`, in
+// order, and counted with them.
+void TestAnUndoAskedIsKeptInOrderWithThePicked() {
+  FullConnection full;
+  full.outbox.Send(app::Picked{7});
+  full.outbox.Send(app::UndoAsked{2, false});
+  full.outbox.Send(app::UndoAsked{2, true});
+  full.GiveRoomAndWrite();
+  Expect((full.output.Log() == Log{"app picked 7", "app undo-asked 2 undo",
+                                   "app undo-asked 2 redo"}));
 }
 
 // Covers: desktop R28: a message that goes ahead of none kept, and the rest
@@ -694,6 +718,8 @@ void TestFiveThousandMovesWhileStoppedKeepOneAndRoomIsCounted() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestOneAboutIsKeptForAConnectionThatIsFull();
+  TestAnUndoAskedIsKeptInOrderWithThePicked();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
   TestAFullConnectionKeepsTheNewestFieldFocusOfEachField();
   TestAFullConnectionKeepsTheNewestVariant();

@@ -36,6 +36,8 @@ struct CoreHandshake {
   bool opening = false;
   /// Whether the app holds the theme right, from `start` (system-settings R7).
   bool theme_right = false;
+  /// The app's About values, from `start` (toolkit-parts R31).
+  protocol::worker::AboutValues about;
   int screen_width = 0;
   int screen_height = 0;
 };

@@ -238,6 +238,8 @@ class Worker {
   /// The bundle folder that started the app, and the screen's size in
   /// units; 0 until the core has said (desktop R42).
   std::string bundle_;
+  /// The app's About values, from the core's `start` (toolkit-parts R31).
+  protocol::app::AboutValues about_;
   int screen_width_ = 0;
   int screen_height_ = 0;
   /// The text layouter of the current theme, shared by the windows; none

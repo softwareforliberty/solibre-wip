@@ -1,7 +1,8 @@
 // Covers: scene-workers R21, R23, R26, R29, R30, R31, R33; toolkit-demo R34,
 // R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
 // R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28; files-app R37,
-// R38, R39, R43, R44
+// R38, R39, R43, R44; toolkit-parts R3, R4, R10, R11, R12, R14, R31, R32,
+// R74
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -51,14 +52,15 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                int screen_width = 1920, int screen_height = 1080,
                bool desktop = false, const std::string &bundle = "",
                bool opening = false, bool theme_right = false,
-               worker::ThemeVariant variant = worker::ThemeVariant::kLight) {
+               worker::ThemeVariant variant = worker::ThemeVariant::kLight,
+               const worker::AboutValues &about = {}) {
   if (hello) {
     Expect(worker.OnCore(worker::Hello{7, 7}).has_value());
   }
   if (first) {
     Expect(worker
                .OnCore(worker::Start{session, desktop, bundle, opening,
-                                     theme_right})
+                                     theme_right, about})
                .has_value());
   }
   if (screen_width > 0) {
@@ -1366,6 +1368,128 @@ void MovePointer(Rig &rig, int x, int y) {
              .has_value());
 }
 
+// Covers: toolkit-parts R3: a `key` carries the modifiers held as it is sent.
+void TestAKeyCarriesTheModifiersHeldAsItIsSent() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffe1, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x41, "A", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffe1, "", false}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x41, "A", false}).has_value());
+  Expect(rig.output.Count("app key 1  down mods 2") == 1);
+  Expect(rig.output.Count("app key 1  down mods 3") == 1);
+  Expect(rig.output.Count("app key 1 A down mods 3") == 1);
+  Expect(rig.output.Count("app key 1  up mods 1") == 1);
+  Expect(rig.output.Count("app key 1 A up mods 1") == 1);
+}
+
+// Covers: toolkit-parts R4: a click carries the modifiers held when it is made.
+void TestAClickCarriesTheModifiersHeld() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffe3, "", true}).has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 50 * 256, 15 * 256})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 50 * 256, 15 * 256})
+             .has_value());
+  Expect(rig.output.Count("app region 6 pressed") == 1);
+  Expect(rig.output.Count("app region 6 clicked mods 8") == 1);
+}
+
+// Covers: toolkit-parts R10, R11, R12, R14: a window is told to the core with
+// its buttons and its owner, and a panel window with its kind.
+void TestAWindowIsToldWithItsButtonsOwnerAndKind() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  app::CreateWindow dialog{2, "d", 100, 80, 64, 64, false};
+  dialog.buttons = 3;
+  dialog.owner = 1;
+  Apply(rig.worker, dialog);
+  app::CreateWindow panel{3,  "p", 100,   80,
+                          64, 64,  false, app::WindowKind::kPanel};
+  Apply(rig.worker, panel);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window 2 \"d\" 100x80 buttons 3 owner 1") == 1);
+  Expect(rig.output.Count("core window 3 \"p\" 100x80 panel at 0,0") == 1);
+  Expect(rig.output.Count("core window 1 \"t\" 100x80") == 1);
+}
+
+// Covers: toolkit-parts R14: an owner that is no shown normal window of the
+// app is the app's protocol error.
+void TestAnOwnerThatIsNoShownWindowIsAProtocolError() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  app::CreateWindow dialog{2, "d", 100, 80, 64, 64, false};
+  dialog.owner = 9;
+  const auto problem = rig.worker.OnApp(dialog);
+  Expect(!problem.has_value());
+  Expect(problem.error() == "owner is not a shown normal window of the app");
+}
+
+// Covers: toolkit-parts R74: the pointer over an enabled link asks for the
+// pointing hand, and leaving it for the arrow.
+void TestTheWorkerAsksForThePointerOverAnEnabledLink() {
+  Rig rig;
+  AddButtonAndField(rig);
+  auto link = Placed<app::SetButton>(6, 40, 10, 30, 20);
+  link.enabled = true;
+  link.item.role = "link";
+  Apply(rig.worker, link);
+  Apply(rig.worker, app::Commit{});
+  MovePointer(rig, 50, 15);
+  Expect(rig.output.Count("core cursor 1 pointer") == 1);
+  MovePointer(rig, 50, 50);
+  Expect(rig.output.Count("core cursor 1 text") == 1);
+}
+
+// Covers: toolkit-parts R31: the app's first `environment` carries its About
+// values.
+void TestTheEnvironmentCarriesTheAppsAboutValues() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  worker::AboutValues about;
+  about.name = "Files";
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", false, false,
+            worker::ThemeVariant::kLight, about);
+  Join(worker);
+  Expect(output.Count("app environment 256 1920x1080 about Files") == 1);
+}
+
+// Covers: toolkit-parts R32: the core's `about` goes to the app, and waits for
+// one that can't take it.
+void TestTheCoresAboutGoesToTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::About{}).has_value());
+  Expect(rig.output.Count("app about") == 1);
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::About{}).has_value());
+  Expect(rig.worker.OnCore(worker::About{}).has_value());
+  Expect(rig.worker.WantsAppWritable());
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app about") == 2);
+}
+
+// Covers: toolkit-parts R32: the desktop's `open-about` reaches the core.
+void TestTheDesktopsOpenAboutReachesTheCore() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 256, 3, 3, true, 1920, 1080, true);
+  Join(worker);
+  Apply(worker, app::OpenAbout{4});
+  Expect(output.Count("core open-about 4") == 1);
+}
+
 // Covers: toolkit-demo R50: the worker sends `cursor` `text` when the pointer
 // comes over an enabled field and `arrow` when it leaves, once for each change.
 void TestTheWorkerSendsTheCursorShapeWhenItChanges() {
@@ -2550,6 +2674,14 @@ void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAKeyCarriesTheModifiersHeldAsItIsSent();
+  TestAClickCarriesTheModifiersHeld();
+  TestAWindowIsToldWithItsButtonsOwnerAndKind();
+  TestAnOwnerThatIsNoShownWindowIsAProtocolError();
+  TestTheWorkerAsksForThePointerOverAnEnabledLink();
+  TestTheEnvironmentCarriesTheAppsAboutValues();
+  TestTheCoresAboutGoesToTheApp();
+  TestTheDesktopsOpenAboutReachesTheCore();
   TestTheCoresDesktopMessagesReachTheDesktop();
   TestTheDesktopsRequestsReachTheCore();
   TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked();

@@ -703,6 +703,9 @@ the core sends `screen`). Version 1's messages stay, with these changes:
 | `not-responding`, `responding` | worker | none |
 | `frame` | worker | version 1's, and `draw-time`, the microseconds (0 to 10,000,000) from the start of its layout to its send |
 
+Now: toolkit-parts R74 (Worker interface, `cursor` `shape`): also `pointer`,
+which the worker asks for while the pointer is over an enabled `link`.
+
 ### Process interface
 
 `processes`, version 2. Version 1's messages stay as they were, except
@@ -744,6 +747,11 @@ Now: spreadsheet R13, R34 (Scene nodes): also `grid`: container less `clip`
 (always clipped); `rows`, `columns`; `enabled`; its selection; `bar`, a
 `field` node of its window or none; its open edit's `field` node or none; no
 children; a control, whose parent rules are a `field`'s.
+
+Now: toolkit-parts R70 (Scene nodes): a `box` also has `hidden`: a hidden box
+and everything in it has no box, draws nothing, takes no press and no focus,
+and a focused control in it loses focus (`field-focus` false); its nodes, and
+a field's text, caret and history, stay.
 
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
@@ -1311,3 +1319,4 @@ None.
 | 2026-12-14 | R54, Scene nodes, Tree rules, Accessibility roles, Limits, Theme additions | `Now: spreadsheet` lines: a `grid` node and role, with a `field`'s parent rules, one per window, its limits, and its seven colour roles | spreadsheet R13, R34, R35, R44 (build batch 1). |
 | 2026-12-14 | R34, Limits | `Now: spreadsheet R34` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34, R44 (build batch 2). |
 | 2026-12-15 | R23, R25, R26 | `Now: spreadsheet` lines: a grid's focus and first focus, the keys a grid and an open edit's fields take in place of traversal, `submitted` and `key` | spreadsheet R20, R21, R34, R44 (build batch 2). |
+| 2026-12-16 | Worker interface, Scene nodes | `Now: toolkit-parts` lines: the `cursor` shape `pointer` over an enabled link, and a `box`'s `hidden` | toolkit-parts R70, R74 (build batch 3). |

@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R11, R12, R13, R69, R38
+// Covers: toolkit-demo R11, R12, R13, R69, R38; toolkit-parts R70
 //
 // The layout of a tree: CSS flexbox for `row` and `column` (justify, align,
 // align-self, gap, padding, grow, shrink, min and max), R12's `none`
@@ -66,6 +66,7 @@ struct Look {
   int grow = 0;
   int shrink = 1;
   app::AlignSelf self = app::AlignSelf::kAuto;
+  bool hidden = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -124,6 +125,7 @@ class Fixture {
     box.justify = look.justify;
     box.align = look.align;
     box.gap = look.gap;
+    box.hidden = look.hidden;
     Add(box);
   }
 
@@ -305,6 +307,60 @@ void TestARowPlacesItsChildrenOneAfterAnotherWithTheGap() {
   Expect(Is(layout, 1, {0, 0, 30, 20}));
   Expect(Is(layout, 2, {35, 0, 40, 20}));
   Expect(Is(layout, 3, {80, 0, 50, 20}));
+}
+
+// Covers: toolkit-parts R70
+void TestAHiddenBoxAndItsContentTakeNoSpaceInARow() {
+  Fixture fixture;
+  Look row = Row();
+  row.gap = "5";
+  fixture.Box(0, 0, row);
+  fixture.Region(1, 0, Fixed(30, 20));
+  Look hidden = Fixed(40, 20);
+  hidden.hidden = true;
+  fixture.Box(2, 0, hidden);
+  fixture.Region(3, 2, Fixed(5, 5));
+  fixture.Region(4, 0, Fixed(50, 20));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 30, 20}));
+  Expect(!layout.Box(2).has_value());
+  Expect(!layout.Box(3).has_value());
+  Expect(Is(layout, 4, {35, 0, 50, 20}));
+}
+
+// Covers: toolkit-parts R70
+void TestAHiddenBoxIsNoPartOfItsParentsContentSize() {
+  Fixture fixture;
+  fixture.Box(0, 0, {});
+  const Look parent = {};
+  fixture.Box(1, 0, parent);
+  fixture.Region(2, 1, Fixed(30, 20));
+  Look hidden = Fixed(150, 90);
+  hidden.hidden = true;
+  fixture.Box(3, 1, hidden);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 30, 20}));
+  Expect(!layout.Box(3).has_value());
+}
+
+// Covers: toolkit-parts R70
+void TestAHiddenBoxShownAgainIsLaidOutAgain() {
+  Fixture fixture;
+  const Look column = Column();
+  fixture.Box(0, 0, column);
+  Look hidden = Fixed(40, 20);
+  hidden.hidden = true;
+  fixture.Box(1, 0, hidden);
+  fixture.Region(2, 0, Fixed(30, 10));
+  Expect(Is(fixture.Laid(), 2, {0, 0, 30, 10}));
+  app::SetBox shown;
+  shown.window = 1;
+  shown.node = 1;
+  shown.item = ItemOf(hidden);
+  fixture.Add(shown);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 1, {0, 0, 40, 20}));
+  Expect(Is(layout, 2, {0, 20, 30, 10}));
 }
 
 void TestAColumnPlacesItsChildrenOneBelowAnotherInsideItsPadding() {
@@ -852,6 +908,9 @@ int main() {
   TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding();
   TestARegionIsZeroByZeroAndASurfaceItsPixelsInUnits();
   TestARowPlacesItsChildrenOneAfterAnotherWithTheGap();
+  TestAHiddenBoxAndItsContentTakeNoSpaceInARow();
+  TestAHiddenBoxIsNoPartOfItsParentsContentSize();
+  TestAHiddenBoxShownAgainIsLaidOutAgain();
   TestAColumnPlacesItsChildrenOneBelowAnotherInsideItsPadding();
   TestAGapAndPaddingMayNameTheThemesTokens();
   TestJustifyPlacesTheChildrenAlongTheMainAxis();

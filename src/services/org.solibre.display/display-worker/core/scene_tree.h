@@ -101,6 +101,9 @@ struct Flex {
 struct BoxProps {
   Container container;
   Flex flex;
+  /// Whether the box and everything in it has no box, draws nothing and takes
+  /// no press and no focus (R70).
+  bool hidden = false;
   friend bool operator==(const BoxProps &, const BoxProps &) = default;
 };
 struct ButtonProps {
@@ -318,6 +321,10 @@ struct Window {
   int x = 0;
   int y = 0;
   int anchor = -1;
+  /// The title-bar buttons, 1 close, 2 minimize and 4 zoom (R10), and the
+  /// window this one is kept above, or 0 for none (R12).
+  std::uint8_t buttons = 1;
+  WindowId owner = 0;
 };
 
 /// A property that has a transition and changed: its value before the commit.
@@ -347,6 +354,13 @@ struct NodeChange {
   std::vector<protocol::app::Property> started;
   std::vector<protocol::app::Property> stopped;
 };
+
+/// Whether the node is a box set `hidden`: it and everything in it has no
+/// box, draws nothing and takes no press and no focus (R70).
+[[nodiscard]] bool IsHidden(const Node &node);
+
+/// Whether the node, or any node above it, is hidden.
+[[nodiscard]] bool IsHiddenIn(const Tree &tree, NodeId id);
 
 /// The container a node draws and pads, if its kind is one.
 [[nodiscard]] const Container *ContainerOf(const Node &node);
@@ -533,6 +547,15 @@ class SceneTrees {
 
   /// What each of the app's messages does to the pending trees.
   std::expected<void, std::string> Handle(
+      const protocol::app::CreateWindow &message);
+  /// What is wrong with a window's panel kind and owner, when something is
+  /// (R14).
+  [[nodiscard]] std::optional<std::string> SizeProblem(
+      const protocol::app::CreateWindow &message) const;
+  [[nodiscard]] std::optional<std::string> OptionsProblem(
+      const protocol::app::CreateWindow &message) const;
+  /// The window's owner, or 0 for none.
+  [[nodiscard]] static WindowId OwnerOf(
       const protocol::app::CreateWindow &message);
   /// What is wrong with a window of a desktop kind, when something is.
   [[nodiscard]] std::optional<std::string> DesktopWindowProblem(

@@ -57,6 +57,12 @@ constexpr std::uint8_t kSuperRightBit = 32;
 constexpr std::uint8_t kAltLeftBit = 64;
 constexpr std::uint8_t kAltRightBit = 128;
 
+// The held modifiers as the app's `key` and `region` carry them (R3, R4).
+constexpr std::uint8_t kSuperProtocolBit = 1;
+constexpr std::uint8_t kShiftProtocolBit = 2;
+constexpr std::uint8_t kAltProtocolBit = 4;
+constexpr std::uint8_t kControlProtocolBit = 8;
+
 // The modifier bit a keysym sets, or 0.
 std::uint8_t ModifierBit(std::uint32_t keysym) {
   switch (keysym) {
@@ -402,7 +408,7 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   effects.events.push_back({window_, id, RegionKind::kReleased, 0});
   if (Holds(node->visible, x, y)) {
     effects.events.push_back(
-        {window_, id, RegionKind::kClicked, CountClick(id)});
+        {window_, id, RegionKind::kClicked, CountClick(id), HeldModifiers()});
   }
   return effects;
 }
@@ -549,6 +555,15 @@ Effects Interaction::ReleaseAny(worker::Button button,
   return effects;
 }
 
+std::uint8_t Interaction::HeldModifiers() const {
+  std::uint8_t held = 0;
+  held |= Super() ? kSuperProtocolBit : 0;
+  held |= Shift() ? kShiftProtocolBit : 0;
+  held |= Alt() ? kAltProtocolBit : 0;
+  held |= Control() ? kControlProtocolBit : 0;
+  return held;
+}
+
 bool Interaction::Control() const {
   return (modifiers_ & (kControlLeftBit | kControlRightBit)) != 0;
 }
@@ -615,7 +630,12 @@ protocol::worker::CursorShape CursorOver(const ResolvedNode *node) {
   const bool text =
       node != nullptr && (node->kind == NodeKind::kField ||
                           (node->kind == NodeKind::kTextArea && node->enabled));
-  return text ? worker::CursorShape::kText : worker::CursorShape::kArrow;
+  if (text) {
+    return worker::CursorShape::kText;
+  }
+  return node != nullptr && node->link && node->enabled
+             ? worker::CursorShape::kPointer
+             : worker::CursorShape::kArrow;
 }
 
 bool Interaction::Shift() const {
@@ -850,7 +870,8 @@ Effects Interaction::ReleaseKey(const KeyInput &key,
     effects.events.push_back({window_, node, RegionKind::kReleased, 0});
     // A key has no input time: it is one click, and the next starts again.
     last_click_.reset();
-    effects.events.push_back({window_, node, RegionKind::kClicked, 1});
+    effects.events.push_back(
+        {window_, node, RegionKind::kClicked, 1, HeldModifiers()});
   }
   return effects;
 }

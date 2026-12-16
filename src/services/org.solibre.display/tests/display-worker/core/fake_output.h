@@ -320,7 +320,7 @@ class FakeWorkerOutput final : public WorkerOutput {
                   ? " min " + std::to_string(window->min_width) + "x" +
                         std::to_string(window->min_height) + " resizable"
                   : "") +
-             KindAndPlace(*window);
+             KindAndPlace(*window) + Options(*window);
     }
     if (const auto *resized = std::get_if<worker::Resized>(&message)) {
       return detail::Resized(*resized);
@@ -345,8 +345,13 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "responding";
     }
     if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
-      return "cursor " + std::to_string(cursor->window) +
-             (cursor->shape == worker::CursorShape::kText ? " text" : " arrow");
+      std::string shape = " arrow";
+      if (cursor->shape == worker::CursorShape::kText) {
+        shape = " text";
+      } else if (cursor->shape == worker::CursorShape::kPointer) {
+        shape = " pointer";
+      }
+      return "cursor " + std::to_string(cursor->window) + shape;
     }
     if (std::holds_alternative<worker::MenusBegin>(message)) {
       return "menus-begin";
@@ -390,6 +395,9 @@ class FakeWorkerOutput final : public WorkerOutput {
              (variant->variant == worker::ThemeVariant::kDark ? "dark"
                                                               : "light");
     }
+    if (const auto *about = std::get_if<worker::OpenAbout>(&message)) {
+      return "open-about " + std::to_string(about->app);
+    }
     if (const auto *titled = std::get_if<worker::WindowTitle>(&message)) {
       return "window-title " + std::to_string(titled->window) + " \"" +
              titled->title + "\"";
@@ -407,13 +415,27 @@ class FakeWorkerOutput final : public WorkerOutput {
   // ` bar at 0,0` for a window of the desktop's kinds, and nothing for a
   // normal one.
   static std::string KindAndPlace(const protocol::worker::Window &window) {
-    static const std::array<const char *, 4> kKinds = {"normal", "bar", "dock",
-                                                       "menu"};
+    static const std::array<const char *, 6> kKinds = {
+        "normal", "bar", "dock", "menu", "panel", "pop-up"};
     if (window.kind == protocol::worker::WindowKind::kNormal) {
       return "";
     }
     return std::string(" ") + kKinds.at(static_cast<std::size_t>(window.kind)) +
            " at " + std::to_string(window.x) + "," + std::to_string(window.y);
+  }
+
+  // ` buttons 3` when a window's title-bar buttons are not the close button
+  // alone, and ` owner 1` when it has an owner.
+  static std::string Options(const protocol::worker::Window &window) {
+    return (window.buttons == 1
+                ? ""
+                : " buttons " + std::to_string(window.buttons)) +
+           (window.owner == 0 ? "" : " owner " + std::to_string(window.owner));
+  }
+
+  // ` mods 2` for the held modifiers, and nothing for none.
+  static std::string Modifiers(std::uint8_t held) {
+    return held == 0 ? "" : " mods " + std::to_string(held);
   }
 
   // A text area's answers and the environment, when the message is one.
@@ -454,7 +476,10 @@ class FakeWorkerOutput final : public WorkerOutput {
              (environment->desktop ? " desktop" : "") +
              (environment->bundle.empty() ? "" : " " + environment->bundle) +
              (environment->opening ? " opening" : "") +
-             (environment->theme ? " theme" : "");
+             (environment->theme ? " theme" : "") +
+             (environment->about.name.empty()
+                  ? ""
+                  : " about " + environment->about.name);
     }
     return std::nullopt;
   }
@@ -491,11 +516,13 @@ class FakeWorkerOutput final : public WorkerOutput {
       static const std::array<const char *, 3> kKinds = {"pressed", "released",
                                                          "clicked"};
       return "region " + std::to_string(region->region) + " " +
-             kKinds.at(static_cast<std::size_t>(region->kind));
+             kKinds.at(static_cast<std::size_t>(region->kind)) +
+             Modifiers(region->modifiers);
     }
     if (const auto *key = std::get_if<app::Key>(&message)) {
       return "key " + std::to_string(key->window) + " " + key->text +
-             (key->pressed ? " down" : " up") + (key->repeat ? " repeat" : "");
+             (key->pressed ? " down" : " up") + (key->repeat ? " repeat" : "") +
+             Modifiers(key->modifiers);
     }
     if (const auto *focus = std::get_if<app::Focus>(&message)) {
       return std::string("focus ") + (focus->focused ? "in" : "out");
@@ -575,6 +602,31 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (std::holds_alternative<app::Dismiss>(message)) {
       return "dismiss";
+    }
+    return DescribeKept(message);
+  }
+
+  // The messages the toolkit-parts add: About, a joined field's undo and its
+  // steps, and a pop-up's answer; and `close`.
+  static std::string DescribeKept(const protocol::app::FromWorker &message) {
+    namespace app = protocol::app;
+    if (std::holds_alternative<app::About>(message)) {
+      return "about";
+    }
+    if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
+      return "undo-asked " + std::to_string(asked->window) +
+             (asked->redo ? " redo" : " undo");
+    }
+    if (const auto *step = std::get_if<app::TextStep>(&message)) {
+      static const std::array<const char *, 6> kChanges = {
+          "added", "merged", "undone", "redone", "stale", "cleared"};
+      return "text-step " + std::to_string(step->window) + " " +
+             std::to_string(step->node) + " " + std::to_string(step->serial) +
+             " " + kChanges.at(static_cast<std::size_t>(step->change));
+    }
+    if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
+      return "pop-up-answer " + std::to_string(answer->pop_up) + " " +
+             std::to_string(answer->item);
     }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }
