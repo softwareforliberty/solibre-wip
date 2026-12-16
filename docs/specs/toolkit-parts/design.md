@@ -303,7 +303,8 @@ finding:
   - `undo_history`: each `UndoStep` gains a `serial` (per field, from 1);
     `Record` reports `added` or `merged`; `UndoIf(serial)` and
     `RedoIf(serial)` act only on a top step of that serial; `Clear`
-    reports `cleared`.
+    reports `cleared`; a step its bound evicts reports `stale` with its
+    serial.
   - `field_editor`, `area_editor`: `joins-undo`; a joined field clears its
     history when it loses focus; `undo-text` and `text-break` applied in
     order with the field's other calls; each report a `TextStepEvent`.
@@ -775,3 +776,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Scene rules | A pop-up or desktop `menu` window takes no node messages from its app | architecture-reviewer 9 (spike-1) |
 | 2026-12-16 | Scene worker core | The worker closes an app's pop-up on its own only on Escape and a pick, answering none only on the core's `close` notice and a second pop-up | approve-2: architecture-reviewer 3 |
 | 2026-12-16 | Scene worker core, Display core | The worker gives a pop-up's `window` `x`, `y` from its owner's content, which it can't see on the screen; `display_model` adds the owner's content origin before `PlacePopUp` keeps it on the screen. A `pop-up-answer` is kept for a busy app as `picked` is (build batch 3) | build batch 3: the worker has no screen place for a window |
+| 2026-12-16 | Scene worker core | `UndoHistory::Record` returns `{added \| merged, serial}`; a step its bound evicts is `stale` | spike |

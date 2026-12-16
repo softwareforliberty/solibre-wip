@@ -1,8 +1,9 @@
-// Covers: text-editor R8, R44
+// Covers: text-editor R8, R44; toolkit-parts R47, R51
 //
 // The undo steps: 100 at most, dropping the oldest; typing merged unless
 // another key, a press or a pause of a second comes between; a new edit
-// dropping every redo; `Clear`.
+// dropping every redo; `Clear`; each step's serial, which `Record` reports
+// and `UndoIf` and `RedoIf` take.
 #include "core/undo_history.h"
 
 #include <cstddef>
@@ -16,6 +17,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::display::StepChange;
 using solibre::display::UndoHistory;
 using solibre::display::UndoStep;
 using solibre::testing::Expect;
@@ -176,6 +178,62 @@ void TestClearForgetsEveryStepAndStopsMerging() {
 }
 
 }  // namespace
+// Covers: toolkit-parts R51: `Record` gives the step's serial, from 1, and
+// whether it made a step or joined the top one, which keeps its serial.
+void TestRecordGivesTheSerialAndWhetherTheStepWasAddedOrMerged() {
+  History history;
+  const auto first = history.Record(Typed(0, 'a'), true, 0);
+  Expect(first.change == StepChange::kAdded && first.serial == 1);
+  const auto joined = history.Record(Typed(1, 'b'), true, 10 * kMs);
+  Expect(joined.change == StepChange::kMerged && joined.serial == 1);
+  const auto second = history.Record({0, "", "x", 0, 0, 1, 1}, false, 20 * kMs);
+  Expect(second.change == StepChange::kAdded && second.serial == 2);
+}
+
+// Covers: toolkit-parts R51: serials go on counting past undone steps.
+void TestSerialsAreNeverReused() {
+  History history;
+  history.Record(Typed(0, 'a'), false, 0);
+  Undone(history);
+  const auto next = history.Record(Typed(0, 'b'), false, 0);
+  Expect(next.serial == 2);
+}
+
+// Covers: toolkit-parts R48, R51: `UndoIf` and `RedoIf` act only on a top
+// step of that serial.
+void TestUndoIfAndRedoIfNeedTheTopStepsSerial() {
+  History history;
+  history.Record(Typed(0, 'a'), false, 0);
+  history.Record(Typed(1, 'b'), false, 0);
+  Expect(!history.UndoIf(1).has_value());
+  Expect(history.UndoCount() == 2);
+  Expect(history.UndoIf(2).has_value());
+  Expect(!history.RedoIf(1).has_value());
+  Expect(history.RedoIf(2).has_value());
+  Expect(history.UndoCount() == 2 && history.RedoCount() == 0);
+  Expect(!history.UndoIf(9).has_value());
+}
+
+// Covers: toolkit-parts R51: a step evicted past 100 is gone, so its serial
+// finds none.
+void TestAnEvictedStepsSerialFindsNone() {
+  History history;
+  for (std::size_t i = 0; i < 101; ++i) {
+    history.Record(Typed(i, 'a'), false, 0);
+  }
+  Expect(history.UndoCount() == 100);
+  Expect(!history.UndoIf(1).has_value());
+}
+
+// Covers: toolkit-parts R51: `Clear` reports whether it forgot a step.
+void TestClearReportsWhetherItForgotAStep() {
+  History history;
+  Expect(!history.Clear());
+  history.Record(Typed(0, 'a'), false, 0);
+  Expect(history.Clear());
+  Expect(!history.Clear());
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
@@ -193,5 +251,10 @@ int main() {
   TestTypingAfterAnUndoStartsANewStep();
   TestANewEditDropsEveryRedo();
   TestClearForgetsEveryStepAndStopsMerging();
+  TestRecordGivesTheSerialAndWhetherTheStepWasAddedOrMerged();
+  TestSerialsAreNeverReused();
+  TestUndoIfAndRedoIfNeedTheTopStepsSerial();
+  TestAnEvictedStepsSerialFindsNone();
+  TestClearReportsWhetherItForgotAStep();
   return check_status();
 }

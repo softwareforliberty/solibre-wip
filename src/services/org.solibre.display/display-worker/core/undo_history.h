@@ -45,6 +45,43 @@ struct UndoStep {
   std::size_t anchor_before = 0;
   std::size_t caret_after = 0;
   std::size_t anchor_after = 0;
+  /// Which step this is in its field, from 1: the history sets it, and the
+  /// toolkit names a step by it (toolkit-parts R51).
+  std::uint32_t serial = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What recording an edit did (toolkit-parts R51): made a step, or joined
+/// the top one, which keeps its serial.
+enum class StepChange : std::uint8_t { kAdded, kMerged };
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that the owner reads.
+struct Recorded {
+  StepChange change = StepChange::kAdded;
+  std::uint32_t serial = 0;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// What a joined field reports of its history, in order (toolkit-parts R51):
+/// a step `added` or `merged` into the top one, `undone` or `redone` as the
+/// toolkit asked, `stale` when the step asked for was not the top one, and
+/// `cleared` when the history was forgotten.
+enum class TextStepKind : std::uint8_t {
+  kAdded,
+  kMerged,
+  kUndone,
+  kRedone,
+  kStale,
+  kCleared
+};
+
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain pair that the owner reads.
+struct TextStepEvent {
+  TextStepKind kind = TextStepKind::kAdded;
+  std::uint32_t serial = 0;
+  auto operator<=>(const TextStepEvent &) const = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -57,19 +94,21 @@ class UndoHistory {
   /// Records an edit made at `now` (microseconds), dropping every redo. A
   /// `typed` insertion (no text removed) that comes right after the last
   /// typed one, at its caret, within a second and with no `Break` between,
-  /// joins its step.
-  void Record(UndoStep<Text> step, bool typed, std::int64_t now) {
+  /// joins its step. Gives the step's serial and whether it joined.
+  Recorded Record(UndoStep<Text> step, bool typed, std::int64_t now) {
     redo_.clear();
     if (typed && Merge(step, now)) {
       last_time_ = now;
-      return;
+      return {StepChange::kMerged, undo_.back().serial};
     }
+    step.serial = ++last_serial_;
     undo_.push_back(std::move(step));
     while (undo_.size() > scene::kMaxUndoSteps) {
       undo_.pop_front();
     }
     mergeable_ = typed;
     last_time_ = now;
+    return {StepChange::kAdded, last_serial_};
   }
 
   /// Another key, a press or a caret move comes between: the next typing
@@ -88,6 +127,24 @@ class UndoHistory {
     return redo_.back();
   }
 
+  /// As `Undo`, but only when the step to undo has `serial`: the toolkit asks
+  /// for the step it holds, and a step that is gone or no longer the top is
+  /// not undone (toolkit-parts R48).
+  [[nodiscard]] std::optional<UndoStep<Text>> UndoIf(std::uint32_t serial) {
+    if (undo_.empty() || undo_.back().serial != serial) {
+      return std::nullopt;
+    }
+    return Undo();
+  }
+
+  /// As `Redo`, for the step to redo having `serial`.
+  [[nodiscard]] std::optional<UndoStep<Text>> RedoIf(std::uint32_t serial) {
+    if (redo_.empty() || redo_.back().serial != serial) {
+      return std::nullopt;
+    }
+    return Redo();
+  }
+
   /// The step to redo, which the caller applies again.
   [[nodiscard]] std::optional<UndoStep<Text>> Redo() {
     mergeable_ = false;
@@ -99,11 +156,14 @@ class UndoHistory {
     return undo_.back();
   }
 
-  /// Forgets every step, as a text set by the app does.
-  void Clear() {
+  /// Forgets every step, as a text set by the app does. True when it forgot a
+  /// step.
+  bool Clear() {
+    const bool held = !undo_.empty() || !redo_.empty();
     undo_.clear();
     redo_.clear();
     mergeable_ = false;
+    return held;
   }
 
   [[nodiscard]] std::size_t UndoCount() const { return undo_.size(); }
@@ -135,6 +195,7 @@ class UndoHistory {
   std::deque<UndoStep<Text>> redo_;
   bool mergeable_ = false;
   std::int64_t last_time_ = 0;
+  std::uint32_t last_serial_ = 0;
 };
 
 }  // namespace solibre::display
