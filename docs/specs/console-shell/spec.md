@@ -128,7 +128,11 @@ session. The developer uses the result through `make run` and
   and passes only when no file, folder or symlink was added, removed or
   changed in content, type or mode, apart from the stamp and the record.
   Otherwise it prints the lines in [Pristine check](#pristine-check) and
-  fails. It needs no network.
+  fails. It needs no network. Since 2026-12-16 a tree that passed is not
+  hashed again while every entry's path, mode, size, inode, mtime and ctime
+  stay as they were (`check --passes`, the work folder's
+  `vendor-pristine/`): any write, chmod, rename or new entry changes a
+  ctime, which only the kernel sets (W25).
 - **R8:** No build step writes under any `vendor/*/*/src`, as old R5
   says: `make build` succeeds with every vendor volume read-only during
   compilation. toybox, which builds in its source folder, is built from a

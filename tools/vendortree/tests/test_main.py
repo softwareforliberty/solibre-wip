@@ -7,24 +7,9 @@ from pathlib import Path
 import pytest
 
 from tools.vendortree.__main__ import RECORD, STAMP, main
+from tools.vendortree.tests.helpers import make_tree, recorded_tree
 
 REMEDY = "not pristine; run 'make distclean' then 'make vendor'"
-
-
-def make_tree(root: Path) -> Path:
-    src = root / "src"
-    (src / "sub").mkdir(parents=True)
-    (src / "a.c").write_text("int a;\n", encoding="utf-8")
-    (src / "sub" / "b.h").write_text("#pragma once\n", encoding="utf-8")
-    os.symlink("a.c", src / "link")
-    (src / STAMP).write_text("1\n", encoding="utf-8")
-    return src
-
-
-def recorded_tree(root: Path) -> Path:
-    src = make_tree(root)
-    assert main(["record", str(src)]) == 0
-    return src
 
 
 def test_a_recorded_tree_checks_clean(tmp_path: Path) -> None:

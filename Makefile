@@ -905,8 +905,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # no test takes, so they would fail the branch floor.
     CXX_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
     CXX_BUILD_FLAGS ?= $(CXX_SANITIZE)
+    # Line tables only: the sanitizers' reports still name each frame's
+    # function, file and line, and a render test's program is about a third
+    # smaller than with full debug info, most of which was its strings (W38).
+    CXX_TEST_DEBUG ?= -gline-tables-only
     TEST_CXXFLAGS ?= --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg \
-        $(CXX_LANGUAGE) $(CXX_WARNINGS) -g $(CXX_BUILD_FLAGS)
+        $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_BUILD_FLAGS)
     # The native libc++ is named by -L and -l as well, which the config file
     # alone doesn't do, so the program's key holds its bytes (R10).
     TEST_CXX_LINK ?= -stdlib=libc++ -L$(LIBCXX_NATIVE_PREFIX)/lib -lc++
