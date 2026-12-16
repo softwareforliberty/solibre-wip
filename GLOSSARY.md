@@ -104,10 +104,11 @@ _Avoid:_ toggle, checkbox
 
 **Dialog:**
 A short exchange with the user in a small window an app's window, or the
-app, owns: a text and a row of answer buttons, the last the default, which
-Return presses, Escape answering with the cancel button when there is one.
-Either a prompt dialog or a message dialog; the toolkit's `Dialog`. An app's
-alerts, such as Text Editor's Save changes, are dialogs.
+app, owns, kept above an owning window: a text and a row of answer
+buttons, each with a role: Enter presses the default one, Escape the
+cancel one, and a destructive one is drawn as dangerous. Either a prompt
+dialog or a message dialog; the toolkit's `Dialog`. An app's alerts, such
+as Text Editor's Save changes, are dialogs.
 _Avoid:_ popup, modal, sheet (a Sheet is a Spreadsheet document's cells)
 
 **Prompt dialog:**
@@ -117,6 +118,103 @@ Don't Save / Cancel; the toolkit's `PromptDialog`.
 **Message dialog:**
 A dialog that tells something, with one button to dismiss it, such as an
 open's failure; the toolkit's `MessageDialog`.
+
+**Title-bar buttons:**
+The buttons an app asks for in a window's title bar: close, minimize and
+zoom, the last two drawn once the OS supports them; with whether it
+resizes, a window's options.
+_Avoid:_ window controls, traffic lights, decorations (the whole frame)
+
+**Panel window:**
+A window floating above every normal window while its app is the focused
+app and not shown while it isn't, for inspectors and palettes, closing
+with its owner; the toolkit's `PanelWindow`. Always "panel window", never
+"panel" alone.
+_Avoid:_ panel, palette, floating window, utility window
+
+**About window:**
+An app's own window telling its name, icon, id and whichever of its
+version, developer, summary, copyright, links, license and credits its
+manifest or the app gives, which the app menu's About opens
+and which closes when the app quits; About Solibre is the desktop's.
+_Avoid:_ about box, about dialog, credits
+
+**Pop-up menu:**
+A menu an app opens at a widget or a point, such as for a context menu,
+answering with the item picked or none; the desktop's menus are pop-up
+menus too.
+_Avoid:_ popup, context menu (one use of it), dropdown
+
+**Separator:**
+A thin line between parts of a window or a menu, horizontal or vertical;
+the toolkit's `Separator`, and how a menu's separator item is drawn.
+_Avoid:_ divider, rule
+
+**Toolbar:**
+A row of buttons and controls along a window's top; the toolkit's
+`Toolbar`.
+_Avoid:_ tool bar, action bar
+
+**Status bar:**
+A strip along a window's bottom edge telling the window's state, whose
+text a message can replace for a while; the toolkit's `StatusBar`.
+_Avoid:_ status line, footer
+
+**Breadcrumb bar:**
+A row of buttons, one per level of a path with separators between,
+leaving out the middle ones when there are many; the toolkit's
+`BreadcrumbBar`. Files' path bar is one.
+_Avoid:_ path control, crumbs
+
+**Search field:**
+A text field for searching or filtering, with a clear button, which
+Escape empties; the toolkit's `SearchField`. Files' filter field is one.
+_Avoid:_ search box
+
+**Tab view:**
+A strip of titled tabs over the content of the one selected, a click on a
+tab showing its content instead; the toolkit's `TabView`.
+_Avoid:_ tab widget, tab control, notebook, tab (alone, for the whole)
+
+**App icon:**
+An image of an app's icon from its bundle, or the generic app icon when it
+has none or it can't be read; the toolkit's `AppIcon`.
+_Avoid:_ app image, bundle icon
+
+**Icon tile:**
+A square button holding an app icon, its fill showing a state the app
+gives; the toolkit's `IconTile`. Each dock tile is one.
+_Avoid:_ dock icon
+
+**Link:**
+A button drawn as underlined text in the link color, under a
+pointing-hand cursor, which may carry a URL and can show whether it was
+visited; it opens nothing unless the app handles it. The toolkit's `Link`.
+_Avoid:_ hyperlink, link label, link button
+
+**Undo stack:**
+The undo steps of a document, a window or an app, which Undo and Redo walk,
+with a clean mark at the last save; the toolkit's `UndoStack`. The Edit
+menu acts on the stack of the window that last had keyboard focus.
+_Avoid:_ undo manager, history, undo buffer
+
+**Undo step:**
+One change an undo stack can undo and redo as a whole, titled by its
+name in the Edit menu, such as `Undo Rename`; a field's or text
+area's typing is one too.
+_Avoid:_ command, action (an item is a menu's)
+
+**Typing step:**
+An undo step, named `Typing`, standing in an undo stack for one undo step
+of a field's or text area's history, which the scene worker keeps and
+undoes when the stack asks; a text field's drop from the stack when it
+loses keyboard focus.
+_Avoid:_ text undo
+
+**Memory port:**
+What code allocates through when it must hear that memory ran out rather
+than abort, with the small containers over it that report the same.
+_Avoid:_ allocator (for the port), arena
 
 **System Settings:**
 The app `org.solibre.system-settings`, the one place the system's own
@@ -160,7 +258,7 @@ built-in app whose manifest claims it with `rights="theme"`.
 
 **Desktop:**
 `org.solibre.desktop`, the privileged client that draws the menu bar, the
-dock, open menus and About windows.
+dock, open menus and About Solibre.
 _Avoid:_ shell, panel, launcher
 
 **Desktop window:**
@@ -192,7 +290,8 @@ The leftmost menu, titled `Solibre`, which belongs to no app.
 
 **App menu:**
 The menu titled with the focused app's name, holding About, Settings and
-Quit, which the desktop provides for every app.
+Quit, which the desktop provides for every app; About opens the app's own
+About window.
 
 **Further menus:**
 The menus an app declares itself, shown after its app menu.

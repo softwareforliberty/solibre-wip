@@ -1,0 +1,832 @@
+# Spec: toolkit-parts
+
+## Summary
+
+The toolkit gains the parts Files and every later app need, and the apps
+that carry their own copies move onto them: modifier keys on keys and
+clicks; built-in list keys and type-ahead; window options, panel windows and
+dialogs that stay above their owner; watching a descriptor; a breadcrumb
+bar, status bar, toolbar, search field and tab view; a pop-up menu, a separator, an
+app icon, an icon tile and a link, with a pointing-hand cursor; the app's
+own About window; shared helpers; a
+rule that a value that may be absent is an optional, with dialogs that
+answer with the app's own values; an undo stack that text editing joins;
+memory that reports running out; and an owned descriptor. Files, the
+desktop, Text Editor (now on the document layer), Spreadsheet and the demo
+move onto them. Users see Empty Trash as a prompt dialog, a clear button in
+Files' filter, dialogs that no longer fall behind their window, each app's
+About window belonging to the app, Edit > Undo and Redo in Text Editor, and
+the demo showing every new part. App authors are the toolkit's users.
+
+## Scope
+
+**In scope:**
+
+- The toolkit (`src/libraries/org.solibre.toolkit/`), the display's core and
+  worker as the window kinds, modifiers, pop-up menus, About and undo need,
+  and the `app` and `worker` interfaces.
+- Files, the desktop, Text Editor, Spreadsheet, System Settings and the demo,
+  as each section says; `service-kit` and `udev` for R59.
+- gui.md, `GLOSSARY.md`, the earlier specs this task changes (R2), the
+  decision records of R67, each bundle's `docs/`, the tests, the reference
+  cases and the smoke test.
+
+**Out of scope:**
+
+- Steps 2 to 4 of the shared-file-parts plan: config `Binding<T>`,
+  `Fd`/`Dispatch`, deleting Files' `ConfigDriver`; the file-operations and
+  file-chooser libraries; ready-made Save and Open windows; a toolbar or
+  status bar in Text Editor or Spreadsheet; a format-neutral document layer.
+- Hand-written `EINTR` retries (a gate-work task).
+- Minimize and zoom behavior; a panel window in any app but the demo; a
+  context menu in any app; moving Files' `browse/` sources; keyboard
+  navigation of menus (gui.md's Deferred).
+- The About window's separate credit sections (designers, artists,
+  translators), release notes, debug info, legal sections and other apps.
+- A URL opener: a link opens nothing unless the app handles it (R72); links inside a
+  label's text (rich-text spans), until a widget needs them.
+- Text Editor's and Spreadsheet's Save and Open windows beyond R5, R9, R23,
+  R41 and R61.
+- Renaming the toolkit's existing `Colour` calls; new calls say `color`.
+- Image Editor.
+
+## Definitions
+
+Glossary terms are as `GLOSSARY.md` says, with this task's additions: Panel
+window, Title-bar buttons, Breadcrumb bar, Status bar, Toolbar, Search
+field, Tab view, Pop-up menu, Separator, App icon, Icon tile, Link, About window, Undo
+stack, Undo step, Typing step, Memory port.
+
+- **Unchanged look:** a window's native reference cases and smoke
+  references match those of the base commit, e7cde6f9, within the
+  comparers' existing tolerances, without being retaken.
+- **Owner:** what a dialog or panel window belongs to: a normal window of
+  the same app, or the app itself.
+- **Answer:** what a prompt dialog, a pop-up menu or a file chooser gives
+  the app once, when it closes: the app's value for what the user chose,
+  or **none** (an empty `std::optional`).
+- **Nothing chosen:** Escape, the close button, Super+W, a button of the
+  cancel role, the owner closing, or for a pop-up menu a press outside it
+  or keyboard focus moving: each answers none.
+- **Held modifiers:** of Super, Shift, Alt and Ctrl, those the window's
+  worker has seen pressed and not released since the window last gained
+  keyboard focus, either key of a pair counting; AltGr isn't Alt.
+- **Active stack:** of an app, the undo stack of its window that last had
+  keyboard focus among those with one, else the app's own stack, else
+  none, as `QUndoGroup` forwards to one active stack (source:
+  research/undo-managers.md).
+- **Now line:** a line `Now: toolkit-parts R<n>: <the change>` under an
+  earlier spec's requirement or section, with a change log row there.
+
+## Requirements
+
+### Before the work
+
+- **R1:** The task's first commit after its spec and design changes only
+  gui.md and the tests that quote its lines: Task sequence gains row 11
+  `toolkit-parts` (large: the toolkit's window kinds, stock widgets, pop-up
+  menu, About window, undo stack and shared helpers, with Files, the
+  desktop, Text Editor and Spreadsheet onto them) and `terminal` becomes row
+  12; the Layers table's toolkit row names the window kinds, the stock
+  widgets, the pop-up menu, the About window and the undo stack, and cites
+  ADR 0021 where it says ADR 0020; Service-side behaviors' text-editing
+  bullet says undo still runs in the worker, but in a field or text area
+  that joins an undo stack the app's stack orders it and it waits for the
+  app (R51, R52), while a field kept out undoes without the app as before;
+  Desktop says the app menu's About opens the app's own About window;
+  Deferred's text-editing line says Text Editor's Edit menu holds Undo and
+  Redo, the clipboard items staying deferred.
+- **R2:** Each earlier spec requirement or section this task changes gains a
+  Now line: files-app R10, R14, R16, R17, R26, R28, R30, R41, Empty Trash
+  window, Properties window and Window; desktop R24, R25, R28, R33, R35,
+  R37, R39, R45, R73, Manifest, App interface, Menu bar, Menus, Dock, About
+  windows, Toolkit API, Limits, Edition layout, Reference cases and Smoke
+  test; scene-workers R39 and Window record;
+  text-editor R8, R11, R12, R19 to R28, R44, File menu, Alerts, Save and
+  Open windows, Toolkit API and Limits; spreadsheet R23, R27, R49, R51 to
+  R53, Menus, Toolkit API and Assumptions (no toolkit undo stack);
+  toolkit-demo R49, R50, R58, Worker interface (`cursor` `shape`),
+  Accessibility roles, Cursors, Demo window, Reference cases and Smoke
+  test; display-core R16 and The scene (cursor shapes); and each other the
+  design finds.
+
+### Modifier keys
+
+- **R3:** `Key` gains `modifiers`, the held modifiers as the press or
+  release is sent, and the `app` interface's `key` carries them.
+- **R4:** A click carries its count (desktop R73) and the held modifiers as
+  the click is made: `Button::OnClicked(handler(Click))`, `Click` holding
+  `count` and `modifiers`, replaces the count form; the plain form stays,
+  and the handler given last, of either form, runs.
+- **R5:** Files acts on R41's keys from `Key::modifiers`, and Text Editor's
+  Open window from the same; `ModifierKeys` and every copy of modifier
+  tracking in an app go. files-app R16 and R41 behave as before.
+
+### List keys and type-ahead
+
+- **R6:** `List` gains a selected row, or none: the app sets it
+  (`SetSelected`) and reads it (`Selected`), and `OnSelected(handler(row))`
+  is called for each selection the list's keys (R7, R8) make. The app draws
+  the selection, as today. `SetSelected` of a row the list doesn't have
+  gives `kOutOfRange`, the selection staying.
+- **R7:** While its keys are on (`SetKeysEnabled(true)`; off by default), a
+  list acts on each press its window gives the app (`Window::OnKey`'s keys)
+  with no Super, Alt or Ctrl held: Home and End select the first and last
+  row; Page Up and Page Down move the selection by the rows wholly shown in
+  the list's box at its last layout, at least 1, stopping at the ends, Page
+  Down with none selected taking the first row and Page Up the last. Each
+  such selection scrolls to its row as `ScrollTo` does. With no rows the
+  keys do nothing. A press the list takes reaches no `OnKey` handler. At
+  most one list of a window has its keys on: turning on a second's gives
+  `kOutOfRange`.
+- **R8:** `List::SetTypeAhead(text_of_row)` turns type-ahead on: while the
+  list's keys are on, a press with non-empty text that isn't a control
+  character's and no Super, Alt or Ctrl held adds its text to the list's
+  search, which starts empty again 1 second after the last such press, and
+  selects the first row, in row order, whose text starts with the search,
+  ASCII letters compared without case; with none, the selection stays.
+- **R9:** Files' list and Text Editor's Open window use R6 to R8, Files'
+  `browse/core/list_keys` and Text Editor's `kContentHeight` going;
+  files-app R16, R17 and R31 behave as before, Page Up and Page Down now
+  paging by the rows the list shows.
+
+### Window kinds
+
+- **R10:** `Application::CreateWindow` takes window options: the title-bar
+  buttons (any of close, minimize and zoom; close alone by default) and
+  whether the window resizes (it does by default). A window without the close button draws none,
+  and Super+W does nothing to it. Minimize and zoom are taken and draw
+  nothing until the OS supports them.
+- **R11:** A **panel window** (`PanelWindow`, made with its owner and the
+  options of R10) is shown above every normal window, its app's and
+  others', while its app is the focused app, and isn't shown while it
+  isn't, coming back at the same place and size when it is again. It takes
+  keyboard focus as any window does; Escape while it has keyboard focus,
+  and its close button, close it; it closes when its owner closes.
+- **R12:** A dialog owned by a window is kept directly above that window:
+  each raise of the owner, a press on it included, raises its dialogs with
+  it, the newest topmost, and raising a dialog raises its owner just below
+  it. The owner still takes presses, keys and focus as before. A dialog
+  owned by the app stacks as an ordinary window.
+- **R13:** Windows stack, bottom to top: normal windows, each with its
+  dialogs (R12); the focused app's panel windows, the newest topmost; the
+  desktop's `bar` and `dock`; then menus, the desktop's and pop-up menus
+  (R25). Desktop R35 holds within this.
+- **R71:** The core's window record (scene-workers' Window record) lists a
+  dialog as any window, directly above its owner; a panel window while it
+  is shown, and not while it is hidden; and no line for an open pop-up
+  menu, `focused` being `0` on every line while one is open, as while a
+  `menu` window is shown.
+- **R14:** The `app` interface becomes version 8 and `worker` version 7,
+  each keeping version 7's and 6's messages with [App
+  interface](#app-interface)'s changes. An owner or anchor that isn't the
+  sender's own normal window or one of its nodes, and a panel window or
+  pop-up menu message from the desktop's connection, is a protocol error
+  as the worker's other window rules are; the toolkit gives `kOutOfRange`
+  for each before sending. An open pop-up menu message while the app's
+  pop-up menu is open closes that one first, answering none (R25).
+
+### Files onto the dialogs and window kinds
+
+- **R15:** Empty Trash… shows a prompt dialog owned by the target window,
+  titled `Files`, with files-app's text and the buttons `Cancel` (cancel
+  role) and `Empty Trash` (destructive role), in the dialogs' look; Enter
+  does nothing. `Empty Trash` empties the Trash as files-app R10 says, as
+  it is when pressed; nothing chosen does nothing. Files' other windows
+  keep working while it is shown, and Empty Trash… then raises it.
+  Files' `SmallWindow` goes.
+- **R16:** Properties is an ordinary window with the close button only, not
+  resizable, stacking as any window; it is otherwise as files-app R28 and
+  its Properties window say, with an unchanged look.
+
+### Watching a descriptor
+
+- **R17:** `Application::Watch(descriptor, on_readable)` calls `on_readable`
+  on the thread of `Run`, once in each event-loop turn in which the
+  descriptor (an owned descriptor, R59) is readable, at end of file, hung
+  up or in error, until the watch it gives is destroyed, which may be done
+  inside the handler. It adds no timer: an idle app wakes only when a
+  watched descriptor becomes ready. A descriptor that isn't open or is
+  already watched gives `kOutOfRange`, a 65th watch `kLimit`, and before `Connect`
+  `kNotConnected`; nothing is watched then.
+
+### Body label
+
+- **R18:** `Label::Body(text, color)` gives a label of `text` in `font.body`
+  and the color role or token `color`; Files' `BodyLabel` goes.
+
+### Stock widgets
+
+Each is generic, naming nothing of files, and draws as [Stock
+widgets](#stock-widgets) says.
+
+- **R19:** `BreadcrumbBar` shows a row of segments, each a button of its
+  text, with `›` between them; with more segments than its most shown (4
+  by default), the first, a `…` label, then the last most-shown-less-one,
+  eliding by count as files-app R14 does, never by width.
+  A click on any segment but the last calls `OnSegment(handler(index))`
+  with its index among all segments. With no segments it shows nothing.
+  `SetMostShown` outside 2 to 64, and `SetSegments` with a text outside 1
+  to 255 bytes of display text, give `kOutOfRange`, changing nothing.
+- **R20:** `StatusBar` shows its text along the window's bottom edge;
+  `ShowMessage(text)` shows `text` in its place until `ClearMessage()`, a
+  later `ShowMessage`, or the duration given with it ends; the text set
+  meanwhile is shown once the message goes. A duration outside 0.1 to
+  3,600 seconds gives `kOutOfRange`, showing nothing new.
+- **R21:** `Toolbar` is a row of buttons and controls along a window's top,
+  the app adding them in order, one of them able to grow to the rest.
+- **R22:** `SearchField` is a text field with a clear button shown while it
+  holds text; a click on the clear button, and Escape while the field has
+  focus, empty it, each telling `OnEdited` as an edit does, and Escape
+  also calls `OnEscape`; `OnEdited` is told only when the text changes, so
+  Escape in an empty field calls only `OnEscape`. The clear button takes no
+  focus and isn't in the Tab order. Its placeholder is `Search` unless set.
+- **R70:** `TabView` shows a strip of 1 to 16 tabs, each titled 1 to 32
+  bytes of display text (else `kOutOfRange`), over the content of the one
+  selected tab, the first unless set, as NSTabView, QTabWidget, SerenityOS's
+  `TabWidget` and WinUI's `TabView` do; with no tab it shows an empty strip
+  and `Selected` gives none. A click on a tab, or Space or
+  Enter while it has focus, selects it and calls `OnSelected(handler(index))`;
+  `SetSelected` selects one from code without calling it, and of a tab it
+  doesn't have gives `kOutOfRange`, the selection staying. The switch is the
+  app's, so in a busy app it waits as a button's click does. Each tab is
+  focusable as a button is; the nodes of tabs not selected are drawn
+  nowhere, take no focus and are skipped by Tab, and a focused control in a
+  tab that stops being selected loses the focus.
+- **R23:** Files' window builds its toolbar, path bar, filter field and
+  status bar from R19 to R22: the path bar a breadcrumb bar of folders
+  (files-app R14), the status message a `ShowMessage` (files-app R5, R26).
+  Its window has an unchanged look but for the filter's clear button while
+  it holds text; Text Editor's and Spreadsheet's Save and Open windows show
+  the same breadcrumb bar, with an unchanged look.
+
+### Pop-up menu
+
+- **R24:** `PopUpMenu` holds 1 to 32 items, each a title, an optional
+  shortcut text drawn at its end, whether it is enabled, and the app's
+  value, or a separator. `Show` opens it below a widget of a shown window,
+  its left at the widget's left, or with its top-left at a point in a
+  window's content, moved left and up to stay on screen, sized and drawn as
+  desktop's [Menus](../desktop/spec.md#menus) says.
+- **R25:** An open pop-up menu takes keyboard focus. A click on an enabled
+  item closes it and answers that item's value; a click on a disabled item
+  or a separator does nothing. Escape, a press outside it (which goes
+  nowhere else), keyboard focus moving, its window closing, and the app
+  opening another pop-up menu close it, answering none. Its hover and
+  closing work while the app hangs; the answer waits for the app.
+- **R26:** A pop-up menu shown when none of its app's windows has keyboard
+  focus closes at once, answering none. A title outside 1 to 64 bytes of
+  display text, a shortcut text over 16 bytes, no items or more than 32, a
+  widget in no shown window, and a point outside its window's content give
+  `kOutOfRange`, showing nothing. A shortcut text binds no key.
+- **R27:** The desktop's menus are pop-up menus anchored to the bar's
+  titles, shown as its `menu` desktop windows (desktop R35, at most 2 as
+  its Limits say), not through the app's pop-up menu message. R25's
+  closing on keyboard focus moving and R26's focus rule don't apply to
+  them: they open and close as desktop R24 to R30 say, their look
+  unchanged.
+
+### Separator
+
+- **R28:** `Separator` is a 1-unit line, horizontal or vertical, in the
+  color role `separator` unless set, with an inset at each end. The menu
+  bar's bottom line and the pop-up menu's separators use it, each with an
+  unchanged look, and the toolbar and status bar take one at their window
+  edge when the app asks.
+
+### App icon and icon tile
+
+- **R29:** `AppIcon(application, bundle, icon, size)` is an image of the
+  icon `icon` of the bundle folder `bundle`, or, when `icon` is empty or
+  either raster can't be read, of the toolkit's generic app icon, which is
+  the desktop's `icons/app.svg` moved unchanged into the toolkit's bundle.
+  A size outside 16 to 256 units gives `kOutOfRange`. The dock and the
+  About window use it.
+- **R30:** `IconTile` is a square button holding an app icon, with an app's
+  name as its accessible label and a fill role the app sets for its state;
+  the dock's tiles are icon tiles with an unchanged look, their sizes,
+  colors and states the dock's.
+
+### Link
+
+- **R72:** `Link` is a button drawn as a link, as GTK's `GtkLinkButton` and
+  WinUI's `HyperlinkButton` are (source: research/link-widgets.md): it
+  takes focus, Tab, activation by a click, Enter and Space, and the
+  enabled state as a `Button` does, has the accessibility role `link`, which
+  the display's roles gain, and draws as [Stock widgets](#stock-widgets)
+  says, always underlined as in macOS, GTK and WinUI. Its text is 1 to 255
+  bytes of display text and its optional URL as the manifest's `website`
+  (else `kOutOfRange`, changing nothing). Activating it calls
+  `OnClicked`; with no handler it does nothing, as SerenityOS's `LinkLabel`,
+  since Solibre has no web browser; a later URL opener becomes the
+  default.
+- **R73:** A link's visited state is off unless the app turns it on for
+  that link (`SetTracksVisited(true)`), as GTK's `visited`; then, once
+  activated, it is drawn in `link.visited` until the app clears it
+  (`SetVisited(false)`). `SetVisited` sets the state whether or not the
+  link tracks it; tracking only makes activation set it.
+- **R74:** The worker's cursor shapes gain `pointer`, beside `arrow` and
+  `text`, and the core draws it as a pointing hand as [Cursors](#cursors)
+  says; the worker asks for it while the pointer is over an enabled link.
+
+### About window
+
+- **R31:** A manifest may give the About values of [Manifest](#manifest),
+  each mapped from what AppKit reads from Info.plist or libadwaita from
+  AppStream (source: research/about-windows.md); each other rule of
+  desktop's Manifest holds.
+- **R32:** Picking an app's `About <name>` sends the app `about`, which a
+  busy or hung app keeps one of, as `settings` (desktop R28), so About
+  acts once the app does. The toolkit answers `about` by showing its About
+  window in the app's own process, as AppKit, libadwaita, SerenityOS and Qt
+  do (source: research/about-windows.md), unless the app set
+  `Application::OnAbout(handler)`, which runs instead. While the app is
+  gone (desktop R28), its `About <name>` item is disabled, a gone app
+  having no process to show it.
+- **R33:** The **About window** is the app's ordinary window, titled `About
+  <name>`, with the close button only, not resizable, holding [About
+  window](#about-window-1)'s content from the app's manifest, each value
+  replaced by the one the app set in `AboutOptions`; a value neither gives
+  is left out, with its line. Its website, support and issue links are
+  links (R72) with no handler, so they open nothing yet. At most one is
+  open per
+  app: asking again raises and focuses it. It closes when the app quits and
+  counts toward the app's 256 windows, but for no rule of the app's own:
+  it is never a target window, and an item enabled "while the app has a
+  window", such as files-app R10's, R12's and R32's, stays disabled while
+  it is the app's only window. `Application::ShowAbout()` shows it from
+  code.
+- **R34:** The desktop keeps only About Solibre, as desktop R24 and R39 say
+  of it; its app About window and `core/about_content` for apps go.
+- **R35:** The manifests of Files, Text Editor, Spreadsheet, System
+  Settings and the demo each give `license="GPL-3.0"`, from the
+  repository's `LICENSE`, and these placeholders, which point at no real
+  site (RFC 2606's reserved `.example`) until the project has its own:
+  `developer="The Solibre project"`, `credits="The Solibre project"`,
+  `website="https://solibre.example/"`,
+  `support="https://solibre.example/support"` and
+  `issues="https://solibre.example/issues"`. They give no `version`,
+  `build`, `summary` or `copyright` until releases have them.
+
+### Helpers
+
+- **R36:** The toolkit gives `Ignore(result)` (an `expected` of any value or
+  a `bool`, discarded on purpose), a typed add that gives a child back as
+  its own type, `All({steps})` (the first error of several steps that each
+  give `std::expected<void, Error>`, or success), `FirstError(results...)`,
+  `Units(n)` (`Metric::Units(n)`), `Label` with a font and color in one
+  call, and the card layout: a window's content as a column padded
+  `card.padding` with gap `card.gap` and fill `card.fill`, ending in a row
+  of buttons aligned `end`, which the dialogs and the About window use.
+  Every copy goes: `ignore.h` of System Settings, Spreadsheet and Text
+  Editor, Files' and the desktop's `Ignore`, `Units` and `MakeLabel`, the
+  demo's `AddTo` and `FirstError`, and Text Editor's `window_parts.h`.
+
+### Optionals, not nulls
+
+- **R37:** In the toolkit's public API, a value that may be absent is a
+  `std::optional` (a reference one `std::optional<std::reference_wrapper<T>>`),
+  never a null pointer, a sentinel or a `bool` with an out value;
+  `std::expected` stays where an error says why. Every call this task adds
+  keeps it, and every call on master that breaks it changes, as the design
+  lists them, among them the dialogs' `owner`, `Container`'s `before`, and
+  `DocumentController::Start`, which gives `std::expected<void, Error>`.
+- **R38:** A dialog's buttons each have a role: plain, cancel, default or
+  destructive, at most one cancel and one default, else `kOutOfRange`.
+  Escape, the close button and Super+W press the cancel button, or with none
+  answer none; Enter presses the default one, or with none does nothing.
+  A destructive button is drawn in `button.destructive.*`, the others as
+  today's buttons. Qt, WinUI and GTK give Escape and Enter these meanings,
+  and SwiftUI and libadwaita have the cancel and destructive roles (source:
+  research/dialog-results.md); the keys for SwiftUI's and libadwaita's
+  roles, which they don't document, are Solibre's own.
+- **R39:** `PromptDialog` buttons each carry a value of the app's own type,
+  but a cancel-role button, which carries none;
+  the answer is `std::optional` of it, nothing chosen answering none, as
+  Flutter's `showDialog<T>` and SerenityOS's `FilePicker` answer (source:
+  research/dialog-results.md), so reordering buttons changes nothing the
+  app reads. `Show` still gives
+  `std::expected` for a dialog that couldn't be shown, which never
+  answers. The app's own `Close` closes it calling no handler.
+- **R40:** `MessageDialog`'s one button is both its cancel and default
+  button; `OnDismissed` is called for every close but the app's `Close`, the
+  owner closing included.
+- **R41:** A `FileChooser` answers once, after its window has gone: for an
+  Open window the path, for a Save window the folder and name, or none for
+  nothing chosen or the layer's `Close`; `ChooserAnswers`' `Escaped` and
+  `Closed` fold into that empty answer. The document layer, Spreadsheet's
+  and Text Editor's choosers follow, behaving as before.
+- **R42:** Spreadsheet's, Text Editor's and Files' dialogs use R38 to R41:
+  Save changes `Don't Save` (plain), `Cancel` (cancel), `Save` (default);
+  Replace `Cancel` (cancel), `Replace` (default); message dialogs `OK`;
+  each with an unchanged look.
+
+### Undo stack
+
+- **R43:** An `UndoStack` takes **undo steps**: the app registers how to
+  reverse a change, a closure, with the step's name. Undo runs the
+  top step's closures, newest first, and what they register meanwhile
+  becomes the redo step of the same name; Redo runs that, and what it
+  registers becomes the undo step again. A registration outside Undo and
+  Redo drops every redo step. This is NSUndoManager's rule (source:
+  research/undo-managers.md).
+- **R44:** Registrations of one event-loop turn make one step by default,
+  as NSUndoManager groups by run-loop pass (source:
+  research/undo-managers.md); explicit groups, which nest, make one step of
+  what they hold; a turn or group that registers nothing adds no step.
+  Registration can be paused, pauses nesting, each `Resume` ending one
+  `Pause`, and nothing registered while paused is kept. Groups still open
+  at the end of a turn are closed then, as `EndGroup` would. A `Resume`
+  without a `Pause`, an `EndGroup` without a group, `Undo`, `Redo` or
+  `SetClean` while a group is open, and `Undo`, `Redo`, `SetClean`,
+  `BeginGroup` or `EndGroup` while the stack's Undo or Redo runs give
+  `kOutOfRange`, changing nothing: Solibre's own rule, where NSUndoManager
+  raises and QUndoStack does nothing (source: research/undo-managers.md).
+- **R45:** A stack has no limit of steps unless the app sets one of 1 to
+  1,000 (`kOutOfRange` outside), as NSUndoManager and QUndoStack have none
+  by default (source: research/undo-managers.md); a stack over its limit
+  drops the oldest steps.
+- **R46:** A step registered with a merge id equal to that of the top undo
+  step merges into it, keeping that step's earliest reversal, unless the
+  top step is at the clean mark, so a save always separates two merged
+  runs, as in QUndoStack and SerenityOS's `UndoStack` (source:
+  research/undo-managers.md), or has been undone and redone, which is
+  Solibre's own rule.
+- **R47:** `SetClean()` marks the stack's place, as a save does; the stack
+  is clean while at that place, and never again once the step at it is
+  dropped (R43, R45) until the next `SetClean`. `OnChanged(handler)` is
+  called once at the end of each turn in which can-undo, can-redo, either
+  title or clean changed.
+- **R48:** A step whose undo or redo reports it changed nothing is dropped,
+  and that Undo or Redo does nothing more.
+- **R49:** Registering a step either gives `kNoMemory` before the app
+  changes anything, leaving the stack as it was, or holds the step, which
+  then joins the stack without failing: its memory comes through a memory
+  port (R58).
+- **R50:** The toolkit's ready-made Undo and Redo items act on the active
+  stack: `Undo <name>` and `Redo <name>`, `Undo` and `Redo` for a step with
+  no name, as QUndoStack titles them (source: research/undo-managers.md),
+  or `Undo` and `Redo` disabled with no step or no active stack, which is
+  Solibre's own, QUndoGroup giving empty titles; shortcuts Super+Z and
+  Super+Shift+Z. A step's name is 1 to 59 bytes of display text, else
+  `kOutOfRange`.
+- **R51:** A field or text area of a window with a stack joins that stack,
+  unless the app keeps it out: each of its undo steps (text-editor R8, R44)
+  is a **Typing step** named `Typing`, whose undo and redo ask the worker
+  to undo or redo that field's step. Super+Z and Super+Shift+Z on a
+  focused field that joins a stack act as the active stack's Undo and Redo,
+  so one undo order covers text and app changes. A text area's Typing
+  steps stay on the stack; a text field's drop from it when keyboard focus
+  leaves the field, as macOS says of its fields: "once the insertion point
+  leaves the field or cell, prior operations cannot be undone" (source:
+  research/undo-managers.md). The app setting the
+  field's text, or removing it, drops its Typing steps; a Typing step the
+  worker no longer holds changes nothing (R48). A field kept out undoes as
+  text-editor R8 and R44 say.
+- **R52:** An Undo or Redo asked of a stack while its app is not responding
+  or stopped acts, in order, when the app next handles it, as the core
+  keeps `picked` (desktop R28), Super+Z and Super+Shift+Z in a field or
+  text area that joins a stack included, so one undo order holds; text
+  typed meanwhile goes on as before.
+- **R53:** Each `Document` has a stack, which its window's fields and areas
+  join: `Undo`, `Redo`, `CanUndo` and `CanRedo` default to it, and the
+  document is edited exactly while it isn't clean; saving sets clean, as
+  NSDocument's edited state follows its undo manager (source:
+  research/undo-managers.md).
+- **R54:** Spreadsheet's undo steps are on its documents' stacks, each of
+  limit 100, keeping spreadsheet R23 and R49 (a step it can't register is a
+  change it can't hold), its edit and formula fields kept out (R51);
+  `SheetUndo` goes. Edited follows the clean mark (R53), replacing
+  spreadsheet R27's comparison of inputs, so retyping a cell's saved input
+  leaves the document edited. A commit's step is named `Typing` and a
+  clear's `Clear`.
+- **R55:** Files' operations register on one app stack of limit 1, its fields
+  kept out; files-app R12 and R13 behave as before.
+- **R56:** Text Editor's text area joins its document's stack, and the
+  document layer gives it the Edit menu of Undo (Super+Z) and Redo
+  (Super+Shift+Z) acting on it; undoing back to the last save clears
+  ` — Edited`.
+- **R57:** The demo's fields join its window's stack, `Count` registers a
+  step `Count` that sets the count back, and its Edit menu holds the
+  ready-made items. System Settings, having no field, is unchanged.
+
+### Memory that reports running out
+
+- **R58:** One public memory port, which says when it can't give memory,
+  and small containers over it (a growing array, a text, a fixed array)
+  that report the same, take the place of Spreadsheet's `SheetMemory`,
+  `FallibleVector`, `FallibleText` and `FallibleArray` and the toolkit's
+  `core/alloc_array.h`, which go. The toolkit's internals, Spreadsheet and
+  the undo stack use them; spreadsheet R49 holds. They live in the toolkit,
+  or in a new public library the toolkit links, which then gives its
+  manifest's visibility (ADR 0016) and a Now line on toolkit-demo R3.
+
+### Owned descriptor
+
+- **R59:** A public owned descriptor closes its descriptor when destroyed,
+  moves but doesn't copy, and can give its descriptor up. Files'
+  `sys/descriptors.h` and Text Editor's `sys/descriptor.h` go;
+  `service-kit`'s `unique_fd.h` and `udev`'s `sys/unique_fd.h` become the
+  same one where their layering allows, else internal code under
+  `src/internal/` (ADR 0015) holds it for all.
+
+### Text Editor onto the document layer
+
+- **R60:** Text Editor is a `Document` subclass under `DocumentController`,
+  as Spreadsheet is, its own reading and line endings
+  (`core/document_text.h`) kept. Its `titles`, `save_name`, `document_files`,
+  `file_calls`, `editor_state`'s save-changes flow, `alert_window`,
+  `document_model`, `editor_menu` and `window_parts` go. It behaves as
+  text-editor R19 to R28 say, but for R56; each other difference the design
+  finds is recorded in a Now line, and asked of the user when it changes
+  what Text Editor does.
+- **R61:** Text Editor's `FileDialog` becomes its `FileChoosers` over Files'
+  `browse/`, as Spreadsheet's are, on the list keys (R9) and modifiers
+  (R5), behaving as text-editor's Save and Open windows say.
+
+### The demo
+
+- **R62:** The demo's one window shows every new part in a tab view
+  ([Demo window](#demo-window)), its earlier content unchanged in the
+  `Basics` tab and the new parts in the `Parts` tab: the toolbar, status
+  bar, breadcrumb bar and search field, separators, a pop-up menu, an app
+  icon, an icon tile and a link; and from it a panel window, a dialog above its
+  owner, and a window with the title-bar options. A tab view rather than a
+  scrolling page, since the `Basics` list already grows to the window's
+  height, and a list in a scrolling page would scroll inside it. Every
+  part stays usable at the window's minimum size. Its About window is the
+  toolkit's.
+
+### Tests, docs and build
+
+- **R63:** Native tests cover R3 to R62 and R70 to R74 against the toolkit's fake worker,
+  the worker's scene tests and the core's stacking tests, with fakes of the
+  file system, clock and memory: every protocol error of R14, each answer
+  of nothing chosen, failing allocations in turn for R49 and R58, and
+  Typing steps kept in step with a fake worker's history.
+- **R64:** The gate runs [Reference cases](#reference-cases); `make
+  update-references` rewrites them.
+- **R65:** Boot 2 runs [Smoke test](#smoke-test)'s rows; the references
+  named there are retaken, and every other is unchanged.
+- **R66:** The toolkit's docs cover every new part for app authors, with a
+  how-to for undo and one for the window kinds; the display's the new
+  messages and stacking; Files', the desktop's, Text Editor's,
+  Spreadsheet's and the demo's pages their changes; `docs/README.md` links
+  this spec's folder and the new records. The `Doxyfile` covers the new
+  public headers by toolkit-demo R76's rules.
+- **R67:** The design records, each in a decision record: the optionals
+  rule (R37); how the display keeps windows above their owner and hides
+  panel windows (R11 to R13); the undo stack and Typing steps, superseding
+  ADR 0022's "no undo stack yet"; and where the memory port and owned
+  descriptor live (R58, R59), the memory port's record amending ADR 0020,
+  whose rule holds with the shared port and containers, and ADR 0020
+  marked to say so.
+- **R68:** gui.md's other sections hold: no Wayland or X11 path, no
+  exceptions, no new library in the core or the helpers, and the worker's
+  allow-list gains no call that opens a path.
+- **R69:** `make run` ends showing the desktop with every behavior of R3 to
+  R62 and R70 to R74 working under the host's mouse and keyboard.
+
+## Interfaces
+
+### App interface
+
+`app` version 8, `worker` version 7; the design names the messages.
+
+| Change | Fields |
+| --- | --- |
+| `key` (worker) | gains `modifiers`: Super, Shift, Alt, Ctrl as bits |
+| `region` `clicked` (worker) | gains `modifiers` |
+| `create-window` (app) | gains `buttons` (close, minimize, zoom), `owner` (a window of the sender, or none) and kind `panel`; a dialog is a `normal` window with an `owner` |
+| pop-up menu | app to worker: open at a node, or at a point of a window, with its items; worker to app: the picked item, or none, once |
+| `about` (worker) | none (R32) |
+| `cursor-shape` (`worker` protocol, worker to core) | gains `pointer` (2) (R74) |
+| node `role` (app) | gains `link` (R72) |
+| undo | app to worker: undo or redo a field's or area's step; worker to app: each step added, undone or redone, by field and serial, so the stack keeps in step (R51) |
+
+`worker` 7 carries modifiers, owners, panel windows, pop-up menus and `about`
+between the core and the worker.
+
+### Toolkit API
+
+| Class | Calls |
+| --- | --- |
+| `Key`, `Click` | `modifiers`, a set of Super, Shift, Alt and Ctrl; `Click` also `count` |
+| `Application` | `CreateWindow` with `WindowOptions`; `Watch`; `OnAbout`, `ShowAbout`, `SetAboutOptions`; `UndoStack()`, the app's own stack, made on first use |
+| `Window` | `UndoStack()`, made on first use; `SetUndoStack` to share a document's |
+| `PanelWindow` | made by `Application` with an owner and `WindowOptions`; a `Window` otherwise |
+| `List` | `SetSelected`, `Selected`, `OnSelected`, `SetKeysEnabled`, `SetTypeAhead` |
+| `Label` | `Body(text, color)`, and the one-call font and color label |
+| `BreadcrumbBar` | `SetSegments(texts)`, `SetMostShown(n)` (2 to 64), `OnSegment` |
+| `StatusBar` | `SetText`, `ShowMessage(text, optional duration)`, `ClearMessage`, `SetEdgeLine(bool)` |
+| `Toolbar` | `Add` as a `Row`'s, `SetEdgeLine(bool)` |
+| `SearchField` | a `TextField`'s calls and `OnEscape` |
+| `TabView` | `AddTab(title, content)`, `SetSelected`, `Selected`, `OnSelected` |
+| `PopUpMenu` | `AddItem(title, shortcut, value)`, `AddSeparator`, `SetEnabled`, `Show(at widget or point)`, `OnAnswer(handler(optional value))` |
+| `Separator` | `Separator(orientation)`, `SetColor`, `SetInsets` |
+| `AppIcon`, `IconTile` | R29, R30 |
+| `Link` | `Link(text, optional url)`, `SetText`, `SetUrl`, `Url`, `SetEnabled`, `OnClicked`, `SetTracksVisited(bool)`, `SetVisited(bool)`, `Visited` |
+| `UndoStack` | `Register(reversal)`, `SetName`, `BeginGroup`, `EndGroup`, `Pause`, `Resume`, `SetLimit(optional n)`, `SetMergeId`, `Undo`, `Redo`, `CanUndo`, `CanRedo`, `UndoTitle`, `RedoTitle`, `SetClean`, `IsClean`, `OnChanged`, `AddMenuItems(menu)` |
+| `PromptDialog`, `MessageDialog` | `Show` with `std::optional<std::reference_wrapper<Window>>` owner and buttons of title, role and value; `OnAnswer(handler(optional value))`; `MessageDialog::OnDismissed` |
+| `TextField`, `TextArea` | `SetJoinsUndo(bool)`, true by default (R51) |
+| `OwnedFd`, memory port | R58, R59 |
+
+The design gives the exact names; R37 holds for each.
+
+### Stock widgets
+
+| Part | Default look |
+| --- | --- |
+| Toolbar | a row 40 high, padding 0 8, gap 8, children centered; with an edge line, a horizontal separator along its bottom |
+| Status bar | a row 24 high, padding 0 8, its text in `font.body`, `text.secondary`, one line ending in an ellipsis; with an edge line, a separator along its top |
+| Breadcrumb bar | segments, `›` and `…` as Files' path bar draws them today |
+| Search field | 160 wide unless set: a field, and while it holds text a `×` button 20 × 20 at its end, the field shrinking to make room |
+| Separator | 1 unit across, `separator`, inset 0 |
+| Tab view | a strip 32 high of its tabs from the start, each padding 0 12, its title in `font.body`, `text.secondary`, the selected one `text.title` over a 2-unit `accent` line; a separator along the strip's bottom; the content below it filling the rest |
+| Pop-up menu | desktop's Menus section |
+| Link | its text in `font.body` and `link.text`, or `link.visited` once visited (R73), underlined 1 unit, no fill or border; one line ending in an ellipsis when wider than its box, as the status bar's text; the focus ring as a button's; disabled in `text.secondary` |
+
+### Cursors
+
+The pointing hand is drawn as toolkit-demo's Cursors section draws the
+others, `cursor.fill` with a 1-unit `cursor.border`: the polygon (−2, 0),
+(2, 0), (2, 6), (8, 6), (8, 14), (6, 17), (−2, 17), (−6, 11), (−4, 9),
+(−2, 11), from the hotspot at the top center of the pointing finger. Its
+bounds are the rectangle from (−7, −1) to (9, 18). A change to or from it
+damages the old shape's bounds and the new one's.
+
+### Theme additions
+
+| Kind | New |
+| --- | --- |
+| Token | `danger`: `#d23f31` light, `#e5534b` dark; `link`: `#1f5bd6` light, `#6fa0f5` dark; `link-visited`: `#7a3fc4` light, `#b48cf0` dark |
+| Color | `separator` (`line`); `button.destructive.fill` (`danger`), `.fill.hover` and `.fill.pressed` (`danger` 10% lighter and 10% darker), `.text` (`on-accent`); `link.text` (`link`), `link.visited` (`link-visited`) |
+
+### Manifest
+
+desktop's Manifest gains, each optional, display text:
+
+| Property | Rule | As AppKit or libadwaita has it |
+| --- | --- | --- |
+| `version` | 1 to 32 bytes | `CFBundleShortVersionString` |
+| `build` | 1 to 32 bytes | `CFBundleVersion` |
+| `developer` | 1 to 64 bytes | `developer-name` |
+| `summary` | 1 to 255 bytes | `comments` |
+| `copyright` | 1 to 128 bytes | `NSHumanReadableCopyright` |
+| `website` | 1 to 255 bytes starting `https://` | `website` (AppStream `homepage`) |
+| `support` | as `website` | `support-url` (AppStream `help`) |
+| `issues` | as `website` | `issue-url` (AppStream `bugtracker`) |
+| `license` | 1 to 64 bytes | `license-type` (AppStream `project_license`) |
+| `credits` | 1 to 512 bytes | the `Credits` file; `developers` |
+
+(source: research/about-windows.md)
+
+Another value is `invalid <property>`; the 4 KiB limit holds.
+
+### About window
+
+320 wide, as tall as its content needs and at least 220, a column centered
+both ways, padding `card.padding`, gap `card.gap`, fill `card.fill`: the
+app icon 48 × 48 (R29); the name in `font.title`, `text.title`; then, each
+in `font.body`, `text.secondary`, wrapping, and left out when absent:
+`Version <version> (<build>)` (`Version <version>` or `Version <build>`
+with only one, as AppKit shows it), the developer, the summary, the id,
+the copyright, `Website: <website>`, `Support: <support>`, `Report an
+issue: <issues>`, the URL in each a link (R72) to it, `License:
+<license>`, `Credits: <credits>`.
+
+### Demo window
+
+toolkit-demo's Demo window keeps its title, sizes and minimum; its root is
+a tab view, with no padding, of two tabs:
+
+- **`Basics`**, selected first: the earlier root column, unchanged, so its
+  `Type something` field still takes the focus first (toolkit-demo R23).
+- **`Parts`**: a column, gap 0: a toolbar with an edge line (a `Pop-up`
+  button opening a pop-up menu of `First`, `Second`, a separator and a
+  disabled `Third`; a search field growing to the rest); then a column
+  growing to the rest, padding `card.padding`, gap `card.gap`: a breadcrumb
+  bar of `Home`, `Documents`, `Projects`, `Solibre`, `Notes` most shown 4; a
+  separator; a row of an app icon of the demo, 48, and an icon tile of it,
+  fill `dock.running`, which a click leaves as it is; a row of buttons
+  `Show Inspector` and `Show Dialog`; a row of the button
+  `Show Options Window`; the link `solibre.example` of
+`https://solibre.example/`, tracking visited, with no handler; every row's children `shrink` 0, so each fits the
+  minimum width; then a status bar with an edge line reading `Answer:
+  <answer>, search: <text>`, `<answer>` being `none` until the pop-up menu
+  or the dialog first answers, then the picked item's title, `Delete`, or
+  `none` for nothing chosen, and `<text>` the search field's text.
+
+`Show Dialog` shows a prompt dialog owned by this window, titled `Toolkit
+Demo`, with the text `Delete the sample item?` and the buttons `Cancel`
+(cancel role) and `Delete` (destructive role). `Show Inspector` opens the
+panel window `Inspector`, 240 × 200, holding a body label `Count: <n>` of
+the count, padded `card.padding`. `Show Options Window` opens the window
+`Options`, 320 × 160, the close button only, not resizable, holding the
+body label `Close button only, fixed size`, padded `card.padding`. Each
+`Show` button, while its window is open, raises and focuses it instead.
+
+The demo's menus are its app menu, then `Edit`, holding the ready-made
+Undo and Redo (R50).
+
+### Reference cases
+
+| Case | Draws |
+| --- | --- |
+| `parts` | the demo's window, `Parts` selected, the search field holding `abc` |
+| `parts narrow` | the same at the window's minimum, 360 × 480 |
+| `pop-up menu` | the `Parts` tab's pop-up menu open, `Second` hovered |
+| `about window` | the demo's About window, and one with every optional value |
+| `destructive dialog` | the `Parts` tab's dialog |
+| `empty trash` | Files' Empty Trash dialog |
+| `about` (desktop) | About Solibre only |
+| `demo light`, `demo dark`, `demo narrow`, `demo scale 2` (toolkit-demo) | retaken: the demo's window with its tab strip, `Basics` selected; `demo-boxes.txt` rewritten from it |
+
+Every other reference case keeps an unchanged look.
+
+### Smoke test
+
+Retaken: `about-demo` (`app about`, now the demo's own window), and every
+reference of the demo's window, whose content now sits below the tab
+strip: toolkit-demo's `demo-*`, `frozen-*` and `killed-hover`, with
+`demo-boxes.txt`; and every reference showing the bar while the demo is
+focused, now titled `Toolkit Demo  Edit`: desktop's `focus-demo`,
+`app-menu`, `hung-menu` and `frozen-menu`. `desktop-boxes.txt` is
+unchanged, its case drawing Files focused. The rows and their regions are
+otherwise unchanged. New
+boot 2 rows after `app about`:
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `demo parts` | a click on the demo's `Parts` tab | `demo-parts` within 5 seconds |
+| `dialog above` | a click on `Show Dialog`, then on the `Parts` tab's toolbar | `dialog-above`: the dialog above the demo's window, within 5 seconds |
+| `panel hides` | Escape on the dialog; a click on `Show Inspector`; a click on Files' tile; a click on the demo's tile | `panel-shown`; `panel-hidden` (Files focused, no panel window); `panel-shown` again; within 5 seconds each |
+| `demo undo` | a click on the `Basics` tab, then on `Count`; Super+Z | the count up 1, then back, within 5 seconds each |
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Watched descriptors | 64 per application |
+| Pop-up menus | one open per app; 32 items, titles 1 to 64 bytes, shortcut texts at most 16 |
+| Undo steps | none by default; a set limit 1 to 1,000 per stack |
+| Tabs | 1 to 16 per tab view, titles 1 to 32 bytes |
+| Undo step names | 1 to 59 bytes of display text |
+| Panel windows and dialogs | among the app's 256 windows |
+| `about` kept for a busy or hung app | one |
+
+### Edition layout
+
+The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
+0755) holding `app-1x.pam` and `app-2x.pam` (file 0644); the desktop's
+`icons/` and its two files go.
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor or
+  limit lowered, as desktop Q1 says, over the new and changed code.
+- **Q2:** The audit's harnesses cover `app` version 8 and `worker` version 7,
+  the messages of R14 and [App interface](#app-interface) included, and the
+  manifest harness the keys of R31.
+- **Q3:** Every window not named in [Reference cases](#reference-cases) or
+  [Smoke test](#smoke-test) keeps an unchanged look.
+- **Q4:** Registering a held undo step, and Undo and Redo of a stack, never
+  abort for want of memory: tests fail each allocation in turn and find the
+  stack and the app's state as they were.
+- **Q5:** `make smoke-test` stays within the limit earlier specs set, and
+  every frame-time bar of earlier specs holds.
+
+## Constraints
+
+- C++23, `-fno-exceptions`, no RTTI; the toolkit's public API only, in apps
+  and the desktop; the toolkit depends on no app or library above it
+  (ADR 0021).
+- Vendor sources are never modified; American spelling in new code and
+  text; "service", never server or daemon; each bundle's docs in its
+  `docs/`.
+- The worker's text history stays in the worker (text-editor R8).
+
+## Assumptions
+
+- Files' fields, and Spreadsheet's edit field and formula bar, stay out of
+  their stacks (R51), so files-app R12 and spreadsheet R23 hold unchanged.
+- Empty Trash's Enter does nothing, as Files' window does today; the
+  destructive button isn't the default.
+- A dialog owned by the app stacks as an ordinary window, as today.
+- The app's own `Close` of a dialog calls no handler, as today.
+- Minimize and zoom are accepted and draw nothing (R10), so apps asking
+  for them now get them once the OS supports them.
+- An icon tile's name is its accessible label only, the dock showing no
+  names (gui.md's Deferred).
+- The list's Up and Down stay the apps' own; only Home, End, Page Up and
+  Page Down move into the toolkit.
+- A click's modifiers are those held as it is made, its release or key.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
