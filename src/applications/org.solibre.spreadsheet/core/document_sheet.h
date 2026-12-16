@@ -9,10 +9,11 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "saved.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 #include "sheet_undo.h"
 
 // Plain data: its members are its interface.
@@ -22,7 +23,7 @@ namespace solibre::spreadsheet {
 /// What an undo or redo did: the cell it set and what that changed. `done` is
 /// false when there was nothing to undo or redo.
 struct Applied {
-  explicit Applied(SheetMemory &memory) : changed(memory) {}
+  explicit Applied(toolkit::MemoryPort &memory) : changed(memory) {}
   bool done = false;
   Address address;
   Changed changed;
@@ -30,7 +31,8 @@ struct Applied {
 
 class DocumentSheet {
  public:
-  static std::expected<DocumentSheet, NoMemory> Create(SheetMemory &memory);
+  static std::expected<DocumentSheet, NoMemory> Create(
+      toolkit::MemoryPort &memory);
 
   /// Fills a new document's sheet from a file's cells, taking their texts and
   /// evaluating every cell once (R11); the document is then as the file has

@@ -7,9 +7,10 @@
 #include <expected>
 #include <string_view>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 
 // Plain data: its members are its interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -20,7 +21,7 @@ class Saved {
   /// A baseline equal to the sheet it goes with (an empty one, or one just
   /// read: its texts were moved in, so none is copied here), or none when
   /// there is no memory.
-  static std::expected<Saved, NoMemory> Create(SheetMemory &memory);
+  static std::expected<Saved, NoMemory> Create(toolkit::MemoryPort &memory);
 
   /// Before a cell's input changes from `before`: keeps `before` as the
   /// file's input of that cell unless it is kept already. False, changing
@@ -39,15 +40,16 @@ class Saved {
   // A cell's entry: its file's input while it is held, and whether the cell
   // differs from it. A cell not held is the file's.
   struct Entry {
-    explicit Entry(SheetMemory &memory) : text(memory) {}
-    FallibleText text;
+    explicit Entry(toolkit::MemoryPort &memory) : text(memory) {}
+    toolkit::FallibleText text;
     bool held = false;
     bool differs = false;
   };
 
-  explicit Saved(FallibleArray<Entry> entries) : entries_(std::move(entries)) {}
+  explicit Saved(toolkit::FallibleArray<Entry> entries)
+      : entries_(std::move(entries)) {}
 
-  FallibleArray<Entry> entries_;
+  toolkit::FallibleArray<Entry> entries_;
   int differing_ = 0;
 };
 

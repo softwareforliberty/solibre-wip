@@ -6,9 +6,9 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
+#include <solibre/toolkit/memory.h>
 
 #include "browse/sys/folders.h"
-#include "core/sheet_memory.h"
 #include "run_spreadsheet.h"
 
 int main() {
@@ -18,7 +18,7 @@ int main() {
   solibre::files::SysClock clock;
   return solibre::spreadsheet::RunSpreadsheet(
       application, files, folders, clock, solibre::files::HomeFolder(),
-      solibre::files::FilesBundleFolder(), solibre::spreadsheet::HeapMemory(),
+      solibre::files::FilesBundleFolder(), solibre::toolkit::HeapMemory(),
       [](const std::string &line) {
         std::fputs((line + "\n").c_str(), stderr);
       });

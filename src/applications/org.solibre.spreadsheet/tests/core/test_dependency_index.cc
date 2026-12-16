@@ -9,20 +9,21 @@
 #include <cstdint>
 #include <vector>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/formula.h"
-#include "core/sheet_memory.h"
-#include "memory_fixtures.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 namespace {
 
 using solibre::spreadsheet::CellBox;
 using solibre::spreadsheet::DependencyIndex;
-using solibre::spreadsheet::HeapMemory;
-using solibre::spreadsheet::testing::FailingMemory;
 using solibre::testing::Expect;
+using solibre::testing::FailingMemory;
+using solibre::toolkit::HeapMemory;
 
 // Every reader of a cell, through all the nodes on its way to the root.
 std::vector<std::uint32_t> ReadersOf(const DependencyIndex &index, int row,

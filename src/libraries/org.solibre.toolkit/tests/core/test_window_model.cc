@@ -1735,9 +1735,9 @@ void TestAGridThatLeavesLetsAnotherJoin() {
 // Covers: spreadsheet R33, R49
 void TestAGroupThatCannotBeBuiltSendsNothingNamesItsGridAndGoesNextFlush() {
   Window window;
-  solibre::toolkit::testing::SwitchedAllocator memory;
+  solibre::toolkit::testing::SwitchedMemory memory;
   Node grid = MakeNode(Kind::kGrid);
-  grid->UseGridAllocator(memory);
+  grid->UseGridMemory(memory);
   Expect(window.model.Root().Adopt(*grid).has_value());
   Expect(grid->Grid()
              ->Set({0, 0}, "kept", solibre::toolkit::CellKind::kStart)

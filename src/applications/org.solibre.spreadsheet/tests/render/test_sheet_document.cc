@@ -11,8 +11,8 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/failing_memory.h"
 #include "app_rig.h"
-#include "memory_fixtures.h"
 #include "sheet_rig.h"
 // jscpd:ignore-end
 
@@ -22,10 +22,10 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
-using solibre::spreadsheet::testing::FailingMemory;
 using solibre::spreadsheet::testing::kSums;
 using solibre::spreadsheet::testing::SheetRig;
 using solibre::testing::Expect;
+using solibre::testing::FailingMemory;
 using solibre::toolkit::testing::AskToOpen;
 using solibre::toolkit::testing::AskToQuit;
 using solibre::toolkit::testing::PickMenuItem;

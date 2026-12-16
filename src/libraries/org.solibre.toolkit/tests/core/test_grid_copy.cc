@@ -18,6 +18,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "scene/text_rope.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/memory.h"
 #include "solibre/toolkit/types.h"
 
 // The cells, sizes and bytes below are test data.
@@ -34,24 +35,24 @@ using solibre::toolkit::Error;
 using solibre::toolkit::detail::CellGroup;
 using solibre::toolkit::detail::GridCopy;
 
-// An allocator that gives out the heap's memory until its failing call, and
-// counts the calls and the memory not given back.
-class FailingAllocator final : public scene::RopeAllocator {
+// A memory that gives out the heap's until its failing call, and counts the
+// calls and the memory not given back.
+class FailingMemory final : public solibre::toolkit::MemoryPort {
  public:
-  explicit FailingAllocator(std::size_t fail_at) : fail_at_(fail_at) {}
+  explicit FailingMemory(std::size_t fail_at) : fail_at_(fail_at) {}
 
   /// Fails the `later`th call from now (0 is the next), and no other.
   void Arm(std::size_t later) { fail_at_ = calls_ + later; }
   void Disarm() { fail_at_ = static_cast<std::size_t>(-1); }
 
-  void *Allocate(std::size_t bytes) override {
+  std::optional<void *> Allocate(std::size_t bytes) override {
     if (calls_++ == fail_at_) {
-      return nullptr;
+      return std::nullopt;
     }
     held_ += bytes;
     return ::operator new(bytes);
   }
-  void Deallocate(void *memory, std::size_t bytes) override {
+  void Free(void *memory, std::size_t bytes) override {
     held_ -= bytes;
     ::operator delete(memory, bytes);
   }
@@ -377,18 +378,18 @@ void TestAReplayDuringAnOutstandingGroupForgetsItsAnswer() {
 }
 
 void TestAReplayAllocatesNothing() {
-  FailingAllocator allocator(1'000'000);
-  GridCopy copy(allocator);
+  FailingMemory memory(1'000'000);
+  GridCopy copy(memory);
   for (std::uint32_t column = 0; column < 50; ++column) {
     Expect(copy.Set(Cell{0, column}, "t", CellKind::kStart).has_value());
   }
   Expect(copy.TakeGroup().has_value());
   Expect(copy.Answered(false));
-  const std::size_t calls = allocator.Calls();
+  const std::size_t calls = memory.Calls();
 
   copy.Replay();
 
-  Expect(allocator.Calls() == calls);
+  Expect(memory.Calls() == calls);
 }
 
 // jscpd:ignore-start (a test names what it sets up)
@@ -415,21 +416,21 @@ void ExpectOnlyWhatSucceeded(GridCopy &copy, const SetResult &fresh,
 void TestEveryAllocationFailingInSetChangesNothing() {
   bool reached_success = false;
   for (std::size_t later = 0; !reached_success; ++later) {
-    FailingAllocator allocator(static_cast<std::size_t>(-1));
+    FailingMemory memory(static_cast<std::size_t>(-1));
     {
-      GridCopy copy(allocator);
+      GridCopy copy(memory);
       for (std::uint32_t column = 0; column < 6; ++column) {
         Expect(copy.Set(Cell{0, column}, "set", CellKind::kStart).has_value());
       }
       Expect(Taken(copy) == "0,0,set;0,1,set;0,2,set;0,3,set;0,4,set;0,5,set;");
       Expect(copy.Answered(false));
-      allocator.Arm(later);
+      memory.Arm(later);
 
       // A new cell in the middle, an existing one, and a cleared one.
       const auto fresh = copy.Set(Cell{1, 3}, "fresh", CellKind::kEnd);
       const auto again = copy.Set(Cell{0, 2}, "again text", CellKind::kEnd);
       const auto cleared = copy.Set(Cell{0, 4}, "", CellKind::kStart);
-      allocator.Disarm();
+      memory.Disarm();
 
       reached_success = fresh && again && cleared;
       if (!reached_success) {
@@ -437,7 +438,7 @@ void TestEveryAllocationFailingInSetChangesNothing() {
       }
     }
     // Nothing leaks, failed or not.
-    Expect(allocator.Held() == 0);
+    Expect(memory.Held() == 0);
   }
 }
 // jscpd:ignore-end
@@ -446,16 +447,16 @@ void TestEveryAllocationFailingInSetChangesNothing() {
 void TestEveryAllocationFailingInTakeGroupKeepsTheCellsChanged() {
   bool reached_success = false;
   for (std::size_t later = 0; !reached_success; ++later) {
-    FailingAllocator allocator(static_cast<std::size_t>(-1));
+    FailingMemory memory(static_cast<std::size_t>(-1));
     {
-      GridCopy copy(allocator);
+      GridCopy copy(memory);
       for (std::uint32_t column = 0; column < 300; ++column) {
         Expect(copy.Set(Cell{0, column}, "abc", CellKind::kStart).has_value());
       }
-      allocator.Arm(later);
+      memory.Arm(later);
 
       const auto result = copy.TakeGroup();
-      allocator.Disarm();
+      memory.Disarm();
 
       reached_success = result.has_value();
       if (!reached_success) {
@@ -469,17 +470,17 @@ void TestEveryAllocationFailingInTakeGroupKeepsTheCellsChanged() {
         Expect(copy.Answered(false));
       }
     }
-    Expect(allocator.Held() == 0);
+    Expect(memory.Held() == 0);
   }
 }
 // jscpd:ignore-end
 
 void TestTakeGroupMovesTheTextsAndNeverCopiesTheirBytes() {
-  FailingAllocator allocator(1'000'000);
-  GridCopy copy(allocator);
+  FailingMemory memory(1'000'000);
+  GridCopy copy(memory);
   const std::string text(200, 'q');
   Expect(copy.Set(Cell{0, 0}, text, CellKind::kStart).has_value());
-  const std::size_t held_before = allocator.Held();
+  const std::size_t held_before = memory.Held();
 
   auto group = copy.TakeGroup();
 
@@ -489,7 +490,7 @@ void TestTakeGroupMovesTheTextsAndNeverCopiesTheirBytes() {
   const auto *held = copy.At(Cell{0, 0});
   Expect(held != nullptr && held->text == (**group).Cells().front().text);
   // The group's cells and set ends are the only allocations it makes.
-  Expect(allocator.Held() - held_before < text.size());
+  Expect(memory.Held() - held_before < text.size());
 }
 
 }  // namespace

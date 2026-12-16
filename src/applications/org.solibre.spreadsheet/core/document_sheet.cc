@@ -6,16 +6,17 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "saved.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 #include "sheet_undo.h"
 
 namespace solibre::spreadsheet {
 
 std::expected<DocumentSheet, NoMemory> DocumentSheet::Create(
-    SheetMemory &memory) {
+    toolkit::MemoryPort &memory) {
   auto sheet = Sheet::Create(memory);
   auto undo = SheetUndo::Create(memory);
   auto saved = Saved::Create(memory);

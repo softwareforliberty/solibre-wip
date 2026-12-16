@@ -432,13 +432,31 @@ finding:
 
 - **Job:** R36, R41, R42, R54, R58.
 - **Interface:** `core/` over `memory.h` (`sheet_memory.h` goes);
-  `document_sheet` gives a prepared change and its reversal (the cells'
-  inputs before, through the memory port) without an undo list;
-  `sheet_undo` and `saved` go. `sheet_document` registers each change's
-  reversal on its document's stack (limit 100, names `Typing` and
-  `Clear`) before applying it, `kNoMemory` being R49's path; edited
-  follows the stack (R53). Its fields kept out; choosers answer through
-  R41.
+  `Sheet::Commit` and `Clear` split into `Prepare(address, input) ->
+  std::expected<PreparedChange, NoMemory>`, which stages the new cell,
+  its dependency entries and every recalculated value aside (ADR 0020),
+  and `Swap(PreparedChange &) noexcept`, which swaps them in and leaves
+  what they displaced (cells, parsed formulas, dependency entries,
+  values, counts and the cells to redraw) in the same `PreparedChange`,
+  so a second `Swap` puts the sheet back, allocating nothing.
+  `document_sheet` gives that prepared change without an undo list;
+  `sheet_undo` and `saved` go. `sheet_document` prepares each change,
+  registers on its document's stack (limit 100, names `Typing` and
+  `Clear`) a reversal owning the prepared change in port memory, then
+  swaps it in; the reversal swaps and registers itself, the same size, as
+  the redo, so Undo and Redo take no memory (R49, R54). A `Prepare` or
+  `Register` giving `kNoMemory` is R49's path, nothing changed. A
+  `PreparedChange` owns its blocks through the port and names nothing
+  inside a live `Sheet`, so destroying it unrun is safe at any time, in
+  any order with the sheet; `Swap` takes the sheet as an argument, and
+  the reversal reaches the sheet through its document, as a Typing
+  reversal reaches its `TypingSteps` through the owning stack. A
+  `PreparedChange` swaps only against the sheet as it left it, which the
+  stack's order gives, every change of a document's sheet going through
+  its stack; `sheet_document` is the one place that replaces a document's
+  sheet (open, revert, new), and it empties the stack when it does.
+  Edited follows the stack (R53). Its fields kept out; choosers answer
+  through R41.
 
 ### Demo: `<DM>/`
 
@@ -577,6 +595,10 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
     turn, Q4), `typing_steps` against a fake worker history (R51, R52),
     `list_keys` (R7, R8, against a fake clock), `breadcrumb_elision`,
     `status_message`, `about_lines`, `watches`, `active_stack`.
+  - `spreadsheet-core`: `Prepare` and `Swap` (a swap twice is the sheet
+    as it was; `Swap` allocates nothing, under a port failing every
+    allocation; every `Prepare` allocation failing in turn changes
+    nothing).
   - `toolkit-api`: each widget and dialog against the fake worker; every
     R14 refusal before sending; each answer of nothing chosen; `Watch` over
     a pipe.
@@ -637,7 +659,7 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
 | R46 | Toolkit (`undo_steps`, `typing_steps`), Scene worker core (`text-break`) |
 | R47 | Toolkit (`undo_steps`) |
 | R48 | Toolkit (`undo_steps`, `typing_steps`) |
-| R49 | Toolkit (`undo_steps`, `memory.h`) |
+| R49 | Toolkit (`undo_steps`, `memory.h`), Spreadsheet (`Prepare`, `Swap`) |
 | R50 | Toolkit (`active_stack`, `AddMenuItems`) |
 | R51 | Scene worker core (`undo_history`, `field_editor`, `area_editor`, `interaction`), Toolkit (`typing_steps`), Schemas |
 | R52 | Scene worker core (`app_outbox`), Scene rules (`kept_messages`) |
@@ -704,3 +726,6 @@ and seen to fail on a planted breach, before the code it covers.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-16 | Toolkit, Optionals audit | `MemoryPort::Allocate` gives an optional, never null | project-docs-reviewer 1 (spike-1) |
+| 2026-12-16 | Spreadsheet, Toolkit, Flows | `Sheet` splits into `Prepare` and `Swap`; a step's reversal owns its prepared change and swaps it back, taking no memory; `UndoResult` keeps two outcomes, a reversal taking no memory but its held room | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 |
+| 2026-12-16 | Spreadsheet, Gates and tests | A `PreparedChange` names nothing inside a live `Sheet` and is safe to destroy unrun; the reversal reaches the sheet through its document; `sheet_document` alone replaces a sheet, emptying the stack; Testing destroys a document and replaces its sheet with steps held | approve-2: architecture-reviewer 1 |

@@ -6,17 +6,18 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "document_sheet.h"
 #include "edit_flow.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 
 // Indices are in range by construction, and the tests run the bounds.
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-constant-array-index)
 namespace solibre::spreadsheet {
 
-SheetSession::SheetSession(DocumentSheet doc, SheetMemory &memory)
+SheetSession::SheetSession(DocumentSheet doc, toolkit::MemoryPort &memory)
     : doc_(std::move(doc)), memory_(&memory), flow_(doc_.sheet(), memory) {}
 
 std::expected<void, NoMemory> SheetSession::Load(
@@ -220,7 +221,7 @@ void SheetSession::Refresh() {
   if (flow_.EditOpen()) {
     return;
   }
-  FallibleText text(*memory_);
+  toolkit::FallibleText text(*memory_);
   if (InputForEdit(doc_.sheet().Input(cell), text)) {
     ops_->ShowBar(text.view());
   }

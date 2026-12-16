@@ -12,12 +12,13 @@
 #include <string_view>
 #include <vector>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "core/address.h"
 #include "core/formula.h"
 #include "core/formula_parser.h"
-#include "core/sheet_memory.h"
 #include "core/value.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
@@ -27,7 +28,6 @@ using solibre::spreadsheet::CellReader;
 using solibre::spreadsheet::ErrorCode;
 using solibre::spreadsheet::Evaluate;
 using solibre::spreadsheet::Formula;
-using solibre::spreadsheet::HeapMemory;
 using solibre::spreadsheet::Node;
 using solibre::spreadsheet::Op;
 using solibre::spreadsheet::ParseAddress;
@@ -35,6 +35,7 @@ using solibre::spreadsheet::ParseFormula;
 using solibre::spreadsheet::Value;
 using solibre::spreadsheet::ValueKind;
 using solibre::testing::Expect;
+using solibre::toolkit::HeapMemory;
 
 // A sheet of values by address, counting each cell read.
 class FakeCells final : public CellReader {

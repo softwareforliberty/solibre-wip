@@ -9,8 +9,9 @@
 #include <optional>
 #include <string_view>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
-#include "sheet_memory.h"
 
 // Plain data: its members are its interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -21,10 +22,11 @@ inline constexpr std::size_t kMostUndoSteps = 100;
 
 /// One commit or clear that changed a cell.
 struct UndoStep {
-  explicit UndoStep(SheetMemory &memory) : before(memory), after(memory) {}
+  explicit UndoStep(toolkit::MemoryPort &memory)
+      : before(memory), after(memory) {}
   Address address;
-  FallibleText before;
-  FallibleText after;
+  toolkit::FallibleText before;
+  toolkit::FallibleText after;
 };
 
 /// What an undo or redo asks of the sheet: set `address` to `input`, which
@@ -37,7 +39,7 @@ struct UndoAction {
 class SheetUndo {
  public:
   /// An empty history, or none when there is no memory.
-  static std::expected<SheetUndo, bool> Create(SheetMemory &memory);
+  static std::expected<SheetUndo, bool> Create(toolkit::MemoryPort &memory);
 
   /// A step built aside, none when there is no memory; `Push` then adds it
   /// without failing, so a commit holds its step before it changes anything.
@@ -58,7 +60,7 @@ class SheetUndo {
   void Redone() { ++applied_; }
 
  private:
-  SheetUndo(SheetMemory &memory, FallibleArray<UndoStep> steps)
+  SheetUndo(toolkit::MemoryPort &memory, toolkit::FallibleArray<UndoStep> steps)
       : memory_(&memory), steps_(std::move(steps)) {}
 
   // The `n`th step from the oldest kept.
@@ -67,8 +69,8 @@ class SheetUndo {
     return steps_[(first_ + n) % kMostUndoSteps];
   }
 
-  SheetMemory *memory_;
-  FallibleArray<UndoStep> steps_;
+  toolkit::MemoryPort *memory_;
+  toolkit::FallibleArray<UndoStep> steps_;
   std::size_t first_ = 0;
   std::size_t count_ = 0;
   std::size_t applied_ = 0;

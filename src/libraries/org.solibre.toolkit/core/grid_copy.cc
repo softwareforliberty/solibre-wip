@@ -11,9 +11,9 @@
 #include <utility>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
-#include "alloc_array.h"
 #include "scene/limits.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
@@ -177,14 +177,15 @@ void ForEachSetEnd(std::span<const GroupCell> cells, OnEnd on_end) {
 
 }  // namespace
 
-GridCopy::GridCopy(scene::RopeAllocator &allocator)
-    : allocator_(&allocator),
-      cells_(allocator),
-      changed_(allocator),
-      sent_(allocator) {}
+GridCopy::GridCopy(MemoryPort &memory)
+    : memory_(&memory),
+      rope_memory_(memory),
+      cells_(memory),
+      changed_(memory),
+      sent_(memory) {}
 
 std::size_t GridCopy::Find(Cell cell) const {
-  const auto items = cells_.Items();
+  const auto items = cells_.view();
   const auto found = std::lower_bound(
       items.begin(), items.end(), cell,
       [](const CopiedCell &held, Cell wanted) { return held.cell < wanted; });
@@ -192,8 +193,8 @@ std::size_t GridCopy::Find(Cell cell) const {
 }
 
 bool GridCopy::MakeRoom(bool exists, bool flagged) {
-  const bool cell_room = exists || cells_.Reserve(cells_.Size() + 1);
-  return cell_room && (flagged || changed_.Reserve(changed_.Size() + 1));
+  const bool cell_room = exists || cells_.Reserve(cells_.size() + 1);
+  return cell_room && (flagged || changed_.Reserve(changed_.size() + 1));
 }
 
 std::expected<void, Error> GridCopy::Set(Cell cell, std::string_view text,
@@ -202,14 +203,14 @@ std::expected<void, Error> GridCopy::Set(Cell cell, std::string_view text,
     return std::unexpected(Error::kTextInvalid);
   }
   const std::size_t index = Find(cell);
-  const bool exists = index < cells_.Size() && cells_[index].cell == cell;
+  const bool exists = index < cells_.size() && cells_[index].cell == cell;
   const bool flagged = exists && cells_[index].changed;
   // Everything that can fail is done before anything changes.
   if (!MakeRoom(exists, flagged)) {
     return std::unexpected(Error::kNoMemory);
   }
   auto rope = text.empty() ? scene::TextRope::Result(scene::TextRope())
-                           : scene::TextRope::FromBytes(text, *allocator_);
+                           : scene::TextRope::FromBytes(text, rope_memory_);
   if (!rope) {
     return std::unexpected(Error::kNoMemory);
   }
@@ -236,14 +237,14 @@ void GridCopy::Resize(std::uint32_t rows, std::uint32_t columns) {
 
 const CopiedCell *GridCopy::At(Cell cell) const {
   const std::size_t index = Find(cell);
-  if (index >= cells_.Size() || cells_[index].cell != cell ||
+  if (index >= cells_.size() || cells_[index].cell != cell ||
       cells_[index].text.Size() == 0) {
     return nullptr;
   }
   return &cells_[index];
 }
 
-bool GridCopy::Collect(AllocArray<GroupCell> &cells) {
+bool GridCopy::Collect(FallibleVector<GroupCell> &cells) {
   const auto add = [&cells](const CopiedCell &held) {
     cells.PushReserved(GroupCell{held.cell, held.kind, held.text});
   };
@@ -253,21 +254,21 @@ bool GridCopy::Collect(AllocArray<GroupCell> &cells) {
       return held.text.Size() > 0 || held.changed;
     };
     if (!cells.Reserve(static_cast<std::size_t>(
-            std::ranges::count_if(cells_.Items(), sent)))) {
+            std::ranges::count_if(cells_.view(), sent)))) {
       return false;
     }
-    for (const CopiedCell &held : cells_.Items()) {
+    for (const CopiedCell &held : cells_.view()) {
       if (sent(held)) {
         add(held);
       }
     }
     return true;
   }
-  std::ranges::sort(changed_.Items());
-  if (!cells.Reserve(changed_.Size())) {
+  std::ranges::sort(changed_.items());
+  if (!cells.Reserve(changed_.size())) {
     return false;
   }
-  for (const Cell cell : changed_.Items()) {
+  for (const Cell cell : changed_.view()) {
     add(cells_[Find(cell)]);
   }
   return true;
@@ -277,29 +278,29 @@ std::expected<std::optional<CellGroup>, Error> GridCopy::TakeGroup() {
   if (!HasUnsent()) {
     return std::optional<CellGroup>();
   }
-  AllocArray<GroupCell> cells(*allocator_);
-  AllocArray<std::size_t> ends(*allocator_);
+  FallibleVector<GroupCell> cells(*memory_);
+  FallibleVector<std::size_t> ends(*memory_);
   if (!Collect(cells)) {
     return std::unexpected(Error::kNoMemory);
   }
-  if (cells.Empty()) {
+  if (cells.empty()) {
     // A new session of a copy with nothing in it has nothing to send.
     all_changed_ = false;
     return std::optional<CellGroup>();
   }
   std::size_t sets = 0;
-  ForEachSetEnd(cells.Items(), [&sets](std::size_t) { ++sets; });
-  if (!ends.Reserve(sets) || !sent_.Reserve(cells.Size())) {
+  ForEachSetEnd(cells.view(), [&sets](std::size_t) { ++sets; });
+  if (!ends.Reserve(sets) || !sent_.Reserve(cells.size())) {
     return std::unexpected(Error::kNoMemory);
   }
   // Nothing fails from here.
-  ForEachSetEnd(cells.Items(),
+  ForEachSetEnd(cells.view(),
                 [&ends](std::size_t end) { ends.PushReserved(end); });
   sent_.Clear();
-  for (const GroupCell &cell : cells.Items()) {
+  for (const GroupCell &cell : cells.view()) {
     sent_.PushReserved(cell.cell);
   }
-  for (CopiedCell &held : cells_.Items()) {
+  for (CopiedCell &held : cells_.items()) {
     held.changed = false;
   }
   changed_.Clear();
@@ -316,12 +317,12 @@ bool GridCopy::Answered(bool refused) {
   if (refused && !all_changed_) {
     // The cells go again as the app last set them. Room for them is looked
     // for first; without it every cell is changed, which carries them too.
-    if (!changed_.Reserve(changed_.Size() + sent_.Size())) {
+    if (!changed_.Reserve(changed_.size() + sent_.size())) {
       all_changed_ = true;
     } else {
-      for (const Cell cell : sent_.Items()) {
+      for (const Cell cell : sent_.view()) {
         const std::size_t index = Find(cell);
-        if (index < cells_.Size() && cells_[index].cell == cell &&
+        if (index < cells_.size() && cells_[index].cell == cell &&
             !cells_[index].changed) {
           cells_[index].changed = true;
           changed_.PushReserved(cell);

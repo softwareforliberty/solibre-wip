@@ -6,13 +6,14 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
-#include "sheet_memory.h"
 
 namespace solibre::spreadsheet {
 
-std::expected<SheetUndo, bool> SheetUndo::Create(SheetMemory &memory) {
-  FallibleArray<UndoStep> steps;
+std::expected<SheetUndo, bool> SheetUndo::Create(toolkit::MemoryPort &memory) {
+  toolkit::FallibleArray<UndoStep> steps;
   if (!steps.Build(memory, kMostUndoSteps,
                    [&memory](std::size_t) { return UndoStep(memory); })) {
     return std::unexpected(false);

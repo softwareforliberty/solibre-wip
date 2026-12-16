@@ -459,10 +459,20 @@ widgets](#stock-widgets) says.
   title or clean changed.
 - **R48:** A step whose undo or redo reports it changed nothing is dropped,
   and that Undo or Redo does nothing more.
-- **R49:** Registering a step either gives `kNoMemory` before the app
-  changes anything, leaving the stack as it was, or holds the step, which
-  then joins the stack without failing: its memory comes through a memory
-  port (R58).
+- **R49:** Registering a step the app makes either gives `kNoMemory` before
+  the app changes anything, leaving the stack as it was, or holds the
+  step, which then joins the stack without failing: its memory comes
+  through a memory port (R58). While Undo or Redo runs, each reversal may
+  register one reversal no larger in memory than itself (its closure's
+  stored size), for which the stack holds room before running any; a
+  second, or a larger one, gives `kOutOfRange` and isn't kept, the step
+  then having no such redo or undo, Solibre's own rule. An Undo or Redo
+  that can't hold that room gives `kNoMemory` before running any reversal,
+  changing nothing. A reversal takes no other memory: whatever its change
+  needs it holds from when it is registered, such as Spreadsheet's
+  prepared change (R54), so a reversal never fails for want of memory and
+  Undo and Redo never need memory they didn't hold. Typing steps are as
+  R51 says.
 - **R50:** The toolkit's ready-made Undo and Redo items act on the active
   stack: `Undo <name>` and `Redo <name>`, `Undo` and `Redo` for a step with
   no name, as QUndoStack titles them (source: research/undo-managers.md),
@@ -499,7 +509,12 @@ widgets](#stock-widgets) says.
   `SheetUndo` goes. Edited follows the clean mark (R53), replacing
   spreadsheet R27's comparison of inputs, so retyping a cell's saved input
   leaves the document edited. A commit's step is named `Typing` and a
-  clear's `Clear`.
+  clear's `Clear`. Each step holds its change prepared: the cells, inputs
+  and values the change displaced, kept when it is made, so its Undo and
+  then its Redo each swap them back and take no memory (R49), and
+  spreadsheet R49 holds for undo and redo with no step lost. The values
+  swapped back are those the sheet showed before the change, which is
+  what recalculating them gives.
 - **R55:** Files' operations register on one app stack of limit 1, its fields
   kept out; files-app R12 and R13 behave as before.
 - **R56:** Text Editor's text area joins its document's stack, and the
@@ -802,9 +817,11 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   manifest harness the keys of R31.
 - **Q3:** Every window not named in [Reference cases](#reference-cases) or
   [Smoke test](#smoke-test) keeps an unchanged look.
-- **Q4:** Registering a held undo step, and Undo and Redo of a stack, never
-  abort for want of memory: tests fail each allocation in turn and find the
-  stack and the app's state as they were.
+- **Q4:** Registering a held undo step the app makes (Typing steps as R51
+  says), and Undo and Redo of a stack, Spreadsheet's included, never
+  abort or lose a step for want of memory: tests fail each allocation in
+  turn and find the stack and the app's state as they were, or the step
+  wholly undone or redone.
 - **Q5:** `make smoke-test` stays within the limit earlier specs set, and
   every frame-time bar of earlier specs holds.
 
@@ -833,6 +850,19 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
 - The list's Up and Down stay the apps' own; only Home, End, Page Up and
   Page Down move into the toolkit.
 - A click's modifiers are those held as it is made, its release or key.
+- Unattended decision: the memory port's `Allocate` gives an empty
+  `std::optional` when it can't, never a null pointer (ADR 0023). Not
+  chosen: `std::expected` of it, which would make `memory.h` name the
+  toolkit's `error.h`; an exception to ADR 0023 keeping malloc's null.
+- Unattended decision: a Spreadsheet step holds the cells and values its
+  change displaced, prepared as ADR 0020 stages each change, and Undo and
+  Redo swap them back, taking no memory (R49, R54), so no step is lost
+  and spreadsheet R49 holds. Not chosen: a third reversal outcome,
+  `kNoMemory`, putting the step back and Undo failing, which keeps the
+  step but lets Undo need memory it didn't hold; dropping the step, which
+  weakens R49 and Q4; reserving a size for the reversal's own work at
+  registration, which costs as much as the displaced cells yet still
+  recalculates at Undo.
 
 ## Open questions
 
@@ -844,3 +874,6 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-16 | R74, Cursors | The pointing hand is a smooth curved outline with three inner knuckle strokes, replacing the polygon | user request, approved 2026-12-16 |
 | 2026-12-16 | Cursors | The hand's bounds grow every side by the full border, (−8.5, −1) to (11.6, 20), and its curves' sampling has a measure: within a quarter of a device pixel | spec-reviewer-spec-4 1 and 2 |
+| 2026-12-16 | R49, Q4 | Covers steps the app registers; a reversal registers at most one reversal no larger than itself during Undo or Redo | spec-reviewer 13, bug-reviewer 5, resource-leak-reviewer 4 (spike-1) |
+| 2026-12-16 | R49, R54, Q4 | A reversal takes no memory but its held room; Spreadsheet's steps hold their change prepared and swap it back; an Undo or Redo that can't hold its room gives `kNoMemory` before running; "larger" is the closure's stored size | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 (Spreadsheet's reversal allocated in `Sheet::Commit`); spec-reviewer-spec-5 4 |
+| 2026-12-16 | Assumptions | The memory port's optional `Allocate` recorded as an unattended decision | project-docs-reviewer 1 (spike-1); spec-reviewer-spec-5 6 |

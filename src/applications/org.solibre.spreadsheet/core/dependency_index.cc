@@ -5,9 +5,10 @@
 #include <cstdint>
 #include <span>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "formula.h"
-#include "sheet_memory.h"
 
 // Indices are in range by construction, and the tests run the bounds.
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-constant-array-index)
@@ -58,9 +59,9 @@ bool DependencyIndex::EnsureColumn(int column) {
   if (tree.size() != 0) {
     return true;
   }
-  SheetMemory &memory = *memory_;
+  toolkit::MemoryPort &memory = *memory_;
   return tree.Build(memory, kTreeSize, [&memory](std::size_t) {
-    return FallibleVector<std::uint32_t>(memory);
+    return toolkit::FallibleVector<std::uint32_t>(memory);
   });
 }
 

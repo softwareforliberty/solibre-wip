@@ -1,6 +1,7 @@
 #include "sheet.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -8,13 +9,14 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "dependency_index.h"
 #include "evaluator.h"
 #include "formula.h"
 #include "formula_parser.h"
 #include "number_syntax.h"
-#include "sheet_memory.h"
 #include "shown.h"
 #include "value.h"
 
@@ -23,17 +25,17 @@ namespace solibre::spreadsheet {
 // A formula cell's value as it is stored.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Sheet::StoredValue {
-  explicit StoredValue(SheetMemory &memory) : text(memory) {}
+  explicit StoredValue(toolkit::MemoryPort &memory) : text(memory) {}
   ValueKind kind = ValueKind::kEmpty;
   ErrorCode error = ErrorCode::kValue;
   double number = 0;
-  FallibleText text;
+  toolkit::FallibleText text;
 };
 
 struct Sheet::Cell {
-  explicit Cell(SheetMemory &memory)
+  explicit Cell(toolkit::MemoryPort &memory)
       : input(memory), formula(memory), value(memory) {}
-  FallibleText input;
+  toolkit::FallibleText input;
   InputKind kind = InputKind::kEmpty;
   bool broken = false;      // a formula that didn't parse: `#ERROR!`
   bool over_limit = false;  // broken for the sheet's range cells (R3)
@@ -99,7 +101,7 @@ class Sheet::Recalculation final : public CellReader {
   /// Evaluates each group in dependency order into the staged values, noting
   /// each cell evaluated in `changes` when it is not null.
   bool Evaluate(Changed *changes) {
-    SheetMemory &memory = *sheet_.memory_;
+    toolkit::MemoryPort &memory = *sheet_.memory_;
     if (!staged_.Build(memory, emitted_.size(), [&memory](std::size_t) {
           return StoredValue(memory);
         })) {
@@ -122,6 +124,18 @@ class Sheet::Recalculation final : public CellReader {
           cell == changed_ || !Same(sheet_.cells_[cell].value, staged_[i]);
       return !differs || changes.shown.PushBack(AddressOfIndex(cell));
     });
+  }
+
+  /// The place in the staged values of the cell's, or -1 when it has none.
+  [[nodiscard]] std::int32_t SlotOf(int cell) { return Slot(cell); }
+  /// The staged value at `slot`.
+  StoredValue &Staged(std::size_t slot) { return staged_[slot]; }
+  /// Hands the order the cells were evaluated in, and their values, to the
+  /// caller; the recalculation is done with after this.
+  void Take(toolkit::FallibleVector<int> &cells,
+            toolkit::FallibleArray<StoredValue> &values) {
+    cells = std::move(emitted_);
+    values = std::move(staged_);
   }
 
   /// Swaps the staged values in, which can't fail.
@@ -344,11 +358,11 @@ class Sheet::Recalculation final : public CellReader {
   Sheet &sheet_;
   int changed_;
   const Cell *changed_cell_;
-  FallibleVector<int> emitted_;
-  FallibleVector<int> ends_;
-  FallibleVector<Frame> frames_;
-  FallibleVector<int> stack_;
-  FallibleArray<StoredValue> staged_;
+  toolkit::FallibleVector<int> emitted_;
+  toolkit::FallibleVector<int> ends_;
+  toolkit::FallibleVector<Frame> frames_;
+  toolkit::FallibleVector<int> stack_;
+  toolkit::FallibleArray<StoredValue> staged_;
 };
 
 namespace {
@@ -357,9 +371,9 @@ namespace {
 // when the sheet's other formulas hold `others` range cells; false when there
 // is no memory. A formula whose range cells would pass the sheet's limit is
 // `#ERROR!`, with no reads (R3).
-bool Prepare(std::string_view input, std::int64_t others, double &number,
-             InputKind &kind, Formula &formula, bool &broken,
-             bool &over_limit) {
+bool ParseInput(std::string_view input, std::int64_t others, double &number,
+                InputKind &kind, Formula &formula, bool &broken,
+                bool &over_limit) {
   kind = Classify(input);
   if (kind == InputKind::kNumber) {
     number = ParseNumber(input).value_or(0);
@@ -382,8 +396,8 @@ bool Prepare(std::string_view input, std::int64_t others, double &number,
 
 }  // namespace
 
-Sheet::Sheet(SheetMemory &memory, FallibleArray<Cell> cells,
-             FallibleArray<std::int32_t> scratch)
+Sheet::Sheet(toolkit::MemoryPort &memory, toolkit::FallibleArray<Cell> cells,
+             toolkit::FallibleArray<std::int32_t> scratch)
     : memory_(&memory),
       cells_(std::move(cells)),
       index_(memory),
@@ -393,9 +407,9 @@ Sheet::Sheet(Sheet &&) noexcept = default;
 Sheet &Sheet::operator=(Sheet &&) noexcept = default;
 Sheet::~Sheet() = default;
 
-std::expected<Sheet, NoMemory> Sheet::Create(SheetMemory &memory) {
-  FallibleArray<Cell> cells;
-  FallibleArray<std::int32_t> scratch;
+std::expected<Sheet, NoMemory> Sheet::Create(toolkit::MemoryPort &memory) {
+  toolkit::FallibleArray<Cell> cells;
+  toolkit::FallibleArray<std::int32_t> scratch;
   if (!cells.Build(memory, kCells,
                    [&memory](std::size_t) { return Cell(memory); }) ||
       !scratch.Build(memory, kScratchParts * kCells, ScratchStart)) {
@@ -404,76 +418,125 @@ std::expected<Sheet, NoMemory> Sheet::Create(SheetMemory &memory) {
   return Sheet(memory, std::move(cells), std::move(scratch));
 }
 
-namespace {
+PreparedChange::PreparedChange(Changed changed)
+    : changed_(std::move(changed)), cells_(changed_.shown.memory()) {}
+PreparedChange::PreparedChange(PreparedChange &&) noexcept = default;
+PreparedChange &PreparedChange::operator=(PreparedChange &&) noexcept = default;
+PreparedChange::~PreparedChange() = default;
 
-// What a commit gives when it changed nothing: the committed cell to show.
-std::expected<Changed, NoMemory> Unchanged(Address address, Changed changes) {
+// What a change gives when it changed nothing: the committed cell to show.
+std::expected<PreparedChange, NoMemory> Sheet::NothingToSwap(Address address,
+                                                             Changed changes) {
   changes.unchanged = true;
   if (!changes.shown.PushBack(address)) {
     return std::unexpected(NoMemory{});
   }
-  return changes;
+  return PreparedChange(std::move(changes));
 }
 
-}  // namespace
-
-std::expected<Changed, NoMemory> Sheet::Commit(Address address,
-                                               std::string_view input) {
+std::expected<PreparedChange, NoMemory> Sheet::Prepare(Address address,
+                                                       std::string_view input) {
   const int at = address.Index();
   Changed changes(*memory_);
   const Cell &old = cells_[at];
   const bool same_input = old.input.view() == input;
   // A formula past the range cells limit is checked again, whatever its text.
   if (same_input && !old.over_limit) {
-    return Unchanged(address, std::move(changes));
+    return NothingToSwap(address, std::move(changes));
   }
   Cell fresh(*memory_);
   if (!fresh.input.Assign(input) ||
-      !Prepare(fresh.input.view(), range_cells_ - old.formula.RangeCells(),
-               fresh.number, fresh.kind, fresh.formula, fresh.broken,
-               fresh.over_limit)) {
+      !ParseInput(fresh.input.view(), range_cells_ - old.formula.RangeCells(),
+                  fresh.number, fresh.kind, fresh.formula, fresh.broken,
+                  fresh.over_limit)) {
     return std::unexpected(NoMemory{});
   }
   if (same_input && fresh.over_limit) {
-    return Unchanged(address, std::move(changes));
+    return NothingToSwap(address, std::move(changes));
   }
   changes.unchanged = same_input;
-  if (!Replace(at, fresh, changes)) {
-    return std::unexpected(NoMemory{});
-  }
-  return changes;
+  return Stage(at, std::move(fresh), std::move(changes));
 }
 
-// Swaps `fresh` in for the cell at `at` with everything it changes, or
-// changes nothing.
-bool Sheet::Replace(int at, Cell &fresh, Changed &changes) {
-  Cell &old = cells_[at];
+// Stages `fresh` for the cell at `at` with everything it changes. The graph is
+// the new one's while it recalculates and the old one's again when it is
+// done, so the sheet is as it was, with room kept for either.
+std::expected<PreparedChange, NoMemory> Sheet::Stage(int at, Cell fresh,
+                                                     Changed changes) {
+  PreparedChange change(std::move(changes));
+  const Cell &old = cells_[at];
   const auto reader = static_cast<std::uint32_t>(at);
-  // With the old formula's reads gone, the graph is the new one's alone.
   index_.Remove(old.formula.reads(), reader);
   if (!index_.Add(fresh.formula.reads(), reader)) {
     // The lists kept their room, so putting the old reads back can't fail
     // (test_dependency_index).
     (void)index_.Add(old.formula.reads(), reader);
-    return false;
+    return std::unexpected(NoMemory{});
   }
   Recalculation work(*this, at, &fresh);
   const int seed = at;
-  const bool staged = work.Order({&seed, 1}) && work.Evaluate(&changes) &&
-                      work.Compare(changes);
-  if (!staged) {
+  const bool staged = work.Order({&seed, 1}) &&
+                      work.Evaluate(&change.changed_) &&
+                      work.Compare(change.changed_);
+  index_.Remove(fresh.formula.reads(), reader);
+  (void)index_.Add(old.formula.reads(), reader);
+  const auto cell_memory = [this](std::size_t) { return Cell(*memory_); };
+  if (!staged || !change.cell_.Build(*memory_, 1, cell_memory)) {
     work.Reset(true);
-    index_.Remove(fresh.formula.reads(), reader);
-    (void)index_.Add(old.formula.reads(), reader);
-    return false;
+    return std::unexpected(NoMemory{});
   }
-  non_empty_ += (fresh.kind == InputKind::kEmpty ? 0 : 1) -
-                (old.kind == InputKind::kEmpty ? 0 : 1);
-  range_cells_ += fresh.formula.RangeCells() - old.formula.RangeCells();
-  old = std::move(fresh);
-  work.Apply();
+  // The new cell carries its own value; the others' go aside.
+  if (fresh.kind == InputKind::kFormula) {
+    fresh.value =
+        std::move(work.Staged(static_cast<std::size_t>(work.SlotOf(at))));
+  }
+  change.cell_[0] = std::move(fresh);
+  change.at_ = at;
+  change.non_empty_delta_ =
+      (change.cell_[0].kind == InputKind::kEmpty ? 0 : 1) -
+      (old.kind == InputKind::kEmpty ? 0 : 1);
+  change.range_cells_delta_ =
+      change.cell_[0].formula.RangeCells() - old.formula.RangeCells();
   work.Reset(false);
-  return true;
+  work.Take(change.cells_, change.values_);
+  return change;
+}
+
+void Swap(PreparedChange &change, Sheet &sheet) noexcept {
+  if (change.cell_.size() == 0) {
+    return;
+  }
+  Sheet::Cell &cell = sheet.cells_[change.at_];
+  Sheet::Cell &other = change.cell_[0];
+  const auto reader = static_cast<std::uint32_t>(change.at_);
+  sheet.index_.Remove(cell.formula.reads(), reader);
+  // The lists kept their room for these reads when the change was prepared.
+  const bool held = sheet.index_.Add(other.formula.reads(), reader);
+  assert(held);
+  static_cast<void>(held);
+  std::swap(cell, other);
+  for (std::size_t i = 0; i < change.cells_.size(); ++i) {
+    Sheet::Cell &recalculated = sheet.cells_[change.cells_[i]];
+    // The changed cell's value is with it, in the cell.
+    if (change.cells_[i] != change.at_ &&
+        recalculated.kind == InputKind::kFormula) {
+      std::swap(recalculated.value, change.values_[i]);
+    }
+  }
+  sheet.non_empty_ += change.non_empty_delta_;
+  sheet.range_cells_ += change.range_cells_delta_;
+  change.non_empty_delta_ = -change.non_empty_delta_;
+  change.range_cells_delta_ = -change.range_cells_delta_;
+}
+
+std::expected<Changed, NoMemory> Sheet::Commit(Address address,
+                                               std::string_view input) {
+  std::expected<PreparedChange, NoMemory> change = Prepare(address, input);
+  if (!change.has_value()) {
+    return std::unexpected(change.error());
+  }
+  Swap(*change, *this);
+  return std::move(change->changed_);
 }
 
 std::expected<Changed, NoMemory> Sheet::Clear(Address address) {
@@ -481,7 +544,7 @@ std::expected<Changed, NoMemory> Sheet::Clear(Address address) {
 }
 
 std::expected<void, NoMemory> Sheet::LoadAll(std::span<InputRecord> records) {
-  FallibleVector<int> formulas(*memory_);
+  toolkit::FallibleVector<int> formulas(*memory_);
   for (InputRecord &record : records) {
     if (record.text.view().empty()) {
       continue;
@@ -491,8 +554,8 @@ std::expected<void, NoMemory> Sheet::LoadAll(std::span<InputRecord> records) {
     fresh.input = std::move(record.text);
     Cell &cell = cells_[at];
     range_cells_ -= cell.formula.RangeCells();
-    if (!Prepare(fresh.input.view(), range_cells_, fresh.number, fresh.kind,
-                 fresh.formula, fresh.broken, fresh.over_limit)) {
+    if (!ParseInput(fresh.input.view(), range_cells_, fresh.number, fresh.kind,
+                    fresh.formula, fresh.broken, fresh.over_limit)) {
       return std::unexpected(NoMemory{});
     }
     index_.Remove(cell.formula.reads(), static_cast<std::uint32_t>(at));

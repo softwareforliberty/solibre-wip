@@ -5,9 +5,10 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "csv.h"
-#include "sheet_memory.h"
 
 namespace solibre::spreadsheet {
 
@@ -26,7 +27,7 @@ unsigned char ByteAt(std::string_view first, std::string_view second,
 // `first` then `second`, cut to a cell's 1,024 bytes on a character boundary,
 // into `text`.
 bool Compose(std::string_view first, std::string_view second,
-             FallibleText &text) {
+             toolkit::FallibleText &text) {
   const std::size_t total = first.size() + second.size();
   std::size_t kept = std::min(total, kMostInputBytes);
   // The cut falls before the byte at `kept`, which mustn't continue a
@@ -42,7 +43,7 @@ bool Compose(std::string_view first, std::string_view second,
 
 }  // namespace
 
-bool InputForEdit(std::string_view input, FallibleText &text) {
+bool InputForEdit(std::string_view input, toolkit::FallibleText &text) {
   if (!text.Reserve(input.size())) {
     return false;
   }
@@ -106,7 +107,7 @@ void EditFlow::OnStartEdit(Address cell, bool in_bar, EditSink &sink) {
   if (asked_ || open_) {
     return;  // the worker opens it in the bar when the bar was pressed
   }
-  FallibleText text(*memory_);
+  toolkit::FallibleText text(*memory_);
   if (!InputForEdit(sheet_->Input(cell), text)) {
     return;  // no memory: nothing is asked; typing or a move goes on from here
   }
@@ -143,7 +144,7 @@ void EditFlow::OnOpened(Address cell, bool /*in_bar*/, EditSink &sink) {
 
 void EditFlow::Commit(Address cell, bool after_input, std::string_view text,
                       EditSink &sink) {
-  FallibleText composed(*memory_);
+  toolkit::FallibleText composed(*memory_);
   const bool built = Compose(
       after_input ? sheet_->Input(cell) : std::string_view(), text, composed);
   if (built && sink.Commit(cell, composed.view())) {

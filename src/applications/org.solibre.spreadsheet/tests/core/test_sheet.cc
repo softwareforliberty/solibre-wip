@@ -10,10 +10,11 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "core/address.h"
-#include "core/sheet_memory.h"
 #include "core/value.h"
 #include "sheet_fixtures.h"
 
@@ -23,14 +24,14 @@ namespace {
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::spreadsheet::Address;
 using solibre::spreadsheet::ErrorCode;
-using solibre::spreadsheet::FallibleText;
-using solibre::spreadsheet::HeapMemory;
 using solibre::spreadsheet::InputRecord;
 using solibre::spreadsheet::Sheet;
 using solibre::spreadsheet::ValueKind;
 using solibre::spreadsheet::testing::At;
 using solibre::spreadsheet::testing::Typed;
 using solibre::testing::Expect;
+using solibre::toolkit::FallibleText;
+using solibre::toolkit::HeapMemory;
 // jscpd:ignore-end
 
 using Names = std::vector<std::string>;

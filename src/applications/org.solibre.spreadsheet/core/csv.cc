@@ -6,9 +6,10 @@
 #include <string>
 #include <string_view>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 
 namespace solibre::spreadsheet {
 
@@ -30,7 +31,7 @@ struct Extent {
 // bytes and a small record of each field.
 class Scanner {
  public:
-  Scanner(std::string_view bytes, FallibleVector<Extent> &extents)
+  Scanner(std::string_view bytes, toolkit::FallibleVector<Extent> &extents)
       : bytes_(bytes), extents_(&extents) {}
 
   std::expected<void, CsvFailure> Run() {
@@ -139,7 +140,7 @@ class Scanner {
   }
 
   std::string_view bytes_;
-  FallibleVector<Extent> *extents_;
+  toolkit::FallibleVector<Extent> *extents_;
   std::size_t pos_ = 0;
   int row_ = 0;
   CsvFailure failure_ = CsvFailure::kNoMemory;
@@ -147,7 +148,7 @@ class Scanner {
 
 // The second pass: the text of the field at `raw`, quotes taken off, into
 // `text`, which has room reserved for it.
-bool Unquote(std::string_view raw, FallibleText &text) {
+bool Unquote(std::string_view raw, toolkit::FallibleText &text) {
   if (!raw.starts_with('"')) {
     return text.Append(raw);
   }
@@ -199,8 +200,8 @@ void WriteField(std::string_view field, bool first, CsvSink &sink) {
 }  // namespace
 
 std::expected<Records, CsvFailure> ReadCsv(std::string_view bytes,
-                                           SheetMemory &memory) {
-  FallibleVector<Extent> extents(memory);
+                                           toolkit::MemoryPort &memory) {
+  toolkit::FallibleVector<Extent> extents(memory);
   Scanner scanner(bytes, extents);
   if (const auto scanned = scanner.Run(); !scanned) {
     return std::unexpected(scanned.error());
@@ -208,7 +209,7 @@ std::expected<Records, CsvFailure> ReadCsv(std::string_view bytes,
   Records records;
   const bool built = records.data_.Build(
       memory, extents.size(), [&memory, &extents](std::size_t i) {
-        return InputRecord{extents[i].address, FallibleText(memory)};
+        return InputRecord{extents[i].address, toolkit::FallibleText(memory)};
       });
   if (!built) {
     return std::unexpected(CsvFailure::kNoMemory);
@@ -216,7 +217,7 @@ std::expected<Records, CsvFailure> ReadCsv(std::string_view bytes,
   records.size_ = extents.size();
   for (std::size_t i = 0; i < extents.size(); ++i) {
     const Extent &extent = extents[i];
-    FallibleText &text = records.data_[i].text;
+    toolkit::FallibleText &text = records.data_[i].text;
     if (!text.Reserve(extent.length) ||
         !Unquote(bytes.substr(extent.begin, extent.end - extent.begin), text)) {
       return std::unexpected(CsvFailure::kNoMemory);

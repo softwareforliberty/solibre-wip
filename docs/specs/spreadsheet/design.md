@@ -86,6 +86,14 @@ nothing. The worker's `GridCells` and the toolkit's `GridCopy` hold cell
 texts the same way, through `scene::RopeAllocator`, never a `std::`
 container, and `GridCopy::Set` gives `kNoMemory`.
 
+Now: toolkit-parts R58, R54: the port is the toolkit's `MemoryPort` in
+`<solibre/toolkit/memory.h>`, with `FallibleVector`, `FallibleText` and
+`FallibleArray` (`sheet_memory.h` is gone, and `Allocate` gives an
+`std::optional`); `GridCopy` takes its texts through a rope over that port
+(`core/rope_memory.h`). `Sheet::Commit` and `Clear` are `Prepare` and
+`Swap`: a change is built aside as a `PreparedChange`, which a swap puts in
+and a second swap takes out again, taking no memory.
+
 **The grid in the worker.** Each `grid` node has a `GridEditor` (the
 selection, the pending edit, commit texts drawn until the app sets their
 cells, the open edit and the event serials) and a `GridView` (two
@@ -959,3 +967,4 @@ header in an `<SP>` view other than `file_chooser`.
 | 2026-12-15 | Gates and tests, Boundary rules | The batch-1 undo (the held `path-literal-documents.patch` included, Text Editor's app-include rules restored) and the `jscpd:ignore` comments are settled | user approval (2026-12-15) |
 | 2026-12-15 | Interface (`sheet_window`) | The window holds a stretching `Column`, not a `Box`, below the bar (the spec's Document window) | batch 5 build: a `Box` couldn't size the grid |
 | 2026-12-15 | Approach, Scene protocol | `app.kdl` is version 7 and `worker.kdl` stays at version 6, as the files-app task took version 6 and message ids 61 to 64 first: the grid's messages are ids 65 to 72; the decision records are 0018 to 0022 | rebase on master (files-app) |
+| 2026-12-16 | Approach (Memory a sheet can't hold) | Now: toolkit-parts R58, R54: the port, containers and optional `Allocate` are the toolkit's `memory.h`; `Commit` and `Clear` are `Prepare` and `Swap` | toolkit-parts batch 1 |

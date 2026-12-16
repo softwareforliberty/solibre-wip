@@ -8,8 +8,8 @@
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
 
-#include "core/sheet_memory.h"
 #include "file_chooser.h"
 #include "sheet_document.h"
 // jscpd:ignore-end
@@ -40,7 +40,7 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 int RunSpreadsheet(toolkit::Application &application,
                    toolkit::DocumentFiles &files, files::FolderSource &folders,
                    files::Clock &clock, const std::string &home,
-                   const std::string &icons, SheetMemory &memory,
+                   const std::string &icons, toolkit::MemoryPort &memory,
                    const Say &say) {
   // NOLINTEND(misc-include-cleaner)
   const auto connected = application.Connect();

@@ -9,10 +9,11 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "formula.h"
 #include "number_syntax.h"
-#include "sheet_memory.h"
 #include "value.h"
 
 // Indices are in range by construction, and the tests run the bounds. The
@@ -444,8 +445,8 @@ class Parser {
       return FinishIf(*count, depth_before);
     }
     if (!aggregate.has_value()) {
-      formula_->mutable_nodes().Resize(nodes_before);
-      formula_->mutable_reads().Resize(reads_before);
+      formula_->mutable_nodes().Truncate(nodes_before);
+      formula_->mutable_reads().Truncate(reads_before);
       depth_ = depth_before;
       return EmitError(ErrorCode::kName);
     }
@@ -487,7 +488,7 @@ class Parser {
   // An aggregate reads a reference or range that is a whole argument by its
   // cells; one in brackets, or an operand, by its value (Value rules).
   void MarkWholeArgument(const Argument &argument) {
-    FallibleVector<Node> &nodes = formula_->mutable_nodes();
+    toolkit::FallibleVector<Node> &nodes = formula_->mutable_nodes();
     if (!argument.starts_with_letter ||
         nodes.size() != argument.first_node + 1) {
       return;
@@ -529,7 +530,7 @@ class Parser {
     if (count == 2 && !Emit(Op::kNumber, 0, 1)) {
       return false;  // with no else branch, the else is 0
     }
-    FallibleVector<Node> &nodes = formula_->mutable_nodes();
+    toolkit::FallibleVector<Node> &nodes = formula_->mutable_nodes();
     const IfJumps &jumps = if_jumps_[static_cast<std::size_t>(nesting_) + 1];
     const auto end = static_cast<std::uint32_t>(nodes.size());
     nodes[jumps.over_else].a = end;
@@ -557,7 +558,7 @@ class Parser {
 }  // namespace
 
 std::expected<Formula, ParseFailure> ParseFormula(std::string_view input,
-                                                  SheetMemory &memory) {
+                                                  toolkit::MemoryPort &memory) {
   Formula formula(memory);
   Parser parser(input, formula);
   if (const std::optional<ParseFailure> failure = parser.Run()) {

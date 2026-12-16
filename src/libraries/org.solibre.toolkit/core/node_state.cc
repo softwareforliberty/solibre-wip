@@ -13,6 +13,7 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -22,7 +23,6 @@
 #include "protocol/app.h"
 // jscpd:ignore-end
 #include "scene/rules.h"
-#include "scene/text_rope.h"
 #include "scene/values.h"
 #include "window_model.h"
 
@@ -161,9 +161,9 @@ NodeState::NodeState(scene::Kind kind, Properties properties,
       props_(std::move(properties)),
       kind_(kind) {}
 
-void NodeState::UseGridAllocator(display::scene::RopeAllocator &allocator) {
+void NodeState::UseGridMemory(MemoryPort &memory) {
   if (grid_ != nullptr) {
-    grid_ = std::make_unique<GridCopy>(allocator);
+    grid_ = std::make_unique<GridCopy>(memory);
   }
 }
 

@@ -6,9 +6,10 @@
 #include <string>
 #include <vector>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/cxx/expect.h"
 #include "app_rig.h"
-#include "core/sheet_memory.h"
 #include "fakes.h"
 #include "loopback_platform.h"
 #include "run_spreadsheet.h"
@@ -29,7 +30,8 @@ inline constexpr std::uint32_t kF2Key = 0xffbf;
 // The numbers are the icons' sizes and colors.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct SheetRig : solibre::toolkit::testing::JoinedRig {
-  explicit SheetRig(SheetMemory &sheet_memory = HeapMemory(), double scale = 1)
+  explicit SheetRig(toolkit::MemoryPort &sheet_memory = toolkit::HeapMemory(),
+                    double scale = 1)
       : JoinedRig(solibre::toolkit::testing::AppStage(kBundle, scale)),
         memory(&sheet_memory) {
     auto &icons = joined.loop->IconFiles();
@@ -60,7 +62,7 @@ struct SheetRig : solibre::toolkit::testing::JoinedRig {
   FakeFiles files;
   solibre::files::testing::FakeFolders folders;
   solibre::files::testing::FakeClock clock;
-  SheetMemory *memory;
+  toolkit::MemoryPort *memory;
   std::vector<std::string> said;
   int status = 0;
 };

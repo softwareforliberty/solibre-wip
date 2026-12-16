@@ -25,21 +25,23 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
+#include "solibre/toolkit/memory.h"
 #include "solibre/toolkit/types.h"
 
 namespace solibre::toolkit::testing {
 
 namespace app = display::protocol::app;
 
-/// A rope allocator that gives the heap's memory, or none while told to
-/// fail: for a test that makes a copy unable to build.
-class SwitchedAllocator final : public display::scene::RopeAllocator {
+/// A memory that gives the heap's, or none while told to fail: for a test
+/// that makes a copy unable to build.
+class SwitchedMemory final : public MemoryPort {
  public:
   void Fail(bool failing) { failing_ = failing; }
-  void *Allocate(std::size_t bytes) override {
-    return failing_ ? nullptr : ::operator new(bytes);
+  std::optional<void *> Allocate(std::size_t bytes) override {
+    return failing_ ? std::nullopt
+                    : std::optional<void *>(::operator new(bytes));
   }
-  void Deallocate(void *memory, std::size_t bytes) override {
+  void Free(void *memory, std::size_t bytes) override {
     ::operator delete(memory, bytes);
   }
 

@@ -18,13 +18,13 @@
 
 #include "../../../../../tests/support/check.h"
 #include "core/ports.h"
+#include "kit/unique_fd.h"
 #include "sys/netlink.h"
-#include "sys/unique_fd.h"
 
 namespace {
 
+using solibre::kit::UniqueFd;
 using solibre::udev::NetlinkSource;
-using solibre::udev::UniqueFd;
 
 // A message longer than the source's buffer.
 constexpr std::size_t kOversized = 20000;

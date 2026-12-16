@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "core/ports.h"
-#include "sys/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::udev {
 
@@ -58,10 +58,10 @@ class Sysfs : public LinkReader {
   [[nodiscard]] bool Exists(std::string_view relative) const;
 
  private:
-  Sysfs(UniqueFd root_fd, std::string root)
+  Sysfs(kit::UniqueFd root_fd, std::string root)
       : root_fd_(std::move(root_fd)), root_(std::move(root)) {}
 
-  UniqueFd root_fd_;
+  kit::UniqueFd root_fd_;
   std::string root_;
 };
 

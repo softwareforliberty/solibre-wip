@@ -679,6 +679,10 @@ rule_allowed() {
           */org.solibre.text-editor/sys/*)
           printf 'include[[:space:]]+<'
           ;;
+        # The public owned descriptor closes with unistd.h, as its kit twin.
+        */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h)
+          printf 'include[[:space:]]+<(solibre/|unistd\\.h>)'
+          ;;
         *) printf 'include[[:space:]]+<solibre/' ;;
       esac
       ;;
@@ -707,13 +711,12 @@ rule_allowed() {
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
     # The two files that own a descriptor, and the copies still to go, one
-    # line a file, each deleted by the entry that moves its code: udev's
-    # (toolkit-parts 1.7), Files' and Text Editor's (R59).
+    # line a file, each deleted by the entry that moves its code: Files' and
+    # Text Editor's (R59).
     unique-fd-copies)
       case "$2" in
         */org.solibre.service-kit/kit/unique_fd.h | \
           */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h | \
-          */org.solibre.udev/sys/unique_fd.h | \
           */org.solibre.files/sys/descriptors.h | \
           */org.solibre.text-editor/sys/descriptor.h)
           printf '.'
@@ -1037,7 +1040,8 @@ rule_allowed() {
 # <solibre/toolkit/document_files.h>, the port SysDocumentFiles implements. A
 # file in no layer may make none.
 toolkit_allowed() {
-  local core='"scene/[^"/]*"|"protocol/app\.h"|<solibre/toolkit/(error|types)\.h>'
+  local core='"scene/[^"/]*"|"protocol/app\.h"'
+  core+='|<solibre/toolkit/(error|memory|types)\.h>'
   case "$1" in
     */core/*) printf 'include[[:space:]]+(%s)' "${core}" ;;
     */api/*)
@@ -1169,7 +1173,7 @@ spreadsheet_allowed() {
   local folders='"browse/sys/folders\.h"'
   local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.
-  local harness='"(\.\./)+tests/support/(check\.h|cxx/expect\.h)"'
+  local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
   case "$1" in
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
@@ -1475,7 +1479,11 @@ cross_tests() {
           if (name ~ /^CXX_INCLUDES_/) gsub(/\$\(TOOLKIT_SRC_DIR\)\/include/, "", rest)
           if (rest ~ /[Tt][Oo][Oo][Ll][Kk][Ii][Tt]/) bad = 1
         }
-        if (value ~ /display-worker/ && value ~ /TOOLKIT_SRC_DIR|org[.]solibre[.]toolkit/ \
+        # The public headers of the toolkit are its API, which the kind of an app
+        # may name beside the folder of the worker; the kinds of the toolkit may not.
+        both = value
+        if (kind !~ /^toolkit-/) gsub(/\$\(TOOLKIT_SRC_DIR\)\/include/, "", both)
+        if (value ~ /display-worker/ && both ~ /TOOLKIT_SRC_DIR|org[.]solibre[.]toolkit/ \
             && kind != "toolkit-worker" && kind !~ /-render$/ && kind != "system-settings") bad = 1
         if (bad) {
           print place[name]

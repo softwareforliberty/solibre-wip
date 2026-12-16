@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../display-worker/core/placed.h"
 #include "../display-worker/core/shown_text.h"
 #include "../drawing/fixtures.h"
@@ -49,7 +51,6 @@
 #include "core/keysyms.h"
 #include "core/scene_tree.h"
 #include "core/sheet.h"
-#include "core/sheet_memory.h"
 #include "core/shown.h"
 #include "core/text_layout.h"
 #include "core/window_scene.h"
@@ -211,9 +212,9 @@ struct Opened {
 
 Opened Open(const std::string &csv) {
   const auto begin = Clock::now();
-  auto records = sp::ReadCsv(csv, sp::HeapMemory());
+  auto records = sp::ReadCsv(csv, solibre::toolkit::HeapMemory());
   Check(records.has_value());
-  auto sheet = sp::Sheet::Create(sp::HeapMemory());
+  auto sheet = sp::Sheet::Create(solibre::toolkit::HeapMemory());
   Check(sheet.has_value() && sheet->LoadAll(records->fields()).has_value());
   const double millis = Milliseconds(Clock::now() - begin);
   return {std::move(*sheet), millis};

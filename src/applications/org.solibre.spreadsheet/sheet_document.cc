@@ -13,13 +13,13 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
 #include "core/csv.h"
 #include "core/document_sheet.h"
-#include "core/sheet_memory.h"
 #include "core/sheet_session.h"
 #include "sheet_window.h"
 
@@ -40,7 +40,7 @@ class Collected final : public CsvSink {
 }  // namespace
 
 SheetDocument::SheetDocument(toolkit::Application &application,
-                             SheetMemory &memory)
+                             toolkit::MemoryPort &memory)
     : application_(&application), memory_(&memory) {}
 
 SheetDocument::~SheetDocument() = default;

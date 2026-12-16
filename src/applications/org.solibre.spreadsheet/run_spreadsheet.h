@@ -10,8 +10,8 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
+#include <solibre/toolkit/memory.h>
 
-#include "core/sheet_memory.h"
 #include "file_chooser.h"
 
 namespace solibre::spreadsheet {
@@ -31,8 +31,8 @@ using Say = std::function<void(const std::string &)>;
                                  toolkit::DocumentFiles &files,
                                  files::FolderSource &folders,
                                  files::Clock &clock, const std::string &home,
-                                 const std::string &icons, SheetMemory &memory,
-                                 const Say &say);
+                                 const std::string &icons,
+                                 toolkit::MemoryPort &memory, const Say &say);
 
 }  // namespace solibre::spreadsheet
 

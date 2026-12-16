@@ -590,9 +590,9 @@ void TestAGroupTheToolkitCannotBuildIsToldToTheAppOnceInTheNextTurn() {
   Loop loop;
   Win win(loop.core);
   FakeNodeEvents events;
-  solibre::toolkit::testing::SwitchedAllocator memory;
+  solibre::toolkit::testing::SwitchedMemory memory;
   const auto grid = MakeNode(Kind::kGrid, &events);
-  grid->UseGridAllocator(memory);
+  grid->UseGridMemory(memory);
   Expect(win.model.Root().Adopt(*grid).has_value());
   Expect(grid->Grid()
              ->Set({0, 0}, "a", solibre::toolkit::CellKind::kStart)

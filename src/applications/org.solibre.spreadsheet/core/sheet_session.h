@@ -12,11 +12,12 @@
 #include <span>
 #include <string_view>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "document_sheet.h"
 #include "edit_flow.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 
 // Accessors are named as a plain struct's.
 // NOLINTBEGIN(readability-identifier-naming)
@@ -55,7 +56,7 @@ class SessionOps {
 class SheetSession final : private EditSink {
  public:
   /// A session over `doc`, with its texts built in `memory`.
-  SheetSession(DocumentSheet doc, SheetMemory &memory);
+  SheetSession(DocumentSheet doc, toolkit::MemoryPort &memory);
   SheetSession(const SheetSession &) = delete;
   SheetSession &operator=(const SheetSession &) = delete;
   SheetSession(SheetSession &&) = delete;
@@ -125,7 +126,7 @@ class SheetSession final : private EditSink {
   void NoteBusy(bool before);
 
   DocumentSheet doc_;
-  SheetMemory *memory_;
+  toolkit::MemoryPort *memory_;
   EditFlow flow_;
   SessionOps *ops_ = nullptr;
   // One flag a cell: a cell the grid refused.

@@ -531,6 +531,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_text-editor-sys := sys
     # Spreadsheet's pure core: the sheet, formulas and CSV.
     CXX_LAYERS_spreadsheet-core := core
+    CXX_INCLUDES_spreadsheet-core := -I$(TOOLKIT_SRC_DIR)/include
     # Its views over the toolkit and the whole worker, as Text Editor's, and
     # the one test that runs the worker's grid against its session.
     CXX_LAYERS_spreadsheet-render := core
@@ -641,6 +642,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_SRC_DIR)/browse/sys/folders.cc
     # Files' pure layer names the folder list's pure layer's entry headers as
     # browse/core/<file>.h from Files' folder, and links its files.
+    # Udev's sys layer holds its descriptors in the service kit's owned one.
+    CXX_INCLUDES_udev-sys     := -I$(SERVICE_KIT_SRC_DIR)
+    CXX_INCLUDES_udev-device  := $(CXX_INCLUDES_udev-sys)
+    CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
     CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR)
     CXX_ALSO_files-core       := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
     # The library's sys layer names its service's socket from the bundle id, so
@@ -838,7 +843,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # rules), and the core tests' fixtures.
     CXX_INCLUDES_spreadsheet-grid-loop = -I$(DISPLAY_SRC_DIR) \
         -I$(DISPLAY_SRC_DIR)/display-worker \
-        -I$(SPREADSHEET_SRC_DIR)/tests/core
+        -I$(SPREADSHEET_SRC_DIR)/tests/core -I$(TOOLKIT_SRC_DIR)/include
     CXX_ALSO_spreadsheet-grid-loop = \
         $(DISPLAY_SRC_DIR)/display-worker/core/grid_editor.cc \
         $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
@@ -1125,6 +1130,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_spreadsheet-core/test_sheet_failures := \
         $(SPREADSHEET_SRC_DIR)/core/sheet.cc
     TEST_SUBJECT_spreadsheet-core/test_sheet_range_limit := \
+        $(SPREADSHEET_SRC_DIR)/core/sheet.cc
+    TEST_SUBJECT_spreadsheet-core/test_sheet_prepare := \
         $(SPREADSHEET_SRC_DIR)/core/sheet.cc
     TEST_SUBJECT_spreadsheet-render/test_file_chooser := \
         $(SPREADSHEET_SRC_DIR)/file_chooser.cc
@@ -2572,7 +2579,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     UDEV_OBJECTS := $(patsubst $(UDEV_SRC_DIR)/%.cc,$(UDEV_WORK)/%.key,$(UDEV_SOURCES))
     CXX_TARGET_DRIVER = $(CLANGXX) --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg
     CXX_TARGET        = $(CXX_TARGET_DRIVER) $(CXX_LANGUAGE) $(CXX_WARNINGS) -O2
-    UDEV_CXXFLAGS := -fPIC -fvisibility=hidden -I$(UDEV_SRC_DIR) -I$(OBJ)/include
+    UDEV_CXXFLAGS := -fPIC -fvisibility=hidden -I$(UDEV_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include
     UDEV_FLAGS_FILE := $(OBJ)/udev-flags
     # What the link takes after the objects: the C++ runtime alone, as the
     # library is not linked against it by its default libraries.
@@ -3396,12 +3404,12 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(eval $(call fuzz_program,fuzz_formula,\
         $(SPREADSHEET_SRC_DIR)/tests/fuzz/fuzz_formula.cc \
         $(SPREADSHEET_CORE_SOURCES),\
-        -I$(SPREADSHEET_SRC_DIR),$(SPREADSHEET_BUNDLE),\
+        -I$(SPREADSHEET_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include,$(SPREADSHEET_BUNDLE),\
         $(SPREADSHEET_CORE_HEADERS)))
     $(eval $(call fuzz_program,fuzz_csv,\
         $(SPREADSHEET_SRC_DIR)/tests/fuzz/fuzz_csv.cc \
         $(SPREADSHEET_CORE_SOURCES),\
-        -I$(SPREADSHEET_SRC_DIR),$(SPREADSHEET_BUNDLE),\
+        -I$(SPREADSHEET_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include,$(SPREADSHEET_BUNDLE),\
         $(SPREADSHEET_CORE_HEADERS)))
 
     # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the

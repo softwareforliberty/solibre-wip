@@ -8,9 +8,10 @@
 
 #include <string_view>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 
 // Accessors are named as a plain struct's.
 // NOLINTBEGIN(readability-identifier-naming)
@@ -48,7 +49,7 @@ class EditSink {
 class EditFlow {
  public:
   /// A flow over `sheet`, building its texts in `memory`.
-  EditFlow(const Sheet &sheet, SheetMemory &memory)
+  EditFlow(const Sheet &sheet, toolkit::MemoryPort &memory)
       : sheet_(&sheet), memory_(&memory), failed_text_(memory) {}
 
   // The grid's events (Toolkit API), each in the order it came and with its
@@ -92,7 +93,7 @@ class EditFlow {
   void NoteLater() { later_ = true; }
 
   const Sheet *sheet_;
-  SheetMemory *memory_;
+  toolkit::MemoryPort *memory_;
   Address selected_;
   Address asked_cell_;
   bool asked_ = false;
@@ -103,12 +104,13 @@ class EditFlow {
   bool failed_ = false;
   bool later_ = false;
   Address failed_cell_;
-  FallibleText failed_text_;
+  toolkit::FallibleText failed_text_;
 };
 
 /// A cell's input as an edit starts on it: each line break as one space, in
 /// `text`; false, when there is no memory.
-[[nodiscard]] bool InputForEdit(std::string_view input, FallibleText &text);
+[[nodiscard]] bool InputForEdit(std::string_view input,
+                                toolkit::FallibleText &text);
 
 }  // namespace solibre::spreadsheet
 // NOLINTEND(readability-identifier-naming)

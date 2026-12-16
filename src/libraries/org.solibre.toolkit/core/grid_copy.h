@@ -1,7 +1,7 @@
 // The toolkit's copy of one grid's cells (spreadsheet R33, R49): each cell's
 // shown text and kind as the app last set it, the cells changed since the last
 // group went, and the group that waits for the worker's answer. Pure: every
-// allocation goes through the `RopeAllocator` it is given, so a failure is
+// allocation goes through the `MemoryPort` it is given, so a failure is
 // `kNoMemory` with the copy as it was.
 #ifndef SOLIBRE_TOOLKIT_CORE_GRID_COPY_H_
 #define SOLIBRE_TOOLKIT_CORE_GRID_COPY_H_
@@ -14,9 +14,10 @@
 #include <string_view>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
-#include "alloc_array.h"
+#include "rope_memory.h"
 #include "scene/limits.h"
 #include "scene/text_rope.h"
 
@@ -57,29 +58,28 @@ struct GroupCell {
 /// text, a cell of more than that alone in its set.
 class CellGroup {
  public:
-  CellGroup(AllocArray<GroupCell> cells, AllocArray<std::size_t> ends)
+  CellGroup(FallibleVector<GroupCell> cells, FallibleVector<std::size_t> ends)
       : cells_(std::move(cells)), ends_(std::move(ends)) {}
 
   [[nodiscard]] std::span<const GroupCell> Cells() const {
-    return cells_.Items();
+    return cells_.view();
   }
-  [[nodiscard]] std::size_t SetCount() const { return ends_.Size(); }
+  [[nodiscard]] std::size_t SetCount() const { return ends_.size(); }
   /// The cells of set `index`, which is below `SetCount()`.
   [[nodiscard]] std::span<const GroupCell> SetCells(std::size_t index) const {
     const std::size_t start = index == 0 ? 0 : ends_[index - 1];
-    return cells_.Items().subspan(start, ends_[index] - start);
+    return cells_.view().subspan(start, ends_[index] - start);
   }
 
  private:
-  AllocArray<GroupCell> cells_;
-  AllocArray<std::size_t> ends_;
+  FallibleVector<GroupCell> cells_;
+  FallibleVector<std::size_t> ends_;
 };
 
 class GridCopy {
  public:
-  /// An empty copy whose memory comes from `allocator`, which outlives it.
-  explicit GridCopy(display::scene::RopeAllocator &allocator =
-                        display::scene::DefaultRopeAllocator());
+  /// An empty copy whose memory comes from `memory`, which outlives it.
+  explicit GridCopy(MemoryPort &memory = HeapMemory());
 
   /// Holds `text` of `kind` for `cell`, marking it changed, an equal one
   /// included; an empty text clears it. `kTextInvalid` for bytes that are not
@@ -97,7 +97,7 @@ class GridCopy {
   /// Whether cells changed since the last group was taken, one outstanding
   /// or not.
   [[nodiscard]] bool HasChanges() const {
-    return all_changed_ || !changed_.Empty();
+    return all_changed_ || !changed_.empty();
   }
   /// The changed cells as a group, which becomes the outstanding one: none
   /// when one is outstanding already or nothing changed. `kNoMemory` builds
@@ -115,17 +115,19 @@ class GridCopy {
   // Makes room to hold a cell and to flag it changed, when it needs either.
   [[nodiscard]] bool MakeRoom(bool exists, bool flagged);
   // Makes the group's cells of those that wait; false when it cannot.
-  [[nodiscard]] bool Collect(AllocArray<GroupCell> &cells);
+  [[nodiscard]] bool Collect(FallibleVector<GroupCell> &cells);
   // The index of the first cell not before `cell`.
   [[nodiscard]] std::size_t Find(Cell cell) const;
 
-  display::scene::RopeAllocator *allocator_;
+  // The ropes' memory comes first, so that it outlives them.
+  MemoryPort *memory_;
+  RopeMemory rope_memory_;
   // Sorted by cell.
-  AllocArray<CopiedCell> cells_;
+  FallibleVector<CopiedCell> cells_;
   // The cells flagged changed, in the order they changed, and those of the
   // outstanding group.
-  AllocArray<Cell> changed_;
-  AllocArray<Cell> sent_;
+  FallibleVector<Cell> changed_;
+  FallibleVector<Cell> sent_;
   bool outstanding_ = false;
   // Every cell with a text is changed, as after `Replay`.
   bool all_changed_ = false;

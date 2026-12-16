@@ -17,6 +17,7 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -247,9 +248,9 @@ class NodeState {
   bool SetFocused(bool focused);
   /// A grid's copy of its cells; null for any other kind of node.
   [[nodiscard]] GridCopy *Grid() const { return grid_.get(); }
-  /// Replaces an empty grid's copy by one that builds in `allocator`, so a
+  /// Replaces an empty grid's copy by one that builds in `memory`, so a
   /// test can make a group fail to build. Does nothing for another kind.
-  void UseGridAllocator(display::scene::RopeAllocator &allocator);
+  void UseGridMemory(MemoryPort &memory);
   /// What the toolkit has heard of a grid's worker (spreadsheet R34).
   struct GridHeard {
     /// The serial of the latest grid event, which `select-cell` and

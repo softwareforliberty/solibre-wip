@@ -12,14 +12,15 @@
 #include <string>
 #include <string_view>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
 #include "core/document_sheet.h"
 #include "core/grid_editor.h"
-#include "core/sheet_memory.h"
 #include "core/sheet_session.h"
-#include "memory_fixtures.h"
 #include "scene/grid_geometry.h"
 #include "sheet_fixtures.h"
 
@@ -39,11 +40,11 @@ using solibre::display::scene::GridHit;
 using solibre::spreadsheet::Address;
 using solibre::spreadsheet::DocumentSheet;
 using solibre::spreadsheet::SessionOps;
-using solibre::spreadsheet::SheetMemory;
 using solibre::spreadsheet::SheetSession;
 using solibre::spreadsheet::testing::At;
-using solibre::spreadsheet::testing::FailingMemory;
 using solibre::testing::Expect;
+using solibre::testing::FailingMemory;
+using solibre::toolkit::MemoryPort;
 // jscpd:ignore-end
 
 CellPos PosOf(Address cell) {
@@ -61,7 +62,7 @@ Address AddressOf(CellPos cell) {
 // test types into.
 class Loop final : private SessionOps {
  public:
-  explicit Loop(SheetMemory &memory = solibre::spreadsheet::HeapMemory())
+  explicit Loop(MemoryPort &memory = solibre::toolkit::HeapMemory())
       : editor_(1000, 26), session_(*DocumentSheet::Create(memory), memory) {
     session_.Attach(*this);
   }

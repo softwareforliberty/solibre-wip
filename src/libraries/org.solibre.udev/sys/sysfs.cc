@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "core/syspath.h"
-#include "sys/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::udev {
 namespace {
@@ -64,9 +64,9 @@ std::expected<std::vector<std::string>, int> Components(
 }
 
 // Duplicates the root descriptor, so that the walk can replace its own.
-std::expected<UniqueFd, int> DuplicateRoot(int root_fd) {
+std::expected<kit::UniqueFd, int> DuplicateRoot(int root_fd) {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): fcntl is variadic
-  UniqueFd duplicate(::fcntl(root_fd, F_DUPFD_CLOEXEC, 0));
+  kit::UniqueFd duplicate(::fcntl(root_fd, F_DUPFD_CLOEXEC, 0));
   if (!duplicate.Valid()) {
     return std::unexpected(errno);
   }
@@ -74,11 +74,11 @@ std::expected<UniqueFd, int> DuplicateRoot(int root_fd) {
 }
 
 // Opens each of `parts` as a folder, one inside the last, from `start`.
-std::expected<UniqueFd, int> WalkFolders(UniqueFd start,
-                                         std::span<const std::string> parts) {
-  UniqueFd current = std::move(start);
+std::expected<kit::UniqueFd, int> WalkFolders(
+    kit::UniqueFd start, std::span<const std::string> parts) {
+  kit::UniqueFd current = std::move(start);
   for (const std::string &part : parts) {
-    UniqueFd next(OpenAt(current.Get(), part.c_str(), kFolderFlags));
+    kit::UniqueFd next(OpenAt(current.Get(), part.c_str(), kFolderFlags));
     if (!next.Valid()) {
       return std::unexpected(errno);
     }
@@ -89,7 +89,7 @@ std::expected<UniqueFd, int> WalkFolders(UniqueFd start,
 
 // The folder holding an entry, and the entry's name.
 struct Parent {
-  UniqueFd folder;
+  kit::UniqueFd folder;
   std::string name;
 };
 
@@ -160,7 +160,8 @@ std::expected<std::vector<DirEntry>, int> ReadEntries(DIR *stream) {
 std::expected<Sysfs, int> Sysfs::Open(std::string_view root) {
   const std::string path(root);
   // The one open by a full name: the root, which every other path is beneath.
-  UniqueFd fd(OpenAt(AT_FDCWD, path.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
+  kit::UniqueFd fd(
+      OpenAt(AT_FDCWD, path.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }
@@ -173,7 +174,7 @@ std::expected<std::string, int> Sysfs::ReadAttribute(
   if (!parent) {
     return std::unexpected(parent.error());
   }
-  const UniqueFd file(
+  const kit::UniqueFd file(
       OpenAt(parent->folder.Get(), parent->name.c_str(), kFileFlags));
   if (!file.Valid()) {
     return std::unexpected(errno);
@@ -226,7 +227,7 @@ std::expected<std::vector<DirEntry>, int> Sysfs::ListDirectory(
   }
   // A descriptor that only names a folder can't be read, so open the folder
   // itself through it.
-  UniqueFd readable(
+  kit::UniqueFd readable(
       OpenAt(folder->Get(), ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
   if (!readable.Valid()) {
     return std::unexpected(errno);

@@ -14,7 +14,7 @@
 #include <utility>
 
 #include "core/ports.h"
-#include "sys/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::udev {
 namespace {
@@ -42,12 +42,12 @@ ssize_t ReceiveRetrying(int fd, msghdr &message, const sockaddr_nl &sender) {
 
 }  // namespace
 
-NetlinkSource::NetlinkSource(UniqueFd fd)
+NetlinkSource::NetlinkSource(kit::UniqueFd fd)
     : fd_(std::move(fd)), buffer_(kBufferBytes) {}
 
 std::expected<NetlinkSource, int> NetlinkSource::Open(unsigned groups) {
-  UniqueFd fd(::socket(AF_NETLINK, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC,
-                       NETLINK_KOBJECT_UEVENT));
+  kit::UniqueFd fd(::socket(AF_NETLINK, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC,
+                            NETLINK_KOBJECT_UEVENT));
   if (!fd.Valid()) {
     return std::unexpected(errno);
   }

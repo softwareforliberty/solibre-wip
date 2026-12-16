@@ -8,22 +8,22 @@
 #include <string>
 
 #include "../../../../../tests/support/check.h"
-#include "core/sheet_memory.h"
 #include "fakes.h"
 #include "run_cases.h"
 #include "sheet_fakes.h"
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/memory.h>
 
 namespace {
 
 using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
-using solibre::spreadsheet::HeapMemory;
 using solibre::spreadsheet::RunSpreadsheet;
 using solibre::spreadsheet::testing::FakeFiles;
 using solibre::toolkit::Application;
+using solibre::toolkit::HeapMemory;
 using solibre::toolkit::testing::
     ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;

@@ -11,6 +11,8 @@
 #include <optional>
 #include <string>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "app_rig.h"
@@ -65,7 +67,7 @@ void TestTheSheetWindowMatchesItsReference() {
 // `A2`, `A3` and the formula bar in the window, in screen pixels at scale 2
 // from the window's content box, are written by name and have a size.
 void TestTheSmokeTestsBoxesAreTheCellsAndTheBar() {
-  SheetRig rig(solibre::spreadsheet::HeapMemory(), 2);
+  SheetRig rig(solibre::toolkit::HeapMemory(), 2);
 
   rig.GoCleanly();
 

@@ -5,14 +5,15 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/toolkit/memory.h>
+
 #include "address.h"
 #include "sheet.h"
-#include "sheet_memory.h"
 
 namespace solibre::spreadsheet {
 
-std::expected<Saved, NoMemory> Saved::Create(SheetMemory &memory) {
-  FallibleArray<Entry> entries;
+std::expected<Saved, NoMemory> Saved::Create(toolkit::MemoryPort &memory) {
+  toolkit::FallibleArray<Entry> entries;
   if (!entries.Build(memory, kCells,
                      [&memory](std::size_t) { return Entry(memory); })) {
     return std::unexpected(NoMemory{});

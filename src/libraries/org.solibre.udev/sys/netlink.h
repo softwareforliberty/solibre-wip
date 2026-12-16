@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "core/ports.h"
-#include "sys/unique_fd.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::udev {
 
@@ -36,9 +36,9 @@ class NetlinkSource : public UeventSource {
   [[nodiscard]] int Fd() const override { return fd_.Get(); }
 
  private:
-  explicit NetlinkSource(UniqueFd fd);
+  explicit NetlinkSource(kit::UniqueFd fd);
 
-  UniqueFd fd_;
+  kit::UniqueFd fd_;
   std::vector<char> buffer_;
 };
 

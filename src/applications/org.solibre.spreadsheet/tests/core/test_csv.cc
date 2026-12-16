@@ -11,12 +11,13 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
 #include "core/sheet.h"
-#include "core/sheet_memory.h"
-#include "memory_fixtures.h"
 #include "sheet_fixtures.h"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
@@ -25,14 +26,14 @@ namespace {
 using solibre::spreadsheet::AddressText;
 using solibre::spreadsheet::CsvFailure;
 using solibre::spreadsheet::CsvSink;
-using solibre::spreadsheet::HeapMemory;
 using solibre::spreadsheet::ReadCsv;
 using solibre::spreadsheet::Sheet;
 using solibre::spreadsheet::WriteCsv;
 using solibre::spreadsheet::testing::At;
-using solibre::spreadsheet::testing::FailingMemory;
 using solibre::spreadsheet::testing::Typed;
 using solibre::testing::Expect;
+using solibre::testing::FailingMemory;
+using solibre::toolkit::HeapMemory;
 
 using Fields = std::vector<std::pair<std::string, std::string>>;
 

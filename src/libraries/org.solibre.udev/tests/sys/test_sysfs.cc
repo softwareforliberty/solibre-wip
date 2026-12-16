@@ -1,10 +1,8 @@
 // Covers: gui-toolchain R18, R25, R26
 //
 // The sysfs tree read through one root descriptor, over fake trees in the
-// test's scratch folder, and the descriptor holder beside it.
-#include <fcntl.h>
+// test's scratch folder.
 #include <sys/stat.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -20,7 +18,6 @@
 #include "../fake_tree.h"
 #include "core/syspath.h"
 #include "sys/sysfs.h"
-#include "sys/unique_fd.h"
 
 namespace {
 
@@ -31,7 +28,6 @@ using solibre::udev::DirEntry;
 using solibre::udev::ResolveSyspath;
 using solibre::udev::Sysfs;
 using solibre::udev::Tree;
-using solibre::udev::UniqueFd;
 
 // The longest attribute read: 64 KiB.
 constexpr std::size_t kMaxAttribute = std::size_t{1} << 16U;
@@ -298,58 +294,6 @@ void TestAnUnreadableFileIsRefusedWithEacces(const Tree &tree) {
   }));
 }
 
-void TestUniqueFdClosesWhatItOwns() {
-  const int raw = ::dup(STDIN_FILENO);
-  CHECK(raw >= 0);
-  {
-    const UniqueFd owned(raw);
-    CHECK(owned.Valid());
-    CHECK(owned.Get() == raw);
-  }
-  CHECK(::fcntl(raw, F_GETFD) == -1);
-  CHECK(errno == EBADF);
-}
-
-void TestUniqueFdHoldsNoneByDefault() {
-  const UniqueFd empty;
-  CHECK(!empty.Valid());
-  CHECK(empty.Get() == -1);
-}
-
-void TestUniqueFdMovesItsDescriptor() {
-  UniqueFd first(::dup(STDIN_FILENO));
-  const int raw = first.Get();
-  UniqueFd second(std::move(first));
-  // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
-  const bool first_emptied = !first.Valid();
-  CHECK(first_emptied);
-  CHECK(second.Get() == raw);
-  UniqueFd third;
-  third = std::move(second);
-  CHECK(third.Get() == raw);
-  // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
-  const bool second_emptied = !second.Valid();
-  CHECK(second_emptied);
-  CHECK(::fcntl(raw, F_GETFD) != -1);
-}
-
-void TestUniqueFdResetClosesTheOldDescriptor() {
-  UniqueFd owned(::dup(STDIN_FILENO));
-  const int raw = owned.Get();
-  const int other = ::dup(STDIN_FILENO);
-  owned.Reset(other);
-  CHECK(::fcntl(raw, F_GETFD) == -1);
-  CHECK(owned.Get() == other);
-}
-
-void TestUniqueFdReleaseGivesUpTheDescriptor() {
-  UniqueFd owned(::dup(STDIN_FILENO));
-  const int raw = owned.Release();
-  CHECK(!owned.Valid());
-  CHECK(::fcntl(raw, F_GETFD) != -1);
-  ::close(raw);
-}
-
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -379,10 +323,5 @@ int main(int argc, char *argv[]) {
           TestSyspathResolvesOverARealTree,
           TestAnUnreadableFileIsRefusedWithEacces,
       });
-  TestUniqueFdClosesWhatItOwns();
-  TestUniqueFdHoldsNoneByDefault();
-  TestUniqueFdMovesItsDescriptor();
-  TestUniqueFdResetClosesTheOldDescriptor();
-  TestUniqueFdReleaseGivesUpTheDescriptor();
   return check_status();
 }
