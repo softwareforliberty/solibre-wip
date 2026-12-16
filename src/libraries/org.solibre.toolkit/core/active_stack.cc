@@ -14,6 +14,19 @@ void ActiveStack::Focus(std::uint32_t window) {
 
 void ActiveStack::Remove(std::uint32_t window) { windows_.erase(window); }
 
+const void *ActiveStack::Stack(std::uint32_t window) const {
+  const auto found = windows_.find(window);
+  return found == windows_.end() ? nullptr : found->second.stack;
+}
+
+void ActiveStack::Detach(const void *stack) {
+  for (auto &[id, window] : windows_) {
+    if (window.stack == stack) {
+      window.stack = nullptr;
+    }
+  }
+}
+
 const void *ActiveStack::Pick(const void *app_stack) const {
   const void *picked = app_stack;
   std::uint64_t latest = 0;

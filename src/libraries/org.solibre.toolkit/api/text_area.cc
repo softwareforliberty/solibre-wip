@@ -64,6 +64,12 @@ std::expected<void, Error> TextArea::SetEnabled(bool enabled) {
   return detail::edit::SetEnabled(Node().State(), enabled);
 }
 
+void TextArea::SetJoinsUndo(bool joins) {
+  // A change the transaction has no room for is not made, as with any other.
+  [[maybe_unused]] const auto set = Node().State().Edit(
+      [joins](detail::Properties &record) { record.joins_undo = joins; });
+}
+
 std::expected<void, Error> TextArea::SetPadding(const Metric &all) {
   return detail::edit::SetPadding(Node().State(), all, all, all, all);
 }

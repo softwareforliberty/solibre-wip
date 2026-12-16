@@ -66,7 +66,7 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       app_(&app),
       timers_(platform.Time()),
       posts_(platform.Wakeup()),
-      dispatch_(windows_, closing_, platform.Text()),
+      dispatch_(windows_, closing_, platform.Text(), stacks_),
       requests_(changes_) {}
 
 void ToolkitCore::Register(WindowModel &model) {
@@ -90,6 +90,7 @@ std::size_t ToolkitCore::WindowCountOf(WindowKind kind) const {
 void ToolkitCore::Unregister(std::uint32_t window) {
   windows_.erase(window);
   closing_.erase(window);
+  stacks_.Remove(window);
 }
 
 void ToolkitCore::CloseWindow(std::uint32_t window) {
@@ -269,6 +270,11 @@ bool ToolkitCore::HandleForApp(const app::FromWorker &message) {
     app_->OnSettings();
   } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
     app_->Picked(picked->item);
+  } else if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
+    // The active stack orders it, as it orders its menu items' picks (R50).
+    if (StackEvents *stack = stacks_.PickAs(app_->AppStack())) {
+      stack->UndoAsked(asked->redo);
+    }
   } else if (const auto *open = std::get_if<app::Open>(&message)) {
     // Kept until the app has a handler, a ninth dropped (text-editor R15).
     if (!app_->OnOpen(open->path) && opens_.size() < scene::kMaxKeptOpens) {
@@ -342,6 +348,7 @@ std::optional<int> ToolkitCore::Turn(const Received &received) {
   }
   RunPosted();
   RunTimers();
+  app_->EndTurn();
   // Nothing reaches a connection that has ended, and a send that failed there
   // would give an orderly end the cause of its own (R57).
   if (!received.ended) {

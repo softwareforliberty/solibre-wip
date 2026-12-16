@@ -372,7 +372,11 @@ finding:
     std::function<void(Click)>)` replaces the count form.
   - `window.h`: `WindowOptions {TitleBarButtons buttons (close by
     default), bool resizable = true, Size minimum}`; `Window` stays
-    `final`; `Window::UndoStack()`, `SetUndoStack(UndoStack &)`.
+    `final`; `Window::UndoStack()`, `SetUndoStack(UndoStack &)`, which
+    drops the window's fields' Typing steps and keys from the old stack,
+    as a field's removal does, and sends each joined field `text-break`.
+    A field or text area is sent as joining (`joins-undo`) only while its
+    window has a stack and the app hasn't kept it out (`SetJoinsUndo`).
     `panel_window.h`: `using PanelWindow = Window;`, a panel window's kind
     being data in `detail::WindowSpec` and the window's node, as every
     other kind is; `Application` owns and destroys it as any window.
@@ -622,11 +626,19 @@ is checked by the first batch's entry and listed in its Now line.
 - **Panel windows** (R11): the focused app changes → `SetFocusedApp` →
   the other apps' panel windows hidden, the focused app's shown in place.
 - **Typing then undo** (R51): typing → `FieldEditor` records serial 7
-  `added` → `text-step` → `typing_steps` registers a Typing step → Super+Z
+  `added` → `text-step` → the stack of the field's window → `typing_steps`
+  registers a Typing step, a step of its own → Super+Z
   → the core picks the enabled Undo item (or, with none, `undo-asked`) →
   the active stack's `Undo` → the step's reversal sends `undo-text 7` and
   registers its redo → the worker undoes 7 → `text-step undone`; a
-  `stale` instead drops the step.
+  `stale` instead drops the step, losing the clean mark if it lay between
+  the place and the mark.
+- **Typing around a click** (R51): typing "a" → a click on `Count` →
+  `ToApp(clicked)` ends the field's run, then sends it → typing "b" is
+  `added` as a new serial → the app registers `Count`, then the Typing
+  step for "b" above it. A busy app's click is dropped, as now, so only
+  the run break remains: "a" and "b" are two Typing steps, in order,
+  their kept `text-step` reports never reordered by coalescing.
 - **Registering an app step** (R43, R49): `Count` → `Register(reversal)`
   (port memory held, room reserved) → the change → the turn ends →
   `UndoSteps` joins the group as `Count`, never failing → `OnChanged` →
@@ -857,3 +869,5 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Toolkit | Typing steps stand alone, keyed by `{window, node}` and dropped by an owner's predicate; `text-step` routed to the field's window's stack; each stack owns its `TypingSteps`; a reversal reaches it through the owning stack | spike-1: architecture-reviewer, resource-leak-reviewer 1, project-docs-reviewer 3 |
 | 2026-12-16 | Toolkit | Every R48 drop loses the clean mark; Typing steps wait above an open group and aren't paused; `merged` for any held step; `SetUndoStack` moves a window's Typing steps off the old stack; `typing_steps`' fields over the port and its reversal reaching it through the owning stack | spike-2: bug-reviewer 1, resource-leak-reviewer 3, 4; spec-reviewer-spec-5 3; architecture-reviewer-design-3 1, 3 |
 | 2026-12-16 | Documents | ADR 0025 names its few kinds as examples, pointing to R51, with `undo-asked`'s reason; ADR 0025 amended | approve-2: architecture-reviewer 4, project-docs-reviewer 3 |
+| 2026-12-16 | Toolkit, Errors | `UndoStack::Undo`/`Redo` and `Document`'s give `std::expected<void, Error>` (`kNoMemory`, `kOutOfRange`); the Edit items drop the error, the step staying | approve-2: architecture-reviewer 2 |
+| 2026-12-16 | Toolkit | A field or text area is sent as joining only while its window has a stack and the app hasn't kept it out; a field leaving its window drops its Typing steps through the window's events | builder (batch 4): R51's "of a window with a stack" |

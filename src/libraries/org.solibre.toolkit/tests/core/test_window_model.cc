@@ -1,5 +1,5 @@
-// Covers: toolkit-demo R51, R52, R54, R56, R76; desktop R49, R67; text-editor
-// R4, R10, R12; files-app R37, R38, R42, R43
+// Covers: toolkit-parts R51; toolkit-demo R51, R52, R54, R56, R76; desktop R49,
+// R67; text-editor R4, R10, R12; files-app R37, R38, R42, R43
 //
 // One window's nodes as the toolkit holds them: ids from a free list, each
 // node's record, the order of its children, what a flush sends, what a replay
@@ -1772,6 +1772,47 @@ void TestAGridMayReplaceTheGridItHolds() {
                  Error::kLimit));
 }
 
+// Covers: toolkit-parts R51: a field or text area is sent as joining the
+// undo stack only while its window has one and the app hasn't kept it out.
+void TestAFieldAndAnAreaAreSentJoiningOnlyWithAStackAndNotKeptOut() {
+  Window window;
+  const Node field = Add(window.model.Root(), Kind::kField);
+  const Node area = Add(window.model.Root(), Kind::kTextArea);
+  auto out = window.Send();
+  Expect(!As<app::SetField>(out.at(3)).joins_undo);
+  Expect(CountOf<app::SetTextArea>(out) == 1);
+  Expect(!As<app::SetTextArea>(out.at(5)).joins_undo);
+
+  window.model.SetStacked(true);
+  out = window.Send();
+  Expect(CountOf<app::SetField>(out) == 1 &&
+         CountOf<app::SetTextArea>(out) == 1);
+  Expect(As<app::SetField>(out.at(0)).joins_undo);
+  Expect(As<app::SetTextArea>(out.at(1)).joins_undo);
+
+  Expect(field->Edit([](Properties &p) { p.joins_undo = false; }).has_value());
+  out = window.Send();
+  Expect(CountOf<app::SetField>(out) == 1);
+  Expect(!As<app::SetField>(out.at(0)).joins_undo);
+  Expect(window.Send().empty());
+}
+
+// Covers: toolkit-parts R51: a field or text area that leaves the window is
+// told to the window's events, a box is not.
+void TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents() {
+  Window window;
+  Node field = Add(window.model.Root(), Kind::kField);
+  Node area = Add(window.model.Root(), Kind::kTextArea);
+  Node box = Add(window.model.Root(), Kind::kBox);
+  const std::uint32_t field_id = field->Id();
+  const std::uint32_t area_id = area->Id();
+  window.Send();
+  window.model.Root().Release(*field);
+  window.model.Root().Release(*area);
+  window.model.Root().Release(*box);
+  Expect((window.events.left == std::vector<std::uint32_t>{field_id, area_id}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1870,5 +1911,7 @@ int main() {
   TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial();
   TestARefusedEditLeavesTheWindowsCountsAlone();
   TestAReplacementThatCannotJoinLeavesAnOldChildOfAnyBigSizeAlone();
+  TestAFieldAndAnAreaAreSentJoiningOnlyWithAStackAndNotKeptOut();
+  TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents();
   return check_status();
 }

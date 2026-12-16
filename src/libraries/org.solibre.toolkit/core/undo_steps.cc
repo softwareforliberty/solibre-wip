@@ -12,7 +12,14 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/memory.h>
 
+#include "scene/menus.h"
+
 namespace solibre::toolkit::detail {
+
+bool IsUndoName(std::string_view name) {
+  return !name.empty() && name.size() <= kMostUndoNameBytes &&
+         display::scene::IsDisplayText(name);
+}
 
 namespace {
 
@@ -34,6 +41,33 @@ UndoSteps::~UndoSteps() {
   if (spare_ != nullptr) {
     memory_->Free(spare_, sizeof(StepNode));
   }
+}
+
+std::expected<void, Error> UndoSteps::RegisterErased(
+    std::string_view name, std::size_t bytes, const Ops &ops,
+    Construct construct, void *source, StepOptions options) {
+  if (name.size() > kMostUndoNameBytes) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  // While a reversal runs, the step it registers is the opposite step.
+  const bool standalone = options.standalone && !running_;
+  if (paused_ > 0 && !standalone) {
+    return {};
+  }
+  const auto claimed = Claim(kHeader + bytes, standalone);
+  if (!claimed) {
+    return std::unexpected(claimed.error());
+  }
+  ReversalNode *node = claimed->node;
+  construct(Held(node), source);
+  node->invoke = ops.invoke;
+  node->destroy = ops.destroy;
+  if (standalone) {
+    AddStandalone(node, claimed->own, name, options);
+  } else {
+    Add(node, name, options);
+  }
+  return {};
 }
 
 ReversalNode *UndoSteps::TakeBlock(std::size_t bytes) {

@@ -1,5 +1,5 @@
-// Covers: toolkit-demo R35, R42, R47, R57, text-editor R10, R12,
-// system-settings R14, spreadsheet R33, R34; files-app R44
+// Covers: toolkit-parts R50, R51; toolkit-demo R35, R42, R47, R57, text-editor
+// R10, R12, system-settings R14, spreadsheet R33, R34; files-app R44
 //
 // Each worker message reaches the events of the node or the window it names:
 // a region, an edit (accepted or amended with its serial), a submit, the rows
@@ -18,6 +18,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
+#include "core/active_stack.h"
 #include "core/node_state.h"
 #include "core/window_model.h"
 #include "protocol/app.h"
@@ -37,6 +38,7 @@ using solibre::toolkit::CellKind;
 using solibre::toolkit::Key;
 using solibre::toolkit::Size;
 // jscpd:ignore-start (each file names the symbols it uses)
+using solibre::toolkit::detail::ActiveStack;
 using solibre::toolkit::detail::Dispatch;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::PendingChanges;
@@ -47,6 +49,7 @@ using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
+using solibre::toolkit::testing::FakeStack;
 using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
@@ -64,7 +67,8 @@ struct Fixture {
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   std::set<std::uint32_t> closing;
   FakeTextMemory memory;
-  Dispatch dispatch{windows, closing, memory};
+  ActiveStack stacks;
+  Dispatch dispatch{windows, closing, memory, stacks};
   FakeNodeEvents events;
   std::unique_ptr<NodeState> node;
 
@@ -83,7 +87,8 @@ struct Bare {
   WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
                     nullptr, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
-  Dispatch dispatch{windows, closing, memory};
+  ActiveStack stacks;
+  Dispatch dispatch{windows, closing, memory, stacks};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -701,6 +706,60 @@ void TestOnlyAGridHoldsACopyOfCells() {
   Expect(grid.node->Grid() != nullptr);
 }
 
+// Covers: toolkit-parts R51: a `text-step` goes to the stack of the field's
+// window, keyed by the window and the node, and to no other.
+void TestATextStepGoesToTheStackOfTheFieldsWindow() {
+  Fixture fixture;
+  FakeStack stack;
+  fixture.stacks.SetStack(1, &stack);
+  fixture.dispatch.Handle(
+      app::TextStep{1, fixture.node->Id(), 7, app::UndoChange::kAdded});
+  fixture.dispatch.Handle(
+      app::TextStep{1, fixture.node->Id(), 7, app::UndoChange::kMerged});
+
+  Expect(stack.steps.size() == 2);
+  Expect(stack.steps.size() == 2 &&
+         stack.steps.at(0) ==
+             "1/" + std::to_string(fixture.node->Id()) + " 0 7");
+  Expect(stack.steps.size() == 2 &&
+         stack.steps.at(1) ==
+             "1/" + std::to_string(fixture.node->Id()) + " 1 7");
+}
+
+void TestATextStepForAWindowWithNoStackIsIgnored() {
+  Fixture fixture;
+  fixture.dispatch.Handle(app::TextStep{1, 3, 7, app::UndoChange::kAdded});
+  fixture.dispatch.Handle(app::TextStep{9, 3, 7, app::UndoChange::kAdded});
+  Expect(fixture.stacks.Stack(1) == nullptr);
+}
+
+// Covers: toolkit-parts R51: a text field losing keyboard focus drops its
+// Typing steps; gaining it, or any other kind of node, drops nothing.
+void TestATextFieldLosingFocusIsForgottenByItsStack() {
+  Fixture fixture;
+  FakeStack stack;
+  fixture.stacks.SetStack(1, &stack);
+  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  Expect(stack.steps.empty());
+  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), false});
+  Expect(stack.steps.size() == 1 &&
+         stack.steps.at(0) == "forget 1/" + std::to_string(fixture.node->Id()));
+}
+
+// Covers: toolkit-parts R50: the window that gains keyboard focus is the
+// active stack's, a window that is unknown is not.
+void TestAWindowGainingFocusMakesItsStackActive() {
+  Fixture fixture;
+  int app_stack = 0;
+  int own = 0;
+  fixture.stacks.SetStack(1, &own);
+  Expect(fixture.stacks.Pick(&app_stack) == &app_stack);
+  fixture.dispatch.Handle(app::Focus{9, true});
+  Expect(fixture.stacks.Pick(&app_stack) == &app_stack);
+  fixture.dispatch.Handle(app::Focus{1, true});
+  Expect(fixture.stacks.Pick(&app_stack) == &own);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -752,5 +811,9 @@ int main() {
   TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode();
   TestAnAnswerNoGroupWaitsForTellsTheNodeNothing();
   TestOnlyAGridHoldsACopyOfCells();
+  TestATextStepGoesToTheStackOfTheFieldsWindow();
+  TestATextStepForAWindowWithNoStackIsIgnored();
+  TestATextFieldLosingFocusIsForgottenByItsStack();
+  TestAWindowGainingFocusMakesItsStackActive();
   return check_status();
 }

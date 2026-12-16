@@ -114,13 +114,15 @@ app::SetText TextOf(std::uint32_t window, const NodeState &node) {
   return set;
 }
 
-app::SetTextArea TextAreaOf(std::uint32_t window, const NodeState &node) {
+app::SetTextArea TextAreaOf(std::uint32_t window, const NodeState &node,
+                            bool stacked) {
   const Properties &p = node.Props();
   auto set = SetOf<app::SetTextArea>(window, node);
   set.container = p.container;
   set.font = p.font;
   set.colour = p.colour;
   set.enabled = p.enabled;
+  set.joins_undo = stacked && p.joins_undo;
   return set;
 }
 
@@ -193,7 +195,8 @@ app::SetCells SetCellsOf(std::uint32_t window, std::uint32_t node,
   return message;
 }
 
-app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
+app::SetField FieldOf(std::uint32_t window, const NodeState &node,
+                      bool stacked) {
   const Properties &p = node.Props();
   auto set = SetOf<app::SetField>(window, node);
   set.container = p.container;
@@ -205,6 +208,7 @@ app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
   set.enabled = p.enabled;
   set.seen = p.seen;
   set.first_focus = p.first_focus;
+  set.joins_undo = stacked && p.joins_undo;
   return set;
 }
 
@@ -566,6 +570,21 @@ void WindowModel::Join(NodeState &subtree) {
   pending_->Add(messages);
 }
 
+void WindowModel::SetStacked(bool stacked) {
+  if (stacked_ == stacked) {
+    return;
+  }
+  stacked_ = stacked;
+  for (const auto &[id, node] : nodes_) {
+    if (node->announced_ && (node->NodeKind() == scene::Kind::kField ||
+                             node->NodeKind() == scene::Kind::kTextArea)) {
+      node->props_dirty_ = true;
+      dirty_.insert(id);
+      pending_->Add(1);
+    }
+  }
+}
+
 void WindowModel::Leave(NodeState &subtree) {
   const bool known = subtree.announced_;
   const std::uint32_t root_id = subtree.id_;
@@ -573,6 +592,10 @@ void WindowModel::Leave(NodeState &subtree) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
     scrolls_.erase(node->id_);
+    if (events_ != nullptr && (node->NodeKind() == scene::Kind::kField ||
+                               node->NodeKind() == scene::Kind::kTextArea)) {
+      events_->FieldLeft(node->id_);
+    }
     if (focus_ && *focus_ == node->id_) {
       focus_.reset();
     }
@@ -669,12 +692,12 @@ std::uint32_t WindowModel::BeforeOf(const NodeState &node) {
 namespace {
 
 // A text area, a grid, a switch, or else a box, as its `set-` message.
-void DescribeInput(std::uint32_t window, const NodeState &node,
+void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
                    std::vector<Outbound> &out) {
   const Properties &p = node.Props();
   switch (node.NodeKind()) {
     case scene::Kind::kTextArea:
-      out.push_back({TextAreaOf(window, node), nullptr});
+      out.push_back({TextAreaOf(window, node, stacked), nullptr});
       break;
     case scene::Kind::kGrid:
       out.push_back({GridOf(window, node), nullptr});
@@ -728,7 +751,7 @@ void WindowModel::Describe(const NodeState &node,
       out.push_back({TextOf(id_, node), nullptr});
       break;
     case scene::Kind::kField:
-      out.push_back({FieldOf(id_, node), nullptr});
+      out.push_back({FieldOf(id_, node, stacked_), nullptr});
       break;
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
@@ -737,7 +760,7 @@ void WindowModel::Describe(const NodeState &node,
       out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
       break;
     default:
-      DescribeInput(id_, node, out);
+      DescribeInput(id_, node, stacked_, out);
       break;
   }
 }

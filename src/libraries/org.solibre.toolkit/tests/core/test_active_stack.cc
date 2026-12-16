@@ -86,6 +86,30 @@ void TestTwoWindowsMayShareOneStack() {
   Expect(active.Pick(&kAppStack) == &kFirst);
 }
 
+void TestAWindowsOwnStackIsFoundByItsId() {
+  ActiveStack active;
+  active.SetStack(1, &kFirst);
+  Expect(active.Stack(1) == &kFirst);
+  Expect(active.Stack(2) == nullptr);
+  active.Remove(1);
+  Expect(active.Stack(1) == nullptr);
+}
+
+void TestADetachedStackLeavesEveryWindowThatHadIt() {
+  ActiveStack active;
+  active.SetStack(1, &kFirst);
+  active.SetStack(2, &kFirst);
+  active.SetStack(3, &kSecond);
+  active.Focus(1);
+  active.Focus(2);
+  active.Focus(3);
+  active.Detach(&kFirst);
+  Expect(active.Stack(1) == nullptr && active.Stack(2) == nullptr);
+  Expect(active.Stack(3) == &kSecond);
+  active.Focus(1);
+  Expect(active.Pick(&kAppStack) == &kSecond);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -98,5 +122,7 @@ int main() {
   TestAWindowThatNeverHadFocusIsLastResort();
   TestARemovedWindowIsForgotten();
   TestTwoWindowsMayShareOneStack();
+  TestAWindowsOwnStackIsFoundByItsId();
+  TestADetachedStackLeavesEveryWindowThatHadIt();
   return check_status();
 }

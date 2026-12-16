@@ -499,8 +499,9 @@ widgets](#stock-widgets) says.
   no name, as QUndoStack titles them (source: research/undo-managers.md),
   or `Undo` and `Redo` disabled with no step or no active stack, which is
   Solibre's own, QUndoGroup giving empty titles; shortcuts Super+Z and
-  Super+Shift+Z. A step's name is 1 to 59 bytes of display text, else
-  `kOutOfRange`.
+  Super+Shift+Z. A step with no name is one whose name was never set; a
+  name set is 1 to 59 bytes of display text, else `kOutOfRange`, an empty
+  name included.
 - **R51:** A field or text area of a window with a stack joins that stack,
   unless the app keeps it out: each of its undo steps (text-editor R8, R44)
   is a **Typing step** named `Typing`, whose undo and redo ask the worker
@@ -943,6 +944,10 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   menu the spec allows fail as a protocol error; scrolling a tall menu,
   which needs the deferred keyboard navigation of menus; any of the app's
   windows having focus, which leaves "its window closing" unclear.
+- Unattended decision: when an Undo or Redo picked from the ready-made
+  items gives `kNoMemory` (R49), nothing is shown and the step stays for a
+  later try. Not chosen: an alert, which would itself need memory the app
+  hasn't got; dropping the step, which R49 and Q4 rule out.
 
 ## Open questions
 
@@ -970,3 +975,5 @@ None.
 | 2026-12-16 | R24, R26, Limits | A pop-up menu is at most 480 units wide, a taller-than-screen one cut at the bottom, and it belongs to its own window | spike-2: spec-reviewer 4, 5, security-reviewer 2 |
 | 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |
 | 2026-12-16 | Assumptions | The memory port's optional `Allocate` recorded as an unattended decision | project-docs-reviewer 1 (spike-1); spec-reviewer-spec-5 6 |
+| 2026-12-16 | R50 | An unnamed step is one never named; an empty name is `kOutOfRange` | spec-reviewer 15 (spike-1) |
+| 2026-12-16 | Assumptions | An Undo or Redo item's `kNoMemory` shows nothing, the step staying (unattended decision) | approve-2: architecture-reviewer 2 |

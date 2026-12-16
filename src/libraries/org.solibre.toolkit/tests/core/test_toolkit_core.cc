@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R52, R53, R54, R55, R57, system-settings R15
+// Covers: toolkit-demo R52, R53, R54, R55, R57, system-settings R15,
+// toolkit-parts R44, R47, R50, R52
 //
 // The toolkit's loop as a driver over fake ports: the handshake and the held
 // first transaction, one `commit` for a turn's changes and none when nothing
@@ -49,12 +50,14 @@ using solibre::toolkit::detail::AppEvents;
 using solibre::toolkit::detail::Message;
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::Properties;
+using solibre::toolkit::detail::StackEvents;
 using solibre::toolkit::detail::ToolkitCore;
 using solibre::toolkit::detail::WindowKind;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::FakeStack;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::MakeNode;
@@ -63,7 +66,7 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 41> kNames{
+constexpr std::array<std::string_view, 43> kNames{
     "hello",         "join",           "create-window", "destroy-window",
     "node-add",      "set-box",        "set-text",      "set-surface",
     "set-region",    "node-remove",    "commit",        "set-button",
@@ -74,7 +77,7 @@ constexpr std::array<std::string_view, 41> kNames{
     "set-text-area", "set-area-text",  "open-document", "set-switch",
     "set-variant",   "focus-field",    "clear-focus",   "scroll-to-row",
     "set-grid",      "set-cells",      "select-cell",   "open-edit",
-    "end-edit"};
+    "end-edit",      "undo-text",      "text-break"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.
@@ -119,6 +122,17 @@ class FakeApp final : public AppEvents {
     opened.push_back(path);
     return takes_opens;
   }
+  [[nodiscard]] StackEvents *AppStack() override { return app_stack; }
+  void EndTurn() override {
+    ends.emplace_back("end");
+    if (menu_at_end) {
+      waiting_menus.emplace_back(app::SetMenu{0, "Edit", {}}, nullptr);
+    }
+  }
+
+  StackEvents *app_stack = nullptr;
+  std::vector<std::string> ends;
+  bool menu_at_end = false;
 
   // What the menus have waiting for the next flush, and what they replay.
   std::vector<Outbound> waiting_menus;
@@ -1071,6 +1085,52 @@ void TestWindowIdsCountFromOneAndAreNeverReused() {
   Expect(loop.core.NextWindowId() == 4);
 }
 
+// Covers: toolkit-parts R44, R47: the turn's end is told to the app after the
+// posts and the timers, and before the flush, so what it changes goes in the
+// turn's transaction.
+void TestTheAppIsToldTheTurnEndsAfterThePostsAndBeforeTheFlush() {
+  Loop loop;
+  (void)loop.Connect();
+  loop.platform.ClearSent();
+  loop.app.ends.clear();
+  loop.app.menu_at_end = true;
+  loop.core.Post([&loop] { loop.app.ends.emplace_back("post"); });
+
+  Expect(!loop.core.Turn(Messages()).has_value());
+
+  Expect((loop.app.ends == std::vector<std::string>{"post", "end"}));
+  Expect(Trace(loop.platform) == "set-menu commit");
+}
+
+// Covers: toolkit-parts R50, R52: an undo the worker asks for goes to the
+// stack of the window that last had focus among those with one, else the
+// app's.
+void TestAnUndoTheWorkerAsksForGoesToTheActiveStack() {
+  Loop loop;
+  FakeStack own;
+  FakeStack other;
+  loop.app.app_stack = &own;
+  const Win first(loop.core);
+  const Win second(loop.core);
+  (void)loop.Connect();
+  const std::uint32_t one = first.model.Id();
+  const std::uint32_t two = second.model.Id();
+
+  (void)loop.core.Turn(Messages(app::UndoAsked{one, false}));
+  Expect((own.asked == std::vector<bool>{false}));
+
+  loop.core.Stacks().SetStack(two, &other);
+  (void)loop.core.Turn(Messages(app::Focus{two, true}));
+  (void)loop.core.Turn(Messages(app::UndoAsked{two, true}));
+  Expect((other.asked == std::vector<bool>{true}));
+  Expect(own.asked.size() == 1);
+
+  // A window that goes no longer gives its stack.
+  loop.core.Unregister(two);
+  (void)loop.core.Turn(Messages(app::UndoAsked{one, true}));
+  Expect((own.asked == std::vector<bool>{false, true}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1125,5 +1185,7 @@ int main() {
   TestAPickedItemIsGivenToTheApp();
   TestARunEndsWithOneWhenTheConnectionEnds();
   TestWindowIdsCountFromOneAndAreNeverReused();
+  TestTheAppIsToldTheTurnEndsAfterThePostsAndBeforeTheFlush();
+  TestAnUndoTheWorkerAsksForGoesToTheActiveStack();
   return check_status();
 }

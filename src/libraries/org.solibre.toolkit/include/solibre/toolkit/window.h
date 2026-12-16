@@ -25,6 +25,7 @@ class WindowNode;
 }  // namespace detail
 
 class Application;
+class UndoStack;
 
 /// A window on the display. The application that made it owns it, and
 /// destroys it once it has closed: a reference to a window is not to be used
@@ -70,6 +71,15 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   /// the window's close button. It gives whether the window is to close; with
   /// no handler the window closes.
   void OnClose(std::function<bool()> handler);
+  /// The window's undo stack, made on first use (toolkit-parts R50, R51):
+  /// the fields and areas of the window join it, and the ready-made Undo and
+  /// Redo items act on it while the window has keyboard focus. It lasts as
+  /// long as the window.
+  [[nodiscard]] class UndoStack &UndoStack();
+  /// Makes the window use `stack`, which another window or a document shares,
+  /// in place of its own, which stays until the window goes. `stack` outlives
+  /// the window.
+  void SetUndoStack(class UndoStack &stack);
   /// Sets what runs, on the thread of the event loop, when the window's size
   /// changes, given the new size in logical units.
   void OnResized(std::function<void(Size)> handler);
@@ -86,10 +96,11 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   friend class Application;
   friend class detail::CoreAccess;
 
-  explicit Window(std::unique_ptr<detail::WindowNode> node);
+  Window(Application &application, std::unique_ptr<detail::WindowNode> node);
   [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(
       std::unique_ptr<Widget> content);
 
+  Application *application_;
   std::unique_ptr<detail::WindowNode> node_;
 };
 

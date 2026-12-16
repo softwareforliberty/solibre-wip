@@ -60,6 +60,12 @@ void TextField::SetFirstFocus(bool first) {
       [first](detail::Properties &record) { record.first_focus = first; });
 }
 
+void TextField::SetJoinsUndo(bool joins) {
+  // A change the transaction has no room for is not made, as with any other.
+  [[maybe_unused]] const auto set = Node().State().Edit(
+      [joins](detail::Properties &record) { record.joins_undo = joins; });
+}
+
 void TextField::OnFocusChanged(std::function<void(bool)> handler) {
   Node().OnFocusChanged(std::move(handler));
 }

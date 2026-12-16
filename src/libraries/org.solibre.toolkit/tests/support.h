@@ -209,12 +209,37 @@ class FakeWindowEvents final : public detail::WindowEvents {
   void Resized(Size size) override { resized.push_back(size); }
   void Key(const toolkit::Key &key) override { keys.push_back(key); }
   void Focused(bool focused) override { focus.push_back(focused); }
+  void FieldLeft(std::uint32_t node) override { left.push_back(node); }
 
   bool allow_close = true;
   int closes = 0;
   std::vector<Size> resized;
   std::vector<toolkit::Key> keys;
   std::vector<bool> focus;
+  std::vector<std::uint32_t> left;
+};
+
+/// A stack that writes down what it was asked.
+class FakeStack final : public detail::StackEvents {
+ public:
+  void TextStep(const detail::FieldKey &field, app::UndoChange change,
+                std::uint32_t serial) override {
+    steps.push_back(std::to_string(field.window) + "/" +
+                    std::to_string(field.node) + " " +
+                    std::to_string(static_cast<int>(change)) + " " +
+                    std::to_string(serial));
+  }
+  void Forget(const detail::FieldKey &field) override {
+    steps.push_back("forget " + std::to_string(field.window) + "/" +
+                    std::to_string(field.node));
+  }
+  void ForgetWindow(std::uint32_t window) override {
+    steps.push_back("forget window " + std::to_string(window));
+  }
+  void UndoAsked(bool redo) override { asked.push_back(redo); }
+
+  std::vector<std::string> steps;
+  std::vector<bool> asked;
 };
 
 /// A node's events that record what they heard, and answer as told.

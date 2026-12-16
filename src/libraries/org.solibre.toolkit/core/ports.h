@@ -46,7 +46,8 @@ using Message = std::variant<
     display::protocol::app::ClearFocus, display::protocol::app::ScrollToRow,
     display::protocol::app::SetGrid, display::protocol::app::SetCells,
     display::protocol::app::SelectCell, display::protocol::app::OpenEdit,
-    display::protocol::app::EndEdit>;
+    display::protocol::app::EndEdit, display::protocol::app::UndoText,
+    display::protocol::app::TextBreak>;
 
 /// A point of the steady clock.
 using TimePoint = std::chrono::steady_clock::time_point;

@@ -65,6 +65,9 @@ struct Properties {
   bool on = false;
   /// Whether a field may take its window's first focus (files-app R42).
   bool first_focus = true;
+  /// Whether a field or text area is to join its window's undo stack (R51);
+  /// it does only while the window has one.
+  bool joins_undo = true;
   /// Whether the worker is to tell the app when the pointer comes onto a
   /// button or leaves it (`hover-events`).
   bool hover_events = false;

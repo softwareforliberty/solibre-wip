@@ -14,6 +14,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "typing_steps.h"
 
 namespace solibre::toolkit::detail {
 
@@ -96,6 +97,41 @@ class WindowEvents {
 
   /// The window gained or lost keyboard focus.
   virtual void Focused(bool focused) = 0;
+
+  /// The field or text area `node` left the window, which drops its Typing
+  /// steps (R51). Nothing by default.
+  virtual void FieldLeft(std::uint32_t node) { static_cast<void>(node); }
+};
+
+/// What an undo stack hears of the worker (toolkit-parts R51, R52).
+class StackEvents {
+ public:
+  StackEvents() = default;
+  StackEvents(const StackEvents &) = delete;
+  StackEvents &operator=(const StackEvents &) = delete;
+  StackEvents(StackEvents &&) = delete;
+  StackEvents &operator=(StackEvents &&) = delete;
+  virtual ~StackEvents() = default;
+
+  /// The wire's word for how a step's history changed.
+  using Change = display::protocol::app::UndoChange;
+
+  /// The worker reported a change of the step `serial` of a joined field's
+  /// history, in the order it came.
+  virtual void TextStep(const FieldKey &field, Change change,
+                        std::uint32_t serial) = 0;
+
+  /// A text field lost keyboard focus: its Typing steps go.
+  virtual void Forget(const FieldKey &field) = 0;
+
+  /// The window moved to another stack: its fields' Typing steps and keys go
+  /// from this one, and the next typing in each starts a step of its own.
+  virtual void ForgetWindow(std::uint32_t window) = 0;
+
+  /// A Super+Z or Super+Shift+Z in a joined field that the stack orders, as
+  /// its Undo or, with `redo`, its Redo; an error is dropped, the step
+  /// staying.
+  virtual void UndoAsked(bool redo) = 0;
 };
 
 /// What the core asks of the application.
@@ -141,6 +177,14 @@ class AppEvents {
   /// The core asks the app to open the document at `path` (text-editor R14).
   /// False when the app has no handler yet, which keeps the request.
   [[nodiscard]] virtual bool OnOpen(const std::string &path) = 0;
+
+  /// The app's own undo stack, or null before it made one (toolkit-parts
+  /// R50).
+  [[nodiscard]] virtual StackEvents *AppStack() { return nullptr; }
+
+  /// The turn's messages, posts and timers are done: each undo stack ends its
+  /// turn, and what that changes goes in the turn's transaction (R44, R47).
+  virtual void EndTurn() {}
 };
 
 }  // namespace solibre::toolkit::detail

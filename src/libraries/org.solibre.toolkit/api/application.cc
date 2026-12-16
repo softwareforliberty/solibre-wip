@@ -15,6 +15,7 @@
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/desktop_events.h"
@@ -27,6 +28,7 @@
 #include "core/toolkit_core.h"
 #include "core/window_model.h"
 #include "core_access.h"
+#include "undo_registry.h"
 #include "window_node.h"
 
 namespace solibre::toolkit {
@@ -102,6 +104,17 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
 
   void Picked(std::uint32_t item) override { menus.Picked(item); }
 
+  [[nodiscard]] detail::StackEvents *AppStack() override {
+    return undo.AppStackEvents();
+  }
+
+  void EndTurn() override { undo.EndTurn(ActiveStackEvents()); }
+
+  // The stack Undo and Redo act on (R50).
+  [[nodiscard]] detail::StackEvents *ActiveStackEvents() {
+    return core ? core->Stacks().PickAs(AppStack()) : AppStack();
+  }
+
   [[nodiscard]] bool OnOpen(const std::string &path) override {
     if (!on_open) {
       return false;
@@ -127,6 +140,8 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   detail::IconCache icons;
   // The images that show an icon, which each environment shows again.
   detail::ImageSet images;
+  // The undo stacks, which go before the windows' own.
+  detail::UndoRegistry undo;
   // Last, so that the windows go first: they are registered with the core.
   std::map<std::uint32_t, std::unique_ptr<Window>> windows;
 };
@@ -179,8 +194,24 @@ void detail::CoreAccess::RemoveMenu(Application &application, Menu &menu) {
   if (found == objects.end()) {
     return;
   }
+  application.impl_->undo.RemoveMenu(menu);
   application.impl_->menus.RemoveMenu(menu.key_);
   objects.erase(found);
+}
+
+detail::UndoRegistry *detail::CoreAccess::Undo(Application &application) {
+  return application.impl_ ? &application.impl_->undo : nullptr;
+}
+
+void detail::CoreAccess::StackGone(Application &application,
+                                   const StackEvents &stack) {
+  if (application.impl_ && application.impl_->core) {
+    application.impl_->core->Stacks().Detach(&stack);
+  }
+}
+
+detail::StackEvents *detail::CoreAccess::ActiveStack(Application &application) {
+  return application.impl_->ActiveStackEvents();
 }
 
 detail::PixelSealer *detail::CoreAccess::Sealer(
@@ -224,6 +255,11 @@ bool detail::CoreAccess::IsDesktop(const Application &application) {
 std::expected<std::reference_wrapper<Window>, Error>
 detail::CoreAccess::MakeWindow(Application &application, WindowSpec spec) {
   return application.MakeWindow(std::move(spec));
+}
+
+UndoStack &Application::UndoStack() {
+  return impl_->undo.AppStack(
+      [this] { return std::make_unique<solibre::toolkit::UndoStack>(*this); });
 }
 
 int Application::Run() {
@@ -356,6 +392,7 @@ std::expected<std::reference_wrapper<Window>, Error> Application::MakeWindow(
   const std::uint32_t id = impl_->core->NextWindowId();
   // The constructor is private to this class, so make_unique cannot call it.
   std::unique_ptr<Window> window(new Window(
+      *this,
       std::make_unique<detail::WindowNode>(*impl_->core, id, std::move(spec))));
   Window &made = *window;
   impl_->windows.emplace(id, std::move(window));

@@ -32,6 +32,10 @@ enum class UndoRan : std::uint8_t { kChanged, kNothing };
 /// The most bytes of a step's name (R50).
 inline constexpr std::size_t kMostUndoNameBytes = 59;
 
+/// Whether `name` may name a step: one to `kMostUndoNameBytes` bytes of
+/// display text (R50).
+[[nodiscard]] bool IsUndoName(std::string_view name);
+
 // The nodes are plain data the stack links; callers never touch them.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 
@@ -97,38 +101,46 @@ class UndoSteps {
   /// an `UndoOutcome`. `kNoMemory` leaves the stack as it was; `kOutOfRange`
   /// for a name over 59 bytes. While paused nothing is kept and it succeeds,
   /// but for a standalone (Typing) step, which pausing doesn't apply to.
+  // The reversal is forwarded from its address, in `Construct`, once.
+  // NOLINTBEGIN(cppcoreguidelines-missing-std-forward)
   template <typename F>
   [[nodiscard]] std::expected<void, Error> Register(std::string_view name,
                                                     F &&reversal,
                                                     StepOptions options = {}) {
     using Fn = std::decay_t<F>;
     static_assert(alignof(Fn) <= alignof(std::max_align_t));
-    if (name.size() > kMostUndoNameBytes) {
-      return std::unexpected(Error::kOutOfRange);
-    }
-    // While a reversal runs, the step it registers is the opposite step.
-    const bool standalone = options.standalone && !running_;
-    if (paused_ > 0 && !standalone) {
-      return {};
-    }
-    const auto claimed = Claim(kHeader + sizeof(Fn), standalone);
-    if (!claimed) {
-      return std::unexpected(claimed.error());
-    }
-    ReversalNode *node = claimed->node;
-    ::new (Storage(node)) Fn(std::forward<F>(reversal));
-    node->invoke = [](ReversalNode *n) {
-      return (*static_cast<Fn *>(Storage(n)))();
-    };
-    node->destroy = [](ReversalNode *n) {
-      static_cast<Fn *>(Storage(n))->~Fn();
-    };
-    if (standalone) {
-      AddStandalone(node, claimed->own, name, options);
-    } else {
-      Add(node, name, options);
-    }
-    return {};
+    return RegisterErased(
+        name, sizeof(Fn),
+        Ops{[](ReversalNode *n) { return (*static_cast<Fn *>(Held(n)))(); },
+            [](ReversalNode *n) { static_cast<Fn *>(Held(n))->~Fn(); }},
+        [](void *where, void *source) {
+          ::new (where) Fn(std::forward<F>(
+              *static_cast<std::remove_reference_t<F> *>(source)));
+        },
+        &reversal, options);
+  }
+  // NOLINTEND(cppcoreguidelines-missing-std-forward)
+
+  /// How a reversal held in a block runs and is destroyed.
+  struct Ops {
+    UndoOutcome (*invoke)(ReversalNode *);
+    void (*destroy)(ReversalNode *);
+  };
+  /// Builds the reversal in the room it is given, from `source`.
+  using Construct = void (*)(void *where, void *source);
+
+  /// `Register` for a reversal erased by the caller: `bytes` of room are held
+  /// before `construct` builds it, which can't fail, so a registration still
+  /// says `kNoMemory` before anything is built.
+  [[nodiscard]] std::expected<void, Error> RegisterErased(
+      std::string_view name, std::size_t bytes, const Ops &ops,
+      Construct construct, void *source, StepOptions options = {});
+
+  /// The room of a reversal's block that holds what `construct` built.
+  [[nodiscard]] static void *Held(ReversalNode *node) {
+    // The callable lives in the block, just past the node's header.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    return reinterpret_cast<unsigned char *>(node) + kHeader;
   }
 
   std::expected<void, Error> BeginGroup();
@@ -193,11 +205,6 @@ class UndoSteps {
   static constexpr std::size_t kHeader =
       (sizeof(ReversalNode) + alignof(std::max_align_t) - 1) /
       alignof(std::max_align_t) * alignof(std::max_align_t);
-  static void *Storage(ReversalNode *node) {
-    // The callable lives in the block, just past the node's header.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    return reinterpret_cast<unsigned char *>(node) + kHeader;
-  }
 
   ReversalNode *TakeBlock(std::size_t bytes);
   void FreeBlock(ReversalNode *node);

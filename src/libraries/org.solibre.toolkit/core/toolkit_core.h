@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "active_stack.h"
 #include "desktop_events.h"
 #include "desktop_port.h"
 #include "dispatch.h"
@@ -58,6 +59,10 @@ class ToolkitCore {
   void Unregister(std::uint32_t window);
   /// Asks for the window to be destroyed at the end of this turn.
   void CloseWindow(std::uint32_t window);
+
+  /// Which undo stack each window has, and which is active (toolkit-parts
+  /// R50).
+  [[nodiscard]] ActiveStack &Stacks() { return stacks_; }
 
   /// What hears the desktop's messages, which keeps them until it has a
   /// handler (desktop R51).
@@ -143,6 +148,7 @@ class ToolkitCore {
   WindowMap windows_;
   std::set<std::uint32_t> closing_;
   std::vector<std::string> opens_;
+  ActiveStack stacks_;
   Dispatch dispatch_;
   DesktopEvents desktop_;
   DesktopPort requests_;

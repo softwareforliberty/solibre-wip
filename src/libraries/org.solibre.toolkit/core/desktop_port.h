@@ -1,6 +1,6 @@
 // What the desktop asks of the core (desktop R51, R65): `activate`,
 // `quit-app`, `open-settings`, `pick`, `raise-window`, `open-document` and
-// `set-variant`,
+// `set-variant`, `undo-text` and `text-break`,
 // checked against the worker's bounds, counted in the turn's transaction and
 // sent with the turn's other messages. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_DESKTOP_PORT_H_
@@ -52,6 +52,20 @@ class DesktopPort {
   /// Asks the core to switch the screen to `variant`, as `Activate` is
   /// checked (system-settings R15). The caller has seen to the theme right.
   [[nodiscard]] std::expected<void, Error> SetVariant(Variant variant);
+
+  /// Asks the worker to undo (or, with `redo`, redo) the step `serial` of the
+  /// field or text area `node` of `window` (toolkit-parts R51), checked as
+  /// `Activate` is.
+  [[nodiscard]] std::expected<void, Error> UndoText(std::uint32_t window,
+                                                    std::uint32_t node,
+                                                    std::uint32_t serial,
+                                                    bool redo);
+  /// Asks the worker to end the typing run of the field or text area `node`
+  /// of `window` if its step is still `serial` (R46, R51), checked as
+  /// `Activate` is.
+  [[nodiscard]] std::expected<void, Error> TextBreak(std::uint32_t window,
+                                                     std::uint32_t node,
+                                                     std::uint32_t serial);
 
   /// The requests waiting, in order, then none.
   [[nodiscard]] std::vector<Outbound> Flush();

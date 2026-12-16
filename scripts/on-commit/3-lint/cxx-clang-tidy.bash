@@ -88,8 +88,26 @@ cxx_lint_files() {
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
         "${group[@]}" || status=1
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
-      cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
-        "${group[@]}" || status=1
+      # The integration tests run the toolkit under the worker's scene, so
+      # they read the worker's folder, after the toolkit's, and the text flags.
+      toolkit_group=()
+      integration_group=()
+      for file in "${group[@]}"; do
+        if [[ "${file}" == */tests/integration/* ]]; then
+          integration_group+=("${file}")
+        else
+          toolkit_group+=("${file}")
+        fi
+      done
+      if ((${#toolkit_group[@]} > 0)); then
+        cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
+          "${toolkit_group[@]}" || status=1
+      fi
+      if ((${#integration_group[@]} > 0)); then
+        cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+          "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" -- \
+          "${integration_group[@]}" || status=1
+      fi
     elif [[ "${program}" == "${FILES_DIR}" ]] && {
       browse_group=()
       rest_group=()

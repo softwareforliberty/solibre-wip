@@ -13,6 +13,7 @@
 #include "protocol/app.h"
 #include "rows.h"
 #include "scene/rules.h"
+#include "typing_steps.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -129,6 +130,12 @@ void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
   if (node->SetFocused(focus.focused)) {
     node->Events()->FocusChanged(focus.focused);
   }
+  // A text field's Typing steps go with its focus (R51).
+  if (!focus.focused) {
+    if (auto *stack = stacks_->StackAs<StackEvents>(focus.window)) {
+      stack->Forget(FieldKey{focus.window, focus.node});
+    }
+  }
 }
 
 void Dispatch::On(const display::protocol::app::Key &key) {
@@ -141,8 +148,18 @@ void Dispatch::On(const display::protocol::app::Key &key) {
 
 void Dispatch::On(const display::protocol::app::Focus &focus) {
   const WindowModel *window = FindWindow(focus.window);
+  if (window != nullptr && focus.focused) {
+    // The window's stack is the active one before the app hears of it (R50).
+    stacks_->Focus(focus.window);
+  }
   if (window != nullptr && window->Events() != nullptr) {
     window->Events()->Focused(focus.focused);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::TextStep &step) {
+  if (auto *stack = stacks_->StackAs<StackEvents>(step.window)) {
+    stack->TextStep(FieldKey{step.window, step.node}, step.change, step.serial);
   }
 }
 

@@ -19,6 +19,7 @@
 namespace solibre::toolkit {
 
 class Menu;
+class UndoStack;
 
 namespace detail {
 class Connector;
@@ -118,6 +119,12 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// `Error::kMenuTitleInvalid` otherwise, changing nothing.
   [[nodiscard]] std::expected<std::reference_wrapper<Menu>, Error> AddMenu(
       std::string title);
+
+  /// The application's own undo stack, made on first use (toolkit-parts
+  /// R50): the stack of the ready-made Undo and Redo items when no window
+  /// with a stack has had keyboard focus. It lasts as long as the
+  /// application.
+  [[nodiscard]] class UndoStack &UndoStack();
 
   /// Closes every window and ends `Run` with `code` once the turn in which it
   /// was called ends. The first code stands.

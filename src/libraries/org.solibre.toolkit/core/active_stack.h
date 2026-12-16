@@ -19,9 +19,28 @@ class ActiveStack {
   void Focus(std::uint32_t window);
   /// The window is gone.
   void Remove(std::uint32_t window);
+  /// The window's stack, or null.
+  [[nodiscard]] const void *Stack(std::uint32_t window) const;
+  /// The stack is going: no window has it any more.
+  void Detach(const void *stack);
   /// The stack Undo and Redo act on: that of the window with a stack that
   /// last had focus, else `app_stack`, which may be null.
   [[nodiscard]] const void *Pick(const void *app_stack) const;
+
+  /// `Stack`, as the type the caller set it as.
+  template <typename S>
+  [[nodiscard]] S *StackAs(std::uint32_t window) const {
+    // The caller set the pointer from a `Stack *`, which this gives back.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,bugprone-casting-through-void)
+    return static_cast<S *>(const_cast<void *>(Stack(window)));
+  }
+  /// `Pick`, as the type the caller set its stacks as.
+  template <typename S>
+  [[nodiscard]] S *PickAs(S *app_stack) const {
+    // As `StackAs`.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast,bugprone-casting-through-void)
+    return static_cast<S *>(const_cast<void *>(Pick(app_stack)));
+  }
 
  private:
   struct Window {

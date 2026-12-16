@@ -14,15 +14,18 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/desktop_events.h"
 #include "core/desktop_port.h"
+#include "core/events.h"
 #include "core/icons.h"
 #include "core/menu_model.h"
 #include "core/ports.h"
 #include "core/window_model.h"
+#include "undo_registry.h"
 
 namespace solibre::toolkit::detail {
 
@@ -79,6 +82,22 @@ class CoreAccess {
   [[nodiscard]] static WindowKind KindOf(const Window &window);
   /// The window's node, which holds what the window has set to hear of it.
   [[nodiscard]] static WindowNode &NodeOf(Window &window);
+  /// The application's undo stacks and their ready-made items; null while
+  /// the application is being destroyed.
+  [[nodiscard]] static UndoRegistry *Undo(Application &application);
+  /// The stack is going: no window has it any more.
+  static void StackGone(Application &application, const StackEvents &stack);
+  /// The stack that Undo and Redo act on now, or null.
+  [[nodiscard]] static StackEvents *ActiveStack(Application &application);
+  /// What a stack shows its items.
+  [[nodiscard]] static UndoView ViewOf(const StackEvents &stack);
+  /// Gives the window the stack, which it uses in place of any other.
+  static void SetWindowStack(Window &window, UndoStack &stack);
+  /// What a stack hears of the worker.
+  [[nodiscard]] static StackEvents &EventsOf(UndoStack &stack);
+  /// The stack's turn ends: what it registered joins it, and its `OnChanged`
+  /// hears of a change.
+  static void EndTurn(UndoStack &stack);
   /// The model of the window the widget is in, or null when it is in none.
   [[nodiscard]] static const WindowModel *WindowOf(const Widget &widget);
   /// The id of the widget's node in its window.

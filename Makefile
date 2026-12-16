@@ -503,6 +503,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_toolkit-sys    := core sys
     # The public classes are tested over the whole of the library's sources.
     CXX_LAYERS_toolkit-api    := core sys api
+    # Its tests with the worker's real code beside it (toolkit-parts): the one
+    # place a test names both the toolkit's and the worker's own headers.
+    CXX_LAYERS_toolkit-worker := integration
+    CXX_TESTS_toolkit-worker  := $(TOOLKIT_SRC_DIR)/tests/integration
     # The demo's pure layer, and its window over the toolkit's own sources and a
     # fake platform.
     CXX_LAYERS_demo-core      := core
@@ -579,6 +583,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_worker-core    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_scene-rules    := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_toolkit-core   := $(TOOLKIT_BUNDLE)
+    CXX_BUNDLE_toolkit-worker := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_toolkit-sys    := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_toolkit-api    := $(TOOLKIT_BUNDLE)
     CXX_BUNDLE_demo-core      := $(DEMO_BUNDLE)
@@ -610,7 +615,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         process-helper-sys process-helper-process \
         display-drawing display-core display-text display-sys display-render \
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
-        test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api \
+        test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
     CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
@@ -783,6 +788,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
         $(DISPLAY_SRC_DIR)/render/*.cc) \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc
+    # The toolkit-worker kind runs the toolkit's sources and the worker's pure
+    # layer together, so its includes and files are those the demo's tests take
+    # without the demo's own.
+    CXX_INCLUDES_toolkit-worker = $(CXX_INCLUDES_demo-render)
+    CXX_ALSO_toolkit-worker   = $(CXX_ALSO_RENDER)
+    CXX_LIBS_toolkit-worker   = $(CXX_LIBS_demo-render)
+    CXX_DEPS_toolkit-worker   = $(CXX_DEPS_demo-render)
     CXX_ALSO_demo-render      = $(DEMO_SRC_DIR)/demo_window.cc \
         $(DEMO_SRC_DIR)/run_demo.cc $(CXX_ALSO_RENDER)
     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)

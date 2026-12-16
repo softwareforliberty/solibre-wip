@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 
+#include "active_stack.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -22,11 +23,15 @@ using WindowMap = std::map<std::uint32_t, WindowModel *>;
 class Dispatch {
  public:
   /// A dispatch over `windows` that puts into `closing` each window whose
-  /// close the app allows, and maps the memory of text areas' edits through
-  /// `memory`. All three outlive it.
+  /// close the app allows, maps the memory of text areas' edits through
+  /// `memory`, and tells the undo stacks of `stacks` what the worker says of
+  /// their fields. All four outlive it.
   Dispatch(const WindowMap &windows, std::set<std::uint32_t> &closing,
-           TextMemory &memory)
-      : windows_(&windows), closing_(&closing), memory_(&memory) {}
+           TextMemory &memory, ActiveStack &stacks)
+      : windows_(&windows),
+        closing_(&closing),
+        memory_(&memory),
+        stacks_(&stacks) {}
 
   /// Gives `message` to the events it names; a message that names nothing the
   /// toolkit holds, or that is not one of these, changes nothing. False when
@@ -57,12 +62,14 @@ class Dispatch {
   void On(const display::protocol::app::GridEvent &event);
   void On(const display::protocol::app::CellsSet &set);
   void On(const display::protocol::app::CellsRefused &refused);
+  void On(const display::protocol::app::TextStep &step);
   template <typename Other>
   void On(const Other & /*message*/) {}
 
   const WindowMap *windows_;
   std::set<std::uint32_t> *closing_;
   TextMemory *memory_;
+  ActiveStack *stacks_;
   // Whether the message just handled was held: false for an edit that could
   // not be.
   bool held_ = true;

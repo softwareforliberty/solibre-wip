@@ -60,6 +60,12 @@ class SOLIBRE_TOOLKIT_EXPORT TextField final : public Widget {
   /// focus with no focused control; Tab, a press and `Focus` still focus the
   /// field.
   void SetFirstFocus(bool first);
+  /// Sets whether the field joins its window's undo stack (toolkit-parts
+  /// R51), true by default: each of its undo steps is then a `Typing` step of
+  /// the stack, and Super+Z in it acts as the active stack's Undo. A field
+  /// kept out (false) undoes by itself, as before. The field joins only
+  /// while its window has a stack (`Window::UndoStack`).
+  void SetJoinsUndo(bool joins);
   /// Sets what runs, on the thread of the event loop, with true when the
   /// field takes its window's focused control and with false when it loses
   /// it, by any cause, the window's keyboard focus aside.

@@ -9,6 +9,7 @@
 // jscpd:ignore-end
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
 
 #include "core/edits.h"
@@ -20,8 +21,9 @@
 
 namespace solibre::toolkit {
 
-Window::Window(std::unique_ptr<detail::WindowNode> node)
-    : node_(std::move(node)) {}
+Window::Window(Application &application,
+               std::unique_ptr<detail::WindowNode> node)
+    : application_(&application), node_(std::move(node)) {}
 
 Window::~Window() = default;
 
@@ -50,6 +52,22 @@ detail::WindowNode &detail::CoreAccess::NodeOf(Window &window) {
   return *window.node_;
 }
 
+void detail::CoreAccess::SetWindowStack(Window &window, UndoStack &stack) {
+  WindowNode &node = *window.node_;
+  const std::uint32_t id = node.Model().Id();
+  if (node.Stack() == &stack) {
+    return;
+  }
+  // The old stack lets go of the window's fields, as a removal does.
+  if (node.Stack() != nullptr) {
+    EventsOf(*node.Stack()).ForgetWindow(id);
+  }
+  StackEvents &events = EventsOf(stack);
+  node.SetStack(stack, events);
+  node.Model().SetStacked(true);
+  node.Core().Stacks().SetStack(id, &events);
+}
+
 detail::WindowKind detail::CoreAccess::KindOf(const Window &window) {
   return window.node_->Model().Kind();
 }
@@ -63,6 +81,18 @@ std::expected<void, Error> Window::Raise() {
     return std::unexpected(Error::kOutOfRange);
   }
   return node_->Requests().RaiseWindow(node_->Model().Id());
+}
+
+UndoStack &Window::UndoStack() {
+  if (node_->Stack() == nullptr) {
+    node_->OwnStack() = std::make_unique<class UndoStack>(*application_);
+    SetUndoStack(*node_->OwnStack());
+  }
+  return *node_->Stack();
+}
+
+void Window::SetUndoStack(class UndoStack &stack) {
+  detail::CoreAccess::SetWindowStack(*this, stack);
 }
 
 void Window::ClearFocus() { node_->Model().RequestClearFocus(); }
