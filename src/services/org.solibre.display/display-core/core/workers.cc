@@ -40,6 +40,7 @@ bool IsDesktopRequest(const worker::FromWorker &message) {
   return std::holds_alternative<worker::Activate>(message) ||
          std::holds_alternative<worker::QuitApp>(message) ||
          std::holds_alternative<worker::OpenSettings>(message) ||
+         std::holds_alternative<worker::OpenAbout>(message) ||
          std::holds_alternative<worker::Pick>(message);
 }
 

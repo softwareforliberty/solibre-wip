@@ -10,6 +10,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include "document_format.h"
@@ -22,8 +23,12 @@ namespace {
 constexpr std::size_t kMaxName = 64;
 constexpr std::size_t kMaxFile = 255;
 constexpr std::array<std::string_view, 3> kRequired{"id", "name", "entry"};
-constexpr std::array<std::string_view, 6> kKnown{"id",   "name",  "entry",
-                                                 "icon", "opens", "rights"};
+constexpr std::array<std::string_view, 16> kKnown{
+    "id",      "name",   "entry",     "icon",    "opens",     "rights",
+    "version", "build",  "developer", "summary", "copyright", "website",
+    "support", "issues", "license",   "credits"};
+constexpr std::size_t kMaxUrl = 255;
+constexpr std::string_view kHttps = "https://";
 
 std::unexpected<std::string> Problem(std::string_view text) {
   return std::unexpected(std::string(text));
@@ -87,6 +92,37 @@ bool IsName(std::string_view name) {
   return !name.empty() && name.size() <= kMaxName && scene::IsDisplayText(name);
 }
 
+// An About value: 1 to `most` bytes of display text.
+bool IsAbout(std::string_view value, std::size_t most) {
+  return !value.empty() && value.size() <= most && scene::IsDisplayText(value);
+}
+
+// A web address: `https://` and at least one more byte, at most 255 in all.
+bool IsUrl(std::string_view value) {
+  return value.size() > kHttps.size() && value.size() <= kMaxUrl &&
+         value.starts_with(kHttps) && scene::IsDisplayText(value);
+}
+
+// An About value and the member that holds it.
+struct AboutRule {
+  std::string_view key;
+  std::string AboutKeys::*member;
+  std::size_t most;
+};
+
+constexpr std::array<AboutRule, 10> kAboutRules{{
+    {"version", &AboutKeys::version, 32},
+    {"build", &AboutKeys::build, 32},
+    {"developer", &AboutKeys::developer, 64},
+    {"summary", &AboutKeys::summary, 255},
+    {"copyright", &AboutKeys::copyright, 128},
+    {"website", &AboutKeys::website, 0},
+    {"support", &AboutKeys::support, 0},
+    {"issues", &AboutKeys::issues, 0},
+    {"license", &AboutKeys::license, 64},
+    {"credits", &AboutKeys::credits, 512},
+}};
+
 // A property's text, or nothing when it is absent or not a plain string.
 struct Property {
   bool present = false;
@@ -134,6 +170,27 @@ bool Optional(const Property &property, bool (*check)(std::string_view)) {
   return !property.present || Valid(property, check);
 }
 
+// The About values of the node, or `invalid <key>` for the first that breaks
+// its rule.
+std::expected<AboutKeys, std::string> AboutOf(const kdl::Node &node) {
+  AboutKeys about;
+  for (const AboutRule &rule : kAboutRules) {
+    const Property property = Find(node, rule.key);
+    if (!property.present) {
+      continue;
+    }
+    const bool url = rule.most == 0;
+    const bool valid =
+        property.text != nullptr &&
+        (url ? IsUrl(*property.text) : IsAbout(*property.text, rule.most));
+    if (!valid) {
+      return Problem("invalid " + std::string(rule.key));
+    }
+    about.*(rule.member) = *property.text;
+  }
+  return about;
+}
+
 // The manifest the node's properties make, or what is wrong with one.
 std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   const Property id = Find(node, "id");
@@ -163,9 +220,14 @@ std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   if (!Optional(rights, IsTheme)) {
     return Problem("invalid rights");
   }
-  return Manifest{*id.text,    *name.text,
-                  *entry.text, icon.present ? *icon.text : std::string(),
-                  formats,     rights.present};
+  auto about = AboutOf(node);
+  if (!about) {
+    return std::unexpected(std::move(about.error()));
+  }
+  return Manifest{*id.text,         *name.text,
+                  *entry.text,      icon.present ? *icon.text : std::string(),
+                  formats,          rights.present,
+                  std::move(*about)};
 }
 
 }  // namespace

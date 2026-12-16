@@ -358,6 +358,7 @@ void TestACallThatNamesAnAppPastTheFoundAppsGivesR34sProblem() {
   Expect(rig.sessions.Activate(3, 0) == problem);
   Expect(rig.sessions.Quit(3) == problem);
   Expect(rig.sessions.OpenSettings(3) == problem);
+  Expect(rig.sessions.OpenAbout(3) == problem);
   Expect(rig.sessions.Pick(3, 1) == problem);
   Expect(LogOf(rig).empty());
 }
@@ -499,6 +500,20 @@ void TestSettingsAndPickReachOnlyWhatTheyShould() {
   static_cast<void>(rig.sessions.Pick(1, 4));
   // An app that doesn't handle Settings, or doesn't run, gets none.
   static_cast<void>(rig.sessions.OpenSettings(1));
+  Expect(rig.output.sent.empty());
+}
+
+// Covers: toolkit-parts R32: `about` goes to an app that runs, whatever its
+// menus say, and none to an app that doesn't.
+void TestOpenAboutSendsAboutToARunningAppOnly() {
+  Rig rig;
+  rig.Run(0, 40);
+  rig.Clear();
+  static_cast<void>(rig.sessions.OpenAbout(0));
+  Expect(rig.output.sent.size() == 1 &&
+         SentAt(rig, 0).kind == MessageKind::kAbout);
+  rig.output.sent.clear();
+  static_cast<void>(rig.sessions.OpenAbout(1));
   Expect(rig.output.sent.empty());
 }
 
@@ -930,6 +945,7 @@ int main() {
   TestTheFocusedAppStoppingWithNoAppRunningMakesTheFocusedAppNone();
   TestTheFocusedAppFollowsTheWindowThatHasKeyboardFocus();
   TestSettingsAndPickReachOnlyWhatTheyShould();
+  TestOpenAboutSendsAboutToARunningAppOnly();
   TestSuperQQuitsTheFocusedAppAndTheKeyGoesNoFurther();
   TestSuperQWithNoFocusedAppGoesOnAndSuperWClosesTheFocusedWindow();
   TestSuperWDoesNothingForAWindowWithoutTheCloseButton();

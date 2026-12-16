@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "document_format.h"
+#include "manifest.h"
 
 namespace solibre::display {
 
@@ -64,6 +65,8 @@ struct FoundApp {
   /// Whether the manifest claims `rights="theme"` and the bundle is the
   /// edition's: the only claim the core honours (system-settings R7).
   bool theme_right = false;
+  /// The manifest's About values (toolkit-parts R31).
+  AboutKeys about{};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

@@ -653,6 +653,8 @@ KDL v2: one node `app`, with no argument or child, and these properties:
 | `icon` | optional, as `entry`: the bundle's `icons/<icon>-1x.pam` and `icons/<icon>-2x.pam` |
 | `opens` | optional, a list of one or more of `text` and `csv` separated by single spaces, none twice (Now: text-editor R13, spreadsheet R31); another value is `invalid opens` |
 | `rights` | optional, `theme` only (Now: system-settings R7); another value is `invalid rights` |
+| `version`, `build`, `developer`, `summary`, `copyright`, `license`, `credits` | optional, display text of 1 to 32, 32, 64, 255, 128, 64 and 512 bytes (Now: toolkit-parts R31); another value is `invalid <property>` |
+| `website`, `support`, `issues` | optional, 9 to 255 bytes starting `https://` (Now: toolkit-parts R31); another value is `invalid <property>` |
 
 Problems: the read's `<strerror>`, `not a regular file`, `too large` (over 4 KiB), the KDL
 parser's message, `missing <property>`, `invalid <property>`,
@@ -1289,3 +1291,4 @@ None.
 | 2026-12-14 | R5, Manifest | `Now: spreadsheet R31` lines: `opens` is a list of one or more of `text` and `csv`, none twice | spreadsheet R31, R44 (build batch 1). |
 | 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: the edition also holds `applications/spreadsheet.app/`, its tile the dock's second, before System Settings | spreadsheet R43, R44 (build batch 5). |
 | 2026-12-15 | Reference cases, Smoke test | `Now: spreadsheet` lines: `desktop scale 2` has five tiles, Spreadsheet's second, every reference showing the dock is retaken, and the smoke test writes `sums.csv` and gains Spreadsheet's five rows | spreadsheet R43, R46, R47, R44 (build batch 6). |
+| 2026-12-16 | R5, Manifest | `Now: toolkit-parts R31` rows: the About values `version`, `build`, `developer`, `summary`, `copyright`, `license`, `credits`, `website`, `support` and `issues`, and the desktop's `open-about` reaches a running app as `about` (R32) | toolkit-parts R31, R32 (build batch 2). |

@@ -81,6 +81,27 @@ void TestAnAppRemembersWhichFormatsItOpens() {
          both.apps.At(0).opens.Has(DocumentFormat::kCsv));
 }
 
+// Covers: toolkit-parts R31: a found app remembers its About values.
+void TestAnAppRemembersItsAboutValues() {
+  const BundleEntry about{
+      BundleRoot::kEdition, "a.app", true,
+      std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
+                  "version=\"1.2\" website=\"https://one.example\"\n")};
+  const Found found =
+      FindApps({about, Edition("b.app", "org.a.two", "Two")}, kRoots);
+  Expect(found.apps.Size() == 2);
+  Expect(found.apps.At(0).about.version == "1.2" &&
+         found.apps.At(0).about.website == "https://one.example" &&
+         found.apps.At(0).about.build.empty());
+  Expect(found.apps.At(1).about.version.empty());
+  const BundleEntry bad{BundleRoot::kEdition, "c.app", true,
+                        std::string("app id=\"org.a.c\" name=\"C\" "
+                                    "entry=\"x\" website=\"http://c\"\n")};
+  const Found refused = FindApps({bad}, kRoots);
+  Expect(refused.apps.Size() == 0 && refused.lines.size() == 1);
+  Expect(Line(refused, 0) == kEdition + "c.app/manifest.kdl: invalid website");
+}
+
 std::string ThemeManifest(const std::string &id) {
   return "app id=\"" + id + "\" name=\"N\" entry=\"x\" rights=\"theme\"\n";
 }
@@ -273,6 +294,7 @@ void TestIndexOfFindsAnIdOrNothing() {
 
 int main() {
   TestAnAppRemembersWhichFormatsItOpens();
+  TestAnAppRemembersItsAboutValues();
   TestOnlyAClaimInTheEditionsBundleHoldsTheThemeRight();
   TestABuiltInIdReplacedFromTheMachineLosesTheThemeRight();
   TestAnInvalidRightsSkipsTheBundleWithItsLine();

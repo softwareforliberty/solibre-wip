@@ -4,6 +4,7 @@
 #include "core/document_format.h"
 #include "core/manifest.h"
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -205,10 +206,92 @@ void TestAManifestIsAtMost4KiB() {
   Expect(Problem(at_limit) == "too large");
 }
 
+// The About values with a name and one value for each, as the rules allow.
+Properties WithAbout() {
+  Properties properties = With("", "");
+  for (const char *key : {"version", "build", "developer", "summary",
+                          "copyright", "license", "credits"}) {
+    properties.emplace_back(key, std::string("v-") + key);
+  }
+  for (const char *key : {"website", "support", "issues"}) {
+    properties.emplace_back(key, std::string("https://x.example/") + key);
+  }
+  return properties;
+}
+
+// Covers: toolkit-parts R31
+void TestTheAboutValuesAreReadAndEachIsOptional() {
+  const auto none = ParseManifest(Node(With("", "")));
+  Expect(none.has_value() && none->about.version.empty() &&
+         none->about.credits.empty() && none->about.website.empty());
+  const auto all = ParseManifest(Node(WithAbout()));
+  Expect(all.has_value());
+  if (!all) {
+    return;
+  }
+  Expect(all->about.version == "v-version" && all->about.build == "v-build" &&
+         all->about.developer == "v-developer" &&
+         all->about.summary == "v-summary" &&
+         all->about.copyright == "v-copyright" &&
+         all->about.license == "v-license" &&
+         all->about.credits == "v-credits" &&
+         all->about.website == "https://x.example/website" &&
+         all->about.support == "https://x.example/support" &&
+         all->about.issues == "https://x.example/issues");
+}
+
+// The manifest `WithAbout` with `key` set to `value`.
+std::string AboutWith(const std::string &key, const std::string &value) {
+  Properties properties = With("", "");
+  properties.emplace_back(key, value);
+  return Node(properties);
+}
+
+// Covers: toolkit-parts R31: each value's most, and none is empty.
+void TestAnAboutValueOverItsMostOrEmptyIsInvalid() {
+  const std::array<std::pair<const char *, std::size_t>, 7> most{
+      {{"version", 32},
+       {"build", 32},
+       {"developer", 64},
+       {"summary", 255},
+       {"copyright", 128},
+       {"license", 64},
+       {"credits", 512}}};
+  for (const auto &[key, size] : most) {
+    Expect(ParseManifest(AboutWith(key, std::string(size, 'a'))).has_value());
+    Expect(Problem(AboutWith(key, std::string(size + 1, 'a'))) ==
+           std::string("invalid ") + key);
+    Expect(Problem(AboutWith(key, "")) == std::string("invalid ") + key);
+  }
+}
+
+// Covers: toolkit-parts R31: a web address starts `https://`.
+void TestAWebAddressStartsWithHttpsAndHoldsMore() {
+  for (const char *key : {"website", "support", "issues"}) {
+    const std::string name = key;
+    Expect(ParseManifest(AboutWith(name, "https://a")).has_value());
+    Expect(Problem(AboutWith(name, "http://a.example")) == "invalid " + name);
+    Expect(Problem(AboutWith(name, "https://")) == "invalid " + name);
+    Expect(Problem(AboutWith(name, "")) == "invalid " + name);
+    Expect(ParseManifest(AboutWith(name, "https://" + std::string(247, 'a')))
+               .has_value());
+    Expect(Problem(AboutWith(name, "https://" + std::string(248, 'a'))) ==
+           "invalid " + name);
+  }
+}
+
+// Covers: toolkit-parts R31: an About value is display text.
+void TestAnAboutValueWithAControlCharacterIsInvalid() {
+  Expect(Problem(AboutWith("version", "1\\u{7}")) == "invalid version");
+}
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheAboutValuesAreReadAndEachIsOptional();
+  TestAnAboutValueOverItsMostOrEmptyIsInvalid();
+  TestAWebAddressStartsWithHttpsAndHoldsMore();
+  TestAnAboutValueWithAControlCharacterIsInvalid();
   TestAManifestHoldsOneAppNodeWithItsProperties();
   TestTheIconIsOptional();
   TestOpensIsOptionalAndHoldsNoFormatWhenAbsent();

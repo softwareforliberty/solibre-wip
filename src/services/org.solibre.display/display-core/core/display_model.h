@@ -227,6 +227,8 @@ class DisplayModel final : public FrameSource,
   /// The bundle folder the connection's start named, the worker's `start`
   /// tells (desktop R42); empty for an unidentified connection.
   [[nodiscard]] std::string BundleOf(AppId app) const;
+  /// The About values the worker's `start` tells.
+  [[nodiscard]] protocol::worker::AboutValues AboutOf(AppId app) const;
   /// Whether an `open` waits for the found app's start.
   [[nodiscard]] bool OpeningOf(AppId app) const;
   /// Whether the connection holds the theme right (system-settings R7).

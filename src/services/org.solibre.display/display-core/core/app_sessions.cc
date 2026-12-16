@@ -194,6 +194,18 @@ AppSessions::Problem AppSessions::OpenSettings(std::size_t app) {
   return std::nullopt;
 }
 
+// Toolkit-parts R32: About, for an app that runs; a stopped app has none to
+// show it, and its item is disabled.
+AppSessions::Problem AppSessions::OpenAbout(std::size_t app) {
+  if (Problem past = Past(app)) {
+    return past;
+  }
+  if (model_.Running(app)) {
+    Send(app, scene::MessageKind::kAbout);
+  }
+  return std::nullopt;
+}
+
 // R27, R34: an enabled item of the focused app, which `pick` names.
 AppSessions::Problem AppSessions::Pick(std::size_t app, std::uint32_t item) {
   if (Problem past = Past(app)) {

@@ -159,6 +159,8 @@ class AppSessions {
   [[nodiscard]] Problem Quit(std::size_t app);
   /// R25: the app's Settings.
   [[nodiscard]] Problem OpenSettings(std::size_t app);
+  /// Toolkit-parts R32: the app's About, sent to an app that runs.
+  [[nodiscard]] Problem OpenAbout(std::size_t app);
   /// R27: an item of the focused app's menus.
   [[nodiscard]] Problem Pick(std::size_t app, std::uint32_t item);
 

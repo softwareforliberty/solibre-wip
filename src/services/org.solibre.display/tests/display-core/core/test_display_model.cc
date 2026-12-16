@@ -669,22 +669,27 @@ void TestAnEditionAppsWorkerIsToldItsFolderInTheEditionsRoot() {
 }
 
 // The start of the one edition app, with or without the theme right.
-worker::Start StartOfAnEditionApp(bool theme_right) {
+// The `start` the first worker of the one edition app `app` is sent.
+worker::Start StartOfAnEditionApp(FoundApp app) {
   Rig rig;
-  FoundApp app;
   app.id = "org.e.0";
   app.name = "E";
   app.entry = "run";
   app.folder = "e0.app";
   app.path = "/system/current/applications/e0.app";
   app.root = BundleRoot::kEdition;
-  app.theme_right = theme_right;
   rig.model.SetApps(FoundApps({app}));
   rig.model.SetStartup({Node(StartupEntry::Kind::kApp, "org.e.0")},
                        "/startup.kdl");
   rig.model.OnTime(0);
   AnswerTheFirstWorkerStart(rig);
   return rig.output.Of<worker::Start>().at(0);
+}
+
+worker::Start StartOfAnEditionApp(bool theme_right) {
+  FoundApp app;
+  app.theme_right = theme_right;
+  return StartOfAnEditionApp(app);
 }
 
 // Covers: system-settings R7: only a found app with the right is told so
@@ -3511,6 +3516,7 @@ void TestARequestOfTheDesktopFromAnotherAppIsAProtocolError() {
   ExpectAnAppsRequestIsRefused(worker::Activate{0});
   ExpectAnAppsRequestIsRefused(worker::QuitApp{0});
   ExpectAnAppsRequestIsRefused(worker::OpenSettings{0});
+  ExpectAnAppsRequestIsRefused(worker::OpenAbout{0});
   ExpectAnAppsRequestIsRefused(worker::Pick{0, 1});
 }
 
@@ -3720,6 +3726,7 @@ void TestADesktopRequestPastTheFoundAppsIsAProtocolError() {
   ExpectARequestPastTheAppsIsRefused(worker::Activate{2});
   ExpectARequestPastTheAppsIsRefused(worker::QuitApp{2});
   ExpectARequestPastTheAppsIsRefused(worker::OpenSettings{2});
+  ExpectARequestPastTheAppsIsRefused(worker::OpenAbout{2});
   ExpectARequestPastTheAppsIsRefused(worker::Pick{2, 1});
 }
 
@@ -3876,6 +3883,33 @@ void TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem() {
   CHECK(rig.output.To<worker::Settings>(top.worker).size() == 1);
 }
 
+// Covers: toolkit-parts R32: the desktop's `open-about` of a running app
+// sends it `about`.
+void TestTheDesktopsOpenAboutSendsAboutToARunningApp() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnWorker(two.world.desktop.worker, worker::OpenAbout{1}, 0);
+  CHECK(rig.output.To<worker::About>(top.worker).size() == 1);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: toolkit-parts R31: `start` carries the app's About values, with its
+// name, id and icon from the manifest.
+void TestAFoundAppsStartCarriesItsAboutValues() {
+  FoundApp app;
+  app.icon = "ic";
+  app.about.version = "1.2";
+  app.about.credits = "Thanks";
+  app.about.website = "https://e.example";
+  const worker::Start start = StartOfAnEditionApp(app);
+  CHECK(start.about.name == "E" && start.about.id == "org.e.0" &&
+        start.about.icon == "ic");
+  CHECK(start.about.version == "1.2" && start.about.credits == "Thanks" &&
+        start.about.website == "https://e.example" &&
+        start.about.build.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -3962,6 +3996,8 @@ int main() {
   TestTheDesktopsPickSendsTheFocusedAppPicked();
   TestTheDesktopsQuitAppAsksOrSignalsTheApp();
   TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem();
+  TestTheDesktopsOpenAboutSendsAboutToARunningApp();
+  TestAFoundAppsStartCarriesItsAboutValues();
   TestASecondBarFromTheDesktopIsAProtocolError();
   TestABufferIsMappedAndKeptByItsWorker();
   TestABufferThatBreaksALimitIsAProtocolError();

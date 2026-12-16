@@ -4,8 +4,10 @@
 #
 # Check each app bundle's manifest by the Manifest rules (desktop R5): one
 # `app` node with no argument or child, the properties id, name and entry, and
-# icon, opens (a list of `text` and `csv`) and rights as options, each as the
-# rules say; and that the Makefile
+# icon, opens (a list of `text` and `csv`), rights and the About values
+# (version, build, developer, summary, copyright, website, support, issues,
+# license and credits, toolkit-parts R31) as options, each as the rules say;
+# and that the Makefile
 # builds the bundle's entry and the bundle holds the SVG of its icon. A manifest that
 # holds only comments belongs to a bundle that isn't an app, and is left
 # alone.
@@ -24,6 +26,8 @@ readonly NODE='^app( [a-z]+="[^"]*")+$'
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly MOST_ENTRY=255
 readonly MOST_NAME=64
+readonly MOST_URL=255
+readonly HTTPS='https://'
 
 # Succeeds when the file name is a legal entry or icon: 1 to 255 bytes, not
 # `.` or `..`, with no `/`.
@@ -45,6 +49,32 @@ valid_opens() {
     [[ "${seen}" != *" ${word} "* ]] || return 1
     seen+="${word} "
   done
+}
+
+# The most bytes of each About value (toolkit-parts R31).
+declare -rA ABOUT_MOST=(
+  [version]=32 [build]=32 [developer]=64 [summary]=255 [copyright]=128
+  [license]=64 [credits]=512
+)
+
+# Prints `invalid <key>` for an About value that is not display text of 1 to
+# its most bytes, and for a URL (`website`, `support`, `issues`) that does not
+# start with `https://` or is over 255 bytes.
+about_problem() {
+  local key="$1" value="$2"
+  case "${key}" in
+    website | support | issues)
+      if ((${#value} < ${#HTTPS} + 1 || ${#value} > MOST_URL)) \
+        || [[ "${value}" != "${HTTPS}"* ]]; then
+        printf 'invalid %s\n' "${key}"
+      fi
+      ;;
+    *)
+      if ((${#value} < 1 || ${#value} > ABOUT_MOST[${key}])); then
+        printf 'invalid %s\n' "${key}"
+      fi
+      ;;
+  esac
 }
 
 # Prints the problems of the entry and the icon: the Manifest's rule for
@@ -90,6 +120,8 @@ problems_of() {
       icon) icon="${value}" ;;
       opens) opens="${value}" ;;
       rights) rights="${value}" ;;
+      version | build | developer | summary | copyright | license | credits | \
+        website | support | issues) about_problem "${key}" "${value}" ;;
       *) printf 'unknown property %s\n' "${key}" ;;
     esac
   done

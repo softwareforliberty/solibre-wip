@@ -28,6 +28,7 @@
 #include "found_apps.h"
 #include "frame_stats.h"
 #include "input_events.h"
+#include "manifest.h"
 #include "messages.h"
 #include "overloaded.h"
 #include "pixels.h"
@@ -218,6 +219,21 @@ std::string DisplayModel::BundleOf(AppId app) const {
 }
 
 // Whether an `open` waits for the found app's start (text-editor R14).
+// The About values of the found app's manifest (toolkit-parts R31); empty for
+// any other connection.
+worker::AboutValues DisplayModel::AboutOf(AppId app) const {
+  const AppState *state = apps_.Find(app);
+  if (state == nullptr || state->kind != Connection::kFoundApp) {
+    return {};
+  }
+  const FoundApp &found = sessions_.Apps().Apps().At(state->index);
+  const AboutKeys &keys = found.about;
+  return {found.name,   found.id,       found.icon,   keys.version,
+          keys.build,   keys.developer, keys.summary, keys.copyright,
+          keys.website, keys.support,   keys.issues,  keys.license,
+          keys.credits};
+}
+
 bool DisplayModel::OpeningOf(AppId app) const {
   const AppState *state = apps_.Find(app);
   return state != nullptr && state->kind == Connection::kFoundApp &&
@@ -320,7 +336,7 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   output_->Send(id,
                 worker::Start{apps_.NextSession(state->App()), state->Desktop(),
                               BundleOf(state->App()), OpeningOf(state->App()),
-                              state->ThemeRight()});
+                              state->ThemeRight(), AboutOf(state->App())});
   output_->Send(
       id, worker::Screen{screen_.LogicalWidth(), screen_.LogicalHeight()});
   output_->SendTheme(id, CurrentVariant());
@@ -588,8 +604,9 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::SetVariant &set) {
             OnSetVariant(state.Id(), set.variant);
           },
-          // Built with 2.8: no worker sends it yet.
-          [](const worker::OpenAbout &) {},
+          [&](const worker::OpenAbout &about) {
+            Answer(state, sessions_.OpenAbout(about.app));
+          },
       },
       message);
 }

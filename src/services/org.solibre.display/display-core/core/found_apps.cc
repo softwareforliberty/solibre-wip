@@ -68,7 +68,8 @@ std::optional<FoundApp> Read(const BundleEntry &entry, const std::string &root,
                   entry.name,
                   path,
                   parsed->opens,
-                  parsed->theme_right && entry.root == BundleRoot::kEdition};
+                  parsed->theme_right && entry.root == BundleRoot::kEdition,
+                  std::move(parsed->about)};
 }
 
 // An app and what dock order sorts it by, each name lowered once.
