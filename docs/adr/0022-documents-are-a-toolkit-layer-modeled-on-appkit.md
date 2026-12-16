@@ -1,5 +1,7 @@
 # 22. Documents are a toolkit layer modeled on AppKit's
 
+Status: amended by 0025 (the toolkit has an undo stack)
+
 Every document app needs the same flow: the open documents, untitled
 names, a title that shows edits, the `File` menu, Save and Save As,
 asking to save changes on close and quit, alerts, and saving a file

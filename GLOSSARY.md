@@ -129,7 +129,8 @@ _Avoid:_ window controls, traffic lights, decorations (the whole frame)
 A window floating above every normal window while its app is the focused
 app and not shown while it isn't, for inspectors and palettes, closing
 with its owner; the toolkit's `PanelWindow`. Always "panel window", never
-"panel" alone.
+"panel" alone, in prose; identifiers may shorten it, as the protocol's
+window kind `panel` and `WindowKind::kPanel` do.
 _Avoid:_ panel, palette, floating window, utility window
 
 **About window:**

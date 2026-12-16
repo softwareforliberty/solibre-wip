@@ -1,5 +1,7 @@
 # 20. A sheet allocates through a port and stages each change
 
+Status: amended by 0026 (the port and containers are the toolkit's)
+
 A commit, clear, undo or redo Spreadsheet can't hold must leave every
 cell, value and undo step as it was (spreadsheet R49), and the code is
 built with `-fno-exceptions`, where a `std::` container that can't

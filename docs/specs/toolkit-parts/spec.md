@@ -648,12 +648,24 @@ The design gives the exact names; R37 holds for each.
 
 ### Cursors
 
-The pointing hand is drawn as toolkit-demo's Cursors section draws the
-others, `cursor.fill` with a 1-unit `cursor.border`: the polygon (−2, 0),
-(2, 0), (2, 6), (8, 6), (8, 14), (6, 17), (−2, 17), (−6, 11), (−4, 9),
-(−2, 11), from the hotspot at the top center of the pointing finger. Its
-bounds are the rectangle from (−7, −1) to (9, 18). A change to or from it
-damages the old shape's bounds and the new one's.
+The pointing hand is a smooth, curved hand, in units, y down, from the
+hotspot (0, 0) at the top of the fingertip, filled in `cursor.fill` with a
+1-unit `cursor.border`, its curves sampled so that no flattened segment
+departs from the true curve by more than a quarter of a device pixel at
+any scale. Its outline, in SVG path syntax:
+
+```
+M -2 2 A 2 2 0 0 1 2 2 L 2 8.2 C 2 6.6 5 6.6 5 8.2 C 5 6.9 8 6.9 8 8.6
+C 8 7.6 10.6 7.6 10.6 9.4 L 10.6 14 C 10.6 17.2 9 19 6.5 19 L -0.5 19
+C -2.6 19 -3.6 18 -4.6 16.4 L -7.2 12.4 C -8 11.2 -7 9.7 -5.6 10.4
+L -2 12.6 Z
+```
+
+Three inner knuckle strokes in `cursor.border`, 0.8 units wide with round
+caps: (2, 8.2) to (2, 10.2), (5, 8.2) to (5, 10.6) and (8, 8.6) to
+(8, 10.6). Its bounds are the outline grown by the border, about (−8.5,
+−1) to (11.6, 20). A change to or from it damages the old shape's
+bounds and the new one's.
 
 ### Theme additions
 
@@ -830,3 +842,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-16 | R74, Cursors | The pointing hand is a smooth curved outline with three inner knuckle strokes, replacing the polygon | user request, approved 2026-12-16 |
+| 2026-12-16 | Cursors | The hand's bounds grow every side by the full border, (−8.5, −1) to (11.6, 20), and its curves' sampling has a measure: within a quarter of a device pixel | spec-reviewer-spec-4 1 and 2 |
