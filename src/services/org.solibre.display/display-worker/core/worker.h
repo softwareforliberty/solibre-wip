@@ -179,6 +179,24 @@ class Worker {
   void SendCursor(WindowId window, WindowScene &scene);
   /// Tells the app the pointer came onto or left a button that asked (R26).
   void SendHovered(WindowScene &scene);
+  /// The reports of a joined field's or area's steps, as `text-step`, and its
+  /// Super+Z, as `undo-asked` (toolkit-parts R51).
+  void SendTextSteps(
+      WindowId window,
+      const std::vector<std::pair<NodeId, TextStepEvent>> &steps);
+  void SendUndoAsked(WindowId window, WindowScene &scene);
+  /// The app's `undo-text` and `text-break`, for a field or area of a shown
+  /// window.
+  std::expected<void, std::string> OnUndoText(
+      const protocol::app::UndoText &message);
+  std::expected<void, std::string> OnTextBreak(
+      const protocol::app::TextBreak &message);
+  [[nodiscard]] bool IsTextNode(WindowId window, NodeId node) const;
+  /// Ends the typing run of every joined field and area of every window.
+  void EndTypingRuns();
+  /// Whether sending `message` ends the typing runs (R51).
+  [[nodiscard]] bool EndsTypingRun(
+      const protocol::app::FromWorker &message) const;
   /// Writes the field edits the scene made into the trees and sends them.
   void SendFieldChanges(WindowId window, WindowScene &scene);
   /// Tells the app each field whose focus changed (files-app R44).
@@ -264,6 +282,8 @@ class Worker {
   std::map<WindowId, Shown> shown_;
   /// The windows that have the keyboard focus, as the core last said (R26).
   std::set<WindowId> focused_;
+  /// The keys a field took when they were pressed, until they are released.
+  std::set<std::uint32_t> taken_keys_;
   /// The app's pop-up menu that is open, if one is (R25).
   std::optional<WindowId> pop_up_;
   /// The pick of a menu window that its scene's events came to, answered when

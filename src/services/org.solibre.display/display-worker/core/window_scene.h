@@ -157,6 +157,11 @@ class WindowScene {
   /// by node.
   [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeTextSteps();
 
+  /// As `TakeTextSteps`, of the fields alone and the areas alone: the worker
+  /// sends each after the edits it follows.
+  [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeFieldSteps();
+  [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeAreaSteps();
+
   /// The Super+Z (false) and Super+Shift+Z (true) that a joined field or area
   /// took, in order: the app's stack, not the field, orders the undo.
   [[nodiscard]] std::vector<bool> TakeUndoAsked();

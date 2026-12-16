@@ -2,7 +2,7 @@
 // R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
 // R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28; files-app R37,
 // R38, R39, R43, R44; toolkit-parts R3, R4, R10, R11, R12, R14, R31, R32,
-// R74; toolkit-parts R24, R25, R26, R27
+// R74; toolkit-parts R24, R25, R26, R27, R51, R52
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -1300,7 +1300,9 @@ void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
   Expect(rig.worker.WantsAppWritable());
   rig.output.SetAppRoom(-1);
   rig.worker.OnAppWritable();
-  Expect(rig.output.Count("app edited") == 1);
+  // The field joins the undo stack, so each edit is kept with the step it
+  // made, in order (toolkit-parts R51).
+  Expect(rig.output.Count("app edited") == 2);
   Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
 }
 
@@ -1671,11 +1673,12 @@ void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
 }
 
 // A text area 5 in window 1, shown.
-void AddArea(Worker &worker) {
+void AddArea(Worker &worker, bool joins_undo = true) {
   Apply(worker, Added(5, app::NodeKind::kTextArea));
   auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
   area.font = "font.body";
   area.enabled = true;
+  area.joins_undo = joins_undo;
   Apply(worker, area);
   Apply(worker, app::Commit{});
 }
@@ -1740,9 +1743,9 @@ void TestASetTheWorkerCannotMapIsAProblemOfTheApp() {
 }
 
 // A shown text area 5, focused, and a log that starts anew.
-void FocusedArea(Rig &rig) {
+void FocusedArea(Rig &rig, bool joins_undo = true) {
   MakeWindow(rig.worker);
-  AddArea(rig.worker);
+  AddArea(rig.worker, joins_undo);
   LetTheBuffersGo(rig);
   FocusAndForget(rig);
 }
@@ -1780,7 +1783,8 @@ void TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder() {
 // deadline.
 void TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline() {
   Rig rig;
-  FocusedArea(rig);
+  // An area kept out of the undo stack, whose edits join into one.
+  FocusedArea(rig, false);
   rig.output.SetAppRoom(0);
   const std::string thirty_two(32, 'x');
   for (int i = 0; i < 257; ++i) {
@@ -2926,9 +2930,179 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   Expect(!rig.worker.OnApp(add).has_value());
 }
 
+// A window with a button and a joined field, 7, both focused and shown, and
+// the log empty.
+void JoinedFieldRig(Rig &rig) {
+  AddButtonAndField(rig);
+  FocusAndForget(rig);
+}
+
+void TypeInTheField(Rig &rig, std::uint32_t keysym, const std::string &text) {
+  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, true}).has_value());
+}
+
+void ClickTheButton(Rig &rig) {
+  for (const auto kind :
+       {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
+    Expect(rig.worker
+               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, 55 * 256,
+                                       20 * 256})
+               .has_value());
+  }
+}
+
+// What the app was sent but its pings.
+Log WithoutPings(Rig &rig) {
+  Log sent;
+  for (const std::string &line : AppLog(rig)) {
+    if (!line.starts_with("app ping")) {
+      sent.push_back(line);
+    }
+  }
+  return sent;
+}
+
+// Covers: toolkit-parts R51: a joined field takes its keys, tells the app
+// each edit and then the step it made, and a step typed on joins the last.
+void TestTypingInAJoinedFieldTellsTheAppItsEditsAndStepsInOrder() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  TypeInTheField(rig, 0x61, "a");
+  TypeInTheField(rig, 0x62, "b");
+  Expect(WithoutPings(rig) ==
+         (Log{"app edited 1 7 serial 1 a", "app text-step 1 7 1 added",
+              "app edited 1 7 serial 2 ab", "app text-step 1 7 1 merged"}));
+}
+
+// Covers: toolkit-parts R51: the worker ends a joined field's typing run
+// before it sends the app a click, so what is typed after is a new step.
+void TestAClickBetweenTypingMakesANewStep() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  TypeInTheField(rig, 0x61, "a");
+  ClickTheButton(rig);
+  TypeInTheField(rig, 0x62, "b");
+  const Log sent = WithoutPings(rig);
+  Expect(rig.output.Count("app text-step 1 7 2 added") == 1);
+  Expect(rig.output.Count("merged") == 0);
+  const auto click = std::ranges::find_if(sent, [](const std::string &line) {
+    return line.starts_with("app region 6");
+  });
+  const auto second = std::ranges::find(sent, "app text-step 1 7 2 added");
+  Expect(click != sent.end() && second != sent.end() && click < second);
+}
+
+// Covers: toolkit-parts R51: a modifier key alone doesn't end the run, so a
+// capital typed with Shift joins the lowercase before it.
+void TestAShiftKeyBetweenTypingKeepsTheRun() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  TypeInTheField(rig, 0x61, "a");
+  TypeInTheField(rig, 0xffe1, "");
+  TypeInTheField(rig, 0x42, "B");
+  Expect(rig.output.Count("app text-step 1 7 1 merged") == 1);
+  Expect(rig.output.Count("app text-step 1 7 2 added") == 0);
+}
+
+// Covers: toolkit-parts R51, R52: Super+Z and Super+Shift+Z in a joined
+// field are the app's undo and redo, sent as `undo-asked`; the field's text
+// isn't touched.
+void TestSuperZInAJoinedFieldAsksTheApp() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  TypeInTheField(rig, 0x61, "a");
+  rig.output.ForgetLog();
+  TypeInTheField(rig, 0xffeb, "");
+  TypeInTheField(rig, 0x7a, "");
+  Expect(rig.output.Count("app undo-asked 1 undo") == 1);
+  TypeInTheField(rig, 0xffe1, "");
+  TypeInTheField(rig, 0x5a, "");
+  Expect(rig.output.Count("app undo-asked 1 redo") == 1);
+  Expect(rig.output.Count("app edited") == 0);
+  Expect(rig.output.Count("app key 1 z") == 0);
+}
+
+// Covers: toolkit-parts R51: a `text-break` for a serial that isn't the
+// field's last step changes nothing, and for it ends the run.
+void TestATextBreakOfAnotherSerialLeavesTheRunAndItsOwnEndsIt() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  TypeInTheField(rig, 0x61, "a");
+  Expect(rig.worker.OnApp(app::TextBreak{1, 7, 9}).has_value());
+  TypeInTheField(rig, 0x62, "b");
+  Expect(rig.output.Count("app text-step 1 7 1 merged") == 1);
+  Expect(rig.worker.OnApp(app::TextBreak{1, 7, 1}).has_value());
+  TypeInTheField(rig, 0x63, "c");
+  Expect(rig.output.Count("app text-step 1 7 2 added") == 1);
+}
+
+// Covers: toolkit-parts R51: the app's `undo-text` undoes the step it names,
+// the new text going out as the field's `edited` and the step as `undone`.
+void TestAnUndoTextUndoesTheNamedStepAndTellsTheApp() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  TypeInTheField(rig, 0x61, "a");
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnApp(app::UndoText{1, 7, 1, false}).has_value());
+  Expect(WithoutPings(rig) ==
+         (Log{"app edited 1 7 serial 2 ", "app text-step 1 7 1 undone"}));
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnApp(app::UndoText{1, 7, 5, true}).has_value());
+  Expect(WithoutPings(rig) == (Log{"app text-step 1 7 5 stale"}));
+}
+
+// Covers: toolkit-parts R51: an `undo-text` or `text-break` for a window
+// that isn't shown or a node that is no field or area is a protocol error.
+void TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError() {
+  Rig rig;
+  JoinedFieldRig(rig);
+  Expect(!rig.worker.OnApp(app::UndoText{1, 6, 1, false}).has_value());
+  Expect(!rig.worker.OnApp(app::TextBreak{1, 6, 1}).has_value());
+  Expect(!rig.worker.OnApp(app::UndoText{9, 7, 1, false}).has_value());
+}
+
+// Covers: toolkit-parts R51, Limits: a long run typed while the app can't
+// take messages keeps at most 4,096 `text-step`, and the field's older ones
+// become one `cleared`.
+void TestALongRunWhileTheAppIsBusyKeepsAtMost4096TextSteps() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  for (int i = 0; i < 5000; ++i) {
+    Expect(rig.worker.OnCore(worker::Key{1, 0x78, "x", true}).has_value());
+  }
+  rig.output.SetAppRoom(-1);
+  rig.output.ForgetLog();
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app text-step 1 5 0 cleared") == 1);
+  Expect(rig.output.Count("app text-step") <= 4096);
+  Expect(rig.output.Count("app text-step") > 100);
+}
+
+// Covers: toolkit-parts R51: Super+Z in a joined text area is the app's too.
+void TestSuperZInAJoinedAreaAsksTheApp() {
+  Rig rig;
+  FocusedArea(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
+  Expect(rig.worker.OnCore(worker::Key{1, 0x7a, "", true}).has_value());
+  Expect(rig.output.Count("app undo-asked 1 undo") == 1);
+  Expect(rig.output.Count("app area-edited") == 0);
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestALongRunWhileTheAppIsBusyKeepsAtMost4096TextSteps();
+  TestSuperZInAJoinedAreaAsksTheApp();
+  TestTypingInAJoinedFieldTellsTheAppItsEditsAndStepsInOrder();
+  TestAClickBetweenTypingMakesANewStep();
+  TestAShiftKeyBetweenTypingKeepsTheRun();
+  TestSuperZInAJoinedFieldAsksTheApp();
+  TestATextBreakOfAnotherSerialLeavesTheRunAndItsOwnEndsIt();
+  TestAnUndoTextUndoesTheNamedStepAndTellsTheApp();
+  TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce();

@@ -726,10 +726,46 @@ void TestFiveThousandMovesWhileStoppedKeepOneAndRoomIsCounted() {
   Expect(full.outbox.GridRoom(4096));
 }
 
+// Covers: toolkit-parts R51, R52: a `text-step` is kept in order, and the
+// `edited` of a field kept on either side of one stay on their sides.
+void TestATextStepIsKeptInOrderAndIsABarrierToTheNewestEdited() {
+  FullConnection full;
+  using Change = app::UndoChange;
+  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::TextStep{1, 5, 1, Change::kAdded});
+  full.outbox.Send(app::Edited{1, 5, 2, "ab"});
+  full.outbox.Send(app::TextStep{1, 5, 1, Change::kMerged});
+  full.outbox.Send(app::Edited{1, 5, 3, "abc"});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app edited 1 5 serial 1 a", "app text-step 1 5 1 added",
+              "app edited 1 5 serial 2 ab", "app text-step 1 5 1 merged",
+              "app edited 1 5 serial 3 abc"}));
+}
+
+// Covers: toolkit-parts R51, Limits: past 4,096 kept `text-step`, the field's
+// own are replaced by one `cleared`, so the stack drops its steps.
+void TestPast4096TextStepsAFieldsAreReplacedByCleared() {
+  FullConnection full;
+  using Change = app::UndoChange;
+  full.outbox.Send(app::TextStep{1, 6, 1, Change::kAdded});
+  for (std::uint32_t step = 1; step < 4096; ++step) {
+    full.outbox.Send(app::TextStep{1, 5, step, Change::kAdded});
+  }
+  full.outbox.Send(app::TextStep{1, 5, 4096, Change::kAdded});
+  full.GiveRoomAndWrite();
+  const Log &log = full.output.Log();
+  Expect(log.size() == 2);
+  Expect(log.at(0) == "app text-step 1 6 1 added");
+  Expect(log.at(1) == "app text-step 1 5 0 cleared");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestATextStepIsKeptInOrderAndIsABarrierToTheNewestEdited();
+  TestPast4096TextStepsAFieldsAreReplacedByCleared();
   TestAPopUpAnswerIsKeptForAConnectionThatIsFull();
   TestOneAboutIsKeptForAConnectionThatIsFull();
   TestAnUndoAskedIsKeptInOrderWithThePicked();

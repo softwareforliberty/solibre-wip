@@ -207,7 +207,7 @@ bool AppOutbox::Keeps(const app::FromWorker &message) {
   return HoldsAny<app::Edited, app::Flipped, app::FieldFocus, app::Variant,
                   app::RowsWanted, app::Resized, app::AreaSet, app::AreaRefused,
                   app::FoundApp, app::AppState, app::Dismiss, app::CellsSet,
-                  app::CellsRefused, app::GridEvent>(message) ||
+                  app::CellsRefused, app::GridEvent, app::TextStep>(message) ||
          InFocusedSet(message);
 }
 
@@ -294,7 +294,40 @@ std::size_t AppOutbox::GridRoomLeft() const {
          std::min(KeptGridEvents(), scene::kMaxKeptGridEvents);
 }
 
+bool AppOutbox::IsTextStep(const Entry &entry) {
+  return entry.kind == Entry::Kind::kMessage && entry.message.has_value() &&
+         std::holds_alternative<app::TextStep>(*entry.message);
+}
+
+// R51: at most 4,096 `text-step` are kept; past that a field's own are
+// replaced by one `cleared`, so its stack drops what it can no longer follow.
+void AppOutbox::KeepTextStep(const app::TextStep &step) {
+  const auto kept =
+      static_cast<std::size_t>(std::ranges::count_if(queue_, IsTextStep));
+  if (kept < scene::kMaxKeptTextSteps) {
+    queue_.push_back({Entry::Kind::kMessage, app::FromWorker{step}, {}});
+    Barrier();
+    return;
+  }
+  std::erase_if(queue_, [&](const Entry &older) {
+    if (!IsTextStep(older)) {
+      return false;
+    }
+    const auto &other = std::get<app::TextStep>(*older.message);
+    return other.window == step.window && other.node == step.node;
+  });
+  queue_.push_back({Entry::Kind::kMessage,
+                    app::FromWorker{app::TextStep{step.window, step.node, 0,
+                                                  app::UndoChange::kCleared}},
+                    {}});
+  Barrier();
+}
+
 void AppOutbox::Keep(const app::FromWorker &message) {
+  if (const auto *step = std::get_if<app::TextStep>(&message)) {
+    KeepTextStep(*step);
+    return;
+  }
   if (const auto *event = std::get_if<app::GridEvent>(&message);
       event != nullptr && CoalescesInto(*event)) {
     queue_.back().message = CopyOf(message);
@@ -302,12 +335,21 @@ void AppOutbox::Keep(const app::FromWorker &message) {
   }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
-  const std::size_t replaced = std::erase_if(queue_, [&](const Entry &older) {
-    return older.kind == Entry::Kind::kMessage &&
-           (starts_set ? InFocusedSet(*older.message)
-                       : Same(*older.message, message));
-  });
-  if (replaced > 0) {
+  // A kept `text-step` is a barrier: nothing before it is replaced by what
+  // comes after it, so a field's `edited` and its steps stay in order.
+  const auto last_step =
+      std::ranges::find_if(queue_.rbegin(), queue_.rend(), IsTextStep);
+  const auto from =
+      last_step == queue_.rend() ? queue_.begin() : last_step.base();
+  const auto dropped =
+      std::remove_if(from, queue_.end(), [&](const Entry &older) {
+        return older.kind == Entry::Kind::kMessage &&
+               (starts_set ? InFocusedSet(*older.message)
+                           : Same(*older.message, message));
+      });
+  const bool replaced = dropped != queue_.end();
+  queue_.erase(dropped, queue_.end());
+  if (replaced) {
     JoinEdits();
   }
   if (auto copy = CopyOf(message)) {

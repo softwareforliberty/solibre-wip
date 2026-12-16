@@ -178,6 +178,9 @@ struct KeyInput {
 enum class NodeState : std::uint8_t { kGone, kDisabled, kEnabled };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// Whether the key is a modifier key (Shift, Control, Alt, Super) alone.
+[[nodiscard]] bool IsModifierKey(std::uint32_t keysym);
+
 class Interaction {
  public:
   explicit Interaction(WindowId window) : window_(window) {}

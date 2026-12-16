@@ -1,7 +1,7 @@
 // Covers: toolkit-demo R20, R21, R22, R23, R25, R26, R29, R30, R31, R32, R50,
 // scene-workers R29, R38, R39, R41, R72, R73, R74, R75; desktop R73;
 // system-settings R12, R28; files-app R37, R42, R43, R44; toolkit-parts R3,
-// R4, R74
+// R4, R51, R74
 //
 // Pointer events against the frame that is shown: the region or button under
 // the point (the last in tree order, each box as drawn with its offsets and
@@ -2586,10 +2586,21 @@ void TestAGridsHorizontalBarTakesAPressAndDragsHorizontally() {
          !down.bars.back().horizontal);
 }
 
+// Covers: toolkit-parts R51: a modifier key alone is told from any other.
+void TestOnlyAModifierKeyIsAModifierKey() {
+  Expect(solibre::display::IsModifierKey(0xffe1));
+  Expect(solibre::display::IsModifierKey(0xffeb));
+  Expect(solibre::display::IsModifierKey(0xffe9));
+  Expect(solibre::display::IsModifierKey(0xffe3));
+  Expect(!solibre::display::IsModifierKey(0x61));
+  Expect(!solibre::display::IsModifierKey(0xff09));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestOnlyAModifierKeyIsAModifierKey();
   TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
   TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
   TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "interaction.h"
 #include "layout.h"
 #include "motion.h"
 #include "pop_up_menu.h"
@@ -30,6 +32,7 @@
 #include "scene_draw.h"
 #include "scene_tree.h"
 #include "text_layout.h"
+#include "undo_history.h"
 #include "unicode.h"
 #include "window_buffers.h"
 #include "window_scene.h"
@@ -214,7 +217,119 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   Flush();
 }
 
-void Worker::ToApp(const app::FromWorker &message) { outbox_.Send(message); }
+namespace {
+
+// The wire's word for a step's report.
+app::UndoChange ChangeOf(TextStepKind kind) {
+  switch (kind) {
+    case TextStepKind::kAdded:
+      return app::UndoChange::kAdded;
+    case TextStepKind::kMerged:
+      return app::UndoChange::kMerged;
+    case TextStepKind::kUndone:
+      return app::UndoChange::kUndone;
+    case TextStepKind::kRedone:
+      return app::UndoChange::kRedone;
+    case TextStepKind::kStale:
+      return app::UndoChange::kStale;
+    case TextStepKind::kCleared:
+      return app::UndoChange::kCleared;
+  }
+  return app::UndoChange::kStale;
+}
+
+}  // namespace
+
+// R51: the one door to the app. It ends every joined field's and area's
+// typing run before a message that isn't a field's or area's own edit or
+// step report, its focus, hover, resize, window focus, rows wanted, an
+// `undo-asked`, or a key that is a modifier key alone or a release or repeat
+// of a key a field took: so a click and the text typed after it reach the
+// app in the order the user made them.
+void Worker::ToApp(const app::FromWorker &message) {
+  if (EndsTypingRun(message)) {
+    EndTypingRuns();
+  }
+  outbox_.Send(message);
+}
+
+bool Worker::EndsTypingRun(const app::FromWorker &message) const {
+  return std::visit(
+      [this](const auto &one) {
+        using Message = std::remove_cvref_t<decltype(one)>;
+        if constexpr (std::is_same_v<Message, app::Key>) {
+          const bool continues =
+              IsModifierKey(one.keysym) || ((!one.pressed || one.repeat) &&
+                                            taken_keys_.contains(one.keysym));
+          return !continues;
+        } else {
+          return !std::disjunction_v<std::is_same<Message, app::Edited>,
+                                     std::is_same<Message, app::TextStep>,
+                                     std::is_same<Message, app::FieldFocus>,
+                                     std::is_same<Message, app::Hovered>,
+                                     std::is_same<Message, app::Resized>,
+                                     std::is_same<Message, app::Focus>,
+                                     std::is_same<Message, app::RowsWanted>,
+                                     std::is_same<Message, app::UndoAsked>>;
+        }
+      },
+      message);
+}
+
+void Worker::EndTypingRuns() {
+  for (auto &entry : shown_) {
+    entry.second.scene.EndTypingRuns();
+  }
+}
+
+void Worker::SendTextSteps(
+    WindowId window,
+    const std::vector<std::pair<NodeId, TextStepEvent>> &steps) {
+  for (const auto &[node, event] : steps) {
+    if (!app_gone_) {
+      ToApp(app::TextStep{window, node, event.serial, ChangeOf(event.kind)});
+    }
+  }
+}
+
+void Worker::SendUndoAsked(WindowId window, WindowScene &scene) {
+  for (const bool redo : scene.TakeUndoAsked()) {
+    if (!app_gone_) {
+      ToApp(app::UndoAsked{window, redo});
+    }
+  }
+}
+
+bool Worker::IsTextNode(WindowId window, NodeId node) const {
+  const Window *found = trees_.Committed(window);
+  const Node *shown = found == nullptr ? nullptr : found->tree.Find(node);
+  return shown != nullptr &&
+         (std::holds_alternative<FieldProps>(shown->props) ||
+          std::holds_alternative<AreaProps>(shown->props));
+}
+
+std::expected<void, std::string> Worker::OnUndoText(
+    const app::UndoText &message) {
+  const auto found = shown_.find(message.window);
+  if (found == shown_.end() || !IsTextNode(message.window, message.node)) {
+    return Problem("an undo of a node that is no field or area");
+  }
+  found->second.scene.UndoText(message.node, message.serial, message.redo,
+                               output_->Now(), Styled());
+  SendSceneEvents(message.window, found->second.scene);
+  Flush();
+  return {};
+}
+
+std::expected<void, std::string> Worker::OnTextBreak(
+    const app::TextBreak &message) {
+  const auto found = shown_.find(message.window);
+  if (found == shown_.end() || !IsTextNode(message.window, message.node)) {
+    return Problem("a text break of a node that is no field or area");
+  }
+  found->second.scene.TextBreak(message.node, message.serial);
+  return {};
+}
 
 // Desktop R42: the screen's size and the scale, in the app's units, once the
 // core has said the screen's size.
@@ -477,9 +592,12 @@ void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   SendFieldChanges(window, scene);
+  SendTextSteps(window, scene.TakeFieldSteps());
   SendFieldFocus(scene);
   SendFlips(window, scene);
   SendAreaChanges(window, scene);
+  SendTextSteps(window, scene.TakeAreaSteps());
+  SendUndoAsked(window, scene);
   const PopUpMenu *menu = trees_.MenuOf(window);
   for (const app::Region &event : scene.TakeEvents()) {
     if (menu != nullptr) {
@@ -514,6 +632,9 @@ void Worker::OnKey(const worker::Key &key) {
   if (found != shown_.end()) {
     found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     taken = found->second.scene.OnKey(key, output_->Now(), Styled());
+    if (taken && key.pressed) {
+      taken_keys_.insert(key.keysym);
+    }
     modifiers = found->second.scene.HeldModifiers();
     SendSceneEvents(found->first, found->second.scene);
     Flush();
@@ -521,6 +642,9 @@ void Worker::OnKey(const worker::Key &key) {
   if (!taken && !app_gone_) {
     ToApp(app::Key{key.window, key.keysym, key.text, key.pressed, key.repeat,
                    modifiers});
+  }
+  if (!key.pressed) {
+    taken_keys_.erase(key.keysym);
   }
 }
 
@@ -654,6 +778,12 @@ std::optional<std::expected<void, std::string>> Worker::OnOwnMessage(
   }
   if (const auto *open = std::get_if<app::OpenPopUp>(&message)) {
     return OnOpenPopUp(*open);
+  }
+  if (const auto *undo = std::get_if<app::UndoText>(&message)) {
+    return OnUndoText(*undo);
+  }
+  if (const auto *text_break = std::get_if<app::TextBreak>(&message)) {
+    return OnTextBreak(*text_break);
   }
   return std::nullopt;
 }

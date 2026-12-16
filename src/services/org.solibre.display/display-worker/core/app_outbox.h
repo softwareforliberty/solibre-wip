@@ -6,14 +6,15 @@
 // of each list and `resized` of each window, the newest `variant`, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
 // `scene/kept_messages.h`, the newest `area-set` or `area-refused` of each
-// text area, the newest `cells-set` or `cells-refused` of each grid and the
-// grid events in order (a selection move or a pending text replacing the one
-// just before it for the grid, at most 4,096 kept), the edits of each text
-// area in groups by `AreaEdits`, and for the
-// desktop the newest `found-app` and `app-state` of each app, the newest
-// focused set and one `dismiss`; all others are dropped. One due `ping` is
-// kept apart and goes first. Keeping any message other than an edit ends the
-// groups of edits, so no message passes an edit kept before it. Pure.
+// text area, every `text-step` in order (at most 4,096, past them a field's
+// own replaced by one `cleared`), the newest `cells-set` or `cells-refused` of
+// each grid and the grid events in order (a selection move or a pending text
+// replacing the one just before it for the grid, at most 4,096 kept), the edits
+// of each text area in groups by `AreaEdits`, and for the desktop the newest
+// `found-app` and `app-state` of each app, the newest focused set and one
+// `dismiss`; all others are dropped. One due `ping` is kept apart and goes
+// first. Keeping any message other than an edit ends the groups of edits, so no
+// message passes an edit kept before it. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 
@@ -125,6 +126,8 @@ class AppOutbox {
   [[nodiscard]] bool CoalescesInto(const protocol::app::GridEvent &event) const;
   [[nodiscard]] std::size_t KeptGridEvents() const;
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
+  [[nodiscard]] static bool IsTextStep(const Entry &entry);
+  void KeepTextStep(const protocol::app::TextStep &step);
   void Keep(const protocol::app::FromWorker &message);
   /// Ends every area's group of edits: what is kept next goes after them.
   void Barrier();

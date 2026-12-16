@@ -310,6 +310,17 @@ finding:
     order with the field's other calls; each report a `TextStepEvent`; a
     joined field's own `Step` (Undo and Redo) is never run, its keys going
     as `undo-asked`.
+  - `window_scene`/`worker`: `Worker::ToApp`, which `SendAreaEdit`,
+    `RelayToApp` and every other sender use, is the one door to an app:
+    a `std::visit` that every `app::FromWorker` alternative must answer
+    says whether its kind ends runs (R51's list of those that don't, a
+    `key` judged by `ModifierBit` and by whether a field took it), and
+    before one that does it calls `EndTypingRuns`, which ends the runs of
+    that app's joined fields and areas. A field's `text-step` reports go
+    out with its `edited` (`SendFieldChanges`, `SendAreaChanges`), before
+    the turn's other input; `SendSceneEvents` drains `TakeTextSteps` each
+    turn into the outbox. `text-break` ends a run only while its step is
+    the serial named.
   - `pop_up_menu` (new, pure): `PopUpMenu::Build(items, kind) ->` the
     nodes of desktop's Menus look in a window's tree; `Press(node) ->
     optional item`, `Key(keysym)`; the hover is the scene's own.
@@ -781,3 +792,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Scene worker core | `UndoHistory::Record` returns `{added \| merged, serial}`; a step its bound evicts is `stale` | spike |
 | 2026-12-16 | Scene worker core | The worker ends joined fields' runs before other input to the app; an evicted serial reports `stale`; a joined field's own `Step` never runs | architecture-reviewer 3, bug-reviewer 1 (spike-1) |
 | 2026-12-16 | Scene worker core | `undo-text` and `text-break` are applied when they arrive, not in order with the commit's other calls: they name serials, and a stale one changes nothing | builder (batch 3) |
+| 2026-12-16 | Scene worker core, Schemas, Flows | One door, `Worker::ToApp`, ends runs by a `std::visit` over every message kind; modifier keys alone don't end a run; `text-break` names a serial; reports go out with the field's `edited` and are drained each turn; kept `text-step` a barrier in the outbox; a busy app's click dropped as now | spike-2: architecture-reviewer 1, 2, 7, 8, spec-reviewer 3, bug-reviewer 2, 3, resource-leak-reviewer 2; architecture-reviewer-design-3 2 |

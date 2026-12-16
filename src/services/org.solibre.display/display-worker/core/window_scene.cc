@@ -858,6 +858,22 @@ void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
   stale_ = true;
 }
 
+namespace {
+
+// The reports of the editors of fields, or of areas, by node.
+template <typename Editors>
+std::vector<std::pair<NodeId, TextStepEvent>> StepsOf(Editors &editors) {
+  std::vector<std::pair<NodeId, TextStepEvent>> steps;
+  for (auto &entry : editors) {
+    for (const TextStepEvent &event : entry.second.editor.TakeEvents()) {
+      steps.emplace_back(entry.first, event);
+    }
+  }
+  return steps;
+}
+
+}  // namespace
+
 void WindowScene::UndoText(NodeId node, std::uint32_t serial, bool redo,
                            std::int64_t now, const Styling &styling) {
   const Node *found = tree_->Find(node);
@@ -910,18 +926,18 @@ void WindowScene::EndTypingRuns() {
   }
 }
 
+std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeFieldSteps() {
+  return StepsOf(editors_);
+}
+
+std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeAreaSteps() {
+  return StepsOf(areas_);
+}
+
 std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeTextSteps() {
-  std::vector<std::pair<NodeId, TextStepEvent>> steps;
-  for (auto &entry : editors_) {
-    for (const TextStepEvent &event : entry.second.editor.TakeEvents()) {
-      steps.emplace_back(entry.first, event);
-    }
-  }
-  for (auto &entry : areas_) {
-    for (const TextStepEvent &event : entry.second.editor.TakeEvents()) {
-      steps.emplace_back(entry.first, event);
-    }
-  }
+  auto steps = TakeFieldSteps();
+  const auto more = TakeAreaSteps();
+  steps.insert(steps.end(), more.begin(), more.end());
   return steps;
 }
 

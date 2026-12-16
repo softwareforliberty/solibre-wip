@@ -501,8 +501,22 @@ widgets](#stock-widgets) says.
   leaves the field or cell, prior operations cannot be undone" (source:
   research/undo-managers.md). The app setting the
   field's text, or removing it, drops its Typing steps; a Typing step the
-  worker no longer holds changes nothing (R48). A field kept out undoes as
-  text-editor R8 and R44 say.
+  worker no longer holds changes nothing (R48). A step an app registers of
+  its own, outside Undo and Redo, ends the typing run of every field that
+  has Typing steps (the toolkit sends `text-break`), and the worker ends
+  every joined field's typing run of an app before it sends that app any
+  message but these: a field's or area's own edit and step reports, field
+  focus, hover, resize, window focus, rows wanted, `undo-asked`, and a key
+  that is a modifier key alone or a release or repeat of a key a field
+  took. So a click, a switch's flip, a submission, a grid event, a menu
+  pick, a pop-up menu's answer, a close, another field's edit and any
+  other key each end the run, and text typed after it is a new Typing
+  step above the step it leads the app to register. For a step no input
+  caused, such as one a timer registers, text the worker takes before the
+  app's `text-break` reaches it may still join the run under that step. A Typing
+  step the stack cannot hold for want of memory is not on the stack; the
+  field's older steps then answer `stale` and go (R48). A field kept out
+  undoes as text-editor R8 and R44 say.
 - **R52:** An Undo or Redo asked of a stack while its app is not responding
   or stopped acts, in order, when the app next handles it, as the core
   keeps `picked` (desktop R28), Super+Z and Super+Shift+Z in a field or
@@ -902,3 +916,7 @@ None.
 | 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |
 | 2026-12-16 | R13 | Panel windows stack last raised topmost | spec-reviewer 11 (spike-1) |
 | 2026-12-16 | R28 | A pop-up menu's separators are a look the worker draws, not the widget | spec-reviewer 10 (spike-1): ADR 0027 builds menus in the worker |
+| 2026-12-16 | R51 | An app's own step ends every joined field's typing run; a Typing step the stack can't hold is not on the stack and its older neighbors answer `stale` | spike: without the break typed text merged under an app step and the stack's order was wrong; a registered step can't be refused after the worker has applied the edit |
+| 2026-12-16 | R51 | The worker also ends a joined field's typing run when it sends the app other input | architecture-reviewer 3 (spike-1): `text-break` alone races typing |
+| 2026-12-16 | App interface | The undo row names the app's break of a typing run | spec-reviewer 16 (spike-1) |
+| 2026-12-16 | R51 | The messages that don't end a typing run are named, every other one ends it; modifier keys alone don't; a step no input caused may have in-flight typing join under it | spike-2: spec-reviewer 2, 3, bug-reviewer 2, 3, architecture-reviewer 1; spec-reviewer-spec-5 2, architecture-reviewer-design-3 1, 2 |
