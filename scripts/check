@@ -209,6 +209,8 @@ ONLY_CHECK=''
 ONLY_RAN=''
 # Set once open_run has opened the run, whose steps need it (R10).
 RUN_OPENED=''
+# Set when a commit run changes only Markdown (docs_only).
+DOCS_ONLY=''
 
 # Sets the run's mode and the check named from the arguments, or prints the
 # usage and fails with status 2. The forms are none, --all, --static,
@@ -294,6 +296,33 @@ only_check_ran() {
     printf 'no check named %s\n' "${ONLY_CHECK}" >&2
     return 2
   fi
+}
+
+# Succeeds when a commit run changes or deletes Markdown files and nothing
+# else. Of the checks, only the secrets scan and the host checks, the
+# boundary rules among them, read Markdown; the container checks' tools,
+# opengrep's rules, jscpd's formats and the tests' inputs leave it out.
+# Globals:
+#   GATE_MODE
+docs_only() {
+  local file found=''
+  [[ "${GATE_MODE}" == commit ]] || return 1
+  while IFS= read -r file; do
+    [[ "${file}" == *.md ]] || return 1
+    found=1
+  done < <(
+    changed_files
+    deleted_files
+  )
+  [[ -n "${found}" ]]
+}
+
+# Succeeds when a docs-only commit run leaves out the check named: every
+# container check but the secrets scan, unless --only names it.
+# Globals:
+#   DOCS_ONLY, ONLY_CHECK
+skipped_for_docs() {
+  [[ -n "${DOCS_ONLY}" && -z "${ONLY_CHECK}" && "$1" != secrets ]]
 }
 
 # Succeeds when this run runs the unit test programs: every run but a
@@ -544,6 +573,7 @@ readonly RULE_JOBS=4
 # named. It opens the run first, when none is open.
 check() {
   runs_check "$1" || return 0
+  ! skipped_for_docs "$1" || return 0
   open_run
   step::run "$@" || failed+=("$1")
 }
@@ -594,6 +624,7 @@ wait_for_rule_slot() {
 # starts only the check named.
 background() {
   runs_check "$1" || return 0
+  ! skipped_for_docs "$1" || return 0
   open_run
   start_background "$@"
 }
@@ -1461,6 +1492,10 @@ leave_full_run_pass() {
 main() {
   read_mode "$@" || exit 2
   cd -- "$(git rev-parse --show-toplevel)"
+  if docs_only; then
+    DOCS_ONLY=1
+    printf 'Only Markdown changed: the secrets scan and the host checks run.\n'
+  fi
   local start_tree
   start_tree="$(full_run_pass::clean_tree)"
   set_names
@@ -1666,7 +1701,8 @@ main() {
     dev trivy config --quiet --skip-check-update .
   # shfmt with no files reads standard input, so a failed listing skips both.
   # The listing is a step outside any check: only the shell checks list.
-  if wants 'shell format' || wants 'shell lint'; then
+  if { wants 'shell format' || wants 'shell lint'; } \
+    && ! skipped_for_docs 'shell format'; then
     open_run
     if shell_files_listed "${all_files[@]}"; then
       check 'shell format' dev shfmt -d "${shell_files[@]}"
