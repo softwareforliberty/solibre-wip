@@ -27,7 +27,7 @@ From the hardware up:
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
 | Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and service-side behaviours; draws its windows into shared buffers |
-| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps widgets, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving) and every UI part more than one app could use (ADR 0020), and turns them into scene descriptions and protocol messages |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel, About and pop-up), the stock widgets, the pop-up menu, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving), the undo stack and every UI part more than one app could use (ADR 0020, ADR 0021), and turns them into scene descriptions and protocol messages |
 | Apps | one process each | App logic: what a click does, what text means |
 | Desktop | `org.solibre.desktop`, one client with extra rights | The menu bar and the dock, drawn from what the core tells it of the apps and the focused app's menus |
 
@@ -86,7 +86,9 @@ The worker runs these for its app with no round trip to the app:
 - **Text editing:** caret, selection, typing and input methods in text
   fields and multi-line text areas. Edits apply at once, and the app is
   told the change: a text area's edits reach the app as changes, and its
-  undo runs in the worker. The app can amend or reject an edit afterwards,
+  undo still runs in the worker, but in a field or text area that joins an
+  undo stack the app's stack orders it and it waits for the app; one kept
+  out undoes without the app, as before. The app can amend or reject an edit afterwards,
   such as a number field that refuses letters. Text is edited with Super
   and Alt as on a Mac, Ctrl being left to apps.
 - **Switches:** they flip at once and tell the app, as edits do.
@@ -272,6 +274,7 @@ no protocol change.
 - **A global menu bar** shows the focused app's menus. The app declares
   them, and they're drawn without it, so they open while it hangs.
 - **A dock** shows every app.
+- **About:** the app menu's About opens the app's own About window.
 - **Desktop shortcuts use Super,** leaving Ctrl to apps.
 - **Apps may open documents:** an app asks the core to open one, and the
   core picks the found app by the document's format: the one whose manifest
@@ -359,7 +362,8 @@ before 5 merged.
 | 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
 | 9 | `files-app` | large | Files managing files, the Trash, pinned folders, remembered windows, and the toolkit's field focus and list scrolling | — |
 | 10 | `spreadsheet` | large | Spreadsheet, the toolkit's `Grid` widget, a formula engine, CSV documents, the toolkit's dialogs and document layer | — |
-| 11 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
+| 11 | `toolkit-parts` | large | The toolkit's window kinds, stock widgets, pop-up menu, About window, undo stack and shared helpers, with Files, the desktop, Text Editor and Spreadsheet moved onto them | — |
+| 12 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -410,9 +414,9 @@ before 5 merged.
   one sheet, and references between sheets; number formats, cell styling,
   resizing columns and freezing panes; sorting, filtering, charts, and
   `.xlsx` or `.ods` import or export; a native file format of our own.
-- In text editing: the text clipboard (cut, copy, paste) and a text-editing
-  Edit menu (clipboard items; Spreadsheet's Edit menu holds only sheet Undo
-  and Redo), drag and drop; find and replace, line numbers, a status bar,
+- In text editing: the text clipboard (cut, copy, paste), the clipboard
+  items of the Edit menu (Text Editor's and Spreadsheet's Edit menus hold
+  Undo and Redo), drag and drop; find and replace, line numbers, a status bar,
   printing, autosave and versions, reloading a file changed on disk, encodings other
   than UTF-8, rich text and syntax colouring; input methods; horizontal
   scrolling and unwrapped lines; limiting `raise-window` to an app the user
