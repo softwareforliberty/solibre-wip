@@ -1,0 +1,10 @@
+Rule: Spreadsheet's core names no toolkit header but memory.h, button.h among them
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/applications/org.solibre.spreadsheet/core/breach_button.h b/src/applications/org.solibre.spreadsheet/core/breach_button.h
+new file mode 100644
+index 00000000..3799a594
+--- /dev/null
++++ b/src/applications/org.solibre.spreadsheet/core/breach_button.h
+@@ -0,0 +1 @@
++#include <solibre/toolkit/button.h>

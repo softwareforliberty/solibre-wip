@@ -1,0 +1,15 @@
+Rule: Spreadsheet's core links no toolkit source, the spike's undo_steps.cc among them
+Fails with: ==> the cross tests are built in one place failed (
+Reads: scripts/check-lines.sh
+diff --git a/Makefile b/Makefile
+index b73f38e5..1c66bcff 100644
+--- a/Makefile
++++ b/Makefile
+@@ -851,6 +851,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+     CXX_ALSO_spreadsheet-grid-loop = \
+         $(DISPLAY_SRC_DIR)/display-worker/core/grid_editor.cc \
+         $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
++    CXX_ALSO_spreadsheet-core := $(TOOLKIT_SRC_DIR)/core/undo_steps.cc
+     # System Settings has no layers: its views and its run (not its main.cc)
+     # over the toolkit's own sources and a fake platform, as the toolkit's API
+     # tests are.

@@ -20,6 +20,8 @@
 #            config-service-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|
+#            toolkit-below|unique-fd-copies|app-modifiers|
+#            window-kind-frame|cross-tests|
 #            files-config-include|files-kdl-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
@@ -56,6 +58,8 @@ USAGE+=$'config-service-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-service-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
+USAGE+=$'\n\ttoolkit-below|unique-fd-copies|app-modifiers|window-kind-frame|'
+USAGE+=$'cross-tests|'
 USAGE+=$'\n\tfiles-config-include|files-kdl-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
@@ -355,6 +359,32 @@ rule_regex() {
     toolkit-escape)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+("[^"]*/|<solibre/)'
       ;;
+    # Nothing below the toolkit names it (toolkit-parts R68): an include of a
+    # toolkit header by its public name or by a relative path into its folder.
+    toolkit-below)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
+      printf '(solibre/toolkit/|org\\.solibre\\.toolkit/)'
+      ;;
+    # One owned descriptor below the toolkit (toolkit-parts R59): a class
+    # that takes one of the descriptor owners' names. rule_allowed takes out
+    # the two that may and the copies still to go.
+    unique-fd-copies)
+      printf '(class|struct)[[:space:]]+(UniqueFd|OwnedFd|Descriptor|Fd)'
+      printf '[[:space:]]*(final[[:space:]]*)?(:|\\{|$)'
+      ;;
+    # No app tracks the modifier keys (toolkit-parts R5): the keysym of the
+    # left Super key, and the tracker class.
+    app-modifiers) printf '0x[fF][fF][eE][bB]|ModifierKeys' ;;
+    # One frame predicate (toolkit-parts R10): a comparison of a window's
+    # kind with the display core's `WindowKind::kNormal`, which the worker
+    # protocol's own `worker::WindowKind` is not.
+    window-kind-frame)
+      printf '[=!]=[[:space:]]*WindowKind::kNormal'
+      printf '|(^|[^:[:alnum:]_])WindowKind::kNormal[[:space:]]*[=!]='
+      ;;
+    # The Makefile's cross tests (toolkit-parts design, Boundary rules); the
+    # rule reads logical lines, so main runs it apart from the others.
+    cross-tests) printf 'CXX_(INCLUDES|ALSO)_' ;;
     # No bundle that draws for itself names a Wayland, X11 or xcb header.
     no-foreign-display)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
@@ -664,10 +694,62 @@ rule_allowed() {
       ;;
     toolkit-public-include)
       printf '^[^:]*:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+'
-      printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>)'
+      case "$2" in
+        # The memory port and the owned descriptor name standard and system
+        # headers alone (R58, R59), so any code may take them.
+        */include/solibre/toolkit/memory.h | \
+          */include/solibre/toolkit/owned_fd.h)
+          printf '(<[a-z0-9_]+>|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
+          ;;
+        *) printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>)' ;;
+      esac
       ;;
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
+    # The two files that own a descriptor, and the copies still to go, one
+    # line a file, each deleted by the entry that moves its code: udev's
+    # (toolkit-parts 1.7), Files' and Text Editor's (R59).
+    unique-fd-copies)
+      case "$2" in
+        */org.solibre.service-kit/kit/unique_fd.h | \
+          */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h | \
+          */org.solibre.udev/sys/unique_fd.h | \
+          */org.solibre.files/sys/descriptors.h | \
+          */org.solibre.text-editor/sys/descriptor.h)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # Today's modifier trackers, by file; each goes with the code that moves
+    # onto the toolkit's modifiers (R5).
+    app-modifiers)
+      case "$2" in
+        */org.solibre.files/browse/core/list_keys.cc | \
+          */org.solibre.files/browse/core/list_keys.h | \
+          */org.solibre.files/core/keys.cc | */org.solibre.files/core/keys.h | \
+          */org.solibre.files/files_window.h | \
+          */org.solibre.files/tests/core/test_keys.cc | \
+          */org.solibre.files/tests/render/test_files_main.cc | \
+          */org.solibre.text-editor/file_dialog.h | \
+          */org.solibre.text-editor/tests/render/test_file_dialog.cc)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # windows.cc owns the frame predicate; the others are today's comparisons,
+    # each deleted by the entry that moves it onto `HasFrame` (R10).
+    window-kind-frame)
+      case "$2" in
+        */display-core/core/windows.cc | */display-core/core/app_sessions.cc | \
+          */display-core/core/focus_rules.cc | */display-core/core/router.cc | \
+          */display-core/core/session.cc | */display-core/core/window_record.cc)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
     # A bare standard name, <kdl.h>, or a quoted name with no folder or the
     # folder core/ (and, for the service's core, file/).
     config-file-include)
@@ -1005,7 +1087,15 @@ app_allowed() {
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.text-editor/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
+      case "$1" in
+        # Today's two files that name Files' listing, gone with Text Editor's
+        # rebuild onto the document layer (toolkit-parts R60).
+        */core/save_name.cc | */core/titles.cc)
+          printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" \
+            "${browse_core}"
+          ;;
+        *) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
+      esac
       ;;
     */org.solibre.files/core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
@@ -1043,6 +1133,20 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
         "${std}" "${own}" "${toolkit}"
       ;;
+    */org.solibre.text-editor/*)
+      # Files' browse/ entry headers only in its file chooser (R61) and
+      # main.cc; today's files that name them go with the rebuild (R60).
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"' \
+        "${std}" "${own}" "${toolkit}"
+      case "$1" in
+        */editor_file_chooser.* | */editor_main.* | */file_dialog.* | \
+          */run_text_editor.*)
+          printf '|%s' "${browse}"
+          ;;
+        *) ;;
+      esac
+      printf ')'
+      ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s)' \
         "${std}" "${own}" "${toolkit}" "${browse}"
@@ -1076,7 +1180,10 @@ spreadsheet_allowed() {
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
         "${toolkit}" "${core}" "${ports}" "${harness}"
       ;;
-    */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
+    */core/*)
+      printf 'include[[:space:]]+(%s|%s|<solibre/toolkit/memory\\.h>)' \
+        "${std}" "${own}"
+      ;;
     */file_chooser.*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
         "${toolkit}" "${core}" "${browse}"
@@ -1291,6 +1398,95 @@ service_lines() {
   ' "$@"
 }
 
+# Prints each flag assignment of the given Makefiles that breaks the cross
+# tests' rule (toolkit-parts design, Boundary rules), as
+# `<file>:<line>:<assignment's text>`, and fails with status 1 when it prints
+# one and 0 when it prints none. The rule reads each assignment of
+# CXX_INCLUDES_<kind> and CXX_ALSO_<kind> after the kinds' own variables in it
+# are replaced by their text (a `$(NAME)` that isn't one of theirs stays), and
+# holds that (a name in capitals is a list the kinds share, not a kind):
+#  - the worker's core names no toolkit path, so that nothing below the
+#    toolkit names it, relative names included;
+#  - Spreadsheet's core names only the toolkit's include/ folder, and no
+#    toolkit source;
+#  - no other kind names the worker's folder and the toolkit's both but the
+#    toolkit-worker kind and the render kinds, which run a whole app over the
+#    whole worker by design (`*-render` and system-settings).
+# awk does it, once for all the files, as the reader of one line can't see a
+# continuation.
+cross_tests() {
+  local file
+  for file in "$@"; do
+    [[ -f "${file}" && -r "${file}" ]] || {
+      printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
+      return 2
+    }
+  done
+  ((${#} > 0)) || return 0
+  LC_ALL=C awk '
+    function flush(   name, op) {
+      if (logical == "") return
+      if (match(logical, /^[ \t]*CXX_(INCLUDES|ALSO)_[A-Za-z0-9_-]+[ \t]*[:+?]?=/)) {
+        name = substr(logical, 1, RLENGTH)
+        sub(/^[ \t]*/, "", name)
+        sub(/[ \t]*[:+?]?=$/, "", name)
+        text[name] = substr(logical, RLENGTH + 1)
+        order[++count] = name
+        place[name] = file ":" first ":" name " =" text[name]
+      }
+      logical = ""
+    }
+    function expand(value,   depth, start, ref, name) {
+      for (depth = 0; depth < 12; depth++) {
+        if (!match(value, /\$\(CXX_(INCLUDES|ALSO)_[A-Za-z0-9_-]+\)/)) break
+        ref = substr(value, RSTART, RLENGTH)
+        name = substr(ref, 3, length(ref) - 3)
+        if (!(name in text)) break
+        value = substr(value, 1, RSTART - 1) text[name] substr(value, RSTART + RLENGTH)
+      }
+      return value
+    }
+    FNR == 1 { flush(); file = FILENAME }
+    {
+      if (logical == "") first = FNR
+      line = $0
+      if (line ~ /^[ \t]*#/ && logical == "") next
+      if (line ~ /\\$/) {
+        sub(/\\$/, "", line)
+        logical = logical line
+        next
+      }
+      logical = logical line
+      flush()
+    }
+    END {
+      flush()
+      for (i = 1; i <= count; i++) {
+        name = order[i]
+        value = expand(text[name])
+        kind = name
+        sub(/^CXX_(INCLUDES|ALSO)_/, "", kind)
+        # A shared list, such as CXX_ALSO_RENDER, is no kind: its users are.
+        if (kind !~ /^[a-z0-9-]+$/) continue
+        bad = 0
+        if (kind == "worker-core" && value ~ /[Tt][Oo][Oo][Ll][Kk][Ii][Tt]/) bad = 1
+        if (kind == "spreadsheet-core") {
+          rest = value
+          if (name ~ /^CXX_INCLUDES_/) gsub(/\$\(TOOLKIT_SRC_DIR\)\/include/, "", rest)
+          if (rest ~ /[Tt][Oo][Oo][Ll][Kk][Ii][Tt]/) bad = 1
+        }
+        if (value ~ /display-worker/ && value ~ /TOOLKIT_SRC_DIR|org[.]solibre[.]toolkit/ \
+            && kind != "toolkit-worker" && kind !~ /-render$/ && kind != "system-settings") bad = 1
+        if (bad) {
+          print place[name]
+          found = 1
+        }
+      }
+      exit found ? 1 : 0
+    }
+  ' "$@"
+}
+
 main() {
   if (($# < 1)) || ! rule_regex "$1" >/dev/null; then
     printf '%s\n' "${USAGE}" >&2
@@ -1305,6 +1501,10 @@ main() {
   fi
   if [[ "${rule}" == service-line ]]; then
     service_lines "$@"
+    return
+  fi
+  if [[ "${rule}" == cross-tests ]]; then
+    cross_tests "$@"
     return
   fi
 

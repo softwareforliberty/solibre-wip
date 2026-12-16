@@ -1,0 +1,10 @@
+Rule: Nothing below the toolkit names a toolkit header by a relative path
+Fails with: ==> nothing below the toolkit names the toolkit failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/services/org.solibre.display/shared/breach_relative.h b/src/services/org.solibre.display/shared/breach_relative.h
+new file mode 100644
+index 00000000..08c61bff
+--- /dev/null
++++ b/src/services/org.solibre.display/shared/breach_relative.h
+@@ -0,0 +1 @@
++#include "../../../libraries/org.solibre.toolkit/include/solibre/toolkit/types.h"

@@ -1,0 +1,10 @@
+Rule: memory.h names standard and system headers alone, no toolkit header
+Fails with: ==> toolkit public headers are self-contained failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/libraries/org.solibre.toolkit/include/solibre/toolkit/memory.h b/src/libraries/org.solibre.toolkit/include/solibre/toolkit/memory.h
+new file mode 100644
+index 00000000..b730db6f
+--- /dev/null
++++ b/src/libraries/org.solibre.toolkit/include/solibre/toolkit/memory.h
+@@ -0,0 +1 @@
++#include <solibre/toolkit/types.h>

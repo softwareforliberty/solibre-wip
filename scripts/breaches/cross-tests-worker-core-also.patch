@@ -1,0 +1,17 @@
+Rule: The worker's core links no toolkit source
+Fails with: ==> the cross tests are built in one place failed (
+Reads: scripts/check-lines.sh
+diff --git a/Makefile b/Makefile
+index b73f38e5..d53e2bf0 100644
+--- a/Makefile
++++ b/Makefile
+@@ -759,7 +759,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
+     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
+     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
+-        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
++        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
++        $(TOOLKIT_SRC_DIR)/core/undo_steps.cc
+     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
+     CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc
+     # The toolkit's files name the display's headers as scene/<file>.h and

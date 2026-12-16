@@ -1,0 +1,16 @@
+Rule: The worker's core flags name no toolkit path
+Fails with: ==> the cross tests are built in one place failed (
+Reads: scripts/check-lines.sh
+diff --git a/Makefile b/Makefile
+index b73f38e5..a5e8c0b2 100644
+--- a/Makefile
++++ b/Makefile
+@@ -696,7 +696,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+         -I$(CONFIG_SRC_DIR) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+     CXX_INCLUDES_display-drawing := -I$(KDL_SRC_DIR)
+     CXX_INCLUDES_worker-core    := -I$(DISPLAY_SRC_DIR)/display-worker \
+-        -I$(KDL_SRC_DIR)
++        -I$(KDL_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include
+     CXX_INCLUDES_worker-sys     = -I$(DISPLAY_SRC_DIR)/display-worker \
+         -I$(KDL_SRC_DIR) -I$(SANDBOX_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
+         $(NATIVE_UNICODE_INCLUDES)

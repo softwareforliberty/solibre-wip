@@ -383,6 +383,7 @@ check_rules() {
   local foreign_files display_config_files files_config_files demo_files
   local desktop_files files_app_files text_editor_files system_settings_files
   local spreadsheet_files cleanup_files manifest_files vendor_name_files
+  local toolkit_below_files unique_fd_files
   local key_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
@@ -525,6 +526,12 @@ check_rules() {
   cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
     "${config_top_files[@]}" "${foreign_files[@]}")
   mapfile -t udev_files < <(source_files "${UDEV_DIR}/*")
+  # What sits below the toolkit (the display, the service kit, libudev and
+  # src/internal/), and every file that may hold a descriptor's owner (sources
+  # and tests of src/): toolkit-parts design, Boundary rules.
+  mapfile -t toolkit_below_files < <(source_files "${DISPLAY_DIR}/*" \
+    "${KIT_DIR}/*" "${UDEV_DIR}/*" 'src/internal/*')
+  mapfile -t unique_fd_files < <(files 'src/*.h' 'src/*.cc' 'src/*.c')
   mapfile -t make_files < <(source_files Makefile scripts/during-make/disk-build-gpt-image.sh 'src/*/*/build.mk')
   # A library's manifest holds its library node, which the app check refuses
   # (source-layout R30).
@@ -652,6 +659,16 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
   host_check 'the apps use only the public toolkit API' \
     scripts/on-commit/1-rules/lib/check-lines.sh app-include "${app_files[@]}"
+  host_check 'nothing below the toolkit names the toolkit' \
+    scripts/on-commit/1-rules/lib/check-lines.sh toolkit-below "${toolkit_below_files[@]}"
+  host_check 'one owned descriptor below the toolkit' \
+    scripts/on-commit/1-rules/lib/check-lines.sh unique-fd-copies "${unique_fd_files[@]}"
+  host_check 'no app tracks the modifier keys' \
+    scripts/on-commit/1-rules/lib/check-lines.sh app-modifiers "${app_files[@]}"
+  host_check 'one frame predicate in the display core' \
+    scripts/on-commit/1-rules/lib/check-lines.sh window-kind-frame "${display_files[@]}"
+  host_check 'the cross tests are built in one place' \
+    scripts/on-commit/1-rules/lib/check-lines.sh cross-tests Makefile
   host_check 'only the config driver and its edges name the config library' \
     scripts/on-commit/1-rules/lib/check-lines.sh files-config-include "${files_config_files[@]}"
   host_check 'only the trash record edge names the KDL parser' \

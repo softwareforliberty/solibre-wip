@@ -1,0 +1,10 @@
+Rule: No app names Super_L's keysym or ModifierKeys outside today's files
+Fails with: ==> no app tracks the modifier keys failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/applications/org.solibre.files/core/breach_modifiers.h b/src/applications/org.solibre.files/core/breach_modifiers.h
+new file mode 100644
+index 00000000..b3979c1c
+--- /dev/null
++++ b/src/applications/org.solibre.files/core/breach_modifiers.h
+@@ -0,0 +1 @@
++constexpr unsigned kSuperL = 0xffeb;

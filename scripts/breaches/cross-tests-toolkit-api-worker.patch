@@ -1,0 +1,17 @@
+Rule: Only the toolkit-worker kind's flags name both the worker's folder and the toolkit's
+Fails with: ==> the cross tests are built in one place failed (
+Reads: scripts/check-lines.sh
+diff --git a/Makefile b/Makefile
+index b73f38e5..9bca2258 100644
+--- a/Makefile
++++ b/Makefile
+@@ -768,7 +768,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+     CXX_INCLUDES_toolkit-core := -I$(DISPLAY_SRC_DIR) \
+         -I$(TOOLKIT_SRC_DIR)/include
+     CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
+-    CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
++    CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core) \
++        -I$(DISPLAY_SRC_DIR)/display-worker
+     CXX_ALSO_toolkit-core     = $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc \
+         $(DISPLAY_SRC_DIR)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
+     CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)

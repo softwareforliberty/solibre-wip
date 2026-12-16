@@ -1,0 +1,10 @@
+Rule: No display core file but windows.cc compares a kind with kNormal
+Fails with: ==> one frame predicate in the display core failed (
+Reads: scripts/check-lines.sh
+diff --git a/src/services/org.solibre.display/display-core/core/breach_frame.cc b/src/services/org.solibre.display/display-core/core/breach_frame.cc
+new file mode 100644
+index 00000000..97c94746
+--- /dev/null
++++ b/src/services/org.solibre.display/display-core/core/breach_frame.cc
+@@ -0,0 +1 @@
++bool Framed(WindowKind kind) { return kind == WindowKind::kNormal; }
