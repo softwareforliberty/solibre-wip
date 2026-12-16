@@ -68,6 +68,13 @@ std::optional<scene::KeptMessage> KeptOf(const app::FromWorker &message) {
     return scene::KeptMessage{
         scene::MessageKind::kUndoAsked, asked->window, {}, asked->redo};
   }
+  if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
+    return scene::KeptMessage{scene::MessageKind::kPopUpAnswer,
+                              answer->item,
+                              {},
+                              false,
+                              answer->pop_up};
+  }
   return std::nullopt;
 }
 
@@ -86,6 +93,8 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
       return app::About{};
     case scene::MessageKind::kUndoAsked:
       return app::UndoAsked{kept.item, kept.redo};
+    case scene::MessageKind::kPopUpAnswer:
+      return app::PopUpAnswer{kept.window, kept.item};
     case scene::MessageKind::kPicked:
       break;
   }
@@ -97,7 +106,7 @@ bool KeepMessage(scene::KeptMessages &messages,
                  const scene::KeptMessage &kept) {
   return kept.kind == scene::MessageKind::kOpen
              ? messages.KeepOpen(kept.path)
-             : messages.Keep(kept.kind, kept.item, kept.redo);
+             : messages.Keep(kept.kind, kept.item, kept.redo, kept.window);
 }
 
 // Whether `kept` is a message of type `Kind` that `message` is too, for the

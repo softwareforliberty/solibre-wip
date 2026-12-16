@@ -22,6 +22,7 @@
 #include "drawing/theme.h"
 #include "layout.h"
 #include "motion.h"
+#include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene/limits.h"
@@ -479,8 +480,11 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendFieldFocus(scene);
   SendFlips(window, scene);
   SendAreaChanges(window, scene);
+  const PopUpMenu *menu = trees_.MenuOf(window);
   for (const app::Region &event : scene.TakeEvents()) {
-    if (!app_gone_) {
+    if (menu != nullptr) {
+      OnMenuRegion(window, *menu, event);
+    } else if (!app_gone_) {
       ToApp(event);
     }
   }
@@ -495,9 +499,15 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
     }
   }
   SendHovered(scene);
+  // Last: the answer may close the window, and with it `scene`.
+  AnswerMenuPick();
 }
 
 void Worker::OnKey(const worker::Key &key) {
+  if (trees_.MenuOf(key.window) != nullptr) {
+    OnMenuKey(key);
+    return;
+  }
   const auto found = shown_.find(key.window);
   bool taken = false;
   std::uint8_t modifiers = 0;
@@ -557,6 +567,11 @@ void Worker::OnResize(const worker::Resize &resize) {
 }
 
 void Worker::OnFocus(const worker::Focus &focus) {
+  if (focus.focused) {
+    focused_.insert(focus.window);
+  } else {
+    focused_.erase(focus.window);
+  }
   const auto found = shown_.find(focus.window);
   if (found != shown_.end()) {
     found->second.scene.OnFocus(focus.focused, output_->Now());
@@ -569,6 +584,13 @@ void Worker::OnFocus(const worker::Focus &focus) {
 }
 
 void Worker::OnClose(const worker::Close &close) {
+  // The core closed the pop-up itself, on a press outside it or the focus
+  // moving: the app is answered none (R25).
+  if (pop_up_ == close.window) {
+    ClosePopUp(0);
+    Flush();
+    return;
+  }
   if (app_gone_) {
     CloseWindow(close.window);
   } else {
@@ -620,6 +642,22 @@ std::expected<void, std::string> Worker::OnCommit() {
   return {};
 }
 
+// What the worker answers itself, not the scene's or the core's: the commit, a
+// pong and a pop-up. Nothing for any other message.
+std::optional<std::expected<void, std::string>> Worker::OnOwnMessage(
+    const app::FromApp &message) {
+  if (std::holds_alternative<app::Commit>(message)) {
+    return OnCommit();
+  }
+  if (const auto *pong = std::get_if<app::Pong>(&message)) {
+    return OnPong(*pong);
+  }
+  if (const auto *open = std::get_if<app::OpenPopUp>(&message)) {
+    return OnOpenPopUp(*open);
+  }
+  return std::nullopt;
+}
+
 std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
   if (!AppLive()) {
     return {};
@@ -634,11 +672,8 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
     }
     return {};
   }
-  if (std::holds_alternative<app::Commit>(message)) {
-    return OnCommit();
-  }
-  if (const auto *pong = std::get_if<app::Pong>(&message)) {
-    return OnPong(*pong);
+  if (auto own = OnOwnMessage(message)) {
+    return *std::move(own);
   }
   const auto relayed = RelayToCore(message);
   if (!relayed) {
@@ -860,8 +895,10 @@ void Worker::Show(WindowId id, const Window &window) {
   const PixelRect place = FitAndPlace(id, window);
   Announce(worker::Window{id, window.title, place.width, place.height,
                           window.min_width, window.min_height, window.resizable,
-                          static_cast<worker::WindowKind>(window.kind), place.x,
-                          place.y, window.buttons, window.owner});
+                          window.pop_up
+                              ? worker::WindowKind::kPopUp
+                              : static_cast<worker::WindowKind>(window.kind),
+                          place.x, place.y, window.buttons, window.owner});
   Shown &shown =
       shown_
           .emplace(id,
@@ -893,6 +930,17 @@ void Worker::DropBuffers(const Shown &shown) {
 }
 
 void Worker::Remove(WindowId id) {
+  focused_.erase(id);
+  if (pop_up_ == id) {
+    pop_up_.reset();
+  }
+  // Its window closing closes its pop-up menu (R25).
+  if (pop_up_) {
+    const Window *pop_up = trees_.Committed(*pop_up_);
+    if (pop_up != nullptr && pop_up->owner == id) {
+      ClosePopUp(0);
+    }
+  }
   const auto found = shown_.find(id);
   if (found == shown_.end()) {
     return;

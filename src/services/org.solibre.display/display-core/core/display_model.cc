@@ -152,6 +152,7 @@ CoreMessage WireOf(const scene::KeptMessage &message) {
     case scene::MessageKind::kAbout:
       return worker::About{};
     case scene::MessageKind::kUndoAsked:
+    case scene::MessageKind::kPopUpAnswer:
       // The worker's own report to its app, which the core never keeps: a bug.
       std::abort();
     case scene::MessageKind::kPicked:
@@ -777,7 +778,13 @@ void DisplayModel::ShowPopUp(WorkerState &state, const WindowKey &key,
                              const worker::Window &opened,
                              const std::optional<WindowKey> &before) {
   const WindowKey owner{state.App(), opened.owner};
-  const PixelRect place{opened.x, opened.y, opened.width, opened.height};
+  // The worker gives the place from its owner's content, which it can't see on
+  // the screen; the stack keeps it on the screen (R24).
+  const Window *owner_window = stack_.Find(owner);
+  const PixelRect origin =
+      owner_window != nullptr ? owner_window->content : PixelRect{};
+  const PixelRect place{origin.x + opened.x, origin.y + opened.y, opened.width,
+                        opened.height};
   const PopUpPlaced placed = stack_.PlacePopUp(key, owner, place);
   if (placed.outcome == PopUpPlace::kProtocolError) {
     OnProtocolError(state.Id(),

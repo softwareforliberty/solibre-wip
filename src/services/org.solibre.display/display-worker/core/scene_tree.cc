@@ -20,6 +20,7 @@
 
 #include "drawing/geometry.h"
 #include "grid_cells.h"
+#include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
 #include "scene/limits.h"
@@ -410,6 +411,28 @@ std::expected<void, std::string> SceneTrees::CheckPendingMenus() {
 namespace {
 
 // Whether the kind is one of the desktop's: a `bar`, a `dock` or a `menu`.
+// R27: a `menu` window has its items, and no other window has any; they are
+// the rules of a pop-up's. TODO(toolkit-parts 7.1): until the desktop's
+// toolkit sends items, a `menu` window with none is built by its app's node
+// messages, as before; then it is refused.
+std::optional<std::string> ItemsProblem(const protocol::app::CreateWindow &m) {
+  const bool is_menu = m.kind == protocol::app::WindowKind::kMenu;
+  if (is_menu && m.items.empty()) {
+    return std::nullopt;
+  }
+  const auto has_items = scene::CheckWindowHasItems(
+      is_menu ? scene::WindowKind::kMenu : scene::WindowKind::kNormal,
+      !m.items.empty());
+  if (!has_items) {
+    return std::string(scene::Describe(has_items.error()));
+  }
+  if (const auto items = PopUpMenu::FromWire(m.items);
+      !items && !m.items.empty()) {
+    return std::string(scene::Describe(items.error()));
+  }
+  return std::nullopt;
+}
+
 bool IsDesktopKind(protocol::app::WindowKind kind) {
   using protocol::app::WindowKind;
   return kind == WindowKind::kBar || kind == WindowKind::kDock ||
@@ -451,10 +474,37 @@ std::expected<void, std::string> SceneTrees::Handle(
                 message.x,         message.y,
                 message.anchor,    message.buttons,
                 OwnerOf(message)};
+  window.built = !message.items.empty();
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
                    Pending{std::move(window), true, {}, {}, counts, {}, {}});
-  return {};
+  if (message.items.empty()) {
+    return {};
+  }
+  // Checked in `OptionsProblem`, so the menu is made.
+  auto menu = PopUpMenu::FromWire(message.items);
+  return BuildMenu(message.window, *std::move(menu));
+}
+
+// Applies the messages that build a menu's tree, which are the worker's own.
+std::expected<void, std::string> SceneTrees::BuildMenu(WindowId window,
+                                                       PopUpMenu menu) {
+  building_ = true;
+  // The menu's messages are the worker's, not changes the app made.
+  const std::size_t changes = changes_;
+  std::expected<void, std::string> built;
+  for (const protocol::app::FromApp &message : menu.Build(window)) {
+    built = Apply(message);
+    if (!built) {
+      break;
+    }
+  }
+  building_ = false;
+  changes_ = changes;
+  if (built) {
+    built_menus_.insert_or_assign(window, std::move(menu));
+  }
+  return built;
 }
 
 // A desktop window's own rules, or a normal or panel window's minimum.
@@ -490,14 +540,17 @@ std::optional<std::string> SceneTrees::OptionsProblem(
       return std::string(scene::Describe(fits.error()));
     }
   }
+  if (const auto problem = ItemsProblem(m)) {
+    return problem;
+  }
   if (m.owner < 0) {
     return std::nullopt;
   }
   const WindowId owner = OwnerOf(m);
   const auto shown = committed_.find(owner);
-  const bool is_shown_normal_window = shown != committed_.end() &&
-                                      pending_.contains(owner) &&
-                                      shown->second.kind == WindowKind::kNormal;
+  const bool is_shown_normal_window =
+      shown != committed_.end() && pending_.contains(owner) &&
+      shown->second.kind == WindowKind::kNormal && !shown->second.pop_up;
   if (const auto fits = scene::CheckOwner(from_desktop, is_shown_normal_window);
       !fits) {
     return std::string(scene::Describe(fits.error()));
@@ -686,6 +739,9 @@ std::expected<SceneTrees::Pending *, std::string> SceneTrees::PendingOf(
   const auto found = pending_.find(window);
   if (found == pending_.end()) {
     return Problem("window " + Number(window) + " is not in use");
+  }
+  if (found->second.window.built && !building_) {
+    return Broke(scene::Rule::kPopUpTreeMessage);
   }
   return &found->second;
 }
@@ -1900,6 +1956,9 @@ CommitResult SceneTrees::Commit() {
   std::erase_if(committed_, [&](const auto &entry) {
     return !pending_.contains(entry.first);
   });
+  std::erase_if(built_menus_, [&](const auto &entry) {
+    return !pending_.contains(entry.first);
+  });
   for (auto &[id, pending] : pending_) {
     if (pending.focus) {
       result.focus.push_back({id, *pending.focus});
@@ -1917,6 +1976,44 @@ CommitResult SceneTrees::Commit() {
   menus_ = pending_menus_;
   changes_ = 0;
   return result;
+}
+
+std::expected<void, std::string> SceneTrees::CreatePopUp(WindowId id,
+                                                         WindowId owner, int x,
+                                                         int y,
+                                                         PopUpMenu menu) {
+  if (pending_.contains(id) || committed_.contains(id)) {
+    return Problem("window " + Number(id) + " is in use");
+  }
+  if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
+    return Broke(room.error());
+  }
+  Window window{
+      "", Tree(0, 0), 0,  0, false, protocol::app::WindowKind::kNormal,
+      x,  y,          -1, 0, owner};
+  window.pop_up = true;
+  window.built = true;
+  pending_.emplace(id, Pending{std::move(window), false, {}, {}, {}, {}, {}});
+  if (auto built = BuildMenu(id, std::move(menu)); !built) {
+    pending_.erase(id);
+    return built;
+  }
+  committed_.insert_or_assign(id, pending_.at(id).window);
+  pending_.at(id).touched.clear();
+  return {};
+}
+
+void SceneTrees::Discard(WindowId id) {
+  pending_.erase(id);
+  committed_.erase(id);
+  built_menus_.erase(id);
+}
+
+const PopUpMenu *SceneTrees::MenuOf(WindowId id) const {
+  const auto found = built_menus_.find(id);
+  return found == built_menus_.end() || !committed_.contains(id)
+             ? nullptr
+             : &found->second;
 }
 
 const Window *SceneTrees::Committed(WindowId id) const {

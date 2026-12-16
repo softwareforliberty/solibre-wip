@@ -84,8 +84,11 @@ desktop a `menu` window whose `create-window` carries the items (R27).
 The worker's `pop_up_menu` builds the menu's scene from the items by
 desktop's Menus look, one builder for both, and answers `pop-up-answer`
 with the picked item's id or 0. For an app it also closes the menu itself
-on Escape, a press outside (the core's `close`), focus moving and its
-owner closing; for the desktop it reports Escape and picks and leaves the
+on Escape. The core, which trusts no worker, closes an app's pop-up
+itself on a press outside it, on focus moving and when its owner or app
+goes, and sends the worker `close` only as a notice, which the worker
+answers as none; a worker that never closes its pop-up can't hold the
+screen. For the desktop the worker reports Escape and picks and leaves the
 closing to the desktop, as desktop R24 to R30 say. The desktop's front
 door is `Desktop::CreateMenuWindow(anchor, menu)`, taking a
 `PopUpMenu<T>`'s untyped core as `Show` does; the window holds no widgets,
@@ -769,3 +772,6 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Display core | Pop-ups placed only for the focused app's focused window, one per app, of bounded size | security-reviewer 2 (spike-1) |
 | 2026-12-16 | Display core, Boundary rules | `HasFrame` the one frame predicate, with a `window-kind-frame` rule; `TitleBarButtons`; which calls invalidate `Window *` | architecture-reviewer 6, 7, security-reviewer 3 (spike-1) |
 | 2026-12-16 | Display core, Scene rules, Scene worker core | The core closes an app's pop-up itself and routes `Dismissed` by app; the desktop refused by its connection; the pop-up's bounds in `menus.h`, `Build` capped at 480 and tested to fit; a pop-up owned by its own window | spike-2: security-reviewer 1, 2, 3, architecture-reviewer 9, 10, spec-reviewer 4, 5; architecture-reviewer-design-3 4 |
+| 2026-12-16 | Scene rules | A pop-up or desktop `menu` window takes no node messages from its app | architecture-reviewer 9 (spike-1) |
+| 2026-12-16 | Scene worker core | The worker closes an app's pop-up on its own only on Escape and a pick, answering none only on the core's `close` notice and a second pop-up | approve-2: architecture-reviewer 3 |
+| 2026-12-16 | Scene worker core, Display core | The worker gives a pop-up's `window` `x`, `y` from its owner's content, which it can't see on the screen; `display_model` adds the owner's content origin before `PlacePopUp` keeps it on the screen. A `pop-up-answer` is kept for a busy app as `picked` is (build batch 3) | build batch 3: the worker has no screen place for a window |

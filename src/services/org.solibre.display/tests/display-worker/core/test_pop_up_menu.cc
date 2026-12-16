@@ -1,0 +1,168 @@
+// Covers: toolkit-parts R24, R25, R28, R27
+//
+// A pop-up menu the worker builds from items: its messages are accepted by the
+// scene's rules and make one button per item that has one and a separator per
+// separator, a press on an enabled item's button picks that item, anything
+// else picks none, Escape closes it, and no menu is made from items the rules
+// refuse. A menu is never wider than 480 units: its titles, then its
+// shortcuts, end in an ellipsis when they are cut.
+#include "core/pop_up_menu.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "../../../../../../tests/support/check.h"
+#include "../../../../../../tests/support/cxx/expect.h"
+#include "core/scene_tree.h"
+#include "protocol/app.h"
+#include "scene/menus.h"
+
+// The ids and sizes are the cases' own.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+namespace scene = solibre::display::scene;
+using solibre::display::NodeId;
+using solibre::display::PopUpMenu;
+using solibre::display::SceneTrees;
+using solibre::testing::Expect;
+
+using Items = std::vector<scene::MenuItemSpec>;
+
+// The ids of the nodes of a kind the messages add, in order.
+std::vector<NodeId> Added(const std::vector<app::FromApp> &messages,
+                          app::NodeKind kind) {
+  std::vector<NodeId> found;
+  for (const app::FromApp &message : messages) {
+    if (const auto *add = std::get_if<app::NodeAdd>(&message);
+        add != nullptr && add->kind == kind) {
+      found.push_back(add->node);
+    }
+  }
+  return found;
+}
+
+Items SomeItems() {
+  return {{7, "Copy", true, "Super+C"},
+          {0, "", true, ""},
+          {8, "Paste", false, "Super+V"},
+          {9, "Delete", true, ""}};
+}
+
+PopUpMenu Menu() {
+  auto made = PopUpMenu::Make(SomeItems());
+  Expect(made.has_value());
+  return *made;
+}
+
+// Covers: toolkit-parts R24
+void TestTheMessagesAreAcceptedAndMakeTheMenusNodes() {
+  SceneTrees trees(1);
+  const app::CreateWindow create{
+      1, "menu", 200, 120, 64, 64, false, app::WindowKind::kNormal, 0, 0, -1};
+  Expect(trees.Apply(create).has_value());
+  const std::vector<app::FromApp> messages = Menu().Build(1);
+  for (const app::FromApp &message : messages) {
+    Expect(trees.Apply(message).has_value());
+  }
+  static_cast<void>(trees.Commit());
+  const auto *window = trees.Committed(1);
+  Expect(window != nullptr);
+  // Window, column; Copy: button, row, 2 labels; separator: 2; Paste: button,
+  // row, 2 labels; Delete: button, row, 1 label.
+  Expect(window != nullptr && window->tree.Size() == 2 + 4 + 2 + 4 + 3);
+  Expect(Added(messages, app::NodeKind::kButton).size() == 3);
+}
+
+// Covers: toolkit-parts R25
+void TestAPressOnAnEnabledItemsButtonPicksItAndNothingElseDoes() {
+  PopUpMenu menu = Menu();
+  const auto buttons = Added(menu.Build(1), app::NodeKind::kButton);
+  Expect(buttons.size() == 3);
+  Expect(menu.Press(buttons.at(0)) == 7U);
+  Expect(!menu.Press(buttons.at(1)).has_value());  // Paste is disabled.
+  Expect(menu.Press(buttons.at(2)) == 9U);
+  Expect(!menu.Press(0).has_value());
+  Expect(!menu.Press(1).has_value());
+}
+
+// Covers: toolkit-parts R25
+void TestEscapeClosesAndNoOtherKeyDoes() {
+  Expect(PopUpMenu::Closes(0xff1b));
+  Expect(!PopUpMenu::Closes(0xff0d));
+}
+
+// Covers: toolkit-parts R24, R26: the rules of an app's pop-up are checked
+// before a menu is made.
+void TestNoMenuIsMadeFromItemsTheRulesRefuse() {
+  Expect(!PopUpMenu::Make({}).has_value());
+  Items repeated = SomeItems();
+  repeated.at(3).item = 7;
+  Expect(!PopUpMenu::Make(repeated).has_value());
+  Items too_long = SomeItems();
+  too_long.at(0).title = std::string(65, 'a');
+  Expect(!PopUpMenu::Make(too_long).has_value());
+  Expect(PopUpMenu::Make(SomeItems()).has_value());
+}
+
+// Covers: toolkit-parts R24: the root is at most 480 units wide and its
+// texts end in an ellipsis where they are cut, the title first.
+void TestTheLargestMenuIsWithinTheBoundsAndItsTextsAreCutWithAnEllipsis() {
+  Items items;
+  for (std::uint32_t i = 1; i <= 32; ++i) {
+    items.push_back({i, std::string(64, 'W'), true, "Super+Shift+W"});
+  }
+  auto made = PopUpMenu::Make(items);
+  Expect(made.has_value());
+  const auto messages = made->Build(1);
+  std::optional<app::SetBox> root;
+  std::size_t texts = 0;
+  for (const app::FromApp &message : messages) {
+    if (const auto *box = std::get_if<app::SetBox>(&message);
+        box != nullptr && box->node == 1) {
+      root = *box;
+    }
+    if (const auto *text = std::get_if<app::SetText>(&message)) {
+      ++texts;
+      Expect(text->overflow == app::Overflow::kEllipsis);
+      Expect(text->wrap == app::TextWrap::kNone);
+      Expect(text->item.min_width == 0);
+    }
+  }
+  Expect(root.has_value());
+  Expect(root->item.max_width == scene::kMaxPopUpWidth);
+  Expect(texts == 64);
+}
+
+// Covers: toolkit-parts R28: a separator is a 1-unit line in `menu.separator`
+// that the worker draws.
+void TestASeparatorIsAOneUnitLineOfTheSeparatorColor() {
+  const auto messages = Menu().Build(1);
+  std::size_t lines = 0;
+  for (const app::FromApp &message : messages) {
+    if (const auto *box = std::get_if<app::SetBox>(&message);
+        box != nullptr && box->container.fill == "menu.separator") {
+      ++lines;
+      Expect(box->item.height == 1);
+    }
+  }
+  Expect(lines == 1);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheMessagesAreAcceptedAndMakeTheMenusNodes();
+  TestAPressOnAnEnabledItemsButtonPicksItAndNothingElseDoes();
+  TestEscapeClosesAndNoOtherKeyDoes();
+  TestNoMenuIsMadeFromItemsTheRulesRefuse();
+  TestTheLargestMenuIsWithinTheBoundsAndItsTextsAreCutWithAnEllipsis();
+  TestASeparatorIsAOneUnitLineOfTheSeparatorColor();
+  return check_status();
+}

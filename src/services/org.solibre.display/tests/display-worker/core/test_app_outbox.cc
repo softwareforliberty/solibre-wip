@@ -259,6 +259,18 @@ void TestAnUndoAskedIsKeptInOrderWithThePicked() {
                                    "app undo-asked 2 redo"}));
 }
 
+// Covers: toolkit-parts R25: a pop-up's answer is kept for an app whose
+// connection is full, with the picked, in order.
+void TestAPopUpAnswerIsKeptForAConnectionThatIsFull() {
+  FullConnection full;
+  full.outbox.Send(app::PopUpAnswer{5, 7});
+  full.outbox.Send(app::Picked{3});
+  full.outbox.Send(app::PopUpAnswer{6, 0});
+  full.GiveRoomAndWrite();
+  Expect((full.output.Log() == Log{"app pop-up-answer 5 7", "app picked 3",
+                                   "app pop-up-answer 6 0"}));
+}
+
 // Covers: desktop R28: a message that goes ahead of none kept, and the rest
 // of the kept ones after a refusal, stay in order.
 void TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept() {
@@ -718,6 +730,7 @@ void TestFiveThousandMovesWhileStoppedKeepOneAndRoomIsCounted() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAPopUpAnswerIsKeptForAConnectionThatIsFull();
   TestOneAboutIsKeptForAConnectionThatIsFull();
   TestAnUndoAskedIsKeptInOrderWithThePicked();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();

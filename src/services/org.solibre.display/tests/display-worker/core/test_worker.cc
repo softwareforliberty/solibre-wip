@@ -2,7 +2,7 @@
 // R35, R37, R38, R40, R42, R47, R49, R73, R74, R75, Limits; desktop R22,
 // R27, R28, R33, R34, R39, R49; system-settings R7, R8, R28; files-app R37,
 // R38, R39, R43, R44; toolkit-parts R3, R4, R10, R11, R12, R14, R31, R32,
-// R74
+// R74; toolkit-parts R24, R25, R26, R27
 //
 // The worker against a fake port: the handshake, the order of `window`,
 // `buffer` and `frame`, damage and the two buffers, syncs, region events,
@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -2207,6 +2208,13 @@ bool Logged(const FakeWorkerOutput &output, const std::string &entry) {
   return std::ranges::find(log, entry) != log.end();
 }
 
+// Whether a log line holds the text.
+bool LoggedPart(const FakeWorkerOutput &output, const std::string &part) {
+  return std::ranges::any_of(output.Log(), [&](const std::string &line) {
+    return line.find(part) != std::string::npos;
+  });
+}
+
 void TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen() {
   FakeWorkerOutput output;
   FakeUnicode unicode;
@@ -2557,28 +2565,26 @@ void TestTheCoreIsToldAWindowsKindAndPlace() {
 }
 
 // The desktop's bar, 1920 by 28, holding a title (node 3) at 100, 0 of 60 by
-// 28, and a fitted menu anchored to it, holding a box of 150 by 90.
+// 28, and a fitted menu anchored to it, built from its three items (R27).
 void MakeABarAndAnAnchoredMenu(Worker &worker) {
   Apply(worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
                                   app::WindowKind::kBar, 0, 0, -1});
   Apply(worker, Added(3, app::NodeKind::kBox));
   Apply(worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
   Apply(worker, app::Commit{});
-  Apply(worker, app::CreateWindow{2, "menu", 0, 0, 64, 64, false,
-                                  app::WindowKind::kMenu, 7, 7, 3});
-  auto add = Added(1, app::NodeKind::kBox);
-  add.window = 2;
-  Apply(worker, add);
-  auto box = Placed<app::SetBox>(1, 0, 0, 150, 90);
-  box.window = 2;
-  Apply(worker, box);
+  app::CreateWindow menu{2, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu,
+                         7, 7,      3};
+  menu.items = {
+      {7, "Open", true, ""}, {0, "", true, ""}, {8, "Quit", true, ""}};
+  Apply(worker, menu);
   Apply(worker, app::Commit{});
 }
 
 void TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar() {
   DesktopRig rig;
   MakeABarAndAnAnchoredMenu(rig.worker);
-  Expect(Logged(rig.output, "core window 2 \"menu\" 150x90 menu at 100,28"));
+  Expect(LoggedPart(rig.output, "core window 2 \"menu\" "));
+  Expect(LoggedPart(rig.output, " menu at 100,28"));
 }
 
 void TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards() {
@@ -2671,9 +2677,274 @@ void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
   Expect(rig.output.Log().empty());
 }
 
+// ----- Pop-up menus (toolkit-parts R24 to R27).
+
+using Items = std::vector<app::MenuItem>;
+
+Items PopUpItems() {
+  return {
+      {7, "Copy", true, "Super+C"}, {0, "", true, ""}, {8, "Paste", true, ""}};
+}
+
+app::OpenPopUp PopUpBelow(std::uint32_t pop_up, std::uint32_t owner,
+                          std::int32_t anchor) {
+  return app::OpenPopUp{pop_up, owner, anchor, 0, 0, PopUpItems()};
+}
+
+// A window 1 with a button, node 6, from (40, 10) of 30 by 20, that has the
+// keyboard focus.
+void FocusedOwner(Rig &rig) {
+  AddButtonAndField(rig);
+  FocusTheWindow(rig);
+  rig.output.ForgetLog();
+}
+
+// The focused owner's pop-up 5 below its button is open, and the log starts
+// anew.
+void OpenAPopUp(Rig &rig) {
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  rig.output.ForgetLog();
+}
+
+// Covers: toolkit-parts R24, R26: a pop-up is placed below its anchor, from
+// its owner's content, and is owned by it.
+void TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  Expect(LoggedPart(rig.output, "core window 5 \"\" "));
+  Expect(LoggedPart(rig.output, " pop-up at 40,30 buttons 0 owner 1"));
+}
+
+// Covers: toolkit-parts R24: a pop-up at a point is at it.
+void TestAPopUpAtAPointIsAtThePoint() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, PopUpItems()});
+  Expect(LoggedPart(rig.output, " pop-up at 12,34 buttons 0 owner 1"));
+}
+
+// Covers: toolkit-parts R26: a pop-up shown while its owner has not the
+// keyboard focus is closed at once, answering none, and shows nothing.
+void TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce() {
+  Rig rig;
+  AddButtonAndField(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("core window 5") == 0);
+}
+
+// Covers: toolkit-parts R14, R25: a second pop-up closes the first, answering
+// none, and shows.
+void TestASecondPopUpClosesTheFirstAnsweringNone() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  Apply(rig.worker, PopUpBelow(7, 1, 6));
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("core window-gone 5") == 1);
+  Expect(rig.output.Count("core window 7") == 1);
+  Expect(rig.output.Count("app pop-up-answer 7") == 0);
+}
+
+// A click at (20, 16) of the window, which is in the first item of a menu.
+void ClickInFirstItem(Worker &worker, std::uint32_t window) {
+  for (const auto kind :
+       {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
+    Expect(worker
+               .OnCore(worker::Pointer{window, kind, worker::Button::kLeft,
+                                       20 * 256, 16 * 256})
+               .has_value());
+  }
+}
+
+// Covers: toolkit-parts R25: a click on an enabled item answers it and closes
+// the pop-up; nothing goes to the app but the answer.
+void TestAClickOnAnItemAnswersItAndClosesThePopUp() {
+  Rig rig;
+  OpenAPopUp(rig);
+  ClickInFirstItem(rig.worker, 5);
+  Expect(rig.output.Count("app pop-up-answer 5 7") == 1);
+  Expect(rig.output.Count("core window-gone 5") == 1);
+  Expect(rig.output.Count("app region") == 0);
+}
+
+// Covers: toolkit-parts R25: Escape closes the pop-up, answering none, and the
+// key goes no further.
+void TestEscapeClosesAPopUpAnsweringNone() {
+  Rig rig;
+  OpenAPopUp(rig);
+  Expect(rig.worker.OnCore(worker::Key{5, 0xff1b, "", true}).has_value());
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("core window-gone 5") == 1);
+  Expect(rig.output.Count("app key") == 0);
+}
+
+// Covers: toolkit-parts R25: another key does not close it.
+void TestAnotherKeyLeavesAPopUpOpen() {
+  Rig rig;
+  OpenAPopUp(rig);
+  Expect(rig.worker.OnCore(worker::Key{5, 0x61, "a", true}).has_value());
+  Expect(rig.output.Count("app pop-up-answer") == 0);
+  Expect(rig.output.Count("core window-gone") == 0);
+}
+
+// Covers: toolkit-parts R25: the core's `close` notice, of a press outside or
+// the focus moving, answers none, and the app is not told of a closed window.
+void TestTheCoresCloseOfAPopUpAnswersNone() {
+  Rig rig;
+  OpenAPopUp(rig);
+  Expect(rig.worker.OnCore(worker::Close{5}).has_value());
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("core window-gone 5") == 1);
+  Expect(rig.output.Count("app close") == 0);
+}
+
+// Covers: toolkit-parts R25: its window closing closes it, answering none.
+void TestAPopUpClosesWithItsOwner() {
+  Rig rig;
+  OpenAPopUp(rig);
+  Apply(rig.worker, app::DestroyWindow{1});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("core window-gone 5") == 1);
+  Expect(rig.output.Count("core window-gone 1") == 1);
+}
+
+// Covers: toolkit-parts R25 (spec-reviewer 4): a pop-up closing while its app
+// is stopped is closed, and nothing is sent the app.
+void TestAPopUpClosesWhileItsAppIsStopped() {
+  Rig rig;
+  OpenAPopUp(rig);
+  rig.worker.OnAppGone();
+  Expect(rig.worker.OnCore(worker::Close{5}).has_value());
+  Expect(rig.output.Count("core window-gone 5") == 1);
+  Expect(rig.output.Count("app pop-up-answer") == 0);
+}
+
+// Covers: toolkit-parts R14, R24, R26: what the rules refuse is a protocol
+// error and shows nothing.
+void TestAPopUpTheRulesRefuseIsAProtocolError() {
+  Rig rig;
+  FocusedOwner(rig);
+  const auto refused = [&](app::OpenPopUp open) {
+    Expect(!rig.worker.OnApp(std::move(open)).has_value());
+  };
+  refused(app::OpenPopUp{5, 1, 6, 0, 0, {}});
+  refused(app::OpenPopUp{5, 9, 6, 0, 0, PopUpItems()});
+  refused(app::OpenPopUp{5, 1, 99, 0, 0, PopUpItems()});
+  refused(app::OpenPopUp{5, 1, -1, 500, 0, PopUpItems()});
+  Items repeated = PopUpItems();
+  repeated.at(2).item = 7;
+  refused(app::OpenPopUp{5, 1, 6, 0, 0, repeated});
+  refused(app::OpenPopUp{1, 1, 6, 0, 0, PopUpItems()});
+  Expect(rig.output.Count("core window 5") == 0);
+}
+
+// Covers: toolkit-parts R14: no node message of the app names a pop-up window.
+void TestNoNodeMessageNamesAPopUpWindow() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  auto add = Added(40, app::NodeKind::kBox);
+  add.window = 5;
+  Expect(!rig.worker.OnApp(add).has_value());
+}
+
+// Covers: toolkit-parts R14: a pop-up from the desktop's connection is a
+// protocol error.
+void TestADesktopPopUpIsAProtocolError() {
+  DesktopRig rig;
+  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(!rig.worker.OnApp(PopUpBelow(5, 1, -1)).has_value());
+}
+
+// The digits a text starts with, as a number.
+int LeadingNumber(std::string_view text) {
+  int number = 0;
+  for (const char digit : text) {
+    if (digit < '0' || digit > '9') {
+      break;
+    }
+    number = number * 10 + (digit - '0');
+  }
+  return number;
+}
+
+// Covers: toolkit-parts R24: the menu is never past the most width and height.
+void TestTheLargestPopUpIsWithinTheBounds() {
+  Rig rig;
+  FocusedOwner(rig);
+  Items items;
+  for (std::uint32_t i = 1; i <= 32; ++i) {
+    items.push_back({i, std::string(64, 'W'), true, "Super+Shift+W"});
+  }
+  Apply(rig.worker, app::OpenPopUp{5, 1, 6, 0, 0, items});
+  const Log &log = rig.output.Log();
+  const auto found = std::ranges::find_if(log, [](const std::string &line) {
+    return line.starts_with("core window 5 ");
+  });
+  Expect(found != log.end());
+  const std::string_view size = std::string_view(*found).substr(
+      std::string_view("core window 5 \"\" ").size());
+  const std::size_t cross = size.find('x');
+  Expect(cross != std::string_view::npos);
+  const int width = LeadingNumber(size);
+  const int height = LeadingNumber(size.substr(cross + 1));
+  Expect(width <= 480);
+  Expect(height <= 32 * 24 + 8);
+}
+
+// Covers: toolkit-parts R27: a desktop `menu` window is built from its items
+// and reports a pick and Escape, and the desktop closes it.
+void TestADesktopMenuReportsPicksAndEscapeAndStaysOpen() {
+  DesktopRig rig;
+  MakeABarAndAnAnchoredMenu(rig.worker);
+  rig.output.ForgetLog();
+  ClickInFirstItem(rig.worker, 2);
+  Expect(rig.output.Count("app pop-up-answer 2 7") == 1);
+  Expect(rig.output.Count("core window-gone") == 0);
+  Expect(rig.worker.OnCore(worker::Key{2, 0xff1b, "", true}).has_value());
+  Expect(rig.output.Count("app pop-up-answer 2 0") == 1);
+  Expect(rig.output.Count("core window-gone") == 0);
+}
+
+// Covers: toolkit-parts R27: a window of another kind with items is a
+// protocol error, and no node message names a built menu. A `menu` window
+// with none is built by its app until the toolkit sends items.
+void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
+  DesktopRig rig;
+  MakeABarAndAnAnchoredMenu(rig.worker);
+  app::CreateWindow normal{4, "t", 100, 80, 64, 64, false};
+  normal.items = PopUpItems();
+  Expect(!rig.worker.OnApp(normal).has_value());
+  auto add = Added(40, app::NodeKind::kBox);
+  add.window = 2;
+  Expect(!rig.worker.OnApp(add).has_value());
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
+  TestAPopUpAtAPointIsAtThePoint();
+  TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce();
+  TestASecondPopUpClosesTheFirstAnsweringNone();
+  TestAClickOnAnItemAnswersItAndClosesThePopUp();
+  TestEscapeClosesAPopUpAnsweringNone();
+  TestAnotherKeyLeavesAPopUpOpen();
+  TestTheCoresCloseOfAPopUpAnswersNone();
+  TestAPopUpClosesWithItsOwner();
+  TestAPopUpClosesWhileItsAppIsStopped();
+  TestAPopUpTheRulesRefuseIsAProtocolError();
+  TestNoNodeMessageNamesAPopUpWindow();
+  TestADesktopPopUpIsAProtocolError();
+  TestTheLargestPopUpIsWithinTheBounds();
+  TestADesktopMenuReportsPicksAndEscapeAndStaysOpen();
+  TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny();
   TestAKeyCarriesTheModifiersHeldAsItIsSent();
   TestAClickCarriesTheModifiersHeld();
   TestAWindowIsToldWithItsButtonsOwnerAndKind();

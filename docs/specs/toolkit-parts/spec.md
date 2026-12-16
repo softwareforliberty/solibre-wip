@@ -298,9 +298,11 @@ widgets](#stock-widgets) says.
 
 - **R28:** `Separator` is a 1-unit line, horizontal or vertical, in the
   color role `separator` unless set, with an inset at each end. The menu
-  bar's bottom line and the pop-up menu's separators use it, each with an
-  unchanged look, and the toolbar and status bar take one at their window
-  edge when the app asks.
+  bar's bottom line uses it, with an unchanged look, and the toolbar and
+  status bar take one at their window edge when the app asks. A pop-up
+  menu's separators, which the worker draws from the menu's items, look as
+  a `Separator` in the menu's color and insets would, unchanged from
+  desktop's Menus.
 
 ### App icon and icon tile
 
@@ -899,3 +901,4 @@ None.
 | 2026-12-16 | R24, R26, Limits | A pop-up menu is at most 480 units wide, a taller-than-screen one cut at the bottom, and it belongs to its own window | spike-2: spec-reviewer 4, 5, security-reviewer 2 |
 | 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |
 | 2026-12-16 | R13 | Panel windows stack last raised topmost | spec-reviewer 11 (spike-1) |
+| 2026-12-16 | R28 | A pop-up menu's separators are a look the worker draws, not the widget | spec-reviewer 10 (spike-1): ADR 0027 builds menus in the worker |

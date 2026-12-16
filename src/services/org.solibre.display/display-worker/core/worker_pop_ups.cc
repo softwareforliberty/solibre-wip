@@ -1,0 +1,161 @@
+// The worker's pop-up menus (toolkit-parts R24 to R27): an app's pop-up, which
+// the worker builds, answers and closes, and the picks and Escape of the
+// desktop's `menu` windows, which it only reports.
+#include <cmath>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "layout.h"
+#include "pop_up_menu.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "scene/rules.h"
+#include "scene_tree.h"
+#include "worker.h"
+
+namespace solibre::display {
+
+namespace {
+
+namespace app = protocol::app;
+
+std::unexpected<std::string> Refused(scene::Rule rule) {
+  return std::unexpected(std::string(scene::Describe(rule)));
+}
+
+}  // namespace
+
+// R14, R24, R26: the app's pop-up, below its anchor or at its point, of the
+// owner it is shown in. A pop-up open already is closed first, answering none
+// (R25); one whose owner has not the keyboard focus answers none at once.
+std::expected<void, std::string> Worker::OnOpenPopUp(
+    const app::OpenPopUp &open) {
+  if (const auto from = scene::CheckPopUpFrom(role_.Desktop()); !from) {
+    return Refused(from.error());
+  }
+  auto menu = PopUpMenu::FromWire(open.items);
+  if (!menu) {
+    return Refused(menu.error());
+  }
+  const auto place = PopUpPlace(open);
+  if (!place) {
+    return std::unexpected(place.error());
+  }
+  ClosePopUp(0);
+  if (!focused_.contains(open.owner)) {
+    ToApp(app::PopUpAnswer{open.pop_up, 0});
+    return {};
+  }
+  if (auto made = trees_.CreatePopUp(open.pop_up, open.owner, place->first,
+                                     place->second, *std::move(menu));
+      !made) {
+    return made;
+  }
+  pop_up_ = open.pop_up;
+  Show(open.pop_up, *trees_.Committed(open.pop_up));
+  Flush();
+  return {};
+}
+
+// Where the pop-up is, from its owner's content: the node's left at its
+// bottom, or the point given. The owner is one of the app's shown normal
+// windows, and the anchor a node of it, or the point is in its content.
+std::expected<std::pair<int, int>, std::string> Worker::PopUpPlace(
+    const app::OpenPopUp &open) {
+  const Window *owner = trees_.Committed(open.owner);
+  const auto shown = shown_.find(open.owner);
+  const bool is_shown_normal_window =
+      owner != nullptr && shown != shown_.end() &&
+      owner->kind == app::WindowKind::kNormal && !owner->pop_up;
+  if (const auto fits =
+          scene::CheckOwner(role_.Desktop(), is_shown_normal_window);
+      !fits) {
+    return Refused(fits.error());
+  }
+  if (owner == nullptr || shown == shown_.end()) {
+    return Refused(scene::Rule::kOwnerNotAWindow);
+  }
+  if (open.anchor < 0) {
+    if (open.x >= owner->tree.Width() || open.y >= owner->tree.Height()) {
+      return std::unexpected("a pop-up at a point outside its owner");
+    }
+    return std::pair{open.x, open.y};
+  }
+  return AnchorPlace(*owner, static_cast<NodeId>(open.anchor),
+                     SizeD{static_cast<double>(shown->second.width),
+                           static_cast<double>(shown->second.height)});
+}
+
+// The bottom left of the anchor node in the owner's layout; a node the owner
+// has no box for is refused.
+std::expected<std::pair<int, int>, std::string> Worker::AnchorPlace(
+    const Window &owner, NodeId anchor, SizeD size) {
+  const Layout laid = LayOut(owner.tree, size, theme_, *layouter_);
+  const auto box = laid.Box(anchor);
+  if (const auto fits = scene::CheckAnchor(box.has_value()); !fits || !box) {
+    return Refused(scene::Rule::kAnchorNotANode);
+  }
+  return std::pair{static_cast<int>(std::lround(box->x)),
+                   static_cast<int>(std::lround(box->y + box->height))};
+}
+
+// Closes the app's pop-up, which is open, and answers `answer` when given
+// (R25). Nothing is said to an app that has gone.
+void Worker::ClosePopUp(std::optional<std::uint32_t> answer) {
+  if (!pop_up_) {
+    return;
+  }
+  const WindowId id = *pop_up_;
+  pop_up_.reset();
+  trees_.Discard(id);
+  Remove(id);
+  if (answer && !app_gone_) {
+    ToApp(app::PopUpAnswer{id, *answer});
+  }
+  ExitWhenDone();
+}
+
+// What a menu window's pick, or its Escape, comes to (R25, R27): the app's own
+// pop-up closes and answers; the desktop's menu answers, and the desktop closes
+// it.
+void Worker::AnswerMenu(WindowId window, std::uint32_t item) {
+  if (pop_up_ == window) {
+    ClosePopUp(item);
+    Flush();
+  } else if (!app_gone_) {
+    ToApp(app::PopUpAnswer{window, item});
+  }
+}
+
+// A click on an enabled item's button picks it; every other event of a menu's
+// window is the worker's own hover and press (R25).
+void Worker::OnMenuRegion(WindowId window, const PopUpMenu &menu,
+                          const app::Region &event) {
+  if (event.kind != app::RegionKind::kClicked) {
+    return;
+  }
+  if (const auto item = menu.Press(event.region)) {
+    menu_pick_ = std::pair{window, *item};
+  }
+}
+
+// Answers the pick that the events taken came to, now that their scene is no
+// longer in use.
+void Worker::AnswerMenuPick() {
+  if (const auto pick = std::exchange(menu_pick_, std::nullopt)) {
+    AnswerMenu(pick->first, pick->second);
+  }
+}
+
+// A key of a menu's window: Escape closes it, answering none; no other key goes
+// to the app, which holds no widget of it (R25).
+void Worker::OnMenuKey(const protocol::worker::Key &key) {
+  if (key.pressed && PopUpMenu::Closes(key.keysym)) {
+    AnswerMenu(key.window, 0);
+  }
+}
+
+}  // namespace solibre::display

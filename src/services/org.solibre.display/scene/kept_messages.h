@@ -23,22 +23,29 @@ enum class MessageKind : std::uint8_t {
   kOpen,
   kAbout,
   kUndoAsked,
+  kPopUpAnswer,
 };
 
-/// A kept message. `item` is the picked item's id or an `undo-asked`'s window,
-/// and 0 for the others; `redo` is an `undo-asked`'s; `path` is an `open`'s,
-/// and empty for the others.
+/// A kept message. `item` is the picked item's id, an `undo-asked`'s window or
+/// a `pop-up-answer`'s item (0 for none), and 0 for the others; `window` is a
+/// `pop-up-answer`'s pop-up; `redo` is an `undo-asked`'s; `path` is an
+/// `open`'s, and empty for the others.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that callers read.
 struct KeptMessage {
   KeptMessage() = default;
   // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
   KeptMessage(MessageKind of, std::uint32_t picked = 0, std::string opened = {},
-              bool again = false)
-      : kind(of), item(picked), redo(again), path(std::move(opened)) {}
+              bool again = false, std::uint32_t pop_up = 0)
+      : kind(of),
+        item(picked),
+        window(pop_up),
+        redo(again),
+        path(std::move(opened)) {}
 
   MessageKind kind = MessageKind::kQuit;
   std::uint32_t item = 0;
+  std::uint32_t window = 0;
   bool redo = false;
   std::string path;
   friend bool operator==(const KeptMessage &, const KeptMessage &) = default;
@@ -54,10 +61,11 @@ class KeptMessages {
  public:
   /// Keeps a message after those kept. Returns false, keeping nothing, for a
   /// `quit`, `reopen`, `settings` or `about` already kept, and for a 33rd
-  /// `picked` or `undo-asked` (counted together); `item` and `redo` are the
-  /// `picked`'s item, or the `undo-asked`'s window and whether it redoes.
+  /// `picked`, `undo-asked` or `pop-up-answer` (counted together); `item` and
+  /// `redo` are the `picked`'s item, or the `undo-asked`'s window and whether
+  /// it redoes, or the `pop-up-answer`'s item, whose pop-up is `window`.
   [[nodiscard]] bool Keep(MessageKind kind, std::uint32_t item = 0,
-                          bool redo = false);
+                          bool redo = false, std::uint32_t window = 0);
 
   /// Keeps an `open` of `path` after those kept. Returns false, keeping
   /// nothing, for a 9th.

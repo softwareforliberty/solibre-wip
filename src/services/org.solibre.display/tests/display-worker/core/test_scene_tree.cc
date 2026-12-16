@@ -73,8 +73,13 @@ FromApp Create(std::uint32_t window, int width = 100, int height = 80,
 // when `anchor` isn't -1 (desktop R34, R35).
 FromApp CreateKind(std::uint32_t window, app::WindowKind kind, int width,
                    int height, int x = 0, int y = 0, int anchor = -1) {
-  return app::CreateWindow{window, "t",  width, height, 64,    64,
+  app::CreateWindow create{window, "t",  width, height, 64,    64,
                            false,  kind, x,     y,      anchor};
+  // A menu has its items (R27).
+  if (kind == app::WindowKind::kMenu) {
+    create.items = {{1, "Item", true, ""}};
+  }
+  return create;
 }
 FromApp Destroy(std::uint32_t window) { return app::DestroyWindow{window}; }
 FromApp Add(std::uint32_t window, std::uint32_t node, std::uint32_t parent,
@@ -580,8 +585,8 @@ void TestAnAnchorWithNoBarShownIsAProblem() {
 
 void TestFitSetsTheSizeAndPlaceInBothCopies() {
   SceneTrees trees = WithABarAndItsMenu();
-  // A pending copy now exists for the shown menu and the bar.
-  Expect(Says(trees, Add(2, 1, 0)) == "ok");
+  // The pending copy exists for the shown menu and the bar.
+  const std::size_t built = trees.Committed(2)->tree.Size();
   trees.Fit(2, 40, 28, 150, 90);
   const Window &shown = *trees.Committed(2);
   Expect(shown.x == 40 && shown.y == 28);
@@ -589,7 +594,7 @@ void TestFitSetsTheSizeAndPlaceInBothCopies() {
   (void)trees.Commit();
   const Window &after = *trees.Committed(2);
   Expect(after.x == 40 && after.tree.Width() == 150);
-  Expect(after.tree.Size() == 2);
+  Expect(after.tree.Size() == built);
 }
 
 void TestAWindowIdInUseOrAnAppsWindowPast256IsAProblem() {
@@ -2665,10 +2670,30 @@ void TestTheCopiesOfAGridShareItsTable() {
   Expect(HeldAt(trees, 19, 5) == "z");
 }
 
+// Covers: toolkit-parts R27: a `menu` window has its items, no other window
+// has any, and the worker builds the menu's tree, which no node message of
+// the app may name.
+void TestAMenuWindowIsBuiltFromItsItems() {
+  SceneTrees trees = ForTheDesktop();
+  app::CreateWindow bare{1, "t", 100, 28, 64, 64, false, app::WindowKind::kMenu,
+                         0, 0,   -1};
+  // Until the desktop's toolkit sends items, a bare menu takes node messages.
+  Expect(Says(trees, bare) == "ok");
+  app::CreateWindow normal{1, "t", 100, 80, 64, 64, false};
+  normal.items = {{1, "Item", true, ""}};
+  Expect(Says(trees, normal) != "ok");
+  Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 100, 68)) == "ok");
+  (void)trees.Commit();
+  Expect(trees.MenuOf(2) != nullptr);
+  Expect(trees.Committed(2)->tree.Size() > 4);
+  Expect(Says(trees, Add(2, 40, 0)) != "ok");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAMenuWindowIsBuiltFromItsItems();
   TestAWindowIsSeenOnlyAfterTheCommitThatCreatesIt();
   TestACreatedWindowIsReportedWithItsTitleAndSizeAndHasItsRoot();
   TestAChangeIsSeenOnlyAfterTheCommit();

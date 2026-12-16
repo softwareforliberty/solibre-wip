@@ -781,6 +781,12 @@ the right in `menu.shortcut`, both `font.menu`; hovered, its fill is
 `Super+Shift+N` and `Super+,`, Super being the key's name in Linux and xkb
 for both the Command and the Windows key.
 
+Now: toolkit-parts R24, R27 (Menus): the desktop gives a `menu` window its
+items in `create-window`, no widgets, and the worker builds the menu from them
+in this look; a menu is at most 480 units wide, an item's title, then its
+shortcut, cut to fit ending in an ellipsis. The worker reports a pick and
+Escape as `pop-up-answer`, and the desktop closes the window.
+
 ### Dock
 
 A `dock` window centred along the screen's bottom, 4 units above its edge,
@@ -1292,3 +1298,4 @@ None.
 | 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: the edition also holds `applications/spreadsheet.app/`, its tile the dock's second, before System Settings | spreadsheet R43, R44 (build batch 5). |
 | 2026-12-15 | Reference cases, Smoke test | `Now: spreadsheet` lines: `desktop scale 2` has five tiles, Spreadsheet's second, every reference showing the dock is retaken, and the smoke test writes `sums.csv` and gains Spreadsheet's five rows | spreadsheet R43, R46, R47, R44 (build batch 6). |
 | 2026-12-16 | R5, Manifest | `Now: toolkit-parts R31` rows: the About values `version`, `build`, `developer`, `summary`, `copyright`, `license`, `credits`, `website`, `support` and `issues`, and the desktop's `open-about` reaches a running app as `about` (R32) | toolkit-parts R31, R32 (build batch 2). |
+| 2026-12-16 | Menus | `Now: toolkit-parts R24, R27` line: a `menu` window is built by the worker from its items, at most 480 units wide with an ellipsis, and reports picks and Escape | toolkit-parts R24, R27 (build batch 3). |

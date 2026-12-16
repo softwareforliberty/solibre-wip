@@ -22,6 +22,7 @@
 
 #include "app_role.h"
 #include "grid_cells.h"
+#include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
 #include "scene/menus.h"
@@ -325,6 +326,13 @@ struct Window {
   /// window this one is kept above, or 0 for none (R12).
   std::uint8_t buttons = 1;
   WindowId owner = 0;
+  /// An app's pop-up menu, which the worker builds (R24): it is a window of its
+  /// own, owned by the window it is shown in, that the app asks to close only
+  /// by closing the pop-up.
+  bool pop_up = false;
+  /// Whether the worker builds the tree from `items`, a pop-up's or a desktop
+  /// `menu`'s, so that no node message of the app may name it (ADR 0027).
+  bool built = false;
 };
 
 /// A property that has a transition and changed: its value before the commit.
@@ -506,6 +514,23 @@ class SceneTrees {
   /// The committed window, or nothing.
   [[nodiscard]] const Window *Committed(WindowId id) const;
 
+  /// Makes an app's pop-up menu, the window `id` owned by `owner`, at `x`, `y`
+  /// of the owner's content, of no size so that it takes its content's (R24).
+  /// It is committed at once, apart from the app's pending changes. A problem
+  /// when `id` is in use or the app holds the most windows.
+  [[nodiscard]] std::expected<void, std::string> CreatePopUp(WindowId id,
+                                                             WindowId owner,
+                                                             int x, int y,
+                                                             PopUpMenu menu);
+
+  /// The menu of a committed window the worker built: a pop-up, or a `menu`
+  /// window made from items. Nothing for any other window.
+  [[nodiscard]] const PopUpMenu *MenuOf(WindowId id) const;
+
+  /// Drops a window of the worker's own making, pending and committed, as the
+  /// app's next commit would a destroyed one.
+  void Discard(WindowId id);
+
   /// An animation that ended: dropped from the pending and committed copies,
   /// so the window's count is the running count (Limits).
   void EndAnimation(WindowId window, NodeId node,
@@ -550,6 +575,9 @@ class SceneTrees {
       const protocol::app::CreateWindow &message);
   /// What is wrong with a window's panel kind and owner, when something is
   /// (R14).
+  /// Builds the tree of a window from the menu: the worker's own messages.
+  [[nodiscard]] std::expected<void, std::string> BuildMenu(WindowId window,
+                                                           PopUpMenu menu);
   [[nodiscard]] std::optional<std::string> SizeProblem(
       const protocol::app::CreateWindow &message) const;
   [[nodiscard]] std::optional<std::string> OptionsProblem(
@@ -671,6 +699,11 @@ class SceneTrees {
   double scale_;
   scene::RopeAllocator *allocator_ = &scene::DefaultRopeAllocator();
   const AppRole *role_ = nullptr;
+  /// Whether the messages being applied are the worker's own, which may name a
+  /// built window.
+  bool building_ = false;
+  /// The menu of each window built from items, by window.
+  std::map<WindowId, PopUpMenu> built_menus_;
   /// Changes applied since the last commit.
   std::size_t changes_ = 0;
   std::map<WindowId, Pending> pending_;

@@ -1304,6 +1304,24 @@ void TestAPopUpOfTheFocusedWindowTakesTheKeyboardFocus() {
   CHECK(!focus.at(1).focused);
 }
 
+// Covers: toolkit-parts R24: the worker gives a pop-up's place from its
+// owner's content, which only the core knows on the screen.
+void TestAPopUpIsPlacedFromItsOwnersContent() {
+  Rig rig;
+  const WorkerId id = rig.Connect(5);
+  rig.Open(id, 1);
+  rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
+  const auto *owner = rig.model.Windows().Find(WindowKey{1, 1});
+  const auto *pop_up = rig.model.Windows().Find(WindowKey{1, 2});
+  CHECK(owner != nullptr);
+  CHECK(pop_up != nullptr);
+  if (owner == nullptr || pop_up == nullptr) {
+    return;
+  }
+  CHECK(pop_up->content.x == owner->content.x + 10);
+  CHECK(pop_up->content.y == owner->content.y + 40);
+}
+
 // Covers: toolkit-parts R26
 void TestAPopUpOfAWindowWithoutTheFocusIsClosedWithNoFault() {
   Rig rig;
@@ -3966,6 +3984,7 @@ int main() {
   TestAPanelWindowOfAnAppThatIsNotFocusedIsHiddenAndTakesNoFocus();
   TestTheButtonsOfAWindowAreTheOnesItAskedFor();
   TestAPopUpOfTheFocusedWindowTakesTheKeyboardFocus();
+  TestAPopUpIsPlacedFromItsOwnersContent();
   TestAPopUpOfAWindowWithoutTheFocusIsClosedWithNoFault();
   TestASecondPopUpOrOneTooBigIsAProtocolError();
   TestAPressOutsideAPopUpClosesItAndGivesTheFocusBack();

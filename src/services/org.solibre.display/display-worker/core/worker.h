@@ -9,7 +9,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app_outbox.h"
@@ -106,6 +108,8 @@ class Worker {
   bool OnState(const protocol::worker::FromCore &message);
   std::expected<void, std::string> TakeHandshake(CoreHandshake handshake);
   std::expected<void, std::string> HandleApp(protocol::app::FromApp message);
+  std::optional<std::expected<void, std::string>> OnOwnMessage(
+      const protocol::app::FromApp &message);
   std::expected<void, std::string> OnScene(protocol::app::FromApp message);
   std::expected<void, std::string> OnPong(const protocol::app::Pong &pong);
   /// The app's commit: the menus it set are checked, then the scene is drawn.
@@ -213,6 +217,18 @@ class Worker {
   void SendSynced();
   void CloseWindow(WindowId id);
   void ExitWhenDone();
+  std::expected<void, std::string> OnOpenPopUp(
+      const protocol::app::OpenPopUp &open);
+  std::expected<std::pair<int, int>, std::string> PopUpPlace(
+      const protocol::app::OpenPopUp &open);
+  std::expected<std::pair<int, int>, std::string> AnchorPlace(
+      const Window &owner, NodeId anchor, SizeD size);
+  void ClosePopUp(std::optional<std::uint32_t> answer);
+  void AnswerMenu(WindowId window, std::uint32_t item);
+  void OnMenuRegion(WindowId window, const PopUpMenu &menu,
+                    const protocol::app::Region &event);
+  void OnMenuKey(const protocol::worker::Key &key);
+  void AnswerMenuPick();
 
   WorkerOutput *output_;
   UnicodeText *text_;
@@ -246,6 +262,13 @@ class Worker {
   /// until the first theme.
   std::unique_ptr<TextLayouter> layouter_;
   std::map<WindowId, Shown> shown_;
+  /// The windows that have the keyboard focus, as the core last said (R26).
+  std::set<WindowId> focused_;
+  /// The app's pop-up menu that is open, if one is (R25).
+  std::optional<WindowId> pop_up_;
+  /// The pick of a menu window that its scene's events came to, answered when
+  /// they have all been taken, since the answer may close the window.
+  std::optional<std::pair<WindowId, std::uint32_t>> menu_pick_;
   /// When a refused menu set is due again, in the microseconds of
   /// `WorkerOutput::Now()`.
   std::optional<std::int64_t> menus_due_;
