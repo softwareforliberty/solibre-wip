@@ -162,6 +162,9 @@ took 155 to 817 s each.
 - **R9:** `--only` of a host check builds no image, opens no instance and
   runs no step or `docker` command. Acceptance: with no `docker` on the
   `PATH`, `scripts/check --only 'bundle ids'` passes on a clean checkout.
+  Since 2026-12-16 a boundary rule (a `scripts/check-lines.sh` check)
+  runs in the background, four at a time, beside the checks after it, the
+  tests included; `--only` of one still touches no Docker.
 - **R10:** `--only` of a step check opens the checkout's instance, as any
   run does, and runs no step but the check's own: the shell files are
   listed only for `shell format` and `shell lint`, the shared instance is

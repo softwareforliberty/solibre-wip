@@ -171,7 +171,10 @@ removes nothing.
 the audit's C mutation takes up only the programs the branch changed. Every
 run of `scripts/check`, the commit's too, runs four quick checks over the whole
 tree: `duplication`, `c complexity`, `python complexity` and `python dead
-code`, which the audit gets from its gate step. `scripts/check --static` runs
+code`, which the audit gets from its gate step. The boundary rules, the
+`scripts/check-lines.sh` checks, run four at a time in the background beside
+the checks after them, the tests included, so their end lines come near the
+end of the log. `scripts/check --static` runs
 every check but no unit test. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.
 
