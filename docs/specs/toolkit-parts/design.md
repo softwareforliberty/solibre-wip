@@ -63,13 +63,31 @@ the worker but sent as `undo-asked`, kept for a busy app as `picked` is,
 so the app's stack orders it (R51, R52). `SetClean` sends `text-break` to
 the stack's joined fields so a save separates two typing runs (R46); a
 `merged` report into the step at the clean mark makes the stack not
-clean.
+clean. Merging stays the worker's, and its order is the worker's one
+stream: every message to an app passes one door, `Worker::ToApp`, which
+ends that app's joined fields' and areas' runs unless the message's kind
+is one R51 names as not ending them, so a click and the text typed after
+it reach the app in the order the user made them. The app's own
+`text-break` (each registration outside Undo and Redo) names the serial
+it last heard for the field, so a run the worker already ended isn't
+split again; it covers steps no input caused, with R51's known window.
+Each Typing step is a step of its own (R44);
+`text-step` goes to the stack of the field's window, keyed by the field's
+`{window, node}`; and a step dropped unrun between the stack's place and
+its clean mark, any step R48 drops, an `added` the stack can't hold, or a
+serial the worker's bounded history evicts (reported `stale`) loses the
+clean mark (R47). A reversal takes no memory but the room the stack holds
+for its one registration (R49): an app whose change needs memory holds it
+from registration, as Spreadsheet's prepared change does, so `UndoResult`
+keeps two outcomes.
 
 **The memory port and the owned descriptor are public toolkit headers**
 ([0026](../../adr/0026-the-memory-port-and-owned-descriptor-are-toolkit-headers.md),
 amending 0020; R58, R59). `memory.h` (the `MemoryPort`, `HeapMemory()`,
 and `FallibleVector`, `FallibleText`, `FallibleArray`, header-only
-templates) and `owned_fd.h` (`OwnedFd`, header-only) are public. The
+templates) and `owned_fd.h` (`OwnedFd`, header-only) are public;
+`MemoryPort::Allocate` gives `std::optional<void *>`, empty when it can't,
+never null (ADR 0023), and `Free` takes only what it gave. The
 toolkit's internals use them, giving `TextRope` a `RopeAllocator` adapter
 over a port. Spreadsheet's pure core names `memory.h` alone of the
 toolkit. Services and `udev` sit below the toolkit, so they can't name its
@@ -159,7 +177,8 @@ finding:
 - **Job:** R1 (the first commit), R2 (Now lines and change log rows, each
   in the commit of the part it describes), R66, R67.
 - **Interface:** gui.md (R1); `GLOSSARY.md` as the spec gives it; the
-  records 0023 to 0027, 0020 marked `Status: amended by 0026` and 0022
+  records 0023 to 0027, 0020 marked `Status: amended by 0025 and 0026`
+  and 0022
   `Status: amended by 0025`; `docs/README.md` links this spec's folder and
   the new records; `<K>/docs/` pages for each new part, a how-to for undo
   and one for the window kinds; `<D>/docs/` the new messages and stacking;
@@ -384,14 +403,21 @@ finding:
     std::optional<SaveTarget>)`, each once, after the window has gone
     (R41).
   - `undo_stack.h`: `UndoStack` as the Toolkit API; `UndoResult
-    {kChanged, kNothing}`; `Register(F &&reversal)` a template erasing `F`
-    into port memory; `static AddMenuItems(Application &, Menu &)`.
+    {kChanged, kNothing}`, the header saying a reversal takes no memory
+    but its one registration's held room (R49); `Register(F &&reversal)` a
+    template erasing `F` into port memory; `Undo()` and `Redo()` give
+    `std::expected<void, Error>`: `kNoMemory` when the room can't be held,
+    before any reversal runs, and R44's `kOutOfRange`, each changing
+    nothing; `static AddMenuItems(Application &, Menu &)`, whose items
+    drop such an error (`Ignore`), the step staying for a later try and
+    the items as they were.
   - `document.h`: `Document::UndoStack()`; `Start() -> std::expected<void,
     Error>`; the Edit menu from `AddMenuItems`. `SetEdited` and
     `UndoChanged` go: the controller follows the stack's `OnChanged` for
     the items and its clean mark for edited (R53). The virtual `CanUndo`,
     `CanRedo`, `Undo` and `Redo` stay as overrides, defaulting to the
-    stack.
+    stack, `Undo` and `Redo` giving its `std::expected<void, Error>`,
+    which the Edit items drop as `AddMenuItems`' do.
   - R36's helpers, each with what it does: `Ignore`, `All` and
     `FirstError` in `error.h`; `AddTo` in `container.h`; `Metric::Units`
     in `types.h`; `SetCardContent` and `AddButtonRow` in `card_layout.h`.
@@ -399,9 +425,25 @@ finding:
   - `toolkit.h` includes each.
 - **Interface, inside:**
   - `core/` (pure): `undo_steps` (the stack's steps, groups, pauses,
-    merges, limit, clean mark, R43 to R48, over a `MemoryPort`);
-    `typing_steps` (each joined field's Typing steps by serial, and what
-    each `text-step` does to the stack); `active_stack` (R50's rule from
+    merges, limit, clean mark, R43 to R48, over a `MemoryPort`; each step
+    carries an opaque key its owner gives, and `DropIf(predicate)` drops
+    the steps whose key matches, losing the clean mark when one lies
+    between the place and the mark; every step `Run` drops for R48 loses
+    the mark; a Typing step closes the turn's
+    pending step before and after it, so it stands alone, waits above an
+    open explicit group until it closes, and isn't paused; while running,
+    each reversal gets one reserved block of its own size, a second or
+    larger registration giving `kOutOfRange`, R49);
+    `typing_steps` (each joined field's Typing steps keyed by `FieldKey
+    {window, node}` and serial, its fields kept in a `FallibleVector` over
+    the stack's port, reserved before `Register`, a failed reserve an
+    unheld step, so no `std::` container is on the registration path; what
+    each `text-step` does to the stack, a `merged` for any held step,
+    wherever it lies, only marking the stack not clean; a field's removal,
+    and a text field's focus loss, drop its steps and its key whatever the
+    worker reports; a Typing reversal reaches its `TypingSteps` through
+    the stack that owns both, never a pointer that can outlive it);
+    `active_stack` (R50's rule from
     window focus); `list_keys` (R7, R8: the row a key selects, paging by
     rows shown, the search and its 1-second timer); `breadcrumb_elision`
     (R19); `status_message` (R20's timing); `pop_up_items` (values by item
@@ -414,9 +456,10 @@ finding:
     `Button`, `Link` a button node in the `link` role, `TabView` a strip of
     buttons over hidden boxes, `IconTile` a `Button` holding an
     `AppIcon`); `window.cc`'s key path: a list with its keys on, then
-    Escape on a panel window (its node's kind), then `OnKey`; `dispatch`: `text-step`,
-    `undo-asked`, `pop-up-answer`, `about` and `picked` of the ready-made
-    items to the active stack.
+    Escape on a panel window (its node's kind), then `OnKey`; `dispatch`:
+    `text-step` to the stack of the field's window, by `{window, node}`;
+    `undo-asked` and `picked` of the ready-made items to the active stack;
+    `pop-up-answer` and `about` to their owners.
   - `sys/`: `Platform::Wait` also waits on the watched descriptors
     (`poll`), giving each ready one; the toolkit's icons folder from
     `solibre/paths.h` for the generic app icon.
@@ -471,11 +514,11 @@ finding:
   `ignore.h` go. The batch's first entry runs text-editor R19 to R28's
   cases against `DocumentState`; each difference gets a Now line, and one
   that changes what Text Editor does is asked of the user (R60).
-- **Known difference (asked of the user, R60):** edited follows the clean
-  mark (R53), not text-editor's comparison with the file's text, so
+- **Known difference (decided by the user, spec R56):** edited follows the
+  clean mark (R53), not text-editor's comparison with the file's text, so
   retyping the saved text leaves ` — Edited`, as does an untitled window
-  typed into and emptied again. If accepted, Now lines go on
-  text-editor's Definitions (Edited) and R20.
+  typed into and emptied again. Now lines go on text-editor's Definitions
+  (Edited) and R20.
 
 ### Spreadsheet: `<SP>/`
 
@@ -605,6 +648,9 @@ is checked by the first batch's entry and listed in its Now line.
   serials; `window_scene` each pop-up menu; `AppOutbox` the kept reports.
 - **Toolkit:** the thread of `Run` owns every `UndoStack` (a document's,
   a window's or the app's), the Typing steps, the watches and the dialogs.
+  Each `UndoStack` owns its `TypingSteps`, and destroys its steps (never
+  running them) before it, so no Typing step's reversal outlives the
+  `TypingSteps` it names.
   The worker's history is the truth for text; the stack holds only serials
   and keeps in step by the ordered `text-step` stream.
 - **Apps:** single-threaded, as now.
@@ -615,10 +661,12 @@ is checked by the first batch's entry and listed in its Now line.
   full outbox clears a joined field's history, never aborts.
 - **Core:** `invalid <property>` for R31's keys.
 - **Toolkit:** `Error` values: `kOutOfRange` for every range of the spec,
-  `kLimit` for a 65th watch, `kNotConnected`, `kNoMemory` from `Register`
-  and the containers; a dialog or chooser that can't show answers nothing.
-- **Apps:** `kNoMemory` from `Register` is the change not made
-  (spreadsheet R49).
+  `kLimit` for a 65th watch, `kNotConnected`, `kNoMemory` from `Register`,
+  from `UndoStack::Undo` and `Redo` (and `Document`'s) before any
+  reversal runs, and from the containers; a dialog or chooser that can't show answers nothing.
+- **Apps:** `kNoMemory` from `Register` (or Spreadsheet's `Prepare`) is
+  the change not made (spreadsheet R49); a reversal never fails for want
+  of memory (R49).
 
 ## Dependencies
 
@@ -641,7 +689,19 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
     test raster kept with the tests (desktop R71); the moved `app` icon
     keeps its header-and-size build check.
   - `toolkit-core`: `undo_steps` (R43 to R50, every allocation failing in
-    turn, Q4), `typing_steps` against a fake worker history (R51, R52),
+    turn, Q4, a reversal registering twice, two reversals of truly
+    different sizes ordered so a reversed pool would fail, a save under a
+    step whose reversal reports nothing then `!IsClean()`, a part-run step
+    likewise, a Typing step during an open group and while paused),
+    `typing_steps` against a fake
+    worker history (R51, R52: a Typing step and an app step in one turn in
+    both orders, two windows' fields of one node id on one stack, removal
+    and focus loss, `SetUndoStack` moving a window, the clean mark lost on
+    `cleared`, an evicted serial and an unheld `added`, a `merged` for a
+    step under an app step, every allocation of the registration path
+    failing in turn with no abort, and the stack and its `TypingSteps`
+    destroyed with Typing steps held, then an Undo, in both declaration
+    orders under the sanitizers),
     `list_keys` (R7, R8, against a fake clock), `breadcrumb_elision`,
     `status_message`, `about_lines`, `watches`, `active_stack`.
   - `spreadsheet-core`: `Prepare` and `Swap` (a swap twice is the sheet
@@ -685,9 +745,9 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
 | R23 | Files, Text Editor, Spreadsheet |
 | R24 | Toolkit (`pop_up_menu.h`), Scene worker core (`pop_up_menu`), Scene rules |
 | R25 | Scene worker core (`pop_up_menu`, `window_scene`, `app_outbox`), Display core |
-| R26 | Scene rules, Scene worker core, Toolkit |
+| R26 | Scene rules, Scene worker core, Toolkit, Display core (`PlacePopUp`) |
 | R27 | Desktop, Toolkit (`desktop.h` `CreateMenuWindow`, `pop_up_items`), Scene worker core (`pop_up_menu`) |
-| R28 | Toolkit (`separator`), Desktop, Drawing and themes |
+| R28 | Toolkit (`separator`), Desktop, Drawing and themes, Scene worker core (`pop_up_menu`) |
 | R29 | Toolkit (`app_icon`), Build |
 | R30 | Toolkit (`IconTile`), Desktop |
 | R31 | Display core (`manifest`), Schemas |
@@ -706,11 +766,11 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
 | R44 | Toolkit (`undo_steps`) |
 | R45 | Toolkit (`undo_steps`) |
 | R46 | Toolkit (`undo_steps`, `typing_steps`), Scene worker core (`text-break`) |
-| R47 | Toolkit (`undo_steps`) |
+| R47 | Toolkit (`undo_steps`, `typing_steps`), Scene worker core (`undo_history`) |
 | R48 | Toolkit (`undo_steps`, `typing_steps`) |
 | R49 | Toolkit (`undo_steps`, `memory.h`), Spreadsheet (`Prepare`, `Swap`) |
 | R50 | Toolkit (`active_stack`, `AddMenuItems`) |
-| R51 | Scene worker core (`undo_history`, `field_editor`, `area_editor`, `interaction`), Toolkit (`typing_steps`), Schemas |
+| R51 | Scene worker core (`undo_history`, `field_editor`, `area_editor`, `interaction`, `window_scene`), Toolkit (`typing_steps`, `dispatch`), Schemas |
 | R52 | Scene worker core (`app_outbox`), Scene rules (`kept_messages`) |
 | R53 | Toolkit (`document`) |
 | R54 | Spreadsheet |
@@ -737,7 +797,7 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
 | Q1 | Gates and tests |
 | Q2 | Gates and tests |
 | Q3 | Gates and tests (reference cases) |
-| Q4 | Toolkit (`undo_steps`), Gates and tests |
+| Q4 | Toolkit (`undo_steps`, `typing_steps`), Spreadsheet, Gates and tests |
 | Q5 | Smoke test |
 
 ## Boundary rules
@@ -793,3 +853,7 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Scene worker core | The worker ends joined fields' runs before other input to the app; an evicted serial reports `stale`; a joined field's own `Step` never runs | architecture-reviewer 3, bug-reviewer 1 (spike-1) |
 | 2026-12-16 | Scene worker core | `undo-text` and `text-break` are applied when they arrive, not in order with the commit's other calls: they name serials, and a stale one changes nothing | builder (batch 3) |
 | 2026-12-16 | Scene worker core, Schemas, Flows | One door, `Worker::ToApp`, ends runs by a `std::visit` over every message kind; modifier keys alone don't end a run; `text-break` names a serial; reports go out with the field's `edited` and are drained each turn; kept `text-step` a barrier in the outbox; a busy app's click dropped as now | spike-2: architecture-reviewer 1, 2, 7, 8, spec-reviewer 3, bug-reviewer 2, 3, resource-leak-reviewer 2; architecture-reviewer-design-3 2 |
+| 2026-12-16 | Toolkit | `undo_steps` holds its nodes as intrusive lists in port memory; `Register` reserves the step node as well as the reversal; Undo and Redo reserve, before running, a block as big as each reversal they run, so what the reversals register can't fail (Q4). `typing_steps` takes `BreakAll` from every app registration (spec R51), and a catch-up of a busy app's reports in one turn is one step | spike |
+| 2026-12-16 | Toolkit | Typing steps stand alone, keyed by `{window, node}` and dropped by an owner's predicate; `text-step` routed to the field's window's stack; each stack owns its `TypingSteps`; a reversal reaches it through the owning stack | spike-1: architecture-reviewer, resource-leak-reviewer 1, project-docs-reviewer 3 |
+| 2026-12-16 | Toolkit | Every R48 drop loses the clean mark; Typing steps wait above an open group and aren't paused; `merged` for any held step; `SetUndoStack` moves a window's Typing steps off the old stack; `typing_steps`' fields over the port and its reversal reaching it through the owning stack | spike-2: bug-reviewer 1, resource-leak-reviewer 3, 4; spec-reviewer-spec-5 3; architecture-reviewer-design-3 1, 3 |
+| 2026-12-16 | Documents | ADR 0025 names its few kinds as examples, pointing to R51, with `undo-asked`'s reason; ADR 0025 amended | approve-2: architecture-reviewer 4, project-docs-reviewer 3 |

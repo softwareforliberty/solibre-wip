@@ -22,6 +22,22 @@ field's Super+Z goes to the app's stack, kept for a busy app as a menu
 pick is, so one undo order holds. A save sends the stack's fields a break
 so typing after it starts a new step.
 
+Merging stays the worker's, and the worker's one ordered stream decides
+the order: every message to an app passes one door, which ends its joined
+fields' typing runs before any kind but a named few (such as the field's
+own reports, hover, focus, resize and a modifier key alone; toolkit-parts
+R51 gives the full list), so text typed after a
+click is a new step after it; an app's own step, registered outside Undo
+and Redo, sends the fields a break naming the serial last heard, for
+steps no input caused. A joined field's Super+Z (`undo-asked`) is one of
+the few, so text typed just after it joins the step being undone rather
+than making that Undo answer stale. Each Typing
+step is a step of its own, never grouped with an app's step, and goes to
+the stack of its field's window. A Typing step the stack can't hold is
+left out, since the worker has already made the edit: its older steps
+answer stale and go, and the stack loses its clean mark, as it does when
+any step between its place and the mark is dropped unrun.
+
 ## Considered options
 
 - **Each app its own history** (Spreadsheet's `SheetUndo`, Files'
@@ -30,6 +46,9 @@ so typing after it starts a new step.
   and a hung app's field can't undo its own typing.
 - **QUndoStack's command objects:** each change a class; closures are
   shorter, and AppKit's text system already works this way.
+- **The stack doing all merging,** the worker reporting every edit as its
+  own step: the worker's bounded history would be spent a keystroke at a
+  time.
 
 ## Consequences
 
@@ -38,6 +57,14 @@ so typing after it starts a new step.
 - A field's history overflowing the worker's kept messages is cleared,
   and its Typing steps drop from the stack.
 - Undoing typing past a save marks the document edited, as on macOS.
+- For a step no input caused, such as a timer's, text the worker takes
+  before the app's break arrives can still join the run under that step;
+  the toolkit takes a `merged` for a step wherever it lies.
+- A reversal takes no memory but the room the stack holds for its one
+  registration, so Undo and Redo can't fail part way: an app whose change
+  needs memory holds it from registration, as Spreadsheet's steps hold
+  the cells their change displaced and swap them back (ADR 0020's
+  staging, kept).
 - Text Editor's edited state follows the clean mark too, so ADR 0011's
   consequence that it compares two texts with `==` to know a document is
   edited no longer holds.

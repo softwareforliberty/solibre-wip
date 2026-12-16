@@ -443,7 +443,12 @@ widgets](#stock-widgets) says.
 - **R44:** Registrations of one event-loop turn make one step by default,
   as NSUndoManager groups by run-loop pass (source:
   research/undo-managers.md); explicit groups, which nest, make one step of
-  what they hold; a turn or group that registers nothing adds no step.
+  what they hold; a turn or group that registers nothing adds no step. A
+  Typing step (R51) is always a step of its own, never grouped with the
+  turn's other registrations, so a busy app catching up makes the same
+  steps as an idle one; one that comes while an explicit group is open
+  goes on the stack above that group's step when the group closes, and
+  pausing doesn't apply to it.
   Registration can be paused, pauses nesting, each `Resume` ending one
   `Pause`, and nothing registered while paused is kept. Groups still open
   at the end of a turn are closed then, as `EndGroup` would. A `Resume`
@@ -463,12 +468,18 @@ widgets](#stock-widgets) says.
   research/undo-managers.md), or has been undone and redone, which is
   Solibre's own rule.
 - **R47:** `SetClean()` marks the stack's place, as a save does; the stack
-  is clean while at that place, and never again once the step at it is
-  dropped (R43, R45) until the next `SetClean`. `OnChanged(handler)` is
+  is clean while at that place, and never again until the next `SetClean`
+  once the step at it is dropped (R43, R45), a step between the stack's
+  place and the mark is dropped without being run (R51), any step is
+  dropped by R48, whether before or after other reversals of it ran, or a
+  Typing step isn't held (R51), so the stack is never clean over a change
+  it didn't undo. `OnChanged(handler)` is
   called once at the end of each turn in which can-undo, can-redo, either
   title or clean changed.
-- **R48:** A step whose undo or redo reports it changed nothing is dropped,
-  and that Undo or Redo does nothing more.
+- **R48:** When a reversal reports it changed nothing, that Undo or Redo
+  runs no more of the step, which is dropped; what the reversals that ran
+  before it registered becomes the redo (or undo) step as R43 says, and
+  with none run before it nothing does.
 - **R49:** Registering a step the app makes either gives `kNoMemory` before
   the app changes anything, leaving the stack as it was, or holds the
   step, which then joins the stack without failing: its memory comes
@@ -874,6 +885,23 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
 - The list's Up and Down stay the apps' own; only Home, End, Page Up and
   Page Down move into the toolkit.
 - A click's modifiers are those held as it is made, its release or key.
+- Unattended decision: a press raises a panel window within its layer, the
+  last raised topmost (R13), as any window and macOS's floating panels.
+  Not chosen: the newest always topmost.
+- Unattended decision: a Typing step is always a step of its own (R44), so
+  Undo removes the same text whether or not the app was busy. Not chosen:
+  a busy app's catch-up joining its Typing steps and app steps into one.
+- Unattended decision: the worker ends a joined field's typing run when it
+  sends the app other input (R51), so typing after a click is a new Typing
+  step. Not chosen: the toolkit doing all merging from one report per edit,
+  which would spend the worker's bounded history a keystroke at a time.
+- Unattended decision: a reversal registers at most one reversal no larger
+  than itself while Undo or Redo runs (R49), so neither can fail half way.
+  Not chosen: any number, falling back to allocating mid-Undo; a typed
+  undo and redo pair registered together.
+- Unattended decision: a step stopped part way by a reversal that changed
+  nothing keeps what ran as its redo (R48). Not chosen: dropping it all,
+  which leaves the changes that ran with no way back.
 - Unattended decision: the memory port's `Allocate` gives an empty
   `std::optional` when it can't, never a null pointer (ADR 0023). Not
   chosen: `std::expected` of it, which would make `memory.h` name the
@@ -887,6 +915,27 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   weakens R49 and Q4; reserving a size for the reversal's own work at
   registration, which costs as much as the displaced cells yet still
   recalculates at Undo.
+- Unattended decision: every step R48 drops loses the clean mark (R47),
+  so a reversal that changed nothing can never leave the stack clean over
+  a change. Not chosen: losing it only when the mark is at or below the
+  new place, a rule with cases that still read clean wrongly after a part
+  run.
+- Unattended decision: the worker ends a joined field's run before every
+  message to the app but a named few (R51), so the rule has one door and
+  a new message kind can't skip it; modifier keys alone don't end it, so
+  a capital letter doesn't split a Typing step. `undo-asked` doesn't end
+  it: text typed just after Super+Z joins the step being undone rather
+  than making that Undo answer `stale` and do nothing. Not chosen: a list
+  of the messages that end a run; `undo-asked` ending it.
+- Unattended decision: a step no input caused may have text typed just
+  before the app's `text-break` arrives join the run under it (R51), a
+  known limit no app of this task meets. Not chosen: the toolkit
+  splitting worker steps, which the worker's history can't do.
+- Unattended decision: a Typing step that comes while an explicit group
+  is open goes above that group's step when it closes, and pausing
+  doesn't apply to it (R44), since the worker has already made the edit.
+  Not chosen: placing it below the open group, out of the user's order;
+  pausing it, which leaves typed text not undoable.
 - Unattended decision: a pop-up menu is at most 480 units wide, longer
   texts ending in an ellipsis, and one taller than the screen shows its
   top part (R24); it belongs to the window it is shown in, which must
@@ -894,9 +943,6 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   menu the spec allows fail as a protocol error; scrolling a tall menu,
   which needs the deferred keyboard navigation of menus; any of the app's
   windows having focus, which leaves "its window closing" unclear.
-- Unattended decision: a press raises a panel window within its layer, the
-  last raised topmost (R13), as any window and macOS's floating panels.
-  Not chosen: the newest always topmost.
 
 ## Open questions
 
@@ -908,15 +954,19 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-16 | R74, Cursors | The pointing hand is a smooth curved outline with three inner knuckle strokes, replacing the polygon | user request, approved 2026-12-16 |
 | 2026-12-16 | Cursors | The hand's bounds grow every side by the full border, (−8.5, −1) to (11.6, 20), and its curves' sampling has a measure: within a quarter of a device pixel | spec-reviewer-spec-4 1 and 2 |
+| 2026-12-16 | R51 | An app's own step ends every joined field's typing run; a Typing step the stack can't hold is not on the stack and its older neighbors answer `stale` | spike: without the break typed text merged under an app step and the stack's order was wrong; a registered step can't be refused after the worker has applied the edit |
+| 2026-12-16 | R44 | A Typing step is always a step of its own, so R52's typing meanwhile makes the same steps | spec-reviewer 9, bug-reviewer 2 (spike-1) |
+| 2026-12-16 | R51 | The worker also ends a joined field's typing run when it sends the app other input | architecture-reviewer 3 (spike-1): `text-break` alone races typing |
+| 2026-12-16 | R47 | The clean mark is lost when a step between the place and the mark is dropped unrun or a Typing step isn't held | bug-reviewer 1 (spike-1): Text Editor could read clean over unsaved text |
+| 2026-12-16 | R48 | A step stopped part way keeps what ran as its redo | spec-reviewer 14, bug-reviewer 4 (spike-1) |
 | 2026-12-16 | R49, Q4 | Covers steps the app registers; a reversal registers at most one reversal no larger than itself during Undo or Redo | spec-reviewer 13, bug-reviewer 5, resource-leak-reviewer 4 (spike-1) |
-| 2026-12-16 | R49, R54, Q4 | A reversal takes no memory but its held room; Spreadsheet's steps hold their change prepared and swap it back; an Undo or Redo that can't hold its room gives `kNoMemory` before running; "larger" is the closure's stored size | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 (Spreadsheet's reversal allocated in `Sheet::Commit`); spec-reviewer-spec-5 4 |
-| 2026-12-16 | Assumptions | The memory port's optional `Allocate` recorded as an unattended decision | project-docs-reviewer 1 (spike-1); spec-reviewer-spec-5 6 |
-| 2026-12-16 | App interface | The undo row names the app's break of a typing run | spec-reviewer 16 (spike-1) |
-| 2026-12-16 | R24, R26, Limits | A pop-up menu is at most 480 units wide, a taller-than-screen one cut at the bottom, and it belongs to its own window | spike-2: spec-reviewer 4, 5, security-reviewer 2 |
-| 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |
 | 2026-12-16 | R13 | Panel windows stack last raised topmost | spec-reviewer 11 (spike-1) |
 | 2026-12-16 | R28 | A pop-up menu's separators are a look the worker draws, not the widget | spec-reviewer 10 (spike-1): ADR 0027 builds menus in the worker |
-| 2026-12-16 | R51 | An app's own step ends every joined field's typing run; a Typing step the stack can't hold is not on the stack and its older neighbors answer `stale` | spike: without the break typed text merged under an app step and the stack's order was wrong; a registered step can't be refused after the worker has applied the edit |
-| 2026-12-16 | R51 | The worker also ends a joined field's typing run when it sends the app other input | architecture-reviewer 3 (spike-1): `text-break` alone races typing |
 | 2026-12-16 | App interface | The undo row names the app's break of a typing run | spec-reviewer 16 (spike-1) |
+| 2026-12-16 | R49, R54, Q4 | A reversal takes no memory but its held room; Spreadsheet's steps hold their change prepared and swap it back; an Undo or Redo that can't hold its room gives `kNoMemory` before running; "larger" is the closure's stored size | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 (Spreadsheet's reversal allocated in `Sheet::Commit`); spec-reviewer-spec-5 4 |
+| 2026-12-16 | R47 | Every step R48 drops loses the clean mark | spike-2: bug-reviewer 1; spec-reviewer-spec-5 1 |
 | 2026-12-16 | R51 | The messages that don't end a typing run are named, every other one ends it; modifier keys alone don't; a step no input caused may have in-flight typing join under it | spike-2: spec-reviewer 2, 3, bug-reviewer 2, 3, architecture-reviewer 1; spec-reviewer-spec-5 2, architecture-reviewer-design-3 1, 2 |
+| 2026-12-16 | R44 | A Typing step during an open group goes above it; pausing doesn't apply to it | spike-2: spec-reviewer-spec-5 3 |
+| 2026-12-16 | R24, R26, Limits | A pop-up menu is at most 480 units wide, a taller-than-screen one cut at the bottom, and it belongs to its own window | spike-2: spec-reviewer 4, 5, security-reviewer 2 |
+| 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |
+| 2026-12-16 | Assumptions | The memory port's optional `Allocate` recorded as an unattended decision | project-docs-reviewer 1 (spike-1); spec-reviewer-spec-5 6 |

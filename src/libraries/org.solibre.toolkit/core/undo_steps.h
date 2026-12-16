@@ -1,0 +1,280 @@
+// The steps of an undo stack (toolkit-parts R43 to R49, ADR 0025): how to
+// reverse each change, grouped, merged, limited and marked clean, all in
+// memory taken through a memory port, so that registering a step either says
+// `kNoMemory` before the app changes anything or holds the step and joins it
+// to the stack without failing. Undo and Redo reserve what the step they run
+// will register, so they never run out of memory half way. Steps and
+// reversals are intrusive lists in port memory: no `std::` container is on
+// the registration path. Pure.
+#ifndef SOLIBRE_TOOLKIT_CORE_UNDO_STEPS_H_
+#define SOLIBRE_TOOLKIT_CORE_UNDO_STEPS_H_
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <new>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
+
+namespace solibre::toolkit::detail {
+
+/// What a reversal reports (R48): it changed something, or nothing.
+enum class UndoOutcome : std::uint8_t { kChanged, kNothing };
+
+/// What `Undo` and `Redo` did.
+enum class UndoRan : std::uint8_t { kChanged, kNothing };
+
+/// The most bytes of a step's name (R50).
+inline constexpr std::size_t kMostUndoNameBytes = 59;
+
+// The nodes are plain data the stack links; callers never touch them.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+/// The key by which a step's owner finds it again: `owner` names what the
+/// step belongs to (0 for none), `detail` which of its steps.
+struct StepKey {
+  std::uint64_t owner = 0;
+  std::uint64_t detail = 0;
+};
+
+/// One registered reversal in memory from the port. Not for callers.
+struct ReversalNode {
+  ReversalNode *next = nullptr;
+  UndoOutcome (*invoke)(ReversalNode *) = nullptr;
+  void (*destroy)(ReversalNode *) = nullptr;
+  std::size_t bytes = 0;
+};
+
+/// One step: its reversals, newest first. Not for callers.
+struct StepNode {
+  StepNode *older = nullptr;
+  StepNode *newer = nullptr;
+  ReversalNode *reversals = nullptr;
+  std::uint64_t id = 0;
+  std::uint64_t merge_id = 0;
+  StepKey key;
+  bool redone = false;
+  std::uint8_t name_size = 0;
+  std::array<char, kMostUndoNameBytes> name{};
+  [[nodiscard]] std::string_view Name() const {
+    return {name.data(), name_size};
+  }
+};
+
+/// A list of steps, oldest first.
+struct StepList {
+  StepNode *oldest = nullptr;
+  StepNode *newest = nullptr;
+  std::size_t count = 0;
+};
+
+/// What a registration may say beyond its name: a merge id (0 for none,
+/// R46), the key by which its owner finds the step again, and whether it is
+/// a Typing step (R44), which is a step of its own.
+struct StepOptions {
+  std::uint64_t merge_id = 0;
+  StepKey key = {};
+  bool standalone = false;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+class UndoSteps {
+ public:
+  explicit UndoSteps(MemoryPort &memory) : memory_(&memory) {}
+  UndoSteps(const UndoSteps &) = delete;
+  UndoSteps &operator=(const UndoSteps &) = delete;
+  UndoSteps(UndoSteps &&) = delete;
+  UndoSteps &operator=(UndoSteps &&) = delete;
+  /// Destroys every step without running any reversal.
+  ~UndoSteps();
+
+  /// Registers how to reverse a change (R43): `reversal` is a callable giving
+  /// an `UndoOutcome`. `kNoMemory` leaves the stack as it was; `kOutOfRange`
+  /// for a name over 59 bytes. While paused nothing is kept and it succeeds,
+  /// but for a standalone (Typing) step, which pausing doesn't apply to.
+  template <typename F>
+  [[nodiscard]] std::expected<void, Error> Register(std::string_view name,
+                                                    F &&reversal,
+                                                    StepOptions options = {}) {
+    using Fn = std::decay_t<F>;
+    static_assert(alignof(Fn) <= alignof(std::max_align_t));
+    if (name.size() > kMostUndoNameBytes) {
+      return std::unexpected(Error::kOutOfRange);
+    }
+    // While a reversal runs, the step it registers is the opposite step.
+    const bool standalone = options.standalone && !running_;
+    if (paused_ > 0 && !standalone) {
+      return {};
+    }
+    const auto claimed = Claim(kHeader + sizeof(Fn), standalone);
+    if (!claimed) {
+      return std::unexpected(claimed.error());
+    }
+    ReversalNode *node = claimed->node;
+    ::new (Storage(node)) Fn(std::forward<F>(reversal));
+    node->invoke = [](ReversalNode *n) {
+      return (*static_cast<Fn *>(Storage(n)))();
+    };
+    node->destroy = [](ReversalNode *n) {
+      static_cast<Fn *>(Storage(n))->~Fn();
+    };
+    if (standalone) {
+      AddStandalone(node, claimed->own, name, options);
+    } else {
+      Add(node, name, options);
+    }
+    return {};
+  }
+
+  std::expected<void, Error> BeginGroup();
+  std::expected<void, Error> EndGroup();
+  void Pause() { ++paused_; }
+  std::expected<void, Error> Resume();
+
+  /// The turn ends: open groups close and what was registered joins the
+  /// stack as one step. Never fails.
+  void EndTurn();
+
+  /// R45: 0 for none, else 1 to 1,000.
+  std::expected<void, Error> SetLimit(std::size_t limit);
+
+  /// R43, R44, R48: runs the top step, `kOutOfRange` while a group is open or
+  /// a reversal runs, `kNoMemory` with nothing changed when the room for
+  /// what it registers can't be had.
+  std::expected<UndoRan, Error> Undo() { return Run(false); }
+  std::expected<UndoRan, Error> Redo() { return Run(true); }
+
+  /// R47: marks the place the stack is at.
+  std::expected<void, Error> SetClean();
+  [[nodiscard]] bool IsClean() const;
+  /// A change the stack was not told of, as text merged into a step: the
+  /// stack is no longer clean if it is at its mark.
+  void MarkDirty();
+  /// A change the stack holds no step for: it is never clean again until the
+  /// next `SetClean` (R47).
+  void LoseClean() { clean_valid_ = false; }
+
+  /// Drops each step whose key `match` accepts (a key with owner 0 is
+  /// never offered), without running it, as a stale answer or a field's
+  /// removal does (R48, R51). The stack loses its clean mark when a step
+  /// between its place and the mark goes (R47).
+  template <typename Match>
+  void DropIf(const Match &match) {
+    DropWhere(
+        [](const void *context, const StepKey &key) {
+          return (*static_cast<const Match *>(context))(key);
+        },
+        &match);
+  }
+
+  [[nodiscard]] bool CanUndo() const { return undo_.count > 0; }
+  [[nodiscard]] bool CanRedo() const { return redo_.count > 0; }
+  [[nodiscard]] std::string_view UndoName() const {
+    return undo_.newest == nullptr ? std::string_view{} : undo_.newest->Name();
+  }
+  [[nodiscard]] std::string_view RedoName() const {
+    return redo_.newest == nullptr ? std::string_view{} : redo_.newest->Name();
+  }
+  /// Whether a reversal is running.
+  [[nodiscard]] bool Running() const { return running_; }
+  /// The memory the stack's steps are in.
+  [[nodiscard]] MemoryPort &Memory() const { return *memory_; }
+
+  /// R47: whether can-undo, can-redo, a title or clean changed since the last
+  /// call (the first call reports a change).
+  [[nodiscard]] bool TakeChanged();
+
+ private:
+  static constexpr std::size_t kHeader =
+      (sizeof(ReversalNode) + alignof(std::max_align_t) - 1) /
+      alignof(std::max_align_t) * alignof(std::max_align_t);
+  static void *Storage(ReversalNode *node) {
+    // The callable lives in the block, just past the node's header.
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    return reinterpret_cast<unsigned char *>(node) + kHeader;
+  }
+
+  ReversalNode *TakeBlock(std::size_t bytes);
+  void FreeBlock(ReversalNode *node);
+  void FreeReversals(ReversalNode *head);
+  void FreePool();
+  bool Reserve();
+  StepNode *NewStep();
+  ReversalNode *TakeSlot(std::size_t bytes);
+  void Add(ReversalNode *node, std::string_view name,
+           const StepOptions &options);
+  void AddStandalone(ReversalNode *node, StepNode *own, std::string_view name,
+                     const StepOptions &options);
+  void Join(StepList &into, std::uint64_t id, bool redone);
+  [[nodiscard]] bool MergesIntoTop(const StepList &into) const;
+  /// The room a registration needs, held before anything is built in it.
+  struct Claimed {
+    ReversalNode *node = nullptr;
+    StepNode *own = nullptr;
+  };
+  [[nodiscard]] std::expected<Claimed, Error> Claim(std::size_t bytes,
+                                                    bool standalone);
+  [[nodiscard]] bool HoldBlocksFor(const StepNode &step);
+  bool RunReversals(StepNode &step);
+  void Place(StepNode *step);
+  void CloseTurn();
+  static void Push(StepList &list, StepNode *step);
+  static void Unlink(StepList &list, StepNode *step);
+  void Destroy(StepNode *step);
+  void DropAll(StepList &list);
+  void DropOldest();
+  void DropWhere(bool (*match)(const void *, const StepKey &),
+                 const void *context);
+  void EnforceLimit();
+  std::expected<UndoRan, Error> Run(bool redo);
+  [[nodiscard]] std::uint64_t Position() const {
+    return undo_.newest == nullptr ? 0 : undo_.newest->id;
+  }
+  void LoseCleanIf(std::uint64_t id);
+  void LoseCleanIfBetween(std::uint64_t id);
+
+  MemoryPort *memory_;
+  /// The room held for the step the pending registrations will become.
+  StepNode *spare_ = nullptr;
+  /// Blocks held for what a running reversal registers.
+  ReversalNode *pool_ = nullptr;
+  /// The block held for the reversal now running; none once it is used.
+  ReversalNode *slot_ = nullptr;
+  std::size_t limit_ = 0;
+  std::size_t paused_ = 0;
+  std::size_t depth_ = 0;
+  std::uint64_t next_id_ = 1;
+  std::uint64_t clean_id_ = 0;
+  StepList undo_;
+  StepList redo_;
+  /// Typing steps that came while an explicit group was open, to go above
+  /// its step when it closes.
+  StepList waiting_;
+  /// What is being registered, newest first.
+  StepNode pending_;
+  bool pending_open_ = false;
+  bool slot_open_ = false;
+  bool running_ = false;
+  bool clean_valid_ = true;
+  /// The state `TakeChanged` last saw.
+  struct Seen {
+    bool known = false;
+    bool can_undo = false;
+    bool can_redo = false;
+    bool clean = false;
+    std::array<char, kMostUndoNameBytes> undo{};
+    std::array<char, kMostUndoNameBytes> redo{};
+    std::uint8_t undo_size = 0;
+    std::uint8_t redo_size = 0;
+  };
+  Seen seen_;
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_UNDO_STEPS_H_
