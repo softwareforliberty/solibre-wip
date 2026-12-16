@@ -1394,7 +1394,9 @@ void TestEveryRuleMapsToItsOwnError() {
   }
   for (std::size_t one = 0; one < seen.size(); ++one) {
     for (std::size_t two = one + 1; two < seen.size(); ++two) {
-      Expect(seen.at(one) != seen.at(two));
+      // The rules of owners, anchors and pop-ups share the range error.
+      Expect(seen.at(one) != seen.at(two) ||
+             seen.at(one) == Error::kOutOfRange);
     }
   }
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kTooManyChanges) ==

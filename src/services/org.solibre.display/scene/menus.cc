@@ -112,17 +112,29 @@ bool IsTitle(std::string_view title, bool may_be_empty) {
 
 Check Broken(Rule rule) { return std::unexpected(rule); }
 
-// Checks one item against the ids and shortcuts held so far, which it adds
-// itself to.
-Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
-                std::vector<Shortcut> &shortcuts) {
+// Checks an item's id and title against the ids held so far, which it adds
+// the id to: a separator has id 0 and no title, an item of a pop-up menu
+// (`titled`) has one.
+Check CheckItemShape(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
+                     bool titled) {
   const bool separator = item.item == 0;
-  if (item.item > kMaxItemId || !IsTitle(item.title, true) ||
-      (separator && !item.title.empty())) {
+  const bool untitled =
+      separator ? !item.title.empty() : titled && item.title.empty();
+  if (item.item > kMaxItemId || !IsTitle(item.title, true) || untitled) {
     return Broken(Rule::kMenuItemInvalid);
   }
   if (!separator && !ids.insert(item.item).second) {
     return Broken(Rule::kMenuItemRepeated);
+  }
+  return {};
+}
+
+// Checks one item against the ids and shortcuts held so far, which it adds
+// itself to.
+Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
+                std::vector<Shortcut> &shortcuts) {
+  if (const Check shape = CheckItemShape(item, ids, false); !shape) {
+    return shape;
   }
   if (item.shortcut.empty()) {
     return {};
@@ -226,6 +238,26 @@ std::optional<std::uint32_t> AppMenus::Match(const Shortcut &shortcut) const {
     }
   }
   return std::nullopt;
+}
+
+Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {
+  if (items.empty()) {
+    return Broken(Rule::kMenuHasNoItems);
+  }
+  if (items.size() > kMaxMenuItems) {
+    return Broken(Rule::kTooManyMenuItems);
+  }
+  std::set<std::uint32_t> ids;
+  for (const MenuItemSpec &item : items) {
+    if (const Check shape = CheckItemShape(item, ids, true); !shape) {
+      return shape;
+    }
+    if (item.shortcut.size() > kMaxShortcutBytes ||
+        !IsDisplayText(item.shortcut)) {
+      return Broken(Rule::kShortcutInvalid);
+    }
+  }
+  return {};
 }
 
 Check CheckMenus(const AppMenus &menus) {

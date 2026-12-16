@@ -94,6 +94,18 @@ inline constexpr std::size_t kMaxKeptPicked = 32;
 /// A desktop window's smallest side, in logical units: the bar's, the dock's
 /// and a menu's. A normal window's is `kMinWindowSide`.
 inline constexpr int kMinDesktopWindowSide = 1;
+/// Descriptors one app watches (toolkit-parts Limits).
+inline constexpr std::size_t kMaxWatches = 64;
+/// A tab view's tabs, and a tab's title in bytes of display text (R70).
+inline constexpr std::size_t kMaxTabs = 16;
+inline constexpr std::size_t kMaxTabTitleBytes = 32;
+/// An undo step's name, in bytes of display text (R50), and the most a stack's
+/// set limit may be (R45).
+inline constexpr std::size_t kMaxUndoNameBytes = 59;
+inline constexpr std::size_t kMaxUndoLimit = 1000;
+/// The `text-step` reports a worker keeps for an app that can't take them
+/// (R51): past it the field's history is cleared.
+inline constexpr std::size_t kMaxKeptTextSteps = 4096;
 /// The longest text a value is parsed from: the schema's longest string for a
 /// property value.
 inline constexpr unsigned kMaxValueBytes = 64;

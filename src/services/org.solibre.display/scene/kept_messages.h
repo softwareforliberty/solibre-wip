@@ -21,20 +21,25 @@ enum class MessageKind : std::uint8_t {
   kSettings,
   kPicked,
   kOpen,
+  kAbout,
+  kUndoAsked,
 };
 
-/// A kept message. `item` is the picked item's id, and 0 for the others; `path`
-/// is an `open`'s, and empty for the others.
+/// A kept message. `item` is the picked item's id or an `undo-asked`'s window,
+/// and 0 for the others; `redo` is an `undo-asked`'s; `path` is an `open`'s,
+/// and empty for the others.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that callers read.
 struct KeptMessage {
   KeptMessage() = default;
   // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions)
-  KeptMessage(MessageKind of, std::uint32_t picked = 0, std::string opened = {})
-      : kind(of), item(picked), path(std::move(opened)) {}
+  KeptMessage(MessageKind of, std::uint32_t picked = 0, std::string opened = {},
+              bool again = false)
+      : kind(of), item(picked), redo(again), path(std::move(opened)) {}
 
   MessageKind kind = MessageKind::kQuit;
   std::uint32_t item = 0;
+  bool redo = false;
   std::string path;
   friend bool operator==(const KeptMessage &, const KeptMessage &) = default;
 };
@@ -48,8 +53,11 @@ struct KeptMessage {
 class KeptMessages {
  public:
   /// Keeps a message after those kept. Returns false, keeping nothing, for a
-  /// `quit`, `reopen` or `settings` already kept, and for a 33rd `picked`.
-  [[nodiscard]] bool Keep(MessageKind kind, std::uint32_t item = 0);
+  /// `quit`, `reopen`, `settings` or `about` already kept, and for a 33rd
+  /// `picked` or `undo-asked` (counted together); `item` and `redo` are the
+  /// `picked`'s item, or the `undo-asked`'s window and whether it redoes.
+  [[nodiscard]] bool Keep(MessageKind kind, std::uint32_t item = 0,
+                          bool redo = false);
 
   /// Keeps an `open` of `path` after those kept. Returns false, keeping
   /// nothing, for a 9th.

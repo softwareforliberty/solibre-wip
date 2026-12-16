@@ -57,6 +57,23 @@ Version 3 adds, from the worker, `environment`, `hovered`, `picked`, `settings`,
 `found-app`, `app-state`, `focused-app`, `focused-menu`, `focused-menus-end`,
 `dismiss`, `activate`, `quit-app`, `open-settings`, `pick` and `raise-window`.
 Version 6 adds, from the app, `focus-field`, `clear-focus` and `scroll-to-row`, and from the worker `field-focus`; `set-field` gains `first-focus`. A request naming a node of the wrong kind, or a `clear-focus` for another window, is a protocol error, and the last request of a window's commit wins. The worker applies them at the window's next frame.
+Version 8 of `app` and version 7 of `worker` add the window kinds, owners, pop-up
+menus, modifiers, About values and undo messages of toolkit-parts. `create-window`
+gains `buttons` (1 close, 2 minimize, 4 zoom; default 1), `owner` (a window of the
+sender it is kept above, or -1) and the kind `panel`, and for a `menu` its `items`;
+`set-box` gains `hidden`; `set-field` and `set-text-area` gain `joins-undo`; `key`
+and `region` gain `modifiers` (1 Super, 2 Shift, 4 Alt, 8 Ctrl); `environment` and
+the worker's `start` gain `about`, the app's About values. From the app,
+`open-pop-up` opens a pop-up menu (`pop-up`, `owner`, `anchor`, `x`, `y`, `items`)
+and `open-about` (the desktop's only) asks for an app's About; `undo-text` undoes
+or redoes a field's or area's step and `text-break` ends a field's typing run.
+From the worker, `pop-up-answer` gives the picked item once (0 for none), `about`
+says the app's About was asked for, `text-step` reports each change of a field's
+history (`added`, `merged`, `undone`, `redone`, `stale` or `cleared`) and
+`undo-asked` an undo or redo the app's stack must order. On the `worker`
+interface `window` gains `buttons` and `owner` and the kinds `panel` and
+`pop-up`, `cursor-shape` gains `pointer`, `about` goes to the app's worker and
+`open-about` comes from the desktop's.
 `create-window` gains a `kind` (`normal`, `bar`, `dock` or `menu`), and
 `set-surface` an `alpha` mode. `region` gains a `count`: 0 for `pressed` and
 `released`, and for `clicked` the number of clicks in a row on the same node,

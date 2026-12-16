@@ -9,6 +9,7 @@
 
 // Our own header, which is not the C library's.
 #include "limits.h"  // NOLINT(modernize-deprecated-headers)
+#include "menus.h"
 
 namespace solibre::display::scene {
 namespace {
@@ -38,61 +39,72 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 16> kRoles = {
+constexpr std::array<std::string_view, 17> kRoles = {
     "window",    "group",     "button",   "text-field", "label", "list",
     "list-item", "image",     "progress", "menu-bar",   "menu",  "menu-item",
-    "toolbar",   "text-area", "switch",   "grid"};
+    "toolbar",   "text-area", "switch",   "grid",       "link"};
+
+struct Described {
+  Rule rule;
+  std::string_view text;
+};
+constexpr std::array<Described, 40> kDescribed{{
+    {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
+    {Rule::kTooManyWindows, "more than 256 windows"},
+    {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
+    {Rule::kTooManyDevicePixels,
+     "windows are more than 64 Mi device pixels in all"},
+    {Rule::kMinimumOutOfRange,
+     "minimum size is not from 64 to the window's size"},
+    {Rule::kTooManyNodes, "more than 4096 nodes in a window"},
+    {Rule::kTooDeep, "node is deeper than 32"},
+    {Rule::kParentHoldsNothing, "parent is a text, field, surface or region"},
+    {Rule::kControlUnderButton, "a control is under a button"},
+    {Rule::kScrollHoldsOne, "a scroll holds one child"},
+    {Rule::kRowOutOfRange, "row is not below the list's rows"},
+    {Rule::kRowHeld, "row is held by another child"},
+    {Rule::kRowsBelowChild, "rows are not above every child's row"},
+    {Rule::kBeforeNotAChild, "before is not a child of the parent"},
+    {Rule::kBeforeUnderList, "before is set under a list"},
+    {Rule::kMaximumBelowMinimum, "a maximum size is below its minimum"},
+    {Rule::kFieldTextTooLong, "field text is longer than its max-length"},
+    {Rule::kTextTooLong, "text is more than 4096 bytes"},
+    {Rule::kWindowTextTooLong, "text of a window is more than 256 KiB"},
+    {Rule::kTooManyMotions,
+     "more than 256 transitions and animations in a window"},
+    {Rule::kTooManyTextAreas, "more than 4 text areas in a window"},
+    {Rule::kUnknownRole, "role is not an accessibility role"},
+    {Rule::kTooManyMenus, "more than 8 further menus"},
+    {Rule::kMenuTitleInvalid,
+     "menu title is not 1 to 64 bytes of display text"},
+    {Rule::kTooManyMenuItems, "more than 32 items in a menu"},
+    {Rule::kMenuItemInvalid,
+     "item id is above 2147483647 or its title is not at most 64 bytes of "
+     "display text, empty for a separator"},
+    {Rule::kMenuItemRepeated, "item id is held by another item"},
+    {Rule::kShortcutInvalid,
+     "shortcut is not Super+ or Super+Shift+ then A to Z or 0 to 9, other "
+     "than Super+Q and Super+W"},
+    {Rule::kShortcutRepeated, "shortcut is held by another item"},
+    {Rule::kWindowTooSmall, "window is smaller than its kind allows"},
+    {Rule::kTooManyGrids, "more than 1 grid in a window"},
+    {Rule::kPanelFromDesktop, "the desktop asks for a panel window"},
+    {Rule::kPopUpFromDesktop, "the desktop asks for a pop-up menu"},
+    {Rule::kOwnerFromDesktop, "the desktop names an owner"},
+    {Rule::kOwnerNotAWindow, "owner is not a shown normal window of the app"},
+    {Rule::kAnchorNotANode, "anchor is not a node of the owner's window"},
+    {Rule::kPopUpTreeMessage,
+     "a node message names a pop-up menu or a desktop menu window"},
+    {Rule::kMenuHasNoItems, "a menu has no items"},
+    {Rule::kItemsOnlyForMenu, "items are for a menu window alone"},
+    {Rule::kTabTitleInvalid, "tab title is not 1 to 32 bytes of display text"},
+}};
+static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
+              "a rule of the scene has no description");
 
 }  // namespace
 
 std::string_view Describe(Rule rule) {
-  struct Described {
-    Rule rule;
-    std::string_view text;
-  };
-  static constexpr std::array<Described, 31> kDescribed{{
-      {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
-      {Rule::kTooManyWindows, "more than 256 windows"},
-      {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
-      {Rule::kTooManyDevicePixels,
-       "windows are more than 64 Mi device pixels in all"},
-      {Rule::kMinimumOutOfRange,
-       "minimum size is not from 64 to the window's size"},
-      {Rule::kTooManyNodes, "more than 4096 nodes in a window"},
-      {Rule::kTooDeep, "node is deeper than 32"},
-      {Rule::kParentHoldsNothing, "parent is a text, field, surface or region"},
-      {Rule::kControlUnderButton, "a control is under a button"},
-      {Rule::kScrollHoldsOne, "a scroll holds one child"},
-      {Rule::kRowOutOfRange, "row is not below the list's rows"},
-      {Rule::kRowHeld, "row is held by another child"},
-      {Rule::kRowsBelowChild, "rows are not above every child's row"},
-      {Rule::kBeforeNotAChild, "before is not a child of the parent"},
-      {Rule::kBeforeUnderList, "before is set under a list"},
-      {Rule::kMaximumBelowMinimum, "a maximum size is below its minimum"},
-      {Rule::kFieldTextTooLong, "field text is longer than its max-length"},
-      {Rule::kTextTooLong, "text is more than 4096 bytes"},
-      {Rule::kWindowTextTooLong, "text of a window is more than 256 KiB"},
-      {Rule::kTooManyMotions,
-       "more than 256 transitions and animations in a window"},
-      {Rule::kTooManyTextAreas, "more than 4 text areas in a window"},
-      {Rule::kUnknownRole, "role is not an accessibility role"},
-      {Rule::kTooManyMenus, "more than 8 further menus"},
-      {Rule::kMenuTitleInvalid,
-       "menu title is not 1 to 64 bytes of display text"},
-      {Rule::kTooManyMenuItems, "more than 32 items in a menu"},
-      {Rule::kMenuItemInvalid,
-       "item id is above 2147483647 or its title is not at most 64 bytes of "
-       "display text, empty for a separator"},
-      {Rule::kMenuItemRepeated, "item id is held by another item"},
-      {Rule::kShortcutInvalid,
-       "shortcut is not Super+ or Super+Shift+ then A to Z or 0 to 9, other "
-       "than Super+Q and Super+W"},
-      {Rule::kShortcutRepeated, "shortcut is held by another item"},
-      {Rule::kWindowTooSmall, "window is smaller than its kind allows"},
-      {Rule::kTooManyGrids, "more than 1 grid in a window"},
-  }};
-  static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
-                "a rule of the scene has no description");
   const auto *const found =
       std::ranges::find(kDescribed, rule, &Described::rule);
   return found == kDescribed.end() ? std::string_view{} : found->text;
@@ -115,9 +127,46 @@ Check CheckTotalDevicePixels(std::int64_t pixels) {
 }
 
 Check CheckWindowSize(WindowKind kind, int width, int height, int minimum) {
-  const int floor =
-      kind == WindowKind::kNormal ? minimum : kMinDesktopWindowSide;
+  const int floor = kind == WindowKind::kNormal || kind == WindowKind::kPanel
+                        ? minimum
+                        : kMinDesktopWindowSide;
   return Require(width >= floor && height >= floor, Rule::kWindowTooSmall);
+}
+
+Check CheckPanelFrom(bool from_desktop) {
+  return Require(!from_desktop, Rule::kPanelFromDesktop);
+}
+
+Check CheckPopUpFrom(bool from_desktop) {
+  return Require(!from_desktop, Rule::kPopUpFromDesktop);
+}
+
+Check CheckOwner(bool from_desktop, bool is_shown_normal_window) {
+  if (from_desktop) {
+    return Broken(Rule::kOwnerFromDesktop);
+  }
+  return Require(is_shown_normal_window, Rule::kOwnerNotAWindow);
+}
+
+Check CheckAnchor(bool is_node_of_owner_window) {
+  return Require(is_node_of_owner_window, Rule::kAnchorNotANode);
+}
+
+Check CheckNodeMessageWindow(bool is_pop_up_or_desktop_menu) {
+  return Require(!is_pop_up_or_desktop_menu, Rule::kPopUpTreeMessage);
+}
+
+Check CheckWindowHasItems(WindowKind kind, bool has_items) {
+  if (kind == WindowKind::kMenu) {
+    return Require(has_items, Rule::kMenuHasNoItems);
+  }
+  return Require(!has_items, Rule::kItemsOnlyForMenu);
+}
+
+Check CheckTabTitle(std::string_view title) {
+  return Require(!title.empty() && title.size() <= kMaxTabTitleBytes &&
+                     IsDisplayText(title),
+                 Rule::kTabTitleInvalid);
 }
 
 Check CheckWindowMinimum(int min_width, int min_height, int width, int height) {

@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <map>
 #include <memory>
@@ -71,6 +72,8 @@ WindowKind KindOf(worker::WindowKind kind) {
     case worker::WindowKind::kMenu:
       return WindowKind::kMenu;
     case worker::WindowKind::kNormal:
+    case worker::WindowKind::kPanel:
+    case worker::WindowKind::kPopUp:
       break;
   }
   return WindowKind::kNormal;
@@ -145,6 +148,11 @@ CoreMessage WireOf(const scene::KeptMessage &message) {
       return worker::Settings{};
     case scene::MessageKind::kOpen:
       return worker::Open{message.path};
+    case scene::MessageKind::kAbout:
+      return worker::About{};
+    case scene::MessageKind::kUndoAsked:
+      // The worker's own report to its app, which the core never keeps: a bug.
+      std::abort();
     case scene::MessageKind::kPicked:
       break;
   }
@@ -580,6 +588,8 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::SetVariant &set) {
             OnSetVariant(state.Id(), set.variant);
           },
+          // Built with 2.8: no worker sends it yet.
+          [](const worker::OpenAbout &) {},
       },
       message);
 }

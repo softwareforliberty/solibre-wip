@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=7 max-size=16384 {
+interface "app" version=8 max-size=16384 {
   side "app"
   side "worker"
 
@@ -61,6 +61,15 @@ interface "app" version=7 max-size=16384 {
     value "bar" 1
     value "dock" 2
     value "menu" 3
+    value "panel" 4
+  }
+  enum "undo-change" {
+    value "added" 0
+    value "merged" 1
+    value "undone" 2
+    value "redone" 3
+    value "stale" 4
+    value "cleared" 5
   }
   enum "run-state" {
     value "stopped" 0
@@ -125,6 +134,24 @@ interface "app" version=7 max-size=16384 {
   // The common and item properties of every kind. A length of -1 is `auto`
   // (`width`, `height`) or `none` (`max-`), and each starts at its Scene
   // nodes default, so no producer sets the wire defaults by hand.
+  // An app's About values (toolkit-parts R31), each a string of its rule's
+  // most and empty when absent.
+  struct "about-values" {
+    field "name" "string" max=64
+    field "id" "string" max=128
+    field "icon" "string" max=255
+    field "version" "string" max=32
+    field "build" "string" max=32
+    field "developer" "string" max=64
+    field "summary" "string" max=255
+    field "copyright" "string" max=128
+    field "website" "string" max=255
+    field "support" "string" max=255
+    field "issues" "string" max=255
+    field "license" "string" max=64
+    field "credits" "string" max=512
+  }
+
   struct "item" {
     field "role" "string" max=32
     field "label" "string" max=256
@@ -174,6 +201,12 @@ interface "app" version=7 max-size=16384 {
     field "x" "i32" min=0 max=8192
     field "y" "i32" min=0 max=8192
     field "anchor" "i32" min=-1 max=2147483647 default=-1
+    // The title-bar buttons: 1 close, 2 minimize, 4 zoom.
+    field "buttons" "u8" default=1
+    // The window of the sender this one is kept above, or -1 for none.
+    field "owner" "i32" min=-1 max=2147483647 default=-1
+    // A `menu` window's items: 1 to 32 for a `menu`, none for any other kind.
+    field "items" "list" of="menu-item" max=32
   }
   message "destroy-window" id=4 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -195,6 +228,7 @@ interface "app" version=7 max-size=16384 {
     field "justify" "enum" of="justify"
     field "align" "enum" of="align"
     field "gap" "string" max=64
+    field "hidden" "bool"
   }
   message "set-text" id=7 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -234,6 +268,8 @@ interface "app" version=7 max-size=16384 {
     field "region" "u32" min=0 max=2147483647
     field "kind" "enum" of="region-kind"
     field "count" "u8" min=0 max=255
+    // The modifier keys held: 1 Super, 2 Shift, 4 Alt, 8 Ctrl.
+    field "modifiers" "u8"
   }
   message "key" id=13 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -241,6 +277,8 @@ interface "app" version=7 max-size=16384 {
     field "text" "string" max=32
     field "pressed" "bool"
     field "repeat" "bool"
+    // The modifier keys held: 1 Super, 2 Shift, 4 Alt, 8 Ctrl.
+    field "modifiers" "u8"
   }
   message "focus" id=14 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -291,6 +329,8 @@ interface "app" version=7 max-size=16384 {
     field "seen" "u32"
     // False keeps the field out of its window's first focus (files-app R42).
     field "first-focus" "bool" default=#true
+    // Whether the worker keeps the field's typing as undo steps (R51).
+    field "joins-undo" "bool" default=#true
   }
   message "set-transition" id=20 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -361,6 +401,7 @@ interface "app" version=7 max-size=16384 {
     field "bundle" "string" max=255
     field "opening" "bool"
     field "theme" "bool"
+    field "about" "struct" of="about-values"
   }
   message "picked" id=33 from="worker" {
     field "item" "u32" min=1 max=2147483647
@@ -432,6 +473,7 @@ interface "app" version=7 max-size=16384 {
     field "font" "string" max=64
     field "colour" "string" max=64
     field "enabled" "bool"
+    field "joins-undo" "bool" default=#true
   }
   message "set-area-text" id=51 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -575,5 +617,51 @@ interface "app" version=7 max-size=16384 {
   message "cells-refused" id=72 from="worker" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
+  }
+  // A pop-up menu: `open-pop-up` places it as the window `pop-up`, owned by
+  // `owner` (the sender's own shown normal window), below the node `anchor`
+  // or, with -1, at `x`, `y` of the owner's content; `pop-up-answer` says the
+  // picked item once, 0 for none (toolkit-parts R24 to R26).
+  message "open-pop-up" id=73 from="app" {
+    field "pop-up" "u32" min=1 max=2147483647
+    field "owner" "u32" min=1 max=2147483647
+    field "anchor" "i32" min=-1 max=2147483647 default=-1
+    field "x" "i32" min=0 max=8192
+    field "y" "i32" min=0 max=8192
+    field "items" "list" of="menu-item" min=1 max=32
+  }
+  message "pop-up-answer" id=74 from="worker" {
+    field "pop-up" "u32" min=1 max=2147483647
+    field "item" "u32" max=2147483647
+  }
+  message "about" id=75 from="worker" {
+  }
+  message "open-about" id=76 from="app" {
+    field "app" "u32" max=15
+  }
+  // The undo stack's messages (R51): `undo-text` undoes or redoes a field's or
+  // area's step, `text-break` ends a field's typing run when its step is
+  // still `serial`, and the worker reports each change of its history as
+  // `text-step`, and a Super+Z the app's stack must order as `undo-asked`.
+  message "undo-text" id=77 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "redo" "bool"
+  }
+  message "text-break" id=78 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+  }
+  message "text-step" id=79 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "change" "enum" of="undo-change"
+  }
+  message "undo-asked" id=80 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "redo" "bool"
   }
 }

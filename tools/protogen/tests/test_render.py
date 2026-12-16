@@ -106,7 +106,7 @@ def test_the_header_holds_the_constants_enums_and_plain_structs() -> None:
         "std::uint16_t min_version = 0;",
         "Mode g = Mode::kOnState;",
         "std::string h;",
-        "std::vector<Rect> i;",
+        "std::vector<Rect> i{};",
         "kit::UniqueFd j;",
         "Memfd k;",
         "struct Memfd {",
@@ -207,7 +207,7 @@ def test_a_struct_field_is_a_member_read_checked_sized_and_written_in_place() ->
     header = render.render_header(interface)
     source = render.render_source(interface)
 
-    assert "  Rect l;\n" in header
+    assert "  Rect l{};\n" in header
     for expected in (
         "ReadRect(reader, out.l)",
         "CheckRect(value.l)",

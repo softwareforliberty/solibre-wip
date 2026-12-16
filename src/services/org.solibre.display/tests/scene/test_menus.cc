@@ -1,4 +1,5 @@
 // Covers: desktop R22, R29, R49
+// Covers: toolkit-parts R24, R26, R27
 //
 // An app's further menus: the shortcut syntax, display text, and each Limits
 // rule at and past its edge.
@@ -40,6 +41,15 @@ MenuItemSpec Item(std::uint32_t id, std::string title = "Item",
 }
 
 MenuItemSpec Separator() { return {0, "", true, ""}; }
+
+// `count` enabled items, with ids from 1.
+std::vector<MenuItemSpec> Items(std::uint32_t count) {
+  std::vector<MenuItemSpec> items;
+  for (std::uint32_t id = 1; id <= count; ++id) {
+    items.push_back(Item(id));
+  }
+  return items;
+}
 
 MenuSpec Menu(std::string title, std::vector<MenuItemSpec> items) {
   return {std::move(title), std::move(items)};
@@ -286,11 +296,76 @@ void TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther() {
   Expect(!menus.Match(Shortcut{'M', false}).has_value());
 }
 
+// Covers: toolkit-parts R26: a pop-up menu's items are 1 to 32, titles 1 to 64
+// bytes of display text, shortcut texts at most 16 bytes of display text.
+void TestAPopUpHolds1To32Items() {
+  Expect(scene::CheckPopUpItems({Item(1)}).has_value());
+  Expect(scene::CheckPopUpItems(Items(32)).has_value());
+  const auto none = scene::CheckPopUpItems({});
+  Expect(!none.has_value() && none.error() == Rule::kMenuHasNoItems);
+  const auto many = scene::CheckPopUpItems(Items(33));
+  Expect(!many.has_value() && many.error() == Rule::kTooManyMenuItems);
+}
+
+void TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty() {
+  Expect(scene::CheckPopUpItems({Item(1, std::string(64, 'a'))}).has_value());
+  const auto empty = scene::CheckPopUpItems({Item(1, "")});
+  Expect(!empty.has_value() && empty.error() == Rule::kMenuItemInvalid);
+  const auto long_title =
+      scene::CheckPopUpItems({Item(1, std::string(65, 'a'))});
+  Expect(!long_title.has_value() &&
+         long_title.error() == Rule::kMenuItemInvalid);
+  const auto control = scene::CheckPopUpItems({Item(1, "a\tb")});
+  Expect(!control.has_value() && control.error() == Rule::kMenuItemInvalid);
+  const auto bidi =
+      scene::CheckPopUpItems({Item(1, Bytes({0xE2, 0x80, 0xAE}))});
+  Expect(!bidi.has_value() && bidi.error() == Rule::kMenuItemInvalid);
+  // A separator is item 0 with no title; with one, it is invalid.
+  Expect(scene::CheckPopUpItems({Item(1), MenuItemSpec{0, "", false, ""}})
+             .has_value());
+  const auto titled = scene::CheckPopUpItems({MenuItemSpec{0, "x", false, ""}});
+  Expect(!titled.has_value() && titled.error() == Rule::kMenuItemInvalid);
+  const auto high = scene::CheckPopUpItems({Item(2147483648U)});
+  Expect(!high.has_value() && high.error() == Rule::kMenuItemInvalid);
+  const auto repeated = scene::CheckPopUpItems({Item(4), Item(4)});
+  Expect(!repeated.has_value() && repeated.error() == Rule::kMenuItemRepeated);
+}
+
+// A shortcut text of a pop-up binds no key (R26), so it is display text of at
+// most 16 bytes and nothing more.
+void TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText() {
+  Expect(
+      scene::CheckPopUpItems({Item(1, "Open", "Super+Shift+K")}).has_value());
+  Expect(scene::CheckPopUpItems({Item(1, "Open", "Whatever")}).has_value());
+  Expect(scene::CheckPopUpItems({Item(1, "Open", std::string(16, 'k'))})
+             .has_value());
+  const auto long_text =
+      scene::CheckPopUpItems({Item(1, "Open", std::string(17, 'k'))});
+  Expect(!long_text.has_value() && long_text.error() == Rule::kShortcutInvalid);
+  const auto control = scene::CheckPopUpItems({Item(1, "Open", "a\nb")});
+  Expect(!control.has_value() && control.error() == Rule::kShortcutInvalid);
+  // The same shortcut text on two items is no rule: it binds nothing.
+  Expect(scene::CheckPopUpItems({Item(1, "A", "x"), Item(2, "B", "x")})
+             .has_value());
+}
+
+// Covers: toolkit-parts R24, ADR 0027: the look's sizes, and the largest
+// pop-up they give, which the worker builds within and the core checks.
+void TestTheMenuLooksSizesGiveTheLargestPopUp() {
+  Expect(scene::kMenuItemHeight == 24);
+  Expect(scene::kMenuSeparatorHeight == 9);
+  Expect(scene::kMenuPadding == 4);
+  Expect(scene::kMenuLeastWidth == 160);
+  Expect(scene::kMenuMostWidth == 480);
+  Expect(scene::kMaxPopUpWidth == 480);
+  Expect(scene::kMaxPopUpHeight == 32 * 24 + 2 * 4);
+}
+
 void TestEveryMenuRuleHasAProblemText() {
   for (const Rule rule :
        {Rule::kTooManyMenus, Rule::kMenuTitleInvalid, Rule::kTooManyMenuItems,
         Rule::kMenuItemInvalid, Rule::kMenuItemRepeated, Rule::kShortcutInvalid,
-        Rule::kShortcutRepeated}) {
+        Rule::kShortcutRepeated, Rule::kMenuHasNoItems}) {
     Expect(!scene::Describe(rule).empty());
   }
 }
@@ -317,6 +392,10 @@ int main() {
   TestSettingsIsAFlagKeptApartFromTheMenus();
   TestFindGivesAnItemEnabledOrNotAndNeverASeparator();
   TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther();
+  TestAPopUpHolds1To32Items();
+  TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty();
+  TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText();
+  TestTheMenuLooksSizesGiveTheLargestPopUp();
   TestEveryMenuRuleHasAProblemText();
   return check_status();
 }

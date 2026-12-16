@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+// Our own header, which is not the C library's.
+#include "limits.h"  // NOLINT(modernize-deprecated-headers)
 #include "rules.h"
 
 namespace solibre::display::scene {
@@ -81,6 +83,27 @@ class AppMenus {
   std::vector<MenuSpec> menus_;
   bool settings_ = false;
 };
+
+/// The menu look's sizes, in units (desktop Menus), which the scene worker
+/// builds a menu with and the core checks a pop-up's size against: an item
+/// 24 high, a separator 9, padding 4 round the items, and a width from 160 up
+/// to 480 (toolkit-parts R24).
+inline constexpr int kMenuItemHeight = 24;
+inline constexpr int kMenuSeparatorHeight = 9;
+inline constexpr int kMenuPadding = 4;
+inline constexpr int kMenuLeastWidth = 160;
+inline constexpr int kMenuMostWidth = 480;
+/// The most a pop-up's content box may be: 32 items of the item height, and
+/// the padding above and below them, high, and the most width, wide.
+inline constexpr int kMaxPopUpWidth = kMenuMostWidth;
+inline constexpr int kMaxPopUpHeight =
+    static_cast<int>(kMaxMenuItems) * kMenuItemHeight + (2 * kMenuPadding);
+
+/// A pop-up menu's items (R24, R26): 1 to 32, titles 1 to 64 bytes of display
+/// text and a separator's empty, ids to 2,147,483,647 and each held by one
+/// item, and shortcut texts of display text at most 16 bytes, which bind no
+/// key. The first rule broken, in the order of the items.
+[[nodiscard]] Check CheckPopUpItems(const std::vector<MenuItemSpec> &items);
 
 /// Every Limits rule over the whole set: at most 8 menus of at most 32
 /// items, titles and ids, shortcuts valid, and ids and shortcuts held by one

@@ -349,6 +349,10 @@ def _initial(interface: Interface, field: Field, outgoing: bool) -> str:
         return _enum_initial(interface, field, kind)
     if isinstance(kind, FdType) and outgoing:
         return " = -1"
+    if isinstance(kind, (ListType, StructType)):
+        # Written out, so an aggregate given fewer initializers than it has
+        # fields isn't warned of a field with none.
+        return "{}"
     return ""
 
 

@@ -1,5 +1,6 @@
 // Covers: desktop R28
 // Covers: text-editor R15
+// Covers: toolkit-parts R32, R51, R14
 //
 // The messages kept for an app that cannot take them: one each of `quit`,
 // `reopen` and `settings`, up to 32 `picked`, in the order they came.
@@ -82,6 +83,52 @@ void TestA33rdPickedIsDropped() {
   Expect(taken.size() == 33);
   Expect(taken.at(31) == KeptMessage{MessageKind::kPicked, 32});
   Expect(taken.at(32).kind == MessageKind::kQuit);
+}
+
+// Covers: toolkit-parts R32: a busy or hung app keeps one `about`.
+void TestOneAboutIsKept() {
+  KeptMessages kept;
+  Expect(kept.Keep(MessageKind::kAbout));
+  Expect(!kept.Keep(MessageKind::kAbout));
+  Expect(kept.Keep(MessageKind::kQuit));
+  const std::vector<KeptMessage> taken = kept.Take();
+  Expect(taken.size() == 2);
+  Expect(taken.at(0).kind == MessageKind::kAbout);
+  Expect(taken.at(1).kind == MessageKind::kQuit);
+}
+
+// Covers: toolkit-parts R51, R14: the undo-asked of a window, and whether it
+// is a redo, wait with the picked, 32 together.
+void TestUndoAskedsAreKeptWithTheirWindowAndRedoCountedWithThePicked() {
+  KeptMessages kept;
+  Expect(kept.Keep(MessageKind::kUndoAsked, 5, false));
+  Expect(kept.Keep(MessageKind::kUndoAsked, 5, true));
+  Expect(kept.Keep(MessageKind::kPicked, 9));
+  const std::vector<KeptMessage> taken = kept.Take();
+  Expect(taken.size() == 3);
+  Expect(taken.at(0).kind == MessageKind::kUndoAsked && taken.at(0).item == 5 &&
+         !taken.at(0).redo);
+  Expect(taken.at(1).kind == MessageKind::kUndoAsked && taken.at(1).redo);
+  Expect(taken.at(2) == KeptMessage{MessageKind::kPicked, 9});
+  Expect(!(taken.at(0) == taken.at(1)));
+}
+
+void TestPickedAndUndoAskedShareTheLimitOf32() {
+  KeptMessages kept;
+  for (std::uint32_t item = 1; item <= 20; ++item) {
+    Expect(kept.Keep(MessageKind::kPicked, item));
+  }
+  for (std::uint32_t window = 1; window <= 12; ++window) {
+    Expect(kept.Keep(MessageKind::kUndoAsked, window, false));
+  }
+  Expect(!kept.Keep(MessageKind::kPicked, 21));
+  Expect(!kept.Keep(MessageKind::kUndoAsked, 13, true));
+  Expect(kept.Take().size() == 32);
+  KeptMessages again;
+  for (std::uint32_t window = 1; window <= 32; ++window) {
+    Expect(again.Keep(MessageKind::kUndoAsked, window, true));
+  }
+  Expect(!again.Keep(MessageKind::kPicked, 1));
 }
 
 void TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped() {
@@ -197,6 +244,9 @@ int main() {
   TestThePickedAreKeptInOrderWithTheirItems();
   TestTheKindsComeOutInTheOrderTheyWereKept();
   TestA33rdPickedIsDropped();
+  TestOneAboutIsKept();
+  TestUndoAskedsAreKeptWithTheirWindowAndRedoCountedWithThePicked();
+  TestPickedAndUndoAskedShareTheLimitOf32();
   TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped();
   TestItSaysWhetherAnOpenIsKept();
   TestDroppingTheOpensKeepsTheOtherMessages();

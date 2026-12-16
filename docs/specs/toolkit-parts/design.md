@@ -190,7 +190,7 @@ finding:
   | `about` 75 (worker) | none |
   | `open-about` 76 (app, desktop only) | `app` u32 max 15 |
   | `undo-text` 77 (app) | `window`, `node`, `serial`, `redo` bool |
-  | `text-break` 78 (app) | `window`, `node` |
+  | `text-break` 78 (app) | `window`, `node`, `serial` (end the run only if its step is still this serial) |
   | `text-step` 79 (worker) | `window`, `node`, `serial`, `change` (enum `added`, `merged`, `undone`, `redone`, `stale`, `cleared`) |
   | `undo-asked` 80 (worker) | `window`, `redo` bool |
 
@@ -205,10 +205,16 @@ finding:
   in one place (R14, R26, R50, R70, R72).
 - **Interface:** `rules.h`: an owner or anchor must be the sender's own
   shown normal window or one of its nodes; a `panel`, `open-pop-up` or
-  owner from the desktop's connection is a rule broken; roles gain `link`;
+  owner from the desktop's connection is a rule broken; a node message
+  from an app naming its pop-up window, or a desktop `menu` window, is a
+  rule broken, the worker alone building their trees; roles gain `link`;
   tab titles 1 to 32 bytes of display text. `menus.h`: `CheckPopUpItems`
   (1 to 32, titles 1 to 64 bytes, shortcut texts at most 16, by
-  `IsDisplayText`), used for `open-pop-up` and a `menu` window's items.
+  `IsDisplayText`), used for `open-pop-up` and a `menu` window's items;
+  the menu look's sizes (item 24 high, separator 9, padding 4, least width
+  160, most width 480) and `kMaxPopUpWidth`/`kMaxPopUpHeight` derived from
+  them (480 by 32 items), which `pop_up_menu`'s `Build` and the core's
+  `PlacePopUp` both use.
   `limits.h`: Limits' rows (64 watches, 16 tabs, undo names 59 bytes, kept
   `text-step` 4,096). `kept_messages.h`: kinds `kAbout` (one) and
   `kUndoAsked` (counted with `kPicked`, 32 together).
@@ -729,3 +735,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Toolkit, Optionals audit | `MemoryPort::Allocate` gives an optional, never null | project-docs-reviewer 1 (spike-1) |
 | 2026-12-16 | Spreadsheet, Toolkit, Flows | `Sheet` splits into `Prepare` and `Swap`; a step's reversal owns its prepared change and swaps it back, taking no memory; `UndoResult` keeps two outcomes, a reversal taking no memory but its held room | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 |
 | 2026-12-16 | Spreadsheet, Gates and tests | A `PreparedChange` names nothing inside a live `Sheet` and is safe to destroy unrun; the reversal reaches the sheet through its document; `sheet_document` alone replaces a sheet, emptying the stack; Testing destroys a document and replaces its sheet with steps held | approve-2: architecture-reviewer 1 |
+| 2026-12-16 | Scene rules | A pop-up or desktop `menu` window takes no node messages from its app | architecture-reviewer 9 (spike-1) |

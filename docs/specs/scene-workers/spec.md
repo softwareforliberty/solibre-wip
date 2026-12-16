@@ -744,6 +744,13 @@ descriptors`, `too large`.
 
 Now: toolkit-demo R8 (the `app` interface is version 2).
 Now: desktop R34, R42 (the `app` and `worker` interfaces are version 3).
+Now: toolkit-parts R14 (the `app` interface is version 8 and `worker` version 7:
+`window` gains `buttons`, `owner` and the kinds `panel` and `pop-up`; `start`
+and `environment` gain `about`; `key` and `region` gain `modifiers`;
+`create-window` gains `buttons`, `owner` and, for a `menu`, `items`;
+`cursor-shape` gains `pointer`; the messages `open-pop-up`, `pop-up-answer`,
+`about`, `open-about`, `undo-text`, `text-break`, `text-step` and
+`undo-asked` are new; the versions' other messages stay).
 
 Lengths are in logical units, points in 1/256 logical units, as `i32`.
 Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
@@ -1392,3 +1399,4 @@ None.
 | 2026-12-13 | Smoke test | `Now: system-settings R30` lines: the rows run in `light`, and `theme to a stopped app` clicks System Settings' switch | system-settings R30, R27 (build batch 6). |
 | 2026-12-13 | Scope, R1, R21, R56, R57, R62, Q4, Constraints | Paths moved by source-layout. | source-layout R14. |
 | 2026-12-14 | R6 | `Now: spreadsheet R34.` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34 (build batch 2). |
+| 2026-12-16 | Interfaces and messages | A `Now: toolkit-parts R14` line: `app` version 8 and `worker` version 7 | toolkit-parts R14, R2 (build batch 2). |

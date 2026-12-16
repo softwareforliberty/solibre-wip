@@ -271,7 +271,7 @@ Error ErrorFor(scene::Rule rule) {
     scene::Rule rule;
     Error error;
   };
-  static constexpr std::array<Mapping, 31> kMappings{{
+  static constexpr std::array<Mapping, 40> kMappings{{
       {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
       {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
       {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
@@ -303,6 +303,18 @@ Error ErrorFor(scene::Rule rule) {
       {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
       {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
       {scene::Rule::kTooManyGrids, Error::kLimit},
+      // The toolkit's own calls never break these: a window kind, an owner, an
+      // anchor or a pop-up it builds right. They answer as a range does
+      // (toolkit-parts, Errors).
+      {scene::Rule::kPanelFromDesktop, Error::kOutOfRange},
+      {scene::Rule::kPopUpFromDesktop, Error::kOutOfRange},
+      {scene::Rule::kOwnerFromDesktop, Error::kOutOfRange},
+      {scene::Rule::kOwnerNotAWindow, Error::kOutOfRange},
+      {scene::Rule::kAnchorNotANode, Error::kOutOfRange},
+      {scene::Rule::kPopUpTreeMessage, Error::kOutOfRange},
+      {scene::Rule::kMenuHasNoItems, Error::kOutOfRange},
+      {scene::Rule::kItemsOnlyForMenu, Error::kOutOfRange},
+      {scene::Rule::kTabTitleInvalid, Error::kOutOfRange},
   }};
   static_assert(
       kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),

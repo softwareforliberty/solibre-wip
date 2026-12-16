@@ -267,14 +267,19 @@ widgets](#stock-widgets) says.
   value, or a separator. `Show` opens it below a widget of a shown window,
   its left at the widget's left, or with its top-left at a point in a
   window's content, moved left and up to stay on screen, sized and drawn as
-  desktop's [Menus](../desktop/spec.md#menus) says.
+  desktop's [Menus](../desktop/spec.md#menus) says, but never wider than
+  480 units: an item's title, then its shortcut text, is cut to fit,
+  ending in an ellipsis. A pop-up menu taller than the screen opens with
+  its top at the screen's top, the items past the screen's bottom edge not
+  shown. It may cover the desktop's bar and dock.
 - **R25:** An open pop-up menu takes keyboard focus. A click on an enabled
   item closes it and answers that item's value; a click on a disabled item
   or a separator does nothing. Escape, a press outside it (which goes
   nowhere else), keyboard focus moving, its window closing, and the app
   opening another pop-up menu close it, answering none. Its hover and
   closing work while the app hangs; the answer waits for the app.
-- **R26:** A pop-up menu shown when none of its app's windows has keyboard
+- **R26:** A pop-up menu belongs to the window it is shown in, the
+  widget's or the point's, and one shown while that window hasn't keyboard
   focus closes at once, answering none. A title outside 1 to 64 bytes of
   display text, a shortcut text over 16 bytes, no items or more than 32, a
   widget in no shown window, and a point outside its window's content give
@@ -284,7 +289,9 @@ widgets](#stock-widgets) says.
   its Limits say), not through the app's pop-up menu message. R25's
   closing on keyboard focus moving and R26's focus rule don't apply to
   them: they open and close as desktop R24 to R30 say, their look
-  unchanged.
+  unchanged but for R24's cap: at most 480 units wide, a longer title,
+  then shortcut text, cut to fit and ending in an ellipsis, which
+  desktop's Menus' Now line states.
 
 ### Separator
 
@@ -617,7 +624,7 @@ widgets](#stock-widgets) says.
 | `about` (worker) | none (R32) |
 | `cursor-shape` (`worker` protocol, worker to core) | gains `pointer` (2) (R74) |
 | node `role` (app) | gains `link` (R72) |
-| undo | app to worker: undo or redo a field's or area's step; worker to app: each step added, undone or redone, by field and serial, so the stack keeps in step (R51) |
+| undo | app to worker: undo or redo a field's or area's step, and end a field's typing run; worker to app: each step added, merged, undone, redone, stale or cleared, by field and serial, so the stack keeps in step (R51) |
 
 `worker` 7 carries modifiers, owners, panel windows, pop-up menus and `about`
 between the core and the worker.
@@ -795,7 +802,7 @@ boot 2 rows after `app about`:
 | Limit | Value |
 | --- | --- |
 | Watched descriptors | 64 per application |
-| Pop-up menus | one open per app; 32 items, titles 1 to 64 bytes, shortcut texts at most 16 |
+| Pop-up menus | one open per app; 32 items, titles 1 to 64 bytes, shortcut texts at most 16; at most 480 units wide |
 | Undo steps | none by default; a set limit 1 to 1,000 per stack |
 | Tabs | 1 to 16 per tab view, titles 1 to 32 bytes |
 | Undo step names | 1 to 59 bytes of display text |
@@ -863,6 +870,13 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   weakens R49 and Q4; reserving a size for the reversal's own work at
   registration, which costs as much as the displaced cells yet still
   recalculates at Undo.
+- Unattended decision: a pop-up menu is at most 480 units wide, longer
+  texts ending in an ellipsis, and one taller than the screen shows its
+  top part (R24); it belongs to the window it is shown in, which must
+  have keyboard focus (R26). Not chosen: no widest size, which lets a
+  menu the spec allows fail as a protocol error; scrolling a tall menu,
+  which needs the deferred keyboard navigation of menus; any of the app's
+  windows having focus, which leaves "its window closing" unclear.
 
 ## Open questions
 
@@ -877,3 +891,6 @@ None.
 | 2026-12-16 | R49, Q4 | Covers steps the app registers; a reversal registers at most one reversal no larger than itself during Undo or Redo | spec-reviewer 13, bug-reviewer 5, resource-leak-reviewer 4 (spike-1) |
 | 2026-12-16 | R49, R54, Q4 | A reversal takes no memory but its held room; Spreadsheet's steps hold their change prepared and swap it back; an Undo or Redo that can't hold its room gives `kNoMemory` before running; "larger" is the closure's stored size | spike-2: spec-reviewer 1, bug-reviewer 1, architecture-reviewer 6, resource-leak-reviewer 1 (Spreadsheet's reversal allocated in `Sheet::Commit`); spec-reviewer-spec-5 4 |
 | 2026-12-16 | Assumptions | The memory port's optional `Allocate` recorded as an unattended decision | project-docs-reviewer 1 (spike-1); spec-reviewer-spec-5 6 |
+| 2026-12-16 | App interface | The undo row names the app's break of a typing run | spec-reviewer 16 (spike-1) |
+| 2026-12-16 | R24, R26, Limits | A pop-up menu is at most 480 units wide, a taller-than-screen one cut at the bottom, and it belongs to its own window | spike-2: spec-reviewer 4, 5, security-reviewer 2 |
+| 2026-12-16 | App interface | The undo row lists merged, stale and cleared | spike-2: spec-reviewer-spec-5 5 |

@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 6 && worker::kMaxVersion == 6);
-  EXPECT(app::kMinVersion == 7 && app::kMaxVersion == 7);
+  EXPECT(worker::kMinVersion == 7 && worker::kMaxVersion == 7);
+  EXPECT(app::kMinVersion == 8 && app::kMaxVersion == 8);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -381,11 +381,35 @@ void TestProcessesDescriptorsAreRequired() {
 
 // ------------------------------------------------------------- worker
 
+// The About values of either interface, every field at its longest.
+template <typename Values>
+Values SampleAboutOf() {
+  Values about;
+  about.name = Text(64);
+  about.id = Text(128);
+  about.icon = Text(255);
+  about.version = Text(32);
+  about.build = Text(32);
+  about.developer = Text(64);
+  about.summary = Text(255);
+  about.copyright = Text(128);
+  about.website = Text(255);
+  about.support = Text(255);
+  about.issues = Text(255);
+  about.license = Text(64);
+  about.credits = Text(512);
+  return about;
+}
+
+worker::AboutValues SampleWorkerAbout() {
+  return SampleAboutOf<worker::AboutValues>();
+}
+
 struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 6;
+  static constexpr int kVersion = 7;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -402,7 +426,7 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{6, 6}));
+    all.push_back(Make(0, worker::Hello{7, 7}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
     all.push_back(Make(
         0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
@@ -448,13 +472,25 @@ struct Worker {
                      worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::Dismiss{}));
-    all.push_back(Make(1, worker::Hello{6, 6}));
+    // Version 7 (toolkit-parts R14).
+    all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, "/bundles/x", false,
+                                        false, SampleWorkerAbout()}));
+    all.push_back(Make(0, worker::About{}));
+    all.push_back(Make(1, worker::Hello{7, 7}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
     all.push_back(
         Make(1, worker::Window{3, "", 1, 1, 64, 64, false,
                                worker::WindowKind::kMenu, 8192, 8192}));
+    all.push_back(
+        Make(1, worker::Window{4, "Inspector", 240, 200, 64, 64, true,
+                               worker::WindowKind::kPanel, 0, 0, 3, 2}));
+    all.push_back(Make(1, worker::Window{5, "", 160, 56, 64, 64, false,
+                                         worker::WindowKind::kPopUp, 8192, 8192,
+                                         1, 2147483647}));
+    all.push_back(Make(1, worker::Cursor{2, worker::CursorShape::kPointer}));
+    all.push_back(Make(1, worker::OpenAbout{15}));
     all.push_back(Make(1, worker::WindowGone{2}));
     all.push_back(Make(
         1,
@@ -746,11 +782,18 @@ app::Container SampleContainer() {
   return container;
 }
 
+app::AboutValues SampleAbout() { return SampleAboutOf<app::AboutValues>(); }
+
+std::vector<app::MenuItem> SampleMenuItems() {
+  return {app::MenuItem{2147483647, "Open", true, "Super+O"},
+          app::MenuItem{0, "", false, ""}};
+}
+
 struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 7;
+  static constexpr int kVersion = 8;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -764,7 +807,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{7, 7}));
+    all.push_back(Make(0, app::Hello{8, 8}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -790,7 +833,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{7, 7}));
+    all.push_back(Make(1, app::Hello{8, 8}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
@@ -912,6 +955,47 @@ struct App {
                              app::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(1, app::FocusedMenusEnd{}));
     all.push_back(Make(1, app::Dismiss{}));
+    // Version 8 (toolkit-parts R14).
+    all.push_back(Make(1, app::Key{2, 0x1000061, "a", true, false, 15}));
+    all.push_back(
+        Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2, 9}));
+    all.push_back(
+        Make(0, app::CreateWindow{5, "Inspector", 240, 200, 64, 64, false,
+                                  app::WindowKind::kPanel, 0, 0, -1, 3, 2}));
+    all.push_back(
+        Make(0, app::CreateWindow{6, "Menu", 0, 0, 64, 64, false,
+                                  app::WindowKind::kMenu, 8192, 8192,
+                                  2147483647, 1, -1, SampleMenuItems()}));
+    all.push_back(
+        Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
+                            app::Direction::kRow, app::Justify::kSpaceBetween,
+                            app::Align::kStretch, "gap", true}));
+    all.push_back(Make(
+        0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text", "hint",
+                         "font.body", "colour", 1024, true, 9, true, false}));
+    all.push_back(
+        Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
+                                 "font.mono", "colour", true, false}));
+    all.push_back(Make(1, app::Environment{256, 1920, 1080, false,
+                                           "/bundles/org.solibre.files", false,
+                                           false, SampleAbout()}));
+    all.push_back(
+        Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192, SampleMenuItems()}));
+    all.push_back(Make(0, app::OpenPopUp{2147483647, 2147483647, 2147483647, 0,
+                                         0, SampleMenuItems()}));
+    all.push_back(Make(1, app::PopUpAnswer{7, 2147483647}));
+    all.push_back(Make(1, app::PopUpAnswer{2147483647, 0}));
+    all.push_back(Make(1, app::About{}));
+    all.push_back(Make(0, app::OpenAbout{15}));
+    all.push_back(Make(0, app::UndoText{2, 8, 0xFFFFFFFFU, true}));
+    all.push_back(Make(0, app::TextBreak{2, 7, 3}));
+    for (const app::UndoChange change :
+         {app::UndoChange::kAdded, app::UndoChange::kMerged,
+          app::UndoChange::kUndone, app::UndoChange::kRedone,
+          app::UndoChange::kStale, app::UndoChange::kCleared}) {
+      all.push_back(Make(1, app::TextStep{2, 8, 4, change}));
+    }
+    all.push_back(Make(1, app::UndoAsked{2, true}));
     return all;
   }
 };

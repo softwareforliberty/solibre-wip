@@ -79,11 +79,11 @@ struct AllTypes {
   bool f = false;
   Mode g = Mode::kOnState;
   std::string h;
-  std::vector<Rect> i;
+  std::vector<Rect> i{};
   kit::UniqueFd j;
   Memfd k;
   Memfd p;
-  Rect l;
+  Rect l{};
   bool m = true;
   Mode n = Mode::kOff;
   std::int32_t o = -1;
@@ -98,11 +98,11 @@ struct AllTypesOut {
   bool f = false;
   Mode g = Mode::kOnState;
   std::string h;
-  std::vector<Rect> i;
+  std::vector<Rect> i{};
   int j = -1;
   BorrowedMemfd k;
   BorrowedMemfd p;
-  Rect l;
+  Rect l{};
   bool m = true;
   Mode n = Mode::kOff;
   std::int32_t o = -1;

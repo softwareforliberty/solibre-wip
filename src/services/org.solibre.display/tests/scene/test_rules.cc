@@ -1,4 +1,5 @@
 // Covers: toolkit-demo R10, R27, R56
+// Covers: toolkit-parts R14, R26, R50, R70, R72
 // Covers: text-editor R4, R15
 // Covers: spreadsheet R13, R34, R35
 //
@@ -271,11 +272,11 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
 // Covers: desktop R68, system-settings R11, R14, spreadsheet R35: the four
 // roles the desktop adds to toolkit-demo's nine, text-editor's `text-area`,
 // the `switch` and the `grid`.
-void TestTheAccessibilityRolesAreTheSpecsSixteen() {
+void TestTheAccessibilityRolesAreTheSpecsSeventeen() {
   for (const char *role :
        {"window", "group", "button", "text-field", "label", "list", "list-item",
         "image", "progress", "menu-bar", "menu", "menu-item", "toolbar",
-        "text-area", "switch", "grid"}) {
+        "text-area", "switch", "grid", "link"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
   for (const char *role : {"", "Window", "text", "checkbox", "button ",
@@ -293,6 +294,76 @@ void TestARoleIsAnAccessibilityRoleOrEmpty() {
   const auto bad = scene::CheckRole("checkbox");
   Expect(!bad.has_value() && bad.error() == Rule::kUnknownRole);
   Expect(!scene::CheckRole("Window").has_value());
+}
+
+// Covers: toolkit-parts R11, R14: a panel window is sized as a normal one.
+void TestAPanelWindowIsAtLeastItsMinimumAsANormalOneIs() {
+  using scene::WindowKind;
+  Expect(Passes(scene::CheckWindowSize(WindowKind::kPanel, 240, 200, 64)));
+  Expect(Fails(scene::CheckWindowSize(WindowKind::kPanel, 63, 200, 64),
+               Rule::kWindowTooSmall));
+}
+
+// Covers: toolkit-parts R14: the desktop's connection asks for no panel
+// window, no pop-up menu and no owner.
+void TestTheDesktopAsksForNoPanelPopUpOrOwner() {
+  Expect(Passes(scene::CheckPanelFrom(false)));
+  Expect(Fails(scene::CheckPanelFrom(true), Rule::kPanelFromDesktop));
+  Expect(Passes(scene::CheckPopUpFrom(false)));
+  Expect(Fails(scene::CheckPopUpFrom(true), Rule::kPopUpFromDesktop));
+  Expect(Passes(scene::CheckOwner(false, true)));
+  Expect(Fails(scene::CheckOwner(true, true), Rule::kOwnerFromDesktop));
+}
+
+// Covers: toolkit-parts R14, R26: an owner is the sender's own shown normal
+// window, an anchor a node of the owner's window.
+void TestAnOwnerIsAShownNormalWindowAndAnAnchorANode() {
+  Expect(Fails(scene::CheckOwner(false, false), Rule::kOwnerNotAWindow));
+  Expect(Passes(scene::CheckAnchor(true)));
+  Expect(Fails(scene::CheckAnchor(false), Rule::kAnchorNotANode));
+}
+
+// Covers: toolkit-parts R14, R26: the worker alone builds a pop-up's tree and
+// a desktop menu's, so a node message naming one is a rule broken.
+void TestANodeMessageNamesNoPopUpOrDesktopMenuWindow() {
+  Expect(Passes(scene::CheckNodeMessageWindow(false)));
+  Expect(Fails(scene::CheckNodeMessageWindow(true), Rule::kPopUpTreeMessage));
+}
+
+// Covers: toolkit-parts R14: only a `menu` window carries items.
+void TestOnlyAMenuWindowCarriesItems() {
+  using scene::WindowKind;
+  Expect(Passes(scene::CheckWindowHasItems(WindowKind::kMenu, true)));
+  Expect(Fails(scene::CheckWindowHasItems(WindowKind::kMenu, false),
+               Rule::kMenuHasNoItems));
+  for (const WindowKind kind : {WindowKind::kNormal, WindowKind::kPanel,
+                                WindowKind::kBar, WindowKind::kDock}) {
+    Expect(Passes(scene::CheckWindowHasItems(kind, false)));
+    Expect(
+        Fails(scene::CheckWindowHasItems(kind, true), Rule::kItemsOnlyForMenu));
+  }
+}
+
+// Covers: toolkit-parts R70: a tab's title is 1 to 32 bytes of display text.
+void TestATabTitleIs1To32BytesOfDisplayText() {
+  Expect(Passes(scene::CheckTabTitle("Basics")));
+  Expect(Passes(scene::CheckTabTitle("x")));
+  Expect(Passes(scene::CheckTabTitle(std::string(32, 'a'))));
+  Expect(Fails(scene::CheckTabTitle(""), Rule::kTabTitleInvalid));
+  Expect(Fails(scene::CheckTabTitle(std::string(33, 'a')),
+               Rule::kTabTitleInvalid));
+  Expect(Fails(scene::CheckTabTitle("a\nb"), Rule::kTabTitleInvalid));
+  Expect(Fails(scene::CheckTabTitle("\xC3"), Rule::kTabTitleInvalid));
+}
+
+// Covers: toolkit-parts R70, R50, R24, Limits
+void TestTheNewLimitsAreTheSpecs() {
+  Expect(scene::kMaxWatches == 64);
+  Expect(scene::kMaxTabs == 16);
+  Expect(scene::kMaxTabTitleBytes == 32);
+  Expect(scene::kMaxUndoNameBytes == 59);
+  Expect(scene::kMaxUndoLimit == 1000);
+  Expect(scene::kMaxKeptTextSteps == 4096);
 }
 
 void TestEveryRuleHasAProblemText() {
@@ -331,8 +402,15 @@ int main() {
   TestAWindowHoldsFourTextAreas();
   TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsSixteen();
+  TestTheAccessibilityRolesAreTheSpecsSeventeen();
   TestARoleIsAnAccessibilityRoleOrEmpty();
+  TestAPanelWindowIsAtLeastItsMinimumAsANormalOneIs();
+  TestTheDesktopAsksForNoPanelPopUpOrOwner();
+  TestAnOwnerIsAShownNormalWindowAndAnAnchorANode();
+  TestANodeMessageNamesNoPopUpOrDesktopMenuWindow();
+  TestOnlyAMenuWindowCarriesItems();
+  TestATabTitleIs1To32BytesOfDisplayText();
+  TestTheNewLimitsAreTheSpecs();
   TestEveryRuleHasAProblemText();
   return check_status();
 }

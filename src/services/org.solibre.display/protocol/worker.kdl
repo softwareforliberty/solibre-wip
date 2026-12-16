@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=6 max-size=8192 {
+interface "worker" version=7 max-size=8192 {
   side "core"
   side "worker"
 
@@ -17,6 +17,7 @@ interface "worker" version=6 max-size=8192 {
   enum "cursor-shape" {
     value "arrow" 0
     value "text" 1
+    value "pointer" 2
   }
   enum "scroll-source" {
     value "wheel" 0
@@ -34,6 +35,8 @@ interface "worker" version=6 max-size=8192 {
     value "bar" 1
     value "dock" 2
     value "menu" 3
+    value "panel" 4
+    value "pop-up" 5
   }
   enum "run-state" {
     value "stopped" 0
@@ -46,6 +49,23 @@ interface "worker" version=6 max-size=8192 {
     field "title" "string" max=64
     field "enabled" "bool"
     field "shortcut" "string" max=16
+  }
+  // An app's About values (toolkit-parts R31), each a string of its rule's
+  // most and empty when absent.
+  struct "about-values" {
+    field "name" "string" max=64
+    field "id" "string" max=128
+    field "icon" "string" max=255
+    field "version" "string" max=32
+    field "build" "string" max=32
+    field "developer" "string" max=64
+    field "summary" "string" max=255
+    field "copyright" "string" max=128
+    field "website" "string" max=255
+    field "support" "string" max=255
+    field "issues" "string" max=255
+    field "license" "string" max=64
+    field "credits" "string" max=512
   }
   struct "rect" {
     field "x" "i32" min=0 max=8192
@@ -60,6 +80,7 @@ interface "worker" version=6 max-size=8192 {
     field "bundle" "string" max=255
     field "opening" "bool"
     field "theme" "bool"
+    field "about" "struct" of="about-values"
   }
   message "theme" id=2 from="core" {
     field "text" "memfd" max=65536
@@ -123,6 +144,10 @@ interface "worker" version=6 max-size=8192 {
     field "kind" "enum" of="window-kind"
     field "x" "i32" min=0 max=8192
     field "y" "i32" min=0 max=8192
+    // The title-bar buttons: 1 close, 2 minimize, 4 zoom.
+    field "buttons" "u8" default=1
+    // The window this one is kept above, or 0 for none.
+    field "owner" "u32" max=2147483647
   }
   message "window-gone" id=13 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -239,5 +264,10 @@ interface "worker" version=6 max-size=8192 {
   }
   message "set-variant" id=45 from="worker" {
     field "variant" "enum" of="theme-variant"
+  }
+  message "about" id=46 from="core" {
+  }
+  message "open-about" id=47 from="worker" {
+    field "app" "u32" max=15
   }
 }

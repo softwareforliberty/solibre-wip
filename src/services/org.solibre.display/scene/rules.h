@@ -61,6 +61,15 @@ enum class Rule : std::uint8_t {
   kShortcutRepeated,
   kWindowTooSmall,
   kTooManyGrids,
+  kPanelFromDesktop,
+  kPopUpFromDesktop,
+  kOwnerFromDesktop,
+  kOwnerNotAWindow,
+  kAnchorNotANode,
+  kPopUpTreeMessage,
+  kMenuHasNoItems,
+  kItemsOnlyForMenu,
+  kTabTitleInvalid,
   kCount,  ///< Not a rule: how many there are.
 };
 
@@ -78,19 +87,37 @@ using Check = std::expected<void, Rule>;
 [[nodiscard]] Check CheckDevicePixelsAcross(std::int64_t pixels);
 /// The app's windows are `pixels` device pixels in all.
 [[nodiscard]] Check CheckTotalDevicePixels(std::int64_t pixels);
-/// The kinds of window an app may ask for: `normal`, and the desktop's three.
+/// The kinds of window an app may ask for: `normal`, a `panel` window, and the
+/// desktop's three.
 enum class WindowKind : std::uint8_t {
   kNormal,
   kBar,
   kDock,
   kMenu,
+  kPanel,
 };
 
 /// A window's `width` and `height`, in units, are each at least the kind's
-/// floor: `minimum` for a normal window, 1 for the desktop's. A fitted menu,
-/// which gives 0, is not checked by this.
+/// floor: `minimum` for a normal or panel window, 1 for the desktop's. A fitted
+/// menu, which gives 0, is not checked by this.
 [[nodiscard]] Check CheckWindowSize(WindowKind kind, int width, int height,
                                     int minimum);
+/// A `panel` window is not the desktop connection's to ask for (R14).
+[[nodiscard]] Check CheckPanelFrom(bool from_desktop);
+/// An `open-pop-up` is not the desktop connection's to send (R14).
+[[nodiscard]] Check CheckPopUpFrom(bool from_desktop);
+/// An `owner` (R12, R14): not the desktop connection's, and the sender's own
+/// shown normal window, which the caller finds.
+[[nodiscard]] Check CheckOwner(bool from_desktop, bool is_shown_normal_window);
+/// An `anchor` (R26): a node of the owner's window, which the caller finds.
+[[nodiscard]] Check CheckAnchor(bool is_node_of_owner_window);
+/// A node message of an app names neither its pop-up window nor a desktop
+/// `menu` window: the worker alone builds their trees (ADR 0027).
+[[nodiscard]] Check CheckNodeMessageWindow(bool is_pop_up_or_desktop_menu);
+/// A window's `items` are for a `menu` alone, and it has some (R27).
+[[nodiscard]] Check CheckWindowHasItems(WindowKind kind, bool has_items);
+/// A tab's title is 1 to 32 bytes of display text (R70).
+[[nodiscard]] Check CheckTabTitle(std::string_view title);
 /// `create-window`'s minimum, 64 to the window's size.
 [[nodiscard]] Check CheckWindowMinimum(int min_width, int min_height, int width,
                                        int height);
