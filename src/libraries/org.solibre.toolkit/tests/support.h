@@ -187,6 +187,8 @@ class FakeIconFiles final : public detail::IconFiles {
     return found->second;
   }
 
+  [[nodiscard]] std::string GenericFolder() override { return generic; }
+
   /// Both rasters of the icon `name` of `folder`, for `size` units.
   void AddIcon(const std::string &folder, const std::string &name, int size,
                std::uint32_t argb = kIconColour) {
@@ -195,6 +197,8 @@ class FakeIconFiles final : public detail::IconFiles {
         PamBytes(size * 2, size * 2, argb);
   }
 
+  /// The folder of the toolkit's own bundle.
+  std::string generic = "/toolkit";
   std::map<std::string, std::vector<std::uint8_t>> files;
   std::vector<std::string> reads;
 };

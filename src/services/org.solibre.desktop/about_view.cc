@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 
+#include <solibre/toolkit/app_icon.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/desktop.h>
@@ -25,11 +26,9 @@ constexpr int kAboutHeight = 220;
 }  // namespace
 
 AboutView::AboutView(toolkit::Application &application,
-                     toolkit::Desktop &desktop, std::string own_bundle,
-                     std::function<void()> closed)
+                     toolkit::Desktop &desktop, std::function<void()> closed)
     : application_(&application),
       desktop_(&desktop),
-      own_bundle_(std::move(own_bundle)),
       closed_(std::move(closed)) {}
 
 bool AboutView::Show(const AboutContent &content) {
@@ -55,8 +54,8 @@ bool AboutView::Show(const AboutContent &content) {
   Ignore(root->get().SetJustify(toolkit::Justify::kCentre));
   Ignore(root->get().SetAlign(toolkit::Align::kCentre));
   if (content.app) {
-    Ignore(root->get().Add(
-        MakeIcon(*application_, content.bundle, content.icon, own_bundle_)));
+    Ignore(root->get().Add(std::make_unique<toolkit::AppIcon>(
+        *application_, content.bundle, content.icon, kIconSide)));
   }
   Ignore(
       root->get().Add(MakeLabel(content.heading, "font.title", "text.title")));

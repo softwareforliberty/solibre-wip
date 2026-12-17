@@ -218,6 +218,10 @@ class IconFiles {
   /// it.
   [[nodiscard]] virtual std::optional<std::vector<std::uint8_t>> Read(
       const std::string &path) = 0;
+
+  /// The folder of the toolkit's own bundle, whose `icons/` folder holds the
+  /// generic app icon (toolkit-parts R29).
+  [[nodiscard]] virtual std::string GenericFolder() = 0;
 };
 
 /// The six ports, and the wait that joins them.

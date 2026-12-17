@@ -946,6 +946,12 @@ services/org.solibre.desktop/icons/app-1x.pam    file 0644
 services/org.solibre.desktop/icons/app-2x.pam    file 0644
 ```
 
+Now: toolkit-parts R29: the desktop's `icons/` and its two files are not in
+the edition; the toolkit's bundle, `libraries/org.solibre.toolkit/0/`, holds
+`icons/` (dir 0755) with `app-1x.pam` and `app-2x.pam` (file 0644), the
+generic app icon, in their place. The desktop's tiles and About window fall
+back on it.
+
 Now: text-editor R31: the edition also holds `applications/text-editor.app/`
 (dir 0755) with `text-editor` (file 0755), `manifest.kdl` (file 0644) and
 `icons/` (dir 0755) holding `text-editor-1x.pam` and `text-editor-2x.pam`
@@ -1300,3 +1306,4 @@ None.
 | 2026-12-16 | R5, Manifest | `Now: toolkit-parts R31` rows: the About values `version`, `build`, `developer`, `summary`, `copyright`, `license`, `credits`, `website`, `support` and `issues`, and the desktop's `open-about` reaches a running app as `about` (R32) | toolkit-parts R31, R32 (build batch 2). |
 | 2026-12-16 | Menus | `Now: toolkit-parts R24, R27` line: a `menu` window is built by the worker from its items, at most 480 units wide with an ellipsis, and reports picks and Escape | toolkit-parts R24, R27 (build batch 3). |
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts R4` note: `Button::OnClicked`'s handler is given a `Click` holding the count and the held `Modifiers` | toolkit-parts R4 (build batch 5) |
+| 2026-12-17 | Edition layout | `Now: toolkit-parts R29` line: the generic app icon's two rasters move from the desktop's `icons/` to the toolkit's bundle | toolkit-parts R29 (build batch 6, entry 6.7) |

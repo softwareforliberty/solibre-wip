@@ -1111,6 +1111,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_desktop := $(TOOLKIT_SRC_DIR)/api/desktop.cc
     TEST_SUBJECT_toolkit-api/test_menus := $(TOOLKIT_SRC_DIR)/api/menu.cc
     TEST_SUBJECT_toolkit-api/test_images := $(TOOLKIT_SRC_DIR)/api/image.cc
+    TEST_SUBJECT_toolkit-api/test_app_icon := \
+        $(TOOLKIT_SRC_DIR)/api/app_icon.cc
     TEST_SUBJECT_toolkit-api/test_document_files := \
         $(TOOLKIT_SRC_DIR)/api/document_files.cc
     TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
@@ -4202,9 +4204,6 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/toolkit.new
 	$(call INSTALL_TO,$(DIGESTS)/toolkit) && touch $@
 
-    .PHONY: _toolkit
-    _toolkit: $(DIGESTS)/toolkit $(TOOLKIT_FILE) $(BUNDLES)/$(TOOLKIT_BUNDLE)/manifest.kdl
-
     # ── Icons (desktop R43, R44, R45, R61) ────────────────────────────────────
     # An icon is an SVG file in its bundle's icons/ folder. The build
     # rasterises it on the host, at 1x and 2x, with rsvg-convert to a PNG and
@@ -4239,10 +4238,15 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     endef
 
     DEMO_ICONS    := demo:48
-    DESKTOP_ICONS := app:48
+    TOOLKIT_ICONS := app:48
     FILES_ICONS   := files:48 folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16
     $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
-    $(foreach i,$(DESKTOP_ICONS),$(eval $(call ICON_RASTERS,$(DESKTOP_BUNDLE),$(i))))
+    $(foreach i,$(TOOLKIT_ICONS),$(eval $(call ICON_RASTERS,$(TOOLKIT_BUNDLE),$(i))))
+    # The toolkit's bundle holds the generic app icon (toolkit-parts R29).
+    TOOLKIT_FILES += $(call icon_files,$(TOOLKIT_ICONS))
+    $(TOOLKIT_BUNDLE)_FILES := $(TOOLKIT_FILES)
+    .PHONY: _toolkit
+    _toolkit: $(DIGESTS)/toolkit $(TOOLKIT_FILE) $(BUNDLES)/$(TOOLKIT_BUNDLE)/manifest.kdl $(foreach i,$(TOOLKIT_ICONS),$(foreach x,1 2,$(BUNDLES)/$(TOOLKIT_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
     $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
     TEXT_EDITOR_ICONS := text-editor:48
     $(foreach i,$(TEXT_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(TEXT_EDITOR_BUNDLE),$(i))))
@@ -4308,11 +4312,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # A service of the built-in service bundles, built as the demo is and linked
     # to the toolkit by its bundle folder, so it relinks only when the toolkit's
     # digest changes. Its manifest is a comment, as display-core R50 says of a
-    # service, and its icons are rasterised from its SVGs.
+    # service. Its icons are the apps', and the generic one the toolkit's.
     DESKTOP_WORK        := $(OBJ)/desktop
     DESKTOP_COMMAND     := desktop
     DESKTOP_FILE        := $(BUNDLES)/$(DESKTOP_BUNDLE)/$(DESKTOP_COMMAND)
-    DESKTOP_FILES       := $(DESKTOP_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DESKTOP_ICONS))
+    DESKTOP_FILES       := $(DESKTOP_COMMAND):0755 manifest.kdl:0644
     DESKTOP_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     DESKTOP_SOURCES     := $(wildcard $(DESKTOP_SRC_DIR)/*.cc $(DESKTOP_SRC_DIR)/core/*.cc $(DESKTOP_SRC_DIR)/sys/*.cc)
     DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.key,$(DESKTOP_SOURCES))
@@ -4353,7 +4357,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 	$(call INSTALL_TO,$(DESKTOP_FILE)) && touch $@
 
     .PHONY: _desktop
-    _desktop: $(DESKTOP_FILE) $(BUNDLES)/$(DESKTOP_BUNDLE)/manifest.kdl $(BUNDLES)/$(DESKTOP_BUNDLE)/icons/app-1x.pam $(BUNDLES)/$(DESKTOP_BUNDLE)/icons/app-2x.pam
+    _desktop: $(DESKTOP_FILE) $(BUNDLES)/$(DESKTOP_BUNDLE)/manifest.kdl
 
     # ── Files (desktop R52, R60, R61) ─────────────────────────────────────────
     # An app of the built-in application bundle, built as the demo is, linked to

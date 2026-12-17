@@ -96,6 +96,15 @@ void TestAStaleInterruptedErrnoIsNotAnInterruptedRead(
   Expect(bytes.has_value() && bytes->size() == 1000);
 }
 
+// Covers: toolkit-parts R29: the generic app icon is in the toolkit's bundle
+// folder of the running system, the library's folder of its ABI major.
+void TestTheGenericFolderIsTheToolkitsBundleFolder() {
+  FileIcons files;
+
+  Expect(files.GenericFolder() ==
+         "/system/current/libraries/org.solibre.toolkit/0");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -106,5 +115,6 @@ int main(int argc, char **argv) {
   TestAFileOverFortyKibIsRefused(scratch);
   TestAStaleInterruptedErrnoIsNotAnInterruptedRead(scratch);
   TestAnythingButARegularFileIsRefusedWithoutWaiting(scratch);
+  TestTheGenericFolderIsTheToolkitsBundleFolder();
   return check_status();
 }

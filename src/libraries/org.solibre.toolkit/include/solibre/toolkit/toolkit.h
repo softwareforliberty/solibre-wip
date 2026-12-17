@@ -2,6 +2,7 @@
 #ifndef SOLIBRE_TOOLKIT_TOOLKIT_H_
 #define SOLIBRE_TOOLKIT_TOOLKIT_H_
 
+#include <solibre/toolkit/app_icon.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/box.h>

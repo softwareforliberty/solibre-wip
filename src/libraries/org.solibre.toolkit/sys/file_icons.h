@@ -20,6 +20,9 @@ class FileIcons final : public IconFiles {
   /// regular file of at most 40 KiB.
   [[nodiscard]] std::optional<std::vector<std::uint8_t>> Read(
       const std::string &path) override;
+
+  /// The toolkit's bundle folder in the running system.
+  [[nodiscard]] std::string GenericFolder() override;
 };
 
 }  // namespace solibre::toolkit::detail

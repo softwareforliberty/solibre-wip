@@ -22,8 +22,7 @@ namespace solibre::desktop {
 class DesktopViews {
  public:
   /// The desktop's views over a connected `application` and its `desktop`,
-  /// both of which outlive them, for a system that `info` describes. The
-  /// icons they fall back on are those of the application's bundle folder.
+  /// both of which outlive them, for a system that `info` describes.
   DesktopViews(toolkit::Application &application, toolkit::Desktop &desktop,
                SystemInfo info);
 

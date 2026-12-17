@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include <solibre/toolkit/app_icon.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/desktop.h>
@@ -45,11 +46,9 @@ const char *FillOf(Background background) {
 }  // namespace
 
 DockView::DockView(toolkit::Application &application, toolkit::Desktop &desktop,
-                   std::string own_bundle,
                    std::function<void(std::size_t)> pressed)
     : application_(&application),
       desktop_(&desktop),
-      own_bundle_(std::move(own_bundle)),
       pressed_(std::move(pressed)) {}
 
 bool DockView::Make(const DockModel &model) {
@@ -80,8 +79,8 @@ bool DockView::Make(const DockModel &model) {
     Ignore(button->SetPadding(Units(kTilePadding), Units(kTilePadding),
                               Units(kTilePadding), Units(kTilePadding)));
     Ignore(button->SetLabel(tile.name));
-    Ignore(button->SetContent(
-        MakeIcon(*application_, tile.bundle, tile.icon, own_bundle_)));
+    Ignore(button->SetContent(std::make_unique<toolkit::AppIcon>(
+        *application_, tile.bundle, tile.icon, kIconSide)));
     button->OnClicked([this, each] { pressed_(each); });
     if (const auto added = root->get().Add(std::move(button))) {
       tiles_.push_back(&added->get());

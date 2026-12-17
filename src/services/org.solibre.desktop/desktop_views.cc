@@ -83,10 +83,9 @@ DesktopViews::DesktopViews(toolkit::Application &application,
                                          }
                                        },
                                        [this] { Apply(state_.Escape()); }}),
-      dock_(application, desktop, application.BundleFolder().value_or(""),
+      dock_(application, desktop,
             [this](std::size_t tile) { Apply(state_.PressTile(tile)); }),
-      about_(application, desktop, application.BundleFolder().value_or(""),
-             [this] { state_.OnAboutClosed(); }) {}
+      about_(application, desktop, [this] { state_.OnAboutClosed(); }) {}
 
 bool DesktopViews::Start() {
   const toolkit::Size screen = application_->ScreenSize();

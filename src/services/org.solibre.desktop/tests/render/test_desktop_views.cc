@@ -81,8 +81,8 @@ constexpr double kScaleTwo = 2;
 constexpr int kScreenWidth = 1280;
 constexpr int kScreenHeight = 720;
 constexpr std::uint32_t kEscape = 0xff1b;
-// The desktop's own bundle folder, whose `app` icon any tile falls back on,
-// and the folders of the two found apps, in dock order: Files, then Demo.
+// The desktop's own bundle folder and the folders of the found apps, in dock
+// order: Files, then Demo.
 const std::string kOwnBundle = "/system/current/services/org.solibre.desktop";
 const std::string kFilesBundle = "/system/current/applications/files.app";
 const std::string kDemoBundle = "/system/current/applications/demo.app";
@@ -172,7 +172,7 @@ struct Rig {
         views(joined.application, desktop,
               SystemInfo{"desktop", "6.12.1", "x86_64"}) {
     auto &icons = joined.loop->IconFiles();
-    icons.AddIcon(kOwnBundle, "app", 48, 0xFF808080);
+    icons.AddIcon(icons.generic, "app", 48, 0xFF808080);
     icons.AddIcon(kFilesBundle, "files", 48, 0xFF3080E0);
     icons.AddIcon(kDemoBundle, "demo", 48, 0xFFE08030);
     icons.AddIcon(kTextEditorBundle, "text-editor", 48, 0xFF50B050);
@@ -819,8 +819,8 @@ void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
 }
 
 // Covers: desktop R37: a tile whose app names no icon, or whose icon's rasters
-// can't be read, shows the desktop's own `app` icon.
-void TestATileWithNoIconOrAnUnreadableOneShowsTheDesktopsOwn() {
+// can't be read, shows the toolkit's generic app icon (toolkit-parts R29).
+void TestATileWithNoIconOrAnUnreadableOneShowsTheGenericIcon() {
   Rig rig;
   auto &icons = rig.Loop().IconFiles();
   icons.files.erase(kDemoBundle + "/icons/demo-1x.pam");
@@ -836,7 +836,8 @@ void TestATileWithNoIconOrAnUnreadableOneShowsTheDesktopsOwn() {
   });
   rig.Loop().Then([&rig] {
     const auto &reads = rig.Loop().IconFiles().reads;
-    const std::string own = kOwnBundle + "/icons/app-1x.pam";
+    const std::string own =
+        rig.Loop().IconFiles().generic + "/icons/app-1x.pam";
     // The icons are kept by path, so the second tile reads nothing more.
     Expect(std::ranges::count(reads, own) >= 1);
     Expect(std::ranges::count(reads, kDemoBundle + "/icons/demo-1x.pam") == 1);
@@ -851,7 +852,7 @@ void TestATileWithNoIconOrAnUnreadableOneShowsTheDesktopsOwn() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestATileWithNoIconOrAnUnreadableOneShowsTheDesktopsOwn();
+  TestATileWithNoIconOrAnUnreadableOneShowsTheGenericIcon();
   TestTheBarIsMadeAtOnceAndTheDockOnceEveryAppIsKnown();
   TestTheTitlesAreTheSystemsThenTheFocusedAppsAndItsMenus();
   TestAPressOnATitleOpensItsMenuBelowItAndAnotherPressClosesIt();

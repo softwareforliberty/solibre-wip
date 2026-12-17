@@ -42,6 +42,9 @@ constexpr std::string_view kBreadcrumbGap = "4";
 constexpr std::int32_t kSwitchWidth = 40;
 constexpr std::int32_t kSwitchHeight = 24;
 constexpr std::int32_t kLinkLineHeight = 1;
+// An icon tile's corner radius and padding, in units, as the dock's tiles'.
+constexpr std::string_view kTileRadius = "12";
+constexpr std::string_view kTilePadding = "4";
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -267,6 +270,20 @@ Properties BreadcrumbLook() {
 Properties BreadcrumbTextLook(std::string_view text) {
   Properties properties = LabelLook(text);
   properties.colour = "text.secondary";
+  return properties;
+}
+
+Properties IconTileLook(std::string_view name, int side) {
+  Properties properties = WithRole("button");
+  properties.item.label = LabelFor(name);
+  properties.item.width = side;
+  properties.item.height = side;
+  properties.container.fill = "dock.tile";
+  properties.container.radius = std::string(kTileRadius);
+  PadAll(properties, kTilePadding, kTilePadding);
+  properties.direction = app::Direction::kRow;
+  properties.justify = app::Justify::kCentre;
+  properties.align_items = app::Align::kCentre;
   return properties;
 }
 

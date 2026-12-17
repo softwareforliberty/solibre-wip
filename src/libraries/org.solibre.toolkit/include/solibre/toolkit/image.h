@@ -18,6 +18,7 @@
 namespace solibre::toolkit {
 
 class Application;
+class AppIcon;
 
 namespace detail {
 class ImageSet;
@@ -67,16 +68,30 @@ class SOLIBRE_TOOLKIT_EXPORT Image final : public Widget {
 
  private:
   friend class Application;
+  friend class AppIcon;
 
+  /// Shows the icon `icon` of `bundle` as `SetIcon` does, 48 units across in
+  /// its files, `shown` units across on screen, or the toolkit's generic app
+  /// icon in its place when `icon` is empty or cannot be read.
+  [[nodiscard]] std::expected<void, Error> SetAppIcon(const std::string &bundle,
+                                                      const std::string &icon,
+                                                      int shown);
+  /// Draws the icon shown `shown` units across, when it shows one.
+  [[nodiscard]] std::expected<void, Error> SetIconSide(int shown);
+  /// Loads and shows `name` of `folder`, `size` units across in its files and
+  /// `shown` on screen.
+  [[nodiscard]] std::expected<void, Error> ShowIcon(const std::string &folder,
+                                                    const std::string &name,
+                                                    int size, int shown);
   /// Seals and shows the pixels, whatever the image showed before.
   [[nodiscard]] std::expected<void, Error> Put(
       std::span<const std::uint32_t> pixels, int width, int height,
       Alpha alpha);
   /// Shows the raster `scale` needs of the icon, if it is not the one shown.
   void Rescale(double scale);
-  /// Shows `icon` at `scale`.
+  /// Shows `icon` at `scale`, `shown` units across.
   [[nodiscard]] std::expected<void, Error> Show(const detail::Icon &icon,
-                                                double scale);
+                                                double scale, int shown);
 
   Application *application_;
   /// The application's images that show an icon, which this one is in while
@@ -85,6 +100,8 @@ class SOLIBRE_TOOLKIT_EXPORT Image final : public Widget {
   /// The icon shown, and which of its rasters; none for pixels the app made.
   std::shared_ptr<const detail::Icon> icon_;
   std::size_t shown_ = 0;
+  /// The side the icon is drawn, in units.
+  int icon_side_ = 0;
 };
 
 }  // namespace solibre::toolkit

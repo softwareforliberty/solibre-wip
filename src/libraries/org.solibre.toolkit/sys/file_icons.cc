@@ -4,13 +4,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <array>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include <solibre/paths.h>
 
 #include "core/icons.h"
 #include "kit/unique_fd.h"
@@ -18,6 +22,28 @@
 namespace solibre::toolkit::detail {
 
 namespace {
+
+// The toolkit's bundle and the major version of its ABI, which the library's
+// folder in the running system is named by (the Makefile's TOOLKIT_BUNDLE and
+// TOOLKIT_ABI_MAJOR).
+constexpr std::string_view kToolkitBundle = "org.solibre.toolkit";
+constexpr std::string_view kToolkitAbiMajor = "0";
+
+// `format` with each `%s` filled by the next of `names`, as the generated
+// paths' formats are.
+std::string Format(std::string_view format,
+                   std::span<const std::string_view> names) {
+  std::string text;
+  std::size_t next = 0;
+  for (std::size_t at = format.find("%s"); at != std::string_view::npos;
+       at = format.find("%s")) {
+    text += format.substr(0, at);
+    text += next < names.size() ? names[next++] : std::string_view();
+    format.remove_prefix(at + 2);
+  }
+  text += format;
+  return text;
+}
 
 // The file's bytes, or nothing when it is over the limit or can't be read.
 std::optional<std::vector<std::uint8_t>> ReadAll(int file) {
@@ -64,6 +90,13 @@ std::optional<std::vector<std::uint8_t>> FileIcons::Read(
     return std::nullopt;
   }
   return ReadAll(file.Get());
+}
+
+std::string FileIcons::GenericFolder() {
+  // The folder of the toolkit's bundle at its ABI major, which the Makefile's
+  // TOOLKIT_ABI_MAJOR and its soname hold too.
+  return Format(SOLIBRE_PATH_SYSTEM_CURRENT_LIBRARIES_BUNDLE_ABI_MAJOR_FMT,
+                std::array{kToolkitBundle, kToolkitAbiMajor});
 }
 
 }  // namespace solibre::toolkit::detail

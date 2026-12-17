@@ -17,10 +17,10 @@ namespace solibre::desktop {
 class AboutView {
  public:
   /// An About window made by `application` and raised by `desktop`, which
-  /// outlive it, whose icon falls back on the `app` icon of `own_bundle`;
+  /// outlive it, whose icon falls back on the toolkit's generic app icon;
   /// `closed` runs when the user closes the window with its button.
   AboutView(toolkit::Application &application, toolkit::Desktop &desktop,
-            std::string own_bundle, std::function<void()> closed);
+            std::function<void()> closed);
 
   /// Shows `content`, closing the window shown; false when the window can't
   /// be made.
@@ -33,7 +33,6 @@ class AboutView {
  private:
   toolkit::Application *application_;
   toolkit::Desktop *desktop_;
-  std::string own_bundle_;
   std::function<void()> closed_;
   toolkit::Window *window_ = nullptr;
 };

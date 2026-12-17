@@ -20,10 +20,10 @@ namespace solibre::desktop {
 class DockView {
  public:
   /// A dock made by `desktop` and `application`, which outlive it, whose
-  /// tiles fall back on the `app` icon of `own_bundle`; `pressed` hears a
+  /// tiles fall back on the toolkit's generic app icon; `pressed` hears a
   /// press on a tile.
   DockView(toolkit::Application &application, toolkit::Desktop &desktop,
-           std::string own_bundle, std::function<void(std::size_t)> pressed);
+           std::function<void(std::size_t)> pressed);
 
   /// Makes the dock's window as `model` says, or only restyles its tiles when
   /// it is made already; false when the window can't be made.
@@ -39,7 +39,6 @@ class DockView {
  private:
   toolkit::Application *application_;
   toolkit::Desktop *desktop_;
-  std::string own_bundle_;
   std::function<void(std::size_t)> pressed_;
   Box made_at_;
   toolkit::Window *window_ = nullptr;

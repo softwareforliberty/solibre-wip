@@ -105,6 +105,11 @@ enum class Axis : std::uint8_t {
 /// A link's underline: a box 1 unit high in `link.text`.
 [[nodiscard]] Properties LinkLineLook();
 
+/// An icon tile (R30): a button `side` units square in the role `button`
+/// labelled `name`, filled `dock.tile`, its corners 12 units round and 4 units
+/// of padding, its content, an icon, centered.
+[[nodiscard]] Properties IconTileLook(std::string_view name, int side);
+
 /// A dialog's window: 420 by 160 units, which can't be resized (spreadsheet
 /// R51).
 inline constexpr int kDialogWidth = 420;

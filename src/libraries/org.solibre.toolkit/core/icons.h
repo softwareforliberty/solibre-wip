@@ -28,6 +28,11 @@ inline constexpr std::size_t kMaxIconBytes = 40 * kKibibyte;
 /// The largest icon, in units: `SetIcon`'s `size` is 1 to this.
 inline constexpr int kLargestIcon = 48;
 
+/// The side of an app's icon in its files, in units (desktop Icon files), and
+/// the name of the toolkit's generic one, which an app's icon falls back on.
+inline constexpr int kAppIconSide = 48;
+inline constexpr const char *kGenericIcon = "app";
+
 /// The most pixels along a side of a raster: the 2x raster of the largest
 /// icon.
 inline constexpr int kMaxIconSide = kLargestIcon * 2;

@@ -311,12 +311,18 @@ widgets](#stock-widgets) says.
   icon `icon` of the bundle folder `bundle`, or, when `icon` is empty or
   either raster can't be read, of the toolkit's generic app icon, which is
   the desktop's `icons/app.svg` moved unchanged into the toolkit's bundle.
-  A size outside 16 to 256 units gives `kOutOfRange`. The dock and the
-  About window use it.
+  A size outside 16 to 256 units gives `kOutOfRange` from `SetSize`, and
+  the constructor, which cannot fail, draws it 48 units across then. An
+  icon's files are 48 units across (desktop Icon files) and are drawn
+  scaled to the size, nearest neighbor, the raster the scale needs; the
+  generic icon's folder is the toolkit's bundle folder
+  (`libraries/org.solibre.toolkit/0`). The dock and the About window use
+  it.
 - **R30:** `IconTile` is a square button holding an app icon, with an app's
-  name as its accessible label and a fill role the app sets for its state;
-  the dock's tiles are icon tiles with an unchanged look, their sizes,
-  colors and states the dock's.
+  name as its accessible label and a fill role the app sets for its state,
+  `dock.tile` until it does; the dock's tiles are icon tiles with an
+  unchanged look, their sizes, colors and states the dock's: the icon's
+  side and 8 units, 12 round, padding 4.
 
 ### Link
 
@@ -1001,3 +1007,4 @@ None.
 | 2026-12-17 | R39, R40 | A prompt with no cancel button answers none for Escape and the close button (R38), and the owner closing answers none for both dialogs, calling the handler; `Close` calls none (unattended decision; the document layer maps none to its Cancel button) | builder (batch 5, entry 5.8) |
 | 2026-12-17 | Theme additions | Tokens `danger-hover` and `danger-press` hold the destructive button's lighter and darker fills, as `accent-hover` does (unattended decision; not chosen: a role syntax with a shade) | builder (batch 5, entry 5.7) |
 | 2026-12-17 | Assumptions | Unattended decisions: a list's page is a third of the rows the worker wants; a panel window's owner is not sent and it closes with its owner in the toolkit; a list's keys take a press that changes nothing | builder (batch 5, entries 5.2, 5.4) |
+| 2026-12-17 | R29, R30 | `AppIcon`'s size is the side it is drawn, the icon's files staying 48 units across and scaled to it (the cache's 48-unit limit is on the files); a size outside 16 to 256 at construction draws 48 across, `SetSize` giving `kOutOfRange`; `IconTile`'s fill is `dock.tile` until set (unattended decisions; not chosen: icon files authored at 256 units, over the 40 KiB file limit, or a failing constructor) | builder (batch 6, entry 6.7) |
