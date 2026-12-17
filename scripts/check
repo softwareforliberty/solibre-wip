@@ -565,8 +565,11 @@ failed=()
 cleanup_init
 # What the run is doing, in the checkout's build/activity/, for watches and
 # agents that can't see its steps in the container; scripts/test-one and
-# scripts/check-file, which source this file, get one too.
-activity::open "scripts/${0##*/}" "$@"
+# scripts/check-file, which source this file, get one too. vibes' rules-bite
+# runs many short --only copies for a gate, which leave it out.
+if [[ -z "${VIBES_GATE_CHECKOUT:-}" || " $* " != *' --only '* ]]; then
+  activity::open "scripts/${0##*/}" "$@"
+fi
 readonly BACKGROUND_DIR="${CLEANUP_DIR}"
 # The three bundle checks read the Makefile once between them: the first saves
 # what the reader read here, in the run's folder, and the others restore it
@@ -833,12 +836,26 @@ gate_test_folder() {
 # content can be newer than the checkout's next edit of the source, and make
 # would then keep it. Each run records its files' content hashes in the
 # checkout's build/gate-copy-sources for the next.
+# The copy's test key files outlive the run, in the gate view, when the run
+# before built every one of them from the content recorded: its tests step
+# passed, which build/gate-copy-keys marks (gate_keys_hold). Then the keys
+# are as the checkout's own, and make builds only what changed since; a run
+# killed or failed in its tests leaves them part built, so the next empties
+# them. The mark is taken away here, as the record changes.
 # Globals:
-#   VIBES_GATE_CHECKOUT (optional)
+#   VIBES_GATE_CHECKOUT (optional), ONLY_CHECK, INSTANCE_KEEP_TESTS (set,
+#   exported)
 take_checkout_times() {
   local checkout="${VIBES_GATE_CHECKOUT:-}" path hash entry
   [[ -n "${checkout}" ]] || return 0
+  # vibes' rules-bite runs --only copies with altered files beside the gate,
+  # which must leave the gate's record and mark alone.
+  [[ -z "${ONLY_CHECK}" ]] || return 0
   local record="${checkout}/build/gate-copy-sources"
+  if [[ -f "${checkout}/build/gate-copy-keys" ]]; then
+    export INSTANCE_KEEP_TESTS=1
+  fi
+  rm -f -- "${checkout}/build/gate-copy-keys" || return 1
   local -A changed=() built=()
   while IFS= read -r -d '' path; do
     changed[${path}]=1
@@ -877,7 +894,20 @@ unit_tests() {
   trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       SOLIBRE_IMAGE_ID="$3"' \
-    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}"
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" || return
+  gate_keys_hold
+}
+
+# Marks, in a gate copy, that the copy's test key files hold: the tests step
+# passed, so every key was built from the content take_checkout_times
+# recorded, and the next copy's run may keep them.
+# Globals:
+#   VIBES_GATE_CHECKOUT (optional), ONLY_CHECK
+gate_keys_hold() {
+  [[ -n "${VIBES_GATE_CHECKOUT:-}" && -z "${ONLY_CHECK}" ]] || return 0
+  : >"${VIBES_GATE_CHECKOUT}/build/gate-copy-keys" \
+    || echo 'could not mark the gate copy'"'"'s test keys' >&2
+  return 0
 }
 
 # Runs the Dockerfile's build checks, through the image builder, which makes no

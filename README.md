@@ -125,7 +125,11 @@ could affect, so a typical commit's run takes minutes:
   nothing that another checkout compiled. A linked worktree's gate tests are
   built in `build/obj/tests/gate`, named the same in each, so even the
   coverage objects, which name their folder, are the same entries. The gate
-  ends by trimming the store to its cap.
+  ends by trimming the store to its cap. vibes' gate copy keeps its test key
+  files from one run to the next when the run before passed its tests step
+  (`build/gate-copy-keys` marks it), so make keys again only the units whose
+  sources changed; after a run killed or failed in its tests, the next one
+  keys every unit again.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
   changed shell files and the shell files that source them, through any
   number of files, reading the files each sources; a full run checks every

@@ -764,14 +764,22 @@ cmd_init() {
 # R14). obj/ is the upper of the mounted checkout overlay, which the kernel
 # warns about and allows. With --keep a view that is mounted stays as it is,
 # for a command that is not a run, which only needs one to look through.
-# Arguments: --keep or nothing, then the view, gate, audit or check-all.
+# With --keep-tests the upper's tests/ folder, the test programs' key files,
+# outlives the emptying, for a gate copy whose last run built every key from
+# the content the copy's times are taken against (scripts/check's
+# take_checkout_times): make then builds only what changed since.
+# Arguments: --keep, --keep-tests or nothing, then the view, gate, audit or
+# check-all.
 cmd_open_view() {
   [ "$(mode)" = checkout ] || die 'no views in the shared instance'
   _ov_keep=''
-  if [ "${1:-}" = --keep ]; then
-    _ov_keep=1
-    shift
-  fi
+  _ov_tests=''
+  case "${1:-}" in
+    --keep) _ov_keep=1 ;;
+    --keep-tests) _ov_tests=1 ;;
+    *) set -- '' "$@" ;;
+  esac
+  shift
   case "${1:-}" in
     gate | audit | check-all) ;;
     *) die "no view ${1:-}" ;;
@@ -780,8 +788,15 @@ cmd_open_view() {
     [ -z "${_ov_keep}" ] || return 0
     umount -l "${RUN_DIR}/$1"
   fi
+  rm -rf "${STATE:?}/$1-tests"
+  if [ -n "${_ov_tests}" ] && [ -d "${WORK}/$1/tests" ]; then
+    mv "${WORK}/$1/tests" "${STATE}/$1-tests"
+  fi
   rm -rf "${WORK:?}/$1" "${STATE}/$1-work"
   mkdir -p "${WORK}/$1" "${STATE}/$1-work" "${RUN_DIR}/$1"
+  if [ -d "${STATE}/$1-tests" ]; then
+    mv "${STATE}/$1-tests" "${WORK}/$1/tests"
+  fi
   mount -t overlay overlay -o \
     "lowerdir=${WORK}/obj:$(seed_lower),upperdir=${WORK}/$1,workdir=${STATE}/$1-work,redirect_dir=on" \
     "${RUN_DIR}/$1" || die "cannot mount the $1 view"

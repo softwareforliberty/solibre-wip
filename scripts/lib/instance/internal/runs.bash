@@ -129,7 +129,10 @@ _instance::empty_folder() {
 # Takes the holds of a run, exclusively, and empties each folder it uses, but
 # for the build tree, which is never emptied or held, and cppcheck/, which is
 # kept (R26). In a gate copy or child worktree the view is mounted afresh,
-# with its folder emptied by it.
+# with its folder emptied by it, but for its test key files when
+# INSTANCE_KEEP_TESTS is set.
+# Globals:
+#   INSTANCE_VIEW, INSTANCE_KEEP_TESTS (optional)
 # Arguments:
 #   audit, for the audit's folders too, or nothing.
 #######################################
@@ -145,7 +148,11 @@ _instance::open_folders() {
       *) _instance::empty_folder "$(_instance::hold_folder "${name}")" || return 1 ;;
     esac
   done < <(_instance::run_holds "$@")
-  [[ -z "${INSTANCE_VIEW}" ]] || _instance::setup open-view "${INSTANCE_VIEW}"
+  # A gate copy keeps its test key files when the run says they hold
+  # (scripts/check's take_checkout_times sets INSTANCE_KEEP_TESTS).
+  [[ -z "${INSTANCE_VIEW}" ]] \
+    || _instance::setup open-view \
+      ${INSTANCE_KEEP_TESTS:+--keep-tests} "${INSTANCE_VIEW}"
 }
 
 #######################################
