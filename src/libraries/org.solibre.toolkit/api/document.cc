@@ -12,7 +12,9 @@
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/file_chooser.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/document_state.h"
@@ -22,20 +24,19 @@
 
 namespace solibre::toolkit {
 
-Document::Document() = default;
+Document::Document(Application &application, MemoryPort &memory)
+    : stack_(std::make_unique<class UndoStack>(application, memory)) {}
 Document::~Document() = default;
 
-void Document::SetEdited(bool edited) {
-  if (link_ && link_->edited) {
-    link_->edited(edited);
-  }
-}
+UndoStack &Document::UndoStack() { return *stack_; }
 
-void Document::UndoChanged() {
-  if (link_ && link_->undo_changed) {
-    link_->undo_changed();
-  }
-}
+bool Document::CanUndo() const { return stack_->CanUndo(); }
+
+bool Document::CanRedo() const { return stack_->CanRedo(); }
+
+std::expected<void, Error> Document::Undo() { return stack_->Undo(); }
+
+std::expected<void, Error> Document::Redo() { return stack_->Redo(); }
 
 void Document::Refused() {
   if (link_ && link_->refused) {
@@ -139,12 +140,12 @@ void DocumentController::Impl::BuildMenus() {
       Menu &menu = edit->get();
       undo_ = AddItem(menu, "Undo", "Super+Z", Guarded([this] {
                         if (Document *document = FocusedDocument()) {
-                          document->Undo();
+                          Ignore(document->Undo());
                         }
                       }));
       redo_ = AddItem(menu, "Redo", "Super+Shift+Z", Guarded([this] {
                         if (Document *document = FocusedDocument()) {
-                          document->Redo();
+                          Ignore(document->Redo());
                         }
                       }));
     }
@@ -201,12 +202,12 @@ void DocumentController::Impl::Gone(detail::DocId doc) {
 // ending.
 void DocumentController::Impl::Bind(detail::DocId doc, Entry &entry) {
   auto link = std::make_shared<detail::DocumentLink>();
-  link->edited = [this, doc, life = std::weak_ptr<int>(life_)](bool edited) {
-    if (!life.expired()) {
-      Apply(state_.Edited(doc, edited));
-    }
-  };
-  link->undo_changed = Guarded([this] { UpdateMenus(); });
+  // Edited follows the clean mark, and the Edit items the stack (R53).
+  UndoStack &stack = entry.document->UndoStack();
+  stack.OnChanged(Guarded([this, doc, &stack] {
+    Apply(state_.Edited(doc, !stack.IsClean()));
+    UpdateMenus();
+  }));
   // The document may be inside its own call: what it asks is done after.
   link->refused = Guarded([this, doc] {
     application_->Post(

@@ -162,6 +162,20 @@ void TestAWindowGivenAnotherStackActsOnThatStack() {
   Expect(counter.undone == 1);
 }
 
+// Covers: toolkit-parts R53: a document's stack goes before its window, which
+// then has none, and makes its own on its next use.
+void TestAWindowOutlivesTheSharedStackItUsed() {
+  Harness harness;
+  auto &window = harness.MakeWindow();
+  {
+    UndoStack shared(harness.App());
+    window.SetUndoStack(shared);
+    Expect(&window.UndoStack() == &shared);
+  }
+  const UndoStack &own = window.UndoStack();
+  Expect(!own.CanUndo());
+}
+
 void TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays() {
   Harness harness;
   static_cast<void>(EditMenu(harness));
@@ -199,6 +213,7 @@ int main() {
   TestARedoPickRunsTheRedoStep();
   TestTheActiveStackIsTheOneOfTheWindowThatLastHadFocus();
   TestAWindowGivenAnotherStackActsOnThatStack();
+  TestAWindowOutlivesTheSharedStackItUsed();
   TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays();
   TestAnItemOfNoStackStaysDisabledAndDoesNothing();
   return check_status();

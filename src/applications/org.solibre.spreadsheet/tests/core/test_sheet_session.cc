@@ -4,6 +4,8 @@
 // against a fake grid that records them, with a memory that can fail.
 #include "core/sheet_session.h"
 
+// jscpd:ignore-start (each test names the symbols it uses)
+#include <cstddef>
 #include <map>
 #include <set>
 #include <string>
@@ -17,9 +19,10 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
-#include "core/document_sheet.h"
 #include "core/sheet.h"
 #include "sheet_fixtures.h"
+#include "step_fixtures.h"
+// jscpd:ignore-end
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 namespace {
@@ -27,11 +30,13 @@ namespace {
 // jscpd:ignore-start (the usings of a test program)
 using solibre::spreadsheet::Address;
 using solibre::spreadsheet::AddressText;
-using solibre::spreadsheet::DocumentSheet;
 using solibre::spreadsheet::InputRecord;
 using solibre::spreadsheet::SessionOps;
+using solibre::spreadsheet::Sheet;
 using solibre::spreadsheet::SheetSession;
+using solibre::spreadsheet::StepKind;
 using solibre::spreadsheet::testing::At;
+using solibre::spreadsheet::testing::FakeSteps;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::toolkit::FallibleText;
@@ -67,7 +72,6 @@ class FakeGrid final : public SessionOps {
   void ShowBar(std::string_view text) override { bar = std::string(text); }
   void Settled(bool ok) override { log += ok ? "settled\n" : "unsettled\n"; }
   void RequestPost() override { log += "post\n"; }
-  void Changed() override { ++changes; }
 
   std::string Take() {
     std::string taken = std::move(log);
@@ -80,7 +84,6 @@ class FakeGrid final : public SessionOps {
   std::map<std::string, std::string> shown;
   std::string address;
   std::string bar;
-  int changes = 0;
 
  private:
   const SheetSession **session_;
@@ -88,12 +91,19 @@ class FakeGrid final : public SessionOps {
 
 struct Fixture {
   explicit Fixture(MemoryPort &memory = HeapMemory())
-      : grid(handle), session(*DocumentSheet::Create(memory), memory) {
+      : grid(handle),
+        steps(memory),
+        session(*Sheet::Create(memory), memory, steps) {
     handle = &session;
     session.Attach(grid);
   }
+  // Swaps the step `n` of the stack in or out, as an Undo or a Redo does.
+  void Flip(std::size_t n) {
+    session.Reverse(steps.steps[n].change[0], steps.steps[n].cell);
+  }
   const SheetSession *handle = nullptr;
   FakeGrid grid;
+  FakeSteps steps;
   SheetSession session;
 };
 
@@ -120,22 +130,24 @@ void TestATypedCommitSetsTheCellAndEveryCellItChangedTheCommittedOneFirst() {
   f.session.OnCommit(At("A1"), false, "5");
   Expect(f.grid.Take() == "set A1\nset B1\n");
   Expect(f.grid.shown["B1"] == "15");
-  Expect(f.grid.changes >= 3);
+  Expect(f.steps.steps.size() == 3);
 }
 
 void TestAnUnchangedCommitStillSetsItsCellAndAddsNoStep() {
   Fixture f;
   f.session.OnClear(At("C3"));
   Expect(f.grid.Take() == "set C3\n");
-  Expect(!f.session.CanUndo());
+  Expect(f.steps.steps.empty());
   TypeAndCommit(f, "C3", "x");
   f.grid.Take();
   f.session.OnOpened(At("C3"), false);
   f.session.OnCommit(At("C3"), false, "x");
   Expect(f.grid.Take() == "set C3\n");
-  Expect(f.session.CanUndo());
-  Expect(f.session.Undo());
-  Expect(!f.session.CanUndo());
+  Expect(f.steps.steps.size() == 1);
+  Expect(f.steps.steps[0].kind == StepKind::kTyping);
+  f.session.OnClear(At("C3"));
+  Expect(f.steps.steps.size() == 2);
+  Expect(f.steps.steps[1].kind == StepKind::kClear);
 }
 
 void TestTheAddressBoxAndBarFollowEverySelectionMoveAndCommit() {
@@ -149,52 +161,28 @@ void TestTheAddressBoxAndBarFollowEverySelectionMoveAndCommit() {
   Expect(f.grid.bar.empty());
 }
 
-void TestUndoAndRedoSetTheCellsSelectItAndAreRefusedWhileEditing() {
+// Covers: spreadsheet R23: a step's swap sets the cell back and again, selects
+// it and shows what the recalculation changed; Undo is refused while an edit is
+// under way (the session says it is busy).
+void TestASwapSetsTheCellsAndSelectsItAndTheSessionIsBusyWhileEditing() {
   Fixture f;
   TypeAndCommit(f, "A1", "1");
   TypeAndCommit(f, "B1", "=A1+1");
   f.grid.Take();
+  Expect(!f.session.Busy());
   f.session.OnPending(At("C1"), "x");
-  Expect(!f.session.CanUndo() && !f.session.CanRedo());
-  Expect(!f.session.Undo());
+  Expect(f.session.Busy());
   f.session.OnDropped(At("C1"));
+  Expect(!f.session.Busy());
   f.grid.Take();
-  Expect(f.session.CanUndo());
-  Expect(f.session.Undo());
+  Expect(f.grid.shown["B1"] == "2");
+  f.Flip(1);
   Expect(f.grid.Take() == "set B1\nselect B1\n");
   Expect(f.grid.address == "B1");
-  Expect(f.session.CanRedo());
-  Expect(f.session.Redo());
+  Expect(f.session.sheet().Input(At("B1")).empty());
+  f.Flip(1);
   Expect(f.grid.Take() == "set B1\nselect B1\n");
   Expect(f.grid.shown["B1"] == "2");
-}
-
-// Covers: spreadsheet R23: the menu's Undo and Redo follow whether an edit is
-// under way, so the owner is told when an edit begins and when it ends in any
-// way.
-void TestTheOwnerIsToldWhenAnEditBeginsAndEndsSoTheMenuFollows() {
-  Fixture f;
-  TypeAndCommit(f, "A1", "1");
-  const int before = f.grid.changes;
-  f.session.OnPending(At("A2"), "x");
-  Expect(f.grid.changes == before + 1);
-  f.session.OnOpened(At("A2"), false);
-  Expect(f.grid.changes == before + 1);
-  f.session.OnCancel(At("A2"));
-  Expect(f.grid.changes == before + 2);
-  f.session.OnPending(At("A2"), "y");
-  f.session.OnDropped(At("A2"));
-  Expect(f.grid.changes == before + 4);
-  // Nothing changed, nothing said.
-  f.session.OnSelected(At("A3"));
-  Expect(f.grid.changes == before + 4);
-}
-
-void TestUndoWithNothingToUndoDoesNothing() {
-  Fixture f;
-  Expect(!f.session.Undo());
-  Expect(!f.session.Redo());
-  Expect(f.grid.Take().empty());
 }
 
 void TestACommitThatCannotBeHeldSetsItsCellThenOpensItAgainFromThePost() {
@@ -273,7 +261,7 @@ void TestARefusedCellStaysKeptUntilItTakes() {
   Expect(f.grid.Take() == "set B1\nset D1\n");
 }
 
-void TestEveryCellOfALoadedFileIsSetAndTheDocumentIsNotEdited() {
+void TestEveryCellOfALoadedFileIsSet() {
   Fixture f;
   std::vector<InputRecord> records;
   FallibleText a(HeapMemory());
@@ -286,8 +274,6 @@ void TestEveryCellOfALoadedFileIsSetAndTheDocumentIsNotEdited() {
   f.session.SetAllCells();
   Expect(f.grid.Take() == "set A1\nset C5\n");
   Expect(f.grid.shown["C5"] == "2");
-  Expect(!f.session.Edited(false));
-  Expect(f.session.Edited(true));
 }
 
 void TestASettleIsAnsweredOnEveryPath() {
@@ -323,16 +309,6 @@ void TestADetachedSessionKeepsTheSheetAndAnswersASettle() {
   Expect(f.session.sheet().Input(At("A1")) == "4");
 }
 
-void TestEditedAndMarkSavedFollowTheCommits() {
-  Fixture f;
-  TypeAndCommit(f, "A1", "3");
-  Expect(f.session.Edited(false));
-  f.session.MarkSaved();
-  Expect(!f.session.Edited(false));
-  Expect(f.session.Undo());
-  Expect(f.session.Edited(false));
-}
-
 void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
   long allocations = 0;
   {
@@ -343,7 +319,7 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
       counter.FailFrom(-1);
       f.session.OnOpened(At("B1"), false);
       f.session.OnCommit(At("B1"), false, "=A1+1");
-      Expect(f.session.Undo());
+      f.Flip(1);
       allocations = counter.count();
     }
     Expect(counter.live() == 0);
@@ -356,7 +332,9 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
       memory.FailFrom(at);
       f.session.OnOpened(At("B1"), false);
       f.session.OnCommit(At("B1"), false, "=A1+1");
-      (void)f.session.Undo();
+      if (f.steps.steps.size() == 2) {
+        f.Flip(1);
+      }
       memory.FailFrom(-1);
       // Whatever failed, the document still works.
       f.session.OnPost();
@@ -372,21 +350,18 @@ void TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 
 int main() {
-  TestTheOwnerIsToldWhenAnEditBeginsAndEndsSoTheMenuFollows();
   TestATypedCommitSetsTheCellAndEveryCellItChangedTheCommittedOneFirst();
   TestAnUnchangedCommitStillSetsItsCellAndAddsNoStep();
   TestTheAddressBoxAndBarFollowEverySelectionMoveAndCommit();
-  TestUndoAndRedoSetTheCellsSelectItAndAreRefusedWhileEditing();
-  TestUndoWithNothingToUndoDoesNothing();
+  TestASwapSetsTheCellsAndSelectsItAndTheSessionIsBusyWhileEditing();
   TestACommitThatCannotBeHeldSetsItsCellThenOpensItAgainFromThePost();
   TestACommitThatCannotBeHeldIsLostWhenTheUserTypedOnBeforeThePost();
   TestACommitIsNeverPutIntoAnotherCellWhenTheSelectWasIgnored();
   TestASetCellTheGridRefusedIsGivenAgainWithTheNextSets();
   TestARefusedCellStaysKeptUntilItTakes();
-  TestEveryCellOfALoadedFileIsSetAndTheDocumentIsNotEdited();
+  TestEveryCellOfALoadedFileIsSet();
   TestASettleIsAnsweredOnEveryPath();
   TestADetachedSessionKeepsTheSheetAndAnswersASettle();
-  TestEditedAndMarkSavedFollowTheCommits();
   TestEveryAllocationFailingInTurnLeavesTheDocumentAsItWas();
   return check_status();
 }

@@ -206,6 +206,14 @@ std::expected<void, Error> UndoStack::Undo() { return impl_->Undo(); }
 
 std::expected<void, Error> UndoStack::Redo() { return impl_->Redo(); }
 
+std::expected<void, Error> UndoStack::RemoveAll() {
+  const auto removed = impl_->steps.RemoveAll();
+  if (removed) {
+    impl_->typing.BreakAll();
+  }
+  return removed;
+}
+
 std::expected<void, Error> UndoStack::SetClean() {
   const auto marked = impl_->steps.SetClean();
   if (marked) {

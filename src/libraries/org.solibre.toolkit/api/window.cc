@@ -63,7 +63,7 @@ void detail::CoreAccess::SetWindowStack(Window &window, UndoStack &stack) {
     EventsOf(*node.Stack()).ForgetWindow(id);
   }
   StackEvents &events = EventsOf(stack);
-  node.SetStack(stack, events);
+  node.SetStack(stack);
   node.Model().SetStacked(true);
   node.Core().Stacks().SetStack(id, &events);
 }

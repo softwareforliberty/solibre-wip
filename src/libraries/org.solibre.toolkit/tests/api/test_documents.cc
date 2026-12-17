@@ -166,18 +166,42 @@ void TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt() {
   DocumentRig rig(options);
   Expect(rig.controller.Start());
 
-  Expect(rig.Turns({{[&] {
-                       rig.log.can_undo = true;
-                       rig.log.can_redo = true;
-                       rig.log.alive.at(0)->UndoMoved();
-                     },
-                     {}},
+  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
+                    {nullptr, {}},
                     {nullptr, {app::Picked{kUndo}, app::Picked{kRedo}}}}) == 1);
 
   Expect(rig.ItemId("Edit", "Undo") == kUndo);
   Expect(rig.ItemId("Edit", "Redo") == kRedo);
-  Expect(rig.Enabled("Edit", "Undo") && rig.Enabled("Edit", "Redo"));
+  Expect(rig.Enabled("Edit", "Undo") && !rig.Enabled("Edit", "Redo"));
   Expect(rig.log.events == (std::vector<std::string>{"undo", "redo"}));
+}
+
+// Covers: toolkit-parts R53: a document is edited exactly while its stack
+// isn't clean, so undoing back to the start isn't edited, and a save sets the
+// stack clean.
+void TestEditedFollowsTheStacksCleanMark() {
+  DocumentOptions options = Options();
+  options.edit_menu = true;
+  DocumentRig rig(options);
+  Expect(rig.controller.Start());
+
+  bool edited = false;
+  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
+                    {nullptr, {}},
+                    {[&] { edited = rig.TitleOf(1) == "Untitled" + kEdited; },
+                     {app::Picked{kUndo}}},
+                    {nullptr, {}}}) == 1);
+  Expect(edited && rig.TitleOf(1) == "Untitled");
+
+  DocumentRig saved(Options());
+  StartWithNotes(saved);
+  Expect(saved.Turns({{nullptr, {app::Open{kNotes}}},
+                      {[&] { saved.log.alive.at(1)->Change(); }, {}},
+                      {nullptr, {}},
+                      {nullptr, {app::Picked{kSave}}},
+                      {nullptr, {}}}) == 1);
+  Expect(saved.TitleOf(2) == "notes.txt");
+  Expect(saved.log.alive.at(1)->UndoStack().IsClean());
 }
 
 void TestAnOpenReadsTheFileAndShowsItsWindowTitledByItsName() {
@@ -528,6 +552,7 @@ int main() {
   TestAFirstWindowThatCantBeHeldShowsNoMemoryAndStartGoesOn();
   TestTheEditMenuComesOnlyWhenAsked();
   TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt();
+  TestEditedFollowsTheStacksCleanMark();
   TestAnOpenReadsTheFileAndShowsItsWindowTitledByItsName();
   TestOpeningTheSameFileTwiceRaisesItsWindow();
   TestAFileThatCantBeReadShowsItsAlert();

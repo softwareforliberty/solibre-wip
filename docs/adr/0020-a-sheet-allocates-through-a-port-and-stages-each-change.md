@@ -1,6 +1,7 @@
 # 20. A sheet allocates through a port and stages each change
 
-Status: amended by 0026 (the port and containers are the toolkit's)
+Status: amended by 0025 (each undo step keeps what its change displaced)
+and 0026 (the port and containers are the toolkit's)
 
 A commit, clear, undo or redo Spreadsheet can't hold must leave every
 cell, value and undo step as it was (spreadsheet R49), and the code is
@@ -24,3 +25,6 @@ allocator.
   each allocation in turn and check nothing changed.
 - A change costs its staging memory on top of the sheet's until it is
   swapped in.
+- Since 0025, each undo step keeps the cells and values its change
+  displaced for as long as it stays on the stack (up to 100 per
+  document), so Undo and Redo swap them back with no allocation.

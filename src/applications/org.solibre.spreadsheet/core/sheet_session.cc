@@ -9,7 +9,6 @@
 #include <solibre/toolkit/memory.h>
 
 #include "address.h"
-#include "document_sheet.h"
 #include "edit_flow.h"
 #include "sheet.h"
 
@@ -17,18 +16,22 @@
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-constant-array-index)
 namespace solibre::spreadsheet {
 
-SheetSession::SheetSession(DocumentSheet doc, toolkit::MemoryPort &memory)
-    : doc_(std::move(doc)), memory_(&memory), flow_(doc_.sheet(), memory) {}
+SheetSession::SheetSession(Sheet sheet, toolkit::MemoryPort &memory,
+                           StepSink &steps)
+    : sheet_(std::move(sheet)),
+      memory_(&memory),
+      steps_(&steps),
+      flow_(sheet_, memory) {}
 
 std::expected<void, NoMemory> SheetSession::Load(
     std::span<InputRecord> records) {
-  return doc_.Load(records);
+  return sheet_.LoadAll(records);
 }
 
 void SheetSession::SetAllCells() {
   for (int index = 0; index < kCells; ++index) {
     const Address cell = AddressOfIndex(index);
-    if (!doc_.sheet().ShownAt(cell).text().empty()) {
+    if (!sheet_.ShownAt(cell).text().empty()) {
       SetCellAt(cell);
     }
   }
@@ -36,116 +39,79 @@ void SheetSession::SetAllCells() {
 }
 
 void SheetSession::OnSelected(Address cell) {
-  const bool busy = flow_.Busy();
   flow_.OnSelected(cell, *this);
   Refresh();
-  NoteBusy(busy);
 }
 
 void SheetSession::OnStartEdit(Address cell, bool in_bar) {
-  const bool busy = flow_.Busy();
   flow_.OnStartEdit(cell, in_bar, *this);
-  NoteBusy(busy);
 }
 
 void SheetSession::OnPending(Address cell, std::string_view text) {
-  const bool busy = flow_.Busy();
   flow_.OnPending(cell, text, *this);
-  NoteBusy(busy);
 }
 
 void SheetSession::OnDropped(Address cell) {
-  const bool busy = flow_.Busy();
   flow_.OnDropped(cell, *this);
   Refresh();
-  NoteBusy(busy);
 }
 
 void SheetSession::OnOpened(Address cell, bool in_bar) {
-  const bool busy = flow_.Busy();
   flow_.OnOpened(cell, in_bar, *this);
-  NoteBusy(busy);
 }
 
 void SheetSession::OnCommit(Address cell, bool after_input,
                             std::string_view text) {
-  const bool busy = flow_.Busy();
   flow_.OnCommit(cell, after_input, text, *this);
   Refresh();
-  NoteBusy(busy);
 }
 
 void SheetSession::OnCancel(Address cell) {
-  const bool busy = flow_.Busy();
   flow_.OnCancel(cell, *this);
   Refresh();
-  NoteBusy(busy);
 }
 
 void SheetSession::OnClear(Address cell) {
-  const bool busy = flow_.Busy();
   flow_.OnClear(cell, *this);
   Refresh();
-  NoteBusy(busy);
 }
 
-void SheetSession::OnPost() {
-  const bool busy = flow_.Busy();
-  flow_.OnPost(*this);
-  NoteBusy(busy);
-}
+void SheetSession::OnPost() { flow_.OnPost(*this); }
 
-void SheetSession::Settle() {
-  const bool busy = flow_.Busy();
-  flow_.Settle(*this);
-  NoteBusy(busy);
-}
-
-// R23: Undo and Redo are enabled only while no edit is open, asked or
-// pending, so the owner is told whenever that changes.
-void SheetSession::NoteBusy(bool before) {
-  if (flow_.Busy() != before && ops_ != nullptr) {
-    ops_->Changed();
-  }
-}
-
-bool SheetSession::Undo() { return Move(false); }
-
-bool SheetSession::Redo() { return Move(true); }
+void SheetSession::Settle() { flow_.Settle(*this); }
 
 // R23: sets the step's cell back or again, selects it (the worker ignores the
-// `Select` when the user moved since) and recalculates.
-bool SheetSession::Move(bool redo) {
-  if (flow_.Busy()) {
-    return false;
-  }
+// `Select` when the user moved since) and shows what the swap changed.
+void SheetSession::Reverse(PreparedChange &change, Address cell) {
   GiveAgainRefused();
-  const auto applied = redo ? doc_.Redo() : doc_.Undo();
-  if (!applied || !applied->done) {
-    return false;
-  }
-  SetCells(applied->changed, applied->address);
+  Swap(change, sheet_);
+  SetCells(change.changed(), cell);
   if (ops_ != nullptr) {
-    ops_->Select(applied->address);
+    ops_->Select(cell);
   }
-  flow_.Selected(applied->address);
+  flow_.Selected(cell);
   Refresh();
-  if (ops_ != nullptr) {
-    ops_->Changed();
-  }
-  return true;
 }
 
+// A change is prepared, kept as its step, then swapped in, so one the sheet
+// or the steps can't hold changes nothing (R49).
 bool SheetSession::Commit(Address cell, std::string_view text) {
   GiveAgainRefused();
-  const auto changed = doc_.Commit(cell, text);
-  if (!changed) {
+  auto prepared = sheet_.Prepare(cell, text);
+  if (!prepared) {
     return false;
   }
-  SetCells(*changed, cell);
-  if (ops_ != nullptr) {
-    ops_->Changed();
+  PreparedChange *change = &*prepared;
+  // A commit that leaves the input as it was is no step.
+  if (!prepared->changed().unchanged) {
+    const StepKind kind = text.empty() ? StepKind::kClear : StepKind::kTyping;
+    change = steps_->Keep(*prepared, kind, cell);
+    if (change == nullptr) {
+      return false;
+    }
   }
+  Swap(*change, sheet_);
+  SetCells(change->changed(), cell);
   return true;
 }
 
@@ -222,7 +188,7 @@ void SheetSession::Refresh() {
     return;
   }
   toolkit::FallibleText text(*memory_);
-  if (InputForEdit(doc_.sheet().Input(cell), text)) {
+  if (InputForEdit(sheet_.Input(cell), text)) {
     ops_->ShowBar(text.view());
   }
 }

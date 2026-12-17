@@ -1,6 +1,6 @@
-// A document's session (spreadsheet R18 to R23, R27, R49): owns its
-// `DocumentSheet` and `EditFlow`, takes the grid's events, Undo, Redo, a
-// settle and a later turn's post, and gives plain operations on the grid: the
+// A document's session (spreadsheet R18 to R23, R27, R49): owns its `Sheet`
+// and `EditFlow`, takes the grid's events, a step's reversal, a settle and a
+// later turn's post, and gives plain operations on the grid: the
 // cells to set, the selection, the edit to open or end, the address box and
 // the formula bar, the answer to a settle. It keeps each cell the grid
 // refused and gives it again with its next sets. Pure: no toolkit type.
@@ -8,6 +8,7 @@
 #define SOLIBRE_SPREADSHEET_CORE_SHEET_SESSION_H_
 
 #include <array>
+#include <cstdint>
 #include <expected>
 #include <span>
 #include <string_view>
@@ -15,7 +16,6 @@
 #include <solibre/toolkit/memory.h>
 
 #include "address.h"
-#include "document_sheet.h"
 #include "edit_flow.h"
 #include "sheet.h"
 
@@ -48,15 +48,35 @@ class SessionOps {
   virtual void Settled(bool ok) = 0;
   /// Asks for `SheetSession::OnPost` after the events the grid has sent.
   virtual void RequestPost() = 0;
-  /// The sheet's inputs, the undo steps, edited or whether an edit is under
-  /// way (so Undo and Redo's enabling) may have changed.
-  virtual void Changed() = 0;
+};
+
+/// What a change is kept as: its step's name (R23).
+enum class StepKind : std::uint8_t { kTyping, kClear };
+
+/// Where the session keeps the undo step of each change it makes (R54).
+class StepSink {
+ public:
+  StepSink() = default;
+  StepSink(const StepSink &) = delete;
+  StepSink &operator=(const StepSink &) = delete;
+  StepSink(StepSink &&) = delete;
+  StepSink &operator=(StepSink &&) = delete;
+  virtual ~StepSink() = default;
+
+  /// Keeps `change`, prepared for the cell `cell`, as the step that reverses
+  /// it, taking it from `change`, before the session swaps it in. Gives the
+  /// change as kept, which stays where it is until the next step is kept or
+  /// the steps are removed, or null when the step can't be held, `change`
+  /// then dropped (R49).
+  [[nodiscard]] virtual PreparedChange *Keep(PreparedChange &change,
+                                             StepKind kind, Address cell) = 0;
 };
 
 class SheetSession final : private EditSink {
  public:
-  /// A session over `doc`, with its texts built in `memory`.
-  SheetSession(DocumentSheet doc, toolkit::MemoryPort &memory);
+  /// A session over `sheet`, with its texts built in `memory`, keeping its
+  /// steps in `steps`, which outlives it.
+  SheetSession(Sheet sheet, toolkit::MemoryPort &memory, StepSink &steps);
   SheetSession(const SheetSession &) = delete;
   SheetSession &operator=(const SheetSession &) = delete;
   SheetSession(SheetSession &&) = delete;
@@ -89,20 +109,16 @@ class SheetSession final : private EditSink {
   /// The post `RequestPost` asked for.
   void OnPost();
 
-  /// R23, enabled by `CanUndo` and `CanRedo`; false when there was nothing
-  /// to undo or redo, an edit was open or pending, or there was no memory.
-  bool Undo();
-  bool Redo();
-  [[nodiscard]] bool CanUndo() const { return !flow_.Busy() && doc_.CanUndo(); }
-  [[nodiscard]] bool CanRedo() const { return !flow_.Busy() && doc_.CanRedo(); }
+  /// R23: swaps `change`, a step's, into the sheet, or out again, for the
+  /// cell `cell`: sets the cells it shows, selects `cell` and recalculates by
+  /// the change's own values.
+  void Reverse(PreparedChange &change, Address cell);
+  /// Whether an edit is open, asked or pending, when Undo is refused (R23).
+  [[nodiscard]] bool Busy() const { return flow_.Busy(); }
 
   /// R27: answered through `Settled`.
   void Settle();
-  [[nodiscard]] bool Edited(bool untitled) const {
-    return doc_.Edited(untitled);
-  }
-  void MarkSaved() { doc_.MarkSaved(); }
-  [[nodiscard]] const Sheet &sheet() const { return doc_.sheet(); }
+  [[nodiscard]] const Sheet &sheet() const { return sheet_; }
   [[nodiscard]] Address selected() const { return flow_.selected(); }
   /// Whether an edit is open (R21): the edit field and the formula bar then
   /// follow each other.
@@ -118,15 +134,14 @@ class SheetSession final : private EditSink {
   void Settled(bool ok) override;
   void RequestPost() override;
 
-  bool Move(bool redo);
   void SetCellAt(Address cell);
   void SetCells(const Changed &changed, Address first);
   void GiveAgainRefused();
   void Refresh();
-  void NoteBusy(bool before);
 
-  DocumentSheet doc_;
+  Sheet sheet_;
   toolkit::MemoryPort *memory_;
+  StepSink *steps_;
   EditFlow flow_;
   SessionOps *ops_ = nullptr;
   // One flag a cell: a cell the grid refused.

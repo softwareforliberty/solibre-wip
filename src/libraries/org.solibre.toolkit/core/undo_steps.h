@@ -155,6 +155,10 @@ class UndoSteps {
   /// R45: 0 for none, else 1 to 1,000.
   std::expected<void, Error> SetLimit(std::size_t limit);
 
+  /// Destroys every step, undo, redo and waiting, running none, and loses the
+  /// clean mark; `kOutOfRange` while a group is open or a reversal runs.
+  [[nodiscard]] std::expected<void, Error> RemoveAll();
+
   /// R43, R44, R48: runs the top step, `kOutOfRange` while a group is open or
   /// a reversal runs, `kNoMemory` with nothing changed when the room for
   /// what it registers can't be had.

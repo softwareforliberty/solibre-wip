@@ -125,6 +125,12 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
   /// The same for the top redo step.
   [[nodiscard]] std::expected<void, Error> Redo();
 
+  /// Destroys every step, undo and redo, running no reversal, as
+  /// NSUndoManager's `removeAllActions` does, for an app that replaces what the
+  /// steps change; the clean mark is lost. The same errors as `Undo` for a
+  /// group open or a reversal running.
+  [[nodiscard]] std::expected<void, Error> RemoveAll();
+
   /// Marks the place the stack is at, as a save does (R47); the same errors
   /// as `Undo` for a group open or a reversal running.
   [[nodiscard]] std::expected<void, Error> SetClean();

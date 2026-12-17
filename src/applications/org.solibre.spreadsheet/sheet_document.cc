@@ -6,20 +6,24 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include "core/address.h"
 #include "core/csv.h"
-#include "core/document_sheet.h"
+#include "core/sheet.h"
 #include "core/sheet_session.h"
 #include "sheet_window.h"
 
@@ -37,11 +41,36 @@ class Collected final : public CsvSink {
   std::string *text_;
 };
 
+// R23, R54: the most steps a document keeps (Limits).
+constexpr std::size_t kMostSteps = 100;
+
+const char *NameOf(StepKind kind) {
+  return kind == StepKind::kClear ? "Clear" : "Typing";
+}
+
 }  // namespace
+
+/// A step's reversal: the change it swaps, held in port memory so it stays
+/// where it is when the reversal moves, and what it names.
+// The step's own data, which its reversal moves as one.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct SheetReversal {
+  SheetDocument *document;
+  StepKind kind;
+  Address cell;
+  toolkit::FallibleArray<PreparedChange> change;
+
+  toolkit::UndoResult operator()() { return document->Reverse(*this); }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 SheetDocument::SheetDocument(toolkit::Application &application,
                              toolkit::MemoryPort &memory)
-    : application_(&application), memory_(&memory) {}
+    : Document(application, memory),
+      application_(&application),
+      memory_(&memory) {
+  [[maybe_unused]] const auto limited = UndoStack().SetLimit(kMostSteps);
+}
 
 SheetDocument::~SheetDocument() = default;
 
@@ -51,11 +80,12 @@ bool SheetDocument::EnsureSession() {
   if (session_) {
     return true;
   }
-  auto doc = DocumentSheet::Create(*memory_);
-  if (!doc) {
+  auto sheet = Sheet::Create(*memory_);
+  if (!sheet) {
     return false;
   }
-  session_ = std::make_unique<SheetSession>(std::move(*doc), *memory_);
+  StepSink &steps = *this;
+  session_ = std::make_unique<SheetSession>(std::move(*sheet), *memory_, steps);
   return true;
 }
 
@@ -75,7 +105,6 @@ std::expected<void, toolkit::Refusal> SheetDocument::Read(
     return std::unexpected(toolkit::Refusal::kNoMemory);
   }
   staged_ = std::move(*records);
-  untitled_ = false;
   return {};
 }
 
@@ -85,14 +114,13 @@ SheetDocument::Show(const std::string &title) {
     return std::unexpected(toolkit::Error::kNoMemory);
   }
   if (staged_) {
-    const auto loaded = session_->Load(staged_->fields());
+    const bool loaded = ReplaceSheet(staged_->fields());
     staged_.reset();
     if (!loaded) {
       return std::unexpected(toolkit::Error::kNoMemory);
     }
   }
   SheetWindow::Handlers handlers;
-  handlers.on_changed = [this] { Changed(); };
   handlers.on_settled = [this](bool ok) { Settled(ok); };
   handlers.on_refused = [this] { Refused(); };
   window_ = std::make_unique<SheetWindow>(*application_, *session_,
@@ -117,14 +145,6 @@ toolkit::TextChunks SheetDocument::Write() {
   };
 }
 
-void SheetDocument::Saved() {
-  if (session_) {
-    session_->MarkSaved();
-  }
-  untitled_ = false;
-  Changed();
-}
-
 void SheetDocument::Settle(std::function<void(bool done)> done) {
   settling_ = std::move(done);
   if (!window_) {
@@ -134,28 +154,56 @@ void SheetDocument::Settle(std::function<void(bool done)> done) {
   session_->Settle();
 }
 
-bool SheetDocument::CanUndo() const { return session_ && session_->CanUndo(); }
-
-bool SheetDocument::CanRedo() const { return session_ && session_->CanRedo(); }
-
-void SheetDocument::Undo() {
-  if (session_) {
-    static_cast<void>(session_->Undo());
+std::expected<void, toolkit::Error> SheetDocument::Undo() {
+  if (session_ && session_->Busy()) {
+    return {};
   }
+  return Document::Undo();
 }
 
-void SheetDocument::Redo() {
-  if (session_) {
-    static_cast<void>(session_->Redo());
+std::expected<void, toolkit::Error> SheetDocument::Redo() {
+  if (session_ && session_->Busy()) {
+    return {};
   }
+  return Document::Redo();
 }
 
-// The sheet's inputs, the undo steps or edited may have changed.
-void SheetDocument::Changed() {
-  if (session_) {
-    SetEdited(session_->Edited(untitled_));
+bool SheetDocument::ReplaceSheet(std::span<InputRecord> records) {
+  // Only a step in a group or a running reversal refuses, and neither is here.
+  [[maybe_unused]] const auto removed = UndoStack().RemoveAll();
+  const bool loaded = session_->Load(records).has_value();
+  [[maybe_unused]] const auto marked = UndoStack().SetClean();
+  return loaded;
+}
+
+PreparedChange *SheetDocument::Keep(PreparedChange &change, StepKind kind,
+                                    Address cell) {
+  toolkit::FallibleArray<PreparedChange> held;
+  if (!held.Build(*memory_, 1,
+                  [&change](std::size_t) { return std::move(change); })) {
+    return nullptr;
   }
-  UndoChanged();
+  // The change stays where it is while the array is moved, which is the
+  // point of holding it in one.
+  // NOLINTNEXTLINE(readability-container-data-pointer)
+  PreparedChange *const kept = &held[0];
+  if (!UndoStack()
+           .Register(NameOf(kind),
+                     SheetReversal{this, kind, cell, std::move(held)})
+           .has_value()) {
+    return nullptr;
+  }
+  return kept;
+}
+
+toolkit::UndoResult SheetDocument::Reverse(SheetReversal &step) {
+  session_->Reverse(step.change[0], step.cell);
+  // The registration is the same size as this reversal, so the room the stack
+  // held for it takes it (R49).
+  [[maybe_unused]] const auto again = UndoStack().Register(
+      NameOf(step.kind),
+      SheetReversal{this, step.kind, step.cell, std::move(step.change)});
+  return toolkit::UndoResult::kChanged;
 }
 
 // Answers the settle that waited, once, in the turn after the call that

@@ -31,6 +31,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/file_chooser.h"
 #include "solibre/toolkit/types.h"
+#include "solibre/toolkit/undo_stack.h"
 #include "solibre/toolkit/window.h"
 
 namespace solibre::toolkit::testing {
@@ -109,19 +110,30 @@ struct DocumentLog {
   Settling settling = Settling::kLater;
   /// Whether `Show` fails with the display's refusal, or with no memory.
   std::optional<Error> show_error;
-  bool can_undo = false;
-  bool can_redo = false;
   std::vector<std::string> shown_titles;
   std::vector<std::string> events;
   /// Whether a `Settle` is in its own call.
   bool in_settle = false;
 };
 
+/// A step of a fake document: logs its direction and registers the opposite.
+struct Step {
+  DocumentLog *log;
+  UndoStack *stack;
+  bool undo;
+  UndoResult operator()() const {
+    log->events.emplace_back(undo ? "undo" : "redo");
+    [[maybe_unused]] const auto again =
+        stack->Register("Change", Step{log, stack, !undo});
+    return UndoResult::kChanged;
+  }
+};
+
 /// A document of text, which refuses a text that starts `bad`, `big` or `mem`.
 class FakeDocument final : public Document {
  public:
   FakeDocument(Application &application, DocumentLog &log)
-      : application_(&application), log_(&log) {
+      : Document(application), application_(&application), log_(&log) {
     log_->alive.emplace_back(this);
     ++log_->created;
   }
@@ -190,14 +202,20 @@ class FakeDocument final : public Document {
     }
   }
 
-  [[nodiscard]] bool CanUndo() const override { return log_->can_undo; }
-  [[nodiscard]] bool CanRedo() const override { return log_->can_redo; }
-  void Undo() override { log_->events.emplace_back("undo"); }
-  void Redo() override { log_->events.emplace_back("redo"); }
-
-  // The calls a document makes of its controller, made public for the tests.
-  void Edit(bool edited) { SetEdited(edited); }
-  void UndoMoved() { UndoChanged(); }
+  // What the tests make a document do, made public for them. A change
+  // registers a step that logs `undo` and registers one that logs `redo`; an
+  // edit is such a change, and its end a save's clean mark.
+  void Edit(bool edited) {
+    if (edited) {
+      Change();
+    } else {
+      [[maybe_unused]] const auto marked = UndoStack().SetClean();
+    }
+  }
+  void Change() {
+    [[maybe_unused]] const auto kept =
+        UndoStack().Register("Change", Step{log_, &UndoStack(), true});
+  }
   void Refuse() { Refused(); }
   [[nodiscard]] Window *TheWindow() const { return window_; }
   void SetText(std::string text) { text_ = std::move(text); }

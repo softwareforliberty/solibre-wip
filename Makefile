@@ -1151,6 +1151,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(SPREADSHEET_SRC_DIR)/run_spreadsheet.cc
     TEST_SUBJECT_spreadsheet-render/test_sheet_document := \
         $(SPREADSHEET_SRC_DIR)/sheet_document.cc
+    TEST_SUBJECT_spreadsheet-render/test_sheet_steps := \
+        $(SPREADSHEET_SRC_DIR)/sheet_document.cc
     TEST_SUBJECT_spreadsheet-render/test_sheet_window := \
         $(SPREADSHEET_SRC_DIR)/sheet_window.cc
     TEST_SUBJECT_system-settings-render/test_settings_reference := \

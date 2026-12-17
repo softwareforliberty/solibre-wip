@@ -296,6 +296,40 @@ void TestAStackWithTypingStepsHeldIsDestroyedWithoutRunningThem() {
   Expect(joined == nullptr);
 }
 
+// Covers: toolkit-parts R43, R44, R47, R53: removing every step destroys the
+// undo and redo steps unrun, loses the clean mark, and is refused while a group
+// is open.
+void TestRemovingAllStepsDropsThemUnrunAndLosesTheCleanMark() {
+  Harness harness;
+  UndoStack stack(harness.App());
+  Doc doc{&stack, 0};
+  int ran = 0;
+  InTurns(harness, {[&] {
+                      Expect(doc.Set(1));
+                      Expect(stack
+                                 .Register("Held",
+                                           [&ran] {
+                                             ++ran;
+                                             return UndoResult::kChanged;
+                                           })
+                                 .has_value());
+                    },
+                    [&] {
+                      Expect(stack.Undo().has_value());
+                      ran = 0;
+                    },
+                    [&] {
+                      Expect(stack.SetClean().has_value());
+                      Expect(stack.BeginGroup().has_value());
+                      Expect(Is(stack.RemoveAll(), Error::kOutOfRange));
+                      Expect(stack.EndGroup().has_value());
+                      Expect(stack.RemoveAll().has_value());
+                      Expect(!stack.CanUndo() && !stack.CanRedo());
+                      Expect(!stack.IsClean() && ran == 0);
+                      Expect(stack.Undo().has_value() && ran == 0);
+                    }});
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
 
@@ -313,5 +347,6 @@ int main() {
   TestAStackIsCleanAtItsMarkAndNotAfterAChange();
   TestAStackIsDestroyedWithItsStepsUnrun();
   TestAStackWithTypingStepsHeldIsDestroyedWithoutRunningThem();
+  TestRemovingAllStepsDropsThemUnrunAndLosesTheCleanMark();
   return check_status();
 }

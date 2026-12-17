@@ -104,7 +104,8 @@ stack, Undo step, Typing step, Memory port.
   test; scene-workers R39 and Window record;
   text-editor R8, R11, R12, R19 to R28, R44, File menu, Alerts, Save and
   Open windows, Toolkit API and Limits; spreadsheet R23, R27, R49, R51 to
-  R53, Menus, Toolkit API and Assumptions (no toolkit undo stack);
+  R53, Menus, Toolkit API and Assumptions (no toolkit undo stack; Undo
+  restores inputs, not values);
   toolkit-demo R49, R50, R58, Worker interface (`cursor` `shape`),
   Accessibility roles, Cursors, Demo window, Reference cases and Smoke
   test; display-core R16 and The scene (cursor shapes); and each other the
@@ -467,7 +468,10 @@ widgets](#stock-widgets) says.
   runs, as in QUndoStack and SerenityOS's `UndoStack` (source:
   research/undo-managers.md), or has been undone and redone, which is
   Solibre's own rule.
-- **R47:** `SetClean()` marks the stack's place, as a save does; the stack
+- **R47:** `RemoveAll()` destroys every step, undo and redo, running none, as
+  NSUndoManager's `removeAllActions` does, for an app that replaces what
+  its steps change (R54), losing the clean mark, and giving `kOutOfRange`
+  with a group open or a reversal running. `SetClean()` marks the stack's place, as a save does; the stack
   is clean while at that place, and never again until the next `SetClean`
   once the step at it is dropped (R43, R45), a step between the stack's
   place and the mark is dropped without being run (R51), any step is
@@ -677,7 +681,7 @@ between the core and the worker.
 | `Separator` | `Separator(orientation)`, `SetColor`, `SetInsets` |
 | `AppIcon`, `IconTile` | R29, R30 |
 | `Link` | `Link(text, optional url)`, `SetText`, `SetUrl`, `Url`, `SetEnabled`, `OnClicked`, `SetTracksVisited(bool)`, `SetVisited(bool)`, `Visited` |
-| `UndoStack` | `Register(reversal)`, `SetName`, `BeginGroup`, `EndGroup`, `Pause`, `Resume`, `SetLimit(optional n)`, `SetMergeId`, `Undo`, `Redo`, `CanUndo`, `CanRedo`, `UndoTitle`, `RedoTitle`, `SetClean`, `IsClean`, `OnChanged`, `AddMenuItems(menu)` |
+| `UndoStack` | `Register(reversal)`, `SetName`, `BeginGroup`, `EndGroup`, `Pause`, `Resume`, `SetLimit(optional n)`, `SetMergeId`, `Undo`, `Redo`, `CanUndo`, `CanRedo`, `UndoTitle`, `RedoTitle`, `SetClean`, `RemoveAll`, `IsClean`, `OnChanged`, `AddMenuItems(menu)` |
 | `PromptDialog`, `MessageDialog` | `Show` with `std::optional<std::reference_wrapper<Window>>` owner and buttons of title, role and value; `OnAnswer(handler(optional value))`; `MessageDialog::OnDismissed` |
 | `TextField`, `TextArea` | `SetJoinsUndo(bool)`, true by default (R51) |
 | `OwnedFd`, memory port | R58, R59 |
@@ -977,3 +981,5 @@ None.
 | 2026-12-16 | Assumptions | The memory port's optional `Allocate` recorded as an unattended decision | project-docs-reviewer 1 (spike-1); spec-reviewer-spec-5 6 |
 | 2026-12-16 | R50 | An unnamed step is one never named; an empty name is `kOutOfRange` | spec-reviewer 15 (spike-1) |
 | 2026-12-16 | Assumptions | An Undo or Redo item's `kNoMemory` shows nothing, the step staying (unattended decision) | approve-2: architecture-reviewer 2 |
+| 2026-12-16 | R47, App interface | `RemoveAll` destroys every step, so an app that replaces what its steps change (Spreadsheet's sheet) empties its stack | builder (batch 4, entry 4.8): R54's "empties the stack" needs it |
+| 2026-12-16 | R2, R54 | Spreadsheet's "Undo restores inputs, not values" assumption gains a Now line; the swapped-back values are those before the change | approve-2: project-docs-reviewer 1 |

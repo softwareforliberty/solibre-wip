@@ -1,6 +1,7 @@
 // One sheet as the toolkit's `Document` (spreadsheet R11, R23, R26, R27, R29,
 // R30): it owns the sheet's session and its window, reads and writes CSV, and
-// answers the document layer's settles and undo calls.
+// answers the document layer's settles, and keeps each change as a step of
+// the document's undo stack (R54).
 #ifndef SOLIBRE_SPREADSHEET_SHEET_DOCUMENT_H_
 #define SOLIBRE_SPREADSHEET_SHEET_DOCUMENT_H_
 
@@ -8,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 #include <solibre/toolkit/application.h>
@@ -16,15 +18,20 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 
+#include "core/address.h"
 #include "core/csv.h"
+#include "core/sheet.h"
 #include "core/sheet_session.h"
 #include "sheet_window.h"
 
 namespace solibre::spreadsheet {
 
-class SheetDocument final : public toolkit::Document {
+struct SheetReversal;
+
+class SheetDocument final : public toolkit::Document, private StepSink {
  public:
   /// A document of `application`, which is connected, whose sheet is built in
   /// `memory`. Both outlive it.
@@ -47,21 +54,28 @@ class SheetDocument final : public toolkit::Document {
   Show(const std::string &title) override;
   /// The sheet as CSV (R30), a copy the chunks own.
   [[nodiscard]] toolkit::TextChunks Write() override;
-  /// The file now holds the sheet.
-  void Saved() override;
   /// Ends an open edit as a commit (R27), then calls `done`, from the loop.
   void Settle(std::function<void(bool done)> done) override;
-  /// Whether there is a step to undo, none while an edit is open or pending.
-  [[nodiscard]] bool CanUndo() const override;
-  /// Whether there is a step to redo, none while an edit is open or pending.
-  [[nodiscard]] bool CanRedo() const override;
-  void Undo() override;
-  void Redo() override;
+  /// Undo and Redo do nothing while an edit is open or pending (R23).
+  std::expected<void, toolkit::Error> Undo() override;
+  std::expected<void, toolkit::Error> Redo() override;
 
  private:
+  friend struct SheetReversal;
+
   [[nodiscard]] bool EnsureSession();
-  void Changed();
+  /// The one place that replaces a sheet's cells: its steps are removed
+  /// first, as they name the sheet as it was, and the new cells are the
+  /// file's, so the stack is clean (R54).
+  [[nodiscard]] bool ReplaceSheet(std::span<InputRecord> records);
   void Settled(bool ok);
+  // StepSink: the change as a step of the stack, holding it in memory of the
+  // document's port.
+  PreparedChange *Keep(PreparedChange &change, StepKind kind,
+                       Address cell) override;
+  /// What a step's reversal does: swaps its change, then registers itself as
+  /// the opposite step, taking no memory but its held room (R49).
+  toolkit::UndoResult Reverse(SheetReversal &step);
 
   toolkit::Application *application_;
   toolkit::MemoryPort *memory_;
@@ -70,8 +84,6 @@ class SheetDocument final : public toolkit::Document {
   // The window goes before the session it asks.
   std::unique_ptr<SheetWindow> window_;
   std::function<void(bool)> settling_;
-  // Whether no file has been read or written yet (R27).
-  bool untitled_ = true;
 };
 
 }  // namespace solibre::spreadsheet

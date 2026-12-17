@@ -15,7 +15,9 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/file_chooser.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
@@ -31,7 +33,10 @@ struct DocumentBinder;
 /// document's window.
 class SOLIBRE_TOOLKIT_EXPORT Document {
  public:
-  Document();
+  /// A document of `application`, which outlives it, whose undo stack takes
+  /// its memory from `memory`, which outlives it too.
+  explicit Document(Application &application,
+                    MemoryPort &memory = HeapMemory());
   Document(const Document &) = delete;
   Document &operator=(const Document &) = delete;
   Document(Document &&) = delete;
@@ -57,21 +62,22 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
   /// loop and never inside this call: with true to go on with the action
   /// that waited, with false to drop it.
   virtual void Settle(std::function<void(bool done)> done) = 0;
-  /// Whether `Undo` has a step to undo; false by default.
-  [[nodiscard]] virtual bool CanUndo() const { return false; }
-  /// Whether `Redo` has a step to redo; false by default.
-  [[nodiscard]] virtual bool CanRedo() const { return false; }
-  /// Undoes the latest step; nothing by default.
-  virtual void Undo() {}
-  /// Redoes the latest step undone; nothing by default.
-  virtual void Redo() {}
+  /// The document's undo stack (toolkit-parts R53): the fields and areas of
+  /// its window join it, and the document is edited exactly while it isn't
+  /// clean. The controller sets the clean mark when the file takes the
+  /// document.
+  [[nodiscard]] class UndoStack &UndoStack();
+  /// Whether `Undo` has a step to undo; the stack's by default.
+  [[nodiscard]] virtual bool CanUndo() const;
+  /// Whether `Redo` has a step to redo; the stack's by default.
+  [[nodiscard]] virtual bool CanRedo() const;
+  /// Undoes the latest step: the stack's `Undo` by default. The Edit menu's
+  /// items drop an error, the step staying.
+  virtual std::expected<void, Error> Undo();
+  /// Redoes the latest step undone: the stack's `Redo` by default.
+  virtual std::expected<void, Error> Redo();
 
  protected:
-  /// Tells the controller whether the content differs from the file's as last
-  /// read or saved: the window's title follows.
-  void SetEdited(bool edited);
-  /// Tells the controller that `CanUndo` or `CanRedo` changed.
-  void UndoChanged();
   /// Tells the controller the window's content is refused: No memory shows,
   /// and the window closes.
   void Refused();
@@ -79,6 +85,7 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
  private:
   friend struct detail::DocumentBinder;
   std::shared_ptr<detail::DocumentLink> link_;
+  std::unique_ptr<class UndoStack> stack_;
 };
 
 /// What the controller's alerts say that an app words, and what its Save

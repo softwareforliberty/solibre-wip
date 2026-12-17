@@ -27,8 +27,6 @@ namespace detail {
 /// What a document calls to reach its controller, which empties it when the
 /// controller goes.
 struct DocumentLink {
-  std::function<void(bool)> edited;
-  std::function<void()> undo_changed;
   std::function<void()> refused;
 };
 

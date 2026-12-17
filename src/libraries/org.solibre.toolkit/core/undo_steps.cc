@@ -369,6 +369,18 @@ std::expected<void, Error> UndoSteps::SetLimit(std::size_t limit) {
   return {};
 }
 
+std::expected<void, Error> UndoSteps::RemoveAll() {
+  if (running_ || depth_ > 0) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  EndTurn();
+  DropAll(undo_);
+  DropAll(redo_);
+  DropAll(waiting_);
+  clean_valid_ = false;
+  return {};
+}
+
 std::expected<void, Error> UndoSteps::SetClean() {
   if (running_ || depth_ > 0) {
     return std::unexpected(Error::kOutOfRange);

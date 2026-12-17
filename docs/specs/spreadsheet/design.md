@@ -496,10 +496,8 @@ and `sys/` stay until a later run moves it onto the toolkit's layer.
     -> {text, ShownKind}` (R14: line breaks as spaces, cut to 256 bytes
     on a character boundary; `ShownKind` the core's `kStart`, `kEnd`,
     `kNumber`; built in a fixed buffer, allocating nothing), its range
-    cells count (R3)); `sheet_undo` (`SheetUndo`, 100 steps); `saved`
-    (edited by a count of cells differing from the inputs last read or
-    saved, R27, keeping the earlier input only of cells changed since,
-    `LoadAll` moving the read texts in, not copying them); `csv` (`ReadCsv(bytes, memory) -> std::expected<Records,
+    cells count (R3), `Prepare` and `Swap` giving a change that undoes
+    itself, `LoadAll` moving the read texts in, not copying them); `csv` (`ReadCsv(bytes, memory) -> std::expected<Records,
     CsvFailure>`, `CsvFailure` `kTooBig` or `kNoMemory`, R28, R29;
     `WriteCsv(sheet, sink)`, R30); `edit_flow`
     (`EditFlow`: the app's view of the grid from its events, the pending
@@ -507,12 +505,12 @@ and `sys/` stay until a later run moves it onto the toolkit's layer.
     event asks: an `OpenEdit` with the input, line breaks as spaces (R21),
     the committed text, R49's reopen; a settle's answer, Approach), acting
     on each event's own cell, never on `Selected()`;
-    `document_sheet` (`DocumentSheet`:
-    a `Sheet`, its `SheetUndo` and `Saved`, each change giving the
-    addresses to set and edited, its own baseline from `Load` and
-    `MarkSaved`); `sheet_session` (`SheetSession`, one per document, the
-    app's session layer: owns its `DocumentSheet` and `EditFlow`,
-    takes the grid's events, Undo, Redo, Settle and a later turn's post,
+    `sheet_session` (`SheetSession`, one per document, the
+    app's session layer: owns its `Sheet` and `EditFlow`, prepares each
+    commit and keeps it as a step through a `StepSink` (the document, whose
+    undo stack holds it), swaps it in, and swaps a step's change back or
+    again (`Reverse`);
+    takes the grid's events, Settle and a later turn's post,
     and gives plain grid operations: set cells, select, open edit, end
     edit, refresh the address box and bar, settled, post; it keeps the
     cells whose `SetCell` gave `kNoMemory` and gives them again with its
@@ -810,14 +808,14 @@ Guides: the brief's; KDL, SVG, PAM and CSV have none (Q6).
 | R17 | Scene worker core (`grid_view`) |
 | R18 | Spreadsheet (`sheet_session`, `sheet_window`) |
 | R19 | Scene worker core (`grid_editor`, `app_outbox`), Toolkit, Spreadsheet (`edit_flow`, `sheet_session`) |
-| R20 | Scene worker core (`grid_editor`, `interaction`), Spreadsheet (`edit_flow`, `sheet_session`, `document_sheet`) |
+| R20 | Scene worker core (`grid_editor`, `interaction`), Spreadsheet (`edit_flow`, `sheet_session`) |
 | R21 | Scene worker core (`grid_view`, `interaction`, `frame`), Spreadsheet (`sheet_window`, `edit_flow`) |
-| R22 | Scene worker core (`grid_editor`), Spreadsheet (`sheet_session`, `document_sheet`) |
-| R23 | Spreadsheet (`sheet_undo`, `sheet_document`, `sheet_session`, `document_sheet`), Toolkit (`document`: the `Edit` menu), Scene worker core (`grid_editor`) |
+| R22 | Scene worker core (`grid_editor`), Spreadsheet (`sheet_session`) |
+| R23 | Spreadsheet (`sheet_document`, `sheet_session`), Toolkit (`document`: the `Edit` menu), Scene worker core (`grid_editor`) |
 | R24 | Scene worker core (`grid_editor`, `grid_view`, `app_outbox`) |
 | R25 | Spreadsheet, Bundle files and icons, Build |
 | R26 | Toolkit (`document_state`, `document`, `document_files`), Spreadsheet (`sheet_document`, `run_spreadsheet`, `csv`) |
-| R27 | Toolkit (`document_state`, `document`, `document_files`, `dialog`), Spreadsheet (`saved`, `sheet_document`, `sheet_session`, `edit_flow`) |
+| R27 | Toolkit (`document_state`, `document`, `document_files`, `dialog`), Spreadsheet (`sheet_document`, `sheet_session`, `edit_flow`) |
 | R28 | Spreadsheet (`csv`) |
 | R29 | Spreadsheet (`csv`, `sheet_document`), Toolkit (`document_state`: `kTooBig`) |
 | R30 | Spreadsheet (`csv`) |
@@ -968,3 +966,4 @@ header in an `<SP>` view other than `file_chooser`.
 | 2026-12-15 | Interface (`sheet_window`) | The window holds a stretching `Column`, not a `Box`, below the bar (the spec's Document window) | batch 5 build: a `Box` couldn't size the grid |
 | 2026-12-15 | Approach, Scene protocol | `app.kdl` is version 7 and `worker.kdl` stays at version 6, as the files-app task took version 6 and message ids 61 to 64 first: the grid's messages are ids 65 to 72; the decision records are 0018 to 0022 | rebase on master (files-app) |
 | 2026-12-16 | Approach (Memory a sheet can't hold) | Now: toolkit-parts R58, R54: the port, containers and optional `Allocate` are the toolkit's `memory.h`; `Commit` and `Clear` are `Prepare` and `Swap` | toolkit-parts batch 1 |
+| 2026-12-17 | Approach, Traceability | Now: toolkit-parts R54: `sheet_undo`, `saved` and `document_sheet` go; `sheet_session` keeps each change as a step on its document's stack (a `StepSink` the document is), Edited being the stack's clean mark | toolkit-parts build batch 4 |

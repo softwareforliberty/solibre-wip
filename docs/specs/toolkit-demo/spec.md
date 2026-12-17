@@ -679,6 +679,9 @@ the changes of desktop's App interface; files-app R39: version 6, with
 | `resized` | worker | `window`; `width`, `height` |
 | `ping` | worker | `serial` |
 
+Now: toolkit-parts R51 (App interface): `set-field` and `set-text-area` also
+have `joins-undo`, a bool, false by default; see Scene nodes.
+
 `region` now also comes from buttons. `property` `offset` covers
 `offset-x` and `offset-y` together. `from` and `to` are, for `fill`,
 `border` and `colour`, a colour resolved as [Tokens](#tokens) says; for
@@ -752,6 +755,12 @@ Now: toolkit-parts R70 (Scene nodes): a `box` also has `hidden`: a hidden box
 and everything in it has no box, draws nothing, takes no press and no focus,
 and a focused control in it loses focus (`field-focus` false); its nodes, and
 a field's text, caret and history, stay.
+
+Now: toolkit-parts R51 (Scene nodes): a `field` and a `text-area` also have
+`joins-undo`: when true the worker keeps the field's text history for the app's
+undo stack, reports each step (`text-step`) and answers `undo-text`; the toolkit
+sets it only while the field's window has a stack and the app hasn't kept the
+field out, and it is false otherwise.
 
 An offset is a decimal from −8192 to 8192 in units, or `<p>%`, `p` a
 decimal from −100 to 100, that share of the parent's box less its padding
@@ -1320,3 +1329,4 @@ None.
 | 2026-12-14 | R34, Limits | `Now: spreadsheet R34` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34, R44 (build batch 2). |
 | 2026-12-15 | R23, R25, R26 | `Now: spreadsheet` lines: a grid's focus and first focus, the keys a grid and an open edit's fields take in place of traversal, `submitted` and `key` | spreadsheet R20, R21, R34, R44 (build batch 2). |
 | 2026-12-16 | Worker interface, Scene nodes | `Now: toolkit-parts` lines: the `cursor` shape `pointer` over an enabled link, and a `box`'s `hidden` | toolkit-parts R70, R74 (build batch 3). |
+| 2026-12-17 | App interface, Scene nodes | `Now: toolkit-parts` lines: `joins-undo` on `set-field` and `set-text-area` | toolkit-parts R51 (build batch 4) |

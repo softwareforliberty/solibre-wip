@@ -225,6 +225,7 @@ dialog's cancel.
 ```cpp
 class NoteDocument final : public solibre::toolkit::Document {
  public:
+  explicit NoteDocument(Application &application) : Document(application) {}
   std::expected<void, Refusal> Read(FileBytes bytes) override;
   std::expected<std::reference_wrapper<Window>, Error> Show(const std::string &title) override;
   TextChunks Write() override;
@@ -233,14 +234,15 @@ class NoteDocument final : public solibre::toolkit::Document {
 
 SystemDocumentFiles files(64 * 1024 * 1024);
 DocumentController controller(application, files, choosers,
-    [&] { return std::make_unique<NoteDocument>(); },
+    [&] { return std::make_unique<NoteDocument>(application); },
     DocumentOptions{.alert_title = "Notes", .untitled_name = "Untitled.txt"});
 if (!controller.Start()) { /* the first window could not be made */ }
 ```
 
 The controller owns each document and its window's close button and focus.
-Call `SetEdited(true)` as the content changes, and the title follows; the
-controller calls `Settle` before it saves, closes or quits, and `Saved()` once
-the file took the content. Answer `Settle` from the event loop, never inside
+Register a step on the document's `UndoStack()` as the content changes, and
+the title follows: the document is edited exactly while the stack isn't at its
+clean mark, which a save sets. The controller calls `Settle` before it saves,
+closes or quits, and `Saved()` once the file took the content. Answer `Settle` from the event loop, never inside
 the call. `choosers` is the app's `FileChoosers`: it shows the Save and Open
 windows, since only the app knows what its file windows look like.

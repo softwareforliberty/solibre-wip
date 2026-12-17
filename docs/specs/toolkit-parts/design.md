@@ -415,7 +415,11 @@ finding:
     nothing; `static AddMenuItems(Application &, Menu &)`, whose items
     drop such an error (`Ignore`), the step staying for a later try and
     the items as they were.
-  - `document.h`: `Document::UndoStack()`; `Start() -> std::expected<void,
+  - `undo_stack.h` also gives `RemoveAll()`, destroying every step unrun
+    (the clean mark lost), for the one place an app replaces what its steps
+    change (Spreadsheet's sheet).
+  - `document.h`: `Document(Application &, MemoryPort &)` making its
+    stack; `Document::UndoStack()`; `Start() -> std::expected<void,
     Error>`; the Edit menu from `AddMenuItems`. `SetEdited` and
     `UndoChanged` go: the controller follows the stack's `OnChanged` for
     the items and its clean mark for edited (R53). The virtual `CanUndo`,
@@ -658,7 +662,10 @@ is checked by the first batch's entry and listed in its Now line.
   hidden flags.
 - **Worker:** single-threaded; each field editor owns its history and
   serials; `window_scene` each pop-up menu; `AppOutbox` the kept reports.
-- **Toolkit:** the thread of `Run` owns every `UndoStack` (a document's,
+- **Toolkit:** a window uses a stack only while the loop knows it: a
+  document's stack goes before its window, which then has none (a
+  `WindowNode` asks the core's `ActiveStack`, and its content leaves
+  before the window is unregistered). The thread of `Run` owns every `UndoStack` (a document's,
   a window's or the app's), the Typing steps, the watches and the dialogs.
   Each `UndoStack` owns its `TypingSteps`, and destroys its steps (never
   running them) before it, so no Typing step's reversal outlives the
@@ -719,7 +726,12 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
   - `spreadsheet-core`: `Prepare` and `Swap` (a swap twice is the sheet
     as it was; `Swap` allocates nothing, under a port failing every
     allocation; every `Prepare` allocation failing in turn changes
-    nothing).
+    nothing). Spreadsheet's app tests (`test_sheet_steps`), over the public
+    `UndoStack` and the whole worker: an Undo under a memory failing from
+    each allocation in turn is done whole or refused before anything runs,
+    no step lost and `CanUndo` kept on a refusal; a document destroyed with
+    steps held, and its sheet replaced with steps held (the stack emptied),
+    under the sanitizers.
   - `toolkit-api`: each widget and dialog against the fake worker; every
     R14 refusal before sending; each answer of nothing chosen; `Watch` over
     a pipe.
@@ -871,3 +883,5 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-16 | Documents | ADR 0025 names its few kinds as examples, pointing to R51, with `undo-asked`'s reason; ADR 0025 amended | approve-2: architecture-reviewer 4, project-docs-reviewer 3 |
 | 2026-12-16 | Toolkit, Errors | `UndoStack::Undo`/`Redo` and `Document`'s give `std::expected<void, Error>` (`kNoMemory`, `kOutOfRange`); the Edit items drop the error, the step staying | approve-2: architecture-reviewer 2 |
 | 2026-12-16 | Toolkit | A field or text area is sent as joining only while its window has a stack and the app hasn't kept it out; a field leaving its window drops its Typing steps through the window's events | builder (batch 4): R51's "of a window with a stack" |
+| 2026-12-17 | Toolkit, Documents | ADR 0020 marked amended by 0025 and 0026, each undo step keeping what its change displaced; `Document` takes the `Application` and makes its stack, the controller sets the stack on the window and the clean mark on a save; `UndoStack::RemoveAll`; a window never reaches a stack that went before it | builder (batch 4, entry 4.8): R53, R54 |
+| 2026-12-17 | Spreadsheet | `document_sheet`, `sheet_undo` and `saved` go (`document_sheet` had nothing left but the sheet); `sheet_session` owns the `Sheet` and keeps each change through a `StepSink` that `sheet_document` is; Undo and Redo do nothing while an edit is open or pending, but the Edit items are no longer disabled by it | builder (batch 4, entry 4.8): R23, R54 |

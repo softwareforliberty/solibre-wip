@@ -30,6 +30,9 @@ class WindowNode final : public WindowEvents {
   /// Takes the content out of the window and the window out of the loop.
   ~WindowNode() override {
     NotifyClosing();
+    // The content leaves while the loop still knows the window's stack, which
+    // its fields tell.
+    content_.reset();
     core_->Unregister(model_.Id());
   }
 
@@ -46,15 +49,20 @@ class WindowNode final : public WindowEvents {
   /// The stack the window made for itself, made on first use, and the one it
   /// uses now.
   [[nodiscard]] std::unique_ptr<UndoStack> &OwnStack() { return own_stack_; }
-  [[nodiscard]] UndoStack *Stack() const { return stack_; }
-  void SetStack(UndoStack &stack, StackEvents &events) {
-    stack_ = &stack;
-    stack_events_ = &events;
+  /// The stack the window uses, none once it has gone: a document's goes
+  /// before its window.
+  [[nodiscard]] UndoStack *Stack() const {
+    return Events() != nullptr ? stack_ : nullptr;
+  }
+  void SetStack(UndoStack &stack) { stack_ = &stack; }
+  /// What tells the stack the window uses, none once it has gone.
+  [[nodiscard]] StackEvents *Events() const {
+    return core_->Stacks().StackAs<StackEvents>(model_.Id());
   }
   /// A field or text area left the window: its Typing steps go (R51).
   void FieldLeft(std::uint32_t node) override {
-    if (stack_events_ != nullptr) {
-      stack_events_->Forget(FieldKey{model_.Id(), node});
+    if (StackEvents *events = Events()) {
+      events->Forget(FieldKey{model_.Id(), node});
     }
   }
 
@@ -161,7 +169,6 @@ class WindowNode final : public WindowEvents {
   std::function<void(bool)> on_focused_;
   WindowModel model_;
   UndoStack *stack_ = nullptr;
-  StackEvents *stack_events_ = nullptr;
   // The window's own stack is destroyed after the content, whose fields tell
   // it they have left.
   std::unique_ptr<UndoStack> own_stack_;

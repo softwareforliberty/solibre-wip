@@ -18,11 +18,12 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
-#include "core/document_sheet.h"
 #include "core/grid_editor.h"
+#include "core/sheet.h"
 #include "core/sheet_session.h"
 #include "scene/grid_geometry.h"
 #include "sheet_fixtures.h"
+#include "step_fixtures.h"
 
 // The numbers are rows, columns and counts of keys.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes,bugprone-unchecked-optional-access)
@@ -38,10 +39,11 @@ using solibre::display::GridKey;
 using solibre::display::scene::CellPos;
 using solibre::display::scene::GridHit;
 using solibre::spreadsheet::Address;
-using solibre::spreadsheet::DocumentSheet;
 using solibre::spreadsheet::SessionOps;
+using solibre::spreadsheet::Sheet;
 using solibre::spreadsheet::SheetSession;
 using solibre::spreadsheet::testing::At;
+using solibre::spreadsheet::testing::FakeSteps;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::toolkit::MemoryPort;
@@ -63,7 +65,9 @@ Address AddressOf(CellPos cell) {
 class Loop final : private SessionOps {
  public:
   explicit Loop(MemoryPort &memory = solibre::toolkit::HeapMemory())
-      : editor_(1000, 26), session_(*DocumentSheet::Create(memory), memory) {
+      : editor_(1000, 26),
+        steps_(memory),
+        session_(*Sheet::Create(memory), memory, steps_) {
     session_.Attach(*this);
   }
 
@@ -177,9 +181,9 @@ class Loop final : private SessionOps {
   void ShowBar(std::string_view /*text*/) override {}
   void Settled(bool /*ok*/) override { ++settled; }
   void RequestPost() override { post_asked_ = true; }
-  void Changed() override {}
 
   GridEditor editor_;
+  FakeSteps steps_;
   SheetSession session_;
   std::uint32_t seen_ = 0;
   bool post_asked_ = false;

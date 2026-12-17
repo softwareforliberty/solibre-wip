@@ -28,8 +28,6 @@ class SheetWindow final : private SessionOps {
   /// What the window tells its owner, each on the thread of the event loop
   /// and none after the owner has destroyed the window.
   struct Handlers {
-    /// The sheet's inputs, the undo steps or edited may have changed.
-    std::function<void()> on_changed;
     /// A settle's answer, once: true to go on.
     std::function<void(bool ok)> on_settled;
     /// The window's first cell sets were refused (R26): No memory.
@@ -67,7 +65,6 @@ class SheetWindow final : private SessionOps {
   void ShowBar(std::string_view text) override;
   void Settled(bool ok) override;
   void RequestPost() override;
-  void Changed() override;
 
   [[nodiscard]] bool Build(toolkit::Window &window);
   void WatchGrid();

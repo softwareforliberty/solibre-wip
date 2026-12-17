@@ -17,6 +17,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/alert_texts.h"
@@ -176,6 +177,7 @@ Effects DocumentController::Impl::ShowDocument(const Effect &effect) {
     return state_.Gone(doc);
   }
   Window &shown = window->get();
+  shown.SetUndoStack(entry.document->UndoStack());
   entry.window = &shown;
   const Entry &kept = entries_.emplace(doc, std::move(entry)).first->second;
   shown.OnClose([this, doc, life = std::weak_ptr<int>(life_)] {
@@ -237,6 +239,7 @@ Effects DocumentController::Impl::Write(const Effect &effect) {
       files_->Save(effect.path, document.Write(), effect.replace);
   if (saved) {
     document.Saved();
+    Ignore(document.UndoStack().SetClean());
   }
   return state_.Written(effect.doc, saved);
 }

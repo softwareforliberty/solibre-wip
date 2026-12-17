@@ -325,6 +325,12 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   most 100 steps, dropping the oldest. Each document window has its own undo steps, starting with none
   when it opens; Save keeps them.
 
+  Now: toolkit-parts R54: the steps are on the document's stack (limit
+  100), named `Typing` for a commit and `Clear` for a clear, each holding the
+  change it made, which Undo and Redo swap back, taking no memory. Undo and
+  Redo do nothing while an edit is open or pending, but the Edit items are
+  not disabled by it, as they follow the stack alone.
+
 ### While the app hangs
 
 - **R24:** While Spreadsheet is not responding or stopped, its grid still
@@ -369,6 +375,11 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   doesn't go on, and the user asks again. Edited (text-editor's
   Definitions) is: the sheet's inputs differ from the file's as last read
   or saved; an untitled one, while any cell isn't empty.
+
+  Now: toolkit-parts R53, R54: Edited is that the document's undo stack is
+  not at its clean mark, which a save, and a file read, set: retyping a
+  cell's saved input leaves the document edited, and an untitled one typed
+  into and emptied again is edited until undone back.
 
 ### CSV documents
 
@@ -548,6 +559,13 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   selection where it is. A `Select` or `OpenEdit` the worker ignores
   (Toolkit API) leaves the selection too, the commit's text then lost,
   never put into another cell.
+
+  Now: toolkit-parts R49, R54: a commit holds its step, and the change
+  prepared, before it changes the sheet, so one the stack can't hold is a
+  commit Spreadsheet can't hold; an Undo or Redo takes no memory but the
+  room the stack held for it, and one the stack can't hold the room for
+  gives `kNoMemory` before running, the step staying.
+
   A `SetCell` giving `kNoMemory` leaves the sheet as it is; Spreadsheet
   sets that cell again, with its shown text then, with its next cell
   sets, until it takes.
@@ -663,7 +681,7 @@ keys are R34's, an open edit's fields' keys R20's.
 | `Dialog` | the abstract base of `PromptDialog` and `MessageDialog`: a short exchange with the user in an ordinary window of the app, 420 × 160, not resizable, owned by a `Window`, or by the app when none is given; the window titled as `Show` says, holding its text wrapping in `font.body`, then its buttons in a row aligned `end`, the last the default, which Enter presses; Escape, its close button and Super+W answer with its cancel button, and do nothing when it has none. An answer closes it, then calls its handler, always in a later turn than `Show`. It closes unanswered when its owner closes, or by `Close()`; `Raise()`. `Show`'s `owner` is a `Window *`, null for the app; `Show` gives `std::expected<std::reference_wrapper<PromptDialog>, Error>` (or `MessageDialog`), the application owning the dialog, as a window: a reference to one is not used after it closes. Its errors: `kNotConnected` before `Connect`, `kOutOfRange` for the button rules, or the error `CreateWindow` gives when the display refuses the window; with an error nothing is shown and no handler is ever called |
 | `PromptDialog` | asks and waits for an answer: `PromptDialog::Show(application, owner, title, text, buttons, cancel)`, 1 to 3 buttons, each 1 to 64 bytes of display text, `cancel` the index of the cancel button or none, `kOutOfRange` otherwise; `OnAnswered(handler(index))` |
 | `MessageDialog` | tells something: `MessageDialog::Show(application, owner, title, text, button)`, `button` its one button, 1 to 64 bytes of display text, `kOutOfRange` otherwise, `OK` by default, which is also its cancel button; `OnDismissed(handler())` |
-| `Document` | the app's subclass, one per open document, which the `DocumentController` makes by the app's factory and owns: `Read(FileBytes)`, staging the content or giving a `Refusal`, `kNotText`, `kTooBig` or `kNoMemory`; `Show(title)`, making its window and giving it as `std::expected<std::reference_wrapper<Window>, Error>`, the error the display's refusal; the controller then titles, raises and closes that window and takes its close button and focus; `Write()`, the content as `TextChunks`; `Saved()`, called once the file took what `Write` gave, nothing by default; `Settle(done)`, ending any edit open in the window, `done(true)` to go on or `done(false)` to drop the action, called once, from the event loop, never inside the call (R27); `CanUndo()`, `CanRedo()`, `Undo()`, `Redo()`, false and nothing by default. It tells the controller `SetEdited(bool)`, `UndoChanged()`, and `Refused()` when its window's content is refused, which shows No memory and closes the window |
+| `Document` | the app's subclass, one per open document, which the `DocumentController` makes by the app's factory and owns: `Read(FileBytes)`, staging the content or giving a `Refusal`, `kNotText`, `kTooBig` or `kNoMemory`; `Show(title)`, making its window and giving it as `std::expected<std::reference_wrapper<Window>, Error>`, the error the display's refusal; the controller then titles, raises and closes that window and takes its close button and focus; `Write()`, the content as `TextChunks`; `Saved()`, called once the file took what `Write` gave, nothing by default; `Settle(done)`, ending any edit open in the window, `done(true)` to go on or `done(false)` to drop the action, called once, from the event loop, never inside the call (R27); `CanUndo()`, `CanRedo()`, `Undo()`, `Redo()`, false and nothing by default. It has an undo stack (`UndoStack()`), whose clean mark is the document's edited state, and tells the controller `Refused()` when its window's content is refused, which shows No memory and closes the window |
 | `DocumentController` | `DocumentController(application, files, choosers, make, options)`: `files` a `DocumentFiles`, `choosers` a `FileChoosers`, `make` the factory of the app's `Document`, `options` the alerts' title, Not text's and Too big's texts, the Save window's name for an untitled document, the extension a saved name with no `.` gains (none by default), and whether to add the `Edit` menu; `Start()` hears `open`, `reopen` and `quit`, adds the `File` menu, and the `Edit` menu if asked, before any menu of the app's, and starts as text-editor R19 says, false when the first window can't be made. Undo and Redo act on, and are enabled as `CanUndo()` and `CanRedo()` say of, the document whose window last had keyboard focus |
 | `DocumentFiles` | the port that reads and writes documents' files: `Read(path)` as text-editor R22 reads, giving `FileBytes` (the bytes and the file's identity) or a `ReadFailure`: `kNotAFile` (Not a file), `kNoMemory` (No memory) or an `errno` (Open failed with its `strerror`); `Save(path, chunks, replace)` as R24 and R25 write; `Exists(folder, name)`. `SystemDocumentFiles(most_bytes)` gives the system's, a file over `most_bytes` read as the `ReadFailure` `kNoMemory`; `IsText(bytes)`, whether bytes are valid UTF-8 holding no NUL |
 | `FileChoosers` | the port an app gives for the Save and Open windows: `Make(answers)` gives a `FileChooser`, which `ShowSave(name, folder, path)` or `ShowOpen(folder, path)` shows, false when the display refuses, beginning as text-editor's Save and Open windows say; `Raise()`; `Close()`. It answers a save (the folder and name), an open (the path) or an escape; after `Close()`, it answers its close in the next turn |
@@ -835,6 +853,8 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   big, which a sheet saved past the limit by later edits would hit;
   caching range sums, which bounds evaluation but not finding dependents.
 - Undo restores inputs, not values: values are recalculated (R23).
+  Now: toolkit-parts R2, R54: the values swapped back are those the sheet
+  showed before the change, which recalculating its inputs gives.
 - Whether the existing undo code fits cell edits is the design's to say:
   the worker's area undo serves edits inside text, not a sheet's steps.
 - Unattended decision: while the app hangs, the grid draws text typed on
@@ -1006,3 +1026,4 @@ None.
 | 2026-12-15 | Document window | The area below the bar is a stretching `Column`, not a `Box`: a `Box` needs the grid's size given, and the window resizes; the grid grows to fill, and the edit field is 0 high until the worker places it | batch 5 build (`sheet_window`): a `Box` couldn't size the grid |
 | 2026-12-15 | Toolkit API (`Document`, `Application`, `Grid`), R33, R49, R3, Reference cases | `Document::Saved()` and `Application::Quit` closing every window listed; refused cells never resent at once; `Grid::OnHeld` added so a window's first cell sets are told from later ones; a run of minus signs has no bound; the `grid` case is 400 × 240 with an error and no `###`, and the `sheet window` case says what it holds | rebuild-1 review: spec-reviewer 3, 2, 5, 4, 6; bug-reviewer 3 |
 | 2026-12-15 | Scope, R1, App interface, Q2 | Rebased on the files-app task, which took `app` and `worker` version 6, message ids 61 to 64 and row 9: the `app` interface is version 7 with the grid's messages numbered from 65, the `worker` interface stays at version 6 unchanged, `spreadsheet` is row 10 and `terminal` row 11, and the decision records are numbered 0018 to 0022 | rebase on master (files-app) |
+| 2026-12-17 | R23, R27, R49, Toolkit API, Assumptions | `Now: toolkit-parts` lines: the steps on the document's stack holding their changes, Edited as the stack's clean mark, and the toolkit's `Document` with a stack in place of `SetEdited` and `UndoChanged` | toolkit-parts R53, R54 (build batch 4) |

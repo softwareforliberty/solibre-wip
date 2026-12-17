@@ -311,11 +311,5 @@ void SheetWindow::RequestPost() {
   });
 }
 
-void SheetWindow::Changed() {
-  if (handlers_.on_changed) {
-    handlers_.on_changed();
-  }
-}
-
 }  // namespace solibre::spreadsheet
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
