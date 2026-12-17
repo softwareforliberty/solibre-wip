@@ -48,10 +48,6 @@ namespace solibre::files {
 template <typename T>
 void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
 
-/// A label of `text` in the body font and `colour`, a colour of the theme.
-[[nodiscard]] std::unique_ptr<toolkit::Label> BodyLabel(const std::string &text,
-                                                        const char *colour);
-
 /// The folder a Files window shows, and what is picked in it.
 class FolderView {
  public:

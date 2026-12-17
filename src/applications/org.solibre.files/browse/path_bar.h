@@ -1,15 +1,16 @@
-// The path bar (files-app R14): a button for each folder of the shown folder's
-// path, with `›` between them, and `…` as a label for the folders left out,
-// over a `Browser`. Files' window and Text Editor's Save and Open windows
+// The path bar (files-app R14): a toolkit breadcrumb bar of the shown folder's
+// path over a `Browser`. Files' window and Text Editor's Save and Open windows
 // both show it above the list.
 #ifndef SOLIBRE_FILES_BROWSE_PATH_BAR_H_
 #define SOLIBRE_FILES_BROWSE_PATH_BAR_H_
 
+#include <cstddef>
 #include <functional>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/container.h>
-#include <solibre/toolkit/row.h>
 
 #include "core/browser.h"
 
@@ -31,7 +32,7 @@ class PathBar {
   PathBar &operator=(PathBar &&) = delete;
   ~PathBar() = default;
 
-  /// Adds the bar, a row, to `container`, which the bar doesn't own, and
+  /// Adds the bar to `container`, which the bar doesn't own, and
   /// shows the browser's crumbs in it; whether it could.
   [[nodiscard]] bool Build(toolkit::Container &container);
   /// Shows the browser's crumbs again. Never from a crumb's own handler.
@@ -41,7 +42,10 @@ class PathBar {
   toolkit::Application *application_;
   Browser *browser_;
   Navigated on_navigated_;
-  toolkit::Row *bar_ = nullptr;
+  void Clicked(std::size_t index);
+
+  toolkit::BreadcrumbBar *bar_ = nullptr;
+  std::vector<Crumb> crumbs_;
 };
 
 }  // namespace solibre::files

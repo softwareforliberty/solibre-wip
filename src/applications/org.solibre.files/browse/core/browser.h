@@ -36,12 +36,12 @@ struct Activation {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// A button of the path bar (R14).
+/// A segment of the path bar (R14), one for each folder from the root to the
+/// shown one; the bar leaves out the middle ones of a long path.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Crumb {
   std::string label;
-  /// The folder a click shows; empty for the `…` that stands for the folders
-  /// left out, which is no button.
+  /// The folder a click shows.
   std::string folder;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -129,9 +129,8 @@ class Browser {
   /// move to the Trash (R20); the shown folder is read again when it was one.
   void Leave(const std::string &folder, const std::string &to);
 
-  /// The buttons of the path bar for the shown folder (R14): `Home` or
-  /// `Trash`, then a folder each, the first and `…` and the last three when
-  /// there are more than four.
+  /// The crumbs of the path bar for the shown folder (R14): `Home` or
+  /// `Trash`, then a folder each.
   [[nodiscard]] std::vector<Crumb> Crumbs() const;
   /// The text of the Size column for the folder at `row`: `<n> items` (`1
   /// item`), `10,000+ items` or `—` when it can't be read, counting what the

@@ -334,7 +334,9 @@ void TestAFolderBelowHomeHasACrumbForEachFolderFromHome() {
   Expect(crumbs.at(2).folder == kHome + "/docs/deep");
 }
 
-void TestFourCrumbsAreAllShownAndMoreAreCutToTheFirstAnEllipsisAndTheLastThree() {
+// Every folder of the path has a crumb: the bar shows the first, `…` and the
+// last three of more than four itself (toolkit-parts R19).
+void TestEveryFolderOfAFarPathHasACrumb() {
   Tree tree;
   tree.Set(kHome + "/a/b/c", {});
   tree.Set(kHome + "/a/b/c/d", {});
@@ -345,10 +347,9 @@ void TestFourCrumbsAreAllShownAndMoreAreCutToTheFirstAnEllipsisAndTheLastThree()
 
   browser.ShowFolder(kHome + "/a/b/c/d");
   const std::vector<Crumb> crumbs = browser.Crumbs();
-  Expect(Labels(crumbs) == Names{"Home", "\xE2\x80\xA6", "b", "c", "d"});
+  Expect(Labels(crumbs) == Names{"Home", "a", "b", "c", "d"});
   Expect(crumbs.at(0).folder == kHome);
-  Expect(crumbs.at(1).folder.empty());
-  Expect(crumbs.at(2).folder == kHome + "/a/b");
+  Expect(crumbs.at(1).folder == kHome + "/a");
   Expect(crumbs.at(4).folder == kHome + "/a/b/c/d");
 }
 
@@ -551,7 +552,7 @@ int main() {
   TestReloadOfAFolderThatCantBeReadGivesItsMessage();
   TestTheHomeFolderIsOneCrumb();
   TestAFolderBelowHomeHasACrumbForEachFolderFromHome();
-  TestFourCrumbsAreAllShownAndMoreAreCutToTheFirstAnEllipsisAndTheLastThree();
+  TestEveryFolderOfAFarPathHasACrumb();
   TestACrumbIsNamedLikeATitleAndAFolderOfBadBytesIsNotLost();
   TestTheTrashStartsTheCrumbsInPlaceOfHome();
   TestAFolderRowsSizeIsItsEntriesWithoutHiddenOnes();

@@ -25,7 +25,6 @@ enum class KeyCommand : std::uint8_t {
   kNone,         ///< Nothing of Files': the view or a field takes it.
   kRename,       ///< F2 or Enter (R4).
   kCloseField,   ///< Escape with a rename or Go to Folder field open (R6, R15).
-  kClearFilter,  ///< Escape with the filter field focused (R30).
   kMoveToTrash,  ///< Super+BackSpace (R7, R41).
   kToggleHidden,  ///< Super+Shift+`.` (R24, R41).
   kBack,          ///< Super+Left (R18, R41).

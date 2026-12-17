@@ -31,10 +31,12 @@ constexpr int kGap = 8;
 void AddRow(toolkit::Column &column, const PropertyRow &property) {
   auto row = std::make_unique<toolkit::Row>();
   Ignore(row->SetGap(Units(kGap)));
-  auto name = BodyLabel(property.label, "text.secondary");
+  auto name = toolkit::Label::Body(property.label, "text.secondary")
+                  .value_or(std::make_unique<toolkit::Label>(property.label));
   Ignore(name->SetWidth(toolkit::Length::Units(kLabelWidth)));
   Ignore(name->SetShrink(0));
-  auto value = BodyLabel(property.value, "text.body");
+  auto value = toolkit::Label::Body(property.value, "text.body")
+                   .value_or(std::make_unique<toolkit::Label>(property.value));
   Ignore(value->SetGrow(1));
   Ignore(value->SetWrap(toolkit::Wrap::kWords));
   Ignore(row->Add(std::move(name)));

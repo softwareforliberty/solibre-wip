@@ -14,11 +14,12 @@
 // lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
-#include <solibre/toolkit/container.h>
-#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/search_field.h>
+#include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
@@ -44,15 +45,9 @@ namespace solibre::files {
 namespace {
 
 using toolkit::Align;
-using toolkit::Length;
 
 constexpr toolkit::Size kWindowSize{800, 480};
 constexpr toolkit::Size kWindowMinimum{600, 320};
-constexpr int kToolbarHeight = 40;
-constexpr int kToolbarPadding = 8;
-constexpr int kStatusHeight = 24;
-constexpr int kFilterWidth = 160;
-constexpr int kGap = 8;
 
 // The slow click's wait (R4), and how often, and how soon again, a rename
 // that finds its row not yet built tries (R37's row is built after the turn).
@@ -76,21 +71,6 @@ std::optional<Command> OwnedCommand(KeyCommand command) {
     default:
       return std::nullopt;
   }
-}
-
-// A row of `height` units, centered, with the toolbar's padding, added to
-// `column`, or null when the toolkit refuses it.
-toolkit::Row *AddBar(toolkit::Container &column, int height) {
-  auto added = column.Add(std::make_unique<toolkit::Row>());
-  if (!added) {
-    return nullptr;
-  }
-  toolkit::Row &bar = added->get();
-  Ignore(bar.SetHeight(Length::Units(height)));
-  Ignore(bar.SetPadding(Units(0), Units(kToolbarPadding), Units(0),
-                        Units(kToolbarPadding)));
-  Ignore(bar.SetAlign(Align::kCentre));
-  return &bar;
 }
 
 constexpr const char *kBackText = "\xE2\x80\xB9";
@@ -263,15 +243,14 @@ void FilesWindow::Raise() {
   }
 }
 
-// Back, Forward, the path bar's place and the filter field, 40 high, above the
-// content.
+// Back, Forward, the path bar's place and the filter field, in a toolbar above
+// the content.
 void FilesWindow::BuildToolbar() {
-  toolkit::Row *const added = AddBar(view_.Main(), kToolbarHeight);
-  if (added == nullptr) {
+  auto added = view_.Main().Add(std::make_unique<toolkit::Toolbar>());
+  if (!added) {
     return;
   }
-  toolkit::Row &bar = *added;
-  Ignore(bar.SetGap(Units(kGap)));
+  toolkit::Toolbar &bar = added->get();
   auto back = std::make_unique<toolkit::Button>(kBackText);
   back->OnClicked([this] {
     ViewMark();
@@ -298,12 +277,11 @@ void FilesWindow::BuildToolbar() {
   BuildFilter(bar);
 }
 
-// The filter field: always shown, out of the window's first focus (R30, R42).
-void FilesWindow::BuildFilter(toolkit::Row &bar) {
-  auto field = std::make_unique<toolkit::TextField>();
+// The filter field: always shown, out of the window's first focus (R30, R42);
+// Escape empties it and takes the focus off it.
+void FilesWindow::BuildFilter(toolkit::Toolbar &bar) {
+  auto field = std::make_unique<toolkit::SearchField>();
   Ignore(field->SetPlaceholder("Filter"));
-  Ignore(field->SetWidth(Length::Units(kFilterWidth)));
-  Ignore(field->SetShrink(0));
   field->SetFirstFocus(false);
   field->OnEdited([this](const std::string &text) {
     Mark();
@@ -311,26 +289,23 @@ void FilesWindow::BuildFilter(toolkit::Row &bar) {
     view_.RefreshAfter();
     return std::optional<std::string>();
   });
+  field->OnEscape([this] {
+    if (window_ != nullptr) {
+      window_->ClearFocus();
+    }
+  });
   field->OnFocusChanged([this](bool /*focused*/) { Mark(); });
   if (const auto added = bar.Add(std::move(field))) {
     filter_ = &added->get();
   }
 }
 
-// The status bar, 24 high, after the content (R26).
+// The status bar, after the content (R26).
 void FilesWindow::BuildStatusBar() {
-  toolkit::Row *const added = AddBar(view_.Main(), kStatusHeight);
-  if (added == nullptr) {
-    return;
-  }
-  toolkit::Row &bar = *added;
-  Ignore(bar.SetShrink(0));
-  auto text = BodyLabel("", "text.secondary");
-  Ignore(text->SetOverflow(toolkit::Overflow::kEllipsis));
-  Ignore(text->SetGrow(1));
-  Ignore(text->SetMinSize({0, 0}));
-  if (const auto label = bar.Add(std::move(text))) {
-    status_ = &label->get();
+  auto added =
+      view_.Main().Add(std::make_unique<toolkit::StatusBar>(*application_));
+  if (added) {
+    status_ = &added->get();
   }
 }
 
@@ -376,9 +351,6 @@ void FilesWindow::Act(KeyCommand command, const toolkit::Key &key) {
       return;
     case KeyCommand::kCloseField:
       CloseFields();
-      return;
-    case KeyCommand::kClearFilter:
-      ClearFilter();
       return;
     default:
       return;
@@ -474,18 +446,18 @@ void FilesWindow::ShowStatus() {
   if (status_ == nullptr) {
     return;
   }
-  Ignore(status_->SetText(message_.empty() ? StatusText() : message_));
+  Ignore(status_->SetText(StatusText()));
 }
 
 void FilesWindow::SetMessage(const std::string &message) {
-  message_ = message;
-  ShowStatus();
+  if (status_ != nullptr) {
+    Ignore(status_->ShowMessage(message));
+  }
 }
 
 void FilesWindow::ClearMessage() {
-  if (!message_.empty()) {
-    message_.clear();
-    ShowStatus();
+  if (status_ != nullptr) {
+    status_->ClearMessage();
   }
 }
 

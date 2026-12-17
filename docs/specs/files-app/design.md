@@ -265,8 +265,9 @@ Not chosen:
     and never selects the row of more items. `OnKey` keeps Up and Down, and
     Return only when the owner passes it (Text Editor's windows).
   - `path_bar.h` (new): `PathBar(application, browser, on_navigated)`:
-    `Build(container)`, `Refresh()`, the crumbs as buttons with `›`
-    between and `…` as a label.
+    `Build(container)`, `Refresh()`, a toolkit `BreadcrumbBar` of the
+    browser's crumbs, every folder of the path, which the bar elides
+    (toolkit-parts R19, R23).
 - **Entry points:** `folder_view.h`, `path_bar.h`.
 
 ### Files core: `<F>/core/`
@@ -644,3 +645,4 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-15 | Folder list core, Files core | `list_keys.h` (`ModifierKeys`, `ListKey`, `ListKeyOf`) is a new entry point of the folder list core, which Text Editor's Open window uses too, and `ModifierKeys` leaves `keys.h`; `listing.h` gains `CountText(expected)`, `kEllipsis` and `kDash`, `places.h` `AtOrBelow`; the Files core gains `properties.h` (`PropertiesOf`), `Operations::TrashCount()` and `trash.h`'s `IsTrashEntry`; the Links check is `app-links` | rebuild round 1 architecture-reviewer 2 and spec-reviewer 5, round 2 architecture-reviewer 1 and project-docs-reviewer 6: the fixes added them, and the entry-point lists are the contract `scripts/check-lines.sh` enforces. |
 | 2026-12-14 | Smoke test | `files trash` ends with a click on `‹`, which shows Home again, so the rows after it start from the state they had | files-app build 6: later rows read Files' window by its title `Home`. |
 | 2026-12-17 | Folder list core, Files core, Folder list views | `list_keys.h` goes, with `ModifierKeys`, the browser's `TypeAhead`, `First`, `Last`, `PageUp` and `PageDown` and `FolderView`'s `RowsPerPage` and `Resized`: the toolkit list's keys and type-ahead (toolkit-parts R7 to R9) and `Key::modifiers` (R5) do them; `files_ports.h` gains `RowSelection` and the browser takes it in place of the `Clock`; `list_selection.h` is a new entry point of the folder list views; `keys.h`'s `KeyCommandOf` takes `HeldKeys` | toolkit-parts build batch 7 entry 7.5. Unattended decision: the toolkit list owns the selection and the browser reads and sets it through the port. |
+| 2026-12-17 | Folder list views | `PathBar` fills a toolkit `BreadcrumbBar`; `Browser::Crumbs` gives every folder, not the elided few; `KeyCommand::kClearFilter` goes with the filter becoming a `SearchField` | toolkit-parts R23, 7.6 |

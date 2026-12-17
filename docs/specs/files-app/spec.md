@@ -194,6 +194,9 @@ isn't the glossary's bundle Kind.
   `…`, then the last three. A click on one but the last shows that folder,
   adding it to the history as a place does (desktop R55). The window's
   title stays the shown folder's display name.
+  Now: toolkit-parts R19, R23: the path bar is the toolkit's `BreadcrumbBar`
+  of every folder's name, which elides by count as above; `browse/path_bar`
+  fills it from the browser and shows the folder of a click.
 - **R15:** Go to Folder… (Super+Shift+G) puts a field, focused by R37, in the
   path bar's place, holding the shown folder as `~` or `~/p` (in the
   Trash, `~/library/trash/items` or `~/library/trash/items/p`), the caret
@@ -266,6 +269,8 @@ isn't the glossary's bundle Kind.
   <size>` (`1 item`; `<n>` the shown rows' count; `<size>` the size text
   of their documents' total), then, with a selected entry, ` — <name>,
   <size>` (its size text). The `More items not shown` row isn't counted.
+  Now: toolkit-parts R20, R23: the toolkit's `StatusBar`, the line its text
+  and the messages of R5 its `ShowMessage`.
 - **R27:** A folder's Size is `<n> items` (`1 item`, `0 items`), counting
   its entries as the window shows them (hidden entries by R24), read when its
   row is first built, at most 10,000 counted, then `10,000+ items`, and `—`
@@ -293,6 +298,8 @@ isn't the glossary's bundle Kind.
   while it has focus (R44), take the focus off it (R43), Escape emptying
   it too; a change of folder empties it and takes the focus off it, so the
   new folder's keys act at once.
+  Now: toolkit-parts R22, R23: the toolkit's `SearchField`, whose Escape and
+  clear button, shown while it holds text, empty it.
 
 ### Text Editor's windows
 
@@ -501,6 +508,9 @@ The config library's edition scope, app `org.solibre.files`, version 1:
 toolbar (`‹`, `›`, the path bar, the filter field), the header, the list or
 its message, and the status bar.
 
+Now: toolkit-parts R23: the toolbar, path bar, filter and status bar are the
+toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`.
+
 ## Quality requirements
 
 - **Q1:** No operation follows a symbolic link, but Go to Folder's path
@@ -559,3 +569,4 @@ None.
 | 2026-12-15 | R32 | The View items and every other item but `New Window` are disabled while Files has no window; the Menus table says so | rebuild round 2 spec-reviewer 2: the table said `always`, and `menu_state` and its test already disabled them. |
 | 2026-12-15 | Assumptions | A window's Back history is not capped: it holds one short path per navigation of the window's life | rebuild round 2 security-reviewer 2: stated as accepted, not left open. |
 | 2026-12-17 | R16, R17, R41 | `Now: toolkit-parts` lines: the list's keys and type-ahead (`List::SetKeysEnabled`, `SetTypeAhead`) do R16 and R17, so the browser keeps no search, paging or selection of its own, the list holding the selection (the browser reads and sets it through a port); each key carries its modifiers, so Files tracks none; the row of more items is never selected | toolkit-parts R5 to R9, build batch 7 entry 7.5. Unattended decision: the list owns the selection, as the orchestrator chose. |
+| 2026-12-17 | R14, R26, R30, Window | `Now: toolkit-parts` lines: the window's toolbar, path bar, filter and status bar are the toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`; the browser gives a crumb for every folder and the bar elides | toolkit-parts R23 |

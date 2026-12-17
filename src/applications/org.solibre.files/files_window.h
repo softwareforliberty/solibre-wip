@@ -18,9 +18,11 @@
 // lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
-#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/search_field.h>
+#include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
@@ -138,7 +140,7 @@ class FilesWindow {
   /// Opens the selected folder or document (R45).
   void OpenSelected();
   /// Shows `message` in place of the status bar's text until the window's
-  /// next key, click or menu pick.
+  /// next key, click or menu pick (R5).
   void SetMessage(const std::string &message);
   /// Restores the status bar's text.
   void ClearMessage();
@@ -157,7 +159,7 @@ class FilesWindow {
   [[nodiscard]] bool BuildContent();
   void BuildToolbar();
   void BuildStatusBar();
-  void BuildFilter(toolkit::Row &bar);
+  void BuildFilter(toolkit::Toolbar &bar);
   void WireView();
   void HandleKey(const toolkit::Key &key);
   void Act(KeyCommand command, const toolkit::Key &key);
@@ -198,11 +200,10 @@ class FilesWindow {
   toolkit::Button *back_ = nullptr;
   toolkit::Button *forward_ = nullptr;
   toolkit::Row *slot_ = nullptr;
-  toolkit::TextField *filter_ = nullptr;
+  toolkit::SearchField *filter_ = nullptr;
   toolkit::TextField *go_to_ = nullptr;
-  toolkit::Label *status_ = nullptr;
+  toolkit::StatusBar *status_ = nullptr;
   std::optional<Renaming> renaming_;
-  std::string message_;
   std::string shown_folder_;
   std::uint64_t activity_ = 0;
   std::uint64_t field_serial_ = 0;

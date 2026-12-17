@@ -73,7 +73,8 @@ constexpr const char *kRowTextSelected = "list.row.text.selected";
 // A text of a fixed width, which ends at the right.
 std::unique_ptr<toolkit::Label> MakeColumnText(const std::string &text,
                                                const char *colour, int width) {
-  auto label = BodyLabel(text, colour);
+  auto label = toolkit::Label::Body(text, colour)
+                   .value_or(std::make_unique<toolkit::Label>(text));
   Ignore(label->SetWidth(Length::Units(width)));
   Ignore(label->SetShrink(0));
   Ignore(label->SetAlign(TextAlign::kEnd));
@@ -83,7 +84,8 @@ std::unique_ptr<toolkit::Label> MakeColumnText(const std::string &text,
 // The name, which takes the rest of the row and ends in an ellipsis.
 std::unique_ptr<toolkit::Label> MakeNameText(const std::string &text,
                                              const char *colour) {
-  auto label = BodyLabel(text, colour);
+  auto label = toolkit::Label::Body(text, colour)
+                   .value_or(std::make_unique<toolkit::Label>(text));
   Ignore(label->SetOverflow(toolkit::Overflow::kEllipsis));
   Ignore(label->SetGrow(1));
   Ignore(label->SetMinSize({0, 0}));
@@ -132,14 +134,6 @@ std::string HeaderText(const char *name, Column column,
 }
 
 }  // namespace
-
-std::unique_ptr<toolkit::Label> BodyLabel(const std::string &text,
-                                          const char *colour) {
-  auto label = std::make_unique<toolkit::Label>(text);
-  Ignore(label->SetFont("font.body"));
-  Ignore(label->SetColour(colour));
-  return label;
-}
 
 FolderView::FolderView(toolkit::Application &application, Browser &browser,
                        ListSelection &selection, std::string icons,
@@ -212,7 +206,9 @@ void FolderView::BuildPlaces() {
     auto button = MakeLine(kPlaceFill, kPlaceRadius, kSidebarPadding);
     auto content = MakeContent();
     Ignore(content->Add(MakeIcon(*application_, icons_, place.icon.c_str())));
-    Ignore(content->Add(BodyLabel(place.label, kBody)));
+    Ignore(content->Add(
+        toolkit::Label::Body(place.label, kBody)
+            .value_or(std::make_unique<toolkit::Label>(place.label))));
     Ignore(button->SetContent(std::move(content)));
     button->OnClicked([this, folder = place.folder] {
       Mark();
@@ -296,7 +292,9 @@ void FolderView::ShowContent() {
   }
   auto message = std::make_unique<toolkit::Column>();
   Ignore(message->SetPadding(Units(kMessagePadding)));
-  Ignore(message->Add(BodyLabel(browser_->Message(), kSecondary)));
+  Ignore(message->Add(
+      toolkit::Label::Body(browser_->Message(), kSecondary)
+          .value_or(std::make_unique<toolkit::Label>(browser_->Message()))));
   Ignore(content_->Add(std::move(message)));
 }
 

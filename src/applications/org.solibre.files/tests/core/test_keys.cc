@@ -53,9 +53,9 @@ void TestEnterWithASuperHeldDoesNotRename() {
   Expect(KeyCommandOf(kF2, kCtrlOrAlt, false, false) == KeyCommand::kNone);
 }
 
-void TestEscapeClosesAFieldOrClearsTheFilterThatHasTheFocus() {
+void TestEscapeClosesAFieldAndLeavesTheFilterToItsField() {
   Expect(KeyCommandOf(kEscape, kNone, true, false) == KeyCommand::kCloseField);
-  Expect(KeyCommandOf(kEscape, kNone, false, true) == KeyCommand::kClearFilter);
+  Expect(KeyCommandOf(kEscape, kNone, false, true) == KeyCommand::kNone);
   Expect(KeyCommandOf(kEscape, kNone, true, true) == KeyCommand::kCloseField);
   Expect(Plain(kEscape) == KeyCommand::kNone);
 }
@@ -108,7 +108,7 @@ void TestWhileAFieldIsOpenOrTheFilterHasTheFocusNoKeyIsFilesOwn() {
 int main() {
   TestF2AndEnterStartARename();
   TestEnterWithASuperHeldDoesNotRename();
-  TestEscapeClosesAFieldOrClearsTheFilterThatHasTheFocus();
+  TestEscapeClosesAFieldAndLeavesTheFilterToItsField();
   TestSuperBackSpaceMovesToTheTrash();
   TestSuperShiftPeriodOrGreaterTogglesHiddenFiles();
   TestSuperLeftAndRightGoBackAndForward();

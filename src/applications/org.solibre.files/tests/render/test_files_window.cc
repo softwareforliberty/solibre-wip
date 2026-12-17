@@ -995,6 +995,38 @@ void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
   rig.RunWithNothingRejected();
 }
 
+// How many regions the committed scene holds: the filter's clear button is
+// one while the field holds text.
+std::size_t RegionCount(const Rig &rig) {
+  std::size_t count = 0;
+  for (const NodeId id : rig.Scene().Ids()) {
+    if (std::holds_alternative<solibre::display::RegionProps>(
+            rig.Scene().Find(id)->props)) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// Covers: toolkit-parts R23, R22: the filter shows a clear button while it
+// holds text, and none once it is emptied.
+void TestTheFilterShowsAClearButtonWhileItHoldsText() {
+  Rig rig;
+  FocusTheFilter(rig);
+  std::size_t without = 0;
+  rig.Loop().Then([&rig, &without] {
+    without = RegionCount(rig);
+    PressText(rig, "NOTES");
+  });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig, &without] {
+    Expect(RegionCount(rig) == without + 1);
+    Press(rig, kEscape);
+  });
+  rig.Loop().Then([&rig, &without] { Expect(RegionCount(rig) == without); });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R4: a click on the row selected before it, with no other
 // click or key for 500 ms, asks the owner to rename.
 void TestASlowClickOnTheSelectedRowAsksForARename() {
@@ -1232,6 +1264,7 @@ int main() {
   TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing();
   TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts();
   TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt();
+  TestTheFilterShowsAClearButtonWhileItHoldsText();
   TestASlowClickOnTheSelectedRowAsksForARename();
   TestAKeyWithin500msCancelsTheSlowClick();
   TestTypingSelectsTheFirstRowThatStartsWithIt();

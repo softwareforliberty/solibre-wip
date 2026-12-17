@@ -58,13 +58,10 @@ bool Holds(Needs needs, HeldKeys held) {
   return false;
 }
 
-// What Escape does: it closes the open field, or else clears a filter that has
-// the focus.
-KeyCommand EscapeCommand(bool open_field, bool filter_focused) {
-  if (open_field) {
-    return KeyCommand::kCloseField;
-  }
-  return filter_focused ? KeyCommand::kClearFilter : KeyCommand::kNone;
+// What Escape does: it closes the open field. The filter field, a search
+// field, empties itself on Escape (R30).
+KeyCommand EscapeCommand(bool open_field) {
+  return open_field ? KeyCommand::kCloseField : KeyCommand::kNone;
 }
 
 }  // namespace
@@ -72,7 +69,7 @@ KeyCommand EscapeCommand(bool open_field, bool filter_focused) {
 KeyCommand KeyCommandOf(std::uint32_t keysym, HeldKeys held, bool open_field,
                         bool filter_focused) {
   if (keysym == kEscape) {
-    return EscapeCommand(open_field, filter_focused);
+    return EscapeCommand(open_field);
   }
   if (open_field || filter_focused) {
     return KeyCommand::kNone;

@@ -1,6 +1,6 @@
 // What a window's browser keeps beside its folder: its sort, hidden setting
-// and filter, its own refresh, the path bar's crumbs,
-// the counts of folders and the pinned folders (files-app R14, R20 to
+// and filter, its own refresh, the path bar's crumbs (every folder, the bar
+// eliding), the counts of folders and the pinned folders (files-app R14, R20 to
 // R22, R24, R27, R30). The folder, history and selection are in browser.cc.
 #include <algorithm>
 #include <cstddef>
@@ -19,11 +19,6 @@
 namespace solibre::files {
 
 namespace {
-
-// The most crumbs shown whole: with more, the first, `…` and the last three
-// are (R14).
-constexpr std::size_t kMostCrumbs = 4;
-constexpr std::size_t kLastCrumbs = 3;
 
 // `path` with the folder `from` it is at or below moved to `to`.
 std::string Moved(const std::string &path, const std::string &from,
@@ -94,11 +89,6 @@ std::vector<Crumb> Browser::Crumbs() const {
     crumbs.push_back({.label = DisplayName(below.substr(start, end - start)),
                       .folder = folder});
     start = end + 1;
-  }
-  if (crumbs.size() > kMostCrumbs) {
-    crumbs.erase(crumbs.begin() + 1, crumbs.end() - kLastCrumbs);
-    crumbs.insert(crumbs.begin() + 1,
-                  {.label = std::string(kEllipsis), .folder = {}});
   }
   return crumbs;
 }

@@ -9,7 +9,7 @@
 // jscpd:ignore-start (each file names the toolkit headers it uses; toolkit.h
 // lists all)
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/button.h>
+#include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
@@ -18,7 +18,7 @@
 #include "core/browser.h"
 #include "folder_view.h"
 
-// The sizes and names are the spec's path bar, in logical units.
+// The sizes are the spec's path bar, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::files {
 
@@ -26,9 +26,6 @@ namespace {
 
 constexpr int kBarHeight = 32;
 constexpr int kBarPadding = 8;
-constexpr int kGap = 4;
-constexpr const char *kSeparator = "\xE2\x80\xBA";
-constexpr const char *kSecondary = "text.secondary";
 
 }  // namespace
 
@@ -43,48 +40,47 @@ bool PathBar::Build(toolkit::Container &container) {
   if (!added) {
     return false;
   }
-  bar_ = &added->get();
-  Ignore(bar_->SetHeight(toolkit::Length::Units(kBarHeight)));
-  Ignore(bar_->SetPadding(Units(0), Units(kBarPadding), Units(0),
-                          Units(kBarPadding)));
-  Ignore(bar_->SetGap(Units(kGap)));
-  Ignore(bar_->SetAlign(toolkit::Align::kCentre));
+  toolkit::Row &row = added->get();
+  Ignore(row.SetHeight(toolkit::Length::Units(kBarHeight)));
+  Ignore(row.SetPadding(Units(0), Units(kBarPadding), Units(0),
+                        Units(kBarPadding)));
+  Ignore(row.SetAlign(toolkit::Align::kCentre));
+  auto bar = row.Add(std::make_unique<toolkit::BreadcrumbBar>());
+  if (!bar) {
+    return false;
+  }
+  bar_ = &bar->get();
+  bar_->OnSegment([this](std::size_t index) { Clicked(index); });
   Refresh();
   return true;
 }
 
-// A button for each crumb that has a folder, `…` as a label for the others,
-// and `›` between them; the last crumb is the shown folder, whose button
-// does nothing (R14).
+// A segment for each folder; the bar elides the middle of a long path and
+// does nothing for a click on the last, the shown folder (R14).
 void PathBar::Refresh() {
   if (bar_ == nullptr) {
     return;
   }
-  bar_->Clear();
-  const std::vector<Crumb> crumbs = browser_->Crumbs();
-  for (std::size_t index = 0; index < crumbs.size(); ++index) {
-    const Crumb &crumb = crumbs[index];
-    if (index != 0) {
-      Ignore(bar_->Add(BodyLabel(kSeparator, kSecondary)));
-    }
-    if (crumb.folder.empty()) {
-      Ignore(bar_->Add(BodyLabel(crumb.label, kSecondary)));
-      continue;
-    }
-    auto button = std::make_unique<toolkit::Button>(crumb.label);
-    if (index + 1 != crumbs.size()) {
-      button->OnClicked([this, folder = crumb.folder] {
-        static_cast<void>(browser_->ShowFolder(folder));
-        // After this handler: the owner may refresh the bar, which destroys it.
-        application_->Post([this] {
-          if (on_navigated_) {
-            on_navigated_();
-          }
-        });
-      });
-    }
-    Ignore(bar_->Add(std::move(button)));
+  crumbs_ = browser_->Crumbs();
+  std::vector<std::string> texts;
+  texts.reserve(crumbs_.size());
+  for (const Crumb &crumb : crumbs_) {
+    texts.push_back(crumb.label);
   }
+  Ignore(bar_->SetSegments(std::move(texts)));
+}
+
+void PathBar::Clicked(std::size_t index) {
+  if (index >= crumbs_.size()) {
+    return;
+  }
+  static_cast<void>(browser_->ShowFolder(crumbs_[index].folder));
+  // After this handler: the owner may refresh the bar.
+  application_->Post([this] {
+    if (on_navigated_) {
+      on_navigated_();
+    }
+  });
 }
 
 }  // namespace solibre::files
