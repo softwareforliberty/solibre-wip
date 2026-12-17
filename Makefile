@@ -818,7 +818,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Files' views and its run, over the same.
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc files_menus.cc \
-        properties_window.cc turn_log.cc run_files.cc)
+        properties_window.cc app_undo.cc turn_log.cc run_files.cc)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render)
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
         $(CXX_ALSO_RENDER)
@@ -1133,7 +1133,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_SRC_DIR)/files_window.cc
     TEST_SUBJECT_files-render/test_files_main := \
         $(addprefix $(FILES_SRC_DIR)/,files_main.cc files_menus.cc \
-        properties_window.cc)
+        properties_window.cc app_undo.cc)
     TEST_SUBJECT_files-render/test_turn_log := \
         $(FILES_SRC_DIR)/turn_log.cc
     TEST_SUBJECT_files-render/test_folder_view := \

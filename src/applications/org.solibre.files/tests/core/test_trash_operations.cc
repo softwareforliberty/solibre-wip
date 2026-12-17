@@ -59,7 +59,7 @@ void TestMoveToTrashMovesTheEntryIntoTheTrashAndWritesItsRecord() {
   Expect(outcome.changed == Strings{kHome, kItems});
   Expect(!outcome.select);
   Expect(!outcome.trashed_folder);
-  Expect(world.operations.UndoTitle() == "Undo Move to Trash");
+  Expect(world.undo.Title() == "Undo Move to Trash");
 }
 
 void TestTheTrashsFoldersAreMadePrivateAndOnlyOnce() {
@@ -139,7 +139,7 @@ void TestAFailedMoveRemovesTheRecordAndMovesNothing() {
   Expect(world.files.Has(path));
   Expect(world.records.origins.empty());
   Expect(outcome.changed.empty());
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestAFailedRecordMovesNothing() {
@@ -186,7 +186,7 @@ void TestAProtectedEntryOrOneInTheTrashIsNotMoved() {
     Expect(outcome.failure.has_value());
     Expect(world.files.Has(path));
   }
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestPutBackMovesTheEntryToItsRecordsPathAndDeletesTheRecord() {
@@ -345,13 +345,13 @@ void TestMoveToTrashIsUndoneByPuttingTheEntryBack() {
   const std::string path = Document(world, "a.txt");
   static_cast<void>(world.operations.MoveToTrash(path));
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(!outcome.failure);
   Expect(world.files.Has(path));
   Expect(outcome.changed == Strings{kHome, kItems});
   Expect(outcome.select == "a.txt");
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 // jscpd:ignore-start (a case set up as the one it follows)
@@ -361,10 +361,10 @@ void TestUndoOfMoveToTrashFollowsAPutBackRefusal() {
   static_cast<void>(world.operations.MoveToTrash(path));
   world.files.Add(path, Kind::kDocument);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kPutBackTaken, "a.txt"));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 // jscpd:ignore-end
 
@@ -373,7 +373,7 @@ void TestUndoOfMoveToTrashRefusesAnEntryThatIsAnotherNow() {
   static_cast<void>(world.operations.MoveToTrash(Document(world, "a.txt")));
   world.files.Add(kItems + "/a.txt", Kind::kDocument);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "a.txt"));
   Expect(outcome.changed == Strings{kItems});
@@ -385,11 +385,11 @@ void TestUndoOfMoveToTrashRefusesAfterTheTrashIsEmptied() {
   static_cast<void>(world.operations.MoveToTrash(Document(world, "a.txt")));
   static_cast<void>(world.operations.EmptyTrash());
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "a.txt"));
   Expect(outcome.changed == Strings{kItems});
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 }  // namespace

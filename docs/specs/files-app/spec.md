@@ -178,6 +178,10 @@ isn't the glossary's bundle Kind.
   refusal having no window to show in. One undo step is kept, for all of Files; there is no Redo.
   Super+Z in any Files field is this item while it is enabled, as the core takes an enabled
   item's shortcut before a focused field (desktop R29).
+  Now: toolkit-parts R55: the step is on the app's undo stack, limit 1, with
+  no Redo, each operation registering the reversal under the names above;
+  Files' fields are kept out of the stack. The Undo item is still Files' own,
+  titled from the stack's step.
 - **R13:** Undo reverses the last operation as long as the file system is
   as it left it, else refuses with its status message; either way the step
   is gone, and an own refresh follows, a refusal's too, of the folders the
@@ -580,3 +584,4 @@ None.
 | 2026-12-17 | R16, R17, R41 | `Now: toolkit-parts` lines: the list's keys and type-ahead (`List::SetKeysEnabled`, `SetTypeAhead`) do R16 and R17, so the browser keeps no search, paging or selection of its own, the list holding the selection (the browser reads and sets it through a port); each key carries its modifiers, so Files tracks none; the row of more items is never selected | toolkit-parts R5 to R9, build batch 7 entry 7.5. Unattended decision: the list owns the selection, as the orchestrator chose. |
 | 2026-12-17 | R14, R26, R30, Window | `Now: toolkit-parts` lines: the window's toolbar, path bar, filter and status bar are the toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`; the browser gives a crumb for every folder and the bar elides | toolkit-parts R23 |
 | 2026-12-17 | R10, R28, Empty Trash window, Properties window | `Now: toolkit-parts` lines: Empty Trash is a toolkit prompt dialog owned by the target window, Properties an ordinary window of the close button only; `FilesApp` no longer lists an Empty Trash window | toolkit-parts R15, R16 |
+| 2026-12-17 | R12 | `Now: toolkit-parts` line: the undo step is on the app's undo stack (limit 1, no redo, fields kept out); `Operations` keeps no step and gives it to an `UndoPort` | toolkit-parts R55 |

@@ -1,0 +1,48 @@
+// Files' undo step on the app's undo stack (files-app R12, R13; toolkit-parts
+// R55): the one step of the last operation of all Files' windows, the stack's
+// limit 1, no redo. The operations keep it through `UndoPort`; Files' Undo item
+// runs and titles it.
+#ifndef SOLIBRE_FILES_APP_UNDO_H_
+#define SOLIBRE_FILES_APP_UNDO_H_
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/undo_stack.h>
+
+#include "core/operations.h"
+
+namespace solibre::files {
+
+class AppUndo final : public UndoPort {
+ public:
+  /// A stack for the windows of `application`, which is connected.
+  explicit AppUndo(toolkit::Application &application);
+
+  void Keep(std::string_view name, std::function<Outcome()> reverse) override;
+  void Drop() override;
+
+  /// Runs `handler` when the step, or whether there is one, may have changed.
+  void OnChanged(std::function<void()> handler);
+  /// Whether there is a step to undo.
+  [[nodiscard]] bool CanUndo() const;
+  /// The undo item's title: `Undo` and the operation's name, or `Undo` with
+  /// no step (R12).
+  [[nodiscard]] std::string Title() const;
+  /// Reverses the last operation while the file system is as it left it, and
+  /// gives what it did, or what refused it; the step is gone either way
+  /// (R13). None with no step.
+  [[nodiscard]] std::optional<Outcome> Undo();
+
+ private:
+  toolkit::UndoStack stack_;
+  // What the step that is running gave.
+  std::optional<Outcome> outcome_;
+};
+
+}  // namespace solibre::files
+
+#endif  // SOLIBRE_FILES_APP_UNDO_H_

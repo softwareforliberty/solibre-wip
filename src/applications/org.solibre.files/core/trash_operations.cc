@@ -69,7 +69,11 @@ Outcome Operations::Trash(const std::string &path, bool undoable) {
     return Failed(Reason::kMoveToTrash, name, put.error());
   }
   if (undoable) {
-    step_ = Trashed{.trash_name = trash_name, .identity = described->identity};
+    undo_->Keep("Move to Trash",
+                [this, step = Trashed{.trash_name = trash_name,
+                                      .identity = described->identity}] {
+                  return Reverse(step);
+                });
   }
   Outcome outcome;
   outcome.changed = {Parent(path), items};

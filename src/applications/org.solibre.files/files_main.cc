@@ -11,6 +11,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/dialog.h>
 
+#include "app_undo.h"
 #include "browse/core/places.h"
 #include "command.h"
 #include "core/files_app.h"
@@ -43,7 +44,8 @@ FilesMain::FilesMain(toolkit::Application &application, const Ports &ports,
       places_(ports.places),
       pump_(std::move(pump)),
       mark_(std::move(mark)),
-      operations_(ports.files, ports.records, ports.clock, places_),
+      undo_(application),
+      operations_(ports.files, ports.records, ports.clock, places_, undo_),
       pins_(ports.pins, places_),
       records_(ports.windows, places_),
       menus_(application, [this](Command command) {
@@ -61,6 +63,8 @@ bool FilesMain::Start() {
   if (!menus_.Build()) {
     return false;
   }
+  // The Undo item follows the step, which the stack settles after the turn.
+  undo_.OnChanged([this] { UpdateMenus(); });
   // On `reopen` Files opens a window, whether it has some or none.
   application_->OnReopen([this] {
     Marked();
@@ -259,7 +263,9 @@ bool FilesMain::Modify(Command command, FilesWindow &target) {
       Apply(operations_.PutBack(BaseName(selected)), &target);
       return true;
     case Command::kUndo:
-      Apply(operations_.Undo(), &target);
+      if (const std::optional<Outcome> undone = undo_.Undo()) {
+        Apply(*undone, &target);
+      }
       return true;
     default:
       return false;
@@ -459,8 +465,8 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
   facts.target = target != nullptr;
   facts.can_close = app_.CanClose();
   facts.trash_holds = operations_.TrashHolds();
-  facts.can_undo = operations_.CanUndo();
-  facts.undo_title = operations_.UndoTitle();
+  facts.can_undo = undo_.CanUndo();
+  facts.undo_title = undo_.Title();
   if (target == nullptr) {
     return facts;
   }

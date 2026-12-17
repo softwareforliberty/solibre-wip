@@ -1,12 +1,10 @@
 #include "operations.h"
 
-#include <array>
 #include <cerrno>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "browse/core/files_ports.h"
@@ -27,11 +25,12 @@ constexpr std::string_view kNewFolderName = "untitled folder";
 }  // namespace
 
 Operations::Operations(FileSystem &files, TrashRecords &records, Clock &clock,
-                       Places places)
+                       Places places, UndoPort &undo)
     : files_(&files),
       records_(&records),
       clock_(&clock),
-      places_(std::move(places)) {}
+      places_(std::move(places)),
+      undo_(&undo) {}
 
 Outcome Operations::Failed(Reason reason, const std::string &name, int error,
                            std::vector<std::string> changed) {
@@ -63,10 +62,14 @@ Outcome Operations::NewFolder(const std::string &folder) {
     return Failed(Reason::kMakeFolder, name, made.error());
   }
   if (const auto described = files_->Describe(path)) {
-    step_ = MadeFolder{.path = path, .identity = described->identity};
+    undo_->Keep("New Folder",
+                [this, step = MadeFolder{.path = path,
+                                         .identity = described->identity}] {
+                  return Reverse(step);
+                });
   } else {
     // The earlier operation's undo no longer follows the last operation.
-    step_.reset();
+    undo_->Drop();
   }
   Outcome outcome;
   outcome.changed = {folder};
@@ -108,10 +111,13 @@ Outcome Operations::Rename(const std::string &folder,
   if (!moved) {
     return Failed(Reason::kRename, old_name, moved.error());
   }
-  step_ = Renamed{.folder = folder,
-                  .old_name = old_name,
-                  .new_name = new_name,
-                  .identity = described->identity};
+  undo_->Keep("Rename",
+              [this, step = Renamed{.folder = folder,
+                                    .old_name = old_name,
+                                    .new_name = new_name,
+                                    .identity = described->identity}] {
+                return Reverse(step);
+              });
   Outcome outcome;
   outcome.changed = {folder};
   outcome.select = new_name;
@@ -119,14 +125,6 @@ Outcome Operations::Rename(const std::string &folder,
     outcome.renamed = FolderMove{.from = from, .to = to};
   }
   return outcome;
-}
-
-Outcome Operations::Undo() {
-  const std::optional<UndoStep> step = std::exchange(step_, std::nullopt);
-  if (!step) {
-    return {};
-  }
-  return std::visit([this](const auto &each) { return Reverse(each); }, *step);
 }
 
 Outcome Operations::Reverse(const MadeFolder &step) {
@@ -170,15 +168,6 @@ Outcome Operations::Reverse(const Duplicated &step) {
                   {Parent(step.path), TrashItems(places_)});
   }
   return Trash(step.path, false);
-}
-
-std::string Operations::UndoTitle() const {
-  if (!step_) {
-    return "Undo";
-  }
-  static constexpr std::array<std::string_view, std::variant_size_v<UndoStep>>
-      kOperations{"New Folder", "Rename", "Move to Trash", "Duplicate"};
-  return "Undo " + std::string(kOperations.at(step_->index()));
 }
 
 }  // namespace solibre::files

@@ -290,6 +290,7 @@ void FilesWindow::BuildFilter(toolkit::Toolbar &bar) {
   auto field = std::make_unique<toolkit::SearchField>();
   Ignore(field->SetPlaceholder("Filter"));
   field->SetFirstFocus(false);
+  field->SetJoinsUndo(false);
   field->OnEdited([this](const std::string &text) {
     Mark();
     browser_.SetFilter(text);
@@ -680,6 +681,7 @@ void FilesWindow::OpenGoTo() {
   }
   slot_->Clear();
   auto field = std::make_unique<toolkit::TextField>();
+  field->SetJoinsUndo(false);
   Ignore(field->SetText(ShownText(services_.places, browser_.Path())));
   Ignore(field->SetGrow(1));
   const std::uint64_t serial = field_serial_;

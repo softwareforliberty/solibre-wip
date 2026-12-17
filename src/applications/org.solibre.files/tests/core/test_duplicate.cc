@@ -47,7 +47,7 @@ void TestDuplicateCopiesADocumentAsItsNameWithCopyAdded() {
   Expect(world.files.Has(path));
   Expect(outcome.changed == Strings{kHome});
   Expect(outcome.select == "notes copy.txt");
-  Expect(world.operations.UndoTitle() == "Undo Duplicate");
+  Expect(world.undo.Title() == "Undo Duplicate");
 }
 
 void TestADuplicateOfADuplicateIsNumbered() {
@@ -90,7 +90,7 @@ void TestDuplicateRefusesAnEntryOfAnotherKind() {
 
   Expect(outcome.failure == Refused(Reason::kSpecialFile, "pipe"));
   Expect(!world.files.Has(World::InHome("pipe copy")));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestDuplicateRefusesAFolderHoldingASpecialFile() {
@@ -152,7 +152,7 @@ void TestDuplicateThatFailsLeavesNothingAndKeepsTheStep() {
 
   Expect(outcome.failure == Refused(Reason::kDuplicate, "a", ENOSPC));
   Expect(outcome.changed.empty());
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 // Covers: files-app R12: a copy that can't be described offers no undo, not
@@ -161,14 +161,14 @@ void TestADuplicateThatCannotBeDescribedOffersNoUndoOfTheOperationBefore() {
   World world;
   world.files.Add(World::InHome("a"), Kind::kDocument);
   Expect(!world.operations.NewFolder(kHome).failure);
-  Expect(world.operations.CanUndo());
+  Expect(world.undo.CanUndo());
   // The source is described once, then the copy.
   world.files.passes["Describe"] = 1;
   world.files.failing["Describe"] = EIO;
 
   Expect(!world.operations.Duplicate(World::InHome("a")).failure);
 
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestDuplicateThatCannotReadTheEntryFails() {
@@ -200,7 +200,7 @@ void TestDuplicateIsUndoneByMovingTheCopyToTheTrash() {
   world.files.Add(path, Kind::kDocument);
   static_cast<void>(world.operations.Duplicate(path));
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(!outcome.failure);
   Expect(!world.files.Has(World::InHome("a copy.txt")));
@@ -208,7 +208,7 @@ void TestDuplicateIsUndoneByMovingTheCopyToTheTrash() {
   Expect(world.files.Has(path));
   Expect(outcome.changed == Strings{kHome, kItems});
   Expect(!outcome.select);
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
   Expect(world.files.Has(kTrashFolder));
 }
 
@@ -219,12 +219,12 @@ void TestUndoOfDuplicateRefusesACopyThatIsAnotherNow() {
   static_cast<void>(world.operations.Duplicate(path));
   world.files.Add(World::InHome("a copy.txt"), Kind::kDocument);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "a copy.txt"));
   Expect(outcome.changed == (std::vector<std::string>{kHome, kItems}));
   Expect(world.files.Has(World::InHome("a copy.txt")));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 // jscpd:ignore-start (a case set up as the one before it)
@@ -235,11 +235,11 @@ void TestUndoOfDuplicateThatCannotTrashTheCopyRefuses() {
   static_cast<void>(world.operations.Duplicate(path));
   world.files.failing["Move"] = EACCES;
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure ==
          Refused(Reason::kMoveToTrash, "a copy.txt", EACCES));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 // jscpd:ignore-end
 

@@ -1,17 +1,17 @@
 // Files' operations on the file system (files-app R3 to R13): New Folder,
 // Rename, Move to Trash, Put Back, Empty Trash and Duplicate, each checking
-// its rule, acting through the ports, keeping the one undo step and giving an
-// `Outcome`; and Undo, which reverses the last of them. No widget, no system
-// call. Pure.
+// its rule, acting through the ports, handing the step that undoes it to the
+// undo port and giving an `Outcome`. No widget, no system call. Pure.
 #ifndef SOLIBRE_FILES_CORE_OPERATIONS_H_
 #define SOLIBRE_FILES_CORE_OPERATIONS_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <string>
-#include <variant>
+#include <string_view>
 #include <vector>
 
 #include "browse/core/files_ports.h"
@@ -83,8 +83,24 @@ struct Duplicated {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// The one step of undo, of the last operation of all Files' windows.
-using UndoStep = std::variant<MadeFolder, Renamed, Trashed, Duplicated>;
+/// Where an operation puts the step that undoes it: the app's undo stack, of
+/// one step, for all of Files' windows (R12, R55).
+class UndoPort {
+ public:
+  UndoPort() = default;
+  UndoPort(const UndoPort &) = delete;
+  UndoPort &operator=(const UndoPort &) = delete;
+  UndoPort(UndoPort &&) = delete;
+  UndoPort &operator=(UndoPort &&) = delete;
+  virtual ~UndoPort() = default;
+
+  /// Keeps `reverse`, the undo of the operation called `name`, as the step,
+  /// in place of any. Undoing runs it, and the step is gone either way.
+  virtual void Keep(std::string_view name,
+                    std::function<Outcome()> reverse) = 0;
+  /// Forgets the step: the last operation can't be undone.
+  virtual void Drop() = 0;
+};
 
 class Operations {
  public:
@@ -92,7 +108,7 @@ class Operations {
   /// `records`, which the Trash's records are time-stamped by `clock`. All
   /// outlive it.
   Operations(FileSystem &files, TrashRecords &records, Clock &clock,
-             Places places);
+             Places places, UndoPort &undo);
 
   /// Makes the folder `untitled folder`, numbered if taken, in `folder`, with
   /// the mode 0777 less the umask (R3).
@@ -124,16 +140,6 @@ class Operations {
   /// added (R11).
   [[nodiscard]] Outcome Duplicate(const std::string &path);
 
-  /// Reverses the last operation while the file system is as it left it, else
-  /// refuses; the step is gone either way (R13).
-  [[nodiscard]] Outcome Undo();
-
-  /// The undo item's title: `Undo New Folder`, `Undo Rename`,
-  /// `Undo Move to Trash` or `Undo Duplicate`, or `Undo` with no step (R12).
-  [[nodiscard]] std::string UndoTitle() const;
-  /// Whether there is a step to undo.
-  [[nodiscard]] bool CanUndo() const { return step_.has_value(); }
-
   /// How many entries the Trash holds, up to `kMostEntries`; nothing when it
   /// can't be read (R10).
   [[nodiscard]] std::optional<std::size_t> TrashCount();
@@ -151,7 +157,8 @@ class Operations {
   // entry into the Trash as `trash_name`; a failed move leaves no record.
   [[nodiscard]] std::expected<void, int> PutInTrash(
       const std::string &path, const std::string &trash_name);
-  // The reversal of each kind of step.
+  // The reversal of each kind of step, while the file system is as the
+  // operation left it, else a refusal (R13).
   [[nodiscard]] Outcome Reverse(const MadeFolder &step);
   [[nodiscard]] Outcome Reverse(const Renamed &step);
   [[nodiscard]] Outcome Reverse(const Trashed &step);
@@ -170,7 +177,7 @@ class Operations {
   TrashRecords *records_;
   Clock *clock_;
   Places places_;
-  std::optional<UndoStep> step_;
+  UndoPort *undo_;
 };
 
 }  // namespace solibre::files

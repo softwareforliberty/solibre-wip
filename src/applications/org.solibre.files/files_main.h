@@ -16,6 +16,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/dialog.h>
 
+#include "app_undo.h"
 #include "browse/core/files_ports.h"
 #include "browse/core/places.h"
 #include "command.h"
@@ -117,6 +118,7 @@ class FilesMain : private FilesWindow::Owner {
   Places places_;
   Pump pump_;
   Mark mark_;
+  AppUndo undo_;
   Operations operations_;
   Pins pins_;
   WindowRecords records_;

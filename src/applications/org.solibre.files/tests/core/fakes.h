@@ -8,14 +8,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "browse/core/files_ports.h"
+#include "core/operations.h"
 #include "core/path_text.h"
 #include "core/system_ports.h"
 
@@ -336,6 +339,32 @@ class Clock final : public files::Clock {
 };
 
 /// A pin store in memory.
+/// The undo port's fake: the one step, as the app's stack of limit 1 keeps it.
+class OneStep final : public files::UndoPort {
+ public:
+  void Keep(std::string_view name, std::function<Outcome()> reverse) override {
+    name_ = std::string(name);
+    reverse_ = std::move(reverse);
+  }
+  void Drop() override { reverse_ = nullptr; }
+
+  /// Whether there is a step to undo.
+  [[nodiscard]] bool CanUndo() const { return static_cast<bool>(reverse_); }
+  /// The undo item's title: `Undo` and the operation's name, or `Undo`.
+  [[nodiscard]] std::string Title() const {
+    return CanUndo() ? "Undo " + name_ : "Undo";
+  }
+  /// Runs the step, which is gone either way.
+  [[nodiscard]] Outcome Undo() {
+    const auto reverse = std::exchange(reverse_, nullptr);
+    return reverse ? reverse() : Outcome{};
+  }
+
+ private:
+  std::string name_;
+  std::function<Outcome()> reverse_;
+};
+
 class PinStore final : public files::PinStore {
  public:
   std::vector<std::string> Pinned() override { return paths; }

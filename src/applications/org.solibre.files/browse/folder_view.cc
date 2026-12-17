@@ -628,6 +628,8 @@ toolkit::TextField *FolderView::OpenField(const std::string &text) {
   Ignore(frame->SetGap(Units(kGap)));
   Ignore(frame->SetAlign(Align::kCentre));
   auto field = std::make_unique<toolkit::TextField>();
+  // Typing in it is the field's own, not a step of Files' undo (R12).
+  field->SetJoinsUndo(false);
   Ignore(field->SetText(text));
   Ignore(field->SetGrow(1));
   toolkit::TextField *entry = field.get();

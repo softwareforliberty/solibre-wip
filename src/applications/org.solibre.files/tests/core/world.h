@@ -39,7 +39,8 @@ struct World {
   FileSystem files;
   TrashRecords records;
   Clock clock;
-  Operations operations{files, records, clock, places};
+  OneStep undo;
+  Operations operations{files, records, clock, places, undo};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

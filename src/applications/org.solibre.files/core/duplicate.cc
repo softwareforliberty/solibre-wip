@@ -53,10 +53,14 @@ Outcome Operations::Duplicate(const std::string &path) {
     return Failed(Reason::kDuplicate, name, copied.error());
   }
   if (const auto made = files_->Describe(copy_path)) {
-    step_ = Duplicated{.path = copy_path, .identity = made->identity};
+    undo_->Keep("Duplicate",
+                [this, step = Duplicated{.path = copy_path,
+                                         .identity = made->identity}] {
+                  return Reverse(step);
+                });
   } else {
     // The earlier operation's undo no longer follows the last operation.
-    step_.reset();
+    undo_->Drop();
   }
   Outcome outcome;
   outcome.changed = {folder};

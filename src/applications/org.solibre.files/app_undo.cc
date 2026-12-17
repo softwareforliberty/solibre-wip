@@ -1,0 +1,48 @@
+#include "app_undo.h"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/undo_stack.h>
+
+#include "core/operations.h"
+
+namespace solibre::files {
+
+AppUndo::AppUndo(toolkit::Application &application) : stack_(application) {
+  // One step, for all of Files' windows.
+  toolkit::Ignore(stack_.SetLimit(1));
+}
+
+void AppUndo::Keep(std::string_view name, std::function<Outcome()> reverse) {
+  toolkit::Ignore(stack_.Register(name, [this, reverse = std::move(reverse)] {
+    outcome_ = reverse();
+    return toolkit::UndoResult::kChanged;
+  }));
+}
+
+void AppUndo::Drop() { toolkit::Ignore(stack_.RemoveAll()); }
+
+void AppUndo::OnChanged(std::function<void()> handler) {
+  stack_.OnChanged(std::move(handler));
+}
+
+bool AppUndo::CanUndo() const { return stack_.CanUndo(); }
+
+std::string AppUndo::Title() const {
+  const std::string name = stack_.UndoName();
+  return name.empty() ? "Undo" : "Undo " + name;
+}
+
+std::optional<Outcome> AppUndo::Undo() {
+  outcome_.reset();
+  toolkit::Ignore(stack_.Undo());
+  return std::exchange(outcome_, std::nullopt);
+}
+
+}  // namespace solibre::files

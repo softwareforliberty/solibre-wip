@@ -81,7 +81,7 @@ void TestNewFolderThatFailsGivesItsFailureAndKeepsTheStep() {
   Expect(outcome.failure == Refused(Reason::kMakeFolder, kUntitled, EACCES));
   Expect(outcome.changed.empty());
   Expect(!outcome.select);
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 // Covers: files-app R12: a new folder that can't be described offers no undo,
@@ -89,33 +89,33 @@ void TestNewFolderThatFailsGivesItsFailureAndKeepsTheStep() {
 void TestANewFolderThatCannotBeDescribedOffersNoUndoOfTheOperationBefore() {
   World world;
   Expect(!world.operations.NewFolder(kHome).failure);
-  Expect(world.operations.CanUndo());
+  Expect(world.undo.CanUndo());
   world.files.failing["Describe"] = EIO;
 
   Expect(!world.operations.NewFolder(kHome).failure);
 
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestWithNoStepTheUndoItemIsPlain() {
   const World world;
 
-  Expect(world.operations.UndoTitle() == "Undo");
-  Expect(!world.operations.CanUndo());
+  Expect(world.undo.Title() == "Undo");
+  Expect(!world.undo.CanUndo());
 }
 
 void TestNewFolderIsUndoneByRemovingItWhileEmpty() {
   World world;
   const std::string name = *world.operations.NewFolder(kHome).select;
-  Expect(world.operations.UndoTitle() == "Undo New Folder");
-  Expect(world.operations.CanUndo());
+  Expect(world.undo.Title() == "Undo New Folder");
+  Expect(world.undo.CanUndo());
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(!outcome.failure);
   Expect(outcome.changed == Strings{kHome});
   Expect(!world.files.Has(World::InHome(name)));
-  Expect(world.operations.UndoTitle() == "Undo");
+  Expect(world.undo.Title() == "Undo");
 }
 
 void TestUndoOfNewFolderRefusesAFolderThatHoldsSomething() {
@@ -123,12 +123,12 @@ void TestUndoOfNewFolderRefusesAFolderThatHoldsSomething() {
   const std::string name = *world.operations.NewFolder(kHome).select;
   world.files.Add(World::InHome(name) + "/a", Kind::kDocument);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
   Expect(outcome.changed == Strings{kHome});
   Expect(world.files.Has(World::InHome(name)));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 // jscpd:ignore-start (a case set up as the one beside it)
@@ -137,12 +137,12 @@ void TestUndoOfNewFolderRefusesAFolderThatIsAnotherNow() {
   const std::string name = *world.operations.NewFolder(kHome).select;
   world.files.Add(World::InHome(name), Kind::kFolder);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
   Expect(outcome.changed == Strings{kHome});
   Expect(world.files.Has(World::InHome(name)));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 // jscpd:ignore-end
 
@@ -151,7 +151,7 @@ void TestUndoOfNewFolderRefusesAFolderThatIsGone() {
   const std::string name = *world.operations.NewFolder(kHome).select;
   world.files.nodes.erase(World::InHome(name));
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
   Expect(outcome.changed == Strings{kHome});
@@ -162,17 +162,17 @@ void TestUndoOfNewFolderRefusesWhenTheRemovalFails() {
   const std::string name = *world.operations.NewFolder(kHome).select;
   world.files.failing["RemoveEmptyFolder"] = EBUSY;
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, name));
   Expect(outcome.changed == Strings{kHome});
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestUndoWithNoStepDoesNothing() {
   World world;
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(!outcome.failure);
   Expect(outcome.changed.empty());
@@ -211,7 +211,7 @@ void TestRenameMovesTheEntryAndSelectsIt() {
   Expect(outcome.select == "b.txt");
   Expect(!outcome.failure);
   Expect(!outcome.renamed);
-  Expect(world.operations.UndoTitle() == "Undo Rename");
+  Expect(world.undo.Title() == "Undo Rename");
 }
 
 void TestRenamingAFolderGivesItsOldAndNewPaths() {
@@ -234,7 +234,7 @@ void TestRenamingToTheOldNameChangesNothing() {
   Expect(!outcome.failure);
   Expect(outcome.changed.empty());
   Expect(!outcome.select);
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestRenameNeverReplacesAnEntry() {
@@ -257,7 +257,7 @@ void TestRenameThatFailsGivesItsFailureAndKeepsTheStep() {
 
   Expect(outcome.failure == Refused(Reason::kRename, "a", EACCES));
   Expect(outcome.changed.empty());
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestRenameOfAnEntryThatIsGoneFails() {
@@ -284,7 +284,7 @@ void TestRenameIsUndoneByRenamingBackWhileTheOldNameIsFree() {
   world.files.Add(World::InHome("old"), Kind::kFolder);
   static_cast<void>(world.operations.Rename(kHome, "old", "new"));
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(!outcome.failure);
   Expect(world.files.Has(World::InHome("old")));
@@ -294,7 +294,7 @@ void TestRenameIsUndoneByRenamingBackWhileTheOldNameIsFree() {
   Expect(outcome.renamed.has_value());
   Expect(outcome.renamed->from == World::InHome("new"));
   Expect(outcome.renamed->to == World::InHome("old"));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 // jscpd:ignore-start (cases that refuse an undo of the same rename)
@@ -304,12 +304,12 @@ void TestUndoOfRenameRefusesWhenTheOldNameIsTaken() {
   static_cast<void>(world.operations.Rename(kHome, "old", "new"));
   world.files.Add(World::InHome("old"), Kind::kDocument);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "new"));
   Expect(outcome.changed == Strings{kHome});
   Expect(world.files.Has(World::InHome("new")));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestUndoOfRenameRefusesAnEntryThatIsAnotherNow() {
@@ -318,7 +318,7 @@ void TestUndoOfRenameRefusesAnEntryThatIsAnotherNow() {
   static_cast<void>(world.operations.Rename(kHome, "old", "new"));
   world.files.Add(World::InHome("new"), Kind::kDocument);
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "new"));
   Expect(outcome.changed == Strings{kHome});
@@ -332,26 +332,26 @@ void TestUndoOfRenameRefusesWhenTheMoveFails() {
   static_cast<void>(world.operations.Rename(kHome, "old", "new"));
   world.files.failing["Move"] = EACCES;
 
-  const Outcome outcome = world.operations.Undo();
+  const Outcome outcome = world.undo.Undo();
 
   Expect(outcome.failure == Refused(Reason::kUndoChanged, "new"));
   Expect(outcome.changed == Strings{kHome});
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestTheLastOperationIsTheOneThatIsUndone() {
   World world;
   world.files.Add(World::InHome("a"), Kind::kDocument);
   static_cast<void>(world.operations.NewFolder(kHome));
-  Expect(world.operations.UndoTitle() == "Undo New Folder");
+  Expect(world.undo.Title() == "Undo New Folder");
 
   static_cast<void>(world.operations.Rename(kHome, "a", "b"));
 
-  Expect(world.operations.UndoTitle() == "Undo Rename");
-  static_cast<void>(world.operations.Undo());
+  Expect(world.undo.Title() == "Undo Rename");
+  static_cast<void>(world.undo.Undo());
   Expect(world.files.Has(World::InHome("a")));
   Expect(world.files.Has(World::InHome(kUntitled)));
-  Expect(!world.operations.CanUndo());
+  Expect(!world.undo.CanUndo());
 }
 
 void TestDisplayNamesInFailuresAreCutAndPrintable() {

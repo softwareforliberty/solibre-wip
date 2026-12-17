@@ -22,7 +22,7 @@ namespace solibre::files::testing {
 /// the fakes of the file system and the Trash under `Operations`.
 struct WindowKit {
   WindowKit(FakeFolders &folders, FakeClock &clock)
-      : operations(files, records, clock, places),
+      : operations(files, records, clock, places, undo),
         services{.folders = folders,
                  .clock = clock,
                  .files = files,
@@ -33,6 +33,7 @@ struct WindowKit {
   fakes::FileSystem files;
   fakes::TrashRecords records;
   Places places = PlacesOf(kHome);
+  fakes::OneStep undo;
   Operations operations;
   FilesWindow::Services services;
 };
