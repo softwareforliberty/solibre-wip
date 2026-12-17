@@ -43,6 +43,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
+using solibre::toolkit::AboutValues;
 using solibre::toolkit::Environment;
 using solibre::toolkit::Size;
 using solibre::toolkit::Variant;
@@ -110,6 +111,7 @@ class FakeApp final : public AppEvents {
   void OnVariant(Variant variant) override { variants.push_back(variant); }
   void OnReopen() override { ++reopens; }
   void OnSettings() override { ++settings; }
+  void OnAbout() override { ++abouts; }
   [[nodiscard]] std::vector<Outbound> FlushMenus() override {
     return std::exchange(waiting_menus, {});
   }
@@ -148,6 +150,7 @@ class FakeApp final : public AppEvents {
   int quits = 0;
   int reopens = 0;
   int settings = 0;
+  int abouts = 0;
 };
 
 WindowSpec Spec() { return WindowSpec{"Title", {400, 300}, {200, 100}, true}; }
@@ -921,6 +924,31 @@ void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
   Expect(!loop.app.environments.at(0).bundle.has_value());
 }
 
+// Covers: toolkit-parts R31, R32: an `about` is the app's to hear, and the
+// About values of an `environment` reach it, an empty one as none.
+void TestAnAboutAndTheAboutValuesAreGivenToTheApp() {
+  Loop loop;
+  (void)loop.Connect();
+  app::Environment next{256, 800, 600, false, "/b"};
+  next.about.name = "Demo";
+  next.about.id = "org.solibre.demo";
+  next.about.version = "1.2";
+  next.about.website = "https://solibre.example/";
+
+  Expect(
+      !loop.core.Turn(Messages(app::About{}, next, app::About{})).has_value());
+
+  Expect(loop.app.abouts == 2);
+  const AboutValues &about = loop.app.environments.back().about;
+  Expect(about.name == "Demo" && about.id == "org.solibre.demo");
+  Expect(about.version == std::optional<std::string>("1.2"));
+  Expect(about.website ==
+         std::optional<std::string>("https://solibre.example/"));
+  Expect(!about.icon && !about.build && !about.developer && !about.summary);
+  Expect(!about.copyright && !about.support && !about.issues);
+  Expect(!about.license && !about.credits);
+}
+
 // Covers: desktop R48, R49: what the menus have waiting joins the turn's
 // transaction after the windows' changes, and is not sent again.
 void TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows() {
@@ -1178,6 +1206,7 @@ int main() {
   TestAQuitClosesEveryWindowAndEndsTheLoopWithZeroWhenTheAppAllowsIt();
   TestAQuitTheAppRefusesChangesNothing();
   TestReopenSettingsAndEnvironmentAreGivenToTheApp();
+  TestAnAboutAndTheAboutValuesAreGivenToTheApp();
   TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows();
   TestAMenuChangeAloneIsOneTransaction();
   TestTheDesktopsMessagesReachItsEvents();

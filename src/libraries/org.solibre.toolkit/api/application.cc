@@ -21,6 +21,8 @@
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 
+#include "about_window.h"
+#include "core/about_lines.h"
 #include "core/desktop_events.h"
 #include "core/desktop_port.h"
 #include "core/events.h"
@@ -99,6 +101,18 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
     }
   }
 
+  void OnAbout() override {
+    if (on_about) {
+      // A copy, as the handler may set another in its place.
+      const auto handler = on_about;
+      handler();
+    } else if (owner != nullptr) {
+      // The window is the toolkit's own; a refusal leaves the item doing
+      // nothing, as an app without a window would.
+      [[maybe_unused]] const auto shown = owner->ShowAbout();
+    }
+  }
+
   [[nodiscard]] std::vector<detail::Outbound> FlushMenus() override {
     return menus.Flush();
   }
@@ -137,6 +151,11 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   std::function<bool()> on_quit;
   std::function<void()> on_reopen;
   std::function<void()> on_settings;
+  std::function<void()> on_about;
+  AboutOptions about_options;
+  // The About window, while it is open.
+  std::optional<std::uint32_t> about_window;
+  Application *owner = nullptr;
   std::function<void(const Environment &)> on_environment;
   std::function<void(Variant)> on_variant;
   std::function<void(const std::string &)> on_open;
@@ -152,7 +171,9 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-Application::Application() : impl_(std::make_unique<Impl>()) {}
+Application::Application() : impl_(std::make_unique<Impl>()) {
+  impl_->owner = this;
+}
 
 Application::~Application() = default;
 
@@ -312,6 +333,43 @@ void Application::OnQuit(std::function<bool()> handler) {
 
 void Application::OnReopen(std::function<void()> handler) {
   impl_->on_reopen = std::move(handler);
+}
+
+std::expected<void, Error> Application::ShowAbout() {
+  if (!impl_->core) {
+    return std::unexpected(Error::kNotConnected);
+  }
+  if (const auto id = impl_->about_window) {
+    const auto open = impl_->windows.find(*id);
+    if (open != impl_->windows.end()) {
+      // A window made in this turn is on its way to the screen already.
+      return detail::CoreAccess::NodeOf(*open->second).Model().Created()
+                 ? open->second->Raise()
+                 : std::expected<void, Error>();
+    }
+  }
+  const detail::AboutLines lines =
+      detail::MakeAboutLines(impl_->environment.about, impl_->about_options);
+  const Size size{detail::kAboutWidth, lines.height};
+  auto made =
+      CreateWindow(lines.title, size, {.resizable = false, .minimum = size});
+  if (!made) {
+    return std::unexpected(made.error());
+  }
+  impl_->about_window = detail::CoreAccess::WindowId(made->get());
+  return detail::FillAboutWindow(*this, made->get(), lines);
+}
+
+std::expected<void, Error> Application::SetAboutOptions(AboutOptions options) {
+  if (!detail::AboutOptionsAreValid(options)) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  impl_->about_options = std::move(options);
+  return {};
+}
+
+void Application::OnAbout(std::function<void()> handler) {
+  impl_->on_about = std::move(handler);
 }
 
 void Application::OnSettings(std::function<void()> handler) {

@@ -29,6 +29,25 @@ namespace solibre::toolkit::detail {
   return text;
 }
 
+/// What the worker sent of the app's About values (R31), each empty text as
+/// none.
+[[nodiscard]] inline AboutValues AboutOf(
+    const display::protocol::app::AboutValues &sent) {
+  return AboutValues{sent.name,
+                     sent.id,
+                     NoneIfEmpty(sent.icon),
+                     NoneIfEmpty(sent.version),
+                     NoneIfEmpty(sent.build),
+                     NoneIfEmpty(sent.developer),
+                     NoneIfEmpty(sent.summary),
+                     NoneIfEmpty(sent.copyright),
+                     NoneIfEmpty(sent.website),
+                     NoneIfEmpty(sent.support),
+                     NoneIfEmpty(sent.issues),
+                     NoneIfEmpty(sent.license),
+                     NoneIfEmpty(sent.credits)};
+}
+
 /// An opacity's range: the byte it is sent in, 0 to 255, which the interface
 /// gives no bounds of its own.
 inline constexpr display::protocol::app::Bounds kOpacityBounds{

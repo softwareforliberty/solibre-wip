@@ -249,11 +249,11 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
   } else if (const auto *environment =
                  std::get_if<app::Environment>(&message)) {
     environment_seen_ = true;
-    app_->OnEnvironment(
-        Environment{environment->scale / kScaleSteps,
-                    Size{environment->width, environment->height},
-                    environment->desktop, NoneIfEmpty(environment->bundle),
-                    environment->opening, environment->theme});
+    app_->OnEnvironment(Environment{
+        environment->scale / kScaleSteps,
+        Size{environment->width, environment->height}, environment->desktop,
+        NoneIfEmpty(environment->bundle), environment->opening,
+        environment->theme, AboutOf(environment->about)});
   } else if (const auto *variant = std::get_if<app::Variant>(&message)) {
     app_->OnVariant(variant->variant == app::ThemeVariant::kDark
                         ? Variant::kDark
@@ -272,6 +272,8 @@ bool ToolkitCore::HandleForApp(const app::FromWorker &message) {
     app_->OnReopen();
   } else if (std::holds_alternative<app::Settings>(message)) {
     app_->OnSettings();
+  } else if (std::holds_alternative<app::About>(message)) {
+    app_->OnAbout();
   } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
     app_->Picked(picked->item);
   } else if (!HandleForStacks(message)) {

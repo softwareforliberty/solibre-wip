@@ -1113,6 +1113,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_images := $(TOOLKIT_SRC_DIR)/api/image.cc
     TEST_SUBJECT_toolkit-api/test_app_icon := \
         $(TOOLKIT_SRC_DIR)/api/app_icon.cc
+    TEST_SUBJECT_toolkit-api/test_about := \
+        $(TOOLKIT_SRC_DIR)/api/about_window.cc
     TEST_SUBJECT_toolkit-api/test_document_files := \
         $(TOOLKIT_SRC_DIR)/api/document_files.cc
     TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
@@ -1623,7 +1625,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCES_NEW  := $(OBJ)/references-new
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
         worker-render/test_worker_render worker-text/test_worker_references \
-        demo-render/test_demo_worker desktop-render/test_desktop_views \
+        demo-render/test_demo_worker demo-render/test_about_reference \
+        desktop-render/test_desktop_views \
         files-render/test_files_window \
         text-editor-render/test_document_window \
         text-editor-render/test_alert_window \

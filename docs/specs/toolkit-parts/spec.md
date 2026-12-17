@@ -372,7 +372,10 @@ widgets](#stock-widgets) says.
   it is never a target window, and an item enabled "while the app has a
   window", such as files-app R10's, R12's and R32's, stays disabled while
   it is the app's only window. `Application::ShowAbout()` shows it from
-  code.
+  code. `SetAboutOptions` gives `kOutOfRange` for a value outside its
+  manifest range (R31). A link's line longer than 40 characters has its
+  URL under its text, centered, and the window's height is estimated from
+  the lines' lengths, the worker laying the text out.
 - **R34:** The desktop keeps only About Solibre, as desktop R24 and R39 say
   of it; its app About window and `core/about_content` for apps go.
 - **R35:** The manifests of Files, Text Editor, Spreadsheet, System
@@ -1008,3 +1011,4 @@ None.
 | 2026-12-17 | Theme additions | Tokens `danger-hover` and `danger-press` hold the destructive button's lighter and darker fills, as `accent-hover` does (unattended decision; not chosen: a role syntax with a shade) | builder (batch 5, entry 5.7) |
 | 2026-12-17 | Assumptions | Unattended decisions: a list's page is a third of the rows the worker wants; a panel window's owner is not sent and it closes with its owner in the toolkit; a list's keys take a press that changes nothing | builder (batch 5, entries 5.2, 5.4) |
 | 2026-12-17 | R29, R30 | `AppIcon`'s size is the side it is drawn, the icon's files staying 48 units across and scaled to it (the cache's 48-unit limit is on the files); a size outside 16 to 256 at construction draws 48 across, `SetSize` giving `kOutOfRange`; `IconTile`'s fill is `dock.tile` until set (unattended decisions; not chosen: icon files authored at 256 units, over the 40 KiB file limit, or a failing constructor) | builder (batch 6, entry 6.7) |
+| 2026-12-17 | R33 | `SetAboutOptions` is ranged as R31 is; a link's line over 40 characters stacks its URL under its text (the issues line overflowed the 320-unit window); the height is estimated from the lines (unattended decisions; not chosen: a `fit content` window size, a protocol change outside this task) | builder (batch 6, entry 6.9) |

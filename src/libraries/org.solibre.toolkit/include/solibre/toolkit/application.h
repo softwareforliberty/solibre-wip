@@ -68,6 +68,19 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// Sets what runs for the app's Settings menu item, and tells the desktop
   /// the app has one; with no handler the item is disabled.
   void OnSettings(std::function<void()> handler);
+  /// Sets what runs, in place of the toolkit's About window, when the user
+  /// picks the app's `About <name>` item (toolkit-parts R32); it runs on the
+  /// thread of `Run`. With none, the window opens.
+  void OnAbout(std::function<void()> handler);
+  /// Sets the values the About window shows in place of the manifest's, each
+  /// that `options` sets. `Error::kOutOfRange`, changing nothing, for a value
+  /// outside the manifest's range for it (R31).
+  [[nodiscard]] std::expected<void, Error> SetAboutOptions(
+      AboutOptions options);
+  /// Shows the About window (R33), or raises and focuses it when it is open:
+  /// at most one is open. `Error::kNotConnected` before `Connect`, and the
+  /// error a window would give for the window it makes.
+  [[nodiscard]] std::expected<void, Error> ShowAbout();
 
   /// The screen's scale: 1 is one device pixel to a unit, 1 before the first
   /// `environment`.

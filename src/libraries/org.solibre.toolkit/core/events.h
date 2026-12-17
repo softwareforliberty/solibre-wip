@@ -177,6 +177,9 @@ class AppEvents {
   /// The app's Settings item was picked.
   virtual void OnSettings() = 0;
 
+  /// The app's About item was picked (toolkit-parts R32).
+  virtual void OnAbout() = 0;
+
   /// What the app's menus have waiting for the worker (desktop R49), taken:
   /// the loop sends it in the turn's transaction, after the windows'.
   [[nodiscard]] virtual std::vector<Outbound> FlushMenus() = 0;

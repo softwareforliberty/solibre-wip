@@ -398,6 +398,72 @@ struct FocusedAppInfo {
   bool operator==(const FocusedAppInfo &other) const = default;
 };
 
+/// What the About window shows of an app (toolkit-parts R31, R33), from its
+/// manifest: its name and id, and each other value the manifest gives. A value
+/// the manifest leaves out is none.
+struct AboutValues {
+  /// The app's name, 1 to 64 bytes; empty when no bundle started the app.
+  std::string name;
+  /// The app's id, as the manifest has it; empty when no bundle started the
+  /// app.
+  std::string id;
+  /// The icon of the app's bundle the About window shows, as an app's icon
+  /// is named; none for the generic icon.
+  std::optional<std::string> icon;
+  /// The version, 1 to 32 bytes.
+  std::optional<std::string> version;
+  /// The build, 1 to 32 bytes.
+  std::optional<std::string> build;
+  /// The developer, 1 to 64 bytes.
+  std::optional<std::string> developer;
+  /// A summary of the app, 1 to 255 bytes.
+  std::optional<std::string> summary;
+  /// The copyright line, 1 to 128 bytes.
+  std::optional<std::string> copyright;
+  /// A link, 9 to 255 bytes starting `https://`.
+  std::optional<std::string> website;
+  /// A link, as `website`.
+  std::optional<std::string> support;
+  /// A link, as `website`.
+  std::optional<std::string> issues;
+  /// The license, 1 to 64 bytes.
+  std::optional<std::string> license;
+  /// The credits, 1 to 512 bytes.
+  std::optional<std::string> credits;
+};
+
+/// The values an app sets in place of its manifest's, each ranged as the
+/// manifest's is (R31): a value set replaces the manifest's, and one left none
+/// leaves it.
+// jscpd:ignore-start (the options repeat the values' fields, each optional)
+struct AboutOptions {
+  /// Replaces the name.
+  std::optional<std::string> name;
+  /// Replaces the icon.
+  std::optional<std::string> icon;
+  /// Replaces the version.
+  std::optional<std::string> version;
+  /// Replaces the build.
+  std::optional<std::string> build;
+  /// Replaces the developer.
+  std::optional<std::string> developer;
+  /// Replaces the summary.
+  std::optional<std::string> summary;
+  /// Replaces the copyright.
+  std::optional<std::string> copyright;
+  /// Replaces the website.
+  std::optional<std::string> website;
+  /// Replaces the support link.
+  std::optional<std::string> support;
+  /// Replaces the issues link.
+  std::optional<std::string> issues;
+  /// Replaces the license.
+  std::optional<std::string> license;
+  /// Replaces the credits.
+  std::optional<std::string> credits;
+};
+// jscpd:ignore-end
+
 /// What the app learns of the screen it is on (desktop R51).
 struct Environment {
   /// The scale of the screen: 1 is one device pixel to a unit.
@@ -415,6 +481,8 @@ struct Environment {
   /// Whether the connection holds the theme right, so it may set the variant
   /// (system-settings R7, R15).
   bool theme = false;
+  /// What the About window shows of the app (R31).
+  AboutValues about;
 };
 
 /// Why the worker did not set a text area's text (text-editor R10).
