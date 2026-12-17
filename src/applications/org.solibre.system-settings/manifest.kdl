@@ -1,1 +1,1 @@
-app id="org.solibre.system-settings" name="System Settings" entry="system-settings" icon="system-settings" rights="theme"
+app id="org.solibre.system-settings" name="System Settings" entry="system-settings" icon="system-settings" rights="theme" developer="The Solibre project" credits="The Solibre project" license="GPL-3.0" website="https://solibre.example/" support="https://solibre.example/support" issues="https://solibre.example/issues"

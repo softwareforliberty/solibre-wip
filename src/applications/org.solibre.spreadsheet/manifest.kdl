@@ -1,1 +1,1 @@
-app id="org.solibre.spreadsheet" name="Spreadsheet" entry="spreadsheet" icon="spreadsheet" opens="csv"
+app id="org.solibre.spreadsheet" name="Spreadsheet" entry="spreadsheet" icon="spreadsheet" opens="csv" developer="The Solibre project" credits="The Solibre project" license="GPL-3.0" website="https://solibre.example/" support="https://solibre.example/support" issues="https://solibre.example/issues"
