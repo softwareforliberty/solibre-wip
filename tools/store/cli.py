@@ -28,7 +28,7 @@ from tools.store.vendor import fill, missing, prune
 _USAGE = "usage: --store <dir> <command>"
 _LOCK_USAGE = "usage: lock <name> -- <command>"
 _LINK_USAGE = (
-    "usage: link --program <file>.key --exe <file> [--archive]"
+    "usage: link --program <file>.key --exe <file> [--archive] [--lazy]"
     " [--key-text <text>]... -- <command>"
 )
 _RECORDS_USAGE = (
@@ -78,7 +78,7 @@ _INPUTS_USAGE = "usage: inputs --image <id> --root <dir> -- <command>"
 _NO_INPUTS_KEY = 3
 _COMPILE_USAGE = (
     "usage: compile --unit <file>.key --deps <file> [--key-text <text>]...\n"
-    "       [--image <id> --root <dir>] -- <command>"
+    "       [--image <id> --root <dir> | --lazy] -- <command>"
 )
 
 
@@ -137,7 +137,7 @@ def _lock(store: Path, args: Sequence[str]) -> int:
 
 
 def _compile(store: Path, args: Sequence[str]) -> int:
-    parsed = _parse(args)
+    parsed = _parse(args, frozenset({"--lazy"}))
     unit = parsed.one("--unit", _COMPILE_USAGE)
     deps = parsed.one("--deps", _COMPILE_USAGE)
     images, roots = parsed.all("--image"), parsed.all("--root")
@@ -152,6 +152,7 @@ def _compile(store: Path, args: Sequence[str]) -> int:
             key_text=parsed.all("--key-text"),
             image=images[0] if images else None,
             root=Path(roots[0]) if roots else None,
+            lazy="--lazy" in parsed.switches,
         )
     )
 
@@ -221,7 +222,7 @@ def _take(store: Path, args: Sequence[str]) -> int:
 
 
 def _link(store: Path, args: Sequence[str]) -> int:
-    parsed = _parse(args, frozenset({"--archive"}))
+    parsed = _parse(args, frozenset({"--archive", "--lazy"}))
     program = parsed.one("--program", _LINK_USAGE)
     exe = parsed.one("--exe", _LINK_USAGE)
     return _passing_not_found(
@@ -232,6 +233,7 @@ def _link(store: Path, args: Sequence[str]) -> int:
             parsed.command,
             archive="--archive" in parsed.switches,
             key_text=parsed.all("--key-text"),
+            lazy="--lazy" in parsed.switches,
         )
     )
 

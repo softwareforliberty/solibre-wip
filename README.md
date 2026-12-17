@@ -116,7 +116,10 @@ could affect, so a typical commit's run takes minutes:
   build runs none. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors
   still count the programs that didn't run, and only the ones that did are
-  read again.
+  read again. The programs are built in two passes: the first writes each
+  one's key without building what the store has no entry for, then only the
+  programs with no pass record are built, so a program that passed before is
+  not built again after a trim took it.
 - **The test objects** are entries of the store, keyed by their source, the
   headers it includes, the flags and the compiler, so a new worktree compiles
   nothing that another checkout compiled. A linked worktree's gate tests are

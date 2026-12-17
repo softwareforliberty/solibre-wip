@@ -228,6 +228,18 @@ the result: vibes' commit gate, its check-all and audit, and developers.
   `-l`, so the program's key holds its content (R10): the compiler's
   config file alone gives the library and its folder to the link, where
   no key reads them. Acceptance: `tools/store/tests/test_native_runtime_key.py`.
+- **R27:** A run builds a test program only when it is to run (R8, R10):
+  a program that has a pass record for its run inputs is not built again
+  when a trim took its objects or its link from the store. Its key is
+  still worked out, as a real build would, by preprocessing each unit
+  whose object is missing (a lazy compile, `store compile --lazy`) and
+  linking nothing (`store link --lazy`). A lazy key file's make fragment
+  names its entry only in a make without `STORE_LAZY`, so any other build,
+  the second pass and `scripts/test-one` included, builds the entry, and
+  `store forget` leaves lazy key files. A warm run builds and preprocesses
+  nothing more than before. Acceptance: `tools/store/tests/test_lazy.py`;
+  by hand, a gate after a trim took a passed program's entries prints no
+  compile of it.
 
 ## Interfaces
 
@@ -329,3 +341,4 @@ None.
 | 2026-12-13 | Scope, R25 | The audit's `disk manifest` check prints the output of its second `make build`, which it had discarded, when the disk image is not replaced. | The mutation-scope audit failed it once with no trace, and it could not be reproduced: the output is what the next failure needs. |
 | 2026-12-13 | R26, Assumptions | A C++ test program's link names the native libc++, and the Bash requirements are checked by hand. | The stamps leaving the test data (R12) left libc++ in no program's key, which R10 needs; there are no bats tests. |
 | 2026-12-13 | R26, Assumptions | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-17 | R27 | Test programs are built in two passes, lazily first, and only the ones that run are built for real. | W36: at the store's cap, gates spent up to 40 min rebuilding programs that then ran none (`tests 0 run, N passed before`). |

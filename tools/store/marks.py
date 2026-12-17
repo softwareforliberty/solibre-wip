@@ -10,7 +10,7 @@ from pathlib import Path
 from tools.store import entries
 from tools.store.builds import BUILDS
 from tools.store.programs import PROGRAMS
-from tools.store.units import OBJECTS
+from tools.store.units import OBJECTS, is_lazy
 
 _KEY = re.compile(r"[0-9a-f]{64}\n?")
 _KEY_FILE_SIZE = 65
@@ -74,9 +74,12 @@ def _is_stale_candidate(path: Path) -> bool:
     """Tell whether make reads a file's key as an entry's.
 
     Key files and stamps are; another lone key, such as a library's digest,
-    is not.
+    is not, nor a key file a lazy compile or link wrote, whose entry is
+    missing by design (lint-test-caches R27).
     """
-    return path.suffix == ".key" or path.parent.name == "stamps"
+    if path.suffix == ".key":
+        return not is_lazy(path)
+    return path.parent.name == "stamps"
 
 
 def forget_gone(store: Path, roots: Iterable[Path], skip: frozenset[str]) -> int | None:

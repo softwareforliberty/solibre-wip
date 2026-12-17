@@ -1309,13 +1309,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # preprocessing read, and makes them when it has none. Only the audit's
     # mutation step sets it.
     UNIT_RECORDS_IMAGE ?=
+    # Set by the tests' first pass (lint-test-caches R27): a unit or program
+    # whose entry the store lacks gets its key file, with the key a real
+    # build would give it, and is not built; its entry fragment names the
+    # entry only when STORE_LAZY is not set, so any other make builds it.
+    STORE_LAZY ?=
+    lazy_option = $(if $(STORE_LAZY),--lazy)
     unit_record_options = $(if $(UNIT_RECORDS_IMAGE),--image '$(UNIT_RECORDS_IMAGE)' --root $(CURDIR))
     $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(call unit_prereqs,$$*) | $(UNIT_ORDER_DEPS)
-	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') $(unit_record_options) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
+	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') $(unit_record_options) $(lazy_option) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
 
     PROGRAM_KEYS := $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
     $(PROGRAM_KEYS): $(TEST_OBJ)/%.key: $$(call test_units,$$*) $(TEST_OBJ)/%.link
-	@$(STORE_TOOL) link --program $@ --exe $(TEST_OBJ)/$* -- $(call test_program_link,$*)
+	@$(STORE_TOOL) link --program $@ --exe $(TEST_OBJ)/$* $(lazy_option) -- $(call test_program_link,$*)
 
     -include $(patsubst %.key,%.d,$(ALL_UNITS)) \
         $(patsubst %.key,%.entry.d,$(ALL_UNITS) $(PROGRAM_KEYS))
@@ -1615,8 +1621,33 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	WRITE_SEEDS=$(SEEDS_NEW) $(TEST_OBJ)/$(SEEDS_PROGRAM) $(TESTDIR) && \
 	{ ls -d $(SEEDS_NEW)/*/ >/dev/null 2>&1 || { echo "no seeds were written in $(SEEDS_NEW)" >&2; exit 1; }; for harness in $(SEEDS_NEW)/*; do rm -rf $(SEEDS_CORPORA)/$$(basename $$harness) && cp -R $$harness $(SEEDS_CORPORA)/ || exit 1; done; rm -rf $(SEEDS_CORPORA)/fuzz_devices_open_path && cp -R $(SEEDS_CORPORA)/fuzz_devices_from_core $(SEEDS_CORPORA)/fuzz_devices_open_path; }
 
+    # The key files of the test programs that must run, one a line: those
+    # to_run gives for $(1), whose runs write coverage, and for $(2), whose
+    # don't.
+    define programs_to_run
+	$(if $(1),$(call to_run,$(addprefix $(TEST_OBJ)/,$(1)),cov) &&) \
+	$(if $(2),$(call to_run,$(addprefix $(TEST_OBJ)/,$(2)),) &&) :
+    endef
+
+    # Builds the test programs in two passes (lint-test-caches R27): the
+    # first writes every program's key file, building only what the store
+    # has the entry of already; then only the programs with no pass record
+    # are built, for real. A program that passed before is never built
+    # again because a trim took its entry. $(1) and $(2) are as
+    # programs_to_run's.
+    define build_in_two_passes
+	$(RECURSE) _c-test-programs STORE_LAZY=1 PRUNE_BEFORE_BUILD= 'TEST_PROGRAMS=$(1) $(2)'
+	todo="$$($(call programs_to_run,$(1),$(2)))" || exit 1; \
+	[ -z "$$todo" ] || $(RECURSE) _c-test-programs PRUNE_BEFORE_BUILD= \
+	  "TEST_PROGRAMS=$$(printf '%s\n' $$todo | sed -e 's|^$(TEST_OBJ)/||' -e 's|\.key$$||')"
+    endef
+
+    .PHONY: _c-test-build
+    _c-test-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
+	$(call build_in_two_passes,$(C_PROGRAMS_RUN),$(CXX_PROGRAMS_RUN))
+
     .PHONY: _c-tests
-    _c-tests: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS))) | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _c-tests: _c-test-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),--root .)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
 	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
@@ -1627,8 +1658,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # same floor as the C ones. Made by _c-tests, with another TEST_OBJ, only
     # when TEST_ALL is set: a commit run skips this pass, a full run and the
     # audit make it.
+    .PHONY: _cxx-coverage-build
+    _cxx-coverage-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
+	$(call build_in_two_passes,$(CXX_PROGRAMS_RUN),)
+
     .PHONY: _cxx-coverage
-    _cxx-coverage: $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN))) | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _cxx-coverage: _cxx-coverage-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),--root . --gcov-executable 'llvm-cov-18 gcov')
 	$(call coverage,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),cxx)
 

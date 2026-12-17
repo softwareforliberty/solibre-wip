@@ -12,7 +12,7 @@ from tools.store import entries
 from tools.store.errors import StoreError
 from tools.store.identity import tool_identity
 from tools.store.key import key_args, program_key, without_outputs
-from tools.store.units import KEY_SUFFIX, OBJECTS
+from tools.store.units import KEY_SUFFIX, OBJECTS, is_lazy, write_key_file
 
 PROGRAMS = "programs"
 PROGRAM_FILE = "program"
@@ -53,12 +53,19 @@ def _key_of(key_file: Path) -> str:
 
 
 def _resolve(
-    store: Path, args: Sequence[str], object_keys: Mapping[Path, str]
+    store: Path,
+    args: Sequence[str],
+    object_keys: Mapping[Path, str],
+    *,
+    lazy: bool = False,
 ) -> Inputs:
     """Replace each key file in the arguments by what it stands for.
 
     A key file in ``object_keys`` stands for its key there, whether or not
-    the file exists yet; any other is read.
+    the file exists yet; any other is read. With ``lazy``, a key file a lazy
+    compile wrote stands for its object though the store lacks it, as a
+    real link would once the object is built; its command word is then the
+    object's path to be.
     """
     objects: list[str] = []
     libraries: list[str] = []
@@ -74,6 +81,10 @@ def _resolve(
                 command.append(str(found / f"{key}.o"))
                 continue
             found = entries.find(store, PROGRAMS, key)
+            if found is None and lazy and is_lazy(Path(arg)):
+                objects.append(key)
+                command.append(str(entries.entry_path(store, OBJECTS, key)))
+                continue
             if found is None:
                 raise StoreError(_gone(Path(arg), object_keys))
             libraries.append(key)
@@ -151,10 +162,12 @@ def _program_key(
     archive: bool,
     key_text: Sequence[str],
     object_keys: Mapping[Path, str],
+    *,
+    lazy: bool = False,
 ) -> tuple[str, Inputs]:
     """Return the key a link is stored under, with what it resolved."""
     tool, args = command[0], command[1:]
-    inputs = _resolve(store, without_outputs(args), object_keys)
+    inputs = _resolve(store, without_outputs(args), object_keys, lazy=lazy)
     identity = tool_identity(tool)
     key = program_key(
         objects=inputs.objects,
@@ -246,8 +259,14 @@ def link_program(
     *,
     archive: bool,
     key_text: Sequence[str] = (),
+    lazy: bool = False,
 ) -> int:
     """Link stored objects unless the store already has the program.
+
+    A lazy link of a program the store lacks writes the key file, and a
+    fragment naming the entry only outside a lazy make, removes the path
+    that linked to an older program, and links nothing; its units may be
+    key files a lazy compile wrote (lint-test-caches R27).
 
     Args:
         store: The store's folder.
@@ -258,6 +277,7 @@ def link_program(
             argument is ``ar``'s operation and the output follows it.
         archive: Whether the command makes an archive.
         key_text: Further text the program's key covers.
+        lazy: Whether to leave a missing program unlinked.
 
     Returns:
         0 on success, else the status of the tool that failed.
@@ -269,7 +289,12 @@ def link_program(
     if not command or not program.name.endswith(KEY_SUFFIX):
         raise StoreError("usage: link --program <file>.key --exe <file> -- <command>")
     tool = command[0]
-    key, inputs = _program_key(store, command, archive, key_text, {})
+    key, inputs = _program_key(store, command, archive, key_text, {}, lazy=lazy)
+    entry = entries.entry_path(store, PROGRAMS, key)
+    if lazy and entries.find(store, PROGRAMS, key) is None:
+        exe.unlink(missing_ok=True)
+        write_key_file(program, key, entry, lazy=True)
+        return 0
     if entries.find(store, PROGRAMS, key) is None:
         with entries.locked(store, f"link-{key}"):
             if entries.find(store, PROGRAMS, key) is None:
@@ -279,11 +304,8 @@ def link_program(
                     return status
     for used in (key, *inputs.objects):
         entries.use(store, used)
-    entry = entries.entry_path(store, PROGRAMS, key)
     entries.replace_link(exe, entry / PROGRAM_FILE)
-    entries.write_file(program, f"{key}\n")
-    fragment = program.with_name(program.name.removesuffix(KEY_SUFFIX) + ".entry.d")
-    entries.write_file(fragment, f"{program}: {entry}\n")
+    write_key_file(program, key, entry, lazy=False)
     return 0
 
 

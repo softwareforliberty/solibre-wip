@@ -15,6 +15,12 @@ from tools.store.key import object_key, without_outputs
 
 OBJECTS = "objects"
 KEY_SUFFIX = ".key"
+ENTRY_SUFFIX = ".entry.d"
+# The make variable a lazy run sets: a lazy key file's fragment names its
+# entry only when it is not set, so that run takes the key file as built
+# and any other run builds the missing entry (lint-test-caches R27).
+LAZY_VARIABLE = "STORE_LAZY"
+_LAZY_START = f"ifndef {LAZY_VARIABLE}\n"
 
 
 def _config_files(args: Sequence[str]) -> list[Path]:
@@ -114,12 +120,46 @@ def _unit_key(
     )
 
 
-def _publish_unit(unit: Path, key: str, store: Path) -> None:
+def _fragment_of(key_file: Path) -> Path:
+    return key_file.with_name(key_file.name.removesuffix(KEY_SUFFIX) + ENTRY_SUFFIX)
+
+
+def write_key_file(key_file: Path, key: str, entry: Path, *, lazy: bool) -> None:
+    """Write a key file and the make fragment that names its entry.
+
+    Args:
+        key_file: The key file, ending in ``.key``.
+        key: The key it holds.
+        entry: The entry the key names.
+        lazy: Whether the entry may be missing: the fragment then names it
+            only for a make that doesn't set ``LAZY_VARIABLE``.
+    """
+    entries.write_file(key_file, f"{key}\n")
+    rule = f"{key_file}: {entry}\n"
+    text = f"{_LAZY_START}{rule}endif\n" if lazy else rule
+    entries.write_file(_fragment_of(key_file), text)
+
+
+def is_lazy(key_file: Path) -> bool:
+    """Tell whether a lazy compile or link wrote a key file.
+
+    Args:
+        key_file: The key file, ending in ``.key``.
+
+    Returns:
+        Whether its fragment names its entry only outside a lazy make.
+    """
+    try:
+        with _fragment_of(key_file).open(encoding="utf-8") as fragment:
+            return fragment.readline() == _LAZY_START
+    except OSError:
+        return False
+
+
+def _publish_unit(unit: Path, key: str, store: Path, *, lazy: bool = False) -> None:
     """Write the unit's key file and the make fragment naming its entry."""
     entry = entries.entry_path(store, OBJECTS, key)
-    entries.write_file(unit, f"{key}\n")
-    fragment = unit.with_name(unit.name.removesuffix(KEY_SUFFIX) + ".entry.d")
-    entries.write_file(fragment, f"{unit}: {entry}\n")
+    write_key_file(unit, key, entry, lazy=lazy)
 
 
 def _ensure_object(store: Path, key: str, command: Sequence[str]) -> int:
@@ -205,6 +245,36 @@ def _remember(
         unit_records.record_object(store, at_key, key_text, key)
 
 
+def _check_compile_options(
+    unit: Path,
+    command: Sequence[str],
+    image: str | None,
+    root: Path | None,
+    *,
+    lazy: bool,
+) -> None:
+    """Refuse a compile whose options do not go together.
+
+    Args:
+        unit: The unit's key file.
+        command: The compiler and its arguments.
+        image: The image id for record mode, if any.
+        root: The checkout's root for record mode, if any.
+        lazy: Whether the compile is lazy.
+
+    Raises:
+        StoreError: If the command is empty, the unit's name is wrong, only
+            one of the image and the root is given, or a lazy compile is in
+            record mode.
+    """
+    if not command or not unit.name.endswith(KEY_SUFFIX):
+        raise StoreError("usage: compile --unit <file>.key --deps <file> -- <command>")
+    if (image is None) != (root is None):
+        raise StoreError("compile takes both --image and --root, or neither")
+    if lazy and image is not None:
+        raise StoreError("compile takes --lazy or --image, not both")
+
+
 def compile_unit(
     store: Path,
     unit: Path,
@@ -214,12 +284,15 @@ def compile_unit(
     key_text: Sequence[str] = (),
     image: str | None = None,
     root: Path | None = None,
+    lazy: bool = False,
 ) -> int:
     """Compile a source unless the store already has its object.
 
     With an image and a root the compile is in record mode: it finds the
     object by the unit's records when they match, without preprocessing,
-    and otherwise records what the unit read.
+    and otherwise records what the unit read. A lazy compile of an object
+    the store lacks writes the key file, and a fragment naming the entry
+    only outside a lazy make, and compiles nothing (lint-test-caches R27).
 
     Args:
         store: The store's folder.
@@ -230,19 +303,18 @@ def compile_unit(
             how a compiler plugin works.
         image: The id of the image the compile runs in, for record mode.
         root: The checkout's root, for record mode.
+        lazy: Whether to leave a missing object unbuilt.
 
     Returns:
         0 on success, else the status of the compiler that failed.
 
     Raises:
-        StoreError: If the command is empty, the unit's name is wrong, or
-            only one of the image and the root is given.
+        StoreError: If the command is empty, the unit's name is wrong,
+            only one of the image and the root is given, or a lazy compile
+            is in record mode.
         CommandNotFoundError: If the compiler cannot be run.
     """
-    if not command or not unit.name.endswith(KEY_SUFFIX):
-        raise StoreError("usage: compile --unit <file>.key --deps <file> -- <command>")
-    if (image is None) != (root is None):
-        raise StoreError("compile takes both --image and --root, or neither")
+    _check_compile_options(unit, command, image, root, lazy=lazy)
     if image is not None and root is not None:
         return _compile_recorded(store, unit, deps, command, key_text, image, root)
     compiler, args = command[0], command[1:]
@@ -250,6 +322,9 @@ def compile_unit(
     if preprocessed.returncode != 0:
         return preprocessed.returncode
     key = _unit_key(compiler, args, key_text, preprocessed.stdout)
+    if lazy and entries.find(store, OBJECTS, key) is None:
+        _publish_unit(unit, key, store, lazy=True)
+        return 0
     status = _ensure_object(store, key, command)
     if status != 0:
         return status
