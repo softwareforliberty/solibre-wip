@@ -1634,11 +1634,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # has the entry of already; then only the programs with no pass record
     # are built, for real. A program that passed before is never built
     # again because a trim took its entry. $(1) and $(2) are as
-    # programs_to_run's.
+    # programs_to_run's. Both lines start with +, so make shares its job
+    # slots with their sub-makes, which would otherwise build one unit at a
+    # time: make looks for $(MAKE) only in a rule's own text, not in a call.
     define build_in_two_passes
-	$(RECURSE) _c-test-programs STORE_LAZY=1 PRUNE_BEFORE_BUILD= 'TEST_PROGRAMS=$(1) $(2)'
-	todo="$$($(call programs_to_run,$(1),$(2)))" || exit 1; \
-	[ -z "$$todo" ] || $(RECURSE) _c-test-programs PRUNE_BEFORE_BUILD= \
+	+$(MAKE) _c-test-programs STORE_LAZY=1 PRUNE_BEFORE_BUILD= 'TEST_PROGRAMS=$(1) $(2)'
+	+todo="$$($(call programs_to_run,$(1),$(2)))" || exit 1; \
+	[ -z "$$todo" ] || $(MAKE) _c-test-programs PRUNE_BEFORE_BUILD= \
 	  "TEST_PROGRAMS=$$(printf '%s\n' $$todo | sed -e 's|^$(TEST_OBJ)/||' -e 's|\.key$$||')"
     endef
 
