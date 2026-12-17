@@ -1,0 +1,48 @@
+// What a widget built from other widgets reaches of its parts: each part's
+// node, to join under its own, and take out again. `Widget` names this
+// struct its one friend for it, so each such widget needs none of its own.
+#ifndef SOLIBRE_TOOLKIT_API_PARTS_H_
+#define SOLIBRE_TOOLKIT_API_PARTS_H_
+
+#include <expected>
+
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/widget.h>
+
+#include "core/edits.h"
+#include "core/node_state.h"
+#include "core/widget_node.h"
+
+namespace solibre::toolkit::detail {
+
+struct Parts {
+  /// The node of `widget`.
+  [[nodiscard]] static WidgetNode &Node(const Widget &widget) {
+    return widget.Node();
+  }
+  /// Puts `child`'s node under `parent`'s, last, or before `before`, one of
+  /// `parent`'s children; the error for the rule broken, and nothing
+  /// changes.
+  [[nodiscard]] static std::expected<void, Error> Join(
+      const Widget &parent, const Widget &child,
+      const Widget *before = nullptr) {
+    Placement placement;
+    if (before != nullptr) {
+      placement.before = &before->Node().State();
+    }
+    return parent.Node().State().Adopt(child.Node().State(), placement);
+  }
+  /// Takes `child`'s node out from under `parent`'s.
+  static void Leave(const Widget &parent, const Widget &child) {
+    parent.Node().State().Release(child.Node().State());
+  }
+  /// Gives `widget`'s node the look, whatever it was.
+  [[nodiscard]] static std::expected<void, Error> Style(
+      const Widget &widget, const Properties &look) {
+    return edit::Restyle(widget.Node().State(), look);
+  }
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_API_PARTS_H_

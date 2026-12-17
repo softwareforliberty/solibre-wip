@@ -61,6 +61,38 @@ enum class Axis : std::uint8_t {
 /// An image.
 [[nodiscard]] Properties ImageLook();
 
+/// A separator's box (toolkit-parts R28): 1 unit across, as long as its
+/// parent gives it, along `axis`, its line stretched to fill it between the
+/// insets the app sets.
+[[nodiscard]] Properties SeparatorLook(Axis axis);
+/// The line inside a separator, in the `separator` color.
+[[nodiscard]] Properties SeparatorLineLook(Axis axis);
+/// A toolbar (R21): a column 40 high, its row stretched across it.
+[[nodiscard]] Properties ToolbarLook();
+/// The row of a toolbar's children: padding 0 8, gap 8, centered across.
+[[nodiscard]] Properties ToolbarRowLook();
+/// A status bar (R20): a column 24 high, its row stretched across it.
+[[nodiscard]] Properties StatusBarLook();
+/// The row of a status bar's text: padding 0 8, centered across.
+[[nodiscard]] Properties StatusBarRowLook();
+/// A status bar's text: the secondary body text, one line ending in an
+/// ellipsis, taking the row's room.
+[[nodiscard]] Properties StatusTextLook();
+/// A breadcrumb bar (R19): a row, gap 4, centered across.
+[[nodiscard]] Properties BreadcrumbLook();
+/// The `›` and `…` of a breadcrumb bar: secondary body text.
+[[nodiscard]] Properties BreadcrumbTextLook(std::string_view text);
+/// A search field (R22): a row 160 wide, gap 4, centered across.
+[[nodiscard]] Properties SearchFieldLook();
+/// The clear button of a search field: a 20 by 20 box that places its text
+/// and its region by position.
+[[nodiscard]] Properties ClearBoxLook();
+/// The `×` of the clear button, centered in its 20 by 20.
+[[nodiscard]] Properties ClearTextLook();
+/// The clear button's region: 20 by 20, a button to assistive tools, that
+/// takes no keyboard focus.
+[[nodiscard]] Properties ClearRegionLook();
+
 /// A dialog's window: 420 by 160 units, which can't be resized (spreadsheet
 /// R51).
 inline constexpr int kDialogWidth = 420;

@@ -1092,6 +1092,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TOOLKIT_SRC_DIR)/api,card_layout.cc label.cc)
     TEST_SUBJECT_toolkit-api/test_list_keys := $(TOOLKIT_SRC_DIR)/api/list.cc
     TEST_SUBJECT_toolkit-api/test_switch := $(TOOLKIT_SRC_DIR)/api/switch.cc
+    TEST_SUBJECT_toolkit-api/test_separator_toolbar := $(call joined_sources, \
+        $(TOOLKIT_SRC_DIR)/api,separator.cc toolbar.cc)
+    TEST_SUBJECT_toolkit-api/test_status_bar := \
+        $(TOOLKIT_SRC_DIR)/api/status_bar.cc
+    TEST_SUBJECT_toolkit-api/test_breadcrumb_bar := \
+        $(TOOLKIT_SRC_DIR)/api/breadcrumb_bar.cc
+    TEST_SUBJECT_toolkit-api/test_search_field := \
+        $(TOOLKIT_SRC_DIR)/api/search_field.cc
     TEST_SUBJECT_toolkit-api/test_widget := \
         $(TOOLKIT_SRC_DIR)/api/widget.cc,$(TOOLKIT_SRC_DIR)/core/looks.cc
     TEST_SUBJECT_toolkit-api/test_desktop := $(TOOLKIT_SRC_DIR)/api/desktop.cc

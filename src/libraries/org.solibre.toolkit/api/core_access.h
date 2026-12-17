@@ -70,6 +70,9 @@ class CoreAccess {
   [[nodiscard]] static DesktopEvents *Events(Application &application);
   /// What takes the desktop's requests; null before it is connected.
   [[nodiscard]] static DesktopPort *Requests(Application &application);
+  /// The time now, by the application's clock; the epoch before it is
+  /// connected.
+  [[nodiscard]] static TimePoint Now(Application &application);
   /// Whether the latest `environment` says this is the desktop's connection.
   [[nodiscard]] static bool IsDesktop(const Application &application);
   /// Makes a window of any kind, which the application owns, after the rules

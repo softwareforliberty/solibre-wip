@@ -29,6 +29,15 @@ constexpr std::uint8_t kFieldBorderWidth = 1;
 // three tenths of it.
 constexpr std::uint16_t kBarGrow = 3;
 constexpr std::uint16_t kRestGrow = 7;
+// The sizes of the stock bars, a separator's line and the search field's
+// clear button, in units, and the space the bars keep, as strings.
+constexpr std::int32_t kSeparatorWidth = 1;
+constexpr std::int32_t kToolbarHeight = 40;
+constexpr std::int32_t kStatusBarHeight = 24;
+constexpr std::int32_t kSearchFieldWidth = 160;
+constexpr std::int32_t kClearSize = 20;
+constexpr std::string_view kBarPadding = "8";
+constexpr std::string_view kBreadcrumbGap = "4";
 // The size of a switch node, in units.
 constexpr std::int32_t kSwitchWidth = 40;
 constexpr std::int32_t kSwitchHeight = 24;
@@ -183,5 +192,107 @@ Properties SwitchTrackLook(std::string_view text) {
 }
 
 Properties ImageLook() { return WithRole("image"); }
+
+Properties SeparatorLook(Axis axis) {
+  Properties properties = BoxLook(axis);
+  (axis == Axis::kRow ? properties.item.height : properties.item.width) =
+      kSeparatorWidth;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties SeparatorLineLook(Axis axis) {
+  Properties properties = BoxLook(Axis::kNone);
+  properties.container.fill = "separator";
+  properties.item.grow = 1;
+  (axis == Axis::kRow ? properties.item.width : properties.item.height) = 0;
+  return properties;
+}
+
+Properties ToolbarLook() {
+  Properties properties = BoxLook(Axis::kColumn);
+  properties.item.role = "toolbar";
+  properties.item.height = kToolbarHeight;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties ToolbarRowLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.item.grow = 1;
+  PadAll(properties, "0", kBarPadding);
+  properties.gap = std::string(kBarPadding);
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties StatusBarLook() {
+  Properties properties = BoxLook(Axis::kColumn);
+  properties.item.height = kStatusBarHeight;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties StatusBarRowLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.item.grow = 1;
+  PadAll(properties, "0", kBarPadding);
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties StatusTextLook() {
+  Properties properties = LabelLook("");
+  properties.colour = "text.secondary";
+  properties.overflow = app::Overflow::kEllipsis;
+  properties.max_lines = 1;
+  properties.item.grow = 1;
+  return properties;
+}
+
+Properties BreadcrumbLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.gap = std::string(kBreadcrumbGap);
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties BreadcrumbTextLook(std::string_view text) {
+  Properties properties = LabelLook(text);
+  properties.colour = "text.secondary";
+  return properties;
+}
+
+Properties SearchFieldLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.item.width = kSearchFieldWidth;
+  properties.gap = std::string(kBreadcrumbGap);
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties ClearBoxLook() {
+  Properties properties = BoxLook(Axis::kNone);
+  properties.item.width = kClearSize;
+  properties.item.height = kClearSize;
+  return properties;
+}
+
+Properties ClearTextLook() {
+  Properties properties = LabelLook("\xC3\x97");
+  properties.colour = "text.secondary";
+  properties.align = app::TextAlign::kCentre;
+  properties.item.width = kClearSize;
+  properties.item.height = kClearSize;
+  return properties;
+}
+
+Properties ClearRegionLook() {
+  Properties properties = WithRole("button");
+  properties.item.label = "Clear";
+  properties.item.width = kClearSize;
+  properties.item.height = kClearSize;
+  return properties;
+}
 
 }  // namespace solibre::toolkit::detail

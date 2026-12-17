@@ -252,6 +252,11 @@ detail::DesktopPort *detail::CoreAccess::Requests(Application &application) {
                                  : nullptr;
 }
 
+detail::TimePoint detail::CoreAccess::Now(Application &application) {
+  return application.impl_->core ? application.impl_->core->Now()
+                                 : detail::TimePoint{};
+}
+
 bool detail::CoreAccess::IsDesktop(const Application &application) {
   return application.impl_->environment.desktop;
 }

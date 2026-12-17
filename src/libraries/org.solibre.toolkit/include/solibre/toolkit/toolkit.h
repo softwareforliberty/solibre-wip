@@ -5,6 +5,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/box.h>
+#include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
@@ -27,9 +28,13 @@
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
+#include <solibre/toolkit/search_field.h>
+#include <solibre/toolkit/separator.h>
+#include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/switch.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>

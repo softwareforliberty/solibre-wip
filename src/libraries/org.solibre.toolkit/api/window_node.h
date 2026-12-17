@@ -117,9 +117,10 @@ class WindowNode final : public WindowEvents {
     on_focused_ = std::move(handler);
   }
 
-  /// A key goes to the list that has its keys on, if there is one and it takes
-  /// it; else Escape pressed in a panel window closes it as its close button
-  /// does (toolkit-parts R11); else the key handler runs.
+  /// A key goes to the nodes that take keys, such as a list with its keys on or
+  /// a search field, if one of them takes it; else Escape pressed in a panel
+  /// window closes it as its close button does (toolkit-parts R11); else the
+  /// key handler runs.
   void Key(const toolkit::Key &key) override {
     if (ListTakes(key)) {
       return;
@@ -157,12 +158,14 @@ class WindowNode final : public WindowEvents {
   }
 
  private:
-  // Whether a node of the window that takes its keys took `key`.
+  // Whether a node of the window that takes its keys took `key`: each such
+  // node, in tree order, until one does.
   [[nodiscard]] bool ListTakes(const toolkit::Key &key) {
     for (NodeState *node : model_.Root().Subtree()) {
       NodeEvents *events = node->Events();
-      if (events != nullptr && events->TakesKeys()) {
-        return events->KeyPressed(key, core_->Now());
+      if (events != nullptr && events->TakesKeys() &&
+          events->KeyPressed(key, core_->Now())) {
+        return true;
       }
     }
     return false;

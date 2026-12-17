@@ -20,6 +20,7 @@ namespace solibre::toolkit {
 namespace detail {
 class CoreAccess;
 class NodeState;
+struct Parts;
 class WidgetNode;
 }  // namespace detail
 
@@ -123,6 +124,7 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   friend class Switch;
   friend class Window;
   friend class detail::CoreAccess;
+  friend struct detail::Parts;
 
   std::unique_ptr<detail::WidgetNode> node_;
 };
