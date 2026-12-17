@@ -73,7 +73,7 @@ std::expected<void, Error> List::SetKeysEnabled(bool enabled) {
     if (window != nullptr) {
       for (const detail::NodeState *node : window->Root().Subtree()) {
         if (node != &Node().State() && node->Events() != nullptr &&
-            node->Events()->TakesKeys()) {
+            node->Events()->TakesListKeys()) {
           return std::unexpected(Error::kOutOfRange);
         }
       }
@@ -84,6 +84,7 @@ std::expected<void, Error> List::SetKeysEnabled(bool enabled) {
     Node().SetKeyTaker(nullptr);
     return {};
   }
+  Node().SetListKeys(true);
   Node().SetKeyTaker([this](const Key &key, detail::TimePoint now) {
     return TakeKey(key, now);
   });

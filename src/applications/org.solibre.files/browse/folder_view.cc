@@ -365,8 +365,8 @@ void FolderView::ShowList() {
   Ignore(list->SetGrow(1));
   list->SetRowBuilder(
       [this, record](std::uint32_t at) { return BuildRow(record, at); });
-  if (list_keys_) {
-    Ignore(list->SetKeysEnabled(true));
+  // A refusal leaves the list without its keys and type-ahead.
+  if (list_keys_ && list->SetKeysEnabled(true)) {
     list->SetTypeAhead([record](std::uint32_t row) {
       return row < record->listing->Count() ? record->listing->RowAt(row).shown
                                             : std::string();

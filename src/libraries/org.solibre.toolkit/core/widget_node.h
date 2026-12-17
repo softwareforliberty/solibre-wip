@@ -113,6 +113,10 @@ class WidgetNode final : public NodeEvents {
   void SetKeyTaker(std::function<bool(const toolkit::Key &, TimePoint)> taker);
   /// Whether a key taker is set.
   [[nodiscard]] bool TakesKeys() const override;
+  /// Marks the key taker as a list's, or not.
+  void SetListKeys(bool list_keys);
+  /// Whether the key taker is a list's.
+  [[nodiscard]] bool TakesListKeys() const override;
   /// Runs the key taker.
   bool KeyPressed(const toolkit::Key &key, TimePoint now) override;
 
@@ -129,6 +133,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(AreaRefusal)> on_area_refused_;
   std::shared_ptr<GridHandlers> grid_handlers_;
   std::function<bool(const toolkit::Key &, TimePoint)> key_taker_;
+  bool list_keys_ = false;
 };
 
 }  // namespace solibre::toolkit::detail

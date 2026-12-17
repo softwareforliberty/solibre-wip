@@ -211,6 +211,12 @@ void WidgetNode::SetKeyTaker(
 
 bool WidgetNode::TakesKeys() const { return static_cast<bool>(key_taker_); }
 
+void WidgetNode::SetListKeys(bool list_keys) { list_keys_ = list_keys; }
+
+bool WidgetNode::TakesListKeys() const {
+  return list_keys_ && static_cast<bool>(key_taker_);
+}
+
 bool WidgetNode::KeyPressed(const toolkit::Key &key, TimePoint now) {
   if (!key_taker_) {
     return false;

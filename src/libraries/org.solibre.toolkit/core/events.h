@@ -76,6 +76,10 @@ class NodeEvents {
   /// (toolkit-parts R7).
   [[nodiscard]] virtual bool TakesKeys() const { return false; }
 
+  /// Whether the node is a list that has its keys on, of which a window has
+  /// at most one (toolkit-parts R7).
+  [[nodiscard]] virtual bool TakesListKeys() const { return false; }
+
   /// A key the window gives while the node takes its keys, at `now`: whether
   /// the node took it, which then reaches nothing else.
   virtual bool KeyPressed(const toolkit::Key &key, TimePoint now) {

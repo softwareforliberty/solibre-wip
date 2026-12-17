@@ -19,6 +19,7 @@
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/list.h"
+#include "solibre/toolkit/search_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 
@@ -33,6 +34,7 @@ using solibre::toolkit::Column;
 using solibre::toolkit::Error;
 using solibre::toolkit::Key;
 using solibre::toolkit::List;
+using solibre::toolkit::SearchField;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
@@ -125,6 +127,25 @@ void TestOnlyOneListOfAWindowHasItsKeysOn() {
   Expect(Is(first->get().SetKeysEnabled(true), Error::kOutOfRange));
 }
 
+// Another node that takes keys, such as a search field, is no second list: the
+// list's keys turn on and its End key selects.
+void TestASearchFieldBesideTheListLeavesItsKeysOn() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  auto search = column.Add(std::make_unique<SearchField>());
+  auto made = column.Add(std::make_unique<List>());
+  Expect(search.has_value() && made.has_value());
+  List &list = made->get();
+  Expect(list.SetRowCount(5).has_value());
+  Expect(list.SetKeysEnabled(true).has_value());
+  std::vector<std::uint32_t> heard;
+  list.OnSelected([&heard](std::uint32_t row) { heard.push_back(row); });
+
+  Expect(harness.Run({Messages(KeyOf(kEnd))}) == 1);
+
+  Expect((heard == std::vector<std::uint32_t>{4}));
+}
+
 std::string NameOf(std::uint32_t row) {
   static const std::vector<std::string> kNames{"alpha", "Beta", "bravo"};
   return kNames.at(row);
@@ -175,6 +196,7 @@ int main() {
   TestWithTheKeysOffAKeyReachesTheKeyHandlerAndSelectsNothing();
   TestTheKeysSelectScrollAndReachNoKeyHandlerWhileOn();
   TestOnlyOneListOfAWindowHasItsKeysOn();
+  TestASearchFieldBesideTheListLeavesItsKeysOn();
   TestTypeAheadSelectsTheFirstRowThatStartsWithTheSearch();
   TestTextReachesTheKeyHandlerWithNoTypeAhead();
   return check_status();
