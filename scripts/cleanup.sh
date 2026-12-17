@@ -26,14 +26,20 @@
 # Sets the traps and CLEANUP_DIR, a new folder under TMPDIR that every
 # temporary file of the run goes under, and exports it. A second call keeps the
 # one trap and the one folder, so a script sourced by another shares them.
+# A KILL runs no trap, so the folder says whose it is for a later sweep
+# (scripts/prune-checkouts.sh): its name is solibre-run.<pid>.<random>, and
+# its file .owner-start holds the start time ps gives for that pid in the C
+# locale, which tells a reused pid apart.
 # Globals:
 #   CLEANUP_DIR (set, exported)
 # Returns:
 #   0, or 1 when the folder can't be made.
 cleanup_init() {
   [ -z "${_CLEANUP_PID-}" ] || return 0
-  CLEANUP_DIR=$(mktemp -d) || return 1
+  CLEANUP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/solibre-run.$$.XXXXXX") || return 1
   export CLEANUP_DIR
+  LC_ALL=C ps -o lstart= -p "$$" >"${CLEANUP_DIR}/.owner-start" 2>/dev/null \
+    || true
   _CLEANUP_PID=$$
   trap cleanup_run EXIT
   trap 'exit 129' HUP

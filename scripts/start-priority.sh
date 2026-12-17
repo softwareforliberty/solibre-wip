@@ -44,7 +44,9 @@ start_priority::launch() {
   local increment="$1" status=0
   shift 2
   cleanup_init || return 1
-  _START_PRIORITY_FOLDER="$(mktemp -d)" || return 1
+  # Inside the run's scratch folder, which a sweep removes after a KILL.
+  _START_PRIORITY_FOLDER="$(mktemp -d "${CLEANUP_DIR}/priority.XXXXXX")" \
+    || return 1
   cleanup_call start_priority::stop
   mkfifo -- "${_START_PRIORITY_FOLDER}/requests"
   START_PRIORITY_DIR="${_START_PRIORITY_FOLDER}" start_priority::serve &

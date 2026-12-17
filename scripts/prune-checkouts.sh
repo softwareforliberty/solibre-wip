@@ -19,10 +19,12 @@
 # remove no vendor folder, which it says, and the exit status is 1 at the
 # end. The clang-tidy cache every checkout shares loses the lists of owners
 # that are neither main nor a live worktree nor a live checkout of any
-# clone. It reports, on stderr and
-# removing none, each container or volume of the project that is none of its
-# names, and each throwaway worktree of vibes it finds left, and ends with the
-# store's size against its cap.
+# clone. Each run's scratch folder under TMPDIR (cleanup.sh's
+# solibre-run.<pid>.*) whose run is gone, as a KILL leaves them, is removed,
+# printing "scratch <folder>". It reports, on stderr and removing none, each
+# container or volume of the project that is none of its names, and each
+# throwaway worktree of vibes it finds left, and ends with the store's size
+# against its cap.
 #
 # With DRY_RUN set to anything not empty it prints what it would remove, and
 # removes nothing. A dry run counts every seed tree that a volume it would
@@ -225,6 +227,36 @@ prune_tidy_cache() {
     sh scripts/tidy-cache-owners.sh keep ${_tidy_owners}
 }
 
+# Succeeds when the run that made a scratch folder still runs: its pid, from
+# the folder's name, is alive, and, when the folder kept its start time, ps
+# gives that pid the same start, so a reused pid counts as gone.
+# Arguments:
+#   The folder.
+run_alive() {
+  _alive_pid=${1##*/solibre-run.}
+  _alive_pid=${_alive_pid%%.*}
+  case "${_alive_pid}" in
+    '' | *[!0-9]*) return 1 ;;
+    *) ;;
+  esac
+  kill -0 "${_alive_pid}" 2>/dev/null || return 1
+  [ -s "$1/.owner-start" ] || return 0
+  [ "$(LC_ALL=C ps -o lstart= -p "${_alive_pid}" 2>/dev/null)" \
+    = "$(cat -- "$1/.owner-start")" ]
+}
+
+# Removes the scratch folders under TMPDIR of runs that are gone, as a KILL
+# leaves them, printing "scratch <folder>" for each; with DRY_RUN, it only
+# prints. This run's own folder is alive, so it stays.
+prune_scratch() {
+  for _scratch_dir in "${TMPDIR:-/tmp}"/solibre-run.*; do
+    [ -d "${_scratch_dir}" ] || continue
+    run_alive "${_scratch_dir}" && continue
+    printf 'scratch %s\n' "${_scratch_dir}"
+    [ -n "${DRY_RUN:-}" ] || cleanup_remove "${_scratch_dir}"
+  done
+}
+
 # Prints "store <y> GB of <cap> GB", the size of the store's entries against
 # the cap, through the store's tool.
 print_store_size() {
@@ -309,6 +341,7 @@ main() {
   "${INSTANCE_CLI}" prune-seeds ${DRY_RUN:+--dry-run} || touch "${failed}"
   prune_vendor || touch "${failed}"
   prune_tidy_cache || touch "${failed}"
+  prune_scratch
   printf '%s\n' "${listing}" | report_unknown
   printf '%s\n' "${paths}" | report_throwaway
   print_store_size || touch "${failed}"

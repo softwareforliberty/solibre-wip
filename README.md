@@ -71,7 +71,7 @@ needs a matching `scale` in that file.
 | `make shell` | Interactive shell, a sandboxed step in this checkout's instance, vendor sources mounted read-only |
 | `make docker-build` | Rebuild the build image, when its inputs changed |
 | `make stop` | End this checkout's QEMU (the one booted from its `build/solibre.img`), and no other checkout's |
-| `make prune-checkouts` | Remove the instances (container and volume) of worktrees that no longer exist, the seed trees no instance uses, the images no instance runs and the vendor folders no checkout pins, and report what it doesn't know, the throwaway worktrees left and the store's size; `DRY_RUN=1` only lists |
+| `make prune-checkouts` | Remove the instances (container and volume) of worktrees that no longer exist, the seed trees no instance uses, the images no instance runs, the vendor folders no checkout pins and the scratch folders killed runs left in `$TMPDIR`, and report what it doesn't know, the throwaway worktrees left and the store's size; `DRY_RUN=1` only lists |
 | `make trim-store` | Trim the store to its cap now, oldest use first (it skips pass records and removes those unused for 14 days), and print its size; `SOLIBRE_STORE_CAP_GB` sets the cap |
 | `make clean` | Remove `build/` and this checkout's instance, its container and work volume; in a child worktree, empty its folder in the parent's work volume |
 | `make distclean` | What `clean` removes, and never the store, which every checkout shares |

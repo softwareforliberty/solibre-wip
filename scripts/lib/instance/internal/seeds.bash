@@ -89,8 +89,7 @@ _instance::commit_vendor() {
   mapfile -t gets < <(git -C "${INSTANCE_ROOT}" ls-tree -r --name-only \
     "${commit}" -- vendor | grep -E '^vendor/[^/]+/[^/]+/get\.sh$' || true)
   ((${#gets[@]} > 0)) || return 0
-  dir="$(mktemp -d)" || return 1
-  cleanup_path "${dir}"
+  dir="$(mktemp -d "${CLEANUP_DIR:?}/vendor.XXXXXX")" || return 1
   git -C "${INSTANCE_ROOT}" archive --format=tar "${commit}" -- "${gets[@]}" \
     | tar -x -C "${dir}" || return 1
   mapfile -t _INSTANCE_COMMIT_VENDOR < <(_instance::vendor_pairs "${dir}")

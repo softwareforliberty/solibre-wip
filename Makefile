@@ -178,7 +178,8 @@ clean:
 # Removes the images and volumes of worktrees that no longer exist, listing
 # each first. `make prune-checkouts DRY_RUN=1` only lists them. An instance
 # whose labelled folder is a live checkout of any clone is kept, with that
-# checkout's vendor pins and clang-tidy cache list (two-instances R31).
+# checkout's vendor pins and clang-tidy cache list (two-instances R31). It
+# also removes the scratch folders under $TMPDIR of runs a KILL ended.
 .PHONY: prune-checkouts
 prune-checkouts:
 	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
